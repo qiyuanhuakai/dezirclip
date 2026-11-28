@@ -368,6 +368,8 @@ Windows Node 套件 114 项通过。Linux 可移植 Python 套件 345 项通过�
 
 同提交的 Release 源码门禁在 Windows MyGo OCR 步骤失败。日志记录了两个已识别图像，夹具选中了屏幕截图的 OCR 按钮。现在先用唯一的已知图像验证 OCR 持久化及重开，再执行截图快捷键。 [来源门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46183933088)
 
+修正后的 `c6caffc1` 只读 Release 源码验收首次用时 14 分 33 秒，Linux 与 Windows x64 的 44 项必需结果通过。Windows OCR 步骤通过。已核对凭据 artifact `15280436818` 的原 ZIP SHA-256 `6dd375702441b23a1470cd9a99a3fcdbae3572a40db19fbcb024c58a20168674`，发布层 12 项任务按只读模式跳过。 [源码验收和凭据](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46187219565)
+
 ### C5 发布资产读回
 
 生产上传完成后，以待核对的资产 ID 读取不可变字节。每批最多同时下载四项，流式计算 SHA-256 并核对准确长度。下载进程异常或字节不符会中止当前上传步骤。使用公开 v0.2.0 的四份 Windows 安装包和四份 Debian 包，合计 134,156,243 字节，按串行、并发、并发、串行顺序在同一 Windows 主机读回。串行用时 28.79 秒和 27.64 秒，并发用时 7.78 秒和 7.36 秒。每次均按发布 API 的长度和摘要核对相同资产。该测量覆盖上传后的读回阶段。 [抽样发布资产](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0)
