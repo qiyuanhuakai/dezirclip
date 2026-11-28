@@ -14,9 +14,12 @@ export function usedNativeMainMessageKeys() {
     for (const [, key] of source.matchAll(/\.text\("([a-z0-9_.]+)"/g)) keys.add(key);
   }
   const catalog = JSON.parse(readFileSync(new URL("../protocol/settings.catalog.json", import.meta.url), "utf8"));
-  for (const setting of Object.values(catalog).flat()) {
-    keys.add(setting.labelKey);
-    for (const key of Object.values(setting.optionLabelKeys ?? {})) keys.add(key);
+  for (const [group, settings] of Object.entries(catalog)) {
+    if (group === "desktopSnapshotExtraKeys") continue;
+    for (const setting of settings) {
+      keys.add(setting.labelKey);
+      for (const key of Object.values(setting.optionLabelKeys ?? {})) keys.add(key);
+    }
   }
   const { themes } = JSON.parse(readFileSync(new URL("../design/themes.json", import.meta.url), "utf8"));
   for (const { labelKey } of themes) keys.add(labelKey);

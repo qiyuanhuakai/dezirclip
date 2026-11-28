@@ -489,3 +489,5 @@ React 类型检查、480 项前端测试、Windows Tauri 二进制的 6 项设�
 `3d64f72f` 的干净检出完成 Tauri 与 MyGo Web 生产构建。WebView 浏览器验收通过，覆盖打开设置、核对备份对话框样式和搜索打包的字符目录。验收日志的 SHA-256 为 `2b81e748b7ec470fd0e5a819979659510ef6f24175c6158b0f860a2daa34d753`。
 
 Tauri 的静默启动、声音、托盘、贴边、跟随鼠标和两项空闲销毁设置也通过类型化 Host 写入，并等持久化确认后更新运行时状态。Windows Tauri 二进制的 6 项设置测试通过，其中真实 Host 用例逐项核对持久化结果。
+
+`3d64f72f` 的托管源码验收在 Frontend 翻译检查及 Windows/Linux Surface 构建的同一生成器处失败。新增的桌面快照键不携带翻译标签。生成器跳过该明确定义的快照分组，继续检查其余设置的翻译。Windows 和 Linux 的翻译校验、MyGo 内嵌翻译一致性检查通过。 [首次托管结果](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46200172888)
