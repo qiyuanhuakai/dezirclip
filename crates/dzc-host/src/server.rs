@@ -102,13 +102,13 @@ async fn connection(host: Arc<Host>, mut stream: Stream, state: Arc<Connections>
         Err(code) => { send(&mut stream, Response::failure(id, code)).await?; return Ok(()); },
     };
     send(&mut stream, Response::success(id, serde_json::to_value(hello)?)).await?;
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    let screen_owner = session.id().to_owned();
+    let owner = session.id().to_owned();
     let result = requests(host.clone(), session, stream, state, stopped).await;
+    host.snapshots.disconnect(&owner);
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    host.recording.disconnect(&screen_owner);
+    host.recording.disconnect(&owner);
     #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
-    host.screen.disconnect(&screen_owner);
+    host.screen.disconnect(&owner);
     result
 }
 
@@ -413,6 +413,63 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(3), server).await.unwrap().unwrap().unwrap();
             drop(credentials);
             assert!(!endpoint.control_path().exists());
+        });
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn disconnected_queries_release_only_their_snapshot_capacity() {
+        let directory = directory();
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let host = crate::fixtures::synthetic_host();
+            let text = "独立连接快照".repeat(20_000);
+            let entry = serde_json::from_value(serde_json::json!({
+                "id": 0, "content_type": "text", "content": text, "preview": "snapshot capacity fixture",
+                "source_app": "Fixture", "timestamp": 1, "is_pinned": false, "tags": []
+            })).unwrap();
+            let id = host.history.save(&entry, None).unwrap();
+            let endpoint = Endpoint::in_directory(&directory).unwrap();
+            let listener = endpoint.bind().unwrap();
+            let (shutdown, receiver) = watch::channel(false);
+            let state = Connections::new();
+            let server = tokio::spawn(serve_connections(host.clone(), listener, receiver, state.clone()));
+            let grant = host.grants().issue(
+                ClientRole::Desktop, vec![Permission::HistoryRead, Permission::DesktopHistory],
+                Duration::from_secs(30),
+            ).unwrap();
+            let connect = || Client::connect(&endpoint, ClientRole::Desktop, Some(grant.token().into()));
+            tokio::time::timeout(Duration::from_secs(3), async {
+                let mut reader = connect().await.unwrap();
+                let mut abandoned = connect().await.unwrap();
+                let params = DesktopEntryParams {
+                    id, service_instance_id: reader.hello.state.service_instance_id.clone(),
+                    expected_epoch: reader.hello.state.privacy_epoch, reveal: false,
+                    thumbnail_dimension: None, include_video_frame: None, omit_ocr_text: None,
+                };
+                let live: BodySnapshot = reader.call(Method::DesktopHistoryGet, &params, "BodySnapshot").await.unwrap();
+                for _ in 0..3 {
+                    let snapshot: BodySnapshot = abandoned.call(Method::DesktopHistoryGet, &params, "BodySnapshot").await.unwrap();
+                    assert!(snapshot.inline_json.is_none());
+                }
+                let mut full = connect().await.unwrap();
+                let busy = full.call::<BodySnapshot>(Method::DesktopHistoryGet, &params, "BodySnapshot").await.unwrap_err();
+                assert_eq!(busy.to_string(), serde_json::to_string(&WireErrorCode::Busy).unwrap());
+                // Wait until the server observes this EOF, without reaching the expiry deadline.
+                drop(full);
+                drop(abandoned);
+                while state.finished.load(std::sync::atomic::Ordering::SeqCst) < 2 {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+                let mut replacement = connect().await.unwrap();
+                let recovered: BodySnapshot = replacement.call(Method::DesktopHistoryGet, &params, "BodySnapshot").await.unwrap();
+                for (client, snapshot) in [(&mut reader, live), (&mut replacement, recovered)] {
+                    let row: DesktopEntry = client.read_snapshot(snapshot, "DesktopEntry").await.unwrap();
+                    assert_eq!(row.id, id);
+                    assert_eq!(row.content, text);
+                }
+            }).await.expect("snapshot capacity must return before expiry");
+            shutdown.send(true).unwrap();
+            server.await.unwrap().unwrap();
         });
         std::fs::remove_dir_all(directory).unwrap();
     }

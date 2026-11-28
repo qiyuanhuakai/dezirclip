@@ -91,6 +91,21 @@ private func write(_ fd: Int32, _ data: Data) throws {
     await #expect(throws: LocalFrameError.disconnected) { try await stream.exchange(Data("{}".utf8)) }
 }
 
+@Test func closingAnOutstandingExchangeWakesItsWorker() async throws {
+    let (stream, peer) = try sockets()
+    defer { Darwin.close(peer) }
+    let exchange = Task.detached { try await stream.exchange(Data("{}".utf8), timeoutMilliseconds: 5_000) }
+    defer { exchange.cancel() }
+    let request = try FileHandle(fileDescriptor: peer, closeOnDealloc: false).read(upToCount: 6)
+    #expect(request == Data([0, 0, 0, 2, 123, 125]))
+
+    let start = ContinuousClock.now
+    await stream.invalidate()
+    #expect(ContinuousClock.now - start < .seconds(1))
+    await #expect(throws: LocalFrameError.disconnected) { try await exchange.value }
+    await #expect(throws: LocalFrameError.disconnected) { try await stream.exchange(Data("{}".utf8)) }
+}
+
 @Test func framingRejectsDeepJSONAndIgnoresBracketsInsideStrings() async throws {
     let (stream, peer) = try sockets()
     defer { Darwin.close(peer) }
@@ -115,10 +130,33 @@ private func hostState() -> [String: Any] {
     ["service_instance_id": "fixture", "history_revision": 4, "privacy_epoch": 2, "event_sequence": 7]
 }
 
-private func respond(_ peer: Int32, id: String, result: [String: Any]) throws {
-    let body = try JSONSerialization.data(withJSONObject: ["request_id": id, "result": result])
+private func reply(_ peer: Int32, _ message: [String: Any]) throws {
+    let body = try JSONSerialization.data(withJSONObject: message)
     var length = UInt32(body.count).bigEndian
     try write(peer, Data(bytes: &length, count: 4) + body)
+}
+
+private func respond(_ peer: Int32, id: String, result: [String: Any]) throws {
+    try reply(peer, ["request_id": id, "result": result])
+}
+
+private func requestMethod(_ peer: Int32) throws -> String {
+    let file = FileHandle(fileDescriptor: peer, closeOnDealloc: false)
+    func readExactly(_ length: Int) throws -> Data {
+        var bytes = Data()
+        while bytes.count < length {
+            guard let next = try file.read(upToCount: length - bytes.count), !next.isEmpty else {
+                throw LocalFrameError.disconnected
+            }
+            bytes.append(next)
+        }
+        return bytes
+    }
+
+    let length = try readExactly(4).reduce(0) { ($0 << 8) | Int($1) }
+    guard length > 0, length <= WireLimits.maximumFrameBytes else { throw LocalFrameError.invalidLength }
+    let request = try JSONSerialization.jsonObject(with: readExactly(length)) as? [String: Any]
+    return try #require(request?["method"] as? String)
 }
 
 private func hello(_ peer: Int32, permissions: [String] = ["history_read", "desktop_history", "clipboard_copy"],
@@ -209,6 +247,66 @@ private func openDesktop(_ socket: Int32, expectedInstance: String = "fixture") 
     let page = try DesktopPageParams(limit: 20, offset: 0)
     await #expect(throws: DesktopSessionError.invalidSnapshot) { try await session.historyPage(page) }
     await #expect(throws: DesktopSessionError.disconnected) { try await session.historyPage(page) }
+}
+
+@Test func expiredSnapshotCanBeReplacedWithAFreshPage() async throws {
+    let (socket, peer) = try socketPair()
+    defer { Darwin.close(peer) }
+    try hello(peer)
+    try respond(peer, id: "2", result: [
+        "snapshot_id": String(repeating: "1", count: 32), "total_bytes": 2, "state": hostState(),
+    ])
+    try reply(peer, ["request_id": "3", "error": ["code": "not_found", "message": "snapshot expired"]])
+    let body = #"{"entries":[]}"#
+    try respond(peer, id: "4", result: [
+        "snapshot_id": String(repeating: "0", count: 32), "total_bytes": body.utf8.count,
+        "inline_json": body, "state": hostState(),
+    ])
+    let session = try await openDesktop(socket)
+    let page = try DesktopPageParams(limit: 20, offset: 0)
+    await #expect(throws: DesktopSessionError.remote(.notFound)) { try await session.historyPage(page) }
+    let result = try await session.historyPage(page)
+    #expect(result.value.entries.isEmpty)
+    #expect(result.state == session.hello.state)
+    #expect(try requestMethod(peer) == "hello")
+    #expect(try requestMethod(peer) == "desktop.history.page")
+    #expect(try requestMethod(peer) == "desktop.snapshot.read")
+    #expect(try requestMethod(peer) == "desktop.history.page")
+    await session.close()
+}
+
+@Test func cancellingChunkedHistoryKeepsTheCopyConnectionUsable() async throws {
+    let (querySocket, queryPeer) = try socketPair()
+    defer { Darwin.close(queryPeer) }
+    try hello(queryPeer)
+    try respond(queryPeer, id: "2", result: [
+        "snapshot_id": String(repeating: "1", count: 32), "total_bytes": 20, "state": hostState(),
+    ])
+    let query = try await openDesktop(querySocket)
+
+    let (copySocket, copyPeer) = try socketPair()
+    defer { Darwin.close(copyPeer) }
+    try hello(copyPeer)
+    let actions = try await openDesktop(copySocket)
+
+    let page = try DesktopPageParams(limit: 20, offset: 0)
+    let loading = Task.detached { try await query.historyPage(page) }
+    defer { loading.cancel() }
+    #expect(try requestMethod(queryPeer) == "hello")
+    #expect(try requestMethod(queryPeer) == "desktop.history.page")
+    try #require(try requestMethod(queryPeer) == "desktop.snapshot.read")
+
+    try respond(copyPeer, id: "2", result: ["performed": true])
+    let first = try await actions.copy(id: 1, state: actions.hello.state)
+    #expect(first.performed)
+
+    loading.cancel()
+    await #expect(throws: CancellationError.self) { try await loading.value }
+    await #expect(throws: DesktopSessionError.disconnected) { try await query.historyPage(page) }
+    try respond(copyPeer, id: "3", result: ["performed": true])
+    let second = try await actions.copy(id: 2, state: actions.hello.state)
+    #expect(second.performed)
+    await actions.close()
 }
 
 @Test func desktopSessionReportsAnAmbiguousCopyAndDoesNotReuseTheStream() async throws {

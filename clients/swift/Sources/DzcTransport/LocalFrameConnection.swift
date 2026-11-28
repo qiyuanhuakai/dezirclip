@@ -18,7 +18,7 @@ public enum LocalFrameError: Error, Equatable {
 public actor LocalFrameConnection {
     public static let maximumFrameBytes = WireLimits.maximumFrameBytes
     private var descriptor: Int32?
-    private var inFlight = false
+    private var activeExchange: Task<Data, Error>?
     private var usable = true
 
     /// Takes ownership of the already authenticated socket descriptor, even on failure.
@@ -35,35 +35,39 @@ public actor LocalFrameConnection {
     deinit { if let descriptor { Darwin.close(descriptor) } }
 
     /// Retires a stream whose protocol exchange could not be trusted.
-    public func invalidate() {
+    public func invalidate() async {
         usable = false
-        guard let descriptor else { return }
-        if inFlight {
-            // The I/O worker still holds the raw descriptor. Unblock its
-            // wait before closing so it cannot touch a recycled descriptor.
+        if let worker = activeExchange, let descriptor {
+            // A closing session still occupies its connection slot while the
+            // worker can touch the descriptor. Wake it and wait before closing.
             _ = Darwin.shutdown(descriptor, SHUT_RDWR)
-        } else {
-            self.descriptor = nil
-            Darwin.close(descriptor)
+            _ = await worker.result
         }
+        closeDescriptor()
+    }
+
+    private func closeDescriptor() {
+        guard let descriptor else { return }
+        self.descriptor = nil
+        Darwin.close(descriptor)
     }
 
     /// A single deadline covers the request and the entire response frame.
     /// A failed exchange retires the stream because its frame boundary is unknown.
     public func exchange(_ request: Data, timeoutMilliseconds: UInt32 = 2_000) async throws -> Data {
         guard usable, let socket = descriptor else { throw LocalFrameError.disconnected }
-        guard !inFlight else { throw LocalFrameError.exchangeInProgress }
+        guard activeExchange == nil else { throw LocalFrameError.exchangeInProgress }
         guard !request.isEmpty, request.count <= Self.maximumFrameBytes else { throw LocalFrameError.invalidLength }
         try Self.validateJSONPayload(request)
         try Task.checkCancellation()
-        inFlight = true
-        defer {
-            inFlight = false
-            if !usable { invalidate() }
-        }
         let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(timeoutMilliseconds) * 1_000_000
         let worker = Task.detached {
             try Self.transact(socket, request, until: deadline)
+        }
+        activeExchange = worker
+        defer {
+            activeExchange = nil
+            if !usable { closeDescriptor() }
         }
         do {
             let response = try await withTaskCancellationHandler {
@@ -75,7 +79,7 @@ public actor LocalFrameConnection {
             guard usable else { throw LocalFrameError.disconnected }
             return response
         } catch {
-            invalidate()
+            usable = false
             throw error
         }
     }

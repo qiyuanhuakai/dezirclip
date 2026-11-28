@@ -74,7 +74,13 @@ public actor DesktopSession {
     }
 
     deinit {
-        if let onClose { Task { await onClose() } }
+        if let onClose {
+            let transport = transport
+            Task {
+                await transport.invalidate()
+                await onClose()
+            }
+        }
     }
 
     /// Takes ownership of a socket after the launcher verifies the native

@@ -19,6 +19,12 @@ impl Snapshots {
         self.0.lock().map_err(|_| WireErrorCode::Unavailable)?.clear();
         Ok(())
     }
+    pub(crate) fn disconnect(&self, owner: &str) {
+        if let Ok(mut snapshots) = self.0.lock() {
+            snapshots.retain(|snapshot| snapshot.owner != owner);
+        }
+    }
+
     fn store(&self, owner: &Session, state: RuntimeState, value: &impl Serialize) -> Result<BodySnapshot, WireErrorCode> {
         let bytes = serde_json::to_vec(value).map_err(|_| WireErrorCode::Internal)?;
         if bytes.len() > MAX_BYTES { return Err(WireErrorCode::FrameTooLarge); }
