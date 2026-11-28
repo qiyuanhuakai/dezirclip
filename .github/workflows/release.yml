@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Verify candidate source, replay published acceptance, recover a release, or synchronize a channel
+        description: Verify candidate source or standalone archives, replay published acceptance, recover a release, or synchronize a channel
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
@@ -35,7 +35,7 @@ env:
   DZC_BUILD_REVISION: ${{ github.sha }}
 
 concurrency:
-  group: ${{ (inputs.mode == 'verify-source-candidate' || startsWith(inputs.mode || '', 'replay-')) && format('release-{0}-{1}', inputs.mode, github.ref) || 'release-updater-channels' }}
+  group: ${{ (startsWith(inputs.mode || '', 'verify-') || startsWith(inputs.mode || '', 'replay-')) && format('release-{0}-{1}', inputs.mode, github.ref) || 'release-updater-channels' }}
   queue: max
   cancel-in-progress: false
 
@@ -103,11 +103,13 @@ jobs:
 
   build-standalone-cli:
     name: Build compatible standalone CLI
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-standalone-candidate')
     uses: ./.github/workflows/standalone-cli.yml
+    permissions:
+      contents: read
     with:
       artifact-prefix: release-cli-${{ github.run_attempt }}
-      version: ${{ github.ref_name }}
+      version: ${{ github.event_name == 'push' && github.ref_name || '' }}
       package-only: true
 
   accept-source:

@@ -15,6 +15,7 @@
 | 手动 `mode=full`（未指定专项时的默认模式） | 开发检查、历史 MyGo 安装验收、四目标桌面和当前 Windows x64 MyGo 安装验收、四目标 standalone、六场景 NSIS、两个 Flatpak | Windows ARM64 的桌面和 standalone 任务是交叉构建 |
 | `mode=source-acceptance` 或 Release 复用调用 | 前端、Rust 与 Go 开发检查，Linux / Windows x64 的源码、真实客户端和桌面验收，写出绑定候选提交和 attempt 的凭据 | 正常 tag 的独立打包和最终包验收按下文执行 |
 | 手动触发 Release 的 `mode=verify-source-candidate` | 指定分支提交走正式 tag 使用的同一源码验收 | 仅有读取源码和 Actions 的权限，输出验收记录和准入凭据 |
+| 手动触发 Release 的 `mode=verify-standalone-candidate` | 指定分支提交走正式 tag 使用的四目标 CLI 归档构建和解包验收 | 上传四份 CI 归档及校验文件，使用源码已声明的版本 |
 | `v*` tag push | draft、四目标 standalone、四目标双桌面构建与验收、候选封存、公开与通道同步 | 以本页“正常 tag 发布”部分的实际门槛为准 |
 
 桌面专项同时运行轻量的前端工具契约步骤。生成检查、前端安装、单测和构建仍随开发、全量和源码准入模式执行。
@@ -36,6 +37,8 @@
 结果汇总通过 GitHub Actions 的任务记录核对固定清单。每个必需矩阵实例和所列的关键步骤都要实际成功，缺失、跳过、取消和失败分别显示。普通 CI 的部分重跑沿用 GitHub 认定的同一 run 最新结果。候选源码验收核对当前 attempt，核对通过后才生成既有格式的凭据。
 
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-source-candidate` 验收分支候选。提交 `e6e0bf53` 从触发到凭据任务完成用时 14 分 36 秒，为首次运行。按本轮记录核对了 44 项必需结果、Linux 和 Windows x64、提交、run 和 attempt。凭据 artifact ID 为 `15276564469`，ZIP SHA-256 为 `f6181d1437628d0ffe6aea96d0cb1dc9c020fd50421234cd36db863c368bb90c`。发布层的 12 项任务全部跳过，包括最终包构建、封存及通道同步。 [Release 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46178076606)
+
+使用 `gh workflow run release.yml --ref <branch> -f mode=verify-standalone-candidate` 核对分支候选的独立 CLI 归档。复用正式发布的 package-only 作业，构建后实际解包验证。Linux 两个架构各在三种发行版中运行，Windows x64 执行隔离 CLI 场景，Windows ARM64 核对架构和静态 CRT。正式 tag 直接核对源码版本与标签一致后再构建。
 
 tag 源码准入的 Tauri 任务会恢复可用的 Rust 缓存，跳过本 tag 独占缓存的保存步骤。手动源码准入实跑中，Windows 桌面任务最后的 Rust 缓存保存耗时 1 分 46 秒。跨 tag 的缓存访问范围见 [GitHub 缓存说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。 [手动源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46122651572)
 

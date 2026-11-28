@@ -28,7 +28,14 @@ test("standalone acceptance and release artifacts have disjoint namespaces", () 
   });
   assert(prefixes.every(Boolean));
   assert.notEqual(prefixes[0], prefixes[1]);
-  assert.match(releaseJob(release, "publish-standalone-cli"), /artifact-ids:/);
+  const publisher = releaseJob(release, "publish-standalone-cli");
+  assert.match(publisher, /^    if: github\.event_name == 'push'$/m);
+  assert.match(publisher, /artifact-ids:/);
+  const candidate = releaseJob(release, "build-standalone-cli");
+  assert.match(candidate, /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'verify-standalone-candidate'/);
+  assert.match(candidate, /permissions:\n      contents: read\n/);
+  assert.match(candidate, /^      package-only: true$/m);
+  assert.match(child, /run: node scripts\/set-release-version\.mjs --check "\$RELEASE_VERSION"/);
 });
 
 function releaseJob(workflow, name) {

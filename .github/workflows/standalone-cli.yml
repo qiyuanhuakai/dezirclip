@@ -83,9 +83,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: Set release version
+      - name: Check the source version matches the release tag
         if: inputs.version != ''
-        run: node scripts/set-release-version.mjs '${{ inputs.version }}'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/set-release-version.mjs --check "$RELEASE_VERSION"
 
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
@@ -130,9 +133,11 @@ jobs:
       - name: Package actual executable with dependency report
         id: package
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           args=()
-          if [[ -n '${{ inputs.version }}' ]]; then args+=(--version '${{ inputs.version }}'); fi
+          if [[ -n "$RELEASE_VERSION" ]]; then args+=(--version "$RELEASE_VERSION"); fi
           archive="$(python scripts/package-dzc.py --platform '${{ matrix.name }}' --binary '${{ steps.build.outputs.binary }}' "${args[@]}")"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
