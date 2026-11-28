@@ -115,7 +115,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   export_to_file: args => library("ExportBackup", args.expectedEpoch ?? currentEpoch(), args.path, args.format, args.passphrase ?? null),
   clear_clipboard_history: () => library("ClearHistory", currentEpoch()),
   update_pinned_order: args => library("ReorderPins", args.orders, currentEpoch()),
-  get_settings: () => library("Preferences"),
   get_custom_themes: async () => {
     const preferences = await library<Record<string, string>>("Preferences");
     return JSON.parse(preferences["app.custom_themes"] || "[]");
@@ -123,21 +122,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   import_custom_theme: args => library("ImportTheme", args.path, currentEpoch()),
   export_custom_theme: args => library("ExportTheme", args.id, args.path, currentEpoch()),
   delete_custom_theme: args => library("RemoveTheme", args.id, currentEpoch()),
-  save_setting: args => {
-    if (args.key === "app.search_hotkey") return shellCall("SetSearchHotkey", args.value, currentEpoch());
-    if (args.key === "app.sequential_hotkey" || args.key === "app.rich_paste_hotkey") return shellCall("SetPasteHotkey", args.key, args.value, currentEpoch());
-    if (["app.quick_paste_hotkey", "app.screenshot_hotkey", "app.screenshot_full_hotkey"].includes(String(args.key))) {
-      return shellCall("SetPanelHotkey", args.key, args.value, currentEpoch());
-    }
-    if (args.key === "app.hotkey") return shellCall("SetMainHotkeys", args.value, currentEpoch());
-    if (args.key === "app.quick_paste_enabled" || args.key === "app.screenshot_enabled") {
-      if (args.value !== "true" && args.value !== "false") throw new Error("ViewSettingInvalid");
-      return shellCall("SetNativePanelEnabled", args.key === "app.quick_paste_enabled" ? "quick-paste" : "screenshot", args.value === "true", currentEpoch());
-    }
-    if (args.key !== "app.disable_webview_gpu") return library("SetSetting", args.key, args.value, currentEpoch());
-    if (args.value !== "true" && args.value !== "false") throw new Error("ViewSettingInvalid");
-    return shellCall("SetWebviewGpuDisabled", args.value === "true", currentEpoch());
-  },
   copy_to_clipboard: args => window.mygo.call("History.CopyEntry", {
     id: args.id === 0 ? args.derivedFromId : args.id,
     service_instance_id: args.expectedHostInstanceId,
@@ -179,7 +163,6 @@ let pendingDataMove: { path: string; reconnect: boolean } | null = null;
 
 export async function invokeMyGo<T>(command: string, args: Arguments = {}): Promise<T> {
   if (command === "restart_as_admin") return shellCall<T>("RestartAsAdmin");
-  if (command === "reset_settings") return shellCall<T>("ResetSettings", currentEpoch());
   if (command === "get_update_support") return shellCall<T>("PackageTool", "update-support");
   if (command === "check_for_update") return shellCall<T>("CheckForUpdate", args.channel);
   if (command === "get_pending_data_move") return pendingDataMove as T;

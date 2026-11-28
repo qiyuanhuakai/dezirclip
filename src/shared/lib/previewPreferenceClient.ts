@@ -1,4 +1,4 @@
-import { invoke } from "./desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "../desktop/settings";
 import { emit, listen } from "@tauri-apps/api/event";
 import { normalizePreviewOpacity, PREVIEW_KEYBOARD_KEY, PREVIEW_OPACITY_KEY, readPreviewPreferences } from "./previewPreferences";
 
@@ -6,7 +6,7 @@ const CHANGED_EVENT = "preview-preferences-changed";
 let saveQueue = Promise.resolve();
 
 export async function loadPreviewPreferences() {
-  return readPreviewPreferences(await invoke<Record<string, string>>("get_settings"));
+  return readPreviewPreferences(await desktopSettings.read());
 }
 
 export function savePreviewPreference(key: "keyboardEnabled", value: boolean): Promise<void>;
@@ -17,8 +17,9 @@ export function savePreviewPreference(key: "keyboardEnabled" | "opacity", value:
     return Promise.reject(new Error("InvalidPreviewPreference"));
   }
   const storedValue = key === "opacity" ? String(normalizePreviewOpacity(Number(value))) : String(value);
+  const writeAccess = captureSettingsAccess();
   const saved = saveQueue.then(async () => {
-    await invoke("save_setting", { key: setting, value: storedValue });
+    await desktopSettings.save({ key: setting, value: storedValue }, writeAccess);
     await emit(CHANGED_EVENT, { key: setting }).catch(error => {
       console.warn("[preview] Failed to notify other windows", error);
     });

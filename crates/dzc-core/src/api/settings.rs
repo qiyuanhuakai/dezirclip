@@ -90,13 +90,6 @@ impl HistoryService {
             .map_err(|error| super::CoreError::from(error.to_string()))
     }
 
-    pub fn desktop_settings_snapshot(&self) -> CoreResult<std::collections::HashMap<String, String>> {
-        use crate::infrastructure::repository::settings_repo::SettingsRepository;
-
-        self.repository.desktop_settings_repository().get_all()
-            .map_err(|error| super::CoreError::from(error.to_string()))
-    }
-
     /// Apply the desktop's existing reset semantics as one transaction.
     pub fn reset_application_preferences(&self, epoch: u64) -> CoreResult<()> {
         self.repository.reset_application_preferences(epoch)

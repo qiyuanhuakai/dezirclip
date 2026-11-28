@@ -5,6 +5,7 @@ import { NumberField } from "@deziro/ui-react/components/TextField";
 import { useEffect, useState } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import WaylandCapabilitiesSection from "./WaylandCapabilitiesSection";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
@@ -112,7 +113,7 @@ const GeneralSettingsGroup = ({
         setSoundError("");
         try {
             if (pasteOnly) {
-                await invoke("save_setting", { key: "app.sound_paste_enabled", value: String(enabled) });
+                await desktopSettings.save({ key: "app.sound_paste_enabled", value: String(enabled) }, captureSettingsAccess());
                 setPasteSoundEnabled(enabled);
             } else {
                 await invoke("set_sound_enabled", { enabled });
@@ -267,7 +268,7 @@ const GeneralSettingsGroup = ({
                                 setGpuSaving(true);
                                 setGpuError("");
                                 try {
-                                    await invoke("save_setting", { key: "app.disable_webview_gpu", value: String(enabled) });
+                                    await desktopSettings.save({ key: "app.disable_webview_gpu", value: String(enabled) }, captureSettingsAccess());
                                     setDisableWebviewGpu(enabled);
                                 } catch (error) {
                                     setGpuError(String(error));

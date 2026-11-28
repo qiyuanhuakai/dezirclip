@@ -8,6 +8,8 @@ use serde::{Serialize, de::DeserializeOwned};
 use std::{path::PathBuf, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
 use tauri::{AppHandle, Emitter, Manager};
 
+mod settings;
+
 enum Mode { Starting, Embedded(Arc<Host>), Remote(String), Unavailable }
 #[derive(Clone,Copy)]
 enum RestoreMode {Embedded,Service{no_capture:bool}}

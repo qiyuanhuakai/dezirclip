@@ -1,0 +1,90 @@
+use super::DesktopHost;
+use crate::error::{AppError, AppResult};
+use dzc_core::api::HistoryService;
+use dzc_host::wire::{
+    CaptureSettingParams, LibraryStateParams, Method, OperationResult, QueueSettingParams,
+    RuntimeState, ViewSettingParams,
+};
+
+impl DesktopHost {
+    async fn settings_access(&self) -> AppResult<LibraryStateParams> {
+        let state: RuntimeState = self
+            .call(Method::Health, serde_json::json!({}), "RuntimeState")
+            .await
+            .map_err(AppError::Validation)?;
+        Ok(LibraryStateParams {
+            service_instance_id: state.service_instance_id,
+            expected_epoch: state.privacy_epoch,
+        })
+    }
+
+    pub(crate) async fn save_view_or_capture_preference(
+        &self,
+        key: &str,
+        value: String,
+    ) -> AppResult<()> {
+        let access = self.settings_access().await?;
+        let result: OperationResult = if HistoryService::is_view_setting(key) {
+            self.call(
+                Method::DesktopSettingsViewSet,
+                ViewSettingParams {
+                    service_instance_id: access.service_instance_id,
+                    expected_epoch: access.expected_epoch,
+                    key: key.into(),
+                    value,
+                },
+                "OperationResult",
+            )
+            .await
+        } else {
+            self.call(
+                Method::DesktopSettingsCaptureSet,
+                CaptureSettingParams {
+                    service_instance_id: access.service_instance_id,
+                    expected_epoch: access.expected_epoch,
+                    key: key.into(),
+                    value,
+                },
+                "OperationResult",
+            )
+            .await
+        }
+        .map_err(AppError::Validation)?;
+        confirm_setting(result, "SettingsWriteUnconfirmed")
+    }
+
+    pub(crate) async fn save_queue_preference(&self, key: &str, value: String) -> AppResult<()> {
+        let access = self.settings_access().await?;
+        let result: OperationResult = self
+            .call(
+                Method::DesktopQueueConfigure,
+                QueueSettingParams {
+                    service_instance_id: access.service_instance_id,
+                    expected_epoch: access.expected_epoch,
+                    key: key.into(),
+                    value,
+                },
+                "OperationResult",
+            )
+            .await
+            .map_err(AppError::Validation)?;
+        confirm_setting(result, "SettingsWriteUnconfirmed")
+    }
+
+    pub(crate) async fn reset_preferences(&self) -> AppResult<()> {
+        let access = self.settings_access().await?;
+        let result: OperationResult = self
+            .blocking_call(Method::DesktopSettingsReset, access, "OperationResult")
+            .await
+            .map_err(AppError::Validation)?;
+        confirm_setting(result, "SettingsResetUnconfirmed")
+    }
+}
+
+fn confirm_setting(result: OperationResult, error: &str) -> AppResult<()> {
+    if result.performed {
+        Ok(())
+    } else {
+        Err(AppError::Validation(error.into()))
+    }
+}

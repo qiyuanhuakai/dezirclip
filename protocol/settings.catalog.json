@@ -30,5 +30,25 @@
       "labelKey": "quick_paste_layout",
       "requiresRestart": false
     }
+  ],
+  "desktopSnapshotExtraKeys": [
+    "app.classification_enabled",
+    "app.custom_themes",
+    "app.hidden_filter_chips",
+    "app.hotkey",
+    "app.privacy_session_hotkey",
+    "app.quick_paste_hotkey",
+    "app.quick_paste_renderer",
+    "app.rich_paste_hotkey",
+    "app.screenshot_full_hotkey",
+    "app.screenshot_hotkey",
+    "app.search_fuzzy_enabled",
+    "app.search_hotkey",
+    "app.search_regex_enabled",
+    "app.sequential_hotkey",
+    "app.tag_manager_size",
+    "app.window_height",
+    "app.window_pinned",
+    "app.window_width"
   ]
 }

@@ -68,7 +68,7 @@ mod tests {
             assert_eq!(initial.window_size, None);
             let shared = history.clone();
             history.set_desktop_setting("app.font_main", "Example Font").unwrap();
-            assert_eq!(shared.desktop_settings_snapshot().unwrap()["app.font_main"], "Example Font");
+            assert_eq!(shared.desktop_preferences().unwrap()["app.font_main"], "Example Font");
             assert_eq!(shared.desktop_setting("missing").unwrap(), None);
             let table = crate::database::init_db(path.to_str().unwrap()).unwrap();
             assert_eq!(

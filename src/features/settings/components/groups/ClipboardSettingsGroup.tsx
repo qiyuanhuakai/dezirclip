@@ -4,6 +4,7 @@ import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import ThemedSelect from "../ThemedSelect";
@@ -119,7 +120,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     );
 
                     if (confirmed) {
-                        await invoke("save_setting", { key: 'app.paste_method', value: 'game_mode' });
+                        await desktopSettings.save({ key: 'app.paste_method', value: 'game_mode' }, captureSettingsAccess());
                         staged = true;
                         await invoke("restart_as_admin");
                         return;
@@ -128,11 +129,11 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     }
                 }
             }
-            await invoke("save_setting", { key: 'app.paste_method', value: val });
+            await desktopSettings.save({ key: 'app.paste_method', value: val }, captureSettingsAccess());
             props.setPasteMethod(val);
         } catch (err) {
             if (staged) {
-                await invoke("save_setting", { key: 'app.paste_method', value: props.pasteMethod }).catch(console.error);
+                await desktopSettings.save({ key: 'app.paste_method', value: props.pasteMethod }, captureSettingsAccess()).catch(console.error);
             }
             console.error("Failed to change paste method:", err);
             setPasteMethodError(true);
@@ -196,7 +197,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
         setLimitSaving(true);
         setLimitError("");
         try {
-            await invoke("save_setting", { key: "app." + key, value });
+            await desktopSettings.save({ key: "app." + key, value }, captureSettingsAccess());
             if (key === "persistent_limit_enabled") props.setPersistentLimitEnabled(value === "true");
             else {
                 props.setPersistentLimit(Number(value));
@@ -439,7 +440,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                             }
                                         }
 
-                                        await invoke("save_setting", { key: 'app.use_win_v_shortcut', value: String(enabled) });
+                                        await desktopSettings.save({ key: 'app.use_win_v_shortcut', value: String(enabled) }, captureSettingsAccess());
                                         const [changed, token] = await invoke<[boolean, string]>("begin_registry_win_v_change", { enable: enabled });
                                         rollbackToken = token;
 
@@ -458,7 +459,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                                 if (!enabled && matchedWinV) {
                                                     await props.addMainHotkey(matchedWinV, { skipAvailabilityCheck: true });
                                                 }
-                                                await invoke("save_setting", { key: 'app.use_win_v_shortcut', value: String(previousEnabled) });
+                                                await desktopSettings.save({ key: 'app.use_win_v_shortcut', value: String(previousEnabled) }, captureSettingsAccess());
                                                 await invoke("finish_registry_win_v_change", { token: rollbackToken, rollback: true });
                                                 rollbackToken = undefined;
                                                 props.setRegistryWinVEnabled(previousEnabled);
@@ -511,7 +512,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                             console.error("Rollback Win+V hotkey failed:", hotkeyErr);
                                         }
                                         try {
-                                            await invoke("save_setting", { key: 'app.use_win_v_shortcut', value: String(previousEnabled) });
+                                            await desktopSettings.save({ key: 'app.use_win_v_shortcut', value: String(previousEnabled) }, captureSettingsAccess());
                                         } catch (saveErr) {
                                             console.error("Rollback save_setting failed:", saveErr);
                                         }

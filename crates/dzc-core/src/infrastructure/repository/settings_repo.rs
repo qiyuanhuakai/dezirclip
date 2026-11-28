@@ -1,7 +1,6 @@
 use crate::database::is_sensitive_key;
 use crate::infrastructure::encryption::{self, ENCRYPT_PREFIX};
 use rusqlite::{params, Connection, Result};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 const LEGACY_PLAIN_PREFIX: &str = "plain:";
@@ -9,7 +8,6 @@ const LEGACY_PLAIN_PREFIX: &str = "plain:";
 pub trait SettingsRepository {
     fn set(&self, key: &str, value: &str) -> Result<()>;
     fn get(&self, key: &str) -> Result<Option<String>>;
-    fn get_all(&self) -> Result<HashMap<String, String>>;
 }
 
 pub struct SqliteSettingsRepository {
@@ -182,34 +180,6 @@ impl SettingsRepository for SqliteSettingsRepository {
         } else {
             Ok(None)
         }
-    }
-
-    fn get_all(&self) -> Result<HashMap<String, String>> {
-        let conn = self.conn.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT key, value FROM settings")?;
-        let rows = stmt.query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })?;
-
-        let mut settings = HashMap::new();
-        for row in rows {
-            let (key, value) = row?;
-            let decrypted = self.maybe_decrypt(&key, &value);
-
-            // Auto-migrate to encrypted if it was plaintext and is sensitive.
-            #[cfg(not(feature = "portable"))]
-            {
-                if is_sensitive_key(&key) && !value.starts_with(ENCRYPT_PREFIX) {
-                    let _ = conn.execute(
-                        "UPDATE settings SET value = ? WHERE key = ?",
-                        params![Self::maybe_encrypt(&key, &decrypted), &key],
-                    );
-                }
-            }
-
-            settings.insert(key, decrypted);
-        }
-        Ok(settings)
     }
 
 }

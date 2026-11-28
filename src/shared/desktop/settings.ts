@@ -1,0 +1,72 @@
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { getPrivacyViewState } from "../lib/privacyViewState";
+import { shellCall } from "../mygo/bridge";
+
+type Settings = Record<string, string>;
+type Change = { key: string; value: string };
+type SettingsAccess = { readonly epoch: number; isCurrent(): boolean };
+
+export function captureSettingsAccess(): SettingsAccess | null {
+  const { phase, pending, snapshot, generation } = getPrivacyViewState();
+  if (phase !== "ready" || pending || !snapshot) return null;
+  const epoch = snapshot.privacy_epoch;
+  return {
+    epoch,
+    isCurrent() {
+      const current = getPrivacyViewState();
+      return current.phase === "ready" && !current.pending && current.generation === generation &&
+        current.snapshot?.privacy_epoch === epoch;
+    },
+  };
+}
+
+function authorizedEpoch(access: SettingsAccess | null): number {
+  if (!access) throw new Error("PrivacyStateUnavailable");
+  if (!access.isCurrent()) throw new Error("PrivacyEpochChanged");
+  return access.epoch;
+}
+
+function booleanSetting(value: string): boolean {
+  if (value !== "true" && value !== "false") throw new Error("ViewSettingInvalid");
+  return value === "true";
+}
+
+export const desktopSettings = {
+  read(): Promise<Settings> {
+    return import.meta.env.MODE === "mygo"
+      ? window.mygo.call<Settings>("Library.Preferences")
+      : tauriInvoke<Settings>("get_settings");
+  },
+  async save(change: Change, access: SettingsAccess | null): Promise<void> {
+    if (import.meta.env.MODE !== "mygo") return tauriInvoke<void>("save_setting", change);
+
+    const epoch = authorizedEpoch(access);
+    const { key, value } = change;
+    switch (key) {
+      case "app.search_hotkey":
+        return shellCall<void>("SetSearchHotkey", value, epoch);
+      case "app.sequential_hotkey":
+      case "app.rich_paste_hotkey":
+        return shellCall<void>("SetPasteHotkey", key, value, epoch);
+      case "app.quick_paste_hotkey":
+      case "app.screenshot_hotkey":
+      case "app.screenshot_full_hotkey":
+        return shellCall<void>("SetPanelHotkey", key, value, epoch);
+      case "app.hotkey":
+        return shellCall<void>("SetMainHotkeys", value, epoch);
+      case "app.quick_paste_enabled":
+      case "app.screenshot_enabled":
+        return shellCall<void>("SetNativePanelEnabled", key === "app.quick_paste_enabled" ? "quick-paste" : "screenshot",
+          booleanSetting(value), epoch);
+      case "app.disable_webview_gpu":
+        return shellCall<void>("SetWebviewGpuDisabled", booleanSetting(value), epoch);
+      default:
+        return window.mygo.call<void>("Library.SetSetting", key, value, epoch);
+    }
+  },
+  async reset(access: SettingsAccess | null): Promise<void> {
+    return import.meta.env.MODE === "mygo"
+      ? shellCall<void>("ResetSettings", authorizedEpoch(access))
+      : tauriInvoke<void>("reset_settings");
+  },
+};

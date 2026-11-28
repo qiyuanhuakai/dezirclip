@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "../../../shared/lib/desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "../../../shared/desktop/settings";
 import { Channel } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -116,7 +117,7 @@ export const saveUpdatePreference = async (key: "autoCheck" | "channel", value: 
     if (snapshot.saving || checking || installing) return;
     updateSnapshot({ saving: true, errorKey: null });
     try {
-        await invoke("save_setting", { key: key === "autoCheck" ? updateAutoCheckSetting.key : updateChannelSetting.key, value: String(value) });
+        await desktopSettings.save({ key: key === "autoCheck" ? updateAutoCheckSetting.key : updateChannelSetting.key, value: String(value) }, captureSettingsAccess());
         if (key === "autoCheck" && typeof value === "boolean") updateSnapshot({ autoCheck: value });
         if (key === "channel" && (value === "stable" || value === "preview")) {
             latestCompletion = 0;

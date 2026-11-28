@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "../lib/desktopInvoke";
+import { desktopSettings } from "../desktop/settings";
 import { listen } from "@tauri-apps/api/event";
 import type { Locale } from "../types";
 import { getCustomThemes, loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
@@ -32,7 +32,7 @@ export const useSettingsInit = ({
       const version = ++loadVersion;
       const catalog = getCustomThemes();
       try {
-        const result = await invoke<Record<string, string>>("get_settings");
+        const result = await desktopSettings.read();
         if (!alive || version !== loadVersion) return;
 
         if (catalog === getCustomThemes()) loadCustomThemesFromSettings(result);

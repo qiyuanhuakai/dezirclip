@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { SearchBar as Search, type SearchMode } from "@deziro/ui-react/components/SearchBar";
-import { invoke } from "../../../shared/lib/desktopInvoke";
+import { desktopSettings } from "../../../shared/desktop/settings";
 import { useSearch } from "../../../shared/hooks/useSearch";
 
 const ALL_MODES: SearchMode[] = ["fts", "fuzzy", "regex"];
@@ -12,7 +12,7 @@ export const SearchBar = () => {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const settings = await invoke<Record<string, string>>("get_settings");
+        const settings = await desktopSettings.read();
         const modes: SearchMode[] = ["fts"];
         if (settings["app.search_fuzzy_enabled"] !== "false") {
           modes.push("fuzzy");

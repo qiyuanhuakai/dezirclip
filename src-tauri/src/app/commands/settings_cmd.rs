@@ -5,26 +5,6 @@ use crate::error::{AppError, AppResult};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-async fn persist_host_setting(host: &crate::app::ipc_host::DesktopHost, key: &str, value: String) -> AppResult<()> {
-    use dzc_host::wire::{Method, OperationResult, RuntimeState};
-    let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await.map_err(AppError::Validation)?;
-    let method = if dzc_core::api::HistoryService::is_view_setting(key) { Method::DesktopSettingsViewSet } else { Method::DesktopSettingsCaptureSet };
-    let _: OperationResult = host.call(method, serde_json::json!({
-        "service_instance_id": state.service_instance_id, "expected_epoch": state.privacy_epoch, "key": key, "value": value
-    }), "OperationResult").await.map_err(AppError::Validation)?;
-    Ok(())
-}
-
-async fn persist_queue_setting(app: &AppHandle, key: &str, value: String) -> AppResult<()> {
-    use dzc_host::wire::{Method, OperationResult, QueueSettingParams, RuntimeState};
-    let host = app.state::<crate::app::ipc_host::DesktopHost>();
-    let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await.map_err(AppError::Validation)?;
-    let _: OperationResult = host.call(Method::DesktopQueueConfigure, QueueSettingParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, key:key.into(), value,
-    }, "OperationResult").await.map_err(AppError::Validation)?;
-    Ok(())
-}
-
 fn setting_error(error: dzc_core::api::CoreError) -> AppError {
     AppError::Database(error.to_string())
 }
@@ -174,7 +154,7 @@ fn apply_setting_state_update(
 
 #[tauri::command]
 pub async fn set_sequential_mode(app: AppHandle, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    persist_queue_setting(&app, "app.sequential_mode", enabled.to_string()).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_queue_preference("app.sequential_mode", enabled.to_string()).await?;
     state.sequential_mode.store(enabled, Ordering::Relaxed);
     Ok(())
 }
@@ -232,7 +212,7 @@ pub fn set_search_hotkey(
 
 #[tauri::command]
 pub async fn set_deduplication(host: State<'_, crate::app::ipc_host::DesktopHost>, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    persist_host_setting(&host, "app.deduplicate", enabled.to_string()).await?;
+    host.save_view_or_capture_preference("app.deduplicate", enabled.to_string()).await?;
     state.deduplicate.store(enabled, Ordering::Relaxed);
     Ok(())
 }
@@ -283,9 +263,9 @@ pub async fn save_setting(
         if let Some(window)=app_handle.get_webview_window("quick-paste") {window.hide()?;}
     }
     if matches!(key.as_str(), "app.sequential_mode" | "app.delete_after_paste" | "app.move_to_top_after_paste" | "app.paste_method") {
-        persist_queue_setting(&app_handle, &key, value.clone()).await?;
+        app_handle.state::<crate::app::ipc_host::DesktopHost>().save_queue_preference(&key, value.clone()).await?;
     } else if dzc_core::api::HistoryService::is_capture_setting(&key) || dzc_core::api::HistoryService::is_view_setting(&key) {
-        persist_host_setting(&app_handle.state::<crate::app::ipc_host::DesktopHost>(), &key, value.clone()).await?;
+        app_handle.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference(&key, value.clone()).await?;
     } else {
         db_state.set_desktop_setting(&key, &value).map_err(setting_error)?;
     }
@@ -347,7 +327,7 @@ pub fn set_window_pinned(app_handle: AppHandle, state: State<'_, HistoryService>
 pub fn get_settings(
     state: State<'_, HistoryService>,
 ) -> AppResult<std::collections::HashMap<String, String>> {
-    state.desktop_settings_snapshot().map_err(setting_error)
+    state.desktop_preferences().map_err(setting_error)
 }
 
 #[tauri::command]
@@ -361,21 +341,21 @@ pub fn set_arrow_key_selection(
 
 #[tauri::command]
 pub async fn set_persistence(host: State<'_, crate::app::ipc_host::DesktopHost>, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    persist_host_setting(&host, "app.persistent", enabled.to_string()).await?;
+    host.save_view_or_capture_preference("app.persistent", enabled.to_string()).await?;
     state.persistent.store(enabled, Ordering::Relaxed);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn set_capture_files(host: State<'_, crate::app::ipc_host::DesktopHost>, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    persist_host_setting(&host, "app.capture_files", enabled.to_string()).await?;
+    host.save_view_or_capture_preference("app.capture_files", enabled.to_string()).await?;
     state.capture_files.store(enabled, Ordering::Relaxed);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn set_capture_rich_text(host: State<'_, crate::app::ipc_host::DesktopHost>, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    persist_host_setting(&host, "app.capture_rich_text", enabled.to_string()).await?;
+    host.save_view_or_capture_preference("app.capture_rich_text", enabled.to_string()).await?;
     state.capture_rich_text.store(enabled, Ordering::Relaxed);
     Ok(())
 }
@@ -392,7 +372,7 @@ pub fn set_silent_start(
 
 #[tauri::command]
 pub async fn set_delete_after_paste(app: AppHandle, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    persist_queue_setting(&app, "app.delete_after_paste", enabled.to_string()).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_queue_preference("app.delete_after_paste", enabled.to_string()).await?;
     state.delete_after_paste.store(enabled, Ordering::Relaxed);
     Ok(())
 }
@@ -403,7 +383,7 @@ pub async fn set_privacy_protection(
     state: State<'_, crate::app_state::SettingsState>,
     enabled: bool,
 ) -> AppResult<()> {
-    persist_host_setting(&app.state::<crate::app::ipc_host::DesktopHost>(), "app.privacy_protection", enabled.to_string()).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection", enabled.to_string()).await?;
     state.privacy_protection.store(enabled, Ordering::Relaxed);
     crate::app::ipc_host::notify_privacy_change(&app).await.map_err(AppError::Validation)?;
     let _ = app.emit("clipboard-changed", ());
@@ -417,7 +397,7 @@ pub async fn set_privacy_protection_kinds(
     kinds: Vec<String>,
 ) -> AppResult<()> {
     let serialized = kinds.join(",");
-    persist_host_setting(&app.state::<crate::app::ipc_host::DesktopHost>(), "app.privacy_protection_kinds", serialized).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection_kinds", serialized).await?;
     *state.privacy_protection_kinds.lock().unwrap()=kinds;
     crate::app::ipc_host::notify_privacy_change(&app).await.map_err(AppError::Validation)?;
     Ok(())
@@ -434,7 +414,7 @@ pub async fn set_privacy_protection_custom_rules(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>();
-    persist_host_setting(&app.state::<crate::app::ipc_host::DesktopHost>(), "app.privacy_protection_custom_rules", rules).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection_custom_rules", rules).await?;
     *state.privacy_protection_custom_rules.lock().unwrap()=list;
     crate::app::ipc_host::notify_privacy_change(&app).await.map_err(AppError::Validation)?;
     Ok(())
@@ -450,30 +430,6 @@ pub fn set_sound_enabled(
     save_bool_setting(&db_state, "app.sound_enabled", enabled)
 }
 
-async fn reset_host_preferences(host: &crate::app::ipc_host::DesktopHost) -> AppResult<()> {
-    use dzc_host::wire::{LibraryStateParams, Method, OperationResult, RuntimeState};
-
-    let state: RuntimeState = host
-        .call(Method::Health, serde_json::json!({}), "RuntimeState")
-        .await
-        .map_err(AppError::Validation)?;
-    let result: OperationResult = host
-        .blocking_call(
-            Method::DesktopSettingsReset,
-            LibraryStateParams {
-                service_instance_id: state.service_instance_id,
-                expected_epoch: state.privacy_epoch,
-            },
-            "OperationResult",
-        )
-        .await
-        .map_err(AppError::Validation)?;
-    if !result.performed {
-        return Err(AppError::Validation("SettingsResetUnconfirmed".into()));
-    }
-    Ok(())
-}
-
 #[tauri::command]
 pub async fn reset_settings(
     app: AppHandle,
@@ -481,7 +437,7 @@ pub async fn reset_settings(
     history: State<'_, HistoryService>,
     settings: State<'_, SettingsState>,
 ) -> AppResult<()> {
-    reset_host_preferences(&host).await?;
+    host.reset_preferences().await?;
 
     let preferences = history.desktop_startup_preferences();
     settings.apply_preferences(&preferences);
@@ -607,7 +563,7 @@ mod tests {
         assert!(state.sound_enabled.load(Ordering::Relaxed));
         assert!(state.hide_tray_icon.load(Ordering::Relaxed));
 
-        reset_host_preferences(&host).await.unwrap();
+        host.reset_preferences().await.unwrap();
         state.apply_preferences(&history.desktop_startup_preferences());
         assert!(!state.sound_enabled.load(Ordering::Relaxed));
         assert!(!state.hide_tray_icon.load(Ordering::Relaxed));
@@ -626,6 +582,27 @@ mod tests {
         for status in ["paste_queue_changed:0", "application_settings_reset"] {
             assert!(events.events.iter().any(|event| event.data.status.as_deref() == Some(status)), "{status}");
         }
+    }
+
+    #[tokio::test]
+    async fn tauri_preference_writes_use_the_shared_host_routes() {
+        use dzc_core::api::SessionHistoryStore;
+        use std::{collections::VecDeque, path::Path, sync::Arc};
+
+        let history = HistoryService::open_desktop(Path::new(":memory:")).unwrap();
+        let host = crate::app::ipc_host::DesktopHost::synthetic_fixture(
+            history.clone(),
+            Arc::new(SessionHistoryStore::new(VecDeque::new())),
+        );
+
+        host.save_view_or_capture_preference("app.compact_mode", "true".into()).await.unwrap();
+        host.save_view_or_capture_preference("app.deduplicate", "false".into()).await.unwrap();
+        host.save_queue_preference("app.move_to_top_after_paste", "false".into()).await.unwrap();
+
+        let settings = history.desktop_preferences().unwrap();
+        assert_eq!(settings["app.compact_mode"], "true");
+        assert_eq!(settings["app.deduplicate"], "false");
+        assert_eq!(settings["app.move_to_top_after_paste"], "false");
     }
 
     #[test]

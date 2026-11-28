@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FixedCaptureRenderer } from "@deziro/ui-react/components/SettingsCapture";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { emit } from "@tauri-apps/api/event";
 import ThemedSelect from "../ThemedSelect";
 
@@ -62,7 +63,7 @@ function SelectableRenderer({ t, renderer }: RendererProps) {
                     return;
                 }
             }
-            await invoke("save_setting", { key: "app.quick_paste_renderer", value: next });
+            await desktopSettings.save({ key: "app.quick_paste_renderer", value: next }, captureSettingsAccess());
             if (mounted.current) setValue(next);
             void emit("settings-changed").catch(console.error);
         } catch {

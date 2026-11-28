@@ -1,6 +1,7 @@
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
 import { useEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "./shared/desktop/settings";
 import { emit, listen } from "@tauri-apps/api/event";
 import ToastContainer from "@deziro/ui-react/components/ToastContainer";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
@@ -572,10 +573,11 @@ const App = () => {
 
   const saveAppSetting = useCallback(async (type: string, path: string) => {
     const key = `app.${type}`;
+    const writeAccess = captureSettingsAccess();
     if (type === "excluded_source_apps") {
       const request = sourceExclusionsSaveQueue.current.then(async () => {
         try {
-          await invoke("save_setting", { key, value: path });
+          await desktopSettings.save({ key, value: path }, writeAccess);
           setAppSettings(prev => ({ ...prev, [key]: path }));
           return true;
         } catch {
@@ -590,7 +592,7 @@ const App = () => {
     if (["quick_paste_enabled", "quick_paste_layout", "quick_paste_full_sectors", "quick_paste_half_sectors", "screenshot_enabled", "quick_paste_hotkey", "screenshot_hotkey",
       "screenshot_full_hotkey", "delete_after_paste", "move_to_top_after_paste"].includes(type)) {
       try {
-        await invoke("save_setting", { key, value: path });
+        await desktopSettings.save({ key, value: path }, writeAccess);
         setAppSettings(prev => ({ ...prev, [key]: path }));
         return true;
       } catch (error) {
@@ -600,7 +602,7 @@ const App = () => {
     }
     if (["text", "rich_text", "image", "video", "code", "url"].includes(type)) {
       try {
-        await invoke("save_setting", { key, value: path });
+        await desktopSettings.save({ key, value: path }, writeAccess);
         setAppSettings(prev => ({ ...prev, [key]: path }));
       } catch (error) {
         pushToast(t("common_error") + " · " + String(error));
@@ -624,12 +626,12 @@ const App = () => {
 
     try {
       if (type === "custom_background") {
-        const request = backgroundSaveQueue.current.then(() => invoke<void>("save_setting", { key, value: path }));
+        const request = backgroundSaveQueue.current.then(() => desktopSettings.save({ key, value: path }, writeAccess));
         backgroundSaveQueue.current = request.catch(() => undefined);
         await request;
         if (import.meta.env.MODE === "mygo") await emit("custom-background-changed", path);
       } else {
-        await invoke("save_setting", { key, value: path });
+        await desktopSettings.save({ key, value: path }, writeAccess);
       }
     } catch (err) {
       console.error("保存设置失败", err);
@@ -638,7 +640,7 @@ const App = () => {
         if (backgroundGeneration !== backgroundSaveGeneration.current) return;
         let persisted = "";
         try {
-          const settings = await invoke<Record<string, string>>("get_settings");
+          const settings = await desktopSettings.read();
           persisted = settings[key] || "";
         } catch (readError) { console.error("Failed to reload saved background", readError); }
         if (backgroundGeneration !== backgroundSaveGeneration.current) return;
@@ -651,7 +653,7 @@ const App = () => {
 
   const saveSetting = useCallback((key: string, val: string) => {
     if (appSettingsRef.current[key] === val) return;
-    invoke("save_setting", { key, value: val }).catch(console.error);
+    desktopSettings.save({ key, value: val }, captureSettingsAccess()).catch(console.error);
   }, []);
 
   useSettingsSync({

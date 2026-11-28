@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { invoke } from "../lib/desktopInvoke";
+import { desktopSettings } from "../desktop/settings";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "../lib/desktopWindow";
 import { applyModeClass, applyThemeClass, ensureThemeCssLoaded, resolveThemeMode } from "../lib/themeRuntime";
@@ -130,7 +131,7 @@ export const useBackendAppearance = (quickPasteRing = false): void => {
       const version = ++appearanceVersion;
       const catalog = getCustomThemes();
       try {
-        const settings = await invoke<Record<string, string>>("get_settings");
+        const settings = await desktopSettings.read();
         if (disposed || version !== appearanceVersion) return;
         if (catalog === getCustomThemes()) loadCustomThemesFromSettings(settings ?? {});
         const { theme, colorMode } = applyTokens(settings ?? {});

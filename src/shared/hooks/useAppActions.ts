@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import { invoke } from "../lib/desktopInvoke";
+import { desktopSettings, captureSettingsAccess } from "../desktop/settings";
 
 interface UseAppActionsOptions {
   t: (key: string) => string;
@@ -38,7 +39,7 @@ export const useAppActions = ({
       message: t("reset_confirm"),
       onConfirm: async () => {
         try {
-          await invoke("reset_settings");
+          await desktopSettings.reset(captureSettingsAccess());
           if (import.meta.env.MODE !== "mygo") window.location.reload();
         } catch (err) {
           const errorMsg = t("reset_failed") + (err?.toString() || "");

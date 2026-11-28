@@ -1,8 +1,13 @@
 use super::clipboard_repo::SqliteClipboardRepository;
 use crate::{api::{AutomaticUpdatePreference, CoreError, CoreResult, QuickPastePresentation, SurfaceAppearancePreferences, UpdateAttemptChannel}, capture::CaptureSettings};
 use super::settings_repo::SqliteSettingsRepository;
-use dzc_protocol::settings::{QUICK_PASTE_LAYOUT, UPDATE_AUTO_CHECK, UPDATE_CHANNEL};
-use std::collections::HashMap;
+use dzc_protocol::settings::{DESKTOP_PREFERENCE_KEYS, QUICK_PASTE_LAYOUT, UPDATE_AUTO_CHECK, UPDATE_CHANNEL};
+use std::{collections::HashMap, sync::LazyLock};
+
+static DESKTOP_PREFERENCE_SQL: LazyLock<String> = LazyLock::new(|| {
+    let parameters = ["?"; DESKTOP_PREFERENCE_KEYS.len()].join(", ");
+    format!("SELECT key, value FROM settings WHERE key IN ({parameters})")
+});
 
 #[cfg(test)]
 mod shortcut_tests {
@@ -40,27 +45,10 @@ impl SqliteClipboardRepository {
     }
     pub(crate) fn desktop_preferences(&self) -> CoreResult<HashMap<String, String>> {
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
-        let mut query = conn.prepare("SELECT key, value FROM settings WHERE key IN (
-            'app.text','app.rich_text','app.image','app.video','app.code','app.url',
-            'app.arrow_key_selection','app.capture_files','app.capture_rich_text','app.classification_enabled',
-            'app.clipboard_item_font_size','app.clipboard_tag_font_size','app.color_mode','app.compact_mode',
-            'app.custom_background','app.custom_background_opacity','app.custom_themes','app.deduplicate',
-            'app.delete_after_paste','app.disable_webview_gpu','app.edge_docking','app.emoji_favorites',
-            'app.emoji_panel_enabled','app.emoji_panel_tab','app.excluded_source_apps','app.follow_mouse',
-            'app.font_main','app.font_mono','app.hidden_filter_chips','app.hide_tray_icon','app.hotkey',
-            'app.idle_destroy_enabled','app.idle_destroy_seconds','app.language','app.move_to_top_after_paste',
-            'app.ocr_enabled','app.paste_method','app.persistent','app.persistent_limit','app.persistent_limit_enabled',
-            'app.preview_keyboard_enabled','app.preview_opacity','app.privacy_protection',
-            'app.privacy_protection_custom_rules','app.privacy_protection_kinds','app.privacy_session_hotkey',
-            'app.quick_paste_enabled','app.quick_paste_hotkey','app.quick_paste_renderer',?3,'app.quick_paste_full_sectors','app.quick_paste_half_sectors','app.rich_paste_hotkey',
-            'app.rich_text_snapshot_cache_limit','app.rich_text_snapshot_preview','app.screenshot_enabled',
-            'app.screenshot_full_hotkey','app.screenshot_hotkey','app.search_fuzzy_enabled','app.search_hotkey',
-            'app.search_regex_enabled','app.sequential_hotkey','app.sequential_mode','app.show_app_border',
-            'app.show_scroll_top_button','app.show_search_box','app.silent_start','app.sound_enabled',
-            'app.sound_paste_enabled','app.sound_volume','app.surface_opacity','app.tag_manager_enabled',
-            'app.tag_manager_size','app.theme',?1,?2,'app.use_win_v_shortcut',
-            'app.window_width','app.window_height','app.window_pinned')").map_err(|error| CoreError::from(error.to_string()))?;
-        let rows = query.query_map([UPDATE_AUTO_CHECK.key, UPDATE_CHANNEL.key, QUICK_PASTE_LAYOUT.key], |row| Ok((row.get(0)?, row.get(1)?)))
+        let mut query = conn.prepare(DESKTOP_PREFERENCE_SQL.as_str())
+            .map_err(|error| CoreError::from(error.to_string()))?;
+        let rows = query.query_map(rusqlite::params_from_iter(DESKTOP_PREFERENCE_KEYS.iter().copied()),
+            |row| Ok((row.get(0)?, row.get(1)?)))
             .map_err(|error| CoreError::from(error.to_string()))?;
         rows.collect::<rusqlite::Result<_>>().map_err(|error| CoreError::from(error.to_string()))
     }
