@@ -65,3 +65,89 @@ func AddManual(ctx context.Context, owner *client.Client, content string, params
 	}
 	return saved.Id, nil
 }
+
+func OpenEntry(ctx context.Context, owner *client.Client, params protocol.ExternalOpenParams) error {
+	if params.ServiceInstanceId != owner.Hello().State.ServiceInstanceId || params.Id <= 0 {
+		return client.ErrProtocol
+	}
+	var result protocol.OperationResult
+	if err := owner.DesktopCall(ctx, protocol.MethodDesktopHistoryOpen, params, "OperationResult", &result); err != nil {
+		return err
+	}
+	if !result.Performed {
+		return client.ErrProtocol
+	}
+	return nil
+}
+
+func ShareEntry(ctx context.Context, owner *client.Client, params protocol.ShareEntryParams) (bool, error) {
+	if params.ServiceInstanceId != owner.Hello().State.ServiceInstanceId || params.Id == 0 {
+		return false, client.ErrProtocol
+	}
+	var result protocol.OperationResult
+	err := owner.DesktopCall(ctx, protocol.MethodDesktopHistoryShare, params, "OperationResult", &result)
+	return result.Performed, err
+}
+
+func EditTag(ctx context.Context, owner *client.Client, action string, name string, newName string, epoch uint64) error {
+	instance := owner.Hello().State.ServiceInstanceId
+	var method protocol.Method
+	var params any = protocol.LibraryTagParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Name: name}
+	switch action {
+	case "create":
+		method = protocol.MethodDesktopTagsCreate
+	case "remove":
+		method = protocol.MethodDesktopTagsRemove
+	case "rename":
+		method = protocol.MethodDesktopTagsRename
+		params = protocol.LibraryRenameParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Name: name, NewName: newName}
+	default:
+		return client.ErrProtocol
+	}
+	return ApplyOperation(ctx, owner, method, params)
+}
+
+func ClearHistory(ctx context.Context, owner *client.Client, epoch uint64) error {
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopHistoryClear, protocol.LibraryStateParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
+	})
+}
+
+func ReorderPins(ctx context.Context, owner *client.Client, pairs [][2]int64, epoch uint64) error {
+	orders := make([]protocol.LibraryPinOrder, len(pairs))
+	for i, pair := range pairs {
+		orders[i] = protocol.LibraryPinOrder{Id: pair[0], Order: pair[1]}
+	}
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopHistoryReorder, protocol.LibraryOrderParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Orders: orders,
+	})
+}
+
+func MovePin(ctx context.Context, owner *client.Client, state protocol.RuntimeState, move protocol.LibraryPinMove) error {
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopHistoryReorder, protocol.LibraryOrderParams{
+		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+		Orders: []protocol.LibraryPinOrder{}, RelativeOrder: &move,
+	})
+}
+
+func DeleteTagEntries(ctx context.Context, owner *client.Client, params protocol.LibraryTagBatchParams) (uint64, error) {
+	if params.ServiceInstanceId == "" {
+		params.ServiceInstanceId = owner.Hello().State.ServiceInstanceId
+	}
+	return deleteEntries(ctx, owner, protocol.MethodDesktopTagsDeleteEntries, params)
+}
+
+func DeleteTagWithContents(ctx context.Context, owner *client.Client, name string, epoch uint64) (uint64, error) {
+	return deleteEntries(ctx, owner, protocol.MethodDesktopTagsDeleteContents, protocol.LibraryTagParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Name: name,
+	})
+}
+
+func deleteEntries(ctx context.Context, owner *client.Client, method protocol.Method, params any) (uint64, error) {
+	var result protocol.LibraryDeleted
+	err := owner.DesktopCall(ctx, method, params, "LibraryDeleted", &result)
+	if err == nil && result.CleanupFailed {
+		err = errors.New("History was deleted, but attachment cleanup failed")
+	}
+	return result.DeletedCount, err
+}

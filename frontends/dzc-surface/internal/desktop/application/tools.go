@@ -26,12 +26,7 @@ func Transform(ctx context.Context, owner *client.Client, params protocol.ToolTr
 }
 
 func CopyTransformed(ctx context.Context, owner *client.Client, params protocol.DesktopTransformCopyParams) error {
-	var result protocol.OperationResult
-	err := owner.DesktopCall(ctx, protocol.MethodDesktopClipboardTransformCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopClipboardTransformCopy, params)
 }
 
 func QR(ctx context.Context, owner *client.Client, params protocol.ToolQrParams) (string, error) {
@@ -47,12 +42,7 @@ func (r LibraryReader) HistoryQR(ctx context.Context, params protocol.DesktopEnt
 }
 
 func CopyHistoryQR(ctx context.Context, owner *client.Client, params protocol.DesktopQrCopyParams) error {
-	var result protocol.OperationResult
-	err := owner.DesktopCall(ctx, protocol.MethodDesktopClipboardQrCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopClipboardQrCopy, params)
 }
 
 func OcrEngine(ctx context.Context, owner *client.Client) (protocol.OcrEngineInfo, error) {
@@ -82,12 +72,7 @@ func (r LibraryReader) OcrText(ctx context.Context, recognize bool, params proto
 }
 
 func CopyOCRText(ctx context.Context, owner *client.Client, params protocol.ManualOcrParams) error {
-	var result protocol.OperationResult
-	err := owner.DesktopCall(ctx, protocol.MethodDesktopClipboardOcrCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopClipboardOcrCopy, params)
 }
 
 func (r LibraryReader) RecognizeOCRWithoutText(ctx context.Context, params protocol.ManualOcrParams) error {

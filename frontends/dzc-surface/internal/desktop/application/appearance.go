@@ -17,12 +17,7 @@ func ImportTheme(ctx context.Context, owner *client.Client, path string, epoch u
 
 func ExportTheme(ctx context.Context, owner *client.Client, id, path string, epoch uint64) error {
 	params := protocol.ThemeExportParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Id: id, Path: path}
-	var result protocol.OperationResult
-	err := owner.DesktopCall(ctx, protocol.MethodDesktopThemesExport, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopThemesExport, params)
 }
 
 func RemoveTheme(ctx context.Context, owner *client.Client, id string, epoch uint64) error {
@@ -40,13 +35,14 @@ func (r LibraryReader) Background(ctx context.Context, epoch uint64, expected st
 
 // BackgroundSelected checks that an already held image is still selected.
 func (r LibraryReader) BackgroundSelected(ctx context.Context, epoch uint64, expected string) (bool, error) {
-	var result protocol.DesktopPreferences
-	params := protocol.LibraryStateParams{ServiceInstanceId: r.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
-	if _, err := r.ReadSnapshot(ctx, protocol.MethodDesktopSettingsPreferences, params, "DesktopPreferences", &result, epoch); err != nil {
+	state := r.owner.Hello().State
+	state.PrivacyEpoch = epoch
+	values, err := r.Preferences(ctx, state)
+	if err != nil {
 		return false, err
 	}
 	var settings map[string]string
-	if err := json.Unmarshal(result.Values, &settings); err != nil {
+	if err := json.Unmarshal(values, &settings); err != nil {
 		return false, err
 	}
 	return expected != "" && settings["app.custom_background"] == expected, nil
@@ -56,4 +52,10 @@ func SystemFonts(ctx context.Context, owner *client.Client) ([]protocol.DesktopF
 	var list protocol.DesktopFontList
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopSettingsFonts, protocol.ToolCatalogParams{}, "DesktopFontList", &list)
 	return list.Fonts, err
+}
+
+func (r LibraryReader) SourceIcon(ctx context.Context, params protocol.DesktopEntryParams) (*string, error) {
+	var icon protocol.SourceAppIcon
+	_, err := r.ReadSnapshot(ctx, protocol.MethodDesktopHistorySourceIcon, params, "SourceAppIcon", &icon, params.ExpectedEpoch)
+	return icon.Src, err
 }

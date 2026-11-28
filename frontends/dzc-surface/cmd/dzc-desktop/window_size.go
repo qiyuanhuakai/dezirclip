@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
 // Window events run on the UI thread. Coalesce drag events off that thread
@@ -24,10 +24,7 @@ func (l *Library) saveWindowSizes(updates <-chan mygo.Size, done chan<- struct{}
 		defer cancel()
 		status, err := l.Status(ctx)
 		if err == nil {
-			err = l.edit(ctx, protocol.MethodDesktopWindowResize, protocol.WindowSizeParams{
-				ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: status.State.PrivacyEpoch,
-				Width: uint32(pending.Width), Height: uint32(pending.Height),
-			})
+			err = application.SetWindowSize(ctx, l.owner, uint32(pending.Width), uint32(pending.Height), status.State.PrivacyEpoch)
 		}
 		if err != nil {
 			log.Printf("Saving main window size: %v", err)

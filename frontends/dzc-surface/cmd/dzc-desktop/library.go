@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -25,9 +24,7 @@ func (l *Library) Status(ctx context.Context) (protocol.ServiceStatus, error) {
 }
 
 func (l *Library) Platform(ctx context.Context) (json.RawMessage, error) {
-	var result protocol.DesktopPlatformReport
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopPlatformProbe, struct{}{}, "DesktopPlatformReport", &result)
-	return result.Report, err
+	return application.Platform(ctx, l.owner)
 }
 
 func (l *Library) SetPrivacy(ctx context.Context, params protocol.PrivacySetParams) (protocol.ServiceStatus, error) {
@@ -43,11 +40,6 @@ func (l *Library) reader() application.LibraryReader {
 		return application.NewLibraryReader(l.owner, desktopSnapshotTiming)
 	}
 	return application.NewLibraryReader(l.owner, nil)
-}
-
-func (l *Library) snapshot(ctx context.Context, method protocol.Method, params any, schema string, result any, epoch uint64) error {
-	_, err := l.reader().ReadSnapshot(ctx, method, params, schema, result, epoch)
-	return err
 }
 
 func (l *Library) Page(ctx context.Context, params protocol.DesktopPageParams, epoch uint64) ([]hostedEntry, error) {
@@ -90,26 +82,11 @@ func (l *Library) Entry(ctx context.Context, params protocol.DesktopEntryParams)
 }
 
 func (l *Library) OpenEntry(ctx context.Context, params protocol.ExternalOpenParams) error {
-	if params.ServiceInstanceId != l.owner.Hello().State.ServiceInstanceId || params.Id <= 0 {
-		return client.ErrProtocol
-	}
-	var result protocol.OperationResult
-	if err := l.owner.DesktopCall(ctx, protocol.MethodDesktopHistoryOpen, params, "OperationResult", &result); err != nil {
-		return err
-	}
-	if !result.Performed {
-		return client.ErrProtocol
-	}
-	return nil
+	return application.OpenEntry(ctx, l.owner, params)
 }
 
 func (l *Library) ShareEntry(ctx context.Context, params protocol.ShareEntryParams) (bool, error) {
-	if params.ServiceInstanceId != l.owner.Hello().State.ServiceInstanceId || params.Id == 0 {
-		return false, client.ErrProtocol
-	}
-	var result protocol.OperationResult
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopHistoryShare, params, "OperationResult", &result)
-	return result.Performed, err
+	return application.ShareEntry(ctx, l.owner, params)
 }
 
 func (l *Library) Summary(ctx context.Context, params protocol.DesktopEntryParams) (hostedEntry, error) {
@@ -118,12 +95,7 @@ func (l *Library) Summary(ctx context.Context, params protocol.DesktopEntryParam
 }
 
 func (l *Library) TagCounts(ctx context.Context, epoch uint64) (json.RawMessage, error) {
-	params := protocol.LibraryStateParams{ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
-	var counts protocol.LibraryCounts
-	if err := l.snapshot(ctx, protocol.MethodDesktopTagsCounts, params, "LibraryCounts", &counts, epoch); err != nil {
-		return nil, err
-	}
-	return counts.Values, nil
+	return l.reader().TagCounts(ctx, epoch)
 }
 
 func (l *Library) MutateEntry(ctx context.Context, params protocol.DesktopMutationParams) (int64, error) {
@@ -135,88 +107,39 @@ func (l *Library) AddManual(ctx context.Context, content string, params protocol
 }
 
 func (l *Library) TagColors(ctx context.Context, epoch uint64) (json.RawMessage, error) {
-	params := protocol.LibraryStateParams{ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
-	var colors protocol.LibraryColors
-	err := l.snapshot(ctx, protocol.MethodDesktopTagsColors, params, "LibraryColors", &colors, epoch)
-	return colors.Values, err
+	return l.reader().TagColors(ctx, epoch)
 }
 
 func (l *Library) EditTag(ctx context.Context, action string, name string, newName string, epoch uint64) error {
-	instance := l.owner.Hello().State.ServiceInstanceId
-	var method protocol.Method
-	var params any = protocol.LibraryTagParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Name: name}
-	switch action {
-	case "create":
-		method = protocol.MethodDesktopTagsCreate
-	case "remove":
-		method = protocol.MethodDesktopTagsRemove
-	case "rename":
-		method = protocol.MethodDesktopTagsRename
-		params = protocol.LibraryRenameParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Name: name, NewName: newName}
-	default:
-		return client.ErrProtocol
-	}
-	return l.edit(ctx, method, params)
+	return application.EditTag(ctx, l.owner, action, name, newName, epoch)
 }
 
 func (l *Library) edit(ctx context.Context, method protocol.Method, params any) error {
-	var result protocol.OperationResult
-	err := l.owner.DesktopCall(ctx, method, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return application.ApplyOperation(ctx, l.owner, method, params)
 }
 
 func (l *Library) ClearHistory(ctx context.Context, epoch uint64) error {
-	return l.edit(ctx, protocol.MethodDesktopHistoryClear, protocol.LibraryStateParams{
-		ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
-	})
+	return application.ClearHistory(ctx, l.owner, epoch)
 }
 
 func (l *Library) SetWindowPinned(ctx context.Context, pinned bool, epoch uint64) error {
-	return l.edit(ctx, protocol.MethodDesktopWindowPin, protocol.WindowPinParams{
-		ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Pinned: pinned,
-	})
+	return application.SetWindowPinned(ctx, l.owner, pinned, epoch)
 }
 
 func (l *Library) ReorderPins(ctx context.Context, pairs [][2]int64, epoch uint64) error {
-	orders := make([]protocol.LibraryPinOrder, len(pairs))
-	for i, pair := range pairs {
-		orders[i] = protocol.LibraryPinOrder{Id: pair[0], Order: pair[1]}
-	}
-	return l.edit(ctx, protocol.MethodDesktopHistoryReorder, protocol.LibraryOrderParams{
-		ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Orders: orders,
-	})
+	return application.ReorderPins(ctx, l.owner, pairs, epoch)
 }
 
 func (l *Library) movePin(ctx context.Context, state protocol.RuntimeState, move protocol.LibraryPinMove) error {
-	return l.edit(ctx, protocol.MethodDesktopHistoryReorder, protocol.LibraryOrderParams{
-		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
-		Orders: []protocol.LibraryPinOrder{}, RelativeOrder: &move,
-	})
+	return application.MovePin(ctx, l.owner, state, move)
 }
 
 func (l *Library) DeleteTagEntries(ctx context.Context, params protocol.LibraryTagBatchParams) (uint64, error) {
-	if params.ServiceInstanceId == "" {
-		params.ServiceInstanceId = l.owner.Hello().State.ServiceInstanceId
-	}
-	return l.deleteEntries(ctx, protocol.MethodDesktopTagsDeleteEntries, params)
+	return application.DeleteTagEntries(ctx, l.owner, params)
 }
 
 func (l *Library) DeleteTagWithContents(ctx context.Context, name string, epoch uint64) (uint64, error) {
-	return l.deleteEntries(ctx, protocol.MethodDesktopTagsDeleteContents, protocol.LibraryTagParams{
-		ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Name: name,
-	})
-}
-
-func (l *Library) deleteEntries(ctx context.Context, method protocol.Method, params any) (uint64, error) {
-	var result protocol.LibraryDeleted
-	err := l.owner.DesktopCall(ctx, method, params, "LibraryDeleted", &result)
-	if err == nil && result.CleanupFailed {
-		err = errors.New("History was deleted, but attachment cleanup failed")
-	}
-	return result.DeletedCount, err
+	return application.DeleteTagWithContents(ctx, l.owner, name, epoch)
 }
 
 func (l *Library) Preferences(ctx context.Context) (json.RawMessage, error) {
@@ -228,17 +151,11 @@ func (l *Library) Preferences(ctx context.Context) (json.RawMessage, error) {
 }
 
 func (l *Library) preferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {
-	params := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
-	var preferences protocol.DesktopPreferences
-	err := l.snapshot(ctx, protocol.MethodDesktopSettingsPreferences, params, "DesktopPreferences", &preferences, params.ExpectedEpoch)
-	return preferences.Values, err
+	return l.reader().Preferences(ctx, state)
 }
 
 func (l *Library) PasteQueue(ctx context.Context, epoch uint64) ([]int64, error) {
-	var result protocol.QueueState
-	params := protocol.LibraryStateParams{ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopQueueGet, params, "QueueState", &result)
-	return result.Ids, err
+	return application.PasteQueue(ctx, l.owner, epoch)
 }
 
 func (l *Library) queueStatus(ctx context.Context, state protocol.RuntimeState) (protocol.QueueStatus, error) {
@@ -247,14 +164,7 @@ func (l *Library) queueStatus(ctx context.Context, state protocol.RuntimeState) 
 }
 
 func (l *Library) SetPasteQueue(ctx context.Context, epoch uint64, ids []int64) error {
-	for _, id := range ids {
-		if id <= 0 {
-			return errors.New("SessionQueueUnavailable")
-		}
-	}
-	return l.edit(ctx, protocol.MethodDesktopQueueSet, protocol.QueueReplaceParams{
-		ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Ids: ids,
-	})
+	return application.SetPasteQueue(ctx, l.owner, epoch, ids)
 }
 
 func (l *Library) SetSetting(ctx context.Context, key, value string, epoch uint64) error {
@@ -262,7 +172,5 @@ func (l *Library) SetSetting(ctx context.Context, key, value string, epoch uint6
 }
 
 func (l *Library) SourceIcon(ctx context.Context, params protocol.DesktopEntryParams) (*string, error) {
-	var icon protocol.SourceAppIcon
-	err := l.snapshot(ctx, protocol.MethodDesktopHistorySourceIcon, params, "SourceAppIcon", &icon, params.ExpectedEpoch)
-	return icon.Src, err
+	return l.reader().SourceIcon(ctx, params)
 }

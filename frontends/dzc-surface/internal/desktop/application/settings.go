@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
@@ -24,8 +25,50 @@ func SetSetting(ctx context.Context, host *client.Client, key, value string, epo
 	default:
 		return errors.New("UnsupportedDesktopSetting")
 	}
+	return ApplyOperation(ctx, host, method, params)
+}
+
+func (r LibraryReader) Preferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {
+	params := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+	var preferences protocol.DesktopPreferences
+	_, err := r.ReadSnapshot(ctx, protocol.MethodDesktopSettingsPreferences, params, "DesktopPreferences", &preferences, params.ExpectedEpoch)
+	return preferences.Values, err
+}
+
+func SetWindowPinned(ctx context.Context, owner *client.Client, pinned bool, epoch uint64) error {
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopWindowPin, protocol.WindowPinParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Pinned: pinned,
+	})
+}
+
+func PasteQueue(ctx context.Context, owner *client.Client, epoch uint64) ([]int64, error) {
+	var result protocol.QueueState
+	params := protocol.LibraryStateParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
+	err := owner.DesktopCall(ctx, protocol.MethodDesktopQueueGet, params, "QueueState", &result)
+	return result.Ids, err
+}
+
+func SetPasteQueue(ctx context.Context, owner *client.Client, epoch uint64, ids []int64) error {
+	for _, id := range ids {
+		if id <= 0 {
+			return errors.New("SessionQueueUnavailable")
+		}
+	}
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopQueueSet, protocol.QueueReplaceParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Ids: ids,
+	})
+}
+
+func SetWindowSize(ctx context.Context, owner *client.Client, width, height uint32, epoch uint64) error {
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopWindowResize, protocol.WindowSizeParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Width: width, Height: height,
+	})
+}
+
+// ApplyOperation requires the Host to confirm that the requested change was applied.
+func ApplyOperation(ctx context.Context, owner *client.Client, method protocol.Method, params any) error {
 	var result protocol.OperationResult
-	if err := host.DesktopCall(ctx, method, params, "OperationResult", &result); err != nil {
+	if err := owner.DesktopCall(ctx, method, params, "OperationResult", &result); err != nil {
 		return err
 	}
 	if !result.Performed {

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
@@ -60,4 +61,20 @@ func (r LibraryReader) readEntry(ctx context.Context, method protocol.Method, pa
 		return protocol.DesktopEntry{}, protocol.RuntimeState{}, client.ErrProtocol
 	}
 	return entry, state, nil
+}
+
+func (r LibraryReader) TagCounts(ctx context.Context, epoch uint64) (json.RawMessage, error) {
+	params := protocol.LibraryStateParams{ServiceInstanceId: r.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
+	var counts protocol.LibraryCounts
+	if _, err := r.ReadSnapshot(ctx, protocol.MethodDesktopTagsCounts, params, "LibraryCounts", &counts, epoch); err != nil {
+		return nil, err
+	}
+	return counts.Values, nil
+}
+
+func (r LibraryReader) TagColors(ctx context.Context, epoch uint64) (json.RawMessage, error) {
+	params := protocol.LibraryStateParams{ServiceInstanceId: r.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
+	var colors protocol.LibraryColors
+	_, err := r.ReadSnapshot(ctx, protocol.MethodDesktopTagsColors, params, "LibraryColors", &colors, epoch)
+	return colors.Values, err
 }
