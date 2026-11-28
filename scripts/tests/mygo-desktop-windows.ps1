@@ -559,48 +559,59 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     return $reopened
 }
 
-function Test-WinVTakeover($Main, $Root) {
+function Test-WinVTakeover($Main) {
     $original = Get-SavedMainHotkeys
+    $title = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::NameProperty, 'Restart Explorer Required')
     function Answer-Restart([string]$Answer) {
-        $title = [Windows.Automation.PropertyCondition]::new(
-            [Windows.Automation.AutomationElement]::NameProperty, 'Restart Explorer Required')
         $dialog = Wait-Until {
-            $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)
+            $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
+            $ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)
         } 'Win+V did not reach the Explorer confirmation'
         $point = Get-ControlPoint $dialog $Answer ([Windows.Automation.ControlType]::Button) -RequireEnabled
         Click-Control $Main $point
     }
-    $box = Wait-Until { Get-SettingsCheckbox $Root 'Use Win+V Shortcut' } 'Win+V setting missing'
-    $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-    if ($toggle.Current.ToggleState -ne [Windows.Automation.ToggleState]::Off) { throw 'Win+V fixture must start disabled' }
+    function Wait-WinVToggle([Windows.Automation.ToggleState]$Expected, [string]$Failure) {
+        return Wait-Until {
+            $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
+            if ($ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)) { return }
+            # MyGo TogglePattern reports the UIA snapshot of the frame that
+            # created it. A new lookup observes the settings after repaint.
+            $box = Get-SettingsCheckbox $ui 'Use Win+V Shortcut'
+            if ($box -and $box.Current.IsEnabled) {
+                $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+                if ($toggle.Current.ToggleState -eq $Expected) { return $toggle }
+            }
+        } $Failure
+    }
+
+    $off = [Windows.Automation.ToggleState]::Off
+    $on = [Windows.Automation.ToggleState]::On
+    $toggle = Wait-WinVToggle $off 'Win+V fixture must start with an enabled switch in the off state'
     $toggle.Toggle()
     Answer-Restart 'Cancel'
-    $null = Wait-Until { $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::Off } 'Cancelled Win+V takeover remained enabled'
-    $null = Wait-Until { $box.Current.IsEnabled } 'Cancelled Win+V transaction did not finish'
+    $toggle = Wait-WinVToggle $off 'Cancelled Win+V takeover did not restore the switch'
     if ((Get-SavedMainHotkeys) -cne $original) { throw 'Cancelled Win+V takeover changed shortcuts' }
     Write-Output 'Verified cancelled Win+V takeover restored settings'
     $toggle.Toggle()
     Answer-Restart 'Confirm'
     $null = Wait-Until { (Get-SavedMainHotkeys) -match '(?im)^(Win|Super)\+V$' } 'Win+V was not saved after Explorer released it'
-    $null = Wait-Until { $box.Current.IsEnabled } 'Win+V takeover did not finish'
+    $null = Wait-WinVToggle $on 'Win+V takeover did not finish'
     Write-Output 'Verified confirmed Win+V takeover registered successfully'
     $window = $Main.MainWindowHandle
     $null = [MyGoInput]::SetForegroundWindow($window)
     $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $window } 'Win+V fixture lost foreground'
     [MyGoInput]::WinV()
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($window) } 'Win+V did not hide the window'
-    if ($Main.HasExited) { throw 'Win+V destroyed the WebView' }
+    if ($Main.HasExited) { throw 'Win+V destroyed the main window' }
     [MyGoInput]::WinV()
     $null = Wait-Until { [MyGoInput]::IsWindowVisible($window) } 'Win+V did not restore the same window'
-    Write-Output 'Verified physical Win+V hides and restores the same WebView'
-    # Resume reloads settings and can replace the checkbox's accessibility peer.
-    $box = Wait-Until { Get-SettingsCheckbox $Root 'Use Win+V Shortcut' } 'Resumed Win+V setting missing'
-    $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-    $null = Wait-Until { $box.Current.IsEnabled -and $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On } 'Resumed Win+V setting is not enabled'
+    Write-Output 'Verified physical Win+V hides and restores the same native window'
+    $toggle = Wait-WinVToggle $on 'Resumed Win+V setting is not enabled'
     $toggle.Toggle()
     Answer-Restart 'Confirm'
     $null = Wait-Until { (Get-SavedMainHotkeys) -ceq $original } 'Disabling Win+V did not restore shortcuts'
-    $null = Wait-Until { $box.Current.IsEnabled } 'Win+V system restoration did not finish'
+    $null = Wait-WinVToggle $off 'Win+V system restoration did not finish'
     Write-Output 'Verified cancelled and successful Win+V takeover, physical toggle, and system restoration'
 }
 
@@ -1688,7 +1699,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Test-EdgeDocking $main $root
         $main = Test-MainHotkeys $main $root $resident $exe $edit $form
         $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)
-        Test-WinVTakeover $main $root
+        Test-WinVTakeover $main
         return
     }
     if ($Capture) {
