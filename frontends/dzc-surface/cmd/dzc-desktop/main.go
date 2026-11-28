@@ -17,6 +17,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 )
 
@@ -215,8 +216,8 @@ func run() error {
 	library := &Library{owner: actions}
 	shell := &DesktopShell{diagnostics: diagnostics, resident: residentBridge{output: os.Stdout, grantFocus: grantResidentFocus}}
 	preview := &Preview{owner: actions, resident: &shell.resident}
-	systemSettings := &SystemSettings{owner: actions}
-	defer systemSettings.close()
+	systemSettings := application.NewSystemSettings(actions)
+	defer systemSettings.Close()
 	settings := library.windowPreferences(ctx)
 	follow := settings.FollowMouse != "false"
 	savedSize := settings.savedSize()

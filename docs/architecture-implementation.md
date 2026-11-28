@@ -439,3 +439,11 @@ Host 现在在连接退出时回收该连接未读完的正文快照。其他连
 Swift 会话在 I/O worker 停止使用描述符并关闭 socket 后归还名额。新增 Swift socket 测试覆盖主动关闭在途读、过期快照之后重新查询，以及取消正在等待正文的查询时独立连接仍能复制。协议生成检查通过。
 
 `021f0b86` 独立源码门禁首轮 13 分 05 秒，44 项必需结果通过。凭据 artifact `15282218787` 的 ZIP SHA-256 为 `6c012995a247ca6b09ec7f93321981d18a7b918ea1343f9514d050cce06c416b`。 [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46192747757)
+
+本轮 Linux Native Screen Host 套件通过 90 项，保留 1 项按既有条件忽略。相同源码的 macOS 26 ARM64 托管首轮通过 22 项 Swift 与 50 项 Host 测试，1 项按既有条件忽略。三项新 Swift 用例实际执行。临时签名的共享和正式 helper 均通过真实 Keychain、正文和系统剪贴板验收。已按 artifact ID 15283760620 核对 ZIP SHA-256 9c3543d10b14b505a8a451c4d1a16477bca0032e17532be66f503f77f2d324b0 及内嵌源码身份。 [Darwin 首轮验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46194527360/job/141132662232)
+
+### R5a Windows 系统设置事务
+
+Win+V 托管连接、事务回执、保活和断线回收现在由 Go 应用层持有。窗口负责询问、提权交互、Explorer 重启提示和界面反馈。状态读取、剪贴板历史开关以及管理员查询同样调用应用层。
+
+Windows 和 Linux Go 套件通过。Linux 的竞态检查执行了断线回收以及事务完成和保活退出的并发测试。

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -18,7 +19,7 @@ import (
 // All state below belongs to the main event thread. Reads stay on worker
 // goroutines and carry a presentation context and a snapshot ticket.
 type nativeMain struct {
-	system  *SystemSettings
+	system  *application.SystemSettings
 	winV    nativeWinVState
 	window  *mygo.Window
 	shell   *DesktopShell

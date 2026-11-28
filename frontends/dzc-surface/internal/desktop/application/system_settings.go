@@ -1,4 +1,4 @@
-package main
+package application
 
 import (
 	"context"
@@ -14,6 +14,10 @@ type SystemSettings struct {
 	owner   *client.Client
 	mu      sync.Mutex
 	pending *systemChange
+}
+
+func NewSystemSettings(owner *client.Client) *SystemSettings {
+	return &SystemSettings{owner: owner}
 }
 
 type systemChange struct {
@@ -34,7 +38,7 @@ func (c *systemChange) stopPolling() {
 	<-c.done
 }
 
-func (s *SystemSettings) close() {
+func (s *SystemSettings) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.pending != nil {
@@ -50,9 +54,9 @@ func (s *SystemSettings) WinVStatus(ctx context.Context) (bool, error) {
 	return result.Value, err
 }
 
-func (s *SystemSettings) IsAdmin(ctx context.Context) (bool, error) {
+func IsWindowsAdmin(ctx context.Context, owner *client.Client) (bool, error) {
 	var result protocol.WindowsSettingResult
-	err := s.owner.DesktopCall(ctx, protocol.MethodDesktopSystemAdminGet, struct{}{}, "WindowsSettingResult", &result)
+	err := owner.DesktopCall(ctx, protocol.MethodDesktopSystemAdminGet, struct{}{}, "WindowsSettingResult", &result)
 	return result.Value, err
 }
 

@@ -91,7 +91,7 @@ func (n *nativeMain) confirmWinV() {
 				return n.library.SetSetting(ctx, winVSetting, value, epoch)
 			})
 		if err != nil {
-			n.system.close()
+			n.system.Close()
 		}
 		n.window.Update(func() {
 			n.winV = nativeWinVState{}

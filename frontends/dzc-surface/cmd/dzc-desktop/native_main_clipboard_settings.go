@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -71,7 +72,7 @@ func (n *nativeMain) enableGameMode(previous string) {
 
 func (n *nativeMain) saveGameMode(session context.Context, state protocol.RuntimeState, language nativeLanguage, previous string) (bool, error) {
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
-	admin, err := (&SystemSettings{owner: n.library.owner}).IsAdmin(ctx)
+	admin, err := application.IsWindowsAdmin(ctx, n.library.owner)
 	cancel()
 	if err != nil {
 		return false, err

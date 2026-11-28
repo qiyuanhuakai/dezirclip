@@ -18,6 +18,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"golang.org/x/sys/windows"
 )
 
@@ -212,7 +213,7 @@ func prepareElevation() (bool, error) {
 	if owner.Hello().State.ServiceInstanceId != instance {
 		return true, client.ErrProtocol
 	}
-	admin, err := (&SystemSettings{owner: owner}).IsAdmin(ctx)
+	admin, err := application.IsWindowsAdmin(ctx, owner)
 	if err != nil {
 		return true, err
 	}
