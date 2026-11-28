@@ -11,8 +11,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-DESKTOP = ROOT / "frontends/dzc-surface/cmd/dzc-desktop"
-OUTPUT = DESKTOP / "character-assets"
+OUTPUT = ROOT / "assets/catalogs/character-previews"
 TWEMOJI = "b6b55fef1e8636b540a6d016a4729ca8cdf2e60b"
 GOOGLE_FONTS = "06bfe0d62a98375cb09c942fa18e68bd32cff057"
 FONTS = (

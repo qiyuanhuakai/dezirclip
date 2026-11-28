@@ -1,6 +1,6 @@
 import type { CharacterPreview } from "@deziro/ui-react/components/EmojiPicker";
-import flagAtlas from "../../../frontends/dzc-surface/cmd/dzc-desktop/character-assets/flags.png";
-import manifest from "../../../frontends/dzc-surface/cmd/dzc-desktop/character-assets/previews.json";
+import flagAtlas from "../../../assets/catalogs/character-previews/flags.png";
+import manifest from "../../../assets/catalogs/character-previews/previews.json";
 import "./characterPreview.css";
 
 const flags = new Map(manifest.flags.map((value, index) => [value, index]));

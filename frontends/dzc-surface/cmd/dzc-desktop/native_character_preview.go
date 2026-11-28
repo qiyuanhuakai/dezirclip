@@ -1,21 +1,19 @@
 package main
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
+	"io/fs"
 	"log"
 	"strings"
 	"sync"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/characterassets"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
-
-//go:embed character-assets
-var characterAssets embed.FS
 
 type characterPreviewManifest struct {
 	Flags   []string
@@ -29,7 +27,7 @@ type characterPreviewManifest struct {
 }
 
 var characterPreviews = sync.OnceValue(func() characterPreviewManifest {
-	data, err := characterAssets.ReadFile("character-assets/previews.json")
+	data, err := fs.ReadFile(characterassets.Files(), "previews/previews.json")
 	if err != nil {
 		panic(err)
 	}
@@ -46,7 +44,7 @@ type flagAtlasImage interface {
 }
 
 var flagAtlas = sync.OnceValue(func() flagAtlasImage {
-	file, err := characterAssets.Open("character-assets/flags.png")
+	file, err := characterassets.Files().Open("previews/flags.png")
 	if err != nil {
 		log.Printf("Character preview atlas: %v", err)
 		return nil
@@ -81,7 +79,7 @@ var flagPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
 var symbolPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
 	symbols := make(map[string]*uikit.CharacterPreview)
 	for _, font := range characterPreviews().Fonts {
-		data, err := characterAssets.ReadFile("character-assets/" + font.Asset)
+		data, err := fs.ReadFile(characterassets.Files(), "previews/"+font.Asset)
 		if err == nil {
 			err = ui.RegisterFont(data, font.Family)
 		}

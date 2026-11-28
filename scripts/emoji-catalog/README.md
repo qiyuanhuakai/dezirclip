@@ -27,9 +27,13 @@ node scripts/emoji-catalog/sync-embed.mjs
 
 Both renderers rank glyph and whole-name matches before word fragments. If there are no direct results, one English word or Chinese phrase of four or more characters can differ by one insertion, deletion, replacement or adjacent swap.
 
-CI and MyGo desktop packaging verify that the copy matches the source by SHA-256.
+Regenerate the shared flag atlas and preview fonts (requires Pillow and fontTools).
 
-Regenerate the shared flag atlas and preview fonts with
-`python scripts/emoji-catalog/build-previews.py` (requires Pillow and fontTools).
+```sh
+python scripts/emoji-catalog/build-previews.py
+node scripts/emoji-catalog/sync-embed.mjs
+```
+
+React reads the shared assets directly. CI and MyGo desktop packaging compare the SHA-256 of each Go copy with its source.
 The artwork credits and font notices are in
-[character-assets/NOTICE.md](../../frontends/dzc-surface/cmd/dzc-desktop/character-assets/NOTICE.md).
+[character-previews/NOTICE.md](../../assets/catalogs/character-previews/NOTICE.md).

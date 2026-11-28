@@ -1,22 +1,20 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/characterassets"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/searchtext"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"golang.org/x/text/unicode/norm"
 )
-
-//go:embed emoji-data.json
-var emojiCatalogJSON []byte
 
 type characterCatalog struct {
 	Emoji   []characterGroup
@@ -60,8 +58,12 @@ func characterNameText(text string) string {
 }
 
 var emojiCatalog = sync.OnceValue(func() characterCatalog {
+	data, err := fs.ReadFile(characterassets.Files(), "emoji.json")
+	if err != nil {
+		panic(err)
+	}
 	var catalog characterCatalog
-	if err := json.Unmarshal(emojiCatalogJSON, &catalog); err != nil {
+	if err := json.Unmarshal(data, &catalog); err != nil {
 		panic(err)
 	}
 	for _, groups := range [][]characterGroup{catalog.Emoji, catalog.Symbols} {

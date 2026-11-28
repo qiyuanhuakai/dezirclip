@@ -14,7 +14,7 @@ export default defineConfig(async ({ mode }) => {
     plugins: [react(), {
       name: "character-preview-notices",
       generateBundle() {
-        const directory = new URL("./frontends/dzc-surface/cmd/dzc-desktop/character-assets/", import.meta.url);
+        const directory = new URL("./assets/catalogs/character-previews/", import.meta.url);
         for (const name of readdirSync(directory)) {
           if (name === "NOTICE.md" || name.endsWith(".txt")) {
             this.emitFile({
