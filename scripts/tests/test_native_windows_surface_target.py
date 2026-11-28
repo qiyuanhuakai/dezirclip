@@ -1320,7 +1320,7 @@ class AccessibilityDiagnosticsTests(unittest.TestCase):
         native.desktop, native.performance_mode = 10, True
         native.process = lambda pid: {'running': pid == 10}
         panel = {'pid': 10, 'hwnd': 20, 'visible': True, 'class_name': 'Tauri Window', 'title': '',
-                 'rect': {'width': 480, 'height': 360}}
+                 'rect': {'width': 496, 'height': 369}, 'client_size': {'width': 480, 'height': 360}}
         observations = {'windows': [panel], 'foreground': {'hwnd': 20, 'pid': 10}, 'processes': []}
         native.observe = lambda: observations
         completed = SimpleNamespace(returncode=0, stdout=b'[]', stderr=b'')
@@ -1331,7 +1331,8 @@ class AccessibilityDiagnosticsTests(unittest.TestCase):
                 (21, [panel], observations['foreground']),
                 (20, [panel, {**panel, 'hwnd': 21}], observations['foreground']),
                 (20, [{**panel, 'title': 'DezirClip'}], observations['foreground']),
-                (20, [{**panel, 'rect': {'width': 580, 'height': 360}}], observations['foreground']),
+                (20, [{**panel, 'client_size': {'width': 580, 'height': 360}}], observations['foreground']),
+                (20, [{**panel, 'client_size': None}], observations['foreground']),
                 (20, [panel], {'hwnd': 20, 'pid': 11}),
                 (20, [panel], {'hwnd': 21, 'pid': 10}),
             ]:

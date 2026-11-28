@@ -66,10 +66,11 @@ export function verifyPanel(observation, renderer, desktop, helper, previous = n
     panel = { pid: desktop.pid, creation_time_100ns: desktop.creation_time_100ns,
       hwnd: actual.hwnd, rect: actual.rect };
   }
-  assert.equal(panel.rect.width, 480);
-  assert.equal(panel.rect.height, 360);
+  assert.equal(observation.foreground?.hwnd, panel.hwnd, 'The original panel must own the foreground window');
+  const observed = observation.windows.find(item => item.pid === panel.pid && item.hwnd === panel.hwnd);
+  assert.deepEqual(observed?.client_size, { width: 480, height: 360 }, 'The original panel must have a 480x360 client area');
   if (previous) for (const field of ['pid', 'creation_time_100ns', 'hwnd']) assert.equal(panel[field], previous[field]);
-  return panel;
+  return { ...panel, client_size: observed.client_size };
 }
 
 export function latencyMs(input, observation) {
@@ -186,7 +187,8 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     report.before_first_show = await request('observe');
     report.initial_panel_state = {
       tauri_matching_windows: report.before_first_show.windows.filter(window => window.pid === report.desktop_original.pid
-        && window.title === '' && window.class_name === 'Tauri Window' && window.rect?.width === 480 && window.rect?.height === 360),
+        && window.title === '' && window.class_name === 'Tauri Window'
+        && window.client_size?.width === 480 && window.client_size?.height === 360),
       mygo_processes: report.before_first_show.processes.filter(item => normalized(item.image) === normalized(helper)),
       meaning: 'Actual state immediately before first invocation after setup, not whole-application cold startup.',
     };

@@ -55,7 +55,8 @@ const sample = (ms, processes = [processRow()]) => ({ observed_monotonic_ns: Str
 const panelObservation = renderer => ({ processes: [processRow(), processRow(20, { image: helper })],
   windows: [{ hwnd: 1, pid: 10, title: 'DezirClip', visible: false },
     { hwnd: 2, pid: renderer === 'tauri' ? 10 : 20, title: '', class_name: 'Tauri Window', visible: true,
-      rect: { width: 480, height: 360 } }], foreground: { hwnd: 2, pid: renderer === 'tauri' ? 10 : 20 } });
+      rect: renderer === 'tauri' ? { width: 496, height: 369 } : { width: 480, height: 360 },
+      client_size: { width: 480, height: 360 } }], foreground: { hwnd: 2, pid: renderer === 'tauri' ? 10 : 20 } });
 
 test('query setup requires observed input and matching visible fixture rows on the exact panel', () => {
   assert.equal(QUERY_SETUP_MS, 700);
@@ -115,7 +116,9 @@ test('panel timing requires native foreground, matching geometry, warm identity 
     const changed = mutation => { const copy = structuredClone(observed); mutation(copy); return copy; };
     assert.throws(() => verifyPanel(changed(value => { value.foreground = {}; }), renderer, desktop, helper));
     assert.throws(() => verifyPanel(changed(value => { value.windows[0].visible = true; }), renderer, desktop, helper));
-    assert.throws(() => verifyPanel(changed(value => { value.windows[1].rect.width = 481; }), renderer, desktop, helper));
+    assert.throws(() => verifyPanel(changed(value => { value.windows[1].client_size.width = 481; }), renderer, desktop, helper), /480x360 client area/);
+    assert.throws(() => verifyPanel(changed(value => { delete value.windows[1].client_size; }), renderer, desktop, helper), /480x360 client area/);
+    assert.throws(() => verifyPanel(changed(value => { value.foreground.hwnd = 3; }), renderer, desktop, helper));
     assert.throws(() => verifyPanel(changed(value => { value.windows.push({ ...value.windows[1], hwnd: 3 }); }), renderer, desktop, helper));
     assert.throws(() => verifyPanel(observed, renderer, desktop, helper, { ...first, hwnd: 3 }));
   }

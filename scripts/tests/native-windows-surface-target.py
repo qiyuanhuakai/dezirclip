@@ -21,6 +21,7 @@ MAX_SCOPE_CANDIDATES = 2048
 MAX_PREEXISTING_IDENTITIES = 64
 MAX_PREEXISTING_CLOSE_ATTEMPTS = 65536
 MAX_SCOPE_AUDIT_BYTES = 256 * 1024
+PERFORMANCE_PANEL_CLIENT_SIZE = {'width': 480, 'height': 360}
 
 
 def require(value, message):
@@ -658,9 +659,15 @@ class Native:
             self.user.GetClassNameW(window, cls, len(cls))
             rect = W.RECT()
             ok = bool(self.user.GetWindowRect(window, ctypes.byref(rect)))
-            windows.append({'hwnd': int(window), 'pid': pid.value, 'thread_id': thread, 'title': name.value,
-                            'class_name': cls.value, 'visible': bool(self.user.IsWindowVisible(window)),
-                            'rect': {'x': rect.left, 'y': rect.top, 'width': rect.right - rect.left, 'height': rect.bottom - rect.top} if ok else None})
+            item = {'hwnd': int(window), 'pid': pid.value, 'thread_id': thread, 'title': name.value,
+                    'class_name': cls.value, 'visible': bool(self.user.IsWindowVisible(window)),
+                    'rect': {'x': rect.left, 'y': rect.top, 'width': rect.right - rect.left,
+                             'height': rect.bottom - rect.top} if ok else None}
+            if self.performance_mode:
+                client = W.RECT()
+                item['client_size'] = ({'width': client.right, 'height': client.bottom}
+                                       if self.user.GetClientRect(window, ctypes.byref(client)) else None)
+            windows.append(item)
             return True
         require(self.user.EnumWindows(collect, 0), 'Owned window enumeration failed')
         fg = self.user.GetForegroundWindow()
@@ -829,9 +836,8 @@ class Native:
         elif self.performance_mode and role == 'tauri':
             require(foreground.get('pid') == self.desktop and foreground.get('hwnd') == request.get('panel_hwnd')
                     and foreground.get('title') == '' and foreground.get('class_name') == 'Tauri Window'
-                    and foreground.get('visible') and foreground.get('rect', {}).get('width') == 480
-                    and foreground.get('rect', {}).get('height') == 360,
-                    'Input requires the exact observed foreground 480x360 owned Tauri panel')
+                    and foreground.get('visible') and foreground.get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE,
+                    'Input requires the exact observed foreground Tauri panel with a 480x360 client area')
             require(self.process(self.desktop)['running'], 'Original Desktop has exited')
         else:
             raise RuntimeError('Only explicit target/Surface input is permitted')
@@ -879,17 +885,18 @@ class Native:
             require(isinstance(panel_hwnd, int) and len(windows) == 1, 'Explicit unique original Tauri panel required for UIA')
             window = windows[0]
             require(window['hwnd'] == panel_hwnd and window['title'] == ''
-                    and window['rect']['width'] == 480 and window['rect']['height'] == 360
+                    and window.get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE
                     and observation['foreground'].get('hwnd') == panel_hwnd
                     and observation['foreground'].get('pid') == self.desktop
                     and self.process(self.desktop)['running'],
-                    'UIA requires the exact original foreground 480x360 Tauri panel')
+                    'UIA requires the exact original foreground Tauri panel with a 480x360 client area')
         else:
             window = next((w for w in observation['windows'] if w['pid'] == pid and w['visible']), None)
             require(window is not None, 'No visible window for the original owned Surface UIA query')
             require(any(p['pid'] == pid and Path(p['image']).resolve() == (self.root / 'candidate/dzc-surface.exe').resolve() for p in observation['processes']), 'UIA is limited to the actual owned Surface')
             if self.performance_mode:
-                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == panel_hwnd,
+                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == panel_hwnd
+                        and window.get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE,
                         'UIA requires the original foreground Surface panel')
         script = r'''[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient

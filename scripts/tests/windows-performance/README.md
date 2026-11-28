@@ -111,7 +111,7 @@ The native target requires a disposable Windows x64 runner and manual opt-in for
 comparison. The comparison receipt records the actual shared source hashes and
 verifies them again after the arms finish.
 
-Each fresh arm uses the same ten ordinary text entries and a 480×360 panel, in
+Each fresh arm uses the same ten ordinary text entries and a 480×360 panel client area, in
 Tauri/MyGo/MyGo/Tauri order. Five warmups precede thirty measured trials. Every
 trial sends one Enter and requires the complete selected text in the synthetic
 editor, with all original history IDs retained. Each arm also measures visible
