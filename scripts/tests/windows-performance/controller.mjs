@@ -47,11 +47,31 @@ export function dataset(token) {
 export function validateRows(history, rows, originalIds = null) {
   assert.equal(history.length, 10, 'Exactly ten ordinary fixture entries are required');
   assert.deepEqual(history.map(row => row.content).sort(), rows.map(row => row.content).sort());
-  assert(history.every(row => row.content_type === 'text' && row.tags.length === 0 && !row.is_pinned));
+  assert(history.every(row => Number.isSafeInteger(row.id) && row.id > 0 && row.content_type === 'text'
+    && Array.isArray(row.tags) && row.tags.length === 0 && row.is_pinned === false));
   const ids = history.map(row => row.id).sort((a, b) => a - b);
   assert.equal(new Set(ids).size, 10);
   if (originalIds) assert.deepEqual(ids, originalIds, 'No fixture entry may be consumed or replaced');
   return ids;
+}
+
+function verifyOriginalDesktop(observation, desktop) {
+  const original = observation.processes.find(item => item.pid === desktop.pid);
+  assert(original?.running && original.original_handle_retained, 'The original Desktop handle must remain live');
+  assert.equal(original.creation_time_100ns, desktop.creation_time_100ns);
+  assert.equal(normalized(original.image), normalized(desktop.image));
+  return original;
+}
+
+export function verifyHistoryReceipt(receipt, desktop, host, expected, rows, originalIds) {
+  assert.equal(receipt.peer_pid, desktop.pid, 'History must come from the original Desktop process');
+  assert.equal(receipt.core_version, expected.component_version);
+  assertHost(receipt.status, host);
+  assert.equal(receipt.status.state.privacy_epoch, host.state.privacy_epoch);
+  assert(receipt.entries.every(row => row.privacy_visibility === 'ordinary'));
+  return validateRows(receipt.entries.map(row => ({
+    id: row.id, content: row.preview, content_type: row.kind, tags: row.tags, is_pinned: row.pinned,
+  })), rows, originalIds);
 }
 
 export function verifyPanel(observation, renderer, desktop, helper, previous = null) {
@@ -60,8 +80,7 @@ export function verifyPanel(observation, renderer, desktop, helper, previous = n
   let panel;
   if (renderer === 'mygo') panel = verifyNativePanel(observation, helper, previous?.pid ?? null);
   else {
-    const root = observation.processes.find(item => item.pid === desktop.pid);
-    assert(root?.running && root.creation_time_100ns === desktop.creation_time_100ns);
+    verifyOriginalDesktop(observation, desktop);
     const actual = verifyNativeTauriPanel(observation, desktop.pid);
     panel = { pid: desktop.pid, creation_time_100ns: desktop.creation_time_100ns,
       hwnd: actual.hwnd, rect: actual.rect };
@@ -122,6 +141,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
       'Query gets a fixed 700 ms setup settle; no search-ready latency is measured.',
       'Query qualification uses read-only CDP DOM for Tauri and UIA for MyGo; these different observers can affect resource caches. No accessibility flag is forced.',
       'Main WebView remains constructed and hidden, idle destruction disabled for both renderers.',
+      'An independent read-only Host process validates complete fixture previews between trials, outside timing and resource samples.',
       'Owned process cleanup can be forced; natural application shutdown is not measured.'],
     latency_poll_delay_ms: LATENCY_POLL_MS,
     first_interactive_frame: null, search_ready: null, ime: null, dpi: null, multi_monitor: null };
@@ -131,8 +151,10 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
   try {
     const destination = path.join(root, 'candidate'); mkdirSync(destination); mkdirSync(path.join(root, 'profile'));
     const desktopPath = path.join(destination, 'dezirclip.exe'), helper = path.join(destination, 'dzc-surface.exe');
+    const historyObserver = path.join(root, 'windows_performance_history.exe');
     report.input_bytes = [copy(path.resolve(args.desktop), desktopPath), copy(path.resolve(args.helper), helper),
-      copy(path.resolve(args['helper-proof']), path.join(root, 'helper.proof.json'))];
+      copy(path.resolve(args['helper-proof']), path.join(root, 'helper.proof.json')),
+      copy(path.resolve(args['history-observer']), historyObserver)];
     const proof = json(args['helper-proof']);
     assert.equal(normalized(proof.executable), normalized(path.resolve(args.helper)));
     validateBuildProof(proof, proof.build_info, expected, regular(helper).sha256);
@@ -179,11 +201,23 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     await invoke('set_delete_after_paste', { enabled: false });
     for (const [key, value] of [['app.quick_paste_hotkey', 'Ctrl+Alt+Shift+F10'], ['app.quick_paste_enabled', 'true'],
       ['app.language', 'en'], ['app.quick_paste_renderer', renderer]]) await invoke('save_setting', { key, value });
-    const readHistory = (budget = 20000) => invoke('get_clipboard_history', { limit: 150, offset: 0, contentType: null }, budget);
     await invoke('clear_clipboard_history');
     for (const row of rows) await invoke('add_manual_item', { content: row.content, contentType: 'text', tags: [], expectedPrivacyEpoch: null, confirmPersistence: false });
-    report.history_before = await readHistory(); const originalIds = validateRows(report.history_before, rows);
+    report.history_before = await invoke('get_clipboard_history', { limit: 150, offset: 0, contentType: null });
+    const originalIds = validateRows(report.history_before, rows);
+    const readHistory = async label => {
+      const observer = new LoggedProcess(historyObserver, [path.join(root, 'profile/clipboard.db'),
+        String(report.desktop_original.pid), report.host_before.state.service_instance_id], root, 'history-' + label, environment(root));
+      await completedCommand(observer, remaining(activeDeadline, 10000));
+      const receipt = JSON.parse(observer.stdout.toString('utf8'));
+      verifyHistoryReceipt(receipt, report.desktop_original, report.host_before, expected, rows, originalIds);
+      return receipt;
+    };
+    report.history_host_before = await readHistory('before');
     await invoke('hide_window_cmd');
+    report.bridge_cleanup = await bridge.finalize();
+    assert(report.bridge_cleanup.close_confirmed, 'Main WebView observer did not close after setup');
+    bridge = null;
     report.before_first_show = await request('observe');
     report.initial_panel_state = {
       tauri_matching_windows: report.before_first_show.windows.filter(window => window.pid === report.desktop_original.pid
@@ -269,7 +303,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
       report.trials.push({ trial, warmup: trial < WARMUPS, native_visible_focus_ms: shown.native_visible_focus_ms,
         enter_to_exact_target_ms: latencyMs(enter, target), native_paste_attempts: 1,
         selected_content_sha256: sha(Buffer.from(selected.content)), shown, enter, target, target_observations: targetObservations });
-      validateRows(await readHistory(), rows, originalIds);
+      await readHistory(String(trial));
     }
     const sampleResources = async (name, panel, mainHwnd) => {
       assert(remaining(activeDeadline, ARM_ACTIVE_MS) > SETTLE_MS + SAMPLE_MS + 1000, 'Complete resource interval must fit the arm budget');
@@ -312,9 +346,12 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     report.resources.visible = await sampleResources('visible', visible.panel, mainHwnd);
     await request('keys', { ...inputRole(visible.panel), key: 'escape' }); await hidden(visible.panel);
     report.resources.hidden = await sampleResources('hidden', visible.panel, mainHwnd);
-    report.history_after = await readHistory(); validateRows(report.history_after, rows, originalIds);
-    report.host_after = await invoke('get_clipboard_host_status'); assertHost(report.host_after, report.host_before);
-    report.desktop_build_info_after = await invoke('get_build_info'); validateDesktopIdentity(report.desktop_build_info_after, expected);
+    report.history_host_after = await readHistory('after');
+    report.host_after = report.history_host_after.status;
+    const finalObservation = await request('observe');
+    report.desktop_after = verifyOriginalDesktop(finalObservation, report.desktop_original);
+    assert(finalObservation.windows.some(window => window.hwnd === mainHwnd && window.pid === report.desktop_after.pid && !window.visible),
+      'The original main window must stay hidden through final Host verification');
     const measured = report.trials.filter(trial => !trial.warmup);
     assert.equal(measured.length, MEASURED);
     report.timing = Object.fromEntries(['native_visible_focus_ms', 'enter_to_exact_target_ms'].map(field => [field,
@@ -326,10 +363,6 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     report.cleanup_started_at = cleanupStartedAt;
     report.desktop_before_cleanup = desktop ? { ...desktop.record } : null;
     const errors = [];
-    if (bridge?.socket?.readyState === WebSocket.OPEN) {
-      try { await bridge.invoke('hide_quick_paste', {}, 5000); await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'tauri' }, 5000); }
-      catch (error) { errors.push(String(error)); }
-    }
     if (bridge) {
       report.bridge_cleanup = await bridge.finalize();
       if (!report.bridge_cleanup.close_confirmed) errors.push('Actual CDP socket close was not confirmed');
@@ -402,6 +435,9 @@ export async function runComparison(args, env = process.env) {
   validateComparisonContext(env);
   assert.equal(normalized(path.resolve(args.desktop)), normalized(path.join(repository, 'target/release/dezirclip.exe')),
     'This comparison is limited to the release Desktop built by its owning job');
+  assert.equal(normalized(path.resolve(args['history-observer'])),
+    normalized(path.join(repository, 'target/release/examples/windows_performance_history.exe')),
+    'The history observer must be built in the same job as the release Desktop');
   const version = json(path.join(repository, 'package.json')).version;
   const expected = { component_version: version, source_revision: env.GITHUB_SHA, source_state: 'verified_checkout',
     build_id: version + '@' + env.GITHUB_SHA, target: 'x86_64-pc-windows-msvc', toolkit_patch_id: toolkitPatchId };
@@ -425,7 +461,8 @@ export async function runComparison(args, env = process.env) {
     fixture_id: 'phase6-windows-native-comparison-v1', desktop_build_profile: 'release',
     fixture_sources: ['controller.mjs', '../native-windows-surface.mjs', '../native-windows-surface-common.mjs',
       '../native-windows-surface-target.py', '../native-windows-lifecycle.mjs', '../native-windows-crash-events.mjs', '../native-windows-clipboard.py',
-      'process-sampler.mjs', 'tauri-query.mjs', 'native-stream.mjs'].map(name => ({ name,
+      'process-sampler.mjs', 'tauri-query.mjs', 'native-stream.mjs',
+      '../../../crates/dzc-host/examples/windows_performance_history.rs'].map(name => ({ name,
       ...regular(new URL(name, import.meta.url)) })),
     run_id: env.GITHUB_RUN_ID, run_attempt: env.GITHUB_RUN_ATTEMPT, order: ARMS, rows, arms: [],
     functional_gate: { path: args['functional-report'], ...regular(args['functional-report']) },
@@ -450,7 +487,7 @@ export async function runComparison(args, env = process.env) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const args = {}, names = ['desktop', 'helper', 'helper-proof', 'python', 'functional-report', 'quiet-note', 'output-root'];
+  const args = {}, names = ['desktop', 'helper', 'helper-proof', 'python', 'functional-report', 'quiet-note', 'output-root', 'history-observer'];
   for (let index = 2; index < process.argv.length; index += 2) {
     const key = process.argv[index].slice(2); assert(names.includes(key) && process.argv[index + 1] && !Object.hasOwn(args, key)); args[key] = process.argv[index + 1];
   }

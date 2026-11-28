@@ -122,7 +122,18 @@ The clipboard marker written before Desktop starts only calibrates the native
 target. Windows capture subscribes to subsequent changes; the fixture does not
 require that earlier marker to be imported on startup. After calibration and
 Desktop identity checks, it clears history and creates the same ten entries
-through the production manual-item command for every arm.
+through the production manual-item command for every arm. A fixture executable
+then uses the same local Host client as the product with only ordinary history
+read permission. The OS peer PID, original Host instance, version, privacy epoch
+and capture owner bind its receipt. The initial receipt matches all ten IDs and
+complete previews against the main WebView's setup read. Every trial confirms
+the same IDs and complete previews outside the measured input interval.
+
+The main CDP connection closes after setup. The two resource samples run
+without the history observer. After sampling, a final Host read confirms the same
+identity and rows. The retained native Desktop handle, its creation time and
+executable digest bind the post-run Desktop identity. The private profile is
+disposed of by owned cleanup.
 
 The query-state v4 method uses one additional, unmeasured show before every
 trial: native Ctrl+A/Backspace, 700 ms of setup, a bounded observation of

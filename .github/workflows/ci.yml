@@ -1260,7 +1260,14 @@ jobs:
 
       - name: Build the actual release Desktop with embedded frontend
         if: env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED != 'true' || env.DZC_WINDOWS_CRASH_BUILD_PROFILE != 'debug'
-        run: cargo build --release --locked --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol --bin dezirclip
+        shell: pwsh
+        run: |
+          $observer = @()
+          if ($env:DZC_WINDOWS_PERFORMANCE_ENABLED -eq 'true') {
+            $observer = @('-p', 'dzc-host', '--example', 'windows_performance_history')
+          }
+          cargo build --release --locked --manifest-path src-tauri/Cargo.toml -p dezirclip --features tauri/custom-protocol --bin dezirclip @observer
+          exit $LASTEXITCODE
 
       - name: Build the exact debug Desktop and retain its symbol receipt
         if: env.DZC_WINDOWS_CRASH_DIAGNOSTICS_ENABLED == 'true' && env.DZC_WINDOWS_CRASH_BUILD_PROFILE == 'debug'
@@ -1325,7 +1332,8 @@ jobs:
           helper = pathlib.Path('artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe')
           common = ['--desktop', 'target/release/dezirclip.exe', '--helper', str(helper), '--helper-proof', str(helper) + '.proof.json', '--python', sys.executable]
           subprocess.run(['node', 'scripts/tests/windows-performance/controller.mjs', *common,
-              '--functional-report', str(functional / 'report.json'), '--quiet-note', str(quiet), '--output-root', str(comparison)], check=True)
+              '--functional-report', str(functional / 'report.json'), '--quiet-note', str(quiet), '--output-root', str(comparison),
+              '--history-observer', 'target/release/examples/windows_performance_history.exe'], check=True)
 
       - name: Run up to five success-only diagnostic cases on the selected build
         id: crash-diagnostics
@@ -1386,6 +1394,7 @@ jobs:
           include-hidden-files: true
           path: |
             scripts/tests/windows-performance/controller.mjs
+            crates/dzc-host/examples/windows_performance_history.rs
             scripts/tests/windows-performance/native-stream.mjs
             scripts/tests/windows-performance/process-sampler.mjs
             scripts/tests/windows-performance/tauri-query.mjs

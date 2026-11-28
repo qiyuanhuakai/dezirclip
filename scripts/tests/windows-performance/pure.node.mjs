@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ARMS, WARMUPS, MEASURED, dataset, validateRows, verifyPanel, latencyMs,
-  remaining, validateResourceState, validateComparisonContext, runComparison, queryObservation, QUERY_SETUP_MS } from './controller.mjs';
+  remaining, validateResourceState, validateComparisonContext, runComparison, queryObservation, QUERY_SETUP_MS,
+  verifyHistoryReceipt } from './controller.mjs';
 import { ProcessLedger, percentile, SAMPLE_MS } from './process-sampler.mjs';
 import { domQueryObservation, quickPasteUrl, selectQuickPasteTarget, readTauriQuery } from './tauri-query.mjs';
 
@@ -106,6 +107,28 @@ test('ABBA uses identical ten complete ordinary rows and preserves IDs within ea
     assert.throws(() => validateRows([{ ...history[0], ...patch }, ...history.slice(1)], rows, ids));
   }
   assert.throws(() => validateRows(history.slice(1), rows));
+});
+
+test('each history receipt binds the read-only Host to the original desktop, epoch and complete rows', () => {
+  const rows = dataset('abcdefgh'), expected = { component_version: '0.2.0' };
+  const host = { mode: 'embedded', capture_owner: true, privacy: { active: false },
+    state: { service_instance_id: 'original-host', privacy_epoch: 4 } };
+  const receipt = { peer_pid: desktop.pid, core_version: '0.2.0', status: host,
+    entries: rows.map((row, index) => ({ id: index + 1, kind: 'text',
+      preview: row.content, tags: [], pinned: false, privacy_visibility: 'ordinary' })) };
+  const ids = verifyHistoryReceipt(receipt, desktop, host, expected, rows);
+  for (const change of [
+    value => { value.peer_pid++; }, value => { value.core_version = '0.1.9'; },
+    value => { value.status.mode = 'service'; }, value => { value.status.capture_owner = false; },
+    value => { value.status.state.service_instance_id = 'replacement-host'; },
+    value => { value.status.state.privacy_epoch++; }, value => { value.status.privacy.active = true; },
+    value => { value.entries[0].id = 100; }, value => { value.entries[0].preview = 'incomplete'; },
+    value => { value.entries[0].pinned = true; }, value => { value.entries[0].privacy_visibility = 'masked'; },
+  ]) {
+    const different = structuredClone(receipt);
+    change(different);
+    assert.throws(() => verifyHistoryReceipt(different, desktop, host, expected, rows, ids));
+  }
 });
 
 test('panel timing requires native foreground, matching geometry, warm identity and a hidden main', () => {
