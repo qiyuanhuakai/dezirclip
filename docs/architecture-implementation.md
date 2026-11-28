@@ -380,3 +380,12 @@ Windows Node 套件 114 项通过。Linux 可移植 Python 套件 345 项通过�
 历史列表和标签页的打开、删除、固定、改标签和编辑接入同一个 TypeScript 能力接口。Tauri 适配器保留命令参数、内容和原回执。MyGo 适配器按协议生成类型编码，保留 Host 实例、运行时代次、当前选择和显式持久化确认。已退役泛型桥中的五个同职责入口。确认为 UI 的职责，共享的只读状态只给 MyGo 核对当前代次。
 
 通过两种适配器的请求形状、负数会话条目、原 Host 身份、更新后的条目 ID、过期代次、缺少确认权限和待处理状态用例。473 项前端测试及协议生成核对通过。Tauri 和 MyGo Web 生产构建通过，Tauri WebView 启动冒烟通过。
+
+
+### M2 Swift 共用协议样例
+
+`258577f3` 在 Swift 测试中直接读取 Rust、Go 使用的协议样例。七种已接入 DTO 核对带额外字段和大小写别名的编码结果、必填 null，以及越界计数和事件正文的拒绝。托管 macOS 26 ARM64 首轮通过 19 项 Swift 测试，日志明确显示共用样例实际执行。49 项 Rust Host 用例通过，1 项按既有条件忽略。正式签名 helper 的启动、Keychain 和退出检查也通过。资源 artifact `15280673009` 的 ZIP 和源码绑定已核对。 [Swift 和签名 helper 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46188564460)
+
+### C2 开发 CI 并发
+
+旧配置下，同一分支的手动开发检查在 Windows ABBA 采样期间持续处于 pending。更新并发组后，`7664ac09` 的开发 CI 首次触发 17 秒后开始 Frontend，Windows ABBA 当时仍在采样。旧待运行检查取消，新运行的结果单独核对。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46188765559) [同期 Windows ABBA](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46187220303)
