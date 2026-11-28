@@ -9,12 +9,6 @@ fn setting_error(error: dzc_core::api::CoreError) -> AppError {
     AppError::Database(error.to_string())
 }
 
-fn save_bool_setting(db_state: &HistoryService, key: &str, enabled: bool) -> AppResult<()> {
-    db_state
-.set_desktop_setting(key, &enabled.to_string())
-        .map_err(setting_error)
-}
-
 fn apply_setting_state_update(
     app_handle: &AppHandle,
     settings_state: &crate::app_state::SettingsState,
@@ -361,13 +355,14 @@ pub async fn set_capture_rich_text(host: State<'_, crate::app::ipc_host::Desktop
 }
 
 #[tauri::command]
-pub fn set_silent_start(
+pub async fn set_silent_start(
     state: State<'_, crate::app_state::SettingsState>,
-    db_state: State<'_, HistoryService>,
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     enabled: bool,
 ) -> AppResult<()> {
+    host.save_view_or_capture_preference("app.silent_start", enabled.to_string()).await?;
     state.silent_start.store(enabled, Ordering::Relaxed);
-    save_bool_setting(&db_state, "app.silent_start", enabled)
+    Ok(())
 }
 
 #[tauri::command]
@@ -421,13 +416,14 @@ pub async fn set_privacy_protection_custom_rules(
 }
 
 #[tauri::command]
-pub fn set_sound_enabled(
+pub async fn set_sound_enabled(
     state: State<'_, crate::app_state::SettingsState>,
-    db_state: State<'_, HistoryService>,
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     enabled: bool,
 ) -> AppResult<()> {
+    host.save_view_or_capture_preference("app.sound_enabled", enabled.to_string()).await?;
     state.sound_enabled.store(enabled, Ordering::Relaxed);
-    save_bool_setting(&db_state, "app.sound_enabled", enabled)
+    Ok(())
 }
 
 #[tauri::command]
@@ -462,62 +458,63 @@ fn apply_tray_visibility(_app: &AppHandle, visible: bool) {
 }
 
 #[tauri::command]
-pub fn set_tray_visible(
+pub async fn set_tray_visible(
     app_handle: AppHandle,
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     state: State<'_, crate::app_state::SettingsState>,
     visible: bool,
 ) -> AppResult<()> {
+    host.save_view_or_capture_preference("app.hide_tray_icon", (!visible).to_string()).await?;
     state.hide_tray_icon.store(!visible, Ordering::Relaxed);
     apply_tray_visibility(&app_handle, visible);
-    let db_state = app_handle.state::<HistoryService>();
-    save_bool_setting(&db_state, "app.hide_tray_icon", !visible)
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_edge_docking(
-    app_handle: AppHandle,
+pub async fn set_edge_docking(
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     state: State<'_, crate::app_state::SettingsState>,
     enabled: bool,
 ) -> AppResult<()> {
     if enabled { super::capability_cmd::require_desktop_interaction().map_err(AppError::Validation)?; }
+    host.save_view_or_capture_preference("app.edge_docking", enabled.to_string()).await?;
     state.edge_docking.store(enabled, Ordering::Relaxed);
-    let db_state = app_handle.state::<HistoryService>();
-    save_bool_setting(&db_state, "app.edge_docking", enabled)
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_follow_mouse(
-    app_handle: AppHandle,
+pub async fn set_follow_mouse(
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     state: State<'_, crate::app_state::SettingsState>,
     enabled: bool,
 ) -> AppResult<()> {
     if enabled { super::capability_cmd::require_desktop_interaction().map_err(AppError::Validation)?; }
+    host.save_view_or_capture_preference("app.follow_mouse", enabled.to_string()).await?;
     state.follow_mouse.store(enabled, Ordering::Relaxed);
-    let db_state = app_handle.state::<HistoryService>();
-    save_bool_setting(&db_state, "app.follow_mouse", enabled)
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_idle_destroy_enabled(
+pub async fn set_idle_destroy_enabled(
     state: State<'_, crate::app_state::SettingsState>,
-    db_state: State<'_, HistoryService>,
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     enabled: bool,
 ) -> AppResult<()> {
+    host.save_view_or_capture_preference("app.idle_destroy_enabled", enabled.to_string()).await?;
     state.idle_destroy_enabled.store(enabled, Ordering::Relaxed);
-    save_bool_setting(&db_state, "app.idle_destroy_enabled", enabled)
+    Ok(())
 }
 
 #[tauri::command]
-pub fn set_idle_destroy_seconds(
+pub async fn set_idle_destroy_seconds(
     state: State<'_, crate::app_state::SettingsState>,
-    db_state: State<'_, HistoryService>,
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     seconds: u64,
 ) -> AppResult<()> {
     let clamped = crate::app::idle_destroyer::clamp_idle_seconds(seconds);
+    host.save_view_or_capture_preference("app.idle_destroy_seconds", clamped.to_string()).await?;
     state.idle_destroy_seconds.store(clamped, Ordering::Relaxed);
-    db_state
-.set_desktop_setting("app.idle_destroy_seconds", &clamped.to_string())
-        .map_err(setting_error)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -595,13 +592,22 @@ mod tests {
             Arc::new(SessionHistoryStore::new(VecDeque::new())),
         );
 
-        host.save_view_or_capture_preference("app.compact_mode", "true".into()).await.unwrap();
-        host.save_view_or_capture_preference("app.deduplicate", "false".into()).await.unwrap();
+        let settings_updates = [
+            ("app.compact_mode", "true"), ("app.deduplicate", "false"),
+            ("app.silent_start", "false"), ("app.sound_enabled", "true"),
+            ("app.hide_tray_icon", "true"), ("app.edge_docking", "true"),
+            ("app.follow_mouse", "false"), ("app.idle_destroy_enabled", "true"),
+            ("app.idle_destroy_seconds", "3600"),
+        ];
+        for (key, value) in settings_updates {
+            host.save_view_or_capture_preference(key, value.into()).await.unwrap();
+        }
         host.save_queue_preference("app.move_to_top_after_paste", "false".into()).await.unwrap();
 
         let settings = history.desktop_preferences().unwrap();
-        assert_eq!(settings["app.compact_mode"], "true");
-        assert_eq!(settings["app.deduplicate"], "false");
+        for (key, value) in settings_updates {
+            assert_eq!(settings[key], value, "{key}");
+        }
         assert_eq!(settings["app.move_to_top_after_paste"], "false");
     }
 

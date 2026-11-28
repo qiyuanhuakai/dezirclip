@@ -485,3 +485,7 @@ React 类型检查、480 项前端测试、Windows Tauri 二进制的 6 项设�
 `7dab7408` 的 Release 源码门禁首轮 17 分 28 秒通过 44 项必需结果。凭据 artifact `15283999640` 的 ZIP SHA-256 为 `22f75698d369a21e5f2e26a8d61961c30afb1e7e406a7c65e9e05d5be3926d52`。Windows 和 Linux 共 12 项发布作业按源码验收模式跳过。 [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46196609750)
 
 `9e7b0c04` 的 Win+V 复验通过。日志确认取消恢复设置，确认后实际注册，物理 Win+V 隐藏和唤醒同一原生窗口，禁用后恢复原系统行为。 [Windows 原生验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46197519554/job/141142024908)
+
+`3d64f72f` 的干净检出完成 Tauri 与 MyGo Web 生产构建。WebView 浏览器验收通过，覆盖打开设置、核对备份对话框样式和搜索打包的字符目录。验收日志的 SHA-256 为 `2b81e748b7ec470fd0e5a819979659510ef6f24175c6158b0f860a2daa34d753`。
+
+Tauri 的静默启动、声音、托盘、贴边、跟随鼠标和两项空闲销毁设置也通过类型化 Host 写入，并等持久化确认后更新运行时状态。Windows Tauri 二进制的 6 项设置测试通过，其中真实 Host 用例逐项核对持久化结果。
