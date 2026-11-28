@@ -345,3 +345,9 @@ AppImage 验收入口、隔离子进程和十项工具测试直接导入同一�
 正式 tag 与新增的只读 `verify-source-candidate` 调用相同的 `mode=source-acceptance`。汇总根据调用工作流核对实际 job 名称。`e6e0bf53` 首轮通过，按固定 artifact ID 核对凭据及 44 项必需结果。Windows x64 桌面任务用时 14 分 08 秒，Linux x64 用时 6 分 09 秒，整体 14 分 36 秒。与较早直接触发的源码验收相比，Windows Tauri 测试步骤由 84 秒变为 117 秒，Surface 构建由 37 秒变为 49 秒，Python 环境初始化由 37 秒变为 46 秒。40+1 正式候选、首次总耗时及托管恢复仍待单独验收。 [本轮 Release 源码门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46178076606) [前序源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46159389727)
 
 `4182ba55` 把可移植的侧车和发布路由契约移入 Frontend 的通用工具检查，并保留 Windows NSIS 任务的本机安全拒绝用例。退休操作的反例可插入任意选项列表顺序，避免新增模式碰到逗号位置便提前失败。开发 CI 首次通过，运行日志确认执行了发布路由契约。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46179388833)
+
+### R5a MyGo 外观资源和工具边界
+
+主题导入、导出、移除，背景授权和字体读取，以及文本转换、二维码、OCR 和相关剪贴板回执已迁入 Go 应用层。窗口和兼容桥调用同一套授权快照和操作回执。原生 OCR 的无正文识别沿用单次读取，预览仍限制在 16 KiB。核对被编辑的桥接文件中 45 个公开方法的签名一致。
+
+Windows 与 Linux Go 套件通过，Linux 应用层与运行时竞态检查通过。用私有 Secret Service 接入真实 Rust Service，通过主题导入、重复导入拒绝、导出与移除、选中背景验证、二维码及实际 Tesseract 识别和存储读回。隔离报告 SHA-256 为 `d09bc774efcd30905338f08e2b351066cb9c97dc05aca253725cac763324a161`。

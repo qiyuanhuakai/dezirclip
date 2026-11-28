@@ -50,11 +50,6 @@ func (l *Library) snapshot(ctx context.Context, method protocol.Method, params a
 	return err
 }
 
-func (l *Library) readSnapshot(ctx context.Context, method protocol.Method, params any, schema string, result any, epoch uint64) error {
-	_, err := l.reader().ReadSnapshotOnce(ctx, method, params, schema, result, epoch)
-	return err
-}
-
 func (l *Library) Page(ctx context.Context, params protocol.DesktopPageParams, epoch uint64) ([]hostedEntry, error) {
 	expected := l.owner.Hello().State
 	expected.PrivacyEpoch = epoch

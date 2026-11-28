@@ -14,24 +14,12 @@ func (*DesktopShell) PackageTool(ctx context.Context, action string) (json.RawMe
 }
 
 func (l *Library) Background(ctx context.Context, epoch uint64, expected string) (*string, error) {
-	var result protocol.BackgroundResource
-	params := protocol.BackgroundParams{ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, ExpectedPath: expected}
-	err := l.snapshot(ctx, protocol.MethodDesktopAppearanceBackground, params, "BackgroundResource", &result, epoch)
-	return result.Src, err
+	return l.reader().Background(ctx, epoch, expected)
 }
 
 // Reauthorize a background already held by this WebView without transferring its pixels again.
 func (l *Library) BackgroundSelected(ctx context.Context, epoch uint64, expected string) (bool, error) {
-	var result protocol.DesktopPreferences
-	params := protocol.LibraryStateParams{ServiceInstanceId: l.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
-	if err := l.snapshot(ctx, protocol.MethodDesktopSettingsPreferences, params, "DesktopPreferences", &result, epoch); err != nil {
-		return false, err
-	}
-	var settings map[string]string
-	if err := json.Unmarshal(result.Values, &settings); err != nil {
-		return false, err
-	}
-	return expected != "" && settings["app.custom_background"] == expected, nil
+	return l.reader().BackgroundSelected(ctx, epoch, expected)
 }
 
 func (l *Library) PreviewBackup(ctx context.Context, epoch uint64, path string) ([]protocol.BackupPreviewRow, error) {
@@ -51,15 +39,11 @@ func (l *Library) ExportBackup(ctx context.Context, epoch uint64, path, format s
 }
 
 func (l *Library) ToolCatalog(ctx context.Context) (protocol.ToolCatalog, error) {
-	var catalog protocol.ToolCatalog
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopToolsCatalog, protocol.ToolCatalogParams{}, "ToolCatalog", &catalog)
-	return catalog, err
+	return application.ToolCatalog(ctx, l.owner)
 }
 
 func (l *Library) SystemFonts(ctx context.Context) ([]protocol.DesktopFont, error) {
-	var list protocol.DesktopFontList
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopSettingsFonts, protocol.ToolCatalogParams{}, "DesktopFontList", &list)
-	return list.Fonts, err
+	return application.SystemFonts(ctx, l.owner)
 }
 
 func (l *Library) EmojiFavorites(ctx context.Context, epoch uint64, path *string) (protocol.EmojiFavoritesResult, error) {
@@ -75,93 +59,45 @@ func (l *Library) ImportFavoriteData(ctx context.Context, epoch uint64, dataURL 
 }
 
 func (l *Library) Classify(ctx context.Context, text string) ([]string, error) {
-	var result protocol.ToolClassification
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopToolsClassify, protocol.ToolClassifyParams{Text: text}, "ToolClassification", &result)
-	return result.Kinds, err
+	return application.Classify(ctx, l.owner, text)
 }
 
 func (l *Library) Transform(ctx context.Context, params protocol.ToolTransformParams) (string, error) {
-	var result protocol.ToolText
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopToolsTransform, params, "ToolText", &result)
-	return result.Text, err
+	return application.Transform(ctx, l.owner, params)
 }
 
 func (l *Library) CopyTransformed(ctx context.Context, params protocol.DesktopTransformCopyParams) error {
-	var result protocol.OperationResult
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopClipboardTransformCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return application.CopyTransformed(ctx, l.owner, params)
 }
 
 func (l *Library) QR(ctx context.Context, params protocol.ToolQrParams) (string, error) {
-	var result protocol.ToolText
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopToolsQr, params, "ToolText", &result)
-	return result.Text, err
+	return application.QR(ctx, l.owner, params)
 }
 
 func (l *Library) historyQR(ctx context.Context, params protocol.DesktopEntryParams) (protocol.DesktopQrPreview, error) {
-	var preview protocol.DesktopQrPreview
-	err := l.snapshot(ctx, protocol.MethodDesktopHistoryQr, params, "DesktopQrPreview", &preview, params.ExpectedEpoch)
-	return preview, err
+	return l.reader().HistoryQR(ctx, params)
 }
 
 func (l *Library) copyHistoryQR(ctx context.Context, params protocol.DesktopQrCopyParams) error {
-	var result protocol.OperationResult
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopClipboardQrCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return application.CopyHistoryQR(ctx, l.owner, params)
 }
 
 func (l *Library) OcrEngine(ctx context.Context) (protocol.OcrEngineInfo, error) {
-	var result protocol.OcrEngineInfo
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopOcrEngine, protocol.ToolCatalogParams{}, "OcrEngineInfo", &result)
-	return result, err
+	return application.OcrEngine(ctx, l.owner)
 }
 
 func (l *Library) OcrText(ctx context.Context, recognize bool, params protocol.ManualOcrParams) (protocol.ManualOcrText, error) {
-	var result protocol.ManualOcrText
-	instance := l.owner.Hello().State.ServiceInstanceId
-	method := protocol.MethodDesktopOcrStatus
-	if recognize {
-		if params.ServiceInstanceId != instance {
-			return result, client.ErrProtocol
-		}
-		method = protocol.MethodDesktopOcrRecognize
-	} else {
-		if params.ServiceInstanceId != "" && params.ServiceInstanceId != instance {
-			return result, client.ErrProtocol
-		}
-		params.Reveal = false
-		params.ServiceInstanceId = instance
-	}
-	err := l.snapshot(ctx, method, params, "ManualOcrText", &result, params.ExpectedEpoch)
-	return result, err
+	return l.reader().OcrText(ctx, recognize, params)
 }
 
 func (l *Library) copyOCRText(ctx context.Context, params protocol.ManualOcrParams) error {
-	var result protocol.OperationResult
-	err := l.owner.DesktopCall(ctx, protocol.MethodDesktopClipboardOcrCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return client.ErrProtocol
-	}
-	return err
+	return application.CopyOCRText(ctx, l.owner, params)
 }
 
 func (l *Library) recognizeForNative(ctx context.Context, params protocol.ManualOcrParams) error {
-	var result protocol.ManualOcrText
-	var noText uint32
-	params.MaxTextBytes = &noText
-	return l.readSnapshot(ctx, protocol.MethodDesktopOcrRecognize, params, "ManualOcrText", &result, params.ExpectedEpoch)
+	return l.reader().RecognizeOCRWithoutText(ctx, params)
 }
 
 func (l *Library) nativeOCRPreview(ctx context.Context, params protocol.ManualOcrParams) (protocol.ManualOcrText, error) {
-	var result protocol.ManualOcrText
-	maximum := uint32(16 * 1024)
-	params.MaxTextBytes = &maximum
-	err := l.snapshot(ctx, protocol.MethodDesktopOcrStatus, params, "ManualOcrText", &result, params.ExpectedEpoch)
-	return result, err
+	return l.reader().OCRPreview(ctx, params)
 }
