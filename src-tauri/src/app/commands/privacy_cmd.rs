@@ -1,14 +1,8 @@
 //! Trusted desktop requests use the same persistent state and opaque permissions as the Host.
-use crate::app_state::SessionHistory;
-use dzc_core::api::HistoryService;
-use dzc_core::api::{PrivacyAccessIntent, RuntimeSnapshot, SensitiveAccess};
-use crate::app::ipc_host::{DesktopHost,HostedEntry};
+use dzc_core::api::RuntimeSnapshot;
+use crate::app::ipc_host::{DesktopHost, HostedEntry};
 use dzc_host::wire::{Method,PrivacyState,PrivacySetParams,PrivacyHotkey};
-use tauri::{AppHandle, Manager};
-
-fn now() -> i64 {
-    chrono::Utc::now().timestamp_millis()
-}
+use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
 pub async fn get_clipboard_host_status(app:AppHandle)->Result<dzc_host::wire::ServiceStatus,String> {
@@ -50,99 +44,24 @@ pub async fn set_privacy_session_hotkey(app:AppHandle,hotkey:String)->Result<Str
 /// Local content actions request one record; only explicit reveal includes protected content.
 #[tauri::command]
 pub async fn get_privacy_entry(
-    app: AppHandle,
+    host: State<'_, DesktopHost>,
     id: i64,
     expected_epoch: u64,
-    expected_host_instance_id:Option<String>,
-    reveal:Option<bool>,
+    expected_host_instance_id: Option<String>,
+    reveal: Option<bool>,
 ) -> Result<HostedEntry, String> {
-    let bridge=app.state::<DesktopHost>();
-    let instance=bridge.instance()?;
-    if expected_host_instance_id.as_ref().is_some_and(|expected| expected!=&instance) {return Err("ClipboardHostInstanceChanged".into());}
-    let reveal=reveal.unwrap_or(true);
-    if let Some(entry)=bridge.entry(id,expected_epoch,reveal,None,expected_host_instance_id.as_deref(),None).await? {
-        if bridge.instance()?!=instance {return Err("ClipboardHostInstanceChanged".into());}
-        return Ok(entry);
-    }
-    if id<0 {bridge.check_instance(id,expected_host_instance_id.as_deref())?;}
-    let history = app.state::<HistoryService>();
-    let permit = history
-        .privacy()
-        .authorize_read(
-            PrivacyAccessIntent::InteractiveRead,
-            if reveal {SensitiveAccess::ExplicitUserAction}else{SensitiveAccess::Denied},
-            Some(expected_epoch),
-            now(),
-        )
-        .map_err(|error| error.to_string())?;
-    let entry = if id < 0 {
-        let session = app.state::<SessionHistory>();
-        let entry = session
-            .0
-            .lock()
-            .map_err(|_| "PrivacyStateUnavailable")?
-            .iter()
-            .find(|entry| entry.id == id)
-            .cloned()
-            .ok_or("ClipboardRecordUnavailable")?;
-        history
-            .session_entry_for_preview_authorized(&entry, &permit, now())
-            .map_err(|error| error.to_string())?
-    } else {
-        history
-            .get_entry_for_preview_authorized(id, &permit, now())
-            .map_err(|error| error.to_string())?
-            .ok_or("ClipboardRecordUnavailable")?
-    };
-    history
-        .privacy()
-        .check_read(&permit, now())
-        .map_err(|error| error.to_string())?;
-    if bridge.instance()?!=instance {return Err("ClipboardHostInstanceChanged".into());}
-    Ok(HostedEntry{entry,host_instance_id:Some(instance)})
+    host.entry(id, Some(expected_epoch), reveal.unwrap_or(true), None, expected_host_instance_id.as_deref(), None).await
 }
 
 #[tauri::command]
 pub async fn get_history_resource_preview(
-    app: AppHandle,
+    host: State<'_, DesktopHost>,
     id: i64,
     expected_epoch: u64,
     max_dimension: Option<u32>,
     include_video_frame: Option<bool>,
-    expected_host_instance_id:Option<String>,
+    expected_host_instance_id: Option<String>,
 ) -> Result<HostedEntry, String> {
-    let bridge=app.state::<DesktopHost>();
     let maximum = max_dimension.unwrap_or(384).clamp(64, 1024);
-    if let Some(entry)=bridge.entry(id,expected_epoch,false,Some(maximum),expected_host_instance_id.as_deref(),include_video_frame).await? {return Ok(entry);}
-    if id<0 {bridge.check_instance(id,expected_host_instance_id.as_deref())?;}
-    let history = app.state::<HistoryService>();
-    let permit = history
-        .privacy()
-        .authorize_read(
-            PrivacyAccessIntent::InteractiveRead,
-            SensitiveAccess::Denied,
-            Some(expected_epoch),
-            now(),
-        )
-        .map_err(|error| error.to_string())?;
-    let entry=if id > 0 {
-        history
-            .get_entry_thumbnail_authorized(id, &permit, now(), maximum, include_video_frame.unwrap_or(false))
-            .map_err(|error| error.to_string())?
-            .ok_or_else(|| "SensitiveAccessDenied".into())
-    } else {
-        let entry = app
-            .state::<SessionHistory>()
-            .0
-            .lock()
-            .map_err(|_| "PrivacyStateUnavailable")?
-            .iter()
-            .find(|entry| entry.id == id)
-            .cloned()
-            .ok_or("ClipboardRecordUnavailable")?;
-        history
-            .session_entry_thumbnail_authorized(&entry, &permit, now(), maximum, include_video_frame.unwrap_or(false))
-            .map_err(|error| error.to_string())
-    }?;
-    bridge.hosted(entry)
+    host.entry(id, Some(expected_epoch), false, Some(maximum), expected_host_instance_id.as_deref(), include_video_frame).await
 }

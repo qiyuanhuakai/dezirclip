@@ -540,15 +540,39 @@ impl DesktopHost {
         Ok((dzc_core::api::TagItemsPage{items,total:usize::try_from(page.total).map_err(|_|failed())?,
             has_more:page.has_more,next_offset:page.next_offset.map(|offset|offset as usize)},instance))
     }
-    pub async fn entry(&self,id:i64,epoch:u64,reveal:bool,thumbnail:Option<u32>,expected:Option<&str>,include_video_frame:Option<bool>)->Result<Option<HostedEntry>,String> {
-        if self.embedded()?.is_some() {return Ok(None);}
-        self.check_instance(id,expected)?;
-        let mut client=self.service_client().await?;
-        let instance=self.instance()?;
-        if client.hello.state.service_instance_id!=instance {return Err("ClipboardHostInstanceChanged".into());}
-        let body:BodySnapshot=client.call(Method::DesktopHistoryGet,DesktopEntryParams{id,expected_epoch:epoch,reveal,thumbnail_dimension:thumbnail,include_video_frame,omit_ocr_text:None,service_instance_id:instance.clone()},"BodySnapshot").await.map_err(remote_error)?;
-        let result:DesktopEntry=client.read_snapshot(body,"DesktopEntry").await.map_err(remote_error)?;
-        hosted(result,&instance).map(Some)
+    pub async fn entry(
+        &self, id: i64, epoch: Option<u64>, reveal: bool, thumbnail: Option<u32>,
+        expected: Option<&str>, include_video_frame: Option<bool>,
+    ) -> Result<HostedEntry, String> {
+        let instance = self.instance()?;
+        if expected.is_some_and(|expected| expected != instance) || (id < 0 && expected.is_none()) {
+            return Err("ClipboardHostInstanceChanged".into());
+        }
+        let request = |expected_epoch| DesktopEntryParams {
+            id, expected_epoch, reveal, thumbnail_dimension: thumbnail, include_video_frame,
+            omit_ocr_text: None, service_instance_id: instance.clone(),
+        };
+        let result = if let Some(host) = self.embedded()? {
+            let epoch = match epoch {
+                Some(epoch) => epoch,
+                None => host.snapshot().map_err(public_code)?.privacy_epoch,
+            };
+            let entry = host.embedded_preview_entry(&request(epoch)).map_err(public_code)?;
+            HostedEntry { entry, host_instance_id: Some(instance.clone()) }
+        } else {
+            let mut client = self.service_client().await?;
+            if client.hello.state.service_instance_id != instance {
+                return Err("ClipboardHostInstanceChanged".into());
+            }
+            let epoch = epoch.unwrap_or(client.hello.state.privacy_epoch);
+            let body: BodySnapshot = client.call(Method::DesktopHistoryGet, request(epoch), "BodySnapshot").await.map_err(remote_error)?;
+            let result: DesktopEntry = client.read_snapshot(body, "DesktopEntry").await.map_err(remote_error)?;
+            hosted(result, &instance)?
+        };
+        if self.instance()? != instance {
+            return Err("ClipboardHostInstanceChanged".into());
+        }
+        Ok(result)
     }
     pub async fn summary(&self,id:i64,expected:Option<&str>)->Result<Option<HostedEntry>,String> {
         if self.embedded()?.is_some() {return Ok(None);}
@@ -812,6 +836,44 @@ impl crate::domain::update_host::UpdateHost for DesktopUpdateHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn embedded_preview_uses_the_hosts_ram_history_and_caller_epoch() {
+        use base64::Engine;
+        use dzc_core::api::SessionHistoryStore;
+        use std::{collections::VecDeque, io::Cursor};
+
+        let history = HistoryService::open_desktop(std::path::Path::new(":memory:")).unwrap();
+        let mut png = Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(160, 100, image::Rgba([3, 4, 5, 255]))
+            .write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let content = format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png.into_inner()));
+        let ram: ClipboardEntry = serde_json::from_value(serde_json::json!({
+            "id": -1, "content_type": "image", "content": content, "source_app": "fixture",
+            "timestamp": 1, "preview": "", "is_pinned": false
+        })).unwrap();
+        let host = DesktopHost::synthetic_fixture(history, Arc::new(SessionHistoryStore::new(VecDeque::from([ram]))));
+        let (instance, epoch) = host.queue_state().unwrap();
+
+        for expected in [None, Some("previous-host")] {
+            let error = host.entry(-1, Some(epoch), false, Some(64), expected, None).await.err().unwrap();
+            assert_eq!(error, "ClipboardHostInstanceChanged");
+        }
+        let preview = host.entry(-1, Some(epoch), false, Some(64), Some(&instance), None).await.unwrap();
+        assert_eq!(preview.host_instance_id.as_deref(), Some(instance.as_str()));
+        assert!(!preview.entry.is_external);
+        let encoded = preview.entry.content.strip_prefix("data:image/png;base64,").unwrap();
+        let bytes = base64::engine::general_purpose::STANDARD.decode(encoded).unwrap();
+        let thumbnail = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((thumbnail.width(), thumbnail.height()), (64, 40));
+
+        let _: PrivacyState = host.call(Method::PrivacySet, PrivacySetParams {
+            active: true, duration_ms: None,
+        }, "PrivacyState").await.unwrap();
+        let error = host.entry(-1, Some(epoch), false, Some(64), Some(&instance), None).await.err().unwrap();
+        assert_eq!(error, "PrivacyEpochChanged");
+    }
+
     #[test]
     fn confirmed_fallback_keeps_history_only_host_behind_confirmed_worker_stop() {
         struct Actions;

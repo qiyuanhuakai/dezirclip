@@ -246,23 +246,13 @@ pub async fn create_new_tag(app: AppHandle, tag_name: String) -> AppResult<()> {
 
 #[tauri::command]
 pub async fn get_clipboard_content(
-    app:AppHandle,
-    state: State<'_, HistoryService>,
-    session: State<'_, SessionHistory>,
+    host: State<'_, DesktopHost>,
     id: i64,
-    expected_host_instance_id:Option<String>,
+    expected_host_instance_id: Option<String>,
 ) -> AppResult<String> {
-    let bridge=app.state::<DesktopHost>();
-    let epoch=state.runtime_snapshot(chrono::Utc::now().timestamp_millis()).map_err(|error|AppError::Validation(error.to_string()))?.privacy_epoch;
-    if let Some(entry)=bridge.entry(id,epoch,false,None,expected_host_instance_id.as_deref(),None).await.map_err(AppError::Validation)? {return Ok(entry.entry.content);}
-    bridge.check_instance(id,expected_host_instance_id.as_deref()).map_err(AppError::Validation)?;
-    let history=state;
-    let permit=history.privacy().authorize_read(dzc_core::api::PrivacyAccessIntent::InteractiveRead,dzc_core::api::SensitiveAccess::Denied,None,chrono::Utc::now().timestamp_millis()).map_err(|error|AppError::Validation(error.to_string()))?;
-    let entry=if id<0 {
-        let entry=session.0.lock().map_err(|_|AppError::Internal("PrivacyStateUnavailable".into()))?.iter().find(|entry|entry.id==id).cloned().ok_or_else(||AppError::Validation("ClipboardRecordUnavailable".into()))?;
-        history.session_entry_for_preview_authorized(&entry,&permit,chrono::Utc::now().timestamp_millis()).map_err(|error|AppError::Validation(error.to_string()))?
-    } else { history.get_entry_for_preview_authorized(id,&permit,chrono::Utc::now().timestamp_millis()).map_err(|error|AppError::Validation(error.to_string()))?.ok_or_else(||AppError::Validation("SensitiveAccessDenied".into()))? };
-    Ok(entry.content)
+    let entry = host.entry(id, None, false, None, expected_host_instance_id.as_deref(), None)
+        .await.map_err(AppError::Validation)?;
+    Ok(entry.entry.content)
 }
 
 #[tauri::command]

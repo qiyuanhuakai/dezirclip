@@ -491,3 +491,11 @@ React 类型检查、480 项前端测试、Windows Tauri 二进制的 6 项设�
 Tauri 的静默启动、声音、托盘、贴边、跟随鼠标和两项空闲销毁设置也通过类型化 Host 写入，并等持久化确认后更新运行时状态。Windows Tauri 二进制的 6 项设置测试通过，其中真实 Host 用例逐项核对持久化结果。
 
 `3d64f72f` 的托管源码验收在 Frontend 翻译检查及 Windows/Linux Surface 构建的同一生成器处失败。新增的桌面快照键不携带翻译标签。生成器跳过该明确定义的快照分组，继续检查其余设置的翻译。Windows 和 Linux 的翻译校验、MyGo 内嵌翻译一致性检查通过。 [首次托管结果](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46200172888)
+
+`de93e358` 的托管 Release 源码验收首轮用时 14 分 34 秒，核对双 x64 和 44 项必需结果。按固定 ID `15285764082` 下载的凭据 ZIP SHA-256 为 `b1b8e206259b071d4896c538b73bef8cd0ce336e13878038c59187f59efccaa5`。该模式按计划跳过 12 项发布任务。 [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46201072666)
+
+### R6 桌面条目详情与缩略图
+
+条目正文、显式揭示和缩略图改由 Host 同时处理 SQLite 与内存历史。嵌入模式直接调用 Host，保留已授权的本地条目结构。服务模式继续使用已授权的帧和快照。两种模式共享读取许可、图片与视频预览的生成逻辑。缩放前释放内存历史锁，读完重新核对隐私许可，Tauri 回复前再次核对 Host 实例。
+
+Windows 和 Linux 分别通过 6 项 Host 桌面测试及实际 Tauri 二进制的嵌入模式回归。Tauri 用例验证从 Host 的内存历史取得真实 PNG 缩略图、正确缩放、拒绝缺失或已更换的实例，并在隐私会话变更后拒绝旧 epoch。

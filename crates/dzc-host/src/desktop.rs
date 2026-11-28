@@ -120,6 +120,49 @@ impl Host {
         self.history.embedded_history_page(&self.session, query, limit)
     }
 
+    /// Read through the same repositories and privacy permits as the framed Desktop route.
+    pub fn embedded_preview_entry(&self, request: &DesktopEntryParams) -> Result<api::ClipboardEntry, WireErrorCode> {
+        if request.service_instance_id != self.instance_id() {
+            return Err(WireErrorCode::PrivacyBlocked);
+        }
+        let now = crate::router::now_ms()?;
+        let permit = self.preview_permit(request, now).map_err(crate::router::privacy_error)?;
+        let row = self.read_preview_entry(request, &permit, now).map_err(crate::router::privacy_error)?
+            .ok_or(WireErrorCode::NotFound)?;
+        self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
+        Ok(row)
+    }
+
+    fn preview_permit(&self, request: &DesktopEntryParams, now: i64) -> api::PrivacyResult<PrivacyReadPermit> {
+        let access = if request.reveal { api::SensitiveAccess::ExplicitUserAction } else { api::SensitiveAccess::Denied };
+        self.history.privacy().authorize_read(
+            api::PrivacyAccessIntent::InteractiveRead, access, Some(request.expected_epoch), now,
+        )
+    }
+
+    fn read_preview_entry(
+        &self, request: &DesktopEntryParams, permit: &PrivacyReadPermit, now: i64,
+    ) -> api::PrivacyResult<Option<api::ClipboardEntry>> {
+        let video_frame = request.include_video_frame.unwrap_or(false);
+        let mut row = if request.id < 0 {
+            let row = self.session.lock().map_err(|_| api::PrivacyError::PrivacyStateUnavailable)?
+                .iter().find(|row| row.id == request.id).cloned();
+            row.map(|row| match request.thumbnail_dimension {
+                Some(maximum) => self.history.session_entry_thumbnail_authorized(&row, permit, now, maximum, video_frame),
+                None => self.history.session_entry_for_preview_authorized(&row, permit, now),
+            }).transpose()?
+        } else {
+            match request.thumbnail_dimension {
+                Some(maximum) => self.history.get_entry_thumbnail_authorized(request.id, permit, now, maximum, video_frame),
+                None => self.history.get_entry_for_preview_authorized(request.id, permit, now),
+            }?
+        };
+        if let Some(row) = row.as_mut().filter(|_| request.omit_ocr_text == Some(true)) {
+            row.ocr_text = None;
+        }
+        Ok(row)
+    }
+
     pub fn tag_page_owned(&self, request: DesktopTagPageParams) -> Result<DesktopTagItemsPage, WireErrorCode> {
         value("DesktopTagPageParams", &request)?;
         if request.service_instance_id != self.snapshot()?.service_instance_id { return Err(WireErrorCode::PrivacyBlocked); }
@@ -168,8 +211,7 @@ impl Host {
         }
         let request: DesktopEntryParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
         if request.service_instance_id != self.snapshot()?.service_instance_id { return Err(WireErrorCode::PrivacyBlocked); }
-        let permit = self.history.privacy().authorize_read(api::PrivacyAccessIntent::InteractiveRead,
-            if request.reveal { api::SensitiveAccess::ExplicitUserAction } else { api::SensitiveAccess::Denied }, Some(request.expected_epoch), now).map_err(blocked)?;
+        let permit = self.preview_permit(&request, now).map_err(blocked)?;
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         if matches!(method, Method::DesktopHistorySourceIcon | Method::DesktopHistoryLocalVideo) {
             if request.reveal || request.thumbnail_dimension.is_some() {
@@ -205,22 +247,7 @@ impl Host {
             value("SourceAppIcon", &icon)?;
             return self.authorized_snapshot(session, &permit, &icon);
         }
-        let mut row = if request.id < 0 {
-            let session = self.session.lock().map_err(|_| WireErrorCode::Unavailable)?;
-            let row = session.iter().find(|row| row.id == request.id).ok_or(WireErrorCode::NotFound)?;
-            match request.thumbnail_dimension {
-                Some(maximum) => self.history.session_entry_thumbnail_authorized(row, &permit, now, maximum, request.include_video_frame.unwrap_or(false)),
-                None => self.history.session_entry_for_preview_authorized(row, &permit, now),
-            }.map_err(blocked)?
-        } else {
-            match request.thumbnail_dimension {
-                Some(maximum) => self.history.get_entry_thumbnail_authorized(request.id, &permit, now, maximum, request.include_video_frame.unwrap_or(false)),
-                None => self.history.get_entry_for_preview_authorized(request.id, &permit, now),
-            }.map_err(blocked)?.ok_or(WireErrorCode::NotFound)?
-        };
-        if request.omit_ocr_text == Some(true) {
-            row.ocr_text = None;
-        }
+        let row = self.read_preview_entry(&request, &permit, now).map_err(blocked)?.ok_or(WireErrorCode::NotFound)?;
         let row = entry(row, false);
         value("DesktopEntry", &row)?;
         self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(blocked)?;
