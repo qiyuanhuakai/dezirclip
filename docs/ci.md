@@ -39,7 +39,7 @@
 
 tag 源码准入的 Tauri 任务会恢复可用的 Rust 缓存，跳过本 tag 独占缓存的保存步骤。手动源码准入实跑中，Windows 桌面任务最后的 Rust 缓存保存耗时 1 分 46 秒。跨 tag 的缓存访问范围见 [GitHub 缓存说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。 [手动源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46122651572)
 
-PR 更新和新的 master push 会取消同组旧 CI。手动 full 不适用该取消条件。Darwin 专项使用独立的并发组，可与同一分支的 Windows/Linux 检查同时运行。普通日常检查的耗时目标仍为 10 分钟以内；排队、外部下载和真实原生验收耗时须分别记录，超时或取消不能算成功。
+PR 更新和新的 master push 会取消同组旧 CI。手动 full 不适用该取消条件。Windows ABBA、Darwin 专项和候选源码验收各用自己的并发组。普通开发检查和手动 `mode=development` 使用开发组，可以在同一分支的 ABBA 采样期间执行。普通日常检查的耗时目标仍为 10 分钟以内；排队、外部下载和真实原生验收耗时须分别记录，超时或取消不能算成功。
 
 Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对包的 `LSMinimumSystemVersion`、启动器与内嵌 helper 的 ARM64 架构，以及两份 Mach-O 的 macOS 最低版本。实际运行使用 GitHub 托管 macOS 26 ARM64。macOS 13 实跑需要独立环境。 [GitHub 托管镜像范围](https://github.com/actions/runner-images) [Rust Darwin 部署目标](https://doc.rust-lang.org/rustc/platform-support/apple-darwin.html)
 
