@@ -389,3 +389,8 @@ Windows Node 套件 114 项通过。Linux 可移植 Python 套件 345 项通过�
 ### C2 开发 CI 并发
 
 旧配置下，同一分支的手动开发检查在 Windows ABBA 采样期间持续处于 pending。更新并发组后，`7664ac09` 的开发 CI 首次触发 17 秒后开始 Frontend，Windows ABBA 当时仍在采样。旧待运行检查取消，新运行的结果单独核对。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46188765559) [同期 Windows ABBA](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46187220303)
+
+
+`c6caffc1` 首次 ABBA 已完成 Tauri 的第一轮全量采样，包含 5 次预热、30 次正式粘贴和可见及隐藏资源样本。随后 MyGo 完成 15 次粘贴，隐藏 Tauri 主 WebView 的 CDP 请求超时。失败前主窗口日志多次报告接受挂起，前一轮快捷键丢失的问题未复现。比较仍未全部通过。已按 artifact `15281250698` 核对 ZIP SHA-256 `86bf3757f57e645f54c9fa1846bb82e6660a85979ec87cfd23e7b73e34b18174`。保留每次试验的历史核对，并计划让这项观察通过同一 Embedded Host 的本地 IPC 完成，使挂起的主 WebView 不再负责回传历史。 [Windows ABBA 原始报告](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46187220303)
+
+`7664ac09` 的开发 CI 首次运行通过，从触发到结束用时 3 分 53 秒。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46188765559)
