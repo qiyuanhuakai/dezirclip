@@ -7,12 +7,12 @@ import { performance } from 'node:perf_hooks';
 import {
   repository, sha, json, delay, normalized, regular, owned, save, copy, canarySnapshot,
   environment, LoggedProcess, NativeChannel, Bridge, completedCommand, availablePort,
-  within, finalizeManagedChild, stopManagedChild, exitFailedController,
   fixedSurfaceInputs, toolkitPatchId, validateCiContext, validateBuildProof,
   validateDesktopIdentity, verifyNativePanel, verifyNativeTauriPanel,
-} from './native-plumbing.mjs';
+} from '../native-windows-surface-common.mjs';
+import { within, finalizeManagedChild, stopManagedChild, exitFailedController } from '../native-windows-lifecycle.mjs';
 import { ProcessLedger, percentile, SAMPLE_INTERVAL_MS, SETTLE_MS, SAMPLE_MS } from './process-sampler.mjs';
-import { collectOwnedCrashEvents, desktopExitVerdict } from './native-windows-crash-events.mjs';
+import { collectOwnedCrashEvents, desktopExitVerdict } from '../native-windows-crash-events.mjs';
 import { domQueryObservation, readTauriQuery } from './tauri-query.mjs';
 
 export const ARMS = ['tauri', 'mygo', 'mygo', 'tauri'];
@@ -149,7 +149,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     try { writeSync(marker, Buffer.from('Phase6 comparison owned startup canary.\n')); fsyncSync(marker); } finally { closeSync(marker); }
     canary = canarySnapshot(canaryDirectory); report.startup_canary_before = canary;
     const port = await availablePort(); report.cdp_port = port;
-    native = new NativeChannel(args.python, root, expected.source_revision, port);
+    native = new NativeChannel(args.python, root, expected.source_revision, port, { performanceMode: true });
     await within(native.ready, 20000, 'Owned native target bootstrap timed out');
     const seedText = 'nativeupgradefixturemarker' + randomUUID().replaceAll('-', '') + '-native-a';
     const seed = new LoggedProcess(args.python, ['-B', path.join(repository, 'scripts/tests/native-windows-clipboard.py')], root,
@@ -421,7 +421,9 @@ export async function runComparison(args, env = process.env) {
   const rows = dataset(randomUUID().replaceAll('-', '').slice(0, 12).replace(/[0-9]/g, character => String.fromCharCode(97 + Number(character))));
   const report = { schema_version: 1, kind: 'phase6_windows_native_comparison_v1', status: 'running', source_revision: expected.source_revision,
     fixture_id: 'phase6-windows-native-comparison-v1', desktop_build_profile: 'release',
-    fixture_sources: ['controller.mjs', 'native-plumbing.mjs', 'native-target.py', 'native-windows-lifecycle.mjs', 'process-sampler.mjs', 'native-windows-crash-events.mjs', 'tauri-query.mjs', 'native-stream.mjs'].map(name => ({ name,
+    fixture_sources: ['controller.mjs', '../native-windows-surface.mjs', '../native-windows-surface-common.mjs',
+      '../native-windows-surface-target.py', '../native-windows-lifecycle.mjs', '../native-windows-crash-events.mjs', '../native-windows-clipboard.py',
+      'process-sampler.mjs', 'tauri-query.mjs', 'native-stream.mjs'].map(name => ({ name,
       ...regular(new URL(name, import.meta.url)) })),
     run_id: env.GITHUB_RUN_ID, run_attempt: env.GITHUB_RUN_ATTEMPT, order: ARMS, rows, arms: [],
     functional_gate: { path: args['functional-report'], ...regular(args['functional-report']) },
@@ -431,7 +433,16 @@ export async function runComparison(args, env = process.env) {
     for (const [index, renderer] of ARMS.entries()) report.arms.push(await runArm(args, expected, renderer, rows, root, index));
     report.status = 'passed';
   } catch (error) { report.status = 'failed'; report.error = String(error.stack ?? error); }
-  finally { save(path.join(root, 'comparison.json'), report); }
+  finally {
+    try {
+      for (const { name, ...expected } of report.fixture_sources) assert.deepEqual(regular(new URL(name, import.meta.url)), expected);
+    } catch (error) {
+      report.status = 'failed';
+      report.source_integrity_error = String(error);
+      report.error ??= report.source_integrity_error;
+    }
+    save(path.join(root, 'comparison.json'), report);
+  }
   assert.equal(report.status, 'passed', report.error);
   return report;
 }

@@ -23,6 +23,7 @@ SOURCE_PATHS = (
     'scripts/tests/windows-crash-sequence.py', 'scripts/tests/windows-crash-diagnostics.py',
     'scripts/tests/windows-crash-diagnostics.ps1', 'scripts/tests/native-windows-surface.mjs',
     'scripts/tests/native-windows-surface-target.py', 'scripts/tests/native-windows-clipboard.py',
+    'scripts/tests/native-windows-surface-common.mjs', 'scripts/tests/windows-performance/native-stream.mjs',
     'scripts/tests/native-windows-crash-events.mjs', 'scripts/build-surface.mjs',
     'scripts/release-windows-upgrade.mjs', 'scripts/mygo-surface-patch.mjs',
     'scripts/generate-surface-tokens.mjs', '.github/workflows/ci.yml',

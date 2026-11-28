@@ -133,8 +133,11 @@ def guarded_root(value, source):
 
 
 class Native:
-    def __init__(self, root):
+    performance_mode = False
+
+    def __init__(self, root, *, performance_mode=False):
         self.root = root
+        self.performance_mode = performance_mode
         self.user = ctypes.WinDLL('user32', use_last_error=True)
         self.kernel = ctypes.WinDLL('kernel32', use_last_error=True)
         self.psapi = ctypes.WinDLL('psapi', use_last_error=True)
@@ -662,12 +665,37 @@ class Native:
         require(self.user.EnumWindows(collect, 0), 'Owned window enumeration failed')
         fg = self.user.GetForegroundWindow()
         foreground = next((w for w in windows if w['hwnd'] == fg), None)
-        return {'processes': processes, 'windows': windows, 'foreground': foreground or {'kind': 'other-uninspected'},
+        observation = {'processes': processes, 'windows': windows, 'foreground': foreground or {'kind': 'other-uninspected'},
+                       'ownership_scope': getattr(self, 'last_tree_scope', None),
+                       'target_hwnd': int(self.target), 'edit_hwnd': int(self.edit),
+                       'alternate_hwnd': int(self.alternate),
+                       'target_focus': self.focus_snapshot(),
+                       'memory_scope': 'All observed Desktop descendants; working set/private commit are not PSS or USS.'}
+        if self.performance_mode:
+            observation['observed_monotonic_ns'] = str(time.monotonic_ns())
+        return observation
+
+    def resource_observation(self, request):
+        processes = self.tree()
+        hwnd, pid = request.get('panel_hwnd'), request.get('panel_pid')
+        require(isinstance(hwnd, int) and hwnd > 0 and isinstance(pid, int) and pid > 0,
+                'Explicit owned panel identity required')
+        require(any(item['pid'] == pid and item['running'] for item in processes),
+                'The original measured panel process has exited')
+        owner = W.DWORD()
+        require(self.user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner)) and owner.value == pid,
+                'Measured panel no longer belongs to its original process')
+        main = request.get('main_hwnd')
+        require(isinstance(main, int) and main > 0
+                and self.user.GetWindowThreadProcessId(main, ctypes.byref(owner)) and owner.value == self.desktop,
+                'The measured retained main window must still belong to the original Desktop')
+        foreground = self.user.GetForegroundWindow()
+        return {'processes': processes, 'observed_monotonic_ns': str(time.monotonic_ns()),
                 'ownership_scope': getattr(self, 'last_tree_scope', None),
-                'target_hwnd': int(self.target), 'edit_hwnd': int(self.edit),
-                'alternate_hwnd': int(self.alternate),
-                'target_focus': self.focus_snapshot(),
-                'memory_scope': 'All observed Desktop descendants; working set/private commit are not PSS or USS.'}
+                'panel': {'hwnd': hwnd, 'pid': pid, 'visible': bool(self.user.IsWindowVisible(hwnd)),
+                          'foreground': foreground == hwnd},
+                'main': {'hwnd': main, 'visible': bool(self.user.IsWindowVisible(main))},
+                'foreground_target': foreground == self.target}
 
     def activate(self, alternate=False):
         window, edit = (self.alternate, self.alternate_edit) if alternate else (self.target, self.edit)
@@ -798,6 +826,13 @@ class Native:
             require(foreground.get('hwnd') == int(self.target), 'Input target is not the dedicated foreground target')
         elif role == 'surface':
             require(any(p['pid'] == foreground.get('pid') and Path(p['image']).resolve() == (self.root / 'candidate/dzc-surface.exe').resolve() for p in observation['processes']), 'Native Surface is not foreground')
+        elif self.performance_mode and role == 'tauri':
+            require(foreground.get('pid') == self.desktop and foreground.get('hwnd') == request.get('panel_hwnd')
+                    and foreground.get('title') == '' and foreground.get('class_name') == 'Tauri Window'
+                    and foreground.get('visible') and foreground.get('rect', {}).get('width') == 480
+                    and foreground.get('rect', {}).get('height') == 360,
+                    'Input requires the exact observed foreground 480x360 owned Tauri panel')
+            require(self.process(self.desktop)['running'], 'Original Desktop has exited')
         else:
             raise RuntimeError('Only explicit target/Surface input is permitted')
         inputs = []
@@ -808,6 +843,8 @@ class Native:
             inputs.append(item)
         chords = {'hotkey': [0x11, 0x12, 0x10, 0x79], 'select-all': [0x11, 0x41],
                   'escape': [0x1B], 'enter': [0x0D], 'down': [0x28], 'up': [0x26], 'paste': [0x11, 0x56]}
+        if self.performance_mode:
+            chords['backspace'] = [0x08]
         if request.get('key'):
             require(request['key'] in chords, 'Unrecognized bounded key command')
             if request['key'] == 'paste':
@@ -835,11 +872,25 @@ class Native:
                 'input_monotonic_ns': str(input_monotonic_ns), 'input_returned_monotonic_ns': str(input_returned_monotonic_ns),
                 'keyboard_before': keyboard_before, 'keyboard_after': keyboard_after}
 
-    def accessibility(self, pid):
+    def accessibility(self, pid, panel_hwnd=None):
         observation = self.observe()
-        window = next((w for w in observation['windows'] if w['pid'] == pid and w['visible']), None)
-        require(window is not None, 'No visible window for the original owned Surface UIA query')
-        require(any(p['pid'] == pid and Path(p['image']).resolve() == (self.root / 'candidate/dzc-surface.exe').resolve() for p in observation['processes']), 'UIA is limited to the actual owned Surface')
+        if self.performance_mode and pid == self.desktop:
+            windows = [w for w in observation['windows'] if w['pid'] == self.desktop and w['visible'] and w['class_name'] == 'Tauri Window']
+            require(isinstance(panel_hwnd, int) and len(windows) == 1, 'Explicit unique original Tauri panel required for UIA')
+            window = windows[0]
+            require(window['hwnd'] == panel_hwnd and window['title'] == ''
+                    and window['rect']['width'] == 480 and window['rect']['height'] == 360
+                    and observation['foreground'].get('hwnd') == panel_hwnd
+                    and observation['foreground'].get('pid') == self.desktop
+                    and self.process(self.desktop)['running'],
+                    'UIA requires the exact original foreground 480x360 Tauri panel')
+        else:
+            window = next((w for w in observation['windows'] if w['pid'] == pid and w['visible']), None)
+            require(window is not None, 'No visible window for the original owned Surface UIA query')
+            require(any(p['pid'] == pid and Path(p['image']).resolve() == (self.root / 'candidate/dzc-surface.exe').resolve() for p in observation['processes']), 'UIA is limited to the actual owned Surface')
+            if self.performance_mode:
+                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == panel_hwnd,
+                        'UIA requires the original foreground Surface panel')
         script = r'''[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient
 $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([long]$env:DZC_QA_UIA_HWND))
@@ -1009,9 +1060,15 @@ def main():
     parser.add_argument('--root', required=True)
     parser.add_argument('--source', required=True)
     parser.add_argument('--port', required=True, type=int)
+    parser.add_argument('--performance', action='store_true')
     args = parser.parse_args()
     root = guarded_root(args.root, args.source)
     require(1024 <= args.port <= 65535, 'Explicit private loopback port required')
+    if args.performance:
+        require(os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+                and os.environ.get('RUNNER_ARCH') == 'X64'
+                and os.environ.get('DZC_WINDOWS_PERFORMANCE_ENABLED') == 'true',
+                'Explicit manual x64 performance opt-in required')
     state = bootstrap(root, args.port, args.source)
     native = None
     requests = queue.Queue(maxsize=32)
@@ -1024,10 +1081,10 @@ def main():
             requests.put({'id': None, 'operation': 'stop'})
     failure = None
     try:
-        native = Native(root)
+        native = Native(root, performance_mode=args.performance)
         threading.Thread(target=reader, daemon=True).start()
         print(json.dumps({'event': 'ready', 'target_pid': os.getpid(), 'target_hwnd': int(native.target)}), flush=True)
-        deadline = time.monotonic() + 300
+        deadline = time.monotonic() + (1080 if args.performance else 300)
         stopped = False
         while not stopped:
             require(time.monotonic() < deadline, 'Native QA control deadline expired')
@@ -1046,16 +1103,20 @@ def main():
                     document = state[0].read_json(state[2])[0]
                     state[0].inspect(state[1], state[2], document, request['pid'], root / 'candidate/dezirclip.exe')
                 elif operation == 'observe': value = native.observe()
+                elif operation == 'observe-processes' and args.performance: value = native.resource_observation(request)
                 elif operation == 'activate-target': value = native.activate()
                 elif operation == 'activate-alternate': value = native.activate(alternate=True)
                 elif operation == 'click-alternate': value = native.click_alternate()
-                elif operation == 'target-text': value = {'text': native.target_text(), 'target_focus': native.focus_snapshot()}
+                elif operation == 'target-text':
+                    value = {'text': native.target_text(), 'target_focus': native.focus_snapshot()}
+                    if args.performance:
+                        value['observed_monotonic_ns'] = str(time.monotonic_ns())
                 elif operation == 'target-preflight': value = native.target_preflight(request.get('expected_text'))
                 elif operation == 'clear-target':
                     require(native.user.SetWindowTextW(native.edit, ''), 'Cannot clear the synthetic target')
                     value = {'text': native.target_text()}
                 elif operation == 'keys': value = native.keys(request)
-                elif operation == 'accessibility': value = native.accessibility(request.get('pid'))
+                elif operation == 'accessibility': value = native.accessibility(request.get('pid'), request.get('panel_hwnd'))
                 else: raise RuntimeError('Unknown QA control operation')
                 print(json.dumps({'id': request.get('id'), 'value': value}), flush=True)
             except BaseException as error:

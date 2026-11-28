@@ -104,12 +104,12 @@ Release optimization and stripping are unchanged; debugger tools are
 inventoried without installation, so this first collector does not promise a
 symbolic stack or identify the corruption origin.
 
-`derive.py` checks reviewed, LF-normalized hashes of the functional controller,
-target and lifecycle helper, then generates temporary plumbing and a target with narrow timing and
-resource-observation additions. Generated copies are not maintained as tracked
-sources. Functional fixture changes require review and updated base hashes.
-The reviewed crash-event reader is copied unchanged, with its own fixed source
-hash and a generated-file hash in the derivation receipt.
+The functional controller and ABBA comparison import the same process, log and
+IPC module and start the same native target. The comparison enables streaming
+logs, timed observations and the original foreground panel lookup explicitly.
+The native target requires a disposable Windows x64 runner and manual opt-in for
+comparison. The comparison receipt records the actual shared source hashes and
+verifies them again after the arms finish.
 
 Each fresh arm uses the same ten ordinary text entries and a 480×360 panel, in
 Tauri/MyGo/MyGo/Tauri order. Five warmups precede thirty measured trials. Every
@@ -330,10 +330,9 @@ validation is a new complete source cohort; no old case or failed arm is resumed
 Pure checks, without native execution:
 
 ```sh
-python -B -m unittest discover -s scripts/tests -p test_windows_performance_derivation.py
+python -B -m unittest discover -s scripts/tests -p test_native_windows_surface_target.py
 python -B -m unittest discover -s scripts/tests -p test_windows_crash_sequence.py
-python -B scripts/tests/windows-performance/derive.py --output-dir .harness/windows-performance-pure-check
-node --test .harness/windows-performance-pure-check/pure.node.mjs
+node --test scripts/tests/windows-performance/pure.node.mjs
 ```
 
 Use a fresh output directory for each derivation; existing evidence is never

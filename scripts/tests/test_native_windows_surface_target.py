@@ -1315,6 +1315,36 @@ class PreexistingScopeTests(unittest.TestCase):
 
 
 class AccessibilityDiagnosticsTests(unittest.TestCase):
+    def test_performance_uia_requires_the_original_visible_foreground_panel(self):
+        native = TARGET.Native.__new__(TARGET.Native)
+        native.desktop, native.performance_mode = 10, True
+        native.process = lambda pid: {'running': pid == 10}
+        panel = {'pid': 10, 'hwnd': 20, 'visible': True, 'class_name': 'Tauri Window', 'title': '',
+                 'rect': {'width': 480, 'height': 360}}
+        observations = {'windows': [panel], 'foreground': {'hwnd': 20, 'pid': 10}, 'processes': []}
+        native.observe = lambda: observations
+        completed = SimpleNamespace(returncode=0, stdout=b'[]', stderr=b'')
+        with patch.object(TARGET.subprocess, 'run', return_value=completed) as reader:
+            self.assertEqual(native.accessibility(10, 20), {'pid': 10, 'hwnd': 20, 'elements': []})
+            for hwnd, windows, foreground in [
+                (None, [panel], observations['foreground']),
+                (21, [panel], observations['foreground']),
+                (20, [panel, {**panel, 'hwnd': 21}], observations['foreground']),
+                (20, [{**panel, 'title': 'DezirClip'}], observations['foreground']),
+                (20, [{**panel, 'rect': {'width': 580, 'height': 360}}], observations['foreground']),
+                (20, [panel], {'hwnd': 20, 'pid': 11}),
+                (20, [panel], {'hwnd': 21, 'pid': 10}),
+            ]:
+                with self.subTest(hwnd=hwnd, windows=windows, foreground=foreground):
+                    native.observe = lambda: {'windows': windows, 'foreground': foreground}
+                    with self.assertRaises(RuntimeError):
+                        native.accessibility(10, hwnd)
+            native.observe = lambda: observations
+            native.process = lambda pid: {'running': False}
+            with self.assertRaises(RuntimeError):
+                native.accessibility(10, 20)
+            reader.assert_called_once()
+
     def test_missing_visible_owned_surface_window_has_a_fixed_error_without_a_uia_process(self):
         for windows in ([], [{'pid': 60, 'hwnd': 7, 'visible': False}],
                         [{'pid': 61, 'hwnd': 7, 'visible': True}]):
@@ -1329,6 +1359,20 @@ class AccessibilityDiagnosticsTests(unittest.TestCase):
                     native.accessibility(60)
                 reader.assert_not_called()
             self.assertEqual(observed, [True])
+
+    def test_native_bootstrap_requires_manual_x64_performance_opt_in(self):
+        args = ['fixture', '--root', 'synthetic', '--source', 'a' * 40, '--port', '12345', '--performance']
+        opt_in = {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'RUNNER_ARCH': 'X64',
+                  'DZC_WINDOWS_PERFORMANCE_ENABLED': 'true'}
+        guard = 'Explicit manual x64 performance opt-in required'
+        for missing in opt_in:
+            env = {key: value for key, value in opt_in.items() if key != missing}
+            with self.subTest(missing=missing), patch.object(TARGET.sys, 'argv', args), \
+                    patch.object(TARGET, 'guarded_root'), patch.object(TARGET, 'bootstrap') as bootstrap, \
+                    patch.dict(TARGET.os.environ, env, clear=True):
+                with self.assertRaisesRegex(RuntimeError, guard):
+                    TARGET.main()
+                bootstrap.assert_not_called()
 
 
 class CandidateQueryDiagnosticTests(unittest.TestCase):

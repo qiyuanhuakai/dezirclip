@@ -5,7 +5,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Bridge, completedCommand, mainBridgeReady, validateCiContext, validateDesktopIdentity } from './native-windows-surface.mjs';
+import { Bridge, completedCommand, mainBridgeReady, validateCiContext, validateDesktopIdentity } from './native-windows-surface-common.mjs';
 import { mainWebviewTargets } from '../release-windows-upgrade.mjs';
 import { trackManagedChild, within, finalizeManagedChild, stopManagedChild, exitFailedController } from './native-windows-lifecycle.mjs';
 import { desktopExitVerdict } from './native-windows-crash-events.mjs';
@@ -315,7 +315,9 @@ export async function runServicePaste(args, env = process.env) {
     for (const [key, name] of [['desktop', 'dezirclip.exe'], ['cli', 'dzc.exe'], ['service', 'dzc-service.exe'], ['client', 'service-paste-client.exe']]) {
       paths[key] = path.join(root, 'candidate', name); report.inputs.push(copy(path.resolve(args[key]), paths[key])); startupBudget(startupDeadline);
     }
-    for (const name of ['native-windows-service-paste.mjs', 'native-windows-service-paste-target.py', 'native-windows-surface.mjs', 'native-windows-surface-target.py', 'native-windows-lifecycle.mjs']) {
+    for (const name of ['native-windows-service-paste.mjs', 'native-windows-service-paste-target.py', 'native-windows-surface.mjs',
+      'native-windows-surface-common.mjs', 'native-windows-surface-target.py', 'native-windows-lifecycle.mjs',
+      'windows-performance/native-stream.mjs']) {
       const source = path.join(repository, 'scripts/tests', name); report.inputs.push({ source, ...regular(source) }); startupBudget(startupDeadline);
     }
     for (const name of ['crates/dzc-service/examples/windows_service_paste_acceptance.rs', 'scripts/tests/fixtures/windows-quick-panel.rs', '.github/workflows/ci.yml']) {

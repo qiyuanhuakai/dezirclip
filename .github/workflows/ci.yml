@@ -346,8 +346,7 @@ jobs:
       - name: Test opt-in Windows performance fixture contracts without native execution
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: |
-          python -B scripts/tests/windows-performance/derive.py --output-dir .harness/windows-performance-pure-check
-          node --test .harness/windows-performance-pure-check/pure.node.mjs
+          node --test scripts/tests/windows-performance/pure.node.mjs
 
       - name: Check single-source local protocol generation
         if: needs.ci-desktop-plan.outputs.development == 'true'
@@ -1270,10 +1269,6 @@ jobs:
           python -B scripts/tests/windows-crash-diagnostics.py build-receipt --profile debug --desktop target/debug/dezirclip.exe --desktop-pdb target/debug/dezirclip.pdb --build-receipt artifacts/windows-debug-build/dezirclip.debug-build.json --helper artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe --helper-proof artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe.proof.json
           exit $LASTEXITCODE
 
-      - name: Derive the comparison fixture from reviewed functional sources
-        if: env.DZC_WINDOWS_PERFORMANCE_ENABLED == 'true'
-        run: python -B scripts/tests/windows-performance/derive.py --output-dir .harness/windows-performance-runtime
-
       - name: Verify these release bytes before the sequential ABBA comparison
         id: performance-prerequisite
         if: env.DZC_WINDOWS_PERFORMANCE_ENABLED == 'true'
@@ -1324,7 +1319,7 @@ jobs:
           assert all(path.is_absolute() for path in (functional, quiet, comparison))
           helper = pathlib.Path('artifacts/dzc-surface/x86_64-pc-windows-msvc/dzc-surface.exe')
           common = ['--desktop', 'target/release/dezirclip.exe', '--helper', str(helper), '--helper-proof', str(helper) + '.proof.json', '--python', sys.executable]
-          subprocess.run(['node', '.harness/windows-performance-runtime/controller.mjs', *common,
+          subprocess.run(['node', 'scripts/tests/windows-performance/controller.mjs', *common,
               '--functional-report', str(functional / 'report.json'), '--quiet-note', str(quiet), '--output-root', str(comparison)], check=True)
 
       - name: Run up to five success-only diagnostic cases on the selected build
@@ -1385,7 +1380,16 @@ jobs:
           name: windows-surface-release-performance-${{ github.run_attempt }}
           include-hidden-files: true
           path: |
-            .harness/windows-performance-runtime/*
+            scripts/tests/windows-performance/controller.mjs
+            scripts/tests/windows-performance/native-stream.mjs
+            scripts/tests/windows-performance/process-sampler.mjs
+            scripts/tests/windows-performance/tauri-query.mjs
+            scripts/tests/native-windows-surface.mjs
+            scripts/tests/native-windows-surface-common.mjs
+            scripts/tests/native-windows-surface-target.py
+            scripts/tests/native-windows-lifecycle.mjs
+            scripts/tests/native-windows-crash-events.mjs
+            scripts/tests/native-windows-clipboard.py
             ${{ runner.temp }}/dezirclip-performance-quiet-*.json
             ${{ runner.temp }}/dezirclip-surface-*/*.json
             ${{ runner.temp }}/dezirclip-surface-*/*.log

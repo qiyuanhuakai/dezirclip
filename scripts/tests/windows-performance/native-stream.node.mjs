@@ -1,13 +1,11 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { EventEmitter } from 'node:events';
 import { closeSync, fsyncSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 import { NativeJsonLines, NativeStreamLog, nativeStreamPolicy } from './native-stream.mjs';
-import { trackManagedChild } from './native-windows-lifecycle.mjs';
+import { nativeChannelFixture } from '../native-windows-channel-fixture.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 function memoryLog(policy = nativeStreamPolicy, overrides = {}) {
@@ -115,39 +113,9 @@ test('each fsync/close/readback is attempted and a missing stdio close cannot be
   assert.equal(detached.finish(false).native_stream.complete, false);
 });
 
-function channelFixture() {
-  const source = readFileSync(new URL('./native-plumbing.mjs', import.meta.url), 'utf8');
-  const reply = source.slice(source.indexOf('function nativeReplyResult('), source.indexOf('class NativeChannel extends LoggedProcess {'));
-  const logged = source.slice(source.indexOf('class LoggedProcess {'), source.indexOf('export async function completedCommand('));
-  const native = source.slice(source.indexOf('class NativeChannel extends LoggedProcess {'), source.indexOf('export class Bridge {'));
-  const children = [], outputs = [], files = new Map(); let nextFd = 0;
-  const spawn = () => {
-    const child = new EventEmitter(); child.pid = 101 + children.length;
-    child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.stdin = new EventEmitter();
-    child.stdin.write = text => { child.lastInput = JSON.parse(text); };
-    children.push(child); return child;
-  };
-  class FakeNativeLog extends NativeStreamLog {
-    constructor(fds, root, label, onFailure) {
-      super(fds, root, label, onFailure, {
-        writeSync(fd, chunk, offset, length) { files.set(fd, Buffer.concat([files.get(fd), chunk.subarray(offset, offset + length)])); return length; },
-        fsyncSync() {}, closeSync() {}, readback(file) { const index = file.endsWith('.stdout.log') ? 0 : 1, bytes = files.get(fds[index]); return { bytes: bytes.length, sha256: sha(bytes) }; },
-      });
-    }
-  }
-  const scope = { assert, Buffer, path, Date, Error, Promise, setTimeout, clearTimeout, trackManagedChild,
-    NativeStreamLog: FakeNativeLog, NativeJsonLines, repository: '.', nativeSource: 'not-executed.py', maximumLog: 16 * 1024 * 1024,
-    environment: () => ({}), spawn, openSync: () => { const fd = nextFd++; files.set(fd, Buffer.alloc(0)); return fd; },
-    save: (file, value) => outputs.push({ file, value }), fsyncSync, closeSync, writeSync,
-    regular: () => { throw new Error('Streaming logs must not call whole-file regular()'); },
-  };
-  vm.createContext(scope); vm.runInContext(reply + logged + native + '\nthis.NativeChannel = NativeChannel; this.LoggedProcess = LoggedProcess;', scope);
-  const channel = new scope.NativeChannel('fake-python', '.', 'source', 1);
-  return { channel, child: children[0], outputs, scope };
-}
-
-test('actual derived channel rejects pending and future ordinary operations after first failure, but receives stop and original close', async () => {
-  const { channel, child, outputs } = channelFixture();
+test('shared performance channel rejects pending and future ordinary operations after first failure, but receives stop and original close', async t => {
+  const { channel, child, receipt } = nativeChannelFixture(t, { performanceMode: true });
+  assert.equal(child.argv.at(-1), '--performance');
   child.stdout.emit('data', Buffer.from('{"event":"ready"}\n')); await channel.ready;
   const ordinary = channel.request('observe'); const rejected = assert.rejects(ordinary, /Native stream/);
   child.stdout.emit('data', Buffer.from('broken\n')); await rejected;
@@ -156,21 +124,23 @@ test('actual derived channel rejects pending and future ordinary operations afte
   child.stdout.emit('data', Buffer.from(JSON.stringify({ id, value: { stopped: true } }) + '\n'));
   assert.equal((await stop).stopped, true); assert.equal(channel.pending.size, 0);
   child.stdout.emit('end'); child.emit('exit', 0, null); child.emit('close', 0, null); await channel.closed;
-  channel.finish(); assert.equal(outputs.length, 1); assert.equal(outputs[0].value.native_stream.complete, false);
-  assert.equal(outputs[0].value.process_exit.observed, true); assert.equal(outputs[0].value.stdio_close.observed, true);
+  channel.finish(); assert.equal(receipt().native_stream.complete, false);
+  assert.equal(receipt().process_exit.observed, true); assert.equal(receipt().stdio_close.observed, true);
   assert.equal(channel.stdout.length, 0); assert.equal(channel.stderr.length, 0);
 });
 
-test('derived channel early parse failure has a handled ready rejection and unconfirmed close stays incomplete', async () => {
-  const { channel, child, outputs } = channelFixture();
+test('shared performance channel early parse failure has a handled ready rejection and unconfirmed close stays incomplete', async t => {
+  const { channel, child, receipt } = nativeChannelFixture(t, { performanceMode: true });
+  assert.equal(child.argv.at(-1), '--performance');
   child.stdout.emit('data', Buffer.from('broken\n')); await assert.rejects(channel.ready, /Native stream/);
   channel.record.teardown = { stdio_detached: true }; channel.finish();
-  assert.equal(outputs[0].value.native_stream.complete, false);
+  assert.equal(receipt().native_stream.complete, false);
   child.emit('exit', 1, null); child.emit('close', 1, null); await channel.closed;
 });
 
-test('actual inherited stderr pipe error preserves an already pending stop while latching persistence', async () => {
-  const { channel, child, outputs } = channelFixture();
+test('actual inherited stderr pipe error preserves an already pending stop while latching persistence', async t => {
+  const { channel, child, receipt } = nativeChannelFixture(t, { performanceMode: true });
+  assert.equal(child.argv.at(-1), '--performance');
   child.stdout.emit('data', Buffer.from('{"event":"ready"}\n')); await channel.ready;
   const stop = channel.request('stop'), id = child.lastInput.id;
   child.stderr.emit('error', new Error('synthetic pipe failure'));
@@ -179,41 +149,43 @@ test('actual inherited stderr pipe error preserves an already pending stop while
   child.stdout.emit('data', Buffer.from(JSON.stringify({ id, value: { stopped: true } }) + '\n'));
   assert.equal((await stop).stopped, true);
   child.stdout.emit('end'); child.emit('exit', 0, null); child.emit('close', 0, null); await channel.closed;
-  channel.finish(); assert.equal(outputs[0].value.native_stream.complete, false);
-  assert.equal(outputs[0].value.native_stream.streams[0].persisted_bytes, Buffer.byteLength('{"event":"ready"}\n'));
-  assert.equal(outputs[0].value.stream_errors.length, 1);
+  channel.finish(); assert.equal(receipt().native_stream.complete, false);
+  assert.equal(receipt().native_stream.streams[0].persisted_bytes, Buffer.byteLength('{"event":"ready"}\n'));
+  assert.equal(receipt().stream_errors.length, 1);
 });
 
-test('preserving stop after a pipe error cannot accept an original child exit without the stop response', async () => {
-  const { channel, child, outputs } = channelFixture();
+test('preserving stop after a pipe error cannot accept an original child exit without the stop response', async t => {
+  const { channel, child, receipt } = nativeChannelFixture(t, { performanceMode: true });
+  assert.equal(child.argv.at(-1), '--performance');
   child.stdout.emit('data', Buffer.from('{"event":"ready"}\n')); await channel.ready;
   const stop = channel.request('stop'), rejected = assert.rejects(stop, /Native target exited/);
   child.stdout.emit('error', new Error('synthetic stdout pipe failure'));
   assert.equal(channel.pending.size, 1);
   child.stdout.emit('end'); child.emit('exit', 1, null); child.emit('close', 1, null);
   await rejected; await channel.closed; channel.finish();
-  assert.equal(channel.pending.size, 0); assert.equal(outputs[0].value.native_stream.complete, false);
-  assert.equal(outputs[0].value.process_exit.exit_code, 1);
+  assert.equal(channel.pending.size, 0); assert.equal(receipt().native_stream.complete, false);
+  assert.equal(receipt().process_exit.exit_code, 1);
 });
 
-test('actual derived Native callback rejects every error envelope and a missing value for ordinary and stop replies', async () => {
+test('shared performance Native callback rejects every error envelope and a missing value for ordinary and stop replies', async t => {
   for (const operation of ['observe', 'stop']) {
     for (const envelope of [{ error: '' }, { error: null }, { error: false }, { error: 0 },
       { error: 'original native failure' }, { error: '', value: 'must not win' }, {}]) {
-      const { channel, child, outputs } = channelFixture();
+      const { channel, child, receipt } = nativeChannelFixture(t, { performanceMode: true });
+      assert.equal(child.argv.at(-1), '--performance');
       child.stdout.emit('data', Buffer.from('{"event":"ready"}\n')); await channel.ready;
       const request = channel.request(operation), rejected = assert.rejects(request, /Native target|original native failure/);
       child.stdout.emit('data', Buffer.from(JSON.stringify({ id: child.lastInput.id, ...envelope }) + '\n'));
       await rejected; assert.equal(channel.pending.size, 0);
       child.stdout.emit('end'); child.emit('exit', 0, null); child.emit('close', 0, null); await channel.closed;
-      channel.finish(); assert.equal(outputs[0].value.native_stream.complete, true);
+      channel.finish(); assert.equal(receipt().native_stream.complete, true);
     }
   }
 });
 
-test('actual derived Native callback preserves successful falsy values', async () => {
+test('shared performance Native callback preserves successful falsy values', async t => {
   for (const value of [null, false, 0, '']) {
-    const { channel, child } = channelFixture();
+    const { channel, child } = nativeChannelFixture(t, { performanceMode: true });
     child.stdout.emit('data', Buffer.from('{"event":"ready"}\n')); await channel.ready;
     const request = channel.request('observe');
     child.stdout.emit('data', Buffer.from(JSON.stringify({ id: child.lastInput.id, value }) + '\n'));
