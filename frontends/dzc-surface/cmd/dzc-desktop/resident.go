@@ -18,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/screenshot"
 )
@@ -141,7 +142,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				if recorder.offer(key) || pasteBusy || stopping || migrating || moved || pending != nil {
 					return
 				}
-				work, err := prepareShortcutPaste(owner, setting == "app.rich_paste_hotkey")
+				work, err := application.PrepareShortcutPaste(owner, setting == "app.rich_paste_hotkey")
 				if err != nil {
 					log.Printf("Paste shortcut target unavailable: %v", err)
 					return

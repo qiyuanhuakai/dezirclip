@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
 var fileDragPending atomic.Bool
@@ -22,14 +23,7 @@ func (l *Library) dropFiles(ctx context.Context, params protocol.FileDropParams)
 	if fileDragPending.Load() {
 		return nil
 	}
-	var result protocol.OperationResult
-	if err := l.owner.DesktopCall(ctx, protocol.MethodDesktopFilesDrop, params, "OperationResult", &result); err != nil {
-		return err
-	}
-	if !result.Performed {
-		return errors.New("FileDropUnconfirmed")
-	}
-	return nil
+	return application.DropFiles(ctx, l.owner, params)
 }
 
 func (l *Library) DragFiles(ctx context.Context, params protocol.FileDragParams) error {
@@ -47,8 +41,8 @@ func (l *Library) dragFiles(ctx context.Context, window *mygo.Window, params pro
 		fileDragPending.Store(false)
 		return errors.New("WindowUnavailable")
 	}
-	var files protocol.FileDragResult
-	if err := l.owner.DesktopCall(ctx, protocol.MethodDesktopFilesDrag, params, "FileDragResult", &files); err != nil {
+	paths, err := application.DragFilePaths(ctx, l.owner, params)
+	if err != nil {
 		fileDragPending.Store(false)
 		return err
 	}
@@ -68,7 +62,7 @@ func (l *Library) dragFiles(ctx context.Context, window *mygo.Window, params pro
 			finish(errors.New("WindowUnavailable"))
 			return
 		}
-		startFileDrag(window, files.Paths, finish)
+		startFileDrag(window, paths, finish)
 	})
 	select {
 	case err := <-done:

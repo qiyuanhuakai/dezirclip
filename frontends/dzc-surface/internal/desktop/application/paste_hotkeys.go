@@ -1,4 +1,4 @@
-package main
+package application
 
 import (
 	"context"
@@ -9,7 +9,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
-func readQueueStatus(ctx context.Context, call func(context.Context, protocol.Method, any, string, any) error, params protocol.LibraryStateParams) (protocol.QueueStatus, error) {
+// ReadQueueStatus uses the compact reply on Hosts that support it.
+func ReadQueueStatus(ctx context.Context, call func(context.Context, protocol.Method, any, string, any) error, params protocol.LibraryStateParams) (protocol.QueueStatus, error) {
 	var status protocol.QueueStatus
 	err := call(ctx, protocol.MethodDesktopQueueStatus, params, "QueueStatus", &status)
 	var remote *client.RemoteError
@@ -26,7 +27,7 @@ func readQueueStatus(ctx context.Context, call func(context.Context, protocol.Me
 
 // Capture the foreground editor on the shortcut callback before scheduling work.
 // Each action owns one connection; its target cannot be replaced by the WebView.
-func prepareShortcutPaste(owner *client.Client, rich bool) (func() error, error) {
+func PrepareShortcutPaste(owner *client.Client, rich bool) (func() error, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	host, err := owner.DesktopConnection(ctx)
 	if err != nil {
@@ -53,7 +54,7 @@ func prepareShortcutPaste(owner *client.Client, rich bool) (func() error, error)
 	return func() error {
 		defer cancel()
 		defer host.Close()
-		queue, err := readQueueStatus(ctx, host.Call, params)
+		queue, err := ReadQueueStatus(ctx, host.Call, params)
 		if err != nil {
 			return err
 		}
