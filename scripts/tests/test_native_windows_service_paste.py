@@ -1,5 +1,5 @@
 """All-fake checks of the dedicated wrapper's original-root ownership boundary."""
-import ast
+import importlib.util
 import contextlib
 import io
 import json
@@ -16,27 +16,35 @@ class FakePath(type(Path())):
         return False
 
 
+def target_module():
+    spec = importlib.util.spec_from_file_location('service_paste_target_test', SOURCE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def wrapper(base_native, string_at=None, save=None):
-    tree = ast.parse(SOURCE.read_text(encoding='utf-8'))
-    node = next(item for item in tree.body if isinstance(item, ast.ClassDef) and item.name == 'ServiceTarget')
-    node.body = [method for method in node.body if isinstance(method, ast.FunctionDef) and method.name != '__init__']
-    def require(value, message):
-        if not value:
-            raise RuntimeError(message)
+    target = target_module()
     saved = []
+
     def seal(path, value):
         if save is not None:
             save(path, value)
         saved.append((path, value))
-    scope = {'base': types.SimpleNamespace(Native=base_native, require=require, save=seal), 'Path': FakePath,
-             'json': json, 'os': types.SimpleNamespace(environ={'GITHUB_SHA': 'a' * 40}),
-             'hashlib': __import__('hashlib'), 're': __import__('re')}
-    scope['ctypes'] = types.SimpleNamespace(string_at=string_at)
-    scope['time'] = types.SimpleNamespace(monotonic_ns=lambda: 1000)
-    exec(compile(ast.fix_missing_locations(ast.Module(body=[node], type_ignores=[])), str(SOURCE), 'exec'), scope)
-    kind = scope['ServiceTarget']
-    kind.saved = saved
-    return kind
+
+    # Each module loads its own Surface class, so the fake OS operations
+    # apply only to this fixture.
+    for name in ('cleanup', 'process'):
+        fake = getattr(base_native, name, None)
+        if fake is not None:
+            setattr(target.base.Native, name, fake)
+    target.base.save = seal
+    target.Path = FakePath
+    target.os = types.SimpleNamespace(environ={'GITHUB_SHA': 'a' * 40})
+    target.ctypes = types.SimpleNamespace(string_at=string_at)
+    target.time = types.SimpleNamespace(monotonic_ns=lambda: 1000)
+    target.ServiceTarget.saved = saved
+    return target.ServiceTarget
 
 
 class ServiceWrapperTests(unittest.TestCase):
@@ -122,9 +130,6 @@ class ServiceWrapperTests(unittest.TestCase):
         self.assertIsNone(native.clipboard_producer_proof)
 
     def test_real_main_finally_denies_restore_on_eof_or_stop_with_unconfirmed_producer(self):
-        import queue
-        main = next(node for node in ast.parse(SOURCE.read_text(encoding='utf-8')).body
-                    if isinstance(node, ast.FunctionDef) and node.name == 'main')
         for via_eof in [True, False]:
             for confirmed, cleanup_failed in [(True, False), (False, False), (True, True)]:
                 with self.subTest(via_eof=via_eof, confirmed=confirmed, cleanup_failed=cleanup_failed):
@@ -153,22 +158,23 @@ class ServiceWrapperTests(unittest.TestCase):
                         clipboard_producer_expected=True, clipboard_producer_proof={'pid': 17} if confirmed else None,
                         pump_messages=lambda: None, bootstrap_restore_permitted=lambda: confirmed,
                         cleanup=cleanup)
-                    scope = {'__doc__': 'All fake main', 'argparse': types.SimpleNamespace(ArgumentParser=Parser),
-                        'base': types.SimpleNamespace(require=require, guarded_root=lambda *args: Path('fixture'),
-                            bootstrap=lambda *args: (1, 2, 3, 4),
-                            restore_bootstrap=lambda *args: events.append('restore'),
-                            save=lambda path, value: events.append(('sealed', value))),
-                        'ServiceTarget': lambda root: native, 'queue': queue, 'threading': types.SimpleNamespace(Thread=Thread),
-                        'sys': types.SimpleNamespace(stdin=[] if via_eof else ['{"id":1,"operation":"stop"}\n']),
-                        'os': types.SimpleNamespace(getpid=lambda: 19), 'time': types.SimpleNamespace(monotonic=lambda: 0),
-                        'json': json, 'traceback': __import__('traceback')}
-                    exec(compile(ast.fix_missing_locations(ast.Module(body=[main], type_ignores=[])), str(SOURCE), 'exec'), scope)
+                    target = target_module()
+                    target.argparse = types.SimpleNamespace(ArgumentParser=Parser)
+                    target.base = types.SimpleNamespace(require=require, guarded_root=lambda *args: Path('fixture'),
+                        bootstrap=lambda *args: (1, 2, 3, 4),
+                        restore_bootstrap=lambda *args: events.append('restore'),
+                        save=lambda path, value: events.append(('sealed', value)))
+                    target.ServiceTarget = lambda root: native
+                    target.threading = types.SimpleNamespace(Thread=Thread)
+                    target.sys = types.SimpleNamespace(stdin=[] if via_eof else ['{"id":1,"operation":"stop"}\n'])
+                    target.os = types.SimpleNamespace(getpid=lambda: 19)
+                    target.time = types.SimpleNamespace(monotonic=lambda: 0)
                     with contextlib.redirect_stdout(io.StringIO()):
                         if confirmed and not cleanup_failed:
-                            scope['main']()
+                            target.main()
                         else:
                             with self.assertRaises(RuntimeError):
-                                scope['main']()
+                                target.main()
                     self.assertEqual(events[0], 'known-root-cleanup')
                     self.assertEqual('restore' in events, confirmed and not cleanup_failed)
                     saved = next(item[1] for item in events if isinstance(item, tuple))
