@@ -715,17 +715,6 @@ const App = () => {
     fetchHistory
   });
 
-  /* 
-  const updateItemContent = async (id: number, newContent: string) => {
-    try {
-      await invoke("update_item_content", { id, newContent });
-      // Local state will be refreshed by fetchHistory triggered by clipboard-changed event
-    } catch (err) {
-      console.error("Failed to update item content", err);
-    }
-  };
-  */
-
   const effectiveHasMore = hasMore && filteredHistory.length >= PAGE_SIZE;
 
   const { pinnedItems, unpinnedItems, handlePinnedReorder } = usePinnedSort({

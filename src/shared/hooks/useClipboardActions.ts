@@ -1,6 +1,7 @@
 import { usePlatformCapabilities } from "./usePlatformCapabilities";
 import { useCallback } from "react";
 import { invoke } from "../lib/desktopInvoke";
+import { desktopHistory } from "../desktop/history";
 import { copyHistorySelection } from "../lib/copyHistorySelection";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -95,7 +96,7 @@ export const useClipboardActions = ({
   const openContent = useCallback(
     async (item: ClipboardEntry, expectedPrivacyEpoch?: number) => {
       try {
-        await invoke("open_content", {
+        await desktopHistory.open({
           ...entryIdentityArgs(item),
           content: item.content,
           contentType: item.content_type,
@@ -113,7 +114,7 @@ export const useClipboardActions = ({
     async (e: ReactMouseEvent, id: number, hostInstanceId?: string) => {
       e.stopPropagation();
       try {
-        await invoke("delete_clipboard_entry", { id, ...entryInstanceArgs(hostInstanceId) });
+        await desktopHistory.remove({ id, ...entryInstanceArgs(hostInstanceId) });
         setHistory((prev) => prev.filter((item) => !matchesEntryIdentity(item, id, hostInstanceId)));
       } catch (err) {
         const errorMsg = "删除失败: " + (err?.toString() || "");
@@ -129,7 +130,7 @@ export const useClipboardActions = ({
       try {
         const authorization = await authorizeMetadataWrite(id, !currentPinned, t, intent);
         if (!authorization) return;
-        await invoke("toggle_clipboard_pin", { id, isPinned: !currentPinned, ...entryInstanceArgs(hostInstanceId), ...authorization });
+        await desktopHistory.pin({ id, isPinned: !currentPinned, ...entryInstanceArgs(hostInstanceId), ...authorization });
         setHistory((prev) =>
           prev
             .map((item) =>
@@ -154,7 +155,7 @@ export const useClipboardActions = ({
       try {
         const authorization = await authorizeMetadataWrite(id, true, t, intent);
         if (!authorization) return;
-        const newId = await invoke<number>("update_tags", { id, tags: newTags, ...entryInstanceArgs(hostInstanceId), ...authorization });
+        const newId = await desktopHistory.updateTags({ id, tags: newTags, ...entryInstanceArgs(hostInstanceId), ...authorization });
         setHistory((prev) =>
           prev.map((item) => (matchesEntryIdentity(item, id, hostInstanceId) ? { ...item, id: newId, tags: newTags } : item))
         );

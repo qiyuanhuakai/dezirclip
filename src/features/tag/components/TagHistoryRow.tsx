@@ -1,6 +1,6 @@
 import { TagHistoryEntry } from "@deziro/ui-react/components/TagToolbar";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
-import { invoke } from '../../../shared/lib/desktopInvoke';
+import { desktopHistory } from '../../../shared/desktop/history';
 import { copyHistorySelection } from '../../../shared/lib/copyHistorySelection';
 import ClipboardItem, { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
 import type { ClipboardEntry, Locale } from '../../../shared/types';
@@ -210,7 +210,7 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
         try {
             const authorization = await authorizeMetadata(true, intent);
             if (!authorization) return;
-            await invoke('update_tags', { id: item.id, expectedHostInstanceId: item.host_instance_id, tags, ...authorization });
+            await desktopHistory.updateTags({ id: item.id, expectedHostInstanceId: item.host_instance_id, tags, ...authorization });
             if (mounted.current) { setTagInput(''); setEditingTags(false); onChanged(); }
         } catch { if (mounted.current) onError(); }
         finally { if (mounted.current) setTagBusy(false); }
@@ -270,7 +270,7 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
             onOpen={event => {
                 event.stopPropagation(); const access = beginPrivacyAccess();
                 if (!access || (sensitive && !detail)) { onError(); return; }
-                if (!managing.current) void invoke('open_content', { id: item.id, expectedHostInstanceId: item.host_instance_id, content: '', contentType: item.content_type,
+                if (!managing.current) void desktopHistory.open({ id: item.id, expectedHostInstanceId: item.host_instance_id, content: '', contentType: item.content_type,
                     expectedPrivacyEpoch: sensitive ? access.epoch : undefined }).catch(onError);
             }}
             onTogglePin={async (event, intent) => {
@@ -279,7 +279,7 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
                 try {
                     const authorization = await authorizeMetadata(!item.is_pinned, intent);
                     if (!authorization) return;
-                    await invoke('toggle_clipboard_pin', { id: item.id, expectedHostInstanceId: item.host_instance_id, isPinned: !item.is_pinned, ...authorization });
+                    await desktopHistory.pin({ id: item.id, expectedHostInstanceId: item.host_instance_id, isPinned: !item.is_pinned, ...authorization });
                     if (mounted.current) onChanged();
                 } catch { if (mounted.current) onError(); }
             }}

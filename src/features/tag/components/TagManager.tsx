@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { invoke } from '../../../shared/lib/desktopInvoke';
+import { desktopHistory } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
@@ -259,13 +260,13 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 await invoke('add_manual_item', { content: value, contentType: 'text', tags: [current.tag],
                     expectedPrivacyEpoch: current.expectedPrivacyEpoch, confirmPersistence: privacyActive && confirmPersistence });
             } else if (current.kind === 'editItem') {
-                await invoke('update_item_content', { id: current.id, expectedHostInstanceId: current.hostInstanceId, newContent: value,
+                await desktopHistory.edit({ id: current.id, expectedHostInstanceId: current.hostInstanceId, newContent: value,
                     expectedPrivacyEpoch: current.expectedPrivacyEpoch, confirmPersistence: privacyActive && confirmPersistence,
                     allowSensitive: current.protectedContent });
             } else if (current.kind === 'deleteSelection') {
                 const result = await invoke<{ deletedCount: number }>('delete_tag_entries', { tagName: current.tag, selection: current.selection });
                 deletedCount = result.deletedCount;
-            } else await invoke('delete_clipboard_entry', { id: current.item.id, expectedHostInstanceId: current.item.host_instance_id });
+            } else await desktopHistory.remove({ id: current.item.id, expectedHostInstanceId: current.item.host_instance_id });
             if (!mounted.current) return;
             setDialog(null);
             let removedIds: number[] | undefined;

@@ -4,7 +4,7 @@ import { emit, hostGeneration } from "./events";
 import { shellCall } from "./bridge";
 import { getCustomThemes } from "../lib/themeCatalog";
 import { resolveThemeSelection } from "../lib/themePackage";
-import { getPrivacyViewState } from "../lib/privacyViewState";
+import { requirePrivacyViewEpoch as currentEpoch } from "../lib/privacyViewState";
 import { readMyGoProfile } from "./profile";
 import type { PrivacyState, RuntimeState } from "../protocol/wire";
 import type { TagBatchSelection } from "../../features/tag/utils/tagBatchSelection";
@@ -23,20 +23,6 @@ let defaultAppsQuery: Promise<Record<string, string>> | undefined;
 function systemDefaultApps() {
   return defaultAppsQuery ??= shellCall<Record<string, string>>("PackageTool", "default-apps")
     .finally(() => { defaultAppsQuery = undefined; });
-}
-
-function currentEpoch() {
-  const view = getPrivacyViewState();
-  if (view.phase !== "ready" || !view.snapshot || view.pending) throw new Error("PrivacyStateUnavailable");
-  return view.snapshot.privacy_epoch;
-}
-
-function mutateEntry(args: Arguments, action: string, fields: Arguments = {}) {
-  const epoch = currentEpoch();
-  if (args.expectedPrivacyEpoch !== undefined && args.expectedPrivacyEpoch !== epoch) throw new Error("PrivacyEpochChanged");
-  if ((args.allowSensitive || args.confirmPersistence) && args.expectedPrivacyEpoch === undefined) throw new Error("PrivacyEpochRequired");
-  return library<number>("MutateEntry", { action, id: args.id, service_instance_id: args.expectedHostInstanceId,
-    expected_epoch: epoch, reveal: args.allowSensitive ?? false, confirm_persistence: args.confirmPersistence, ...fields });
 }
 
 const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
@@ -73,13 +59,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   set_idle_destroy_seconds: args => library("SetSetting", "app.idle_destroy_seconds", String(args.seconds), currentEpoch()),
   set_follow_mouse: args => library("SetSetting", "app.follow_mouse", String(args.enabled), currentEpoch()),
   set_silent_start: args => library("SetSetting", "app.silent_start", String(args.enabled), currentEpoch()),
-  open_content: args => {
-    const epoch = currentEpoch();
-    if (args.expectedPrivacyEpoch !== undefined && args.expectedPrivacyEpoch !== epoch) throw new Error("PrivacyEpochChanged");
-    if (typeof args.id === "number" && args.id < 0) throw new Error("SessionExternalOpenUnavailable");
-    return library("OpenEntry", { id: args.id, service_instance_id: args.expectedHostInstanceId,
-      expected_epoch: epoch, reveal: args.expectedPrivacyEpoch !== undefined });
-  },
   get_file_size: async args => ({ size: await shellCall<number>("FileSize", args.path) }),
   get_custom_background_resource: async args => {
     const src = await library<string | null>("Background", currentEpoch(), args.expectedPath);
@@ -127,10 +106,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
     await library("SetWindowPinned", args.pinned, currentEpoch());
     return window.mygo.call("DesktopShell.SetAlwaysOnTop", args.pinned);
   },
-  delete_clipboard_entry: args => mutateEntry(args, "delete"),
-  toggle_clipboard_pin: args => mutateEntry(args, "pin", { pinned: args.isPinned }),
-  update_tags: args => mutateEntry(args, "tags", { tags: args.tags }),
-  update_item_content: args => mutateEntry(args, "edit", { content: args.newContent }),
   add_manual_item: args => {
     const epoch = currentEpoch();
     if (args.expectedPrivacyEpoch !== epoch) throw new Error("PrivacyEpochChanged");

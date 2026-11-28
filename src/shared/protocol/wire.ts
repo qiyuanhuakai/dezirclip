@@ -64,3 +64,23 @@ export interface DesktopTagPageParams {
     service_instance_id: string;
     expected_epoch: number;
 }
+
+export interface DesktopMutationParams {
+    id: number;
+    service_instance_id: string;
+    expected_epoch: number;
+    reveal: boolean;
+    action: "pin" | "tags" | "edit" | "delete" | "used";
+    pinned?: boolean;
+    tags?: Array<string>;
+    content?: string;
+    expected_entry_sha256?: string;
+    confirm_persistence?: boolean;
+}
+
+export interface ExternalOpenParams {
+    service_instance_id: string;
+    expected_epoch: number;
+    id: number;
+    reveal: boolean;
+}

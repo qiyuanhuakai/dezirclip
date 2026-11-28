@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { desktopHistory } from "./history";
+import { setPrivacyViewState } from "../lib/privacyViewState";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
@@ -12,6 +13,7 @@ afterEach(() => {
   vi.resetAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  setPrivacyViewState({ phase: "loading", snapshot: null, pending: false, generation: 0 });
 });
 
 describe("desktop history reads", () => {
@@ -57,5 +59,68 @@ describe("desktop history reads", () => {
     expect(call).not.toHaveBeenCalled();
     await expect(desktopHistory.page({ epoch: 12, isCurrent: () => current }, query)).rejects.toThrow("PrivacyEpochChanged");
     expect(call).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("desktop history row actions", () => {
+  const selected = { id: 42, expectedHostInstanceId: "selected-host" };
+  const authorized = { ...selected, expectedPrivacyEpoch: 12, confirmPersistence: false, allowSensitive: false };
+
+  it("keeps Tauri selection and authorization arguments on the original commands", async () => {
+    vi.stubEnv("MODE", "production");
+    const content = { ...selected, content: "", contentType: "text" };
+    await desktopHistory.open(content);
+    await desktopHistory.remove(selected);
+    await desktopHistory.pin({ ...authorized, isPinned: false });
+    await desktopHistory.updateTags({ ...authorized, tags: ["work"] });
+    await desktopHistory.edit({ ...authorized, newContent: "edited" });
+    expect(vi.mocked(invoke).mock.calls).toEqual([
+      ["open_content", content],
+      ["delete_clipboard_entry", selected],
+      ["toggle_clipboard_pin", { ...authorized, isPinned: false }],
+      ["update_tags", { ...authorized, tags: ["work"] }],
+      ["update_item_content", { ...authorized, newContent: "edited" }],
+    ]);
+  });
+
+  it("forwards exact MyGo selection, reveal and persistence constraints", async () => {
+    vi.stubEnv("MODE", "mygo");
+    const call = vi.fn().mockResolvedValue(123);
+    vi.stubGlobal("mygo", { call });
+    setPrivacyViewState({
+      phase: "ready", pending: false, generation: 1,
+      snapshot: { privacy_epoch: 12, history_revision: 2, session: { active: true, expires_at_ms: null } },
+    });
+    const host = { service_instance_id: "selected-host", expected_epoch: 12 };
+    await desktopHistory.open({ ...selected, content: "", contentType: "text", expectedPrivacyEpoch: 12 });
+    await desktopHistory.remove({ ...selected, id: -4 });
+    await desktopHistory.pin({ ...authorized, id: -4, isPinned: true, confirmPersistence: true });
+    expect(await desktopHistory.updateTags({ ...authorized, tags: ["work"] })).toBe(123);
+    await desktopHistory.edit({ ...authorized, newContent: "edited", allowSensitive: true });
+    expect(call.mock.calls).toEqual([
+      ["Library.OpenEntry", { ...host, id: 42, reveal: true }],
+      ["Library.MutateEntry", { ...host, id: -4, action: "delete", reveal: false }],
+      ["Library.MutateEntry", { ...host, id: -4, action: "pin", reveal: false, pinned: true, confirm_persistence: true }],
+      ["Library.MutateEntry", { ...host, id: 42, action: "tags", tags: ["work"], reveal: false, confirm_persistence: false }],
+      ["Library.MutateEntry", { ...host, id: 42, action: "edit", content: "edited", reveal: true, confirm_persistence: false }],
+    ]);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("rejects stale, unconfirmed or unavailable access before a MyGo call", async () => {
+    vi.stubEnv("MODE", "mygo");
+    const call = vi.fn();
+    vi.stubGlobal("mygo", { call });
+    const ready = {
+      phase: "ready" as const, pending: false, generation: 1,
+      snapshot: { privacy_epoch: 13, history_revision: 2, session: { active: true, expires_at_ms: null } },
+    };
+    setPrivacyViewState(ready);
+    await expect(desktopHistory.edit({ ...authorized, newContent: "stale" })).rejects.toThrow("PrivacyEpochChanged");
+    await expect(desktopHistory.pin({ ...selected, isPinned: true, confirmPersistence: true })).rejects.toThrow("PrivacyEpochRequired");
+    await expect(desktopHistory.open({ ...selected, id: -4, content: "", contentType: "text" })).rejects.toThrow("SessionExternalOpenUnavailable");
+    setPrivacyViewState({ ...ready, pending: true });
+    await expect(desktopHistory.remove(selected)).rejects.toThrow("PrivacyStateUnavailable");
+    expect(call).not.toHaveBeenCalled();
   });
 });

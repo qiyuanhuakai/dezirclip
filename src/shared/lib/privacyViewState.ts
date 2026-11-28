@@ -15,6 +15,13 @@ export let privacyViewState: PrivacyViewState = {
   generation: 0,
 };
 export const getPrivacyViewState = () => privacyViewState;
+
+export function requirePrivacyViewEpoch(): number {
+  const { phase, snapshot, pending } = privacyViewState;
+  if (phase !== "ready" || !snapshot || pending) throw new Error("PrivacyStateUnavailable");
+  return snapshot.privacy_epoch;
+}
+
 export function setPrivacyViewState(next: PrivacyViewState) {
   privacyViewState = next;
 }
