@@ -120,6 +120,10 @@ impl Host {
         self.history.embedded_history_page(&self.session, query, limit)
     }
 
+    pub fn embedded_capture_entry(&self, id: i64) -> Result<Option<api::ClipboardEntry>, api::DesktopHistoryError> {
+        self.history.embedded_capture_entry(&self.session, id)
+    }
+
     /// Read through the same repositories and privacy permits as the framed Desktop route.
     pub fn embedded_preview_entry(&self, request: &DesktopEntryParams) -> Result<api::ClipboardEntry, WireErrorCode> {
         if request.service_instance_id != self.instance_id() {

@@ -1,6 +1,6 @@
 //! The default desktop uses the shared Host in process. Only an explicitly
 //! started service changes history hydration into local IPC.
-use crate::app_state::{AppDataDir, SessionHistory};
+use crate::app_state::AppDataDir;
 use crate::error::{AppError, AppResult};
 use dzc_core::{api::{ClipboardEntry, HistoryService}, ports::{ClipboardWriter, PasteController}};
 use dzc_host::{wire::*, CaptureManager, Client, ControlFile, Host, HostActions, HostOptions};
@@ -331,7 +331,7 @@ impl DesktopHost {
         app.manage(crate::app::surface_supervisor::SurfaceSupervisor::default());
         let directory=app.state::<AppDataDir>().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let bridge=Self(Arc::new(Inner {mode:Mutex::new(Mode::Starting),history:app.state::<HistoryService>().inner().clone(),database:directory.join("clipboard.db"),directory,
-            session:app.state::<SessionHistory>().0.clone(),closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}));
+            session:Arc::new(dzc_core::api::SessionHistoryStore::default()),closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}));
         app.manage(bridge.clone());
         tauri::async_runtime::spawn(async move {if bridge.initialize().await.is_err() {bridge.set_mode(Mode::Unavailable);emit("clipboard-host-unavailable",());}});
     }
@@ -381,7 +381,13 @@ impl DesktopHost {
     pub fn check_instance(&self,id:i64,expected:Option<&str>)->Result<(),String> {
         if id<0 && expected!=Some(self.instance()?.as_str()) {return Err("ClipboardHostInstanceChanged".into());} Ok(())
     }
-    pub fn hosted(&self,entry:ClipboardEntry)->Result<HostedEntry,String> {Ok(HostedEntry{entry,host_instance_id:Some(self.instance()?)})}
+    fn entry_instance(&self, id: i64, expected: Option<&str>) -> Result<String, String> {
+        let instance = self.instance()?;
+        if expected.is_some_and(|expected| expected != instance) || (id < 0 && expected.is_none()) {
+            return Err("ClipboardHostInstanceChanged".into());
+        }
+        Ok(instance)
+    }
     pub fn snapshot_after(&self,privacy:PrivacyState)->Result<dzc_core::api::RuntimeSnapshot,String> {
         let snapshot=self.0.history.runtime_snapshot(now()).map_err(remote_error)?;
         if snapshot.privacy_epoch!=privacy.privacy_epoch {return Err("PrivacyEpochChanged".into());}
@@ -544,10 +550,7 @@ impl DesktopHost {
         &self, id: i64, epoch: Option<u64>, reveal: bool, thumbnail: Option<u32>,
         expected: Option<&str>, include_video_frame: Option<bool>,
     ) -> Result<HostedEntry, String> {
-        let instance = self.instance()?;
-        if expected.is_some_and(|expected| expected != instance) || (id < 0 && expected.is_none()) {
-            return Err("ClipboardHostInstanceChanged".into());
-        }
+        let instance = self.entry_instance(id, expected)?;
         let request = |expected_epoch| DesktopEntryParams {
             id, expected_epoch, reveal, thumbnail_dimension: thumbnail, include_video_frame,
             omit_ocr_text: None, service_instance_id: instance.clone(),
@@ -574,15 +577,50 @@ impl DesktopHost {
         }
         Ok(result)
     }
-    pub async fn summary(&self,id:i64,expected:Option<&str>)->Result<Option<HostedEntry>,String> {
-        if self.embedded()?.is_some() {return Ok(None);}
-        self.check_instance(id,expected)?;
-        let mut client=self.service_client().await?;
-        let state=client.hello.state.clone();
-        if state.service_instance_id!=self.instance()? {return Err("ClipboardHostInstanceChanged".into());}
-        let body:BodySnapshot=client.call(Method::DesktopHistorySummary,DesktopEntryParams{id,service_instance_id:state.service_instance_id.clone(),expected_epoch:state.privacy_epoch,reveal:false,thumbnail_dimension:None,include_video_frame:None,omit_ocr_text:None},"BodySnapshot").await.map_err(remote_error)?;
-        let result:DesktopEntry=client.read_snapshot(body,"DesktopEntry").await.map_err(remote_error)?;
-        hosted(result,&state.service_instance_id).map(Some)
+    pub async fn captured_summary(&self, id: i64, expected: Option<&str>) -> AppResult<HostedEntry> {
+        use dzc_core::api::DesktopHistoryError;
+        let instance = self.entry_instance(id, expected).map_err(AppError::Validation)?;
+        let Some(host) = self.embedded().map_err(AppError::Validation)? else {
+            return self.read_remote_summary(id, &instance).await.map_err(AppError::Validation);
+        };
+        let mut entry = host.embedded_capture_entry(id).map_err(|error| match error {
+            DesktopHistoryError::Privacy(error) => AppError::Validation(error.to_string()),
+            DesktopHistoryError::Storage(_) | DesktopHistoryError::SessionUnavailable => AppError::Internal("CapturedEntryReadFailed".into()),
+        })?.ok_or_else(|| AppError::Validation("CapturedEntryUnavailable".into()))?;
+        crate::services::clipboard::cap_history_rows(std::slice::from_mut(&mut entry));
+        let entry = crate::services::clipboard::summarize_captured_entry(entry);
+        if self.instance().map_err(AppError::Validation)? != instance {
+            return Err(AppError::Validation("ClipboardHostInstanceChanged".into()));
+        }
+        Ok(HostedEntry { entry, host_instance_id: Some(instance) })
+    }
+
+    /// The embedded paste operation selects format when it opens the record.
+    pub async fn quick_paste_format(&self, id: i64, expected: Option<&str>) -> Result<Option<bool>, String> {
+        let instance = self.entry_instance(id, expected)?;
+        if self.embedded()?.is_some() {
+            return Ok(None);
+        }
+        let row = self.read_remote_summary(id, &instance).await?;
+        Ok(Some(row.entry.content_type == "rich_text"))
+    }
+
+    async fn read_remote_summary(&self, id: i64, instance: &str) -> Result<HostedEntry, String> {
+        let mut client = self.service_client().await?;
+        let state = &client.hello.state;
+        if state.service_instance_id != instance {
+            return Err("ClipboardHostInstanceChanged".into());
+        }
+        let request = DesktopEntryParams {
+            id, service_instance_id: instance.into(), expected_epoch: state.privacy_epoch,
+            reveal: false, thumbnail_dimension: None, include_video_frame: None, omit_ocr_text: None,
+        };
+        let body: BodySnapshot = client.call(Method::DesktopHistorySummary, request, "BodySnapshot").await.map_err(remote_error)?;
+        let result: DesktopEntry = client.read_snapshot(body, "DesktopEntry").await.map_err(remote_error)?;
+        if self.instance()? != instance {
+            return Err("ClipboardHostInstanceChanged".into());
+        }
+        hosted(result, instance)
     }
     pub async fn begin_generated(&self)->Result<Option<GeneratedUpload>,String> {
         self.begin_upload(false,None,None).await

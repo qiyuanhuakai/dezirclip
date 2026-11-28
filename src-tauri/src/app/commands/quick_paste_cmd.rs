@@ -414,8 +414,7 @@ pub async fn paste_quick_paste_selection(
 
     // Remote Host copy needs the explicit plain/rich format choice. The
     // embedded copy already derives it from the record opened by its Host.
-    let with_format = bridge.summary(entry_id, expected_host_instance_id.as_deref()).await?
-        .map(|entry| entry.entry.content_type == "rich_text");
+    let with_format = bridge.quick_paste_format(entry_id, expected_host_instance_id.as_deref()).await?;
 
     // The paste pipeline hides the overlay before it returns to its caller.
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);

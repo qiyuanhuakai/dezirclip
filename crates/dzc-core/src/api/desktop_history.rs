@@ -1,5 +1,8 @@
 //! Query and project the embedded desktop's history, including its RAM entries.
-use super::{ClipboardEntry, CoreError, HistoryService, PrivacyError, SessionHistoryStore};
+use super::{
+    ClipboardEntry, CoreError, HistoryService, PrivacyAccessIntent, PrivacyError, SensitiveAccess,
+    SessionHistoryStore,
+};
 
 pub enum DesktopHistoryQuery<'a> {
     Page { offset: i32, kind: Option<&'a str> },
@@ -14,6 +17,30 @@ pub enum DesktopHistoryError {
 }
 
 impl HistoryService {
+    pub fn embedded_capture_entry(
+        &self,
+        session: &SessionHistoryStore,
+        id: i64,
+    ) -> Result<Option<ClipboardEntry>, DesktopHistoryError> {
+        let now = chrono::Utc::now().timestamp_millis();
+        let privacy = self.privacy();
+        let permit = privacy
+            .authorize_read(PrivacyAccessIntent::InteractiveRead, SensitiveAccess::Denied, None, now)
+            .map_err(DesktopHistoryError::Privacy)?;
+        let entry = match id.cmp(&0) {
+            std::cmp::Ordering::Less => session.lock().map_err(|_| DesktopHistoryError::SessionUnavailable)?
+                .iter().find(|entry| entry.id == id).cloned(),
+            std::cmp::Ordering::Greater => self.get_entry_by_id(id).map_err(DesktopHistoryError::Storage)?,
+            std::cmp::Ordering::Equal => None,
+        };
+        let Some(entry) = entry else { return Ok(None); };
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut rows = vec![entry];
+        self.entries_for_gui(&mut rows, true, now).map_err(DesktopHistoryError::Privacy)?;
+        privacy.check_read(&permit, chrono::Utc::now().timestamp_millis()).map_err(DesktopHistoryError::Privacy)?;
+        Ok(rows.pop())
+    }
+
     pub fn embedded_history_page(
         &self,
         session: &SessionHistoryStore,

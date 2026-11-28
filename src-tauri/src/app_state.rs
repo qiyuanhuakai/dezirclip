@@ -86,8 +86,6 @@ impl SettingsState {
     }
 }
 
-pub struct SessionHistory(pub std::sync::Arc<dzc_core::api::SessionHistoryStore>);
-
 pub struct AppDataDir(pub Mutex<std::path::PathBuf>);
 
 const SEARCH_HISTORY_MAX: usize = 20;

@@ -1,8 +1,7 @@
-use crate::app_state::SessionHistory;
 use dzc_core::api::HistoryService;
 use crate::domain::models::ClipboardEntry;
 use crate::error::{AppError, AppResult};
-use crate::services::clipboard::{cap_history_rows, cap_tag_rows};
+use crate::services::clipboard::cap_tag_rows;
 use tauri::{AppHandle,Manager,State};
 use crate::app::ipc_host::{DesktopHost,HostedEntry};
 
@@ -37,47 +36,14 @@ fn check_tag_host_instance(original:&str,current:&str)->AppResult<()> {
     Ok(())
 }
 
-fn captured_entry_summary(
-    repository: &dzc_core::api::HistoryService,
-    session: &SessionHistory,
-    id: i64,
-) -> AppResult<ClipboardEntry> {
-    let entry = if id < 0 {
-        session
-            .0
-            .lock()
-            .map_err(|_| AppError::Internal("CapturedEntryReadFailed".into()))?
-            .iter()
-            .find(|entry| entry.id == id)
-            .cloned()
-    } else if id > 0 {
-        repository
-            .get_entry_by_id(id)
-            .map_err(|_| AppError::Internal("CapturedEntryReadFailed".into()))?
-    } else {
-        None
-    };
-    let entry = entry.ok_or_else(|| AppError::Validation("CapturedEntryUnavailable".into()))?;
-    let mut guarded=vec![entry];
-    repository.entries_for_gui(&mut guarded,true,chrono::Utc::now().timestamp_millis()).map_err(|error|AppError::Validation(error.to_string()))?;
-    let mut entry=guarded.pop().ok_or_else(||AppError::Validation("SensitiveAccessDenied".into()))?;
-    cap_history_rows(std::slice::from_mut(&mut entry));
-    Ok(crate::services::clipboard::summarize_captured_entry(entry))
-}
-
 /// Hydrate a committed capture on demand; capture notifications contain only its ID.
 #[tauri::command]
 pub async fn get_captured_entry_summary(
-    app:AppHandle,
-    state: State<'_, HistoryService>,
-    session: State<'_, SessionHistory>,
+    host: State<'_, DesktopHost>,
     id: i64,
-    expected_host_instance_id:Option<String>,
+    expected_host_instance_id: Option<String>,
 ) -> AppResult<HostedEntry> {
-    let bridge=app.state::<DesktopHost>();
-    if let Some(entry)=bridge.summary(id,expected_host_instance_id.as_deref()).await.map_err(AppError::Validation)? {return Ok(entry);}
-    bridge.check_instance(id,expected_host_instance_id.as_deref()).map_err(AppError::Validation)?;
-    bridge.hosted(captured_entry_summary(&state, &session, id)?).map_err(AppError::Validation)
+    host.captured_summary(id, expected_host_instance_id.as_deref()).await
 }
 
 #[tauri::command]
@@ -280,6 +246,7 @@ pub async fn get_db_count(host: State<'_, DesktopHost>) -> AppResult<u64> {
 #[cfg(test)]
 mod capture_summary_tests {
     use super::*;
+    use dzc_core::api::SessionHistoryStore;
     use std::collections::VecDeque;
     use std::sync::Arc;
 
@@ -332,11 +299,16 @@ mod capture_summary_tests {
         assert!(check_tag_host_instance("original-tag-host","replacement-tag-host").unwrap_err().to_string().ends_with("ClipboardHostInstanceChanged"));
     }
 
-    #[test]
-    fn session_summary_is_bounded_preserves_metadata_and_does_not_mutate_source() {
-        let repository = repository();
-        let session = SessionHistory(dzc_core::api::SessionHistoryStore::new(VecDeque::from([entry(-1)])).into());
-        let summary = captured_entry_summary(&repository, &session, -1).unwrap();
+    #[tokio::test]
+    async fn session_summary_is_bounded_preserves_metadata_and_does_not_mutate_source() {
+        let mut protected = entry(-3);
+        protected.tags = vec!["sensitive".into()];
+        let session = Arc::new(SessionHistoryStore::new(VecDeque::from([entry(-1), protected])));
+        let host = DesktopHost::synthetic_fixture(repository(), session.clone());
+        let identity = host.instance().unwrap();
+        let result = host.captured_summary(-1, Some(&identity)).await.unwrap();
+        assert_eq!(result.host_instance_id.as_deref(), Some(identity.as_str()));
+        let summary = result.entry;
         assert_eq!(summary.id, -1);
         assert!(summary.content.chars().count() < 2100);
         assert!(summary.html_content.unwrap().chars().count() < 5100);
@@ -344,17 +316,22 @@ mod capture_summary_tests {
         assert!(summary.is_pinned);
         assert_eq!(summary.tags, vec!["work"]);
         assert_eq!(summary.pinned_order, 3);
-        assert_eq!(session.0.lock().unwrap()[0].content.len(), 5000);
+        assert_eq!(session.lock().unwrap()[0].content.len(), 5000);
         for id in [-2, 0, 1] {
-            assert!(captured_entry_summary(&repository, &session, id)
-                .unwrap_err()
+            assert!(host.captured_summary(id, Some(&identity)).await
+                .err().unwrap()
                 .to_string()
                 .ends_with("CapturedEntryUnavailable"));
         }
+        let stale = host.captured_summary(-1, Some("replaced-host")).await.err().unwrap();
+        assert!(stale.to_string().ends_with("ClipboardHostInstanceChanged"));
+        let locked = host.captured_summary(-3, Some(&identity)).await.unwrap().entry;
+        assert_eq!(locked.id, -3);
+        assert!(locked.content.is_empty() && locked.preview.is_empty() && locked.html_content.is_none());
     }
 
-    #[test]
-    fn persistent_image_summary_returns_bounded_ram_pixels_without_attachment_paths() {
+    #[tokio::test]
+    async fn persistent_image_summary_returns_bounded_ram_pixels_without_attachment_paths() {
         let directory = std::env::temp_dir().join(format!(
             "dezirclip-capture-summary-{}",
             uuid::Uuid::new_v4()
@@ -372,8 +349,8 @@ mod capture_summary_tests {
         let id = history
             .save(&image, Some(&directory))
             .unwrap();
-        let session = SessionHistory(dzc_core::api::SessionHistoryStore::new(VecDeque::new()).into());
-        let summary = captured_entry_summary(&history, &session, id).unwrap();
+        let host = DesktopHost::synthetic_fixture(history.clone(), Arc::new(SessionHistoryStore::default()));
+        let summary = host.captured_summary(id, None).await.unwrap().entry;
         assert_eq!(summary.id, id);
         assert!(!summary.is_external);
         assert!(summary.content.starts_with("data:image/png;base64,"));
@@ -386,47 +363,49 @@ mod capture_summary_tests {
         assert!(std::path::Path::new(&stored.content).starts_with(directory.join("attachments")));
         assert_eq!(std::fs::read(stored.content).unwrap(),*encoded.get_ref());
         assert!(image.content.starts_with("data:"));
+        drop(host);
         drop(history);
         std::fs::remove_dir_all(directory).unwrap();
     }
 
-    #[test]
-    fn summary_read_failures_do_not_expose_storage_errors_or_payloads() {
+    #[tokio::test]
+    async fn summary_read_failures_do_not_expose_storage_errors_or_payloads() {
         let directory = std::env::temp_dir().join(format!("dezirclip-summary-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&directory).unwrap();
         let database = directory.join("clipboard.db");
         let history = HistoryService::open_desktop(&database).unwrap();
+        let host = DesktopHost::synthetic_fixture(history.clone(), Arc::new(SessionHistoryStore::default()));
         // The independent test connection corrupts the fixture, never the managed connection.
         rusqlite::Connection::open(&database).unwrap()
             .execute_batch("DROP TABLE clipboard_history").unwrap();
-        let session = SessionHistory(dzc_core::api::SessionHistoryStore::new(VecDeque::new()).into());
-        let error = captured_entry_summary(&history, &session, 1)
-            .unwrap_err()
+        let error = host.captured_summary(1, None).await
+            .err().unwrap()
             .to_string();
         assert!(error.ends_with("CapturedEntryReadFailed"));
         assert!(!error.contains("clipboard_history"));
+        drop(host);
         drop(history);
         std::fs::remove_dir_all(directory).unwrap();
     }
     #[test]
     fn embedded_nonempty_search_hosted_identity_and_following_capture_do_not_relock_ram() {
         let history=repository();history.save(&entry(0),None).unwrap();
-        let session=SessionHistory(Arc::new(dzc_core::api::SessionHistoryStore::new(VecDeque::from([entry(-1)]))));
-        let bridge=DesktopHost::synthetic_fixture(history.clone(),session.0.clone());
+        let session=Arc::new(SessionHistoryStore::new(VecDeque::from([entry(-1)])));
+        let bridge=DesktopHost::synthetic_fixture(history.clone(),session.clone());
         let (send,receive)=std::sync::mpsc::channel();
         let worker=std::thread::spawn(move|| {
             // Identity remains readable while this caller owns the RAM guard.
-            let rows=session.0.lock().unwrap();let instance=bridge.instance().unwrap();
-            let tagged=bridge.hosted(rows[0].clone()).unwrap();assert_eq!(tagged.host_instance_id.as_deref(),Some(instance.as_str()));drop(rows);
+            let rows=session.lock().unwrap();let instance=bridge.instance().unwrap();
+            assert_eq!(rows[0].id, -1);drop(rows);
             let found=tauri::async_runtime::block_on(bridge.page(100,0,None,Some("body".into()))).unwrap();
             assert_eq!(found.len(),2);assert!(found.iter().any(|row|row.id<0));assert!(found.iter().any(|row|row.id>0));
             assert!(found.iter().all(|row|row.host_instance_id.as_deref()==Some(instance.as_str())));
             use dzc_core::capture::*;
-            let before=session.0.revision().unwrap();let directory=std::env::temp_dir();let store=history.capture_store(&directory);let now=chrono::Utc::now().timestamp_millis();
-            let context=CaptureContext{source:CaptureSource{app_name:"synthetic".into(),process_path:None},timestamp:now,settings:CaptureSettings::default(),session:&session.0,paused:false,sequential_echo:None};
+            let before=session.revision().unwrap();let directory=std::env::temp_dir();let store=history.capture_store(&directory);let now=chrono::Utc::now().timestamp_millis();
+            let context=CaptureContext{source:CaptureSource{app_name:"synthetic".into(),process_path:None},timestamp:now,settings:CaptureSettings::default(),session:&session,paused:false,sequential_echo:None};
             let frame=CaptureFrame{data:CaptureData::Text("capture after embedded search".into()),metadata:CaptureReadMetadata{privacy_ticket:store.capture_ticket(now).unwrap(),..Default::default()}};
             assert!(matches!(CaptureEngine::capture_frame(&context,frame,&store,&mut ()),CaptureOutcome::Stored(_)));
-            assert!(session.0.revision().unwrap()>before);send.send(()).unwrap();
+            assert!(session.revision().unwrap()>before);send.send(()).unwrap();
         });
         receive.recv_timeout(std::time::Duration::from_secs(5)).expect("embedded search must release RAM and the Desktop mode lock");worker.join().unwrap();
     }
