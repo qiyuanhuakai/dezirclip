@@ -447,3 +447,11 @@ Swift 会话在 I/O worker 停止使用描述符并关闭 socket 后归还名额
 Win+V 托管连接、事务回执、保活和断线回收现在由 Go 应用层持有。窗口负责询问、提权交互、Explorer 重启提示和界面反馈。状态读取、剪贴板历史开关以及管理员查询同样调用应用层。
 
 Windows 和 Linux Go 套件通过。Linux 的竞态检查执行了断线回收以及事务完成和保活退出的并发测试。
+
+### C2 Windows 源码门禁与 Win+V 验收
+
+`7c5b63a7` 的首轮 Release 源码验收在 Windows 实际 Service 字体读取达到 12 秒调用上限后失败。旧入口遍历所有字体字面，再为每个字面重新构建 DirectWrite 集合。Windows 改为从系统集合查询族名、等宽属性与首个本地字体路径，两个桌面端继续走同一个 Host 接口。Linux 与 macOS 字体来源沿用已有实现，Go 调用上限保持 12 秒。 [源码验收失败位置](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46194652095/job/141133043809)
+
+本地 Windows 单次调查由 2.47 秒降到 0.40 秒。另一次同机集合对比涵盖旧路径返回的 238 个字体族，等宽分类全部一致，另外找到 17 个有效本地字体族。Windows 字体套件 5 项通过，验证路径、分类和排序。上述数字来自本机和同一组系统字体。
+
+`5a3916fe` 的首次原生验收已完成快捷键保存、注册、唤醒与移除。Win+V 弹窗确实在 MyGo 主窗口内部出现，诊断树显示 `Cancel` 与 `Confirm`。旧夹具查找独立窗口和 `OK` 按钮，未能继续。夹具现从 MyGo 主窗口的真实模态面板测试取消、确认、物理 Win+V 和恢复。 [原生验收失败位置](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46195207727/job/141134774129)

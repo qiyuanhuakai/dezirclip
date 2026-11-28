@@ -562,16 +562,13 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
 function Test-WinVTakeover($Main, $Root) {
     $original = Get-SavedMainHotkeys
     function Answer-Restart([string]$Answer) {
+        $title = [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::NameProperty, 'Restart Explorer Required')
         $dialog = Wait-Until {
-            $foreground = [Windows.Automation.AutomationElement]::FromHandle([MyGoInput]::GetForegroundWindow())
-            if ($foreground.Current.ProcessId -eq $Main.Id -and $foreground.Current.Name -eq 'Restart Explorer Required') { return $foreground }
-            $name = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Restart Explorer Required')
-            $process = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $Main.Id)
-            [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Children,
-                [Windows.Automation.AndCondition]::new($name, $process))
+            $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)
         } 'Win+V did not reach the Explorer confirmation'
-        $point = Get-ControlPoint $dialog $Answer
-        Click-WindowPoint ([IntPtr]$dialog.Current.NativeWindowHandle) $point
+        $point = Get-ControlPoint $dialog $Answer ([Windows.Automation.ControlType]::Button) -RequireEnabled
+        Click-Control $Main $point
     }
     $box = Wait-Until { Get-SettingsCheckbox $Root 'Use Win+V Shortcut' } 'Win+V setting missing'
     $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
@@ -583,7 +580,7 @@ function Test-WinVTakeover($Main, $Root) {
     if ((Get-SavedMainHotkeys) -cne $original) { throw 'Cancelled Win+V takeover changed shortcuts' }
     Write-Output 'Verified cancelled Win+V takeover restored settings'
     $toggle.Toggle()
-    Answer-Restart 'OK'
+    Answer-Restart 'Confirm'
     $null = Wait-Until { (Get-SavedMainHotkeys) -match '(?im)^(Win|Super)\+V$' } 'Win+V was not saved after Explorer released it'
     $null = Wait-Until { $box.Current.IsEnabled } 'Win+V takeover did not finish'
     Write-Output 'Verified confirmed Win+V takeover registered successfully'
@@ -601,7 +598,7 @@ function Test-WinVTakeover($Main, $Root) {
     $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
     $null = Wait-Until { $box.Current.IsEnabled -and $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On } 'Resumed Win+V setting is not enabled'
     $toggle.Toggle()
-    Answer-Restart 'OK'
+    Answer-Restart 'Confirm'
     $null = Wait-Until { (Get-SavedMainHotkeys) -ceq $original } 'Disabling Win+V did not restore shortcuts'
     $null = Wait-Until { $box.Current.IsEnabled } 'Win+V system restoration did not finish'
     Write-Output 'Verified cancelled and successful Win+V takeover, physical toggle, and system restoration'

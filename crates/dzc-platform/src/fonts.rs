@@ -1,6 +1,9 @@
 use dzc_protocol::wire::DesktopFont as FontInfo;
-#[cfg(feature = "native-fonts")]
+#[cfg(all(feature = "native-fonts", not(target_os = "windows")))]
 use font_kit::{handle::Handle, source::SystemSource};
+
+#[cfg(all(feature = "native-fonts", target_os = "windows"))]
+mod directwrite;
 
 trait FontSource {
     fn all_fonts(&self) -> Result<Vec<FontInfo>, String>;
@@ -8,7 +11,15 @@ trait FontSource {
 
 struct InstalledFonts;
 
-#[cfg(feature = "native-fonts")]
+#[cfg(all(feature = "native-fonts", target_os = "windows"))]
+impl FontSource for InstalledFonts {
+    fn all_fonts(&self) -> Result<Vec<FontInfo>, String> {
+        let fonts = directwrite::installed_fonts().map_err(|error| error.to_string())?;
+        Ok(sort_fonts(dedup_fonts(fonts)))
+    }
+}
+
+#[cfg(all(feature = "native-fonts", not(target_os = "windows")))]
 impl FontSource for InstalledFonts {
     fn all_fonts(&self) -> Result<Vec<FontInfo>, String> {
         let handles = SystemSource::new()
@@ -143,6 +154,20 @@ mod tests {
         assert!(fontconfig_output(hung, Duration::from_millis(100), 4096).is_err());
         assert!(started.elapsed() < Duration::from_secs(3));
         assert!(fontconfig_output(Command::new("yes"), Duration::from_secs(3), 4096).is_err());
+    }
+
+    #[cfg(all(feature = "native-fonts", target_os = "windows"))]
+    #[test]
+    fn windows_font_picker_reads_one_accessible_file_per_installed_family() {
+        let start = std::time::Instant::now();
+        let fonts = list_system_fonts();
+        eprintln!("DirectWrite listed {} families in {:?}", fonts.len(), start.elapsed());
+        assert!(fonts.iter().any(|font| font.is_mono));
+        assert!(fonts.iter().any(|font| !font.is_mono));
+        assert!(fonts.iter().all(|font| std::path::Path::new(&font.path).is_file()));
+        assert!(fonts.windows(2).all(|pair| {
+            pair[0].family.to_ascii_lowercase() < pair[1].family.to_ascii_lowercase()
+        }));
     }
 
     fn info(family: &str, mono: bool) -> FontInfo {
