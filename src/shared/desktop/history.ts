@@ -1,5 +1,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
-import type { DesktopMutationParams, DesktopPageParams, DesktopTagPageParams, ExternalOpenParams } from "../protocol/wire";
+import type {
+  DesktopMutationParams, DesktopPageParams, DesktopTagPageParams, ExternalOpenParams, LibraryTagBatchParams, ManualEntryParams,
+} from "../protocol/wire";
 import { requirePrivacyViewEpoch } from "../lib/privacyViewState";
 import type { ClipboardEntry } from "../types";
 import type {} from "../mygo/bridge";
@@ -21,6 +23,18 @@ type OpenEntryRequest = EntryIdentity & {
   content: string;
   contentType: string;
   expectedPrivacyEpoch?: number;
+};
+
+export type TagBatchSelection =
+  | { mode: "selected"; ids: number[] }
+  | { mode: "all"; query: string; excludedIds: number[] };
+
+type ManualHistoryEntry = {
+  content: string;
+  contentType: string;
+  tags: string[];
+  expectedPrivacyEpoch?: number;
+  confirmPersistence?: boolean;
 };
 
 export interface TagItemsPage {
@@ -92,6 +106,47 @@ export const desktopHistory = {
   async edit(request: AuthorizedMutation & { newContent: string }): Promise<void> {
     if (import.meta.env.MODE === "mygo") await mutateMyGoEntry(request, "edit", { content: request.newContent });
     else await tauriInvoke("update_item_content", request);
+  },
+  async addManual(request: ManualHistoryEntry): Promise<number> {
+    if (import.meta.env.MODE !== "mygo") return tauriInvoke("add_manual_item", request);
+    const epoch = requirePrivacyViewEpoch();
+    if (request.expectedPrivacyEpoch !== epoch) throw new Error("PrivacyEpochChanged");
+    return window.mygo.call("Library.AddManual", request.content, {
+      expected_epoch: epoch, content_type: request.contentType, tags: request.tags,
+      confirm_persistence: request.confirmPersistence ?? false,
+    } satisfies Omit<ManualEntryParams, "service_instance_id">);
+  },
+  async createTag(tagName: string): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "create", tagName, "", requirePrivacyViewEpoch());
+    else await tauriInvoke("create_new_tag", { tagName });
+  },
+  async renameTag(oldName: string, newName: string): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "rename", oldName, newName, requirePrivacyViewEpoch());
+    else await tauriInvoke("rename_tag_globally", { oldName, newName });
+  },
+  async removeTag(tagName: string): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "remove", tagName, "", requirePrivacyViewEpoch());
+    else await tauriInvoke("remove_tag_from_all", { tagName });
+  },
+  async deleteTagWithContents(tagName: string): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.DeleteTagWithContents", tagName, requirePrivacyViewEpoch());
+    else await tauriInvoke("delete_sensitive_tag_with_contents", { tagName });
+  },
+  async deleteTagEntries(tagName: string, selection: TagBatchSelection): Promise<number> {
+    if (import.meta.env.MODE !== "mygo") {
+      return (await tauriInvoke<{ deletedCount: number }>("delete_tag_entries", { tagName, selection })).deletedCount;
+    }
+    if (selection.mode !== "selected" && selection.mode !== "all") throw new Error("InvalidSelection");
+    return window.mygo.call("Library.DeleteTagEntries", {
+      name: tagName, expected_epoch: requirePrivacyViewEpoch(),
+      scope: selection.mode, ids: selection.mode === "selected" ? selection.ids : selection.excludedIds,
+      query: selection.mode === "all" ? selection.query : undefined,
+    } satisfies Omit<LibraryTagBatchParams, "service_instance_id">);
+  },
+  async tagColors(): Promise<Record<string, string>> {
+    return import.meta.env.MODE === "mygo"
+      ? window.mygo.call("Library.TagColors", requirePrivacyViewEpoch())
+      : tauriInvoke("get_tag_colors");
   },
   page(access: ListAccess | null, { limit, offset, kind }: PageRequest) {
     return readList(access, epoch => import.meta.env.MODE === "mygo"

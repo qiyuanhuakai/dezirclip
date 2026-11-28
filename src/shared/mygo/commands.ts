@@ -7,7 +7,6 @@ import { resolveThemeSelection } from "../lib/themePackage";
 import { requirePrivacyViewEpoch as currentEpoch } from "../lib/privacyViewState";
 import { readMyGoProfile } from "./profile";
 import type { PrivacyState, RuntimeState } from "../protocol/wire";
-import type { TagBatchSelection } from "../../features/tag/utils/tagBatchSelection";
 
 type Arguments = Record<string, unknown>;
 
@@ -106,16 +105,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
     await library("SetWindowPinned", args.pinned, currentEpoch());
     return window.mygo.call("DesktopShell.SetAlwaysOnTop", args.pinned);
   },
-  add_manual_item: args => {
-    const epoch = currentEpoch();
-    if (args.expectedPrivacyEpoch !== epoch) throw new Error("PrivacyEpochChanged");
-    return library("AddManual", args.content, { expected_epoch: epoch, content_type: args.contentType,
-      tags: args.tags, confirm_persistence: args.confirmPersistence ?? false });
-  },
-  get_tag_colors: () => library("TagColors", currentEpoch()),
-  create_new_tag: args => library("EditTag", "create", args.tagName, "", currentEpoch()),
-  remove_tag_from_all: args => library("EditTag", "remove", args.tagName, "", currentEpoch()),
-  rename_tag_globally: args => library("EditTag", "rename", args.oldName, args.newName, currentEpoch()),
   get_paste_queue: () => library("PasteQueue", currentEpoch()),
   clear_paste_queue: () => library("SetPasteQueue", currentEpoch(), []),
   set_paste_queue: args => library("SetPasteQueue", currentEpoch(), args.itemIds),
@@ -126,15 +115,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   export_to_file: args => library("ExportBackup", args.expectedEpoch ?? currentEpoch(), args.path, args.format, args.passphrase ?? null),
   clear_clipboard_history: () => library("ClearHistory", currentEpoch()),
   update_pinned_order: args => library("ReorderPins", args.orders, currentEpoch()),
-  delete_sensitive_tag_with_contents: args => library("DeleteTagWithContents", args.tagName, currentEpoch()),
-  delete_tag_entries: async args => {
-    const selection = args.selection as TagBatchSelection;
-    if (selection.mode !== "selected" && selection.mode !== "all") throw new Error("InvalidSelection");
-    const deletedCount = await library<number>("DeleteTagEntries", { name: args.tagName, expected_epoch: currentEpoch(),
-      scope: selection.mode, ids: selection.mode === "selected" ? selection.ids : selection.excludedIds,
-      query: selection.mode === "all" ? selection.query : undefined });
-    return { deletedCount };
-  },
   get_settings: () => library("Preferences"),
   get_custom_themes: async () => {
     const preferences = await library<Record<string, string>>("Preferences");

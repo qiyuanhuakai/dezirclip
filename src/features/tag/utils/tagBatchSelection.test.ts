@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { TagBatchSelection } from "../../../shared/desktop/history";
 import {
     emptyTagSelection,
     MAX_TAG_BATCH_IDS,
@@ -6,7 +7,6 @@ import {
     tagEntrySelected,
     tagSelectionCount,
     toggleTagEntry,
-    type TagBatchSelection,
 } from './tagBatchSelection';
 
 describe('tag batch selection', () => {

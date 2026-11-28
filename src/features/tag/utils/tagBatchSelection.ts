@@ -1,6 +1,4 @@
-export type TagBatchSelection =
-    | { mode: 'selected'; ids: number[] }
-    | { mode: 'all'; query: string; excludedIds: number[] };
+import type { TagBatchSelection } from "../../../shared/desktop/history";
 
 export const MAX_TAG_BATCH_IDS = 10000;
 

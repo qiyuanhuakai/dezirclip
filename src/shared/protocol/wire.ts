@@ -84,3 +84,20 @@ export interface ExternalOpenParams {
     id: number;
     reveal: boolean;
 }
+
+export interface LibraryTagBatchParams {
+    service_instance_id: string;
+    expected_epoch: number;
+    name: string;
+    scope: "selected" | "all";
+    ids: Array<number>;
+    query?: string;
+}
+
+export interface ManualEntryParams {
+    service_instance_id: string;
+    expected_epoch: number;
+    content_type: string;
+    tags: Array<string>;
+    confirm_persistence: boolean;
+}

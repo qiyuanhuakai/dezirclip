@@ -394,3 +394,24 @@ Windows Node 套件 114 项通过。Linux 可移植 Python 套件 345 项通过�
 `c6caffc1` 首次 ABBA 已完成 Tauri 的第一轮全量采样，包含 5 次预热、30 次正式粘贴和可见及隐藏资源样本。随后 MyGo 完成 15 次粘贴，隐藏 Tauri 主 WebView 的 CDP 请求超时。失败前主窗口日志多次报告接受挂起，前一轮快捷键丢失的问题未复现。比较仍未全部通过。已按 artifact `15281250698` 核对 ZIP SHA-256 `86bf3757f57e645f54c9fa1846bb82e6660a85979ec87cfd23e7b73e34b18174`。保留每次试验的历史核对，并计划让这项观察通过同一 Embedded Host 的本地 IPC 完成，使挂起的主 WebView 不再负责回传历史。 [Windows ABBA 原始报告](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46187220303)
 
 `7664ac09` 的开发 CI 首次运行通过，从触发到结束用时 3 分 53 秒。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46188765559)
+
+
+### C4 ABBA 历史观察
+
+`8850319a` 在每次试验之间，通过只授予普通历史读取权限的本地 IPC 独立核对十条合成内容和原 ID。观察器根据内核对端 PID、原 Host 实例及隐私代次绑定到同一个 Embedded Host。采样前关闭主 WebView 的 CDP 连接。后置身份核对使用原进程句柄、创建时间和可执行文件摘要，保留 Tauri 快贴 DOM 与 MyGo UIA 的输入检查。
+
+Windows 的两个目标联编检查及 54 项 Node 测试通过。用实际 Linux X11 Tauri Embedded Host 验证三次完整读取、ID 维持，以及错误 PID 和实例时无正文输出。隔离回执 SHA-256 为 `8aa70aea7cee80d1c3a6167c04b010e3032eb8217c91248d36fb1bf1394bbc5d`。Windows ABBA 首次执行已通过功能前置，正式采样继续运行。 [托管对照](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46190137784)
+
+`55d61de2` 的只读 Release 源码门禁首轮 15 分 19 秒。Linux 与 Windows x64 的 44 项必需结果通过。已核对 artifact `15280354719` 原 ZIP 摘要 `cae13d0b489db9a343be038a16855a18406a7cb9227a8f82aa8c3c5157c85954`，发布层的 12 项工作按只读路径跳过。 [源码门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46189039859)
+
+### R5a 快捷粘贴和文件拖放边界
+
+`e44ccc72` 让顺序与富文本快捷粘贴由 Go 应用层发出类型化 Host 请求。按下快捷键时先在同一连接确认目标，接着取状态和执行粘贴，保留旧 Host 的队列状态兼容。文件导入回执和拖放路径授权同样归入应用层，窗体检查、系统拖动和取消仍由 MyGo 控制器负责。
+
+Windows 和 Linux Go 套件通过。干净检出的 CLI、Service 和 MyGo Desktop 报告同一源码和 `verified_checkout`。两项隔离的 X11 验收分别通过顺序队列、空队列和最新 HTML 粘贴，以及多文件、Unicode 路径、图片和取消拖动。桌面程序 SHA-256 为 `de72763544ffe79189c1d14888eb1f694e730747fa4afdb103cae4014304bc2b`，粘贴日志为 `66b958093bcae861b1828e1674677c8c9dd68af5ba8fc7d19ec0c36bc8b6efd2`，拖放日志为 `31e22f816a8ecc6c588ca27c533f4b486c5d0358b56d6cd877aea442cb4d2474`。
+
+### R5b 标签操作
+
+标签的创建、重命名、移除、删除受保护内容以及批量删除，经与历史行相同的类型化接口传到 Tauri 与 MyGo。批量操作为显式 ID 与按查询全选分别保留原参数。标签颜色和新建条目也走对应接口。MyGo 适配器退出对 React 标签功能内部类型的反向依赖。
+
+通过 475 项前端测试和两种生产构建。测试实际覆盖两端的批量请求和删除回执、MyGo 的代次零值、过期编辑和隐私状态不可用。Tauri 生产 WebView 启动冒烟与协议生成检查通过。

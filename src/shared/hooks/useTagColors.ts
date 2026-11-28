@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { invoke } from "../lib/desktopInvoke";
+import { desktopHistory } from "../desktop/history";
 import { listen } from "@tauri-apps/api/event";
 import { usePrivacySession } from "./usePrivacySession";
 
@@ -12,7 +12,7 @@ export const useTagColors = () => {
     if (epoch === undefined) { setTagColors({}); return; }
     let active = true;
     const fetchTagColors = () => {
-      invoke<Record<string, string>>("get_tag_colors")
+      desktopHistory.tagColors()
         .then(colors => { if (active) setTagColors(colors); })
         .catch(console.error);
     };

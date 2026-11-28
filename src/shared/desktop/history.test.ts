@@ -124,3 +124,62 @@ describe("desktop history row actions", () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
+
+describe("desktop tag operations", () => {
+  const selected = { mode: "selected" as const, ids: [3, 8] };
+  const query = { mode: "all" as const, query: "clip query", excludedIds: [4] };
+  const manual = { content: "ordinary text", contentType: "text", tags: ["work"],
+    expectedPrivacyEpoch: 0, confirmPersistence: true };
+
+  it("preserves Tauri command arguments and returns the deleted count", async () => {
+    vi.stubEnv("MODE", "production");
+    vi.mocked(invoke).mockResolvedValue({ deletedCount: 3 });
+    await desktopHistory.createTag("first");
+    await desktopHistory.renameTag("first", "work");
+    await desktopHistory.removeTag("ordinary");
+    await desktopHistory.deleteTagWithContents("protected");
+    await desktopHistory.addManual(manual);
+    expect(await desktopHistory.deleteTagEntries("work", query)).toBe(3);
+    await desktopHistory.tagColors();
+    expect(vi.mocked(invoke).mock.calls).toEqual([
+      ["create_new_tag", { tagName: "first" }],
+      ["rename_tag_globally", { oldName: "first", newName: "work" }],
+      ["remove_tag_from_all", { tagName: "ordinary" }],
+      ["delete_sensitive_tag_with_contents", { tagName: "protected" }],
+      ["add_manual_item", manual],
+      ["delete_tag_entries", { tagName: "work", selection: query }],
+      ["get_tag_colors"],
+    ]);
+  });
+
+  it("binds MyGo selected and query-all batches to the current privacy epoch", async () => {
+    vi.stubEnv("MODE", "mygo");
+    const call = vi.fn().mockResolvedValue(2);
+    vi.stubGlobal("mygo", { call });
+    setPrivacyViewState({ phase: "ready", pending: false, generation: 1,
+      snapshot: { privacy_epoch: 0, history_revision: 1, session: { active: false, expires_at_ms: null } } });
+    await desktopHistory.createTag("first");
+    await desktopHistory.renameTag("first", "work");
+    await desktopHistory.removeTag("ordinary");
+    await desktopHistory.deleteTagWithContents("protected");
+    await desktopHistory.addManual(manual);
+    expect(await desktopHistory.deleteTagEntries("work", selected)).toBe(2);
+    expect(await desktopHistory.deleteTagEntries("work", query)).toBe(2);
+    await desktopHistory.tagColors();
+    expect(call.mock.calls).toEqual([
+      ["Library.EditTag", "create", "first", "", 0],
+      ["Library.EditTag", "rename", "first", "work", 0],
+      ["Library.EditTag", "remove", "ordinary", "", 0],
+      ["Library.DeleteTagWithContents", "protected", 0],
+      ["Library.AddManual", manual.content, { expected_epoch: 0, content_type: "text", tags: ["work"], confirm_persistence: true }],
+      ["Library.DeleteTagEntries", { name: "work", expected_epoch: 0, scope: "selected", ids: [3, 8] }],
+      ["Library.DeleteTagEntries", { name: "work", expected_epoch: 0, scope: "all", ids: [4], query: "clip query" }],
+      ["Library.TagColors", 0],
+    ]);
+    await expect(desktopHistory.addManual({ ...manual, expectedPrivacyEpoch: 1 })).rejects.toThrow("PrivacyEpochChanged");
+    setPrivacyViewState({ phase: "loading", pending: true, generation: 2, snapshot: null });
+    await expect(desktopHistory.deleteTagEntries("work", query)).rejects.toThrow("PrivacyStateUnavailable");
+    expect(call).toHaveBeenCalledTimes(8);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});

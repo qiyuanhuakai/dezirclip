@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { invoke } from '../../../shared/lib/desktopInvoke';
-import { desktopHistory } from '../../../shared/desktop/history';
+import { desktopHistory, type TagBatchSelection } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
@@ -13,7 +13,7 @@ import { useTagLibrary } from '../hooks/useTagLibrary';
 import { TagConfirmation, TagDialog } from "@deziro/ui-react/components/TagDialog";
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
-import { emptyTagSelection, MAX_TAG_BATCH_IDS, pruneTagSelection, selectAllTagEntries, tagEntrySelected, tagSelectionCount, toggleTagEntry, type TagBatchSelection } from '../utils/tagBatchSelection';
+import { emptyTagSelection, MAX_TAG_BATCH_IDS, pruneTagSelection, selectAllTagEntries, tagEntrySelected, tagSelectionCount, toggleTagEntry } from '../utils/tagBatchSelection';
 import { matchesTagName } from '../../../shared/lib/tagQuery';
 import { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
 import { clearRichTextSnapshots } from '../../../shared/lib/richTextSnapshot';
@@ -65,7 +65,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const selectionContext = JSON.stringify([selectedTag, library.query]);
     const selectionScope = JSON.stringify([selectionContext, library.sortBy, library.contentRevision, privacy.generation]);
     const confirmationScope = JSON.stringify([selectionScope, library.total]);
-    const [entrySelection, setEntrySelection] = useState(() => ({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() as TagBatchSelection }));
+    const [entrySelection, setEntrySelection] = useState(() => ({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() }));
     const selection = entrySelection.scope === selectionScope
         ? pruneTagSelection(entrySelection.selection, library.deletions)
         : emptyTagSelection();
@@ -247,25 +247,24 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             let deletedCount: number | null = null;
             if (current.kind === 'createTag') {
                 const existing = library.tags.find(tag => tag.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
-                if (!existing) await invoke('create_new_tag', { tagName: trimmed });
+                if (!existing) await desktopHistory.createTag(trimmed);
                 selectTag(existing?.name ?? trimmed); setTagSearch('');
             } else if (current.kind === 'renameTag') {
-                await invoke('rename_tag_globally', { oldName: current.tag, newName: trimmed });
+                await desktopHistory.renameTag(current.tag, trimmed);
                 if (selectedTag === current.tag) selectTag(trimmed);
             } else if (current.kind === 'removeTag') {
-                if (protectedTag(current.tag)) await invoke('delete_sensitive_tag_with_contents', { tagName: current.tag });
-                else await invoke('remove_tag_from_all', { tagName: current.tag });
+                if (protectedTag(current.tag)) await desktopHistory.deleteTagWithContents(current.tag);
+                else await desktopHistory.removeTag(current.tag);
                 if (selectedTag === current.tag) selectTag(null);
             } else if (current.kind === 'createItem') {
-                await invoke('add_manual_item', { content: value, contentType: 'text', tags: [current.tag],
+                await desktopHistory.addManual({ content: value, contentType: 'text', tags: [current.tag],
                     expectedPrivacyEpoch: current.expectedPrivacyEpoch, confirmPersistence: privacyActive && confirmPersistence });
             } else if (current.kind === 'editItem') {
                 await desktopHistory.edit({ id: current.id, expectedHostInstanceId: current.hostInstanceId, newContent: value,
                     expectedPrivacyEpoch: current.expectedPrivacyEpoch, confirmPersistence: privacyActive && confirmPersistence,
                     allowSensitive: current.protectedContent });
             } else if (current.kind === 'deleteSelection') {
-                const result = await invoke<{ deletedCount: number }>('delete_tag_entries', { tagName: current.tag, selection: current.selection });
-                deletedCount = result.deletedCount;
+                deletedCount = await desktopHistory.deleteTagEntries(current.tag, current.selection);
             } else await desktopHistory.remove({ id: current.item.id, expectedHostInstanceId: current.item.host_instance_id });
             if (!mounted.current) return;
             setDialog(null);

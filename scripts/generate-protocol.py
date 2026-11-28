@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB_TYPES = (
     "DesktopProfileInfo", "EventKind", "RuntimeState", "EventData", "Event", "EventsResult",
     "PrivacyState", "HostMode", "ServiceStatus", "DesktopPageParams", "DesktopTagPageParams",
-    "DesktopMutationParams", "ExternalOpenParams",
+    "DesktopMutationParams", "ExternalOpenParams", "LibraryTagBatchParams", "ManualEntryParams",
 )
 SWIFT_TYPES = (
     "ProtocolVersion", "ClientRole", "Method", "Permission", "RuntimeState", "HelloParams", "HelloResult",

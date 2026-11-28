@@ -1,6 +1,5 @@
 import { desktopHistory } from '../../../shared/desktop/history';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { invoke } from '../../../shared/lib/desktopInvoke';
 import { listen } from '@tauri-apps/api/event';
 import type { ClipboardEntry } from '../../../shared/types';
 import type { TagInfo, TagItemsPage, TagSort } from '../types';
@@ -149,7 +148,7 @@ export function useTagLibrary() {
         setMetadataLoading(true);
         void Promise.all([
             desktopHistory.tagCounts(beginPrivacyAccess("list")),
-            invoke<Record<string, string>>('get_tag_colors'),
+            desktopHistory.tagColors(),
         ]).then(([tagMap, nextColors]) => {
             if (!mounted.current || request !== metadataGeneration.current) return;
             const nextTags = Object.entries(tagMap).map(([name, count]) => ({ name, count }))
