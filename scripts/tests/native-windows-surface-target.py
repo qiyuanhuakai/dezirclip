@@ -227,6 +227,7 @@ class Native:
         self.user.EnumWindows.argtypes = [self.enum_callback, W.LPARAM]
         self.user.EnumWindows.restype = W.BOOL
         self.handles = {}
+        self.read_only_candidates = set()
         self.identities = {}
         self.validated_owned_handles = {}
         self.binding_attempted_pid = None
@@ -365,11 +366,21 @@ class Native:
             handle = self.kernel.OpenProcess(access, False, pid)
             if not handle:
                 error = ctypes.get_last_error()
-                raise RuntimeError('Cannot retain an owned original process handle: ' + json.dumps({
-                    'pid': pid, 'requested_access': hex(access), 'winerror': error,
-                    'had_retained_handle': False, 'phase': phase}))
+                if phase == 'tree' and error == 5:  # ERROR_ACCESS_DENIED
+                    # A reused parent PID can connect an older protected process.
+                    # Retain its query handle through parent confirmation.
+                    handle = self.kernel.OpenProcess(0x1000, False, pid)
+                    if handle:
+                        self.read_only_candidates.add(pid)
+                if not handle:
+                    raise RuntimeError('Cannot retain an owned original process handle: ' + json.dumps({
+                        'pid': pid, 'requested_access': hex(access), 'winerror': error,
+                        'had_retained_handle': False, 'phase': phase}))
             self.handles[pid] = handle
         handle = self.handles[pid]
+        read_only = pid in self.read_only_candidates
+        require(not read_only or phase == 'tree' and pid not in self.validated_owned_handles,
+                'Limited process handle cannot be used for owned observations')
         created, exited, kernel, user = W.FILETIME(), W.FILETIME(), W.FILETIME(), W.FILETIME()
         require(self.kernel.GetProcessTimes(handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel), ctypes.byref(user)), 'Owned process times unavailable')
         code = W.DWORD()
@@ -396,6 +407,8 @@ class Native:
         identity = {'creation_time_100ns': str(value(created)), 'image': image}
         require(pid not in self.identities or self.identities[pid] == identity, 'Original process identity changed')
         self.identities[pid] = identity
+        if read_only:
+            return {'pid': pid, **identity, 'running': code.value == 259, 'read_only_candidate': True}
         memory = self.Memory()
         memory.cb = ctypes.sizeof(memory)
         measured = bool(self.psapi.GetProcessMemoryInfo(handle, ctypes.byref(memory), memory.cb))
@@ -542,7 +555,11 @@ class Native:
                         'pid': pid, 'first_parent': parent, 'confirmed_parent': confirmed.get(pid),
                         'running': observations[pid]['running'], 'previously_authenticated': False}))
             created = created_at(candidate['identity'])
-            if created < negative_floor:
+            if observations[pid].get('read_only_candidate'):
+                require(created < negative_floor and candidate['identity']['image'],
+                        'Limited process handle cannot prove a pre-existing candidate: pid=' + str(pid))
+                excluded.add(pid)
+            elif created < negative_floor:
                 require(observations[pid]['memory_query']['succeeded'] is True,
                         'Pre-existing candidate query failed: pid=' + str(pid))
                 excluded.add(pid)
@@ -595,6 +612,9 @@ class Native:
             receipt = {'pid': pid, **candidate['identity'], 'first_parent': parents[pid],
                        'confirmed_parent': confirmed[pid], 'aggregate_index': index,
                        'previously_authenticated': False, 'close_only': True, 'close_confirmed': False}
+            if pid in self.read_only_candidates:
+                receipt['query_access'] = '0x1000'
+                exclusions[index]['read_only_query_confirmed'] = True
             scope['excluded_candidates'].append(receipt)
         # Audit aggregation never decides ownership: every encounter above queried
         # the newly opened object and both snapshots before consulting this table.
@@ -627,6 +647,7 @@ class Native:
                 raise
             del self.handles[pid]
             del self.identities[pid]
+            self.read_only_candidates.discard(pid)
         for pid, certificate in certificates.items():
             verify_certificate(pid, certificate)
         require(root_scope() == original_roots, 'Authoritative product roots changed before promotion')

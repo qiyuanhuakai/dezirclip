@@ -420,4 +420,14 @@ Windows 和 Linux Go 套件通过。干净检出的 CLI、Service 和 MyGo Deskt
 
 主窗口的前台目标连接移入 Go 运行时。历史和 Emoji 共用同一个一次性目标，目标捕获与事件轮询使用独立的认证连接。事件连接故障和窗口失焦会推进目标代次，迟到的捕获回执无法恢复旧目标。粘贴发出后释放连接，连接断开时仍由下一次用户操作决定是否继续。
 
-Windows 和 Linux Go 套件通过。Linux 运行时竞态检查覆盖了捕获途中失效、粘贴回执不明后拒绝重复发送，以及 保活失败后重新捕获。
+Windows 和 Linux Go 套件通过。Linux 运行时竞态检查覆盖了捕获途中失效、粘贴回执不明后拒绝重复发送，以及保活失败后重新捕获。
+
+干净检出的 `021f0b86` 通过真实 Rust Service 集成，验证事件流断开后重连、独立的前台捕获连接，以及缺少有效目标时的粘贴拒绝。系统未安装 Tesseract，本地 OCR 引擎识别未执行。CLI、Service、MyGo Desktop 三者的嵌入身份均匹配该提交，Desktop 二进制 SHA-256 为 `1e7b4ddc3380b832d28b0846de1c1b4cf496c9644ceabd380ba0bcc56f11b64b`，集成日志 SHA-256 为 `b7e16a73325ab10dcf473ef856065887a024f7e2871477dda9c0c1b805b7f267`。 [该提交的托管源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46192747757)
+
+### C4 Windows ABBA 进程归属
+
+提交 `8850319a` 的首轮采样完成 Tauri 和 MyGo 各 35 次粘贴，含 5 次预热，两组均采集可见和隐藏阶段资源。第三组 MyGo 在试验前中止。父 PID 被复用后，快照把更早启动的系统进程 `csrss.exe` 列为候选。系统拒绝含终止权限的打开请求，诊断回执证明只读查询可取得进程创建时间和镜像路径。下载后的原始 artifact `15282361986` ZIP SHA-256 为 `89d7eca42ba6e682f1f4c4639f2259ca19fbe41564f1f784d7c3539b41370b6c`。本轮缺少两组完整采样。 [Windows ABBA 原始报告](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46190137784)
+
+只有在新候选的完整访问被拒绝时，夹具才以只读权限持有该进程，直到第二份父进程快照确认。创建早于全部已认证根和锚点、镜像可读取且父进程关系一致的候选只关闭查询句柄。较新的候选、查询失败、父进程关系改变，以及被排除的父进程下出现较新的子进程仍会中止。该路径不提供采样或终止权限。83 项原生夹具单元测试通过。
+
+`90720ecf` 的 Release 源码门禁首轮 14 分 43 秒，Windows 和 Linux x64 的 44 项必需结果通过，12 项发布作业跳过。凭据 artifact `15282591539` 的 ZIP SHA-256 为 `b2d513646df059ad87cef48d69b0588d2454e45c0990f94ced2f5950a671f871`。 [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46191646678)

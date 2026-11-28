@@ -318,6 +318,7 @@ class OwnershipCleanupTests(unittest.TestCase):
         native = TARGET.Native.__new__(TARGET.Native)
         native.root, native.desktop, native.target, native.alternate = Path('fake-root'), None, 0, 0
         native.Memory, native.handles, native.identities, native.validated_owned_handles = Memory, {}, {}, {}
+        native.read_only_candidates = set()
         native.binding_attempted_pid, native.binding_error = None, None
         calls, live = [], {500: True, 600: True, 700: True}
         expected = str((native.root / 'candidate/dezirclip.exe').resolve())
@@ -999,6 +1000,7 @@ class CleanupTests(unittest.TestCase):
             _fields_ = [('cb', ctypes.c_ulong), ('WorkingSetSize', ctypes.c_size_t), ('PrivateUsage', ctypes.c_size_t)]
         native = TARGET.Native.__new__(TARGET.Native)
         native.Memory, native.handles, native.identities, native.validated_owned_handles = Memory, {}, {}, {}
+        native.read_only_candidates = set()
         calls = []
         def opened(access, inherit, pid):
             calls.append((access, inherit, pid))
@@ -1035,7 +1037,7 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(first['cpu_user_100ns'], 789)
         self.assertEqual((first['working_set_bytes'], first['private_commit_bytes']), (1000, 2000))
 
-    def test_open_failure_reports_pid_access_error_and_phase_without_retry(self):
+    def test_owned_open_failure_reports_pid_access_error_and_phase_without_retry(self):
         for denied in (0x00100000, 0x1000, 1):
             with self.subTest(denied_required_right=hex(denied)):
                 native = TARGET.Native.__new__(TARGET.Native)
@@ -1046,10 +1048,10 @@ class CleanupTests(unittest.TestCase):
                 native.kernel = SimpleNamespace(OpenProcess=opened)
                 with patch.object(TARGET.ctypes, 'get_last_error', return_value=5, create=True):
                     with self.assertRaisesRegex(RuntimeError, 'Cannot retain') as caught:
-                        native.process(8123, phase='tree')
+                        native.process(8123, phase='authenticated-tree')
                 self.assertIn('"pid": 8123', str(caught.exception))
                 self.assertIn('"winerror": 5', str(caught.exception))
-                self.assertIn('"phase": "tree"', str(caught.exception))
+                self.assertIn('"phase": "authenticated-tree"', str(caught.exception))
                 self.assertIn('"requested_access": "0x101001"', str(caught.exception))
                 self.assertIn('"had_retained_handle": false', str(caught.exception))
                 self.assertEqual(calls, [(0x101001, False, 8123)])
@@ -1062,6 +1064,7 @@ class CleanupTests(unittest.TestCase):
             _fields_ = [('cb', ctypes.c_ulong), ('WorkingSetSize', ctypes.c_size_t), ('PrivateUsage', ctypes.c_size_t)]
         native = TARGET.Native.__new__(TARGET.Native)
         native.Memory, native.handles, native.identities = Memory, {50: 500}, {}
+        native.read_only_candidates = set()
         def times(handle, created, exited, kernel, user):
             created._obj.dwLowDateTime = 123
             return True
@@ -1148,6 +1151,83 @@ class PreexistingScopeTests(unittest.TestCase):
         support.attach_tree(native, snapshots)
         support.change_creation(native, {600: created})
         return support, native, calls
+
+    def deny_full_candidate_handle(self, native, calls):
+        open_process = native.kernel.OpenProcess
+        def open_candidate(access, inherit, pid):
+            if pid == 60:
+                calls.append(('open', access, pid))
+                if access != 0x1000:
+                    return 0
+            return open_process(access, inherit, pid)
+        native.kernel.OpenProcess = open_candidate
+        memory = native.psapi.GetProcessMemoryInfo
+        def memory_query(handle, *args):
+            self.assertNotEqual(handle, 600, 'limited candidate must not enter resource sampling')
+            return memory(handle, *args)
+        native.psapi.GetProcessMemoryInfo = memory_query
+
+    def test_protected_process_preceding_all_roots_can_only_be_excluded(self):
+        support, native, calls = self.fixture(100)
+        self.deny_full_candidate_handle(native, calls)
+        with patch.object(TARGET.ctypes, 'get_last_error', return_value=5, create=True):
+            self.assertEqual([v['pid'] for v in native.tree()], [50])
+        self.assertIn(('open', 0x101001, 60), calls)
+        self.assertIn(('open', 0x1000, 60), calls)
+        self.assertIn(('close', 600), calls)
+        scope = native.last_tree_scope['excluded_candidates'][0]
+        self.assertEqual(scope['query_access'], '0x1000')
+        self.assertTrue(scope['close_confirmed'])
+        self.assertFalse(native.read_only_candidates)
+        self.assertNotIn(60, native.validated_owned_handles)
+
+        # A later generation of this PID can only join through a fresh full handle.
+        support.change_creation(native, {600: 700})
+        native.kernel.OpenProcess = lambda access, inherit, pid: pid * 10
+        native.psapi.GetProcessMemoryInfo = lambda *args: True
+        self.assertEqual([v['pid'] for v in native.tree()], [50, 60])
+        self.assertEqual(native.validated_owned_handles[60]['identity']['creation_time_100ns'], '700')
+
+    def test_protected_process_at_or_after_root_floor_cannot_be_excluded_or_owned(self):
+        for created in (500, 700):
+            with self.subTest(created=created):
+                _, native, calls = self.fixture(created)
+                self.deny_full_candidate_handle(native, calls)
+                with patch.object(TARGET.ctypes, 'get_last_error', return_value=5, create=True):
+                    with self.assertRaisesRegex(RuntimeError, 'cannot prove a pre-existing candidate'):
+                        native.tree()
+                    with patch.object(TARGET, 'save'):
+                        with self.assertRaises(RuntimeError):
+                            native.cleanup()
+                self.assertNotIn(60, native.validated_owned_handles)
+                self.assertNotIn(('terminate', 600, 1), calls)
+                self.assertIn(('close', 600), calls)
+
+    def test_failed_limited_query_does_not_exclude_candidate(self):
+        _, native, _ = self.fixture(100)
+        opened = []
+        open_process = native.kernel.OpenProcess
+        def deny_candidate(access, inherit, pid):
+            if pid == 60:
+                opened.append(access)
+                return 0
+            return open_process(access, inherit, pid)
+        native.kernel.OpenProcess = deny_candidate
+        with patch.object(TARGET.ctypes, 'get_last_error', return_value=5, create=True):
+            with self.assertRaisesRegex(RuntimeError, 'Cannot retain'):
+                native.tree()
+        self.assertEqual(opened, [0x101001, 0x1000, 0x1000])  # The last query is diagnostic.
+        self.assertEqual(native.read_only_candidates, set())
+        self.assertFalse(getattr(native, 'preexisting_exclusions', []))
+
+    def test_protected_process_with_changed_parent_still_fails_confirmation(self):
+        _, native, calls = self.fixture(100, [[(50, 1), (60, 50)], [(50, 1), (60, 2)]])
+        self.deny_full_candidate_handle(native, calls)
+        with patch.object(TARGET.ctypes, 'get_last_error', return_value=5, create=True):
+            with self.assertRaisesRegex(RuntimeError, 'parent PID changed'):
+                native.tree()
+        self.assertNotIn(60, native.validated_owned_handles)
+        self.assertFalse(getattr(native, 'preexisting_exclusions', []))
 
     def add_earlier_service_root(self, support, native):
         support.change_creation(native, {700: 300})
