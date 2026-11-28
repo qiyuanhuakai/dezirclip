@@ -845,6 +845,16 @@ function Test-OcrAfterReopen($Main, $Resident, [string]$Executable, $Form, $Edit
     $fixture = Join-Path $PSScriptRoot '../../frontends/dzc-surface/cmd/dzc-desktop/testdata/ocr-clipboard.png'
     $image = [Drawing.Image]::FromFile((Resolve-Path -LiteralPath $fixture).Path)
     try { [Windows.Forms.Clipboard]::SetImage($image) } finally { $image.Dispose() }
+    $null = Wait-Until {
+        $recognized = @'
+import os, sqlite3
+with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+    rows = db.execute("SELECT ocr_status,ocr_text FROM clipboard_history WHERE content_type='image'").fetchall()
+    print(len(rows) == 1 and rows[0][0] == 'done' and ' '.join((rows[0][1] or '').split()) == 'DESKTOP TEST')
+'@ | python -
+        if ($LASTEXITCODE) { throw 'Could not read the synthetic OCR fixture history' }
+        $recognized -ceq 'True'
+    } 'The single OCR fixture image was not captured and recognized' 40
     foreach ($reopen in @($false, $true)) {
         if ($reopen) {
             if (!$Main.CloseMainWindow()) { throw 'Could not close the OCR WebView' }
@@ -1688,8 +1698,9 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Assert-CustomBackgroundPresent $main
         Test-UnfocusedPreviewAndTitleBar $root $main $marker $edit $form
         Test-ExternalEdit $root $main $marker
-        Test-ScreenshotShortcutPreservesMain $main $resident $cli ($marker + ' externally edited')
+        # Prove reopening with the isolated OCR image before adding screenshots.
         $main = Test-OcrAfterReopen $main $resident $exe $form $edit
+        Test-ScreenshotShortcutPreservesMain $main $resident $cli ($marker + ' externally edited')
         Assert-CustomBackgroundPresent $main
         Write-Output 'Verified custom background is present at the initial visible-window check and after WebView recreation'
         $root = [Windows.Automation.AutomationElement]::FromHandle($main.MainWindowHandle)

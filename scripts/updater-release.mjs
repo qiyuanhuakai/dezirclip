@@ -9,6 +9,7 @@ import { rpmBundleConfig } from './bundle-rpm.mjs';
 import { compareVersions, parseVersion } from './release-semver.mjs';
 import { dualChannelUpdate } from './release-channel.mjs';
 import { attachCandidate, candidateBytes, candidateFilename, candidateSealJob, requireCandidateAsset } from './release-candidate.mjs';
+import { releaseAssetDownloadArgs, streamReleaseAsset, verifyReleaseAssetDownloads } from './release-asset-readback.mjs';
 
 export { compareVersions, parseVersion } from './release-semver.mjs';
 
@@ -218,7 +219,7 @@ function githubClient(transport, paginateAssets = false) {
     return release;
   }
   function downloadAsset(asset) {
-    return transport(['api', `repos/${repository}/releases/assets/${asset.id}`, '-H', 'Accept: application/octet-stream'], true);
+    return transport(releaseAssetDownloadArgs(repository, asset.id), true);
   }
   function moveAsset(asset, name) {
     return JSON.parse(transport(['api', `repos/${repository}/releases/assets/${asset.id}`,
@@ -851,7 +852,7 @@ export function readStandaloneCandidates(tag, directory) {
   });
 }
 
-export function attachDesktopCandidates(candidate, transport = gh, examine) {
+export async function attachDesktopCandidates(candidate, transport = gh, examine) {
   const assets = readDesktopCandidates(candidate);
   examine?.(assets);
   return attachReleaseFiles(candidate, assets, transport);
@@ -889,7 +890,7 @@ function requireArchiveReadback(inspection, targets, assets) {
   }
 }
 
-function attachReleaseFiles({ tag, source, releaseId }, assets, transport) {
+async function attachReleaseFiles({ tag, source, releaseId }, assets, transport) {
   const client = githubClient(transport, true);
   const assertDraft = () => {
     const release = client.releaseByTag(tag);
@@ -912,13 +913,15 @@ function attachReleaseFiles({ tag, source, releaseId }, assets, transport) {
   const missing = assets.filter(asset => !matching(draft, asset)).map(asset => asset.path);
   if (missing.length) transport(['release', 'upload', tag, '--repo', repository, ...missing]);
   const uploaded = assertDraft();
-  return assets.map(asset => {
+  const readbacks = assets.map(asset => {
     const remote = matching(uploaded, asset);
-    if (!remote || digest(client.downloadAsset(remote)) !== asset.sha256) {
-      throw new Error(`Uploaded product bytes differ: ${asset.name}`);
-    }
+    if (!remote) throw new Error(`Uploaded product bytes differ: ${asset.name}`);
     return { id: remote.id, name: asset.name, size: asset.size, sha256: asset.sha256 };
   });
+  await verifyReleaseAssetDownloads(readbacks, transport === gh
+    ? asset => streamReleaseAsset(repository, asset)
+    : asset => [client.downloadAsset(asset)]);
+  return readbacks;
 }
 
 function verifiedReleaseAssets(release, version, cutoff, dual = false, archPackages = false) {
@@ -1545,12 +1548,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, files: remaining });
   } else if (mode === 'attach-desktop') {
     let archives;
-    const assets = attachDesktopCandidates({ tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
+    const assets = await attachDesktopCandidates({ tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT }, gh,
     files => { archives = examineDesktopArchives(version, files, config.plugins.updater.pubkey); });
     console.log(JSON.stringify({ ...uploadReceipt('desktop', version, acceptancePath, upgradePath, assets), archives }));
   } else if (mode === 'attach-standalone') {
-    const assets = attachReleaseFiles({ tag: version, source: acceptancePath, releaseId: upgradePath },
+    const assets = await attachReleaseFiles({ tag: version, source: acceptancePath, releaseId: upgradePath },
       readStandaloneCandidates(version, runAttempt), gh);
     console.log(JSON.stringify(uploadReceipt('standalone', version, acceptancePath, upgradePath, assets)));
   } else if (mode === 'windows-producer-id' || mode === 'windows-report-ids') {

@@ -208,7 +208,9 @@ class AlternateClickTests(unittest.TestCase):
 class KeyboardDiagnosticTests(unittest.TestCase):
     def fixture(self):
         native = fixture()
-        native.target, native.Input, native.Keyboard = 10, KeyboardInput, Keyboard
+        native.target, native.edit, native.Input, native.Keyboard = 10, 20, KeyboardInput, Keyboard
+        native.performance_mode = False
+        native.user.GetFocus = lambda: native.user.focus
         native.observe = lambda: {'foreground': {'hwnd': 10}, 'processes': []}
         native.user.foreground, native.user.focus = 10, 20
         native.user.key_reads = []
@@ -244,6 +246,31 @@ class KeyboardDiagnosticTests(unittest.TestCase):
         self.assertTrue(receipt['keyboard_after']['down']['insert'])
         self.assertFalse(receipt['keyboard_after']['down']['f10'])
         self.assertIn('not an atomic state or message-delivery acknowledgement', receipt['keyboard_before']['scope'])
+
+    def test_performance_hotkey_waits_for_shift_release_then_sends_one_chord(self):
+        native = self.fixture()
+        native.performance_mode = True
+        native.pump_messages = lambda: setattr(native.user, 'key_phase', 2)
+        native.user.GetAsyncKeyState = lambda vk: -32768 if native.user.key_phase == 0 and vk == 0x10 else 0
+        with patch.object(TARGET.time, 'sleep') as wait:
+            receipt = native.keys({'role': 'target', 'key': 'hotkey'})
+        wait.assert_called_once_with(.005)
+        self.assertTrue(receipt['keyboard_initial']['down']['shift'])
+        self.assertFalse(any(receipt['keyboard_before']['down'].values()))
+        self.assertEqual((native.user.calls, receipt['sent']), (1, 8))
+
+    def test_performance_hotkey_stops_before_input_if_keys_or_focus_are_unsafe(self):
+        for stalled in (True, False):
+            with self.subTest(stalled=stalled):
+                native = self.fixture()
+                native.performance_mode = True
+                if not stalled:
+                    native.user.focus = 0
+                    native.user.GetAsyncKeyState = lambda vk: 0
+                with patch.object(TARGET.time, 'monotonic', side_effect=[0, 1]):
+                    with self.assertRaisesRegex(RuntimeError, 'did not release' if stalled else 'lost focus'):
+                        native.keys({'role': 'target', 'key': 'hotkey'})
+                self.assertEqual(native.user.calls, 0)
 
     def test_partial_input_preserves_failure_and_never_retries_or_inserts_releases(self):
         native = self.fixture()

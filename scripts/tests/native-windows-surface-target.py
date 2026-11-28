@@ -869,6 +869,18 @@ class Native:
         require(inputs, 'Native input must not be empty')
         array = (self.Input * len(inputs))(*inputs)
         keyboard_before = self.keyboard_snapshot()
+        initial_keyboard = keyboard_before
+        if self.performance_mode and role == 'target' and request.get('key') == 'hotkey':
+            # The previous Shift+Insert can deliver the pasted text before
+            # releasing Shift. Start the next measured chord with clean keys.
+            deadline = time.monotonic() + 1
+            while any(keyboard_before['down'].values()):
+                require(time.monotonic() < deadline, 'Previous synthetic input did not release its keys')
+                self.pump_messages()
+                time.sleep(.005)
+                keyboard_before = self.keyboard_snapshot()
+            require(self.user.GetForegroundWindow() == self.target and self.user.GetFocus() == self.edit,
+                    'The owned editor lost focus before the comparison hotkey')
         input_monotonic_ns = time.monotonic_ns()
         sent = self.user.SendInput(len(inputs), array, ctypes.sizeof(self.Input))
         input_returned_monotonic_ns = time.monotonic_ns()
@@ -876,7 +888,7 @@ class Native:
         require(sent == len(inputs), 'SendInput did not accept the complete original input')
         return {'sent': sent, 'foreground_before': foreground, 'native_input': True, 'target_focus': self.focus_snapshot(),
                 'input_monotonic_ns': str(input_monotonic_ns), 'input_returned_monotonic_ns': str(input_returned_monotonic_ns),
-                'keyboard_before': keyboard_before, 'keyboard_after': keyboard_after}
+                'keyboard_initial': initial_keyboard, 'keyboard_before': keyboard_before, 'keyboard_after': keyboard_after}
 
     def accessibility(self, pid, panel_hwnd=None):
         observation = self.observe()

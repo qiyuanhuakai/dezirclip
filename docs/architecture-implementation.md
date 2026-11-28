@@ -363,3 +363,11 @@ Windows Node 套件 114 项通过。Linux 可移植 Python 套件 345 项通过�
 `ace1a3bb` 的 Release 源码门禁首轮 13 分 39 秒，通过 Linux 和 Windows x64 及 44 项必需结果。凭据 artifact `15278990337` 的 ZIP SHA-256 为 `94b156108262b884101318ef67691dcc6b0acab49ccf3b7a06989c77a503dcb5`。同提交的 ABBA 前置功能实窗通过，首轮比较在试验开始前记录到 Tauri 的 496×369 外框，旧条件把它当作 480×360 内容区校验。失败报告已核对 artifact `15279015006` 和摘要。比较现用 `GetClientRect` 校验两种渲染器的 480×360 客户区，并继续核对前台窗口、原 HWND、进程和外框记录。 [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46182307904) [ABBA 证据](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46182304242) [Win32 客户区](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getclientrect)
 
 `6d07d781` 干净检出的 Linux x64 实窗复验通过。CLI、Service 与 MyGo 桌面均报告同一提交及 `verified_checkout`。隔离 X11 测试覆盖恢复默认设置、历史保留、默认快捷键重新唤起、顺序粘贴、空队列和最新 HTML 粘贴。MyGo 可执行文件 SHA-256 为 `cd880d554a86757ead8a507d0ddd1d4936bc5e22856c241ff460aa4afcd7e1d2`。同一干净检出和同一份 CLI、Service 通过真实库桥接、Tesseract 识别及退出验收，隔离报告摘要为 `c2ee5e314d0ac4a1ee380ca0372676e81b915494836a4682f7dc940961ac3a35`。
+
+`6e715620` 的 ABBA 首轮前置通过，第一轮 Tauri 完成 20 次粘贴。第 41 次快捷键发送时，原生输入凭据记录到前一轮 Shift+Insert 仍持有 Shift。Desktop 日志只记录 40 次全局快捷键。比较夹具现在先等待上一轮按键释放并重新确认原编辑框焦点，再发出一次快捷键。等待发生在计时起点之前。失败 artifact `15278794209` 的 ZIP SHA-256 为 `856b6d92b4a984c2802fedf55b3ce27c62d893c0a302010e80815c0bd58de92e`。 [ABBA 原始结果](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46183887076)
+
+同提交的 Release 源码门禁在 Windows MyGo OCR 步骤失败。日志记录了两个已识别图像，夹具选中了屏幕截图的 OCR 按钮。现在先用唯一的已知图像验证 OCR 持久化及重开，再执行截图快捷键。 [来源门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46183933088)
+
+### C5 发布资产读回
+
+生产上传完成后，以待核对的资产 ID 读取不可变字节。每批最多同时下载四项，流式计算 SHA-256 并核对准确长度。下载进程异常或字节不符会中止当前上传步骤。使用公开 v0.2.0 的四份 Windows 安装包和四份 Debian 包，合计 134,156,243 字节，按串行、并发、并发、串行顺序在同一 Windows 主机读回。串行用时 28.79 秒和 27.64 秒，并发用时 7.78 秒和 7.36 秒。每次均按发布 API 的长度和摘要核对相同资产。该测量覆盖上传后的读回阶段。 [抽样发布资产](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0)

@@ -3,11 +3,13 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
 import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readStandaloneCandidates, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
 import { releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
+import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
 
 const gateNames = ['public_assets', 'appimage_updates', 'windows_upgrade', 'performance'];
 const gateReport = (receipt, kind) => ({ schema_version: 1, kind, status: 'passed',
@@ -972,7 +974,7 @@ test('standalone attachment requires the exact archives and matching checksums',
   assert.throws(() => readStandaloneCandidates(tag, directory), /inventory differs/);
 });
 
-test('the desktop consumer attaches verified producer bytes to the fixed draft and resumes matching bytes', (t) => {
+test('the desktop consumer attaches verified producer bytes to the fixed draft and resumes matching bytes', async t => {
   const root = mkdtempSync(join(tmpdir(), 'dezirclip-desktop-assets-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const directory = join(root, 'artifacts');
@@ -1012,25 +1014,53 @@ test('the desktop consumer attaches verified producer bytes to the fixed draft a
     }
     return '';
   };
-  assert.throws(() => attachDesktopCandidates({ ...candidate, releaseId: '11' }, fakeTransport), /original draft/);
-  assert.throws(() => attachDesktopCandidates(candidate,
+  await assert.rejects(() => attachDesktopCandidates({ ...candidate, releaseId: '11' }, fakeTransport), /original draft/);
+  await assert.rejects(() => attachDesktopCandidates(candidate,
     () => assert.fail('package inspection must precede remote calls'),
     () => { throw new Error('package inspection failed'); }), /package inspection failed/);
   assert.equal(uploads, 0);
-  const uploaded = attachDesktopCandidates(candidate, fakeTransport);
+  const uploaded = await attachDesktopCandidates(candidate, fakeTransport);
   assert.equal(uploaded.length, 32);
   assert.equal(uploads, 1);
-  assert.deepEqual(attachDesktopCandidates(candidate, fakeTransport), uploaded);
+  assert.deepEqual(await attachDesktopCandidates(candidate, fakeTransport), uploaded);
   assert.equal(uploads, 1);
   const original = bodies.get(1);
   bodies.set(1, Buffer.from('different bytes despite stale metadata'));
-  assert.throws(() => attachDesktopCandidates(candidate, fakeTransport), /Uploaded product bytes differ/);
+  await assert.rejects(() => attachDesktopCandidates(candidate, fakeTransport), /Uploaded product bytes differ/);
   bodies.set(1, original);
   const windows = 'windows-x86_64';
   const path = join(directory, `release-desktop-${windows}-1`, expectedDesktopCandidateFiles(candidate.tag, windows)[0]);
   writeFileSync(path, 'altered bytes');
-  assert.throws(() => attachDesktopCandidates(candidate, () => assert.fail('local digest mismatch must precede remote calls')), /digest differs/);
+  await assert.rejects(() => attachDesktopCandidates(candidate, () => assert.fail('local digest mismatch must precede remote calls')), /digest differs/);
   assert.equal(uploads, 1);
+});
+
+test('asset readback checks streamed size and hash with at most four active downloads', async () => {
+  const bytes = Buffer.from('verified release bytes');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const assets = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, name: `archive-${i + 1}`, size: bytes.length, sha256 }));
+  const completed = [];
+  let active = 0, peak = 0;
+  await verifyReleaseAssetDownloads(assets, async function* (asset) {
+    peak = Math.max(peak, ++active);
+    await nextTurn();
+    yield bytes.subarray(0, 4);
+    await nextTurn();
+    yield bytes.subarray(4);
+    active--;
+    completed.push(asset.id);
+  });
+  assert.equal(peak, 4);
+  assert.equal(active, 0);
+  assert.deepEqual(completed.sort((a, b) => a - b), assets.map(asset => asset.id));
+
+  for (const wrong of [bytes.subarray(1), Buffer.alloc(bytes.length), Buffer.concat([bytes, Buffer.of(0)])]) {
+    await assert.rejects(verifyReleaseAssetDownloads(assets.slice(0, 1), () => [wrong]), /Uploaded product bytes differ/);
+  }
+  await assert.rejects(verifyReleaseAssetDownloads(assets.slice(0, 1), async function* () {
+    yield bytes;
+    throw new Error('download exited unsuccessfully');
+  }), /download exited unsuccessfully/);
 });
 
 function withSynchronization(options, body) {
