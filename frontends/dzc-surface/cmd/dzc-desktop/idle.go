@@ -65,7 +65,7 @@ func (s *DesktopShell) hideMain(w *mygo.Window) {
 		return
 	}
 	s.dock.hidden = false
-	s.dock.history.targetInvalid.Store(true)
+	s.dock.history.target.Invalidate()
 	s.idle.cancel()
 	generation := s.idle.generation
 	started := time.Now()

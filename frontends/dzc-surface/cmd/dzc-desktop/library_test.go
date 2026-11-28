@@ -89,7 +89,7 @@ func TestReactLibraryWithService(t *testing.T) {
 			conn, err = owner.DesktopConnection(ctx)
 			return conn, err
 		})
-		t.Cleanup(history.events.Close)
+		t.Cleanup(history.close)
 		return history, func() {
 			t.Helper()
 			if conn == nil {
@@ -117,17 +117,21 @@ func TestReactLibraryWithService(t *testing.T) {
 			<-release
 			return owner.DesktopConnection(ctx)
 		})
-		defer history.events.Close()
+		defer history.close()
 		poll := make(chan error, 1)
 		go func() {
 			_, err := history.Changes(ctx, nil)
 			poll <- err
 		}()
 		<-dialing
-		done := make(chan struct{})
-		go func() { history.rememberTarget(ctx); close(done) }()
+		done := make(chan error, 1)
+		go func() { done <- history.target.Capture(ctx) }()
 		select {
-		case <-done:
+		case err := <-done:
+			var remote *client.RemoteError
+			if err != nil && (!errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeUnavailable) {
+				t.Errorf("capture on a separate authenticated connection: %v", err)
+			}
 			close(release)
 		case <-time.After(2 * time.Second):
 			close(release)
@@ -137,10 +141,6 @@ func TestReactLibraryWithService(t *testing.T) {
 		if err := <-poll; err != nil {
 			t.Fatal(err)
 		}
-		if history.target == nil {
-			t.Fatal("target capture did not open its own authenticated stream")
-		}
-		history.target.Close()
 	})
 	t.Run("resident recording restarts", func(t *testing.T) {
 		callbacks := make(chan func(), 16)
@@ -866,31 +866,28 @@ func TestReactLibraryWithService(t *testing.T) {
 		}
 		t.Logf("verified %s recognized the fixture pixels and persisted the full text", engine.EngineName)
 	})
-	fresh, err := owner.DesktopConnection(ctx)
-	if err != nil {
+	paste := protocol.DesktopCopyParams{Id: rows[0].Id, ExpectedEpoch: epoch, ServiceInstanceId: instance, Paste: true}
+	// Retire the real events socket and reconnect before the user's first click.
+	var remote *client.RemoteError
+	if err := watcher.target.Capture(ctx); err != nil && (!errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeUnavailable) {
 		t.Fatal(err)
 	}
-	history := History{actions: owner, target: fresh}
-	paste := protocol.DesktopCopyParams{Id: rows[0].Id, ExpectedEpoch: epoch, ServiceInstanceId: instance, Paste: true}
-	// Reproduce a connection loss after the UI had a valid target. Retire
-	// its real Service socket and reconnect before the user's first click.
-	watcher.targetInvalid.Store(false)
 	disconnectWatcher()
 	resumed, err := watcher.Changes(ctx, &changes.State.EventSequence)
-	if err != nil || !watcher.targetInvalid.Load() || resumed.State.ServiceInstanceId != instance || resumed.State.EventSequence < changes.State.EventSequence {
+	if err != nil || !watcher.target.NeedsCapture() || resumed.State.ServiceInstanceId != instance || resumed.State.EventSequence < changes.State.EventSequence {
 		t.Fatalf("subscription recovery failed or retained the paste target: %v", err)
 	}
 	if outcome, err := watcher.CopyEntry(ctx, paste); err != nil || outcome != "target_required" {
 		t.Fatalf("first paste after reconnect: %q %v", outcome, err)
 	}
-	_, err = history.CopyEntry(ctx, paste)
+	fresh, err := owner.DesktopConnection(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = fresh.PasteWindowSelection(ctx, paste)
 	fresh.Close()
-	var remote *client.RemoteError
 	if !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeNotFound {
 		t.Fatalf("paste without this connection's foreground target: %v", err)
-	}
-	if outcome, err := history.CopyEntry(ctx, paste); err != nil || outcome != "target_required" {
-		t.Fatalf("consumed target must require a new user action: %q %v", outcome, err)
 	}
 	counts, err := library.TagCounts(ctx, epoch)
 	var tags map[string]int

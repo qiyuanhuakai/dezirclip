@@ -10,8 +10,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -26,12 +24,10 @@ import (
 var trayIcon []byte
 
 type History struct {
-	actions       *client.Client
-	events        *desktopruntime.EventStream
-	target        *client.Client
-	targetMu      sync.Mutex
-	targetInvalid atomic.Bool
-	diagnostics   *desktopDiagnostics
+	actions     *client.Client
+	events      *desktopruntime.EventStream
+	target      *desktopruntime.WindowTarget
+	diagnostics *desktopDiagnostics
 }
 
 type historyRow struct {
@@ -82,63 +78,29 @@ func (h *History) Copy(ctx context.Context, id int64, state protocol.RuntimeStat
 }
 
 func newHistory(actions *client.Client, diagnostics *desktopDiagnostics, dialEvents func(context.Context) (*client.Client, error)) *History {
-	h := &History{actions: actions, diagnostics: diagnostics}
+	h := &History{actions: actions, target: desktopruntime.NewWindowTarget(actions), diagnostics: diagnostics}
 	h.events = desktopruntime.NewEventStream(dialEvents, func(err error) {
-		h.targetInvalid.Store(true)
+		h.target.Invalidate()
 		diagnostics.record("events-reconnect", 0, err)
 	}, func(ctx context.Context, err error) {
 		if err != nil {
-			h.targetInvalid.Store(true)
+			h.target.Invalidate()
 		}
 		diagnostics.eventRead(err)
 		if err == nil {
-			h.keepTargetAlive(ctx)
+			h.target.KeepAlive(ctx)
 		}
 	})
 	return h
 }
 
+func (h *History) close() {
+	h.events.Close()
+	h.target.Close()
+}
+
 func (h *History) Changes(ctx context.Context, cursor *uint64) (protocol.EventsResult, error) {
 	return h.events.Read(ctx, cursor)
-}
-
-// The target has its own authenticated stream: a long event poll must not
-// delay presentation or paste. Event polling renews only a still-valid target.
-func (h *History) keepTargetAlive(ctx context.Context) {
-	if !h.targetMu.TryLock() {
-		return
-	}
-	defer h.targetMu.Unlock()
-	if h.target == nil || h.targetInvalid.Load() {
-		return
-	}
-	var state protocol.RuntimeState
-	if h.target.Call(ctx, protocol.MethodHealth, struct{}{}, "RuntimeState", &state) != nil {
-		h.targetInvalid.Store(true)
-		h.target.Close()
-		h.target = nil
-	}
-}
-
-func (h *History) rememberTarget(ctx context.Context) {
-	h.targetMu.Lock()
-	defer h.targetMu.Unlock()
-	h.targetInvalid.Store(true)
-	if h.target != nil {
-		h.target.Close()
-		h.target = nil
-	}
-	host, err := h.actions.DesktopConnection(ctx)
-	if err != nil {
-		return
-	}
-	h.target = host
-	var result protocol.OperationResult
-	// A desktop with no foreground editor can still display history and copy.
-	allowPrevious := true
-	if host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{AllowPrevious: &allowPrevious}, "OperationResult", &result) == nil && result.Performed {
-		h.targetInvalid.Store(false)
-	}
 }
 
 func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
@@ -146,13 +108,11 @@ func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyPara
 		return "", client.ErrProtocol
 	}
 	if params.Paste {
-		h.targetMu.Lock()
-		defer h.targetMu.Unlock()
-		if h.target == nil || h.targetInvalid.Swap(true) {
-			// No paste was dispatched. Only this outcome may offer a new copy-only action.
+		claimed, err := h.target.PasteSelection(ctx, params)
+		if !claimed {
 			return "target_required", nil
 		}
-		if err := h.target.PasteWindowSelection(ctx, params); err != nil {
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "Host window paste failed: %v\n", err)
 			return "", err
 		}
@@ -170,12 +130,11 @@ func (h *History) SendEmoji(ctx context.Context, kind, content string, epoch uin
 	params := protocol.WindowEmojiParams{ServiceInstanceId: h.actions.Hello().State.ServiceInstanceId,
 		ExpectedEpoch: epoch, Kind: kind, Content: content, Paste: paste}
 	if paste {
-		h.targetMu.Lock()
-		defer h.targetMu.Unlock()
-		if h.target == nil || h.targetInvalid.Swap(true) {
+		claimed, err := h.target.PasteEmoji(ctx, params)
+		if !claimed {
 			return "target_required", nil
 		}
-		if err := h.target.PasteWindowEmoji(ctx, params); err != nil {
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "Host window emoji paste failed: %v\n", err)
 			return "", err
 		}
@@ -252,7 +211,7 @@ func run() error {
 	diagnostics.record("start", 0, nil)
 	defer diagnostics.record("run-returned", 0, nil)
 	history := newHistory(actions, diagnostics, actions.DesktopConnection)
-	defer history.events.Close()
+	defer history.close()
 	library := &Library{owner: actions}
 	shell := &DesktopShell{diagnostics: diagnostics, resident: residentBridge{output: os.Stdout, grantFocus: grantResidentFocus}}
 	preview := &Preview{owner: actions, resident: &shell.resident}
@@ -321,13 +280,13 @@ func run() error {
 					native.cancelShortcut()
 					win.Invalidate()
 				}
-				history.targetInvalid.Store(true)
+				history.target.Invalidate()
 				fmt.Fprintln(os.Stdout, "recording-cancel")
 			}
 		})
 		win.OnFocus(func() {
-			if history.targetInvalid.Load() {
-				history.rememberTarget(ctx)
+			if history.target.NeedsCapture() {
+				history.target.Capture(ctx)
 			}
 			fmt.Fprintln(os.Stdout, "focus")
 			focusChanged.Emit(win, true)
@@ -401,7 +360,7 @@ func run() error {
 				}
 			}
 		}
-		history.rememberTarget(ctx)
+		history.target.Capture(ctx)
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
 		shell.requestShow(win, false)
@@ -499,7 +458,7 @@ func run() error {
 					wakeGeneration := shell.idle.acceptWake(mygo.RunOnMain)
 					reposition := !mainWindowFocused(win)
 					if reposition {
-						history.rememberTarget(ctx)
+						history.target.Capture(ctx)
 					}
 					desktopTiming("warm native preparation", wakeStarted)
 					mygo.RunOnMain(func() {

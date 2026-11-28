@@ -102,7 +102,7 @@ func (d *edgeDock) syncPolling() {
 
 func (d *edgeDock) reveal() {
 	d.hidden = false
-	d.history.rememberTarget(context.Background())
+	d.history.target.Capture(context.Background())
 	d.show()
 	d.shown = time.Now()
 }
