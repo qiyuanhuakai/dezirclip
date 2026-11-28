@@ -1220,6 +1220,57 @@ class PreexistingScopeTests(unittest.TestCase):
         self.assertEqual(native.read_only_candidates, set())
         self.assertFalse(getattr(native, 'preexisting_exclusions', []))
 
+    def observe_departure(self, native, calls, query_opens=False):
+        original = native.kernel.OpenProcess
+        def open_process(access, inherit, pid):
+            if pid == 60:
+                calls.append(('open', access, pid))
+                if not query_opens or access != 0x1000:
+                    return 0
+            return original(access, inherit, pid)
+        native.kernel.OpenProcess = open_process
+
+    def test_disappearing_unretained_leaf_is_recorded_without_cleanup_authority(self):
+        _, native, calls = self.fixture(100, [[(50, 1), (60, 50)], [(50, 1)]])
+        self.observe_departure(native, calls)
+        with patch.object(TARGET.ctypes, 'get_last_error', return_value=87, create=True):
+            self.assertEqual([v['pid'] for v in native.tree()], [50])
+        scope = native.last_tree_scope
+        self.assertTrue(scope['complete'])
+        self.assertEqual(scope['candidate_pids'], [50, 60])
+        self.assertEqual(scope['departed_candidates'][0]['first_parent'], 50)
+        self.assertEqual(scope['departed_candidates'][0]['winerror'], 87)
+        self.assertEqual(set(native.validated_owned_handles), {50})
+        self.assertNotIn(60, native.handles)
+        self.assertNotIn(('terminate', 600, 1), calls)
+
+    def test_still_present_candidate_or_queryable_pid_is_not_departed(self):
+        for confirmed, query_opens, expected in [
+            ([(50, 1), (60, 2)], False, 'still present'),
+            ([(50, 1)], True, 'Cannot retain an owned original process handle'),
+        ]:
+            with self.subTest(confirmed=confirmed, query_opens=query_opens):
+                _, native, calls = self.fixture(100, [[(50, 1), (60, 50)], confirmed])
+                self.observe_departure(native, calls, query_opens)
+                with patch.object(TARGET.ctypes, 'get_last_error', return_value=87, create=True):
+                    with self.assertRaisesRegex(RuntimeError, expected):
+                        native.tree()
+                self.assertEqual(set(native.validated_owned_handles), {50})
+                self.assertNotIn(('terminate', 600, 1), calls)
+                if query_opens:
+                    self.assertIn(('close', 600), calls)
+
+    def test_retained_descendant_cannot_inherit_ownership_from_departed_parent(self):
+        _, native, calls = self.fixture(100, [
+            [(50, 1), (60, 50), (70, 60)], [(50, 1), (70, 60)],
+        ])
+        self.observe_departure(native, calls)
+        with patch.object(TARGET.ctypes, 'get_last_error', return_value=87, create=True):
+            with self.assertRaisesRegex(RuntimeError, 'parent PID changed or disappeared'):
+                native.tree()
+        self.assertEqual(set(native.validated_owned_handles), {50})
+        self.assertNotIn(('terminate', 700, 1), calls)
+
     def test_protected_process_with_changed_parent_still_fails_confirmation(self):
         _, native, calls = self.fixture(100, [[(50, 1), (60, 50)], [(50, 1), (60, 2)]])
         self.deny_full_candidate_handle(native, calls)

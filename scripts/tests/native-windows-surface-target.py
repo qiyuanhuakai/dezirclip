@@ -133,6 +133,14 @@ def guarded_root(value, source):
     return root
 
 
+class ProcessOpenError(RuntimeError):
+    def __init__(self, pid, access, winerror, phase):
+        self.winerror = winerror
+        self.details = {'pid': pid, 'requested_access': hex(access), 'winerror': winerror,
+                        'had_retained_handle': False, 'phase': phase}
+        super().__init__('Cannot retain an owned original process handle: ' + json.dumps(self.details))
+
+
 class Native:
     performance_mode = False
 
@@ -373,9 +381,7 @@ class Native:
                     if handle:
                         self.read_only_candidates.add(pid)
                 if not handle:
-                    raise RuntimeError('Cannot retain an owned original process handle: ' + json.dumps({
-                        'pid': pid, 'requested_access': hex(access), 'winerror': error,
-                        'had_retained_handle': False, 'phase': phase}))
+                    raise ProcessOpenError(pid, access, error, phase)
             self.handles[pid] = handle
         handle = self.handles[pid]
         read_only = pid in self.read_only_candidates
@@ -521,25 +527,34 @@ class Native:
                 break
             owned |= more
             scope_limit(len(owned) <= MAX_SCOPE_CANDIDATES, 'Candidate scope exceeds the audit bound')
+        departed = {}
         for pid in sorted(owned - set(certificates)):
             try:
                 observations[pid] = self.process(pid, phase='tree')
             except RuntimeError as error:
-                # Preserve failure; this graph explains which ancestry edge led
-                # to the candidate without granting it cleanup ownership.
+                query = self.candidate_query_diagnostic(pid) if pid not in self.handles else None
+                if (isinstance(error, ProcessOpenError) and error.winerror == 87  # ERROR_INVALID_PARAMETER
+                        and query and query.get('winerror') == 87 and query['opened'] is False):
+                    # A newly discovered PID may have already exited. The
+                    # confirmation snapshot must independently prove absence.
+                    departed[pid] = {**error.details, 'first_parent': parents[pid], 'read_only_query': query}
+                    continue
                 raise RuntimeError(str(error) + '; candidate ancestry: ' + json.dumps({
                     'pid': pid, 'parent_pid': parents.get(pid),
-                    'read_only_query': self.candidate_query_diagnostic(pid) if pid not in self.handles else None,
+                    'read_only_query': query,
                     'candidate_parent_graph': [(item, parents.get(item)) for item in sorted(owned)],
                     'authenticated_pids': sorted(certificates),
                     'root_floor_creation_time_100ns': str(root_floor),
                     'negative_floor_creation_time_100ns': str(negative_floor)})) from error
         candidates = {pid: {'handle': self.handles[pid], 'identity': dict(self.identities[pid])}
                       for pid in observations}
-        require(set(candidates) == owned, 'Candidate tree identities are incomplete')
+        require(set(candidates) | set(departed) == owned, 'Candidate tree identities are incomplete')
         # A PID can change generation between the first snapshot and OpenProcess.
-        # All candidate handles are retained before confirming their parent PIDs.
+        # Retain live candidates while confirming ancestry and absence.
         confirmed = self.parent_snapshot()
+        for pid in departed:
+            require(pid not in confirmed and pid not in self.handles and pid not in self.identities,
+                    'Candidate was still present after both process opens failed: pid=' + str(pid))
         for pid, certificate in certificates.items():
             verify_certificate(pid, certificate)
         require(root_scope() == original_roots, 'Authoritative product roots changed during confirmation')
@@ -584,6 +599,7 @@ class Native:
                  'authenticated_anchor_floor_creation_time_100ns': str(anchor_floor),
                  'negative_floor_creation_time_100ns': str(negative_floor),
                  'authenticated_anchor_pids': sorted(certificates),
+                 'departed_candidates': list(departed.values()),
                  'excluded_candidates': []}
         graph = [(pid, parents.get(pid), confirmed.get(pid)) for pid in sorted(owned)]
         graph_sha256 = hashlib.sha256(json.dumps(graph, separators=(',', ':')).encode('utf-8')).hexdigest()
