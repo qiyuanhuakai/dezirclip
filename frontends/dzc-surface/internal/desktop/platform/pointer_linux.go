@@ -46,6 +46,7 @@ type layerShellAPI struct {
 	supported    func() int32
 	anchor       func(uintptr, int32, int32)
 	keyboardMode func(uintptr, int32)
+	monitor      func(uintptr, uintptr)
 	show         func(uintptr)
 }
 
@@ -68,6 +69,7 @@ var layerShell = sync.OnceValue(func() layerShellAPI {
 		{"gtk_layer_is_supported", &api.supported},
 		{"gtk_layer_set_anchor", &api.anchor},
 		{"gtk_layer_set_keyboard_mode", &api.keyboardMode},
+		{"gtk_layer_set_monitor", &api.monitor},
 		{"gtk_widget_show", &api.show},
 	} {
 		if symbol, err := purego.Dlsym(lib, method.name); err == nil {
@@ -84,6 +86,15 @@ func SupportsLayerOutput() bool {
 	api := layerShell()
 	return api.isWindow != nil && api.anchor != nil && api.keyboardMode != nil &&
 		api.show != nil && api.supported != nil && api.supported() != 0
+}
+
+// CenterQuickPaste makes a hidden layer panel open on the compositor's
+// active output. Setting its size may previously have pinned a monitor.
+func CenterQuickPaste(window *mygo.Window) {
+	window.Center()
+	if monitor := layerShell().monitor; monitor != nil && IsLayerShell(window) {
+		monitor(window.NativeHandle(), 0)
+	}
 }
 
 // ShowLayerOutputWithoutInput maps a visual overlay across the compositor's
@@ -105,22 +116,29 @@ func ShowLayerOutputWithoutInput(window *mygo.Window) bool {
 	return true
 }
 
-// SetLayerKeyboardFocus changes keyboard interactivity and preserves pointer
-// input. Call on the UI thread outside of a drawing callback.
-func SetLayerKeyboardFocus(window *mygo.Window, enabled bool) {
+// RemapLayerTab pins the small tab to its output and releases the keyboard.
+// Call on the UI thread outside of a drawing callback.
+func RemapLayerTab(window *mygo.Window, bounds mygo.Rectangle) {
 	api := layerShell()
-	if api.keyboardMode == nil || api.show == nil || !IsLayerShell(window) {
+	if !IsLayerShell(window) {
 		return
 	}
-	handle := window.NativeHandle()
-	if enabled {
-		api.keyboardMode(handle, layerKeyboardExclusive)
+	if api.keyboardMode == nil || api.show == nil {
+		window.SetContentBounds(bounds)
 		return
 	}
 	// KWin can keep keyboard focus while the existing surface remains mapped.
 	window.Hide()
+	window.SetContentBounds(bounds)
+	handle := window.NativeHandle()
 	api.keyboardMode(handle, layerKeyboardNone)
 	api.show(handle)
+}
+
+func RestoreLayerKeyboardFocus(window *mygo.Window) {
+	if set := layerShell().keyboardMode; set != nil && IsLayerShell(window) {
+		set(window.NativeHandle(), layerKeyboardExclusive)
+	}
 }
 
 func IsLayerShell(window *mygo.Window) bool {

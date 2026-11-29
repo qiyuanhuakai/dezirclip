@@ -14,6 +14,8 @@ func PrimaryPointerDown() bool {
 }
 
 func IsLayerShell(*mygo.Window) bool                { return false }
-func SetLayerKeyboardFocus(*mygo.Window, bool)      {}
+func CenterQuickPaste(window *mygo.Window)          { window.Center() }
+func RemapLayerTab(*mygo.Window, mygo.Rectangle)    {}
+func RestoreLayerKeyboardFocus(*mygo.Window)        {}
 func SupportsLayerOutput() bool                     { return false }
 func ShowLayerOutputWithoutInput(*mygo.Window) bool { return false }

@@ -183,19 +183,21 @@ func (p *Panel) changeRingTuck(tucked bool) {
 	if tucked && p.ringExpanded == nil {
 		bounds := p.window.ContentBounds()
 		p.ringExpanded = &bounds
-		p.window.SetContentBounds(tuckedRingBounds(bounds, p.ringDock))
+		tab := tuckedRingBounds(bounds, p.ringDock)
 		if platform.IsLayerShell(p.window) {
 			window, expanded := p.window, p.ringExpanded
 			window.Update(func() {
 				if p.window == window && p.ringExpanded == expanded && p.model.Visible {
-					platform.SetLayerKeyboardFocus(window, false)
+					platform.RemapLayerTab(window, tab)
 				}
 			})
+		} else {
+			p.window.SetContentBounds(tab)
 		}
 	} else if !tucked && p.ringExpanded != nil {
 		bounds := *p.ringExpanded
 		p.ringExpanded = nil
-		platform.SetLayerKeyboardFocus(p.window, true)
+		platform.RestoreLayerKeyboardFocus(p.window)
 		p.window.SetContentBounds(bounds)
 	}
 	p.pointerKnown = false

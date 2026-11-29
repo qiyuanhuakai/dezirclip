@@ -60,6 +60,8 @@ Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表�
 
 在 KWin 6.8.3 和 Sway 1.9 中，两端双环收成把手时会交还键盘焦点。三条边分别用独立 GTK 输入框验证了收起后可以继续输入，悬浮展开后可以恢复快贴键盘操作。KWin 下还验证了收起时使用快捷键关闭面板，再次唤出后可正常用 Enter 复制。
 
+在 KWin 双输出和 Sway 主屏 100%、副屏 125% 的配置下，两端从副屏唤出的双环可以在副屏的顶部、左侧和右侧贴靠、收起、重新展开和拖回。MyGo 在唤出时让合成器选择当前输出，在同一输出内拖动时保留已有的 Layer Shell 曲面，收成把手时才在原输出上重挂载并交还键盘焦点。
+
 独立 Qt 6.12.1 `QLineEdit` 也能通过 `EditableText.PasteText` 插入 Unicode 纯文本。输入框已有选区时，该方法在给定位置插入并保留选区原文，与键盘粘贴替换选区的行为有差异。两端的快贴确认继续使用剪贴板交付。
 
 能力探测只读取已运行门户的接口版本。截图授权由系统在发起截图时处理。两种桌面通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请快捷键。实际绑定和使用的按键由桌面授权决定。新版门户要求先用已安装的桌面入口标识注册。直接运行和自动启动使用各自安装包的标识 `DezirClip`、`DezirClip-MyGo`。集成到桌面的 AppImage 可以使用集成后的标识。

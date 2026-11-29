@@ -186,7 +186,21 @@ function linuxPatches(source) {
 		w.Maximize()
 	}
 }`);
-  return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)]];
+  const layerFile = 'internal/linux/layer.go';
+  const layer = replacePatch(source(layerFile, '8cf9bf275af749617bdfb153c3552a59e3d122487833cdc9e3f4c8276447846e'),
+    `\tm := gdkDisplayGetMonitorAtPoint(gdkDisplayGetDefault(), int32(x), int32(y))
+\tvar g gdkRectangle
+\tgdkMonitorGetGeometry(m, &g)
+\tgtkLayerSetMonitor(w.win, m)`, `\tdisplay := gdkDisplayGetDefault()
+\tm := gdkDisplayGetMonitorAtPoint(display, int32(x), int32(y))
+\tvar g gdkRectangle
+\tgdkMonitorGetGeometry(m, &g)
+\t// GTK remaps a layer when its explicit monitor changes. Keep the
+\t// compositor's output while placing the layer on that same output.
+\tif gw := gtkWidgetGetWindow(w.win); gw == 0 || !gtkWidgetGetMapped(w.win) || gdkDisplayGetMonitorAtWin(display, gw) != m {
+\t\tgtkLayerSetMonitor(w.win, m)
+\t}`);
+  return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)], [layerFile, Buffer.from(layer)]];
 }
 
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {

@@ -271,7 +271,7 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 			p.ringFullSlots, p.ringHalfSlots = pref.FullSectors, pref.HalfSectors
 			if platform.NativeWayland() {
 				p.window.SetContentSize(440, 440)
-				p.window.Center()
+				platform.CenterQuickPaste(p.window)
 			} else {
 				p.placeDesktopRing()
 			}
@@ -279,7 +279,7 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 		} else {
 			p.window.SetContentSize(560, 440)
 			if platform.NativeWayland() {
-				p.window.Center()
+				platform.CenterQuickPaste(p.window)
 			} else {
 				p.local.placeAtCursor(p.window)
 			}
