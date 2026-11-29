@@ -64,11 +64,8 @@ func refreshMainShortcuts(owner *client.Client, registered map[string]bool, togg
 // Parent and child use inherited pipes for window lifecycle, and authenticate
 // separately to Rust.
 func runResident(owner *client.Client, minimized bool, activation string, updateWindowPipe *os.File) error {
+	var present func(string)
 	diagnostics := newDesktopDiagnostics(owner, "resident")
-	diagnostics.record("start", 0, nil)
-	defer diagnostics.record("run-returned", 0, nil)
-	stopObserving := observeServiceExit(owner)
-	defer stopObserving()
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -174,7 +171,6 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			return len(registered) > 0 || len(searchKeys) > 0 || (trayVisible && tray != nil && tray.Available())
 		}
 		var toggle func()
-		var present func(string)
 		activationContext, cancelActivation := context.WithCancel(context.Background())
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { cancelActivation() })
 		updateDatabase, _ := owner.DesktopDatabase()
@@ -969,6 +965,16 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 		refreshMemory()
 	})
+	// Register the resident's readiness callback before exposing it to launchers.
+	releaseActivation, forwarded, err := setupResidentActivation(owner, minimized, activation, func(command string) { present(command) })
+	if err != nil || forwarded {
+		return err
+	}
+	defer releaseActivation()
+	diagnostics.record("start", 0, nil)
+	defer diagnostics.record("run-returned", 0, nil)
+	stopObserving := observeServiceExit(owner)
+	defer stopObserving()
 	if err := mygo.App.Run(); err != nil {
 		failUpdate("update-resident-quit-failed", err)
 		return fmt.Errorf("native desktop: %w", err)
@@ -981,12 +987,14 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 	}
 	if profileNext != nil {
+		releaseActivation()
 		if err := grantMainFocus(profileNext.process.Pid); err != nil {
 			log.Printf("Replacement desktop activation permission unavailable: %v", err)
 		}
 		return profileNext.commit()
 	}
 	if relaunch {
+		releaseActivation()
 		child := exec.Command(executable, "--"+relaunchCommand)
 		child.Stderr = os.Stderr
 		if err := child.Start(); err != nil {
@@ -1005,6 +1013,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		return err
 	}
 	if update != nil {
+		releaseActivation()
 		if err := update.finish(); err != nil {
 			failUpdate("update-install-handoff-failed", err)
 			return err

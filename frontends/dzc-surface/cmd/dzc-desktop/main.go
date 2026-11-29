@@ -167,17 +167,7 @@ func run() error {
 	}
 	mainWindow := len(os.Args) == 3 && os.Args[1] == "--main-window"
 	minimized := len(os.Args) == 2 && os.Args[1] == "--minimized"
-	activation := ""
-	if len(os.Args) == 2 {
-		switch os.Args[1] {
-		case "--show":
-			activation = "show"
-		case "--settings":
-			activation = "settings"
-		case "--search":
-			activation = "search"
-		}
-	}
+	activation := desktopActivation(os.Args[1:])
 	if len(os.Args) != 1 && !mainWindow && !minimized && activation == "" {
 		return fmt.Errorf("unexpected desktop arguments")
 	}
