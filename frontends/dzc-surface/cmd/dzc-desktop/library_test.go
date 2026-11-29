@@ -652,6 +652,22 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || imported.Imported != 1 || imported.Mode != "merge" {
 		t.Fatalf("import: %+v %v", imported, err)
 	}
+	originalBackup, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collision := filepath.Join(t.TempDir(), "colliding-merge.json")
+	changedBackup := bytes.ReplaceAll(originalBackup, []byte("bridge-marker"), []byte("colliding archive note"))
+	if bytes.Equal(changedBackup, originalBackup) {
+		t.Fatal("backup collision fixture did not change its content")
+	}
+	if err := os.WriteFile(collision, changedBackup, 0600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err = library.ImportBackup(ctx, epoch, collision, "merge", nil)
+	if err != nil || imported.Imported != 0 || imported.Skipped != 1 || imported.Mode != "merge" {
+		t.Fatalf("merge did not report its occupied ID: %+v %v", imported, err)
+	}
 	plain := filepath.Join(t.TempDir(), "plaintext-with-encrypted-extension.dzc")
 	exportedBackup, err := library.ExportBackup(ctx, epoch, plain, "json", nil)
 	if err != nil || exportedBackup.Count != 1 || exportedBackup.Encrypted {

@@ -58,9 +58,13 @@ impl Host {
                     _ => return Err(WireErrorCode::InvalidRequest),
                 };
                 let ticket = self.backup_ticket(session, &p.service_instance_id, p.expected_epoch, &p.path)?;
-                let count = service.import_file_authorized(Path::new(&p.path), p.passphrase.as_deref(), mode, &ticket).map_err(failure)?;
-                self.publish(EventKind::HistoryReset, EventData { entry_id: None, status: None })?;
-                serde_json::to_value(BackupImportResult { imported: count as u64, skipped: 0, mode: p.mode })
+                let summary = service.import_file_summary_authorized(Path::new(&p.path), p.passphrase.as_deref(), mode, &ticket).map_err(failure)?;
+                if mode == ImportMode::Replace || summary.imported != 0 {
+                    self.publish(EventKind::HistoryReset, EventData { entry_id: None, status: None })?;
+                }
+                serde_json::to_value(BackupImportResult {
+                    imported: summary.imported as u64, skipped: summary.skipped as u64, mode: summary.mode,
+                })
             }
             Method::DesktopBackupExport => {
                 let p: BackupExportParams = serde_json::from_value(params).map_err(invalid)?;

@@ -646,6 +646,7 @@ export const en = {
         "data.import.replace": "Replace (overwrite)",
         "data.import.preview": "Preview (first 10 entries)",
         "data.import.success": "Import complete",
+        "data.import.result": "Imported {imported}. Skipped {skipped} because the IDs already exist locally.",
         "data.import.mode": "Import mode",
         "data.import.passphrase_prompt": "Decryption passphrase",
         "data.import.wrong_passphrase": "Wrong passphrase",

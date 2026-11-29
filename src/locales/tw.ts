@@ -645,6 +645,7 @@ export const tw = {
         "data.import.replace": "替換 (覆蓋現有)",
         "data.import.preview": "預覽 (前10筆)",
         "data.import.success": "匯入成功",
+        "data.import.result": "已匯入 {imported} 筆。已保留編號衝突的 {skipped} 筆本機記錄。",
         "data.import.mode": "匯入模式",
         "data.import.passphrase_prompt": "解密密碼",
         "data.import.wrong_passphrase": "密碼錯誤",

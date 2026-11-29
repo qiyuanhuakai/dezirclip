@@ -115,7 +115,7 @@ pub struct ExportFile {
     pub entries: Vec<ExportEntry>,
 }
 
-/// 导入策略。`Merge` 模式按 id 覆盖已有行；`Replace` 模式先清空再写入。
+/// 导入策略。`Merge` 保留已有行并跳过冲突 ID。`Replace` 先清空再写入。
 /// 序列化大小写与 Tauri IPC 兼容（snake_case 由 `#[serde(rename_all)]`
 /// 控制；此处直接用 PascalCase 以保持 Rust 端 enum 命名习惯）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -533,13 +533,13 @@ pub fn apply_entries(
     mode: ImportMode,
 ) -> Result<(), String> {
     let ticket=repo.privacy_service().capture_ticket(chrono::Utc::now().timestamp_millis()).map_err(|error|error.to_string())?;
-    apply_entries_authorized(repo, entries, mode, &ticket)
+    apply_entries_authorized(repo, entries, mode, &ticket).map(|_| ())
 }
 
 pub(crate) fn apply_entries_authorized(
     repo: &crate::infrastructure::repository::clipboard_repo::SqliteClipboardRepository,
     entries: &[ExportEntry], mode: ImportMode, ticket: &crate::api::CaptureTicket,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     let mut restored: Vec<ClipboardEntry> = entries.iter().map(restore_entry).collect();
     // Validate every image before replacing history. Imported bytes stay inside
     // SQLite, so rollback cannot leave partially replaced external attachments.

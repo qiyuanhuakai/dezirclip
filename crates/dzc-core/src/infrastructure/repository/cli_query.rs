@@ -50,7 +50,7 @@ impl SqliteClipboardRepository {
         Ok(())
     }
 
-    /// Import atomically with original IDs, including rows absent from the target.
+    /// Import atomically with original IDs. Merge keeps rows already in the target.
     pub fn import_cli_entries(
         &self,
         entries: &[ClipboardEntry],
@@ -58,11 +58,12 @@ impl SqliteClipboardRepository {
     ) -> Result<(), String> {
         let ticket=self.privacy_service().capture_ticket(chrono::Utc::now().timestamp_millis()).map_err(|error|error.to_string())?;
         self.import_cli_entries_authorized(entries, replace, &ticket)
+            .map(|_| ())
     }
 
     pub(crate) fn import_cli_entries_authorized(
         &self, entries: &[ClipboardEntry], replace: bool, ticket: &crate::api::CaptureTicket,
-    ) -> Result<(), String> {
+    ) -> Result<usize, String> {
         let mut seen = std::collections::HashSet::new();
         if entries
             .iter()
@@ -81,10 +82,15 @@ impl SqliteClipboardRepository {
                 .execute("DELETE FROM clipboard_history", [])
                 .map_err(|e| e.to_string())?;
         }
+        let mut imported = 0;
         for entry in entries {
-            // Materialize the requested primary key before using the shared update path.
-            transaction.execute("INSERT INTO clipboard_history(id,content_type,content,source_app,timestamp,preview,is_pinned,tags)
+            // Only materialize and restore vacant IDs. Updating an occupied ID in
+            // merge mode would overwrite its body, tags and attachment references.
+            let inserted = transaction.execute("INSERT INTO clipboard_history(id,content_type,content,source_app,timestamp,preview,is_pinned,tags)
                 VALUES(?1,'text','','',0,'',0,'[]') ON CONFLICT(id) DO NOTHING",[entry.id]).map_err(|e|e.to_string())?;
+            if inserted == 0 {
+                continue;
+            }
             self.save_restored_with_conn(&transaction, entry)?;
             transaction
                 .execute(
@@ -99,9 +105,10 @@ impl SqliteClipboardRepository {
                     ],
                 )
                 .map_err(|e| e.to_string())?;
+            imported += 1;
         }
         transaction.commit().map_err(|e| e.to_string())?;
-        Ok(())
+        Ok(imported)
     }
 
     pub fn query_cli(&self, query: &CliQuery<'_>) -> Result<Vec<ClipboardEntry>, String> {
@@ -283,7 +290,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     #[test]
-    fn merge_restore_explicit_null_ocr_replaces_old_text_status_and_search_terms() {
+    fn replacement_restore_explicit_null_ocr_removes_old_text_status_and_search_terms() {
         let conn = crate::database::init_db(":memory:").unwrap();
         conn.execute("INSERT INTO clipboard_history(id,content_type,content,preview,source_app,timestamp,tags,ocr_text,ocr_status) VALUES(1,'text','old note','old note','test',1,'[]','privateocr','done')", []).unwrap();
         let repo = SqliteClipboardRepository::new(Arc::new(Mutex::new(conn)));
@@ -293,7 +300,7 @@ mod tests {
         restored.ocr_text = None;
         for status in [Some("pending".to_string()), None] {
             restored.ocr_status = status.clone();
-            repo.import_cli_entries(std::slice::from_ref(&restored), false).unwrap();
+            repo.import_cli_entries(std::slice::from_ref(&restored), true).unwrap();
             let result = repo.query_cli(&CliQuery { limit: 1, ..Default::default() }).unwrap().remove(0);
             assert_eq!(result.content, "restored note");
             assert_eq!(result.ocr_text, None);
@@ -304,6 +311,42 @@ mod tests {
         }
         let connection = repo.conn.lock().unwrap();
         connection.execute("INSERT INTO clipboard_fts(clipboard_fts,rank) VALUES('integrity-check',1)", []).unwrap();
+    }
+
+    #[test]
+    fn merge_keeps_occupied_ids_and_counts_only_new_entries() {
+        let conn = crate::database::init_db(":memory:").unwrap();
+        conn.execute(
+            "INSERT INTO clipboard_history(id,content_type,content,preview,source_app,timestamp,tags,ocr_text,ocr_status)
+             VALUES(1,'text','local note','local note','test',1,'[]','localocr','done')",
+            [],
+        ).unwrap();
+        let repo = SqliteClipboardRepository::new(Arc::new(Mutex::new(conn)));
+        let mut collision = repo.query_cli(&CliQuery { limit: 1, ..Default::default() }).unwrap().remove(0);
+        collision.content = "conflicting backup note".into();
+        collision.preview = collision.content.clone();
+        collision.ocr_text = None;
+        let mut new_entry = collision.clone();
+        new_entry.id = 2;
+        new_entry.content = "new backup note".into();
+        new_entry.preview = new_entry.content.clone();
+        let ticket = repo.privacy_service().capture_ticket(chrono::Utc::now().timestamp_millis()).unwrap();
+        let backup = [collision, new_entry];
+        assert_eq!(repo.import_cli_entries_authorized(&backup, false, &ticket).unwrap(), 1);
+        assert_eq!(repo.import_cli_entries_authorized(&backup, false, &ticket).unwrap(), 0);
+
+        let local = repo.query_cli(&CliQuery { id: Some(1), limit: 1, ..Default::default() }).unwrap().remove(0);
+        assert_eq!(local.content, "local note");
+        assert_eq!(local.ocr_text.as_deref(), Some("localocr"));
+        assert_eq!(local.ocr_status.as_deref(), Some("done"));
+        let imported = repo.query_cli(&CliQuery { id: Some(2), limit: 1, ..Default::default() }).unwrap().remove(0);
+        assert_eq!(imported.content, "new backup note");
+        let matching = repo.query_cli(&CliQuery {
+            limit: 10,
+            search: Some(("localocr", "fts5")),
+            ..Default::default()
+        }).unwrap();
+        assert_eq!(matching.iter().map(|entry| entry.id).collect::<Vec<_>>(), vec![1]);
     }
 
     #[test]

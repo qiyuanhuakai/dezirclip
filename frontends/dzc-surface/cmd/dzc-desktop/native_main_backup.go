@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -97,8 +100,9 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 		ctx, cancel := context.WithTimeout(session, 2*time.Minute)
 		defer cancel()
 		var err error
+		var receipt protocol.BackupImportResult
 		if restoring {
-			_, err = n.library.ImportBackup(ctx, epoch, request.Path, request.Mode, request.Passphrase)
+			receipt, err = n.library.ImportBackup(ctx, epoch, request.Path, request.Mode, request.Passphrase)
 		} else {
 			_, err = n.library.ExportBackup(ctx, epoch, request.Path, request.Format, request.Passphrase)
 		}
@@ -115,6 +119,12 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 			n.notice = n.text("data.export.success")
 			if restoring {
 				n.notice = n.text("data.import.success")
+				if receipt.Skipped != 0 {
+					n.notice = strings.NewReplacer(
+						"{imported}", strconv.FormatUint(receipt.Imported, 10),
+						"{skipped}", strconv.FormatUint(receipt.Skipped, 10),
+					).Replace(n.text("data.import.result"))
+				}
 			}
 		})
 	}()

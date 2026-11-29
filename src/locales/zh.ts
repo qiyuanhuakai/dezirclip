@@ -649,6 +649,7 @@ export const zh = {
         "data.import.replace": "替换 (覆盖现有)",
         "data.import.preview": "预览 (前10条)",
         "data.import.success": "导入成功",
+        "data.import.result": "已导入 {imported} 条。已保留编号冲突的 {skipped} 条本地记录。",
         "data.import.mode": "导入模式",
         "data.import.passphrase_prompt": "解密密码",
         "data.import.wrong_passphrase": "密码错误",

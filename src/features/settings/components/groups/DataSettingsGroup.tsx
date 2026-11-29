@@ -26,8 +26,10 @@ interface ExportModalProps {
 interface ImportModalProps {
     t: (key: string) => string;
     onClose: () => void;
-    onComplete: () => void;
+    onComplete: (receipt: BackupImportReceipt) => void;
 }
+
+type BackupImportReceipt = { imported: number; skipped: number };
 
 interface BackupInspection {
     encrypted: boolean;
@@ -220,14 +222,14 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
         setFailure("");
         setImporting(true);
         try {
-            await invoke("import_from_file", {
+            const receipt = await invoke<BackupImportReceipt>("import_from_file", {
                 path: filePath,
                 mode,
                 passphrase: format === "encrypted" ? passphrase : undefined,
                 expectedEpoch: access.epoch,
             });
             if (access.isCurrent()) {
-                onComplete();
+                onComplete(receipt);
                 onClose();
             }
         } catch {
@@ -264,7 +266,7 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
 
 const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGroupProps) => {
     const [backupDialog, setBackupDialog] = useState<"export" | "import" | null>(null);
-    const [completed, setCompleted] = useState<"export" | "import" | null>(null);
+    const [completed, setCompleted] = useState<"export" | BackupImportReceipt | null>(null);
     const [movedProfile, setMovedProfile] = useState<ProfileMoveReceipt | null>(null);
     const [checkingProfile, setCheckingProfile] = useState(true);
     const [profileBusy, setProfileBusy] = useState(false);
@@ -273,6 +275,13 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
     const privateSession = privacy.snapshot?.session.active === true;
     const profileLocked = checkingProfile || profileBusy || movedProfile !== null;
     const backupDisabled = privacy.phase !== "ready" || privateSession || profileLocked;
+    let completionText = "";
+    if (completed === "export") completionText = t("data.export.success");
+    else if (completed) {
+        completionText = completed.skipped > 0
+            ? t("data.import.result").replace("{imported}", String(completed.imported)).replace("{skipped}", String(completed.skipped))
+            : t("data.import.success");
+    }
     useEffect(() => {
         let current = true;
         invoke<ProfileMoveReceipt | null>("get_pending_data_move").then(receipt => {
@@ -383,7 +392,7 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
                         </SettingsDataAction>
                     </div>
                     {privateSession && <p className="settings-value">{t("native_backup_private")}</p>}
-                    {completed && <p className="settings-value" role="status">{t(`data.${completed}.success`)}</p>}
+                    {completionText && <p className="settings-value" role="status">{completionText}</p>}
                 </div>
             )}
 
@@ -391,7 +400,7 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
                 <ExportModal t={t} onClose={() => setBackupDialog(null)} onComplete={() => setCompleted("export")} />
             )}
             {backupDialog === "import" && (
-                <ImportModal t={t} onClose={() => setBackupDialog(null)} onComplete={() => setCompleted("import")} />
+                <ImportModal t={t} onClose={() => setBackupDialog(null)} onComplete={setCompleted} />
             )}
         </div>
     );

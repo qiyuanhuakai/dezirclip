@@ -123,6 +123,17 @@ impl BackupService {
     }
 
     pub fn import_file_authorized(&self, path: &Path, passphrase: Option<&str>, mode: ImportMode, ticket: &super::CaptureTicket) -> CoreResult<usize> {
+        self.import_file_summary_authorized(path, passphrase, mode, ticket)
+            .map(|summary| summary.imported)
+    }
+
+    pub fn import_file_summary_authorized(
+        &self,
+        path: &Path,
+        passphrase: Option<&str>,
+        mode: ImportMode,
+        ticket: &super::CaptureTicket,
+    ) -> CoreResult<backup::ImportSummary> {
         self.check_ticket(ticket)?;
         let bytes = crate::filesystem::read_regular_nofollow(path).map_err(|error| CoreError::from(error.to_string()))?;
         let password = if requires_passphrase(&bytes) {
@@ -130,7 +141,7 @@ impl BackupService {
         } else {
             None
         };
-        self.import_bytes_authorized(&bytes, password, mode, ticket)
+        self.import_bytes_summary_authorized(&bytes, password, mode, ticket)
     }
 
     pub fn export_file_authorized(&self, destination: &Path, passphrase: Option<&str>, ticket: &super::CaptureTicket) -> CoreResult<usize> {
@@ -160,6 +171,17 @@ impl BackupService {
         mode: ImportMode,
         ticket: &super::CaptureTicket,
     ) -> CoreResult<usize> {
+        self.import_bytes_summary_authorized(bytes, passphrase, mode, ticket)
+            .map(|summary| summary.imported)
+    }
+
+    fn import_bytes_summary_authorized(
+        &self,
+        bytes: &[u8],
+        passphrase: Option<&str>,
+        mode: ImportMode,
+        ticket: &super::CaptureTicket,
+    ) -> CoreResult<backup::ImportSummary> {
         self.history
             .privacy()
             .check_capture(ticket, chrono::Utc::now().timestamp_millis())
@@ -172,8 +194,13 @@ impl BackupService {
         };
         let entries =
             backup::entries_from_json(&json).map_err(|error| CoreError::from(error.to_string()))?;
-        self.apply_authorized(&entries, mode, ticket)?;
-        Ok(entries.len())
+        let imported = backup::apply_entries_authorized(&self.history.repository, &entries, mode, ticket)
+            .map_err(CoreError::from)?;
+        Ok(backup::ImportSummary {
+            imported,
+            skipped: entries.len() - imported,
+            mode: mode.as_str().to_string(),
+        })
     }
     pub fn apply_authorized(
         &self,
@@ -182,6 +209,7 @@ impl BackupService {
         ticket: &super::CaptureTicket,
     ) -> CoreResult<()> {
         backup::apply_entries_authorized(&self.history.repository, entries, mode, ticket)
+            .map(|_| ())
             .map_err(CoreError::from)
     }
     pub fn apply(&self, entries: &[ExportEntry], mode: ImportMode) -> CoreResult<()> {
