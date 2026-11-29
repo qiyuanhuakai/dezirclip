@@ -274,7 +274,7 @@ func run() error {
 				concealed = true
 			}
 			if native.backup != nil {
-				concealed = native.backup.clearPreview() || concealed
+				concealed = native.backup.ClearPreview() || concealed
 			}
 			if concealed {
 				win.Invalidate()

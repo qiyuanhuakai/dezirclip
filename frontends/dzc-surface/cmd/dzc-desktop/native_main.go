@@ -96,7 +96,7 @@ type nativeMain struct {
 	profile               nativeProfileSettings
 	buildDetailsOpen      bool
 	updater               nativeUpdater
-	backup                *nativeBackupDialog
+	backup                *native.BackupDialog
 	surfaceOpacityDraft   *int
 	fontChoices           *nativeFontChoices
 	fontsFailed           bool

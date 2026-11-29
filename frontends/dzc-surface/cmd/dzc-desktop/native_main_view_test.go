@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -876,14 +877,18 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 
 func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
-	window.backup = &nativeBackupDialog{
-		open: true, restoring: true, mode: "replace", format: "json", path: "fixture.json",
-		preview: make([]protocol.BackupPreviewRow, 10),
+	window.backup = native.NewBackupDialog(true)
+	entries := make([]protocol.BackupPreviewRow, 10)
+	for i := range entries {
+		entries[i].Content = "This is an ordinary entry from the selected clipboard backup."
 	}
-	for i := range window.backup.preview {
-		window.backup.preview[i].Content = "This is an ordinary entry from the selected clipboard backup."
-	}
+	window.backup.SelectFile("fixture.json", nil, window.text)
+	window.backup.BeginInspection()
+	window.backup.ApplyInspection(protocol.BackupInspection{Entries: entries}, nil, window.text)
 	tester := ui.NewTester(window.view, 250, 300)
+	if err := tester.Click(window.text("data.import.replace")); err != nil {
+		t.Fatal(err)
+	}
 	for _, label := range []string{"Cancel", "Import Clipboard History"} {
 		bounds, ok := tester.Find(label)
 		if !ok || bounds.H <= 0 || bounds.Y < 0 || bounds.Y+bounds.H > 300 {
@@ -894,33 +899,36 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 
 func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
-	export := &nativeBackupDialog{open: true, format: "json", path: "fixture.json"}
+	export := native.NewBackupDialog(false)
+	export.SelectFile("fixture.json", nil, window.text)
 	window.backup = export
 	tester := ui.NewTester(window.view, 560, 420)
 	if err := tester.Click("Encrypted backup"); err != nil {
 		t.Fatal(err)
 	}
-	if export.format != "encrypted" || export.path != "" || !tester.HasText("CONFIRM PASSPHRASE") {
+	if !export.Encrypted() || export.CanSubmit() || !tester.HasText("CONFIRM PASSPHRASE") {
 		t.Fatal("selecting a new backup format did not reset the output path and show encryption fields")
 	}
 	if err := tester.Click("Cancel"); err != nil || window.backup != nil {
 		t.Fatalf("cancel did not close the backup dialog: %v", err)
 	}
-	restore := &nativeBackupDialog{open: true, restoring: true, mode: "merge", path: "fixture.dzc",
-		format: "json", preview: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}
+	restore := native.NewBackupDialog(true)
+	restore.SelectFile("fixture.dzc", nil, window.text)
+	restore.BeginInspection()
+	restore.ApplyInspection(protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)
 	window.backup = restore
 	tester.Frame()
 	password := "DECRYPTION PASSPHRASE"
-	if tester.HasText(password) || !tester.HasText("Sample backup entry") || !restore.canSubmit() {
+	if tester.HasText(password) || !tester.HasText("Sample backup entry") || !restore.CanSubmit() {
 		t.Fatalf("the detected JSON backup should show its preview at an encrypted filename: %v", tester.Texts())
 	}
-	restore.path, restore.format = "fixture.json", ""
-	restore.clearPreview()
+	restore.SelectFile("fixture.json", nil, window.text)
 	tester.Frame()
-	if restore.canSubmit() {
+	if restore.CanSubmit() {
 		t.Fatal("import was enabled before the new selection was inspected")
 	}
-	restore.format = "encrypted"
+	restore.BeginInspection()
+	restore.ApplyInspection(protocol.BackupInspection{Encrypted: true}, nil, window.text)
 	tester.Frame()
 	if !tester.HasText(password) || tester.HasText("Sample backup entry") {
 		t.Fatalf("the detected encrypted backup should request a password at a JSON filename: %v", tester.Texts())
@@ -928,13 +936,13 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	if err := tester.Click(window.text("data.import.replace")); err != nil {
 		t.Fatal(err)
 	}
-	if restore.mode != "replace" || restore.replaceConfirmed || restore.canSubmit() {
+	if restore.CanSubmit() {
 		t.Fatal("selecting replacement must wait for explicit confirmation")
 	}
 	if err := tester.Click(window.text("native_backup_replace_confirm")); err != nil {
 		t.Fatal(err)
 	}
-	if !restore.replaceConfirmed || !restore.canSubmit() {
+	if !restore.CanSubmit() {
 		t.Fatal("checking the replacement confirmation did not update the form")
 	}
 }
