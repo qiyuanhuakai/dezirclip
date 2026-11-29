@@ -105,6 +105,27 @@ def read_profile(database, marker):
     }, 'The original clipboard entry or preferences were lost')
 
 
+def check_mygo_locked_payload(installer, installed, install_directory, logs):
+    import ctypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                  ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.CreateFileW(str(installed / 'dzc-service.exe'), 0x80000000, 0, None, 3, 0, None)
+    require(handle not in (None, ctypes.c_void_p(-1).value), 'Could not hold the installed Service executable')
+    try:
+        for name, command in (
+            ('locked-reinstall', [installer, '/S', *install_directory]),
+            ('locked-uninstall', [installed / 'uninstall.exe', '/S', '_?=' + str(installed)]),
+        ):
+            with (logs / f'{name}.log').open('xb') as log:
+                result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=90)
+            require(result.returncode != 0, f'{name} accepted a locked Service executable')
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def verify(directory, output):
     assert_disposable_windows(sys.platform, os.environ)
     native_target(TARGET)
@@ -140,9 +161,9 @@ def verify(directory, output):
         members[phase] = desktop_package_files(extraction, TARGET, mygo, identity['source_revision'])
 
     product_key = UNINSTALL + ('-MyGo' if mygo else '')
-    installed = (Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'DezirClip-MyGo' if mygo else fixture / 'installed').resolve()
+    installed = (Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'DezirClip-MyGo' if mygo else fixture / '已安装-Ω').resolve()
     require(not installed.exists() and install_location(product_key) is None, 'A prior installation already exists')
-    logs = fixture / 'installed-checks'
+    logs = fixture / '安装验收-Ω'
     env = windows_environment(logs)
     database = Path(env['DEZIRCLIP_DB_PATH'])
     install_directory = [] if mygo else ['/D=' + str(installed)]
@@ -174,6 +195,12 @@ def verify(directory, output):
     role_info(installed, receipt['current'], logs, 'upgraded', env)
     read_profile(database, marker)
     launch(installed, receipt, logs, env)
+    checks = ['unicode-profile', 'install', 'upgrade', 'launch', 'reinstall', 'uninstall', 'profile-preserved']
+    if mygo:
+        check_mygo_locked_payload(archives['current'], installed, install_directory, logs)
+        check_files('current')
+        read_profile(database, marker)
+        checks.append('locked-payload-preserved')
     run([archives['current'], '/S', *install_directory], logs, 'reinstall', timeout=120)
     check_files('current')
     run([installed / 'uninstall.exe', '/S', '_?=' + str(installed)], logs, 'uninstall', timeout=120)
@@ -182,9 +209,22 @@ def verify(directory, output):
             'Uninstall left installed executables')
     require(user_file.read_text(encoding='utf-8') == marker, 'Installer removed an unowned file')
     read_profile(database, marker)
+    if mygo:
+        # Reproduce the durable ownership and partial executable of an interrupted install.
+        require((installed / 'mygo-installation.ini').is_file(), 'Installation ownership receipt is missing')
+        (installed / 'dzc.exe').write_bytes(b'interrupted candidate payload')
+        run([archives['current'], '/S', *install_directory], logs, 'recover-interrupted-install', timeout=120)
+        check_files('current')
+        run([installed / 'uninstall.exe', '/S', '_?=' + str(installed)], logs, 'uninstall-after-recovery', timeout=120)
+        require(install_location(product_key) is None, 'Recovery left an uninstall registration')
+        require(all(not (installed / member['path']).exists() for member in members['current'].values()),
+                'Recovery uninstall left executables')
+        require(user_file.read_text(encoding='utf-8') == marker, 'Recovery removed an unowned file')
+        read_profile(database, marker)
+        checks.append('interrupted-install-recovered')
     require(all(sha(archive) == receipt[phase]['sha256'] for phase, archive in archives.items()), 'Installer changed during execution')
     with owned(output, os.environ).open('x', encoding='utf-8') as file:
-        json.dump({**receipt, 'status': 'passed', 'members': members['current']}, file, indent=2)
+        json.dump({**receipt, 'status': 'passed', 'members': members['current'], 'checks': checks}, file, indent=2)
 
 
 if __name__ == '__main__':

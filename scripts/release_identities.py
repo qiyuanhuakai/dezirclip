@@ -6,10 +6,10 @@ import os
 from pathlib import Path
 import platform
 import re
-import struct
 import subprocess
 import sys
 import threading
+from dzc_compat import inspect_machine
 from release_version import release_version, rpm_parts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,25 +79,6 @@ def native_target(target, machine=None, system=None):
     require(target == f'{system}-{arch}', 'Receipt execution requires the actual matching native runner')
     if system == 'windows':
         require(os.environ.get('PROCESSOR_ARCHITEW6432', '').upper() not in ('ARM64', 'AMD64'), 'Emulated Python is not native receipt execution')
-
-def inspect_machine(path, target):
-    with Path(path).open('rb') as source:
-        head = source.read(64)
-        if target.startswith('windows-'):
-            require(head[:2] == b'MZ', 'Expected actual PE executable')
-            offset = struct.unpack_from('<I', head, 60)[0]
-            require(64 <= offset <= Path(path).stat().st_size - 26, 'Invalid PE offset')
-            source.seek(offset)
-            pe = source.read(26)
-            require(pe[:4] == b'PE\0\0' and struct.unpack_from('<H', pe, 24)[0] == 0x20b, 'Expected PE64 executable')
-            actual = struct.unpack_from('<H', pe, 4)[0]
-            wanted = 0xaa64 if target.endswith('aarch64') else 0x8664
-        else:
-            require(head[:7] == b'\x7fELF\x02\x01\x01', 'Expected actual ELF64 executable')
-            actual = struct.unpack_from('<H', head, 18)[0]
-            wanted = 0xb7 if target.endswith('aarch64') else 0x3e
-        require(actual == wanted, 'Packaged machine differs from native target')
-    return actual
 
 def safe_member(name):
     require(isinstance(name, str) and name and '\\' not in name and '\0' not in name

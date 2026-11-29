@@ -149,15 +149,41 @@ def pe_info(data):
             "delay_imports": sorted(set(imports(13, True)))}
 
 
-def inspect_binary(path, platform):
-    data = Path(path).read_bytes()
-    info = pe_info(data) if platform.startswith("windows-") else elf_info(data)
-    machine = (unpack(data, "<H", unpack(data, "<I", 0x3C)[0] + 4)[0]
-               if platform.startswith("windows-") else unpack(data, "<H", 18)[0])
+def read_machine(file, platform):
     expected = {"windows-x86_64": 0x8664, "windows-aarch64": 0xAA64,
                 "linux-x86_64": 0x3E, "linux-aarch64": 0xB7}
+    head = file.read(64)
+    if platform.startswith("windows-"):
+        if head[:2] != b"MZ":
+            raise ValueError("expected a PE executable")
+        offset = unpack(head, "<I", 0x3C)[0]
+        if offset < 64:
+            raise ValueError("invalid PE header offset")
+        file.seek(offset)
+        pe = file.read(26)
+        if pe[:4] != b"PE\0\0" or unpack(pe, "<H", 24)[0] != 0x20B:
+            raise ValueError("expected a PE32+ executable")
+        machine = unpack(pe, "<H", 4)[0]
+    else:
+        if head[:7] != b"\x7fELF\x02\x01\x01":
+            raise ValueError("expected a little-endian ELF64 executable")
+        machine = unpack(head, "<H", 18)[0]
     if machine != expected[platform]:
         raise ValueError(f"wrong executable architecture for {platform}: 0x{machine:x}")
+    return machine
+
+
+def inspect_machine(path, platform):
+    with Path(path).open("rb") as source:
+        return read_machine(source, platform)
+
+
+def inspect_binary(path, platform):
+    with Path(path).open("rb") as source:
+        read_machine(source, platform)
+        source.seek(0)
+        data = source.read()
+    info = pe_info(data) if platform.startswith("windows-") else elf_info(data)
     info.update(schema=1, platform=platform, binary_sha256=hashlib.sha256(data).hexdigest())
     return info
 
