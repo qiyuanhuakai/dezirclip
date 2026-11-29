@@ -7,16 +7,12 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/webbridge"
 )
 
 // Library adapts authenticated Host results to desktop callers and the Web bridge contract.
 type Library struct {
 	owner *client.Client
-}
-
-type hostedEntry struct {
-	protocol.DesktopEntry
-	Instance string `json:"host_instance_id"`
 }
 
 func (l *Library) Status(ctx context.Context) (protocol.ServiceStatus, error) {
@@ -42,43 +38,23 @@ func (l *Library) reader() application.LibraryReader {
 	return application.NewLibraryReader(l.owner, nil)
 }
 
-func (l *Library) Page(ctx context.Context, params protocol.DesktopPageParams, epoch uint64) ([]hostedEntry, error) {
+func (l *Library) bridgeHistory() webbridge.History {
+	return webbridge.History{Reader: l.reader()}
+}
+
+func (l *Library) Page(ctx context.Context, params protocol.DesktopPageParams, epoch uint64) ([]webbridge.Entry, error) {
 	expected := l.owner.Hello().State
 	expected.PrivacyEpoch = epoch
-	entries, state, err := l.reader().HistoryPage(ctx, params, expected)
-	if err != nil {
-		return nil, err
-	}
-	return hostedRows(entries, state.ServiceInstanceId), nil
+	return l.bridgeHistory().Page(ctx, params, expected)
 }
 
-func hostedRows(entries []protocol.DesktopEntry, instance string) []hostedEntry {
-	rows := make([]hostedEntry, len(entries))
-	for i, entry := range entries {
-		rows[i] = hostedEntry{entry, instance}
-	}
-	return rows
-}
-
-type tagPage struct {
-	Items      []hostedEntry `json:"items"`
-	Total      uint64        `json:"total"`
-	HasMore    bool          `json:"has_more"`
-	NextOffset *uint32       `json:"next_offset"`
-}
-
-func (l *Library) TagPage(ctx context.Context, params protocol.DesktopTagPageParams) (tagPage, error) {
+func (l *Library) TagPage(ctx context.Context, params protocol.DesktopTagPageParams) (webbridge.TagPage, error) {
 	params.ServiceInstanceId = l.owner.Hello().State.ServiceInstanceId
-	page, state, err := l.reader().TagPage(ctx, params)
-	if err != nil {
-		return tagPage{}, err
-	}
-	return tagPage{hostedRows(page.Items, state.ServiceInstanceId), page.Total, page.HasMore, page.NextOffset}, nil
+	return l.bridgeHistory().TagPage(ctx, params)
 }
 
-func (l *Library) Entry(ctx context.Context, params protocol.DesktopEntryParams) (hostedEntry, error) {
-	entry, state, err := l.reader().Entry(ctx, params)
-	return hostedEntry{entry, state.ServiceInstanceId}, err
+func (l *Library) Entry(ctx context.Context, params protocol.DesktopEntryParams) (webbridge.Entry, error) {
+	return l.bridgeHistory().Entry(ctx, params)
 }
 
 func (l *Library) OpenEntry(ctx context.Context, params protocol.ExternalOpenParams) error {
@@ -89,9 +65,8 @@ func (l *Library) ShareEntry(ctx context.Context, params protocol.ShareEntryPara
 	return application.ShareEntry(ctx, l.owner, params)
 }
 
-func (l *Library) Summary(ctx context.Context, params protocol.DesktopEntryParams) (hostedEntry, error) {
-	entry, state, err := l.reader().Summary(ctx, params)
-	return hostedEntry{entry, state.ServiceInstanceId}, err
+func (l *Library) Summary(ctx context.Context, params protocol.DesktopEntryParams) (webbridge.Entry, error) {
+	return l.bridgeHistory().Summary(ctx, params)
 }
 
 func (l *Library) TagCounts(ctx context.Context, epoch uint64) (json.RawMessage, error) {

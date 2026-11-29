@@ -731,6 +731,24 @@ func TestReactLibraryWithService(t *testing.T) {
 		if err := json.Unmarshal(encoded, &payload); err != nil || len(payload.Items) != 1 || payload.Items[0]["host_instance_id"] != instance || string(payload.NextOffset) != "null" {
 			t.Fatalf("compatibility bridge payload lost provenance or required null: %s %v", encoded, err)
 		}
+		empty, err := library.TagPage(ctx, protocol.DesktopTagPageParams{
+			Tag: "fixture", SortBy: "time", Offset: 1, Limit: 40, ExpectedEpoch: epoch,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err = json.Marshal(empty)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var emptyPayload struct {
+			Items      jsontext.Value `json:"items"`
+			NextOffset jsontext.Value `json:"next_offset"`
+		}
+		if err := json.Unmarshal(encoded, &emptyPayload); err != nil ||
+			string(emptyPayload.Items) != "[]" || string(emptyPayload.NextOffset) != "null" {
+			t.Fatalf("empty compatibility tag page lost its array or required null: %s %v", encoded, err)
+		}
 	})
 	params := protocol.DesktopEntryParams{Id: rows[0].Id, ExpectedEpoch: epoch, ServiceInstanceId: instance}
 	icon, err := library.SourceIcon(ctx, params)
@@ -947,7 +965,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || deleted != 1 {
 		t.Fatalf("delete selected tag entry: %d %v", deleted, err)
 	}
-	if rows, err := library.Page(ctx, search, epoch); err != nil || len(rows) != 0 {
+	if rows, err := library.Page(ctx, search, epoch); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatalf("deleted row remained searchable: %+v %v", rows, err)
 	}
 	manual := protocol.ManualEntryParams{ContentType: "text", Tags: []string{"manual"}, ExpectedEpoch: epoch, ServiceInstanceId: instance}

@@ -143,10 +143,10 @@ func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation ui
 			size := uint32(historyRichImageDimension)
 			params.ThumbnailDimension = &size
 		}
-		result, err := n.library.Entry(ctx, params)
+		result, _, err := n.library.reader().Entry(ctx, params)
 		var body *nativeProtectedBody
 		if err == nil && ctx.Err() == nil && result.Timestamp == key.timestamp {
-			body = newProtectedBody(result.DesktopEntry, language)
+			body = newProtectedBody(result, language)
 		}
 		n.update(session, func() {
 			if n.protectedRows[key] != request {

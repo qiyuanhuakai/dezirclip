@@ -108,7 +108,7 @@ func (n *nativeMain) saveTags(editor *nativeTagEditor) {
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		current, err := n.library.Summary(ctx, protocol.DesktopEntryParams{
+		current, _, err := n.library.reader().Summary(ctx, protocol.DesktopEntryParams{
 			Id: editor.entry, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 		})
 		conflict := err == nil && !slices.Equal(editor.original, current.Tags)

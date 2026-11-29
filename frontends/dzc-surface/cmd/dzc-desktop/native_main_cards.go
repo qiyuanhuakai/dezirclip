@@ -280,16 +280,16 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 			size = historyImageDimension
 		}
 		omitText := true
-		result, err := n.library.Entry(ctx, protocol.DesktopEntryParams{
+		result, _, err := n.library.reader().Entry(ctx, protocol.DesktopEntryParams{
 			Id: key.id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 			ThumbnailDimension: &size, OmitOcrText: &omitText,
 		})
 		preview := nativeCardMedia{failed: true}
 		if err == nil && result.Id == key.id && result.Timestamp == key.timestamp &&
-			result.ContentType == row.ContentType && !nativeConcealed(result.DesktopEntry) {
+			result.ContentType == row.ContentType && !nativeConcealed(result) {
 			preview.failed = false
 			if nativeTextPreviewKind(row.ContentType) {
-				preview.summary = strings.Clone(visibleCardSummary(result.DesktopEntry, language))
+				preview.summary = strings.Clone(visibleCardSummary(result, language))
 			}
 			switch {
 			case row.ContentType == "image":

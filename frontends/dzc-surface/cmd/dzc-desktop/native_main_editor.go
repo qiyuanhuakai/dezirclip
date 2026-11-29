@@ -71,7 +71,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 	go func() {
 		ctx, cancel := context.WithTimeout(presentation, 5*time.Second)
 		defer cancel()
-		entry, err := n.library.Entry(ctx, protocol.DesktopEntryParams{
+		entry, _, err := n.library.reader().Entry(ctx, protocol.DesktopEntryParams{
 			Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: protected,
 		})
 		n.update(session, func() {
