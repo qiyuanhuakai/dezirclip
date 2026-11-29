@@ -155,10 +155,12 @@ func (p *Panel) drawRingGrip(c *ui.Context, size ui.Rect, tint ui.Color) {
 	})
 }
 
+const ringTabThickness, ringTabLength = 24, 76
+
 func tuckedRingBounds(bounds mygo.Rectangle, dock string) mygo.Rectangle {
-	width, height := 24, 76
+	width, height := ringTabThickness, ringTabLength
 	if dock == "top" {
-		width, height = 76, 24
+		width, height = ringTabLength, ringTabThickness
 	}
 	width, height = min(bounds.Width, width), min(bounds.Height, height)
 	switch dock {

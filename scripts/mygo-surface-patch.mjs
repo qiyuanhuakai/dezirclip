@@ -88,6 +88,20 @@ function windowsPatches(source) {
 	screenPoint := uintptr(uint16(pos.X)) | uintptr(uint16(pos.Y))<<16
 	procSendMessageW.Call(w.hwnd, wmNCLButtonDown, htCaption, screenPoint)
 }`);
+  window = replacePatch(window, `	w.addFrame(&outer, menu, dpi)
+	w.place(outer, 0)
+	if !w.captionless() {`, `	w.addFrame(&outer, menu, dpi)
+	flags := uintptr(0)
+	if w.opts.Panel && w.captionless() && !w.opts.Resizable && w.movable &&
+		w.minW > 0 && w.minH > 0 && r.Width >= w.minW && r.Height >= w.minH &&
+		(r.Width == w.minW || r.Height == w.minH) {
+		// The default WM_WINDOWPOSCHANGING can impose a caption-height
+		// minimum on this frameless panel. Keep its explicit compact size.
+		const swpNoSendChanging = 0x0400
+		flags = swpNoSendChanging
+	}
+	w.place(outer, flags)
+	if !w.captionless() {`);
   return [[file, Buffer.from(surface)], [windowFile, Buffer.from(window)]];
 }
 
