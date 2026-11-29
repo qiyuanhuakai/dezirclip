@@ -410,6 +410,20 @@ impl DesktopHost {
         let status:ServiceStatus=client.call(Method::ServiceStatus,serde_json::json!({}),"ServiceStatus").await.map_err(|_|failed())?;
         if status.mode!=HostMode::Service {return Err(failed());} Ok(client)
     }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn foreground_clipboard_offer(&self, request: &DesktopCopyParams) -> Result<ClipboardOffer, String> {
+        let endpoint = dzc_host::controller::endpoint(&self.0.database).map_err(|_| failed())?;
+        let mut client = Client::control(&endpoint, ClientRole::Desktop).await.map_err(remote_error)?;
+        let instance = &request.service_instance_id;
+        let epoch = request.expected_epoch;
+        if client.hello.state.service_instance_id != *instance { return Err("ClipboardHostInstanceChanged".into()); }
+        let descriptor: BodySnapshot = client.call(Method::DesktopClipboardOffer, request, "BodySnapshot").await.map_err(remote_error)?;
+        check_queue_state(instance, epoch, &descriptor.state.service_instance_id, descriptor.state.privacy_epoch)?;
+        let offer = client.read_snapshot(descriptor, "ClipboardOffer").await.map_err(remote_error)?;
+        self.check_queue_state(instance, epoch)?;
+        Ok(offer)
+    }
     pub async fn copy_with_windows_target(&self,mut params:DesktopCopyParams,target:Option<WindowsPasteTarget>)->Result<OperationResult,String> {
         if params.expected_paste_target.is_some() || (!params.paste && target.is_some()) {
             return Err("WindowsPasteTargetUnavailable".into());

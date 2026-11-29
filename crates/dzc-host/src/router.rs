@@ -466,6 +466,7 @@ impl Host {
             }
             methods.extend(["desktop.history.page", "desktop.tags.page", "desktop.history.get", "desktop.history.summary", "desktop.history.qr", "desktop.history.mutate", "desktop.snapshot.read", "desktop.capture.begin", "desktop.capture.write", "desktop.capture.finish"]);
             if self.actions.can_copy() {methods.extend(["desktop.clipboard.copy", "desktop.clipboard.transform_copy", "desktop.clipboard.qr_copy", "desktop.clipboard.ocr_copy", "desktop.surface.copy"]);}
+            if can(Permission::ClipboardCopy) && dzc_platform::runtime::is_native_wayland() { methods.push("desktop.clipboard.offer"); }
             if can(Permission::PrivacyWrite) {methods.extend(["desktop.privacy.rules", "desktop.privacy.decision", "desktop.privacy.feedback", "desktop.privacy.remove_rule"]);}
         }
         if can(Permission::ServiceManage) {
@@ -874,6 +875,7 @@ impl Host {
             Method::DesktopHistoryQr => self.desktop_qr_preview(session, request.params),
             Method::DesktopTagsPage => self.desktop_tag_page(session,request.params),
             Method::DesktopClipboardCopy => self.desktop_copy(session,request.params),
+            Method::DesktopClipboardOffer => self.desktop_clipboard_offer(session, serde_json::from_value(request.params).map_err(|_| WireErrorCode::InvalidRequest)?),
             Method::DesktopClipboardTransformCopy => self.desktop_transform_copy(session, request.params),
             Method::DesktopClipboardQrCopy => self.desktop_qr_copy(session, request.params),
             Method::DesktopClipboardOcrCopy => self.desktop_ocr_copy(session, request.params),

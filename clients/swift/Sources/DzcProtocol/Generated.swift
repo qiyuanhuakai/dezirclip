@@ -164,6 +164,7 @@ public enum Method: String, Codable, Sendable {
     case desktopWindowEmoji = "desktop.window.emoji"
     case desktopEmojiFavorites = "desktop.emoji.favorites"
     case desktopClipboardCopy = "desktop.clipboard.copy"
+    case desktopClipboardOffer = "desktop.clipboard.offer"
     case desktopClipboardTransformCopy = "desktop.clipboard.transform_copy"
     case desktopHistoryQr = "desktop.history.qr"
     case desktopClipboardQrCopy = "desktop.clipboard.qr_copy"

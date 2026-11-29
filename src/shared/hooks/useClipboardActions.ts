@@ -44,7 +44,7 @@ export const useClipboardActions = ({
   setHistory,
   virtualListRef
 }: UseClipboardActionsOptions) => {
-  const { report, pending, failed } = usePlatformCapabilities();
+  const { report, pending, failed, foregroundClipboard } = usePlatformCapabilities();
   const manualCopy = report?.native_wayland === true;
   const copyToClipboard = useCallback(
     async (
@@ -59,7 +59,8 @@ export const useClipboardActions = ({
     ) => {
       try {
         if (pending || failed) { pushToast(t("platform_capabilities_unavailable"), 3000); return; }
-        if (report?.write.availability.status !== "available") { pushToast(t("wayland_unavailable"), 3000); return; }
+        const foreground = foregroundClipboard && id !== 0 && derivedFromId === undefined;
+        if (report?.write.availability.status !== "available" && !foreground) { pushToast(t("wayland_unavailable"), 3000); return; }
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
         }
@@ -74,6 +75,7 @@ export const useClipboardActions = ({
           pasteImageAsBase64,
           expectedPrivacyEpoch,
           derivedFromId,
+          foreground,
           ...entryInstanceArgs(hostInstanceId)
         };
         const outcome = await copyHistorySelection(request, t);
@@ -90,7 +92,7 @@ export const useClipboardActions = ({
         pushToast(errorMsg, 3000);
       }
     },
-    [deleteAfterPaste, isWindowPinned, pushToast, setSearch, t, manualCopy, pending, failed, report]
+    [deleteAfterPaste, isWindowPinned, pushToast, setSearch, t, manualCopy, pending, failed, report, foregroundClipboard]
   );
 
   const openContent = useCallback(

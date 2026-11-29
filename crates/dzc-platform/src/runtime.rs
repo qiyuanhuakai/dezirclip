@@ -202,6 +202,12 @@ fn native_payload(payload: ClipboardPayload) -> PlatformResult<crate::native_cli
         }
     })
 }
+
+#[cfg(target_os = "linux")]
+pub fn foreground_clipboard_representations(payload: ClipboardPayload) -> PlatformResult<Vec<crate::wayland::MimeData>> {
+    crate::wayland::representations(native_payload(payload)?)
+        .map_err(|_| clipboard_failure(Capability::Write))
+}
 #[derive(Clone)]
 pub struct EmbeddedClipboardWriter {
     owner: std::sync::Arc<std::sync::Mutex<crate::native_clipboard::EmbeddedOwner>>,

@@ -47,6 +47,7 @@ export function usePlatformCapabilities() {
     return () => { alive = false; };
   }, []);
   return { report, failed, pending: report === null && !failed,
+    foregroundClipboard: report?.native_wayland === true && report.wayland?.failure === "data_control_unavailable",
     desktopInteractions: report !== null && !report.native_wayland,
     portalShortcuts: report?.wayland?.portals.some(portal =>
       portal.interface === "org.freedesktop.portal.GlobalShortcuts" && portal.status === "interface_present") ?? false };

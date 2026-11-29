@@ -371,6 +371,15 @@ type DesktopQrCopyParams struct {
     ContentSha256 string `json:"content_sha256"`
 }
 
+type ClipboardOffer struct {
+    Representations []ClipboardRepresentation `json:"representations"`
+}
+
+type ClipboardRepresentation struct {
+    Mime string `json:"mime"`
+    DataBase64 string `json:"data_base64"`
+}
+
 type DesktopCopyParams struct {
     Id int64 `json:"id"`
     ServiceInstanceId string `json:"service_instance_id"`
@@ -521,6 +530,7 @@ const (
     MethodDesktopWindowEmoji Method = "desktop.window.emoji"
     MethodDesktopEmojiFavorites Method = "desktop.emoji.favorites"
     MethodDesktopClipboardCopy Method = "desktop.clipboard.copy"
+    MethodDesktopClipboardOffer Method = "desktop.clipboard.offer"
     MethodDesktopClipboardTransformCopy Method = "desktop.clipboard.transform_copy"
     MethodDesktopHistoryQr Method = "desktop.history.qr"
     MethodDesktopClipboardQrCopy Method = "desktop.clipboard.qr_copy"

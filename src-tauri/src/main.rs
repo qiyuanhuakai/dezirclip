@@ -267,6 +267,7 @@ fn main() {
             app::hooks::set_recording_mode,
             services::content_handler::open_content,
             services::clipboard_ops::copy_to_clipboard,
+            services::clipboard_ops::copy_foreground_clipboard_entry,
             services::clipboard_ops::paste_latest_rich,
             app::commands::privacy_feedback,
             app::commands::get_privacy_rules,

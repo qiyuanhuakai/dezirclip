@@ -2,11 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 type nativeRowAction string
@@ -162,7 +167,8 @@ func (n *nativeMain) runRowAction(ctx context.Context, row protocol.DesktopEntry
 
 func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.RuntimeState, preferences map[string]string, action nativeRowAction, reveal, deleteAfterPaste bool) (bool, string, error) {
 	params := protocol.DesktopCopyParams{Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal}
-	if action == nativePaste || action == nativeRichPaste {
+	wayland := platform.NativeWayland()
+	if !wayland && (action == nativePaste || action == nativeRichPaste) {
 		paste, err := n.canAutoPaste(ctx)
 		if err != nil {
 			return false, "", err
@@ -181,6 +187,13 @@ func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.R
 		params.DeleteAfterUse = &deleteAfterPaste
 	}
 	outcome, err := n.actions.CopyEntry(ctx, params)
+	var remote *client.RemoteError
+	if wayland && errors.As(err, &remote) && remote.Code == protocol.WireErrorCodeUnsupportedCapability {
+		if err := n.copyForegroundRow(ctx, params); err != nil {
+			return false, "", err
+		}
+		outcome, err = "completed", nil
+	}
 	if err != nil {
 		return false, "", err
 	}
@@ -199,6 +212,42 @@ func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.R
 		return true, "", nil
 	}
 	return false, mainLanguage(preferences["app.language"]).text("screenshot_captured"), nil
+}
+
+func (n *nativeMain) copyForegroundRow(ctx context.Context, params protocol.DesktopCopyParams) error {
+	owner, err := n.library.owner.DesktopConnection(ctx)
+	if err != nil {
+		return err
+	}
+	defer owner.Close()
+	var snapshot protocol.BodySnapshot
+	if err := owner.Call(ctx, protocol.MethodDesktopClipboardOffer, params, "BodySnapshot", &snapshot); err != nil {
+		return err
+	}
+	if snapshot.State.ServiceInstanceId != params.ServiceInstanceId || snapshot.State.PrivacyEpoch != params.ExpectedEpoch {
+		return client.ErrProtocol
+	}
+	var offer protocol.ClipboardOffer
+	if err := owner.ReadSnapshot(ctx, snapshot, "ClipboardOffer", &offer); err != nil {
+		return err
+	}
+	representations := make([]transfer.Representation, 0, len(offer.Representations))
+	for _, item := range offer.Representations {
+		bytes, err := base64.StdEncoding.DecodeString(item.DataBase64)
+		if err != nil {
+			return client.ErrProtocol
+		}
+		representations = append(representations, transfer.Bytes(transfer.Format(item.Mime), bytes))
+	}
+	err = errors.New("clipboard requires the focused window")
+	mygo.RunOnMain(func() {
+		if ctx.Err() != nil || n.window == nil || !n.window.IsFocused() || !n.window.IsVisible() ||
+			n.history.state.ServiceInstanceId != params.ServiceInstanceId || n.history.state.PrivacyEpoch != params.ExpectedEpoch {
+			return
+		}
+		err = mygo.Clipboard.Write(transfer.New(transfer.NewItem(representations...)))
+	})
+	return err
 }
 
 func (n *nativeMain) canAutoPaste(ctx context.Context) (bool, error) {

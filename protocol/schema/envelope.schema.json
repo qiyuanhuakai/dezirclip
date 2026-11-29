@@ -149,6 +149,7 @@
         "desktop.window.emoji",
         "desktop.emoji.favorites",
         "desktop.clipboard.copy",
+        "desktop.clipboard.offer",
         "desktop.clipboard.transform_copy",
         "desktop.history.qr",
         "desktop.clipboard.qr_copy",
@@ -2102,6 +2103,23 @@
             "required": [
               "method"
             ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "https://dezirclip.local/protocol/v1/desktop.schema.json#/$defs/DesktopCopyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.clipboard.offer"
+              }
+            },
+            "required": ["method"]
           },
           "then": {
             "properties": {

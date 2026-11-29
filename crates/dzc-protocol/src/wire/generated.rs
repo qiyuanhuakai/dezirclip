@@ -498,6 +498,17 @@ pub struct DesktopQrCopyParams {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipboardOffer {
+    pub representations: Vec<ClipboardRepresentation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipboardRepresentation {
+    pub mime: String,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DesktopCopyParams {
     pub id: i64,
     pub service_instance_id: String,
@@ -774,6 +785,8 @@ pub enum Method {
     DesktopEmojiFavorites,
     #[serde(rename = "desktop.clipboard.copy")]
     DesktopClipboardCopy,
+    #[serde(rename = "desktop.clipboard.offer")]
+    DesktopClipboardOffer,
     #[serde(rename = "desktop.clipboard.transform_copy")]
     DesktopClipboardTransformCopy,
     #[serde(rename = "desktop.history.qr")]

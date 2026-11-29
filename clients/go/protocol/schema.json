@@ -1592,6 +1592,39 @@
       ],
       "additionalProperties": false
     },
+    "ClipboardOffer": {
+      "type": "object",
+      "required": [
+        "representations"
+      ],
+      "properties": {
+        "representations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/ClipboardRepresentation"
+          }
+        }
+      }
+    },
+    "ClipboardRepresentation": {
+      "type": "object",
+      "required": [
+        "mime",
+        "data_base64"
+      ],
+      "properties": {
+        "mime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "data_base64": {
+          "type": "string"
+        }
+      }
+    },
     "DesktopCopyParams": {
       "type": "object",
       "properties": {
@@ -1837,6 +1870,7 @@
         "desktop.window.emoji",
         "desktop.emoji.favorites",
         "desktop.clipboard.copy",
+        "desktop.clipboard.offer",
         "desktop.clipboard.transform_copy",
         "desktop.history.qr",
         "desktop.clipboard.qr_copy",
@@ -4137,6 +4171,25 @@
             "properties": {
               "method": {
                 "const": "desktop.clipboard.copy"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/DesktopCopyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.clipboard.offer"
               }
             },
             "required": [

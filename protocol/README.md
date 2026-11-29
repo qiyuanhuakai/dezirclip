@@ -11,6 +11,13 @@ Native drag uses Windows OLE `CF_HDROP` or Linux GTK `text/uri-list`, with copy
 as the only allowed action; cancellation never deletes original files or
 injects a paste shortcut. File drops preserve the existing capture policy.
 
+When the native Wayland session lacks Data Control, the authenticated Desktop
+can request `desktop.clipboard.offer` for an ordinary selected history entry.
+It requires clipboard-copy permission and the current instance and privacy
+epoch. A session-bound snapshot contains the native MIME representations. The
+focused Desktop window publishes them through its local GTK clipboard.
+Protected entries stay on the existing revocable clipboard path.
+
 `schema/*.schema.json` is the wire contract. `scripts/generate-protocol.py`
 generates Rust/Go DTOs and their offline schema bundle, plus the Swift
 handshake types and frame limits. Swift checks the generated handshake

@@ -13,11 +13,12 @@ interface CopyRequest {
   expectedPrivacyEpoch?: number;
   derivedFromId?: number;
   moveToTop?: boolean;
+  foreground?: boolean;
 }
 
 export async function copyHistorySelection(request: CopyRequest, _t: (key: string) => string, mygoCommand: "copy_to_clipboard" | "send_emoji" = "copy_to_clipboard") {
   if (import.meta.env.MODE !== "mygo") {
-    await invoke("copy_to_clipboard", { ...request });
+    await invoke(request.foreground ? "copy_foreground_clipboard_entry" : "copy_to_clipboard", { ...request });
     return "completed";
   }
   const view = getPrivacyViewState();

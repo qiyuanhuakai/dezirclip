@@ -183,13 +183,15 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
 
     const copy = (pasteWithFormat = false, pasteImageAsBase64 = false) => {
         if (managing.current) return;
-        if (capabilities.pending || capabilities.failed
-            || capabilities.report?.write.availability.status !== 'available') { onError(); return; }
+        if (!capabilities.report || (capabilities.report.write.availability.status !== 'available' && !capabilities.foregroundClipboard)) {
+            onError();
+            return;
+        }
         const access = beginPrivacyAccess();
         if (!access || (sensitive && !detail)) { onError(); return; }
         void copyHistorySelection({ id: item.id, expectedHostInstanceId: item.host_instance_id, content: '', contentType: item.content_type,
             paste: !capabilities.report.native_wayland, deleteAfterUse: false, pasteWithFormat, pasteImageAsBase64,
-            expectedPrivacyEpoch: sensitive ? access.epoch : undefined }, t)
+            expectedPrivacyEpoch: sensitive ? access.epoch : undefined, foreground: capabilities.foregroundClipboard }, t)
             .then(() => onChanged()).catch(onError);
     };
     const authorizeMetadata = async (persists: boolean, original?: PrivacyMetadataIntent) => {

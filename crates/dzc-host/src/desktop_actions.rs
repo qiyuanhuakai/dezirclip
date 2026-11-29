@@ -73,6 +73,44 @@ impl Host {
         }.map_err(denied)
     }
 
+    pub(crate) fn desktop_clipboard_offer(&self, session: &Session, request: DesktopCopyParams) -> Result<Value, WireErrorCode> {
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (session, request);
+            Err(WireErrorCode::UnsupportedCapability)
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
+            session.require(Permission::ClipboardCopy)?;
+            if request.paste || request.id == 0 || request.derived_text.is_some() || request.expected_paste_target.is_some() {
+                return Err(WireErrorCode::InvalidRequest);
+            }
+            if !dzc_platform::runtime::is_native_wayland() || !matches!(
+                dzc_platform::wayland::WaylandClipboardBackend::probe(),
+                Err(dzc_platform::wayland::WaylandError::DataControlUnavailable),
+            ) {
+                return Err(WireErrorCode::UnsupportedCapability);
+            }
+            let now = crate::router::now_ms()?;
+            let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
+            let mut payload = self.selected_clipboard_payload(&selection, None, now)?;
+            if matches!(payload, ClipboardPayload::Private { .. } | ClipboardPayload::ProtectedFiles { .. }) {
+                return Err(WireErrorCode::SensitiveAccessDenied);
+            }
+            if request.image_as_base64 == Some(true) { payload = image_text(payload)?; }
+            if request.with_format == Some(false) { payload = plain(payload); }
+            let representations = dzc_platform::runtime::foreground_clipboard_representations(payload)
+                .map_err(|_| WireErrorCode::Unavailable)?
+                .into_iter().map(|entry| ClipboardRepresentation {
+                    mime: entry.mime,
+                    data_base64: base64::engine::general_purpose::STANDARD.encode(entry.bytes),
+                }).collect();
+            self.history.privacy().check_read(&selection.permit, crate::router::now_ms()?).map_err(denied)?;
+            self.authorized_snapshot(session, &selection.permit, &ClipboardOffer { representations })
+        }
+    }
+
     /// The embedded desktop still owns its native format and focus adapters.
     pub fn prepare_embedded_clipboard_selection(
         &self, id: i64, expected_instance: Option<&str>, expected_epoch: Option<u64>,
