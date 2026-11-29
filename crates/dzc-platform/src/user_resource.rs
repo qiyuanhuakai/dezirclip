@@ -77,8 +77,9 @@ pub fn list_emoji_favorites(directory: &Path) -> Result<Vec<String>, String> {
     let mut paths = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|_| UNAVAILABLE)?;
-        if entry.file_type().map_err(|_| UNAVAILABLE)?.is_file() && managed_emoji_path(directory, &entry.path()).is_ok() {
-            paths.push(dunce::simplified(&entry.path()).to_string_lossy().into_owned());
+        if !entry.file_type().map_err(|_| UNAVAILABLE)?.is_file() { continue; }
+        if let Ok(path) = managed_emoji_path(directory, &entry.path()) {
+            paths.push(dunce::simplified(&path).to_string_lossy().into_owned());
         }
     }
     paths.sort();
