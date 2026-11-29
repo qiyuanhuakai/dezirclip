@@ -133,6 +133,7 @@ pub fn sync_hotkeys_from_settings(app: &AppHandle) -> AppResult<()> {
             .map(|key| (Action::Main, key)).collect::<Vec<_>>();
         shortcuts.push((Action::Search, search_hotkey));
         if settings.screenshot_enabled.load(Ordering::Relaxed) {
+            shortcuts.push((Action::RegionScreenshot, screenshot_hotkey));
             shortcuts.push((Action::Screenshot, screenshot_full_hotkey));
         }
         if settings.quick_paste_enabled.load(Ordering::Relaxed) {

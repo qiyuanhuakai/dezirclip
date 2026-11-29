@@ -1,7 +1,6 @@
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
-import { Camera } from "lucide-react";
 import { CaptureEngineStatus, CaptureSettingsActions, CaptureSettingsHeading } from "@deziro/ui-react/components/SettingsCapture";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
@@ -154,30 +153,15 @@ const ToolsCaptureSection = ({
                 <LabelWithHint label={t("screenshot_enabled")} hintKey="screenshot_enabled" />
                 <SettingsToggle aria-label={t("screenshot_enabled")} checked={screenshotEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("screenshot_enabled", e.target.checked, setScreenshotEnabled); }} />
             </div>
-            {screenshotEnabled && (portalScreenshot ? (
-                <>
-                {portalShortcuts && <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey}
-                    recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving}
-                    onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value, setScreenshotFullHotkey); }} />}
-                <SettingsField detail className="settings-capture-actions">
-                    <div className="item-label-group"><span className="item-label">{t("capture_now")}</span></div>
-                    <div className="setting-btn-group">
-                        <button type="button" className="btn-icon settings-action" disabled={capturing} onClick={() => void captureNow("capture_full_screen")}>
-                            <Camera size={14} />{t("capture_full_now")}
-                        </button>
-                    </div>
-                    {captureError && <p role="alert" className="hotkey-recording-error">{captureError}</p>}
-                </SettingsField>
-                </>
-            ) : (
-                <>
+            {screenshotEnabled && <>
+                {(desktopInteractions || portalShortcuts) && <>
                     <HotkeyRecorder t={t} labelKey="screenshot_hotkey" hotkey={screenshotHotkey} recording={isRecordingScreenshot} setRecording={setIsRecordingScreenshot} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_hotkey", value, setScreenshotHotkey); }} />
                     <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey} recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value, setScreenshotFullHotkey); }} />
-                    <CaptureSettingsActions label={t("capture_now")} region={t("capture_region_now")} full={t("capture_full_now")}
-                        disabled={capturing} error={captureError} onRegion={() => void captureNow("show_region_selector")}
-                        onFull={() => void captureNow("capture_full_screen")} />
-                </>
-            ))}
+                </>}
+                <CaptureSettingsActions label={t("capture_now")} region={t("capture_region_now")} full={t("capture_full_now")}
+                    disabled={capturing} error={captureError} onRegion={() => void captureNow("show_region_selector")}
+                    onFull={() => void captureNow("capture_full_screen")} />
+            </>}
             </fieldset>
             <NativeFeatureBoundary t={t} available={quickCopy}>
             <div className="setting-item">

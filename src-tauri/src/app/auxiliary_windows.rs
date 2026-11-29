@@ -86,9 +86,9 @@ fn build_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         config.height = 1.0;
     }
     #[cfg(target_os = "linux")]
-    if label == "quick-paste" {
-        // GTK fixes the mapped size of a non-resizable window. This surface
-        // has no decorations and needs to shrink when its shape changes.
+    if label == "quick-paste" || label == "region-select" && dzc_platform::runtime::is_native_wayland() {
+        // GTK fixes the mapped size of a non-resizable window. These
+        // transparent auxiliaries change size between uses.
         config.resizable = true;
     }
     if let Some(instance) = instance(label) {

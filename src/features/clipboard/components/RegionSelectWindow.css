@@ -1,0 +1,5 @@
+.region-select-window__backdrop[data-fit-image] {
+  inset: 50% auto auto 50%;
+  height: auto;
+  transform: translate(-50%, -50%);
+}

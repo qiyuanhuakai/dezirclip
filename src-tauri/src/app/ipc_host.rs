@@ -498,11 +498,13 @@ impl DesktopHost {
         Ok(resource.src)
     }
 
-    pub(crate) async fn screen_client(&self) -> Result<Option<(Client, bool)>, String> {
+    pub(crate) async fn screen_client(&self, require_crop: bool) -> Result<Option<(Client, bool)>, String> {
         let mut client = self.desktop_client().await?;
         let report: CapabilityReport = client.call(Method::Capabilities, serde_json::json!({}), "CapabilityReport").await.map_err(remote_error)?;
         let preview = report.platform["screenshot_preview"].as_bool().unwrap_or(false);
-        Ok(report.methods.iter().any(|method| method == "desktop.screen.begin").then_some((client, preview)))
+        let supported = report.methods.iter().any(|method| method == "desktop.screen.begin")
+            && (!require_crop || report.methods.iter().any(|method| method == "desktop.screen.crop"));
+        Ok(supported.then_some((client, preview)))
     }
 
     pub async fn blocking_call<T: DeserializeOwned + Send + 'static>(&self, method: Method, params: impl Serialize, schema: &str) -> Result<T, String> {

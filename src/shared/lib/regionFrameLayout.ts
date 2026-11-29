@@ -4,6 +4,7 @@ export interface RegionFrameLayout {
   scale: number;
   viewportWidth: number;
   viewportHeight: number;
+  fitImage?: boolean;
 }
 
 const validFrameGeometry = ({ frameWidth, frameHeight, scale }: RegionFrameLayout): boolean =>
@@ -18,6 +19,7 @@ export const matchesRegionFrameLayout = (layout: RegionFrameLayout): boolean => 
       !Number.isFinite(viewportWidth) || viewportWidth <= 0 ||
       !Number.isFinite(viewportHeight) || viewportHeight <= 0) return false;
 
+  if (layout.fitImage) return true;
   return Math.abs(viewportWidth - frameWidth / scale) < 1 &&
     Math.abs(viewportHeight - frameHeight / scale) < 1;
 };

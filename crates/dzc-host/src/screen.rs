@@ -142,7 +142,6 @@ impl Host {
                 encode(ScreenChunk { data_base64, next_offset: end as u32, finished: end == selection.png.len() })
             }
             Method::DesktopScreenCrop => {
-                if native_wayland { return Err(WireErrorCode::UnsupportedCapability); }
                 let p: ScreenCropParams = decode(params)?;
                 let frame = selection.frame.as_ref().ok_or(WireErrorCode::InvalidRequest)?.clone();
                 let permit = selection.permit.clone();

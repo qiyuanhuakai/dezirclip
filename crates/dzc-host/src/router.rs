@@ -391,8 +391,7 @@ impl Host {
             if can(Permission::PrivacyWrite) { methods.push("desktop.settings.capture.set"); }
             #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
             if crate::screen::supported() {
-                methods.extend(["desktop.screen.begin", "desktop.screen.read", "desktop.screen.cancel"]);
-                if !dzc_platform::runtime::is_native_wayland() { methods.push("desktop.screen.crop"); }
+                methods.extend(["desktop.screen.begin", "desktop.screen.read", "desktop.screen.crop", "desktop.screen.cancel"]);
                 if self.actions.can_copy() { methods.push("desktop.screen.finish"); }
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]

@@ -6,6 +6,7 @@ import { useBackendAppearance } from "../../../shared/hooks/useBackendAppearance
 import { useAuxiliaryWindowReady } from "../../../shared/hooks/useAuxiliaryWindowReady";
 import { canDecodeRegionFrame, matchesRegionFrameLayout } from "../../../shared/lib/regionFrameLayout";
 import "@deziro/ui-react/styles/components/RegionSelectWindow.css";
+import "./RegionSelectWindow.css";
 
 type Selection = {
   startX: number;
@@ -26,13 +27,14 @@ type RegionSelectWindowProps = {
   onCancel?: () => void;
 };
 
-type RegionCaptureSession = { token: string; x: number; y: number; width: number; height: number; scale: number; generation: number; presented: boolean };
+type RegionCaptureSession = { token: string; x: number; y: number; width: number; height: number; scale: number; generation: number; presented: boolean; fit_image?: boolean };
 type RegionSessionChange = { token: string | null; generation: number };
 type RegionBackdrop = { url: string; session: RegionCaptureSession; revision: number };
 
 const frameLayout = (session: RegionCaptureSession) => ({
   frameWidth: session.width, frameHeight: session.height, scale: session.scale,
   viewportWidth: window.innerWidth, viewportHeight: window.innerHeight,
+  fitImage: session.fit_image,
 });
 const matchesFrameLayout = (session: RegionCaptureSession) => matchesRegionFrameLayout(frameLayout(session));
 const canDecodeFrame = (session: RegionCaptureSession) => canDecodeRegionFrame(frameLayout(session), session.presented);
@@ -106,6 +108,7 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   const visibleRef = useRef(false);
   const capturePending = useRef<RegionCaptureSession | null>(null);
   const activeSession = useRef<RegionCaptureSession | null>(null);
+  const fittedDragBounds = useRef<DOMRect | null>(null);
   const readySession = useRef<RegionCaptureSession | null>(null);
   const pendingSession = useRef<RegionCaptureSession | null>(null);
   const backdropRevision = useRef(0);
@@ -136,7 +139,15 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
     }
     const dims = dimsRef.current;
     if (dims) {
-      dims.textContent = `${rect.width} × ${rect.height}`;
+      const source = activeSession.current;
+      const image = fittedDragBounds.current;
+      const size = source && image
+        ? toPhysicalCaptureRect({ ...rect, x: rect.x - image.left, y: rect.y - image.top }, source, {
+          x: source.width / image.width,
+          y: source.height / image.height,
+        })
+        : rect;
+      dims.textContent = `${size.width} × ${size.height}`;
     }
     // Only this one transition is worth a render: the box appearing once the
     // rectangle is big enough. Everything below the threshold stays unrendered
@@ -187,6 +198,7 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   const clearSelection = useCallback(() => {
     cancelFrame();
     live.current = null;
+    fittedDragBounds.current = null;
     pendingRef.current = null;
     visibleRef.current = false;
     setBoxVisible(false);
@@ -331,7 +343,13 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
       visibilityRevision.current += 1;
       const session = readySession.current;
       if (session) {
-        if (matchesFrameLayout(session)) return;
+        if (matchesFrameLayout(session)) {
+          if (fittedDragBounds.current) {
+            clearSelection();
+            setDragging(false);
+          }
+          return;
+        }
         // A different layout cannot select from the old monitor geometry.
         // Keep its decoded pixels until native hide, rather than flashing an
         // empty full-screen loading surface while cancelling this session.
@@ -394,6 +412,11 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       if (!readySession.current || capturePending.current?.generation === readySession.current.generation || !matchesFrameLayout(readySession.current)) return;
+      if (readySession.current.fit_image) {
+        const image = displayedImage.current?.getBoundingClientRect();
+        if (!image || e.clientX < image.left || e.clientX >= image.right || e.clientY < image.top || e.clientY >= image.bottom) return;
+        fittedDragBounds.current = image;
+      }
       activeSession.current = readySession.current;
       e.preventDefault();
       const start = {
@@ -415,7 +438,11 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
       if (!dragging) return;
-      pendingRef.current = { x: e.clientX, y: e.clientY };
+      const image = fittedDragBounds.current;
+      pendingRef.current = image ? {
+        x: Math.min(image.right, Math.max(image.left, e.clientX)),
+        y: Math.min(image.bottom, Math.max(image.top, e.clientY)),
+      } : { x: e.clientX, y: e.clientY };
       schedulePaint();
     },
     [dragging, schedulePaint]
@@ -452,7 +479,7 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
       capturePending.current = session;
       captureGeneration = session.generation;
       sessionToken = session.token;
-      const imageBox = displayedImage.current?.getBoundingClientRect();
+      const imageBox = fittedDragBounds.current ?? displayedImage.current?.getBoundingClientRect();
       if (!imageBox || imageBox.width <= 0 || imageBox.height <= 0) throw new Error("RegionCaptureLayoutUnavailable");
       const captureRect = toPhysicalCaptureRect({ ...rect, x: rect.x - imageBox.left, y: rect.y - imageBox.top }, session, {
         x: session.width / imageBox.width,
@@ -503,7 +530,15 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
-      {backdrop && <img ref={displayedImage} className="region-select-window__backdrop" src={backdrop.url} alt="" draggable={false} />}
+      {backdrop && <img
+        ref={displayedImage}
+        className="region-select-window__backdrop"
+        data-fit-image={backdrop.session.fit_image || undefined}
+        style={backdrop.session.fit_image ? { width: `min(100vw, ${100 * backdrop.session.width / backdrop.session.height}vh)` } : undefined}
+        src={backdrop.url}
+        alt=""
+        draggable={false}
+      />}
       {selection && boxVisible && (
         <div
           className="region-select-window__selection"

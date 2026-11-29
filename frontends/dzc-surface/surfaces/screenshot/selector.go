@@ -25,6 +25,7 @@ type Selector struct {
 	stopping      bool
 	supported     bool
 	canPreview    bool
+	canCrop       bool
 	owner         *client.Client
 	session       *selection
 	pendingRegion bool
@@ -35,6 +36,7 @@ type Selector struct {
 type selection struct {
 	ready      func(error)
 	full       bool
+	portal     bool
 	host       *client.Client
 	state      protocol.RuntimeState
 	frame      protocol.ScreenImage
@@ -59,6 +61,7 @@ func New(owner *client.Client) *Selector {
 		return s
 	}
 	s.supported = true
+	s.canCrop = slices.Contains(caps.Methods, "desktop.screen.crop")
 	var features struct {
 		ScreenshotPreview bool `json:"screenshot_preview"`
 	}
@@ -133,7 +136,7 @@ func (s *Selector) Refresh() error {
 	}
 	var registrationErrors error
 	for full, key := range map[bool]string{false: pref.Region, true: pref.Full} {
-		if !pref.Enabled || (platform.NativeWayland() && !full) {
+		if !pref.Enabled || (!full && !s.canCrop) {
 			key = ""
 		}
 		if s.hotkeys[full] == key {
@@ -195,14 +198,13 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 	s.ClearFeedback()
 	portal := platform.NativeWayland()
 	var target captureTarget
-	if portal {
-		if !full {
-			if ready != nil {
-				ready(errors.New("ScreenshotUnavailable"))
-			}
-			return
+	if !full && !s.canCrop {
+		if ready != nil {
+			ready(errors.New("ScreenshotUnavailable"))
 		}
-	} else {
+		return
+	}
+	if !portal {
 		var ok bool
 		target, ok = cursorTarget()
 		if !ok {
@@ -213,7 +215,7 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
-	shot := &selection{cancel: cancel, full: full, ready: ready, started: time.Now()}
+	shot := &selection{cancel: cancel, full: full, portal: portal, ready: ready, started: time.Now()}
 	s.session = shot
 	go func() {
 		var host *client.Client
@@ -302,7 +304,11 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 			}
 			shot.host, shot.state, shot.frame, shot.bitmap = host, state, frame, bitmap
 			s.prepareWindow()
-			if !target.place(s.window, frame) {
+			if portal {
+				// The compositor chooses the output. Pixels are addressed relative
+				// to the approved image, regardless of the output's size.
+				s.window.SetFullScreen(true)
+			} else if !target.place(s.window, frame) {
 				s.clear()
 				return
 			}
@@ -342,9 +348,13 @@ func (s *Selector) draw(c *ui.Context, shot *selection) {
 	if w <= 0 || h <= 0 {
 		return
 	}
+	image := ui.Rect{W: w, H: h}
+	if shot.portal {
+		image = fitScreenshot(w, h, shot.frame.Width, shot.frame.Height)
+	}
 	pane := ui.Column(c).Fill().Cursor(ui.CursorCrosshair)
-	pane.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.Image(shot.bitmap, r, ui.FillBox)
+	pane.Draw(func(p *ui.Painter, _ ui.Rect) {
+		p.Image(shot.bitmap, image, ui.FillBox)
 		if shot.dragging {
 			box := ui.Rect{X: min(shot.start.X, shot.end.X), Y: min(shot.start.Y, shot.end.Y),
 				W: max(shot.start.X, shot.end.X) - min(shot.start.X, shot.end.X), H: max(shot.start.Y, shot.end.Y) - min(shot.start.Y, shot.end.Y)}
@@ -377,10 +387,10 @@ func (s *Selector) draw(c *ui.Context, shot *selection) {
 		if s.session != shot || shot.bitmap == nil {
 			return false
 		}
-		pos := ui.Point{X: min(w, max(0, ev.X)), Y: min(h, max(0, ev.Y))}
+		pos := ui.Point{X: min(image.X+image.W, max(image.X, ev.X)), Y: min(image.Y+image.H, max(image.Y, ev.Y))}
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			if ev.Button != 0 {
+			if ev.Button != 0 || ev.X != pos.X || ev.Y != pos.Y {
 				return false
 			}
 			shot.start, shot.end, shot.dragging = pos, pos, true
@@ -394,7 +404,7 @@ func (s *Selector) draw(c *ui.Context, shot *selection) {
 				return false
 			}
 			shot.end, shot.dragging = pos, false
-			s.crop(shot, w, h)
+			s.crop(shot, image)
 		default:
 			return false
 		}
@@ -402,14 +412,25 @@ func (s *Selector) draw(c *ui.Context, shot *selection) {
 	})
 }
 
-func (s *Selector) crop(shot *selection, w, h float32) {
-	frame := shot.frame
-	px := func(point, span float32, size uint32) int64 {
-		return int64(math.Round(float64(point) / float64(span) * float64(size)))
+func fitScreenshot(width, height float32, pixelsWide, pixelsHigh uint32) ui.Rect {
+	if pixelsWide == 0 || pixelsHigh == 0 {
+		return ui.Rect{}
 	}
-	x1, x2 := px(min(shot.start.X, shot.end.X), w, frame.Width), px(max(shot.start.X, shot.end.X), w, frame.Width)
-	y1, y2 := px(min(shot.start.Y, shot.end.Y), h, frame.Height), px(max(shot.start.Y, shot.end.Y), h, frame.Height)
-	log.Printf("Screenshot selection: %dx%d pixels, viewport %.0fx%.0f", x2-x1, y2-y1, w, h)
+	scale := min(width/float32(pixelsWide), height/float32(pixelsHigh))
+	w, h := scale*float32(pixelsWide), scale*float32(pixelsHigh)
+	return ui.Rect{X: (width - w) / 2, Y: (height - h) / 2, W: w, H: h}
+}
+
+func (s *Selector) crop(shot *selection, image ui.Rect) {
+	frame := shot.frame
+	px := func(point, origin, span float32, size uint32) int64 {
+		return int64(math.Round(float64(point-origin) / float64(span) * float64(size)))
+	}
+	x1 := px(min(shot.start.X, shot.end.X), image.X, image.W, frame.Width)
+	x2 := px(max(shot.start.X, shot.end.X), image.X, image.W, frame.Width)
+	y1 := px(min(shot.start.Y, shot.end.Y), image.Y, image.H, frame.Height)
+	y2 := px(max(shot.start.Y, shot.end.Y), image.Y, image.H, frame.Height)
+	log.Printf("Screenshot selection: %dx%d pixels, viewport %.0fx%.0f", x2-x1, y2-y1, image.W, image.H)
 	if x1 == x2 || y1 == y2 {
 		return
 	}

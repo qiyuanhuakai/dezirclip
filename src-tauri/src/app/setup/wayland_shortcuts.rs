@@ -17,6 +17,7 @@ pub(crate) enum Action {
     Main,
     Search,
     Screenshot,
+    RegionScreenshot,
     QuickPaste,
 }
 
@@ -26,6 +27,7 @@ impl Action {
             Self::Main => "Show or hide DezirClip",
             Self::Search => "Search clipboard history",
             Self::Screenshot => "Capture the full screen",
+            Self::RegionScreenshot => "Capture a selected region",
             Self::QuickPaste => "Open Quick Paste",
         }
     }
@@ -61,6 +63,7 @@ impl Action {
                 Self::QuickPaste => {
                     crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await
                 }
+                Self::RegionScreenshot => crate::app::commands::screenshot_cmd::show_region_selector(app).await,
                 Self::Screenshot => crate::app::commands::screenshot_cmd::capture_full_screen(app)
                     .await
                     .map(|_| ()),

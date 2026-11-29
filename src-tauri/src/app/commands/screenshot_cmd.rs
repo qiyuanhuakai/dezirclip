@@ -129,13 +129,17 @@ impl FrozenCaptureTicket {
     }
 }
 
+enum RegionSource {
+    Local { frame: FrozenScreenFrame, ticket: Option<FrozenCaptureTicket> },
+    Portal { client: dzc_host::Client, image: dzc_host::wire::ScreenImage },
+}
+
 struct RegionCapture {
     token: String,
     generation: u64,
     rect: MonitorRect,
-    frame: FrozenScreenFrame,
+    source: RegionSource,
     preview: Arc<zeroize::Zeroizing<Vec<u8>>>,
-    ticket: Option<FrozenCaptureTicket>,
     host_instance: String,
     privacy_epoch: u64,
     presented: bool,
@@ -151,6 +155,7 @@ pub struct RegionCaptureSession {
     height: u32,
     generation: u64,
     presented: bool,
+    fit_image: bool,
 }
 
 fn publish_region_session(token: Option<String>, generation: u64) {
@@ -243,14 +248,14 @@ fn region_presentation_authority<'a>(slot: &'a RegionCaptureSlot, token: &str, g
 #[tauri::command]
 pub fn get_region_capture_session(window: tauri::WebviewWindow) -> Result<RegionCaptureSession, String> {
     if window.label() != REGION_SELECT_LABEL { return Err("RegionCaptureWindowRequired".into()); }
-    let (token, rect, generation, presented) = {
+    let (token, rect, generation, presented, fit_image) = {
         let session = REGION_CAPTURE.lock().map_err(|_| "RegionCaptureUnavailable")?;
         let session = session.frame.as_ref().ok_or("RegionCaptureSessionExpired")?;
-        (session.token.clone(), session.rect, session.generation, session.presented)
+        (session.token.clone(), session.rect, session.generation, session.presented, matches!(session.source, RegionSource::Portal { .. }))
     };
     let scale = window.scale_factor().map_err(|_| "RegionCaptureUnavailable")?;
     if !scale.is_finite() || scale <= 0.0 { return Err("RegionCaptureUnavailable".into()); }
-    Ok(RegionCaptureSession { token, x: rect.x, y: rect.y, scale, width: rect.width, height: rect.height, generation, presented })
+    Ok(RegionCaptureSession { token, x: rect.x, y: rect.y, scale, width: rect.width, height: rect.height, generation, presented, fit_image })
 }
 
 /// The mounted acknowledgement only permits preparing a session. Show it once
@@ -555,7 +560,9 @@ fn apply_remembered_overlay_rect(window: &tauri::Window) {
 /// which deadlocks if this runs on the main thread.
 #[tauri::command]
 pub async fn show_region_selector(app: AppHandle) -> Result<(), String> {
-    super::capability_cmd::require_desktop_interaction()?;
+    if dzc_platform::runtime::is_native_wayland() {
+        return show_portal_region_selector(app).await;
+    }
     clear_capture_feedback(&app);
     let _operation = REGION_WINDOW_OPERATION.lock().await;
     let generation = REGION_CAPTURE_GENERATION.load(Ordering::SeqCst);
@@ -611,8 +618,8 @@ pub async fn show_region_selector(app: AppHandle) -> Result<(), String> {
                 }
                 let token = uuid::Uuid::new_v4().to_string();
                 session.owner = Some(token.clone());
-                session.frame = Some(RegionCapture { token, generation, rect, frame, preview,
-                    ticket, host_instance,
+                session.frame = Some(RegionCapture { token, generation, rect, source: RegionSource::Local { frame, ticket }, preview,
+                    host_instance,
                     privacy_epoch: privacy.privacy_epoch, presented: false });
             }
             check_region_generation(generation)?;
@@ -653,14 +660,19 @@ pub async fn hide_region_select(app: AppHandle, session_token: Option<String>) -
     }).await.map_err(|error| error.to_string())?
 }
 
-async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32, i32)>, preview: bool) -> Result<(ScreenshotResult, Option<String>), String> {
+async fn begin_host_screen(client: &mut dzc_host::Client, cursor: Option<(i32, i32)>) -> Result<dzc_host::wire::ScreenImage, String> {
     use dzc_host::wire::*;
-    let state = client.hello.state.clone();
-    let image: ScreenImage = client.call(Method::DesktopScreenBegin, ScreenBeginParams {
+    let state = &client.hello.state;
+    client.call(Method::DesktopScreenBegin, ScreenBeginParams {
         service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
         cursor: cursor.map(|(x, y)| ScreenPoint { x, y }),
         portal: dzc_platform::runtime::is_native_wayland().then_some(true),
-    }, "ScreenImage").await.map_err(|error| error.to_string())?;
+    }, "ScreenImage").await.map_err(|error| error.to_string())
+}
+
+async fn read_host_screen(client: &mut dzc_host::Client, image: &dzc_host::wire::ScreenImage) -> Result<zeroize::Zeroizing<Vec<u8>>, String> {
+    use dzc_host::wire::*;
+    let state = client.hello.state.clone();
     if image.png_bytes == 0 || image.png_bytes > 160 * 1024 * 1024 { return Err("InvalidScreenshotSize".into()); }
     let mut png = zeroize::Zeroizing::new(Vec::with_capacity(image.png_bytes as usize));
     while png.len() < image.png_bytes as usize {
@@ -674,11 +686,96 @@ async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32
             || chunk.finished != (next == image.png_bytes as usize) { return Err("InvalidScreenshotChunk".into()); }
         png.extend_from_slice(&bytes);
     }
+    Ok(png)
+}
+
+async fn finish_host_screen(client: &mut dzc_host::Client, image: dzc_host::wire::ScreenImage, preview: bool) -> Result<dzc_host::wire::ScreenFinishResult, String> {
+    use dzc_host::wire::*;
+    let state = &client.hello.state;
     let result: ScreenFinishResult = client.call(Method::DesktopScreenFinish, ScreenSessionParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, token: image.token, preview: preview.then_some(true),
+        service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch, token: image.token, preview: preview.then_some(true),
     }, "ScreenFinishResult").await.map_err(|error| error.to_string())?;
     if !result.copied { return Err("ScreenshotCopyFailed".into()); }
-    Ok((ScreenshotResult { width: image.width, height: image.height, png_bytes: std::mem::take(&mut *png) }, result.preview_png_base64))
+    Ok(result)
+}
+
+async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32, i32)>, preview: bool) -> Result<(ScreenshotResult, Option<String>), String> {
+    let image = begin_host_screen(client, cursor).await?;
+    let mut png = read_host_screen(client, &image).await?;
+    let (width, height) = (image.width, image.height);
+    let result = finish_host_screen(client, image, preview).await?;
+    Ok((ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) }, result.preview_png_base64))
+}
+
+async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
+    if !app.state::<crate::app_state::SettingsState>().screenshot_enabled.load(Ordering::Acquire) {
+        return Err("ScreenshotUnavailable".into());
+    }
+    let _operation = REGION_WINDOW_OPERATION.try_lock().map_err(|_| "RegionCaptureBusy")?;
+    if let Some(window) = app.get_webview_window(REGION_SELECT_LABEL) {
+        if window.is_visible().map_err(|_| "RegionCaptureUnavailable")? {
+            return window.set_focus().map_err(|error| error.to_string());
+        }
+    }
+    let generation = clear_region_capture();
+    let host = app.state::<crate::app::ipc_host::DesktopHost>();
+    let Some((mut client, _)) = host.screen_client(true).await? else {
+        return Err("WaylandScreenshotPortalUnavailable".into());
+    };
+    let image = begin_host_screen(&mut client, None).await?;
+    let preview = Arc::new(read_host_screen(&mut client, &image).await?);
+    let state = &client.hello.state;
+    let host_instance = state.service_instance_id.clone();
+    let privacy_epoch = state.privacy_epoch;
+    if super::privacy_cmd::get_privacy_status(app.clone()).await?.privacy_epoch != privacy_epoch {
+        return Err("PrivacyEpochChanged".into());
+    }
+    if host.instance()? != host_instance {
+        return Err("ClipboardHostInstanceChanged".into());
+    }
+    let rect = MonitorRect { x: image.x, y: image.y, width: image.width, height: image.height, is_primary: true };
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::app::auxiliary_windows::with_window(&app, REGION_SELECT_LABEL, |window, _created| {
+            crate::infrastructure::capture_visibility::confirm_hidden_selector(window)?;
+            // Size the hidden WebView to an output before asking for
+            // fullscreen. GTK otherwise maps its parked minimum first.
+            let monitor = app.get_webview_window("main")
+                .and_then(|main| main.current_monitor().ok().flatten())
+                .or_else(|| window.primary_monitor().ok().flatten())
+                .or_else(|| window.available_monitors().ok()?.into_iter().next())
+                .ok_or("RegionCaptureUnavailable")?;
+            window.set_size(*monitor.size()).map_err(|error| error.to_string())?;
+            let _ = window.set_focusable(true);
+            crate::app::auxiliary_windows::record_activity(REGION_SELECT_LABEL);
+            let token = uuid::Uuid::new_v4().to_string();
+            {
+                let mut slot = REGION_CAPTURE.lock().map_err(|_| "RegionCaptureUnavailable")?;
+                check_region_generation(generation)?;
+                slot.owner = Some(token.clone());
+                slot.frame = Some(RegionCapture {
+                    token: token.clone(), generation, rect, preview, host_instance, privacy_epoch, presented: false,
+                    source: RegionSource::Portal { client, image },
+                });
+            }
+            crate::app::webview_memory::restore_window_memory(window, "region-select-prepare");
+            publish_region_session(Some(token), generation);
+            Ok(())
+        })
+    }).await.map_err(|error| error.to_string())?
+}
+
+async fn crop_portal_frame(mut client: dzc_host::Client, source: dzc_host::wire::ScreenImage, rect: MonitorRect, generation: u64) -> Result<ScreenshotResult, String> {
+    use dzc_host::wire::*;
+    let state = &client.hello.state;
+    let image: ScreenImage = client.call(Method::DesktopScreenCrop, ScreenCropParams {
+        service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
+        token: source.token, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+    }, "ScreenImage").await.map_err(|error| error.to_string())?;
+    let mut png = read_host_screen(&mut client, &image).await?;
+    let (width, height) = (image.width, image.height);
+    check_region_generation(generation)?;
+    finish_host_screen(&mut client, image, false).await?;
+    Ok(ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) })
 }
 
 /// Capture the display the cursor is on as a PNG and broadcast a toast.
@@ -699,7 +796,7 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
     let cursor = if native_wayland { None } else { global_cursor(&app) };
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
     let feedback_generation = clear_capture_feedback(&app);
-    let (result, preview) = if let Some((mut client, preview)) = host.screen_client().await? {
+    let (result, preview) = if let Some((mut client, preview)) = host.screen_client(false).await? {
         capture_host_display(&mut client, cursor, preview && !native_wayland).await?
     } else {
         if native_wayland {
@@ -733,7 +830,6 @@ pub async fn capture_region(
     app: AppHandle,
     window: tauri::WebviewWindow,
 ) -> Result<ScreenshotResult, String> {
-    super::capability_cmd::require_desktop_interaction()?;
     if window.label() != REGION_SELECT_LABEL { return Err("RegionCaptureWindowRequired".into()); }
     let operation = REGION_WINDOW_OPERATION.lock().await;
     {
@@ -758,15 +854,23 @@ pub async fn capture_region(
     if app.state::<crate::app::ipc_host::DesktopHost>().instance()? != session.host_instance {
         return Err("ClipboardHostInstanceChanged".into());
     }
-    let result = session.frame.crop(x, y, width, height).map_err(|error| error.to_string())?;
-    drop(session.frame);
     drop(session.preview);
-    let ticket = match session.ticket { Some(ticket) => ticket.resume(&app).await?, None => None };
-    check_region_generation(session.generation)?;
-    save_screenshot_to_history(&app, &result, ticket).await?;
-    check_region_generation(session.generation)?;
-    copy_screenshot_to_clipboard(&result)?;
-    Ok(result)
+    match session.source {
+        RegionSource::Portal { client, image } => {
+            let rect = MonitorRect { x, y, width, height, is_primary: session.rect.is_primary };
+            crop_portal_frame(client, image, rect, session.generation).await
+        }
+        RegionSource::Local { frame, ticket } => {
+            let result = frame.crop(x, y, width, height).map_err(|error| error.to_string())?;
+            drop(frame);
+            let ticket = match ticket { Some(ticket) => ticket.resume(&app).await?, None => None };
+            check_region_generation(session.generation)?;
+            save_screenshot_to_history(&app, &result, ticket).await?;
+            check_region_generation(session.generation)?;
+            copy_screenshot_to_clipboard(&result)?;
+            Ok(result)
+        }
+    }
 }
 
 fn copy_screenshot_to_clipboard(result: &ScreenshotResult) -> Result<(), String> {
@@ -816,9 +920,9 @@ mod tests {
     fn frozen_session(token: &str) -> RegionCapture {
         let rect = MonitorRect { x: -1, y: 0, width: 1, height: 1, is_primary: false };
         RegionCapture { token: token.into(), generation: 0, rect,
-            frame: FrozenScreenFrame::from_pixels(rect, image::RgbaImage::new(1, 1)).unwrap(),
+            source: RegionSource::Local { frame: FrozenScreenFrame::from_pixels(rect, image::RgbaImage::new(1, 1)).unwrap(), ticket: None },
             preview: Arc::new(zeroize::Zeroizing::new(Vec::new())),
-            ticket: None, host_instance: "synthetic-host".into(), privacy_epoch: 7, presented: false }
+            host_instance: "synthetic-host".into(), privacy_epoch: 7, presented: false }
     }
 
     #[test]

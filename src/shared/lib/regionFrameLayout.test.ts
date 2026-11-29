@@ -39,6 +39,13 @@ describe("matchesRegionFrameLayout", () => {
     expect(matchesRegionFrameLayout({ frameWidth: 3840, frameHeight: 2160, scale: 2, viewportWidth: 1920, viewportHeight: 1079 })).toBe(false);
   });
 
+  it("fits an authorized portal image whose aspect ratio differs from the selector monitor", () => {
+    const fitted = { ...highScale, viewportWidth: 1080, viewportHeight: 1920, fitImage: true };
+    expect(canDecodeRegionFrame(fitted, true)).toBe(true);
+    expect(matchesRegionFrameLayout({ ...fitted, fitImage: false })).toBe(false);
+    expect(matchesRegionFrameLayout({ ...fitted, viewportHeight: 0 })).toBe(false);
+  });
+
   it("rejects a resized viewport or a stale scale on either axis", () => {
     for (const change of [{ viewportWidth: 900, viewportHeight: 600 }, { viewportWidth: 900 }, { viewportHeight: 600 }, { scale: 4 }]) {
       expect(matchesRegionFrameLayout({ ...highScale, ...change })).toBe(false);
