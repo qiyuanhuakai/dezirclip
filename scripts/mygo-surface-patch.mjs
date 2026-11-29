@@ -93,7 +93,7 @@ function windowsPatches(source) {
 
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
-  const surface = source(surfaceFile, 'c237ca2fa47ae19e19d77b69ad8f5ccdbfa2d3202b9f94e7cef874cc3c244481')
+  let surface = source(surfaceFile, 'c237ca2fa47ae19e19d77b69ad8f5ccdbfa2d3202b9f94e7cef874cc3c244481')
     .replace('cairoPaint                  func(cr ptr)', `cairoPaint                  func(cr ptr)
 	cairoGetGroupTarget        func(cr ptr) ptr
 	cairoSurfaceGetType        func(s ptr) int32
@@ -111,6 +111,35 @@ function linuxPatches(source) {
 		cairoSurfaceFlush(target)
 	}
 	cairoSurfaceDestroy(img)`);
+  surface = replacePatch(surface, 'gdkEventGetSourceDevice     func(e ptr) ptr', `gdkEventGetSourceDevice     func(e ptr) ptr
+	gdkEventGetCoords           func(e ptr, x, y *float64) bool
+	gdkEventGetState            func(e ptr, state *uint32) bool
+	cbSurfaceEnter             ptr`);
+  surface = replacePatch(surface, 'mustBind(d, &gdkEventGetSourceDevice, "gdk_event_get_source_device")', `mustBind(d, &gdkEventGetSourceDevice, "gdk_event_get_source_device")
+		mustBind(d, &gdkEventGetCoords, "gdk_event_get_coords")
+		mustBind(d, &gdkEventGetState, "gdk_event_get_state")`);
+  surface = replacePatch(surface, 'connect(s.area, "leave-notify-event", cbSurfaceLeave, data)', `connect(s.area, "leave-notify-event", cbSurfaceLeave, data)
+	if !s.w.b.onX11 {
+		connect(s.area, "enter-notify-event", cbSurfaceEnter, data)
+	}`);
+  surface = replacePatch(surface, '// GdkEventCrossing: mode 72; only normal crossings leave.', `// A Wayland compositor can deliver enter without a follow-up motion.
+	// A normal crossing carries the new pointer position for hover.
+	cbSurfaceEnter = purego.NewCallback(func(widget, event, data ptr) bool {
+		s := b().surfaceOf(data)
+		if s == nil || field[int32](event, 72) != 0 || s.emulated(event) {
+			return false
+		}
+		var x, y float64
+		if !gdkEventGetCoords(event, &x, &y) {
+			return false
+		}
+		var state uint32
+		gdkEventGetState(event, &state)
+		pointer, pressure := eventDevice(event)
+		s.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: x, Y: y, Mods: gdkMods(state), Pointer: pointer, Pressure: pressure})
+		return false
+	})
+	// GdkEventCrossing: mode 72; only normal crossings leave.`);
   const windowFile = 'internal/linux/window.go';
   let window = replacePatch(source(windowFile, '6daca09642185068201a1220b1efe08a93a39fd337fa1cc88cb8ced5afacd1fc'),
     `func (w *window) StartDrag() {
