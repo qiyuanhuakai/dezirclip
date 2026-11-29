@@ -10,6 +10,7 @@ import (
 	"errors"
 	"image"
 	"image/png"
+	"maps"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -579,6 +580,15 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || json.Unmarshal(preferences, &settings) != nil || settings["app.capture_files"] != "false" ||
 		settings["app.window_pinned"] != "true" || settings["app.sequential_mode"] != "false" || settings["app.move_to_top_after_paste"] != "false" {
 		t.Fatalf("desktop preferences: %s %v", preferences, err)
+	}
+	preferenceState := protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}
+	values, err := library.reader().PreferenceValues(ctx, preferenceState)
+	if err != nil || !maps.Equal(settings, values) {
+		t.Fatalf("native and bridge preference snapshots differ: %v", err)
+	}
+	preferenceState.PrivacyEpoch++
+	if values, err := library.reader().PreferenceValues(ctx, preferenceState); err == nil || values != nil {
+		t.Fatal("native preferences accepted an unauthorized privacy epoch")
 	}
 	for key, value := range viewSettings {
 		if settings[key] != value {

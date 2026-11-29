@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"strings"
 	"time"
@@ -254,11 +253,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 		status, err := n.library.Status(read)
 		var settings map[string]string
 		if err == nil {
-			var raw json.RawMessage
-			raw, err = n.library.preferences(read, status.State)
-			if err == nil {
-				err = json.Unmarshal(raw, &settings)
-			}
+			settings, err = n.library.reader().PreferenceValues(read, status.State)
 		}
 		if err == nil {
 			cancel()

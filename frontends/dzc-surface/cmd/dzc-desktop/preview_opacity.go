@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"strconv"
 	"time"
 
@@ -23,18 +22,11 @@ type previewOpacityControl struct {
 }
 
 func (l *Library) previewOpacity(ctx context.Context) (int, error) {
-	raw, err := l.Preferences(ctx)
+	prefs, err := l.reader().CurrentPreferenceValues(ctx)
 	if err != nil {
 		return 0, err
 	}
-	var prefs struct {
-		Preview string `json:"app.preview_opacity"`
-		Surface string `json:"app.surface_opacity"`
-	}
-	if err = json.Unmarshal(raw, &prefs); err != nil {
-		return 0, err
-	}
-	return opacityPreference(prefs.Preview, prefs.Surface), nil
+	return opacityPreference(prefs["app.preview_opacity"], prefs["app.surface_opacity"]), nil
 }
 
 func (o *previewOpacityControl) applyPreference(value int) {

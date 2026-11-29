@@ -27,9 +27,8 @@ import (
 func refreshMainShortcuts(owner *client.Client, registered map[string]bool, toggle func(), record func(string) bool) map[string]string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	settings, err := (&Library{owner}).Preferences(ctx)
-	var values map[string]string
-	if err != nil || json.Unmarshal(settings, &values) != nil {
+	values, err := (&Library{owner}).reader().CurrentPreferenceValues(ctx)
+	if err != nil {
 		log.Print("Main window shortcut settings unavailable")
 		return nil
 	}
@@ -563,12 +562,8 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										return
 									}
 									ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-									settings, err := (&Library{owner}).Preferences(ctx)
+									values, err := (&Library{owner}).reader().CurrentPreferenceValues(ctx)
 									cancel()
-									var values map[string]string
-									if err == nil {
-										err = json.Unmarshal(settings, &values)
-									}
 									if err != nil {
 										reply(err)
 										return
@@ -662,11 +657,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									}
 									ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 									library := &Library{owner}
-									preferences, err := library.Preferences(ctx)
-									var values map[string]string
-									if err == nil {
-										err = json.Unmarshal(preferences, &values)
-									}
+									values, err := library.reader().CurrentPreferenceValues(ctx)
 									if err == nil {
 										refresh := panel.RefreshShortcut
 										if request.Panel == "screenshot" {

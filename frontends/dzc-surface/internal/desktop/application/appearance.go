@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"encoding/json"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -37,12 +36,8 @@ func (r LibraryReader) Background(ctx context.Context, epoch uint64, expected st
 func (r LibraryReader) BackgroundSelected(ctx context.Context, epoch uint64, expected string) (bool, error) {
 	state := r.owner.Hello().State
 	state.PrivacyEpoch = epoch
-	values, err := r.Preferences(ctx, state)
+	settings, err := r.PreferenceValues(ctx, state)
 	if err != nil {
-		return false, err
-	}
-	var settings map[string]string
-	if err := json.Unmarshal(values, &settings); err != nil {
 		return false, err
 	}
 	return expected != "" && settings["app.custom_background"] == expected, nil

@@ -118,11 +118,7 @@ func (l *Library) DeleteTagWithContents(ctx context.Context, name string, epoch 
 }
 
 func (l *Library) Preferences(ctx context.Context) (json.RawMessage, error) {
-	return l.reader().CurrentPreferences(ctx)
-}
-
-func (l *Library) preferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {
-	return l.reader().Preferences(ctx, state)
+	return l.reader().CurrentPreferencesJSON(ctx)
 }
 
 func (l *Library) PasteQueue(ctx context.Context, epoch uint64) ([]int64, error) {

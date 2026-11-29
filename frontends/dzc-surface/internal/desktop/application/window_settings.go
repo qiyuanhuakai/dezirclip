@@ -20,7 +20,7 @@ type WindowPreferences struct {
 func (r LibraryReader) WindowPreferences(ctx context.Context) WindowPreferences {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	values, err := r.CurrentPreferences(ctx)
+	values, err := r.CurrentPreferencesJSON(ctx)
 	var settings WindowPreferences
 	if err != nil || json.Unmarshal(values, &settings) != nil {
 		return WindowPreferences{FollowMouse: "false"}

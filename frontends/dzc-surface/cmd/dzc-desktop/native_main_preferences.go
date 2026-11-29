@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"maps"
 	"strconv"
@@ -128,11 +127,7 @@ func (n *nativeMain) readViewSettings() {
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		raw, err := n.library.preferences(ctx, state)
-		var settings map[string]string
-		if err == nil {
-			err = json.Unmarshal(raw, &settings)
-		}
+		settings, err := n.library.reader().PreferenceValues(ctx, state)
 		n.updateIfChanged(session, func() bool {
 			n.readingViewSettings = false
 			if revision != n.viewSettingsRevision || len(n.pendingSettings) != 0 {

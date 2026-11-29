@@ -152,11 +152,7 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		go func() {
 			read, cancel := context.WithTimeout(ctx, 2*time.Second)
 			defer cancel()
-			var values map[string]string
-			encoded, err := (&Library{owner}).Preferences(read)
-			if err == nil {
-				err = json.Unmarshal(encoded, &values)
-			}
+			values, err := (&Library{owner}).reader().CurrentPreferenceValues(read)
 			mygo.RunOnMain(func() {
 				reading = false
 				if ctx.Err() != nil {
@@ -206,9 +202,8 @@ func restoreWebViewAppearance(owner *client.Client, panel *quickpaste.Panel, set
 func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appearance theme.Appearance) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	settingsJSON, err := (&Library{owner}).Preferences(ctx)
-	var settings map[string]string
-	if err != nil || json.Unmarshal(settingsJSON, &settings) != nil {
+	settings, err := (&Library{owner}).reader().CurrentPreferenceValues(ctx)
+	if err != nil {
 		return
 	}
 	resolved := resolveNativeSurfaceAppearance(settings, appearance.Mode == "dark")

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"log"
 	"runtime"
 	"strconv"
@@ -113,12 +112,8 @@ func (n *nativeMain) restorePasteMethod(instance, previous string) {
 	defer cancel()
 	status, err := n.library.Status(ctx)
 	if err == nil && status.State.ServiceInstanceId == instance {
-		var current map[string]string
-		raw, readErr := n.library.preferences(ctx, status.State)
+		current, readErr := n.library.reader().PreferenceValues(ctx, status.State)
 		err = readErr
-		if err == nil {
-			err = json.Unmarshal(raw, &current)
-		}
 		if err == nil && current[nativePasteMethodKey] == "game_mode" {
 			err = n.library.SetSetting(ctx, nativePasteMethodKey, previous, status.State.PrivacyEpoch)
 		}

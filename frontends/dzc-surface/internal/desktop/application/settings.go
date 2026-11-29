@@ -28,15 +28,34 @@ func SetSetting(ctx context.Context, host *client.Client, key, value string, epo
 	return ApplyOperation(ctx, host, method, params)
 }
 
-func (r LibraryReader) CurrentPreferences(ctx context.Context) (json.RawMessage, error) {
+func (r LibraryReader) CurrentPreferencesJSON(ctx context.Context) (json.RawMessage, error) {
 	status, err := PrivacyStatus(ctx, r.owner, nil)
 	if err != nil {
 		return nil, err
 	}
-	return r.Preferences(ctx, status.State)
+	return r.readPreferences(ctx, status.State)
 }
 
-func (r LibraryReader) Preferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {
+func (r LibraryReader) CurrentPreferenceValues(ctx context.Context) (map[string]string, error) {
+	return decodePreferenceValues(r.CurrentPreferencesJSON(ctx))
+}
+
+func (r LibraryReader) PreferenceValues(ctx context.Context, state protocol.RuntimeState) (map[string]string, error) {
+	return decodePreferenceValues(r.readPreferences(ctx, state))
+}
+
+func decodePreferenceValues(values json.RawMessage, err error) (map[string]string, error) {
+	if err != nil {
+		return nil, err
+	}
+	var settings map[string]string
+	if err := json.Unmarshal(values, &settings); err != nil {
+		return nil, err
+	}
+	return settings, nil
+}
+
+func (r LibraryReader) readPreferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {
 	params := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 	var preferences protocol.DesktopPreferences
 	_, err := r.ReadSnapshot(ctx, protocol.MethodDesktopSettingsPreferences, params, "DesktopPreferences", &preferences, params.ExpectedEpoch)
