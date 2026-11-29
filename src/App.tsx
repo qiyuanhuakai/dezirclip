@@ -388,7 +388,7 @@ const App = () => {
   useDragDegradation();
   useNativeFileDrop(
     error => pushToast(t("common_error") + " · " + String(error)),
-    () => pushToast(t("native_drop_saved")),
+    () => setClipboardImportNotice("native_drop_saved"),
   );
 
 
@@ -953,7 +953,7 @@ const App = () => {
         <div className="clipboard-import-bar">
           <button type="button" className="btn-icon settings-action" disabled={importingClipboard || privacyState.pending}
             onClick={() => void importClipboard()}>{t("wayland_import_clipboard")}</button>
-          {clipboardImportNotice && <span role="status">{t(clipboardImportNotice)}</span>}
+          <span role="status">{clipboardImportNotice ? t(clipboardImportNotice) : ""}</span>
         </div>
       )}
 
