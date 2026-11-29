@@ -80,7 +80,7 @@ def extract_archive(archive, root):
                 path.chmod(member.mode & 0o777 or 0o644)
 
 
-def verify(archive, expected_version=None, static_only=False):
+def verify(archive, expected_version=None, static_only=False, expected_revision=None):
     archive = Path(archive).resolve()
     match = ARCHIVE_NAME.fullmatch(archive.name)
     if not match:
@@ -88,6 +88,8 @@ def verify(archive, expected_version=None, static_only=False):
     version, platform, architecture, _ = match.groups()
     if expected_version and expected_version.removeprefix("v") != version:
         raise ValueError("requested version does not match archive name")
+    if expected_revision is not None and not re.fullmatch(r"[0-9a-f]{40}", expected_revision):
+        raise ValueError("expected source revision must be a lower-case full SHA")
     verify_checksum(archive)
     with tempfile.TemporaryDirectory(prefix="dzc-package-verify-") as temporary:
         base = Path(temporary)
@@ -105,6 +107,8 @@ def verify(archive, expected_version=None, static_only=False):
             if not required.is_file():
                 raise ValueError(f"missing packaged resource: {required.relative_to(extracted)}")
         if static_only:
+            if expected_revision is not None and expected_revision.encode("ascii") not in binary.read_bytes():
+                raise ValueError("cross-built CLI does not contain the expected source revision")
             return archive
         unrelated = base / "other-working-directory"
         unrelated.mkdir()
@@ -124,6 +128,10 @@ def verify(archive, expected_version=None, static_only=False):
 
         if run(["--version"]).decode().strip() != f"dzc {version}":
             raise ValueError("binary version does not match the archive version")
+        if expected_revision is not None:
+            from release_identities import validate_info
+            validate_info(json.loads(run(["build-info", "--json"])), "cli", f"{platform}-{architecture}",
+                          expected_revision, version=version)
 
         # Native entrypoints must run from the extracted binary without finding
         # Python, an adapter checkout, or any other executable through PATH.
@@ -248,10 +256,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--version")
+    parser.add_argument("--revision", help="Require the packaged CLI to match this checkout SHA")
     parser.add_argument("--static-only", action="store_true", help="Inspect architecture/dependencies without executing (cross-built Windows ARM64)")
     args = parser.parse_args(argv)
     try:
-        print(f"Verified {verify(args.archive, args.version, args.static_only).name}")
+        print(f"Verified {verify(args.archive, args.version, args.static_only, args.revision).name}")
         return 0
     except (OSError, ValueError, struct.error, subprocess.TimeoutExpired, zipfile.BadZipFile, tarfile.TarError) as error:
         print(f"dzc package verification: {error}", file=sys.stderr)

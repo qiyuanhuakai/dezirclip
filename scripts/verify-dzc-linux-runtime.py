@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 IMAGES = ("almalinux:8", "ubuntu:22.04", "debian:bookworm-slim")
 
 
-def verify(archive, version=None):
+def verify(archive, version=None, revision=None):
     archive = archive.resolve()
     if not archive.name.endswith(("-linux-x86_64.tar.gz", "-linux-aarch64.tar.gz")):
         raise ValueError("expected a Linux standalone dzc archive")
@@ -27,7 +27,7 @@ else
     python=python3
 fi
 getconf GNU_LIBC_VERSION
-"$python" /source/scripts/verify-dzc-package.py "/artifacts/$DZC_ARCHIVE" ${DZC_VERSION:+--version "$DZC_VERSION"}
+"$python" /source/scripts/verify-dzc-package.py "/artifacts/$DZC_ARCHIVE" ${DZC_VERSION:+--version "$DZC_VERSION"} ${DZC_REVISION:+--revision "$DZC_REVISION"}
 "$python" - <<'PY'
 import importlib.util
 import os
@@ -49,6 +49,7 @@ fi
         subprocess.run(["docker", "run", "--rm", "-v", f"{ROOT}:/source:ro",
                         "-v", f"{archive.parent}:/artifacts:ro",
                         "-e", f"DZC_ARCHIVE={archive.name}", "-e", f"DZC_VERSION={version or ''}",
+                        "-e", f"DZC_REVISION={revision or ''}",
                         image, "bash", "-c", script], check=True)
 
 
@@ -56,11 +57,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("--version")
+    parser.add_argument("--revision")
     args = parser.parse_args()
     try:
         if os.name != "posix":
             raise ValueError("run this gate on a native Linux runner (or inside WSL)")
-        verify(args.archive, args.version)
+        verify(args.archive, args.version, args.revision)
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"dzc old-userspace verification: {error}", file=sys.stderr)

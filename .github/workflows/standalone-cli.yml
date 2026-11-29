@@ -143,15 +143,17 @@ jobs:
 
       - name: Verify extracted CLI and persistent history
         if: matrix.can_run
-        run: python scripts/verify-dzc-package.py '${{ steps.package.outputs.archive }}'
+        shell: bash
+        run: python scripts/verify-dzc-package.py '${{ steps.package.outputs.archive }}' --revision "$DZC_BUILD_REVISION"
 
       - name: Verify cross-built ARM64 architecture and static CRT
         if: '!matrix.can_run'
-        run: python scripts/verify-dzc-package.py '${{ steps.package.outputs.archive }}' --static-only
+        shell: bash
+        run: python scripts/verify-dzc-package.py '${{ steps.package.outputs.archive }}' --static-only --revision "$DZC_BUILD_REVISION"
 
       - name: Run actual archive in AlmaLinux 8, Ubuntu 22.04 and Debian 12
         if: runner.os == 'Linux'
-        run: python scripts/verify-dzc-linux-runtime.py '${{ steps.package.outputs.archive }}'
+        run: python scripts/verify-dzc-linux-runtime.py '${{ steps.package.outputs.archive }}' --revision "$DZC_BUILD_REVISION"
 
       - name: Install Windows terminal test support
         if: runner.os == 'Windows' && matrix.can_run && !inputs.package-only

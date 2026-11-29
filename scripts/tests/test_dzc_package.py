@@ -120,6 +120,18 @@ class PackageTests(unittest.TestCase):
             with self.subTest(platform=platform):
                 package.validate_binary(self.binary(platform), platform)
 
+    def test_cross_built_archive_requires_the_expected_embedded_revision(self):
+        platform = "windows-aarch64"
+        revision = "a1" * 20
+        binary = self.binary(platform)
+        binary.write_bytes(binary.read_bytes() + revision.encode("ascii"))
+        archive = package.package(platform, binary, "0.2.0", self.root / "archives", repository=self.repo)
+        verify.verify(archive, static_only=True, expected_revision=revision)
+        with self.assertRaisesRegex(ValueError, "does not contain the expected source revision"):
+            verify.verify(archive, static_only=True, expected_revision="b2" * 20)
+        with self.assertRaisesRegex(ValueError, "full SHA"):
+            verify.verify(archive, static_only=True, expected_revision="a1")
+
     def test_rejects_placeholder_scripts_and_wrong_architecture(self):
         path = self.root / "placeholder"
         for data in (b"", b"\0" * 256, b"#!/bin/sh\n" + b"echo fake\n" * 10):

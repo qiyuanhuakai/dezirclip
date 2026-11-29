@@ -523,3 +523,16 @@ Windows 和 Linux 分别通过 6 项 Host 桌面测试及实际 Tauri 二进制�
 Tauri 的捕获摘要通过 Host 读取同一个 SQLite 历史和内存会话。Host 的嵌入式装配持有内存历史，从 Tauri 应用托管状态移除了单独的会话入口。嵌入式快贴继续由实际粘贴操作选择格式，服务端快贴沿用已确认实例的摘要判断富文本。嵌入式摘要保留原文本和 HTML 截断、图片摘要及敏感占位。读完核对隐私许可，在返回前核对实际 Host 实例。
 
 Windows 与 Linux 的 Tauri 二进制分别通过 5 项摘要相关回归，覆盖保护内容遮盖、旧实例拒绝、带附件的 SQLite 图像摘要、损坏库错误屏蔽、内存条目以及查询后可继续捕获。
+
+### C5 独立 CLI 四目标候选
+
+`53c906ad` 的 Release 归档专项首轮用时 6 分 26 秒。Windows x64 和两个 Linux 架构执行解包程序及隔离数据场景，Windows ARM64 验证 PE 架构和静态 CRT。Linux 的两组均实际通过 AlmaLinux 8、Ubuntu 22.04 和 Debian 12 运行。其余任务全部跳过，包括标签发布和通道操作。 [归档专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46203552421)
+
+| 目标 | CI artifact ID | 读回的归档 SHA-256 |
+|---|---:|---|
+| Windows x64 | 15286048305 | `67ebc2e9f7229896e110684465df3104af0b9732d9dd34ea684e2a9652124e07` |
+| Windows ARM64 | 15286833461 | `cd2337c76e3c924b21a883d93b657c499b5f80b399b369a118da2c2543123fc9` |
+| Linux x64 | 15287026324 | `4241fc22d45df25da3750f9b5d70694140b98a670ebaa9adac95006da7e26ca7` |
+| Linux ARM64 | 15286099771 | `b294e7c662fc3b4b506c05b10bb0bd80b3399ae3993faf6131a0e9446b8a1267` |
+
+读回核对四份外层 artifact SHA-256、每份内层归档和校验文件及实际二进制的 PE/ELF 架构。候选与正式 tag 的归档验收现在检查解包程序的 BuildInfo，包括提交、目标、构建状态及组件版本。Windows ARM64 补充静态核对内嵌提交。更新后的检查在刚读回的 Windows 两个架构和 Linux x64 归档上通过，错误内嵌提交的反例也通过。本节证据覆盖独立 CLI 的八项发布资产，桌面最终包、40+1 封存和发布恢复仍有单独门槛。
