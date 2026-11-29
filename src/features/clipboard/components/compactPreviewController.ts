@@ -12,6 +12,7 @@ import { pickPreviewPosition, type CompactPreviewRect } from "./compactPreviewPo
 import { COMPACT_PREVIEW_LABEL, type PreviewRequest, type PreviewLayout } from "./compactPreviewProtocol";
 import { openPinnedPreview } from "./pinnedPreviewController";
 import { previewPhysicalPosition } from "./previewPhysicalPosition";
+import { loadPlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 
 export { COMPACT_PREVIEW_LABEL } from "./compactPreviewProtocol";
 export type CompactPreviewAnchor = {
@@ -57,6 +58,8 @@ type Session = {
     mainSize: { width: number; height: number };
     workArea: { position: { x: number; y: number }; size: { width: number; height: number } };
     maxWidth: number; maxHeight: number;
+    nativeWayland: boolean;
+    fromKeyboard: boolean;
     shown: boolean;
 };
 const sessions = createPreviewSessionQueue<Session>();
@@ -73,6 +76,10 @@ let leaveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastScroll = -Infinity;
 let activityListening = false;
 const scrollObservers = new Set<() => void>();
+
+export function ownsCompactPreview(owner: object): boolean {
+    return import.meta.env.MODE === "mygo" ? nativeOwner === owner : sessions.owns(owner);
+}
 
 export function subscribePreviewScroll(callback: () => void): () => void {
     previewScrollIdle();
@@ -171,6 +178,7 @@ export function leaveCompactPreview(owner: object): void {
     const id = sessions.current();
     const value = id === null ? null : sessions.get(id);
     if (!value?.shown) { void hideCompactPreviewGlobal(owner); return; }
+    if (value.nativeWayland) return;
     if (leaveTimer !== null) clearTimeout(leaveTimer);
     const needsCheck = () => id !== null && sessions.get(id) === value
         && !value.pointerInside && !value.isHovered() && !value.pinning;
@@ -187,6 +195,21 @@ export function leaveCompactPreview(owner: object): void {
         if (!needsCheck()) return;
         if (overPreview) leaveTimer = setTimeout(check, 500);
         else void hideCompactPreviewGlobal(owner);
+    };
+    leaveTimer = setTimeout(check, 500);
+}
+
+function watchWaylandHover(id: number, value: Session, anchor: number[]) {
+    let wasOutside = false;
+    const check = async () => {
+        leaveTimer = null;
+        if (sessions.get(id) !== value) return;
+        const inside = value.pinning || await invoke<boolean>("is_wayland_preview_hovered", { anchor }).catch(() => false);
+        if (sessions.get(id) !== value) return;
+        const outside = !inside && !value.pinning;
+        if (outside && wasOutside) { void hideCompactPreviewGlobal(value.owner); return; }
+        wasOutside = outside;
+        leaveTimer = setTimeout(check, 500);
     };
     leaveTimer = setTimeout(check, 500);
 }
@@ -210,7 +233,7 @@ async function ensureListeners() {
             getCurrentWindow().listen<{ requestId: string; inside: boolean }>("compact-preview-pointer", event => {
                 const id = sessions.current();
                 const value = id === null ? null : sessions.get(id);
-                if (!value || event.payload?.requestId !== value.requestId) return;
+                if (!value || value.nativeWayland || event.payload?.requestId !== value.requestId) return;
                 value.pointerInside = event.payload.inside;
                 if (value.pointerInside && leaveTimer !== null) { clearTimeout(leaveTimer); leaveTimer = null; }
                 else if (!value.isHovered()) leaveCompactPreview(value.owner);
@@ -299,7 +322,7 @@ async function present(layout: PreviewLayout) {
     const size = new PhysicalSize(Math.ceil(width * scale), Math.ceil(height * scale));
     const anchor = session.anchor;
     const rect = anchor.itemRect;
-    const target = pickPreviewPosition({
+    const position = session.nativeWayland ? null : previewPhysicalPosition(pickPreviewPosition({
         anchorX: session.origin.x + anchor.clientX * scale, anchorY: session.origin.y + anchor.clientY * scale,
         anchorRect: rect && { left: session.origin.x + rect.left * scale, right: session.origin.x + rect.right * scale,
             top: session.origin.y + rect.top * scale, bottom: session.origin.y + rect.bottom * scale },
@@ -307,26 +330,31 @@ async function present(layout: PreviewLayout) {
         margin: Math.round(10 * scale), offset: Math.round(12 * scale),
         avoidRect: { left: session.origin.x, top: session.origin.y, right: session.origin.x + session.mainSize.width,
             bottom: session.origin.y + session.mainSize.height }
-    });
+    }));
     try {
         await sessions.run(id, [
             async value => { await value.window!.setSize(size); },
             async value => {
-                const position = previewPhysicalPosition(target);
-                await value.window!.setPosition(new PhysicalPosition(position.x, position.y));
+                if (position) await value.window!.setPosition(new PhysicalPosition(position.x, position.y));
             },
             async value => {
-                if (value.shown) return;
+                if (value.shown || value.nativeWayland) return;
                 await value.window!.setAlwaysOnTop(true);
             },
             async value => {
                 if (value.shown) return;
                 if (!(await getCurrentWindow().isVisible()) || !sessions.get(id)) return;
-                await invoke("show_compact_preview_without_activation");
+                const left = Math.floor(rect?.left ?? anchor.clientX);
+                const top = Math.floor(rect?.top ?? anchor.clientY);
+                const popupAnchor = [left, top, Math.max(1, Math.ceil(rect?.right ?? left) - left),
+                    Math.max(1, Math.ceil(rect?.bottom ?? top) - top)];
+                if (value.nativeWayland) value.shown = true;
+                await invoke("show_compact_preview_without_activation", { anchor: popupAnchor });
                 if (!sessions.get(id)) return;
                 await emitTo(COMPACT_PREVIEW_LABEL, "privacy-view-shown", null);
                 if (!sessions.get(id)) return;
                 value.shown = true;
+                if (value.nativeWayland && !value.fromKeyboard) watchWaylandHover(id, value, popupAnchor);
                 stopRequestTimer(id);
             }
         ]);
@@ -336,7 +364,7 @@ async function present(layout: PreviewLayout) {
     }
 }
 export async function showCompactPreview(owner: object, anchor: CompactPreviewAnchor, options: RequestOptions,
-    stillHovered: () => boolean, sourceIsCurrent: () => boolean = stillHovered) {
+    stillHovered: () => boolean, sourceIsCurrent: () => boolean = stillHovered, fromKeyboard = false) {
     const access = beginPrivacyAccess(options.allowSensitive ? "reveal" : "list");
     if (!access || !stillHovered() || !previewScrollIdle()) return;
     if (import.meta.env.MODE === "mygo") {
@@ -368,10 +396,12 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
         return;
     }
     stopRequestTimer();
+    if (leaveTimer !== null) clearTimeout(leaveTimer);
+    leaveTimer = null;
     const value: Session = { owner, allowSensitive: options.allowSensitive, request: null, isHovered: stillHovered, pointerInside: false, pinning: false,
         requestId: "", window: null, anchor, scale: 1, origin: { x: 0, y: 0 },
         mainSize: { width: 0, height: 0 }, workArea: { position: { x: 0, y: 0 }, size: { width: 1280, height: 720 } },
-        maxWidth: 560, maxHeight: 560, shown: false };
+        maxWidth: 560, maxHeight: 560, nativeWayland: false, fromKeyboard, shown: false };
     const id = sessions.begin(owner, value, () => access.isCurrent() && sourceIsCurrent());
     value.requestId = `${pageId}:${id}`;
     requestTimer = { id, handle: setTimeout(() => { if (sessions.current() === id) void hideCompactPreviewGlobal(); }, 6000) };
@@ -381,9 +411,13 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
         await waitForMounted(window);
         if (!sessions.get(id)) return;
         const main = getCurrentWindow();
-        const [scale, origin, mainSize, monitor] = await Promise.all([main.scaleFactor(), main.innerPosition(), main.innerSize(), currentMonitor()]);
+        const [scale, origin, mainSize, monitor, nativeWayland] = await Promise.all([
+            main.scaleFactor(), main.innerPosition(), main.innerSize(), currentMonitor(),
+            loadPlatformCapabilities().then(report => report.native_wayland).catch(() => false)
+        ]);
         if (!sessions.get(id)) return;
         value.window = window; value.scale = scale; value.origin = origin; value.mainSize = mainSize;
+        value.nativeWayland = nativeWayland;
         if (monitor) value.workArea = monitor.workArea;
         value.maxWidth = Math.max(1, Math.min(560, Math.floor(value.workArea.size.width / scale - 20)));
         value.maxHeight = Math.max(1, Math.min(560, Math.floor(value.workArea.size.height / scale - 20)));

@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	surfaceTheme "github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -384,11 +385,7 @@ func (p *Preview) PointerInside(ctx context.Context, sequence uint64) bool {
 		if p.main != main || p.generation != sequence || p.window == nil {
 			return
 		}
-		b, pt, ok := previewPointer(p.window)
-		if !ok {
-			return
-		}
-		inside = pt.X >= b.X && pt.X < b.X+b.Width && pt.Y >= b.Y && pt.Y < b.Y+b.Height
+		inside = previewPointerInside(p.window)
 	})
 	return inside
 }
@@ -446,9 +443,19 @@ func (p *Preview) load(ctx context.Context, main *mygo.Window, sequence uint64, 
 			return
 		}
 		anchor := mygo.Rectangle{X: frame.X - bounds.X, Y: frame.Y - bounds.Y}
+		side := mygo.PlacementBottomStart
+		if platform.NativeWayland() && bounds.Width >= 3 && bounds.Height > 0 {
+			// Give the compositor the card edges so it can flip the flyout.
+			left := max(1, min(source.X-bounds.X, bounds.Width-2))
+			right := max(left+1, min(source.X-bounds.X+source.Width, bounds.Width-1))
+			top := max(0, min(source.Y-bounds.Y, bounds.Height-1))
+			bottom := max(top+1, min(source.Y-bounds.Y+source.Height, bounds.Height))
+			anchor = mygo.Rectangle{X: left, Y: top, Width: right - left, Height: bottom - top}
+			side = mygo.PlacementRightStart
+		}
 		opacity := &previewOpacityControl{value: appearance.Opacity, slider: float64(appearance.Opacity), committed: appearance.Opacity, epoch: params.ExpectedEpoch, library: Library{p.owner}}
 		pinning, failed := false, false
-		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func(c *ui.Context) {
+		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Placement: side, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func(c *ui.Context) {
 			appearance.Opacity = opacity.value
 			appearance.panel(c).Children(func() {
 				options := appearance.toolbarOptions(false)

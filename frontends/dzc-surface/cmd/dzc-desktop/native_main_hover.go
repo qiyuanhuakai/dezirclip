@@ -88,13 +88,9 @@ func (n *nativeMain) waitForHoverExit(session context.Context, ticket uint64, de
 			if h.ticket != ticket || !h.owns(n.preview) {
 				return
 			}
-			if w := n.preview.window; w != nil {
-				bounds, pointer, ok := previewPointer(w)
-				if ok && pointer.X >= bounds.X && pointer.X < bounds.X+bounds.Width &&
-					pointer.Y >= bounds.Y && pointer.Y < bounds.Y+bounds.Height {
-					n.waitForHoverExit(session, ticket, 180*time.Millisecond)
-					return
-				}
+			if w := n.preview.window; w != nil && previewPointerInside(w) {
+				n.waitForHoverExit(session, ticket, 180*time.Millisecond)
+				return
 			}
 			n.closePreview()
 			h.reset()

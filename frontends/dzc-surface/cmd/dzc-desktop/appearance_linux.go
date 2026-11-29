@@ -115,6 +115,11 @@ func previewDisplay(_ *mygo.Window, bounds mygo.Rectangle) (mygo.Rectangle, mygo
 	return mygo.Screen.DisplayMatching(bounds).WorkArea, mygo.Screen.CursorScreenPoint()
 }
 
-func previewPointer(w *mygo.Window) (mygo.Rectangle, mygo.Point, bool) {
-	return w.Bounds(), mygo.Screen.CursorScreenPoint(), true
+func previewPointerInside(w *mygo.Window) bool {
+	if platform.NativeWayland() {
+		return platform.PointerOnWaylandSurface(w)
+	}
+	bounds, pointer := w.Bounds(), mygo.Screen.CursorScreenPoint()
+	return pointer.X >= bounds.X && pointer.X < bounds.X+bounds.Width &&
+		pointer.Y >= bounds.Y && pointer.Y < bounds.Y+bounds.Height
 }

@@ -1940,7 +1940,7 @@ def check_preview(button, atspi, pin=None):
         assert pinned_window()==xid and not native_text(marker)
         def native_button(names):
             return next((i for i,n,interfaces,_ in mygo_nodes(atspi,desktop) if n in names and 'Action' in interfaces),None)
-        retry=wait(lambda:native_button(('Refresh state','重新读取','重新讀取')), 'Concealed preview has no restore control')
+        retry=wait(lambda:native_button(('Retry','重试','重試','Refresh state','重新读取','重新讀取')), 'Concealed preview has no restore control')
         retry_box=atspi.Component.get_extents(retry,atspi.CoordType.SCREEN)
         click(retry_box.x+retry_box.width//2,retry_box.y+retry_box.height//2)
         wait(lambda:native_text(marker),'An explicit retry did not restore the original row')

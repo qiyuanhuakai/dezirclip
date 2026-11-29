@@ -26,7 +26,7 @@ export interface SessionCapabilities {
 }
 
 let request: Promise<SessionCapabilities> | null = null;
-function loadCapabilities(): Promise<SessionCapabilities> {
+export function loadPlatformCapabilities(): Promise<SessionCapabilities> {
   request ??= Promise.resolve(invoke<SessionCapabilities>("get_platform_capabilities")).then(report => {
     if (typeof report?.native_wayland !== "boolean" || !report.read?.availability || !report.write?.availability) {
       throw new Error("PlatformCapabilityProbeFailed");
@@ -42,7 +42,7 @@ export function usePlatformCapabilities() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
-    loadCapabilities().then(value => { if (alive) setReport(value); })
+    loadPlatformCapabilities().then(value => { if (alive) setReport(value); })
       .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
   }, []);

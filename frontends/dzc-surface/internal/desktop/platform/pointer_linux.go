@@ -41,6 +41,50 @@ func PrimaryPointerDown() bool {
 	return mask&(1<<8) != 0
 }
 
+var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) bool {
+	gdk, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
+	if err != nil {
+		return nil
+	}
+	gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
+	if err != nil {
+		return nil
+	}
+	var displayDefault func() uintptr
+	var seatDefault, seatPointer, widgetWindow, topLevel func(uintptr) uintptr
+	var windowAtPointer func(uintptr, *int32, *int32) uintptr
+	purego.RegisterLibFunc(&displayDefault, gdk, "gdk_display_get_default")
+	purego.RegisterLibFunc(&seatDefault, gdk, "gdk_display_get_default_seat")
+	purego.RegisterLibFunc(&seatPointer, gdk, "gdk_seat_get_pointer")
+	purego.RegisterLibFunc(&windowAtPointer, gdk, "gdk_device_get_window_at_position")
+	purego.RegisterLibFunc(&topLevel, gdk, "gdk_window_get_toplevel")
+	purego.RegisterLibFunc(&widgetWindow, gtk, "gtk_widget_get_window")
+	return func(handle uintptr) bool {
+		display := displayDefault()
+		if handle == 0 || display == 0 {
+			return false
+		}
+		seat := seatDefault(display)
+		if seat == 0 {
+			return false
+		}
+		pointer := seatPointer(seat)
+		if pointer == 0 {
+			return false
+		}
+		surface := windowAtPointer(pointer, nil, nil)
+		return surface != 0 && topLevel(surface) == widgetWindow(handle)
+	}
+})
+
+// PointerOnWaylandSurface checks which client surface receives pointer events.
+func PointerOnWaylandSurface(window *mygo.Window) bool {
+	if contains := pointerOnWaylandSurface(); contains != nil {
+		return contains(window.NativeHandle())
+	}
+	return false
+}
+
 type layerShellAPI struct {
 	isWindow     func(uintptr) int32
 	supported    func() int32

@@ -201,14 +201,14 @@ func previewDisplay(w *mygo.Window, bounds mygo.Rectangle) (mygo.Rectangle, mygo
 	return work, point
 }
 
-func previewPointer(w *mygo.Window) (mygo.Rectangle, mygo.Point, bool) {
+func previewPointerInside(w *mygo.Window) bool {
 	var rect struct{ left, top, right, bottom int32 }
 	var p struct{ x, y int32 }
 	if ok, _, _ := windowRect.Call(w.NativeHandle(), uintptr(unsafe.Pointer(&rect))); ok == 0 {
-		return mygo.Rectangle{}, mygo.Point{}, false
+		return false
 	}
 	if ok, _, _ := cursorPosition.Call(uintptr(unsafe.Pointer(&p))); ok == 0 {
-		return mygo.Rectangle{}, mygo.Point{}, false
+		return false
 	}
-	return mygo.Rectangle{X: int(rect.left), Y: int(rect.top), Width: int(rect.right - rect.left), Height: int(rect.bottom - rect.top)}, mygo.Point{X: int(p.x), Y: int(p.y)}, true
+	return p.x >= rect.left && p.x < rect.right && p.y >= rect.top && p.y < rect.bottom
 }

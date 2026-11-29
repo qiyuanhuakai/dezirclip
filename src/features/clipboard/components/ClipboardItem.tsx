@@ -35,7 +35,7 @@ import { ItemContextMenu } from "./ItemContextMenu";
 import type { TransformKindDto } from "./ItemContextMenu";
 import type { CompactPreviewRect } from "./compactPreviewPosition";
 import { COMPACT_PREVIEW_LABEL, hideCompactPreviewGlobal, leaveCompactPreview, showCompactPreview as requestCompactPreview,
-    holdNativeDialogBlur, setIgnoreBlurSafe, previewScrollIdle, subscribePreviewScroll, type CompactPreviewAnchor } from "./compactPreviewController";
+    holdNativeDialogBlur, setIgnoreBlurSafe, ownsCompactPreview, previewScrollIdle, subscribePreviewScroll, type CompactPreviewAnchor } from "./compactPreviewController";
 export { hideCompactPreviewGlobal } from "./compactPreviewController";
 import { resolveContextMenuPoint } from "./contextMenuPosition";
 import { beginPrivacyAccess, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, submitPrivacyFeedback, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -426,17 +426,18 @@ const ClipboardItem = ({
             clipboardTagFontSize: fontSize("--clipboard-tag-font-size")
         }, () => fromKeyboard ? keyboardPreviewRef.current : hoverAnchorRef.current !== null,
             () => !hiddenRef.current && contentIdentity.current.generation === generation
-                && (!fromKeyboard || keyboardPreviewRef.current));
+                && (!fromKeyboard || keyboardPreviewRef.current), fromKeyboard);
     };
 
     const scheduleHover = () => {
-        if (hoverTimerRef.current !== null || isSensitiveHidden || currentMenu.current) return;
+        if (hoverTimerRef.current !== null || isSensitiveHidden || currentMenu.current || ownsCompactPreview(previewOwner.current)) return;
         previewScrollIdle();
         hoverTimerRef.current = setTimeout(() => {
+            hoverTimerRef.current = null;
             const anchor = hoverAnchorRef.current;
             const node = itemRootRef.current;
             if (!currentMenu.current && anchor && node?.isConnected && node.matches(":hover")) {
-                if (!previewScrollIdle()) { hoverTimerRef.current = null; scheduleHover(); return; }
+                if (!previewScrollIdle()) { scheduleHover(); return; }
                 void showCompactPreview({ ...anchor, itemRect: toCompactPreviewRect(node.getBoundingClientRect()) });
             }
         }, 300);

@@ -37,12 +37,71 @@ fn finish_presentation(shown: Result<(), String>, unhooked: Result<(), String>, 
     }
 }
 
-pub fn show(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn show(window: &WebviewWindow, parent: &WebviewWindow, anchor: Option<[i32; 4]>) -> Result<(), String> {
     if window.label() != "compact-preview" { return Err("CompactPreviewRequired".into()); }
+    #[cfg(target_os = "linux")]
+    if dzc_platform::runtime::is_native_wayland() {
+        let anchor = anchor.ok_or_else(|| "PreviewAnchorRequired".to_string())?;
+        return show_wayland(window, parent, anchor);
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (parent, anchor);
     #[cfg(target_os = "windows")]
     { windows::show(window) }
     #[cfg(not(target_os = "windows"))]
     { window.show().map_err(|error| error.to_string()) }
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn clip_anchor([x, y, width, height]: [i32; 4], parent_width: i32, parent_height: i32) -> Option<[i32; 4]> {
+    let left = x.max(0);
+    let top = y.max(0);
+    let right = x.saturating_add(width).min(parent_width);
+    let bottom = y.saturating_add(height).min(parent_height);
+    if left >= right || top >= bottom || parent_width < 3 { return None; }
+    // Keep the adjoining popup in contact with the parent on either side.
+    let left = left.clamp(1, parent_width - 2);
+    let right = right.clamp(left + 1, parent_width - 1);
+    Some([left, top, right - left, bottom - top])
+}
+
+#[cfg(target_os = "linux")]
+fn show_wayland(window: &WebviewWindow, parent: &WebviewWindow, anchor: [i32; 4]) -> Result<(), String> {
+    use gdk::{AnchorHints, Gravity, Rectangle, WindowTypeHint};
+    use gtk::prelude::*;
+
+    let parent = parent.gtk_window().map_err(|error| error.to_string())?;
+    if !parent.is_mapped() { return Err("PreviewParentUnavailable".into()); }
+    let [x, y, width, height] = clip_anchor(anchor, parent.allocated_width(), parent.allocated_height())
+        .ok_or_else(|| "PreviewAnchorUnavailable".to_string())?;
+    let popup = window.gtk_window().map_err(|error| error.to_string())?;
+    popup.set_type_hint(WindowTypeHint::PopupMenu);
+    popup.set_transient_for(Some(&parent));
+    popup.set_accept_focus(false);
+    popup.set_focus_on_map(false);
+    popup.realize();
+    let surface = popup.window().ok_or_else(|| "PreviewSurfaceUnavailable".to_string())?;
+    surface.move_to_rect(&Rectangle::new(x, y, width, height), Gravity::NorthEast, Gravity::NorthWest,
+        AnchorHints::FLIP_X | AnchorHints::SLIDE, 0, 0);
+    window.show().map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn wayland_preview_hovered(window: &WebviewWindow, parent: &WebviewWindow, anchor: [i32; 4]) -> bool {
+    use gtk::prelude::*;
+
+    let Some(surface) = window.gtk_window().ok().filter(|popup| popup.is_mapped()).and_then(|popup| popup.window()) else {
+        return false;
+    };
+    let Some(pointer) = surface.display().default_seat().and_then(|seat| seat.pointer()) else { return false; };
+    let Some(under_pointer) = pointer.window_at_position().0 else { return false; };
+    let top_level = under_pointer.toplevel();
+    if top_level == surface { return true; }
+    let Ok(parent) = parent.gtk_window() else { return false; };
+    let Some(parent_surface) = parent.window().filter(|window| *window == top_level) else { return false; };
+    let Some([x, y, width, height]) = clip_anchor(anchor, parent.allocated_width(), parent.allocated_height()) else { return false; };
+    let (_, pointer_x, pointer_y, _) = parent_surface.device_position(&pointer);
+    pointer_x >= x && pointer_x < x + width && pointer_y >= y && pointer_y < y + height
 }
 
 #[cfg(target_os = "windows")]
@@ -131,7 +190,14 @@ mod windows {
 
 #[cfg(test)]
 mod tests {
-    use super::{blocks_event, caller_allowed, finish_presentation};
+    use super::{blocks_event, caller_allowed, clip_anchor, finish_presentation};
+
+    #[test]
+    fn popup_anchor_is_intersected_with_the_visible_parent() {
+        assert_eq!(clip_anchor([-10, 80, 60, 40], 200, 100), Some([1, 80, 49, 20]));
+        assert_eq!(clip_anchor([199, 10, 1, 30], 200, 100), Some([198, 10, 1, 30]));
+        assert_eq!(clip_anchor([10, 100, 25, 30], 200, 100), None);
+    }
 
     #[test]
     fn only_main_can_request_the_fixed_preview_show() {
