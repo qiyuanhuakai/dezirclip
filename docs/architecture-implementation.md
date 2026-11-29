@@ -578,3 +578,9 @@ Release 增加只读 `verify-release-builds`。指定分支提交进入与正式
 ### R5a MyGo 窗口平台边界
 
 两平台的前台窗口判定及共享的多显示器位置计算移至 `internal/desktop/platform`。X11 在快捷键临时 grab 时查询窗口管理器的活动窗口，Windows 使用原 Win32 窗口焦点入口。主窗口定位、贴边恢复和预览保留既有坐标与 DPI 转换。快捷键、受保护条目和预览使用同一平台入口。Windows 和 Linux 的 Go 模块测试通过。
+
+该提交的托管原生专项首轮 5 分 05 秒通过，核对了 Windows x64 与 Linux x64 的实际拖放和剪贴板传输。Linux 上同时通过 X11 截图的像素验收。 [原生桌面专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46211530816)
+
+### M1 与 M2 最低版本复验产物
+
+`53ce3874` 的 macOS 26.7.2 ARM64 专项首轮用时 5 分 28 秒。将实测的 Swift launcher 和正式 Rust helper 归档，解包后再次验签。按固定 artifact ID `15290505711` 读回外层 ZIP，SHA-256 为 `02108b62a47e7ede335e1ef39156b855dd3f35f45c07ee70b00d35d2e035caec`。逐一核对内部 ZIP、两个可执行文件、Info.plist 和实际运行系统，独立读取 Mach-O 确认两个可执行文件均为 ARM64、最低系统版本 13.0 且带代码签名。该归档可供实机复用。macOS 13 运行和以 Developer ID 签名升级后的 Keychain 访问仍需单独验收。 [Darwin 专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46211820433) [签名探针](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46211820433/artifacts/15290505711)
