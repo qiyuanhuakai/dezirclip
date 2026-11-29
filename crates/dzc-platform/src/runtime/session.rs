@@ -83,7 +83,7 @@ pub fn session_capabilities() -> SessionCapabilityReport {
             Err(error) => (None, Some(error)),
         };
         WaylandRuntimeReport {
-            experimental: true,
+            experimental: false,
             connection,
             failure,
             portals: portal_probes(screenshot_portal),

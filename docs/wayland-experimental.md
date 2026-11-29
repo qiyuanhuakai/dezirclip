@@ -32,6 +32,8 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 
 CLI、直接链接的 Core 客户端和 GUI 根据运行时会话选择同一原生后端。`capabilities --json` 与 GUI `get_platform_capabilities` 查询实际 registry/seat/data device；即使存在 DISPLAY，Wayland 会话也不会改用 X11 的剪贴板、来源身份或按键注入。只有一次性继承的 WAYLAND_SOCKET 且没有可重连 WAYLAND_DISPLAY 时，返回 `WaylandInheritedSocketUnavailable`，不会在探测时消耗该 fd 后宣称可用。
 
+能力报告中的 `experimental` 兼容字段为 `false`。剪贴板读写、后台监听、全局快捷键和截图的实际可用性分别由各项能力报告。设置页区分通过 Data Control 读写剪贴板和在前台窗口复制、保存，并在探测到截图门户时显示截图说明。
+
 `runtime::EmbeddedClipboardWriter` 持有进程内 selection owner，供已有 Host/Service 注入 Core ClipboardService；`stop()` 成功确认其 owner 退出，后续 write 被拒绝。它不运行 current_exe 的隐藏子命令。独立 dzc 命令仍通过其明确的 clipboard-owner 子进程保留 selection；正文只经 stdin 传输，不进入 argv。默认 `write()` 保留监听入库；已有历史记录的复制显式使用 `write_suppressing_recapture()`，GUI 则传播既有 `mark_as_self_copy` 意图。只有该意图才加私有进程 MIME，避免普通历史复制重复；生成文本/OCR 不会被无条件过滤，仍经过 Core 隐私 ticket 和 epoch 检查。标记不能当隐私许可。新 owner 协商失败保留原 owner；显式停止不以 Drop 代替确认。
 
 受保护的文本、HTML、图像与文件复制保留 Core 原始许可，在同一个 Wayland offer 中附带 KDE secret。许可不会编码为 MIME 正文；每次发送及每段 pipe 写入前重新检查数据库身份与隐私 epoch。隐私撤销同步停止并 join 本进程持有的私有 owner，未确认退出必须报错并保留 handle；不按名称寻找或终止其他进程。GUI 的受保护复制使用长期保留的进程内 writer，不把图形程序当作 dzc 子命令启动。服务显式持有自己的 writer，独立 CLI 继续使用其专用子进程。
@@ -45,6 +47,8 @@ GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 �
 ## 原生桌面入口
 
 在 Wayland 桌面主动启动 Tauri 会显示主窗口。已有后台实例时，再次启动会唤起该实例。使用 `--autostart` 或 `--minimized` 仍可进入后台。隔离 Sway 中禁用 XWayland 后，发布版 `v0.3.0-alpha.1` 的 Arch 包复现了普通启动不显示窗口，修正后的构建通过了普通启动和二次唤起。原生 KWin 5.27 虚拟桌面也验证了 Tauri 主界面渲染和打开设置。
+
+在 CachyOS 的 KWin 6.8.3 虚拟桌面上同时启用 Wayland 和 XWayland，两端使用默认 GTK 后端完成普通启动、驻留进程的主界面唤回和快贴双环的收展。X11 客户端可连到该会话的 XWayland，应用的主界面、剪贴板和快贴双环分别通过原生 Wayland 的 xdg-shell、ext-data-control 和 Layer Shell 工作。
 
 MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再次从桌面入口启动可唤回主窗口，`--show`、`--settings` 和 `--search` 交给已运行的实例处理，重复传入 `--minimized` 保持现有窗口状态。在 CachyOS 的 KWin 6.8.3 虚拟桌面中验证了这些入口，并确认唤回前后驻留和渲染进程的 PID 一致。原实例退出后可以正常启动新实例。
 

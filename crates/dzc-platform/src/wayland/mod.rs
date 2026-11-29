@@ -551,7 +551,7 @@ impl Client {
             WaylandError::SeatUnavailable
         })?;
         let status = WaylandStatus {
-            experimental: true,
+            experimental: false,
             protocol: choice.1,
             advertised_version: choice.2,
             bound_version: choice.3,
