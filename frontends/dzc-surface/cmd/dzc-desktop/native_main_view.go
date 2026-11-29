@@ -282,6 +282,12 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width float32) {
 	if n.private {
 		ui.Text(c, n.text("privacy_session_title", "Private session")).TextColor(c.Theme().TextMuted).Padding(4, 8)
 	}
+	if n.clipboardImport && !n.private {
+		ui.Row(c.Key("foreground-clipboard-action")).FillWidth().Padding(4, 8).Children(func() {
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("wayland_import_clipboard"), Disabled: n.importingClipboard || n.session == nil}).
+				OnClick(n.importForegroundClipboard)
+		})
+	}
 	ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 		if n.preferences["app.show_app_border"] != "false" {
 			width -= 2

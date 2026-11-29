@@ -200,6 +200,37 @@ fn image_fallback() -> Option<String> {
     png_data_url(pixels()?)
 }
 
+/// Decodes formats obtained from one foreground selection through the same
+/// parser as the Wayland listener. The desktop checks the native owner before
+/// supplying bytes, and only MIME names from this parser can become history.
+#[cfg(target_os = "linux")]
+pub fn decode_foreground_clipboard(
+    representations: std::collections::BTreeMap<String, Vec<u8>>,
+    request: CaptureReadRequest,
+) -> Result<Option<dzc_core::capture::CaptureFrame>, CaptureFailure> {
+    use crate::wayland::{MAX_TRANSFER_BYTES, PASSWORD_HINT_MIME};
+
+    let fail = |code: &str| CaptureFailure { stage: CaptureStage::Read, code: code.into() };
+    if representations.keys().any(|mime| mime.eq_ignore_ascii_case(PASSWORD_HINT_MIME)) {
+        return Err(fail("WaylandExplicitPrivacyExclusion"));
+    }
+    if representations.values().map(Vec::len).sum::<usize>() > MAX_TRANSFER_BYTES {
+        return Err(fail("WaylandTransferBudgetExceeded"));
+    }
+
+    let formats = representations.keys().cloned().collect::<Vec<_>>();
+    let data = std::cell::RefCell::new(representations);
+    let mut reader = NativeCaptureReader::default();
+    let content = reader.read_wayland_mimes(request, |mime| formats.iter().any(|format| format == mime), |mime, limit| {
+        let bytes = data.borrow_mut().remove(mime).ok_or_else(|| fail("WaylandSelectionChanged"))?;
+        if bytes.len() > limit {
+            return Err(fail("WaylandTransferBudgetExceeded"));
+        }
+        Ok(bytes)
+    })?;
+    Ok(content.map(|data| dzc_core::capture::CaptureFrame { data, metadata: reader.metadata }))
+}
+
 impl NativeCaptureReader {
     /// Windows notifications carry the actual clipboard sequence. Linux native
     /// adapters freeze their own selection snapshot instead of this counter.
@@ -258,6 +289,22 @@ impl NativeCaptureReader {
             remaining.set(remaining.get() - bytes.len());
             Ok::<_, CaptureFailure>(bytes)
         };
+        let data = self.read_wayland_mimes(request, has, receive)?;
+        if !selection.is_current() {
+            return Err(failure(WaylandError::SelectionChanged));
+        }
+        Ok(data)
+    }
+
+    #[cfg(target_os = "linux")]
+    fn read_wayland_mimes(
+        &mut self,
+        request: CaptureReadRequest,
+        has: impl Fn(&str) -> bool,
+        receive: impl Fn(&str, usize) -> Result<Vec<u8>, CaptureFailure>,
+    ) -> Result<Option<CaptureData>, CaptureFailure> {
+        use crate::wayland::MAX_TRANSFER_BYTES;
+
         let local_files = if has("text/uri-list") {
             let bytes = receive("text/uri-list", 1024 * 1024)?;
             super::x11_clipboard::parse_uri_list_payload(&bytes)
@@ -366,9 +413,6 @@ impl NativeCaptureReader {
                 return Ok(None);
             }
         };
-        if !selection.is_current() {
-            return Err(failure(WaylandError::SelectionChanged));
-        }
         Ok(Some(data))
     }
     fn image(&mut self, image: Pixels) -> CaptureData {
@@ -606,6 +650,24 @@ impl CaptureReader for NativeCaptureReader {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn foreground_clipboard_keeps_file_exclusion_and_rejects_protected_offers() {
+        use super::*;
+        use std::collections::BTreeMap;
+
+        let request = CaptureReadRequest { files: false, rich_text: true };
+        let representations = BTreeMap::from([
+            ("text/uri-list".into(), b"file:///tmp/dzc-foreground-fixture.txt\r\n".to_vec()),
+            ("text/plain".into(), b"Text fallback must not bypass the file setting".to_vec()),
+        ]);
+        assert!(decode_foreground_clipboard(representations, request).unwrap().is_none());
+        let protected = BTreeMap::from([
+            (crate::wayland::PASSWORD_HINT_MIME.into(), b"secret".to_vec()),
+            ("text/plain".into(), b"Protected fixture".to_vec()),
+        ]);
+        assert_eq!(decode_foreground_clipboard(protected, request).unwrap_err().code, "WaylandExplicitPrivacyExclusion");
+    }
     use super::{
         probe_image_with_retry, should_retry_image_probe, IMAGE_PROBE_ATTEMPTS,
         IMAGE_PROBE_RETRY_DELAY_MS,

@@ -94,6 +94,8 @@ public enum Method: String, Codable, Sendable {
     case desktopHistoryShare = "desktop.history.share"
     case desktopFilesDrop = "desktop.files.drop"
     case desktopFilesImport = "desktop.files.import"
+    case desktopClipboardImportBegin = "desktop.clipboard.import.begin"
+    case desktopClipboardImportFinish = "desktop.clipboard.import.finish"
     case desktopFilesDrag = "desktop.files.drag"
     case desktopApplicationsSelect = "desktop.applications.select"
     case desktopWindowTarget = "desktop.window.target"

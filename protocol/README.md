@@ -15,6 +15,14 @@ Desktop can use `desktop.files.import` to record its user-initiated drop.
 It keeps the local path validation, file-capture setting and original privacy
 epoch. It returns whether the grouped file record was saved.
 
+`desktop.clipboard.import.begin` authorizes an explicit front-window capture on
+the same desktops. It checks the current instance and privacy epoch before the
+native Desktop requests any clipboard data. The Desktop checks clipboard focus,
+owner changes, and the KDE privacy format before passing the MIME representations
+through `desktop.capture.write`. `desktop.clipboard.import.finish` consumes the
+same connection's ticket. The Host uses the Wayland capture parser and the usual
+history and privacy settings. Finishing without a body releases the ticket.
+
 When the native Wayland session lacks Data Control, the authenticated Desktop
 can request `desktop.clipboard.offer` for an ordinary selected history entry.
 It requires clipboard-copy permission and the current instance and privacy

@@ -536,6 +536,11 @@
     "use_win_v_shortcut_hint": "Enable to takeover system Win+V for instant access (will restart Windows Explorer to apply), disable to restore system clipboard.",
     "visual_theme": "Visual Theme",
     "waiting_for_input": "Recording...",
+    "wayland_import_clipboard": "Save current clipboard",
+    "wayland_import_clipboard_empty": "The clipboard has no content that can be saved",
+    "wayland_import_clipboard_failed": "Could not save the current clipboard",
+    "wayland_import_clipboard_protected": "Clipboard content is protected and cannot be saved",
+    "wayland_import_clipboard_saved": "Clipboard content saved to history",
     "wayland_keep_window_visible": "Keep window visible when unfocused"
   },
   "zh": {
@@ -1075,6 +1080,11 @@
     "use_win_v_shortcut_hint": "启用后将接管系统 Win+V 快捷键实现极速呼出（修改此项会重启资源管理器），关闭后恢复系统剪贴板。",
     "visual_theme": "界面主题",
     "waiting_for_input": "等待录制...",
+    "wayland_import_clipboard": "保存当前剪贴板",
+    "wayland_import_clipboard_empty": "剪贴板没有可保存的内容",
+    "wayland_import_clipboard_failed": "无法保存当前剪贴板",
+    "wayland_import_clipboard_protected": "剪贴板内容受到保护，无法保存",
+    "wayland_import_clipboard_saved": "剪贴板内容已保存到历史",
     "wayland_keep_window_visible": "失焦后保持窗口显示"
   },
   "tw": {
@@ -1614,6 +1624,11 @@
     "use_win_v_shortcut_hint": "啟用後將接管系統 Win+V 快速鍵實現極速呼出 (修改此項會重啟檔案總管)，關閉後恢復系統剪貼簿。",
     "visual_theme": "界面主題",
     "waiting_for_input": "等待錄製...",
+    "wayland_import_clipboard": "儲存目前剪貼簿",
+    "wayland_import_clipboard_empty": "剪貼簿沒有可儲存的內容",
+    "wayland_import_clipboard_failed": "無法儲存目前剪貼簿",
+    "wayland_import_clipboard_protected": "剪貼簿內容受到保護，無法儲存",
+    "wayland_import_clipboard_saved": "剪貼簿內容已儲存到歷史記錄",
     "wayland_keep_window_visible": "失去焦點後保持視窗顯示"
   }
 }

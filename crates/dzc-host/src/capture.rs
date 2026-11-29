@@ -260,7 +260,7 @@ pub(crate) fn record_desktop_capture(
     if matches!(&frame.data, CaptureData::Files(_)) && !settings.capture_files {
         return Ok(false);
     }
-    // This input never entered the clipboard or the sequential paste queue.
+    // Explicit desktop imports do not join the sequential paste queue.
     settings.sequential_mode = false;
     let context = CaptureContext {
         source: CaptureSource { app_name: source_app.into(), process_path: None },

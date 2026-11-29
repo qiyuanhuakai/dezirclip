@@ -460,6 +460,8 @@ const (
     MethodDesktopHistoryShare Method = "desktop.history.share"
     MethodDesktopFilesDrop Method = "desktop.files.drop"
     MethodDesktopFilesImport Method = "desktop.files.import"
+    MethodDesktopClipboardImportBegin Method = "desktop.clipboard.import.begin"
+    MethodDesktopClipboardImportFinish Method = "desktop.clipboard.import.finish"
     MethodDesktopFilesDrag Method = "desktop.files.drag"
     MethodDesktopApplicationsSelect Method = "desktop.applications.select"
     MethodDesktopWindowTarget Method = "desktop.window.target"

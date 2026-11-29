@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
@@ -50,17 +51,8 @@ func AddManual(ctx context.Context, owner *client.Client, content string, params
 	if begin.CaptureId == nil || begin.State.ServiceInstanceId != params.ServiceInstanceId || begin.State.PrivacyEpoch != params.ExpectedEpoch {
 		return 0, client.ErrProtocol
 	}
-	const chunkSize = 192 * 1024
-	for offset := 0; offset < len(content); offset += chunkSize {
-		chunk := content[offset:min(offset+chunkSize, len(content))]
-		write := protocol.CaptureWriteParams{CaptureId: *begin.CaptureId, Offset: uint32(offset), DataBase64: base64.StdEncoding.EncodeToString([]byte(chunk))}
-		var result protocol.OperationResult
-		if err := host.Call(ctx, protocol.MethodDesktopCaptureWrite, write, "OperationResult", &result); err != nil {
-			return 0, err
-		}
-		if !result.Performed {
-			return 0, client.ErrProtocol
-		}
+	if err := writeCaptureBody(ctx, host, *begin.CaptureId, content); err != nil {
+		return 0, err
 	}
 	var saved protocol.DesktopMutationResult
 	if err := host.Call(ctx, protocol.MethodDesktopHistoryManualFinish, protocol.ManualEntryFinish{CaptureId: *begin.CaptureId}, "DesktopMutationResult", &saved); err != nil {
@@ -70,6 +62,59 @@ func AddManual(ctx context.Context, owner *client.Client, content string, params
 		return 0, client.ErrProtocol
 	}
 	return saved.Id, nil
+}
+
+func ImportForegroundClipboard(ctx context.Context, owner *client.Client, state protocol.RuntimeState,
+	read func() ([]protocol.ClipboardRepresentation, error)) (bool, error) {
+	host, err := owner.DesktopConnection(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer host.Close()
+	var begin protocol.CaptureBeginResult
+	params := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+	if err := host.Call(ctx, protocol.MethodDesktopClipboardImportBegin, params, "CaptureBeginResult", &begin); err != nil {
+		return false, err
+	}
+	if begin.State.ServiceInstanceId != params.ServiceInstanceId || begin.State.PrivacyEpoch != params.ExpectedEpoch {
+		return false, client.ErrProtocol
+	}
+	if begin.CaptureId == nil {
+		return false, errors.New("PrivacySessionActive")
+	}
+	formats, err := read()
+	finish := protocol.ManualEntryFinish{CaptureId: *begin.CaptureId}
+	if err != nil || len(formats) == 0 {
+		var cancelled protocol.OperationResult
+		_ = host.Call(ctx, protocol.MethodDesktopClipboardImportFinish, finish, "OperationResult", &cancelled)
+		return false, err
+	}
+	payload, err := json.Marshal(formats)
+	if err != nil {
+		return false, err
+	}
+	if err := writeCaptureBody(ctx, host, *begin.CaptureId, payload); err != nil {
+		return false, err
+	}
+	var result protocol.OperationResult
+	err = host.Call(ctx, protocol.MethodDesktopClipboardImportFinish, finish, "OperationResult", &result)
+	return result.Performed, err
+}
+
+func writeCaptureBody[Body string | []byte](ctx context.Context, host *client.Client, id string, body Body) error {
+	const chunkSize = 192 * 1024
+	for offset := 0; offset < len(body); offset += chunkSize {
+		chunk := body[offset:min(offset+chunkSize, len(body))]
+		write := protocol.CaptureWriteParams{CaptureId: id, Offset: uint32(offset), DataBase64: base64.StdEncoding.EncodeToString([]byte(chunk))}
+		var result protocol.OperationResult
+		if err := host.Call(ctx, protocol.MethodDesktopCaptureWrite, write, "OperationResult", &result); err != nil {
+			return err
+		}
+		if !result.Performed {
+			return client.ErrProtocol
+		}
+	}
+	return nil
 }
 
 func OpenEntry(ctx context.Context, owner *client.Client, params protocol.ExternalOpenParams) error {

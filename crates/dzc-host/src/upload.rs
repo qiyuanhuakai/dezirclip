@@ -6,7 +6,7 @@ use base64::Engine;
 use serde_json::Value;
 use std::{sync::{Arc,Mutex},time::{Duration,Instant}};
 
-struct Upload { id:String, owner:String, ticket:Option<CaptureTicket>, copy_permit:Option<PrivacyReadPermit>, epoch:u64, timestamp:i64, expires:Instant, bytes:Vec<u8>, paste_target:Option<Box<dyn crate::PreparedPaste>>, manual:Option<(ManualEntryParams, PrivacyReadPermit)> }
+struct Upload { id:String, owner:String, ticket:Option<CaptureTicket>, copy_permit:Option<PrivacyReadPermit>, epoch:u64, timestamp:i64, expires:Instant, bytes:Vec<u8>, paste_target:Option<Box<dyn crate::PreparedPaste>>, manual:Option<(ManualEntryParams, PrivacyReadPermit)>, clipboard_import: bool }
 #[derive(Default)]
 pub(crate) struct Uploads(Arc<Mutex<Vec<Upload>>>);
 impl Uploads {
@@ -75,11 +75,25 @@ impl Host {
             if state.privacy_epoch != request.expected_epoch { return Err(WireErrorCode::PrivacyEpochChanged); }
             let upload = Upload { id: uuid::Uuid::new_v4().simple().to_string(), owner: session.id().into(), ticket: None,
                 copy_permit: None, epoch: request.expected_epoch, timestamp: now, expires: Instant::now() + Duration::from_secs(5),
-                bytes: Vec::new(), paste_target: None, manual: Some((request, permit)) };
+                bytes: Vec::new(), paste_target: None, manual: Some((request, permit)), clipboard_import: false };
             return self.register_upload(&mut uploads, upload, state);
         }
-        if method==Method::DesktopCaptureBegin {
-            let request:CaptureBeginParams=serde_json::from_value(parameters).map_err(|_|WireErrorCode::InvalidRequest)?;
+        if matches!(method, Method::DesktopCaptureBegin | Method::DesktopClipboardImportBegin) {
+            let clipboard_import = method == Method::DesktopClipboardImportBegin;
+            let request: CaptureBeginParams = if clipboard_import {
+                session.require(Permission::ClipboardCopy)?;
+                #[cfg(not(target_os = "linux"))]
+                return Err(WireErrorCode::UnsupportedCapability);
+                #[cfg(target_os = "linux")]
+                {
+                    if !self.can_record_without_clipboard() { return Err(WireErrorCode::UnsupportedCapability); }
+                    let state: LibraryStateParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
+                    CaptureBeginParams { service_instance_id: state.service_instance_id, expected_epoch: state.expected_epoch,
+                        copy_to_clipboard: None, expected_paste_target: None }
+                }
+            } else {
+                serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?
+            };
             let state=self.snapshot()?;
             if request.service_instance_id!=state.service_instance_id || request.expected_epoch!=state.privacy_epoch {return Err(WireErrorCode::PrivacyBlocked);}
             if uploads.len()>=4 {return Err(WireErrorCode::Busy);}
@@ -98,7 +112,7 @@ impl Host {
             };
             let id=uuid::Uuid::new_v4().simple().to_string();
             if ticket.as_ref().is_some_and(|ticket|ticket.epoch()!=request.expected_epoch) {return Err(WireErrorCode::PrivacyBlocked);}
-            let upload = Upload{id,owner:session.id().into(),ticket,copy_permit,epoch:request.expected_epoch,timestamp:now,expires:Instant::now()+Duration::from_secs(5),bytes:Vec::new(),paste_target,manual:None};
+            let upload = Upload{id,owner:session.id().into(),ticket,copy_permit,epoch:request.expected_epoch,timestamp:now,expires:Instant::now()+Duration::from_secs(5),bytes:Vec::new(),paste_target,manual:None,clipboard_import};
             return self.register_upload(&mut uploads, upload, state);
         }
         if method==Method::DesktopCaptureWrite {
@@ -123,9 +137,39 @@ impl Host {
             let id = self.save_manual(request, content, &permit)?;
             return serde_json::to_value(DesktopMutationResult { id, performed: true }).map_err(|_| WireErrorCode::Internal);
         }
+        if method == Method::DesktopClipboardImportFinish {
+            #[cfg(not(target_os = "linux"))]
+            return Err(WireErrorCode::UnsupportedCapability);
+            #[cfg(target_os = "linux")]
+            {
+                session.require(Permission::ClipboardCopy)?;
+                let finish: ManualEntryFinish = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
+                let index = uploads.iter().position(|upload| upload.id == finish.capture_id && upload.owner == session.id() && upload.clipboard_import)
+                    .ok_or(WireErrorCode::NotFound)?;
+                let upload = uploads.remove(index);
+                drop(uploads);
+                self.check_upload(&upload, now)?;
+                if upload.bytes.is_empty() {
+                    return serde_json::to_value(OperationResult { performed: false }).map_err(|_| WireErrorCode::Internal);
+                }
+                if !self.can_record_without_clipboard() { return Err(WireErrorCode::UnsupportedCapability); }
+                if !self.grants.still_valid(session) || self.is_stopping() { return Err(WireErrorCode::PermissionDenied); }
+                let settings = self.history.capture_settings_snapshot().map_err(|_| WireErrorCode::Unavailable)?;
+                let format_request = dzc_core::capture::CaptureReadRequest { files: settings.capture_files, rich_text: settings.capture_rich_text };
+                let formats = decode_clipboard_import(&upload.bytes)?;
+                let frame = dzc_platform::capture::decode_foreground_clipboard(formats, format_request).map_err(|failure| {
+                    if failure.code == "WaylandExplicitPrivacyExclusion" { WireErrorCode::PrivacyBlocked } else { WireErrorCode::InvalidRequest }
+                })?;
+                let performed = if let Some(mut frame) = frame {
+                    frame.metadata.privacy_hints_checked = true;
+                    crate::capture::record_desktop_capture(self, frame, "Wayland", upload.ticket.ok_or(WireErrorCode::PrivacyBlocked)?, upload.timestamp)?
+                } else { false };
+                return serde_json::to_value(OperationResult { performed }).map_err(|_| WireErrorCode::Internal);
+            }
+        }
         if parameters.get("expected_paste_target").is_some() {return Err(WireErrorCode::InvalidRequest);}
         let request:CaptureFinishParams=serde_json::from_value(parameters).map_err(|_|WireErrorCode::InvalidRequest)?;
-        let index=uploads.iter().position(|upload|upload.id==request.capture_id && upload.owner==session.id() && upload.manual.is_none()).ok_or(WireErrorCode::NotFound)?;
+        let index=uploads.iter().position(|upload|upload.id==request.capture_id && upload.owner==session.id() && upload.manual.is_none() && !upload.clipboard_import).ok_or(WireErrorCode::NotFound)?;
         let upload=uploads.remove(index);
         drop(uploads);
         self.check_upload(&upload,now)?;
@@ -190,6 +234,26 @@ impl Host {
         Ok(())
     }
 }
+
+#[cfg(target_os = "linux")]
+fn decode_clipboard_import(bytes: &[u8]) -> Result<std::collections::BTreeMap<String, Vec<u8>>, WireErrorCode> {
+    let representations: Vec<ClipboardRepresentation> = serde_json::from_slice(bytes).map_err(|_| WireErrorCode::InvalidRequest)?;
+    if representations.is_empty() || representations.len() > 4 { return Err(WireErrorCode::InvalidRequest); }
+    let mut formats = std::collections::BTreeMap::new();
+    for representation in representations {
+        if representation.mime.eq_ignore_ascii_case(dzc_platform::wayland::PASSWORD_HINT_MIME) {
+            return Err(WireErrorCode::PrivacyBlocked);
+        }
+        if !matches!(representation.mime.as_str(), "text/plain" | "text/html" | "text/uri-list"
+            | "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp") {
+            return Err(WireErrorCode::InvalidRequest);
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(representation.data_base64).map_err(|_| WireErrorCode::InvalidRequest)?;
+        if formats.insert(representation.mime, bytes).is_some() { return Err(WireErrorCode::InvalidRequest); }
+    }
+    Ok(formats)
+}
+
 fn generated_data(body:GeneratedBody)->Result<CaptureData,WireErrorCode> {
         let data=match body.kind.as_str() {
             "text"=>CaptureData::Text(body.text),

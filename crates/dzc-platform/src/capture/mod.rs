@@ -27,6 +27,8 @@ pub use html::parse_cf_html;
 pub use echo::{clipboard_echo, ClipboardEcho};
 pub use listener::{listen_clipboard, probe_clipboard_monitor, run_clipboard_monitor};
 pub use reader::NativeCaptureReader;
+#[cfg(target_os = "linux")]
+pub use reader::decode_foreground_clipboard;
 pub use subscription::{subscribe_clipboard, ClipboardSubscription};
 
 #[derive(Debug, Clone, Copy)]

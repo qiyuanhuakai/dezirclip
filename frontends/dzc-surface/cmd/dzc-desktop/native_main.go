@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -13,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -106,6 +108,8 @@ type nativeMain struct {
 	fontsFailed           bool
 	readingFonts          bool
 	capturing             bool
+	clipboardImport       bool
+	importingClipboard    bool
 	captureError          string
 	cli                   nativeCLISettings
 	reading               bool
@@ -260,6 +264,13 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 			settings, err = n.library.reader().PreferenceValues(read, status.State)
 		}
 		if err == nil {
+			var canImport bool
+			if platform.NativeWayland() && status.CaptureUnavailableReason != nil && *status.CaptureUnavailableReason == "native_listener_unavailable" {
+				var capabilities protocol.CapabilityReport
+				if n.library.owner.DesktopCall(read, protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &capabilities) == nil {
+					canImport = slices.Contains(capabilities.Methods, "desktop.clipboard.import.begin")
+				}
+			}
 			cancel()
 			n.update(session, func() {
 				// A policy write can publish its new epoch before it sends
@@ -272,6 +283,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 					n.applyViewSettings(settings)
 				}
 				n.private = status.Privacy.Active
+				n.clipboardImport, n.importingClipboard = canImport, false
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.reset(status.State, n.historyFilter())
 				if n.private || !n.cardThumbnails.matches(status.State) {

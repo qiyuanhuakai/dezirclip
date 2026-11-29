@@ -1,6 +1,7 @@
 pub mod apps;
 pub mod file_drag;
 pub mod clipboard;
+pub(crate) mod clipboard_import;
 pub mod clipboard_listener;
 pub mod input_grab;
 pub mod mouse_hotkey;

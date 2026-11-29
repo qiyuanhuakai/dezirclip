@@ -114,6 +114,23 @@ pub fn copy_image_bytes_to_system_clipboard(bytes: Vec<u8>) -> AppResult<()> {
 }
 
 #[tauri::command]
+pub async fn import_foreground_clipboard(window: tauri::WebviewWindow, expected_privacy_epoch: u64) -> Result<bool, String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, expected_privacy_epoch);
+        Err("ClipboardForegroundUnavailable".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if window.label() != "main" || !window.is_focused().unwrap_or(false) {
+            return Err("ClipboardForegroundUnavailable".into());
+        }
+        let bridge = window.state::<crate::app::ipc_host::DesktopHost>().inner().clone();
+        bridge.import_foreground_clipboard(window, expected_privacy_epoch).await
+    }
+}
+
+#[tauri::command]
 pub async fn copy_foreground_clipboard_entry(
     window: tauri::WebviewWindow,
     id: i64,

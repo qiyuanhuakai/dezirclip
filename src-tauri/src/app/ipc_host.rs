@@ -424,7 +424,6 @@ impl DesktopHost {
     }
 
     #[cfg(target_os = "linux")]
-    #[cfg(target_os = "linux")]
     pub(crate) async fn foreground_clipboard_offer(
         &self, method: Method, params: impl Serialize, instance: &str, epoch: u64,
     ) -> Result<ClipboardOffer, String> {
@@ -435,6 +434,45 @@ impl DesktopHost {
         let offer = client.read_snapshot(descriptor, "ClipboardOffer").await.map_err(remote_error)?;
         self.check_queue_state(instance, epoch)?;
         Ok(offer)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn import_foreground_clipboard(&self, window: tauri::WebviewWindow, epoch: u64) -> Result<bool, String> {
+        let instance = self.instance()?;
+        let mut client = self.desktop_client().await?;
+        let begin: CaptureBeginResult = client.call(Method::DesktopClipboardImportBegin, LibraryStateParams {
+            service_instance_id: instance.clone(), expected_epoch: epoch,
+        }, "CaptureBeginResult").await.map_err(remote_error)?;
+        check_queue_state(&instance, epoch, &begin.state.service_instance_id, begin.state.privacy_epoch)?;
+        let id = begin.capture_id.ok_or("PrivacySessionActive")?;
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let active = window.clone();
+        window.run_on_main_thread(move || {
+            if let Ok(widget) = active.gtk_window() {
+                gtk::glib::MainContext::default().spawn_local(async move {
+                    let read = crate::infrastructure::linux_api::clipboard_import::read(widget.into());
+                    let _ = send.send(read.await);
+                });
+            }
+        }).map_err(|_| "ClipboardForegroundUnavailable")?;
+        let representations = match tokio::time::timeout(std::time::Duration::from_secs(3), receive).await {
+            Ok(Ok(result)) => result,
+            _ => Err("ClipboardForegroundUnavailable"),
+        };
+        let finish = ManualEntryFinish { capture_id: id };
+        let representations = match representations {
+            Ok(formats) if !formats.is_empty() => formats,
+            other => {
+                let _: Result<OperationResult, _> = client.call(Method::DesktopClipboardImportFinish, finish, "OperationResult").await;
+                return other.map(|_| false).map_err(str::to_owned);
+            }
+        };
+        self.check_queue_state(&instance, epoch)?;
+        let data = serde_json::to_vec(&representations).map_err(remote_error)?;
+        write_desktop_body(&mut client, &finish.capture_id, &data).await?;
+        let result: OperationResult = client.call(Method::DesktopClipboardImportFinish, finish, "OperationResult").await.map_err(remote_error)?;
+        if result.performed { self.refresh_embedded_history(); }
+        Ok(result.performed)
     }
     pub async fn copy_with_windows_target(&self,mut params:DesktopCopyParams,target:Option<WindowsPasteTarget>)->Result<OperationResult,String> {
         if params.expected_paste_target.is_some() || (!params.paste && target.is_some()) {

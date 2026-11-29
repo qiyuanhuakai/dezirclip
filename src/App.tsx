@@ -33,6 +33,7 @@ import { useWindowPinnedListener } from "./shared/hooks/useWindowPinnedListener"
 import { useCustomBackground } from "./shared/hooks/useCustomBackground";
 import { useDragDegradation } from "./shared/hooks/useDragDegradation";
 import { useNativeFileDrop } from "./shared/hooks/useNativeFileDrop";
+import { usePlatformCapabilities } from "./shared/hooks/usePlatformCapabilities";
 import { useToastListener } from "./shared/hooks/useToastListener";
 import { usePasteQueue } from "./shared/hooks/usePasteQueue";
 import { useAppBootstrap } from "./shared/hooks/useAppBootstrap";
@@ -59,6 +60,7 @@ import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscrib
 import { concealSensitiveEntry, isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
 import { PrivacyStatusBanner } from "./shared/components/PrivacyStatusBanner";
+import type { ServiceStatus } from "./shared/protocol/wire";
 import type { ClipboardEntry } from "./shared/types";
 import type { VirtualClipboardListHandle } from "./features/clipboard/types";
 
@@ -67,6 +69,18 @@ const SCROLL_TOP_BUTTON_THRESHOLD_PX = 200;
 
 const App = () => {
   const privacyState = usePrivacySession();
+  const { foregroundClipboard } = usePlatformCapabilities();
+  const [clipboardImportAvailable, setClipboardImportAvailable] = useState(false);
+  const [importingClipboard, setImportingClipboard] = useState(false);
+  const [clipboardImportNotice, setClipboardImportNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (import.meta.env.MODE === "mygo" || !foregroundClipboard || privacyState.phase !== "ready") return;
+    let active = true;
+    void invoke<ServiceStatus>("get_clipboard_host_status").then(status => {
+      if (active) setClipboardImportAvailable(status.capture_unavailable_reason === "native_listener_unavailable");
+    }).catch(() => { if (active) setClipboardImportAvailable(false); });
+    return () => { active = false; };
+  }, [foregroundClipboard, privacyState.phase]);
   const { preferences: previewPreferences } = usePreviewPreferences();
   const appState = useAppState();
   const {
@@ -338,6 +352,20 @@ const App = () => {
 
 
   const { toasts, pushToast, confirmDialog, openConfirm, closeConfirm } = useOverlays();
+  const importClipboard = async () => {
+    const snapshot = privacyState.snapshot;
+    if (!snapshot || snapshot.session.active || importingClipboard) return;
+    setImportingClipboard(true);
+    setClipboardImportNotice(null);
+    try {
+      const stored = await invoke<boolean>("import_foreground_clipboard", { expectedPrivacyEpoch: snapshot.privacy_epoch });
+      setClipboardImportNotice(stored ? "wayland_import_clipboard_saved" : "wayland_import_clipboard_empty");
+    } catch (error) {
+      setClipboardImportNotice(String(error) === "SensitiveAccessDenied" ? "wayland_import_clipboard_protected" : "wayland_import_clipboard_failed");
+    } finally {
+      setImportingClipboard(false);
+    }
+  };
   useEffect(() => subscribePrivacyInvalidation((scope) => {
     setHistory(previous => scope === "all" ? [] : previous.map(item => isSensitiveEntry(item) ? concealSensitiveEntry(item) : item));
     setRevealedIds(new Set());
@@ -921,6 +949,13 @@ const App = () => {
     >
       <AppHeader {...appHeaderProps} />
       <PrivacyStatusBanner t={t} />
+      {clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active && (
+        <div className="clipboard-import-bar">
+          <button type="button" className="btn-icon settings-action" disabled={importingClipboard || privacyState.pending}
+            onClick={() => void importClipboard()}>{t("wayland_import_clipboard")}</button>
+          {clipboardImportNotice && <span role="status">{t(clipboardImportNotice)}</span>}
+        </div>
+      )}
 
 
       <WheelHotZone onWheel={handleMainWheel}>

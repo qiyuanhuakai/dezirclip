@@ -451,7 +451,7 @@ impl Host {
                 if self.actions.can_copy() { methods.push("desktop.files.drop"); }
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardCopy) && self.can_record_without_clipboard() {
-                    methods.push("desktop.files.import");
+                    methods.extend(["desktop.files.import", "desktop.clipboard.import.begin", "desktop.clipboard.import.finish"]);
                 }
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
@@ -575,7 +575,8 @@ impl Host {
         let _delivery = if matches!(request.method, Method::DesktopWindowPaste | Method::DesktopQuickPaste | Method::DesktopQueueNext |
             Method::DesktopClipboardCopy | Method::DesktopClipboardTransformCopy | Method::DesktopClipboardQrCopy | Method::DesktopClipboardOcrCopy |
             Method::DesktopSurfaceCopy | Method::SurfaceCopy | Method::ClipboardCopy |
-            Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopScreenFinish | Method::DesktopScreenSave | Method::DesktopCaptureFinish) {
+            Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopScreenFinish | Method::DesktopScreenSave |
+            Method::DesktopCaptureFinish | Method::DesktopClipboardImportFinish) {
             Some(self.delivery.try_lock().map_err(|_| WireErrorCode::Busy)?)
         } else { None };
         if _delivery.is_some() && self.is_stopping() { return Err(WireErrorCode::Busy); }
@@ -923,6 +924,7 @@ impl Host {
             Method::DesktopHistoryMutate => self.desktop_mutate(session,request.params),
             Method::DesktopPrivacyRules|Method::DesktopPrivacyDecision|Method::DesktopPrivacyFeedback|Method::DesktopPrivacyRemoveRule=>self.desktop_policy(session,request.method,request.params),
             Method::DesktopCaptureBegin | Method::DesktopCaptureWrite | Method::DesktopCaptureFinish
+            | Method::DesktopClipboardImportBegin | Method::DesktopClipboardImportFinish
             | Method::DesktopHistoryManualBegin | Method::DesktopHistoryManualFinish => self.upload(session, request.method, request.params),
             Method::SurfaceHistoryPage => self.surface_page(session, params(request.params)?),
             Method::DesktopSurfaceCopy => self.desktop_surface_copy(session, params(request.params)?),

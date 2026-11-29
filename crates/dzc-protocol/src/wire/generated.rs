@@ -645,6 +645,10 @@ pub enum Method {
     DesktopFilesDrop,
     #[serde(rename = "desktop.files.import")]
     DesktopFilesImport,
+    #[serde(rename = "desktop.clipboard.import.begin")]
+    DesktopClipboardImportBegin,
+    #[serde(rename = "desktop.clipboard.import.finish")]
+    DesktopClipboardImportFinish,
     #[serde(rename = "desktop.files.drag")]
     DesktopFilesDrag,
     #[serde(rename = "desktop.applications.select")]
