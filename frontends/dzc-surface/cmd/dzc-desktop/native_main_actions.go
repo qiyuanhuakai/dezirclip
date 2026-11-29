@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/transfer"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -220,24 +218,13 @@ func (n *nativeMain) copyForegroundRow(ctx context.Context, params protocol.Desk
 		return err
 	}
 	defer owner.Close()
-	var snapshot protocol.BodySnapshot
-	if err := owner.Call(ctx, protocol.MethodDesktopClipboardOffer, params, "BodySnapshot", &snapshot); err != nil {
+	offer, err := owner.ClipboardOffer(ctx, params)
+	if err != nil {
 		return err
 	}
-	if snapshot.State.ServiceInstanceId != params.ServiceInstanceId || snapshot.State.PrivacyEpoch != params.ExpectedEpoch {
-		return client.ErrProtocol
-	}
-	var offer protocol.ClipboardOffer
-	if err := owner.ReadSnapshot(ctx, snapshot, "ClipboardOffer", &offer); err != nil {
+	data, err := platform.DecodeClipboardOffer(offer)
+	if err != nil {
 		return err
-	}
-	representations := make([]transfer.Representation, 0, len(offer.Representations))
-	for _, item := range offer.Representations {
-		bytes, err := base64.StdEncoding.DecodeString(item.DataBase64)
-		if err != nil {
-			return client.ErrProtocol
-		}
-		representations = append(representations, transfer.Bytes(transfer.Format(item.Mime), bytes))
 	}
 	err = errors.New("clipboard requires the focused window")
 	mygo.RunOnMain(func() {
@@ -245,7 +232,7 @@ func (n *nativeMain) copyForegroundRow(ctx context.Context, params protocol.Desk
 			n.history.state.ServiceInstanceId != params.ServiceInstanceId || n.history.state.PrivacyEpoch != params.ExpectedEpoch {
 			return
 		}
-		err = mygo.Clipboard.Write(transfer.New(transfer.NewItem(representations...)))
+		err = mygo.Clipboard.Write(data)
 	})
 	return err
 }

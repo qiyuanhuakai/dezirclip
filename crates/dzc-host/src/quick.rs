@@ -30,6 +30,7 @@ struct FocusTicket {
     token: String,
     state: RuntimeState,
     target: Option<RememberedFocus>,
+    foreground_copy: bool,
     expires: Instant,
 }
 #[derive(Default)]
@@ -66,9 +67,6 @@ impl Host {
         let copy_only = dzc_platform::runtime::is_native_wayland();
         session.require(if copy_only { Permission::ClipboardCopy } else { Permission::ClipboardPaste })?;
         let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
-        if !self.actions.can_copy() || (!copy_only && !self.actions.can_paste()) {
-            return Err(WireErrorCode::UnsupportedCapability);
-        }
         let mut slot = session
             .quick
             .0
@@ -84,6 +82,12 @@ impl Host {
             if slot.is_some() {
                 return Err(WireErrorCode::Busy);
             }
+            let can_copy = self.actions.can_copy();
+            let foreground_copy = !can_copy && copy_only
+                && dzc_platform::runtime::needs_foreground_clipboard();
+            if !(can_copy && (copy_only || self.actions.can_paste()) || foreground_copy) {
+                return Err(WireErrorCode::UnsupportedCapability);
+            }
             let state = self.snapshot()?;
             let target = if copy_only {
                 None
@@ -98,9 +102,14 @@ impl Host {
                 token: token.clone(),
                 state: state.clone(),
                 target,
+                foreground_copy,
                 expires: Instant::now() + TIMEOUT,
             });
-            return Ok(serde_json::json!(QuickTicket { token, state }));
+            return Ok(serde_json::json!(QuickTicket {
+                token,
+                state,
+                foreground_copy: foreground_copy.then_some(true),
+            }));
         }
         if slot.as_ref().map(|t| t.token.as_str()) != params["token"].as_str() {
             return Err(WireErrorCode::NotFound);
@@ -115,7 +124,10 @@ impl Host {
                 }
                 Ok(serde_json::json!(OperationResult { performed: true }))
             }
-            Method::DesktopQuickPaste => {
+            Method::DesktopQuickPaste | Method::DesktopQuickOffer => {
+                if ticket.foreground_copy != (method == Method::DesktopQuickOffer) {
+                    return Err(WireErrorCode::UnsupportedCapability);
+                }
                 let p: QuickPasteParams = serde_json::from_value(params).map_err(invalid)?;
                 let current = self.snapshot()?;
                 if current.privacy_epoch != epoch {
@@ -128,6 +140,9 @@ impl Host {
                     let mut request = quick_copy_params(p);
                     request.paste = false;
                     request.move_to_top = Some(false);
+                    if ticket.foreground_copy {
+                        return self.foreground_clipboard_snapshot(session, request);
+                    }
                     return self.desktop_copy_bound(session, request, None);
                 };
                 let target = target.restore().map_err(|_| WireErrorCode::Unavailable)?;

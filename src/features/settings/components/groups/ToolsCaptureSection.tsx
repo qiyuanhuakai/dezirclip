@@ -92,11 +92,11 @@ const ToolsCaptureSection = ({
     const [ocrLoadFailed, setOcrLoadFailed] = useState(false);
     const [panelSaving, setPanelSaving] = useState(false);
     const [hotkeyError, setHotkeyError] = useState<string | null>(null);
-    const { report, desktopInteractions, portalShortcuts } = usePlatformCapabilities();
+    const { report, desktopInteractions, portalShortcuts, foregroundClipboard } = usePlatformCapabilities();
     const portalScreenshot = Boolean(report?.native_wayland &&
         report.window_interactions?.screenshot.availability.status === "available");
     const screenshotAvailable = desktopInteractions || portalScreenshot;
-    const quickCopy = Boolean(report?.native_wayland && report.write.availability.status === "available");
+    const quickCopy = Boolean(report?.native_wayland && (report.write.availability.status === "available" || foregroundClipboard));
     const [captureError, setCaptureError] = useState<string | null>(null);
     const [capturing, setCapturing] = useState(false);
     const captureNow = async (command: "show_region_selector" | "capture_full_screen") => {
@@ -185,7 +185,7 @@ const ToolsCaptureSection = ({
             </div>}
             {quickPasteEnabled && quickPasteLayout === "ring" &&
                 [{ key: "quick_paste_full_sectors", max: 12, fallback: 8 },
-                 { key: "quick_paste_half_sectors", max: 8, fallback: 5 }].filter(setting => !quickCopy || setting.key === "quick_paste_full_sectors").map(({ key, max, fallback }) => {
+                 { key: "quick_paste_half_sectors", max: 8, fallback: 5 }].map(({ key, max, fallback }) => {
                     const options = Array.from({ length: max - 2 }, (_, index) => {
                         const value = String(index + 3);
                         return { value, label: value };

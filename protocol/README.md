@@ -16,7 +16,11 @@ can request `desktop.clipboard.offer` for an ordinary selected history entry.
 It requires clipboard-copy permission and the current instance and privacy
 epoch. A session-bound snapshot contains the native MIME representations. The
 focused Desktop window publishes them through its local GTK clipboard.
-Protected entries stay on the existing revocable clipboard path.
+Protected entries stay on the existing revocable clipboard path. When
+`desktop.quick.begin` returns `foreground_copy: true`, the client redeems the
+one-shot ticket using `desktop.quick.offer` with the selected history revision.
+It publishes the resulting MIME snapshot while the quick paste window still
+has focus, then dismisses the window.
 
 `schema/*.schema.json` is the wire contract. `scripts/generate-protocol.py`
 generates Rust/Go DTOs and their offline schema bundle, plus the Swift

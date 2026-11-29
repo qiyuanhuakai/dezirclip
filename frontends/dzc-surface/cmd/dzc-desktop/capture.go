@@ -64,6 +64,10 @@ func (s *DesktopShell) Capture(ctx context.Context, full bool, epoch uint64) err
 	return s.resident.send(ctx, residentRequest{Operation: "capture", Full: full, Epoch: epoch}, 115*time.Second)
 }
 
+func (s *DesktopShell) ShowQuickPaste(ctx context.Context) error {
+	return s.resident.send(ctx, residentRequest{Operation: "show-quick-paste"}, 5*time.Second)
+}
+
 func (s *DesktopShell) SetWebviewGpuDisabled(ctx context.Context, disabled bool, epoch uint64) error {
 	return s.resident.send(ctx, residentRequest{Operation: "webview-gpu", Disabled: disabled, Epoch: epoch}, 10*time.Second)
 }

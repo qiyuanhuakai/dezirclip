@@ -513,6 +513,7 @@ const (
     MethodDesktopQuickBegin Method = "desktop.quick.begin"
     MethodDesktopQuickDismiss Method = "desktop.quick.dismiss"
     MethodDesktopQuickPaste Method = "desktop.quick.paste"
+    MethodDesktopQuickOffer Method = "desktop.quick.offer"
     MethodDesktopThemesList Method = "desktop.themes.list"
     MethodDesktopThemesGet Method = "desktop.themes.get"
     MethodDesktopThemesImport Method = "desktop.themes.import"
@@ -916,6 +917,7 @@ type QueueSettingParams struct {
 type QuickTicket struct {
     Token string `json:"token"`
     State RuntimeState `json:"state"`
+    ForegroundCopy *bool `json:"foreground_copy,omitempty"`
 }
 
 type QuickDismissParams struct {

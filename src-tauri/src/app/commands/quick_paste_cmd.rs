@@ -582,13 +582,12 @@ pub fn is_quick_paste_surface_helper_installed(window: tauri::WebviewWindow) -> 
     Ok(crate::app::surface_supervisor::helper_installed())
 }
 
-/// Paste a stored entry by id. The actual clipboard write + keystroke
-/// simulation goes through [`clipboard_ops::copy_to_clipboard`] so focus
-/// restore, hotkey dispatch, sound cues, and post-paste bookkeeping all
-/// stay on the same code path the main window uses.
+/// Deliver a stored entry through the main-window clipboard code. Wayland
+/// sessions without Data Control publish the offer while the panel has focus.
 #[tauri::command]
 pub async fn paste_quick_paste_selection(
     app: AppHandle,
+    window: tauri::WebviewWindow,
     state: tauri::State<'_, HistoryService>,
     entry_id: i64,
     expected_host_instance_id:Option<String>,
@@ -607,6 +606,18 @@ pub async fn paste_quick_paste_selection(
 
     // The paste pipeline hides the overlay before it returns to its caller.
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
+
+    if copy_only && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
+        .await.map_err(|error| error.to_string())?
+    {
+        if window.label() != QUICK_PASTE_LABEL {
+            return Err("QuickPasteWindowRequired".into());
+        }
+        clipboard_ops::copy_foreground_clipboard_entry(
+            window, entry_id, expected_host_instance_id, None, with_format, None,
+        ).await?;
+        return hide_quick_paste(app);
+    }
 
     clipboard_ops::copy_to_clipboard_bound(
         app.clone(),

@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
+	"log"
 	"runtime"
 	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -446,6 +448,20 @@ func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 		n.text("quick_paste_enabled"), n.text("quick_paste_enabled_hint"))
 	if n.displayedToggle("app.quick_paste_enabled", true) {
 		n.shortcutSetting(c, "app.quick_paste_hotkey", n.text("quick_paste_hotkey_label"), "Ctrl+Shift+V")
+		if platform.NativeWayland() {
+			kit.SettingsDataActions(c.Key("open-quick-paste"), func() {
+				kit.SettingsDataAction(c, n.text("open_quick_paste"), "", n.preferenceUnavailable("app.quick_paste_enabled")).
+					OnClick(func() {
+						if n.session != nil {
+							go func(session context.Context) {
+								if err := n.shell.ShowQuickPaste(session); err != nil {
+									log.Printf("Opening quick paste: %v", err)
+								}
+							}(n.session)
+						}
+					})
+			})
+		}
 		layoutChoices := make([]uikit.SelectOption, 0, len(nativeQuickPasteLayout.Values))
 		for _, value := range nativeQuickPasteLayout.Values {
 			layoutChoices = append(layoutChoices, uikit.SelectOption{Value: value, Label: n.text(nativeQuickPasteLayout.OptionLabelKeys[value])})

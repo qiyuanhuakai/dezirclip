@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -347,17 +348,34 @@ func (p *Panel) finishDesktopDisplay(id int64, restore bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		var err error
-		if id != 0 {
-			err = host.PasteQuickSelection(ctx, ticket, state, id)
-		} else {
+		var data transfer.Data
+		foreground := id != 0 && ticket.ForegroundCopy != nil && *ticket.ForegroundCopy
+		switch {
+		case id == 0:
 			err = host.DismissQuickPaste(ctx, ticket, restore)
-		}
-		if err != nil {
-			log.Printf("Quick paste action failed: %v", err)
+		case foreground:
+			var offer protocol.ClipboardOffer
+			offer, err = host.QuickClipboardOffer(ctx, ticket, state, id)
+			if err == nil {
+				data, err = platform.DecodeClipboardOffer(offer)
+			}
+		default:
+			err = host.PasteQuickSelection(ctx, ticket, state, id)
 		}
 		window.Update(func() {
 			if p.model.Display != ticket.Token {
 				return
+			}
+			if foreground && err == nil {
+				if !window.IsFocused() || !window.IsVisible() ||
+					p.model.State.PrivacyEpoch != state.PrivacyEpoch || p.model.State.HistoryRevision != state.HistoryRevision {
+					err = errors.New("focused quick paste selection changed")
+				} else {
+					err = mygo.Clipboard.Write(data)
+				}
+			}
+			if err != nil {
+				log.Printf("Quick paste action failed: %v", err)
 			}
 			p.local.notice = id != 0 && err != nil
 			p.releaseDesktopDisplay()

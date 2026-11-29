@@ -147,6 +147,7 @@ public enum Method: String, Codable, Sendable {
     case desktopQuickBegin = "desktop.quick.begin"
     case desktopQuickDismiss = "desktop.quick.dismiss"
     case desktopQuickPaste = "desktop.quick.paste"
+    case desktopQuickOffer = "desktop.quick.offer"
     case desktopThemesList = "desktop.themes.list"
     case desktopThemesGet = "desktop.themes.get"
     case desktopThemesImport = "desktop.themes.import"

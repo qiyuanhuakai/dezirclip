@@ -206,6 +206,38 @@ func (client *Client) PasteQuickSelection(ctx context.Context, ticket protocol.Q
 	return err
 }
 
+// QuickClipboardOffer consumes a foreground-copy ticket and reads the authorized MIME data.
+func (client *Client) QuickClipboardOffer(ctx context.Context, ticket protocol.QuickTicket, state protocol.RuntimeState, id int64) (protocol.ClipboardOffer, error) {
+	if err := client.checkFocusTicket(ticket, state); err != nil {
+		return protocol.ClipboardOffer{}, err
+	}
+	selection := protocol.QuickPasteParams{
+		ServiceInstanceId:       state.ServiceInstanceId,
+		ExpectedEpoch:           state.PrivacyEpoch,
+		ExpectedHistoryRevision: state.HistoryRevision,
+		Token:                   ticket.Token,
+		Id:                      id,
+	}
+	return client.clipboardOffer(ctx, protocol.MethodDesktopQuickOffer, selection, state.ServiceInstanceId, state.PrivacyEpoch)
+}
+
+func (client *Client) ClipboardOffer(ctx context.Context, params protocol.DesktopCopyParams) (protocol.ClipboardOffer, error) {
+	return client.clipboardOffer(ctx, protocol.MethodDesktopClipboardOffer, params, params.ServiceInstanceId, params.ExpectedEpoch)
+}
+
+func (client *Client) clipboardOffer(ctx context.Context, method protocol.Method, params any, instance string, epoch uint64) (protocol.ClipboardOffer, error) {
+	var snapshot protocol.BodySnapshot
+	if err := client.Call(ctx, method, params, "BodySnapshot", &snapshot); err != nil {
+		return protocol.ClipboardOffer{}, err
+	}
+	if snapshot.State.ServiceInstanceId != instance || snapshot.State.PrivacyEpoch != epoch {
+		return protocol.ClipboardOffer{}, ErrProtocol
+	}
+	var offer protocol.ClipboardOffer
+	err := client.ReadSnapshot(ctx, snapshot, "ClipboardOffer", &offer)
+	return offer, err
+}
+
 func (client *Client) DismissQuickPaste(ctx context.Context, ticket protocol.QuickTicket, restore bool) error {
 	if err := client.checkFocusTicket(ticket, ticket.State); err != nil {
 		return err

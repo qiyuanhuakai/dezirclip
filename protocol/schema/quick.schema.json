@@ -12,6 +12,9 @@
         },
         "state": {
           "$ref": "https://dezirclip.local/protocol/v1/events.schema.json#/$defs/RuntimeState"
+        },
+        "foreground_copy": {
+          "type": "boolean"
         }
       },
       "required": [

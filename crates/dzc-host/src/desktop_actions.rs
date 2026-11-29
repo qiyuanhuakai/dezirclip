@@ -86,12 +86,21 @@ impl Host {
             if request.paste || request.id == 0 || request.derived_text.is_some() || request.expected_paste_target.is_some() {
                 return Err(WireErrorCode::InvalidRequest);
             }
-            if !dzc_platform::runtime::is_native_wayland() || !matches!(
-                dzc_platform::wayland::WaylandClipboardBackend::probe(),
-                Err(dzc_platform::wayland::WaylandError::DataControlUnavailable),
-            ) {
+            if !dzc_platform::runtime::needs_foreground_clipboard() {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
+            self.foreground_clipboard_snapshot(session, request)
+        }
+    }
+
+    pub(crate) fn foreground_clipboard_snapshot(&self, session: &Session, request: DesktopCopyParams) -> Result<Value, WireErrorCode> {
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (session, request);
+            Err(WireErrorCode::UnsupportedCapability)
+        }
+        #[cfg(target_os = "linux")]
+        {
             let now = crate::router::now_ms()?;
             let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
             let mut payload = self.selected_clipboard_payload(&selection, None, now)?;

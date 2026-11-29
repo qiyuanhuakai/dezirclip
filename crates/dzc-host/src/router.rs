@@ -456,9 +456,13 @@ impl Host {
                     methods.extend(["desktop.paste.target", "desktop.queue.next"]);
                 }
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
-                if session.peer.is_some() && self.actions.can_copy()
-                    && (self.actions.can_paste() || dzc_platform::runtime::is_native_wayland()) {
-                    methods.extend(["desktop.quick.begin","desktop.quick.dismiss","desktop.quick.paste"]);
+                if session.peer.is_some() {
+                    let wayland = dzc_platform::runtime::is_native_wayland();
+                    if self.actions.can_copy() && (self.actions.can_paste() || wayland) {
+                        methods.extend(["desktop.quick.begin", "desktop.quick.dismiss", "desktop.quick.paste"]);
+                    } else if can(Permission::ClipboardCopy) && dzc_platform::runtime::needs_foreground_clipboard() {
+                        methods.extend(["desktop.quick.begin", "desktop.quick.dismiss", "desktop.quick.offer"]);
+                    }
                 }
                 methods.extend(["desktop.tags.counts", "desktop.tags.colors", "desktop.tags.color", "desktop.tags.delete_contents",
                     "desktop.tags.delete_entries", "desktop.history.count"]);
@@ -854,7 +858,7 @@ impl Host {
                 result("QuickPreferences", QuickPreferences { enabled, hotkey, layout: Some(if layout == "ring" { layout } else { "list".into() }), full_sectors: Some(full), half_sectors: Some(half) })
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
-            Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickPaste => self.quick_request(session, request.method, request.params),
+            Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |
             Method::DesktopQueueConfigure | Method::DesktopQueueNext => self.queue_request(session, request.method, request.params),

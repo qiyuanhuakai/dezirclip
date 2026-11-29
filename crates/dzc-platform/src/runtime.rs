@@ -203,6 +203,18 @@ fn native_payload(payload: ClipboardPayload) -> PlatformResult<crate::native_cli
     })
 }
 
+pub fn needs_foreground_clipboard() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        is_native_wayland() && matches!(
+            crate::wayland::WaylandClipboardBackend::probe(),
+            Err(crate::wayland::WaylandError::DataControlUnavailable),
+        )
+    }
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
 #[cfg(target_os = "linux")]
 pub fn foreground_clipboard_representations(payload: ClipboardPayload) -> PlatformResult<Vec<crate::wayland::MimeData>> {
     crate::wayland::representations(native_payload(payload)?)

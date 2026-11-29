@@ -751,6 +751,8 @@ pub enum Method {
     DesktopQuickDismiss,
     #[serde(rename = "desktop.quick.paste")]
     DesktopQuickPaste,
+    #[serde(rename = "desktop.quick.offer")]
+    DesktopQuickOffer,
     #[serde(rename = "desktop.themes.list")]
     DesktopThemesList,
     #[serde(rename = "desktop.themes.get")]
@@ -1322,6 +1324,8 @@ pub struct QueueSettingParams {
 pub struct QuickTicket {
     pub token: String,
     pub state: RuntimeState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foreground_copy: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

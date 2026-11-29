@@ -52,6 +52,8 @@ MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再
 
 同一 GNOME 环境中，两端可从具有键盘焦点的窗口复制普通历史记录。Host 按当前实例与隐私 epoch 校验选中项，并沿用原生 MIME 格式转换。独立接收端验证了纯文本、HTML、PNG 和文件 URI。受保护条目仍走可撤销的原生剪贴板路径。前台复制的能力独立于后台监听和自动粘贴。
 
+如果桌面没有提供全局快捷键门户，两端均可从「设置 → 工具」打开快贴。在 GNOME 46 的原生 Wayland 会话中，两端都通过列表和双环将所选条目复制到剪贴板，收起面板后使用 Ctrl+V 将完整文本粘贴到独立的 GTK 编辑器。双环贴边、收起成把手与再次展开需要桌面提供 Layer Shell。
+
 全屏和区域截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，全屏截图直接复制系统批准的图像。支持 Layer Shell 时，全屏截图会在合成器选定的输出上显示缩略图，从中央缩向右下角后消失。浮层不接受鼠标或键盘输入。缺少 Layer Shell 或隐私会话正在运行时，使用不带图像的桌面通知。区域截图将批准的画面按原比例放进选择器，拖选后只复制选区，取消保留剪贴板原值。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中，两端通过了 1280×720 全屏截图、缩略图反馈、输入焦点保留和通知回退，以及 360×190 区域重复截图和取消测试。
 
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中接入渲染设备并禁用 XWayland。两端通过 KDE 门户完成授权，将 1280×800 全屏截图写入剪贴板。原生协议记录确认浮层持续绘制、使用空鼠标输入区域、没有获取键盘焦点，并在动画结束后销毁。KDE 门户还会在系统图片目录生成截图文件。隐私会话只控制 DezirClip 的历史记录与反馈展示。 [KDE 截图门户实现](https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/screenshot.cpp)

@@ -1853,6 +1853,7 @@
         "desktop.quick.begin",
         "desktop.quick.dismiss",
         "desktop.quick.paste",
+        "desktop.quick.offer",
         "desktop.themes.list",
         "desktop.themes.get",
         "desktop.themes.import",
@@ -3771,7 +3772,10 @@
           "if": {
             "properties": {
               "method": {
-                "const": "desktop.quick.paste"
+                "enum": [
+                  "desktop.quick.paste",
+                  "desktop.quick.offer"
+                ]
               }
             },
             "required": [
@@ -5748,6 +5752,9 @@
         },
         "state": {
           "$ref": "#/$defs/RuntimeState"
+        },
+        "foreground_copy": {
+          "type": "boolean"
         }
       },
       "required": [

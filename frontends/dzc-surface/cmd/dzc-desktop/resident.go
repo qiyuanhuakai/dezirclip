@@ -631,6 +631,9 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									reply(err)
 								case "capture":
 									selector.Capture(request.Full, request.Epoch, reply)
+								case "show-quick-paste":
+									panel.ShowDesktop()
+									reply(nil)
 								case "recording":
 									if request.Disabled {
 										reply(recorder.stop())
