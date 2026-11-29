@@ -6,12 +6,15 @@ import { zh } from "../src/locales/zh.ts";
 import { tw } from "../src/locales/tw.ts";
 
 const desktop = new URL("../frontends/dzc-surface/cmd/dzc-desktop/", import.meta.url);
+const native = new URL("../frontends/dzc-surface/internal/desktop/native/", import.meta.url);
 export function usedNativeMainMessageKeys() {
   const keys = new Set();
-  for (const name of readdirSync(desktop)) {
-    if (!/^native_main.*\.go$/.test(name) || name.endsWith("_test.go")) continue;
-    const source = readFileSync(new URL(name, desktop), "utf8");
-    for (const [, key] of source.matchAll(/\.text\("([a-z0-9_.]+)"/g)) keys.add(key);
+  for (const [directory, files] of [[desktop, /^native_main.*\.go$/], [native, /\.go$/]]) {
+    for (const name of readdirSync(directory)) {
+      if (!files.test(name) || name.endsWith("_test.go")) continue;
+      const source = readFileSync(new URL(name, directory), "utf8");
+      for (const [, key] of source.matchAll(/\btext\("([a-z0-9_.]+)"/g)) keys.add(key);
+    }
   }
   const catalog = JSON.parse(readFileSync(new URL("../protocol/settings.catalog.json", import.meta.url), "utf8"));
   for (const [group, settings] of Object.entries(catalog)) {

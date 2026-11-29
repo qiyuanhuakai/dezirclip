@@ -12,16 +12,24 @@ import (
 // QRDialog owns the preview and cancellation for one authorized clipboard entry.
 // Its state is changed on the UI thread. Callbacks post worker results to that thread.
 type QRDialog struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	request protocol.DesktopQrCopyParams
-	open    bool
-	loading bool
-	image   ui.ImageSource
-	summary string
-	message string
-	failed  bool
+	ctx      context.Context
+	cancel   context.CancelFunc
+	request  protocol.DesktopQrCopyParams
+	open     bool
+	loading  bool
+	image    ui.ImageSource
+	summary  string
+	feedback qrFeedback
 }
+
+type qrFeedback uint8
+
+const (
+	qrNoFeedback qrFeedback = iota
+	qrPreviewUnavailable
+	qrCopyFailed
+	qrCopied
+)
 
 func NewQRDialog(session context.Context, entry protocol.DesktopEntryParams) *QRDialog {
 	ctx, cancel := context.WithCancel(session)
@@ -55,7 +63,7 @@ func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) 
 			}
 			d.loading = false
 			if image == nil {
-				d.message, d.failed = "native_qr_unavailable", true
+				d.feedback = qrPreviewUnavailable
 				return
 			}
 			d.image, d.summary, d.request.ContentSha256 = image, preview.Summary, preview.ContentSha256
@@ -67,7 +75,7 @@ func (d *QRDialog) Ready() bool { return d.image != nil && d.ctx.Err() == nil }
 
 func (d *QRDialog) Copy(write func(context.Context, protocol.DesktopQrCopyParams) error, post func(func())) {
 	request := d.request
-	d.message, d.failed = "", false
+	d.feedback = qrNoFeedback
 	go func() {
 		ctx, cancel := context.WithTimeout(d.ctx, 5*time.Second)
 		defer cancel()
@@ -77,10 +85,10 @@ func (d *QRDialog) Copy(write func(context.Context, protocol.DesktopQrCopyParams
 				return
 			}
 			if err != nil {
-				d.message, d.failed = "native_qr_copy_failed", true
+				d.feedback = qrCopyFailed
 				return
 			}
-			d.message = "tag_copied"
+			d.feedback = qrCopied
 		})
 	}()
 }
@@ -99,12 +107,13 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...strin
 			})
 			ui.Text(c, d.summary).TextColor(c.Theme().TextMuted).Wrap()
 		}
-		if d.message != "" {
-			color := c.Theme().TextMuted
-			if d.failed {
-				color = c.Theme().Danger
-			}
-			ui.Text(c, text(d.message)).TextColor(color).Wrap()
+		switch d.feedback {
+		case qrPreviewUnavailable:
+			ui.Text(c, text("native_qr_unavailable")).TextColor(c.Theme().Danger).Wrap()
+		case qrCopyFailed:
+			ui.Text(c, text("native_qr_copy_failed")).TextColor(c.Theme().Danger).Wrap()
+		case qrCopied:
+			ui.Text(c, text("tag_copied")).TextColor(c.Theme().TextMuted).Wrap()
 		}
 		ui.Row(c).Gap(6).Wrap().Justify(ui.End).Children(func() {
 			if kit.Button(c, uikit.ButtonOptions{Label: text("common_close"), Disabled: busy}).Clicked() {

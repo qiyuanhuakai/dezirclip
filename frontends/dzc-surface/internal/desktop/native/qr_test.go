@@ -54,7 +54,7 @@ func TestQRDialogKeepsEntryAuthorizationAndDropsClosedResults(t *testing.T) {
 		return nil
 	}, dispatch)
 	nextResult()()
-	if form.message != "tag_copied" {
+	if form.feedback != qrCopied {
 		t.Fatal("copy acknowledgement did not reach the dialog")
 	}
 
