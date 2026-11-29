@@ -5,14 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"sync"
 	"time"
 
+	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
-
-// A reply with release notes may be larger than the default scanner buffer.
-const residentFrameLimit = 2 * 1024 * 1024
 
 // The resident owns the tray and native selector. Only its main child has these pipes.
 type residentRequest struct {
@@ -46,11 +43,7 @@ type residentReply struct {
 type residentBridge struct {
 	output     io.Writer
 	grantFocus func() error
-	mu         sync.Mutex
-	id         uint64
-	pending    chan residentReply
-	operation  string
-	finished   chan struct{}
+	requests   desktopruntime.ResidentRequests[residentReply]
 }
 
 var errReconnect = errors.New("ProfileReconnectRequired")
@@ -96,109 +89,58 @@ func (c *residentBridge) send(ctx context.Context, request residentRequest, dead
 }
 
 func (c *residentBridge) exchange(ctx context.Context, request residentRequest, deadline time.Duration, response *residentReply) error {
-	timeout, cancel := context.WithCancel(ctx)
-	if deadline > 0 {
-		cancel()
-		timeout, cancel = context.WithTimeout(ctx, deadline)
-	}
-	defer cancel()
-	for {
-		c.mu.Lock()
-		if err := timeout.Err(); err != nil {
-			c.mu.Unlock()
-			return err
-		}
-		if c.pending == nil {
-			break
-		}
-		if !residentBackgroundRequest(c.operation) && !residentBackgroundRequest(request.Operation) {
-			c.mu.Unlock()
-			if request.Operation == "capture" {
-				return errors.New("ScreenshotBusy")
+	reply, err := c.requests.Exchange(ctx, request.Operation, deadline, func(id uint64) error {
+		request.ID = id
+		if request.Operation == "capture" && !request.Full && c.grantFocus != nil {
+			if err := c.grantFocus(); err != nil {
+				return err
 			}
-			return errors.New("ResidentBusy")
 		}
-		// Background synchronization waits for the active request to finish.
-		// Wait before sending anything; a timed-out action is never replayed.
-		finished := c.finished
-		c.mu.Unlock()
-		select {
-		case <-finished:
-		case <-timeout.Done():
-			return timeout.Err()
-		}
-	}
-	c.id++
-	done := make(chan residentReply, 1)
-	c.pending = done
-	c.operation = request.Operation
-	c.finished = make(chan struct{})
-	request.ID = c.id
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		c.pending = nil
-		close(c.finished)
-		c.operation = ""
-		c.mu.Unlock()
-	}()
-	if request.Operation == "capture" && !request.Full && c.grantFocus != nil {
-		if err := c.grantFocus(); err != nil {
-			return err
-		}
-	}
-	if err := json.NewEncoder(c.output).Encode(request); err != nil {
+		return json.NewEncoder(c.output).Encode(request)
+	})
+	if err != nil {
 		return err
 	}
-	select {
-	case reply := <-done:
-		if request.Operation == "move-profile" && reply.Success && reply.Reconnect {
-			return errReconnect
-		}
-		if !reply.Success {
-			if request.Operation == "restart-admin" {
-				if reply.Error != "" {
-					return errors.New(reply.Error)
-				}
-				return errors.New("ElevationUnavailable")
-			}
-			if request.Operation == "recording" || request.Operation == "native-panel" || request.Operation == "test-hotkey" || request.Operation == "main-hotkeys" || request.Operation == "panel-hotkey" || request.Operation == "search-hotkey" || request.Operation == "paste-hotkey" {
-				if reply.Error != "" {
-					return errors.New(reply.Error)
-				}
-				return errors.New("NativeShortcutUnavailable")
-			}
-			if request.Operation == "move-profile" || request.Operation == "relaunch-profile" {
-				if reply.Error != "" {
-					return errors.New(reply.Error)
-				}
-				return errors.New("ProfileMoveUnavailable")
-			}
-			if request.Operation == "capture" {
-				return errors.New("ScreenshotUnavailable")
-			}
-			if request.Operation == "pin-preview" {
-				return errors.New("PreviewUnavailable")
-			}
-			if request.Operation == "webview-gpu" {
-				return errors.New("WebViewRebuildUnavailable")
-			}
-			if (request.Operation == "install-update" || request.Operation == "update-check") && reply.Error != "" {
+	if request.Operation == "move-profile" && reply.Success && reply.Reconnect {
+		return errReconnect
+	}
+	if !reply.Success {
+		if request.Operation == "restart-admin" {
+			if reply.Error != "" {
 				return errors.New(reply.Error)
 			}
-			return errors.New("TrayUnavailable")
+			return errors.New("ElevationUnavailable")
 		}
-		if response != nil {
-			*response = reply
+		if request.Operation == "recording" || request.Operation == "native-panel" || request.Operation == "test-hotkey" || request.Operation == "main-hotkeys" || request.Operation == "panel-hotkey" || request.Operation == "search-hotkey" || request.Operation == "paste-hotkey" {
+			if reply.Error != "" {
+				return errors.New(reply.Error)
+			}
+			return errors.New("NativeShortcutUnavailable")
 		}
-		return nil
-	case <-timeout.Done():
-		return timeout.Err()
+		if request.Operation == "move-profile" || request.Operation == "relaunch-profile" {
+			if reply.Error != "" {
+				return errors.New(reply.Error)
+			}
+			return errors.New("ProfileMoveUnavailable")
+		}
+		if request.Operation == "capture" {
+			return errors.New("ScreenshotUnavailable")
+		}
+		if request.Operation == "pin-preview" {
+			return errors.New("PreviewUnavailable")
+		}
+		if request.Operation == "webview-gpu" {
+			return errors.New("WebViewRebuildUnavailable")
+		}
+		if (request.Operation == "install-update" || request.Operation == "update-check") && reply.Error != "" {
+			return errors.New(reply.Error)
+		}
+		return errors.New("TrayUnavailable")
 	}
-}
-
-func residentBackgroundRequest(operation string) bool {
-	return operation == "appearance" || operation == "update-check"
+	if response != nil {
+		*response = reply
+	}
+	return nil
 }
 
 func (c *residentBridge) accept(line string) residentReply {
@@ -206,13 +148,6 @@ func (c *residentBridge) accept(line string) residentReply {
 	if json.Unmarshal([]byte(line), &reply) != nil {
 		return residentReply{}
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pending != nil && c.id == reply.ID {
-		select {
-		case c.pending <- reply:
-		default:
-		}
-	}
+	c.requests.Accept(reply.ID, reply)
 	return reply
 }

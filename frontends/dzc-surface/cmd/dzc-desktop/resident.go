@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/screenshot"
 )
@@ -383,8 +383,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				}
 			}
 			go func() {
-				scanner := bufio.NewScanner(events)
-				scanner.Buffer(nil, residentFrameLimit)
+				scanner := desktopruntime.NewResidentScanner(events)
 				for scanner.Scan() {
 					line := scanner.Text()
 					if value, found := strings.CutPrefix(line, "tray-show:"); found {

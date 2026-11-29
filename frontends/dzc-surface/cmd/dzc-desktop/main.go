@@ -2,7 +2,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -398,8 +397,7 @@ func run() error {
 		win.OnClose(func(*mygo.CloseEvent) { observeSize() })
 		go func() {
 			var trayState trayToggleState
-			commands := bufio.NewScanner(os.Stdin)
-			commands.Buffer(nil, residentFrameLimit)
+			commands := desktopruntime.NewResidentScanner(os.Stdin)
 			for commands.Scan() {
 				command := commands.Text()
 				if len(command) > 0 && command[0] == '{' {
@@ -487,6 +485,7 @@ func run() error {
 					})
 				}
 			}
+			shell.resident.requests.Close()
 			diagnostics.record("resident-pipe-ended", 0, commands.Err())
 			mygo.App.Quit()
 		}()
