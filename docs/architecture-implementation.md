@@ -641,3 +641,29 @@ Rust Core 套件完成通过，Windows 和 Linux 的 Go 套件及 Linux 原生�
 ### C5 条目编辑源码凭据
 
 `9abf3dd1` 的源码准入首轮耗时 14 分 21 秒。通过固定 artifact ID `15295762791` 读回，ZIP 的 SHA-256 为 `c3f9b1697f76c2ad7ce7c6a59d36dbe1945d43fd5e38b1cce116f5fd329e794b`。核对了同一源码及 attempt、Windows/Linux x64 和全部 44 项必需结果。两平台的真实 Service 日志均确认了条目冲突、隐私代次和写入确认。 [源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46224571103)
+
+
+### v0.3.0-alpha.1 后端与发布验收
+
+表情收藏的文件选择、拖入、预览、列表和移除由共享 Host 校验。自定义背景由同一 Host 实现核对当前选择、路径与隐私代次，Embedded 直接返回选中的图片，Service 保持有界快照。Windows 与 Linux 通过真实图片和过期代次回归。Windows 托管预检识别出短路径和长路径对同一收藏返回不同标识，最终提交统一使用已校验的规范路径。设置目录增加采集文件、历史容量、方向键与字体元数据，保留历史默认值与现有字符串协议。
+
+最终签名包使用源码 `c095a631`。开发 CI 首轮 5 分 28 秒通过。正式 tag 的 44 项源码检查、四目标构建与双平台最终包运行均在原 attempt 通过。Windows 的两个产品验收使用 Unicode profile，MyGo 额外验证锁定 Service 时拒绝覆盖和卸载，并从中断安装的残留恢复。Linux x64 与 ARM64 分别完成 6 组与 4 组包管理器事务。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46238026555) [正式 tag 首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46238023327)
+
+首轮 18 分 30 秒时结束，封存和公开两个任务被跳过，未在 20 分钟内上线。后续 CI 将封存依赖改为显式条件并保留实际源码及产物校验。真实恢复流程用 1 分 47 秒结束，在不重建或替换任何产品资产的情况下封存原草稿并同步 Preview。从原首轮触发到 Preview 读回共 32 分 28 秒。原始 release ID 为 `462147504`，冻结附件 ID `807582743`，SHA-256 为 `5422a51f777af951b365c0ce1456881a0fd88c8d40c1b9439e2aa86fe4df4151`。已核对 40 个下载文件的 ID、大小和摘要及 Preview 的 8 个签名条目。Stable 仍为 v0.2.0。 [发布](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.0-alpha.1) [真实恢复](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46240323073)
+
+### R8 已发布源码复算
+
+用同一分类规则从 Git blob 复算规范基线 `1f1641a0` 与发布源码 `c095a631`，范围为 Rust、Go、Python、Swift、TS/TSX、JS/MJS 与 JSON。目录与生成标记用于区分测试、配置、镜像及历史证据，Rust 测试属性通过语法树提取。这次分类规则应用于两边，历史中间报告的细分类沿用其当时口径。
+
+| 类别 | 基线 | 发布源码 | 差额 |
+|---|---:|---:|---:|
+| 产品代码 | 109,849 | 117,345 | +7,496 |
+| 工具 | 12,858 | 16,441 | +3,583 |
+| 独立测试与夹具 | 38,235 | 43,516 | +5,281 |
+| Rust 内联测试 | 30,863 | 32,462 | +1,599 |
+| 生成内容与镜像 | 40,421 | 22,041 | −18,380 |
+| 作者数据与配置 | 7,469 | 7,448 | −21 |
+| 历史证据 | 6,304 | 6,304 | 0 |
+| 合计 | 245,999 | 245,557 | −442 |
+
+比对原始 blob 识别出 8 个原样移动文件，共 1,780 行。Core legacy bridge 为实际退役。旧 Python 集成仍由 standalone CLI 归档提供，历史 CI workflow 仍有兼容检查消费者。macOS 实机阶段留待 SwiftUI 工作。正常 tag 使用修复后的新封存条件、最终候选冷暖缓存对照及完整性能矩阵仍缺同口径实证。
