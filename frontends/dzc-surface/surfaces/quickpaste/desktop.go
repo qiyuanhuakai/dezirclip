@@ -96,7 +96,7 @@ func (p *Panel) prepareDesktopWindow() {
 		}
 	})
 	p.window.OnBlur(func() {
-		if p.window != window || p.keepRingDuringDrag(window) {
+		if p.window != window || p.ringExpanded != nil || p.keepRingDuringDrag(window) {
 			return
 		}
 		const settle = 150 * time.Millisecond
@@ -104,7 +104,7 @@ func (p *Panel) prepareDesktopWindow() {
 			request := p.local.request
 			time.AfterFunc(delay, func() {
 				mygo.RunOnMain(func() {
-					if !p.stopping && request == p.local.request && window == p.window && !window.IsFocused() {
+					if !p.stopping && request == p.local.request && window == p.window && p.ringExpanded == nil && !window.IsFocused() {
 						p.dismiss("blur")
 					}
 				})

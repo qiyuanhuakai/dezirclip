@@ -380,7 +380,7 @@ pub fn tuck_quick_paste_ring(
     };
     #[cfg(target_os = "linux")]
     if let Some(layer) = layer {
-        layer.place(target.x, target.y, target.width, target.height);
+        layer.place_ring_tab(target.x, target.y, target.width, target.height, tucked);
         *saved = expanded;
         return Ok(true);
     }

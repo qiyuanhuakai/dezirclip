@@ -14,6 +14,7 @@ struct LayerApi {
     layer: unsafe extern "C" fn(GtkWindow, c_int),
     zone: unsafe extern "C" fn(GtkWindow, c_int),
     keyboard: unsafe extern "C" fn(GtkWindow, c_int),
+    monitor: unsafe extern "C" fn(GtkWindow, *mut gtk::gdk::ffi::GdkMonitor),
     anchor: unsafe extern "C" fn(GtkWindow, c_int, c_int),
     margin: unsafe extern "C" fn(GtkWindow, c_int, c_int),
     get_anchor: unsafe extern "C" fn(GtkWindow, c_int) -> c_int,
@@ -33,6 +34,7 @@ impl LayerApi {
                 layer: *library.get(b"gtk_layer_set_layer\0").ok()?,
                 zone: *library.get(b"gtk_layer_set_exclusive_zone\0").ok()?,
                 keyboard: *library.get(b"gtk_layer_set_keyboard_mode\0").ok()?,
+                monitor: *library.get(b"gtk_layer_set_monitor\0").ok()?,
                 anchor: *library.get(b"gtk_layer_set_anchor\0").ok()?,
                 margin: *library.get(b"gtk_layer_set_margin\0").ok()?,
                 get_anchor: *library.get(b"gtk_layer_get_anchor\0").ok()?,
@@ -95,8 +97,8 @@ impl LayerPanel {
                 (panel.api.layer)(window, OVERLAY);
                 // Use the output edges, including the space reserved by a bar.
                 (panel.api.zone)(window, -1);
-                (panel.api.keyboard)(window, keyboard);
             }
+            (panel.api.keyboard)(window, keyboard);
         }
         Some(panel)
     }
@@ -115,6 +117,7 @@ impl LayerPanel {
     }
 
     pub(crate) fn center(&self, width: i32, height: i32) {
+        unsafe { (self.api.monitor)(self.pointer(), std::ptr::null_mut()) };
         self.set_origin(None);
         self.resize(width, height);
     }
@@ -122,6 +125,24 @@ impl LayerPanel {
     pub(crate) fn place(&self, x: i32, y: i32, width: i32, height: i32) {
         self.set_origin(Some((x, y)));
         self.resize(width, height);
+    }
+
+    pub(crate) fn place_ring_tab(&self, x: i32, y: i32, width: i32, height: i32, tucked: bool) {
+        if tucked {
+            // KWin may retain the seat focus on a mapped layer when its
+            // interactivity changes. Unmap and restore on the same output.
+            let monitor = self.window.window().and_then(|surface| self.window.display().monitor_at_window(&surface));
+            self.window.hide();
+            if let Some(monitor) = monitor {
+                unsafe { (self.api.monitor)(self.pointer(), monitor.as_ptr()) };
+            }
+            unsafe { (self.api.keyboard)(self.pointer(), 0) };
+            self.place(x, y, width, height);
+            self.window.show();
+        } else {
+            unsafe { (self.api.keyboard)(self.pointer(), KEYBOARD_EXCLUSIVE) };
+            self.place(x, y, width, height);
+        }
     }
 
     fn resize(&self, width: i32, height: i32) {

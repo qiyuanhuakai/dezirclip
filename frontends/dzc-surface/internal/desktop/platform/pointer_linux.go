@@ -49,6 +49,11 @@ type layerShellAPI struct {
 	show         func(uintptr)
 }
 
+const (
+	layerKeyboardNone      = 0
+	layerKeyboardExclusive = 1
+)
+
 var layerShell = sync.OnceValue(func() layerShellAPI {
 	var api layerShellAPI
 	lib, err := purego.Dlopen("libgtk-layer-shell.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
@@ -92,13 +97,30 @@ func ShowLayerOutputWithoutInput(window *mygo.Window) bool {
 	for edge := range int32(4) {
 		api.anchor(handle, edge, 1)
 	}
-	const keyboardModeNone = 0
-	api.keyboardMode(handle, keyboardModeNone)
+	api.keyboardMode(handle, layerKeyboardNone)
 	window.SetIgnoreMouseEvents(true)
 	// MyGo's ShowInactive switches layer windows to on-demand keyboard
 	// focus, which KWin can grant on map. Map the configured GTK window.
 	api.show(handle)
 	return true
+}
+
+// SetLayerKeyboardFocus changes keyboard interactivity and preserves pointer
+// input. Call on the UI thread outside of a drawing callback.
+func SetLayerKeyboardFocus(window *mygo.Window, enabled bool) {
+	api := layerShell()
+	if api.keyboardMode == nil || api.show == nil || !IsLayerShell(window) {
+		return
+	}
+	handle := window.NativeHandle()
+	if enabled {
+		api.keyboardMode(handle, layerKeyboardExclusive)
+		return
+	}
+	// KWin can keep keyboard focus while the existing surface remains mapped.
+	window.Hide()
+	api.keyboardMode(handle, layerKeyboardNone)
+	api.show(handle)
 }
 
 func IsLayerShell(window *mygo.Window) bool {

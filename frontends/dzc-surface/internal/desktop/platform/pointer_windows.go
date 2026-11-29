@@ -14,5 +14,6 @@ func PrimaryPointerDown() bool {
 }
 
 func IsLayerShell(*mygo.Window) bool                { return false }
+func SetLayerKeyboardFocus(*mygo.Window, bool)      {}
 func SupportsLayerOutput() bool                     { return false }
 func ShowLayerOutputWithoutInput(*mygo.Window) bool { return false }
