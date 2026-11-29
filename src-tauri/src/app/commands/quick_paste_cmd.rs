@@ -22,7 +22,7 @@
 //! visibility logic so the inline `#[cfg(test)] mod tests` can exercise them
 //! without spinning up a Tauri runtime.
 
-use std::sync::atomic::Ordering;
+use std::sync::{atomic::Ordering, Mutex};
 
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -287,6 +287,115 @@ pub struct RingDrop {
     revision: String,
 }
 
+#[derive(Clone, Copy)]
+struct RingBounds {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+impl RingBounds {
+    fn tucked(self, dock: &str, scale: f64) -> Self {
+        let long = (76. * scale).round() as i32;
+        let short = (24. * scale).round() as i32;
+        let (width, height) = if dock == "top" {
+            (long, short)
+        } else {
+            (short, long)
+        };
+        let width = self.width.min(width);
+        let height = self.height.min(height);
+        let (offset_x, offset_y) = match dock {
+            "top" => ((self.width - width) / 2, 0),
+            "right" => (self.width - width, (self.height - height) / 2),
+            _ => (0, (self.height - height) / 2),
+        };
+        Self {
+            x: self.x + offset_x,
+            y: self.y + offset_y,
+            width,
+            height,
+        }
+    }
+}
+
+static TUCKED_RING: Mutex<Option<(u64, RingBounds)>> = Mutex::new(None);
+
+#[tauri::command]
+pub fn tuck_quick_paste_ring(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    dock: String,
+    revision: String,
+    tucked: bool,
+) -> Result<bool, String> {
+    let revision = revision.parse::<u64>().map_err(|_| "QuickPasteRequestCancelled")?;
+    if window.label() != QUICK_PASTE_LABEL
+        || !matches!(dock.as_str(), "top" | "left" | "right")
+        || !crate::app::surface_supervisor::route_current(&app, revision)
+        || !crate::app::surface_supervisor::quick_paste_presentation(&app).ring
+        || !window.is_visible().unwrap_or(false)
+    {
+        return Ok(false);
+    }
+    let mut saved = TUCKED_RING.lock().map_err(|_| "QuickPasteRequestCancelled")?;
+    #[cfg(target_os = "linux")]
+    let layer = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(&window);
+    let current = saved
+        .filter(|(owner, _)| *owner == revision)
+        .map(|(_, bounds)| bounds);
+    let (expanded, target) = if tucked {
+        if current.is_some() {
+            return Ok(true);
+        }
+        #[cfg(target_os = "linux")]
+        let wayland = layer.as_ref().map(|layer| {
+            let (x, y, width, height) = layer.anchored_bounds();
+            RingBounds { x, y, width, height }
+        });
+        #[cfg(not(target_os = "linux"))]
+        let wayland = None::<RingBounds>;
+        let (bounds, scale) = if let Some(bounds) = wayland {
+            (bounds, 1.)
+        } else {
+            let position = window.outer_position().map_err(|error| error.to_string())?;
+            let size = window.inner_size().map_err(|error| error.to_string())?;
+            let scale = window.scale_factor().map_err(|error| error.to_string())?;
+            (
+                RingBounds {
+                    x: position.x,
+                    y: position.y,
+                    width: size.width as i32,
+                    height: size.height as i32,
+                },
+                scale,
+            )
+        };
+        (Some((revision, bounds)), bounds.tucked(&dock, scale))
+    } else if let Some(bounds) = current {
+        (None, bounds)
+    } else {
+        return Ok(false);
+    };
+    #[cfg(target_os = "linux")]
+    if let Some(layer) = layer {
+        layer.place(target.x, target.y, target.width, target.height);
+        *saved = expanded;
+        return Ok(true);
+    }
+    let previous_size = window.inner_size().map_err(|error| error.to_string())?;
+    window
+        .set_size(tauri::PhysicalSize::new(target.width as u32, target.height as u32))
+        .map_err(|error| error.to_string())?;
+    if let Err(error) = window.set_position(tauri::PhysicalPosition::new(target.x, target.y)) {
+        let _ = window.set_size(previous_size);
+        return Err(error.to_string());
+    }
+    *saved = expanded;
+    Ok(true)
+}
+
 #[tauri::command]
 pub fn dock_quick_paste_ring(
     app: AppHandle,
@@ -340,9 +449,9 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
     #[cfg(not(target_os = "linux"))]
     let layer_drag = false;
     let _ = window.set_shadow(!presentation.ring && !layer_drag);
+    #[cfg(target_os = "windows")]
+    super::ui_cmd::set_windows_ring_frame(window, presentation.ring);
     if presentation.ring {
-        #[cfg(target_os = "windows")]
-        super::ui_cmd::clear_windows_backdrop(window);
         if copy_only {
             if !layer_drag {
                 let _ = window.set_size(tauri::LogicalSize::new(440., 440.));
@@ -390,6 +499,7 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
     let entry_slots = presentation.entry_slots(dock.is_some());
     let _ = app.emit_to(QUICK_PASTE_LABEL, "quick-paste-placement", serde_json::json!({
         "layout": presentation.layout(), "dock": dock, "entry_slots": entry_slots, "copy_only": copy_only,
+        "revision": ticket.revision().to_string(),
         "layer_drag_revision": layer_drag.then(|| ticket.revision().to_string()),
     }));
 

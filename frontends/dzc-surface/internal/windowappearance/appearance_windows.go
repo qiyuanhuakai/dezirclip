@@ -37,6 +37,22 @@ func Apply(w *mygo.Window, theme, mode string, border bool) error {
 	return apply(w, model.BuiltinWindowsBackdrop(theme), mode, border, true)
 }
 
+// SetRingFrame turns off the compositor's rectangular frame for a segmented overlay.
+func SetRingFrame(w *mygo.Window, ring bool) error {
+	hwnd := windows.HWND(w.NativeHandle())
+	policy, corners := uint32(0), uint32(2) // USEWINDOWSTYLE, ROUND
+	if ring {
+		policy, corners = 1, 1 // DISABLED, DONOTROUND
+	}
+	policyErr := windows.DwmSetWindowAttribute(hwnd, 2, unsafe.Pointer(&policy), 4)
+	if windows.RtlGetVersion().BuildNumber >= 22000 {
+		if err := windows.DwmSetWindowAttribute(hwnd, windows.DWMWA_WINDOW_CORNER_PREFERENCE, unsafe.Pointer(&corners), 4); err != nil && policyErr == nil {
+			return err
+		}
+	}
+	return policyErr
+}
+
 // Update keeps the current glass frame when both themes use the same material.
 func Update(w *mygo.Window, previous, theme, mode string, border bool) error {
 	backdrop := model.BuiltinWindowsBackdrop(theme)

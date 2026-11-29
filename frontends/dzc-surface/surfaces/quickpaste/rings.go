@@ -3,6 +3,7 @@ package quickpaste
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -49,7 +50,7 @@ func (p *Panel) keepRingDuringDrag(window *mygo.Window) bool {
 // A native window move may emit several offsets before its final position.
 // Wait for the window to settle, then change geometry only when the dock changes.
 func (p *Panel) scheduleRingDock(window *mygo.Window) {
-	if platform.NativeWayland() || !p.ringLayout || !p.model.Visible || p.stopping {
+	if platform.NativeWayland() || !p.ringLayout || !p.model.Visible || p.stopping || p.ringExpanded != nil {
 		return
 	}
 	if p.ringMove != nil {
@@ -60,7 +61,7 @@ func (p *Panel) scheduleRingDock(window *mygo.Window) {
 	p.ringMove = time.AfterFunc(180*time.Millisecond, func() {
 		mygo.RunOnMain(func() {
 			if epoch != p.ringMoveEpoch || window != p.window || p.stopping ||
-				!p.ringLayout || !p.model.Visible || display != p.model.Display {
+				!p.ringLayout || !p.model.Visible || display != p.model.Display || p.ringExpanded != nil {
 				return
 			}
 			p.ringMove = nil
@@ -152,6 +153,76 @@ func (p *Panel) drawRingGrip(c *ui.Context, size ui.Rect, tint ui.Color) {
 			}
 		}
 	})
+}
+
+func tuckedRingBounds(bounds mygo.Rectangle, dock string) mygo.Rectangle {
+	width, height := 24, 76
+	if dock == "top" {
+		width, height = 76, 24
+	}
+	width, height = min(bounds.Width, width), min(bounds.Height, height)
+	switch dock {
+	case "top":
+		bounds.X += (bounds.Width - width) / 2
+	case "left", "right":
+		bounds.Y += (bounds.Height - height) / 2
+		if dock == "right" {
+			bounds.X += bounds.Width - width
+		}
+	}
+	bounds.Width, bounds.Height = width, height
+	return bounds
+}
+
+func (p *Panel) changeRingTuck(tucked bool) {
+	if !p.model.Visible || p.model.PendingAction != "" || p.ringDock == "" {
+		return
+	}
+	if tucked && p.ringExpanded == nil {
+		bounds := p.window.ContentBounds()
+		p.ringExpanded = &bounds
+		p.window.SetContentBounds(tuckedRingBounds(bounds, p.ringDock))
+	} else if !tucked && p.ringExpanded != nil {
+		bounds := *p.ringExpanded
+		p.ringExpanded = nil
+		p.window.SetContentBounds(bounds)
+	}
+	p.pointerKnown = false
+	p.window.Invalidate()
+}
+
+func (p *Panel) drawRingEdgeToggle(c *ui.Context, size ui.Rect, tint ui.Color, tucked bool) {
+	english, chinese := "Collapse quick paste", "收起快速粘贴"
+	var x, y float32
+	switch p.ringDock {
+	case "top":
+		x, y = (size.W-30)/2, 40
+	case "left":
+		x, y = 56, (size.H-22)/2
+	case "right":
+		x, y = size.W-86, (size.H-22)/2
+	}
+	arrow := map[string][2]string{"top": {"⌃", "⌄"}, "left": {"‹", "›"}, "right": {"›", "‹"}}[p.ringDock]
+	glyph := arrow[0]
+	if tucked {
+		english, chinese = "Expand quick paste", "展开快速粘贴"
+		glyph = arrow[1]
+	}
+	label := english
+	if strings.HasPrefix(p.locale, "zh") {
+		label = chinese
+	}
+	toggle := ui.ButtonBase(c.Key("ring-edge-toggle")).Label(label).Tooltip(label).
+		Cursor(ui.CursorPointer).Radius(8).Background(tint.Alpha(.90)).Border(1, c.Theme().Text.Alpha(.15)).
+		Center().Children(func() { ui.Text(c, glyph).FontSize(17).PassThrough() })
+	if tucked {
+		toggle.Fill()
+	} else {
+		toggle.Absolute().Left(x).Top(y).Size(30, 22)
+	}
+	if toggle.Clicked() || tucked && toggle.Hovered() {
+		p.changeRingTuck(!tucked)
+	}
 }
 
 func ringBounds(cursor mygo.Point, area mygo.Rectangle) (mygo.Rectangle, string) {

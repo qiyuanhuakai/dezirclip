@@ -365,6 +365,7 @@ fn main() {
             app::commands::show_quick_paste,
             app::commands::hide_quick_paste,
             app::commands::dock_quick_paste_ring,
+            app::commands::tuck_quick_paste_ring,
             app::commands::is_quick_paste_visible,
             app::commands::get_quick_paste_surface_status,
             app::commands::is_quick_paste_surface_helper_installed,

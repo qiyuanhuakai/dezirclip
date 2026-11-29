@@ -125,6 +125,16 @@ impl LayerPanel {
         }
     }
 
+    pub(crate) fn anchored_bounds(&self) -> (i32, i32, i32, i32) {
+        let (width, height) = self.window.size();
+        let window = self.pointer();
+        // Collapsing is only available after place() has anchored the layer.
+        let (x, y) = unsafe {
+            ((self.api.get_margin)(window, LEFT), (self.api.get_margin)(window, TOP))
+        };
+        (x, y, width, height)
+    }
+
     /// The pointer is in the unchanged surface's local coordinate system
     /// throughout the grab. Translate it to the output that owns the layer.
     pub(crate) fn drop_in_output(

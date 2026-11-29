@@ -48,7 +48,7 @@ GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 �
 
 全屏和区域截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，全屏截图直接复制系统批准的图像。区域截图将批准的画面按原比例放进选择器，拖选后只复制选区，取消保留剪贴板原值。桌面支持通知时会显示复制提示。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中，两端通过了 1280×720 全屏截图及 360×190 区域重复截图和取消测试。
 
-Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，Tauri 可从工具设置打开快速粘贴。选择条目后返回目标应用粘贴。隔离 Sway 已验证两端可以打开面板、选择条目并写入原生剪贴板。MyGo 的快速复制保留原记录使用次数。两种桌面可在支持 Layer Shell 的合成器中从中心拖动双环。松手时由应用按输出边缘定位，顶部、左侧和右侧均可吸附成半环。隔离 Sway 已验证两端的三边吸附和恢复全环。Tauri 在 125% 显示缩放下也通过，切回列表后仍可搜索并复制。桌面未提供 Layer Shell 时由合成器放置窗口，保留手动复制入口。
+Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，Tauri 可从工具设置打开快速粘贴。选择条目后返回目标应用粘贴。隔离 Sway 已验证两端可以打开面板、选择条目并写入原生剪贴板。MyGo 的快速复制保留原记录使用次数。两种桌面可在支持 Layer Shell 的合成器中从中心拖动双环。松手时由应用按输出边缘定位，顶部、左侧和右侧均可吸附成半环。半环的箭头可以将窗口收成贴边小把手，悬浮或点击把手会在原处展开。拖开中央抓手可以恢复全环。隔离 Sway 已验证两端三边吸附、收起、悬浮展开和拖回全环。Tauri 的吸附和脱离也在 125% 显示缩放下通过，切回列表后仍可搜索并复制。桌面未提供 Layer Shell 时由合成器放置窗口，保留手动复制入口。
 
 能力探测只读取已运行门户的接口版本。截图授权由系统在发起截图时处理。Tauri 可通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请主界面、搜索、快速粘贴、全屏截图和区域截图快捷键。实际绑定和使用的按键由桌面授权决定。隔离 D-Bus 测试确认了申请协议和唤起原生 Wayland 窗口。自动粘贴和跨应用焦点恢复仍有合成器限制。
 

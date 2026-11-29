@@ -56,6 +56,7 @@ type Panel struct {
 	ringMoveEpoch   uint64
 	ringGripHovered bool
 	ringDragBlur    bool
+	ringExpanded    *mygo.Rectangle
 	list            *ui.ListState
 	prefetch        pagePrefetch
 	viewRows        *model.View
@@ -651,6 +652,7 @@ func (p *Panel) hideLocal() bool {
 	}
 	p.resetList()
 	p.ringGripHovered, p.ringDragBlur = false, false
+	p.ringExpanded = nil
 	p.model.Clear()
 	p.search = ""
 	if p.window != nil {
@@ -730,6 +732,9 @@ func (p *Panel) applyMaterial() {
 	if err := windowappearance.Apply(p.window, base, p.mode, false); err != nil {
 		log.Printf("quick paste material: %v", err)
 	}
+	if err := windowappearance.SetRingFrame(p.window, p.ringLayout); err != nil {
+		log.Printf("quick paste frame: %v", err)
+	}
 }
 
 func (p *Panel) view(c *ui.Context) {
@@ -765,6 +770,11 @@ func (p *Panel) view(c *ui.Context) {
 	display := p.model.Display
 	if p.ringLayout {
 		p.revokeView()
+		if p.ringExpanded != nil {
+			p.drawRingEdgeToggle(c, ui.Rect{}, background, true)
+			c.OnShortcut(0, ui.KeyEscape, func() { p.dismiss("cancel") })
+			return
+		}
 		rows := p.model.CaptureView(p.word("hidden"))
 		p.viewRows = rows
 		layer := ui.Box(c.Key("rings-" + display)).Fill()
@@ -775,6 +785,9 @@ func (p *Panel) view(c *ui.Context) {
 		layer.Children(func() {
 			p.drawRings(c, kit, background, rows, moved)
 			p.drawRingGrip(c, layer.Bounds(), background)
+			if p.ringDock != "" {
+				p.drawRingEdgeToggle(c, layer.Bounds(), background, false)
+			}
 		})
 		p.bindRingKeys(c, display, rows)
 		return

@@ -129,6 +129,33 @@ pub(super) fn clear_windows_backdrop(window: &WebviewWindow) {
     let _ = window_vibrancy::clear_acrylic(window);
 }
 
+#[cfg(target_os = "windows")]
+pub(super) fn set_windows_ring_frame(window: &WebviewWindow, ring: bool) {
+    use windows::Win32::{
+        Foundation::HWND,
+        Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMNCRP_DISABLED, DWMNCRP_USEWINDOWSTYLE,
+            DWMWA_BORDER_COLOR, DWMWA_NCRENDERING_POLICY, DWMWA_WINDOW_CORNER_PREFERENCE,
+            DWMWCP_DONOTROUND, DWMWCP_ROUND,
+        },
+    };
+    let Ok(hwnd) = window.hwnd() else { return };
+    let hwnd = HWND(hwnd.0 as _);
+    let policy = if ring { DWMNCRP_DISABLED } else { DWMNCRP_USEWINDOWSTYLE };
+    let corners = if ring { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
+    let no_border = 0xffff_fffe_u32;
+    unsafe {
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, (&raw const policy).cast(), 4);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, (&raw const corners).cast(), 4);
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const no_border).cast(), 4);
+    }
+    if ring {
+        clear_windows_backdrop(window);
+        let _ = window.set_shadow(false);
+        webview_memory::force_transparent_background(window);
+    }
+}
+
 #[tauri::command]
 pub fn set_theme(
     app: AppHandle,
@@ -193,6 +220,10 @@ pub fn set_theme(
 
     #[cfg(target_os = "windows")]
     {
+        if window.label() == "quick-paste" && crate::app::surface_supervisor::quick_paste_presentation(&app).ring {
+            set_windows_ring_frame(&window, true);
+            return Ok(());
+        }
         let hwnd = window
             .hwnd()
             .map_err(|e| AppError::Internal(e.to_string()))?;
@@ -233,9 +264,7 @@ pub fn set_theme(
         }
 
         let build = windows_version::OsVersion::current().build;
-        let transparent_ring = window.label() == "quick-paste" && crate::app::surface_supervisor::quick_paste_presentation(&app).ring;
-        let theme = if transparent_ring { "" } else { &effective_base_theme };
-        let plan = windows_theme_plan(theme, build, show_border);
+        let plan = windows_theme_plan(&effective_base_theme, build, show_border);
 
         if plan.clear_native_backdrop {
             clear_windows_backdrop(&window);
