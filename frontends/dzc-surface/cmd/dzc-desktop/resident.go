@@ -108,7 +108,8 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		panel := quickpaste.NewDesktopPanel(owner, placeWindowAtCursor)
 		selector := screenshot.New(owner)
 		selector.SetDiagnostic(func(event string, err error) { diagnostics.record(event, 0, err) })
-		var tray *mygo.Tray
+		var tray residentTray
+		var trayVisible bool
 		var setTrayVisible func(bool) error
 		pinnedCount := 0
 		var commands io.WriteCloser
@@ -170,7 +171,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}
 		}
 		reachable := func() bool {
-			return len(registered) > 0 || len(searchKeys) > 0 || (tray != nil && trayHostAvailable(tray))
+			return len(registered) > 0 || len(searchKeys) > 0 || (trayVisible && tray != nil && tray.Available())
 		}
 		var toggle func()
 		var present func(string)
@@ -672,7 +673,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									cancel()
 									reply(err)
 								case "tray":
-									wasVisible := tray != nil
+									wasVisible := trayVisible
 									if err := setTrayVisible(request.Visible); err != nil {
 										reply(err)
 										return
@@ -841,27 +842,23 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, true, configureAutomaticUpdate)
 		refreshSearch(startupSettings)
 		refreshPaste(startupSettings)
+		currentTrayIcon := trayIcon
 		setTrayVisible = func(visible bool) error {
-			if (tray != nil) == visible {
+			if trayVisible == visible {
 				return nil
 			}
-			if !visible {
-				tray.Destroy()
-				tray = nil
-				return nil
+			if tray == nil {
+				tray = newResidentTray(currentTrayIcon, []residentTrayAction{
+					{label: "显示／隐藏", run: trayToggle},
+					{label: "设置", run: func() { present("settings") }},
+					{label: "快速粘贴", run: panel.ShowDesktop},
+					{label: "退出", run: mygo.App.Quit},
+				})
 			}
-			created, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, ToolTip: "DezirClip"})
-			if err != nil {
+			if err := tray.SetVisible(visible); err != nil {
 				return err
 			}
-			tray = created
-			tray.OnClick(trayToggle)
-			tray.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
-				{Label: "显示／隐藏", Click: func(*mygo.MenuItem, *mygo.Window) { trayToggle() }},
-				{Label: "设置", Click: func(*mygo.MenuItem, *mygo.Window) { present("settings") }},
-				{Label: "快速粘贴", Click: func(*mygo.MenuItem, *mygo.Window) { panel.ShowDesktop() }},
-				{Label: "退出", Role: mygo.RoleQuit},
-			}))
+			trayVisible = visible
 			return nil
 		}
 		if err := setTrayVisible(startupSettings["app.hide_tray_icon"] != "true"); err != nil {
@@ -869,7 +866,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 			if tray != nil {
-				tray.Destroy()
+				tray.Close()
 			}
 		})
 		resetContext, stopResetWatch := context.WithCancel(context.Background())
@@ -919,8 +916,35 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				}
 			})
 		}
-		go watchSettingsReset(resetContext, owner, func() { refreshRuntimeSettings(true) },
-			func() { refreshRuntimeSettings(false) }, appearanceChanged)
+		refreshTrayPrivacy := func() {
+			ctx, cancel := context.WithTimeout(resetContext, 2*time.Second)
+			defer cancel()
+			var state protocol.PrivacyState
+			if err := owner.DesktopCall(ctx, protocol.MethodPrivacyGet, protocol.EmptyParams{}, "PrivacyState", &state); err != nil {
+				return
+			}
+			icon := trayIcon
+			if state.Active {
+				icon = privacyTrayIcon
+			}
+			mygo.RunOnMain(func() {
+				if resetContext.Err() != nil || stopping {
+					return
+				}
+				if state.Active {
+					selector.ClearFeedback()
+				}
+				currentTrayIcon = icon
+				if tray != nil {
+					_ = tray.SetIcon(icon)
+				}
+			})
+		}
+		go func() {
+			refreshTrayPrivacy()
+			watchSettingsReset(resetContext, owner, func() { refreshRuntimeSettings(true) },
+				func() { refreshRuntimeSettings(false) }, appearanceChanged, refreshTrayPrivacy)
+		}()
 		mygo.App.OnBeforeQuit(func(event *mygo.QuitEvent) {
 			log.Printf("Desktop quit requested (migrating=%t, relaunch=%t)", migrating, relaunch)
 			if migrating {

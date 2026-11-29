@@ -211,16 +211,6 @@ fn main() {
         .manage(app::commands::ProfileMoveState::default())
         .manage(app::updater::UpdaterState::with_host(std::sync::Arc::new(app::ipc_host::DesktopUpdateHost)))
         .plugin(
-            tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, shortcut, event| {
-                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
-                        crate::info!("[global-shortcut] Handler invoked: {:?}", shortcut);
-                        setup::handle_global_shortcut(app, shortcut);
-                    }
-                })
-                .build(),
-        )
-        .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(
                     tauri_plugin_window_state::StateFlags::all()
@@ -230,8 +220,30 @@ fn main() {
                 .build(),
         );
 
-    if !cfg!(debug_assertions) {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}));
+    if !dzc_platform::runtime::is_native_wayland() {
+        builder = builder.plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        crate::info!("[global-shortcut] Handler invoked: {:?}", shortcut);
+                        setup::handle_global_shortcut(app, shortcut);
+                    }
+                })
+                .build(),
+        );
+    }
+
+    if !cfg!(debug_assertions) || dzc_platform::runtime::is_native_wayland() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if dzc_platform::runtime::is_native_wayland() && !setup::is_background_launch(&args) {
+                let activation_app = app.clone();
+                let _ = app.run_on_main_thread(move || {
+                    if let Err(error) = app::window_manager::focus_clipboard_window(activation_app) {
+                        crate::warn!("Could not show DezirClip for the new launch: {}", error);
+                    }
+                });
+            }
+        }));
     }
 
     let app = app::preview_video::register(builder)
@@ -352,6 +364,7 @@ fn main() {
             app::commands::file_transfer_cmd::share_history_entry,
             app::commands::show_quick_paste,
             app::commands::hide_quick_paste,
+            app::commands::dock_quick_paste_ring,
             app::commands::is_quick_paste_visible,
             app::commands::get_quick_paste_surface_status,
             app::commands::is_quick_paste_surface_helper_installed,

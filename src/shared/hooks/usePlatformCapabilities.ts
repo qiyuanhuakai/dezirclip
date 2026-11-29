@@ -16,6 +16,7 @@ export interface SessionCapabilities {
   global_shortcut: RuntimeCapability;
   resolve_source: RuntimeCapability;
   read_privacy_hints: RuntimeCapability;
+  window_interactions?: { screenshot: RuntimeCapability };
   wayland?: {
     experimental: boolean;
     connection?: { protocol: string; seat_name?: string; advertised_version: number; bound_version: number };
@@ -46,5 +47,7 @@ export function usePlatformCapabilities() {
     return () => { alive = false; };
   }, []);
   return { report, failed, pending: report === null && !failed,
-    desktopInteractions: report !== null && !report.native_wayland };
+    desktopInteractions: report !== null && !report.native_wayland,
+    portalShortcuts: report?.wayland?.portals.some(portal =>
+      portal.interface === "org.freedesktop.portal.GlobalShortcuts" && portal.status === "interface_present") ?? false };
 }

@@ -9,6 +9,9 @@ import (
 )
 
 func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
+	t.Setenv("XDG_SESSION_TYPE", "x11")
 	for _, width := range []int{348, 820} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			n := nativeMain{

@@ -108,7 +108,6 @@ pub fn resolve_visibility_flag(raw: Option<bool>) -> bool {
 /// surfacing an error to the user.
 #[tauri::command]
 pub async fn show_quick_paste(app: AppHandle) -> Result<(), String> {
-    super::capability_cmd::require_desktop_interaction()?;
     if !app.state::<crate::app_state::SettingsState>().quick_paste_enabled.load(Ordering::Acquire) {return Err("QuickPasteDisabled".into());}
     let Some(ticket)=show_surface(&app,false).await? else {return Ok(());};
     tauri::async_runtime::spawn_blocking(move || {
@@ -123,7 +122,6 @@ pub async fn show_quick_paste(app: AppHandle) -> Result<(), String> {
 /// Evaluate toggles inside the same operation as a possible cold build, so two
 /// hotkey presses during creation still open and then close the overlay.
 pub async fn toggle_quick_paste(app: AppHandle) -> Result<(), String> {
-    super::capability_cmd::require_desktop_interaction()?;
     if !app.state::<crate::app_state::SettingsState>().quick_paste_enabled.load(Ordering::Acquire) {return Err("QuickPasteDisabled".into());}
     let Some(ticket)=show_surface(&app,true).await? else {return Ok(());};
     tauri::async_runtime::spawn_blocking(move || {
@@ -141,7 +139,9 @@ pub async fn toggle_quick_paste(app: AppHandle) -> Result<(), String> {
 
 async fn show_surface(app:&AppHandle,toggle:bool)->Result<Option<crate::app::surface_supervisor::SurfaceFallback>,String> {
     use crate::app::surface_supervisor::{self,SurfaceSupervisor};
-    if !surface_supervisor::enabled(app) {return Ok(Some(surface_supervisor::SurfaceFallback::original_tauri(app, surface_supervisor::route_ticket(app)).await?));}
+    if dzc_platform::runtime::is_native_wayland() || !surface_supervisor::enabled(app) {
+        return Ok(Some(surface_supervisor::SurfaceFallback::original_tauri(app, surface_supervisor::route_ticket(app)).await?));
+    }
     let manager=app.state::<SurfaceSupervisor>();
     let closing=toggle && manager.is_open();
     let mut request=manager.begin_request()?;
@@ -279,22 +279,50 @@ async fn wait_for_native_presentation<F: std::future::Future<Output = Result<boo
     }
 }
 
+#[tauri::command]
+pub fn dock_quick_paste_ring(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    current_dock: Option<String>,
+) -> Result<Option<(Option<String>, Option<u8>)>, String> {
+    super::capability_cmd::require_desktop_interaction()?;
+    if window.label() != QUICK_PASTE_LABEL || !window.is_visible().unwrap_or(false) {
+        return Ok(None);
+    }
+    let presentation = crate::app::surface_supervisor::quick_paste_presentation(&app);
+    if !presentation.ring {
+        return Ok(None);
+    }
+    let (rect, _, dock) = crate::app::surface_supervisor::geometry(&app, true)?;
+    if dock == current_dock {
+        return Ok(None);
+    }
+    window.set_size(tauri::PhysicalSize::new(rect.width, rect.height)).map_err(|error| error.to_string())?;
+    window.set_position(tauri::PhysicalPosition::new(rect.x as i32, rect.y as i32)).map_err(|error| error.to_string())?;
+    let slots = presentation.entry_slots(dock.is_some());
+    Ok(Some((dock, slots)))
+}
+
 fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,ticket:&crate::app::surface_supervisor::SurfaceFallback) -> Result<(), String> {
     if !ticket.current(app) {return Err("QuickPasteRequestCancelled".into());}
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
     let presentation = crate::app::surface_supervisor::quick_paste_presentation(app);
+    let copy_only = dzc_platform::runtime::is_native_wayland();
     let mut dock = None;
+    let _ = window.set_shadow(!presentation.ring);
     if presentation.ring {
         #[cfg(target_os = "windows")]
         super::ui_cmd::clear_windows_backdrop(window);
-        if let Ok((rect, _, side)) = crate::app::surface_supervisor::geometry(app, true) {
+        if copy_only {
+            let _ = window.set_size(tauri::LogicalSize::new(440., 440.));
+        } else if let Ok((rect, _, side)) = crate::app::surface_supervisor::geometry(app, true) {
             let _ = window.set_size(tauri::PhysicalSize::new(rect.width, rect.height));
             let _ = window.set_position(tauri::PhysicalPosition::new(rect.x as i32, rect.y as i32));
             dock = side;
         } else {
             let _ = window.set_size(tauri::LogicalSize::new(440., 440.));
         }
-    } else if let Ok(cursor) = window.cursor_position() {
+    } else if let Some(cursor) = (!copy_only).then(|| window.cursor_position().ok()).flatten() {
         let _ = window.set_size(tauri::LogicalSize::new(f64::from(DEFAULT_WIDTH), f64::from(DEFAULT_HEIGHT)));
         let cursor_x = cursor.x.round() as i32;
         let cursor_y = cursor.y.round() as i32;
@@ -317,11 +345,13 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
     }
     let entry_slots = presentation.entry_slots(dock.is_some());
     let _ = app.emit_to(QUICK_PASTE_LABEL, "quick-paste-placement", serde_json::json!({
-        "layout": presentation.layout(), "dock": dock, "entry_slots": entry_slots,
+        "layout": presentation.layout(), "dock": dock, "entry_slots": entry_slots, "copy_only": copy_only,
     }));
 
     let _ = window.set_ignore_cursor_events(false);
-    let _ = window.set_always_on_top(true);
+    if !copy_only {
+        let _ = window.set_always_on_top(true);
+    }
     let _ = window.set_focusable(true);
     if !ticket.current(app) {return Err("QuickPasteRequestCancelled".into());}
     crate::app::webview_memory::restore_window_memory(window, "quick-paste-show");
@@ -329,7 +359,9 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
         crate::app::webview_memory::lower_window_memory(window, "quick-paste-show-failed");
         return Err(format!("Failed to show quick-paste window: {error}"));
     }
-    let _ = window.set_always_on_top(true);
+    if !copy_only {
+        let _ = window.set_always_on_top(true);
+    }
     if !ticket.current(app) {
         let _ = window.hide();
         crate::app::webview_memory::lower_window_memory(window, "quick-paste-show-cancelled");
@@ -404,11 +436,11 @@ pub async fn paste_quick_paste_selection(
     entry_id: i64,
     expected_host_instance_id:Option<String>,
 ) -> Result<(), String> {
-    super::capability_cmd::require_desktop_interaction()?;
+    let copy_only = dzc_platform::runtime::is_native_wayland();
     if entry_id == 0 {
         return Err(format!("Invalid entry id: {entry_id}"));
     }
-    let paste_target=clipboard_ops::capture_paste_target(true).map_err(|error|error.to_string())?;
+    let paste_target=clipboard_ops::capture_paste_target(!copy_only).map_err(|error|error.to_string())?;
     let bridge=app.state::<crate::app::ipc_host::DesktopHost>();
     bridge.check_instance(entry_id,expected_host_instance_id.as_deref())?;
 
@@ -420,15 +452,15 @@ pub async fn paste_quick_paste_selection(
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
 
     clipboard_ops::copy_to_clipboard_bound(
-        app,
+        app.clone(),
         state,
         String::new(),
         String::new(),
-        true,  // paste
+        !copy_only,
         entry_id,
         false, // quick paste does not consume the entry
         with_format,
-        None,
+        copy_only.then_some(false),
         None,
         None,
         None,
@@ -436,7 +468,11 @@ pub async fn paste_quick_paste_selection(
         paste_target,
     )
     .await
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if copy_only {
+        hide_quick_paste(app)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

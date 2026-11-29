@@ -29,7 +29,7 @@ fn quick_copy_params(selection: QuickPasteParams) -> DesktopCopyParams {
 struct FocusTicket {
     token: String,
     state: RuntimeState,
-    target: RememberedFocus,
+    target: Option<RememberedFocus>,
     expires: Instant,
 }
 #[derive(Default)]
@@ -63,7 +63,12 @@ impl Host {
             .as_u64()
             .ok_or(WireErrorCode::InvalidRequest)?;
         self.check_library_state(session, instance, epoch)?;
-        session.require(Permission::ClipboardPaste)?;
+        let copy_only = dzc_platform::runtime::is_native_wayland();
+        session.require(if copy_only { Permission::ClipboardCopy } else { Permission::ClipboardPaste })?;
+        let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
+        if !self.actions.can_copy() || (!copy_only && !self.actions.can_paste()) {
+            return Err(WireErrorCode::UnsupportedCapability);
+        }
         let mut slot = session
             .quick
             .0
@@ -80,13 +85,11 @@ impl Host {
                 return Err(WireErrorCode::Busy);
             }
             let state = self.snapshot()?;
-            let target = RememberedFocus::capture_window(
-                session
-                    .peer
-                    .as_ref()
-                    .ok_or(WireErrorCode::PermissionDenied)?,
-            )
-            .map_err(|_| WireErrorCode::Unavailable)?;
+            let target = if copy_only {
+                None
+            } else {
+                Some(RememberedFocus::capture_window(peer).map_err(|_| WireErrorCode::Unavailable)?)
+            };
             if !crate::same_surface_state(&state, &self.snapshot()?) {
                 return Err(WireErrorCode::HistoryRevisionChanged);
             }
@@ -107,11 +110,8 @@ impl Host {
         match method {
             Method::DesktopQuickDismiss => {
                 let p: QuickDismissParams = serde_json::from_value(params).map_err(invalid)?;
-                if p.restore {
-                    ticket
-                        .target
-                        .restore()
-                        .map_err(|_| WireErrorCode::Unavailable)?;
+                if let Some(target) = ticket.target.filter(|_| p.restore) {
+                    target.restore().map_err(|_| WireErrorCode::Unavailable)?;
                 }
                 Ok(serde_json::json!(OperationResult { performed: true }))
             }
@@ -124,10 +124,13 @@ impl Host {
                 if current.history_revision != p.expected_history_revision {
                     return Err(WireErrorCode::HistoryRevisionChanged);
                 }
-                let target = ticket
-                    .target
-                    .restore()
-                    .map_err(|_| WireErrorCode::Unavailable)?;
+                let Some(target) = ticket.target else {
+                    let mut request = quick_copy_params(p);
+                    request.paste = false;
+                    request.move_to_top = Some(false);
+                    return self.desktop_copy_bound(session, request, None);
+                };
+                let target = target.restore().map_err(|_| WireErrorCode::Unavailable)?;
                 let bound =
                     QueueInputTarget::prepare(target).map_err(|_| WireErrorCode::Unavailable)?;
                 if !crate::same_surface_state(&current, &self.snapshot()?) {

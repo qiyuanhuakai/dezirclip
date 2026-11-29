@@ -2,6 +2,7 @@ package screenshot
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"math"
@@ -13,14 +14,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 type Selector struct {
 	diagnostic    func(string, error)
 	record        func(string) bool
 	window        *mygo.Window
+	feedback      *mygo.Window
 	stopping      bool
 	supported     bool
+	canPreview    bool
 	owner         *client.Client
 	session       *selection
 	pendingRegion bool
@@ -55,10 +59,17 @@ func New(owner *client.Client) *Selector {
 		return s
 	}
 	s.supported = true
+	var features struct {
+		ScreenshotPreview bool `json:"screenshot_preview"`
+	}
+	if json.Unmarshal(caps.Platform, &features) == nil {
+		s.canPreview = features.ScreenshotPreview
+	}
 	s.Refresh()
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		s.stopping = true
 		s.ClearShortcuts()
+		s.ClearFeedback()
 		s.clear()
 	})
 	return s
@@ -122,7 +133,7 @@ func (s *Selector) Refresh() error {
 	}
 	var registrationErrors error
 	for full, key := range map[bool]string{false: pref.Region, true: pref.Full} {
-		if !pref.Enabled {
+		if !pref.Enabled || (platform.NativeWayland() && !full) {
 			key = ""
 		}
 		if s.hotkeys[full] == key {
@@ -181,12 +192,25 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 	if s.diagnostic != nil {
 		s.diagnostic("screenshot-start", nil)
 	}
-	target, ok := cursorTarget()
-	if !ok {
-		if ready != nil {
-			ready(errors.New("ScreenTargetUnavailable"))
+	s.ClearFeedback()
+	portal := platform.NativeWayland()
+	var target captureTarget
+	if portal {
+		if !full {
+			if ready != nil {
+				ready(errors.New("ScreenshotUnavailable"))
+			}
+			return
 		}
-		return
+	} else {
+		var ok bool
+		target, ok = cursorTarget()
+		if !ok {
+			if ready != nil {
+				ready(errors.New("ScreenTargetUnavailable"))
+			}
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
 	shot := &selection{cancel: cancel, full: full, ready: ready, started: time.Now()}
@@ -219,22 +243,35 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 				return errors.New("ScreenshotUnavailable")
 			}
 			cancelPreflight()
-			request := protocol.ScreenBeginParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Cursor: &target.point}
+			request := protocol.ScreenBeginParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+			if portal {
+				request.Portal = &portal
+			} else {
+				request.Cursor = &target.point
+			}
 			return host.Call(ctx, protocol.MethodDesktopScreenBegin, request, "ScreenImage", &frame)
 		})
 		if err != nil {
 			s.end(shot, err)
 			return
 		}
-		if !target.matches(frame) {
+		if !portal && !target.matches(frame) {
 			host.Close()
 			s.end(shot, client.ErrProtocol)
 			return
 		}
 		if full {
-			err := finish(ctx, host, state, frame)
+			result, err := finish(ctx, host, state, frame, !portal && s.canPreview)
 			host.Close()
-			s.end(shot, err)
+			mygo.RunOnMain(func() {
+				if s.session != shot {
+					return
+				}
+				if err == nil && !portal && !s.stopping && !s.pendingRegion {
+					s.showFeedback(target.workArea, result.PreviewPngBase64)
+				}
+				s.complete(shot, err)
+			})
 			return
 		}
 		raw, err := host.ReadScreenPNG(ctx, state, frame)
@@ -387,39 +424,46 @@ func (s *Selector) crop(shot *selection, w, h float32) {
 		var cropped protocol.ScreenImage
 		err := host.Call(ctx, protocol.MethodDesktopScreenCrop, params, "ScreenImage", &cropped)
 		if err == nil {
-			err = finish(ctx, host, state, cropped)
+			_, err = finish(ctx, host, state, cropped, false)
 		}
 		s.end(shot, err)
 	}()
 }
 
-func finish(ctx context.Context, host *client.Client, state protocol.RuntimeState, frame protocol.ScreenImage) error {
+func finish(ctx context.Context, host *client.Client, state protocol.RuntimeState, frame protocol.ScreenImage, preview bool) (protocol.ScreenFinishResult, error) {
 	request := protocol.ScreenSessionParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Token: frame.Token}
+	if preview {
+		request.Preview = &preview
+	}
 	var result protocol.ScreenFinishResult
 	err := host.Call(ctx, protocol.MethodDesktopScreenFinish, request, "ScreenFinishResult", &result)
 	if err == nil && !result.Copied {
-		return client.ErrProtocol
+		return result, client.ErrProtocol
 	}
-	return err
+	return result, err
 }
 
 func (s *Selector) end(shot *selection, err error) {
 	mygo.RunOnMain(func() {
 		if s.session == shot {
-			if s.diagnostic != nil {
-				s.diagnostic("screenshot-ended", err)
-			}
-			if err != nil {
-				log.Printf("Screenshot ended: %v", err)
-			}
-			shot.notify(err)
-			next := s.pendingRegion && err == nil && !s.stopping
-			s.clear()
-			if next {
-				s.begin(false)
-			}
+			s.complete(shot, err)
 		}
 	})
+}
+
+func (s *Selector) complete(shot *selection, err error) {
+	if s.diagnostic != nil {
+		s.diagnostic("screenshot-ended", err)
+	}
+	if err != nil {
+		log.Printf("Screenshot ended: %v", err)
+	}
+	shot.notify(err)
+	next := s.pendingRegion && err == nil && !s.stopping
+	s.clear()
+	if next {
+		s.begin(false)
+	}
 }
 
 func (s *Selector) clear() {

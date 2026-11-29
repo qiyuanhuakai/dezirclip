@@ -27,6 +27,10 @@ pub(in crate::app) fn restore_recreated_appearance(app: &AppHandle, window: &tau
     apply_initial_theme(app);
 }
 
+pub(crate) fn is_background_launch(args: &[String]) -> bool {
+    args.iter().skip(1).any(|arg| matches!(arg.as_str(), "--autostart" | "--minimized"))
+}
+
 pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences) {
     let effective_pinned = s.window_pinned && !dzc_platform::runtime::is_native_wayland();
     WINDOW_PINNED.store(effective_pinned, Ordering::Relaxed);
@@ -60,11 +64,11 @@ pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences) {
         }
     }
 
-    // Handle silent start
+    // A Wayland desktop launch must work even with no tray host or shortcut portal.
     let args: Vec<String> = std::env::args().collect();
-    let is_autostart =
-        args.contains(&"--autostart".to_string()) || args.contains(&"--minimized".to_string());
-    let should_show_window = cfg!(debug_assertions) || (!is_autostart && !s.silent_start);
+    let native_wayland = dzc_platform::runtime::is_native_wayland();
+    let should_show_window = (!native_wayland && cfg!(debug_assertions))
+        || (!is_background_launch(&args) && (native_wayland || !s.silent_start));
     if should_show_window {
         if let Some(window) = app.get_webview_window("main") {
             crate::app::webview_memory::restore_window_memory(&window, "startup-show");

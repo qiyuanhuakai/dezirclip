@@ -20,3 +20,52 @@
 @import "@deziro/ui-react/styles/components/tags.css";
 @import "@deziro/ui-react/styles/components/toast.css";
 @import "@deziro/ui-react/styles/components/utilities.css";
+
+
+.quick-paste-window.quick-paste-window--rings {
+  position: relative;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.quick-paste-ring-grip {
+  position: absolute;
+  z-index: 1;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 48px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  cursor: move;
+  touch-action: none;
+  border-radius: 12px;
+  background: var(--floating-texture), var(--floating-fill);
+  box-shadow: var(--floating-frame);
+  color: var(--dc-text-primary);
+}
+
+.quick-paste-ring-grip[data-dock="left"] {
+  left: 5px;
+  translate: 0 -50%;
+}
+
+.quick-paste-ring-grip[data-dock="right"] {
+  left: auto;
+  right: 5px;
+  translate: 0 -50%;
+}
+
+.quick-paste-ring-grip[data-dock="top"] {
+  top: 5px;
+  translate: -50% 0;
+}
+
+.quick-paste-ring-grip span {
+  width: 21px;
+  height: 14px;
+  opacity: .64;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 0 / 7px 7px;
+  pointer-events: none;
+}

@@ -350,6 +350,18 @@
           "minimum": 3,
           "maximum": 12,
           "x-rust-type": "u8"
+        },
+        "full_entry_slots": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 12,
+          "x-rust-type": "u8"
+        },
+        "half_entry_slots": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 8,
+          "x-rust-type": "u8"
         }
       },
       "required": [

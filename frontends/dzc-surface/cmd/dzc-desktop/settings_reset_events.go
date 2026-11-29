@@ -9,14 +9,14 @@ import (
 )
 
 // Keep the cursor across reconnects: a failed reset may complete on a later request.
-func watchSettingsReset(ctx context.Context, owner *client.Client, reset, refresh, appearanceChanged func()) {
+func watchSettingsReset(ctx context.Context, owner *client.Client, reset, refresh, appearanceChanged, privacyChanged func()) {
 	state := owner.Hello().State
 	for ctx.Err() == nil {
 		poll, cancel := context.WithTimeout(ctx, 7*time.Second)
 		host, err := owner.DesktopConnection(poll)
 		cancel()
 		if err == nil {
-			err = followSettingsReset(ctx, host, &state, reset, refresh, appearanceChanged)
+			err = followSettingsReset(ctx, host, &state, reset, refresh, appearanceChanged, privacyChanged)
 			host.Close()
 		}
 		if err == client.ErrProtocol {
@@ -38,7 +38,7 @@ type settingsEventSource interface {
 	Call(context.Context, protocol.Method, any, string, any) error
 }
 
-func followSettingsReset(ctx context.Context, host settingsEventSource, state *protocol.RuntimeState, reset, refresh, appearanceChanged func()) error {
+func followSettingsReset(ctx context.Context, host settingsEventSource, state *protocol.RuntimeState, reset, refresh, appearanceChanged, privacyChanged func()) error {
 	for ctx.Err() == nil {
 		poll, cancel := context.WithTimeout(ctx, 65*time.Second)
 		wait, settingsOnly := uint16(60000), true
@@ -62,7 +62,11 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 				}
 			}
 		}
+		privacy := result.State.PrivacyEpoch != state.PrivacyEpoch
 		*state = result.State
+		if privacyChanged != nil && (privacy || result.ResyncRequired) && ctx.Err() == nil {
+			privacyChanged()
+		}
 		if changed && ctx.Err() == nil {
 			reset()
 		} else if ctx.Err() == nil {

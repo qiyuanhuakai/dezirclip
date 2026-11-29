@@ -6,8 +6,9 @@ import (
 )
 
 type captureTarget struct {
-	point  protocol.ScreenPoint
-	bounds mygo.Rectangle
+	point    protocol.ScreenPoint
+	bounds   mygo.Rectangle
+	workArea mygo.Rectangle
 }
 
 // Reject a fallback frame if the cursor's monitor disappeared after the shortcut.

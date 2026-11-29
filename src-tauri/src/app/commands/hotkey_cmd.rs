@@ -109,9 +109,6 @@ fn register_shortcut_if_valid(app: &AppHandle, raw_hotkey: &str) {
 }
 
 pub fn sync_hotkeys_from_settings(app: &AppHandle) -> AppResult<()> {
-    if dzc_platform::runtime::is_native_wayland() {
-        return Ok(());
-    }
     let settings = app
         .try_state::<SettingsState>()
         .ok_or_else(|| AppError::Internal("SettingsState 不可用".to_string()))?;
@@ -129,6 +126,21 @@ pub fn sync_hotkeys_from_settings(app: &AppHandle) -> AppResult<()> {
         *guard = main_hotkey.clone();
     }
 
+    #[cfg(target_os = "linux")]
+    if dzc_platform::runtime::is_native_wayland() {
+        use crate::app::setup::wayland_shortcuts::{self, Action};
+        let mut shortcuts = parse_hotkey_list(&main_hotkey).into_iter()
+            .map(|key| (Action::Main, key)).collect::<Vec<_>>();
+        shortcuts.push((Action::Search, search_hotkey));
+        if settings.screenshot_enabled.load(Ordering::Relaxed) {
+            shortcuts.push((Action::Screenshot, screenshot_full_hotkey));
+        }
+        if settings.quick_paste_enabled.load(Ordering::Relaxed) {
+            shortcuts.push((Action::QuickPaste, quick_paste_hotkey));
+        }
+        wayland_shortcuts::sync(app, shortcuts);
+        return Ok(());
+    }
     let _ = app.global_shortcut().unregister_all();
     NATIVE_SHORTCUTS.lock().unwrap().clear();
     for item in parse_hotkey_list(&main_hotkey) {
@@ -157,7 +169,6 @@ pub fn sync_hotkeys_from_settings(app: &AppHandle) -> AppResult<()> {
 
 #[tauri::command]
 pub fn register_hotkey(app_handle: AppHandle, hotkey: String) -> AppResult<()> {
-    super::capability_cmd::require_desktop_interaction().map_err(AppError::Validation)?;
     if let Some(settings) = app_handle.try_state::<SettingsState>() {
         let mut guard = settings.main_hotkey.lock().unwrap();
         *guard = hotkey.clone();
@@ -168,7 +179,11 @@ pub fn register_hotkey(app_handle: AppHandle, hotkey: String) -> AppResult<()> {
 
 #[tauri::command]
 pub fn test_hotkey_available(app_handle: AppHandle, hotkey: String) -> AppResult<bool> {
-    super::capability_cmd::require_desktop_interaction().map_err(AppError::Validation)?;
+    if dzc_platform::runtime::is_native_wayland() {
+        // The compositor offers or refuses a preferred chord in the portal
+        // session. A recording can only validate the chord's syntax.
+        return Ok(hotkey.is_empty() || normalize_shortcut(&hotkey).is_ok());
+    }
     if hotkey.is_empty()
         || hotkey.eq_ignore_ascii_case("MouseMiddle")
         || hotkey.eq_ignore_ascii_case("MButton")

@@ -2,7 +2,7 @@ use std::sync::OnceLock;
 
 use ksni::blocking::{Handle, TrayMethods};
 use ksni::menu::StandardItem;
-use ksni::{MenuItem, Status, Tray};
+use ksni::{Icon, MenuItem, Status, Tray};
 
 pub struct TrayCallbacks {
     pub on_left_click: Box<dyn Fn() + Send + Sync + 'static>,
@@ -13,14 +13,16 @@ pub struct TrayCallbacks {
 
 struct DezirClipTray {
     hidden: bool,
+    privacy_active: bool,
     callbacks: TrayCallbacks,
 }
 
 static LINUX_TRAY_HANDLE: OnceLock<Handle<DezirClipTray>> = OnceLock::new();
 
-pub fn setup_status_icon(hide_tray: bool, callbacks: TrayCallbacks) {
+pub fn setup_status_icon(hide_tray: bool, privacy_active: bool, callbacks: TrayCallbacks) {
     let tray = DezirClipTray {
         hidden: hide_tray,
+        privacy_active,
         callbacks,
     };
 
@@ -43,6 +45,12 @@ pub fn set_tray_visible(visible: bool) {
     }
 }
 
+pub fn set_tray_privacy(active: bool) {
+    if let Some(handle) = LINUX_TRAY_HANDLE.get() {
+        let _ = handle.update(|tray| tray.privacy_active = active);
+    }
+}
+
 impl Tray for DezirClipTray {
     const MENU_ON_ACTIVATE: bool = false;
 
@@ -55,7 +63,26 @@ impl Tray for DezirClipTray {
     }
 
     fn icon_name(&self) -> String {
-        "dezirclip".to_string()
+        if self.privacy_active {
+            String::new()
+        } else {
+            "dezirclip".to_string()
+        }
+    }
+
+    fn icon_pixmap(&self) -> Vec<Icon> {
+        if !self.privacy_active {
+            return Vec::new();
+        }
+        let image = image::load_from_memory(crate::infrastructure::TRAY_PRIVACY_PNG)
+            .expect("valid privacy tray icon")
+            .into_rgba8();
+        let (width, height) = image.dimensions();
+        let mut data = image.into_raw();
+        for pixel in data.chunks_exact_mut(4) {
+            pixel.rotate_right(1);
+        }
+        vec![Icon { width: width as i32, height: height as i32, data }]
     }
 
     fn status(&self) -> Status {
@@ -116,6 +143,7 @@ mod tests {
     fn linux_tray_menu_contains_expected_actions() {
         let tray = DezirClipTray {
             hidden: false,
+            privacy_active: false,
             callbacks: noop_callbacks(),
         };
         let labels = tray
@@ -134,6 +162,7 @@ mod tests {
     fn linux_tray_hidden_state_maps_to_passive_status() {
         let tray = DezirClipTray {
             hidden: true,
+            privacy_active: false,
             callbacks: noop_callbacks(),
         };
 

@@ -5,10 +5,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/ebitengine/purego"
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
@@ -29,7 +27,7 @@ func restoreMainPosition(w *mygo.Window, docked bool) {
 }
 
 func nativeWaylandRequested() bool {
-	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("WAYLAND_SOCKET") != "" || strings.EqualFold(os.Getenv("XDG_SESSION_TYPE"), "wayland")
+	return platform.NativeWayland()
 }
 
 func dockingAvailable() bool {
@@ -45,35 +43,9 @@ func dockingAvailable() bool {
 	return !nativeWaylandRequested()
 }
 
-// GDK reports modifier and mouse-button state against the same root coordinates as GTK.
-var dockPointer = sync.OnceValue(func() func() (mygo.Point, bool, bool) {
-	lib, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return nil
-	}
-	var rootWindow func() uintptr
-	var pointer func(uintptr, *int32, *int32, *uint32) uintptr
-	purego.RegisterLibFunc(&rootWindow, lib, "gdk_get_default_root_window")
-	purego.RegisterLibFunc(&pointer, lib, "gdk_window_get_pointer")
-	return func() (mygo.Point, bool, bool) {
-		root := rootWindow()
-		if root == 0 {
-			return mygo.Point{}, false, false
-		}
-		var x, y int32
-		var mask uint32
-		pointer(root, &x, &y, &mask)
-		return mygo.Point{X: int(x), Y: int(y)}, mask&(7<<8) != 0, true
-	}
-})
-
 func readDockSample(w *mygo.Window) (dockSample, bool) {
-	read := dockPointer()
-	if read == nil {
-		return dockSample{}, false
-	}
-	p, pressed, ok := read()
-	if !ok || pressed {
+	p, mask, ok := platform.RootPointer()
+	if !ok || mask&(7<<8) != 0 {
 		return dockSample{}, false
 	}
 	bounds := w.Bounds()

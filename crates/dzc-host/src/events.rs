@@ -26,8 +26,9 @@ impl Events {
         state.sequence = state.sequence.checked_add(1).filter(|next| *next <= 9_007_199_254_740_991).ok_or(())?;
         snapshot.event_sequence = state.sequence;
         let event = Event { event: kind, state: snapshot, data };
-        if event.event == EventKind::ServiceStateChanged && matches!(event.data.status.as_deref(),
-            Some("application_settings_reset" | "view_settings_changed" | "custom_themes_changed")) {
+        if event.event == EventKind::PrivacyStateChanged ||
+            (event.event == EventKind::ServiceStateChanged && matches!(event.data.status.as_deref(),
+                Some("application_settings_reset" | "view_settings_changed" | "custom_themes_changed"))) {
             state.last_setting = state.sequence;
             state.settings.push_back(event.clone());
             if state.settings.len() > 256 {

@@ -1,3 +1,5 @@
+fyne.io/systray v1.12.3-0.20261128214818-2e6872d15af8 h1:w0RVHWRsuOdZy5u8szxePqZ1AblQN+jICBpbvQn2K50=
+fyne.io/systray v1.12.3-0.20261128214818-2e6872d15af8/go.mod h1:RVwqP9nYMo7h5zViCBHri2FgjXF7H2cub7MAq4NSoLs=
 github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyUc+g=
 github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRVQjIAlHH07U=
 github.com/MoeForge/moego v0.1.0-alpha.4 h1:LvS/mX3Hmk9up7auTUNw3v99JFlIN1ZSOHhJ/RDv7Zk=
@@ -12,6 +14,8 @@ github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLS
 github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
+github.com/godbus/dbus/v5 v5.1.0 h1:4KLkAxT3aOY8Li4FRJe/KvhoNFFxo0m6fNuFUO8QJUk=
+github.com/godbus/dbus/v5 v5.1.0/go.mod h1:xhWf0FNVPg57R7Z0UbKHbJfkEywrmjJnf7w5xrFpKfA=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.1 h1:cD4tn2b+JCjze0yXuncnfYWKaSmtW2t5osInDRtXw+Y=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.1/go.mod h1:9yM4CXithpI1Tn49+fDdf8vJwtH/+mlWuYZpkinTz08=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.4.1 h1:lRmoaXm1q+FFiFnjwWTb9n/RCzwTvyihAFjDUfeFcEY=

@@ -1,6 +1,7 @@
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsToggle, SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
+import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
@@ -82,6 +83,7 @@ interface ClipboardSettingsGroupProps {
 }
 
 const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
+    const { report, portalShortcuts } = usePlatformCapabilities();
     const helpLabel = props.t("settings_help");
     const pasteMethodOptions = [
         { value: "shift_insert", label: props.t("paste_method_shift_insert") },
@@ -330,13 +332,15 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     )}
 
 
+                    <NativeFeatureBoundary t={props.t} available={portalShortcuts}>
+                    <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
+                        recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
+                        onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />
+                    </NativeFeatureBoundary>
                     <NativeFeatureBoundary t={props.t}>
                     <HotkeyRecorder t={props.t} labelKey="rich_paste_hotkey_label" hotkey={props.richPasteHotkey}
                         recording={props.isRecordingRich} setRecording={props.setIsRecordingRich}
                         onHotkeyChange={props.updateRichPasteHotkey} allowMiddleMouse={false} />
-                    <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
-                        recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
-                        onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />
                     <SettingsToggleField label={props.t("delete_after_paste")} helpLabel={helpLabel}
                         description={undefined} checked={props.deleteAfterPaste} disabled={pasteToggleSaving}
                         onChange={(e) => { void savePasteToggle("delete_after_paste", e.target.checked); }} />
@@ -411,13 +415,13 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     )}
 
                     </NativeFeatureBoundary>
-                    <NativeFeatureBoundary t={props.t}>
+                    <NativeFeatureBoundary t={props.t} available={portalShortcuts}>
                     <HotkeyListEditor t={props.t} labelKey="global_hotkey" hotkeys={props.mainHotkeys}
                         recording={props.isRecording} setRecording={props.setIsRecording}
                         onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
                         canRemove={item => !isWinVHotkey(item) || !props.registryWinVEnabled} />
 
-                    <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
+                    {!report?.native_wayland && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
                         description={props.t("use_win_v_shortcut_hint")} checked={props.registryWinVEnabled}
                                 disabled={registryWinVChanging}
                                 onChange={async (e) => {
@@ -522,7 +526,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                     } finally {
                                         setRegistryWinVChanging(false);
                                     }
-                                }} />
+                                }} />}
                     </NativeFeatureBoundary>
                 </div>
             )}

@@ -60,7 +60,7 @@ pub(super) fn start_services(app: &App, _s: &DesktopStartupPreferences, app_hand
     #[cfg(target_os = "linux")]
     {
         if dzc_platform::runtime::is_native_wayland() {
-            crate::info!(">>> [STARTUP] Native Wayland experimental clipboard selected. Desktop interaction adapters remain unavailable; X11 fallback is disabled.");
+            crate::info!(">>> [STARTUP] Native Wayland session selected; capabilities depend on the compositor and desktop portals.");
         } else if std::env::var_os("DISPLAY").is_some() {
             crate::info!(">>> [STARTUP] X11 session selected; capabilities depend on runtime probes.");
         } else {

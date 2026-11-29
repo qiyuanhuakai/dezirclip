@@ -195,7 +195,10 @@ fn app()->Option<&'static AppHandle> {crate::global_state::GLOBAL_APP_HANDLE.get
 
 fn emit(name:&str,value:impl Serialize+Clone) {
     if matches!(name, "privacy-state-changed" | "clipboard-host-unavailable") {
-        if let Some(app) = app() { crate::app::commands::screenshot_cmd::cancel_region_capture(app); }
+        if let Some(app) = app() {
+            crate::app::commands::screenshot_cmd::cancel_region_capture(app);
+            crate::app::commands::screenshot_cmd::clear_capture_feedback(app);
+        }
         else { crate::app::commands::screenshot_cmd::clear_region_capture(); }
         if let Some(app)=app() {crate::app::surface_supervisor::invalidate(app,"host_changed");}
     }
@@ -495,10 +498,11 @@ impl DesktopHost {
         Ok(resource.src)
     }
 
-    pub(crate) async fn screen_client(&self) -> Result<Option<Client>, String> {
+    pub(crate) async fn screen_client(&self) -> Result<Option<(Client, bool)>, String> {
         let mut client = self.desktop_client().await?;
         let report: CapabilityReport = client.call(Method::Capabilities, serde_json::json!({}), "CapabilityReport").await.map_err(remote_error)?;
-        Ok(report.methods.iter().any(|method| method == "desktop.screen.begin").then_some(client))
+        let preview = report.platform["screenshot_preview"].as_bool().unwrap_or(false);
+        Ok(report.methods.iter().any(|method| method == "desktop.screen.begin").then_some((client, preview)))
     }
 
     pub async fn blocking_call<T: DeserializeOwned + Send + 'static>(&self, method: Method, params: impl Serialize, schema: &str) -> Result<T, String> {

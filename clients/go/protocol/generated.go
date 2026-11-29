@@ -940,6 +940,7 @@ type ScreenBeginParams struct {
     ServiceInstanceId string `json:"service_instance_id"`
     ExpectedEpoch uint64 `json:"expected_epoch"`
     Cursor *ScreenPoint `json:"cursor,omitempty"`
+    Portal *bool `json:"portal,omitempty"`
 }
 
 type ScreenImage struct {
@@ -955,6 +956,7 @@ type ScreenSessionParams struct {
     ServiceInstanceId string `json:"service_instance_id"`
     ExpectedEpoch uint64 `json:"expected_epoch"`
     Token string `json:"token"`
+    Preview *bool `json:"preview,omitempty"`
 }
 
 type ScreenReadParams struct {
@@ -983,6 +985,7 @@ type ScreenChunk struct {
 type ScreenFinishResult struct {
     Copied bool `json:"copied"`
     Recorded bool `json:"recorded"`
+    PreviewPngBase64 *string `json:"preview_png_base64,omitempty"`
 }
 
 type ScreenPreferences struct {
@@ -1122,6 +1125,8 @@ type SurfaceShow struct {
     Layout *string `json:"layout,omitempty"`
     Dock *string `json:"dock,omitempty"`
     EntrySlots *int64 `json:"entry_slots,omitempty"`
+    FullEntrySlots *int64 `json:"full_entry_slots,omitempty"`
+    HalfEntrySlots *int64 `json:"half_entry_slots,omitempty"`
 }
 
 type SurfaceShown struct {

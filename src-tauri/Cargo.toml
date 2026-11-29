@@ -17,7 +17,7 @@ desktop = [
     "dep:window-vibrancy", "dep:tempfile",
     "dep:dotenvy", "native-screen",
     "dep:windows-core", "dep:windows-future", "dep:windows-version",
-    "dep:webview2-com", "dep:x11-clipboard", "dep:ksni", "dep:gtk",
+    "dep:webview2-com", "dep:x11-clipboard", "dep:ksni", "dep:gtk", "dep:zbus",
     "dep:tauri-plugin-updater", "dep:reqwest", "dep:rustls",
     "dep:futures-util", "dep:http-body-util", "dep:hyper", "dep:hyper-util",
 ]
@@ -85,3 +85,4 @@ libc = { workspace = true }
 x11rb = { workspace = true }
 x11-clipboard = { workspace = true, optional = true }
 ksni = { workspace = true, optional = true }
+zbus = { version = "5", default-features = false, features = ["tokio"], optional = true }

@@ -29,7 +29,7 @@ func TestSettingsResetWatchRetainsCursorAfterBusyAndRebuildsOnCompletion(t *test
 		}
 		return busy
 	})
-	if err := followSettingsReset(ctx, failure, &state, func() { t.Fatal("premature rebuild") }, func() { t.Fatal("premature refresh") }, nil); err != busy {
+	if err := followSettingsReset(ctx, failure, &state, func() { t.Fatal("premature rebuild") }, func() { t.Fatal("premature refresh") }, nil, nil); err != busy {
 		t.Fatal(err)
 	}
 	completed := "application_settings_reset"
@@ -42,7 +42,7 @@ func TestSettingsResetWatchRetainsCursorAfterBusyAndRebuildsOnCompletion(t *test
 		return nil
 	})
 	calls := 0
-	err := followSettingsReset(ctx, resumed, &state, func() { calls++; cancel() }, func() { t.Fatal("unexpected refresh") }, nil)
+	err := followSettingsReset(ctx, resumed, &state, func() { calls++; cancel() }, func() { t.Fatal("unexpected refresh") }, nil, nil)
 	if !errors.Is(err, context.Canceled) || calls != 1 || state.EventSequence != 16 {
 		t.Fatalf("state=%v calls=%d err=%v", state, calls, err)
 	}
@@ -58,7 +58,7 @@ func TestSettingsEventGapRefreshesClaimsWithoutRestartingTheMainWindow(t *testin
 		return nil
 	})
 	refreshes := 0
-	err := followSettingsReset(ctx, source, &state, func() { t.Fatal("history burst restarted main window") }, func() { refreshes++; cancel() }, nil)
+	err := followSettingsReset(ctx, source, &state, func() { t.Fatal("history burst restarted main window") }, func() { refreshes++; cancel() }, nil, nil)
 	if !errors.Is(err, context.Canceled) || refreshes != 1 || state.EventSequence != 500 {
 		t.Fatalf("state=%v refreshes=%d err=%v", state, refreshes, err)
 	}
@@ -79,7 +79,7 @@ func TestSettingsWatchRefreshesResidentAppearanceOncePerBatch(t *testing.T) {
 	})
 	refreshes := 0
 	err := followSettingsReset(ctx, source, &state, func() { t.Fatal("appearance change restarted the window") },
-		func() { t.Fatal("appearance change re-registered shortcuts") }, func() { refreshes++; cancel() })
+		func() { t.Fatal("appearance change re-registered shortcuts") }, func() { refreshes++; cancel() }, nil)
 	if !errors.Is(err, context.Canceled) || refreshes != 1 || state.EventSequence != 14 {
 		t.Fatalf("state=%v refreshes=%d err=%v", state, refreshes, err)
 	}

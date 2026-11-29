@@ -220,9 +220,11 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			if _, found := frame.Find("All"); found {
 				t.Fatal("the ring contains an All category")
 			}
-			if err := frame.Click("Link"); err != nil {
-				t.Fatal(err)
+			linkSector, found := frame.Find("Link")
+			if !found {
+				t.Fatal("missing Link category")
 			}
+			frame.Move(linkSector.X+linkSector.W/2, linkSector.Y+linkSector.H/2)
 			frame.Frame()
 			rows := p.ringRows(p.viewRows)
 			if len(rows) != 1 || rows[0] != 1 || len(p.out) != 0 {

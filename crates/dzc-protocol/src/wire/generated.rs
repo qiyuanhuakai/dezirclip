@@ -1357,6 +1357,8 @@ pub struct ScreenBeginParams {
     pub expected_epoch: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cursor: Option<ScreenPoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portal: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1376,6 +1378,8 @@ pub struct ScreenSessionParams {
     pub service_instance_id: String,
     pub expected_epoch: u64,
     pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1412,6 +1416,8 @@ pub struct ScreenChunk {
 pub struct ScreenFinishResult {
     pub copied: bool,
     pub recorded: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_png_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1600,6 +1606,10 @@ pub struct SurfaceShow {
     pub dock: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry_slots: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_entry_slots: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub half_entry_slots: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

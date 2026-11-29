@@ -40,6 +40,9 @@
         },
         "cursor": {
           "$ref": "https://dezirclip.local/protocol/v1/screen.schema.json#/$defs/ScreenPoint"
+        },
+        "portal": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -115,6 +118,9 @@
           "type": "string",
           "minLength": 36,
           "maxLength": 36
+        },
+        "preview": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -245,6 +251,11 @@
         },
         "recorded": {
           "type": "boolean"
+        },
+        "preview_png_base64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 163840
         }
       },
       "required": [

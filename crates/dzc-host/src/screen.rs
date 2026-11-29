@@ -13,9 +13,13 @@ const CHUNK: usize = 192 * 1024;
 const MAX_PNG: usize = 160 * 1024 * 1024;
 
 pub(crate) fn supported() -> bool {
-    if dzc_platform::runtime::is_native_wayland() { return false; }
     #[cfg(target_os = "linux")]
-    if dzc_platform::runtime_display::validate_x11_display().is_err() { return false; }
+    {
+        if dzc_platform::runtime::is_native_wayland() {
+            return dzc_platform::screenshot::portal::available();
+        }
+        if dzc_platform::runtime_display::validate_x11_display().is_err() { return false; }
+    }
     true
 }
 
@@ -99,10 +103,23 @@ impl Host {
         let instance = params["service_instance_id"].as_str().ok_or(WireErrorCode::InvalidRequest)?;
         let epoch = params["expected_epoch"].as_u64().ok_or(WireErrorCode::InvalidRequest)?;
         self.check_library_state(session, instance, epoch)?;
-        if !supported() { return Err(WireErrorCode::UnsupportedCapability); }
+        let native_wayland = dzc_platform::runtime::is_native_wayland();
         if method == Method::DesktopScreenBegin {
             let request: ScreenBeginParams = decode(params)?;
+            if native_wayland != (request.portal == Some(true)) {
+                return Err(WireErrorCode::UnsupportedCapability);
+            }
             return self.begin_screen(session, epoch, || {
+                #[cfg(target_os = "linux")]
+                if native_wayland {
+                    return dzc_platform::screenshot::portal::capture().map_err(|error| {
+                        if error.kind() == std::io::ErrorKind::Interrupted {
+                            WireErrorCode::PermissionDenied
+                        } else {
+                            WireErrorCode::Unavailable
+                        }
+                    });
+                }
                 freeze_at(request.cursor.map(|p| (p.x, p.y))).map_err(|error| {
                     eprintln!("Screen capture failed: {error}");
                     WireErrorCode::Unavailable
@@ -125,6 +142,7 @@ impl Host {
                 encode(ScreenChunk { data_base64, next_offset: end as u32, finished: end == selection.png.len() })
             }
             Method::DesktopScreenCrop => {
+                if native_wayland { return Err(WireErrorCode::UnsupportedCapability); }
                 let p: ScreenCropParams = decode(params)?;
                 let frame = selection.frame.as_ref().ok_or(WireErrorCode::InvalidRequest)?.clone();
                 let permit = selection.permit.clone();
@@ -150,12 +168,26 @@ impl Host {
                 encode(OperationResult { performed: true })
             }
             Method::DesktopScreenFinish => {
+                let request: ScreenSessionParams = decode(params)?;
                 if !self.actions.can_copy() { return Err(WireErrorCode::UnsupportedCapability); }
                 let selection = slot.current.take().ok_or(WireErrorCode::NotFound)?;
                 drop(slot);
                 let body = GeneratedBody { kind: "image".into(), text: format!("data:image/png;base64,{}", STANDARD.encode(&*selection.png)), html: None };
+                let preview_requested = request.preview == Some(true) && selection.ticket.is_some();
                 let recorded = self.commit_generated_copy(body, "DezirClip Screenshot", selection.timestamp, selection.ticket, &selection.permit)?;
-                encode(ScreenFinishResult { copied: true, recorded })
+                let preview_png_base64 = if preview_requested {
+                    self.history.privacy().check_read(&selection.permit, now_ms()?).ok()
+                        .and_then(|()| selection.frame.as_ref()?.preview_png().ok())
+                        .map(|preview| STANDARD.encode(Zeroizing::new(preview)))
+                } else {
+                    None
+                };
+                #[cfg(target_os = "linux")]
+                if native_wayland {
+                    let locale = self.history.desktop_setting("app.language").ok().flatten().unwrap_or_default();
+                    dzc_platform::screenshot::portal::notify_copied(&locale);
+                }
+                encode(ScreenFinishResult { copied: true, recorded, preview_png_base64 })
             }
             _ => Err(WireErrorCode::InvalidRequest),
         }
@@ -181,10 +213,16 @@ impl Host {
             return Err(WireErrorCode::Busy);
         }
         let frame = freeze()?;
+        if !self.grants().still_valid(session) { return Err(WireErrorCode::PermissionDenied); }
         let png = Zeroizing::new(frame.png_bytes().map_err(|_| WireErrorCode::Unavailable)?);
         if png.len() > MAX_PNG { return Err(WireErrorCode::FrameTooLarge); }
         privacy.check_read(&permit, now_ms()?).map_err(privacy_error)?;
-        self.screen.install(Selection { owner: session.id().into(), token: uuid::Uuid::new_v4().to_string(),
-            deadline: Instant::now() + SELECTION_TIMEOUT, timestamp, permit, ticket, rect: frame.bounds(), frame: Some(Arc::new(frame)), png })
+        let screenshot = self.screen.install(Selection { owner: session.id().into(), token: uuid::Uuid::new_v4().to_string(),
+            deadline: Instant::now() + SELECTION_TIMEOUT, timestamp, permit, ticket, rect: frame.bounds(), frame: Some(Arc::new(frame)), png })?;
+        if !self.grants().still_valid(session) {
+            self.screen.disconnect(session.id());
+            return Err(WireErrorCode::PermissionDenied);
+        }
+        Ok(screenshot)
     }
 }

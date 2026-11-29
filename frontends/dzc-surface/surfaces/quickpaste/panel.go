@@ -17,6 +17,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/control"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
@@ -32,40 +33,47 @@ type outgoing struct {
 // Panel state is touched only by MyGo's main thread. Network and private-pipe
 // goroutines deliver results through Window.Update with the original tickets.
 type Panel struct {
-	local          *desktopPresenter
-	window         *mygo.Window
-	model          model.Model
-	init           *protocol.SurfaceInitialize
-	initializing   bool
-	stopping       bool
-	locale         string
-	mode           string
-	opacity        float64
-	appearance     *theme.Appearance
-	baseTheme      string
-	kit            uikit.Kit
-	search         string
-	ringLayout     bool
-	ringDock       string
-	ringKind       string
-	ringSlots      int
-	list           *ui.ListState
-	prefetch       pagePrefetch
-	viewRows       *model.View
-	pointerKnown   bool
-	pointerX       float32
-	pointerY       float32
-	out            chan outgoing
-	sequence       uint64
-	requests       map[string]bool
-	displays       map[string]bool
-	initCancel     context.CancelFunc
-	displayCancel  context.CancelFunc
-	queryCancel    context.CancelFunc
-	debounce       *time.Timer
-	debounceUntil  time.Time
-	actionDeadline *time.Timer
-	diagnostics    atomic.Uint32
+	local           *desktopPresenter
+	window          *mygo.Window
+	model           model.Model
+	init            *protocol.SurfaceInitialize
+	initializing    bool
+	stopping        bool
+	locale          string
+	mode            string
+	opacity         float64
+	appearance      *theme.Appearance
+	baseTheme       string
+	kit             uikit.Kit
+	search          string
+	ringLayout      bool
+	ringDock        string
+	ringKind        string
+	ringSlots       int
+	ringFullSlots   *int64
+	ringHalfSlots   *int64
+	ringMove        *time.Timer
+	ringMoveEpoch   uint64
+	ringGripHovered bool
+	ringDragBlur    bool
+	layerRingOffset ui.Point
+	list            *ui.ListState
+	prefetch        pagePrefetch
+	viewRows        *model.View
+	pointerKnown    bool
+	pointerX        float32
+	pointerY        float32
+	out             chan outgoing
+	sequence        uint64
+	requests        map[string]bool
+	displays        map[string]bool
+	initCancel      context.CancelFunc
+	displayCancel   context.CancelFunc
+	queryCancel     context.CancelFunc
+	debounce        *time.Timer
+	debounceUntil   time.Time
+	actionDeadline  *time.Timer
+	diagnostics     atomic.Uint32
 }
 
 func (p *Panel) diagnosticAllowed() bool {
@@ -121,10 +129,12 @@ func Run() error {
 			p.dismiss("cancel")
 		})
 		p.window.OnBlur(func() {
-			if p.model.Visible {
+			if p.model.Visible && !p.keepRingDuringDrag(p.window) {
 				p.dismiss("blur")
 			}
 		})
+		window := p.window
+		window.OnMove(func() { p.scheduleRingDock(window) })
 		go p.writeLoop()
 		go p.readLoop()
 	})
@@ -302,7 +312,14 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 		if show.Dock != nil {
 			p.ringDock = *show.Dock
 		}
-		p.ringSlots = ringSlots(show.EntrySlots, p.ringDock)
+		p.ringFullSlots, p.ringHalfSlots = show.FullEntrySlots, show.HalfEntrySlots
+		if p.ringDock == "" && p.ringFullSlots == nil {
+			p.ringFullSlots = show.EntrySlots
+		}
+		if p.ringDock != "" && p.ringHalfSlots == nil {
+			p.ringHalfSlots = show.EntrySlots
+		}
+		p.setRingSlots()
 		p.model.Show(show.SurfaceSessionId, show.DisplayRequestId, show.State)
 		p.model.ShowNotice = show.Notice != nil && *show.Notice == "paste_unavailable"
 		p.search = ""
@@ -623,6 +640,7 @@ func (p *Panel) dismiss(reason string) {
 }
 
 func (p *Panel) hideLocal() bool {
+	p.layerRingOffset = ui.Point{}
 	if p.displayCancel != nil {
 		p.displayCancel()
 		p.displayCancel = nil
@@ -634,6 +652,7 @@ func (p *Panel) hideLocal() bool {
 		p.actionDeadline = nil
 	}
 	p.resetList()
+	p.ringGripHovered, p.ringDragBlur = false, false
 	p.model.Clear()
 	p.search = ""
 	if p.window != nil {
@@ -666,6 +685,7 @@ func (p *Panel) word(key string) string {
 		"loading":   {"Loading…", "正在加载…", "正在載入…"}, "hidden": {"Protected record", "受保护记录", "受保護記錄"},
 		"read_failed":    {"Could not read history. Retry.", "读取失败，请重试。", "讀取失敗，請重試。"},
 		"paste_failed":   {"Paste failed. Select again to retry.", "粘贴失败，请重新选择。", "貼上失敗，請重新選擇。"},
+		"manual_paste":   {"Select an item to copy it, then paste in the target app.", "选择即复制，随后可在目标应用粘贴。", "選取即複製，之後可在目標應用程式貼上。"},
 		"paste_notice":   {"Previous paste could not be confirmed. Check the target content before selecting again.", "上次粘贴无法确认，请先检查目标内容后重新选择。", "上次貼上無法確認，請先檢查目標內容後重新選擇。"},
 		"retry":          {"Retry", "重试", "重試"},
 		"unavailable":    {"Quick Paste could not open. Focus the target app and try again.", "暂时无法打开快速粘贴。请先切换到要输入的应用，再试一次。", "暫時無法開啟快速貼上。請先切換到要輸入的應用程式，再試一次。"},
@@ -708,6 +728,7 @@ func (p *Panel) applyMaterial() {
 	if p.ringLayout {
 		base = ""
 	}
+	p.window.SetHasShadow(!p.ringLayout)
 	if err := windowappearance.Apply(p.window, base, p.mode, false); err != nil {
 		log.Printf("quick paste material: %v", err)
 	}
@@ -753,7 +774,10 @@ func (p *Panel) view(c *ui.Context) {
 		moved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
 		p.pointerKnown, p.pointerX, p.pointerY = over, x, y
 		background.A = uint8(0.82*255 + 0.18*float64(background.A) + .5)
-		layer.Children(func() { p.drawRings(c, kit, background, rows, moved) })
+		layer.Children(func() {
+			p.drawRings(c, kit, background, rows, moved)
+			p.drawRingGrip(c, layer.Bounds(), background)
+		})
 		p.bindRingKeys(c, display, rows)
 		return
 	}
@@ -807,7 +831,11 @@ func (p *Panel) view(c *ui.Context) {
 			p.list = &ui.ListState{}
 		}
 		if p.model.ShowNotice {
-			ui.Text(c, p.word("paste_notice")).TextColor(t.Text).Padding(6).Border(1, t.Border).Radius(float32(tokens.Radius))
+			notice := "paste_notice"
+			if platform.NativeWayland() {
+				notice = "manual_paste"
+			}
+			ui.Text(c, p.word(notice)).TextColor(t.Text).Padding(6).Border(1, t.Border).Radius(float32(tokens.Radius))
 		}
 		c.OnShortcut(0, ui.KeyEscape, func() {
 			if p.model.Display == display {

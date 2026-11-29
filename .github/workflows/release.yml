@@ -206,7 +206,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          packages=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          packages=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-layer-shell0 librsvg2-dev patchelf
             pkg-config libpipewire-0.3-dev libgbm-dev libx11-dev libxi-dev libxrandr-dev
             libxtst-dev libdbus-1-dev xdg-utils squashfs-tools)
           options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)

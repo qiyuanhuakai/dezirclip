@@ -42,7 +42,15 @@ GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 �
 
 捕获读取器在正文前读取同一 offer 的 KDE hint，交给 Core 隐私预检；明确 secret 直接跳过。Windows/X11 使用各自受限预检，X11 缺少足够 selection 跟踪证据时不会把空结果当作完整检查。GUI 历史项在 Wayland 中执行手动复制，保留当前搜索和记录，不自动粘贴或按“粘贴后删除”修改历史。
 
-全局快捷键、自动粘贴、快速粘贴浮层、跨应用焦点恢复、全局定位/贴边、置顶、透明调整与截图目前没有获授权的原生适配器；GUI 禁用对应设置并说明原因，后端也在任何 X11/xdotool 操作之前拒绝。现有设置值不改写，重新在 Windows/X11 打开时仍可使用。Portal 探测只查询已运行服务的接口版本，不激活服务、不创建授权会话；接口存在不等于用户已授权，也不使上述能力变为 available。
+## 原生桌面入口
+
+在 Wayland 桌面主动启动 Tauri 会显示主窗口。已有后台实例时，再次启动会唤起该实例。使用 `--autostart` 或 `--minimized` 仍可进入后台。隔离 Sway 中禁用 XWayland 后，发布版 `v0.3.0-alpha.1` 的 Arch 包复现了普通启动不显示窗口，修正后的构建通过了普通启动和二次唤起。原生 KWin 5.27 虚拟桌面也验证了 Tauri 主界面渲染和打开设置。
+
+全屏截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，将系统批准的图像写入原生剪贴板。桌面支持通知时会显示复制提示。区域截图继续使用各平台已有的选择器，Wayland 还需接入系统区域选择。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中验证了截图授权接口、1280×720 PNG 以及 MyGo 和 Tauri 从各自设置页到原生剪贴板的完整路径。
+
+Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，Tauri 可从工具设置打开快速粘贴。选择条目后返回目标应用粘贴。隔离 Sway 已验证两端可以打开面板、选择条目并写入原生剪贴板。MyGo 的快速复制保留原记录使用次数。MyGo 在桌面提供 Layer Shell 时允许从中心拖动双环，隔离 Sway 已验证顶部吸附和恢复全环。桌面未提供 Layer Shell 时由合成器放置窗口。
+
+能力探测只读取已运行门户的接口版本。截图授权由系统在发起截图时处理。Tauri 可通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请主界面、搜索、快速粘贴和全屏截图快捷键。实际绑定和使用的按键由桌面授权决定。隔离 D-Bus 测试确认了申请协议和唤起原生 Wayland 窗口。自动粘贴、跨应用焦点恢复和 Tauri 的全局贴边仍有合成器限制。
 
 能力查询不读取正文；GUI 每个 WebView 只发起一次查询，探测失败时交互保持禁用并提示重新打开窗口。`is_finished()` 只表示监听 worker 已结束；释放捕获所有权仍必须等 `stop()` join 确认。
 
@@ -62,4 +70,4 @@ P5-C 在 Ubuntu24.04.4 WSL 中分别使用 Sway1.9 / wlroots0.17.1（实际 wlr 
 
 Windows 平台测试31通过、1个既有忽略；Linux 平台69通过，两端 workspace all-targets locked check 通过。私有 Xvfb 另验证 XFixes 与原轮询降级的订阅停止。前端生产构建和三语言键检查通过，真实 React 加受控 Tauri bridge 的四场景检查覆盖 Wayland 禁用理由、普通历史/隐私控制仍可用、手动复制不删除/移位/清搜索、X11 原行为和探测失败时拒绝交互；这不代替原生 GUI 桌面验收。
 
-以上仅为 Experimental 剪贴板协议与降级验收，不表示已完成全局快捷键、自动粘贴、Surface 焦点恢复、置顶、透明、截图、PRIMARY、Portal 授权、物理 ARM 或各桌面发行版的完整原生支持。本次不是正式性能采样；私有合成器的就绪时序和测试工具早期失败均保留，未作为成功结果。
+本节记录剪贴板协议的验收范围。桌面入口和截图的验证范围见上文。KDE Plasma、其他桌面和物理 ARM 的端到端桌面验证仍待补充。

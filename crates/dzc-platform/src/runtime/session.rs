@@ -53,6 +53,10 @@ pub fn is_native_wayland() -> bool {
 pub fn session_capabilities() -> SessionCapabilityReport {
     let native_wayland = is_native_wayland();
     let platform = super::standalone_capabilities();
+    #[cfg(all(target_os = "linux", feature = "native-screen"))]
+    let screenshot_portal = native_wayland && crate::screenshot::portal::available();
+    #[cfg(not(all(target_os = "linux", feature = "native-screen")))]
+    let screenshot_portal = false;
     let window_interactions = native_wayland.then(|| {
         let missing = |backend: &str| {
             CapabilityState::unsupported(backend, UnsupportedReason::AdapterUnavailable)
@@ -62,7 +66,12 @@ pub fn session_capabilities() -> SessionCapabilityReport {
             focus_restore: missing("wayland-focus-restore"),
             always_on_top: missing("wayland-always-on-top"),
             transparency: missing("wayland-window-transparency-unverified"),
-            screenshot: missing("wayland-authorized-screenshot"),
+            screenshot: if screenshot_portal {
+                CapabilityState::available("xdg-desktop-portal-screenshot", false)
+                    .with_probe("user_authorization_required")
+            } else {
+                missing("wayland-authorized-screenshot")
+            },
             edge_docking: missing("wayland-global-window-position"),
         }
     });
@@ -77,7 +86,7 @@ pub fn session_capabilities() -> SessionCapabilityReport {
             experimental: true,
             connection,
             failure,
-            portals: portal_probes(),
+            portals: portal_probes(screenshot_portal),
         }
     });
     SessionCapabilityReport {
@@ -90,7 +99,7 @@ pub fn session_capabilities() -> SessionCapabilityReport {
 }
 
 #[cfg(target_os = "linux")]
-fn portal_probes() -> Vec<PortalProbe> {
+fn portal_probes(screenshot_portal: bool) -> Vec<PortalProbe> {
     use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Connection};
     use std::time::Duration;
     let interfaces = [
@@ -152,7 +161,7 @@ fn portal_probes() -> Vec<PortalProbe> {
                     "interface_unavailable"
                 },
                 permission: "not_requested",
-                adapter_attached: false,
+                adapter_attached: screenshot_portal && interface == "org.freedesktop.portal.Screenshot",
             }
         })
         .collect()

@@ -113,9 +113,10 @@ export const useBackendAppearance = (quickPasteRing = false): void => {
       if (!(await platformReady) || disposed || version !== appearanceVersion) return;
       const label = getCurrentWindow().label;
       if (label !== "quick-paste" && label !== "compact-preview" && !label.startsWith("pinned-preview-")) return;
-      const material = JSON.stringify([theme, currentColorMode]);
+      const nativeTheme = label === "quick-paste" && quickPasteRing ? "retro" : theme;
+      const material = JSON.stringify([nativeTheme, currentColorMode]);
       if (appliedMaterial === material) return;
-      await invoke("set_theme", { theme, color_mode: currentColorMode, show_app_border: false });
+      await invoke("set_theme", { theme: nativeTheme, color_mode: currentColorMode, show_app_border: false });
       if (version === appearanceVersion) appliedMaterial = material;
     };
 

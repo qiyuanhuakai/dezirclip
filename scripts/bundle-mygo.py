@@ -82,6 +82,10 @@ def linux_bundle(work, stage_dir, out, version, pnpm):
     source_config = json.loads((ROOT / 'src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
     icon_paths = [str(ROOT / 'src-tauri' / filename) for filename in source_config['bundle']['icon']
                   if filename.endswith('.png')]
+    layer_shell = Path('/usr/lib') / f'{os.uname().machine}-linux-gnu' / 'libgtk-layer-shell.so.0'
+    layer_shell_license = Path('/usr/share/doc/libgtk-layer-shell0/copyright')
+    if not layer_shell.is_file() or not layer_shell_license.is_file():
+        raise FileNotFoundError('Install libgtk-layer-shell0 on the Linux packaging runner')
     configuration = {
         'productName': PRODUCT, 'version': version, 'identifier': 'io.github.qiyuanhuakai.dezirclip.mygo',
         'bundle': {
@@ -90,10 +94,15 @@ def linux_bundle(work, stage_dir, out, version, pnpm):
             'resources': {str(path): path.relative_to(stage_dir).as_posix()
                           for path in stage_dir.rglob('*') if path.is_file()},
             'linux': {
-                'deb': {'depends': ['libgtk-3-0t64 | libgtk-3-0', 'libgstreamer1.0-0', 'gstreamer1.0-plugins-base',
+                'appimage': {'files': {
+                    'usr/lib/libgtk-layer-shell.so.0': str(layer_shell),
+                    'usr/share/doc/libgtk-layer-shell0/copyright': str(layer_shell_license),
+                }},
+                'deb': {'depends': ['libgtk-3-0t64 | libgtk-3-0', 'libgtk-layer-shell0',
+                                    'libgstreamer1.0-0', 'gstreamer1.0-plugins-base',
                                     'gstreamer1.0-plugins-good',
                                     'libx11-6', 'libxi6', 'libxrandr2', 'libxtst6', 'libdbus-1-3', 'xdg-utils']},
-                'rpm': {'depends': ['gtk3', 'gstreamer1', 'gstreamer1-plugins-base', 'gstreamer1-plugins-good',
+                'rpm': {'depends': ['gtk3', 'gtk-layer-shell', 'gstreamer1', 'gstreamer1-plugins-base', 'gstreamer1-plugins-good',
                                     'libX11', 'libXi', 'libXrandr',
                                     'libXtst', 'dbus-libs', 'xdg-utils']},
             },

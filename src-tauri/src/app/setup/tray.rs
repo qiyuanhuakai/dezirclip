@@ -10,6 +10,16 @@ static LAST_TRAY_LEFT_INTERACTION_TIMESTAMP: AtomicU64 = AtomicU64::new(0);
 const TRAY_TOGGLE_DEBOUNCE_MS: u64 = 300;
 const TRAY_BLUR_SUPPRESSION_MS: u64 = 500;
 
+#[cfg(not(target_os = "linux"))]
+fn tray_image(privacy_active: bool) -> tauri::image::Image<'static> {
+    let bytes = if privacy_active {
+        crate::infrastructure::TRAY_PRIVACY_PNG
+    } else {
+        include_bytes!("../../../icons/tray-icon.png")
+    };
+    tauri::image::Image::from_bytes(bytes).expect("valid tray icon")
+}
+
 fn now_millis() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -130,15 +140,32 @@ fn should_accept_tray_toggle(last_toggle_timestamp: &AtomicU64, now_ms: u64) -> 
     }
 }
 
-pub(super) fn setup_tray(app: &App, hide_tray: bool) {
+pub(super) fn setup_tray(app: &App, hide_tray: bool, privacy_active: bool) {
     #[cfg(target_os = "linux")]
-    {
-        setup_linux_tray(app, hide_tray);
-        return;
-    }
-
+    setup_linux_tray(app, hide_tray, privacy_active);
     #[cfg(not(target_os = "linux"))]
-    {
+    setup_native_tray(app, hide_tray, privacy_active);
+
+    let app_handle = app.handle().clone();
+    let _ = app.listen("privacy-state-changed", move |event| {
+        let Ok(snapshot) = serde_json::from_str::<dzc_core::api::RuntimeSnapshot>(event.payload()) else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        {
+            let active = snapshot.session.active;
+            let _ = app_handle.run_on_main_thread(move ||
+                crate::infrastructure::linux_api::tray::set_tray_privacy(active));
+        }
+        #[cfg(not(target_os = "linux"))]
+        if let Some(tray) = app_handle.tray_by_id("main_tray") {
+            let _ = tray.set_icon(Some(tray_image(snapshot.session.active)));
+        }
+    });
+}
+
+#[cfg(not(target_os = "linux"))]
+fn setup_native_tray(app: &App, hide_tray: bool, privacy_active: bool) {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
 
@@ -146,11 +173,8 @@ pub(super) fn setup_tray(app: &App, hide_tray: bool) {
     let settings_i = MenuItem::with_id(app, "settings", "设置", true, None::<&str>).unwrap();
     let quit_i = MenuItem::with_id(app, "quit", "退出 DezirClip", true, None::<&str>).unwrap();
     let menu = Menu::with_items(app, &[&show_i, &settings_i, &quit_i]).unwrap();
-    let icon =
-        tauri::image::Image::from_bytes(include_bytes!("../../../icons/tray-icon.png")).unwrap();
-
     let tray = TrayIconBuilder::with_id("main_tray")
-        .icon(icon)
+        .icon(tray_image(privacy_active))
         .tooltip("DezirClip")
         .show_menu_on_left_click(false)
         .menu(&menu)
@@ -199,11 +223,10 @@ pub(super) fn setup_tray(app: &App, hide_tray: bool) {
 
     let _ = tray.set_visible(!hide_tray);
     app.manage(tray);
-    }
 }
 
 #[cfg(target_os = "linux")]
-fn setup_linux_tray(app: &App, hide_tray: bool) {
+fn setup_linux_tray(app: &App, hide_tray: bool, privacy_active: bool) {
     use crate::infrastructure::linux_api::tray::{setup_status_icon, TrayCallbacks};
 
     let app_for_left = app.handle().clone();
@@ -213,6 +236,7 @@ fn setup_linux_tray(app: &App, hide_tray: bool) {
 
     setup_status_icon(
         hide_tray,
+        privacy_active,
         TrayCallbacks {
             on_left_click: Box::new(move || {
                 mark_tray_left_button_down(

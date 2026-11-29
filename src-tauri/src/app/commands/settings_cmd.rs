@@ -450,7 +450,10 @@ pub async fn reset_settings(
 
 fn apply_tray_visibility(_app: &AppHandle, visible: bool) {
     #[cfg(target_os = "linux")]
-    crate::infrastructure::linux_api::tray::set_tray_visible(visible);
+    {
+        let _ = _app.run_on_main_thread(move ||
+            crate::infrastructure::linux_api::tray::set_tray_visible(visible));
+    }
     #[cfg(not(target_os = "linux"))]
     if let Some(tray) = _app.tray_by_id("main_tray") {
         let _ = tray.set_visible(visible);

@@ -85,6 +85,12 @@ fn build_window(app: &AppHandle, label: &str) -> Result<WebviewWindow, String> {
         config.width = 1.0;
         config.height = 1.0;
     }
+    #[cfg(target_os = "linux")]
+    if label == "quick-paste" {
+        // GTK fixes the mapped size of a non-resizable window. This surface
+        // has no decorations and needs to shrink when its shape changes.
+        config.resizable = true;
+    }
     if let Some(instance) = instance(label) {
         let generation = NEXT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
         match &mut config.url {

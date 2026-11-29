@@ -12,6 +12,10 @@ use xcap::Monitor;
 #[path = "screenshot_x11.rs"]
 mod x11;
 
+#[cfg(target_os = "linux")]
+#[path = "screenshot_portal.rs"]
+pub mod portal;
+
 #[cfg(test)]
 const RUN_SCREENSHOT_SMOKE: &str = "DEZIRCLIP_RUN_SCREENSHOT_SMOKE_TESTS";
 
@@ -61,6 +65,21 @@ impl FrozenScreenFrame {
             .map_err(|_| ScreenshotError::EncodeError)?;
         Ok(bytes)
     }
+    pub fn preview_png(&self) -> Result<Vec<u8>, ScreenshotError> {
+        use xcap::image::imageops::{resize, FilterType};
+        let edge = self.rect.width.max(self.rect.height);
+        if edge <= 160 {
+            return encode_png(&self.pixels);
+        }
+        let width = (u64::from(self.rect.width) * 160 / u64::from(edge)).max(1) as u32;
+        let height = (u64::from(self.rect.height) * 160 / u64::from(edge)).max(1) as u32;
+        let mut preview = resize(&self.pixels, width, height, FilterType::Nearest);
+        let result = encode_png(&preview);
+        use zeroize::Zeroize;
+        preview.as_mut().zeroize();
+        result
+    }
+
     pub fn bounds(&self) -> MonitorRect { self.rect }
 
     pub fn from_pixels(rect: MonitorRect, pixels: xcap::image::RgbaImage) -> Result<Self, ScreenshotError> {

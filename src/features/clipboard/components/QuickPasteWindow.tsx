@@ -2,6 +2,7 @@ import { desktopHistory } from "../../../shared/desktop/history";
 import { useState, useEffect, useRef, useCallback, useMemo, forwardRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useBackendAppearance } from "../../../shared/hooks/useBackendAppearance";
 import { useAuxiliaryWindowReady } from "../../../shared/hooks/useAuxiliaryWindowReady";
 import { applyHistoryUpdate } from "../../../shared/lib/historyInsert";
@@ -45,9 +46,11 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const [activeId, setActiveId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [ring, setRing] = useState(false);
+  const [copyOnly, setCopyOnly] = useState(false);
   const [dock, setDock] = useState<QuickPasteDock>("");
   const [category, setCategory] = useState<string | null>(null);
   const [entrySlots, setEntrySlots] = useState(8);
+  const ringDragging = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const historyLimit = useRef(LIST_HISTORY_LIMIT);
@@ -149,7 +152,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       captured.invalidate();
       fetchRecent();
     });
-    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null }>("quick-paste-placement", ({ payload }) => {
+    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean }>("quick-paste-placement", ({ payload }) => {
       if (disposed) return;
       const nextRing = payload.layout === "ring";
       const limit = nextRing ? RING_HISTORY_LIMIT : LIST_HISTORY_LIMIT;
@@ -160,7 +163,9 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         if (!nextRing) replaceEntries(entriesRef.current.slice(0, limit));
         fetchRecent();
       }
+      ringDragging.current = false;
       setRing(nextRing);
+      setCopyOnly(payload.copy_only === true);
       const side = payload.dock === "left" || payload.dock === "right" || payload.dock === "top" ? payload.dock : "";
       setDock(side);
       const slots = payload.entry_slots;
@@ -259,6 +264,38 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [activeIndex, activeCategory, filtered, handlePaste, ring]);
 
+  useEffect(() => {
+    if (!ring || copyOnly) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const moved = getCurrentWindow().onMoved(() => {
+      if (!ringDragging.current || stopped) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        ringDragging.current = false;
+        void invoke<[QuickPasteDock | null, number | null] | null>("dock_quick_paste_ring", { currentDock: dock || null })
+          .then(placement => {
+            if (!stopped && placement) {
+              setDock(placement[0] ?? "");
+              setEntrySlots(placement[1] ?? (placement[0] ? 5 : 8));
+            }
+          }, () => undefined);
+      }, 180);
+    });
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      void moved.then(unlisten => unlisten(), () => undefined);
+    };
+  }, [copyOnly, dock, ring]);
+
+  const hoverCategory = (kind: string) => {
+    if (kind !== activeCategory) {
+      setCategory(kind);
+      setActiveId(null);
+    }
+  };
+
   // Scroll active item into view
   useEffect(() => {
     const node = listRef.current;
@@ -275,6 +312,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     <QuickPastePanel className={ring ? "quick-paste-window--rings" : undefined}>
       {!ring && <>
       <PrivacyStatusBanner t={t} />
+      {copyOnly && <div role="status" className="quick-paste-window__empty">选择后复制，再到目标应用粘贴</div>}
       <QuickPasteSearch
         ref={inputRef}
         aria-label="搜索..."
@@ -284,12 +322,24 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         data-testid="quick-paste-search"
       />
       </>}
-      {ring ? <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel="剪贴板类型" entryLabel="剪贴板条目"
+      {ring ? <>
+        <div className="quick-paste-ring-grip" data-dock={dock} role="img"
+          aria-label="拖动快贴面板" title="拖动快贴面板"
+          onPointerDown={event => {
+            if (event.button === 0) {
+              event.preventDefault();
+              ringDragging.current = true;
+              void getCurrentWindow().startDragging().catch(() => { ringDragging.current = false; });
+            }
+          }}
+        ><span /></div>
+        <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel="剪贴板类型" entryLabel={copyOnly ? "选择要复制的条目" : "剪贴板条目"}
         categories={RING_TYPES.map(([id, label]) => ({ id, label, compactLabel: id === "rich_text" ? "富文" : label, active: activeCategory === id,
-          onSelect: () => { setCategory(id); setActiveId(null); } }))}
+          onHighlight: () => hoverCategory(id), onSelect: () => hoverCategory(id) }))}
         entries={filtered.map((entry, i) => ({ id: entry.id, label: entry.preview?.trim() || RING_TYPES.find(([kind]) => kind === activeCategory)?.[1] || "—",
           detail: entry.source_app, active: i === activeIndex,
           onHighlight: () => setActiveId(entry.id), onSelect: () => void handlePaste(entry.id) }))} />
+      </>
       : <div
         ref={setListRef}
         className="quick-paste-window__list"

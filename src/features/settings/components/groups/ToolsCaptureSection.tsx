@@ -1,9 +1,12 @@
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
+import { SettingsField } from "@deziro/ui-react/components/SettingsField";
+import { Camera } from "lucide-react";
 import { CaptureEngineStatus, CaptureSettingsActions, CaptureSettingsHeading } from "@deziro/ui-react/components/SettingsCapture";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
+import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { quickPasteLayoutSetting } from "../../../../shared/protocol/settings";
 import HotkeyRecorder from "../HotkeyRecorder";
 import QuickPasteRendererSetting from "./QuickPasteRendererSetting";
@@ -90,6 +93,11 @@ const ToolsCaptureSection = ({
     const [ocrLoadFailed, setOcrLoadFailed] = useState(false);
     const [panelSaving, setPanelSaving] = useState(false);
     const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+    const { report, desktopInteractions, portalShortcuts } = usePlatformCapabilities();
+    const portalScreenshot = Boolean(report?.native_wayland &&
+        report.window_interactions?.screenshot.availability.status === "available");
+    const screenshotAvailable = desktopInteractions || portalScreenshot;
+    const quickCopy = Boolean(report?.native_wayland && report.write.availability.status === "available");
     const [captureError, setCaptureError] = useState<string | null>(null);
     const [capturing, setCapturing] = useState(false);
     const captureNow = async (command: "show_region_selector" | "capture_full_screen") => {
@@ -141,12 +149,27 @@ const ToolsCaptureSection = ({
     return (
         <>
             <CaptureSettingsHeading label={t("capture_settings")} />
-            <NativeFeatureBoundary t={t}>
+            <fieldset className="native-feature-boundary" disabled={!screenshotAvailable} inert={!screenshotAvailable}>
             <div className="setting-item">
                 <LabelWithHint label={t("screenshot_enabled")} hintKey="screenshot_enabled" />
                 <SettingsToggle aria-label={t("screenshot_enabled")} checked={screenshotEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("screenshot_enabled", e.target.checked, setScreenshotEnabled); }} />
             </div>
-            {screenshotEnabled && (
+            {screenshotEnabled && (portalScreenshot ? (
+                <>
+                {portalShortcuts && <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey}
+                    recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving}
+                    onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value, setScreenshotFullHotkey); }} />}
+                <SettingsField detail className="settings-capture-actions">
+                    <div className="item-label-group"><span className="item-label">{t("capture_now")}</span></div>
+                    <div className="setting-btn-group">
+                        <button type="button" className="btn-icon settings-action" disabled={capturing} onClick={() => void captureNow("capture_full_screen")}>
+                            <Camera size={14} />{t("capture_full_now")}
+                        </button>
+                    </div>
+                    {captureError && <p role="alert" className="hotkey-recording-error">{captureError}</p>}
+                </SettingsField>
+                </>
+            ) : (
                 <>
                     <HotkeyRecorder t={t} labelKey="screenshot_hotkey" hotkey={screenshotHotkey} recording={isRecordingScreenshot} setRecording={setIsRecordingScreenshot} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_hotkey", value, setScreenshotHotkey); }} />
                     <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey} recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value, setScreenshotFullHotkey); }} />
@@ -154,14 +177,22 @@ const ToolsCaptureSection = ({
                         disabled={capturing} error={captureError} onRegion={() => void captureNow("show_region_selector")}
                         onFull={() => void captureNow("capture_full_screen")} />
                 </>
-            )}
+            ))}
+            </fieldset>
+            <NativeFeatureBoundary t={t} available={quickCopy}>
             <div className="setting-item">
                 <LabelWithHint label={t("quick_paste_enabled")} hintKey="quick_paste_enabled" />
                 <SettingsToggle aria-label={t("quick_paste_enabled")} checked={quickPasteEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("quick_paste_enabled", e.target.checked, setQuickPasteEnabled); }} />
             </div>
-            {quickPasteEnabled && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value, setQuickPasteHotkey); }} />}
+            {quickPasteEnabled && (desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value, setQuickPasteHotkey); }} />}
             {hotkeyError && <p role="alert" className="hotkey-recording-error">{hotkeyError}</p>}
-            {quickPasteEnabled && <QuickPasteRendererSetting t={t} renderer={quickPasteRenderer} />}
+            {quickPasteEnabled && quickCopy && <SettingsField className="settings-capture-actions" detail>
+                <div className="item-label-group"><span className="item-label">{t("quick_paste_copy_only")}</span></div>
+                <button type="button" className="btn-icon settings-action" onClick={() => void invoke("show_quick_paste").catch(error => setHotkeyError(String(error)))}>
+                    {t("open_quick_paste")}
+                </button>
+            </SettingsField>}
+            {quickPasteEnabled && desktopInteractions && <QuickPasteRendererSetting t={t} renderer={quickPasteRenderer} />}
             {quickPasteEnabled && <div className="setting-item">
                 <span className="item-label">{t(quickPasteLayoutSetting.labelKey)}</span>
                 <SettingsChoices label={t(quickPasteLayoutSetting.labelKey)} value={quickPasteLayout}
@@ -170,7 +201,7 @@ const ToolsCaptureSection = ({
             </div>}
             {quickPasteEnabled && quickPasteLayout === "ring" &&
                 [{ key: "quick_paste_full_sectors", max: 12, fallback: 8 },
-                 { key: "quick_paste_half_sectors", max: 8, fallback: 5 }].map(({ key, max, fallback }) => {
+                 { key: "quick_paste_half_sectors", max: 8, fallback: 5 }].filter(setting => !quickCopy || setting.key === "quick_paste_full_sectors").map(({ key, max, fallback }) => {
                     const options = Array.from({ length: max - 2 }, (_, index) => {
                         const value = String(index + 3);
                         return { value, label: value };

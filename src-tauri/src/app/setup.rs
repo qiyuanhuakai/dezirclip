@@ -4,6 +4,8 @@ mod shortcuts;
 mod storage;
 mod tray;
 mod window;
+#[cfg(target_os = "linux")]
+pub(crate) mod wayland_shortcuts;
 
 use crate::global_state::GLOBAL_APP_HANDLE;
 use crate::info;
@@ -24,6 +26,7 @@ pub(crate) use shortcuts::dispatch_global_shortcut;
 pub use shortcuts::handle_global_shortcut;
 pub(super) use window::restore_recreated_appearance;
 pub use window::handle_window_event;
+pub(crate) use window::is_background_launch;
 
 #[cfg(target_os = "linux")]
 fn linux_service_disabled(service: &str) -> bool {
@@ -77,6 +80,9 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         info!(">>> [STARTUP] Game Mode active without Admin privileges. Resetting to default.");
     }
     let settings = database.desktop_startup_preferences();
+    let privacy_active = database
+        .runtime_snapshot(chrono::Utc::now().timestamp_millis())
+        .is_ok_and(|snapshot| snapshot.session.active);
 
     // 5. App State Management
     setup_state(app, database, &settings, app_dir);
@@ -94,7 +100,7 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     crate::app::updater::start_automatic_checks(app_handle.clone());
 
     // 8. Tray Setup
-    setup_tray(app, settings.hide_tray_icon);
+    setup_tray(app, settings.hide_tray_icon, privacy_active);
 
     // 9. Theme Initial Application
     apply_initial_theme(app.handle());
@@ -108,7 +114,7 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     // 10a. Linux Mouse Hotkey Listener (for MouseMiddle global shortcut)
     #[cfg(target_os = "linux")]
-    if !linux_service_disabled("mouse_hotkey") {
+    if !dzc_platform::runtime::is_native_wayland() && !linux_service_disabled("mouse_hotkey") {
         crate::infrastructure::linux_api::mouse_hotkey::start_mouse_hotkey_listener();
     }
 

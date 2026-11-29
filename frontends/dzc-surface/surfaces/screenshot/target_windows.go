@@ -15,7 +15,8 @@ var getWindowRect = user32.NewProc("GetWindowRect")
 func cursorTarget() (captureTarget, bool) {
 	var p struct{ X, Y int32 }
 	ok, _, _ := physicalCursor.Call(uintptr(unsafe.Pointer(&p)))
-	return captureTarget{point: protocol.ScreenPoint{X: int64(p.X), Y: int64(p.Y)}}, ok != 0
+	area := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea
+	return captureTarget{point: protocol.ScreenPoint{X: int64(p.X), Y: int64(p.Y)}, workArea: area}, ok != 0
 }
 
 // The Host's frozen rectangle is in physical desktop pixels. The MyGo UI

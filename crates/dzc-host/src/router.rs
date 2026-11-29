@@ -391,7 +391,8 @@ impl Host {
             if can(Permission::PrivacyWrite) { methods.push("desktop.settings.capture.set"); }
             #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
             if crate::screen::supported() {
-                methods.extend(["desktop.screen.begin", "desktop.screen.read", "desktop.screen.crop", "desktop.screen.cancel"]);
+                methods.extend(["desktop.screen.begin", "desktop.screen.read", "desktop.screen.cancel"]);
+                if !dzc_platform::runtime::is_native_wayland() { methods.push("desktop.screen.crop"); }
                 if self.actions.can_copy() { methods.push("desktop.screen.finish"); }
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -454,7 +455,11 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.actions.can_copy() && self.actions.can_paste() {
                     methods.extend(["desktop.paste.target", "desktop.queue.next"]);
-                    if session.peer.is_some() { methods.extend(["desktop.quick.begin","desktop.quick.dismiss","desktop.quick.paste"]); }
+                }
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                if session.peer.is_some() && self.actions.can_copy()
+                    && (self.actions.can_paste() || dzc_platform::runtime::is_native_wayland()) {
+                    methods.extend(["desktop.quick.begin","desktop.quick.dismiss","desktop.quick.paste"]);
                 }
                 methods.extend(["desktop.tags.counts", "desktop.tags.colors", "desktop.tags.color", "desktop.tags.delete_contents",
                     "desktop.tags.delete_entries", "desktop.history.count"]);
@@ -489,6 +494,9 @@ impl Host {
                     "version":1,
                     "build":crate::build_info(component, api::DATABASE_SCHEMA_VERSION)
                 }));
+            }
+            if methods.contains(&"desktop.screen.finish") {
+                platform.insert("screenshot_preview".into(), serde_json::Value::Bool(true));
             }
             platform.insert("service_start".into(),serde_json::json!({"supported":service_transition,
                 "reason":if service_transition {"available"} else {"process_exit_observation_unavailable"}}));

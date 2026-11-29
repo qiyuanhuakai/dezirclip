@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -83,9 +84,10 @@ func NewDesktopPanel(owner *client.Client, placeAtCursor func(*mygo.Window)) *Pa
 
 func (p *Panel) prepareDesktopWindow() {
 	p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 快速粘贴", Width: 560, Height: 440,
-		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, Content: ui.View(p.view)})
+		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, DisableShadow: p.ringLayout, Content: ui.View(p.view)})
 	p.applyMaterial()
 	window := p.window
+	window.OnMove(func() { p.scheduleRingDock(window) })
 	p.window.OnClose(func(e *mygo.CloseEvent) {
 		if !p.stopping {
 			e.PreventDefault()
@@ -93,7 +95,7 @@ func (p *Panel) prepareDesktopWindow() {
 		}
 	})
 	p.window.OnBlur(func() {
-		if p.window != window {
+		if p.window != window || p.keepRingDuringDrag(window) {
 			return
 		}
 		const settle = 150 * time.Millisecond
@@ -262,18 +264,24 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 		} else {
 			p.local.connection, p.local.ticket = host, ticket
 			p.model.Show(host.Hello().SessionId, ticket.Token, ticket.State)
-			p.model.ShowNotice, p.local.notice = p.local.notice, false
+			p.model.ShowNotice, p.local.notice = p.local.notice || platform.NativeWayland(), false
 		}
 		if p.ringLayout {
-			p.placeDesktopRing()
-			sectors := pref.FullSectors
-			if p.ringDock != "" {
-				sectors = pref.HalfSectors
+			p.ringFullSlots, p.ringHalfSlots = pref.FullSectors, pref.HalfSectors
+			if platform.NativeWayland() {
+				p.window.SetContentSize(440, 440)
+				p.window.Center()
+			} else {
+				p.placeDesktopRing()
 			}
-			p.ringSlots = ringSlots(sectors, p.ringDock)
+			p.setRingSlots()
 		} else {
 			p.window.SetContentSize(560, 440)
-			p.local.placeAtCursor(p.window)
+			if platform.NativeWayland() {
+				p.window.Center()
+			} else {
+				p.local.placeAtCursor(p.window)
+			}
 		}
 		p.local.shown = time.Now()
 		p.window.Invalidate()

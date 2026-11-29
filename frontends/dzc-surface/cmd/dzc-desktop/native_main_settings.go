@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -431,15 +432,27 @@ func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 	n.panelCheckbox(c.Key("screenshot-enabled"), kit, "screenshot", "app.screenshot_enabled",
 		n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"))
 	if n.displayedToggle("app.screenshot_enabled", true) {
-		n.shortcutSetting(c, "app.screenshot_hotkey", n.text("screenshot_hotkey"), "Ctrl+Shift+A")
+		portal := platform.NativeWayland()
+		if !portal {
+			n.shortcutSetting(c, "app.screenshot_hotkey", n.text("screenshot_hotkey"), "Ctrl+Shift+A")
+		}
 		n.shortcutSetting(c, "app.screenshot_full_hotkey", n.text("screenshot_full_hotkey"), "Ctrl+Shift+F")
 		ui.Column(c.Key("capture-now")).ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
-			kit.CaptureSettingsActions(c, uikit.CaptureSettingsActionsOptions{
-				Label: n.text("capture_now"), Region: n.text("capture_region_now"), Full: n.text("capture_full_now"),
-				Disabled: n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.capturing,
-				OnRegion: func() { n.captureScreenshot(false) }, OnFull: func() { n.captureScreenshot(true) },
-				Error: n.captureError,
-			})
+			disabled := n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.capturing
+			if portal {
+				if kit.Button(c.Key("portal-capture"), uikit.ButtonOptions{Label: n.text("capture_full_now"), Disabled: disabled}).Clicked() {
+					n.captureScreenshot(true)
+				}
+				if n.captureError != "" {
+					ui.Text(c, n.captureError).Wrap()
+				}
+			} else {
+				kit.CaptureSettingsActions(c, uikit.CaptureSettingsActionsOptions{
+					Label: n.text("capture_now"), Region: n.text("capture_region_now"), Full: n.text("capture_full_now"),
+					Disabled: disabled, OnRegion: func() { n.captureScreenshot(false) }, OnFull: func() { n.captureScreenshot(true) },
+					Error: n.captureError,
+				})
+			}
 		})
 	}
 	n.panelCheckbox(c.Key("quick-paste-enabled"), kit, "quick-paste", "app.quick_paste_enabled",

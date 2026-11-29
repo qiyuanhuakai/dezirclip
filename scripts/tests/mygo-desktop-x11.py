@@ -459,18 +459,23 @@ def tray_item(pid, label, activate=True):
         try:
             server, = call(*daemon, 'GetConnectionUnixProcessID', GLib.Variant('(s)', (name,)))
             if server != pid: continue
-            base = '/org/ayatana/NotificationItem'
-            xml, = call(name, base, 'org.freedesktop.DBus.Introspectable', 'Introspect')
-            nodes = ElementTree.fromstring(xml).findall('node')
         except GLib.Error:
             continue
-        for node in nodes:
-            path = base + '/' + node.get('name', '')
+        paths = ['/StatusNotifierItem']
+        base = '/org/ayatana/NotificationItem'
+        try:
+            xml, = call(name, base, 'org.freedesktop.DBus.Introspectable', 'Introspect')
+            paths.extend(base + '/' + node.get('name', '') for node in ElementTree.fromstring(xml).findall('node'))
+        except GLib.Error:
+            pass
+        for path in paths:
             try:
-                status, = call(name, path, 'org.freedesktop.DBus.Properties', 'Get',
-                               GLib.Variant('(ss)', ('org.kde.StatusNotifierItem', 'Status')))
-                if status == 'Passive': continue
-                menu = (name, path + '/Menu', 'com.canonical.dbusmenu')
+                def prop(key):
+                    value, = call(name, path, 'org.freedesktop.DBus.Properties', 'Get',
+                                  GLib.Variant('(ss)', ('org.kde.StatusNotifierItem', key)))
+                    return value
+                if prop('Status') == 'Passive': continue
+                menu = (name, prop('Menu'), 'com.canonical.dbusmenu')
                 _, root = call(*menu, 'GetLayout', GLib.Variant('(iias)', (0, 1, ['label'])))
                 item = next((item_id for item_id, props, _ in root[2] if props.get('label') == label), None)
                 if item is not None:
@@ -1484,7 +1489,7 @@ def check(desktop, pinned, audio, pin_preview=False):
                         assert process.poll() is None and time.monotonic() < deadline, 'Tray did not reopen the silent desktop'
                         time.sleep(.1)
                     print('Verified ordinary Silent Start retains only the native resident, and its tray opens the main window')
-                    # Xvfb exports AppIndicator objects but runs no notification-area host.
+                    # Xvfb exports tray objects but runs no notification-area host.
                     watcher = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
                         'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'NameHasOwner',
                         GLib.Variant('(s)', ('org.kde.StatusNotifierWatcher',)), None, Gio.DBusCallFlags.NONE, 2000, None)

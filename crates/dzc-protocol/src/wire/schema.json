@@ -5852,6 +5852,9 @@
         },
         "cursor": {
           "$ref": "#/$defs/ScreenPoint"
+        },
+        "portal": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -5927,6 +5930,9 @@
           "type": "string",
           "minLength": 36,
           "maxLength": 36
+        },
+        "preview": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6057,6 +6063,11 @@
         },
         "recorded": {
           "type": "boolean"
+        },
+        "preview_png_base64": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 163840
         }
       },
       "required": [
@@ -6781,6 +6792,18 @@
           "type": "integer",
           "minimum": 3,
           "maximum": 12,
+          "x-rust-type": "u8"
+        },
+        "full_entry_slots": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 12,
+          "x-rust-type": "u8"
+        },
+        "half_entry_slots": {
+          "type": "integer",
+          "minimum": 3,
+          "maximum": 8,
           "x-rust-type": "u8"
         }
       },

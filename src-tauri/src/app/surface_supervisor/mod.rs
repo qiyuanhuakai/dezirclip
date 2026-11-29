@@ -762,6 +762,8 @@ impl SurfaceSupervisor {
                         notice: notice.clone(),
                         layout: Some(presentation.layout().into()),
                         entry_slots: presentation.entry_slots(dock.is_some()),
+                        full_entry_slots: presentation.entry_slots(false),
+                        half_entry_slots: presentation.entry_slots(true),
                         dock,
                     },
                 )?,

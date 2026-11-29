@@ -147,7 +147,7 @@ CONTAINER_RECIPES = {
     'dpkg': (
         'ubuntu:24.04',
         'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends '
-        'libwebkit2gtk-4.1-0 libgtk-3-0t64 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
+        'libwebkit2gtk-4.1-0 libgtk-3-0t64 libgtk-layer-shell0 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
         'libx11-6 libxi6 libxrandr2 libxtst6 libdbus-1-3 xdg-utils libayatana-appindicator3-1 python3',
     ),
     'pacman': (

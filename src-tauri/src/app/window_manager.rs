@@ -597,7 +597,9 @@ pub fn toggle_window(app: &AppHandle) {
             #[cfg(not(windows))]
             {
                 #[cfg(target_os = "linux")]
-                let _ = show_window.set_always_on_top(true);
+                if !dzc_platform::runtime::is_native_wayland() {
+                    let _ = show_window.set_always_on_top(true);
+                }
                 let _ = show_window.set_focusable(true);
                 let _ = show_window.show();
             }

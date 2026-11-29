@@ -17,6 +17,86 @@ use crate::services::screenshot::{self, FrozenScreenFrame, MonitorRect, Screensh
 const EVENT_TOAST: &str = "toast";
 const REGION_SELECT_LABEL: &str = "region-select";
 const REGION_SESSION_EVENT: &str = "region-capture-session-changed";
+const FEEDBACK_LABEL_PREFIX: &str = "screenshot-feedback-";
+static FEEDBACK_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn clear_capture_feedback(app: &AppHandle) -> u64 {
+    let generation = FEEDBACK_GENERATION.fetch_add(1, Ordering::AcqRel) + 1;
+    for (label, window) in app.webview_windows() {
+        if label.starts_with(FEEDBACK_LABEL_PREFIX) {
+            let _ = window.destroy();
+        }
+    }
+    generation
+}
+
+fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation: u64, preview: Option<String>) {
+    if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation {
+        return;
+    }
+    let monitor = cursor.and_then(|(x, y)| app.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten())
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return; };
+    let area = *monitor.work_area();
+    let scale = monitor.scale_factor();
+    let timeout = std::time::Duration::from_secs(5);
+    let label = format!("{FEEDBACK_LABEL_PREFIX}{generation}");
+    let preview_value = serde_json::to_string(&preview).unwrap_or_else(|_| "null".to_owned());
+    let start_script = format!("globalThis.screenshotFeedback = {preview_value};");
+    let result = tauri::WebviewWindowBuilder::new(
+        app, label, tauri::WebviewUrl::App("screenshot-feedback.html".into()),
+    )
+    .title("DezirClip")
+    .visible(false)
+    .focused(false)
+    .focusable(false)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .skip_taskbar(true)
+    .always_on_top(true)
+    .position(f64::from(area.position.x) / scale, f64::from(area.position.y) / scale)
+    .inner_size(f64::from(area.size.width) / scale, f64::from(area.size.height) / scale)
+    .initialization_script(start_script)
+    .on_page_load(move |window, page| {
+        if page.event() != tauri::webview::PageLoadEvent::Finished {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        let ignores_cursor = {
+            use gtk::prelude::WidgetExt;
+            window.gtk_window().is_ok_and(|native| {
+                // Tao expects a realized GDK window in its ignore-mouse event.
+                // GTK can store the empty input region before the first map.
+                native.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
+                true
+            })
+        };
+        #[cfg(not(target_os = "linux"))]
+        let ignores_cursor = window.set_ignore_cursor_events(true).is_ok();
+        if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation
+            || !ignores_cursor
+            || window.set_position(area.position).is_err()
+            || window.set_size(area.size).is_err()
+            || window.show().is_err()
+        {
+            let _ = window.destroy();
+            return;
+        }
+        let _ = window.eval("document.documentElement.classList.add('visible')");
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(1020)).await;
+            let _ = window.destroy();
+        });
+    })
+    .build();
+    if let Ok(window) = result {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(timeout).await;
+            let _ = window.destroy();
+        });
+    }
+}
 
 enum FrozenCaptureTicket {
     Local { ticket: dzc_core::api::CaptureTicket, instance: String },
@@ -476,6 +556,7 @@ fn apply_remembered_overlay_rect(window: &tauri::Window) {
 #[tauri::command]
 pub async fn show_region_selector(app: AppHandle) -> Result<(), String> {
     super::capability_cmd::require_desktop_interaction()?;
+    clear_capture_feedback(&app);
     let _operation = REGION_WINDOW_OPERATION.lock().await;
     let generation = REGION_CAPTURE_GENERATION.load(Ordering::SeqCst);
     let privacy = super::privacy_cmd::get_privacy_status(app.clone()).await?;
@@ -572,12 +653,13 @@ pub async fn hide_region_select(app: AppHandle, session_token: Option<String>) -
     }).await.map_err(|error| error.to_string())?
 }
 
-async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32, i32)>) -> Result<ScreenshotResult, String> {
+async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32, i32)>, preview: bool) -> Result<(ScreenshotResult, Option<String>), String> {
     use dzc_host::wire::*;
     let state = client.hello.state.clone();
     let image: ScreenImage = client.call(Method::DesktopScreenBegin, ScreenBeginParams {
         service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
         cursor: cursor.map(|(x, y)| ScreenPoint { x, y }),
+        portal: dzc_platform::runtime::is_native_wayland().then_some(true),
     }, "ScreenImage").await.map_err(|error| error.to_string())?;
     if image.png_bytes == 0 || image.png_bytes > 160 * 1024 * 1024 { return Err("InvalidScreenshotSize".into()); }
     let mut png = zeroize::Zeroizing::new(Vec::with_capacity(image.png_bytes as usize));
@@ -593,10 +675,10 @@ async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32
         png.extend_from_slice(&bytes);
     }
     let result: ScreenFinishResult = client.call(Method::DesktopScreenFinish, ScreenSessionParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, token: image.token,
+        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, token: image.token, preview: preview.then_some(true),
     }, "ScreenFinishResult").await.map_err(|error| error.to_string())?;
     if !result.copied { return Err("ScreenshotCopyFailed".into()); }
-    Ok(ScreenshotResult { width: image.width, height: image.height, png_bytes: std::mem::take(&mut *png) })
+    Ok((ScreenshotResult { width: image.width, height: image.height, png_bytes: std::mem::take(&mut *png) }, result.preview_png_base64))
 }
 
 /// Capture the display the cursor is on as a PNG and broadcast a toast.
@@ -613,24 +695,27 @@ async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32
 /// place the main window is guaranteed to be on screen.
 #[tauri::command]
 pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, String> {
-    super::capability_cmd::require_desktop_interaction()?;
-    let cursor = global_cursor(&app);
+    let native_wayland = dzc_platform::runtime::is_native_wayland();
+    let cursor = if native_wayland { None } else { global_cursor(&app) };
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
-    let result = if let Some(mut client) = host.screen_client().await? {
-        capture_host_display(&mut client, cursor).await?
+    let feedback_generation = clear_capture_feedback(&app);
+    let (result, preview) = if let Some((mut client, preview)) = host.screen_client().await? {
+        capture_host_display(&mut client, cursor, preview && !native_wayland).await?
     } else {
+        if native_wayland {
+            return Err("WaylandScreenshotPortalUnavailable".into());
+        }
         // Earlier compatible services accept generated uploads but cannot acquire a display.
         let ticket = crate::services::clipboard::generated_capture_ticket(&app).await?;
         let result = screenshot::capture_full_screen(cursor).map_err(|error| error.to_string())?;
         save_screenshot_to_history(&app, &result, ticket).await?;
         copy_screenshot_to_clipboard(&result)?;
-        result
+        (result, None)
     };
-    // The region path does not toast: the mask appearing and then disappearing
-    // is its own confirmation, and the region hotkey usually fires from another
-    // application where the main window is not even on screen to show it. This
-    // one produces no visible change at all -- a click that silently drops an
-    // image on the clipboard -- and it is reachable from a visible button.
+    if !native_wayland {
+        let feedback_app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || show_capture_feedback(&feedback_app, cursor, feedback_generation, preview));
+    }
     let _ = app.emit(EVENT_TOAST, "screenshot_captured");
     Ok(result)
 }
