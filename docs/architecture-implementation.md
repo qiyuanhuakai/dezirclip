@@ -594,3 +594,23 @@ Windows、Linux Go 测试与 Linux 运行时竞态检查通过。X11 对原生�
 ### C0 Checkout 运行时
 
 `39798f45` 把六个工作流中的 34 处 Checkout 改为 v5，使用 Node 24。现有授权、提交选择和凭据设置保留。Windows 原生专项日志核对了实际解析到的 Checkout SHA，Node 20 提示中已无 Checkout。当前 Windows 日志继续提示 `actions/setup-node@v4` 和 `pnpm/action-setup@v4` 的旧运行时。四目标独立 CLI 源码候选验收首轮 4 分 22 秒通过，macOS 26 ARM64 的签名 helper 专项首轮 2 分 46 秒通过。 [Checkout v5](https://github.com/actions/checkout#checkout-v5) [四目标 CLI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46215092013) [Darwin 专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46215092070)
+
+### C0 Node 与 pnpm 安装动作
+
+`f61553e0` 将 Node 安装动作和 pnpm 安装动作切到 Node 24 运行时。实际前端构建使用的 Node 主版本沿用配置，pnpm 版本通过根目录的 `packageManager` 统一指定。18 项 Python CI 策略测试通过。开发 CI 首轮 3 分 59 秒通过，Frontend 日志核对了两项动作的实际提交、pnpm 缓存命中和生产 WebView 冒烟。 [setup-node v6](https://github.com/actions/setup-node#breaking-changes-in-v6) [pnpm action v5](https://github.com/pnpm/action-setup/blob/v5/README.md) [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46216259238)
+
+### R5a MyGo 常驻请求与历史桥接
+
+`5a205372` 将请求编号、串行发送、前后台准入与回执匹配移至运行时。旧请求回执不能完成新请求。管道结束时，在关闭前完整收到的回执仍会交付，等待中的其他调用会结束，超时请求只发送一次。Windows 和 Linux 的 Go 测试、Linux 运行时与相关 resident 路径的竞态检查通过。X11 在实际进程中完成数据目录切换、失败回滚和托盘恢复。该提交的双平台托管原生专项首轮用时 4 分 18 秒。 [原生专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46216868326)
+
+`5ddbcb30` 删除已失去入口的静态历史示例。Tauri 和 MyGo Web 的生产构建通过，Tauri 的生产前端冒烟覆盖历史搜索、设置、备份弹窗样式和字符搜索。
+
+`9267700a` 由 `internal/desktop/webbridge` 负责兼容桥的历史返回格式。原生缩略图、编辑器、受保护条目和标签编辑直接消费类型化应用层结果。实际 Rust Service 回归覆盖 Host 实例、隐私代次、扁平字段 `host_instance_id`、到末尾后的空数组和 `next_offset: null`。
+
+`f77a4126` 将二维码对话框和共享图像解码移至 `internal/desktop/native`。对话框管理预览、内容摘要和取消。主窗口负责前台焦点、受保护条目的授权和操作互斥。Windows 与 Linux 的 Go 套件及 Linux 原生包竞态检查通过。使用隔离 Secret Service 接入真实 Rust Service 后，验证了二维码预览解码、过期代次拒绝和 Tesseract 识别回写。原生控制器用例核对复制请求仍绑定展示内容的摘要，并验证关闭后不会接受迟到的正文。
+
+### C5 四目标打包与同批运行复验
+
+`5a205372` 的只读预演首轮用时 11 分 49 秒。四个桌面目标与四个 CLI producer 全部通过。按 artifact ID `15291984835` 读回报告，ZIP 的 SHA-256 为 `86782597b85b889d37eccfb8e04e7408dd99bfe7d090fafea2fcbbee86a25740`。逐项核对 40 项产物、12 份签名和 54 个包内程序。两份 ZIP 都属于独立 CLI，Windows 无桌面便携 ZIP，全平台无 Flatpak。 [四目标打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46216867668)
+
+随后按原 run、attempt 与 artifact ID 运行同批安装包，首轮用时 2 分 33 秒。Windows x64 的两种安装器完成安装、从已发布 RC5 升级、重装和卸载。Linux x64 的 8 份及 ARM64 的 6 份包通过实际运行，分别完成 6 组和 4 组包管理器事务。按 ID `15293710051`、`15293336773`、`15293405954` 及 `15292979455` 逐份读回，安装程序、包内三组件摘要与生产报告一致。Windows ARM64 已通过静态包核对。生产 tag 的 40+1 封存、发布恢复及更新通道切换仍需真实链路验证。 [同批安装与升级验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46219432730)
