@@ -74,10 +74,6 @@ func (l *Library) QR(ctx context.Context, params protocol.ToolQrParams) (string,
 	return application.QR(ctx, l.owner, params)
 }
 
-func (l *Library) historyQR(ctx context.Context, params protocol.DesktopEntryParams) (protocol.DesktopQrPreview, error) {
-	return l.reader().HistoryQR(ctx, params)
-}
-
 func (l *Library) copyHistoryQR(ctx context.Context, params protocol.DesktopQrCopyParams) error {
 	return application.CopyHistoryQR(ctx, l.owner, params)
 }

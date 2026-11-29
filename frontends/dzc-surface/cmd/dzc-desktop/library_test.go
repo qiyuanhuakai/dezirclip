@@ -808,6 +808,16 @@ func TestReactLibraryWithService(t *testing.T) {
 			t.Fatalf("QR %s: %v", format, err)
 		}
 	}
+	qr, err := library.reader().HistoryQR(ctx, params)
+	if err != nil || qr.ContentSha256 == "" || !strings.Contains(qr.Summary, query) || previewSourceImage(qr.Image) == nil {
+		t.Fatalf("desktop QR preview did not bind a decodable image to the selected entry: %v", err)
+	}
+	staleQR := params
+	staleQR.ExpectedEpoch--
+	if qr, err := library.reader().HistoryQR(ctx, staleQR); err == nil || qr.Image != "" {
+		t.Fatal("stale privacy epoch returned a QR preview")
+	}
+	t.Log("verified authenticated native QR decoding and stale-epoch rejection")
 	engine, err := library.OcrEngine(ctx)
 	if err != nil || engine.EngineName == "" {
 		t.Fatalf("OCR engine: %+v %v", engine, err)

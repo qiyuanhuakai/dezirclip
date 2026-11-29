@@ -269,7 +269,7 @@ func run() error {
 				native.closeEntryEditor()
 				concealed = true
 			}
-			if native.qr != nil && native.qr.request.Reveal {
+			if native.qr != nil && native.qr.Protected() {
 				native.closeQR()
 				concealed = true
 			}

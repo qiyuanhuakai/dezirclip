@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -127,7 +128,7 @@ type nativeMain struct {
 	tagLibrary            *nativeTagLibrary
 	editor                *nativeEntryEditor
 	transformKinds        []protocol.ToolTransformKind
-	qr                    *nativeQRDialog
+	qr                    *native.QRDialog
 }
 
 func (n *nativeMain) stopSession() { n.retireSession(false) }
