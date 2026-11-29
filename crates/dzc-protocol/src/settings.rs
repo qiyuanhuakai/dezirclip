@@ -44,6 +44,72 @@ pub const QUICK_PASTE_LAYOUT: Setting = Setting {
     seed_default: None,
 };
 
+pub const CAPTURE_FILES: Setting = Setting {
+    key: "app.capture_files",
+    group: "capturePreferences",
+    kind: "boolean",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "capture_files",
+    requires_restart: false,
+    seed_default: Some("false"),
+};
+
+pub const PERSISTENT_LIMIT_ENABLED: Setting = Setting {
+    key: "app.persistent_limit_enabled",
+    group: "capturePreferences",
+    kind: "boolean",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "persistent_limit_enabled",
+    requires_restart: false,
+    seed_default: Some("true"),
+};
+
+pub const PERSISTENT_LIMIT: Setting = Setting {
+    key: "app.persistent_limit",
+    group: "capturePreferences",
+    kind: "integer",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "persistent_limit",
+    requires_restart: false,
+    seed_default: Some("500"),
+};
+
+pub const ARROW_KEY_SELECTION: Setting = Setting {
+    key: "app.arrow_key_selection",
+    group: "viewPreferences",
+    kind: "boolean",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "arrow_key_selection",
+    requires_restart: false,
+    seed_default: Some("false"),
+};
+
+pub const FONT_MAIN: Setting = Setting {
+    key: "app.font_main",
+    group: "viewPreferences",
+    kind: "string",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "font_main",
+    requires_restart: false,
+    seed_default: Some(""),
+};
+
+pub const FONT_MONO: Setting = Setting {
+    key: "app.font_mono",
+    group: "viewPreferences",
+    kind: "string",
+    values: &[],
+    option_label_keys: &[],
+    label_key: "font_mono",
+    requires_restart: false,
+    seed_default: Some(""),
+};
+
 pub const APPLICATION_SETTING_KEYS: &[&str] = &[
     "app.code",
     "app.image",

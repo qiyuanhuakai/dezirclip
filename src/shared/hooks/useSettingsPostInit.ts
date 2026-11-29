@@ -1,3 +1,4 @@
+import { arrowKeySelectionSetting, captureFilesSetting, fontMainSetting, fontMonoSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../protocol/settings";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { useEffect, useRef } from "react";
 import { invoke } from "../lib/desktopInvoke";
@@ -135,8 +136,8 @@ export const useSettingsPostInit = ({
       const next = parseInt(settings["app.clipboard_tag_font_size"]);
       if (Number.isFinite(next)) setClipboardTagFontSize(next);
     }
-    if (settings["app.font_main"] !== undefined) setFontMain(settings["app.font_main"]);
-    if (settings["app.font_mono"] !== undefined) setFontMono(settings["app.font_mono"]);
+    if (settings[fontMainSetting.key] !== undefined) setFontMain(settings[fontMainSetting.key]);
+    if (settings[fontMonoSetting.key] !== undefined) setFontMono(settings[fontMonoSetting.key]);
     if (settings["app.emoji_panel_enabled"] !== undefined) setEmojiPanelEnabled(settings["app.emoji_panel_enabled"] === "true");
     if (settings["app.tag_manager_enabled"] !== undefined) setTagManagerEnabled(settings["app.tag_manager_enabled"] !== "false");
     const characterTab = settings["app.emoji_panel_tab"];
@@ -153,10 +154,10 @@ export const useSettingsPostInit = ({
     }
 
     setPersistent(settings["app.persistent"] !== "false");
-    setPersistentLimitEnabled(settings["app.persistent_limit_enabled"] !== "false");
-    if (settings["app.persistent_limit"]) setPersistentLimit(parseInt(settings["app.persistent_limit"]) || 1000);
+    setPersistentLimitEnabled(settings[persistentLimitEnabledSetting.key] !== "false");
+    if (settings[persistentLimitSetting.key]) setPersistentLimit(parseInt(settings[persistentLimitSetting.key]) || 1000);
     setDeduplicate(settings["app.deduplicate"] !== "false");
-    setCaptureFiles(settings["app.capture_files"] !== "false");
+    setCaptureFiles(settings[captureFilesSetting.key] !== "false");
     setCaptureRichText(settings["app.capture_rich_text"] === "true");
     setRichTextSnapshotPreview(settings["app.rich_text_snapshot_preview"] === "true");
     // Applied to the live cache as well as React state: the module keeps its
@@ -190,7 +191,7 @@ export const useSettingsPostInit = ({
     }
     setShowSearchBox(settings["app.show_search_box"] !== "false");
     setScrollTopButtonEnabled(settings["app.show_scroll_top_button"] !== "false");
-    setArrowKeySelection(settings["app.arrow_key_selection"] !== "false");
+    setArrowKeySelection(settings[arrowKeySelectionSetting.key] !== "false");
     setRegistryWinVEnabled(settings["app.use_win_v_shortcut"] === "true");
 
     if (settings["app.sequential_hotkey"] !== undefined) setSequentialHotkey(settings["app.sequential_hotkey"]);

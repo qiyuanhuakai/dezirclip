@@ -230,6 +230,16 @@ pub fn seed_defaults(conn: &Connection) -> Result<()> {
 }
 
 pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
+    use dzc_protocol::settings::{
+        ARROW_KEY_SELECTION, CAPTURE_FILES, FONT_MAIN, FONT_MONO, PERSISTENT_LIMIT,
+        PERSISTENT_LIMIT_ENABLED,
+    };
+    for setting in [CAPTURE_FILES, ARROW_KEY_SELECTION, PERSISTENT_LIMIT_ENABLED, PERSISTENT_LIMIT, FONT_MAIN, FONT_MONO] {
+        if let Some(value) = setting.seed_default {
+            conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)", [setting.key, value])?;
+        }
+    }
+
     // App settings
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.theme', ?1)",
@@ -245,10 +255,6 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
     )?;
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.persistent', 'false')",
-        [],
-    )?;
-    conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.capture_files', 'false')",
         [],
     )?;
     conn.execute(
@@ -354,10 +360,6 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         [],
     )?;
     conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.arrow_key_selection', 'false')",
-        [],
-    )?;
-    conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.window_pinned', 'false')",
         [],
     )?;
@@ -395,24 +397,6 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         [],
     )?;
 
-    // Storage limit settings
-    conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.persistent_limit_enabled', 'true')",
-        [],
-    )?;
-    conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.persistent_limit', '500')",
-        [],
-    )?;
-
-    conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.font_main', '')",
-        [],
-    )?;
-    conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.font_mono', '')",
-        [],
-    )?;
 
     Ok(())
 }

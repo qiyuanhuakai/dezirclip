@@ -60,6 +60,108 @@ func QuickPasteLayoutSetting() Setting {
 	}
 }
 
+const SettingCaptureFiles = "app.capture_files"
+const SettingCaptureFilesLabel = "capture_files"
+
+func CaptureFilesSetting() Setting {
+	seed := "false"
+	return Setting{
+		Key:             SettingCaptureFiles,
+		Group:           "capturePreferences",
+		Kind:            "boolean",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingCaptureFilesLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
+const SettingPersistentLimitEnabled = "app.persistent_limit_enabled"
+const SettingPersistentLimitEnabledLabel = "persistent_limit_enabled"
+
+func PersistentLimitEnabledSetting() Setting {
+	seed := "true"
+	return Setting{
+		Key:             SettingPersistentLimitEnabled,
+		Group:           "capturePreferences",
+		Kind:            "boolean",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingPersistentLimitEnabledLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
+const SettingPersistentLimit = "app.persistent_limit"
+const SettingPersistentLimitLabel = "persistent_limit"
+
+func PersistentLimitSetting() Setting {
+	seed := "500"
+	return Setting{
+		Key:             SettingPersistentLimit,
+		Group:           "capturePreferences",
+		Kind:            "integer",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingPersistentLimitLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
+const SettingArrowKeySelection = "app.arrow_key_selection"
+const SettingArrowKeySelectionLabel = "arrow_key_selection"
+
+func ArrowKeySelectionSetting() Setting {
+	seed := "false"
+	return Setting{
+		Key:             SettingArrowKeySelection,
+		Group:           "viewPreferences",
+		Kind:            "boolean",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingArrowKeySelectionLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
+const SettingFontMain = "app.font_main"
+const SettingFontMainLabel = "font_main"
+
+func FontMainSetting() Setting {
+	seed := ""
+	return Setting{
+		Key:             SettingFontMain,
+		Group:           "viewPreferences",
+		Kind:            "string",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingFontMainLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
+const SettingFontMono = "app.font_mono"
+const SettingFontMonoLabel = "font_mono"
+
+func FontMonoSetting() Setting {
+	seed := ""
+	return Setting{
+		Key:             SettingFontMono,
+		Group:           "viewPreferences",
+		Kind:            "string",
+		Values:          nil,
+		OptionLabelKeys: nil,
+		LabelKey:        SettingFontMonoLabel,
+		RequiresRestart: false,
+		SeedDefault:     &seed,
+	}
+}
+
 // DesktopSettingMethod identifies the Host method allowed to write key.
 func DesktopSettingMethod(key string) Method {
 	switch key {

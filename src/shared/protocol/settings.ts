@@ -36,3 +36,51 @@ export const quickPasteLayoutSetting = {
     "requiresRestart": false,
     "group": "quickPastePresentation"
 } as const;
+export const captureFilesSetting = {
+    "key": "app.capture_files",
+    "kind": "boolean",
+    "labelKey": "capture_files",
+    "requiresRestart": false,
+    "seedDefault": "false",
+    "group": "capturePreferences"
+} as const;
+export const persistentLimitEnabledSetting = {
+    "key": "app.persistent_limit_enabled",
+    "kind": "boolean",
+    "labelKey": "persistent_limit_enabled",
+    "requiresRestart": false,
+    "seedDefault": "true",
+    "group": "capturePreferences"
+} as const;
+export const persistentLimitSetting = {
+    "key": "app.persistent_limit",
+    "kind": "integer",
+    "labelKey": "persistent_limit",
+    "requiresRestart": false,
+    "seedDefault": "500",
+    "group": "capturePreferences"
+} as const;
+export const arrowKeySelectionSetting = {
+    "key": "app.arrow_key_selection",
+    "kind": "boolean",
+    "labelKey": "arrow_key_selection",
+    "requiresRestart": false,
+    "seedDefault": "false",
+    "group": "viewPreferences"
+} as const;
+export const fontMainSetting = {
+    "key": "app.font_main",
+    "kind": "string",
+    "labelKey": "font_main",
+    "requiresRestart": false,
+    "seedDefault": "",
+    "group": "viewPreferences"
+} as const;
+export const fontMonoSetting = {
+    "key": "app.font_mono",
+    "kind": "string",
+    "labelKey": "font_mono",
+    "requiresRestart": false,
+    "seedDefault": "",
+    "group": "viewPreferences"
+} as const;

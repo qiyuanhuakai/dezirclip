@@ -6162,7 +6162,6 @@
             "app.tag_manager_enabled",
             "app.rich_text_snapshot_preview",
             "app.rich_text_snapshot_cache_limit",
-            "app.arrow_key_selection",
             "app.preview_keyboard_enabled",
             "app.silent_start",
             "app.hide_tray_icon",
@@ -6182,8 +6181,6 @@
             "app.clipboard_tag_font_size",
             "app.surface_opacity",
             "app.preview_opacity",
-            "app.font_main",
-            "app.font_mono",
             "app.emoji_panel_enabled",
             "app.emoji_panel_tab",
             "app.emoji_favorites",
@@ -6191,7 +6188,10 @@
             "app.custom_background_opacity",
             "app.update_auto_check",
             "app.update_channel",
-            "app.quick_paste_layout"
+            "app.quick_paste_layout",
+            "app.arrow_key_selection",
+            "app.font_main",
+            "app.font_mono"
           ]
         },
         "value": {
@@ -6350,16 +6350,16 @@
           "type": "string",
           "enum": [
             "app.persistent",
-            "app.persistent_limit_enabled",
-            "app.persistent_limit",
             "app.deduplicate",
-            "app.capture_files",
             "app.capture_rich_text",
             "app.ocr_enabled",
             "app.privacy_protection",
             "app.privacy_protection_kinds",
             "app.privacy_protection_custom_rules",
-            "app.excluded_source_apps"
+            "app.excluded_source_apps",
+            "app.capture_files",
+            "app.persistent_limit_enabled",
+            "app.persistent_limit"
           ]
         },
         "value": {

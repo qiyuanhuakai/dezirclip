@@ -342,9 +342,17 @@ def settings_outputs(groups, definitions, snapshot_extras):
                 allowed = ("true", "false")
             elif kind == "enum" and values and all(isinstance(value, str) for value in values):
                 allowed = values
+            elif kind == "integer" and not values:
+                allowed = ()
+                if seed is not None and (not isinstance(seed, str) or not re.fullmatch(r"-?(0|[1-9][0-9]*)", seed)):
+                    raise ValueError(f"invalid integer persisted default: {key}")
+            elif kind == "string" and not values:
+                allowed = ()
+                if seed is not None and not isinstance(seed, str):
+                    raise ValueError(f"invalid string persisted default: {key}")
             else:
                 raise ValueError(f"invalid logical type or choices: {key}")
-            if seed is not None and seed not in allowed:
+            if allowed and seed is not None and seed not in allowed:
                 raise ValueError(f"invalid persisted default: {key}")
             if option_labels and (kind != "enum" or set(option_labels) != set(values)
                                   or not all(re.fullmatch(r"[a-z][a-z0-9_]*", label) for label in option_labels.values())):
