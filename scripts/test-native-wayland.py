@@ -188,7 +188,11 @@ def inside():
             time.sleep(.05)
         else:
             raise RuntimeError("private compositor readiness timed out")
-        env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name)
+        env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name, SWAYSOCK=str(ipc[0]))
+        if config["desktop_startup"]:
+            run("desktop-startup", ["/usr/bin/dbus-run-session", "--", "/usr/bin/python3",
+                                    "/fixture/desktop-startup.py"], env, timeout=95)
+            report["desktop_startup"] = json.loads((root / "desktop-startup.json").read_text())
         lifecycle = test("lifecycle", TESTS[0], env)
         if ('"protocol":"' + config["expected_protocol"] + '"').encode() not in lifecycle:
             raise RuntimeError("actual negotiated protocol differs from requested matrix")
@@ -271,17 +275,28 @@ def main():
     parser.add_argument("--swaymsg", type=checked_file, required=True)
     parser.add_argument("--protocol-fixture", type=checked_file, required=True)
     parser.add_argument("--library-prefix", type=Path)
+    parser.add_argument("--desktop-dir", type=Path,
+                        help="Also verify cold and repeat launch using dezirclip, dzc-desktop and dzc-service from this directory")
     parser.add_argument("--expected-protocol", choices=["ext", "wlr"], required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
     inputs = {name: {"path": str(value), "sha256": digest(value)} for name, value in vars(args).items() if name in ["test_binary", "cli", "compositor", "swaymsg", "protocol_fixture"]}
     inputs["controller"] = {"path": str(Path(__file__).resolve()), "sha256": digest(__file__)}
+    desktop_inputs = {}
+    if args.desktop_dir:
+        desktop_inputs = {name: checked_file(args.desktop_dir / name)
+                          for name in ("dezirclip", "dzc-desktop", "dzc-service")}
+        desktop_inputs["desktop-startup.py"] = checked_file(
+            Path(__file__).parent / "native-wayland-fixture" / "desktop-startup.py")
+        inputs.update({name: {"path": str(path), "sha256": digest(path)}
+                       for name, path in desktop_inputs.items()})
     prefix = None
     if args.library_prefix:
         prefix, runtime_inputs = private_libraries(args.library_prefix)
         inputs.update(runtime_inputs)
-    plan = {"functional_only": True, "expected_protocol": args.expected_protocol, "inputs": inputs,
+    plan = {"functional_only": True, "expected_protocol": args.expected_protocol,
+            "desktop_startup": bool(desktop_inputs), "inputs": inputs,
             "boundary": "no host display/session bus/HOME/database; private bwrap namespaces; synthetic payloads only"}
     if not args.execute:
         print(json.dumps({"status": "prepared_read_only", **plan}, indent=2))
@@ -305,6 +320,17 @@ def main():
     command += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/home", "--dir", "/home/fixture", "--bind", str(output), "/fixture"]
     for name, target in [("test_binary", "platform-tests"), ("cli", "dzc"), ("compositor", "compositor"), ("swaymsg", "swaymsg"), ("protocol_fixture", "protocol-fixture")]:
         command += ["--ro-bind", str(getattr(args, name)), "/fixture/" + target]
+    if desktop_inputs:
+        machine_id = output / "machine-id"
+        machine_id.write_text(os.urandom(16).hex() + "\n")
+        passwd = output / "passwd"
+        passwd.write_text(f"fixture:x:{os.getuid()}:{os.getgid()}:Wayland test:/home/fixture:/bin/sh\n")
+        command += ["--ro-bind", str(machine_id), "/etc/machine-id",
+                    "--ro-bind", str(passwd), "/etc/passwd"]
+        if Path("/etc/fonts").is_dir():
+            command += ["--ro-bind", "/etc/fonts", "/etc/fonts"]
+        for name, path in desktop_inputs.items():
+            command += ["--ro-bind", str(path), "/fixture/" + name]
     env = {"PATH": "/usr/bin:/bin", "HOME": "/home/fixture", "XDG_RUNTIME_DIR": "/fixture/runtime", "XDG_SESSION_TYPE": "wayland", "WLR_BACKENDS": "headless", "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1", "LANG": "C.UTF-8", "DEZIRCLIP_RUN_WAYLAND_SMOKE_TESTS": "1"}
     if prefix:
         command += ["--ro-bind", str(prefix), "/test-libs"]

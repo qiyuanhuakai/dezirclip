@@ -161,7 +161,7 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 | 缺口 | 定位与解释 |
 |---|---|
-| 完整 Wayland 合成器矩阵仍为手动验收 | Linux 自动任务覆盖 X11、Wayland 快捷键回退负控及建连取消。实际 Wayland 合成器和 CLI MIME 测试由 [Wayland 实验支持](./wayland-experimental.md) 的隔离脚本运行，按协商协议分别留证 |
+| Wayland 合成器与桌面启动手动验收 | Linux 自动任务覆盖 X11、Wayland 快捷键回退负控及建连取消。隔离脚本验证实际合成器和 CLI MIME 读写，可选验收两种桌面的冷启动和二次唤回。 [运行说明](../scripts/native-wayland-fixture/README.md) |
 | 当前候选与发布闭环仍待实测 | 新 tag 完整发布链、首次总耗时，以及实际取消封存后的托管恢复均待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
 
 源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 的产品目录包含 40 项。Windows ARM64 产物按现有交叉构建级别验收。

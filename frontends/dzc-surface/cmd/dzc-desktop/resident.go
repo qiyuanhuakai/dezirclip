@@ -18,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/screenshot"
@@ -966,9 +967,10 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}
 		})
 		silent := startupSettings != nil && startupSettings["app.silent_start"] != "false"
+		showOnLaunch := !minimized && (!silent || platform.NativeWayland())
 		if activation != "" {
 			present(activation)
-		} else if (!minimized && !silent) || !reachable() {
+		} else if showOnLaunch || !reachable() {
 			open()
 		}
 		refreshMemory()

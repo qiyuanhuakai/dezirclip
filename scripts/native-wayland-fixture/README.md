@@ -1,4 +1,4 @@
-# Private Wayland protocol tests
+# Private Wayland acceptance tests
 
 These tools exercise synthetic CLIPBOARD data inside a private headless compositor. They never attach to the caller's display, session bus, HOME or database. They are functional checks, not performance measurements or a claim of full native desktop support.
 
@@ -45,6 +45,12 @@ The controller starts its own compositor, waits for an actual Sway IPC response,
 
 Disconnect readiness failures, wait timeouts and normal exits all write `disconnect.result.json` and a structured case with the exact command, phase, limits and final child exit status. Its stdout/stderr stream directly to files before the wait begins. A timeout still fails the matrix and stops only the owned test process; it cannot disappear from the case list.
 
+## Desktop startup
+
+Add `--desktop-dir /absolute/path/to/desktop-binaries` to the same command to test both desktop editions. Put the Linux `dezirclip`, `dzc-desktop`, and `dzc-service` executables from the candidate in that directory and pass the matching `dzc` with `--cli`. The host needs `dbus-run-session`, the desktop runtime libraries, and the Python GI bindings for AT-SPI 2.
+
+The check uses the private compositor and a private D-Bus session. It seeds synthetic history in each edition's isolated profile and exercises cold launch with the default startup preference. A test tray watcher gives MyGo an available tray, covering the startup decision that would otherwise be exercised only on a desktop with a reachable shortcut or tray. The check verifies a mapped native Wayland window displaying the history, then hides it and repeats the launch. `report.json` records the native app ID and process IDs to confirm reuse, and each edition has its own startup log.
+
 ## ext and wlr coverage
 
 The alpha.2 functional matrix used Ubuntu24.04.4 WSL, system Sway1.9/wlroots0.17.1 for wlr v2 and a separately installed Sway1.11/wlroots0.19.0 for ext v1. For the latter, use `--expected-protocol ext`, the private `sway`/`swaymsg`, and `--library-prefix /tmp/dezirclip-private-compositor`. The prefix must contain `lib/` and a regular non-symlink file named `dezirclip-isolated-compositor-prefix` containing exactly `private synthetic clipboard only` followed by a newline. Every link is validated before regular-file filtering. Directory symlinks (including `lib` itself and in-tree aliases) are rejected; in-tree file symlinks record their link text, resolved path and target bytes, so retargeting or byte changes invalidate the evidence. Files and symlinks must remain within the prefix. This marker is an isolation guard, not an authentication mechanism. Only that prefix is mounted read-only at `/test-libs`; the test receives its `LD_LIBRARY_PATH` inside the sandbox.
@@ -61,4 +67,4 @@ The private headless build used these official release inputs, installed only in
 
 Build dependencies in that order with Meson, `--prefix` pointing to the private prefix, `--libdir lib` and `meson compile -j2`. Tests/docs/examples were disabled. wlroots was configured with `-Dxwayland=disabled -Dbackends=[] -Drenderers=[] -Dallocators=[] -Dsession=disabled -Dcolor-management=disabled -Dlibliftoff=disabled -Dxcb-errors=disabled`; its always-built headless/pixman path supplies this test. Sway used `-Dswaybar=false -Dswaynag=false -Dtray=disabled -Dgdk-pixbuf=disabled -Dman-pages=disabled -Ddefault-wallpaper=false`. The fixture's actual version output and negotiated protocol, rather than installed package names alone, establish coverage.
 
-Windows native subscription tests and separate private Xvfb XFixes/polling checks cover the other platform paths. Wayland source identity, PRIMARY, global shortcuts, auto-paste and portal grants remain unsupported; the test does not route them through XWayland.
+Windows native subscription tests and separate private Xvfb XFixes/polling checks cover the other platform paths. The matrix uses native Wayland CLIPBOARD and includes negative probes for source identity and automatic paste. The desktop portal consent and mixed XWayland cases are verified separately. [Wayland compatibility](../../docs/wayland-experimental.md)
