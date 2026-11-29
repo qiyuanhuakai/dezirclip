@@ -209,7 +209,7 @@ def exercise(fixture, result_dir, index):
     target, source, version = receipt['target'], receipt['source_revision'], receipt['tag'][1:]
     mygo = archive.name.startswith(('DezirClip-MyGo', 'dezirclip-mygo-bin-'))
     unpack(archive, root, logs, target)
-    members = desktop_package_files(root, target, mygo)
+    members = desktop_package_files(root, target, mygo, source)
     cli = root / members['cli']['path']
     service = root / members['service']['path']
     launcher = root / 'usr/bin' / ('dezirclip-mygo' if mygo else 'dezirclip')

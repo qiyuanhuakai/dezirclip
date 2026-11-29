@@ -858,13 +858,13 @@ export async function attachDesktopCandidates(candidate, transport = gh, examine
   return attachReleaseFiles(candidate, assets, transport);
 }
 
-function examineDesktopArchives(tag, assets, publicKey) {
+function examineDesktopArchives(tag, source, assets, publicKey) {
   const { value } = parseVersion(tag);
   const byName = new Map(assets.map(asset => [asset.name, asset]));
   verifyDesktopSignatures(tag, assets, publicKey);
   const archives = assets.filter(asset => !asset.name.endsWith('.sig'));
   const inspection = JSON.parse(execFileSync('python3',
-    ['scripts/release_identity_packages.py', '--candidate-version', value],
+    ['scripts/release_identity_packages.py', '--candidate-version', value, '--candidate-revision', source],
     { input: JSON.stringify(archives), encoding: 'utf8', timeout: 120_000 }));
   const targets = new Map(archives.map(asset => [asset.name, asset.target]));
   requireArchiveReadback(inspection, targets, byName);
@@ -1550,7 +1550,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     let archives;
     const assets = await attachDesktopCandidates({ tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT }, gh,
-    files => { archives = examineDesktopArchives(version, files, config.plugins.updater.pubkey); });
+    files => { archives = examineDesktopArchives(version, acceptancePath, files, config.plugins.updater.pubkey); });
     console.log(JSON.stringify({ ...uploadReceipt('desktop', version, acceptancePath, upgradePath, assets), archives }));
   } else if (mode === 'attach-standalone') {
     const assets = await attachReleaseFiles({ tag: version, source: acceptancePath, releaseId: upgradePath },

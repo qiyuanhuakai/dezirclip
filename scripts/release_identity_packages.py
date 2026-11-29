@@ -90,7 +90,7 @@ def linux_package_paths(root, mygo):
     }
 
 
-def desktop_package_files(root, target, mygo):
+def desktop_package_files(root, target, mygo, revision):
     roles = {**ROLES, 'desktop': 'dzc-desktop'} if mygo else ROLES
     members = find_members(root, target, roles)
     if target.startswith('windows-'):
@@ -104,7 +104,7 @@ def desktop_package_files(root, target, mygo):
     for role, path in members.items():
         require(path == directory / (roles[role] + extension), 'Unexpected installed path for ' + role)
         require(extension or os.access(path, os.X_OK), 'Missing executable permission for ' + role)
-        result[role] = {'path': path.relative_to(root).as_posix(), 'sha256': sha(path)}
+        result[role] = {'path': path.relative_to(root).as_posix(), 'sha256': sha(path, revision=revision)}
     return result
 
 
@@ -123,7 +123,7 @@ def verify_arch_recipe(root, name, version, deb, digest):
             'AUR build recipe refers to different source bytes')
 
 
-def verify_candidate_packages(version, assets):
+def verify_candidate_packages(version, revision, assets):
     rpm_version, rpm_release = rpm_parts(version)
     debs = {}
     verified = []
@@ -145,7 +145,7 @@ def verify_candidate_packages(version, assets):
                     deb = debs[(target, mygo)]
                     verify_arch_recipe(root, arch_name, version, deb['name'], deb['sha256'])
                 else:
-                    members = desktop_package_files(root, target, mygo)
+                    members = desktop_package_files(root, target, mygo, revision)
                 if name.endswith('.AppImage'):
                     inspect_machine(archive, target)
                 elif name.endswith('.deb'):
@@ -240,5 +240,6 @@ def collect(args,report):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--candidate-version', required=True)
+    parser.add_argument('--candidate-revision', required=True)
     args = parser.parse_args()
-    print(json.dumps(verify_candidate_packages(args.candidate_version, json.load(sys.stdin))))
+    print(json.dumps(verify_candidate_packages(args.candidate_version, args.candidate_revision, json.load(sys.stdin))))

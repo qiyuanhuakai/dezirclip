@@ -133,7 +133,7 @@ def verify(directory, output):
         extraction = logs / 'payload'
         logs.mkdir()
         unpack(archive, extraction, logs, TARGET)
-        members[phase] = desktop_package_files(extraction, TARGET, mygo)
+        members[phase] = desktop_package_files(extraction, TARGET, mygo, identity['source_revision'])
 
     product_key = UNINSTALL + ('-MyGo' if mygo else '')
     installed = (Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'DezirClip-MyGo' if mygo else fixture / 'installed').resolve()

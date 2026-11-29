@@ -24,11 +24,22 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
-def sha(path):
+def sha(path, *, revision=None):
     digest = hashlib.sha256()
+    marker = None
+    if revision is not None:
+        require(re.fullmatch('[0-9a-f]{40}', revision), 'Exact source revision required')
+        marker = revision.encode('ascii')
+    overlap = b''
     with Path(path).open('rb') as source:
         for block in iter(lambda: source.read(1024 * 1024), b''):
             digest.update(block)
+            if marker is not None:
+                if marker in overlap + block:
+                    marker = None
+                else:
+                    overlap = block[1 - len(marker):]
+    require(marker is None, 'Packaged executable lacks the expected source revision: ' + Path(path).name)
     return digest.hexdigest()
 
 def validate_info(info, role, target, revision, *, version):

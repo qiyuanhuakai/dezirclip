@@ -61,6 +61,14 @@ def workflow_python_block(source,name):
     return textwrap.dedent('\n'.join(lines)).rstrip()
 
 class ReleaseIdentities(unittest.TestCase):
+    def test_final_member_digest_requires_the_expected_source_across_read_blocks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            binary = Path(temporary) / "dzc.exe"
+            binary.write_bytes(b"x" * ((1 << 20) - 10) + REVISION.encode("ascii") + b"payload")
+            self.assertEqual(identity.sha(binary, revision=REVISION), identity.sha(binary))
+            with self.assertRaisesRegex(ValueError, "lacks the expected source revision"):
+                identity.sha(binary, revision="b" * 40)
+
     def test_workflow_python_block_stops_at_any_following_step_or_job(self):
         script='      - name: Selected check\n        shell: python\n        run: |\n          value = 1\n          if value:\n              print(value)\n'
         expected='value = 1\nif value:\n    print(value)'

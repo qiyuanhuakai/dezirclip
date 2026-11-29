@@ -107,8 +107,9 @@ def verify(archive, expected_version=None, static_only=False, expected_revision=
             if not required.is_file():
                 raise ValueError(f"missing packaged resource: {required.relative_to(extracted)}")
         if static_only:
-            if expected_revision is not None and expected_revision.encode("ascii") not in binary.read_bytes():
-                raise ValueError("cross-built CLI does not contain the expected source revision")
+            if expected_revision is not None:
+                from release_identities import sha
+                sha(binary, revision=expected_revision)
             return archive
         unrelated = base / "other-working-directory"
         unrelated.mkdir()

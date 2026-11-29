@@ -127,7 +127,7 @@ class PackageTests(unittest.TestCase):
         binary.write_bytes(binary.read_bytes() + revision.encode("ascii"))
         archive = package.package(platform, binary, "0.2.0", self.root / "archives", repository=self.repo)
         verify.verify(archive, static_only=True, expected_revision=revision)
-        with self.assertRaisesRegex(ValueError, "does not contain the expected source revision"):
+        with self.assertRaisesRegex(ValueError, "lacks the expected source revision"):
             verify.verify(archive, static_only=True, expected_revision="b2" * 20)
         with self.assertRaisesRegex(ValueError, "full SHA"):
             verify.verify(archive, static_only=True, expected_revision="a1")

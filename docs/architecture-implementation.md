@@ -536,3 +536,11 @@ Windows 与 Linux 的 Tauri 二进制分别通过 5 项摘要相关回归，覆�
 | Linux ARM64 | 15286099771 | `b294e7c662fc3b4b506c05b10bb0bd80b3399ae3993faf6131a0e9446b8a1267` |
 
 读回核对四份外层 artifact SHA-256、每份内层归档和校验文件及实际二进制的 PE/ELF 架构。候选与正式 tag 的归档验收现在检查解包程序的 BuildInfo，包括提交、目标、构建状态及组件版本。Windows ARM64 补充静态核对内嵌提交。更新后的检查在刚读回的 Windows 两个架构和 Linux x64 归档上通过，错误内嵌提交的反例也通过。本节证据覆盖独立 CLI 的八项发布资产，桌面最终包、40+1 封存和发布恢复仍有单独门槛。
+
+`e0dcf277` 的四目标归档首轮在 3 分 33 秒通过新版身份检查，并按固定 artifact ID `15286049581`、`15287545353`、`15286783344`、`15286114544` 读回 Windows x64、Windows ARM64、Linux x64、Linux ARM64 归档。逐份核对 Actions ZIP 摘要、独立归档摘要和 PE/ELF 架构。 [归档身份复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46204610927)
+
+### C5 桌面包内程序身份
+
+发版上传前、Windows 候选与 Linux 候选验收现在对解包后的 Desktop、CLI 和 Service 逐个计算 SHA-256，同时核对内嵌源码提交。沿用已有的签名、架构、包元数据及安装后身份检查。Windows ARM64 的判断仍为静态检查。Arch 归档和配方继续与签名 Debian 的字节对应。
+
+从固定 release ID `460242002` 下载公开 v0.2.0 的 4 份 NSIS 与 4 份 DEB。核对资产 ID、GitHub 摘要及各自签名后，用本轮实际检查器解包，24 个成员全数匹配 `ba0ad71f`。用错误提交核对同一份未改动的 Windows ARM64 安装包时被拒绝。Python 发布与归档测试通过，Windows 上分别执行 69 项和 16 项，另有 2 项和 1 项按各自条件跳过。161 项发布器测试通过。 [历史签名来源](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0)
