@@ -27,11 +27,17 @@ func MutateEntry(ctx context.Context, owner *client.Client, params protocol.Desk
 	return result.Id, err
 }
 
+const maxManualEntryBytes = 32 * 1024 * 1024
+
 func AddManual(ctx context.Context, owner *client.Client, content string, params protocol.ManualEntryParams) (int64, error) {
-	if len(content) > 32*1024*1024 {
+	if len(content) > maxManualEntryBytes {
 		return 0, errors.New("ManualEntryTooLarge")
 	}
-	params.ServiceInstanceId = owner.Hello().State.ServiceInstanceId
+	instance := owner.Hello().State.ServiceInstanceId
+	if params.ServiceInstanceId != "" && params.ServiceInstanceId != instance {
+		return 0, client.ErrProtocol
+	}
+	params.ServiceInstanceId = instance
 	host, err := owner.DesktopConnection(ctx)
 	if err != nil {
 		return 0, err

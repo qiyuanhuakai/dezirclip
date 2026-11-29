@@ -125,7 +125,7 @@ type nativeMain struct {
 	restartingAdmin       bool
 	adminRestartFailed    bool
 	tagLibrary            *nativeTagLibrary
-	editor                *nativeEntryEditor
+	editor                *native.EntryEditor
 	transformKinds        []protocol.ToolTransformKind
 	qr                    *native.QRDialog
 }

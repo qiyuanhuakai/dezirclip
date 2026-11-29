@@ -994,9 +994,33 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manualRow, err := library.Entry(ctx, protocol.DesktopEntryParams{Id: id, ServiceInstanceId: instance, ExpectedEpoch: epoch})
+	manualTarget := protocol.DesktopEntryParams{Id: id, ServiceInstanceId: instance, ExpectedEpoch: epoch}
+	manualRow, err := library.Entry(ctx, manualTarget)
 	if err != nil || manualRow.Content != body || manualRow.SourceApp != "Manual" || len(manualRow.Tags) != 1 || manualRow.Tags[0] != "manual" {
 		t.Fatalf("chunked manual entry not stored intact: id=%d error=%v", id, err)
+	}
+	reader := library.reader()
+	if content, _, err := reader.LoadEntryEdit(ctx, manualTarget, manualRow.Timestamp+1, manualRow.ContentType); err == nil || content != "" {
+		t.Fatal("the editor loaded content for a changed row")
+	}
+	content, edit, err := reader.LoadEntryEdit(ctx, manualTarget, manualRow.Timestamp, manualRow.ContentType)
+	if err != nil || content != body {
+		t.Fatalf("the native editor could not load the original content: %v", err)
+	}
+	const editedBody = "editor fixture changed in another window"
+	if err := reader.SaveEntryEdit(ctx, edit, editedBody, false); err != nil {
+		t.Fatalf("the first editor could not save: %v", err)
+	}
+	if err := reader.SaveEntryEdit(ctx, edit, "stale editor draft", false); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeHistoryRevisionChanged {
+		t.Fatalf("a stale editor did not receive a conflict: %v", err)
+	}
+	manualRow, err = library.Entry(ctx, manualTarget)
+	if err != nil || manualRow.Content != editedBody {
+		t.Fatalf("the first edit did not survive the stale write: %v", err)
+	}
+	_, beforePrivacy, err := reader.LoadEntryEdit(ctx, manualTarget, manualRow.Timestamp, manualRow.ContentType)
+	if err != nil {
+		t.Fatal(err)
 	}
 	inFlight, err := owner.DesktopConnection(ctx)
 	if err != nil {
@@ -1028,6 +1052,25 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.AddManual(ctx, "private manual note", manual); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeManualPersistenceConfirmationRequired {
 		t.Fatalf("private save without confirmation: %v", err)
 	}
+	if err := reader.SaveEntryEdit(ctx, beforePrivacy, "write under a retired epoch", true); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodePrivacyEpochChanged {
+		t.Fatalf("an editor from a previous privacy epoch was able to save: %v", err)
+	}
+	manualTarget.ExpectedEpoch = after.State.PrivacyEpoch
+	_, privateEdit, err := reader.LoadEntryEdit(ctx, manualTarget, manualRow.Timestamp, manualRow.ContentType)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.SaveEntryEdit(ctx, privateEdit, "private edit", false); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeManualPersistenceConfirmationRequired {
+		t.Fatalf("the private editor did not require explicit persistence confirmation: %v", err)
+	}
+	if err := reader.SaveEntryEdit(ctx, privateEdit, "confirmed private edit", true); err != nil {
+		t.Fatalf("confirmed private edit: %v", err)
+	}
+	scope := protocol.LibraryStateParams{ServiceInstanceId: "other-service", ExpectedEpoch: after.State.PrivacyEpoch}
+	if err := reader.AddEntryText(ctx, scope, "text", "entry for a retired service", "", true); !errors.Is(err, client.ErrProtocol) {
+		t.Fatalf("manual editor accepted the wrong service instance: %v", err)
+	}
+	t.Log("verified native editor conflicts, epoch binding and persistence confirmation")
 	manual.ConfirmPersistence = true
 	if id, err := library.AddManual(ctx, "confirmed manual note", manual); err != nil || id <= 0 {
 		t.Fatalf("confirmed manual note: %d %v", id, err)

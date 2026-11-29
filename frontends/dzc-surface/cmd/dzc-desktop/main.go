@@ -265,7 +265,7 @@ func run() error {
 			native.hover.reset()
 			native.menu.Close()
 			concealed := native.clearProtectedRows()
-			if native.editor != nil && native.editor.protected {
+			if native.editor != nil && native.editor.Protected() {
 				native.closeEntryEditor()
 				concealed = true
 			}
