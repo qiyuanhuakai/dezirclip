@@ -1654,6 +1654,9 @@ mod tests {
         for (file, source) in [
             ("window_manager.rs", include_str!("window_manager.rs")),
             ("setup.rs", include_str!("setup.rs")),
+            ("setup/docking.rs", include_str!("setup/docking.rs")),
+            ("setup/tray.rs", include_str!("setup/tray.rs")),
+            ("setup/window.rs", include_str!("setup/window.rs")),
             ("idle_destroyer.rs", include_str!("idle_destroyer.rs")),
         ] {
             let lines: Vec<&str> = source.lines().collect();
@@ -1735,7 +1738,7 @@ mod resume_state_tests {
         assert!(!super::should_queue_edge_resume(true, false));
         assert!(!super::should_queue_edge_resume(false, true));
         assert!(!super::should_queue_edge_resume(true, true));
-        let source = include_str!("setup.rs");
+        let source = include_str!("setup/docking.rs");
         assert_eq!(source.matches("::show_main_window_from_edge(").count(), 4);
         let helper = include_str!("idle_destroyer.rs").split("pub fn show_main_window_from_edge").nth(1).unwrap().split("pub fn resume_request_matches").next().unwrap();
         assert!(helper.find("window.set_position(position)").unwrap() < helper.find("show_main_window_now(&handle)").unwrap());
