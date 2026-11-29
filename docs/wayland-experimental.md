@@ -50,6 +50,8 @@ MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再
 
 全屏和区域截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，全屏截图直接复制系统批准的图像。支持 Layer Shell 时，全屏截图会在合成器选定的输出上显示缩略图，从中央缩向右下角后消失。浮层不接受鼠标或键盘输入。缺少 Layer Shell 或隐私会话正在运行时，使用不带图像的桌面通知。区域截图将批准的画面按原比例放进选择器，拖选后只复制选区，取消保留剪贴板原值。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中，两端通过了 1280×720 全屏截图、缩略图反馈、输入焦点保留和通知回退，以及 360×190 区域重复截图和取消测试。
 
+在 CachyOS 的 KWin 6.8.3 虚拟桌面中接入渲染设备并禁用 XWayland。两端通过 KDE 门户完成授权，将 1280×800 全屏截图写入剪贴板。原生协议记录确认浮层持续绘制、使用空鼠标输入区域、没有获取键盘焦点，并在动画结束后销毁。KDE 门户还会在系统图片目录生成截图文件。隐私会话只控制 DezirClip 的历史记录与反馈展示。 [KDE 截图门户实现](https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/screenshot.cpp)
+
 Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，Tauri 可从工具设置打开快速粘贴。选择条目后返回目标应用粘贴。隔离 Sway 已验证两端可以打开面板、选择条目并写入原生剪贴板。MyGo 的快速复制保留原记录使用次数。两种桌面可在支持 Layer Shell 的合成器中从中心拖动双环。松手时由应用按输出边缘定位，顶部、左侧和右侧均可吸附成半环。半环的箭头可以将窗口收成贴边小把手，悬浮或点击把手会在原处展开。拖开中央抓手可以恢复全环。隔离 Sway 已验证两端三边吸附、收起、悬浮展开和拖回全环。Tauri 的吸附和脱离也在 125% 显示缩放下通过，切回列表后仍可搜索并复制。桌面未提供 Layer Shell 时由合成器放置窗口，保留手动复制入口。
 
 能力探测只读取已运行门户的接口版本。截图授权由系统在发起截图时处理。两种桌面通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请快捷键。实际绑定和使用的按键由桌面授权决定。新版门户要求先用已安装的桌面入口标识注册。直接运行和自动启动使用各自安装包的标识 `DezirClip`、`DezirClip-MyGo`。集成到桌面的 AppImage 可以使用集成后的标识。

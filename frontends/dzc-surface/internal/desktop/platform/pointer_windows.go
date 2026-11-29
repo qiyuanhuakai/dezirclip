@@ -13,6 +13,6 @@ func PrimaryPointerDown() bool {
 	return state&0x8000 != 0
 }
 
-func IsLayerShell(*mygo.Window) bool     { return false }
-func SupportsLayerOutput() bool          { return false }
-func CoverLayerOutput(*mygo.Window) bool { return false }
+func IsLayerShell(*mygo.Window) bool                { return false }
+func SupportsLayerOutput() bool                     { return false }
+func ShowLayerOutputWithoutInput(*mygo.Window) bool { return false }

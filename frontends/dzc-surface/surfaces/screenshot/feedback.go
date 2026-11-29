@@ -95,13 +95,11 @@ func (s *Selector) showOutputFeedback(encoded *string) {
 			})
 		}),
 	})
-	if !platform.CoverLayerOutput(window) {
+	if !platform.ShowLayerOutputWithoutInput(window) {
 		window.Destroy()
 		return
 	}
 	s.feedback = window
-	window.SetIgnoreMouseEvents(true)
-	window.ShowInactive()
 	s.animateFeedback(window, func(amount float64) {
 		progress = amount
 		window.Invalidate()

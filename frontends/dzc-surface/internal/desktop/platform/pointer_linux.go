@@ -42,9 +42,11 @@ func PrimaryPointerDown() bool {
 }
 
 type layerShellAPI struct {
-	isWindow  func(uintptr) int32
-	supported func() int32
-	anchor    func(uintptr, int32, int32)
+	isWindow     func(uintptr) int32
+	supported    func() int32
+	anchor       func(uintptr, int32, int32)
+	keyboardMode func(uintptr, int32)
+	show         func(uintptr)
 }
 
 var layerShell = sync.OnceValue(func() layerShellAPI {
@@ -60,6 +62,8 @@ var layerShell = sync.OnceValue(func() layerShellAPI {
 		{"gtk_layer_is_layer_window", &api.isWindow},
 		{"gtk_layer_is_supported", &api.supported},
 		{"gtk_layer_set_anchor", &api.anchor},
+		{"gtk_layer_set_keyboard_mode", &api.keyboardMode},
+		{"gtk_widget_show", &api.show},
 	} {
 		if symbol, err := purego.Dlsym(lib, method.name); err == nil {
 			purego.RegisterFunc(method.fn, symbol)
@@ -73,20 +77,27 @@ func SupportsLayerOutput() bool {
 		return false
 	}
 	api := layerShell()
-	return api.isWindow != nil && api.anchor != nil && api.supported != nil && api.supported() != 0
+	return api.isWindow != nil && api.anchor != nil && api.keyboardMode != nil &&
+		api.show != nil && api.supported != nil && api.supported() != 0
 }
 
-// CoverLayerOutput lets the compositor choose and size the overlay's output.
-// Call before showing a centered, non-activating overlay.
-func CoverLayerOutput(window *mygo.Window) bool {
+// ShowLayerOutputWithoutInput maps a visual overlay across the compositor's
+// selected output with both keyboard and pointer input disabled.
+func ShowLayerOutputWithoutInput(window *mygo.Window) bool {
 	api := layerShell()
-	if api.anchor == nil || !IsLayerShell(window) {
+	if api.anchor == nil || api.keyboardMode == nil || api.show == nil || !IsLayerShell(window) {
 		return false
 	}
 	handle := window.NativeHandle()
 	for edge := range int32(4) {
 		api.anchor(handle, edge, 1)
 	}
+	const keyboardModeNone = 0
+	api.keyboardMode(handle, keyboardModeNone)
+	window.SetIgnoreMouseEvents(true)
+	// MyGo's ShowInactive switches layer windows to on-demand keyboard
+	// focus, which KWin can grant on map. Map the configured GTK window.
+	api.show(handle)
 	return true
 }
 
