@@ -235,7 +235,7 @@ func (n *nativeMain) chooseBackground(label string) {
 	}
 	n.appearanceBusy, n.notice = true, ""
 	window, session, language := n.window, n.session, n.language()
-	wasVisible, visibility := window.IsVisible(), n.shell.resumeSequence.Load()
+	wasVisible, visibility := window.IsVisible(), n.shell.lifecycle.VisibilityRevision()
 	n.shell.dock.dialogs.Add(1)
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -272,7 +272,7 @@ func (n *nativeMain) chooseBackground(label string) {
 			}
 			defer window.Invalidate()
 			n.appearanceBusy = false
-			if wasVisible && visibility == n.shell.resumeSequence.Load() && !window.IsMinimized() {
+			if wasVisible && visibility == n.shell.lifecycle.VisibilityRevision() && !window.IsMinimized() {
 				n.shell.dock.shown = time.Now()
 				if !window.IsVisible() {
 					window.Show()

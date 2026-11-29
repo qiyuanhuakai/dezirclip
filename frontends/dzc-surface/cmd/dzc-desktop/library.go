@@ -143,11 +143,7 @@ func (l *Library) DeleteTagWithContents(ctx context.Context, name string, epoch 
 }
 
 func (l *Library) Preferences(ctx context.Context) (json.RawMessage, error) {
-	status, err := l.Status(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return l.preferences(ctx, status.State)
+	return l.reader().CurrentPreferences(ctx)
 }
 
 func (l *Library) preferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {

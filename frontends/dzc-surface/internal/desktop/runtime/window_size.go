@@ -1,19 +1,17 @@
-package main
+package runtime
 
 import (
 	"context"
 	"log"
 	"time"
-
-	"github.com/egoist/mygo"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
-// Window events run on the UI thread. Coalesce drag events off that thread
-// and flush the last observed size before a replacement WebView can start.
-func (l *Library) saveWindowSizes(updates <-chan mygo.Size, done chan<- struct{}) {
-	defer close(done)
-	var pending mygo.Size
+type WindowSize struct{ Width, Height int }
+
+// SaveWindowSizes coalesces resize events off the UI thread and flushes the
+// final size on close, before the next renderer can read its preferences.
+func SaveWindowSizes(updates <-chan WindowSize, write func(context.Context, WindowSize) error) {
+	var pending WindowSize
 	var timer *time.Timer
 	var tick <-chan time.Time
 	save := func() {
@@ -22,15 +20,11 @@ func (l *Library) saveWindowSizes(updates <-chan mygo.Size, done chan<- struct{}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		status, err := l.Status(ctx)
-		if err == nil {
-			err = application.SetWindowSize(ctx, l.owner, uint32(pending.Width), uint32(pending.Height), status.State.PrivacyEpoch)
-		}
-		if err != nil {
+		if err := write(ctx, pending); err != nil {
 			log.Printf("Saving main window size: %v", err)
 			return
 		}
-		pending = mygo.Size{}
+		pending = WindowSize{}
 	}
 	for {
 		select {

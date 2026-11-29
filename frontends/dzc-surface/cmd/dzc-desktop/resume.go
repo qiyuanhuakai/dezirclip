@@ -12,16 +12,12 @@ var prepareShow = mygo.NewEvent[uint64]("main-window-prepare-show")
 
 // The request survives listener installation and is retired only after a fresh
 // history page has committed against the same Host and privacy epoch.
-func (s *DesktopShell) requestShow(w *mygo.Window, reposition bool) {
-	s.idle.cancel()
-	s.resumeDocked = false
-	s.resumePosition = reposition
-	s.resumePending.Store(true)
+func (s *DesktopShell) requestShow(w *mygo.Window, reposition, docked bool) {
+	request := s.lifecycle.BeginResume(reposition, docked)
 	if s.refreshMemory != nil {
 		s.refreshMemory()
 	}
 	s.resumeStarted = time.Now()
-	request := s.resumeSequence.Add(1)
 	if s.nativePrepare != nil {
 		s.nativePrepare(request)
 		return
@@ -30,10 +26,10 @@ func (s *DesktopShell) requestShow(w *mygo.Window, reposition bool) {
 }
 
 func (s *DesktopShell) ResumeRequest() *uint64 {
-	if !s.resumePending.Load() {
+	request := s.lifecycle.PendingResume()
+	if request == 0 {
 		return nil
 	}
-	request := s.resumeSequence.Load()
 	return &request
 }
 
@@ -42,7 +38,7 @@ func (s *DesktopShell) CompleteResume(ctx context.Context, request uint64, insta
 }
 
 func (s *DesktopShell) completeResume(ctx context.Context, w *mygo.Window, request uint64, instance string, epoch uint64) (bool, error) {
-	if w == nil || !s.resumePending.Load() || request != s.resumeSequence.Load() {
+	if w == nil || request == 0 || s.lifecycle.PendingResume() != request {
 		return false, nil
 	}
 	var state protocol.RuntimeState
@@ -54,15 +50,19 @@ func (s *DesktopShell) completeResume(ctx context.Context, w *mygo.Window, reque
 	}
 	done := make(chan bool, 1)
 	mygo.RunOnMain(func() {
-		if ctx.Err() != nil || w.IsDestroyed() || !s.resumePending.Load() || request != s.resumeSequence.Load() {
+		if ctx.Err() != nil || w.IsDestroyed() {
 			done <- false
 			return
 		}
-		s.resumePending.Store(false)
+		docked, accepted := s.lifecycle.CompleteResume(request)
+		if !accepted {
+			done <- false
+			return
+		}
 		if w.IsMinimized() {
 			w.Restore()
 		}
-		restoreMainPosition(w, s.resumeDocked)
+		restoreMainPosition(w, docked)
 		s.dock.hidden = false
 		s.dock.shown = time.Now()
 		w.Show()

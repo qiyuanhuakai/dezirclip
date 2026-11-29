@@ -13,21 +13,18 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
 
 type DesktopShell struct {
 	diagnostics     *desktopDiagnostics
-	resumeSequence  atomic.Uint64
-	resumePending   atomic.Bool
-	resumeStarted   time.Time // UI-thread owned
-	resumeDocked    bool      // UI-thread owned; edge reveal keeps its anchor.
-	resumePosition  bool      // UI-thread owned; apply the fresh follow-pointer setting.
+	lifecycle       desktopruntime.WindowLifecycle
+	resumeStarted   time.Time // UI-thread timing only.
 	refreshMemory   func()
 	nativePrepare   func(uint64)
 	keepMainAlive   func() bool
 	idleCloseDelay  func() (time.Duration, bool)
-	idle            hiddenWebView
 	dock            edgeDock
 	resident        residentBridge
 	settingsPending atomic.Bool

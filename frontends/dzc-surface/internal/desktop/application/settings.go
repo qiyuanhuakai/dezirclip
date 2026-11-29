@@ -28,6 +28,14 @@ func SetSetting(ctx context.Context, host *client.Client, key, value string, epo
 	return ApplyOperation(ctx, host, method, params)
 }
 
+func (r LibraryReader) CurrentPreferences(ctx context.Context) (json.RawMessage, error) {
+	status, err := PrivacyStatus(ctx, r.owner, nil)
+	if err != nil {
+		return nil, err
+	}
+	return r.Preferences(ctx, status.State)
+}
+
 func (r LibraryReader) Preferences(ctx context.Context, state protocol.RuntimeState) (json.RawMessage, error) {
 	params := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 	var preferences protocol.DesktopPreferences
@@ -57,6 +65,14 @@ func SetPasteQueue(ctx context.Context, owner *client.Client, epoch uint64, ids 
 	return ApplyOperation(ctx, owner, protocol.MethodDesktopQueueSet, protocol.QueueReplaceParams{
 		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Ids: ids,
 	})
+}
+
+func (r LibraryReader) SaveWindowSize(ctx context.Context, width, height uint32) error {
+	status, err := PrivacyStatus(ctx, r.owner, nil)
+	if err != nil {
+		return err
+	}
+	return SetWindowSize(ctx, r.owner, width, height, status.State.PrivacyEpoch)
 }
 
 func SetWindowSize(ctx context.Context, owner *client.Client, width, height uint32, epoch uint64) error {

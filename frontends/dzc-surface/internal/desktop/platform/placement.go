@@ -52,3 +52,8 @@ func PreviewParentArea(parent mygo.Rectangle, origin mygo.Point, work mygo.Recta
 	bottom := int(math.Floor(float64(work.Y+work.Height-origin.Y-2) / scale))
 	return mygo.Rectangle{X: parent.X + left, Y: parent.Y + top, Width: right - left, Height: bottom - top}
 }
+
+// ScaledSize rounds a native size into the destination coordinate system.
+func ScaledSize(width, height int, scale float64) mygo.Size {
+	return mygo.Size{Width: int(math.Round(float64(width) * scale)), Height: int(math.Round(float64(height) * scale))}
+}

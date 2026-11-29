@@ -277,8 +277,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				if n.private || !n.cardThumbnails.matches(status.State) {
 					n.cardThumbnails = nativeCardThumbnails{}
 				}
-				if n.resume != 0 && n.shell.resumePosition {
-					n.shell.resumePosition = false
+				if n.resume != 0 && n.shell.lifecycle.TakeReposition(n.resume) {
 					if settings["app.follow_mouse"] != "false" {
 						placeWindowAtCursor(n.window)
 					}

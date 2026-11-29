@@ -15,29 +15,6 @@ const (
 	defaultIdleSeconds = 60
 )
 
-// Only an explicit hide starts an idle period. Docking and native dialogs can
-// hide the main window temporarily and need it to remain available.
-type hiddenWebView struct {
-	generation uint64
-	timer      *time.Timer
-}
-
-func (idle *hiddenWebView) acceptWake(dispatch func(func())) uint64 {
-	accepted := make(chan struct{})
-	var generation uint64
-	dispatch(func() { idle.cancel(); generation = idle.generation; close(accepted) })
-	<-accepted
-	return generation
-}
-
-func (idle *hiddenWebView) cancel() {
-	idle.generation++
-	if idle.timer != nil {
-		idle.timer.Stop()
-		idle.timer = nil
-	}
-}
-
 func idleDestroyDelay(enabled, value string) time.Duration {
 	if enabled != "true" {
 		return 0
@@ -59,16 +36,13 @@ func (s *DesktopShell) HideMain(ctx context.Context) error {
 }
 
 func (s *DesktopShell) hideMain(w *mygo.Window) {
-	s.resumePending.Store(false)
-	s.resumeSequence.Add(1)
+	s.lifecycle.CancelResume()
 	if w.IsDestroyed() {
 		return
 	}
 	s.dock.hidden = false
 	s.dock.history.target.Invalidate()
-	s.idle.cancel()
-	generation := s.idle.generation
-	started := time.Now()
+	period := s.lifecycle.BeginIdle()
 	var delay time.Duration
 	var known bool
 	if s.idleCloseDelay != nil {
@@ -81,34 +55,21 @@ func (s *DesktopShell) hideMain(w *mygo.Window) {
 	}
 	s.dock.syncPolling()
 	schedule := func(delay time.Duration) {
-		if delay > 0 && generation == s.idle.generation && !w.IsDestroyed() && !w.IsVisible() {
-			s.scheduleIdleClose(w, generation, time.Until(started.Add(delay)))
-		}
+		s.lifecycle.ScheduleIdle(period, delay, mygo.RunOnMain, func() bool {
+			return !w.IsDestroyed() && !w.IsVisible()
+		}, s.keepMainAlive, func() {
+			s.diagnostics.record("idle-destroy", 0, nil)
+			w.Close()
+		})
 	}
 	if known {
 		schedule(delay)
 		return
 	}
 	go func() {
-		settings := (&Library{s.dock.history.actions}).windowPreferences(context.Background())
+		settings := (&Library{s.dock.history.actions}).reader().WindowPreferences(context.Background())
 		if delay := idleDestroyDelay(settings.IdleDestroy, settings.IdleSeconds); delay > 0 {
 			mygo.RunOnMain(func() { schedule(delay) })
 		}
 	}()
-}
-
-func (s *DesktopShell) scheduleIdleClose(w *mygo.Window, generation uint64, delay time.Duration) {
-	s.idle.timer = time.AfterFunc(delay, func() {
-		mygo.RunOnMain(func() {
-			if generation != s.idle.generation || w.IsDestroyed() || w.IsVisible() {
-				return
-			}
-			if s.keepMainAlive != nil && s.keepMainAlive() {
-				s.scheduleIdleClose(w, generation, time.Second)
-				return
-			}
-			s.diagnostics.record("idle-destroy", 0, nil)
-			w.Close()
-		})
-	})
 }

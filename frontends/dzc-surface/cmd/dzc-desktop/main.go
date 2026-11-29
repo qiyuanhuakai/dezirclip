@@ -219,16 +219,22 @@ func run() error {
 	preview := &Preview{owner: actions, resident: &shell.resident}
 	systemSettings := application.NewSystemSettings(actions)
 	defer systemSettings.Close()
-	settings := library.windowPreferences(ctx)
+	windowSettings := library.reader()
+	settings := windowSettings.WindowPreferences(ctx)
 	follow := settings.FollowMouse != "false"
-	savedSize := settings.savedSize()
-	sizes := make(chan mygo.Size, 1)
+	savedWidth, savedHeight := settings.SavedSize()
+	sizes := make(chan desktopruntime.WindowSize, 1)
 	sizeDone := make(chan struct{})
-	go library.saveWindowSizes(sizes, sizeDone)
+	go func() {
+		defer close(sizeDone)
+		desktopruntime.SaveWindowSizes(sizes, func(ctx context.Context, size desktopruntime.WindowSize) error {
+			return windowSettings.SaveWindowSize(ctx, uint32(size.Width), uint32(size.Height))
+		})
+	}()
 	defer func() { close(sizes); <-sizeDone }()
 	mygo.App.WhenReady(func() {
 		windowStarted := time.Now()
-		shell.refreshMemory = installMemoryPolicy(shell.resumePending.Load)
+		shell.refreshMemory = installMemoryPolicy(func() bool { return shell.lifecycle.PendingResume() != 0 })
 		options := mygo.WindowOptions{Title: "DezirClip", Width: 352, Height: 380, MinWidth: 250, MinHeight: 300,
 			Hidden: true, SkipTaskbar: true, DisableMaximize: true, Transparent: true, Vibrancy: mygo.VibrancyMica, TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true}
 		native := &nativeMain{
@@ -253,7 +259,7 @@ func run() error {
 		preview.main = win
 		dock := &shell.dock
 		dock.window, dock.preview, dock.history = win, preview, history
-		dock.show = func() { shell.requestShow(win, false); shell.resumeDocked = true }
+		dock.show = func() { shell.requestShow(win, false, true) }
 		dock.configure(settings.EdgeDocking == "true")
 		win.OnBlur(func() {
 			preview.clear()
@@ -295,7 +301,7 @@ func run() error {
 		})
 		win.OnShow(func() {
 			fmt.Fprintln(os.Stdout, "visible")
-			shell.idle.cancel()
+			shell.lifecycle.CancelIdle()
 			dock.hidden = false
 			dock.shown = time.Now()
 			dock.syncPolling()
@@ -342,7 +348,8 @@ func run() error {
 			native.waitForPrivacyTexts()
 			native.stopSession()
 			native.stopUpdater()
-			shell.idle.cancel()
+			shell.lifecycle.CancelResume()
+			shell.lifecycle.CancelIdle()
 			dock.hidden = false
 			dock.configure(false)
 			preview.clear()
@@ -351,9 +358,9 @@ func run() error {
 		if follow {
 			placeWindowAtCursor(win)
 		}
-		if savedSize.Width != 0 {
+		if savedWidth != 0 {
 			if scale := mainWindowScale(win); scale > 0 {
-				size := scaledSize(savedSize.Width, savedSize.Height, 1/scale)
+				size := platform.ScaledSize(savedWidth, savedHeight, 1/scale)
 				win.SetContentSize(size.Width, size.Height)
 				if follow {
 					placeWindowAtCursor(win)
@@ -365,10 +372,11 @@ func run() error {
 		history.target.Capture(ctx)
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
-		shell.requestShow(win, false)
-		physicalSize := func() mygo.Size {
+		shell.requestShow(win, false, false)
+		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()
-			return scaledSize(width, height, mainWindowScale(win))
+			size := platform.ScaledSize(width, height, mainWindowScale(win))
+			return desktopruntime.WindowSize{Width: size.Width, Height: size.Height}
 		}
 		lastSize := physicalSize()
 		observeSize := func() {
@@ -416,7 +424,7 @@ func run() error {
 						if win.IsDestroyed() {
 							return
 						}
-						request, hide := trayState.toggle((win.IsVisible() && !win.IsMinimized()) || shell.resumePending.Load())
+						request, hide := trayState.toggle((win.IsVisible() && !win.IsMinimized()) || shell.lifecycle.PendingResume() != 0)
 						if hide {
 							shell.hideMain(win)
 							fmt.Fprintln(os.Stdout, "tray-hide")
@@ -457,14 +465,14 @@ func run() error {
 					wakeStarted := time.Now()
 					// Accept the wake before any Host read can outlive the old idle
 					// deadline. The UI-thread generation also invalidates a queued timer.
-					wakeGeneration := shell.idle.acceptWake(mygo.RunOnMain)
+					wakeGeneration := shell.lifecycle.AcceptWake(mygo.RunOnMain)
 					reposition := !platform.WindowFocused(win)
 					if reposition {
 						history.target.Capture(ctx)
 					}
 					desktopTiming("warm native preparation", wakeStarted)
 					mygo.RunOnMain(func() {
-						if !win.IsDestroyed() && shell.idle.generation == wakeGeneration {
+						if !win.IsDestroyed() && shell.lifecycle.AcceptsWake(wakeGeneration) {
 							switch command {
 							case "settings":
 								native.openSettings()
@@ -474,7 +482,7 @@ func run() error {
 									native.closeTagLibrary()
 								}
 							}
-							shell.requestShow(win, reposition)
+							shell.requestShow(win, reposition, false)
 						}
 					})
 				}
