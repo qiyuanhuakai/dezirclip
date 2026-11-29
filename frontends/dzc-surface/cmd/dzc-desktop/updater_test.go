@@ -56,13 +56,15 @@ func TestResidentCheckEventsKeepTheSelectedChannelAndNewestResult(t *testing.T) 
 		Result:  nativeUpdateResult{Channel: "preview", ChannelVersion: "2.0.0-beta.1"},
 		Checked: now,
 	}
-	u.applyCheckEvent(residentReply{UpdateChannel: "stable", Error: "update_check_failed"})
-	if !u.checking || u.err != nil {
+	if u.applyCheckEvent(residentReply{UpdateChannel: "stable", Error: "update_check_failed"}) || !u.checking || u.err != nil {
 		t.Fatal("a different channel interrupted the pending check")
 	}
-	u.applyCheckEvent(residentReply{UpdateChannel: "preview", UpdateCheck: preview})
-	if u.checking || u.result.ChannelVersion != "2.0.0-beta.1" || u.result.installSupport != "updater_support_nsis" {
+	reply := residentReply{UpdateChannel: "preview", UpdateCheck: preview}
+	if !u.applyCheckEvent(reply) || u.checking || u.result.ChannelVersion != "2.0.0-beta.1" || u.result.installSupport != "updater_support_nsis" {
 		t.Fatalf("unexpected resident update result: %+v", u.result)
+	}
+	if u.applyCheckEvent(reply) {
+		t.Fatal("an identical resident update requested another redraw")
 	}
 	older := *preview
 	older.Result.ChannelVersion = "1.9.0"

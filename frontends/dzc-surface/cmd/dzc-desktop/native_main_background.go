@@ -34,12 +34,12 @@ type nativeBackground struct {
 	bitmap       *ui.Bitmap
 	gif          *nativeBackgroundGIF
 	timer        *time.Timer
-	loading      bool
+	pending      *nativeBackgroundKey
 	enterUntil   time.Time
 }
 
 func (b *nativeBackground) pause() {
-	b.loading = false
+	b.pending = nil
 	if b.timer != nil {
 		b.timer.Stop()
 		b.timer = nil
@@ -67,18 +67,33 @@ func (n *nativeMain) loadBackground() {
 		n.clearBackground()
 		return
 	}
-	if n.background.key == key {
-		if n.background.loading {
-			return
-		}
-		if n.background.bitmap != nil {
-			n.animateBackground()
-			return
-		}
+	b := &n.background
+	if b.pending != nil && *b.pending == key {
+		return
 	}
-	draft := n.background.opacityDraft
-	n.clearBackground()
-	n.background = nativeBackground{key: key, loading: true, opacityDraft: draft}
+	if b.key == key && b.bitmap != nil {
+		b.pending = nil
+		n.animateBackground()
+		return
+	}
+	n.replaceBackground(key)
+}
+
+func (n *nativeMain) replaceBackground(key nativeBackgroundKey) {
+	if key.path == "" || n.session == nil {
+		return
+	}
+	b := &n.background
+	if b.key.instance != key.instance || b.key.epoch != key.epoch {
+		draft := b.opacityDraft
+		n.clearBackground()
+		b.opacityDraft = draft
+	} else {
+		b.pause()
+	}
+	// A replacement may take a while to read and decode. Keep the already
+	// authorized bitmap until its replacement is ready.
+	b.pending = &key
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
@@ -89,20 +104,21 @@ func (n *nativeMain) loadBackground() {
 		if err == nil && source != nil {
 			bitmap, animation = decodeNativeBackground(*source)
 		}
-		n.update(session, func() {
-			if n.background.key != key {
-				return
+		n.updateIfChanged(session, func() bool {
+			if b.pending != &key || n.backgroundKey(n.history.state) != key {
+				return false
 			}
-			n.background.bitmap, n.background.gif, n.background.loading = bitmap, animation, false
+			b.pause()
+			b.key, b.bitmap, b.gif = key, bitmap, animation
 			if bitmap != nil {
-				n.background.enterUntil = time.Now().Add(nativeAppearanceMotion)
-				n.appearanceMotionUntil = n.background.enterUntil
-			}
-			if bitmap == nil && n.notice == "" {
+				b.enterUntil = time.Now().Add(nativeAppearanceMotion)
+				n.appearanceMotionUntil = b.enterUntil
+			} else if n.notice == "" {
 				n.notice = n.text("custom_background_load_failed")
 			}
 			n.animateBackground()
 			n.revealWhenReady()
+			return true
 		})
 	}()
 }
@@ -148,14 +164,22 @@ func (n *nativeMain) currentBackgroundOpacity() int {
 
 func (n *nativeMain) drawBackground(c *ui.Context, radius int) bool {
 	b := &n.background
-	if b.bitmap == nil || b.key != n.backgroundKey(n.history.state) {
+	key := n.backgroundKey(n.history.state)
+	if b.bitmap == nil || key.path == "" || b.key.instance != key.instance || b.key.epoch != key.epoch ||
+		b.key != key && (b.pending == nil || *b.pending != key) {
 		return false
 	}
 	if opacity := n.currentBackgroundOpacity(); opacity != 0 {
-		picture := ui.Image(c.Key(b.key.path), b.bitmap).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-			Fit(ui.Cover).Radius(float32(radius)).Opacity(float32(opacity) / 100).PassThrough()
+		// Only replacements within the same authorization may crossfade.
+		imageKey := struct {
+			instance string
+			epoch    uint64
+		}{key.instance, key.epoch}
+		picture := ui.Image(c.Key(imageKey), b.bitmap).Absolute().Top(0).Right(0).Bottom(0).Left(0).
+			Fit(ui.Cover).Radius(float32(radius)).Opacity(float32(opacity) / 100).PassThrough().
+			ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: nativeAppearanceMotion}})
 		if time.Now().Before(b.enterUntil) {
-			picture.Transition(ui.ElementTransition{Duration: nativeAppearanceMotion, Colors: true, Enter: &ui.Motion{}})
+			picture.Transition(ui.ElementTransition{Duration: nativeAppearanceMotion, Colors: true, Enter: &ui.Motion{Opacity: 0.72}})
 		}
 	}
 	return true
@@ -173,18 +197,22 @@ func (n *nativeMain) animateBackground() {
 		return
 	}
 	session := n.session
-	b.timer = time.AfterFunc(delay, func() {
-		n.update(session, func() {
-			if b.gif != animation {
-				return
+	var timer *time.Timer
+	timer = time.AfterFunc(delay, func() {
+		n.updateIfChanged(session, func() bool {
+			if b.timer != timer || b.key != n.backgroundKey(n.history.state) {
+				return false
 			}
 			b.timer = nil
-			if n.window.IsVisible() && n.currentBackgroundOpacity() != 0 {
-				b.bitmap.Update(animation.advance())
-				n.animateBackground()
+			if !n.window.IsVisible() || n.currentBackgroundOpacity() == 0 {
+				return false
 			}
+			b.bitmap.Update(animation.advance())
+			n.animateBackground()
+			return true
 		})
 	})
+	b.timer = timer
 }
 
 func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
@@ -193,7 +221,7 @@ func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
 	default:
 		return
 	}
-	path := n.preferences[backgroundSetting]
+	path := n.displayedSetting(backgroundSetting, "")
 	label := n.text("choose_background")
 	var filename string
 	if path != "" {
@@ -283,8 +311,7 @@ func (n *nativeMain) chooseBackground(label string) {
 			}
 			if savedPath != "" {
 				if savedPath == n.preferences[backgroundSetting] {
-					n.clearBackground()
-					n.loadBackground()
+					n.replaceBackground(n.backgroundKey(n.history.state))
 				} else {
 					n.applySavedSetting(backgroundSetting, savedPath)
 				}

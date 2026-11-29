@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -42,7 +43,7 @@ func (n *nativeMain) typographySettings(c *ui.Context) {
 		fonts = *n.fontChoices
 	} else {
 		if n.fontsFailed {
-			ui.Row(c).ColumnSpan(-1).Gap(8).Wrap().Children(func() {
+			ui.Row(c.Key("font-load-error")).ColumnSpan(-1).Gap(8).Wrap().Transition(nativeSettingReveal).Children(func() {
 				ui.Text(c, n.text("common_error")).TextColor(c.Theme().TextMuted)
 				if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Clicked() {
 					n.findFonts()
@@ -50,7 +51,8 @@ func (n *nativeMain) typographySettings(c *ui.Context) {
 			})
 		} else {
 			n.findFonts()
-			ui.Text(c, n.text("native_loading_fonts")).TextColor(c.Theme().TextMuted).ColumnSpan(-1)
+			ui.Text(c.Key("font-load-status"), n.text("native_loading_fonts")).TextColor(c.Theme().TextMuted).
+				ColumnSpan(-1).Transition(nativeSettingReveal)
 		}
 	}
 	n.fontSetting(c, "app.font_main", n.text("font_main", "Interface font"), n.text("font_main_hint"), fonts.main)
@@ -76,10 +78,16 @@ func (n *nativeMain) findFonts() {
 			}
 		}
 		// The available families belong to the renderer, independent of the clipboard session.
-		window.Update(func() {
+		mygo.RunOnMain(func() {
+			if window.IsDestroyed() {
+				return
+			}
 			n.readingFonts, n.fontsFailed = false, err != nil
 			if err == nil {
 				n.fontChoices = &choices
+			}
+			if n.settingsPaneVisible("appearance") {
+				window.Invalidate()
 			}
 		})
 	}()

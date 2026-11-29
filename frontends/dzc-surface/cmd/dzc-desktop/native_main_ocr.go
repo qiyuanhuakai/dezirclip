@@ -230,11 +230,12 @@ func (n *nativeMain) probeOCREngine() {
 		ctx, cancel := context.WithTimeout(session, 7*time.Second)
 		defer cancel()
 		engine, err := n.library.OcrEngine(ctx)
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
 			n.ocrEngineLoading, n.ocrEngineFailed = false, err != nil
 			if err == nil {
 				n.ocrEngine = &engine
 			}
+			return n.settingsPaneVisible("tools")
 		})
 	}()
 }

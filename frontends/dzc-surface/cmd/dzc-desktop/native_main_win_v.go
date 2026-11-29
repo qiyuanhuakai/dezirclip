@@ -50,9 +50,13 @@ func (n *nativeMain) winVSettings(c *ui.Context, kit uikit.Kit) {
 		if kit.SettingsToggleField(c, &enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"), !state.known || !n.shortcutAvailable()) {
 			state.confirm = true
 		}
-		if state.failed && kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"),
-			Disabled: state.loading || !n.shortcutAvailable()}).Clicked() {
-			n.loadWinVStatus()
+		if state.failed {
+			retry := kit.Button(c.Key("win-v-status-retry"), uikit.ButtonOptions{Label: n.text("common_retry"),
+				Disabled: state.loading || !n.shortcutAvailable()})
+			retry.Transition(nativeSettingReveal)
+			if retry.Clicked() {
+				n.loadWinVStatus()
+			}
 		}
 	})
 }
@@ -67,8 +71,9 @@ func (n *nativeMain) loadWinVStatus() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		enabled, err := n.system.WinVStatus(ctx)
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
 			n.winV.enabled, n.winV.known, n.winV.loading, n.winV.failed = enabled, err == nil, false, err != nil
+			return n.settingsPaneVisible("general")
 		})
 	}()
 }

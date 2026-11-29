@@ -46,6 +46,17 @@ func (n *nativeMain) closeSettings() {
 	}
 }
 
+func (n *nativeMain) settingsPaneVisible(section string) bool {
+	if !n.showSettings {
+		return false
+	}
+	if n.settingsWide {
+		return n.settingsSection == section || n.settingsSection == "" && section == "general"
+	}
+	open := n.settingsOpen[section]
+	return open != nil && *open
+}
+
 func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *int) {
 	const horizontalInset, splitGap = 8, 12
 	width, _ := c.Size()
@@ -91,8 +102,10 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 		})
 		for _, pane := range panes {
 			if pane.ID == n.settingsSection {
-				ui.Scroll(c.Key(pane.ID)).Grow(1).MinWidth(0).FillHeight().MinHeight(0).
-					TrackScroll(&n.settingsScroll).Transition(nativePanelEnter).Children(func() {
+				content := ui.Scroll(c.Key(pane.ID)).Grow(1).MinWidth(0).FillHeight().MinHeight(0).
+					TrackScroll(&n.settingsScroll).Transition(nativePanelEnter)
+				n.animateSettingsAppearance(content)
+				content.Children(func() {
 					if pane.ID == "data" || pane.ID == "about" {
 						kit.SettingsSectionCard(c, pane.Label, nil, pane.draw)
 						return
@@ -114,7 +127,10 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, kit uikit.Kit, panes []nat
 			n.settingsOpen[pane.ID] = &open
 		}
 	}
-	ui.Scroll(c.Key("settings-accordion")).FillWidth().Grow(1).Shrink(1).MinHeight(0).AlignItems(ui.Center).TrackScroll(&n.settingsStackScroll).Children(func() {
+	stack := ui.Scroll(c.Key("settings-accordion")).FillWidth().Grow(1).Shrink(1).MinHeight(0).
+		AlignItems(ui.Center).TrackScroll(&n.settingsStackScroll)
+	n.animateSettingsAppearance(stack)
+	stack.Children(func() {
 		ui.Column(c).FillWidth().Padding(12, 8).Children(func() {
 			uikit.SettingsSectionStack(c, func() {
 				for _, pane := range panes {
@@ -131,6 +147,12 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, kit uikit.Kit, panes []nat
 			})
 		})
 	})
+}
+
+func (n *nativeMain) animateSettingsAppearance(content ui.Element) {
+	const key = "settings-appearance"
+	displayed := ui.Local(content, key, func() uint64 { return n.appearanceRevision })
+	animateNativeChange(content, key, n.appearanceRevision, displayed)
 }
 
 func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) {
@@ -152,7 +174,7 @@ func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) 
 func (n *nativeMain) settingsResetUnavailable() bool {
 	return n.preferenceUnavailable("") || len(n.pendingSettings) != 0 ||
 		n.sourceExclusions.pending != nil || n.customPrivacyRules.pending != nil ||
-		n.capturing || n.savingShortcut || n.appearanceBusy
+		n.capturing || n.savingShortcut || n.appearanceBusy || n.queueCount.clearing
 }
 
 func (n *nativeMain) confirmSettingsReset() {
@@ -205,7 +227,7 @@ func (n *nativeMain) settingEnabled(key string, initial bool) bool {
 
 func (n *nativeMain) generalSettings(c *ui.Context) {
 	kit := n.mainKit()
-	n.loginSettings(c.Key("login-startup"))
+	n.loginSettings(c)
 	const trayKey = "app.hide_tray_icon"
 	hideTray := n.displayedToggle(trayKey, false)
 	if kit.SettingsToggleField(c.Key(trayKey), &hideTray, n.text("hide_tray_icon"), "", "", n.preferenceUnavailable(trayKey)) {
@@ -233,7 +255,7 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	preview := n.displayedToggle(previewKey, false)
 	label := n.text("preview_keyboard_enabled")
 	if kit.SettingsDetailToggle(c.Key(previewKey), &preview, label, n.settingsHelpLabel(label), n.text("preview_keyboard_enabled_hint"),
-		n.preferenceBusy(previewKey) || !n.settingEnabled(arrowKeySelection, false)) {
+		n.preferenceBusy(previewKey) || !n.displayedToggle(arrowKeySelection, false)) {
 		n.saveSetting(previewKey, strconv.FormatBool(preview))
 	}
 	if runtime.GOOS == "windows" {
@@ -257,14 +279,15 @@ func (n *nativeMain) adminRestartSetting(c *ui.Context, kit uikit.Kit) {
 		}
 	})
 	if n.adminRestartFailed {
-		ui.Text(c, n.text("native_restart_as_admin_failed")).TextColor(c.Theme().Danger).Wrap()
+		ui.Text(c.Key("restart-as-admin-error"), n.text("native_restart_as_admin_failed")).
+			TextColor(c.Theme().Danger).Wrap().Transition(nativeSettingReveal)
 	}
 }
 
 func (n *nativeMain) idleSettings(c *ui.Context) {
 	const enabled = "app.idle_destroy_enabled"
 	n.booleanSettingWithHelp(c, enabled, n.text("idle_destroy_enabled"), n.text("idle_destroy_enabled_hint"), false)
-	if n.settingEnabled(enabled, false) {
+	if n.displayedToggle(enabled, false) {
 		n.numberSetting(c, "app.idle_destroy_seconds", n.text("idle_destroy_seconds"), n.text("idle_destroy_seconds_hint"),
 			defaultIdleSeconds, minIdleSeconds, maxIdleSeconds)
 	}
@@ -273,7 +296,7 @@ func (n *nativeMain) idleSettings(c *ui.Context) {
 func (n *nativeMain) soundSettings(c *ui.Context) {
 	const enabled = "app.sound_enabled"
 	n.booleanSettingWithHelp(c, enabled, n.text("sound_effects"), "", false)
-	if n.settingEnabled(enabled, false) {
+	if n.displayedToggle(enabled, false) {
 		volume := nativeRangeSetting{key: "app.sound_volume", unit: "%", maximum: 100, fallback: 70}
 		n.rangeSetting(c, volume, n.text("sound_volume"), "", volume.value(n.preferences))
 		const key = "app.sound_paste_enabled"
@@ -298,7 +321,7 @@ func (n *nativeMain) clipboardSettings(c *ui.Context, kit uikit.Kit) {
 }
 
 func (n *nativeMain) privacySettings(c *ui.Context, kit uikit.Kit) {
-	n.drawPrivacySession(c, kit)
+	n.drawPrivacySession(c.Key("privacy-session-settings"), kit)
 	n.drawPrivacyRules(c)
 	n.booleanSettingWithHelp(c, "app.privacy_protection", n.text("privacy_protection"), n.text("privacy_protection_hint"), true)
 	n.drawPrivacyDetection(c, kit)
@@ -405,30 +428,30 @@ var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
 func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 	kit.CaptureSettingsHeading(c.Key("capture-settings-heading"), n.text("capture_settings"))
-	enabled := n.settingEnabled("app.screenshot_enabled", true)
-	n.panelCheckbox(c.Key("screenshot-enabled"), kit, "screenshot", n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"), enabled)
-	if enabled {
+	n.panelCheckbox(c.Key("screenshot-enabled"), kit, "screenshot", "app.screenshot_enabled",
+		n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"))
+	if n.displayedToggle("app.screenshot_enabled", true) {
 		n.shortcutSetting(c, "app.screenshot_hotkey", n.text("screenshot_hotkey"), "Ctrl+Shift+A")
 		n.shortcutSetting(c, "app.screenshot_full_hotkey", n.text("screenshot_full_hotkey"), "Ctrl+Shift+F")
 		ui.Column(c.Key("capture-now")).ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
 			kit.CaptureSettingsActions(c, uikit.CaptureSettingsActionsOptions{
 				Label: n.text("capture_now"), Region: n.text("capture_region_now"), Full: n.text("capture_full_now"),
-				Disabled: n.preferenceUnavailable("app.screenshot_enabled") || n.capturing,
+				Disabled: n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.capturing,
 				OnRegion: func() { n.captureScreenshot(false) }, OnFull: func() { n.captureScreenshot(true) },
 				Error: n.captureError,
 			})
 		})
 	}
-	quick := n.settingEnabled("app.quick_paste_enabled", true)
-	n.panelCheckbox(c.Key("quick-paste-enabled"), kit, "quick-paste", n.text("quick_paste_enabled"), n.text("quick_paste_enabled_hint"), quick)
-	if quick {
+	n.panelCheckbox(c.Key("quick-paste-enabled"), kit, "quick-paste", "app.quick_paste_enabled",
+		n.text("quick_paste_enabled"), n.text("quick_paste_enabled_hint"))
+	if n.displayedToggle("app.quick_paste_enabled", true) {
 		n.shortcutSetting(c, "app.quick_paste_hotkey", n.text("quick_paste_hotkey_label"), "Ctrl+Shift+V")
 		layoutChoices := make([]uikit.SelectOption, 0, len(nativeQuickPasteLayout.Values))
 		for _, value := range nativeQuickPasteLayout.Values {
 			layoutChoices = append(layoutChoices, uikit.SelectOption{Value: value, Label: n.text(nativeQuickPasteLayout.OptionLabelKeys[value])})
 		}
 		n.settingChoices(c, kit, nativeQuickPasteLayout.Key, n.text(nativeQuickPasteLayout.LabelKey), "list", layoutChoices)
-		if n.preferences[nativeQuickPasteLayout.Key] == "ring" {
+		if n.displayedSetting(nativeQuickPasteLayout.Key, "list") == "ring" {
 			options := make([]uikit.SelectOption, 0, 10)
 			for count := 3; count <= 12; count++ {
 				value := strconv.Itoa(count)
@@ -446,12 +469,8 @@ func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 	n.cliSettings(c, kit)
 }
 
-func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, label, hint string, enabled bool) {
-	key := "app.screenshot_enabled"
-	if id == "quick-paste" {
-		key = "app.quick_paste_enabled"
-	}
-	enabled = n.displayedToggle(key, enabled)
+func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, key, label, hint string) {
+	enabled := n.displayedToggle(key, true)
 	disabled := n.preferenceUnavailable(key) || n.capturing
 	if kit.SettingsToggleField(c, &enabled, label, n.settingsHelpLabel(label), hint, disabled) {
 		n.savePreference(key, strconv.FormatBool(enabled), 4*time.Second, func(ctx context.Context, epoch uint64) error {

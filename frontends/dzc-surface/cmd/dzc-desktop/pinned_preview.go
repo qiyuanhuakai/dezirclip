@@ -50,7 +50,7 @@ func refreshPinnedAppearance(owner *client.Client, appearance theme.Appearance, 
 				preview.ticket.Appearance.applyMaterial(preview.window)
 			}
 			preview.opacity.applyPreference(int(appearance.Opacity*100 + .5))
-			preview.window.Update(func() {})
+			preview.window.Invalidate()
 		}
 	}
 }
@@ -220,8 +220,8 @@ func (p *pinnedPreview) refresh(retry bool) {
 				}
 			}
 			if changed {
-				p.window.Update(func() {
-					if ctx.Err() == nil {
+				mygo.RunOnMain(func() {
+					if ctx.Err() == nil && !p.window.IsDestroyed() {
 						p.opacity.reload()
 					}
 				})

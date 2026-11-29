@@ -406,12 +406,16 @@ func run() error {
 					}
 					reply := shell.resident.accept(command)
 					if reply.UpdateStatus != nil || reply.UpdateChannel != "" {
-						win.Update(func() {
-							if reply.UpdateStatus != nil {
-								native.updater.applyInstallStatus(*reply.UpdateStatus)
+						mygo.RunOnMain(func() {
+							if win.IsDestroyed() {
+								return
 							}
-							if reply.UpdateChannel != "" {
-								native.updater.applyCheckEvent(reply)
+							changed := reply.UpdateStatus != nil && native.updater.applyInstallStatus(*reply.UpdateStatus)
+							if reply.UpdateChannel != "" && native.updater.applyCheckEvent(reply) && native.settingsPaneVisible("about") {
+								changed = true
+							}
+							if changed {
+								win.Invalidate()
 							}
 						})
 					}

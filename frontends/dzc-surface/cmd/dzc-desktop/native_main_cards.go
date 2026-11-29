@@ -301,10 +301,12 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 				preview.attachments = uikit.ParsePreviewAttachments(*result.HtmlContent, result.Preview)
 			}
 		}
-		n.update(session, func() {
-			if revision == n.cardMediaRevision {
-				n.cardMedia.finish(key, preview)
+		n.updateIfChanged(session, func() bool {
+			if revision != n.cardMediaRevision {
+				return false
 			}
+			n.cardMedia.finish(key, preview)
+			return !n.historyCovered()
 		})
 	}()
 	return nativeCardMedia{}, false
@@ -341,15 +343,16 @@ func (n *nativeMain) loadCardTagColors() {
 		if raw, err := n.library.TagColors(ctx, epoch); err == nil {
 			_ = json.Unmarshal(raw, &colors)
 		}
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
 			n.readingTagColors = false
 			if n.tagColorRevision != revision {
-				return
+				return false
 			}
 			if colors == nil {
 				colors = map[string]string{}
 			}
 			n.cardTagColors = colors
+			return !n.historyCovered()
 		})
 	}()
 }

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,10 +25,15 @@ type appearanceCache struct {
 	Appearance theme.Appearance
 }
 
+var appearanceSettingKeys = [...]string{
+	"app.theme", "app.color_mode", "app.custom_themes", "app.font_main",
+	"app.clipboard_item_font_size", "app.surface_opacity", "app.language",
+}
+
 func appearanceKey(settings map[string]string) string {
-	values := []string{}
-	for _, key := range []string{"app.theme", "app.color_mode", "app.custom_themes", "app.font_main", "app.clipboard_item_font_size", "app.surface_opacity", "app.language"} {
-		values = append(values, settings[key])
+	var values [len(appearanceSettingKeys)]string
+	for i, key := range appearanceSettingKeys {
+		values[i] = settings[key]
 	}
 	encoded, _ := json.Marshal(values)
 	return string(encoded)
@@ -111,24 +117,46 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	return nativeSurfaceAppearance{base: base, quickPaste: a, preview: preview, preset: preset}
 }
 
+func nativePopupStyleChanged(previous, current map[string]string) bool {
+	if slices.ContainsFunc(appearanceSettingKeys[:], func(key string) bool {
+		return key != "app.theme" && key != "app.custom_themes" && previous[key] != current[key]
+	}) {
+		return true
+	}
+	if previous["app.theme"] == current["app.theme"] && previous["app.custom_themes"] == current["app.custom_themes"] {
+		return false
+	}
+	oldBase, oldTheme := surfaceThemeSelection(previous)
+	newBase, newTheme := surfaceThemeSelection(current)
+	if oldBase != newBase || (oldTheme == nil) != (newTheme == nil) {
+		return true
+	}
+	return oldTheme != nil && oldTheme.Css != newTheme.Css
+}
+
 func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, native bool, settingsChanged func(map[string]string)) func() {
 	var latest map[string]string
-	var previousKey string
+	var previousSystemDark bool
 	applied := false
 	apply := func(settings map[string]string) {
 		if !native {
 			restoreWebViewAppearance(owner, panel, settings)
 			return
 		}
+		previous := latest
 		latest = settings
 		systemDark := settings["app.color_mode"] != "light" && settings["app.color_mode"] != "dark" && mygo.Theme.IsDark()
-		key := appearanceKey(settings) + "\x00" + settings["app.preview_opacity"] + strconv.FormatBool(systemDark)
-		if applied && previousKey == key {
+		popupChanged := !applied || previousSystemDark != systemDark || nativePopupStyleChanged(previous, settings)
+		previewChanged := opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"]) !=
+			opacityPreference(previous["app.preview_opacity"], previous["app.surface_opacity"])
+		if !popupChanged && !previewChanged {
 			return
 		}
-		applied, previousKey = true, key
+		applied, previousSystemDark = true, systemDark
 		resolved := resolveNativeSurfaceAppearance(settings, systemDark)
-		panel.SetAppearance(resolved.quickPaste, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
+		if popupChanged {
+			panel.SetAppearance(resolved.quickPaste, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
+		}
 		refreshPinnedAppearance(owner, resolved.preview, resolved.base)
 	}
 	apply(startup)

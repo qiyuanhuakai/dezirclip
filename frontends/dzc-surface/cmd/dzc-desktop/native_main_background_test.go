@@ -45,7 +45,25 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			if alpha := sample().A; alpha < 127 || alpha > 128 {
 				t.Fatalf("wallpaper alpha = %d, want 50%%", alpha)
 			}
+			n.preferences[backgroundSetting] = "replacement.png"
+			pending := n.backgroundKey(n.history.state)
+			n.background.pending = &pending
+			tester.Frame()
+			if alpha := sample().A; alpha < 127 || alpha > 128 {
+				t.Fatalf("loading a replacement blanked the current wallpaper: %v", sample())
+			}
+			nextShade := color.RGBA{R: 10, G: 220, B: 130, A: 255}
+			pixels := image.NewRGBA(imageData.Bounds())
+			draw.Draw(pixels, pixels.Bounds(), image.NewUniform(nextShade), image.Point{}, draw.Src)
+			n.background.key, n.background.bitmap = pending, ui.NewBitmap(pixels)
+			n.background.pending = nil
+			tester.Frame()
+			tester.Advance(nativeAppearanceMotion / 2)
+			if mixed := sample(); mixed.R <= 5 || mixed.G <= 5 {
+				t.Fatalf("wallpaper replacement did not crossfade: %v", mixed)
+			}
 			n.history.state.PrivacyEpoch++
+			pending = n.backgroundKey(n.history.state)
 			tester.Frame()
 			if alpha := sample().A; alpha != 0 {
 				t.Fatalf("old wallpaper survived the privacy epoch: %v", sample())

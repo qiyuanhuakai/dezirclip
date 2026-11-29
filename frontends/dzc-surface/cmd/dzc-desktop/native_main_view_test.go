@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"image"
@@ -126,6 +127,12 @@ func TestNativeWideSettingsScroll(t *testing.T) {
 	if n.settingsScroll.Y <= 0 {
 		t.Fatalf("wide settings did not scroll inside the detail pane: %+v", n.settingsScroll)
 	}
+	offset := n.settingsScroll.Y
+	n.applySavedSetting("app.deduplicate", "false")
+	view.Frame()
+	if n.settingsSection != "clipboard" || n.settingsScroll.Y != offset {
+		t.Fatalf("changing a clipboard switch moved the settings viewport: %v to %v", offset, n.settingsScroll.Y)
+	}
 	if nav, ok := view.Find("Privacy"); !ok || nav.X > 170 || nav.Y < 0 {
 		t.Fatalf("settings navigation moved with the detail pane: %+v", nav)
 	}
@@ -189,8 +196,18 @@ func TestNativeCompactChromeAndEmojiGrid(t *testing.T) {
 	if !view.HasText("EXAMPLE EDITOR") && !view.HasText("Example Editor") {
 		t.Fatal("detailed history is missing source metadata")
 	}
-	n.preferences["app.compact_mode"] = "true"
+	n.openSettings()
 	view.Frame()
+	n.applySavedSetting("app.compact_mode", "true")
+	view.Frame()
+	if n.shownHistoryLayout == n.historyLayoutRevision {
+		t.Fatal("the history transition started when Settings still covered the list")
+	}
+	n.closeSettings()
+	view.Frame()
+	if n.shownHistoryLayout != n.historyLayoutRevision {
+		t.Fatal("the history transition did not start after closing Settings")
+	}
 	if view.HasText("EXAMPLE EDITOR") || view.HasText("Example Editor") || !view.HasText("Short history fixture") {
 		t.Fatal("compact mode did not replace detailed metadata")
 	}
@@ -292,11 +309,81 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	if !view.HasText(n.text("emoji_add_files")) {
 		t.Fatalf("favorites control missing: %v", view.Texts())
 	}
+	panel.searching = true
+	panel.query = "heart"
 	n.applySavedSetting(nativeEmojiTabSetting, "emoji")
+	view.Frame()
+	if panel.visibleTab != "favorites" || !view.HasText(n.text("emoji_add_files")) || view.HasText(n.text("emoji_search")) {
+		t.Fatal("the favorites layout changed while the character results were still loading")
+	}
+	panel.searching = false
+	panel.query = ""
 	view.Frame()
 	if n.emoji != panel || !panel.ready || panel.visibleTab != "emoji" || panel.results["emoji"] != emoji || !n.showEmoji || n.history.generation != 2 ||
 		n.history.selectedID() != 11 {
 		t.Fatal("changing tabs recreated the saved panel or history")
+	}
+}
+
+func TestNativeEmojiTabTransitionKeepsWindowHeaderStill(t *testing.T) {
+	n := nativeMain{showEmoji: true}
+	n.configured(map[string]string{"app.theme": "macos", "app.color_mode": "light", "app.language": "en", "app.emoji_panel_enabled": "true"})
+	view := ui.NewTester(n.view, 430, 420)
+	view.Advance(2 * nativeAppearanceMotion)
+	header, ok := view.Find(n.text("emoji_tab"))
+	if !ok || header.Y+header.H < 12 || header.Y+header.H >= 60 {
+		t.Fatalf("could not locate the window title: %+v", header)
+	}
+	initial := view.Image()
+	headerEnd := initial.PixOffset(0, int(header.Y+header.H))
+	initialHeader := bytes.Clone(initial.Pix[:headerEnd])
+	n.applySavedSetting(nativeEmojiTabSetting, "symbols")
+	view.Frame()
+	start := view.Image()
+	contentStart := start.PixOffset(0, 160)
+	transitioning := bytes.Clone(start.Pix[contentStart:])
+	if !bytes.Equal(start.Pix[:headerEnd], initialHeader) {
+		t.Fatal("switching emoji tabs repainted the window header differently")
+	}
+	view.Advance(2 * nativeAppearanceMotion)
+	settled := view.Image()
+	if bytes.Equal(settled.Pix[contentStart:], transitioning) {
+		t.Fatal("the character results switched without a local transition")
+	}
+	if !bytes.Equal(settled.Pix[:headerEnd], initialHeader) {
+		t.Fatal("the tab transition changed the window header")
+	}
+}
+
+func TestNativeSettingChangesRetainFocusAndAnimateDependentRows(t *testing.T) {
+	n := nativeMain{showSettings: true, settingsSection: "general", login: nativeLoginState{known: true}}
+	n.configured(map[string]string{
+		"app.theme": "macos", "app.color_mode": "light", "app.language": "en",
+		"app.idle_destroy_enabled": "true", "app.idle_destroy_seconds": "73",
+	})
+	view := ui.NewTester(n.view, 1020, 580)
+	view.Advance(2 * nativeAppearanceMotion)
+	label := n.text("idle_destroy_seconds")
+	if err := view.Click(n.settingsHelpLabel(label)); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyTab)
+	if active, _ := view.TextInputActive(); !active {
+		t.Fatal("the delay field did not take keyboard focus")
+	}
+	n.applySavedSetting("app.hide_tray_icon", "true")
+	view.Frame()
+	if active, _ := view.TextInputActive(); !active || n.appearanceRevision != 0 || !n.appearanceMotionUntil.IsZero() {
+		t.Fatal("an unrelated toggle changed the active field or scheduled a window transition")
+	}
+	n.applySavedSetting("app.sound_enabled", "true")
+	view.Frame()
+	if active, _ := view.TextInputActive(); !active || !view.FramePending() {
+		t.Fatal("expanding the sound options should preserve focus and schedule a local transition")
+	}
+	view.Advance(2 * nativeAppearanceMotion)
+	if !view.HasText(n.text("sound_volume")) {
+		t.Fatal("the sound volume field did not settle into the general settings")
 	}
 }
 
@@ -666,8 +753,8 @@ func TestNativeApplicationSelectsFitTheirSettingsColumns(t *testing.T) {
 }
 
 func TestNativeUpdateChannelHelpFollowsTheSelectedChannel(t *testing.T) {
-	window := nativeMain{preferences: map[string]string{"app.language": "en"}}
-	window.updater.channel = "preview"
+	window := nativeMain{}
+	window.configured(map[string]string{"app.language": "en", protocol.SettingUpdateChannel: "preview"})
 	view := ui.NewTester(func(c *ui.Context) {
 		window.updateSettings(c, window.mainKit())
 	}, 460, 340)
@@ -675,7 +762,13 @@ func TestNativeUpdateChannelHelpFollowsTheSelectedChannel(t *testing.T) {
 	if err := view.Click(label); err != nil || !view.HasText(window.text("updater_preview_hint")) {
 		t.Fatalf("preview channel help did not open: %v, visible %v", err, view.Texts())
 	}
-	window.updater.channel = "stable"
+	window.pendingSettings = map[string]string{protocol.SettingUpdateChannel: "stable"}
+	view.Frame()
+	if !view.HasText(window.text("updater_stable_hint")) || view.HasText(window.text("updater_preview_hint")) {
+		t.Fatalf("pending channel did not update the existing help: %v", view.Texts())
+	}
+	window.pendingSettings = nil
+	window.applySavedSetting(protocol.SettingUpdateChannel, "stable")
 	view.Frame()
 	if !view.HasText(window.text("updater_stable_hint")) || view.HasText(window.text("updater_preview_hint")) {
 		t.Fatalf("channel help retained the previous value: %v", view.Texts())

@@ -43,6 +43,9 @@ func (n *nativeMain) openEmoji() {
 func (n *nativeMain) closeEmoji() {
 	if !n.mutating {
 		n.showEmoji = false
+		if n.historyNeedsLoad {
+			n.loadPage()
+		}
 	}
 }
 
@@ -51,7 +54,7 @@ const nativeEmojiTabSetting = "app.emoji_panel_tab"
 var nativeEmojiTabEnter = ui.ElementTransition{
 	Duration: nativeAppearanceMotion,
 	Position: true,
-	Enter:    &ui.Motion{Y: 6, Opacity: 0.45},
+	Enter:    &ui.Motion{Y: 5, Opacity: 0.75},
 }
 
 func (n *nativeMain) emojiTab() string {
@@ -72,6 +75,9 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 	}
 	tab := panel.nextTab
 	panel.nextTab = ""
+	if tab == n.emojiTab() {
+		return
+	}
 	n.savePreference(nativeEmojiTabSetting, tab, 4*time.Second, func(ctx context.Context, epoch uint64) error {
 		return n.library.SetSetting(ctx, nativeEmojiTabSetting, tab, epoch)
 	}, func(error) {
@@ -82,36 +88,48 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 }
 
 func (n *nativeMain) emojiView(c *ui.Context) {
-	tab := n.emojiTab()
 	kit := n.mainKit()
 	width, _ := c.Size()
 	kit.CharacterPanel(c.Key("character-panel"), width, func(contentWidth float32) {
 		panel := n.emojiPanel()
+		selected := n.emojiTab()
 		kit.CharacterTabs(c.Key("character-tabs"), []uikit.CharacterTab{
 			{ID: "emoji", Label: n.text("emoji_tab")},
 			{ID: "symbols", Label: n.text("emoji_symbols_tab")},
 			{ID: "favorites", Label: n.text("emoji_favorites")},
-		}, tab, n.preferenceUnavailable(""), func(selection string) {
-			if selection != tab {
+		}, selected, n.preferenceUnavailable(""), func(selection string) {
+			if selection != selected {
 				panel.nextTab = selection
 				n.saveEmojiTab(panel)
 			}
 		})
+		tab := n.emojiTab()
 		if tab == "favorites" {
 			n.ensureEmojiFavorites(panel)
 		}
+		query := strings.TrimSpace(panel.query)
+		results := panel.results[tab]
+		showSearch := tab != "favorites"
+		if tab == "favorites" {
+			showSearch = panel.loading && panel.visibleTab != "" && panel.visibleTab != "favorites"
+		} else if panel.visibleTab == "favorites" {
+			// Keep the favorites layout until the character list and its search field can enter together.
+			if results == nil || results.query != query {
+				n.refreshEmojiResults(panel, tab, query)
+				results = panel.results[tab]
+			}
+			showSearch = results != nil && results.query == query
+		}
 		var composing bool
-		// Keep the search field mounted until the favorites pane is ready to show.
-		if tab != "favorites" || panel.loading && panel.visibleTab != "" && panel.visibleTab != "favorites" {
+		if showSearch {
 			ui.Column(c.Key("character-search")).FillWidth().Transition(nativeSettingReveal).Children(func() {
 				kit.CharacterSearch(c.Key("character-query"), &panel.query, n.text("emoji_search"), func(editingComposition bool) {
 					composing = editingComposition
 				})
 			})
+			query = strings.TrimSpace(panel.query)
 		}
-		query := strings.TrimSpace(panel.query)
-		results := panel.results[tab]
-		if tab != "favorites" && !composing && (results == nil || results.query != query) {
+		if tab != "favorites" && showSearch && !composing && (results == nil || results.query != query) {
 			n.refreshEmojiResults(panel, tab, query)
 			results = panel.results[tab]
 		}
@@ -121,7 +139,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 		if panel.visibleTab != "" && panel.visibleTab != tab {
 			waiting := tab == "favorites" && panel.loading ||
 				tab != "favorites" && (results == nil || !composing && results.query != query)
-			if waiting && (panel.results[panel.visibleTab] != nil || panel.visibleTab == "favorites" && panel.ready) {
+			if waiting {
 				visible = panel.visibleTab
 				results = panel.results[visible]
 			}

@@ -75,10 +75,11 @@ func (n *nativeMain) loadProfileSettings() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
 		known, err := n.library.ProfileInfo(ctx)
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
 			n.profile.reading = false
 			n.profile.schema = known.DatabaseSchemaVersion
 			n.profile.directory, n.profile.failed = known.DataDirectory, err != nil || known.DataDirectory == ""
+			return n.settingsPaneVisible("data") || n.settingsPaneVisible("about")
 		})
 	}()
 }

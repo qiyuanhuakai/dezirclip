@@ -239,7 +239,8 @@ func (n *nativeMain) shortcutControls(c *ui.Context, kit uikit.Kit, key string) 
 	if form == nil || form.key != key || !form.open {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(6).Wrap().Justify(ui.End).Children(func() {
+	ui.Row(c.Key("shortcut-recording-controls")).FillWidth().Gap(6).Wrap().Justify(ui.End).
+		Transition(nativeSettingReveal).Children(func() {
 		mode := n.text("native_shortcut_type")
 		if form.manual {
 			mode = n.text("native_shortcut_record")
@@ -417,16 +418,17 @@ func (n *nativeMain) saveNativeShortcut(key, value string) {
 		default:
 			err = n.shell.SetPanelHotkey(ctx, key, value, state.PrivacyEpoch)
 		}
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
+			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
 			n.savingShortcut = false
 			if err != nil {
 				n.reportShortcutError(key, n.shortcutError(err))
-				n.refreshViewSettings()
-				return
+			} else {
+				n.cancelShortcut()
+				n.applySavedSetting(key, saved)
 			}
-			n.cancelShortcut()
-			n.applySavedSetting(key, saved)
 			n.refreshViewSettings()
+			return n.preferenceVisible(key) || resetWasDisabled != (n.showSettings && n.settingsResetUnavailable())
 		})
 	}()
 }

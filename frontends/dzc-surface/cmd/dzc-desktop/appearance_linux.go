@@ -135,6 +135,10 @@ func applyWindowAppearance(w *mygo.Window, _, _ string, _ bool) error {
 	return w.SetBackgroundColor("#00000000")
 }
 
+func updateWindowAppearance(*mygo.Window, string, string, string, bool) error { return nil }
+
+func applyWindowBorder(*mygo.Window, string, bool) error { return nil }
+
 func previewDisplay(_ *mygo.Window, bounds mygo.Rectangle) (mygo.Rectangle, mygo.Point) {
 	return mygo.Screen.DisplayMatching(bounds).WorkArea, mygo.Screen.CursorScreenPoint()
 }

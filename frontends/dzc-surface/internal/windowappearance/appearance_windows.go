@@ -34,6 +34,16 @@ func legacyAcrylic(hwnd windows.HWND, enabled, dark bool) error {
 }
 
 func Apply(w *mygo.Window, theme, mode string, border bool) error {
+	return apply(w, model.BuiltinWindowsBackdrop(theme), mode, border, true)
+}
+
+// Update keeps the current glass frame when both themes use the same material.
+func Update(w *mygo.Window, previous, theme, mode string, border bool) error {
+	backdrop := model.BuiltinWindowsBackdrop(theme)
+	return apply(w, backdrop, mode, border, model.BuiltinWindowsBackdrop(previous) != backdrop)
+}
+
+func apply(w *mygo.Window, backdrop, mode string, border, materialChanged bool) error {
 	build := windows.RtlGetVersion().BuildNumber
 	hwnd := windows.HWND(w.NativeHandle())
 	set := func(attribute, value uint32) error {
@@ -44,33 +54,29 @@ func Apply(w *mygo.Window, theme, mode string, border bool) error {
 		dark = 1
 	}
 	material := mygo.VibrancyNone
-	backdrop := model.BuiltinWindowsBackdrop(theme)
 	if backdrop == "mica" && build >= 22000 {
 		material = mygo.VibrancyMica
 	} else if backdrop == "acrylic" && build >= 17763 {
 		material = mygo.VibrancyAcrylic
 	}
-	w.SetVibrancy(material)
-	w.SetHasShadow(border && (backdrop == "" || build >= 22000))
+	if materialChanged {
+		w.SetVibrancy(material)
+	}
 	if build >= 18985 {
 		if err := set(windows.DWMWA_USE_IMMERSIVE_DARK_MODE, dark); err != nil {
 			return err
 		}
 	}
-	if build >= 22000 {
-		color := uint32(0xffffffff)
-		if !border {
-			color = 0xfffffffe
-		}
-		if err := set(windows.DWMWA_BORDER_COLOR, color); err != nil {
-			return err
-		}
+	if err := applyBorder(w, build, backdrop, border); err != nil {
+		return err
+	}
+	if build >= 22000 && materialChanged {
 		if err := set(windows.DWMWA_WINDOW_CORNER_PREFERENCE, 2); err != nil {
 			return err
 		}
 	}
 	if build >= 17763 && build < 22621 {
-		if build >= 22000 {
+		if build >= 22000 && materialChanged {
 			mica := uint32(0)
 			if material == mygo.VibrancyMica {
 				mica = 1
@@ -79,7 +85,29 @@ func Apply(w *mygo.Window, theme, mode string, border bool) error {
 				return err
 			}
 		}
-		return legacyAcrylic(hwnd, material == mygo.VibrancyAcrylic, mode == "dark")
+		if materialChanged || material == mygo.VibrancyAcrylic {
+			return legacyAcrylic(hwnd, material == mygo.VibrancyAcrylic, mode == "dark")
+		}
 	}
 	return nil
+}
+
+// ApplyBorder changes the outline and shadow without reapplying the Windows backdrop.
+func ApplyBorder(w *mygo.Window, theme string, visible bool) error {
+	return applyBorder(w, windows.RtlGetVersion().BuildNumber, model.BuiltinWindowsBackdrop(theme), visible)
+}
+
+func applyBorder(w *mygo.Window, build uint32, backdrop string, visible bool) error {
+	shadow := visible && (backdrop == "" || build >= 22000)
+	if w.HasShadow() != shadow {
+		w.SetHasShadow(shadow)
+	}
+	if build < 22000 {
+		return nil
+	}
+	color := uint32(0xffffffff)
+	if !visible {
+		color = 0xfffffffe
+	}
+	return windows.DwmSetWindowAttribute(windows.HWND(w.NativeHandle()), windows.DWMWA_BORDER_COLOR, unsafe.Pointer(&color), 4)
 }

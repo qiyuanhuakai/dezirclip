@@ -53,7 +53,9 @@ func (n *nativeMain) emojiFavoritesView(c *ui.Context, contentWidth float32, pen
 		options.Status = n.text("native_favorites_failed")
 	}
 	kit.EmojiFavorites(c, &panel.favorites, options)
-	if panel.loadError && kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry", "Retry loading favorites")}).Clicked() {
+	if panel.loadError && kit.Button(c, uikit.ButtonOptions{
+		Label: n.text("common_retry", "Retry loading favorites"), Disabled: pending,
+	}).Clicked() {
 		n.loadEmojiFavorites(panel)
 	}
 }
@@ -111,7 +113,6 @@ func (n *nativeMain) loadEmojiFavorites(panel *nativeEmojiPanel) {
 	panel.loading, panel.loadError = true, false
 	panel.read++
 	session, epoch, request := n.session, n.history.state.PrivacyEpoch, panel.read
-	order := n.preferences["app.emoji_favorites"]
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
@@ -122,7 +123,7 @@ func (n *nativeMain) loadEmojiFavorites(panel *nativeEmojiPanel) {
 			}
 			panel.loading, panel.ready, panel.loadError = false, err == nil, err != nil
 			if err == nil {
-				panel.paths = favoriteOrder(result.Paths, order)
+				panel.paths = favoriteOrder(result.Paths, n.preferences["app.emoji_favorites"])
 			}
 			return n.showEmoji && n.emojiTab() == "favorites"
 		})

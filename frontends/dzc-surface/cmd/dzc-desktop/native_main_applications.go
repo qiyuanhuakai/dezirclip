@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -32,9 +33,11 @@ func (n *nativeMain) defaultAppsSettings(c *ui.Context) {
 		n.loadApplications()
 	}
 	if catalog.loading {
-		ui.Text(c, n.text("searching_apps")).TextColor(c.Theme().TextMuted).ColumnSpan(-1)
+		ui.Text(c.Key("default-app-load-status"), n.text("searching_apps")).TextColor(c.Theme().TextMuted).
+			ColumnSpan(-1).Transition(nativeSettingReveal)
 	} else if catalog.failed {
-		ui.Row(c).ColumnSpan(-1).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("default-app-load-error")).ColumnSpan(-1).Gap(6).Wrap().AlignItems(ui.Center).
+			Transition(nativeSettingReveal).Children(func() {
 			ui.Text(c, n.text("native_application_lookup_failed")).TextColor(c.Theme().TextMuted).Wrap()
 			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: n.mutating}).Clicked() {
 				n.loadApplications()
@@ -52,7 +55,7 @@ func (n *nativeMain) defaultAppsSettings(c *ui.Context) {
 func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 	catalog := &n.applications
 	system := n.text("system_default")
-	if inherited := n.preferences["app.text"]; kind == "code" && inherited != "" {
+	if inherited := n.displayedSetting("app.text", ""); kind == "code" && inherited != "" {
 		name := catalog.labelsByPath[inherited]
 		if name == "" {
 			name = applicationFilename(inherited)
@@ -66,8 +69,8 @@ func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 	options = append(options, catalog.options...)
 
 	key := "app." + kind
-	path := n.preferences[key]
-	selected := n.displayedSetting(key, path)
+	path := n.displayedSetting(key, "")
+	selected := path
 	if path != "" && catalog.labelsByPath[path] == "" {
 		options = append(options, uikit.SelectOption{Value: path, Label: applicationFilename(path)})
 	}
@@ -79,7 +82,10 @@ func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 			Value: &selected, Choices: options, Disabled: n.preferenceUnavailable(key) || n.applicationSelectionPending(),
 		})
 		if path != "" {
-			ui.Text(c, applicationFilename(path)).FontSize(10).TextColor(c.Theme().TextMuted).Margin(2, 0, 0).Wrap()
+			ui.Text(c.Key("selected-application"), applicationFilename(path)).
+				FontSize(10).TextColor(c.Theme().TextMuted).Margin(2, 0, 0).Wrap().
+				Transition(ui.ElementTransition{Duration: nativeAppearanceMotion, Height: true,
+					Enter: &ui.Motion{Collapse: true}, Exit: &ui.Motion{Collapse: true}})
 		}
 		if changed {
 			n.savePreference(key, selected, nativeExternalApplicationTimeout, func(ctx context.Context, epoch uint64) error {
@@ -147,6 +153,14 @@ func (n *nativeMain) loadApplications() {
 				catalog.options[index].Label += " (" + option.Value + ")"
 			}
 		}
-		window.Update(func() { n.applications = catalog })
+		mygo.RunOnMain(func() {
+			if window.IsDestroyed() {
+				return
+			}
+			n.applications = catalog
+			if n.settingsPaneVisible("applications") {
+				window.Invalidate()
+			}
+		})
 	}()
 }

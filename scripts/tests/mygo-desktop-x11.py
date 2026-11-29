@@ -97,6 +97,28 @@ def held_x11_keyboard():
 
 
 @contextlib.contextmanager
+def assert_x11_stays_mapped(window):
+    x = ctypes.CDLL('libX11.so.6')
+    x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    x.XSelectInput.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_long]
+    x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    x.XCheckTypedWindowEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_void_p]
+    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    display = x.XOpenDisplay(None)
+    assert display, 'Could not observe the settings window'
+    try:
+        x.XSelectInput(display, window, 1 << 17)  # StructureNotifyMask
+        x.XSync(display, False)
+        yield
+        x.XSync(display, False)
+        event = (ctypes.c_long * 24)()  # XEvent
+        assert not x.XCheckTypedWindowEvent(display, window, 18, event), 'Settings briefly unmapped the main window'
+    finally:
+        x.XCloseDisplay(display)
+
+
+@contextlib.contextmanager
 def private_audio(home):
     socket = home / 'audio.sock'
     os.environ.update(PULSE_SERVER=f'unix:{socket}', PULSE_RUNTIME_PATH=str(home/'runtime/pulse'))
@@ -1531,7 +1553,7 @@ def check_reset_settings(desktop, *, native_main=False):
     with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
             ('app.language', 'en'), ('app.theme', 'retro'), ('app.hotkey', 'Ctrl+Shift+F8'),
-            ('app.search_hotkey', 'Alt+C'),
+            ('app.search_hotkey', 'Alt+C'), ('app.emoji_panel_enabled', 'true'),
             ('app.silent_start', 'false'), ('app.hide_tray_icon', 'true'),
             ('app.window_width', '720'), ('app.window_height', '610')])
     subprocess.run([cli, 'service', 'start', '--no-capture', '--json'], check=True, stdout=subprocess.DEVNULL)
@@ -1556,6 +1578,66 @@ def check_reset_settings(desktop, *, native_main=False):
     try:
         original = wait(lambda: visible_main_window(resident.pid, desktop), 'Main window did not open')
         click(wait(lambda: control('Settings'), 'Settings did not open'))
+        if native_main:
+            with assert_x11_stays_mapped(original):
+                def setting_is(key, value):
+                    with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+                        return db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone() == (value,)
+
+                def enabled(label):
+                    node = control(label)
+                    return node if node and node.get_state_set().contains(Atspi.StateType.ENABLED) else None
+
+                for pinned in ('true', 'false'):
+                    click(wait(lambda: enabled('Keep on top'), 'Pin control unavailable'))
+                    wait(lambda: setting_is('app.window_pinned', pinned), f'Pinned state {pinned} was not saved')
+                    assert visible_main_window(resident.pid, desktop) == original
+
+                click(wait(lambda: enabled('Sound Effects'), 'Sound control unavailable'))
+                wait(lambda: setting_is('app.sound_enabled', 'true'), 'Sound setting was not saved')
+                wait(lambda: any('Sound Volume' in (name, text) for _, name, _, text in mygo_nodes(Atspi, desktop)),
+                     'Sound options did not expand in place')
+                assert visible_main_window(resident.pid, desktop) == original
+                click(wait(lambda: enabled('About'), 'About rail item unavailable'))
+                click(wait(lambda: enabled('Preview'), 'Preview channel unavailable'))
+                wait(lambda: setting_is('app.update_channel', 'preview'), 'Preview channel was not saved')
+                wait(lambda: enabled('Check for updates automatically'), 'The update controls disappeared')
+                assert visible_main_window(resident.pid, desktop) == original
+                click(wait(lambda: enabled('Privacy'), 'Privacy rail item unavailable'))
+                click(wait(lambda: enabled('Privacy Protection'), 'Privacy Protection control unavailable'))
+                wait(lambda: setting_is('app.privacy_protection', 'false'), 'Privacy Protection was not saved')
+                wait(lambda: enabled('Privacy Protection'), 'Privacy Protection did not re-enable')
+                assert visible_main_window(resident.pid, desktop) == original
+                click(wait(lambda: enabled('Tools'), 'Tools rail item unavailable'))
+                for label, layout in [('Double ring', 'ring'), ('List', 'list')]:
+                    click(wait(lambda: enabled(label), f'{label} layout unavailable'))
+                    wait(lambda: setting_is('app.quick_paste_layout', layout), f'{label} layout was not saved')
+                    wait(lambda: any(name == 'Full ring sectors' or text == 'Full ring sectors'
+                                     for _, name, _, text in mygo_nodes(Atspi, desktop)) == (layout == 'ring'),
+                         f'Sector settings did not follow the {label} layout')
+                    assert visible_main_window(resident.pid, desktop) == original
+                click(wait(lambda: enabled('Appearance'), 'Appearance rail item unavailable'))
+                for label, key, value in [('FlatWhite', 'app.theme', 'macos'),
+                                          ('Dark', 'app.color_mode', 'dark'),
+                                          ('Compact history', 'app.compact_mode', 'true')]:
+                    click(wait(lambda: enabled(label), f'{label} control unavailable'))
+                    wait(lambda: setting_is(key, value), f'{label} was not saved')
+                    wait(lambda: enabled(label), f'{label} did not remain in the Appearance pane')
+                    assert visible_main_window(resident.pid, desktop) == original
+
+                print('Verified in-place pin, sound, updater channel, privacy, quick-paste layout and appearance', flush=True)
+                click(wait(lambda: enabled('Close'), 'Close settings control unavailable'))
+                click(wait(lambda: enabled('Emoji'), 'Emoji panel unavailable'))
+                for label, tab in [('Symbols', 'symbols'), ('Favorites', 'favorites'), ('Emoji', 'emoji')]:
+                    click(wait(lambda: enabled(label), f'{label} tab unavailable'))
+                    wait(lambda: setting_is('app.emoji_panel_tab', tab), f'{label} tab was not saved')
+                    if tab == 'favorites':
+                        wait(lambda: enabled('Add emoji'), 'Favorites content unavailable')
+                    assert visible_main_window(resident.pid, desktop) == original
+                click(wait(lambda: enabled('Back'), 'Emoji back control unavailable'))
+                click(wait(lambda: enabled('Settings'), 'Settings did not reopen'))
+                print('Verified in-place Emoji, Symbols and Favorites navigation', flush=True)
+
         click(wait(lambda: control('Reset to Defaults'), 'Reset control unavailable'))
         assert Atspi.Action.do_action(wait(lambda: control('Confirm'), 'Reset confirmation unavailable'), 0)
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:

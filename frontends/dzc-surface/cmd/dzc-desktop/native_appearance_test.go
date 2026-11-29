@@ -2,11 +2,50 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
+
+func TestNativePopupStyleOnlyFollowsTheActiveTheme(t *testing.T) {
+	theme := protocol.DesktopThemePackage{
+		Format: "dezirclip-theme", Version: 1, Id: "accent", Name: "Accent",
+		Base: "macos", Css: ":root.theme-custom {--dc-accent:#395880}",
+	}
+	catalog := func() string {
+		t.Helper()
+		data, err := json.Marshal([]protocol.DesktopThemePackage{theme})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	old := map[string]string{"app.theme": "macos"}
+	next := maps.Clone(old)
+	next["app.custom_themes"] = catalog()
+	next["app.preview_opacity"] = "35"
+	if nativePopupStyleChanged(old, next) {
+		t.Fatal("an unused theme or a preview-only opacity change should leave quick paste alone")
+	}
+	old = maps.Clone(next)
+	next["app.theme"] = "custom:accent"
+	if !nativePopupStyleChanged(old, next) {
+		t.Fatal("selecting a custom theme should update the popup")
+	}
+	old = maps.Clone(next)
+	theme.Name = "Renamed"
+	next["app.custom_themes"] = catalog()
+	if nativePopupStyleChanged(old, next) {
+		t.Fatal("renaming the active theme should leave its appearance alone")
+	}
+	theme.Css = ":root.theme-custom {--dc-accent:#aabfdf}"
+	next["app.custom_themes"] = catalog()
+	if !nativePopupStyleChanged(old, next) {
+		t.Fatal("editing the active theme's CSS should update the popup")
+	}
+}
 
 func TestNativePopupAppearanceUsesSelectedThemeAndSeparateOpacity(t *testing.T) {
 	for _, name := range []string{"retro", "mica", "acrylic", "liquid-glass", "macos", "scifi"} {

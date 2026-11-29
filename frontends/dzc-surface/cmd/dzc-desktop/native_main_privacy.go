@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -107,13 +108,13 @@ func (n *nativeMain) observePrivacyText(draft *nativePrivacyTextDraft, field ui.
 		return
 	}
 	draft.ready = time.Now().Add(delay)
-	if n.window != nil {
+	if window := n.window; window != nil {
 		if n.privacyTextTimer != nil {
 			n.privacyTextTimer.Stop()
 		}
 		n.privacyTextTimer = time.AfterFunc(delay, func() {
-			n.window.Update(func() {
-				if !n.window.IsDestroyed() {
+			mygo.RunOnMain(func() {
+				if !window.IsDestroyed() {
 					n.savePrivacyTexts(false)
 				}
 			})
@@ -141,10 +142,12 @@ func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *n
 	if !draft.failed {
 		return
 	}
-	ui.Text(c, n.text("privacy_rules_save_failed")).Wrap().TextColor(c.Theme().Danger)
-	if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.state.ServiceInstanceId != draft.instance}).Clicked() {
-		draft.failed, draft.private = false, n.private
-	}
+	ui.Column(c.Key("privacy-text-error")).FillWidth().Gap(6).Transition(nativeSettingReveal).Children(func() {
+		ui.Text(c, n.text("privacy_rules_save_failed")).Wrap().TextColor(c.Theme().Danger)
+		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.state.ServiceInstanceId != draft.instance}).Clicked() {
+			draft.failed, draft.private = false, n.private
+		}
+	})
 }
 
 func (n *nativeMain) savePrivacyTexts(closing bool) {
@@ -194,10 +197,11 @@ func (n *nativeMain) savePrivacyText(draft *nativePrivacyTextDraft, key, instanc
 			})
 		}
 		close(write.done)
-		window.Update(func() {
+		mygo.RunOnMain(func() {
 			if window.IsDestroyed() || draft.pending != write {
 				return
 			}
+			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
 			draft.pending = nil
 			if write.err == nil {
 				draft.dirty = draft.value != write.value
@@ -206,6 +210,9 @@ func (n *nativeMain) savePrivacyText(draft *nativePrivacyTextDraft, key, instanc
 				}
 			} else if draft.value == write.value {
 				draft.failed = true
+			}
+			if n.preferenceVisible(key) || resetWasDisabled != (n.showSettings && n.settingsResetUnavailable()) {
+				window.Invalidate()
 			}
 		})
 	}()
@@ -372,8 +379,9 @@ func (n *nativeMain) loadPrivacyRules() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		rules, err := n.library.PolicyRules(ctx, state.PrivacyEpoch)
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
 			n.privacyRules = nativePrivacyRules{started: true, failed: err != nil, rules: rules}
+			return n.settingsPaneVisible("privacy")
 		})
 	}()
 }
@@ -528,12 +536,14 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 		for _, kind := range labels {
 			options = append(options, uikit.PrivacyDetectionOption{Value: kind.id, Label: kind.label, Checked: slices.Contains(selected, kind.id)})
 		}
-		kit.PrivacyDetectionOptions(c, options, n.preferenceUnavailable(key), func(value string, checked bool) {
-			next := slices.DeleteFunc(slices.Clone(selected), func(id string) bool { return id == value })
-			if checked {
-				next = append(next, value)
-			}
-			n.saveSetting(key, strings.Join(next, ","))
+		ui.Column(c.Key("privacy-detection-options")).FillWidth().Transition(nativeSettingReveal).Children(func() {
+			kit.PrivacyDetectionOptions(c, options, n.preferenceUnavailable(key), func(value string, checked bool) {
+				next := slices.DeleteFunc(slices.Clone(selected), func(id string) bool { return id == value })
+				if checked {
+					next = append(next, value)
+				}
+				n.saveSetting(key, strings.Join(next, ","))
+			})
 		})
 	})
 	n.drawCustomPrivacyRules(c, kit)
@@ -547,7 +557,7 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 	disabled := n.session == nil || draft.instance == "" || n.mutating
 	row.Children(func() {
 		kit.SettingsDisclosure(c, label, &n.privacyCustomOpen, func() {
-			ui.Column(c).FillWidth().Gap(5).Children(func() {
+			ui.Column(c.Key("privacy-pattern-editor")).FillWidth().Gap(5).Transition(nativePanelEnter).Children(func() {
 				previous := draft.value
 				field := kit.PrivacyPatternsField(c, &draft.value, label, n.text("privacy_protection_custom_rules_placeholder")).
 					ReadOnly(disabled).Tooltip(n.text("privacy_rules_custom_patterns_hint"))

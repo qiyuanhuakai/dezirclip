@@ -12,6 +12,7 @@ import (
 
 type nativeLoginState struct {
 	enabled, known, pending, failed bool
+	requested                       *bool
 }
 
 func (n *nativeMain) loginSettings(c *ui.Context) {
@@ -20,7 +21,10 @@ func (n *nativeMain) loginSettings(c *ui.Context) {
 		n.loadLogin("")
 	}
 	enabled := state.enabled
-	if n.mainKit().SettingsToggleField(c, &enabled, n.text("autostart"), "", "", !state.known || state.pending || n.mutating) {
+	if state.requested != nil {
+		enabled = *state.requested
+	}
+	if n.mainKit().SettingsToggleField(c.Key("login-startup"), &enabled, n.text("autostart"), "", "", !state.known || state.pending || n.mutating) {
 		action := "disable-login"
 		if enabled {
 			action = "enable-login"
@@ -42,6 +46,10 @@ func (n *nativeMain) loadLogin(action string) {
 		return
 	}
 	n.login.pending, n.login.failed = true, false
+	if action != "" {
+		enabled := action == "enable-login"
+		n.login.requested = &enabled
+	}
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 20*time.Second)
@@ -55,12 +63,14 @@ func (n *nativeMain) loadLogin(action string) {
 		if err == nil {
 			err = json.Unmarshal(raw, &status)
 		}
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
+			n.login.requested = nil
 			n.login.pending, n.login.failed = false, writeErr != nil || err != nil || status == nil
 			n.login.known = err == nil && status != nil
 			if n.login.known {
 				n.login.enabled = *status
 			}
+			return n.settingsPaneVisible("general")
 		})
 	}()
 }

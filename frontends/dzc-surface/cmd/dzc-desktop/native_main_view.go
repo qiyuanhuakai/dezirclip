@@ -38,18 +38,21 @@ var nativeSettingReveal = ui.ElementTransition{
 	Exit:     &ui.Motion{Y: -4, Collapse: true},
 }
 
-func animateNativeChange(element ui.Element, key string, revision uint64) {
-	last := ui.Local(element, key, func() uint64 { return revision })
-	if *last != revision {
-		*last = revision
-		element.Jump(key, 0.84)
+func animateNativeChange(element ui.Element, key string, revision uint64, displayed *uint64) {
+	if revision == 0 {
+		return
+	}
+	if *displayed != revision {
+		*displayed = revision
+		element.Jump(key, 0.88)
 	}
 	if opacity := element.AnimateTo(key, 1, ui.Animation{Duration: nativeAppearanceMotion}); opacity < 1 {
-		element.Opacity(float32(opacity))
+		element.Opacity(opacity)
 	}
 }
 
 func (n *nativeMain) view(c *ui.Context) {
+	n.queueCountVisible = false
 	if n.shortcut != nil {
 		n.shortcut.rendered, n.shortcut.focusInRow = false, false
 	}
@@ -177,17 +180,13 @@ func (n *nativeMain) view(c *ui.Context) {
 			}
 			kit.Header(c.Key("window-header"), header)
 			width, _ := c.Size()
-			about := n.settingsSection == "about"
-			if width < nativeSplitWidth {
-				open := n.settingsOpen["about"]
-				about = open != nil && *open
-			}
-			if !n.showSettings || !about {
+			n.settingsWide = width >= nativeSplitWidth
+			if !n.settingsPaneVisible("about") {
 				n.drawBackgroundUpdate(c, kit)
 			}
 			n.sourceExclusions.editing, n.sourceExclusions.composing = false, false
 			n.customPrivacyRules.editing, n.customPrivacyRules.composing = false, false
-			panel := kit.WindowContent(c.Key("window-content"), func() {
+			kit.WindowContent(c.Key("window-content"), func() {
 				switch {
 				case n.showSettings:
 					n.settingsView(c, kit, surfaceOpacity)
@@ -200,12 +199,11 @@ func (n *nativeMain) view(c *ui.Context) {
 					n.historyView(c, kit, width)
 				}
 			})
-			animateNativeChange(panel, "window-appearance", n.appearanceRevision)
 			n.savePrivacyTexts(false)
 			if n.notice != "" {
 				ui.Text(c.Key("window-notice"), n.notice).Padding(4, 8).TextColor(c.Theme().TextMuted)
 			}
-			if n.failed {
+			if n.failed && !n.historyCovered() {
 				ui.Row(c.Key("service-unavailable")).Padding(8).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, n.text("native_service_unavailable")).Grow(1).TextColor(c.Theme().Danger)
 					if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Clicked() {
@@ -411,7 +409,10 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			}
 		},
 	})
-	animateNativeChange(list, "history-layout", n.historyLayoutRevision)
+	if len(n.history.rows) != 0 {
+		// A setting may change the layout while this list is behind Settings.
+		animateNativeChange(list, "history-layout", n.historyLayoutRevision, &n.shownHistoryLayout)
+	}
 	list.TrackScroll(&n.historyScroll).HandleInput(func(event ui.InputEvent) bool {
 		if batch != nil && n.tagBatchKey(batch, event) {
 			return true

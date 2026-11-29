@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
 func (n *nativeMain) saveSetting(key, value string) {
@@ -28,8 +29,8 @@ func (n *nativeMain) preferenceBusy(key string) bool {
 	return n.mutating || pending
 }
 
-// Show pending writes in the control that initiated them. Other parts of the
-// window still use acknowledged values for layout and platform side effects.
+// Show pending writes in their controls and dependent settings. Clipboard and
+// platform behavior still uses the acknowledged values in preferences.
 func (n *nativeMain) displayedSetting(key, fallback string) string {
 	if pending, ok := n.pendingSettings[key]; ok {
 		return pending
@@ -60,7 +61,8 @@ func (n *nativeMain) savePreference(key, value string, timeout time.Duration, wr
 		ctx, cancel := context.WithTimeout(session, timeout)
 		defer cancel()
 		err := write(ctx, epoch)
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
+			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
 			delete(n.pendingSettings, key)
 			if err == nil {
 				n.applySavedSetting(key, value)
@@ -77,19 +79,23 @@ func (n *nativeMain) savePreference(key, value string, timeout time.Duration, wr
 			} else {
 				n.readViewSettings()
 			}
+			return err != nil || n.preferenceVisible(key) ||
+				resetWasDisabled != (n.showSettings && n.settingsResetUnavailable())
 		})
 	}()
 }
 
 func (n *nativeMain) applySavedSetting(key, value string) {
+	if saved, ok := n.preferences[key]; ok && saved == value {
+		return
+	}
 	settings := maps.Clone(n.preferences)
 	if settings == nil {
 		settings = make(map[string]string, 1)
 	}
 	settings[key] = value
-	if n.applyViewSettings(settings) {
-		n.viewSettingsRevision++
-	}
+	n.viewSettingsRevision++
+	n.applyViewSettings(settings)
 }
 
 func (n *nativeMain) togglePin() {
@@ -149,7 +155,7 @@ func (n *nativeMain) updateIfChanged(session context.Context, apply func() bool)
 		return
 	}
 	mygo.RunOnMain(func() {
-		if !n.window.IsDestroyed() && session.Err() == nil && n.session == session && apply() {
+		if n.window != nil && !n.window.IsDestroyed() && session.Err() == nil && n.session == session && apply() {
 			n.window.Invalidate()
 		}
 	})
@@ -160,39 +166,128 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 	if maps.Equal(previous, settings) {
 		return false
 	}
+	repaint := false
+	for key, value := range settings {
+		if old, ok := previous[key]; (!ok || old != value) && n.preferenceVisible(key) {
+			repaint = true
+			break
+		}
+	}
+	if !repaint {
+		for key := range previous {
+			if _, ok := settings[key]; !ok && n.preferenceVisible(key) {
+				repaint = true
+				break
+			}
+		}
+	}
 	background := n.backgroundKey(n.history.state)
 	oldBase, oldMode, oldImported := n.themeBase(), n.mode, n.importedTheme
 	n.configured(settings)
-	if oldBase != n.themeBase() || oldMode != n.mode || oldImported != n.importedTheme {
+	layoutThemeChanged := oldBase != n.themeBase() || oldImported != n.importedTheme
+	if layoutThemeChanged || oldMode != n.mode {
 		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
 	}
-	if mainLanguage(previous["app.language"]) != n.language() ||
-		nativeInterfaceFont(previous) != nativeInterfaceFont(settings) ||
-		previous["app.font_mono"] != settings["app.font_mono"] {
+	interfaceFontChanged := nativeInterfaceFont(previous) != nativeInterfaceFont(settings)
+	if layoutThemeChanged || mainLanguage(previous["app.language"]) != n.language() || interfaceFontChanged {
 		n.appearanceRevision++
 	}
-	if (previous["app.compact_mode"] == "true") != (settings["app.compact_mode"] == "true") ||
+	if layoutThemeChanged || interfaceFontChanged ||
+		(previous["app.compact_mode"] == "true") != (settings["app.compact_mode"] == "true") ||
 		nativeItemSize.value(previous) != nativeItemSize.value(settings) ||
-		nativeTagSize.value(previous) != nativeTagSize.value(settings) {
+		nativeTagSize.value(previous) != nativeTagSize.value(settings) ||
+		previous["app.font_mono"] != settings["app.font_mono"] {
 		n.historyLayoutRevision++
 	}
+	if panel := n.emoji; panel != nil && panel.ready && previous["app.emoji_favorites"] != settings["app.emoji_favorites"] {
+		panel.paths = favoriteOrder(panel.paths, settings["app.emoji_favorites"])
+	}
 	if next := n.backgroundKey(n.history.state); background != next && n.session != nil && n.window != nil {
-		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
+		if background.path != "" && next.path == "" && n.background.bitmap != nil {
+			n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
+		}
 		n.loadBackground()
 	} else if previous[nativeBackgroundOpacity.key] != settings[nativeBackgroundOpacity.key] && n.window != nil {
 		n.animateBackground()
 	}
 	if n.preview == nil || n.preview.opacity == nil {
-		return true
+		return previous == nil || repaint
 	}
 	key, surface := nativePreviewOpacity.key, nativeSurfaceOpacity.key
 	opacity := opacityPreference(settings[key], settings[surface])
 	if opacity != opacityPreference(previous[key], previous[surface]) {
 		control := n.preview.opacity
-		control.applyPreference(opacity)
-		if control.window != nil {
+		if control.applyPreference(opacity) && control.window != nil {
 			control.window.Invalidate()
 		}
 	}
-	return true
+	return previous == nil || repaint
+}
+
+// A preference always enters the acknowledged snapshot. A frame is needed
+// only when the current view uses it. Window-wide appearance is the default.
+func (n *nativeMain) preferenceVisible(key string) bool {
+	switch key {
+	case "app.window_width", "app.window_height", "app.disable_webview_gpu",
+		"app.classification_enabled", "app.hidden_filter_chips", "app.quick_paste_renderer",
+		"app.rich_text_snapshot_cache_limit", "app.rich_text_snapshot_preview", "app.search_fuzzy_enabled",
+		"app.search_regex_enabled", "app.tag_manager_size":
+		return false
+	case nativeEmojiTabSetting:
+		return n.showEmoji
+	case "app.emoji_favorites":
+		return n.showEmoji && n.emojiTab() == "favorites"
+	case "app.emoji_panel_enabled":
+		return n.showEmoji || n.historyHeaderVisible() || n.settingsPaneVisible("general")
+	case "app.show_search_box", "app.tag_manager_enabled":
+		return n.historyHeaderVisible() || n.settingsPaneVisible("general")
+	case "app.show_scroll_top_button":
+		return !n.historyCovered() || n.settingsPaneVisible("general")
+	case "app.hide_tray_icon", "app.follow_mouse", "app.silent_start",
+		"app.idle_destroy_enabled", "app.sound_enabled", "app.edge_docking",
+		"app.arrow_key_selection", "app.preview_keyboard_enabled", mainShortcutSetting, winVSetting:
+		return n.settingsPaneVisible("general")
+	case "app.idle_destroy_seconds":
+		return n.settingsPaneVisible("general") && n.displayedToggle("app.idle_destroy_enabled", false)
+	case "app.sound_volume", "app.sound_paste_enabled":
+		return n.settingsPaneVisible("general") && n.displayedToggle("app.sound_enabled", false)
+	case "app.capture_files", "app.capture_rich_text", "app.deduplicate", "app.delete_after_paste",
+		"app.move_to_top_after_paste", nativePasteMethodKey, "app.persistent", "app.sequential_mode",
+		"app.rich_paste_hotkey", "app.search_hotkey":
+		return n.settingsPaneVisible("clipboard")
+	case "app.persistent_limit_enabled":
+		return n.settingsPaneVisible("clipboard") && n.displayedToggle("app.persistent", false)
+	case "app.persistent_limit":
+		return n.preferenceVisible("app.persistent_limit_enabled") && n.displayedToggle("app.persistent_limit_enabled", true)
+	case "app.sequential_hotkey":
+		return n.settingsPaneVisible("clipboard") && n.displayedToggle("app.sequential_mode", false)
+	case sourceExclusionsSetting, "app.privacy_protection", "app.privacy_session_hotkey":
+		return n.settingsPaneVisible("privacy")
+	case "app.privacy_protection_kinds":
+		return n.settingsPaneVisible("privacy") && n.privacyKindsOpen
+	case customPrivacySetting:
+		return n.settingsPaneVisible("privacy") && n.privacyCustomOpen
+	case "app.text", "app.rich_text", "app.image", "app.video", "app.code", "app.url":
+		return n.settingsPaneVisible("applications")
+	case "app.quick_paste_enabled", "app.screenshot_enabled", "app.ocr_enabled":
+		return n.settingsPaneVisible("tools")
+	case "app.quick_paste_layout", "app.quick_paste_hotkey":
+		return n.settingsPaneVisible("tools") && n.displayedToggle("app.quick_paste_enabled", true)
+	case "app.quick_paste_full_sectors", "app.quick_paste_half_sectors":
+		return n.preferenceVisible("app.quick_paste_layout") && n.displayedSetting("app.quick_paste_layout", "list") == "ring"
+	case "app.screenshot_hotkey", "app.screenshot_full_hotkey":
+		return n.settingsPaneVisible("tools") && n.displayedToggle("app.screenshot_enabled", true)
+	case "app.compact_mode", "app.clipboard_item_font_size", "app.clipboard_tag_font_size":
+		return !n.historyCovered() || n.settingsPaneVisible("appearance")
+	case "app.preview_opacity":
+		return n.settingsPaneVisible("appearance")
+	case protocol.SettingUpdateChannel, protocol.SettingUpdateAutoCheck:
+		return n.settingsPaneVisible("about") || n.updater.confirm
+	default:
+		return true
+	}
+}
+
+func (n *nativeMain) historyHeaderVisible() bool {
+	return !n.showSettings && !n.showEmoji && n.tagLibrary == nil
 }

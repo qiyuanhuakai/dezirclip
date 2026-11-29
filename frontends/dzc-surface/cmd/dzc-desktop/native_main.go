@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -57,6 +58,7 @@ type nativeMain struct {
 	appearanceMotionUntil time.Time
 	appearanceRevision    uint64
 	historyLayoutRevision uint64
+	shownHistoryLayout    uint64
 	background            nativeBackground
 	systemDark            bool
 	windows11             bool
@@ -66,6 +68,7 @@ type nativeMain struct {
 	showEmoji             bool
 	emoji                 *nativeEmojiPanel
 	settingsSection       string
+	settingsWide          bool
 	settingsOpen          map[string]*bool
 	settingsScroll        ui.ScrollState
 	settingsStackScroll   ui.ScrollState
@@ -92,6 +95,7 @@ type nativeMain struct {
 	shortcutErrKey        string
 	shortcutErrText       string
 	queueCount            nativeQueueCount
+	queueCountVisible     bool
 	applications          nativeApplicationCatalog
 	profile               nativeProfileSettings
 	buildDetailsOpen      bool
@@ -282,12 +286,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				if !keepView {
 					n.list.Reset()
 				}
-				n.historyNeedsLoad = keepView && n.showSettings && n.resume == 0
-				if n.historyNeedsLoad {
-					n.reading = false
-				} else {
-					n.loadPage()
-				}
+				n.loadPage()
 				go n.watch(session, status.State.EventSequence)
 			})
 			return
@@ -326,8 +325,9 @@ func (n *nativeMain) configured(settings map[string]string) {
 	if previous == nil || themeName != n.theme || settings["app.custom_themes"] != previous["app.custom_themes"] {
 		n.configureThemes(themeName, settings["app.custom_themes"])
 	}
-	appearanceChanged := themeName != n.theme || mode != n.mode ||
-		(settings["app.show_app_border"] == "false") != (previous["app.show_app_border"] == "false")
+	modeChanged := mode != n.mode
+	border := settings["app.show_app_border"] != "false"
+	borderChanged := border != (previous["app.show_app_border"] != "false")
 	language := mainLanguage(settings["app.language"])
 	languageChanged := n.preferences == nil || n.language() != language
 	n.preferences, n.theme, n.mode = settings, themeName, mode
@@ -338,11 +338,27 @@ func (n *nativeMain) configured(settings map[string]string) {
 	if n.window != nil && languageChanged {
 		mygo.App.SetLocale(model.NativeLocale(string(language)))
 	}
-	if n.window != nil && (appearanceChanged || oldBase != n.themeBase()) {
-		n.applyAppearance()
+	// X11 starts with a transparent native backing color. Subsequent
+	// changes to the theme and border are painted by the existing view.
+	if n.window != nil {
+		switch {
+		case previous == nil:
+			n.applyAppearance()
+		case runtime.GOOS == "windows" && (modeChanged || model.BuiltinWindowsBackdrop(oldBase) != model.BuiltinWindowsBackdrop(n.themeBase())):
+			if err := updateWindowAppearance(n.window, oldBase, n.themeBase(), n.mode, border); err != nil {
+				log.Printf("Native window appearance: %v", err)
+			}
+		case runtime.GOOS == "windows" && borderChanged:
+			if err := applyWindowBorder(n.window, n.themeBase(), border); err != nil {
+				log.Printf("Native window border: %v", err)
+			}
+		}
 	}
-	if settings["app.emoji_panel_enabled"] != "true" {
+	if n.showEmoji && settings["app.emoji_panel_enabled"] != "true" {
 		n.showEmoji = false
+		if n.historyNeedsLoad && !n.showSettings {
+			n.loadPage()
+		}
 	}
 	if n.shell != nil && n.window != nil && (previous == nil || settings["app.edge_docking"] != previous["app.edge_docking"]) {
 		n.shell.dock.configure(settings["app.edge_docking"] == "true")
@@ -376,10 +392,15 @@ func (n *nativeMain) systemAppearanceChanged() {
 		n.mode = mode
 		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
 		n.resetPreviewSelection()
+		n.window.Invalidate()
 	}
-	// The OS can update the compositor material even with an explicit palette.
-	n.applyAppearance()
-	n.window.Invalidate()
+	if runtime.GOOS == "windows" {
+		// Keep the native backdrop mounted when the system changes palettes.
+		base := n.themeBase()
+		if err := updateWindowAppearance(n.window, base, base, mode, n.preferences["app.show_app_border"] != "false"); err != nil {
+			log.Printf("Native window appearance: %v", err)
+		}
+	}
 }
 
 func (n *nativeMain) applyAppearance() {
@@ -389,25 +410,31 @@ func (n *nativeMain) applyAppearance() {
 }
 
 func (n *nativeMain) update(session context.Context, fn func()) {
-	if session.Err() != nil {
-		return
-	}
-	n.window.Update(func() {
-		if !n.window.IsDestroyed() && session.Err() == nil && n.session == session {
-			fn()
-		}
+	n.updateIfChanged(session, func() bool {
+		fn()
+		return true
 	})
+}
+
+func (n *nativeMain) historyCovered() bool {
+	return n.resume == 0 && (n.showSettings || n.showEmoji)
 }
 
 func (n *nativeMain) loadPage() {
 	if n.session == nil || n.history.state.ServiceInstanceId == "" {
 		return
 	}
-	n.historyNeedsLoad = false
 	n.cancelSearchTimer()
 	if n.stopRead != nil {
 		n.stopRead()
 		n.stopRead = nil
+	}
+	n.historyNeedsLoad = n.historyCovered()
+	if n.historyNeedsLoad {
+		// Keep event and authorization state current while the rows are hidden.
+		// Closing the covering panel will read only the latest history revision.
+		n.reading, n.failed = false, false
+		return
 	}
 	if n.history.filter.sort != "" && n.history.filter.tag == "" {
 		n.reading, n.failed = false, false
@@ -421,24 +448,35 @@ func (n *nativeMain) loadPage() {
 	go func() {
 		defer cancel()
 		page, err := readNativeHistoryRange(read, request, n.library.nativeHistoryPage)
-		n.update(session, func() {
-			if !n.history.accepts(request) {
-				return
-			}
-			n.reading = false
-			if err != nil || !n.history.apply(request, page) {
-				n.failed = true
-				if request.refreshLimit > 0 {
-					n.history.clear()
-				}
-				if !n.window.IsVisible() && n.resume != 0 {
-					n.retryPending(session, n.history.request())
-				}
-				return
-			}
-			n.revealWhenReady()
+		n.updateIfChanged(session, func() bool {
+			return n.finishHistoryRead(request, page, err)
 		})
 	}()
+}
+
+func (n *nativeMain) finishHistoryRead(request nativeHistoryRequest, page nativeHistoryPage, err error) bool {
+	if !n.history.accepts(request) {
+		return false
+	}
+	n.reading = false
+	covered := n.historyCovered()
+	if err != nil || !n.history.apply(request, page) {
+		if request.refreshLimit > 0 {
+			n.history.clear()
+		}
+		if covered {
+			// Report or retry the read after returning to history.
+			n.historyNeedsLoad = true
+			return false
+		}
+		n.failed = true
+		if n.resume != 0 && !n.window.IsVisible() {
+			n.retryPending(n.session, n.history.request())
+		}
+		return true
+	}
+	n.revealWhenReady()
+	return !covered
 }
 
 func (n *nativeMain) retryPending(session context.Context, request nativeHistoryRequest) {
@@ -463,7 +501,7 @@ func (n *nativeMain) reveal(session context.Context, request uint64, state proto
 }
 
 func (n *nativeMain) revealWhenReady() {
-	if n.resume != 0 && !n.reading && !n.failed && !n.background.loading {
+	if n.resume != 0 && !n.reading && !n.failed && n.background.pending == nil {
 		go n.reveal(n.session, n.resume, n.history.state)
 	}
 }
@@ -479,7 +517,9 @@ func (n *nativeMain) watch(session context.Context, cursor uint64) {
 			return
 		}
 		if err != nil {
-			n.update(session, func() { n.prepare(n.resume) })
+			// Re-authorize history after an interrupted subscription while
+			// keeping the current settings section and its local edits.
+			n.update(session, func() { n.startPresentation(n.resume, n.historyCovered()) })
 			return
 		}
 		cursor = events.State.EventSequence
@@ -510,8 +550,8 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 	changed := reset
 	settingsChanged := reset || events.ResyncRequired
 	if events.ResyncRequired {
-		n.queueCount = nativeQueueCount{events: n.queueCount.events + 1}
-		changed = true
+		changed = changed || n.queueCountVisible && (n.queueCount.known || n.queueCount.failed || n.queueCount.clearFailed)
+		n.queueCount = nativeQueueCount{events: n.queueCount.events + 1, reading: n.queueCount.reading, clearing: n.queueCount.clearing}
 	}
 	for _, event := range events.Events {
 		if dialog := n.privacyDialog; dialog != nil && dialog.params.Id != nil &&
@@ -531,7 +571,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			n.tagColorRevision++
 		}
 		if event.Event == protocol.EventKindServiceStateChanged && event.Data.Status != nil {
-			if n.queueCount.observe(*event.Data.Status) && n.settingEnabled("app.sequential_mode", false) {
+			if n.queueCount.observe(*event.Data.Status) && n.queueCountVisible {
 				changed = true
 			}
 			switch *event.Data.Status {
@@ -581,11 +621,12 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			}
 		}
 		n.invalidateCardMedia(affected)
-		if n.searchTimer == nil && !n.historyNeedsLoad {
+		n.tagCatalog.invalidate()
+		covered := n.historyCovered()
+		changed = changed || !covered
+		if covered || n.searchTimer == nil {
 			n.loadPage()
 		}
-		n.tagCatalog.invalidate()
-		changed = true
 	}
 	return changed
 }

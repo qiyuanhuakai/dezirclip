@@ -29,12 +29,14 @@ func (l *Library) previewOpacity(ctx context.Context) (int, error) {
 	return opacityPreference(prefs["app.preview_opacity"], prefs["app.surface_opacity"]), nil
 }
 
-func (o *previewOpacityControl) applyPreference(value int) {
+func (o *previewOpacityControl) applyPreference(value int) bool {
 	if o.writing {
-		return
+		return false
 	}
 	o.revision++
+	changed := o.value != value
 	o.value, o.committed, o.slider = value, value, float64(value)
+	return changed
 }
 
 func (o *previewOpacityControl) reload() {
@@ -47,9 +49,9 @@ func (o *previewOpacityControl) reload() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		value, err := o.library.previewOpacity(ctx)
-		o.window.Update(func() {
-			if err == nil && version == o.revision {
-				o.applyPreference(value)
+		mygo.RunOnMain(func() {
+			if !o.window.IsDestroyed() && err == nil && version == o.revision && o.applyPreference(value) {
+				o.window.Invalidate()
 			}
 		})
 	}()
@@ -85,7 +87,10 @@ func (o *previewOpacityControl) save() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		err := o.library.SetSetting(ctx, "app.preview_opacity", strconv.Itoa(value), epoch)
-		o.window.Update(func() {
+		mygo.RunOnMain(func() {
+			if o.window.IsDestroyed() {
+				return
+			}
 			if err == nil {
 				o.committed = value
 			}
@@ -94,10 +99,14 @@ func (o *previewOpacityControl) save() {
 				return
 			}
 			o.writing = false
+			failedBefore := o.failed
 			o.failed = err != nil
 			if err != nil {
 				o.value = o.committed
 				o.slider = float64(o.value)
+			}
+			if o.failed || failedBefore != o.failed {
+				o.window.Invalidate()
 			}
 			o.reload()
 		})

@@ -157,6 +157,14 @@ func applyWindowAppearance(w *mygo.Window, theme, mode string, border bool) erro
 	return windowappearance.Apply(w, theme, mode, border)
 }
 
+func updateWindowAppearance(w *mygo.Window, previous, theme, mode string, border bool) error {
+	return windowappearance.Update(w, previous, theme, mode, border)
+}
+
+func applyWindowBorder(w *mygo.Window, theme string, border bool) error {
+	return windowappearance.ApplyBorder(w, theme, border)
+}
+
 func trayHostAvailable(tray *mygo.Tray) bool {
 	area := tray.Bounds()
 	return area.Width > 0 && area.Height > 0

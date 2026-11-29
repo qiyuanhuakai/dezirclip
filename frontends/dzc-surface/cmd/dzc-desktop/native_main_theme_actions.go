@@ -36,7 +36,7 @@ func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width float32) 
 	full := len(n.importedThemes) >= maxImportedThemes
 	options := uikit.ThemeManagerOptions{
 		Label: n.text("visual_theme"), BuiltinLabel: n.text("theme_builtin", "Built-in themes"), ImportedLabel: n.text("theme_custom", "Imported themes"),
-		Active: active, Builtins: builtins, Imported: imported, ImportDisabled: full,
+		Active: n.displayedSetting("app.theme", active), Builtins: builtins, Imported: imported, ImportDisabled: full,
 		Disabled:    n.appearanceBusy || n.preferenceUnavailable("app.theme"),
 		ImportLabel: n.text("theme_import"), ExportLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
 		OnChange: func(value string) { n.saveSetting("app.theme", value) },

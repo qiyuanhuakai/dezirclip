@@ -22,17 +22,15 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 		{Value: "shift_insert", Label: n.text("paste_method_shift_insert")},
 		{Value: "ctrl_v", Label: n.text("paste_method_ctrl_v")},
 	}
-	saved := n.preferences[nativePasteMethodKey]
+	saved := n.displayedSetting(nativePasteMethodKey, "shift_insert")
 	if runtime.GOOS == "windows" {
 		options = append(options, uikit.SelectOption{Value: "game_mode", Label: n.text("paste_method_game_mode")})
-	} else if saved == "game_mode" {
-		// X11 uses the Shift+Insert path for this Windows setting.
+	}
+	// X11 uses the Shift+Insert path for the Windows game-mode setting.
+	if saved == "" || runtime.GOOS != "windows" && saved == "game_mode" {
 		saved = "shift_insert"
 	}
-	if saved == "" {
-		saved = "shift_insert"
-	}
-	selected, label := n.displayedSetting(nativePasteMethodKey, saved), n.text("paste_method")
+	selected, label := saved, n.text("paste_method")
 	kit.SettingsField(c.Key(nativePasteMethodKey), uikit.SettingsFieldOptions{}).Children(func() {
 		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
 		if kit.Select(c, &selected, label, options, n.preferenceUnavailable(nativePasteMethodKey)).Changed() && selected != saved {
@@ -127,26 +125,35 @@ type nativeQueueCount struct {
 	events                 uint64
 	count                  uint32
 	known, reading, failed bool
+	clearing, clearFailed  bool
 }
 
 func (q *nativeQueueCount) observe(status string) bool {
 	if count, ok := strings.CutPrefix(status, "paste_queue_changed:"); ok {
 		value, err := strconv.ParseUint(count, 10, 32)
 		if err == nil && value <= 32768 {
-			changed := !q.known || q.count != uint32(value)
+			changed := q.count != uint32(value) || q.failed
 			q.events++
 			q.count, q.known, q.failed = uint32(value), true, false
+			if value == 0 {
+				changed = changed || q.clearFailed
+				q.clearFailed = false
+			}
 			return changed
 		}
 	}
 	return false
 }
 
-func (q *nativeQueueCount) finishRead(token uint64, count uint32, err error) {
+func (q *nativeQueueCount) finishRead(token uint64, count uint32, err error) bool {
 	q.reading = false
-	if token == q.events {
-		q.count, q.known, q.failed = count, err == nil, err != nil
+	if token != q.events {
+		// A resync invalidated this read without supplying a new count.
+		return !q.known && !q.failed
 	}
+	changed := q.count != count || q.failed != (err != nil)
+	q.count, q.known, q.failed = count, err == nil, err != nil
+	return changed
 }
 
 func (n *nativeMain) loadQueueCount() {
@@ -160,17 +167,20 @@ func (n *nativeMain) loadQueueCount() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		status, err := n.library.queueStatus(ctx, state)
-		n.update(session, func() { n.queueCount.finishRead(token, status.Count, err) })
+		n.updateIfChanged(session, func() bool {
+			return n.queueCount.finishRead(token, status.Count, err) && n.queueCountVisible
+		})
 	}()
 }
 
 func (n *nativeMain) sequentialSettings(c *ui.Context) {
 	const setting = "app.sequential_mode"
 	n.booleanSettingWithHelp(c, setting, n.text("sequential_paste_mode"), n.text("sequential_paste_mode_hint"), false)
-	if !n.settingEnabled(setting, false) {
+	if !n.displayedToggle(setting, false) {
 		return
 	}
-	if !n.queueCount.known && !n.queueCount.failed {
+	n.queueCountVisible = true
+	if n.settingEnabled(setting, false) && !n.queueCount.known && !n.queueCount.failed {
 		n.loadQueueCount()
 	}
 	switch {
@@ -188,44 +198,48 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 			label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(n.queueCount.count), 10))
 			kit.SettingsLabel(c, label).Grow(1).Wrap()
 			if kit.Button(c, uikit.ButtonOptions{
-				Label: n.text("sequential_paste_clear_queue"), Disabled: n.mutating,
+				Label: n.text("sequential_paste_clear_queue"), Disabled: n.mutating || n.queueCount.clearing,
 			}).Clicked() {
 				n.clearNativePasteQueue()
 			}
 		})
+	}
+	if n.queueCount.clearFailed {
+		ui.Text(c.Key("sequential-queue-clear-error"), n.text("sequential_paste_queue_unavailable")).
+			TextColor(c.Theme().Danger).Wrap().ColumnSpan(-1).Transition(nativeSettingReveal)
 	}
 	n.shortcutSetting(c, "app.sequential_hotkey", n.text("sequential_paste_hotkey_label"), "Alt+V")
 }
 
 func (n *nativeMain) clearNativePasteQueue() {
 	state := n.history.state
-	if n.session == nil || state.ServiceInstanceId == "" || n.mutating {
+	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.queueCount.clearing {
 		return
 	}
-	n.mutating, n.notice = true, ""
+	n.queueCount.clearing, n.queueCount.clearFailed = true, false
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		err := n.library.SetPasteQueue(ctx, state.PrivacyEpoch, []int64{})
-		n.update(session, func() {
-			n.mutating = false
-			if err != nil {
-				n.notice = n.text("sequential_paste_queue_unavailable")
-			}
+		n.updateIfChanged(session, func() bool {
+			n.queueCount.clearing = false
+			n.queueCount.clearFailed = err != nil && (!n.queueCount.known || n.queueCount.count != 0)
+			// The reset action is visible in every settings section.
+			return n.showSettings
 		})
 	}()
 }
 
 func (n *nativeMain) retentionSettings(c *ui.Context) {
 	n.booleanSettingWithHelp(c, "app.persistent", n.text("persistent_storage", "Keep clipboard history"), n.text("persistent_storage_hint"), false)
-	if !n.settingEnabled("app.persistent", false) {
+	if !n.displayedToggle("app.persistent", false) {
 		return
 	}
 	ui.Column(c.Key("persistent-limit-toggle")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
 		n.booleanSettingWithHelp(c, "app.persistent_limit_enabled", n.text("persistent_limit_enabled", "Limit stored clipboard entries"), n.text("persistent_limit_enabled_hint"), true)
 	})
-	if !n.settingEnabled("app.persistent_limit_enabled", true) {
+	if !n.displayedToggle("app.persistent_limit_enabled", true) {
 		return
 	}
 	n.numberSetting(c, "app.persistent_limit", n.text("persistent_limit"), n.text("persistent_limit_hint"), 500, 50, 99999)
@@ -247,7 +261,9 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 	}
 	row.Children(func() {
 		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), hint)
-		input, committed := kit.SettingsNumberField(c, &draft.value, label, n.mutating)
+		// Keep the text and focus while saving. An unrelated frame must not
+		// submit the same input again or replace a new edit with an older value.
+		input, committed := kit.SettingsNumberField(c, &draft.value, label, n.preferenceBusy(key))
 		input.Width(112)
 		if !committed {
 			return

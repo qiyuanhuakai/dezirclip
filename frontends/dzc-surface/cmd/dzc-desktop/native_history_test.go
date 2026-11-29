@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"image"
+	"maps"
 	"strings"
 	"testing"
 
@@ -277,6 +279,9 @@ func TestNativePreviewOpacityPreservesLivePresentation(t *testing.T) {
 	if control.value != 24 || control.committed != 24 || current["app.preview_opacity"] != "65" {
 		t.Fatal("preview opacity did not apply in place, or rewrote an existing preference snapshot")
 	}
+	if control.applyPreference(24) {
+		t.Fatal("the reconciled opacity requested another preview repaint")
+	}
 }
 
 func TestNativePinUpdatesVisibleRowsWithoutDiscardingTheLoadedRange(t *testing.T) {
@@ -317,6 +322,20 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	n.historyScroll.Y, n.settingsScroll.Y, n.settingsStackScroll.Y = 48, 120, 86
 	panel := n.emojiPanel()
 	panel.query = "heart"
+	n.history.state.ServiceInstanceId = "host"
+	n.readingViewSettings = true
+	if n.applyViewSettings(map[string]string{
+		"app.theme": "macos", "app.language": "en", "app.emoji_panel_enabled": "true",
+		protocol.SettingUpdateChannel: "stable", "app.window_width": "720", nativeEmojiTabSetting: "symbols",
+	}) || n.preferences["app.window_width"] != "720" || n.emojiTab() != "symbols" {
+		t.Fatal("resizing or changing a hidden character tab should update the snapshot without repainting settings")
+	}
+	status := "view_settings_changed"
+	if n.applyEvents(protocol.EventsResult{State: n.history.state, Events: []protocol.Event{{
+		Event: protocol.EventKindServiceStateChanged, Data: protocol.EventData{Status: &status},
+	}}}) || !n.viewSettingsDirty {
+		t.Fatal("a settings notification should schedule reconciliation without repainting the page")
+	}
 	n.applySavedSetting(protocol.SettingUpdateChannel, "preview")
 	n.applySavedSetting(protocol.SettingUpdateAutoCheck, "true")
 	n.applySavedSetting("app.sound_enabled", "true")
@@ -332,6 +351,118 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	}
 	if initial[protocol.SettingUpdateChannel] != "stable" || initial["app.sound_enabled"] != "" {
 		t.Fatal("settings write modified a previous snapshot")
+	}
+	if n.appearanceRevision != 0 || n.historyLayoutRevision != 0 || !n.appearanceMotionUntil.IsZero() {
+		t.Fatal("independent settings started a window or history transition")
+	}
+	n.applySavedSetting("app.compact_mode", "true")
+	if n.historyLayoutRevision != 1 || n.appearanceRevision != 0 {
+		t.Fatal("compact mode should animate only the history layout")
+	}
+	n.applySavedSetting("app.color_mode", "dark")
+	if n.appearanceMotionUntil.IsZero() || n.appearanceRevision != 0 {
+		t.Fatal("color mode should animate colors without fading the whole panel")
+	}
+	n.applySavedSetting("app.theme", "liquid-glass")
+	if n.appearanceRevision != 1 || n.settingsScroll.Y != 120 || n.history.selectedID() != 8 {
+		t.Fatal("theme transition did not preserve the live settings and history")
+	}
+}
+
+func TestNativeSettingsReconcileWithoutAFrameForHiddenControls(t *testing.T) {
+	n := nativeMain{showSettings: true, settingsWide: true, settingsSection: "appearance"}
+	n.configured(map[string]string{"app.theme": "macos", "app.language": "en"})
+	changes := []struct {
+		key, value, section string
+	}{
+		{"app.follow_mouse", "false", "general"},
+		{"app.deduplicate", "false", "clipboard"},
+		{"app.privacy_protection", "false", "privacy"},
+		{"app.image", "/usr/bin/example", "applications"},
+		{"app.screenshot_hotkey", "Ctrl+Shift+P", "tools"},
+		{"app.quick_paste_layout", "ring", "tools"},
+		{protocol.SettingUpdateChannel, "preview", "about"},
+	}
+	for _, setting := range changes {
+		next := maps.Clone(n.preferences)
+		next[setting.key] = setting.value
+		if n.applyViewSettings(next) || n.preferences[setting.key] != setting.value {
+			t.Fatalf("%s should update the saved value without redrawing Appearance", setting.key)
+		}
+		n.settingsSection = setting.section
+		next = maps.Clone(n.preferences)
+		delete(next, setting.key)
+		if !n.applyViewSettings(next) {
+			t.Fatalf("removing %s should update its visible control", setting.key)
+		}
+		n.settingsSection = "appearance"
+	}
+	n.settingsWide = false
+	closed := false
+	n.settingsOpen = map[string]*bool{"general": &closed}
+	if n.preferenceVisible("app.hide_tray_icon") || n.preferenceVisible("app.sound_volume") {
+		t.Fatal("closed accordion sections should not request a frame")
+	}
+	closed = true
+	if !n.preferenceVisible("app.hide_tray_icon") || n.preferenceVisible("app.sound_volume") {
+		t.Fatal("opening General should only make its enabled controls visible")
+	}
+	n.pendingSettings = map[string]string{"app.sound_enabled": "true"}
+	if !n.preferenceVisible("app.sound_volume") {
+		t.Fatal("optimistically expanded sound controls should receive updates while saving")
+	}
+}
+
+func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
+	for _, panel := range []string{"settings", "emoji"} {
+		t.Run(panel, func(t *testing.T) {
+			state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
+			n := nativeMain{session: context.Background(), settingsSection: "clipboard"}
+			n.showSettings, n.showEmoji = panel == "settings", panel == "emoji"
+			n.history.reset(state, nativeHistoryFilter{})
+			n.settingsScroll.Y = 120
+			read, cancel := context.WithCancel(n.session)
+			defer cancel()
+			n.stopRead, n.reading = cancel, true
+			request := n.history.request()
+			state.HistoryRevision++
+			if n.applyEvents(protocol.EventsResult{State: state}) {
+				t.Fatal("a covered history revision repainted the active panel")
+			}
+			if n.history.state != state || n.history.accepts(request) || read.Err() == nil || !n.historyNeedsLoad || n.reading {
+				t.Fatal("a covered history revision did not retire the old read and defer the new one")
+			}
+			if n.settingsSection != "clipboard" || n.settingsScroll.Y != 120 {
+				t.Fatal("history activity changed the settings navigation")
+			}
+			// An unselected tag has no rows to fetch, so the real close handlers
+			// can exercise deferred loading without a live Host.
+			n.history.filter.sort = "pinned"
+			if n.showSettings {
+				n.closeSettings()
+			} else {
+				n.closeEmoji()
+			}
+			if n.showSettings || n.showEmoji || n.historyNeedsLoad {
+				t.Fatal("closing the active panel did not service the deferred read")
+			}
+		})
+	}
+}
+
+func TestNativeHistoryReadFinishesBehindSettings(t *testing.T) {
+	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
+	n := nativeMain{showSettings: true, reading: true}
+	n.history.reset(state, nativeHistoryFilter{})
+	request := n.history.request()
+	page := nativeHistoryPage{state: state, rows: []protocol.DesktopEntry{{Id: 8}}}
+	if n.finishHistoryRead(request, page, nil) || n.reading || n.historyNeedsLoad || len(n.history.rows) != 1 {
+		t.Fatal("a successful read should update the cached rows without invalidating Settings")
+	}
+	n.reading = true
+	if n.finishHistoryRead(n.history.request(), nativeHistoryPage{}, errors.New("read failed")) ||
+		n.reading || n.failed || !n.historyNeedsLoad {
+		t.Fatal("a failed covered read should retry after closing Settings without flashing an error")
 	}
 }
 
