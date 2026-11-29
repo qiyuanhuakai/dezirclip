@@ -13,22 +13,52 @@ impl Host {
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn read_background(&self, session: &Session, request: BackgroundParams) -> Result<Value, WireErrorCode> {
-        use dzc_core::api::{PrivacyAccessIntent, SensitiveAccess};
-        use dzc_platform::user_resource;
-        let privacy = self.history.privacy();
-        let permit = privacy.authorize_read(PrivacyAccessIntent::InteractiveRead, SensitiveAccess::Denied,
-            Some(request.expected_epoch), crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
-        let selected = || self.history.selected_background().map(|path| path == request.expected_path).map_err(|_| WireErrorCode::Unavailable);
-        let mut src = None;
-        if selected()? {
-            let path = user_resource::selected_background_path(&self.directory, request.expected_path.as_ref()).map_err(|_| WireErrorCode::Unavailable)?;
-            let data = user_resource::read_image(&path).map_err(|_| WireErrorCode::Unavailable)?;
-            if data.len() > 22_369_688 { return Err(WireErrorCode::FrameTooLarge); }
-            if selected()? { src = Some(data); }
-        }
+        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
+        let _reading = self.background_read.lock().map_err(|_| WireErrorCode::Unavailable)?;
+        let permit = self.background_permit(&request)?;
+        let resource = self.selected_background_resource(&request.expected_path)?;
         if !self.grants.still_valid(session) { return Err(WireErrorCode::PermissionDenied); }
-        privacy.check_read(&permit, crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
-        self.authorized_snapshot(session, &permit, &BackgroundResource { src })
+        self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
+        self.authorized_snapshot(session, &permit, &resource)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub fn embedded_background(&self, request: BackgroundParams) -> Result<BackgroundResource, WireErrorCode> {
+        if self.mode != HostMode::Embedded || self.is_stopping() {
+            return Err(WireErrorCode::Unavailable);
+        }
+        let _reading = self.background_read.lock().map_err(|_| WireErrorCode::Unavailable)?;
+        let permit = self.background_permit(&request)?;
+        let resource = self.selected_background_resource(&request.expected_path)?;
+        self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
+        if self.is_stopping() { return Err(WireErrorCode::Unavailable); }
+        Ok(resource)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn background_permit(&self, request: &BackgroundParams) -> Result<dzc_core::api::PrivacyReadPermit, WireErrorCode> {
+        use dzc_core::api::{PrivacyAccessIntent, SensitiveAccess};
+        if request.service_instance_id != self.instance_id() {
+            return Err(WireErrorCode::PrivacyBlocked);
+        }
+        self.history.privacy().authorize_read(PrivacyAccessIntent::InteractiveRead, SensitiveAccess::Denied,
+            Some(request.expected_epoch), crate::router::now_ms()?).map_err(crate::router::privacy_error)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn selected_background_resource(&self, expected_path: &str) -> Result<BackgroundResource, WireErrorCode> {
+        use dzc_platform::user_resource;
+        let selected = || {
+            self.history.selected_background()
+                .map(|path| path == expected_path)
+                .map_err(|_| WireErrorCode::Unavailable)
+        };
+        if !selected()? { return Ok(BackgroundResource { src: None }); }
+        let path = user_resource::selected_background_path(&self.directory, expected_path.as_ref())
+            .map_err(|_| WireErrorCode::Unavailable)?;
+        let data = user_resource::read_image(&path).map_err(|_| WireErrorCode::Unavailable)?;
+        if data.len() > 22_369_688 { return Err(WireErrorCode::FrameTooLarge); }
+        Ok(BackgroundResource { src: selected()?.then_some(data) })
     }
 
     pub(crate) fn library_summary(&self, session: &Session, method: Method, params: Value) -> Result<Value, WireErrorCode> {

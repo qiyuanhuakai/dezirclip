@@ -14,7 +14,7 @@ desktop = [
     "dep:tauri", "dep:tauri-build", "dep:serde_json", "dep:tauri-plugin-opener",
     "dep:tauri-plugin-dialog", "dep:tauri-plugin-global-shortcut",
     "dep:tauri-plugin-single-instance", "dep:tauri-plugin-window-state",
-    "dep:window-vibrancy",
+    "dep:window-vibrancy", "dep:tempfile",
     "dep:dotenvy", "native-screen",
     "dep:windows-core", "dep:windows-future", "dep:windows-version",
     "dep:webview2-com", "dep:x11-clipboard", "dep:ksni", "dep:gtk",
@@ -43,6 +43,7 @@ serde_json = { workspace = true }
 chrono = { workspace = true }
 base64 = { workspace = true }
 rusqlite = { workspace = true }
+tempfile = { version = "3", optional = true }
 
 arboard = { workspace = true }
 image = { workspace = true }

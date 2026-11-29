@@ -75,7 +75,7 @@ pub struct Host {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     font_scan: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    background_read: Mutex<()>,
+    pub(crate) background_read: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     application_selection: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -625,10 +625,7 @@ impl Host {
             Method::DesktopHistorySourceIcon | Method::DesktopHistoryLocalVideo => self.desktop(session, request.method, request.params),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopAppearanceBackground => {
-                let request: BackgroundParams = params(request.params)?;
-                self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
-                let _reading = self.background_read.lock().map_err(unavailable)?;
-                self.read_background(session, request)
+                self.read_background(session, params(request.params)?)
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopProfileMove => {

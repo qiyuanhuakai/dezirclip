@@ -297,6 +297,15 @@ impl HostActions for DesktopActions {
 impl DesktopHost {
     #[cfg(test)]
     pub(crate) fn synthetic_fixture(history:HistoryService,session:Arc<dzc_core::api::SessionHistoryStore>)->Self {
+        Self::synthetic_fixture_in(history, session, PathBuf::new())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn synthetic_fixture_in(
+        history: HistoryService,
+        session: Arc<dzc_core::api::SessionHistoryStore>,
+        directory: PathBuf,
+    ) -> Self {
         struct Actions;
         impl HostActions for Actions {
             fn platform_capabilities(&self)->serde_json::Value {serde_json::json!({})}
@@ -307,7 +316,6 @@ impl DesktopHost {
             fn stop_helpers(&self)->Result<(),WireErrorCode>{Ok(())}
             fn revoke_private_exports(&self) -> Result<(), WireErrorCode> { Ok(()) }
         }
-        let directory=PathBuf::new();
         let host=Host::with_session(HostOptions{mode:HostMode::Embedded,history:history.clone(),directory:directory.clone(),actions:Arc::new(Actions)},session.clone()).unwrap();
         Self(Arc::new(Inner{mode:Mutex::new(Mode::Embedded(host)),history,database:PathBuf::from(":memory:"),directory,session,closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}))
     }
@@ -462,6 +470,29 @@ impl DesktopHost {
         let result = client.read_snapshot(body, schema).await.map_err(remote_error)?;
         if self.instance()? != state.service_instance_id { return Err("ClipboardHostInstanceChanged".into()); }
         Ok(result)
+    }
+
+    pub(crate) async fn background(&self, expected_path: String) -> Result<Option<String>, String> {
+        let state: RuntimeState = self.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
+        let request = BackgroundParams {
+            service_instance_id: state.service_instance_id.clone(),
+            expected_epoch: state.privacy_epoch,
+            expected_path,
+        };
+        let resource: BackgroundResource = if let Some(host) = self.embedded()? {
+            tokio::task::spawn_blocking(move || host.embedded_background(request))
+                .await.map_err(|_| failed())?.map_err(public_code)?
+        } else {
+            let mut client = self.desktop_client().await?;
+            if client.hello.state.service_instance_id != state.service_instance_id {
+                return Err("ClipboardHostInstanceChanged".into());
+            }
+            let body: BodySnapshot = client.call(Method::DesktopAppearanceBackground, request, "BodySnapshot")
+                .await.map_err(remote_error)?;
+            client.read_snapshot(body, "BackgroundResource").await.map_err(remote_error)?
+        };
+        if self.instance()? != state.service_instance_id { return Err("ClipboardHostInstanceChanged".into()); }
+        Ok(resource.src)
     }
 
     pub(crate) async fn screen_client(&self) -> Result<Option<Client>, String> {

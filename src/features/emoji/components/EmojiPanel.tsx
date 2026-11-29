@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CharacterPanel, CharacterSearch, EmojiGrid, EmojiTabs, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import type { DragEvent } from "react";
-import { invoke } from "../../../shared/lib/desktopInvoke";
+import { captureResourceAccess, desktopResources } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -34,7 +34,7 @@ function FavoriteImage({ path, name }: { path: string; name: string }) {
     const controller = new AbortController();
     setResult(null);
     if (!visible) return;
-    void schedulePreview(controller.signal, () => invoke<string>("get_emoji_favorite_resource", { path })).then(src => {
+    void schedulePreview(controller.signal, async () => desktopResources.favoritePreview(path, captureResourceAccess())).then(src => {
       if (!controller.signal.aborted && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(src)) setResult({ path, src });
     }).catch(() => undefined);
     return () => controller.abort();
@@ -210,7 +210,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
   };
 
   const removeFavoritePath = async (path: string) => {
-    await invoke("remove_emoji_favorite", { path });
+    await desktopResources.removeFavorite(path, captureResourceAccess());
     persistFavorites((prev) => prev.filter((p) => p !== path));
   };
 
@@ -218,7 +218,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     if (activeTab !== "favorites") return;
 
     let cancelled = false;
-    invoke<string[]>("list_emoji_favorites")
+    Promise.resolve().then(() => desktopResources.favorites(captureResourceAccess()))
       .then((diskPaths) => {
         if (cancelled) return;
         const present = new Set(diskPaths);
@@ -245,7 +245,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     const saved = await Promise.all(
       normalized.map(async (path) => {
         try {
-          return await invoke<string>("save_emoji_favorite", { sourcePath: path });
+          return await desktopResources.importFavorite(path, captureResourceAccess());
         } catch (e) {
           console.warn("Failed to save emoji favorite:", e);
           return null;
@@ -286,7 +286,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
       const saved = await Promise.all(
         dataUrlFiles.map(async ({ dataUrl, fileName }) => {
           try {
-            return await invoke<string>("save_emoji_favorite_data_url", { dataUrl, fileName });
+            return await desktopResources.importFavoriteData(dataUrl, captureResourceAccess(), fileName);
           } catch (e) {
             console.warn("Failed to save dropped data url:", e);
             return null;
@@ -306,7 +306,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     const saved = await Promise.all(
       normalized.map(async (dataUrl) => {
         try {
-          return await invoke<string>("save_emoji_favorite_data_url", { dataUrl });
+          return await desktopResources.importFavoriteData(dataUrl, captureResourceAccess());
         } catch (e) {
           console.warn("Failed to save dropped data url:", e);
           return null;

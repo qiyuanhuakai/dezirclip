@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "../lib/desktopInvoke";
+import { desktopResources } from "../desktop/resources";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { resolveBuiltinTheme } from "../lib/themeRuntime";
 import { subscribeCustomThemes } from "../lib/themeCatalog";
@@ -60,7 +60,7 @@ export const useCustomBackground = ({
     const body = document.body;
     let generation = 0;
     let disposed = false;
-    let stopBackgroundChanges: UnlistenFn | undefined;
+    const listeners: UnlistenFn[] = [];
     let deadline: ReturnType<typeof setTimeout> | undefined;
     const complete = () => {
       clearTimeout(deadline);
@@ -107,11 +107,11 @@ export const useCustomBackground = ({
         }, 5000);
         const cached = !forceReload && appliedPath.current === customBackground ? appliedUrl.current : null;
         const resource = cached && import.meta.env.MODE === "mygo"
-          ? invoke<boolean>("is_custom_background_selected", { expectedPath: customBackground }).then(selected => {
+          ? desktopResources.backgroundSelected(customBackground).then(selected => {
               if (!selected) throw "CustomBackgroundPending";
               return { url: cached };
             })
-          : invoke<string>("get_custom_background_resource", { expectedPath: customBackground }).then(src => {
+          : desktopResources.background(customBackground).then(src => {
               if (stale()) return null;
               const { mime, bytes } = decodeBackgroundImage(src);
               return { url: URL.createObjectURL(new Blob([bytes], { type: mime })) };
@@ -135,7 +135,8 @@ export const useCustomBackground = ({
           if (previous && previous !== url) URL.revokeObjectURL(previous);
           complete();
         }).catch((error: unknown) => {
-          if (stale() || error === "CustomBackgroundPending") return;
+          if (stale() || error === "CustomBackgroundPending" ||
+              (import.meta.env.MODE !== "mygo" && error === "ClipboardHostUnavailable")) return;
           cancelPendingImages();
           clearAppliedImage();
           complete();
@@ -148,18 +149,20 @@ export const useCustomBackground = ({
     // Selection updates React before save_setting has committed the path. Read
     // after subscribing so the save acknowledgement cannot fall between the
     // first authorized read and installing its listener.
-    void listen<string>("custom-background-changed", () => apply(true)).then(unlisten => {
-      if (disposed) { unlisten(); return; }
-      stopBackgroundChanges = unlisten;
-      apply();
-    }).catch(() => { if (!disposed) apply(); });
+    const events = ["custom-background-changed"];
+    if (import.meta.env.MODE !== "mygo") events.push("clipboard-host-changed");
+    void Promise.allSettled(events.map(async name => {
+      const unlisten = await listen(name, () => apply(true));
+      if (disposed) unlisten();
+      else listeners.push(unlisten);
+    })).then(() => { if (!disposed) apply(); });
     return () => {
       disposed = true;
       generation += 1;
       clearTimeout(deadline);
       cancelPendingImages();
       stop();
-      stopBackgroundChanges?.();
+      listeners.forEach(unlisten => unlisten());
     };
   }, [customBackground, theme, privacyGeneration]);
   return privacyGeneration !== null && settled !== null && settled.background === customBackground

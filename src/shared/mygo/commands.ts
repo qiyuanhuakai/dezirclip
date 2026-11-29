@@ -59,12 +59,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   set_follow_mouse: args => library("SetSetting", "app.follow_mouse", String(args.enabled), currentEpoch()),
   set_silent_start: args => library("SetSetting", "app.silent_start", String(args.enabled), currentEpoch()),
   get_file_size: async args => ({ size: await shellCall<number>("FileSize", args.path) }),
-  get_custom_background_resource: async args => {
-    const src = await library<string | null>("Background", currentEpoch(), args.expectedPath);
-    if (!src) throw "CustomBackgroundPending";
-    return src;
-  },
-  is_custom_background_selected: args => library<boolean>("BackgroundSelected", currentEpoch(), args.expectedPath),
   show_region_selector: () => shellCall("Capture", false, currentEpoch()),
   capture_full_screen: async () => {
     await shellCall("Capture", true, currentEpoch());
@@ -73,15 +67,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   get_platform_info: () => shellCall("PlatformInfo"),
   list_system_fonts: () => library("SystemFonts"),
   send_emoji: args => window.mygo.call("History.SendEmoji", args.contentType, args.content, args.viewEpoch, args.paste),
-  save_emoji_favorite: args => library("MutateFavorite", currentEpoch(), "import", args.sourcePath),
-  save_emoji_favorite_data_url: args => library("ImportFavoriteData", currentEpoch(), args.dataUrl),
-  remove_emoji_favorite: args => library("MutateFavorite", currentEpoch(), "remove", args.path),
-  list_emoji_favorites: async () => (await library<{ paths: string[] }>("EmojiFavorites", currentEpoch(), null)).paths,
-  get_emoji_favorite_resource: async args => {
-    const result = await library<{ preview?: string }>("EmojiFavorites", currentEpoch(), args.path);
-    if (!result.preview) throw new Error("UserResourceUnavailable");
-    return result.preview;
-  },
   get_system_theme_mode: () => shellCall("SystemThemeMode"),
   set_theme: args => shellCall("ApplyAppearance", resolveThemeSelection(String(args.theme), getCustomThemes()).base,
     args.color_mode ?? args.colorMode ?? "system", args.show_app_border ?? args.showAppBorder ?? true,
