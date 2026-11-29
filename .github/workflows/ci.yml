@@ -131,7 +131,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -309,7 +309,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
@@ -340,7 +340,7 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup pnpm
         if: needs.ci-desktop-plan.outputs.development == 'true'
@@ -451,7 +451,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CGO_ENABLED: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -529,7 +529,7 @@ jobs:
       legacy_installer: ${{ steps.targets.outputs.legacy_installer }}
       crash_profile: ${{ steps.targets.outputs.crash_profile }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Test the mode and scenario policy
         run: python -B -m unittest discover -s scripts/tests -p test_ci_policy.py
       - name: Select desktop targets and required checks
@@ -553,7 +553,7 @@ jobs:
       matrix: ${{ fromJSON(needs.ci-desktop-plan.outputs.matrix) }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Verify the active Explorer prerequisite for final release upgrades
         if: matrix.name == 'windows-x86_64'
@@ -1217,7 +1217,7 @@ jobs:
     env:
       GOTOOLCHAIN: local
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:
@@ -1266,7 +1266,7 @@ jobs:
           }
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -1482,7 +1482,7 @@ jobs:
     outputs:
       artifact: ${{ steps.upload-fixtures.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
         with:
           version: 11.0.9
@@ -1540,7 +1540,7 @@ jobs:
         scenario: [LegacyUninstall, OldToNew, PublishedAlphaToAlpha, OwnedUpgrade, OwnedExternalEdit, DeniedGuiUpgrade]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -1601,7 +1601,7 @@ jobs:
     if: needs.ci-desktop-plan.outputs.legacy_installer == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -1646,7 +1646,7 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux development libraries
         if: runner.os == 'Linux'
@@ -1728,7 +1728,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.3'
@@ -1824,7 +1824,7 @@ jobs:
       source: ${{ steps.bind.outputs.source }}
       artifact: ${{ steps.upload-source.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Check required job and step results

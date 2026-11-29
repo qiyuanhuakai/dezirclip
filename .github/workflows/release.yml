@@ -49,7 +49,7 @@ jobs:
       source: ${{ github.sha }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -133,7 +133,7 @@ jobs:
     outputs:
       readback: ${{ steps.readback.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -198,7 +198,7 @@ jobs:
             target: aarch64-pc-windows-msvc
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -417,7 +417,7 @@ jobs:
       actions: read
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -470,7 +470,7 @@ jobs:
     outputs:
       readback: ${{ steps.readback.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -530,7 +530,7 @@ jobs:
     env:
       VARIANT: ${{ matrix.variant }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -622,7 +622,7 @@ jobs:
             runner: ubuntu-24.04-arm
             rehearsal_output: linux_arm64
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -715,7 +715,7 @@ jobs:
       linux_arm64: ${{ steps.plan.outputs.linux_arm64 }}
       receipt: ${{ steps.plan.outputs.receipt }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -744,7 +744,7 @@ jobs:
       asset_id: ${{ steps.seal.outputs.asset_id }}
       sha256: ${{ steps.seal.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -798,7 +798,7 @@ jobs:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -851,7 +851,7 @@ jobs:
       review_receipt_id: ${{ steps.proof.outputs.artifact-id }}
     steps:
       - run: test "$GITHUB_REF" = refs/heads/master
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -908,7 +908,7 @@ jobs:
       actions: read
     steps:
       - run: test "$GITHUB_REF" = refs/heads/master
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -971,7 +971,7 @@ jobs:
       - name: Require reviewed synchronization tooling
         run: test "$GITHUB_REF" = refs/heads/master
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
