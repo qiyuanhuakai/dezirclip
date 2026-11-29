@@ -1,6 +1,6 @@
 # DezirClip
 
-Windows 和 Linux X11 上的本地剪贴板工作台：保存、搜索、恢复剪贴板历史，也能通过 `dzc` 把同一份数据接入终端、启动器和 Agent。
+适用于 Windows、Linux X11 和原生 Wayland 的本地剪贴板工作台。保存、搜索和恢复剪贴板历史，也能通过 `dzc` 把同一份数据接入终端、启动器和 Agent。
 
 本项目派生自 [jimuzhe/tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard)。剪贴板监听、历史存储和隐私授权由本地 Rust 服务负责。Tauri 使用系统 WebView，MyGo Native 使用 Go 绘制桌面界面。两个桌面版本与 `dzc` 可在同一用户环境下访问同一份历史。
 
@@ -55,7 +55,7 @@ dzc --version
 
 复制内容后，用配置的全局快捷键打开历史。Quick Paste 默认快捷键为 `Ctrl+Shift+V`，用 ↑/↓ 选择、Enter 粘贴、Esc 关闭。捕获需要主程序运行；仅打开 CLI 不会启动后台桌面监听。
 
-当前桌面支持 Windows 和 Linux X11。完整 Wayland 支持暂缓；OSC52 文本复制属于终端能力，不代表 Wayland 后台监听、全局快捷键和自动粘贴已适配。项目不提供云同步。
+从 `v0.3.0-alpha.2` 起，两种桌面版均可在原生 Wayland 中启动并使用历史界面。后台监听需要 Data Control，全局快捷键使用桌面提供的门户，快贴选择后通过剪贴板交付。项目不提供云同步。 [Wayland 兼容性](./docs/wayland-experimental.md)
 
 ## 标签与自定义主题
 
@@ -79,7 +79,7 @@ dzc tag add 142 work
 dzc export backup.json
 ```
 
-`list/search/get/add` 操作历史数据库，GUI 关闭时也能工作；`clipboard read/write` 操作当前系统剪贴板。`copy ID` 按记录格式恢复文本、HTML、图片或文件，不自动向应用发送粘贴按键。Windows/X11 原生读写无需 `xclip`、`xsel` 或 `wl-copy`；X11 写入后由轻量后台进程持有内容，被其他应用替换后退出。原生剪贴板需要可访问的桌面会话，Linux GUI 自动粘贴按键仍依赖 `xdotool`。
+`list/search/get/add` 操作历史数据库，GUI 关闭时也能工作。`clipboard read/write` 操作当前系统剪贴板，`copy ID` 按记录格式复制文本、HTML、图片或文件。Linux 原生剪贴板读写需要可访问的图形会话，Wayland 还需要合成器提供 Data Control。 [CLI 文档](./docs/cli.md)
 
 `--raw` 不补换行；`--mime image/png` 可输出图片字节；列表/搜索支持 JSON、元数据、TSV 和过滤后分页。`--exclude-sensitive` 在解密前排除已标记敏感或加密记录，无法识别所有未标记的私人内容。备份内嵌图片原始字节；文件列表、视频及 HTML 外链资源仍引用原文件。完整参数见 [CLI 文档](./docs/cli.md)。
 
@@ -198,13 +198,15 @@ The tag manager selects the first tag when opened, switches between a sidebar an
 
 Desktop and standalone packages include `skills/dzc-cli/` and `skills/dezirclip-theme/`. Open the theme Skill from Settings → Tools → Agent Skill → Theme authoring, copy that whole folder into your Agent's skills directory, then use `$dezirclip-theme` to request a full theme package. Import the generated file from Settings → Appearance → Import theme.
 
-DezirClip is a local clipboard workspace for Windows and Linux X11, forked from [jimuzhe/tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard). Tauri runs in the system WebView. MyGo Native renders its desktop UI in Go. Both editions and the `dzc` CLI share the local Rust history service and storage. A pinned preview can play a local video using the system's available codecs. Full Wayland desktop support remains deferred.
+DezirClip is a local clipboard workspace for Windows, Linux X11, and native Wayland. Tauri runs in the system WebView. MyGo Native renders its desktop UI in Go. Both editions and the `dzc` CLI share the local Rust history service and storage. A pinned preview can play a local video using the system's available codecs. [Upstream project jimuzhe/tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard)
+
+Both desktop editions run on native Wayland starting with `v0.3.0-alpha.2`. Background capture uses Data Control, global shortcuts use the desktop portal, and Quick Paste copies the selected item to the clipboard. [Wayland compatibility](./docs/wayland-experimental.md)
 
 Download Tauri or MyGo Native for Windows x64 / ARM64 (NSIS) and Linux x64 / ARM64 (AppImage, deb or rpm) from [Releases](https://github.com/qiyuanhuakai/dezirclip/releases). Arch Linux x86_64 has `dezirclip-bin` (Tauri) and `dezirclip-mygo-bin` (MyGo Native) `.pkg.tar.zst` packages for `pacman -U` and matching source recipe archives. Windows NSIS and Linux AppImage receive in-app updates through Stable and Preview. System packages use the original install method.
 
 Standalone archives are named `dzc-VERSION-{windows,linux}-{x86_64,aarch64}` with `.zip` on Windows or `.tar.gz` on Linux. Each includes the CLI, license, matching `integrations/`, and Agent Skill. Check the accompanying `.sha256` and binary-bound `COMPATIBILITY.json`. Since `v0.1.21-beta.1`, x86_64 and aarch64 Linux standalone builds compile and link natively in AlmaLinux 8 for glibc 2.28+, with actual archives verified in AlmaLinux 8, Ubuntu 22.04 and Debian 12. System D-Bus/GCC runtime libraries are still required. Published `v0.1.20` / `v0.1.20-alpha.3` Linux CLI assets retain their glibc 2.35+ requirement. Alpha.1/alpha.2 retain glibc 2.39+. Keep CLI and adapters on matching versions.
 
-The glibc 2.28 baseline applies only to the standalone CLI. Linux desktop packages remain built on Ubuntu 24.04 and require X11, WebKitGTK 4.1 and their desktop runtime libraries. A direct local Cargo build does not automatically inherit the standalone release baseline.
+The glibc 2.28 baseline applies only to the standalone CLI. Linux desktop packages are built on Ubuntu 24.04 and retain their desktop runtime dependencies, including X11 client libraries. Tauri uses WebKitGTK 4.1. A direct local Cargo build uses the local system's build and runtime baseline.
 
 Add the extracted binary directory to `PATH`, or set `DZC_BIN` to its absolute path. History commands work without the GUI; native clipboard access needs an accessible desktop session. Ordinary host installations share the current user's history; Flatpak defaults are sandboxed, and AppImage mount paths are temporary. See the [CLI reference](./docs/cli.md) for stable installation paths, sandbox access and portable data locations. Archives contain all integration runtime files, excluding development tests.
 
@@ -217,7 +219,7 @@ dzc clipboard read
 printf 'hello\n' | dzc clipboard write -
 ```
 
-The GUI offers history, tags, pinning, rich text, images, files, OCR search, screenshots, text transforms and themes. Quick Paste defaults to Ctrl+Shift+V; use arrows and Enter to paste, or Esc to close. New captures preserve original whitespace and line endings. X11 uses XFixes with image-aware polling fallback. Source application exclusions block future captures when the source can be identified.
+The GUI offers history, tags, pinning, rich text, images, files, OCR search, screenshots, text transforms and themes. Quick Paste defaults to Ctrl+Shift+V. Use the arrow keys to select an item, Enter to confirm, or Esc to close. New captures preserve original whitespace and line endings. X11 uses XFixes with image-aware polling fallback. Source application exclusions block future captures when the source can be identified.
 
 New standalone Windows builds statically link the MSVC runtime and require no extra Visual C++ runtime or WebView2. Older alpha.1/alpha.2 archives may still require the matching architecture's [Microsoft Visual C++ v14 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). This does not change desktop installer requirements.
 

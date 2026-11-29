@@ -2,11 +2,11 @@
 
 ## 支持范围
 
-当前支持 Linux X11 桌面，发布构建包含 x86_64 与 aarch64；下载与机器架构匹配的安装包。系统需具备可用的 X11 会话和 WebKitGTK 4.1。完整 Wayland 支持暂缓，XWayland 下可能运行的部分功能不代表后台监听、全局快捷键、焦点恢复和自动粘贴都已适配。
+Linux 发布包包含 x86_64 和 aarch64。Tauri 和 MyGo Native 均支持 X11 和原生 Wayland，当前发布版已在 CachyOS 的 KWin 6.8.3 虚拟桌面验证启动和打开设置。Wayland 后台监听需要 Data Control，双环贴边收展需要 Layer Shell，截图和全局快捷键需要桌面提供对应门户。 [Wayland 兼容性](./wayland-experimental.md)
 
 自 `v0.1.21-beta.1` 起，独立 `dzc` 使用 AlmaLinux 8 原生构建，基线为 glibc 2.28+，并在 AlmaLinux 8、Ubuntu 22.04、Debian 12 验证实际包；仍需 D-Bus/GCC 运行库，不是 musl 或 Alpine 原生包。此变化只降低独立 CLI 的门槛，桌面安装包仍基于 Ubuntu 24.04 构建，保留上述图形与运行库要求。旧 `v0.1.20` / `v0.1.20-alpha.3` Linux 独立包要求 glibc 2.35+，alpha.1/alpha.2 要求 glibc 2.39+，已发布附件不变。
 
-历史管理、原生剪贴板读写与终端集成是不同能力：无图形会话时 `dzc list/search/get` 仍可访问数据库，`dzc clipboard read/write` 则需要可访问的 X11 服务。通过 SSH 使用时，它操作的是能访问的远程图形会话。
+无图形会话时，`dzc list/search/get` 仍可访问数据库。`dzc clipboard read/write` 需要可访问的 X11 会话，或提供 Data Control 的 Wayland 会话。通过 SSH 使用时，命令操作进程能访问的远程图形会话。
 
 ## 安装依赖
 
@@ -24,6 +24,7 @@ sudo apt install -y \
   libssl-dev \
   libxdo-dev \
   libgtk-3-dev \
+  libgtk-layer-shell0 \
   libwebkit2gtk-4.1-dev \
   libayatana-appindicator3-dev \
   librsvg2-dev \
@@ -38,8 +39,7 @@ sudo apt install -y \
   libxtst-dev \
   tesseract-ocr \
   tesseract-ocr-eng \
-  tesseract-ocr-chi-sim \
-  xdotool
+  tesseract-ocr-chi-sim
 ```
 
 ### 其他发行版
@@ -58,7 +58,7 @@ sudo apt install -y \
 pkg-config --modversion webkit2gtk-4.1
 ```
 
-`tesseract` 用于 Linux OCR，可按需求安装语言数据。`xdotool` 用于自动发送粘贴按键；原生剪贴板读写与 `dzc copy` 不需要它，也不依赖 `xclip`、`xsel` 或 `wl-copy`。Linux 托盘使用 StatusNotifierItem/D-Bus，桌面环境需要能显示对应托盘图标。
+`tesseract` 用于 Linux OCR，可按需求安装语言数据。X11 自动粘贴使用原生 XTest。Linux 托盘使用 StatusNotifierItem 和 D-Bus，需要桌面环境提供托盘宿主。
 
 ## 从源码构建
 
@@ -128,7 +128,7 @@ X11 优先订阅 XFixes 的剪贴板所有者变化，纯图片复制同样会�
 
 设置中的“不记录这些应用”对应新键 `app.excluded_source_apps`，默认空。每行填写应用名、可执行文件名或完整路径，忽略大小写并完整匹配，可省略 `.exe`；离开输入框后生效。它仅阻止后续自动捕获，不删除旧记录。来源识别优先读取剪贴板所有者的 PID，缺少时回退前台应用；权限不足或缺少 PID 时不能保证准确识别，因此不能把来源排除当作绝对隐私边界。
 
-`dzc clipboard write` 和 `dzc copy ID` 在 X11 下启动轻量后台进程持有 selection。主 CLI 返回后内容仍可粘贴；被其他应用替换时持有进程退出，不要求 GUI 保持运行。
+`dzc clipboard write` 和 `dzc copy ID` 在 X11 和提供 Data Control 的 Wayland 下由轻量后台进程持有 selection。主 CLI 返回后内容仍可粘贴，其他应用替换剪贴板时持有进程退出。
 
 ## 排错
 
@@ -138,15 +138,16 @@ X11 优先订阅 XFixes 的剪贴板所有者变化，纯图片复制同样会�
 
 ```bash
 ldd target/release/dezirclip | grep 'not found'
-printf '%s\n' "$XDG_SESSION_TYPE" "$DISPLAY"
+printf '%s\n' "$XDG_SESSION_TYPE" "$WAYLAND_DISPLAY" "$DISPLAY"
+dzc capabilities --json
 pkg-config --modversion webkit2gtk-4.1
 ```
 
-在实际 X11 桌面终端运行；只设置 `DISPLAY` 并不能授予另一个用户或容器访问 X11 的权限。
+请在目标桌面会话的终端运行。能力报告可以确认当前是否连接原生 Wayland，以及合成器是否提供 Data Control。
 
 ### 复制成功但自动粘贴失败
 
-先用 `dzc clipboard read` 确认内容，再手动粘贴到目标应用。自动按键需要 `xdotool`、正确焦点及目标应用支持的 Ctrl+V/Shift+Insert。`dzc copy` 本身只复制，不模拟按键。
+在 Wayland 中，快贴会复制所选条目，可在目标应用中按 Ctrl+V 粘贴。X11 的自动粘贴需要正确焦点及目标应用支持对应的粘贴快捷键。
 
 ### 没有捕获新记录
 

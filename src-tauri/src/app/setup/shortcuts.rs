@@ -72,16 +72,24 @@ pub(crate) fn dispatch_global_shortcut(app: &AppHandle, matches: impl Fn(&str) -
         }
     }
 
-    if settings.quick_paste_enabled.load(Ordering::Relaxed) {
-        if setting_matches(&settings.quick_paste_hotkey) {
-            let app = app.clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(err) =
-                    crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await
-                {
-                    crate::warn!("[hotkey] Failed to toggle quick-paste: {err}");
-                }
-            });
-        }
+    if settings.quick_paste_enabled.load(Ordering::Relaxed)
+        && setting_matches(&settings.quick_paste_hotkey)
+    {
+        queue_quick_paste_toggle(app.clone());
     }
+}
+
+pub(crate) fn queue_quick_paste_toggle(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        if dzc_platform::runtime::is_native_wayland() {
+            let host = app.state::<crate::app::ipc_host::DesktopHost>();
+            if let Err(err) = host.wait_for_startup().await {
+                crate::warn!("Could not initialize the clipboard host for quick paste: {err}");
+                return;
+            }
+        }
+        if let Err(err) = crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await {
+            crate::warn!("Could not toggle quick paste: {err}");
+        }
+    });
 }

@@ -13,7 +13,7 @@ mod settings;
 enum Mode { Starting, Embedded(Arc<Host>), Remote(String), Unavailable }
 #[derive(Clone,Copy)]
 enum RestoreMode {Embedded,Service{no_capture:bool}}
-struct Inner { mode:Mutex<Mode>, history:HistoryService, directory:PathBuf, database:PathBuf,
+struct Inner { mode:Mutex<Mode>, startup:tokio::sync::watch::Sender<bool>, history:HistoryService, directory:PathBuf, database:PathBuf,
     session:Arc<dzc_core::api::SessionHistoryStore>, closing:AtomicBool,writer:Mutex<Option<dzc_platform::runtime::EmbeddedClipboardWriter>>,
     server:Mutex<Option<ServerTask>>,restore:Mutex<Option<RestoreMode>>,profile_move:tokio::sync::Mutex<()> }
 struct ServerTask {stop:tokio::sync::watch::Sender<bool>,done:std::sync::mpsc::Receiver<()>}
@@ -326,7 +326,7 @@ impl DesktopHost {
             fn revoke_private_exports(&self) -> Result<(), WireErrorCode> { Ok(()) }
         }
         let host=Host::with_session(HostOptions{mode:HostMode::Embedded,history:history.clone(),directory:directory.clone(),actions:Arc::new(Actions)},session.clone()).unwrap();
-        Self(Arc::new(Inner{mode:Mutex::new(Mode::Embedded(host)),history,database:PathBuf::from(":memory:"),directory,session,closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}))
+        Self(Arc::new(Inner{mode:Mutex::new(Mode::Embedded(host)),startup:tokio::sync::watch::channel(true).0,history,database:PathBuf::from(":memory:"),directory,session,closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}))
     }
     pub(crate) async fn surface_access(&self)->Result<SurfaceAccess,String> {
         let original=self.instance()?;
@@ -347,10 +347,21 @@ impl DesktopHost {
     pub fn start(app:&AppHandle) {
         app.manage(crate::app::surface_supervisor::SurfaceSupervisor::default());
         let directory=app.state::<AppDataDir>().0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let bridge=Self(Arc::new(Inner {mode:Mutex::new(Mode::Starting),history:app.state::<HistoryService>().inner().clone(),database:directory.join("clipboard.db"),directory,
+        let bridge=Self(Arc::new(Inner {mode:Mutex::new(Mode::Starting),startup:tokio::sync::watch::channel(false).0,history:app.state::<HistoryService>().inner().clone(),database:directory.join("clipboard.db"),directory,
             session:Arc::new(dzc_core::api::SessionHistoryStore::default()),closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}));
         app.manage(bridge.clone());
-        tauri::async_runtime::spawn(async move {if bridge.initialize().await.is_err() {bridge.set_mode(Mode::Unavailable);emit("clipboard-host-unavailable",());}});
+        tauri::async_runtime::spawn(async move {
+            if bridge.initialize().await.is_err() {
+                bridge.set_mode(Mode::Unavailable);
+                emit("clipboard-host-unavailable", ());
+            }
+            bridge.0.startup.send_replace(true);
+        });
+    }
+    pub(crate) async fn wait_for_startup(&self) -> Result<(), String> {
+        let mut startup = self.0.startup.subscribe();
+        startup.wait_for(|finished| *finished).await.map_err(|_| failed())?;
+        self.instance().map(|_| ())
     }
     fn set_mode(&self,mode:Mode) {
         if let Some(app)=app() {crate::app::surface_supervisor::invalidate(app,"host_changed");}
@@ -1089,7 +1100,7 @@ mod tests {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
             let original=dzc_host::controller::start(&database,&executable,true).await.unwrap();
             assert!(!original.capture_owner);
-            let bridge=DesktopHost(Arc::new(Inner{mode:Mutex::new(Mode::Remote(original.state.service_instance_id.clone())),history,
+            let bridge=DesktopHost(Arc::new(Inner{mode:Mutex::new(Mode::Remote(original.state.service_instance_id.clone())),startup:tokio::sync::watch::channel(true).0,history,
                 directory,database:database.clone(),session:Arc::new(dzc_core::api::SessionHistoryStore::default()),closing:AtomicBool::new(false),writer:Mutex::new(None),server:Mutex::new(None),restore:Mutex::new(None),profile_move:Default::default()}));
             bridge.prepare_update().await.unwrap();
             assert!(dzc_host::controller::status(&database).await.is_err());

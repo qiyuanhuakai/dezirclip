@@ -55,7 +55,7 @@ AlmaLinux / RHEL 8 对应为 `sudo dnf install dbus-libs libgcc`。Bash 输入�
 
 包内 `COMPATIBILITY.json` 记录实际二进制 SHA-256、直接动态依赖、glibc 符号版本（包括弱符号）。CI 会拒绝高于 glibc 2.28 的要求或混入 GTK、WebKit、PipeWire 等桌面库。校验下载包时，先核对同名 `.sha256` 文件；兼容报告也与打包的二进制一起验证。
 
-Linux 原生剪贴板读写需要当前系统的 X11 图形会话，Wayland 原生适配仍未提供。在 SSH 终端中，可显式通过 OSC52 将远程文本复制到支持并允许该功能的本地终端：
+Linux 原生剪贴板读写需要可访问的 X11 会话，或提供 Data Control 的 Wayland 会话。在 SSH 终端中，可通过 OSC52 将远程文本复制到支持该功能的本地终端。
 
 ```bash
 dzc copy 142 --target osc52
@@ -63,4 +63,4 @@ dzc copy 142 --target osc52
 
 此操作无需远程 GUI，但不读取剪贴板或同步历史；最多 100000 个原始 UTF-8 字节。终端支持和权限仍决定是否实际写入。详见集成指南的 SSH 章节。
 
-DezirClip 是 [jimuzhe/tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard) 的本地 Windows/Linux X11 分支，采用 GPL-3.0。压缩包内 `LICENSE` 保留适用许可证。源码与发布版本见 [项目仓库](https://github.com/qiyuanhuakai/dezirclip)。
+DezirClip 从 tiez-clipboard 派生，支持 Windows、Linux X11 和原生 Wayland，采用 GPL-3.0。压缩包内 `LICENSE` 保留适用许可证。 [上游仓库](https://github.com/jimuzhe/tiez-clipboard) · [DezirClip 仓库](https://github.com/qiyuanhuakai/dezirclip)

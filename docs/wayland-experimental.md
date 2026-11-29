@@ -1,4 +1,4 @@
-# Wayland Clipboard Experimental
+# 原生 Wayland 兼容性
 
 Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Unix socket 和官方生成的 Wayland 协议绑定；不启动 `wl-copy`、`wl-paste`、`xclip`、`xsel` 或 `xdotool`，不以 XWayland 连接代替原生 Wayland 能力。
 
@@ -65,6 +65,8 @@ Wayland 的主窗口固定按钮可以让窗口在失焦后保持可见，便于
 历史预览使用相对卡片定位的 Wayland 弹出层。在 GNOME 46 和 CachyOS 的 KWin 6.8.3 上，两端均通过悬浮显示、移入预览时保留主窗口键盘焦点、离开后关闭的检查。GNOME 还验证了再次悬浮、切换应用后关闭，以及主窗口靠近右边缘时预览翻到左侧。
 
 如果桌面没有提供全局快捷键门户，两端均可从「设置 → 工具」打开快贴。在 GNOME 46 的原生 Wayland 会话中，两端都通过列表和双环将所选条目复制到剪贴板，收起面板后使用 Ctrl+V 将完整文本粘贴到独立的 GTK 编辑器。双环贴边、收起成把手与再次展开需要桌面提供 Layer Shell。
+
+也可以在系统的自定义快捷键中绑定 `dezirclip --quick-paste`（Tauri）或 `dezirclip-mygo --quick-paste`（MyGo）。首次执行会直接打开快贴，已有后台实例时会由该实例打开或关闭快贴。GNOME 46 实测覆盖两端的列表和双环、关闭快速粘贴时忽略请求，以及面板关闭后在独立 GTK 编辑器中粘贴。
 
 全屏和区域截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，全屏截图直接复制系统批准的图像。支持 Layer Shell 时，全屏截图会在合成器选定的输出上显示缩略图，从中央缩向右下角后消失。浮层不接受鼠标或键盘输入。缺少 Layer Shell 或隐私会话正在运行时，使用不带图像的桌面通知。区域截图将批准的画面按原比例放进选择器，拖选后只复制选区，取消保留剪贴板原值。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中，两端通过了 1280×720 全屏截图、缩略图反馈、输入焦点保留和通知回退，以及 360×190 区域重复截图和取消测试。
 

@@ -1,6 +1,6 @@
 # dzc CLI 使用文档
 
-`dzc` 是 DezirClip 的本地数据与剪贴板接口，支持 Windows 和 Linux X11。历史命令直接访问桌面端共用的 SQLite 数据库，GUI 未运行时仍可使用；原生系统剪贴板命令需要可访问的图形会话，OSC52 文本写入使用控制终端，可在 SSH 会话中工作。`dzc` 本身不发起网络请求。
+`dzc` 是 DezirClip 的本地数据与剪贴板接口，支持 Windows、Linux X11 和原生 Wayland。历史命令可直接访问共用的 SQLite 数据库，GUI 未运行时仍可使用。原生剪贴板命令需要可访问的图形会话，OSC52 文本写入可使用 SSH 控制终端。`dzc` 本身不发起网络请求。
 
 记录 ID 是当前数据库内的整数标识，`timestamp` 是毫秒级 Unix 时间戳。`list`、`search` 按置顶顺序、时间和 ID 排序；`get latest` 按时间和 ID 取最新记录，不受置顶顺序影响。导入替换、删除或更换数据库后，应重新查询 ID。
 
@@ -290,9 +290,9 @@ dzc copy 142 --quiet
 
 `write` 的内容可来自字面文本、`-` 标准输入或 `@<路径>` 文件。图片应通过文件或二进制标准输入提供。`copy ID` 恢复历史记录的文本、HTML、图片或文件格式；它只更新剪贴板，之后由用户或 Shell 集成决定如何使用，不自动按 Enter 或向目标应用发送粘贴快捷键。`get`/`add` 操作历史，`clipboard read/write` 操作当前剪贴板；GUI 正在监听时，系统剪贴板写入可能被正常捕获为历史。
 
-Windows 使用原生剪贴板接口。Linux X11 不依赖 `xclip`、`xsel` 或 `wl-copy`：写入后由轻量后台进程持有 selection 并响应粘贴请求，其他应用替换剪贴板后自动退出。GUI 关闭时也能写入。后台进程被手动终止或 X11 会话结束后，内容可能失效。GUI 自动粘贴按键仍使用 `xdotool`。
+Linux 使用 X11 剪贴板接口或 Wayland Data Control。写入后由轻量后台进程持有 selection 并响应粘贴请求，其他应用替换剪贴板后自动退出。GUI 关闭时也能写入。后台进程被手动终止或图形会话结束后，内容可能失效。 [Wayland 兼容性](./wayland-experimental.md)
 
-无可访问的 X11/Windows 桌面会话时，历史命令仍可工作，原生系统剪贴板命令会报错。SSH 下 `--target native` 操作的是进程能访问的远程图形会话，不自动转发到本地电脑。完整 Wayland 桌面支持暂缓；通过终端发送 OSC52 文本不等于支持 Wayland 后台剪贴板监听。
+缺少可访问的图形会话或 Wayland Data Control 时，历史命令仍可工作，原生剪贴板命令会报错。SSH 下 `--target native` 操作进程能访问的远程图形会话，`--target osc52` 可将文本发送给支持该功能的本地终端。
 
 ### SSH：用 OSC52 将远程文本复制到本地
 
@@ -428,7 +428,7 @@ fi
 - Windows：`%APPDATA%\io.github.qiyuanhuakai.dezirclip\clipboard.db`，不存在时回退旧目录 `%APPDATA%\com.tiez.clipboard\clipboard.db`。
 - Linux：`$XDG_DATA_HOME/io.github.qiyuanhuakai.dezirclip/clipboard.db`，未设置时使用 `$HOME/.local/share/io.github.qiyuanhuakai.dezirclip/clipboard.db`。
 
-这些变量选择历史数据库，不改变系统剪贴板会话。Linux 原生剪贴板还依赖 `DISPLAY`、X11 授权等会话环境。
+这些变量只选择历史数据库。Linux 原生剪贴板依据当前图形会话和访问权限连接 Wayland 或 X11，可运行 `dzc capabilities --json` 检查。
 
 未指定数据库环境变量时，CLI 与 GUI 使用相同的数据目录规则：可执行文件旁已存在的 `data/` 目录优先；否则遵循默认应用数据目录中的 `datapath.txt` 自定义目录指向，再回退到默认目录。处于同一宿主机用户环境的普通独立 CLI 与桌面安装共享历史；Flatpak 沙箱的默认环境单独隔离，见上方安装说明。单独创建 `data/` 会让该解压位置使用独立的可携式历史。GUI 首次启动不会用旧目录的较大数据库覆盖已由 CLI 创建的新数据库。
 

@@ -327,6 +327,11 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				reconnect(nil)
 				return
 			}
+			if command == quickPasteActivation {
+				activationStarted = time.Time{}
+				panel.ShowDesktop()
+				return
+			}
 			if commands != nil {
 				if closing {
 					if reopen != "settings" {

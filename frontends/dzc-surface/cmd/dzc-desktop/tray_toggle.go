@@ -6,7 +6,7 @@ func recoveredActivation(command string) string {
 	if command == "" {
 		return "minimized"
 	}
-	if command == "settings" || command == "search" {
+	if command == "settings" || command == "search" || command == quickPasteActivation {
 		return command
 	}
 	return "show"

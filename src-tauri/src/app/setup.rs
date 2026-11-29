@@ -23,10 +23,16 @@ use tray::{register_open_settings_panel_events, setup_tray};
 use window::{apply_initial_theme, setup_main_window};
 
 pub(crate) use shortcuts::dispatch_global_shortcut;
+pub(crate) use shortcuts::queue_quick_paste_toggle;
 pub use shortcuts::handle_global_shortcut;
 pub(super) use window::restore_recreated_appearance;
 pub use window::handle_window_event;
 pub(crate) use window::is_background_launch;
+
+pub(crate) fn is_wayland_quick_paste_launch(args: &[String]) -> bool {
+    matches!(args, [_, command] if command == "--quick-paste")
+        && dzc_platform::runtime::is_native_wayland()
+}
 
 #[cfg(target_os = "linux")]
 fn linux_service_disabled(service: &str) -> bool {
@@ -89,7 +95,9 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     spawn_sensitive_alignment(app_handle.clone());
 
     // 6. Window Initialization (Pinned/Focus)
-    setup_main_window(app, &settings);
+    let args: Vec<String> = std::env::args().collect();
+    let quick_paste_launch = is_wayland_quick_paste_launch(&args);
+    setup_main_window(app, &settings, is_background_launch(&args) || quick_paste_launch);
 
     // 6.1 External Drag-Drop (Web Images)
     #[cfg(windows)]
@@ -121,6 +129,10 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     // 11. TaskbarCreated & Subclass
     #[cfg(target_os = "windows")]
     setup_taskbar_listener(app);
+
+    if quick_paste_launch {
+        queue_quick_paste_toggle(app_handle);
+    }
 
     Ok(())
 }

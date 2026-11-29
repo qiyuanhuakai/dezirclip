@@ -18,6 +18,7 @@ import (
 
 const residentInterface = "io.github.qiyuanhuakai.DezirClip.MyGo"
 const residentPath dbus.ObjectPath = "/io/github/qiyuanhuakai/DezirClip/MyGo"
+const quickPasteActivation = "quick-paste"
 
 func desktopActivation(args []string) string {
 	if len(args) == 1 {
@@ -28,6 +29,8 @@ func desktopActivation(args []string) string {
 			return "settings"
 		case "--search":
 			return "search"
+		case "--" + quickPasteActivation:
+			return quickPasteActivation
 		}
 	}
 	return ""
@@ -60,7 +63,7 @@ func setupResidentActivation(owner *client.Client, minimized bool, activation st
 	name := fmt.Sprintf("%s.p%x", residentInterface, key[:16])
 	err = bus.ExportMethodTable(map[string]any{"Present": func(command string) *dbus.Error {
 		switch command {
-		case "show", "settings", "search":
+		case "show", "settings", "search", quickPasteActivation:
 			mygo.App.WhenReady(func() { present(command) })
 			return nil
 		default:

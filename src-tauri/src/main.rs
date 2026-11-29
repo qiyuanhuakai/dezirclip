@@ -235,7 +235,10 @@ fn main() {
 
     if !cfg!(debug_assertions) || dzc_platform::runtime::is_native_wayland() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if dzc_platform::runtime::is_native_wayland() && !setup::is_background_launch(&args) {
+            if setup::is_wayland_quick_paste_launch(&args) {
+                let activation_app = app.clone();
+                let _ = app.run_on_main_thread(move || setup::queue_quick_paste_toggle(activation_app));
+            } else if dzc_platform::runtime::is_native_wayland() && !setup::is_background_launch(&args) {
                 let activation_app = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Err(error) = app::window_manager::focus_clipboard_window(activation_app) {
