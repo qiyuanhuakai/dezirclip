@@ -243,6 +243,12 @@ fn main_blur_can_hide(window: &tauri::Window) -> bool {
         return false;
     }
 
+    // Wayland can move keyboard focus away while the source still owns a drag.
+    // Hiding the source surface before the drop cancels the compositor transfer.
+    if crate::infrastructure::file_drag::active() {
+        return false;
+    }
+
     if window.app_handle().webview_windows().iter().any(|(label, preview)|
         crate::infrastructure::preview_activation::is_preview_label(label) && preview.is_focused().unwrap_or(false)) {
         return false;
