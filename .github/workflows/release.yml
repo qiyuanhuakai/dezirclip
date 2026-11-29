@@ -319,6 +319,17 @@ jobs:
             $bundle += 'nsis'
           } else {
             $bundle += 'deb,appimage'
+            $multiarch = $env:TARGET_TRIPLE.Split('-')[0] + '-linux-gnu'
+            $layerShell = "/usr/lib/$multiarch/libgtk-layer-shell.so.0"
+            $layerShellLicense = '/usr/share/doc/libgtk-layer-shell0/copyright'
+            if (!(Test-Path -LiteralPath $layerShell -PathType Leaf) -or
+                !(Test-Path -LiteralPath $layerShellLicense -PathType Leaf)) {
+              throw 'The AppImage builder requires libgtk-layer-shell0'
+            }
+            $config.bundle = @{ linux = @{ appimage = @{ files = @{
+              'usr/lib/libgtk-layer-shell.so.0' = $layerShell
+              'usr/share/doc/libgtk-layer-shell0/copyright' = $layerShellLicense
+            } } } }
           }
           Set-Content -LiteralPath $override -Value ($config | ConvertTo-Json -Depth 6 -Compress) -Encoding utf8
           $bundle += @('--config', $override)

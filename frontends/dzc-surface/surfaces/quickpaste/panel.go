@@ -56,7 +56,6 @@ type Panel struct {
 	ringMoveEpoch   uint64
 	ringGripHovered bool
 	ringDragBlur    bool
-	layerRingOffset ui.Point
 	list            *ui.ListState
 	prefetch        pagePrefetch
 	viewRows        *model.View
@@ -640,7 +639,6 @@ func (p *Panel) dismiss(reason string) {
 }
 
 func (p *Panel) hideLocal() bool {
-	p.layerRingOffset = ui.Point{}
 	if p.displayCancel != nil {
 		p.displayCancel()
 		p.displayCancel = nil

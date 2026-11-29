@@ -51,6 +51,8 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const [category, setCategory] = useState<string | null>(null);
   const [entrySlots, setEntrySlots] = useState(8);
   const ringDragging = useRef(false);
+  const layerRevision = useRef<string | null>(null);
+  const layerDrag = useRef<{ pointerId: number; x: number; y: number; revision: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const historyLimit = useRef(LIST_HISTORY_LIMIT);
@@ -152,7 +154,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       captured.invalidate();
       fetchRecent();
     });
-    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean }>("quick-paste-placement", ({ payload }) => {
+    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean; layer_drag_revision?: string | null }>("quick-paste-placement", ({ payload }) => {
       if (disposed) return;
       const nextRing = payload.layout === "ring";
       const limit = nextRing ? RING_HISTORY_LIMIT : LIST_HISTORY_LIMIT;
@@ -164,6 +166,8 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         fetchRecent();
       }
       ringDragging.current = false;
+      layerDrag.current = null;
+      layerRevision.current = payload.layer_drag_revision ?? null;
       setRing(nextRing);
       setCopyOnly(payload.copy_only === true);
       const side = payload.dock === "left" || payload.dock === "right" || payload.dock === "top" ? payload.dock : "";
@@ -326,12 +330,33 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         <div className="quick-paste-ring-grip" data-dock={dock} role="img"
           aria-label="拖动快贴面板" title="拖动快贴面板"
           onPointerDown={event => {
-            if (event.button === 0) {
-              event.preventDefault();
-              ringDragging.current = true;
-              void getCurrentWindow().startDragging().catch(() => { ringDragging.current = false; });
+            if (event.button !== 0) return;
+            event.preventDefault();
+            const revision = layerRevision.current;
+            if (revision !== null) {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              layerDrag.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, revision };
+              return;
             }
+            ringDragging.current = true;
+            void getCurrentWindow().startDragging().catch(() => { ringDragging.current = false; });
           }}
+          onPointerUp={event => {
+            const drag = layerDrag.current;
+            if (!drag || event.pointerId !== drag.pointerId) return;
+            layerDrag.current = null;
+            const { clientX: x, clientY: y } = event;
+            if (Math.hypot(x - drag.x, y - drag.y) < 4) return;
+            void invoke<[QuickPasteDock | null, number | null] | null>("dock_quick_paste_ring", {
+              dropPoint: { x, y, revision: drag.revision },
+            }).then(placement => {
+              if (placement && layerRevision.current === drag.revision) {
+                setDock(placement[0] ?? "");
+                setEntrySlots(placement[1] ?? (placement[0] ? 5 : 8));
+              }
+            }, () => undefined);
+          }}
+          onLostPointerCapture={() => { layerDrag.current = null; }}
         ><span /></div>
         <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel="剪贴板类型" entryLabel={copyOnly ? "选择要复制的条目" : "剪贴板条目"}
         categories={RING_TYPES.map(([id, label]) => ({ id, label, compactLabel: id === "rich_text" ? "富文" : label, active: activeCategory === id,

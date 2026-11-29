@@ -279,19 +279,43 @@ async fn wait_for_native_presentation<F: std::future::Future<Output = Result<boo
     }
 }
 
+#[derive(serde::Deserialize)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub struct RingDrop {
+    x: f64,
+    y: f64,
+    revision: String,
+}
+
 #[tauri::command]
 pub fn dock_quick_paste_ring(
     app: AppHandle,
     window: tauri::WebviewWindow,
     current_dock: Option<String>,
+    drop_point: Option<RingDrop>,
 ) -> Result<Option<(Option<String>, Option<u8>)>, String> {
-    super::capability_cmd::require_desktop_interaction()?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = drop_point;
     if window.label() != QUICK_PASTE_LABEL || !window.is_visible().unwrap_or(false) {
         return Ok(None);
     }
     let presentation = crate::app::surface_supervisor::quick_paste_presentation(&app);
     if !presentation.ring {
         return Ok(None);
+    }
+    #[cfg(target_os = "linux")]
+    if dzc_platform::runtime::is_native_wayland() {
+        let Some(point) = drop_point else { return Ok(None); };
+        let revision = point.revision.parse::<u64>().map_err(|_| "QuickPasteRequestCancelled")?;
+        if !crate::app::surface_supervisor::route_current(&app, revision) {
+            return Ok(None);
+        }
+        let Some(panel) = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(&window) else { return Ok(None); };
+        let Some((cursor, size)) = panel.drop_in_output(point.x, point.y) else { return Ok(None); };
+        let (rect, _, dock) = crate::app::surface_supervisor::geometry_in_output(cursor, tauri::PhysicalPosition::new(0, 0), size, 1.0, true)?;
+        panel.place(rect.x as i32, rect.y as i32, rect.width as i32, rect.height as i32);
+        let slots = presentation.entry_slots(dock.is_some());
+        return Ok(Some((dock, slots)));
     }
     let (rect, _, dock) = crate::app::surface_supervisor::geometry(&app, true)?;
     if dock == current_dock {
@@ -309,12 +333,20 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
     let presentation = crate::app::surface_supervisor::quick_paste_presentation(app);
     let copy_only = dzc_platform::runtime::is_native_wayland();
     let mut dock = None;
-    let _ = window.set_shadow(!presentation.ring);
+    #[cfg(target_os = "linux")]
+    let layer = copy_only.then(|| crate::infrastructure::linux_api::layer_panel::LayerPanel::prepare(window)).flatten();
+    #[cfg(target_os = "linux")]
+    let layer_drag = layer.is_some();
+    #[cfg(not(target_os = "linux"))]
+    let layer_drag = false;
+    let _ = window.set_shadow(!presentation.ring && !layer_drag);
     if presentation.ring {
         #[cfg(target_os = "windows")]
         super::ui_cmd::clear_windows_backdrop(window);
         if copy_only {
-            let _ = window.set_size(tauri::LogicalSize::new(440., 440.));
+            if !layer_drag {
+                let _ = window.set_size(tauri::LogicalSize::new(440., 440.));
+            }
         } else if let Ok((rect, _, side)) = crate::app::surface_supervisor::geometry(app, true) {
             let _ = window.set_size(tauri::PhysicalSize::new(rect.width, rect.height));
             let _ = window.set_position(tauri::PhysicalPosition::new(rect.x as i32, rect.y as i32));
@@ -322,7 +354,11 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
         } else {
             let _ = window.set_size(tauri::LogicalSize::new(440., 440.));
         }
-    } else if let Some(cursor) = (!copy_only).then(|| window.cursor_position().ok()).flatten() {
+    } else if copy_only {
+        if !layer_drag {
+            let _ = window.set_size(tauri::LogicalSize::new(f64::from(DEFAULT_WIDTH), f64::from(DEFAULT_HEIGHT)));
+        }
+    } else if let Ok(cursor) = window.cursor_position() {
         let _ = window.set_size(tauri::LogicalSize::new(f64::from(DEFAULT_WIDTH), f64::from(DEFAULT_HEIGHT)));
         let cursor_x = cursor.x.round() as i32;
         let cursor_y = cursor.y.round() as i32;
@@ -343,9 +379,18 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
         let (x, y) = compute_quick_paste_position(cursor_x, cursor_y, win_w, win_h, monitor);
         let _ = window.set_position(tauri::Position::Physical(tauri::PhysicalPosition { x, y }));
     }
+    #[cfg(target_os = "linux")]
+    if let Some(layer) = &layer {
+        if presentation.ring {
+            layer.center(440, 440);
+        } else {
+            layer.center(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+        }
+    }
     let entry_slots = presentation.entry_slots(dock.is_some());
     let _ = app.emit_to(QUICK_PASTE_LABEL, "quick-paste-placement", serde_json::json!({
         "layout": presentation.layout(), "dock": dock, "entry_slots": entry_slots, "copy_only": copy_only,
+        "layer_drag_revision": layer_drag.then(|| ticket.revision().to_string()),
     }));
 
     let _ = window.set_ignore_cursor_events(false);
@@ -369,7 +414,9 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
     }
     #[cfg(target_os = "linux")]
     if !dzc_platform::runtime::is_native_wayland() { return Ok(()); }
-    window.set_focus().map_err(|e| format!("Failed to focus quick-paste window: {e}"))?;
+    if !layer_drag {
+        window.set_focus().map_err(|e| format!("Failed to focus quick-paste window: {e}"))?;
+    }
     // Tell the panel it is on screen.
     //
     // A capture is only pushed to the frontend while the main window is on

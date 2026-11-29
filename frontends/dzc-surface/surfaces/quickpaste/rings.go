@@ -95,20 +95,8 @@ func (p *Panel) applyRingDrop(window *mygo.Window, cursor mygo.Point, area mygo.
 func (p *Panel) trackLayerRingDrag(grip ui.Element, x, y float32) {
 	// The compositor owns pointer coordinates. Keep the layer fixed during
 	// the implicit grab so every event has the same surface-local origin.
-	if dx, dy, moved := grip.Dragged(); moved {
-		p.layerRingOffset.X += dx
-		p.layerRingOffset.Y += dy
-	}
-	if grip.PressCanceled() {
-		p.layerRingOffset = ui.Point{}
-		return
-	}
+	pointerX, pointerY, _ := grip.PointerPosition()
 	if _, _, released := grip.DragEnded(); !released {
-		return
-	}
-	offset := p.layerRingOffset
-	p.layerRingOffset = ui.Point{}
-	if offset == (ui.Point{}) {
 		return
 	}
 	window := p.window
@@ -118,8 +106,8 @@ func (p *Panel) trackLayerRingDrag(grip ui.Element, x, y float32) {
 		return
 	}
 	cursor := mygo.Point{
-		X: content.X + int(x+ringGripWidth/2+offset.X),
-		Y: content.Y + int(y+ringGripHeight/2+offset.Y),
+		X: content.X + int(x+pointerX),
+		Y: content.Y + int(y+pointerY),
 	}
 	p.applyRingDrop(window, cursor, area, true)
 }

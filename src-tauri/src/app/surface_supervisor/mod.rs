@@ -279,12 +279,19 @@ pub(crate) fn geometry(app: &AppHandle, ring: bool) -> Result<(SurfacePhysicalRe
         .monitor_from_point(cursor.x, cursor.y)
         .map_err(error)?
         .ok_or("SurfaceGeometryUnavailable")?;
-    let scale = monitor.scale_factor();
-    if !scale.is_finite() || scale <= 0.0 {
+    geometry_in_output(cursor, *monitor.position(), *monitor.size(), monitor.scale_factor(), ring)
+}
+
+pub(crate) fn geometry_in_output(
+    cursor: tauri::PhysicalPosition<f64>,
+    origin: tauri::PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    scale: f64,
+    ring: bool,
+) -> Result<(SurfacePhysicalRect, f64, Option<String>), String> {
+    if !scale.is_finite() || scale <= 0.0 || size.width == 0 || size.height == 0 {
         return Err("SurfaceGeometryUnavailable".into());
     }
-    let size = monitor.size();
-    let origin = monitor.position();
     let dock = ring.then(|| {
         let top = cursor.y - f64::from(origin.y);
         let left = cursor.x - f64::from(origin.x);

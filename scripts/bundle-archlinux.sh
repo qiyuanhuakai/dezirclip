@@ -78,5 +78,5 @@ EOF
     grep -Fxq 'arch = x86_64' < <(bsdtar -xOf "$package" .PKGINFO)
 )
 
-build_package dezirclip-bin Tauri DezirClip "$tauri_deb"     usr/share/applications/DezirClip.desktop usr/bin/dezirclip     gtk3 webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 libxi libxrandr libxtst
+build_package dezirclip-bin Tauri DezirClip "$tauri_deb"     usr/share/applications/DezirClip.desktop usr/bin/dezirclip     gtk3 gtk-layer-shell webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 libxi libxrandr libxtst
 build_package dezirclip-mygo-bin 'MyGo Native' DezirClip-MyGo "$mygo_deb"     usr/share/applications/DezirClip-MyGo.desktop usr/bin/dezirclip-mygo     gtk3 gtk-layer-shell webkit2gtk-4.1 gst-plugins-base gst-plugins-good xdg-utils libx11 libxi libxrandr libxtst dbus
