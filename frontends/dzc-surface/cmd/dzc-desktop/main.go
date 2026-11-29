@@ -201,6 +201,7 @@ func run() error {
 		return client.ErrProtocol
 	}
 	mygo.App.SetName("DezirClip MyGo")
+	platform.SetDesktopEntryIdentity()
 	if !mainWindow {
 		return runResident(actions, minimized, activation, updateWindowPipe)
 	}

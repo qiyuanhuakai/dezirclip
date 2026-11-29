@@ -10,6 +10,7 @@ use zbus::{
 const BUS: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const INTERFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
+const REGISTRY: &str = "org.freedesktop.host.portal.Registry";
 type Options<'a> = HashMap<&'a str, Value<'a>>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -180,11 +181,38 @@ fn trigger(chord: &str) -> String {
         .join("+")
 }
 
+fn desktop_id() -> String {
+    // Tauri's Linux packages install DezirClip.desktop. An integrated
+    // AppImage can instead be launched through a prefixed desktop file.
+    for key in ["GIO_LAUNCHED_DESKTOP_FILE", "BAMF_DESKTOP_FILE_HINT"] {
+        if let Some(id) = std::env::var_os(key).and_then(|path| {
+            std::path::Path::new(&path)
+                .file_stem()
+                .and_then(|name| name.to_str())
+                .map(str::to_owned)
+        }) {
+            if id == "DezirClip" || id.ends_with("-DezirClip") {
+                return id;
+            }
+        }
+    }
+    "DezirClip".to_owned()
+}
+
 async fn listen(
     app: &AppHandle,
     bindings: &Bindings,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let connection = Connection::session().await?;
+    // Newer portals require an application ID on this exact connection before
+    // any other portal call. Older releases and peers with an existing identity
+    // can still use GlobalShortcuts even when registration is unavailable.
+    let registry = Proxy::new(&connection, BUS, PATH, REGISTRY).await?;
+    let _ = tokio::time::timeout(
+        Duration::from_secs(4),
+        registry.call::<_, _, ()>("Register", &(desktop_id(), Options::new())),
+    )
+    .await;
     let probe = Proxy::new(&connection, BUS, PATH, INTERFACE).await?;
     let _: u32 = tokio::time::timeout(Duration::from_secs(4), probe.get_property("version"))
         .await?
