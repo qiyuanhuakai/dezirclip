@@ -29,8 +29,7 @@ export function usedNativeMainMessageKeys() {
   return [...keys].sort();
 }
 
-function generate(check) {
-  const keys = usedNativeMainMessageKeys();
+export function generateNativeMainMessages({ check = false, keys = usedNativeMainMessageKeys() } = {}) {
   const messages = {};
   for (const [locale, dictionary] of Object.entries({ en, zh, tw })) {
     messages[locale] = {};
@@ -52,5 +51,5 @@ function generate(check) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  generate(process.argv.includes("--check"));
+  generateNativeMainMessages({ check: process.argv.includes("--check") });
 }

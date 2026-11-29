@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { usedNativeMainMessageKeys } from "./generate-mygo-main-messages.mjs";
+import { generateNativeMainMessages, usedNativeMainMessageKeys } from "./generate-mygo-main-messages.mjs";
 
 const rootDir = process.cwd();
 const srcDir = path.join(rootDir, "src");
@@ -134,7 +134,8 @@ const run = async () => {
   }
 
   const files = await collectFiles(srcDir);
-  const usedKeys = new Set(usedNativeMainMessageKeys());
+  const nativeKeys = usedNativeMainMessageKeys();
+  const usedKeys = new Set(nativeKeys);
   const templatePatterns = [];
 
   for (const file of files) {
@@ -203,7 +204,8 @@ const run = async () => {
     return;
   }
 
-  console.log("\n✅ i18n key 一致");
+  generateNativeMainMessages({ check: true, keys: nativeKeys });
+  console.log("\n✅ i18n key 与 MyGo 嵌入文件一致");
 };
 
 run().catch((error) => {

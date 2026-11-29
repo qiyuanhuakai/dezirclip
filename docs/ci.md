@@ -58,6 +58,7 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 
 | 条件 | 主执行位置 | 执行边界 |
 |---|---|---|
+| 翻译键与 MyGo 嵌入译文 | Frontend 的 i18n 检查 | 核对三语词典和实际签入的 MyGo JSON。开发检查与发布源码准入共用这一入口。原生构建继续核对嵌入文件 |
 | 可移植的打包、发布恢复、Flatpak 验证器和诊断脚本契约 | 前端任务的共享工具检查 | 同一轮运行一次。Standalone 保留归档 ABI、解包与实际运行验收。Flatpak 保留实际包的安装和运行验证 |
 | 真实 SQLite 夹具、Rust 构建身份和平台打包工具 | Linux、Windows 可执行的桌面任务 | 保留对应 Python、SQLite、Rust 工具。Linux 的私有挂载和凭据负例须实际通过 |
 | Windows NSIS 卸载钩子夹具 | 当前 MyGo 包的打包验收 | 安装 NSIS 后必跑，零用例或跳过视为失败 |

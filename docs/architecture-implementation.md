@@ -618,3 +618,13 @@ Windows、Linux Go 测试与 Linux 运行时竞态检查通过。X11 对原生�
 `5a205372` 的只读预演首轮用时 11 分 49 秒。四个桌面目标与四个 CLI producer 全部通过。按 artifact ID `15291984835` 读回报告，ZIP 的 SHA-256 为 `86782597b85b889d37eccfb8e04e7408dd99bfe7d090fafea2fcbbee86a25740`。逐项核对 40 项产物、12 份签名和 54 个包内程序。两份 ZIP 都属于独立 CLI，Windows 无桌面便携 ZIP，全平台无 Flatpak。 [四目标打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46216867668)
 
 随后按原 run、attempt 与 artifact ID 运行同批安装包，首轮用时 2 分 33 秒。Windows x64 的两种安装器完成安装、从已发布 RC5 升级、重装和卸载。Linux x64 的 8 份及 ARM64 的 6 份包通过实际运行，分别完成 6 组和 4 组包管理器事务。按 ID `15293710051`、`15293336773`、`15293405954` 及 `15292979455` 逐份读回，安装程序、包内三组件摘要与生产报告一致。Windows ARM64 已通过静态包核对。生产 tag 的 40+1 封存、发布恢复及更新通道切换仍需真实链路验证。 [同批安装与升级验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46219432730)
+
+### R5a MyGo 条目编辑和授权写入
+
+`9abf3dd1` 将条目编辑器的草稿、确认控件和取消移入原生包。应用层持有原始 Host、隐私代次、条目身份和原文摘要。另一次编辑成功后，旧草稿会得到冲突回执。失焦时，主窗口关闭受保护的编辑器，控制器清除草稿和确认状态。手动添加保留原有分块写入，并拒绝与打开时 Host 不一致的请求。
+
+Windows 和 Linux 的 Go 测试及 Linux 原生与应用包的竞态检查通过。真实 Rust Service 在隔离配置中核对了错误条目时间戳、并发编辑冲突、旧隐私代次、隐私会话的写入确认和错误 Host。X11 从历史卡片右键菜单打开编辑器，实际保存到原条目，验证取消后的草稿未写入，并成功重新打开保存。 [候选源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46224571103)
+
+### C0 开发检查覆盖 MyGo 嵌入译文
+
+日常 Frontend 的 `i18n:check` 使用已扫描的 MyGo 翻译键校验签入的嵌入文件。一次隔离的负例只改动了生成文件中的译文，开发检查返回失效，且保留现场文件。重新生成后检查通过。原生构建继续使用同一生成器独立校验。18 项 CI 策略测试通过。
