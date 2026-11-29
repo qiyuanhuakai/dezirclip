@@ -152,12 +152,12 @@ CONTAINER_RECIPES = {
     ),
     'pacman': (
         None,
-        'pacman -Syu --noconfirm --needed gtk3 webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 '
+        'pacman -Syu --noconfirm --needed gtk3 gtk-layer-shell webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 '
         'libxi libxrandr libxtst gst-plugins-base gst-plugins-good dbus python',
     ),
     'rpm': (
         'fedora:44',
-        'dnf -y --setopt=install_weak_deps=False install gtk3 webkit2gtk4.1 dbus-libs gstreamer1 '
+        'dnf -y --setopt=install_weak_deps=False install gtk3 gtk-layer-shell webkit2gtk4.1 dbus-libs gstreamer1 '
         'gstreamer1-plugins-base gstreamer1-plugins-good libX11 libXi libXrandr libXtst xdg-utils python3',
     ),
 }
