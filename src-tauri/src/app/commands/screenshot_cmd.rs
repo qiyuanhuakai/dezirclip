@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use base64::{engine::general_purpose, Engine as _};
 use serde::Serialize;
@@ -31,7 +32,19 @@ pub(crate) fn clear_capture_feedback(app: &AppHandle) -> u64 {
     generation
 }
 
-fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation: u64, preview: Option<String>) {
+#[derive(Default)]
+struct FeedbackOptions {
+    compact: bool,
+    animate: bool,
+}
+
+fn show_capture_feedback(
+    app: &AppHandle,
+    cursor: Option<(i32, i32)>,
+    generation: u64,
+    preview: Option<String>,
+    options: FeedbackOptions,
+) {
     if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation {
         return;
     }
@@ -44,10 +57,13 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
         let Some(monitor) = monitor else { return; };
         Some(monitor)
     };
-    let timeout = std::time::Duration::from_secs(5);
+    let timeout = Duration::from_secs(5);
     let label = format!("{FEEDBACK_LABEL_PREFIX}{generation}");
     let preview_value = serde_json::to_string(&preview).unwrap_or_else(|_| "null".to_owned());
-    let start_script = format!("globalThis.screenshotFeedback = {preview_value};");
+    let compact = options.compact;
+    let start_script = format!(
+        "globalThis.screenshotFeedback = {preview_value}; globalThis.screenshotFeedbackCompact = {compact};"
+    );
     let builder = tauri::WebviewWindowBuilder::new(
         app, label, tauri::WebviewUrl::App("screenshot-feedback.html".into()),
     )
@@ -56,15 +72,32 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
     .focused(false)
     .focusable(false)
     .decorations(false)
-    .transparent(true)
+    .transparent(!compact)
     .shadow(false)
     .skip_taskbar(true)
     .always_on_top(true)
     .initialization_script(start_script);
-    let area = monitor.as_ref().map(|monitor| *monitor.work_area());
-    let builder = match (area, monitor) {
+    let mut area = monitor.as_ref().map(|monitor| *monitor.work_area());
+    let mut flight = None;
+    let builder = match (area.as_mut(), monitor) {
         (Some(area), Some(monitor)) => {
             let scale = monitor.scale_factor();
+            if compact {
+                let width = ((158.0 * scale).round() as u32).clamp(1, area.size.width.max(1));
+                let height = ((102.0 * scale).round() as u32).clamp(1, area.size.height.max(1));
+                let free_x = area.size.width.saturating_sub(width) as i32;
+                let free_y = area.size.height.saturating_sub(height) as i32;
+                let inset = (20.0 * scale).round() as i32;
+                let origin = area.position;
+                let center = tauri::PhysicalPosition::new(origin.x + free_x / 2, origin.y + free_y / 2);
+                let corner = tauri::PhysicalPosition::new(
+                    origin.x + free_x - inset.min(free_x),
+                    origin.y + free_y - inset.min(free_y),
+                );
+                area.size = tauri::PhysicalSize::new(width, height);
+                area.position = if options.animate { center } else { corner };
+                flight = options.animate.then_some((center, corner));
+            }
             builder
                 .position(f64::from(area.position.x) / scale, f64::from(area.position.y) / scale)
                 .inner_size(f64::from(area.size.width) / scale, f64::from(area.size.height) / scale)
@@ -102,7 +135,27 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
         }
         let _ = window.eval("globalThis.showScreenshotFeedback()");
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(if native_wayland { 1280 } else { 1020 })).await;
+            let started = tokio::time::Instant::now();
+            if let Some((center, corner)) = flight {
+                let travel = Duration::from_millis(350);
+                loop {
+                    if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation {
+                        return;
+                    }
+                    let t = (started.elapsed().as_secs_f64() / travel.as_secs_f64()).min(1.0);
+                    let eased = 1.0 - (1.0 - t).powi(3);
+                    let position = tauri::PhysicalPosition::new(
+                        center.x + (f64::from(corner.x - center.x) * eased).round() as i32,
+                        center.y + (f64::from(corner.y - center.y) * eased).round() as i32,
+                    );
+                    if window.set_position(position).is_err() || t >= 1.0 {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(16)).await;
+                }
+            }
+            let duration = Duration::from_millis(if native_wayland { 1280 } else { 1020 });
+            tokio::time::sleep_until(started + duration).await;
             let _ = window.destroy();
         });
     })
@@ -116,15 +169,22 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
 }
 
 #[cfg(target_os = "linux")]
-async fn can_show_wayland_feedback(app: &AppHandle) -> bool {
+async fn capture_feedback_options(app: &AppHandle, native_wayland: bool) -> Option<FeedbackOptions> {
     let (send, receive) = tokio::sync::oneshot::channel();
-    if app.run_on_main_thread(move || {
-        let _ = send.send(crate::infrastructure::linux_api::layer_panel::LayerPanel::supported());
-    }).is_err() {
-        return false;
-    }
-    tokio::time::timeout(std::time::Duration::from_millis(250), receive)
-        .await.ok().and_then(Result::ok).unwrap_or(false)
+    app.run_on_main_thread(move || {
+        use gtk::prelude::GtkSettingsExt;
+        let options = if native_wayland {
+            crate::infrastructure::linux_api::layer_panel::LayerPanel::supported()
+                .then(FeedbackOptions::default)
+        } else {
+            // A full-screen WebKit surface can cover the desktop before it renders on X11.
+            let animate = gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations());
+            Some(FeedbackOptions { compact: true, animate })
+        };
+        let _ = send.send(options);
+    }).ok()?;
+    tokio::time::timeout(Duration::from_millis(250), receive)
+        .await.ok().and_then(Result::ok).flatten()
 }
 
 enum FrozenCaptureTicket {
@@ -849,14 +909,14 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
     let feedback_generation = clear_capture_feedback(&app);
     #[cfg(target_os = "linux")]
-    let can_animate = !native_wayland || can_show_wayland_feedback(&app).await;
+    let feedback_options = capture_feedback_options(&app, native_wayland).await;
     #[cfg(not(target_os = "linux"))]
-    let can_animate = true;
+    let feedback_options = Some(FeedbackOptions::default());
     let mut saved_to_history = false;
     let (result, preview) = if let Some((mut client, delivery)) = host.screen_client(false).await? {
         saved_to_history = matches!(delivery, ScreenDelivery::SaveToHistory);
         let delivery = match delivery {
-            ScreenDelivery::Copy { preview } => ScreenDelivery::Copy { preview: preview && can_animate },
+            ScreenDelivery::Copy { preview } => ScreenDelivery::Copy { preview: preview && feedback_options.is_some() },
             ScreenDelivery::SaveToHistory => ScreenDelivery::SaveToHistory,
         };
         capture_host_display(&mut client, cursor, delivery).await?
@@ -871,9 +931,11 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
         copy_screenshot_to_clipboard(&result)?;
         (result, None)
     };
-    if !native_wayland || preview.is_some() {
+    if let Some(options) = feedback_options.filter(|_| !native_wayland || preview.is_some()) {
         let feedback_app = app.clone();
-        tauri::async_runtime::spawn_blocking(move || show_capture_feedback(&feedback_app, cursor, feedback_generation, preview));
+        tauri::async_runtime::spawn_blocking(move || {
+            show_capture_feedback(&feedback_app, cursor, feedback_generation, preview, options);
+        });
     }
     let key = if saved_to_history {
         host.refresh_embedded_history();

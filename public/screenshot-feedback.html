@@ -25,6 +25,8 @@
   }
   #feedback img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 8px; }
   .visible #feedback { animation: feedback-flight 980ms linear both; }
+  .compact #feedback { inset: 0; width: 100%; height: 100%; border-radius: 0; }
+  .compact.visible #feedback { animation: none; opacity: 1; }
   @keyframes feedback-flight {
     0% { opacity: 1; transform: translate(calc(100px - 50vw), calc(71px - 50vh)) scale(1.28); animation-timing-function: cubic-bezier(.15, .7, .3, 1); }
     35%, 82% { opacity: 1; transform: none; }
@@ -41,6 +43,7 @@
   {
     const preview = globalThis.screenshotFeedback;
     delete globalThis.screenshotFeedback;
+    document.documentElement.classList.toggle("compact", globalThis.screenshotFeedbackCompact === true);
     if (typeof preview === "string" && preview.length > 0) {
       const image = new Image();
       image.alt = "";
