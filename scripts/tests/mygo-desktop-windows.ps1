@@ -565,23 +565,27 @@ function Test-WinVTakeover($Main) {
         [Windows.Automation.AutomationElement]::NameProperty, 'Restart Explorer Required')
     function Answer-Restart([string]$Answer) {
         $dialog = Wait-Until {
-            $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
-            $ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)
+            try {
+                $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
+                $ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)
+            } catch [Windows.Automation.ElementNotAvailableException] {}
         } 'Win+V did not reach the Explorer confirmation'
         $point = Get-ControlPoint $dialog $Answer ([Windows.Automation.ControlType]::Button) -RequireEnabled
         Click-Control $Main $point
     }
     function Wait-WinVToggle([Windows.Automation.ToggleState]$Expected, [string]$Failure) {
         return Wait-Until {
-            $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
-            if ($ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)) { return }
-            # MyGo TogglePattern reports the UIA snapshot of the frame that
-            # created it. A new lookup observes the settings after repaint.
-            $box = Get-SettingsCheckbox $ui 'Use Win+V Shortcut'
-            if ($box -and $box.Current.IsEnabled) {
-                $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-                if ($toggle.Current.ToggleState -eq $Expected) { return $toggle }
-            }
+            # The modal can retire the current UIA tree during this lookup.
+            # Reacquire the tree in the next poll if that frame was replaced.
+            try {
+                $ui = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
+                if ($ui.FindFirst([Windows.Automation.TreeScope]::Descendants, $title)) { return }
+                $box = Get-SettingsCheckbox $ui 'Use Win+V Shortcut'
+                if ($box -and $box.Current.IsEnabled) {
+                    $toggle = $box.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
+                    if ($toggle.Current.ToggleState -eq $Expected) { return $toggle }
+                }
+            } catch [Windows.Automation.ElementNotAvailableException] {}
         } $Failure
     }
 
