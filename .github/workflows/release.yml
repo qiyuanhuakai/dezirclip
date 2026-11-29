@@ -11,13 +11,13 @@ on:
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
         type: string
       release-run-id:
-        description: Original tag-triggered Release run ID for synchronization or draft recovery
+        description: Original Release run ID for rehearsal verification, synchronization, or draft recovery
         required: false
         type: string
       release-run-attempt:
@@ -516,8 +516,8 @@ jobs:
 
   verify-windows-candidate:
     name: Verify final Windows installer (${{ matrix.variant }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop.result == 'success') || inputs.mode == 'replay-windows-candidate') }}
-    needs: publish-desktop
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop.result == 'success') || inputs.mode == 'replay-windows-candidate' || needs.plan-rehearsed-runtime.result == 'success') }}
+    needs: [publish-desktop, plan-rehearsed-runtime]
     runs-on: windows-latest
     timeout-minutes: 12
     permissions:
@@ -556,16 +556,31 @@ jobs:
           artifact-ids: ${{ steps.producer.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/windows-producer
-      - name: Authenticate both installers with the release signing key
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'verify-rehearsed-runtime'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release-run-id }}
+          artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs.windows }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
+          path: ${{ runner.temp }}/rehearsal-inputs
+      - name: Authenticate the installer and its published predecessor
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           PRODUCER_ID: ${{ steps.producer.outputs.artifact_id }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          REHEARSAL_RUN: ${{ inputs.release-run-id }}
+          REHEARSAL_ATTEMPT: ${{ inputs.release-run-attempt }}
         run: |
           $fixture = Join-Path $env:RUNNER_TEMP "windows-candidate-inputs"
           if ($env:GITHUB_EVENT_NAME -eq 'push') {
             node scripts/updater-release.mjs stage-windows-candidate "$env:GITHUB_REF_NAME" "$env:GITHUB_SHA" "$env:VARIANT" `
               (Join-Path $env:RUNNER_TEMP "windows-producer") $fixture "$env:PRODUCER_ID"
+          } elseif ($env:RELEASE_MODE -eq 'verify-rehearsed-runtime') {
+            $inputs = Join-Path $env:RUNNER_TEMP 'rehearsal-inputs'
+            node scripts/updater-release.mjs stage-rehearsed-runtime "$env:REHEARSAL_RUN" "$env:REHEARSAL_ATTEMPT" windows-x86_64 `
+              (Join-Path $inputs "desktop-rehearsal-windows-x86_64-$env:REHEARSAL_ATTEMPT") `
+              (Join-Path $inputs "release-build-rehearsal-$env:REHEARSAL_ATTEMPT/release-build-rehearsal.json") $fixture "$env:VARIANT"
           } else {
             node scripts/updater-release.mjs replay-windows-candidate "$env:VARIANT" $fixture
           }
@@ -589,8 +604,8 @@ jobs:
 
   verify-linux-runtime:
     name: Verify final Linux desktop runtime (${{ matrix.target }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop.result == 'success') || inputs.mode == 'replay-linux-runtime') }}
-    needs: publish-desktop
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop.result == 'success') || inputs.mode == 'replay-linux-runtime' || needs.plan-rehearsed-runtime.result == 'success') }}
+    needs: [publish-desktop, plan-rehearsed-runtime]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     permissions:
@@ -602,8 +617,10 @@ jobs:
         include:
           - target: linux-x86_64
             runner: ubuntu-24.04
+            rehearsal_output: linux_x64
           - target: linux-aarch64
             runner: ubuntu-24.04-arm
+            rehearsal_output: linux_arm64
     steps:
       - uses: actions/checkout@v4
         with:
@@ -637,17 +654,32 @@ jobs:
           artifact-ids: ${{ steps.producer.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/linux-producer
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'verify-rehearsed-runtime'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release-run-id }}
+          artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs[matrix.rehearsal_output] }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
+          path: ${{ runner.temp }}/rehearsal-inputs
       - name: Authenticate exact Linux assets
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
           PRODUCER_ID: ${{ steps.producer.outputs.artifact_id }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          REHEARSAL_RUN: ${{ inputs.release-run-id }}
+          REHEARSAL_ATTEMPT: ${{ inputs.release-run-attempt }}
         run: |
           set -euo pipefail
           fixture="$RUNNER_TEMP/linux-runtime-inputs"
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             node scripts/updater-release.mjs stage-linux-runtime "$GITHUB_REF_NAME" "$GITHUB_SHA" "$TARGET" \
               "$RUNNER_TEMP/linux-producer" "$fixture" "$PRODUCER_ID"
+          elif [ "$RELEASE_MODE" = verify-rehearsed-runtime ]; then
+            inputs="$RUNNER_TEMP/rehearsal-inputs"
+            node scripts/updater-release.mjs stage-rehearsed-runtime "$REHEARSAL_RUN" "$REHEARSAL_ATTEMPT" "$TARGET" \
+              "$inputs/desktop-rehearsal-$TARGET-$REHEARSAL_ATTEMPT" \
+              "$inputs/release-build-rehearsal-$REHEARSAL_ATTEMPT/release-build-rehearsal.json" "$fixture"
           else
             node scripts/updater-release.mjs replay-linux-runtime "$TARGET" "$fixture"
           fi
@@ -669,6 +701,36 @@ jobs:
         with:
           name: linux-runtime-diagnostics-${{ matrix.target }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/linux-runtime-evidence/
+
+  plan-rehearsed-runtime:
+    name: Resolve completed rehearsal artifacts
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-rehearsed-runtime'
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    outputs:
+      windows: ${{ steps.plan.outputs.windows }}
+      linux_x64: ${{ steps.plan.outputs.linux_x64 }}
+      linux_arm64: ${{ steps.plan.outputs.linux_arm64 }}
+      receipt: ${{ steps.plan.outputs.receipt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bind the exact successful rehearsal and producer IDs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL_RUN: ${{ inputs.release-run-id }}
+          REHEARSAL_ATTEMPT: ${{ inputs.release-run-attempt }}
+        run: |
+          set -euo pipefail
+          node scripts/updater-release.mjs rehearsal-runtime-plan "$REHEARSAL_RUN" "$REHEARSAL_ATTEMPT" |
+            jq -r '"windows=\(.producers["windows-x86_64"])\nlinux_x64=\(.producers["linux-x86_64"])\nlinux_arm64=\(.producers["linux-aarch64"])\nreceipt=\(.receipt)"' >> "$GITHUB_OUTPUT"
 
   seal-candidate:
     name: Seal verified release candidate

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import struct
@@ -16,6 +17,28 @@ def standalone(archive, root):
     spec=importlib.util.spec_from_file_location('release_archive',ROOT/'scripts/verify-dzc-package.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     module.verify_checksum(archive);module.extract_archive(archive,root)
+
+
+def require_rehearsal_runtime(receipt, environment):
+    provenance = receipt.get('rehearsal', {})
+    require(environment.get('GITHUB_ACTIONS') == 'true'
+            and environment.get('RUNNER_ENVIRONMENT') == 'github-hosted'
+            and environment.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip'
+            and environment.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+            and environment.get('GITHUB_REF_TYPE') == 'branch'
+            and environment.get('GITHUB_WORKFLOW_REF', '').startswith(
+                'qiyuanhuakai/dezirclip/.github/workflows/release.yml@refs/heads/'),
+            'Native rehearsal requires a disposable Release branch job')
+    require(str(receipt.get('run_id')) == environment.get('GITHUB_RUN_ID')
+            and str(receipt.get('run_attempt')) == environment.get('GITHUB_RUN_ATTEMPT')
+            and provenance.get('workflow_source_revision') == environment.get('GITHUB_SHA')
+            and isinstance(provenance.get('receipt_sha256'), str)
+            and re.fullmatch('[0-9a-f]{64}', provenance['receipt_sha256'])
+            and provenance.get('run_id') != receipt['run_id']
+            and all(type(value) is int and value > 0 for value in (
+                provenance.get('run_id'), provenance.get('run_attempt'), provenance.get('receipt_artifact_id')))
+            and re.fullmatch('[1-9][0-9]*', str(receipt.get('producer_artifact_id'))),
+            'Native rehearsal provenance differs from this run or its original producer')
 
 def check_tree(root):
     for path in root.rglob('*'):

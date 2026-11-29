@@ -7,7 +7,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
 import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
-import { releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate } from '../updater-release.mjs';
+import { rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
 
@@ -951,6 +951,53 @@ test('desktop download resolves only unique artifacts from the exact candidate a
   ]) {
     assert.throws(() => desktopArtifactIds(candidate, transport([{ ...first, ...other }, ...remaining])), /does not identify/);
   }
+});
+
+test('native rehearsal binds only a successful manual run, verified jobs and same-attempt artifact IDs', () => {
+  const source = 'a'.repeat(40);
+  const branch = 'candidate';
+  const run = { id: 7001, workflow_id: 10, path: '.github/workflows/release.yml', run_attempt: 1,
+    event: 'workflow_dispatch', head_branch: branch, head_sha: source, status: 'completed', conclusion: 'success',
+    repository: { full_name: repository }, head_repository: { full_name: repository } };
+  const names = ['Verify rehearsed release archives',
+    ...desktopReleaseTargets.flatMap(target => [
+      `Dual desktop release (${target})`, `Build compatible standalone CLI / Standalone (${target})`,
+    ])];
+  const jobs = names.map((name, index) => ({ id: index + 1, name, run_id: 7001, run_attempt: 1,
+    head_sha: source, status: 'completed', conclusion: 'success' }));
+  const artifacts = [...desktopReleaseTargets.map(target => `desktop-rehearsal-${target}-1`), 'release-build-rehearsal-1']
+    .map((name, index) => ({ id: index + 100, name, digest: 'sha256:' + 'b'.repeat(64), expired: false,
+      workflow_run: { id: 7001, head_sha: source, repository_id: 14, head_repository_id: 14 } }));
+  function transport({ original = run, latest = run, actualJobs = jobs, actualArtifacts = artifacts } = {}) {
+    return args => {
+      const route = args[1].replace(`repos/${repository}/`, '');
+      if (route === 'actions/workflows/release.yml') return JSON.stringify({ id: 10, path: run.path, state: 'active' });
+      if (route === 'actions/runs/7001/attempts/1') return JSON.stringify(original);
+      if (route === 'actions/runs/7001') return JSON.stringify(latest);
+      if (route.startsWith('actions/runs/7001/attempts/1/jobs?')) {
+        return JSON.stringify([{ total_count: actualJobs.length, jobs: actualJobs }]);
+      }
+      if (route.startsWith('actions/runs/7001/artifacts?')) return JSON.stringify([{ artifacts: actualArtifacts }]);
+      assert.fail(`Unexpected rehearsal API route: ${route}`);
+    };
+  }
+  const plan = rehearsalRuntimePlan('7001', '1', branch, transport());
+  assert.equal(plan.source_revision, source);
+  assert.equal(plan.receipt, 104);
+  assert.deepEqual(plan.producers, Object.fromEntries(desktopReleaseTargets.map((target, index) => [target, index + 100])));
+  assert.throws(() => rehearsalRuntimePlan('7001', '1', 'other-branch', transport()), /original successful/);
+  assert.throws(() => rehearsalRuntimePlan('7001', '1', branch, transport({
+    original: { ...run, event: 'push' },
+  })), /original successful/);
+  assert.throws(() => rehearsalRuntimePlan('7001', '1', branch, transport({
+    latest: { ...run, run_attempt: 2 },
+  })), /original successful/);
+  assert.throws(() => rehearsalRuntimePlan('7001', '1', branch, transport({
+    actualJobs: jobs.slice(1),
+  })), /successful rehearsal jobs/);
+  assert.throws(() => rehearsalRuntimePlan('7001', '1', branch, transport({
+    actualArtifacts: artifacts.slice(0, -1),
+  })), /does not identify the candidate/);
 });
 
 test('standalone attachment requires the exact archives and matching checksums', t => {

@@ -15,7 +15,7 @@ import time
 from urllib.request import Request, urlopen
 
 from release_identities import ROOT, TARGETS, json_output, native_target, require, run, sha, validate_info
-from release_identity_packages import desktop_package_files, unpack
+from release_identity_packages import desktop_package_files, require_rehearsal_runtime, unpack
 
 RECEIPT = 'linux-runtime-inputs.json'
 NAMESPACES = ('user', 'pid', 'net', 'ipc')
@@ -27,13 +27,13 @@ def load_inputs(fixture):
     require(receipt.is_file() and not receipt.is_symlink() and receipt.stat().st_size <= 32768,
             'Missing Linux runtime inputs')
     value = json.loads(receipt.read_text(encoding='utf-8'))
-    require(value['schema_version'] == 1 and value['origin'] in ('published-replay', 'release-producer')
+    require(value['schema_version'] == 1 and value['origin'] in ('published-replay', 'release-producer', 'rehearsal-producer')
             and re.fullmatch('[0-9a-f]{40}', value['source_revision'])
             and re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[a-z]+\.?[0-9]+)?', value['tag'])
             and value['target'] in ('linux-x86_64', 'linux-aarch64'), 'Linux runtime input identity differs')
     native_target(value['target'])
     names = [package['name'] for package in value['packages']]
-    expected = 8 if value['origin'] == 'release-producer' and value['target'] == 'linux-x86_64' else 6
+    expected = 8 if value['origin'] != 'published-replay' and value['target'] == 'linux-x86_64' else 6
     require(len(names) == len(set(names)) == expected, 'Wrong Linux package count')
     for name in names:
         require(name == Path(name).name and re.fullmatch(r'[a-zA-Z0-9._+-]+', name)
@@ -301,6 +301,8 @@ def main():
     arguments = parser.parse_args()
     fixture, output = arguments.fixture.resolve(strict=True), arguments.output.resolve()
     inputs = load_inputs(fixture)
+    if inputs['origin'] == 'rehearsal-producer':
+        require_rehearsal_runtime(inputs, os.environ)
     output.mkdir(mode=0o700)
     driver = arguments.driver.resolve(strict=True)
     bsdtar = arguments.bsdtar.resolve(strict=True)

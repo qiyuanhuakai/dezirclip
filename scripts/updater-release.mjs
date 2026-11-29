@@ -278,11 +278,12 @@ const candidateSourceJobs = [
 ].map(name => `Source acceptance / ${name}`);
 const desktopUploadJob = 'Upload verified desktop assets';
 const desktopRehearsalJob = 'Verify rehearsed release archives';
+const rehearsalRuntimePlanJob = 'Resolve completed rehearsal artifacts';
 const sealReviewJob = 'Review interrupted release seal';
 const optionalReleaseJobs = [
   'Synchronize an already published update channel', 'Supplement published MyGo installer',
   'Resume verified publication or synchronize update channel', 'Publish the fixed historical recovery',
-  'Resume dual-desktop publication or synchronize its channel', sealReviewJob, desktopRehearsalJob,
+  'Resume dual-desktop publication or synchronize its channel', sealReviewJob, desktopRehearsalJob, rehearsalRuntimePlanJob,
   'Collect actual final package identities', 'Verify actual signed Windows upgrades',
   'Full source acceptance / Published Windows memory comparison', 'Full source acceptance / native-file-drag',
   'Full source acceptance / Optional Windows Surface comparison or crash diagnostics',
@@ -541,6 +542,42 @@ export function standaloneArtifactIds(candidate, transport = gh) {
   return candidateArtifactIds(candidate, (target, attempt) => `release-cli-${attempt}-${target}`, transport);
 }
 
+export function rehearsalRuntimePlan(runId, attempt, branch, transport = gh) {
+  if (!/^[1-9][0-9]*$/.test(runId) || !/^[1-9][0-9]*$/.test(attempt) ||
+      !Number.isSafeInteger(Number(runId)) || !Number.isSafeInteger(Number(attempt)) || !branch) {
+    throw new Error('An exact rehearsal run and attempt on this branch are required');
+  }
+  const api = route => JSON.parse(transport(['api', `repos/${repository}/${route}`]));
+  const workflow = api('actions/workflows/release.yml');
+  const original = api(`actions/runs/${runId}/attempts/${attempt}`);
+  const latest = api(`actions/runs/${runId}`);
+  const source = original.head_sha;
+  const matches = run => run.id === Number(runId) && run.workflow_id === workflow.id &&
+    run.path === '.github/workflows/release.yml' && run.run_attempt === Number(attempt) &&
+    run.event === 'workflow_dispatch' && run.head_branch === branch && run.head_sha === source &&
+    run.repository?.full_name === repository && run.head_repository?.full_name === repository &&
+    run.status === 'completed' && run.conclusion === 'success';
+  if (workflow.path !== '.github/workflows/release.yml' || workflow.state !== 'active' ||
+      !/^[a-f0-9]{40}$/.test(source) || !matches(original) || !matches(latest)) {
+    throw new Error('The original successful rehearsal attempt is required');
+  }
+  const jobs = releaseAttemptJobs(transport, runId, attempt, source);
+  const required = [desktopRehearsalJob, ...dualDesktopJobs,
+    ...desktopReleaseTargets.map(target => `Build compatible standalone CLI / Standalone (${target})`)];
+  requireExactNames(jobs.filter(job => job.status === 'completed' && job.conclusion === 'success').map(job => job.name),
+    required, 'successful rehearsal jobs');
+  if (jobs.some(job => job.status !== 'completed' || !['success', 'skipped'].includes(job.conclusion))) {
+    throw new Error('All rehearsal jobs must have finished successfully or been skipped');
+  }
+  const artifacts = candidateArtifacts(source, runId, [
+    ...desktopReleaseTargets.map(target => desktopRehearsalArtifact(target, attempt)),
+    `release-build-rehearsal-${attempt}`,
+  ], transport);
+  return { run_id: runId, run_attempt: attempt, source_revision: source,
+    receipt: artifacts.at(-1).id, producers: Object.fromEntries(desktopReleaseTargets.map((target, index) =>
+      [target, artifacts[index].id])) };
+}
+
 const windowsX64 = 'windows-x86_64';
 const windowsVariants = ['tauri', 'mygo'];
 const windowsCandidateJob = variant => `Verify final Windows installer (${variant})`;
@@ -579,7 +616,7 @@ function publishedWindowsInstaller(tag, variant, publicKey, transport) {
   return { name, tag, source_revision: pinned.source, sha256, bytes };
 }
 
-export function stageWindowsCandidate({ tag, source, runId, attempt, directory, artifactId, variant, destination, publicKey, replay },
+export function stageWindowsCandidate({ tag, source, runId, attempt, directory, artifactId, variant, destination, publicKey, replay, rehearsal },
   transport = gh) {
   if (!windowsVariants.includes(variant)) throw new Error('Invalid Windows desktop variant');
   let current;
@@ -589,27 +626,36 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
     source = current.source_revision;
     artifactId = null;
   } else {
-    const [id] = candidateArtifactIds({ source, runId, attempt },
-      (target, attempt) => `release-desktop-${target}-${attempt}`, transport, [windowsX64]);
-    if (String(id) !== artifactId || compareVersions(tag, 'v0.2.0') <= 0) throw new Error('Invalid Windows candidate provenance or version');
-    const assets = readDesktopCandidate({ tag, source, runId, attempt, target: windowsX64, directory });
+    let assets;
+    if (rehearsal) {
+      assets = rehearsal.assets;
+    } else {
+      const [id] = candidateArtifactIds({ source, runId, attempt }, desktopProducerArtifact, transport, [windowsX64]);
+      if (String(id) !== artifactId || compareVersions(tag, 'v0.2.0') <= 0) {
+        throw new Error('Invalid Windows candidate provenance or version');
+      }
+      assets = readDesktopCandidate({ tag, source, runId, attempt, target: windowsX64, directory });
+    }
     const name = windowsInstaller(tag, variant);
     const installer = assets.find(asset => asset.name === name);
     const bytes = readFileSync(installer.path);
     if (digest(bytes) !== installer.sha256) throw new Error('Candidate installer changed during staging');
-    verifyTauriSignature(bytes, readFileSync(assets.find(asset => asset.name === `${name}.sig`).path, 'utf8'), publicKey, tag, name);
+    verifyTauriSignature(bytes, readFileSync(assets.find(asset => asset.name === `${name}.sig`).path, 'utf8'),
+      rehearsal ? installer.rehearsalPublicKey : publicKey, tag, name);
     current = { name, tag, source_revision: source, sha256: installer.sha256, bytes };
   }
-  const previous = publishedWindowsInstaller(replay ? 'v0.2.0-rc5' : 'v0.2.0', variant, publicKey, transport);
+  const previous = publishedWindowsInstaller(replay || rehearsal ? 'v0.2.0-rc5' : 'v0.2.0', variant, publicKey, transport);
   mkdirSync(destination);
   const write = ({ bytes, ...identity }) => {
     writeFileSync(join(destination, identity.name), bytes, { flag: 'wx' });
     return identity;
   };
   writeFileSync(join(destination, 'windows-candidate-inputs.json'), JSON.stringify({
-    schema_version: 1, origin: replay ? 'published-replay' : 'release-producer', target: windowsX64, variant,
+    schema_version: 1, origin: rehearsal ? 'rehearsal-producer' : replay ? 'published-replay' : 'release-producer',
+    target: windowsX64, variant,
     source_revision: source, tag, run_id: Number(runId), run_attempt: Number(attempt), producer_artifact_id: artifactId,
     current: write(current), previous: write(previous),
+    ...(rehearsal ? { rehearsal: rehearsal.provenance } : {}),
   }), { flag: 'wx' });
 }
 
@@ -710,7 +756,7 @@ function stagePublishedLinuxAssets(tag, names, destination, publicKey, cache, tr
   return assets;
 }
 
-export function stageLinuxRuntime({ tag, source, runId, attempt, target, directory, artifactId, destination, publicKey, cache },
+export function stageLinuxRuntime({ tag, source, runId, attempt, target, directory, artifactId, destination, publicKey, cache, rehearsal },
   transport = gh) {
   if (!linuxTargets.includes(target) || !/^[1-9][0-9]*$/.test(runId) || !/^[1-9][0-9]*$/.test(attempt)) {
     throw new Error('Invalid Linux runtime candidate identity');
@@ -725,12 +771,17 @@ export function stageLinuxRuntime({ tag, source, runId, attempt, target, directo
     assets = stagePublishedLinuxAssets(tag, expectedDesktopCandidateFiles(tag, target, false),
       destination, publicKey, cache, transport);
   } else {
-    const [id] = candidateArtifactIds({ source, runId, attempt },
-      desktopProducerArtifact, transport, [target]);
-    if (String(id) !== artifactId || compareVersions(tag, linuxReplayTag) <= 0) {
-      throw new Error('Linux runtime verifier received a different producer artifact or an invalid upgrade version');
+    let input;
+    if (rehearsal) {
+      input = rehearsal.assets;
+    } else {
+      const [id] = candidateArtifactIds({ source, runId, attempt }, desktopProducerArtifact, transport, [target]);
+      if (String(id) !== artifactId || compareVersions(tag, linuxReplayTag) <= 0) {
+        throw new Error('Linux runtime verifier received a different producer artifact or an invalid upgrade version');
+      }
+      input = readDesktopCandidate({ tag, source, runId, attempt, target, directory });
     }
-    assets = readDesktopCandidate({ tag, source, runId, attempt, target, directory }).map(asset => {
+    assets = input.map(asset => {
       const path = join(destination, asset.name);
       copyFileSync(asset.path, path, constants.COPYFILE_EXCL);
       const copy = localReleaseAsset(path);
@@ -738,14 +789,16 @@ export function stageLinuxRuntime({ tag, source, runId, attempt, target, directo
       return { ...copy, path };
     });
   }
-  if (!replay) verifyDesktopSignatures(tag, assets, publicKey);
+  if (!replay) verifyDesktopSignatures(tag, assets, rehearsal ? rehearsal.assets[0].rehearsalPublicKey : publicKey);
   const packages = assets.filter(({ name }) => !name.endsWith('.sig') && !name.endsWith('.src.tar.gz'))
     .map(({ path, ...identity }) => identity);
   const receipt = {
-    schema_version: 1, origin: replay ? 'published-replay' : 'release-producer', tag, source_revision: source,
+    schema_version: 1, origin: rehearsal ? 'rehearsal-producer' : replay ? 'published-replay' : 'release-producer',
+    tag, source_revision: source,
     run_id: Number(runId), run_attempt: Number(attempt), producer_artifact_id: artifactId, target, packages,
+    ...(rehearsal ? { rehearsal: rehearsal.provenance } : {}),
   };
-  const baselineTag = replay ? 'v0.2.0-rc5' : linuxReplayTag;
+  const baselineTag = replay || rehearsal ? 'v0.2.0-rc5' : linuxReplayTag;
   const baselineNames = expectedDesktopCandidateFiles(baselineTag, target, false)
     .filter(name => linuxManagedPackage(name) || name.endsWith('.deb.sig'));
   const previous = new Map(stagePublishedLinuxAssets(baselineTag, baselineNames, destination, publicKey, cache, transport)
@@ -908,6 +961,51 @@ function inspectRehearsedRelease(candidate, standaloneDirectory, releasePublicKe
     run_id: runId, run_attempt: attempt, archives,
     assets: [...assets, ...standalone].map(({ name, size, sha256, target }) => ({ name, size, sha256, target })),
   };
+}
+
+function stageRehearsedRuntime({ producerRun, producerAttempt, target, variant, directory, receiptPath, destination,
+  publicKey, environment }, transport = gh) {
+  if (environment.GITHUB_REF_TYPE !== 'branch' || environment.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
+    throw new Error('Native rehearsal requires a manually selected branch');
+  }
+  const plan = rehearsalRuntimePlan(producerRun, producerAttempt, environment.GITHUB_REF_NAME, transport);
+  const { value: receipt, sha256: receiptHash } = readEvidenceJson(receiptPath);
+  const source = plan.source_revision;
+  if (receipt.schema_version !== 1 || receipt.kind !== 'release-build-rehearsal' || receipt.source_revision !== source ||
+      receipt.run_id !== producerRun || receipt.run_attempt !== producerAttempt ||
+      !Array.isArray(receipt.assets) || !Array.isArray(receipt.archives) ||
+      compareVersions(receipt.tag, 'v0.2.0-rc5') <= 0) {
+    throw new Error('Native rehearsal requires the verified and newer rehearsal packages');
+  }
+  const tag = receipt.tag;
+  const artifactId = String(plan.producers[target]);
+  const assets = readDesktopCandidate({ tag, source, runId: producerRun, attempt: producerAttempt,
+    target, directory, rehearsal: true });
+  const accepted = receipt.assets.filter(asset => asset.target === target);
+  requireExactNames(accepted.map(asset => asset.name), assets.map(asset => asset.name), 'accepted rehearsal archive names');
+  const byName = new Map(accepted.map(asset => [asset.name, asset]));
+  for (const asset of assets) {
+    const sealed = byName.get(asset.name);
+    if (asset.sha256 !== sealed.sha256 || asset.size !== sealed.size) {
+      throw new Error(`Native rehearsal package differs from its accepted archive: ${asset.name}`);
+    }
+  }
+  const targets = new Map(assets.filter(asset => !asset.name.endsWith('.sig')).map(asset => [asset.name, target]));
+  requireArchiveReadback(receipt.archives.filter(archive => archive.target === target), targets, byName);
+  if (readPublicKey(assets[0].rehearsalPublicKey).equals(readPublicKey(publicKey))) {
+    throw new Error('Native rehearsal requires a disposable signing key');
+  }
+  const provenance = {
+    run_id: Number(producerRun), run_attempt: Number(producerAttempt), receipt_artifact_id: plan.receipt,
+    receipt_sha256: receiptHash, workflow_source_revision: environment.GITHUB_SHA,
+  };
+  const candidate = { tag, source, artifactId, directory, destination, publicKey,
+    runId: environment.GITHUB_RUN_ID, attempt: environment.GITHUB_RUN_ATTEMPT, rehearsal: { assets, provenance } };
+  if (target === windowsX64) {
+    stageWindowsCandidate({ ...candidate, variant }, transport);
+  } else {
+    stageLinuxRuntime({ ...candidate, target }, transport);
+  }
 }
 
 function requireArchiveReadback(inspection, targets, assets) {
@@ -1597,6 +1695,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const candidate = { tag: version, source: acceptancePath, directory: runAttempt,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT };
     console.log(JSON.stringify(inspectRehearsedRelease(candidate, upgradePath, config.plugins.updater.pubkey)));
+  } else if (mode === 'rehearsal-runtime-plan' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    console.log(JSON.stringify(rehearsalRuntimePlan(version, acceptancePath, process.env.GITHUB_REF_NAME)));
+  } else if (mode === 'stage-rehearsed-runtime' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+      (runAttempt === windowsX64 && remaining.length === 3 || linuxTargets.includes(runAttempt) && remaining.length === 2)) {
+    stageRehearsedRuntime({ producerRun: version, producerAttempt: acceptancePath, target: runAttempt,
+      directory: upgradePath, receiptPath: remaining[0], destination: remaining[1], variant: remaining[2],
+      publicKey: config.plugins.updater.pubkey, environment: process.env });
   } else if (mode === 'attach-desktop') {
     let archives;
     const assets = await attachDesktopCandidates({ tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,

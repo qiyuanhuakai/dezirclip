@@ -559,8 +559,14 @@ React 类型检查及 472 项测试通过，Tauri 与 MyGo Web 的生产构建�
 
 Release 增加只读 `verify-release-builds`。指定分支提交进入与正式 tag 共用的四架构双桌面和兼容 CLI 构建。每个桌面 producer 使用独立临时密钥，签名凭据与产物进入预演命名空间。汇总检查读取同一 attempt 的 8 份归档，使用现有版本、文件集合、签名、包内架构和程序摘要规则核对 40 项产物。测试覆盖给预演归档改用正式命名后仍会被正式读取器拒绝。186 项发布及打包契约测试通过，另用真实 Tauri 工具完成临时密钥签名与验签。 [首轮打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46206967012)
 
+首轮在 15 分 07 秒内完成，8 个 producer 与只读检查均通过。核对 40 项产物、12 份签名和 54 个包内程序，Windows 没有桌面便携 ZIP，全平台没有 Flatpak。两份 ZIP 都是独立 CLI。凭据 artifact ID 为 `15288836183`，ZIP SHA-256 为 `a872a690e99a24f6a808fb4ee03b9418b2c14b3b39ebb34fec22db118495a95f`。 [四目标打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46206967012)
+
+新增 `verify-rehearsed-runtime` 按固定 artifact ID 使用本轮签名后的最终包，复用 Windows x64 两种安装器及 Linux 双架构的原生验收。Windows 本地已用原包和已公开的 v0.2.0-rc5 签名包验证两种安装器的夹具准备，并确认不匹配的回执被拒绝。
+
 ### R6 Tauri 启动和窗口接线
 
 启动入口现在组合数据路径与状态装配、系统服务、贴边、托盘、快捷键及窗口生命周期模块。逐段核对启动调用顺序、贴边状态机和快捷键分发仍与拆分前一致。托盘保有点击与失焦抑制的状态，窗口调用该判断。Windows 和 Linux 分别通过 8 项托盘和窗口回归。
 
 `1ab3184f` 的开发 CI 首轮从触发到完成用时 3 分 34 秒。Frontend 的托管生产 WebView 冒烟通过，覆盖主搜索框、设置、备份弹窗样式及打包后的字符搜索。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46206099742)
+
+拆分后首次源码验收发现防闪烁回归测试仍引用原启动文件。`28d6face` 更新了测试入口，并把贴边、托盘和窗口模块纳入原断言。Windows Tauri 二进制 255 项通过、3 项忽略，Linux X11 263 项通过、4 项忽略。此提交的托管源码验收首轮 11 分 04 秒通过。 [Windows 与 Linux 源码门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46208938106)

@@ -21,6 +21,7 @@ from release_identity_merge import merge
 from release_identity_packages import squashfs_offset
 from release_identity_packages import windows_environment
 from release_identity_packages import remove_owned_tree
+from release_identity_packages import require_rehearsal_runtime
 from release_identity_linux import flatpak_bindings
 from release_identity_linux import sandbox_info
 from release_identity_linux import (inspector_address,network_namespace_value,flatpak_command,
@@ -61,6 +62,24 @@ def workflow_python_block(source,name):
     return textwrap.dedent('\n'.join(lines)).rstrip()
 
 class ReleaseIdentities(unittest.TestCase):
+    def test_native_rehearsal_requires_current_branch_job_and_a_distinct_original_run(self):
+        branch = 'codex/rehearsal'
+        environment = {'GITHUB_ACTIONS': 'true', 'RUNNER_ENVIRONMENT': 'github-hosted',
+                       'GITHUB_REPOSITORY': 'qiyuanhuakai/dezirclip', 'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                       'GITHUB_REF_TYPE': 'branch', 'GITHUB_WORKFLOW_REF':
+                       'qiyuanhuakai/dezirclip/.github/workflows/release.yml@refs/heads/' + branch,
+                       'GITHUB_RUN_ID': '2002', 'GITHUB_RUN_ATTEMPT': '1', 'GITHUB_SHA': REVISION}
+        receipt = {'run_id': 2002, 'run_attempt': 1, 'producer_artifact_id': '234',
+                   'rehearsal': {'run_id': 2001, 'run_attempt': 1, 'receipt_artifact_id': 235,
+                                 'receipt_sha256': DIGEST, 'workflow_source_revision': REVISION}}
+        require_rehearsal_runtime(receipt, environment)
+        with self.assertRaisesRegex(ValueError, 'disposable Release branch job'):
+            require_rehearsal_runtime(receipt, {**environment, 'GITHUB_REF_TYPE': 'tag'})
+        with self.assertRaisesRegex(ValueError, 'provenance differs'):
+            require_rehearsal_runtime(receipt, {**environment, 'GITHUB_SHA': 'f' * 40})
+        with self.assertRaisesRegex(ValueError, 'provenance differs'):
+            require_rehearsal_runtime({**receipt, 'rehearsal': {**receipt['rehearsal'], 'run_id': 2002}}, environment)
+
     def test_final_member_digest_requires_the_expected_source_across_read_blocks(self):
         with tempfile.TemporaryDirectory() as temporary:
             binary = Path(temporary) / "dzc.exe"

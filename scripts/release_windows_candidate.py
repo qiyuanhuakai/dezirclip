@@ -9,7 +9,7 @@ import sys
 import uuid
 
 from release_identities import ROOT, json_output, native_target, require, run, safe_member, sha
-from release_identity_packages import desktop_package_files, unpack, windows_environment
+from release_identity_packages import desktop_package_files, require_rehearsal_runtime, unpack, windows_environment
 from release_identity_windows_paths import assert_disposable_windows, owned
 
 
@@ -68,7 +68,8 @@ def role_info(root, release, logs, stage, env):
 
 
 def launch(root, receipt, logs, env):
-    if receipt['variant'] == 'tauri':
+    mygo = receipt['variant'] == 'mygo'
+    if not mygo and receipt['origin'] != 'rehearsal-producer':
         arguments = ['node', ROOT / 'scripts/release-identity-desktop.mjs', root / 'dezirclip.exe',
                      logs.parent / 'desktop-profile', sys.executable, receipt['source_revision'], 'installed-candidate']
         if receipt['origin'] == 'published-replay':
@@ -78,7 +79,7 @@ def launch(root, receipt, logs, env):
                 and info.get('source_revision') == receipt['source_revision']
                 and info.get('target') == 'x86_64-pc-windows-msvc', 'Installed Tauri window identity differs')
         return
-    desktop = root / 'dzc-desktop.exe'
+    desktop = root / ('dzc-desktop.exe' if mygo else 'dezirclip.exe')
     with (logs / 'desktop.stdout.log').open('xb') as stdout, (logs / 'desktop.stderr.log').open('xb') as stderr:
         process = subprocess.Popen([desktop], cwd=root, env=env, stdin=subprocess.DEVNULL,
                                    stdout=stdout, stderr=stderr)
@@ -90,7 +91,8 @@ def launch(root, receipt, logs, env):
             if process.poll() is None:
                 run(['taskkill.exe', '/pid', str(process.pid), '/t', '/f'], logs, 'desktop-exit', timeout=20)
             process.wait(timeout=10)
-            run([root / 'dzc.exe', 'service', 'stop'], logs, 'service-exit', env, timeout=20)
+            if mygo:
+                run([root / 'dzc.exe', 'service', 'stop'], logs, 'service-exit', env, timeout=20)
 
 
 def read_profile(database, marker):
@@ -116,6 +118,8 @@ def verify(directory, output):
         require(os.environ.get('GITHUB_EVENT_NAME') == 'push'
                 and os.environ.get('GITHUB_REF') == 'refs/tags/' + receipt['tag']
                 and os.environ.get('GITHUB_SHA') == receipt['source_revision'], 'Invalid release candidate source')
+    elif receipt.get('origin') == 'rehearsal-producer':
+        require_rehearsal_runtime(receipt, os.environ)
     else:
         require(receipt.get('origin') == 'published-replay' and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
                 and receipt['tag'] == 'v0.2.0', 'Invalid read-only replay inputs')

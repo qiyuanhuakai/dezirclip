@@ -17,6 +17,7 @@
 | 手动触发 Release 的 `mode=verify-source-candidate` | 指定分支提交走正式 tag 使用的同一源码验收 | 仅有读取源码和 Actions 的权限，输出验收记录和准入凭据 |
 | 手动触发 Release 的 `mode=verify-standalone-candidate` | 指定分支提交走正式 tag 使用的四目标 CLI 归档构建和解包验收 | 上传四份 CI 归档及校验文件，使用源码已声明的版本 |
 | 手动触发 Release 的 `mode=verify-release-builds` | 正式 Release 的四目标双桌面、兼容 CLI 构建及包内容检查 | 各桌面作业使用独立临时签名密钥，按本轮固定 artifact ID 核对 40 项归档、签名和校验文件 |
+| 手动触发 Release 的 `mode=verify-rehearsed-runtime` | 复用同一分支上已通过的打包预演产物运行原生验收 | Windows x64 两种桌面和 Linux 两种架构下载原 run/attempt 的固定 artifact，从已发布的 v0.2.0-rc5 验证升级 |
 | `v*` tag push | draft、四目标 standalone、四目标双桌面构建与验收、候选封存、公开与通道同步 | 以本页“正常 tag 发布”部分的实际门槛为准 |
 
 桌面专项同时运行轻量的前端工具契约步骤。生成检查、前端安装、单测和构建仍随开发、全量和源码准入模式执行。
@@ -42,6 +43,8 @@
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-standalone-candidate` 核对分支候选的独立 CLI 归档。复用正式发布的 package-only 作业，构建后实际解包验证。Linux 两个架构各在三种发行版中运行，Windows x64 执行隔离 CLI 场景，并从可运行的解包程序读出 BuildInfo 核对源码提交和目标。Windows ARM64 核对架构、静态 CRT 和二进制内嵌提交。正式 tag 直接核对源码版本与标签一致后再构建。
 
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-release-builds` 验收指定提交的完整打包。桌面构建从源码读取候选版本，签名步骤使用存放于各 runner 临时目录中的密钥。产物在 `desktop-rehearsal-*` 命名下上传。只读汇总作业按本次 attempt 的 8 个 producer artifact ID 读回，验证测试签名、文件集合及包内程序的架构、内嵌提交和哈希，输出 `release-build-rehearsal.json`。正式 tag 的上传任务核对 release 产物名称和生产签名，并拒绝带预演凭据的包。安装升级、草稿上传与读回、40+1 封存和通道发布继续使用各自的正式验收门槛。
+
+使用 `gh workflow run release.yml --ref <branch> -f mode=verify-rehearsed-runtime -f release-run-id=<run> -f release-run-attempt=<attempt>` 在同一分支验收原打包预演的最终字节。先核对原 run 的工作流、提交和成功的 producer，再按 artifact ID 下载验签凭据及测试包。Windows x64 安装、升级、重装、卸载并用 UI Automation 核对主窗口。Linux 双架构运行实际 X11 桌面以及包管理器事务，x64 直接安装原预演的 Arch 包。报告携带原生产 run 和当前验收 run 的身份。
 
 tag 源码准入的 Tauri 任务会恢复可用的 Rust 缓存，跳过本 tag 独占缓存的保存步骤。手动源码准入实跑中，Windows 桌面任务最后的 Rust 缓存保存耗时 1 分 46 秒。跨 tag 的缓存访问范围见 [GitHub 缓存说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。 [手动源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46122651572)
 
