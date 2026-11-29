@@ -244,6 +244,57 @@ jobs:
           security default-keychain -d user -s "$keychain"
           production_probe="$production/Contents/MacOS/DarwinPeerProbe"
           DZC_DARWIN_RESOURCE_REPORT="$RUNNER_TEMP/darwin-resources.json" "$production_probe" --bundled-production "$socket_dir/production"
+      - name: Archive the verified Darwin helper probe
+        run: |
+          production="$RUNNER_TEMP/DezirClipHostProduction.app"
+          output="$RUNNER_TEMP/darwin-probe"
+          unpacked="$RUNNER_TEMP/darwin-probe-unpacked"
+          mkdir "$output" "$unpacked"
+          /usr/bin/ditto -c -k --keepParent "$production" "$output/DezirClipHostProduction.zip"
+          /usr/bin/ditto -x -k "$output/DezirClipHostProduction.zip" "$unpacked"
+          restored="$unpacked/DezirClipHostProduction.app"
+          codesign --verify --deep --strict "$restored"
+          python3 - "$production" "$restored" "$output" <<'PY'
+          from hashlib import file_digest
+          import json
+          import os
+          from pathlib import Path
+          import platform
+          import plistlib
+          import sys
+
+          production, restored, output = map(Path, sys.argv[1:])
+          def sha256(path):
+              with path.open("rb") as source:
+                  return file_digest(source, "sha256").hexdigest()
+
+          files = ("Info.plist", "MacOS/DarwinPeerProbe", "Helpers/dzc-darwin-host")
+          members = {name: sha256(production / "Contents" / name) for name in files}
+          if any(sha256(restored / "Contents" / name) != value for name, value in members.items()):
+              raise SystemExit("Archived Darwin probe differs from the tested bundle")
+          with (production / "Contents/Info.plist").open("rb") as source:
+              bundle = plistlib.load(source)
+          receipt = {
+              "schema_version": 1,
+              "source_revision": os.environ["GITHUB_SHA"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "run_attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "architecture": platform.machine(),
+              "tested_os": platform.mac_ver()[0],
+              "minimum_os": bundle["LSMinimumSystemVersion"],
+              "signing": "ad-hoc",
+              "archive_sha256": sha256(output / "DezirClipHostProduction.zip"),
+              "members": members,
+          }
+          (output / "darwin-probe.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Preserve signed Darwin helper probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: darwin-probe-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/darwin-probe/
+          if-no-files-found: error
+          compression-level: 0
       - name: Preserve signed Darwin helper measurements
         uses: actions/upload-artifact@v4
         with:

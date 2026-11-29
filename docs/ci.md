@@ -26,13 +26,15 @@
 
 | 专项模式 | 当前执行范围 |
 |---|---|
-| `darwin-native` | macOS ARM64 文件、IPC、签名对端、持久化 profile、Swift 会话与最终签名包的部署目标 |
+| `darwin-native` | macOS ARM64 文件、IPC、签名对端、持久化 profile、Swift 会话及可供最低版本复验的签名探针 |
 | `native-file-drag` | Linux x64 和 Windows x64 原生文件拖放、目标互动及现有截图验收 |
 | `historical-windows-memory` | 固定 alpha.8 / alpha.9 的 Windows 内存比较 |
 | `mygo-package` | Windows x64 当前 MyGo 候选安装、运行验收和安装包归档 |
 | `linux-release-inputs` | Linux x64 桌面检查后生成绑定源码和产物身份的构建输入 |
 | `windows-performance` | 构建 Windows 比较用产物，对同一份产物执行功能验收和 ABBA 采样 |
 | `windows-crash` | 选择 `windows_crash_target=service-startup` 或 `surface`。只有 `surface` 可选 `windows_crash_build_profile=debug` |
+
+Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正式 Rust helper 与 macOS 托管任务实际运行的二进制相同。随附回执记录提交、运行次数、系统版本、目标版本和每个文件的 SHA-256。复验可用 `ditto -x -k DezirClipHostProduction.zip <dir>` 解包，再用 `codesign --verify --deep --strict` 和回执核对。GitHub 已停止提供 macOS 13 托管运行器，最低版本运行证据来自实际 macOS 13 主机。 [GitHub runner 退役公告](https://github.com/actions/runner-images/issues/13046)
 
 每次手动触发只接受一个模式。Release 统一传 `mode=source-acceptance`。脚本迁移期间，`mode=auto` 继续接受一个旧专项开关。旧 `full_validation` 只在未选择专项时决定默认范围，`false` 选择 development。旧输入供已有专项调用迁移。命名模式和旧专项开关同时出现时，前置任务会拒绝请求。
 

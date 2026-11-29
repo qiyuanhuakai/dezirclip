@@ -181,6 +181,8 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                                             "Verify profile persistence across signed helper processes",
                                             "Verify signed Swift sessions against the local Rust Host and platform fixture",
                                             "Verify the production Darwin helper with its own Keychain",
+                                            "Archive the verified Darwin helper probe",
+                                            "Preserve signed Darwin helper probe",
                                             "Preserve signed Darwin helper measurements")
     if mode == "historical-windows-memory":
         jobs["Published Windows memory comparison"] = ("Measure original published executables",)
