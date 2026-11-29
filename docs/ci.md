@@ -137,7 +137,7 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。当前发布要求 40 项产品资产和唯一的 `dezirclip-candidate.json`，拒绝其它附件和 Flatpak。两种 Windows 桌面均只分发安装器。产品和封存附件分别受上传 job 和封存 job 的时间约束。
 
-手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存被取消但附件已上传，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。复核使用 GitHub 列出 draft 所需的仓库权限，脚本仅允许调用读取 Release 证据的 GET 请求。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
+手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存被取消但附件已上传，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
 
 ### 当前发布验证级别
 

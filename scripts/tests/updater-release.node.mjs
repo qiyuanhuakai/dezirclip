@@ -330,8 +330,8 @@ function publisherFixture(options = {}) {
       assert.equal(state.product.draft, true);
       assert.equal(state.product.assets.some(value => value.name === candidateFilename), false);
       assert.equal(args.includes('--clobber'), false);
-      state.product.assets.push({ ...asset(candidateFilename, readFileSync(path)),
-        created_at: '2026-10-21T01:05:00Z', updated_at: '2026-10-21T01:05:00Z' });
+      const time = state.candidateUploadAt ?? '2026-10-21T01:05:00Z';
+      state.product.assets.push({ ...asset(candidateFilename, readFileSync(path)), created_at: time, updated_at: time });
       recordMutation('upload:candidate');
       return '';
     }
@@ -727,7 +727,8 @@ function sealFixture(options) {
       Object.assign(publisher, { status: 'completed', conclusion: 'skipped' });
     },
     recoveryPlan: () => releaseSealRecoveryPlan(tag, 7001, 1, transport),
-    reviewSeal: (ids = reportIds) => reviewInterruptedReleaseSeal(tag, 7001, 1, readbacks, ids.join(','), transport),
+    reviewSeal: (ids = reportIds) => reviewInterruptedReleaseSeal(tag, 7001, 1, readbacks, ids.join(','), publishTransport,
+      { runId: String(reviewRunId), attempt: '1', source: reviewSource }),
     reviewIdentity: receipt => ({ runId: String(reviewRunId), attempt: '1', source: reviewSource,
       artifactId: reviewArtifact.id, receipt }),
     inputIds: () => releaseSealInputIds(tag, source, 7001, 1, transport),
@@ -819,6 +820,42 @@ test('a cancelled seal can publish only through a new successful review of the o
   assert.equal(repeat.status, 'already_synchronized');
   assert.deepEqual(fixture.state.mutations, mutations);
   assert.equal(fixture.state.product.assets.length, 41);
+});
+
+function skipOriginalSeal(fixture) {
+  Object.assign(fixture.state.run, { status: 'completed', conclusion: 'success' });
+  Object.assign(fixture.seal, { status: 'completed', conclusion: 'skipped',
+    started_at: null, completed_at: '2026-10-21T01:10:00Z' });
+  Object.assign(fixture.publisher, { status: 'completed', conclusion: 'skipped' });
+  Object.assign(fixture.reviewJob, { status: 'in_progress', conclusion: null, completed_at: null });
+  fixture.state.candidateUploadAt = '2026-10-21T03:03:00Z';
+}
+
+test('an independent job can seal an eligible draft when GitHub skipped both publication jobs', () => {
+  const fixture = sealFixture({ loseResponseAfter: 'upload:candidate' });
+  skipOriginalSeal(fixture);
+  assert.throws(() => fixture.publish('resume-dual-draft'), /gates/);
+  assert.deepEqual(fixture.recoveryPlan(), { release_id: '10', report_ids: fixture.reportIds.join(',') });
+  const approval = fixture.reviewSeal();
+  assert.deepEqual(fixture.reviewSeal(), approval);
+  assert.deepEqual(fixture.state.mutations, ['upload:candidate']);
+  const review = fixture.reviewIdentity(approval);
+  assert.throws(() => fixture.publish('resume-dual-draft', undefined, undefined, review), /successful producer job/);
+  Object.assign(fixture.reviewJob, { status: 'completed', conclusion: 'success', completed_at: '2026-10-21T03:06:00Z' });
+  const result = fixture.publish('resume-dual-draft', undefined, undefined, review);
+  assert.equal(result.status, 'synchronized');
+  assert.equal(result.sealed_candidate.id, approval.id);
+  assert.equal(result.seal_review.producer_job_id, fixture.reviewJob.id);
+  assert.equal(fixture.state.product.assets.length, 41);
+});
+
+test('a skipped seal cannot substitute for any missing original validation', () => {
+  const fixture = sealFixture();
+  skipOriginalSeal(fixture);
+  fixture.state.jobs.find(job => job.name === 'Source acceptance / Bind candidate source').conclusion = 'skipped';
+  assert.throws(() => fixture.recoveryPlan(), /gates/);
+  assert.throws(() => fixture.reviewSeal(), /gates/);
+  assert.deepEqual(fixture.state.mutations, []);
 });
 
 test('a valid review can recover a seal cancelled before a publisher job was scheduled', () => {

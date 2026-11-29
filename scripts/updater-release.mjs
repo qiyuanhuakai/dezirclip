@@ -366,21 +366,27 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
     : [...releaseGateJobs, ...nativeReleaseJobs];
   const publishers = jobs.filter(job => publisherJobs.includes(job.name));
   const publisher = publishers[0];
+  const skippedSeal = reviewInterruptedSeal && repair && currentContract
+    && run.status === 'completed' && run.conclusion === 'success'
+    && seal?.status === 'completed' && seal.conclusion === 'skipped'
+    && publisher?.status === 'completed' && publisher.conclusion === 'skipped'
+    && Number.isFinite(Date.parse(seal.completed_at));
   if ((sealing || interruptedSeal ? publishers.length > 1 : publishers.length !== 1)
       || (!dual && requiresMyGo(tag) && jobs.filter(job => job.name === mygoJob).length !== 1)
       || (!dual && requiresFullSourceAcceptance(tag) && fullSourceJobs.some(name => !jobs.some(job => job.name === name && job.conclusion === 'success')))
       || jobs.some(job => !(job.status === 'completed' && job.conclusion === 'success')
       && !(optionalReleaseJobs.includes(job.name)
         && job.status === 'completed' && job.conclusion === 'skipped')
-      && !((sealing || interruptedSeal) && job === seal)
+      && !((sealing || interruptedSeal || skippedSeal) && job === seal)
       && !(sealing && job === publisher && ['queued', 'waiting', 'requested', 'pending'].includes(job.status))
       && !(repair && job === publisher && job.status === 'completed' && job.conclusion === 'failure')
+      && !(skippedSeal && job === publisher)
       && !(cancelledPublisher && job === publisher && job.status === 'completed' && ['cancelled', 'skipped'].includes(job.conclusion))
       && !(job === publisher && job.status === 'in_progress' && job.conclusion === null))
       || (run.status === 'completed' && publisher && publisher.status !== 'completed')
       || (run.conclusion === 'failure' && publisher?.conclusion !== 'failure')
       || (cancelledPublisher && publisher && !['cancelled', 'skipped'].includes(publisher.conclusion))
-      || (run.conclusion === 'success' && publisher?.conclusion !== 'success')
+      || (run.conclusion === 'success' && !skippedSeal && publisher?.conclusion !== 'success')
       || requiredJobs.some(name => !jobs.some(job => job.name === name && job.status === 'completed' && job.conclusion === 'success'))) {
     throw new Error('Release native identity/upgrade gates or another job have not succeeded');
   }
@@ -397,7 +403,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
     ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, source_acceptance: currentContract,
       windows_candidate_gate: windowsCandidateGate, linux_runtime_gate: linuxRuntimeGate,
       ...(seal ? { seal: { id: seal.id, started_at: seal.started_at, completed_at: sealing ? null : seal.completed_at,
-        ...(interruptedSeal ? { interrupted: true } : {}) },
+        ...(interruptedSeal ? { interrupted: true } : {}), ...(skippedSeal ? { skipped: true } : {}) },
         product_cutoffs: Object.fromEntries(uploaders.map(name => [name, Date.parse(jobs.find(job => job.name === name).completed_at)])) } : {}) } : {}),
     jobs: jobs.map(job => ({ id: job.id, name: job.name, status: job.status, conclusion: job.conclusion,
       started_at: job.started_at, ...(seal ? { completed_at: job.completed_at } : {}) })).sort((a, b) => a.id - b.id) };
@@ -1169,8 +1175,8 @@ function originalSealReceiptId(source, run, transport) {
   return evidence.artifact_id;
 }
 
-// The Releases API requires push access to enumerate drafts. The recovery
-// review has that credential, but its commands can only issue GET requests.
+// Draft discovery and the reconstruction of release evidence use only GET requests.
+// A skipped seal can attach the reconstructed bytes after authorizing its review job.
 function releaseReviewReadOnly(transport) {
   return (args, binary) => {
     const options = args.slice(2).join('\0');
@@ -1188,7 +1194,7 @@ export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh) 
   const source = client.releaseCommit(tag);
   const run = verifiedReleaseRun(transport, tag, source, runId, runAttempt,
     { repair: true, dual: true, reviewInterruptedSeal: true });
-  if (!run.seal?.interrupted) return { original_receipt_id: originalSealReceiptId(source, run, transport) };
+  if (!run.seal?.interrupted && !run.seal?.skipped) return { original_receipt_id: originalSealReceiptId(source, run, transport) };
   const release = client.releaseByTag(tag);
   verifiedProducts(release, tag, run, true);
   const reportIds = sealArtifacts(source, run, transport).filter(input => input.report).map(input => input.artifact_id);
@@ -1293,8 +1299,8 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
   const source = client.releaseCommit(tag);
   const run = verifiedReleaseRun(transport, tag, source, runId, runAttempt, review
     ? { repair: true, dual: true, reviewInterruptedSeal: true } : { dual: true, sealing: true });
-  if (review && !run.seal?.interrupted) throw new Error('No interrupted original seal to review');
-  if ((!review && release.draft !== true) || typeof release.draft !== 'boolean') {
+  if (review && !run.seal?.interrupted && !run.seal?.skipped) throw new Error('No interrupted or skipped original seal to review');
+  if (((!review || run.seal?.skipped) && release.draft !== true) || typeof release.draft !== 'boolean') {
     throw new Error('Invalid draft state during candidate sealing');
   }
   const products = verifiedProducts(release, tag, run, true);
@@ -1330,7 +1336,7 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
     return observed;
   };
   const origin = { release_id: release.id, source_revision: source, run_id: run.run_id, run_attempt: run.run_attempt };
-  return { bytes, interval: run.seal, readRelease, download: client.downloadAsset, origin };
+  return { bytes, interval: run.seal, readRelease, download: client.downloadAsset, origin, run };
 }
 
 export function sealReleaseCandidate(tag, runId, runAttempt, readbacks, readbackIds, transport = gh) {
@@ -1340,18 +1346,21 @@ export function sealReleaseCandidate(tag, runId, runAttempt, readbacks, readback
   return { ...identity, ...origin };
 }
 
-export function reviewInterruptedReleaseSeal(tag, runId, runAttempt, readbacks, readbackIds, transport = gh) {
-  const { bytes, interval, readRelease, download, origin } =
+export function reviewInterruptedReleaseSeal(tag, runId, runAttempt, readbacks, readbackIds, transport = gh, review) {
+  const { bytes, interval, readRelease, download, origin, run } =
     candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, releaseReviewReadOnly(transport), true);
-  const identity = requireCandidateAsset(readRelease(), bytes, interval, download);
+  const identity = interval.skipped
+    ? attachCandidate({ tag, repository, bytes, interval: sealReviewProducer(review, run, transport, 'in_progress'),
+      readDraft: readRelease, download, transport })
+    : requireCandidateAsset(readRelease(), bytes, interval, download);
   return { ...identity, ...origin, tag, original_seal_job_id: interval.id };
 }
 
-function verifiedSealReview(review, run, source, tag, release, sealed, transport) {
-  if (!run.seal?.interrupted || !sealed || Number(review.runId) === run.run_id
+function sealReviewProducer(review, run, transport, status) {
+  if ((!run.seal?.interrupted && !run.seal?.skipped) || !review || Number(review.runId) === run.run_id
       || !/^[1-9][0-9]*$/.test(review.runId) || !/^[1-9][0-9]*$/.test(review.attempt)
       || !/^[a-f0-9]{40}$/.test(review.source)) {
-    throw new Error('Interrupted seal recovery requires an independent release review');
+    throw new Error('Seal recovery requires an independent release review');
   }
   const observed = JSON.parse(transport(['api', `repos/${repository}/actions/runs/${review.runId}`]));
   if (observed.id !== Number(review.runId) || observed.workflow_id !== run.workflow_id
@@ -1366,6 +1375,15 @@ function verifiedSealReview(review, run, source, tag, release, sealed, transport
   if (!(Date.parse(producer?.started_at) >= Date.parse(run.seal.completed_at))) {
     throw new Error('The independent review job did not start after the original seal ended');
   }
+  if (producer.status !== status || (status === 'completed' && producer.conclusion !== 'success')) {
+    throw new Error('The independent seal review is not the required active or successful producer job');
+  }
+  return producer;
+}
+
+function verifiedSealReview(review, run, source, tag, release, sealed, transport) {
+  if (!sealed) throw new Error('The independently reviewed release has no candidate attachment');
+  const producer = sealReviewProducer(review, run, transport, 'completed');
   const [artifact] = candidateArtifacts(review.source, String(review.runId), [`reviewed-seal-attempt-${review.attempt}`], transport);
   const evidence = originalArtifact(artifact, producer);
   const expected = { ...sealed, release_id: release.id, source_revision: source, tag,
@@ -1375,7 +1393,7 @@ function verifiedSealReview(review, run, source, tag, release, sealed, transport
       Object.entries(expected).some(([key, value]) => review.receipt?.[key] !== value)) {
     throw new Error('Independent seal review receipt does not bind the original candidate');
   }
-  return { run_id: observed.id, run_attempt: observed.run_attempt, source_revision: review.source, ...evidence };
+  return { run_id: producer.run_id, run_attempt: producer.run_attempt, source_revision: review.source, ...evidence };
 }
 
 function publication(mode, version, config, log, transport, bundle) {
@@ -1401,7 +1419,7 @@ function publication(mode, version, config, log, transport, bundle) {
   if (mode === 'sync-published' && (release.draft !== false || run.status !== 'completed')) {
     throw new Error('Published-channel synchronization requires a public release and completed eligible original run');
   }
-  if (resumeDraft && (release.draft !== true || run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion))) {
+  if (resumeDraft && (release.draft !== true || run.status !== 'completed' || (!['failure', 'cancelled'].includes(run.conclusion) && !run.seal?.skipped))) {
     throw new Error('Draft recovery requires an unpublished release and an eligible completed original run');
   }
   if (mode === 'promote' && release.draft) throw new Error('Promotion requires an already published release');
@@ -1423,7 +1441,8 @@ function publication(mode, version, config, log, transport, bundle) {
     const inputs = sealArtifacts(commit, run, transport);
     const bytes = candidateBytes({ tag, source: commit, releaseId: observed.id, repository, run,
       products: releaseAssets, inputs, channel, manifest });
-    return requireCandidateAsset(observed, bytes, run.seal, client.downloadAsset);
+    const interval = run.seal.skipped ? sealReviewProducer(review, run, transport, 'completed') : run.seal;
+    return requireCandidateAsset(observed, bytes, interval, client.downloadAsset);
   };
   const sealed = checkSeal(release);
   const reviewEvidence = review ? verifiedSealReview(review, run, commit, tag, release, sealed, transport) : null;
@@ -1753,7 +1772,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log(JSON.stringify(releaseSealRecoveryPlan(version, acceptancePath, runAttempt)));
   } else if (mode === 'review-interrupted-seal' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 2) {
     const readbacks = readSealReadbacks(upgradePath, remaining[0]);
-    console.log(JSON.stringify(reviewInterruptedReleaseSeal(version, acceptancePath, runAttempt, readbacks, remaining[1])));
+    const review = { runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, source: process.env.GITHUB_SHA };
+    console.log(JSON.stringify(reviewInterruptedReleaseSeal(version, acceptancePath, runAttempt, readbacks, remaining[1], gh, review)));
   } else if (mode === 'publish-only') publishOnly(version, config);
   else if (mode !== 'publish-dual' && Object.hasOwn(dualActions, mode) && acceptancePath && runAttempt
       && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length <= 1) {

@@ -56,13 +56,16 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(source, /permissions:\n      contents: read\n      actions: read\n/);
   assert.match(source, /with:\n      mode: source-acceptance\n/);
   const seal = releaseJob(workflow, "seal-candidate");
-  assert.match(seal, /^    if: github\.event_name == 'push'$/m);
+  assert.match(seal, /!cancelled\(\) && github\.event_name == 'push'/);
+  assert.match(seal, /needs\.verify-windows-candidate\.result == 'success'/);
+  assert.match(seal, /needs\.verify-linux-runtime\.result == 'success'/);
   assert.match(seal, /RELEASE_SOURCE: \$\{\{ needs\.create-release\.outputs\.source \}\}/);
   assert.match(seal, /ACCEPTED_SOURCE: \$\{\{ needs\.accept-source\.outputs\.accepted_source \}\}/);
   assert.match(seal, /needs: \[create-release, upload-desktop, publish-standalone-cli, accept-source, verify-windows-candidate, verify-linux-runtime\]/);
   assert.match(seal, /updater-release\.mjs seal-dual/);
   const promote = releaseJob(workflow, "verify-publish-and-promote");
-  assert.match(promote, /^    if: github\.event_name == 'push'$/m);
+  assert.match(promote, /!cancelled\(\) && github\.event_name == 'push'/);
+  assert.match(promote, /needs\.seal-candidate\.result == 'success'/);
   assert.match(promote, /needs: \[create-release, seal-candidate\]/);
   assert.match(promote, /SEAL_ID: \$\{\{ needs\.seal-candidate\.outputs\.asset_id \}\}/);
   assert.match(promote, /SEAL_SHA256: \$\{\{ needs\.seal-candidate\.outputs\.sha256 \}\}/);

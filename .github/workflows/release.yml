@@ -732,7 +732,14 @@ jobs:
 
   seal-candidate:
     name: Seal verified release candidate
-    if: github.event_name == 'push'
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push'
+      && needs.create-release.result == 'success'
+      && needs.upload-desktop.result == 'success'
+      && needs.publish-standalone-cli.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.accept-source.result)
+      && needs.verify-windows-candidate.result == 'success'
+      && needs.verify-linux-runtime.result == 'success' }}
     needs: [create-release, upload-desktop, publish-standalone-cli, accept-source, verify-windows-candidate, verify-linux-runtime]
     runs-on: ubuntu-24.04
     permissions:
@@ -757,7 +764,9 @@ jobs:
         run: |
           set -euo pipefail
           test "$RELEASE_SOURCE" = "$GITHUB_SHA"
-          test "$ACCEPTED_SOURCE" = "$GITHUB_SHA"
+          if [[ -n "$ACCEPTED_SOURCE" ]]; then
+            test "$ACCEPTED_SOURCE" = "$GITHUB_SHA"
+          fi
           ids="$(node scripts/updater-release.mjs seal-input-ids "$GITHUB_REF_NAME" "$GITHUB_SHA")"
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
       - name: Download source acceptance and native package reports
@@ -789,7 +798,7 @@ jobs:
 
   verify-publish-and-promote:
     name: Verify signed artifacts, publish and synchronize update channel
-    if: github.event_name == 'push'
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.create-release.result == 'success' && needs.seal-candidate.result == 'success' }}
     needs: [create-release, seal-candidate]
     runs-on: ubuntu-24.04
     permissions:
@@ -841,7 +850,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'sync-dual-channel' || inputs.mode == 'resume-dual-draft')
     runs-on: ubuntu-24.04
     permissions:
-      # GitHub requires push access to list draft releases. The review CLI restricts transport to GET.
+      # Cancelled seals are reviewed read-only. A skipped seal may attach the reconstructed candidate to its original draft.
       contents: write
       actions: read
     outputs:
