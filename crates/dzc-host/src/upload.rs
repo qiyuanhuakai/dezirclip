@@ -155,15 +155,21 @@ impl Host {
         let performed=lifecycle.capture_generated(frame,CaptureSource{app_name:request.source_app,process_path:None},upload.timestamp)?;
         serde_json::to_value(OperationResult{performed}).map_err(|_|WireErrorCode::Internal)
     }
-    pub(crate) fn commit_generated_copy(&self, body: GeneratedBody, source_app: &str, timestamp: i64,
-        ticket: Option<CaptureTicket>, permit: &PrivacyReadPermit) -> Result<bool, WireErrorCode> {
+    pub(crate) fn generated_copy_payload(
+        &self, body: &GeneratedBody, source_app: &str, timestamp: i64, permit: &PrivacyReadPermit,
+    ) -> Result<dzc_core::ports::ClipboardPayload, WireErrorCode> {
         // This entry contains only the caller's new payload. It is never
         // resolved as a history/session ID or allowed to name a local file.
         if body.kind=="image" && !body.text.starts_with("data:image/") {return Err(WireErrorCode::InvalidRequest);}
         let entry=dzc_core::api::ClipboardEntry {id:0,content_type:body.kind.clone(),content:body.text.clone(),html_content:body.html.clone(),
             source_app:source_app.to_owned(),source_app_path:None,timestamp,preview:String::new(),is_pinned:false,tags:vec![],
             use_count:0,is_external:false,pinned_order:0,file_preview_exists:true,content_kinds:vec![],ocr_text:None,ocr_status:None};
-        let payload=self.history.generated_clipboard_payload_authorized(&entry,permit,crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
+        self.history.generated_clipboard_payload_authorized(&entry,permit,crate::router::now_ms()?).map_err(crate::router::privacy_error)
+    }
+
+    pub(crate) fn commit_generated_copy(&self, body: GeneratedBody, source_app: &str, timestamp: i64,
+        ticket: Option<CaptureTicket>, permit: &PrivacyReadPermit) -> Result<bool, WireErrorCode> {
+        let payload = self.generated_copy_payload(&body, source_app, timestamp, permit)?;
         let mut recorded = false;
         if self.capture_owner.load(std::sync::atomic::Ordering::Acquire) {
             if let Some(ticket)=ticket {

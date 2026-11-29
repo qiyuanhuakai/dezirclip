@@ -218,14 +218,11 @@ func (client *Client) QuickClipboardOffer(ctx context.Context, ticket protocol.Q
 		Token:                   ticket.Token,
 		Id:                      id,
 	}
-	return client.clipboardOffer(ctx, protocol.MethodDesktopQuickOffer, selection, state.ServiceInstanceId, state.PrivacyEpoch)
+	return client.ReadClipboardOffer(ctx, protocol.MethodDesktopQuickOffer, selection, state.ServiceInstanceId, state.PrivacyEpoch)
 }
 
-func (client *Client) ClipboardOffer(ctx context.Context, params protocol.DesktopCopyParams) (protocol.ClipboardOffer, error) {
-	return client.clipboardOffer(ctx, protocol.MethodDesktopClipboardOffer, params, params.ServiceInstanceId, params.ExpectedEpoch)
-}
-
-func (client *Client) clipboardOffer(ctx context.Context, method protocol.Method, params any, instance string, epoch uint64) (protocol.ClipboardOffer, error) {
+// ReadClipboardOffer retrieves a MIME snapshot from a desktop clipboard-offer method.
+func (client *Client) ReadClipboardOffer(ctx context.Context, method protocol.Method, params any, instance string, epoch uint64) (protocol.ClipboardOffer, error) {
 	var snapshot protocol.BodySnapshot
 	if err := client.Call(ctx, method, params, "BodySnapshot", &snapshot); err != nil {
 		return protocol.ClipboardOffer{}, err

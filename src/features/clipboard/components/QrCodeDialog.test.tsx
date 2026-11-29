@@ -84,6 +84,7 @@ describe("QrCodeDialog", () => {
         pasteImageAsBase64: false,
         expectedPrivacyEpoch: 0,
         derivedFromId: undefined,
+        foregroundSourceId: 1,
       });
     });
   });

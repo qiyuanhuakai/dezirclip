@@ -4,6 +4,8 @@ import type { DragEvent } from "react";
 import { captureResourceAccess, desktopResources } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
+import { invoke } from "../../../shared/lib/desktopInvoke";
+import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import { open } from "@tauri-apps/plugin-dialog";
 import { EmojiAddTile, EmojiFavoritesPanel, EmojiFavoriteTile } from "@deziro/ui-react/components/EmojiFavoriteTiles";
 import { schedulePreview } from "../../../shared/lib/previewQueue";
@@ -319,16 +321,30 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     }
   };
 
+  const { report, foregroundClipboard } = usePlatformCapabilities();
+  const [sendNotice, setSendNotice] = useState("");
   const handleSend = async (content: string, contentType: string) => {
-    await copyHistorySelection({
-      content,
-      contentType,
-      paste: true,
-      id: 0,
-      deleteAfterUse: false,
-      pasteWithFormat: false,
-      pasteImageAsBase64: false
-    }, t, "send_emoji");
+    setSendNotice("");
+    const manualCopy = report?.native_wayland === true;
+    try {
+      if (foregroundClipboard && import.meta.env.MODE !== "mygo") {
+        const access = captureResourceAccess();
+        await invoke("copy_foreground_emoji", { content, contentType, expectedPrivacyEpoch: access.epoch });
+      } else {
+        await copyHistorySelection({
+          content,
+          contentType,
+          paste: !manualCopy,
+          id: 0,
+          deleteAfterUse: false,
+          pasteWithFormat: false,
+          pasteImageAsBase64: false
+        }, t, "send_emoji");
+      }
+      if (manualCopy) setSendNotice(t("wayland_manual_copy_done"));
+    } catch {
+      setSendNotice(t("native_emoji_send_failed"));
+    }
   };
 
   const handleTabChange = (tab: EmojiTab) => {
@@ -506,6 +522,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     <CharacterPanel>
       <EmojiTabs active={activeTab} labels={{ emoji: t("emoji_tab"), symbols: t("emoji_symbols_tab"), favorites: t("emoji_favorites") }}
         onChange={handleTabChange} />
+      {sendNotice && <div role="status">{sendNotice}</div>}
       {activeTab !== "favorites" && <>
         <CharacterSearch value={query} label={t("emoji_search")}
           onChange={value => { setQuery(value); setLimit(characterPageSize); }} />

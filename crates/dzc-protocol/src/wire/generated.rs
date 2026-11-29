@@ -785,6 +785,8 @@ pub enum Method {
     DesktopWindowPaste,
     #[serde(rename = "desktop.window.emoji")]
     DesktopWindowEmoji,
+    #[serde(rename = "desktop.window.emoji.offer")]
+    DesktopWindowEmojiOffer,
     #[serde(rename = "desktop.emoji.favorites")]
     DesktopEmojiFavorites,
     #[serde(rename = "desktop.clipboard.copy")]
@@ -793,12 +795,18 @@ pub enum Method {
     DesktopClipboardOffer,
     #[serde(rename = "desktop.clipboard.transform_copy")]
     DesktopClipboardTransformCopy,
+    #[serde(rename = "desktop.clipboard.transform_offer")]
+    DesktopClipboardTransformOffer,
     #[serde(rename = "desktop.history.qr")]
     DesktopHistoryQr,
     #[serde(rename = "desktop.clipboard.qr_copy")]
     DesktopClipboardQrCopy,
+    #[serde(rename = "desktop.clipboard.qr_offer")]
+    DesktopClipboardQrOffer,
     #[serde(rename = "desktop.clipboard.ocr_copy")]
     DesktopClipboardOcrCopy,
+    #[serde(rename = "desktop.clipboard.ocr_offer")]
+    DesktopClipboardOcrOffer,
     #[serde(rename = "desktop.privacy.rules")]
     DesktopPrivacyRules,
     #[serde(rename = "desktop.privacy.decision")]

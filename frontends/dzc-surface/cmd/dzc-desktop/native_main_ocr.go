@@ -174,7 +174,8 @@ func (n *nativeMain) copyOCR(row protocol.DesktopEntry, generation uint64) {
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
-		err := n.library.copyOCRText(ctx, params)
+		err := n.copyForegroundFallback(ctx, n.library.copyOCRText(ctx, params), protocol.MethodDesktopClipboardOcrOffer,
+			params, params.ServiceInstanceId, params.ExpectedEpoch)
 		n.update(session, func() {
 			n.mutating = false
 			if err != nil {

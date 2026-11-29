@@ -14,9 +14,12 @@ injects a paste shortcut. File drops preserve the existing capture policy.
 When the native Wayland session lacks Data Control, the authenticated Desktop
 can request `desktop.clipboard.offer` for an ordinary selected history entry.
 It requires clipboard-copy permission and the current instance and privacy
-epoch. A session-bound snapshot contains the native MIME representations. The
-focused Desktop window publishes them through its local GTK clipboard.
-Protected entries stay on the existing revocable clipboard path. When
+epoch. A session-bound snapshot contains the native MIME representations.
+The focused Desktop window publishes them through its toolkit's clipboard.
+The same offer channel supports generated emoji and managed favorites through
+`desktop.window.emoji.offer`, and derived text through the transform, QR and
+OCR offer methods. History-derived offers retain the selected entry's privacy
+authorization. Protected entries stay on the existing revocable clipboard path. When
 `desktop.quick.begin` returns `foreground_copy: true`, the client redeems the
 one-shot ticket using `desktop.quick.offer` with the selected history revision.
 It publishes the resulting MIME snapshot while the quick paste window still

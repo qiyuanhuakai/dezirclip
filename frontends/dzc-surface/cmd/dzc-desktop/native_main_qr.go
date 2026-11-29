@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
@@ -45,7 +47,10 @@ func (n *nativeMain) copyQR(form *native.QRDialog) {
 	}
 	session := n.session
 	n.mutating = true
-	form.Copy(n.library.copyHistoryQR, func(apply func()) {
+	form.Copy(func(ctx context.Context, params protocol.DesktopQrCopyParams) error {
+		return n.copyForegroundFallback(ctx, n.library.copyHistoryQR(ctx, params), protocol.MethodDesktopClipboardQrOffer,
+			params, params.ServiceInstanceId, params.ExpectedEpoch)
+	}, func(apply func()) {
 		n.update(session, func() {
 			n.mutating = false
 			if n.qr == form {

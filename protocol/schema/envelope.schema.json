@@ -149,13 +149,17 @@
         "desktop.history.manual.finish",
         "desktop.window.paste",
         "desktop.window.emoji",
+        "desktop.window.emoji.offer",
         "desktop.emoji.favorites",
         "desktop.clipboard.copy",
         "desktop.clipboard.offer",
         "desktop.clipboard.transform_copy",
+        "desktop.clipboard.transform_offer",
         "desktop.history.qr",
         "desktop.clipboard.qr_copy",
+        "desktop.clipboard.qr_offer",
         "desktop.clipboard.ocr_copy",
+        "desktop.clipboard.ocr_offer",
         "desktop.privacy.rules",
         "desktop.privacy.decision",
         "desktop.privacy.feedback",
@@ -2017,7 +2021,10 @@
           "if": {
             "properties": {
               "method": {
-                "const": "desktop.window.emoji"
+                "enum": [
+                  "desktop.window.emoji",
+                  "desktop.window.emoji.offer"
+                ]
               }
             },
             "required": [
@@ -2055,7 +2062,10 @@
           "if": {
             "properties": {
               "method": {
-                "const": "desktop.clipboard.transform_copy"
+                "enum": [
+                  "desktop.clipboard.transform_copy",
+                  "desktop.clipboard.transform_offer"
+                ]
               }
             },
             "required": ["method"]
@@ -2081,7 +2091,10 @@
         },
         {
           "if": {
-            "properties": { "method": { "const": "desktop.clipboard.qr_copy" } },
+            "properties": { "method": { "enum": [
+                  "desktop.clipboard.qr_copy",
+                  "desktop.clipboard.qr_offer"
+                ] } },
             "required": ["method"]
           },
           "then": {
@@ -2092,7 +2105,10 @@
         },
         {
           "if": {
-            "properties": { "method": { "const": "desktop.clipboard.ocr_copy" } },
+            "properties": { "method": { "enum": [
+                  "desktop.clipboard.ocr_copy",
+                  "desktop.clipboard.ocr_offer"
+                ] } },
             "required": ["method"]
           },
           "then": {

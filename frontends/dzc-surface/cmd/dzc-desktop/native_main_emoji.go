@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -276,19 +278,32 @@ func (n *nativeMain) sendEmoji(kind, value string) {
 	}
 	n.mutating, n.notice = true, ""
 	n.actions.diagnostics.record("emoji-send-requested", 0, nil)
-	session, epoch := n.session, n.history.state.PrivacyEpoch
+	session, state := n.session, n.history.state
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
 		outcome := ""
-		paste, err := n.canAutoPaste(ctx)
+		var err error
+		paste := false
+		if !platform.NativeWayland() {
+			paste, err = n.canAutoPaste(ctx)
+		}
 		if err == nil {
-			outcome, err = n.actions.SendEmoji(ctx, kind, value, epoch, paste)
+			outcome, err = n.actions.SendEmoji(ctx, kind, value, state.PrivacyEpoch, paste)
+		}
+		if err != nil && !paste {
+			request := protocol.WindowEmojiParams{ServiceInstanceId: state.ServiceInstanceId,
+				ExpectedEpoch: state.PrivacyEpoch, Kind: kind, Content: value}
+			err = n.copyForegroundFallback(ctx, err, protocol.MethodDesktopWindowEmojiOffer, request,
+				request.ServiceInstanceId, request.ExpectedEpoch)
+			if err == nil {
+				outcome = "completed"
+			}
 		}
 		if err == nil && paste && outcome == "target_required" {
 			n.actions.diagnostics.record("emoji-paste-target-unavailable", 0, nil)
 			paste = false
-			outcome, err = n.actions.SendEmoji(ctx, kind, value, epoch, false)
+			outcome, err = n.actions.SendEmoji(ctx, kind, value, state.PrivacyEpoch, false)
 		}
 		stage := "emoji-paste-completed"
 		if err != nil || outcome != "completed" {

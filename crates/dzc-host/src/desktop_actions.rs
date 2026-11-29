@@ -74,49 +74,79 @@ impl Host {
     }
 
     pub(crate) fn desktop_clipboard_offer(&self, session: &Session, request: DesktopCopyParams) -> Result<Value, WireErrorCode> {
+        self.foreground_clipboard_request(session, request, None)
+    }
+
+    fn foreground_clipboard_request(
+        &self, session: &Session, request: DesktopCopyParams, derived: Option<DerivedText<'_>>,
+    ) -> Result<Value, WireErrorCode> {
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (session, request);
+            let _ = (session, request, derived);
             Err(WireErrorCode::UnsupportedCapability)
         }
         #[cfg(target_os = "linux")]
         {
             self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
             session.require(Permission::ClipboardCopy)?;
-            if request.paste || request.id == 0 || request.derived_text.is_some() || request.expected_paste_target.is_some() {
+            if request.paste || request.id == 0 || request.expected_paste_target.is_some() {
                 return Err(WireErrorCode::InvalidRequest);
             }
             if !dzc_platform::runtime::needs_foreground_clipboard() {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
-            self.foreground_clipboard_snapshot(session, request)
+            self.foreground_selection_offer(session, request, derived)
         }
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn foreground_clipboard_snapshot(&self, session: &Session, request: DesktopCopyParams) -> Result<Value, WireErrorCode> {
+        self.foreground_selection_offer(session, request, None)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn foreground_selection_offer(
+        &self, session: &Session, request: DesktopCopyParams, derived: Option<DerivedText<'_>>,
+    ) -> Result<Value, WireErrorCode> {
+        let now = crate::router::now_ms()?;
+        let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
+        let mut payload = match derived {
+            Some(DerivedText::Ocr) => self.history.ocr_text_payload_authorized(request.id, &selection.permit, now).map_err(denied)?,
+            operation => {
+                let selected = self.selected_clipboard_payload(&selection, request.derived_text, now)?;
+                match operation {
+                    Some(operation) => derive_text_payload(selected, &operation)?,
+                    None => selected,
+                }
+            }
+        };
+        if request.image_as_base64 == Some(true) { payload = image_text(payload)?; }
+        if request.with_format == Some(false) { payload = plain(payload); }
+        self.clipboard_offer_snapshot(session, &selection.permit, payload)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn clipboard_offer_snapshot(
+        &self, session: &Session, permit: &PrivacyReadPermit, payload: ClipboardPayload,
+    ) -> Result<Value, WireErrorCode> {
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (session, request);
+            let _ = (session, permit, payload);
             Err(WireErrorCode::UnsupportedCapability)
         }
         #[cfg(target_os = "linux")]
         {
-            let now = crate::router::now_ms()?;
-            let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
-            let mut payload = self.selected_clipboard_payload(&selection, None, now)?;
             if matches!(payload, ClipboardPayload::Private { .. } | ClipboardPayload::ProtectedFiles { .. }) {
                 return Err(WireErrorCode::SensitiveAccessDenied);
             }
-            if request.image_as_base64 == Some(true) { payload = image_text(payload)?; }
-            if request.with_format == Some(false) { payload = plain(payload); }
             let representations = dzc_platform::runtime::foreground_clipboard_representations(payload)
                 .map_err(|_| WireErrorCode::Unavailable)?
                 .into_iter().map(|entry| ClipboardRepresentation {
                     mime: entry.mime,
                     data_base64: base64::engine::general_purpose::STANDARD.encode(entry.bytes),
                 }).collect();
-            self.history.privacy().check_read(&selection.permit, crate::router::now_ms()?).map_err(denied)?;
-            self.authorized_snapshot(session, &selection.permit, &ClipboardOffer { representations })
+            self.history.privacy().check_read(permit, crate::router::now_ms()?).map_err(denied)?;
+            self.authorized_snapshot(session, permit, &ClipboardOffer { representations })
         }
     }
 
@@ -220,14 +250,18 @@ impl Host {
         self.desktop_copy_impl(session, request, #[cfg(any(target_os = "linux", target_os = "windows"))] None, None)
     }
 
-    pub(crate) fn desktop_transform_copy(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
+    pub(crate) fn desktop_transform_copy(&self, session: &Session, parameters: Value, foreground: bool) -> Result<Value, WireErrorCode> {
         let request: DesktopTransformCopyParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
         let copy = DesktopCopyParams {
             id: request.id, service_instance_id: request.service_instance_id, expected_epoch: request.expected_epoch,
             reveal: request.reveal, paste: false, with_format: None, derived_text: None, image_as_base64: None,
             delete_after_use: None, move_to_top: None, expected_paste_target: None,
         };
-        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, Some(DerivedText::Transform(&request.kind)))
+        let operation = Some(DerivedText::Transform(&request.kind));
+        if foreground {
+            return self.foreground_clipboard_request(session, copy, operation);
+        }
+        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, operation)
     }
 
     pub(crate) fn desktop_qr_preview(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
@@ -262,18 +296,21 @@ impl Host {
         self.authorized_snapshot(session, &permit, &preview)
     }
 
-    pub(crate) fn desktop_qr_copy(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
+    pub(crate) fn desktop_qr_copy(&self, session: &Session, parameters: Value, foreground: bool) -> Result<Value, WireErrorCode> {
         let request: DesktopQrCopyParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
         let copy = DesktopCopyParams {
             id: request.id, service_instance_id: request.service_instance_id, expected_epoch: request.expected_epoch,
             reveal: request.reveal, paste: false, with_format: None, derived_text: None, image_as_base64: None,
             delete_after_use: None, move_to_top: None, expected_paste_target: None,
         };
-        let operation = DerivedText::QrSvg { content_sha256: &request.content_sha256 };
-        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, Some(operation))
+        let operation = Some(DerivedText::QrSvg { content_sha256: &request.content_sha256 });
+        if foreground {
+            return self.foreground_clipboard_request(session, copy, operation);
+        }
+        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, operation)
     }
 
-    pub(crate) fn desktop_ocr_copy(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
+    pub(crate) fn desktop_ocr_copy(&self, session: &Session, parameters: Value, foreground: bool) -> Result<Value, WireErrorCode> {
         let request: ManualOcrParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
         if request.max_text_bytes.is_some() {
             return Err(WireErrorCode::InvalidRequest);
@@ -283,7 +320,11 @@ impl Host {
             reveal: request.reveal, paste: false, with_format: None, derived_text: None, image_as_base64: None,
             delete_after_use: None, move_to_top: None, expected_paste_target: None,
         };
-        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, Some(DerivedText::Ocr))
+        let operation = Some(DerivedText::Ocr);
+        if foreground {
+            return self.foreground_clipboard_request(session, copy, operation);
+        }
+        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, operation)
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -328,9 +369,14 @@ impl Host {
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn send_window_emoji(&self, session: &Session, request: WindowEmojiParams) -> Result<Value, WireErrorCode> {
+    pub(crate) fn send_window_emoji(&self, session: &Session, request: WindowEmojiParams, foreground: bool) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
-        if !self.actions.can_copy() || (request.paste && !self.actions.can_paste()) {
+        if foreground {
+            session.require(Permission::ClipboardCopy)?;
+            if request.paste || !dzc_platform::runtime::needs_foreground_clipboard() {
+                return Err(WireErrorCode::UnsupportedCapability);
+            }
+        } else if !self.actions.can_copy() || (request.paste && !self.actions.can_paste()) {
             return Err(WireErrorCode::UnsupportedCapability);
         }
         if request.paste { session.require(Permission::ClipboardPaste)?; }
@@ -343,6 +389,11 @@ impl Host {
                 .map_err(|_| WireErrorCode::InvalidRequest)?,
             _ => return Err(WireErrorCode::InvalidRequest),
         };
+        let body = GeneratedBody { kind: request.kind, text, html: None };
+        if foreground {
+            let payload = self.generated_copy_payload(&body, "DezirClip", now, &permit)?;
+            return self.clipboard_offer_snapshot(session, &permit, payload);
+        }
         let ticket = match privacy.capture_ticket(now) {
             Ok(ticket) => Some(ticket),
             Err(dzc_core::api::PrivacyError::PrivacySessionActive) => None,
@@ -350,13 +401,13 @@ impl Host {
         };
         let input = if request.paste {
             let (_, _, method) = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?;
-            let plain = (request.kind == "text").then(|| text.clone());
+            let plain = (body.kind == "text").then(|| body.text.clone());
             Some((self.take_window_target(session)?, method, plain))
         } else { None };
         let authorized = || !self.is_stopping() && self.grants.still_valid(session)
             && crate::router::now_ms().is_ok_and(|time| privacy.check_read(&permit, time).is_ok());
         if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
-        self.commit_generated_copy(GeneratedBody { kind: request.kind, text, html: None }, "DezirClip", now, ticket, &permit)?;
+        self.commit_generated_copy(body, "DezirClip", now, ticket, &permit)?;
         if let Some((target, method, plain)) = input {
             let kind = if plain.is_some() { "text" } else { "binary" };
             target.send(&method, plain.as_deref(), kind, authorized).map_err(|_| WireErrorCode::Unavailable)?;
@@ -721,6 +772,45 @@ mod queue_completion_tests {
     }
     fn used(id:i64,state:&RuntimeState)->Value {
         serde_json::json!({"id":id,"service_instance_id":state.service_instance_id,"expected_epoch":state.privacy_epoch,"reveal":false,"action":"used"})
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn foreground_transform_offer_is_bound_to_its_desktop_session_and_privacy_epoch() {
+        let host = crate::fixtures::synthetic_host();
+        let entry = serde_json::from_value(serde_json::json!({
+            "id": 0, "content_type": "text", "content": "Hello 字", "preview": "Hello 字",
+            "source_app": "Fixture", "timestamp": 1, "is_pinned": false
+        })).unwrap();
+        let id = host.history.save(&entry, None).unwrap();
+        let owner = session(&host, ClientRole::Desktop);
+        let state = host.snapshot().unwrap();
+        let request = DesktopCopyParams {
+            id, service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
+            reveal: false, paste: false, with_format: None, derived_text: None, image_as_base64: None,
+            delete_after_use: None, move_to_top: None, expected_paste_target: None,
+        };
+        let make_offer = || -> BodySnapshot {
+            serde_json::from_value(host.foreground_selection_offer(&owner, request.clone(),
+                Some(DerivedText::Transform("to_uppercase"))).unwrap()).unwrap()
+        };
+        let read_offer = |reader: &Session, snapshot: BodySnapshot| {
+            call(&host, reader, Method::DesktopSnapshotRead, serde_json::json!({
+                "snapshot_id": snapshot.snapshot_id, "offset": 0,
+                "service_instance_id": state.service_instance_id, "expected_epoch": state.privacy_epoch
+            }))
+        };
+        assert!(read_offer(&session(&host, ClientRole::Desktop), make_offer()).error.is_some());
+        let chunk: SnapshotChunk = serde_json::from_value(read_offer(&owner, make_offer()).result.unwrap()).unwrap();
+        let json = base64::engine::general_purpose::STANDARD.decode(chunk.data_base64).unwrap();
+        let offer: ClipboardOffer = serde_json::from_slice(&json).unwrap();
+        let text = offer.representations.iter().find(|item| item.mime == "text/plain;charset=utf-8").unwrap();
+        assert_eq!(base64::engine::general_purpose::STANDARD.decode(&text.data_base64).unwrap(), "HELLO 字".as_bytes());
+
+        let prior_offer = make_offer();
+        let now = crate::router::now_ms().unwrap();
+        host.history.privacy().set_session(dzc_core::api::PrivacySessionCommand::On { duration_ms: None }, now).unwrap();
+        assert!(read_offer(&owner, prior_offer).error.is_some());
     }
 
     #[test]

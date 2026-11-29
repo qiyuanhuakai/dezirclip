@@ -129,54 +129,102 @@ pub async fn copy_foreground_clipboard_entry(
     }
     #[cfg(target_os = "linux")]
     {
-        use gtk::prelude::*;
-
-        if id == 0 || !window.is_focused().unwrap_or(false) { return Err("ClipboardForegroundUnavailable".into()); }
-        let bridge = window.state::<crate::app::ipc_host::DesktopHost>().inner().clone();
-        bridge.check_instance(id, expected_host_instance_id.as_deref())?;
-        let (instance, epoch) = bridge.queue_state()?;
-        let epoch = expected_privacy_epoch.unwrap_or(epoch);
-        let request = dzc_host::wire::DesktopCopyParams {
-            id, service_instance_id: instance.clone(), expected_epoch: epoch,
-            reveal: false, paste: false, with_format: paste_with_format,
-            derived_text: None, image_as_base64: paste_image_as_base64,
-            delete_after_use: None, move_to_top: None, expected_paste_target: None,
-        };
-        let offer = bridge.foreground_clipboard_offer(&request).await?;
-        let mut targets = Vec::with_capacity(offer.representations.len());
-        for format in offer.representations {
-            let bytes = general_purpose::STANDARD.decode(format.data_base64).map_err(|_| "ClipboardOfferInvalid")?;
-            targets.push((format.mime, bytes));
-        }
-        let (send, receive) = tokio::sync::oneshot::channel();
-        let active = window.clone();
-        window.run_on_main_thread(move || {
-            let result = (|| {
-                let gtk = active.gtk_window().map_err(|_| "ClipboardForegroundUnavailable")?;
-                if !gtk.is_active() || !gtk.is_visible() { return Err("ClipboardForegroundUnavailable".into()); }
-                bridge.check_queue_state(&instance, epoch)?;
-                let clipboard = gtk::Clipboard::default(&gtk.display()).ok_or("ClipboardForegroundUnavailable")?;
-                let entries: Vec<_> = targets.iter().enumerate().map(|(index, (mime, _))| {
-                    gtk::TargetEntry::new(mime, gtk::TargetFlags::empty(), index as u32)
-                }).collect();
-                if !clipboard.set_with_data(&entries, move |_, selection, index| {
-                    if let Some((_, bytes)) = targets.get(index as usize) {
-                        selection.set(&selection.target(), 8, bytes);
-                    }
-                }) {
-                    return Err("ClipboardForegroundUnavailable".into());
-                }
-                Ok(())
-            })();
-            let _ = send.send(result);
-        }).map_err(|_| "ClipboardForegroundUnavailable")?;
-        receive.await.map_err(|_| "ClipboardForegroundUnavailable")?
+        deliver_foreground_entry(window, id, expected_host_instance_id, expected_privacy_epoch,
+            paste_with_format, paste_image_as_base64, None).await
     }
+}
+
+#[cfg(target_os = "linux")]
+async fn deliver_foreground_entry(
+    window: tauri::WebviewWindow, id: i64, expected_instance: Option<String>, expected_epoch: Option<u64>,
+    with_format: Option<bool>, image_as_base64: Option<bool>, derived_text: Option<String>,
+) -> Result<(), String> {
+    use dzc_host::wire::{DesktopCopyParams, Method};
+
+    if id == 0 || !window.is_focused().unwrap_or(false) { return Err("ClipboardForegroundUnavailable".into()); }
+    let bridge = window.state::<crate::app::ipc_host::DesktopHost>().inner().clone();
+    bridge.check_instance(id, expected_instance.as_deref())?;
+    let (instance, epoch) = bridge.queue_state()?;
+    if expected_instance.as_ref().is_some_and(|expected| expected != &instance) {
+        return Err("ClipboardHostInstanceChanged".into());
+    }
+    let epoch = expected_epoch.unwrap_or(epoch);
+    let request = DesktopCopyParams {
+        id, service_instance_id: instance.clone(), expected_epoch: epoch, reveal: false, paste: false,
+        with_format, derived_text, image_as_base64, delete_after_use: None, move_to_top: None, expected_paste_target: None,
+    };
+    let offer = bridge.foreground_clipboard_offer(Method::DesktopClipboardOffer, request, &instance, epoch).await?;
+    deliver_foreground_offer(window, bridge, instance, epoch, offer).await
+}
+
+#[tauri::command]
+pub async fn copy_foreground_emoji(
+    window: tauri::WebviewWindow, content_type: String, content: String, expected_privacy_epoch: u64,
+) -> Result<(), String> {
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, content_type, content, expected_privacy_epoch);
+        Err("ClipboardForegroundUnavailable".into())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use dzc_host::wire::{Method, WindowEmojiParams};
+
+        if window.label() != "main" || !window.is_focused().unwrap_or(false) {
+            return Err("ClipboardForegroundUnavailable".into());
+        }
+        let bridge = window.state::<crate::app::ipc_host::DesktopHost>().inner().clone();
+        let (instance, _) = bridge.queue_state()?;
+        let request = WindowEmojiParams {
+            service_instance_id: instance.clone(), expected_epoch: expected_privacy_epoch,
+            kind: content_type, content, paste: false,
+        };
+        let offer = bridge.foreground_clipboard_offer(Method::DesktopWindowEmojiOffer, request, &instance, expected_privacy_epoch).await?;
+        deliver_foreground_offer(window, bridge, instance, expected_privacy_epoch, offer).await
+    }
+}
+
+#[cfg(target_os = "linux")]
+async fn deliver_foreground_offer(
+    window: tauri::WebviewWindow, bridge: crate::app::ipc_host::DesktopHost, instance: String, epoch: u64,
+    offer: dzc_host::wire::ClipboardOffer,
+) -> Result<(), String> {
+    use gtk::prelude::*;
+
+    let mut targets = Vec::with_capacity(offer.representations.len());
+    for format in offer.representations {
+        let bytes = general_purpose::STANDARD.decode(format.data_base64).map_err(|_| "ClipboardOfferInvalid")?;
+        targets.push((format.mime, bytes));
+    }
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let active = window.clone();
+    window.run_on_main_thread(move || {
+        let result = (|| {
+            let gtk = active.gtk_window().map_err(|_| "ClipboardForegroundUnavailable")?;
+            if !gtk.is_active() || !gtk.is_visible() { return Err("ClipboardForegroundUnavailable".into()); }
+            bridge.check_queue_state(&instance, epoch)?;
+            let clipboard = gtk::Clipboard::default(&gtk.display()).ok_or("ClipboardForegroundUnavailable")?;
+            let entries: Vec<_> = targets.iter().enumerate().map(|(index, (mime, _))| {
+                gtk::TargetEntry::new(mime, gtk::TargetFlags::empty(), index as u32)
+            }).collect();
+            if !clipboard.set_with_data(&entries, move |_, selection, index| {
+                if let Some((_, bytes)) = targets.get(index as usize) {
+                    selection.set(&selection.target(), 8, bytes);
+                }
+            }) {
+                return Err("ClipboardForegroundUnavailable".into());
+            }
+            Ok(())
+        })();
+        let _ = send.send(result);
+    }).map_err(|_| "ClipboardForegroundUnavailable")?;
+    receive.await.map_err(|_| "ClipboardForegroundUnavailable")?
 }
 
 #[tauri::command]
 pub async fn copy_to_clipboard(
     app_handle: tauri::AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, HistoryService>,
     content: String,
     content_type: String,
@@ -188,8 +236,27 @@ pub async fn copy_to_clipboard(
     paste_image_as_base64: Option<bool>,
     expected_privacy_epoch: Option<u64>,
     derived_from_id: Option<i64>,
+    foreground_source_id: Option<i64>,
     expected_host_instance_id:Option<String>,
 ) -> AppResult<()> {
+    #[cfg(target_os = "linux")]
+    if !paste && dzc_platform::runtime::is_native_wayland() {
+        let source = if id == 0 { derived_from_id.or(foreground_source_id) } else { Some(id) };
+        if let Some(source) = source {
+            if tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
+                .await.map_err(|error| AppError::Internal(error.to_string()))?
+            {
+                let derived = (id == 0).then(|| content.clone());
+                if derived.is_some() && !matches!(content_type.as_str(), "text" | "code" | "url" | "rich_text") {
+                    return Err(AppError::Validation("DerivedPayloadKindRejected".into()));
+                }
+                return deliver_foreground_entry(window, source, expected_host_instance_id, expected_privacy_epoch,
+                    paste_with_format, paste_image_as_base64, derived).await.map_err(AppError::Validation);
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = (window, foreground_source_id);
     let paste_target = capture_paste_target(paste)?;
     copy_to_clipboard_bound(
         app_handle, state, content, content_type, paste, id, delete_after_use,

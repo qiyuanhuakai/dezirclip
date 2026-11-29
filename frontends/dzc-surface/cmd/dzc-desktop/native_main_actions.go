@@ -185,15 +185,12 @@ func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.R
 		params.DeleteAfterUse = &deleteAfterPaste
 	}
 	outcome, err := n.actions.CopyEntry(ctx, params)
-	var remote *client.RemoteError
-	if wayland && errors.As(err, &remote) && remote.Code == protocol.WireErrorCodeUnsupportedCapability {
-		if err := n.copyForegroundRow(ctx, params); err != nil {
+	if err != nil {
+		err = n.copyForegroundFallback(ctx, err, protocol.MethodDesktopClipboardOffer, params, params.ServiceInstanceId, params.ExpectedEpoch)
+		if err != nil {
 			return false, "", err
 		}
-		outcome, err = "completed", nil
-	}
-	if err != nil {
-		return false, "", err
+		outcome = "completed"
 	}
 	if outcome == "target_required" && params.Paste {
 		// The Host guarantees that this outcome preceded dispatch. Retry only as a copy.
@@ -212,13 +209,19 @@ func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.R
 	return false, mainLanguage(preferences["app.language"]).text("screenshot_captured"), nil
 }
 
-func (n *nativeMain) copyForegroundRow(ctx context.Context, params protocol.DesktopCopyParams) error {
+func (n *nativeMain) copyForegroundFallback(
+	ctx context.Context, previous error, method protocol.Method, params any, instance string, epoch uint64,
+) error {
+	var remote *client.RemoteError
+	if !platform.NativeWayland() || !errors.As(previous, &remote) || remote.Code != protocol.WireErrorCodeUnsupportedCapability {
+		return previous
+	}
 	owner, err := n.library.owner.DesktopConnection(ctx)
 	if err != nil {
 		return err
 	}
 	defer owner.Close()
-	offer, err := owner.ClipboardOffer(ctx, params)
+	offer, err := owner.ReadClipboardOffer(ctx, method, params, instance, epoch)
 	if err != nil {
 		return err
 	}
@@ -229,7 +232,7 @@ func (n *nativeMain) copyForegroundRow(ctx context.Context, params protocol.Desk
 	err = errors.New("clipboard requires the focused window")
 	mygo.RunOnMain(func() {
 		if ctx.Err() != nil || n.window == nil || !n.window.IsFocused() || !n.window.IsVisible() ||
-			n.history.state.ServiceInstanceId != params.ServiceInstanceId || n.history.state.PrivacyEpoch != params.ExpectedEpoch {
+			n.history.state.ServiceInstanceId != instance || n.history.state.PrivacyEpoch != epoch {
 			return
 		}
 		err = mygo.Clipboard.Write(data)
