@@ -24,6 +24,7 @@ type Selector struct {
 	feedback      *mygo.Window
 	stopping      bool
 	supported     bool
+	saveToHistory bool
 	canPreview    bool
 	canCrop       bool
 	owner         *client.Client
@@ -56,8 +57,16 @@ func (s *Selector) HasShortcut() bool { return len(s.hotkeys) != 0 }
 func New(owner *client.Client) *Selector {
 	s := &Selector{owner: owner, hotkeys: make(map[bool]string)}
 	var caps protocol.CapabilityReport
-	if err := owner.DesktopCall(context.Background(), protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &caps); err != nil ||
-		!slices.Contains(caps.Methods, "desktop.screen.finish") {
+	if err := owner.DesktopCall(context.Background(), protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &caps); err != nil {
+		return s
+	}
+	if !slices.Contains(caps.Methods, string(protocol.MethodDesktopScreenFinish)) {
+		if !slices.Contains(caps.Methods, string(protocol.MethodDesktopScreenSave)) {
+			return s
+		}
+		s.saveToHistory = true
+	}
+	if !slices.Contains(caps.Methods, string(protocol.MethodDesktopScreenBegin)) {
 		return s
 	}
 	s.supported = true
@@ -264,7 +273,7 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 			return
 		}
 		if full {
-			result, err := finish(ctx, host, state, frame, requestPreview)
+			result, err := s.finish(ctx, host, state, frame, requestPreview)
 			host.Close()
 			mygo.RunOnMain(func() {
 				if s.session != shot {
@@ -452,14 +461,22 @@ func (s *Selector) crop(shot *selection, image ui.Rect) {
 		var cropped protocol.ScreenImage
 		err := host.Call(ctx, protocol.MethodDesktopScreenCrop, params, "ScreenImage", &cropped)
 		if err == nil {
-			_, err = finish(ctx, host, state, cropped, false)
+			_, err = s.finish(ctx, host, state, cropped, false)
 		}
 		s.end(shot, err)
 	}()
 }
 
-func finish(ctx context.Context, host *client.Client, state protocol.RuntimeState, frame protocol.ScreenImage, preview bool) (protocol.ScreenFinishResult, error) {
+func (s *Selector) finish(ctx context.Context, host *client.Client, state protocol.RuntimeState, frame protocol.ScreenImage, preview bool) (protocol.ScreenFinishResult, error) {
 	request := protocol.ScreenSessionParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Token: frame.Token}
+	if s.saveToHistory {
+		var saved protocol.OperationResult
+		err := host.Call(ctx, protocol.MethodDesktopScreenSave, request, "OperationResult", &saved)
+		if err == nil && !saved.Performed {
+			err = errors.New("ScreenshotHistoryNotSaved")
+		}
+		return protocol.ScreenFinishResult{}, err
+	}
 	if preview {
 		request.Preview = &preview
 	}

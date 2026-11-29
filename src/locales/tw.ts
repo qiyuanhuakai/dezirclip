@@ -700,6 +700,7 @@ export const tw = {
         capture_region_now: "區域截圖",
         capture_full_now: "全螢幕截圖",
         screenshot_captured: "已複製到剪貼簿",
+        screenshot_saved: "畫面擷取已儲存到歷史記錄",
         screenshot_failed: "截圖失敗",
         ocr_engine_available: "可用",
         ocr_engine_unavailable: "暫不可用",

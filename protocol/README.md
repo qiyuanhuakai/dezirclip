@@ -22,6 +22,12 @@ one-shot ticket using `desktop.quick.offer` with the selected history revision.
 It publishes the resulting MIME snapshot while the quick paste window still
 has focus, then dismisses the window.
 
+The Screenshot Portal can operate without a background clipboard writer.
+When the Host advertises `desktop.screen.save`, the authenticated Desktop
+redeems the portal capture token through that method. The Host applies the
+original privacy capture ticket and the profile's history policy. The returned
+`OperationResult.performed` reports whether the frame was saved.
+
 `schema/*.schema.json` is the wire contract. `scripts/generate-protocol.py`
 generates Rust/Go DTOs and their offline schema bundle, plus the Swift
 handshake types and frame limits. Swift checks the generated handshake

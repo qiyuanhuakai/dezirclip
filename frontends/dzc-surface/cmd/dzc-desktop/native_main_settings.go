@@ -512,7 +512,8 @@ func (n *nativeMain) captureScreenshot(full bool) {
 				if !n.showSettings {
 					n.notice = n.captureError
 				}
-			} else if full {
+			} else if full && !platform.NativeWayland() {
+				// Wayland's Host confirms the actual delivery through the desktop notification or feedback surface.
 				n.notice = n.text("screenshot_captured")
 			}
 		})

@@ -99,6 +99,12 @@ fn encode(value: impl Serialize) -> Result<Value, WireErrorCode> {
 }
 
 impl Host {
+    pub(crate) fn can_save_screen_without_clipboard(&self) -> bool {
+        !self.actions.can_copy()
+            && self.capture_disabled_by_request() == Ok(false)
+            && dzc_platform::runtime::needs_foreground_clipboard()
+    }
+
     pub(crate) fn screen_request(&self, session: &Session, method: Method, params: Value) -> Result<Value, WireErrorCode> {
         let instance = params["service_instance_id"].as_str().ok_or(WireErrorCode::InvalidRequest)?;
         let epoch = params["expected_epoch"].as_u64().ok_or(WireErrorCode::InvalidRequest)?;
@@ -166,6 +172,27 @@ impl Host {
                 slot.current = None;
                 encode(OperationResult { performed: true })
             }
+            Method::DesktopScreenSave => {
+                #[cfg(target_os = "linux")]
+                {
+                    if !self.can_save_screen_without_clipboard() {
+                        return Err(WireErrorCode::UnsupportedCapability);
+                    }
+                    let mut selection = slot.current.take().ok_or(WireErrorCode::NotFound)?;
+                    drop(slot);
+                    let ticket = selection.ticket.ok_or(WireErrorCode::PrivacyBlocked)?;
+                    let recorded = crate::capture::record_portal_screenshot(
+                        self, std::mem::take(&mut *selection.png), ticket, selection.timestamp,
+                    )?;
+                    if recorded {
+                        let locale = self.history.desktop_setting("app.language").ok().flatten().unwrap_or_default();
+                        dzc_platform::screenshot::portal::notify_saved(&locale);
+                    }
+                    encode(OperationResult { performed: recorded })
+                }
+                #[cfg(not(target_os = "linux"))]
+                Err(WireErrorCode::UnsupportedCapability)
+            }
             Method::DesktopScreenFinish => {
                 let request: ScreenSessionParams = decode(params)?;
                 if !self.actions.can_copy() { return Err(WireErrorCode::UnsupportedCapability); }
@@ -205,6 +232,9 @@ impl Host {
         let ticket = match privacy.capture_ticket(timestamp) {
             Ok(ticket) if ticket.epoch() == epoch => Some(ticket),
             Ok(_) => return Err(WireErrorCode::PrivacyEpochChanged),
+            Err(PrivacyError::PrivacySessionActive) if self.can_save_screen_without_clipboard() => {
+                return Err(WireErrorCode::PrivacyBlocked);
+            }
             Err(PrivacyError::PrivacySessionActive) => None,
             Err(error) => return Err(privacy_error(error)),
         };

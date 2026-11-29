@@ -114,6 +114,7 @@
         "desktop.screen.read",
         "desktop.screen.crop",
         "desktop.screen.finish",
+        "desktop.screen.save",
         "desktop.screen.cancel",
         "desktop.tags.counts",
         "desktop.tags.colors",
@@ -1423,7 +1424,10 @@
           "if": {
             "properties": {
               "method": {
-                "const": "desktop.screen.finish"
+                "enum": [
+                  "desktop.screen.finish",
+                  "desktop.screen.save"
+                ]
               }
             },
             "required": [

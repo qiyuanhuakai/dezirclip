@@ -161,6 +161,14 @@ fn read_image(uri: &str) -> io::Result<FrozenScreenFrame> {
 }
 
 pub fn notify_copied(locale: &str) {
+    notify(locale, ["Screenshot copied", "截图已复制", "畫面擷取已複製"]);
+}
+
+pub fn notify_saved(locale: &str) {
+    notify(locale, ["Screenshot saved to history", "截图已保存到历史", "畫面擷取已儲存到歷史記錄"]);
+}
+
+fn notify(locale: &str, [english, simplified, traditional]: [&str; 3]) {
     if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
         return;
     }
@@ -168,9 +176,9 @@ pub fn notify_copied(locale: &str) {
         return;
     };
     let summary = match locale.to_ascii_lowercase().as_str() {
-        "zh" | "zh-cn" | "zh-hans" => "截图已复制",
-        "tw" | "zh-tw" | "zh-hant" => "畫面擷取已複製",
-        _ => "Screenshot copied",
+        "zh" | "zh-cn" | "zh-hans" => simplified,
+        "tw" | "zh-tw" | "zh-hant" => traditional,
+        _ => english,
     };
     let mut hints = PropMap::new();
     hints.insert("transient".into(), Variant(Box::new(true)));

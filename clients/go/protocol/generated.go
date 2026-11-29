@@ -495,6 +495,7 @@ const (
     MethodDesktopScreenRead Method = "desktop.screen.read"
     MethodDesktopScreenCrop Method = "desktop.screen.crop"
     MethodDesktopScreenFinish Method = "desktop.screen.finish"
+    MethodDesktopScreenSave Method = "desktop.screen.save"
     MethodDesktopScreenCancel Method = "desktop.screen.cancel"
     MethodDesktopTagsCounts Method = "desktop.tags.counts"
     MethodDesktopTagsColors Method = "desktop.tags.colors"

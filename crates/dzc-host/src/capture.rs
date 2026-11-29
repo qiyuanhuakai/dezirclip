@@ -237,6 +237,41 @@ fn process(host: &Host, task: Task, hooks: &dyn CaptureHooks, work: crate::Captu
         CaptureOutcome::Failed(_)=>Err(WireErrorCode::Unavailable),
     }
 }
+/// A portal-approved frame can be recorded without a running clipboard listener.
+#[cfg(all(feature = "native-screen", target_os = "linux"))]
+pub(crate) fn record_portal_screenshot(
+    host: &Host, png: Vec<u8>, ticket: dzc_core::api::CaptureTicket, timestamp: i64,
+) -> Result<bool, WireErrorCode> {
+    struct PortalCapture;
+    impl CaptureHooks for PortalCapture {}
+
+    host.history.privacy().check_capture(&ticket, crate::router::now_ms()?)
+        .map_err(|_| WireErrorCode::PrivacyBlocked)?;
+    let mut settings = host.history.capture_settings_snapshot().map_err(|_| WireErrorCode::Unavailable)?;
+    // This image was never on the clipboard or copied into the sequential queue.
+    settings.sequential_mode = false;
+    let context = CaptureContext {
+        source: CaptureSource { app_name: "DezirClip Screenshot".into(), process_path: None },
+        timestamp,
+        settings,
+        session: &host.session,
+        paused: false,
+        sequential_echo: None,
+    };
+    let frame = CaptureFrame {
+        data: CaptureData::EncodedImage { mime: "image/png".into(), bytes: png },
+        metadata: CaptureReadMetadata { privacy_ticket: Some(ticket), ..Default::default() },
+    };
+    let store = host.history.capture_store(&host.directory);
+    match CaptureEngine::capture_frame(&context, frame, &store, &mut HostEvents(host, &PortalCapture)) {
+        CaptureOutcome::Stored(_) => Ok(true),
+        CaptureOutcome::Skipped(CaptureSkip::PrivacySession | CaptureSkip::PrivacyEpochChanged)
+            | CaptureOutcome::Rejected(_) => Err(WireErrorCode::PrivacyBlocked),
+        CaptureOutcome::Skipped(_) => Ok(false),
+        CaptureOutcome::Failed(_) => Err(WireErrorCode::Unavailable),
+    }
+}
+
 fn diagnostic(host: &Host, status: &str) { let _ = host.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some(status.into()) }); }
 struct HostEvents<'a>(&'a Host, &'a dyn CaptureHooks);
 impl EventSink for HostEvents<'_> {
@@ -254,6 +289,27 @@ impl EventSink for HostEvents<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(all(feature = "native-screen", target_os = "linux"))]
+    #[test]
+    fn portal_screenshot_records_in_memory_without_a_listener_and_rejects_expired_privacy() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+
+        let host = crate::fixtures::synthetic_host();
+        let png = STANDARD.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwTpv5HwAENAIyWy0K4AAAAABJRU5ErkJggg==").unwrap();
+        let privacy = host.history.privacy();
+        let now = crate::router::now_ms().unwrap();
+        let ticket = privacy.capture_ticket(now).unwrap();
+        assert!(!host.capture_owner.load(Ordering::Acquire));
+        assert_eq!(record_portal_screenshot(&host, png.clone(), ticket, now), Ok(true));
+        assert!(host.session.lock().unwrap().iter().any(|row| {
+            row.source_app == "DezirClip Screenshot" && row.content_type == "image"
+        }));
+
+        let stale = privacy.capture_ticket(now).unwrap();
+        privacy.set_session(dzc_core::api::PrivacySessionCommand::On { duration_ms: None }, now).unwrap();
+        assert_eq!(record_portal_screenshot(&host, png, stale, now), Err(WireErrorCode::PrivacyBlocked));
+    }
     #[test]
     fn isolated_native_listener_captures_into_the_real_host_and_releases_its_lease() {
         if std::env::var("DEZIRCLIP_HOST_NATIVE_TEST").as_deref() != Ok("1") { return; }

@@ -392,7 +392,11 @@ impl Host {
             #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
             if crate::screen::supported() {
                 methods.extend(["desktop.screen.begin", "desktop.screen.read", "desktop.screen.crop", "desktop.screen.cancel"]);
-                if self.actions.can_copy() { methods.push("desktop.screen.finish"); }
+                if self.actions.can_copy() {
+                    methods.push("desktop.screen.finish");
+                } else if self.can_save_screen_without_clipboard() {
+                    methods.push("desktop.screen.save");
+                }
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             methods.extend(["desktop.ocr.recognize", "desktop.ocr.status", "desktop.ocr.engine"]);
@@ -530,7 +534,7 @@ impl Host {
     }
     pub(crate) fn independent_dispatch(method: Method) -> bool {
         matches!(method, Method::Health | Method::ServiceStatus | Method::PrivacyGet |
-            Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish |
+            Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
             Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
             Method::DesktopWindowPaste | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
             Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopSystemExplorerRestart)
@@ -563,7 +567,7 @@ impl Host {
         let _delivery = if matches!(request.method, Method::DesktopWindowPaste | Method::DesktopQuickPaste | Method::DesktopQueueNext |
             Method::DesktopClipboardCopy | Method::DesktopClipboardTransformCopy | Method::DesktopClipboardQrCopy | Method::DesktopClipboardOcrCopy |
             Method::DesktopSurfaceCopy | Method::SurfaceCopy | Method::ClipboardCopy |
-            Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopScreenFinish | Method::DesktopCaptureFinish) {
+            Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopScreenFinish | Method::DesktopScreenSave | Method::DesktopCaptureFinish) {
             Some(self.delivery.try_lock().map_err(|_| WireErrorCode::Busy)?)
         } else { None };
         if _delivery.is_some() && self.is_stopping() { return Err(WireErrorCode::Busy); }
@@ -841,7 +845,7 @@ impl Host {
             Method::DesktopSystemAdminGet | Method::DesktopSystemExplorerRestart | Method::DesktopSystemWinVGet | Method::DesktopSystemWinVBegin | Method::DesktopSystemWinVFinish |
             Method::DesktopSystemClipboardHistorySet => self.system_settings_request(session, request.method, request.params),
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop |
-            Method::DesktopScreenFinish | Method::DesktopScreenCancel => {
+            Method::DesktopScreenFinish | Method::DesktopScreenSave | Method::DesktopScreenCancel => {
                 #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
                 { self.screen_request(session, request.method, request.params) }
                 #[cfg(not(all(feature = "native-screen", any(target_os = "linux", target_os = "windows"))))]

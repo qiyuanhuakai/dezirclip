@@ -5,6 +5,7 @@ use base64::{engine::general_purpose, Engine as _};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::app::ipc_host::ScreenDelivery;
 use crate::services::clipboard_ops;
 use crate::services::clipboard::{process_new_entry, ClipboardData, GeneratedCaptureTicket};
 use crate::services::screenshot::{self, FrozenScreenFrame, MonitorRect, ScreenshotResult};
@@ -159,7 +160,7 @@ impl FrozenCaptureTicket {
 
 enum RegionSource {
     Local { frame: FrozenScreenFrame, ticket: Option<FrozenCaptureTicket> },
-    Portal { client: dzc_host::Client, image: dzc_host::wire::ScreenImage },
+    Portal { client: dzc_host::Client, image: dzc_host::wire::ScreenImage, delivery: ScreenDelivery },
 }
 
 struct RegionCapture {
@@ -717,22 +718,39 @@ async fn read_host_screen(client: &mut dzc_host::Client, image: &dzc_host::wire:
     Ok(png)
 }
 
-async fn finish_host_screen(client: &mut dzc_host::Client, image: dzc_host::wire::ScreenImage, preview: bool) -> Result<dzc_host::wire::ScreenFinishResult, String> {
+async fn finish_host_screen(
+    client: &mut dzc_host::Client, image: dzc_host::wire::ScreenImage, delivery: ScreenDelivery,
+) -> Result<Option<String>, String> {
     use dzc_host::wire::*;
     let state = &client.hello.state;
-    let result: ScreenFinishResult = client.call(Method::DesktopScreenFinish, ScreenSessionParams {
-        service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch, token: image.token, preview: preview.then_some(true),
-    }, "ScreenFinishResult").await.map_err(|error| error.to_string())?;
-    if !result.copied { return Err("ScreenshotCopyFailed".into()); }
-    Ok(result)
+    let request = ScreenSessionParams {
+        service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
+        token: image.token, preview: matches!(delivery, ScreenDelivery::Copy { preview: true }).then_some(true),
+    };
+    match delivery {
+        ScreenDelivery::Copy { .. } => {
+            let result: ScreenFinishResult = client.call(Method::DesktopScreenFinish, request, "ScreenFinishResult")
+                .await.map_err(|error| error.to_string())?;
+            if !result.copied { return Err("ScreenshotCopyFailed".into()); }
+            Ok(result.preview_png_base64)
+        }
+        ScreenDelivery::SaveToHistory => {
+            let result: OperationResult = client.call(Method::DesktopScreenSave, request, "OperationResult")
+                .await.map_err(|error| error.to_string())?;
+            if !result.performed { return Err("ScreenshotHistoryNotSaved".into()); }
+            Ok(None)
+        }
+    }
 }
 
-async fn capture_host_display(client: &mut dzc_host::Client, cursor: Option<(i32, i32)>, preview: bool) -> Result<(ScreenshotResult, Option<String>), String> {
+async fn capture_host_display(
+    client: &mut dzc_host::Client, cursor: Option<(i32, i32)>, delivery: ScreenDelivery,
+) -> Result<(ScreenshotResult, Option<String>), String> {
     let image = begin_host_screen(client, cursor).await?;
     let mut png = read_host_screen(client, &image).await?;
     let (width, height) = (image.width, image.height);
-    let result = finish_host_screen(client, image, preview).await?;
-    Ok((ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) }, result.preview_png_base64))
+    let preview = finish_host_screen(client, image, delivery).await?;
+    Ok((ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) }, preview))
 }
 
 async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
@@ -747,7 +765,7 @@ async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
     }
     let generation = clear_region_capture();
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
-    let Some((mut client, _)) = host.screen_client(true).await? else {
+    let Some((mut client, delivery)) = host.screen_client(true).await? else {
         return Err("WaylandScreenshotPortalUnavailable".into());
     };
     let image = begin_host_screen(&mut client, None).await?;
@@ -782,7 +800,7 @@ async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
                 slot.owner = Some(token.clone());
                 slot.frame = Some(RegionCapture {
                     token: token.clone(), generation, rect, preview, host_instance, privacy_epoch, presented: false,
-                    source: RegionSource::Portal { client, image },
+                    source: RegionSource::Portal { client, image, delivery },
                 });
             }
             crate::app::webview_memory::restore_window_memory(window, "region-select-prepare");
@@ -792,7 +810,9 @@ async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
     }).await.map_err(|error| error.to_string())?
 }
 
-async fn crop_portal_frame(mut client: dzc_host::Client, source: dzc_host::wire::ScreenImage, rect: MonitorRect, generation: u64) -> Result<ScreenshotResult, String> {
+async fn crop_portal_frame(
+    mut client: dzc_host::Client, source: dzc_host::wire::ScreenImage, rect: MonitorRect, generation: u64, delivery: ScreenDelivery,
+) -> Result<ScreenshotResult, String> {
     use dzc_host::wire::*;
     let state = &client.hello.state;
     let image: ScreenImage = client.call(Method::DesktopScreenCrop, ScreenCropParams {
@@ -802,7 +822,11 @@ async fn crop_portal_frame(mut client: dzc_host::Client, source: dzc_host::wire:
     let mut png = read_host_screen(&mut client, &image).await?;
     let (width, height) = (image.width, image.height);
     check_region_generation(generation)?;
-    finish_host_screen(&mut client, image, false).await?;
+    let delivery = match delivery {
+        ScreenDelivery::Copy { .. } => ScreenDelivery::Copy { preview: false },
+        ScreenDelivery::SaveToHistory => ScreenDelivery::SaveToHistory,
+    };
+    finish_host_screen(&mut client, image, delivery).await?;
     Ok(ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) })
 }
 
@@ -828,8 +852,14 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
     let can_animate = !native_wayland || can_show_wayland_feedback(&app).await;
     #[cfg(not(target_os = "linux"))]
     let can_animate = true;
-    let (result, preview) = if let Some((mut client, preview)) = host.screen_client(false).await? {
-        capture_host_display(&mut client, cursor, preview && can_animate).await?
+    let mut saved_to_history = false;
+    let (result, preview) = if let Some((mut client, delivery)) = host.screen_client(false).await? {
+        saved_to_history = matches!(delivery, ScreenDelivery::SaveToHistory);
+        let delivery = match delivery {
+            ScreenDelivery::Copy { preview } => ScreenDelivery::Copy { preview: preview && can_animate },
+            ScreenDelivery::SaveToHistory => ScreenDelivery::SaveToHistory,
+        };
+        capture_host_display(&mut client, cursor, delivery).await?
     } else {
         if native_wayland {
             return Err("WaylandScreenshotPortalUnavailable".into());
@@ -845,7 +875,8 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
         let feedback_app = app.clone();
         tauri::async_runtime::spawn_blocking(move || show_capture_feedback(&feedback_app, cursor, feedback_generation, preview));
     }
-    let _ = app.emit(EVENT_TOAST, "screenshot_captured");
+    let key = if saved_to_history { "screenshot_saved" } else { "screenshot_captured" };
+    let _ = app.emit(EVENT_TOAST, key);
     Ok(result)
 }
 
@@ -888,9 +919,13 @@ pub async fn capture_region(
     }
     drop(session.preview);
     match session.source {
-        RegionSource::Portal { client, image } => {
+        RegionSource::Portal { client, image, delivery } => {
             let rect = MonitorRect { x, y, width, height, is_primary: session.rect.is_primary };
-            crop_portal_frame(client, image, rect, session.generation).await
+            let result = crop_portal_frame(client, image, rect, session.generation, delivery).await?;
+            if matches!(delivery, ScreenDelivery::SaveToHistory) {
+                let _ = app.emit(EVENT_TOAST, "screenshot_saved");
+            }
+            Ok(result)
         }
         RegionSource::Local { frame, ticket } => {
             let result = frame.crop(x, y, width, height).map_err(|error| error.to_string())?;

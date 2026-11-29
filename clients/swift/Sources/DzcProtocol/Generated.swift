@@ -129,6 +129,7 @@ public enum Method: String, Codable, Sendable {
     case desktopScreenRead = "desktop.screen.read"
     case desktopScreenCrop = "desktop.screen.crop"
     case desktopScreenFinish = "desktop.screen.finish"
+    case desktopScreenSave = "desktop.screen.save"
     case desktopScreenCancel = "desktop.screen.cancel"
     case desktopTagsCounts = "desktop.tags.counts"
     case desktopTagsColors = "desktop.tags.colors"

@@ -715,6 +715,8 @@ pub enum Method {
     DesktopScreenCrop,
     #[serde(rename = "desktop.screen.finish")]
     DesktopScreenFinish,
+    #[serde(rename = "desktop.screen.save")]
+    DesktopScreenSave,
     #[serde(rename = "desktop.screen.cancel")]
     DesktopScreenCancel,
     #[serde(rename = "desktop.tags.counts")]

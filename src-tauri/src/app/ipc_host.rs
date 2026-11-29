@@ -19,6 +19,12 @@ struct Inner { mode:Mutex<Mode>, history:HistoryService, directory:PathBuf, data
 struct ServerTask {stop:tokio::sync::watch::Sender<bool>,done:std::sync::mpsc::Receiver<()>}
 #[derive(Clone)]
 pub struct DesktopHost(Arc<Inner>);
+
+#[derive(Clone, Copy)]
+pub(crate) enum ScreenDelivery {
+    Copy { preview: bool },
+    SaveToHistory,
+}
 pub(crate) struct SurfaceAccess {
     bridge: DesktopHost,
     host_endpoint: dzc_platform::ipc::Endpoint,
@@ -512,13 +518,21 @@ impl DesktopHost {
         Ok(resource.src)
     }
 
-    pub(crate) async fn screen_client(&self, require_crop: bool) -> Result<Option<(Client, bool)>, String> {
+    pub(crate) async fn screen_client(&self, require_crop: bool) -> Result<Option<(Client, ScreenDelivery)>, String> {
         let mut client = self.desktop_client().await?;
         let report: CapabilityReport = client.call(Method::Capabilities, serde_json::json!({}), "CapabilityReport").await.map_err(remote_error)?;
-        let preview = report.platform["screenshot_preview"].as_bool().unwrap_or(false);
-        let supported = report.methods.iter().any(|method| method == "desktop.screen.begin")
-            && (!require_crop || report.methods.iter().any(|method| method == "desktop.screen.crop"));
-        Ok(supported.then_some((client, preview)))
+        let has = |method: &str| report.methods.iter().any(|name| name == method);
+        if !has("desktop.screen.begin") || (require_crop && !has("desktop.screen.crop")) {
+            return Ok(None);
+        }
+        let delivery = if has("desktop.screen.finish") {
+            ScreenDelivery::Copy { preview: report.platform["screenshot_preview"].as_bool().unwrap_or(false) }
+        } else if has("desktop.screen.save") {
+            ScreenDelivery::SaveToHistory
+        } else {
+            return Ok(None);
+        };
+        Ok(Some((client, delivery)))
     }
 
     pub async fn blocking_call<T: DeserializeOwned + Send + 'static>(&self, method: Method, params: impl Serialize, schema: &str) -> Result<T, String> {
