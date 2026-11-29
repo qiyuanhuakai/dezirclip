@@ -6,7 +6,6 @@ import (
 	"errors"
 	"image"
 	"log"
-	"math"
 	"strings"
 	"time"
 
@@ -95,19 +94,6 @@ type previewLayout struct {
 	WorkArea mygo.Rectangle
 	Width    int
 	Height   int
-}
-
-// Convert a physical monitor work area into the coordinate system of the parent.
-// Leave two physical pixels for the native flyout's anchor and DPI rounding.
-func previewParentArea(parent mygo.Rectangle, origin mygo.Point, work mygo.Rectangle, scale float64) mygo.Rectangle {
-	if scale <= 0 {
-		return mygo.Rectangle{}
-	}
-	left := int(math.Ceil(float64(work.X-origin.X+2) / scale))
-	top := int(math.Ceil(float64(work.Y-origin.Y+2) / scale))
-	right := int(math.Floor(float64(work.X+work.Width-origin.X-2) / scale))
-	bottom := int(math.Floor(float64(work.Y+work.Height-origin.Y-2) / scale))
-	return mygo.Rectangle{X: parent.X + left, Y: parent.Y + top, Width: right - left, Height: bottom - top}
 }
 
 func (*Preview) Layout(ctx context.Context) (previewLayout, error) {

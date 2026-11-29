@@ -18,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 )
 
@@ -276,7 +277,7 @@ func run() error {
 			focusChanged.Emit(win, false)
 			// X11 passive shortcut grabs briefly blur GTK without switching apps.
 			// Only an actual active-window loss cancels the native recording.
-			if !mainWindowFocused(win) {
+			if !platform.WindowFocused(win) {
 				if native.shortcut != nil {
 					native.cancelShortcut()
 					win.Invalidate()
@@ -448,7 +449,7 @@ func run() error {
 					mygo.RunOnMain(func() { win.Close() })
 					continue
 				}
-				if command == "toggle" && mainWindowFocused(win) {
+				if command == "toggle" && platform.WindowFocused(win) {
 					mygo.RunOnMain(func() { shell.hideMain(win) })
 					continue
 				}
@@ -457,7 +458,7 @@ func run() error {
 					// Accept the wake before any Host read can outlive the old idle
 					// deadline. The UI-thread generation also invalidates a queued timer.
 					wakeGeneration := shell.idle.acceptWake(mygo.RunOnMain)
-					reposition := !mainWindowFocused(win)
+					reposition := !platform.WindowFocused(win)
 					if reposition {
 						history.target.Capture(ctx)
 					}

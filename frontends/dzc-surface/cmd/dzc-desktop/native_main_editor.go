@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -77,7 +78,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 			if n.editor != form {
 				return
 			}
-			if protected && !mainWindowFocused(n.window) {
+			if protected && !platform.WindowFocused(n.window) {
 				n.closeEntryEditor()
 				return
 			}
@@ -184,7 +185,7 @@ func nativeEntryDigest(kind, content string) string {
 }
 
 func (n *nativeMain) saveHistoryEntry(form *nativeEntryEditor) {
-	if n.editor != form || !n.canSaveEntry(form) || form.protected && !mainWindowFocused(n.window) {
+	if n.editor != form || !n.canSaveEntry(form) || form.protected && !platform.WindowFocused(n.window) {
 		return
 	}
 	if !nativeEditorContentFits(form.content, form.id != 0) {

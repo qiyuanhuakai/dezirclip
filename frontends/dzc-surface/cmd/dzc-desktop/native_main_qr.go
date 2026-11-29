@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -103,7 +104,7 @@ func (n *nativeMain) qrView(c *ui.Context, kit uikit.Kit, form *nativeQRDialog) 
 
 func (n *nativeMain) copyQR(form *nativeQRDialog) {
 	if n.session == nil || n.qr != form || form.image == nil || n.mutating ||
-		form.request.Reveal && !mainWindowFocused(n.window) {
+		form.request.Reveal && !platform.WindowFocused(n.window) {
 		return
 	}
 	session, request := n.session, form.request

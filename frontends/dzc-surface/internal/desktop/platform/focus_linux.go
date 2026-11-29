@@ -1,4 +1,4 @@
-package main
+package platform
 
 import (
 	"sync"
@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// A resident's X11 keyboard grab temporarily clears GTK's active flag in the
-// separate WebView process. The window manager's active window remains stable.
+// A resident's X11 keyboard grab temporarily clears the renderer's GTK
+// active flag. The window manager's active window remains stable.
 var x11MainActive = sync.OnceValue(func() func(uintptr) (bool, bool) {
 	gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
@@ -91,7 +91,8 @@ var x11MainActive = sync.OnceValue(func() func(uintptr) (bool, bool) {
 	}
 })
 
-func mainWindowFocused(w *mygo.Window) bool {
+// WindowFocused reports whether this window owns the foreground interaction.
+func WindowFocused(w *mygo.Window) bool {
 	focused := false
 	mygo.RunOnMain(func() {
 		if w.IsDestroyed() || !w.IsVisible() {

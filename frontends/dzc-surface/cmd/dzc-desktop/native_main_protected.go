@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -33,7 +34,7 @@ func (n *nativeMain) protectedBody(row protocol.DesktopEntry) *nativeProtectedBo
 }
 
 func (n *nativeMain) canUseProtectedRow(row protocol.DesktopEntry) bool {
-	return n.protectedBody(row) != nil && n.window != nil && mainWindowFocused(n.window)
+	return n.protectedBody(row) != nil && n.window != nil && platform.WindowFocused(n.window)
 }
 
 func (n *nativeMain) forgetProtectedRow(key nativeCardKey) {
@@ -115,7 +116,7 @@ func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation ui
 		return
 	}
 	state := n.history.state
-	if n.window == nil || !mainWindowFocused(n.window) || state.ServiceInstanceId == "" {
+	if n.window == nil || !platform.WindowFocused(n.window) || state.ServiceInstanceId == "" {
 		return
 	}
 	session, language := n.session, n.language()
@@ -151,7 +152,7 @@ func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation ui
 			if n.protectedRows[key] != request {
 				return
 			}
-			if !mainWindowFocused(n.window) || n.history.generation != generation {
+			if !platform.WindowFocused(n.window) || n.history.generation != generation {
 				n.forgetProtectedRow(key)
 				return
 			}

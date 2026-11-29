@@ -5,6 +5,7 @@ import (
 	"syscall"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"golang.org/x/sys/windows"
 )
 
@@ -57,7 +58,7 @@ func dispatchShortcutInput(window uintptr, message uint32, key, data, id, _ uint
 	initialPress := (message == keyDown || message == systemKeyDown) && data&(1<<30) == 0
 	printScreenRelease := key == printScreen && (message == keyUp || message == systemKeyUp)
 	if n := shortcutInputWindows[window]; n != nil && (initialPress || printScreenRelease) {
-		if form := n.shortcut; form != nil && form.open && form.listening && !form.manual && mainWindowFocused(n.window) {
+		if form := n.shortcut; form != nil && form.open && form.listening && !form.manual && platform.WindowFocused(n.window) {
 			if name := windowsExtendedShortcutKey(key); name != "" {
 				n.captureNativeShortcut(form, shortcutChord(name, windowsShortcutModifiers()))
 				return 0

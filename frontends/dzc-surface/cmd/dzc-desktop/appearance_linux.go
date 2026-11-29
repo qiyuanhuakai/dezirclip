@@ -10,6 +10,7 @@ import (
 
 	"github.com/ebitengine/purego"
 	"github.com/egoist/mygo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 func mainWindowScale(w *mygo.Window) float64 {
@@ -21,7 +22,7 @@ func restoreMainPosition(w *mygo.Window, docked bool) {
 		return
 	}
 	bounds := w.Bounds()
-	point := visibleMainPosition(bounds, mygo.Screen.DisplayMatching(bounds).WorkArea, docked)
+	point := platform.VisiblePosition(bounds, mygo.Screen.DisplayMatching(bounds).WorkArea, docked)
 	if point.X != bounds.X || point.Y != bounds.Y {
 		w.SetPosition(point.X, point.Y)
 	}
@@ -93,7 +94,7 @@ func placeWindowAtCursor(w *mygo.Window) {
 	if area.Width <= 0 || area.Height <= 0 || width <= 0 || height <= 0 {
 		return
 	}
-	point := nearCursor(cursor, area, width, height)
+	point := platform.NearCursor(cursor, area, width, height)
 	w.SetPosition(point.X, point.Y)
 }
 

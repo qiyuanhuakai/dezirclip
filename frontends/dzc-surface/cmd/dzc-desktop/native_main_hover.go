@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 type nativeHoverPreview struct {
@@ -69,7 +70,7 @@ func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, 
 				!n.window.IsVisible() || n.history.generation != generation {
 				return
 			}
-			if !mainWindowFocused(n.window) && (!n.pinned || nativeConcealed(row)) {
+			if !platform.WindowFocused(n.window) && (!n.pinned || nativeConcealed(row)) {
 				return
 			}
 			n.showPreview(row, generation, bounds)

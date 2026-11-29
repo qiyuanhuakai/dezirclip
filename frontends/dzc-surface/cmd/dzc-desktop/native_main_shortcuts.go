@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -99,7 +100,7 @@ func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallb
 }
 
 func (n *nativeMain) openShortcut(key string) {
-	if !n.shortcutAvailable() || n.window == nil || !mainWindowFocused(n.window) {
+	if !n.shortcutAvailable() || n.window == nil || !platform.WindowFocused(n.window) {
 		return
 	}
 	n.shortcutErrKey, n.shortcutErrText = "", ""
@@ -149,7 +150,7 @@ func (n *nativeMain) waitForNativeShortcut(ctx context.Context, captured <-chan 
 		case <-ctx.Done():
 			return ""
 		case <-focus.C:
-			if !mainWindowFocused(n.window) {
+			if !platform.WindowFocused(n.window) {
 				return ""
 			}
 		}
@@ -164,7 +165,7 @@ func (n *nativeMain) finishNativeShortcut(session, lifetime context.Context, for
 		cancelled := lifetime.Err() != nil || !form.open || n.session != session
 		form.cancel()
 		n.shortcut = nil
-		if cancelled || !mainWindowFocused(n.window) {
+		if cancelled || !platform.WindowFocused(n.window) {
 			return
 		}
 		if err != nil {
@@ -197,7 +198,7 @@ func (n *nativeMain) receiveShortcut(event recordingEvent) {
 
 func (n *nativeMain) captureNativeShortcut(form *nativeShortcutForm, chord string) {
 	if n.shortcut == form && form.open && form.listening && chord != "" {
-		if !mainWindowFocused(n.window) {
+		if !platform.WindowFocused(n.window) {
 			n.cancelShortcut()
 			return
 		}

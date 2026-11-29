@@ -563,6 +563,8 @@ Release 增加只读 `verify-release-builds`。指定分支提交进入与正式
 
 新增 `verify-rehearsed-runtime` 按固定 artifact ID 使用本轮签名后的最终包，复用 Windows x64 两种安装器及 Linux 双架构的原生验收。Windows 本地已用原包和已公开的 v0.2.0-rc5 签名包验证两种安装器的夹具准备，并确认不匹配的回执被拒绝。
 
+原生验收 `197adb94` 首轮用时 2 分 09 秒。Windows x64 的 Tauri 和 MyGo 完成实际安装、从 v0.2.0-rc5 升级、窗口启动检查、重装、卸载和 profile 保留。Linux x64 的 8 份和 ARM64 的 6 份候选包通过 X11 运行，两种架构分别完成 6 组和 4 组包管理器事务，包括原预演的两份 x64 Arch 包。按固定 ID `15290011577`、`15289827620`、`15289761793`、`15289841536` 读回报告，逐份核对 ZIP SHA-256、原生产 artifact ID、源码和三组件记录。Windows ARM64 仍为静态包验证。 [原生安装和升级预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46210707209)
+
 ### R6 Tauri 启动和窗口接线
 
 启动入口现在组合数据路径与状态装配、系统服务、贴边、托盘、快捷键及窗口生命周期模块。逐段核对启动调用顺序、贴边状态机和快捷键分发仍与拆分前一致。托盘保有点击与失焦抑制的状态，窗口调用该判断。Windows 和 Linux 分别通过 8 项托盘和窗口回归。
@@ -570,3 +572,9 @@ Release 增加只读 `verify-release-builds`。指定分支提交进入与正式
 `1ab3184f` 的开发 CI 首轮从触发到完成用时 3 分 34 秒。Frontend 的托管生产 WebView 冒烟通过，覆盖主搜索框、设置、备份弹窗样式及打包后的字符搜索。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46206099742)
 
 拆分后首次源码验收发现防闪烁回归测试仍引用原启动文件。`28d6face` 更新了测试入口，并把贴边、托盘和窗口模块纳入原断言。Windows Tauri 二进制 255 项通过、3 项忽略，Linux X11 263 项通过、4 项忽略。此提交的托管源码验收首轮 11 分 04 秒通过。 [Windows 与 Linux 源码门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46208938106)
+
+读回该源码准入凭据，确认双 x64 与 44 项必需结果。artifact ID `15289226844` 的 ZIP SHA-256 为 `fb4cc78a26306c6e2cfb0e0ecbd4ea6332926ac630a3b3c12d9c4cb887a9269c`。
+
+### R5a MyGo 窗口平台边界
+
+两平台的前台窗口判定及共享的多显示器位置计算移至 `internal/desktop/platform`。X11 在快捷键临时 grab 时查询窗口管理器的活动窗口，Windows 使用原 Win32 窗口焦点入口。主窗口定位、贴边恢复和预览保留既有坐标与 DPI 转换。快捷键、受保护条目和预览使用同一平台入口。Windows 和 Linux 的 Go 模块测试通过。

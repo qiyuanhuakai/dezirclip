@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 func TestPreviewTooltipPaintsOpaqueTextOnTransparentRoot(t *testing.T) {
@@ -203,7 +204,7 @@ func TestMixedDPIPreviewUsesParentPhysicalWorkArea(t *testing.T) {
 		{mygo.Rectangle{X: 1470, Y: 320, Width: 352, Height: 380}, mygo.Rectangle{X: 1920, Width: 2560, Height: 1440}, mygo.Point{X: 1838, Y: 400}, 120},
 	} {
 		parent := scenario.parent
-		area := previewParentArea(parent, scenario.origin, scenario.work, float64(scenario.dpi)/96)
+		area := platform.PreviewParentArea(parent, scenario.origin, scenario.work, float64(scenario.dpi)/96)
 		row := mygo.Rectangle{X: parent.X, Y: parent.Y + 100, Width: 352, Height: 40}
 		r := previewBounds(area, row, mygo.Point{X: 1864, Y: 740})
 		px := func(dip int) int { return (dip*scenario.dpi + 48) / 96 } // MyGo Windows Flyout.Place conversion.

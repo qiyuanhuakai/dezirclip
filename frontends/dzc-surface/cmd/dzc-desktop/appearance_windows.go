@@ -6,6 +6,7 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -67,7 +68,7 @@ func restoreMainPosition(w *mygo.Window, docked bool) {
 	if ok, _, _ := monitorInfo.Call(monitor, uintptr(unsafe.Pointer(&info))); ok == 0 {
 		return
 	}
-	point := visibleMainPosition(mygo.Rectangle{X: int(bounds.left), Y: int(bounds.top), Width: int(bounds.right - bounds.left), Height: int(bounds.bottom - bounds.top)},
+	point := platform.VisiblePosition(mygo.Rectangle{X: int(bounds.left), Y: int(bounds.top), Width: int(bounds.right - bounds.left), Height: int(bounds.bottom - bounds.top)},
 		mygo.Rectangle{X: int(info.work.left), Y: int(info.work.top), Width: int(info.work.right - info.work.left), Height: int(info.work.bottom - info.work.top)}, docked)
 	moveWindow.Call(w.NativeHandle(), 0, uintptr(point.X), uintptr(point.Y), 0, 0, 0x0001|0x0004|0x0010)
 }
@@ -139,7 +140,7 @@ func placeWindowAtCursor(w *mygo.Window) {
 		if ok, _, _ := windowRect.Call(hwnd, uintptr(unsafe.Pointer(&bounds))); ok == 0 {
 			return
 		}
-		point := nearCursor(mygo.Point{X: int(cursor.x), Y: int(cursor.y)}, area,
+		point := platform.NearCursor(mygo.Point{X: int(cursor.x), Y: int(cursor.y)}, area,
 			int(bounds.right-bounds.left), int(bounds.bottom-bounds.top))
 		if point.X == int(bounds.left) && point.Y == int(bounds.top) {
 			return
@@ -187,7 +188,7 @@ func previewDisplay(w *mygo.Window, bounds mygo.Rectangle) (mygo.Rectangle, mygo
 		return mygo.Rectangle{}, mygo.Point{}
 	}
 	area := mygo.Rectangle{X: int(info.work.left), Y: int(info.work.top), Width: int(info.work.right - info.work.left), Height: int(info.work.bottom - info.work.top)}
-	work := previewParentArea(bounds, mygo.Point{X: int(origin.x), Y: int(origin.y)}, area, scale)
+	work := platform.PreviewParentArea(bounds, mygo.Point{X: int(origin.x), Y: int(origin.y)}, area, scale)
 	point := mygo.Point{X: bounds.X + int(float64(cursor.x-origin.x)/scale), Y: bounds.Y + int(float64(cursor.y-origin.y)/scale)}
 	return work, point
 }
