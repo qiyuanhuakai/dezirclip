@@ -34,12 +34,6 @@ pub(crate) fn cap_history_rows(entries: &mut [ClipboardEntry]) {
     }
 }
 
-pub(crate) fn cap_tag_rows(entries: &mut [ClipboardEntry]) {
-    for entry in entries.iter_mut().filter(|entry| is_text_like(entry)) {
-        entry.content = truncate_chars_with_suffix(&entry.content, 50_000, "... [Content Truncated]");
-    }
-}
-
 /// Text and HTML are bounded for explicit summary reads. In-memory images keep
 /// their complete data URL; capture notifications themselves contain only an ID.
 pub fn entry_needs_ui_truncation(entry: &ClipboardEntry) -> bool {

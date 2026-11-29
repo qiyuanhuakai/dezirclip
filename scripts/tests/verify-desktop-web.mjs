@@ -25,7 +25,7 @@ try {
       },
       transformCallback: () => 1,
       unregisterCallback() {},
-      invoke: async (command) => {
+      invoke: async (command, args) => {
         if (command === "get_settings") {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
@@ -38,6 +38,21 @@ try {
             privacy: { privacy_epoch: 0, active: false, expires_at_ms: null },
           };
         }
+        if (command === "get_privacy_status") {
+          return {
+            history_revision: 0, privacy_epoch: 0, host_instance_id: "web-smoke",
+            session: { active: false, expires_at_ms: null },
+          };
+        }
+        if (command === "get_clipboard_history") return [];
+        if (command === "search_clipboard_history") {
+          if (args.searchTerm !== "smoke-history-query") return [];
+          return [{
+            id: 71, content_type: "text", content: "Smoke history result", preview: "Smoke history result",
+            timestamp: 1_700_000_000, source_app: "Smoke fixture", is_pinned: false, tags: [],
+            host_instance_id: "web-smoke", content_kinds: ["text"],
+          }];
+        }
         return null;
       },
     };
@@ -47,6 +62,10 @@ try {
   await page.goto("http://127.0.0.1:" + server.httpServer.address().port);
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await settings.waitFor({ timeout: 5000 });
+  const historySearch = page.getByPlaceholder("Search clipboard...");
+  await historySearch.fill("smoke-history-query", { timeout: 5000 });
+  await page.getByText("Smoke history result", { exact: true }).first().waitFor({ timeout: 5000 });
+  await historySearch.fill("");
   await settings.click();
   await page.getByText("Settings", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(".settings-view .settings-layout").waitFor({ state: "attached", timeout: 5000 });
@@ -72,7 +91,7 @@ try {
   await emoji.getByRole("searchbox").fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
   assert.deepEqual(errors, []);
-  console.log("The production WebView opens Settings, styles the backup dialog and searches the packaged character catalog.");
+  console.log("The production WebView searches clipboard history, opens Settings, styles the backup dialog and searches the packaged character catalog.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

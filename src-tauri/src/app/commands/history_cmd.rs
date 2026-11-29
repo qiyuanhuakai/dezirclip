@@ -1,7 +1,4 @@
-use dzc_core::api::HistoryService;
-use crate::domain::models::ClipboardEntry;
 use crate::error::{AppError, AppResult};
-use crate::services::clipboard::cap_tag_rows;
 use tauri::{AppHandle,Manager,State};
 use crate::app::ipc_host::{DesktopHost,HostedEntry};
 
@@ -85,22 +82,6 @@ pub async fn clear_clipboard_history(app: AppHandle) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn get_tag_items(
-    state: State<'_, HistoryService>,
-    tag: String,
-) -> AppResult<Vec<ClipboardEntry>> {
-    let mut history = state
-
-        .get_entries_by_tag(&tag)
-        .map_err(AppError::from)?;
-
-    state.entries_for_gui(&mut history,true,chrono::Utc::now().timestamp_millis()).map_err(|error|AppError::Validation(error.to_string()))?;
-    cap_tag_rows(&mut history);
-
-    Ok(history)
-}
-
-#[tauri::command]
 pub async fn get_tag_items_page(
     app:AppHandle,
     tag: String,
@@ -115,25 +96,6 @@ pub async fn get_tag_items_page(
         limit.unwrap_or(60),offset.unwrap_or(0),expected_epoch).await.map_err(AppError::Validation)?;
     check_tag_host_instance(&instance,&bridge.instance().map_err(AppError::Validation)?)?;
     Ok(HostedTagItemsPage::from_core(page,&instance))
-}
-
-#[tauri::command]
-pub async fn get_tag_item_detail(app:AppHandle,state: State<'_, HistoryService>, id: i64) -> AppResult<HostedEntry> {
-    let bridge=app.state::<DesktopHost>().inner().clone();
-    let instance=bridge.instance().map_err(AppError::Validation)?;
-    let history = state.inner().clone();
-    let entry=tauri::async_runtime::spawn_blocking(move || {
-        let entry=history.get_entry_by_id(id)?;
-        let mut entries=entry.into_iter().collect();
-        history.entries_for_gui(&mut entries,true,chrono::Utc::now().timestamp_millis()).map_err(|error|dzc_core::api::CoreError::from(error.to_string()))?;
-        Ok::<_,dzc_core::api::CoreError>(entries.pop())
-    })
-        .await
-        .map_err(|error| AppError::Internal(error.to_string()))?
-        .map_err(AppError::from)?
-        .ok_or_else(|| AppError::Validation("Entry not found".into()))?;
-    check_tag_host_instance(&instance,&bridge.instance().map_err(AppError::Validation)?)?;
-    Ok(HostedEntry{entry,host_instance_id:Some(instance)})
 }
 
 #[tauri::command]
@@ -211,17 +173,6 @@ pub async fn create_new_tag(app: AppHandle, tag_name: String) -> AppResult<()> {
 }
 
 #[tauri::command]
-pub async fn get_clipboard_content(
-    host: State<'_, DesktopHost>,
-    id: i64,
-    expected_host_instance_id: Option<String>,
-) -> AppResult<String> {
-    let entry = host.entry(id, None, false, None, expected_host_instance_id.as_deref(), None)
-        .await.map_err(AppError::Validation)?;
-    Ok(entry.entry.content)
-}
-
-#[tauri::command]
 pub async fn update_pinned_order(app: AppHandle, orders: Vec<(i64, i64)>) -> AppResult<()> {
     if orders.iter().any(|(id, _)| *id <= 0) {
         return Err(AppError::Validation("SessionOrderUnavailable".into()));
@@ -246,7 +197,7 @@ pub async fn get_db_count(host: State<'_, DesktopHost>) -> AppResult<u64> {
 #[cfg(test)]
 mod capture_summary_tests {
     use super::*;
-    use dzc_core::api::SessionHistoryStore;
+    use dzc_core::api::{ClipboardEntry, HistoryService, SessionHistoryStore};
     use std::collections::VecDeque;
     use std::sync::Arc;
 

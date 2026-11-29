@@ -544,3 +544,13 @@ Windows 与 Linux 的 Tauri 二进制分别通过 5 项摘要相关回归，覆�
 发版上传前、Windows 候选与 Linux 候选验收现在对解包后的 Desktop、CLI 和 Service 逐个计算 SHA-256，同时核对内嵌源码提交。沿用已有的签名、架构、包元数据及安装后身份检查。Windows ARM64 的判断仍为静态检查。Arch 归档和配方继续与签名 Debian 的字节对应。
 
 从固定 release ID `460242002` 下载公开 v0.2.0 的 4 份 NSIS 与 4 份 DEB。核对资产 ID、GitHub 摘要及各自签名后，用本轮实际检查器解包，24 个成员全数匹配 `ba0ad71f`。用错误提交核对同一份未改动的 Windows ARM64 安装包时被拒绝。Python 发布与归档测试通过，Windows 上分别执行 69 项和 16 项，另有 2 项和 1 项按各自条件跳过。161 项发布器测试通过。 [历史签名来源](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0)
+
+`e0dcf277` 的 Release 源码门禁首轮 13 分 20 秒通过。按 ID `15287427704` 下载的准入凭据 ZIP SHA-256 为 `de2980a10ce5cbb702d879ce61b94e81fcde8e50db87faf844934baf3db2eb6a`，核对了双 x64 和 44 项必需结果。 [源码门禁](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46204614379)
+
+`ce09c169` 的托管重放使用已发布的 v0.2.0-rc5 和 v0.2.0。Windows x64 的两种签名 NSIS 在 1 分 57 秒内通过实际升级、启动、重装、卸载和 profile 保留。Linux 双架构在 2 分 17 秒内各通过 6 份真实包运行，并分别通过 x64 的 6 组、ARM64 的 4 组包管理器事务，核对了安装、升级、重装、卸载与 profile 保留记录。按固定 ID `15287570622`、`15286559668`、`15287312724`、`15287267878` 读回四份报告并逐一核对 ZIP 摘要及三组件记录。 [Windows 原生重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46205327445) [Linux 原生重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46205330506)
+
+### R7b 退役无消费者的历史读取入口
+
+移除未挂载的旧搜索组件和四条对应 Tauri IPC 命令，以及已由分页和授权预览替代的三条内部历史命令。全仓未找到剩余调用者。主搜索框和标签页继续走现行 Host 分页接口，条目预览显式携带隐私 epoch。Core 的搜索能力、现存设置键与翻译资源继续提供向后兼容。
+
+React 类型检查及 472 项测试通过，Tauri 与 MyGo Web 的生产构建通过。扩展后的生产 WebView 冒烟实际输入主搜索框并读回模拟 Host 返回的条目，继续覆盖设置、备份弹窗和字符搜索。Windows 的 Tauri app 套件通过 184 项，有 1 项按既有条件忽略。Linux 通过 5 项摘要回归。

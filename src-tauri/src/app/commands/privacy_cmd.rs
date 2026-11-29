@@ -50,7 +50,7 @@ pub async fn get_privacy_entry(
     expected_host_instance_id: Option<String>,
     reveal: Option<bool>,
 ) -> Result<HostedEntry, String> {
-    host.entry(id, Some(expected_epoch), reveal.unwrap_or(true), None, expected_host_instance_id.as_deref(), None).await
+    host.entry(id, expected_epoch, reveal.unwrap_or(true), None, expected_host_instance_id.as_deref(), None).await
 }
 
 #[tauri::command]
@@ -63,5 +63,5 @@ pub async fn get_history_resource_preview(
     expected_host_instance_id: Option<String>,
 ) -> Result<HostedEntry, String> {
     let maximum = max_dimension.unwrap_or(384).clamp(64, 1024);
-    host.entry(id, Some(expected_epoch), false, Some(maximum), expected_host_instance_id.as_deref(), include_video_frame).await
+    host.entry(id, expected_epoch, false, Some(maximum), expected_host_instance_id.as_deref(), include_video_frame).await
 }

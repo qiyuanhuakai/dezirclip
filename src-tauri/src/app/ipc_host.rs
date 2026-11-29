@@ -547,28 +547,23 @@ impl DesktopHost {
             has_more:page.has_more,next_offset:page.next_offset.map(|offset|offset as usize)},instance))
     }
     pub async fn entry(
-        &self, id: i64, epoch: Option<u64>, reveal: bool, thumbnail: Option<u32>,
+        &self, id: i64, expected_epoch: u64, reveal: bool, thumbnail: Option<u32>,
         expected: Option<&str>, include_video_frame: Option<bool>,
     ) -> Result<HostedEntry, String> {
         let instance = self.entry_instance(id, expected)?;
-        let request = |expected_epoch| DesktopEntryParams {
+        let request = DesktopEntryParams {
             id, expected_epoch, reveal, thumbnail_dimension: thumbnail, include_video_frame,
             omit_ocr_text: None, service_instance_id: instance.clone(),
         };
         let result = if let Some(host) = self.embedded()? {
-            let epoch = match epoch {
-                Some(epoch) => epoch,
-                None => host.snapshot().map_err(public_code)?.privacy_epoch,
-            };
-            let entry = host.embedded_preview_entry(&request(epoch)).map_err(public_code)?;
+            let entry = host.embedded_preview_entry(&request).map_err(public_code)?;
             HostedEntry { entry, host_instance_id: Some(instance.clone()) }
         } else {
             let mut client = self.service_client().await?;
             if client.hello.state.service_instance_id != instance {
                 return Err("ClipboardHostInstanceChanged".into());
             }
-            let epoch = epoch.unwrap_or(client.hello.state.privacy_epoch);
-            let body: BodySnapshot = client.call(Method::DesktopHistoryGet, request(epoch), "BodySnapshot").await.map_err(remote_error)?;
+            let body: BodySnapshot = client.call(Method::DesktopHistoryGet, request, "BodySnapshot").await.map_err(remote_error)?;
             let result: DesktopEntry = client.read_snapshot(body, "DesktopEntry").await.map_err(remote_error)?;
             hosted(result, &instance)?
         };
@@ -894,10 +889,10 @@ mod tests {
         let (instance, epoch) = host.queue_state().unwrap();
 
         for expected in [None, Some("previous-host")] {
-            let error = host.entry(-1, Some(epoch), false, Some(64), expected, None).await.err().unwrap();
+            let error = host.entry(-1, epoch, false, Some(64), expected, None).await.err().unwrap();
             assert_eq!(error, "ClipboardHostInstanceChanged");
         }
-        let preview = host.entry(-1, Some(epoch), false, Some(64), Some(&instance), None).await.unwrap();
+        let preview = host.entry(-1, epoch, false, Some(64), Some(&instance), None).await.unwrap();
         assert_eq!(preview.host_instance_id.as_deref(), Some(instance.as_str()));
         assert!(!preview.entry.is_external);
         let encoded = preview.entry.content.strip_prefix("data:image/png;base64,").unwrap();
@@ -908,7 +903,7 @@ mod tests {
         let _: PrivacyState = host.call(Method::PrivacySet, PrivacySetParams {
             active: true, duration_ms: None,
         }, "PrivacyState").await.unwrap();
-        let error = host.entry(-1, Some(epoch), false, Some(64), Some(&instance), None).await.err().unwrap();
+        let error = host.entry(-1, epoch, false, Some(64), Some(&instance), None).await.err().unwrap();
         assert_eq!(error, "PrivacyEpochChanged");
     }
 
