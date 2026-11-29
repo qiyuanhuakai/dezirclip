@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Verify candidate source or standalone archives, replay published acceptance, recover a release, or synchronize a channel
+        description: Verify candidate source or archives, replay published acceptance, recover a release, or synchronize a channel
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
@@ -103,7 +103,7 @@ jobs:
 
   build-standalone-cli:
     name: Build compatible standalone CLI
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-standalone-candidate')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.mode == 'verify-standalone-candidate' || inputs.mode == 'verify-release-builds'))
     uses: ./.github/workflows/standalone-cli.yml
     permissions:
       contents: read
@@ -169,7 +169,7 @@ jobs:
 
   publish-desktop:
     name: Dual desktop release (${{ matrix.name }})
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions:
       contents: read
     runs-on: ${{ matrix.platform }}
@@ -199,6 +199,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
@@ -259,6 +261,17 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check the desktop package version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="v$(node -p 'require("./package.json").version')"
+          fi
+          node scripts/set-release-version.mjs --check "$tag"
+          echo "DZC_CANDIDATE_TAG=$tag" >> "$GITHUB_ENV"
+
       - name: Build the Tauri executable and MyGo Native
         id: desktop
         shell: pwsh
@@ -278,17 +291,31 @@ jobs:
           "directory=$(Join-Path $buildRoot 'release')" >> $env:GITHUB_OUTPUT
           "sidecars=$(Join-Path $buildRoot 'release')" >> $env:GITHUB_OUTPUT
 
+      - name: Create a disposable rehearsal signing key
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          $key = Join-Path $env:RUNNER_TEMP 'desktop-rehearsal.key'
+          pnpm exec tauri signer generate --ci --password= --write-keys $key
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "DZC_REHEARSAL_KEY_PATH=$key" >> $env:GITHUB_ENV
+
       - name: Bundle and sign Tauri using the standalone sidecars
         shell: pwsh
         env:
           TARGET_TRIPLE: ${{ matrix.target }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           $bundle = @('exec', 'tauri', 'bundle', '--ci', '--target', $env:TARGET_TRIPLE,
                       '--features', 'tauri/custom-protocol', '--config', 'src-tauri/tauri.sidecars.json', '--bundles')
           $override = Join-Path $env:RUNNER_TEMP 'release-bundle.json'
           $config = @{ build = @{ beforeBundleCommand = $null } }
+          if ($env:DZC_REHEARSAL_KEY_PATH) {
+            $env:TAURI_SIGNING_PRIVATE_KEY = (Get-Content -Raw -LiteralPath $env:DZC_REHEARSAL_KEY_PATH).Trim()
+            $publicKey = (Get-Content -Raw -LiteralPath "$env:DZC_REHEARSAL_KEY_PATH.pub").Trim()
+            $config.plugins = @{ updater = @{ pubkey = $publicKey } }
+          }
           if ($IsWindows) {
             $config.bundle = @{ windows = @{ nsis = @{ compression = 'zlib' } } }
             $bundle += 'nsis'
@@ -304,13 +331,17 @@ jobs:
         id: additional-bundles
         shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.event_name == 'push' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           MYGO_TARGET: ${{ matrix.target }}
           MYGO_PLATFORM: ${{ matrix.name }}
           SIDECARS: ${{ steps.desktop.outputs.sidecars }}
         run: |
           set -euo pipefail
+          if [[ -n "${DZC_REHEARSAL_KEY_PATH:-}" ]]; then
+            TAURI_SIGNING_PRIVATE_KEY="$(cat "$DZC_REHEARSAL_KEY_PATH")"
+            export TAURI_SIGNING_PRIVATE_KEY
+          fi
           if [[ "$RUNNER_OS" == Linux ]]; then
             node scripts/bundle-rpm.mjs --receipt "$RUNNER_TEMP/rpm-bundle.json" --reuse-sidecars &
             rpm_pid=$!
@@ -318,7 +349,7 @@ jobs:
           result=0
           python scripts/bundle-mygo.py --target "$MYGO_PLATFORM" --sidecars "$SIDECARS" \
             --native "artifacts/dzc-desktop/$MYGO_TARGET" --output "$RUNNER_TEMP/mygo-release" \
-            --revision "$GITHUB_SHA" --tag "$GITHUB_REF_NAME" --smoke || result=$?
+            --revision "$GITHUB_SHA" --tag "$DZC_CANDIDATE_TAG" --smoke || result=$?
           if [[ -n "${rpm_pid:-}" ]]; then
             wait "$rpm_pid" || result=$?
           fi
@@ -336,7 +367,7 @@ jobs:
           BUNDLE_ROOT: ${{ steps.desktop.outputs.directory }}
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${DZC_CANDIDATE_TAG#v}"
           install -d "$RUNNER_TEMP/arch-release"
           docker run --rm --network none --user "$(id -u):$(id -g)" \
             --volume "$GITHUB_WORKSPACE/scripts/bundle-archlinux.sh:/bundle.sh:ro" \
@@ -344,7 +375,7 @@ jobs:
             --volume "$RUNNER_TEMP/mygo-release:/mygo:ro" \
             --volume "$RUNNER_TEMP/arch-release:/output" \
             "$DZC_ARCH_BUILDER_IMAGE" \
-            bash /bundle.sh "$GITHUB_REF_NAME" "/tauri/DezirClip_${version}_amd64.deb" \
+            bash /bundle.sh "$DZC_CANDIDATE_TAG" "/tauri/DezirClip_${version}_amd64.deb" \
             "/mygo/DezirClip-MyGo_${version}_amd64.deb" /output
 
       - name: Stage both desktop variants with provenance
@@ -367,15 +398,66 @@ jobs:
           if (Test-Path -LiteralPath $archPackages) {
             $files += @(Get-ChildItem -LiteralPath $archPackages -File | Select-Object -ExpandProperty FullName)
           }
-          node scripts/updater-release.mjs stage-desktop "$env:GITHUB_REF_NAME" "$env:GITHUB_SHA" "$env:PLATFORM" "$env:RUNNER_TEMP/desktop-candidate" @files
+          node scripts/updater-release.mjs stage-desktop "$env:DZC_CANDIDATE_TAG" "$env:GITHUB_SHA" "$env:PLATFORM" "$env:RUNNER_TEMP/desktop-candidate" @files
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Upload the signed desktop build for verification
         uses: actions/upload-artifact@v4
         with:
-          name: release-desktop-${{ matrix.name }}-${{ github.run_attempt }}
+          name: ${{ github.event_name == 'push' && 'release-desktop' || 'desktop-rehearsal' }}-${{ matrix.name }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/desktop-candidate/
           if-no-files-found: error
           compression-level: 0
+
+  verify-rehearsed-archives:
+    name: Verify rehearsed release archives
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds'
+    needs: [publish-desktop, build-standalone-cli]
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Resolve rehearsal and CLI artifacts from this attempt
+        id: producers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$(node -p 'require("./package.json").version')"
+          desktop="$(node scripts/updater-release.mjs desktop-rehearsal-artifact-ids "$tag" "$GITHUB_SHA")"
+          standalone="$(node scripts/updater-release.mjs standalone-artifact-ids "$tag" "$GITHUB_SHA")"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
+          echo "standalone=$standalone" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.producers.outputs.desktop }}
+          path: ${{ runner.temp }}/desktop-rehearsal
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.producers.outputs.standalone }}
+          path: ${{ runner.temp }}/standalone-rehearsal
+          merge-multiple: true
+      - name: Verify the signed rehearsal package inventory and payloads
+        env:
+          REHEARSAL_TAG: ${{ steps.producers.outputs.tag }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends p7zip-full libarchive-tools rpm squashfs-tools
+          node scripts/updater-release.mjs inspect-rehearsed-release "$REHEARSAL_TAG" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/desktop-rehearsal" "$RUNNER_TEMP/standalone-rehearsal" > "$RUNNER_TEMP/release-build-rehearsal.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-build-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-build-rehearsal.json
+          if-no-files-found: error
 
   upload-desktop:
     name: Upload verified desktop assets

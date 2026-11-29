@@ -16,6 +16,7 @@
 | `mode=source-acceptance` 或 Release 复用调用 | 前端、Rust 与 Go 开发检查，Linux / Windows x64 的源码、真实客户端和桌面验收，写出绑定候选提交和 attempt 的凭据 | 正常 tag 的独立打包和最终包验收按下文执行 |
 | 手动触发 Release 的 `mode=verify-source-candidate` | 指定分支提交走正式 tag 使用的同一源码验收 | 仅有读取源码和 Actions 的权限，输出验收记录和准入凭据 |
 | 手动触发 Release 的 `mode=verify-standalone-candidate` | 指定分支提交走正式 tag 使用的四目标 CLI 归档构建和解包验收 | 上传四份 CI 归档及校验文件，使用源码已声明的版本 |
+| 手动触发 Release 的 `mode=verify-release-builds` | 正式 Release 的四目标双桌面、兼容 CLI 构建及包内容检查 | 各桌面作业使用独立临时签名密钥，按本轮固定 artifact ID 核对 40 项归档、签名和校验文件 |
 | `v*` tag push | draft、四目标 standalone、四目标双桌面构建与验收、候选封存、公开与通道同步 | 以本页“正常 tag 发布”部分的实际门槛为准 |
 
 桌面专项同时运行轻量的前端工具契约步骤。生成检查、前端安装、单测和构建仍随开发、全量和源码准入模式执行。
@@ -39,6 +40,8 @@
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-source-candidate` 验收分支候选。提交 `e6e0bf53` 从触发到凭据任务完成用时 14 分 36 秒，为首次运行。按本轮记录核对了 44 项必需结果、Linux 和 Windows x64、提交、run 和 attempt。凭据 artifact ID 为 `15276564469`，ZIP SHA-256 为 `f6181d1437628d0ffe6aea96d0cb1dc9c020fd50421234cd36db863c368bb90c`。发布层的 12 项任务全部跳过，包括最终包构建、封存及通道同步。 [Release 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46178076606)
 
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-standalone-candidate` 核对分支候选的独立 CLI 归档。复用正式发布的 package-only 作业，构建后实际解包验证。Linux 两个架构各在三种发行版中运行，Windows x64 执行隔离 CLI 场景，并从可运行的解包程序读出 BuildInfo 核对源码提交和目标。Windows ARM64 核对架构、静态 CRT 和二进制内嵌提交。正式 tag 直接核对源码版本与标签一致后再构建。
+
+使用 `gh workflow run release.yml --ref <branch> -f mode=verify-release-builds` 验收指定提交的完整打包。桌面构建从源码读取候选版本，签名步骤使用存放于各 runner 临时目录中的密钥。产物在 `desktop-rehearsal-*` 命名下上传。只读汇总作业按本次 attempt 的 8 个 producer artifact ID 读回，验证测试签名、文件集合及包内程序的架构、内嵌提交和哈希，输出 `release-build-rehearsal.json`。正式 tag 的上传任务核对 release 产物名称和生产签名，并拒绝带预演凭据的包。安装升级、草稿上传与读回、40+1 封存和通道发布继续使用各自的正式验收门槛。
 
 tag 源码准入的 Tauri 任务会恢复可用的 Rust 缓存，跳过本 tag 独占缓存的保存步骤。手动源码准入实跑中，Windows 桌面任务最后的 Rust 缓存保存耗时 1 分 46 秒。跨 tag 的缓存访问范围见 [GitHub 缓存说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。 [手动源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46122651572)
 

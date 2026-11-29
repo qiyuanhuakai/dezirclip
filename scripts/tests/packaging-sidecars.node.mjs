@@ -32,7 +32,7 @@ test("standalone acceptance and release artifacts have disjoint namespaces", () 
   assert.match(publisher, /^    if: github\.event_name == 'push'$/m);
   assert.match(publisher, /artifact-ids:/);
   const candidate = releaseJob(release, "build-standalone-cli");
-  assert.match(candidate, /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'verify-standalone-candidate'/);
+  assert.match(candidate, /github\.event_name == 'workflow_dispatch' && \(inputs\.mode == 'verify-standalone-candidate' \|\| inputs\.mode == 'verify-release-builds'\)/);
   assert.match(candidate, /permissions:\n      contents: read\n/);
   assert.match(candidate, /^      package-only: true$/m);
   assert.match(child, /run: node scripts\/set-release-version\.mjs --check "\$RELEASE_VERSION"/);
@@ -56,15 +56,25 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(source, /permissions:\n      contents: read\n      actions: read\n/);
   assert.match(source, /with:\n      mode: source-acceptance\n/);
   const seal = releaseJob(workflow, "seal-candidate");
+  assert.match(seal, /^    if: github\.event_name == 'push'$/m);
   assert.match(seal, /RELEASE_SOURCE: \$\{\{ needs\.create-release\.outputs\.source \}\}/);
   assert.match(seal, /ACCEPTED_SOURCE: \$\{\{ needs\.accept-source\.outputs\.accepted_source \}\}/);
   assert.match(seal, /needs: \[create-release, upload-desktop, publish-standalone-cli, accept-source, verify-windows-candidate, verify-linux-runtime\]/);
   assert.match(seal, /updater-release\.mjs seal-dual/);
   const promote = releaseJob(workflow, "verify-publish-and-promote");
+  assert.match(promote, /^    if: github\.event_name == 'push'$/m);
   assert.match(promote, /needs: \[create-release, seal-candidate\]/);
   assert.match(promote, /SEAL_ID: \$\{\{ needs\.seal-candidate\.outputs\.asset_id \}\}/);
   assert.match(promote, /SEAL_SHA256: \$\{\{ needs\.seal-candidate\.outputs\.sha256 \}\}/);
   assert.match(promote, /updater-release\.mjs publish-sealed-dual/);
+  const rehearsal = releaseJob(workflow, "verify-rehearsed-archives");
+  assert.match(rehearsal, /^    if: github\.event_name == 'workflow_dispatch' && inputs\.mode == 'verify-release-builds'$/m);
+  assert.match(rehearsal, /permissions:\n      contents: read\n      actions: read\n/);
+  assert.match(rehearsal, /updater-release\.mjs inspect-rehearsed-release/);
+  const desktopBuild = releaseJob(workflow, "publish-desktop");
+  assert.equal([...desktopBuild.matchAll(/TAURI_SIGNING_PRIVATE_KEY: \$\{\{ github\.event_name == 'push' && secrets\.TAURI_SIGNING_PRIVATE_KEY \|\| '' \}\}/g)].length, 2);
+  assert.match(desktopBuild, /github\.event_name == 'push' && 'release-desktop' \|\| 'desktop-rehearsal'/);
+  assert.match(releaseJob(workflow, "upload-desktop"), /^    if: github\.event_name == 'push'$/m);
   const review = releaseJob(workflow, "review-dual-seal");
   const recover = releaseJob(workflow, "recover-dual-release");
   for (const job of [review, recover]) {
@@ -249,7 +259,9 @@ test("packaging entry points use the shared hook and portable CLI feature", () =
     assert(desktop.includes(`- name: ${target}`));
   }
   assert.match(desktop, /python scripts\/bundle-mygo\.py --target "\$MYGO_PLATFORM" --sidecars "\$SIDECARS"/);
-  assert.match(desktop, /--revision "\$GITHUB_SHA" --tag "\$GITHUB_REF_NAME" --smoke/);
+  assert.match(desktop, /tag="\$GITHUB_REF_NAME"/);
+  assert.match(desktop, /node scripts\/set-release-version\.mjs --check "\$tag"/);
+  assert.match(desktop, /--revision "\$GITHUB_SHA" --tag "\$DZC_CANDIDATE_TAG" --smoke/);
   assert.doesNotMatch(desktop, /--portable|package-portable\.ps1|portable-release/);
   assert.match(desktop, /prepare-tauri-sidecars\.mjs --with-desktop --release --phase bundle/);
   assert.match(desktop, /'tauri', 'bundle'/);

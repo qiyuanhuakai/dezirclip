@@ -277,11 +277,12 @@ const candidateSourceJobs = [
   ]),
 ].map(name => `Source acceptance / ${name}`);
 const desktopUploadJob = 'Upload verified desktop assets';
+const desktopRehearsalJob = 'Verify rehearsed release archives';
 const sealReviewJob = 'Review interrupted release seal';
 const optionalReleaseJobs = [
   'Synchronize an already published update channel', 'Supplement published MyGo installer',
   'Resume verified publication or synchronize update channel', 'Publish the fixed historical recovery',
-  'Resume dual-desktop publication or synchronize its channel', sealReviewJob,
+  'Resume dual-desktop publication or synchronize its channel', sealReviewJob, desktopRehearsalJob,
   'Collect actual final package identities', 'Verify actual signed Windows upgrades',
   'Full source acceptance / Published Windows memory comparison', 'Full source acceptance / native-file-drag',
   'Full source acceptance / Optional Windows Surface comparison or crash diagnostics',
@@ -445,13 +446,14 @@ function requireExactNames(actual, expected, context) {
   }
 }
 
-export function stageDesktopCandidate({ tag, source, target, runId, attempt, destination, files }) {
+export function stageDesktopCandidate({ tag, source, target, runId, attempt, destination, files, rehearsalPublicKey }) {
   if (!/^v[0-9]/.test(tag) || !/^[a-f0-9]{40}$/.test(source) ||
       !/^[1-9][0-9]*$/.test(runId) || !/^[1-9][0-9]*$/.test(attempt)) {
     throw new Error("Invalid desktop build provenance");
   }
   const expected = expectedDesktopCandidateFiles(tag, target);
   requireExactNames(files.map(file => basename(file)), expected, target);
+  if (rehearsalPublicKey !== undefined) readPublicKey(rehearsalPublicKey);
   const inputs = files.map(file => ({ file, ...localReleaseAsset(file) }));
   mkdirSync(destination);
   const assets = inputs.map(({ file, name, size, sha256 }) => {
@@ -463,18 +465,20 @@ export function stageDesktopCandidate({ tag, source, target, runId, attempt, des
   });
   writeFileSync(join(destination, desktopBuildReceipt), JSON.stringify({
     schema_version: 1, tag, source_revision: source, target, run_id: runId, run_attempt: attempt, assets,
+    ...(rehearsalPublicKey === undefined ? {} : { rehearsal_public_key: rehearsalPublicKey }),
   }, null, 2) + '\n', { flag: 'wx' });
 }
 
-export function readDesktopCandidates({ tag, source, runId, attempt, directory }) {
-  const names = desktopReleaseTargets.map(target => `release-desktop-${target}-${attempt}`);
+export function readDesktopCandidates({ tag, source, runId, attempt, directory, rehearsal = false }) {
+  const artifactName = rehearsal ? desktopRehearsalArtifact : desktopProducerArtifact;
+  const names = desktopReleaseTargets.map(target => artifactName(target, attempt));
   requireExactNames(readdirSync(directory), names, 'producer artifacts');
   return desktopReleaseTargets.flatMap((target, index) => readDesktopCandidate({
-    tag, source, runId, attempt, target, directory: join(directory, names[index]),
+    tag, source, runId, attempt, target, directory: join(directory, names[index]), rehearsal,
   }));
 }
 
-function readDesktopCandidate({ tag, source, runId, attempt, target, directory }) {
+function readDesktopCandidate({ tag, source, runId, attempt, target, directory, rehearsal = false }) {
   if (!lstatSync(directory).isDirectory()) throw new Error(`Invalid desktop producer directory: ${target}`);
   const expected = expectedDesktopCandidateFiles(tag, target);
   requireExactNames(readdirSync(directory), [...expected, desktopBuildReceipt], target);
@@ -483,12 +487,17 @@ function readDesktopCandidate({ tag, source, runId, attempt, target, directory }
       receipt.target !== target || receipt.run_id !== runId || receipt.run_attempt !== attempt || !Array.isArray(receipt.assets)) {
     throw new Error(`Desktop receipt has the wrong provenance: ${target}`);
   }
+  if (Object.hasOwn(receipt, 'rehearsal_public_key') !== rehearsal) {
+    throw new Error(`Desktop receipt has the wrong signing purpose: ${target}`);
+  }
+  const rehearsalPublicKey = receipt.rehearsal_public_key;
+  if (rehearsal) readPublicKey(rehearsalPublicKey);
   requireExactNames(receipt.assets.map(asset => asset.name), expected, target);
   return receipt.assets.map(asset => {
     const path = join(directory, asset.name);
     const actual = localReleaseAsset(path);
     if (actual.size !== asset.size || actual.sha256 !== asset.sha256) throw new Error(`Desktop asset digest differs: ${asset.name}`);
-    return { ...actual, path, target };
+    return { ...actual, path, target, ...(rehearsal ? { rehearsalPublicKey } : {}) };
   });
 }
 
@@ -633,6 +642,7 @@ const linuxTargets = desktopReleaseTargets.filter(target => target.startsWith('l
 const linuxRuntimeJob = target => `Verify final Linux desktop runtime (${target})`;
 const linuxRuntimeArtifact = (target, attempt) => `linux-runtime-${target}-${attempt}`;
 const desktopProducerArtifact = (target, attempt) => `release-desktop-${target}-${attempt}`;
+const desktopRehearsalArtifact = (target, attempt) => `desktop-rehearsal-${target}-${attempt}`;
 const linuxRuntimeFiles = (tag, target, archPackages) => expectedDesktopCandidateFiles(tag, target, archPackages)
   .filter(name => !name.endsWith('.sig') && !name.endsWith('.src.tar.gz'));
 const linuxReplayTag = 'v0.2.0';
@@ -853,15 +863,20 @@ export function readStandaloneCandidates(tag, directory) {
 }
 
 export async function attachDesktopCandidates(candidate, transport = gh, examine) {
+  if (candidate.rehearsal) throw new Error('Rehearsal artifacts cannot be attached to a release');
   const assets = readDesktopCandidates(candidate);
   examine?.(assets);
   return attachReleaseFiles(candidate, assets, transport);
 }
 
 function examineDesktopArchives(tag, source, assets, publicKey) {
+  verifyDesktopSignatures(tag, assets, publicKey);
+  return inspectDesktopArchives(tag, source, assets);
+}
+
+function inspectDesktopArchives(tag, source, assets) {
   const { value } = parseVersion(tag);
   const byName = new Map(assets.map(asset => [asset.name, asset]));
-  verifyDesktopSignatures(tag, assets, publicKey);
   const archives = assets.filter(asset => !asset.name.endsWith('.sig'));
   const inspection = JSON.parse(execFileSync('python3',
     ['scripts/release_identity_packages.py', '--candidate-version', value, '--candidate-revision', source],
@@ -869,6 +884,30 @@ function examineDesktopArchives(tag, source, assets, publicKey) {
   const targets = new Map(archives.map(asset => [asset.name, asset.target]));
   requireArchiveReadback(inspection, targets, byName);
   return inspection;
+}
+
+function inspectRehearsedRelease(candidate, standaloneDirectory, releasePublicKey) {
+  const { tag, source, runId, attempt } = candidate;
+  const assets = readDesktopCandidates({ ...candidate, rehearsal: true });
+  const releaseKey = readPublicKey(releasePublicKey);
+  const signers = new Set();
+  for (const target of desktopReleaseTargets) {
+    const group = assets.filter(asset => asset.target === target);
+    const key = group[0].rehearsalPublicKey;
+    const packet = readPublicKey(key);
+    if (packet.equals(releaseKey) || signers.has(packet.toString('hex'))) {
+      throw new Error('Rehearsal requires a different disposable signing key for each producer');
+    }
+    signers.add(packet.toString('hex'));
+    verifyDesktopSignatures(tag, group, key);
+  }
+  const archives = inspectDesktopArchives(tag, source, assets);
+  const standalone = readStandaloneCandidates(tag, standaloneDirectory);
+  return {
+    schema_version: 1, kind: 'release-build-rehearsal', tag, source_revision: source,
+    run_id: runId, run_attempt: attempt, archives,
+    assets: [...assets, ...standalone].map(({ name, size, sha256, target }) => ({ name, size, sha256, target })),
+  };
 }
 
 function requireArchiveReadback(inspection, targets, assets) {
@@ -1544,8 +1583,20 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (!process.env.TAURI_SIGNING_PRIVATE_KEY) throw new Error('Release signing secret is not configured');
     console.log('Updater signing configuration is ready.');
   } else if (mode === 'stage-desktop') {
+    const rehearsalKey = process.env.DZC_REHEARSAL_KEY_PATH;
+    if (rehearsalKey && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
+      throw new Error('Desktop rehearsal signing is only available on a manual run');
+    }
     stageDesktopCandidate({ tag: version, source: acceptancePath, target: runAttempt, destination: upgradePath,
-      runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, files: remaining });
+      runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, files: remaining,
+      rehearsalPublicKey: rehearsalKey ? readFileSync(rehearsalKey + '.pub', 'utf8').trim() : undefined });
+  } else if (mode === 'desktop-rehearsal-artifact-ids' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    console.log(candidateArtifactIds({ source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
+      attempt: process.env.GITHUB_RUN_ATTEMPT }, desktopRehearsalArtifact, gh).join(','));
+  } else if (mode === 'inspect-rehearsed-release' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    const candidate = { tag: version, source: acceptancePath, directory: runAttempt,
+      runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT };
+    console.log(JSON.stringify(inspectRehearsedRelease(candidate, upgradePath, config.plugins.updater.pubkey)));
   } else if (mode === 'attach-desktop') {
     let archives;
     const assets = await attachDesktopCandidates({ tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync, renameSync, symlinkSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
-import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readStandaloneCandidates, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
+import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
 import { releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
@@ -1033,6 +1033,33 @@ test('the desktop consumer attaches verified producer bytes to the fixed draft a
   writeFileSync(path, 'altered bytes');
   await assert.rejects(() => attachDesktopCandidates(candidate, () => assert.fail('local digest mismatch must precede remote calls')), /digest differs/);
   assert.equal(uploads, 1);
+});
+
+test('disposable signatures cannot cross into the production artifact route', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'dezirclip-desktop-rehearsal-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, 'artifacts');
+  mkdirSync(directory);
+  const candidate = { tag: 'v0.2.0', source: 'a'.repeat(40), runId: '7001', attempt: '1', directory };
+  for (const target of desktopReleaseTargets) {
+    const files = expectedDesktopCandidateFiles(candidate.tag, target).map(name => {
+      const file = join(root, name);
+      writeFileSync(file, `synthetic rehearsal bytes for ${name}`);
+      return file;
+    });
+    stageDesktopCandidate({ ...candidate, target, files, rehearsalPublicKey: publicKey,
+      destination: join(directory, `desktop-rehearsal-${target}-1`) });
+  }
+  const files = readDesktopCandidates({ ...candidate, rehearsal: true });
+  assert.equal(files.length, 32);
+  assert(files.every(file => file.rehearsalPublicKey === publicKey));
+  await assert.rejects(() => attachDesktopCandidates({ ...candidate, rehearsal: true },
+    () => assert.fail('rehearsal must never call release APIs')), /cannot be attached/);
+  assert.throws(() => readDesktopCandidates(candidate), /producer artifacts/);
+  for (const target of desktopReleaseTargets) {
+    renameSync(join(directory, `desktop-rehearsal-${target}-1`), join(directory, `release-desktop-${target}-1`));
+  }
+  assert.throws(() => readDesktopCandidates(candidate), /wrong signing purpose/);
 });
 
 test('asset readback checks streamed size and hash with at most four active downloads', async () => {
