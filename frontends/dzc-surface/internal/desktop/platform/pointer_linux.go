@@ -41,25 +41,60 @@ func PrimaryPointerDown() bool {
 	return mask&(1<<8) != 0
 }
 
-var layerShellCheck = sync.OnceValue(func() func(uintptr) int32 {
+type layerShellAPI struct {
+	isWindow  func(uintptr) int32
+	supported func() int32
+	anchor    func(uintptr, int32, int32)
+}
+
+var layerShell = sync.OnceValue(func() layerShellAPI {
+	var api layerShellAPI
 	lib, err := purego.Dlopen("libgtk-layer-shell.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
-		return nil
+		return api
 	}
-	symbol, err := purego.Dlsym(lib, "gtk_layer_is_layer_window")
-	if err != nil {
-		return nil
+	for _, method := range []struct {
+		name string
+		fn   any
+	}{
+		{"gtk_layer_is_layer_window", &api.isWindow},
+		{"gtk_layer_is_supported", &api.supported},
+		{"gtk_layer_set_anchor", &api.anchor},
+	} {
+		if symbol, err := purego.Dlsym(lib, method.name); err == nil {
+			purego.RegisterFunc(method.fn, symbol)
+		}
 	}
-	var isLayerWindow func(uintptr) int32
-	purego.RegisterFunc(&isLayerWindow, symbol)
-	return isLayerWindow
+	return api
 })
+
+func SupportsLayerOutput() bool {
+	if !NativeWayland() {
+		return false
+	}
+	api := layerShell()
+	return api.isWindow != nil && api.anchor != nil && api.supported != nil && api.supported() != 0
+}
+
+// CoverLayerOutput lets the compositor choose and size the overlay's output.
+// Call before showing a centered, non-activating overlay.
+func CoverLayerOutput(window *mygo.Window) bool {
+	api := layerShell()
+	if api.anchor == nil || !IsLayerShell(window) {
+		return false
+	}
+	handle := window.NativeHandle()
+	for edge := range int32(4) {
+		api.anchor(handle, edge, 1)
+	}
+	return true
+}
 
 func IsLayerShell(window *mygo.Window) bool {
 	if !NativeWayland() || window == nil {
 		return false
 	}
-	check := layerShellCheck()
+	check := layerShell().isWindow
 	handle := window.NativeHandle()
 	return check != nil && handle != 0 && check(handle) != 0
 }

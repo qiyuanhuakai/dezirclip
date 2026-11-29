@@ -182,7 +182,7 @@ impl Host {
                     None
                 };
                 #[cfg(target_os = "linux")]
-                if native_wayland {
+                if native_wayland && preview_png_base64.is_none() {
                     let locale = self.history.desktop_setting("app.language").ok().flatten().unwrap_or_default();
                     dzc_platform::screenshot::portal::notify_copied(&locale);
                 }

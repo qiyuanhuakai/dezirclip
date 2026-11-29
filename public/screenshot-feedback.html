@@ -38,13 +38,27 @@
 <body>
 <div id="feedback" aria-label="Screenshot copied">✓</div>
 <script>
-  const preview = globalThis.screenshotFeedback;
-  delete globalThis.screenshotFeedback;
-  if (typeof preview === "string" && preview.length > 0) {
-    const image = new Image();
-    image.alt = "";
-    image.onload = () => document.getElementById("feedback").replaceChildren(image);
-    image.src = "data:image/png;base64," + preview;
+  {
+    const preview = globalThis.screenshotFeedback;
+    delete globalThis.screenshotFeedback;
+    if (typeof preview === "string" && preview.length > 0) {
+      const image = new Image();
+      image.alt = "";
+      image.onload = () => document.getElementById("feedback").replaceChildren(image);
+      image.src = "data:image/png;base64," + preview;
+    }
+
+    globalThis.showScreenshotFeedback = () => {
+      const start = () => {
+        // A Wayland output-sized layer starts at 1 px before the compositor configures it.
+        // Start after the actual output dimensions are available.
+        if (innerWidth <= 1 || innerHeight <= 1) return;
+        removeEventListener("resize", start);
+        document.documentElement.classList.add("visible");
+      };
+      addEventListener("resize", start);
+      requestAnimationFrame(start);
+    };
   }
 </script>
 </body>

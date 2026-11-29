@@ -59,8 +59,26 @@ pub(crate) struct LayerPanel {
 }
 
 impl LayerPanel {
+    pub(crate) fn supported() -> bool {
+        LayerApi::get().is_some_and(|api| unsafe { (api.supported)() != 0 })
+    }
+
     /// Must be called on the GTK main thread, before first presentation.
     pub(crate) fn prepare(webview: &tauri::WebviewWindow) -> Option<Self> {
+        Self::initialize(webview, KEYBOARD_EXCLUSIVE)
+    }
+
+    pub(crate) fn cover_output_without_input(webview: &tauri::WebviewWindow) -> Option<Self> {
+        let panel = Self::initialize(webview, 0)?;
+        let window = panel.pointer();
+        // Let the compositor choose the output and fill it without using global coordinates.
+        for edge in 0..4 {
+            unsafe { (panel.api.anchor)(window, edge, 1) };
+        }
+        Some(panel)
+    }
+
+    fn initialize(webview: &tauri::WebviewWindow, keyboard: c_int) -> Option<Self> {
         let panel = Self {
             api: LayerApi::get()?,
             window: webview.gtk_window().ok()?,
@@ -77,7 +95,7 @@ impl LayerPanel {
                 (panel.api.layer)(window, OVERLAY);
                 // Use the output edges, including the space reserved by a bar.
                 (panel.api.zone)(window, -1);
-                (panel.api.keyboard)(window, KEYBOARD_EXCLUSIVE);
+                (panel.api.keyboard)(window, keyboard);
             }
         }
         Some(panel)

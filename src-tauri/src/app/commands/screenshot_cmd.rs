@@ -34,16 +34,20 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
     if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation {
         return;
     }
-    let monitor = cursor.and_then(|(x, y)| app.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else { return; };
-    let area = *monitor.work_area();
-    let scale = monitor.scale_factor();
+    let native_wayland = dzc_platform::runtime::is_native_wayland();
+    let monitor = if native_wayland {
+        None
+    } else {
+        let monitor = cursor.and_then(|(x, y)| app.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten())
+            .or_else(|| app.primary_monitor().ok().flatten());
+        let Some(monitor) = monitor else { return; };
+        Some(monitor)
+    };
     let timeout = std::time::Duration::from_secs(5);
     let label = format!("{FEEDBACK_LABEL_PREFIX}{generation}");
     let preview_value = serde_json::to_string(&preview).unwrap_or_else(|_| "null".to_owned());
     let start_script = format!("globalThis.screenshotFeedback = {preview_value};");
-    let result = tauri::WebviewWindowBuilder::new(
+    let builder = tauri::WebviewWindowBuilder::new(
         app, label, tauri::WebviewUrl::App("screenshot-feedback.html".into()),
     )
     .title("DezirClip")
@@ -55,17 +59,31 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
     .shadow(false)
     .skip_taskbar(true)
     .always_on_top(true)
-    .position(f64::from(area.position.x) / scale, f64::from(area.position.y) / scale)
-    .inner_size(f64::from(area.size.width) / scale, f64::from(area.size.height) / scale)
-    .initialization_script(start_script)
-    .on_page_load(move |window, page| {
+    .initialization_script(start_script);
+    let area = monitor.as_ref().map(|monitor| *monitor.work_area());
+    let builder = match (area, monitor) {
+        (Some(area), Some(monitor)) => {
+            let scale = monitor.scale_factor();
+            builder
+                .position(f64::from(area.position.x) / scale, f64::from(area.position.y) / scale)
+                .inner_size(f64::from(area.size.width) / scale, f64::from(area.size.height) / scale)
+        }
+        _ => builder.inner_size(1., 1.),
+    };
+    let result = builder.on_page_load(move |window, page| {
         if page.event() != tauri::webview::PageLoadEvent::Finished {
+            return;
+        }
+        if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation {
+            let _ = window.destroy();
             return;
         }
         #[cfg(target_os = "linux")]
         let ignores_cursor = {
             use gtk::prelude::WidgetExt;
-            window.gtk_window().is_ok_and(|native| {
+            let ready = !native_wayland
+                || crate::infrastructure::linux_api::layer_panel::LayerPanel::cover_output_without_input(&window).is_some();
+            ready && window.gtk_window().is_ok_and(|native| {
                 // Tao expects a realized GDK window in its ignore-mouse event.
                 // GTK can store the empty input region before the first map.
                 native.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
@@ -74,18 +92,16 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
         };
         #[cfg(not(target_os = "linux"))]
         let ignores_cursor = window.set_ignore_cursor_events(true).is_ok();
-        if FEEDBACK_GENERATION.load(Ordering::Acquire) != generation
-            || !ignores_cursor
-            || window.set_position(area.position).is_err()
-            || window.set_size(area.size).is_err()
+        if !ignores_cursor
+            || area.is_some_and(|area| window.set_position(area.position).is_err() || window.set_size(area.size).is_err())
             || window.show().is_err()
         {
             let _ = window.destroy();
             return;
         }
-        let _ = window.eval("document.documentElement.classList.add('visible')");
+        let _ = window.eval("globalThis.showScreenshotFeedback()");
         tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(1020)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(if native_wayland { 1280 } else { 1020 })).await;
             let _ = window.destroy();
         });
     })
@@ -96,6 +112,18 @@ fn show_capture_feedback(app: &AppHandle, cursor: Option<(i32, i32)>, generation
             let _ = window.destroy();
         });
     }
+}
+
+#[cfg(target_os = "linux")]
+async fn can_show_wayland_feedback(app: &AppHandle) -> bool {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    if app.run_on_main_thread(move || {
+        let _ = send.send(crate::infrastructure::linux_api::layer_panel::LayerPanel::supported());
+    }).is_err() {
+        return false;
+    }
+    tokio::time::timeout(std::time::Duration::from_millis(250), receive)
+        .await.ok().and_then(Result::ok).unwrap_or(false)
 }
 
 enum FrozenCaptureTicket {
@@ -796,8 +824,12 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
     let cursor = if native_wayland { None } else { global_cursor(&app) };
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
     let feedback_generation = clear_capture_feedback(&app);
+    #[cfg(target_os = "linux")]
+    let can_animate = !native_wayland || can_show_wayland_feedback(&app).await;
+    #[cfg(not(target_os = "linux"))]
+    let can_animate = true;
     let (result, preview) = if let Some((mut client, preview)) = host.screen_client(false).await? {
-        capture_host_display(&mut client, cursor, preview && !native_wayland).await?
+        capture_host_display(&mut client, cursor, preview && can_animate).await?
     } else {
         if native_wayland {
             return Err("WaylandScreenshotPortalUnavailable".into());
@@ -809,7 +841,7 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
         copy_screenshot_to_clipboard(&result)?;
         (result, None)
     };
-    if !native_wayland {
+    if !native_wayland || preview.is_some() {
         let feedback_app = app.clone();
         tauri::async_runtime::spawn_blocking(move || show_capture_feedback(&feedback_app, cursor, feedback_generation, preview));
     }

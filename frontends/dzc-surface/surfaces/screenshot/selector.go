@@ -217,6 +217,7 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
 	shot := &selection{cancel: cancel, full: full, portal: portal, ready: ready, started: time.Now()}
 	s.session = shot
+	requestPreview := full && s.canPreview && (!portal || platform.SupportsLayerOutput())
 	go func() {
 		var host *client.Client
 		var state protocol.RuntimeState
@@ -263,14 +264,20 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 			return
 		}
 		if full {
-			result, err := finish(ctx, host, state, frame, !portal && s.canPreview)
+			result, err := finish(ctx, host, state, frame, requestPreview)
 			host.Close()
 			mygo.RunOnMain(func() {
 				if s.session != shot {
 					return
 				}
-				if err == nil && !portal && !s.stopping && !s.pendingRegion {
-					s.showFeedback(target.workArea, result.PreviewPngBase64)
+				if err == nil && !s.stopping && !s.pendingRegion {
+					if portal {
+						if result.PreviewPngBase64 != nil {
+							s.showOutputFeedback(result.PreviewPngBase64)
+						}
+					} else {
+						s.showFeedback(target.workArea, result.PreviewPngBase64)
+					}
 				}
 				s.complete(shot, err)
 			})
