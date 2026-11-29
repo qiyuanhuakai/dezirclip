@@ -609,6 +609,10 @@ Windows、Linux Go 测试与 Linux 运行时竞态检查通过。X11 对原生�
 
 `f77a4126` 将二维码对话框和共享图像解码移至 `internal/desktop/native`。对话框管理预览、内容摘要和取消。主窗口负责前台焦点、受保护条目的授权和操作互斥。Windows 与 Linux 的 Go 套件及 Linux 原生包竞态检查通过。使用隔离 Secret Service 接入真实 Rust Service 后，验证了二维码预览解码、过期代次拒绝和 Tesseract 识别回写。原生控制器用例核对复制请求仍绑定展示内容的摘要，并验证关闭后不会接受迟到的正文。
 
+`f2566118` 统一原生窗口、设置重读、预览透明度及常驻进程的设置快照读取。应用层处理 Host 授权和字符串值解码，WebView 的设置绑定仍返回原 JSON。真实 Service 用例逐项对照同一代次的两种结果，并检查代次不符时拒绝读取原生偏好。
+
+首次托管原生检查在两端因翻译生成失败而提前结束。生成器原来只扫描命令目录。`9001fc65` 将独立的原生包纳入扫描，二维码状态改为引用可以静态检查的翻译键。三语文件内容一致，干净检出的生成检查、两平台 Go 测试和工作区的 i18n 检查均通过。Linux 对原生、应用及运行时包的竞态检查通过，同一检出的 X11 二进制通过原位重置、历史保留、数据目录迁移和失败恢复。修复提交的 Windows/Linux 原生专项首轮 5 分 45 秒通过。 [首次检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46220977232) [修复提交的原生专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46221565810)
+
 ### C5 四目标打包与同批运行复验
 
 `5a205372` 的只读预演首轮用时 11 分 49 秒。四个桌面目标与四个 CLI producer 全部通过。按 artifact ID `15291984835` 读回报告，ZIP 的 SHA-256 为 `86782597b85b889d37eccfb8e04e7408dd99bfe7d090fafea2fcbbee86a25740`。逐项核对 40 项产物、12 份签名和 54 个包内程序。两份 ZIP 都属于独立 CLI，Windows 无桌面便携 ZIP，全平台无 Flatpak。 [四目标打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46216867668)
