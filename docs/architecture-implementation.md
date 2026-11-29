@@ -628,3 +628,16 @@ Windows 和 Linux 的 Go 测试及 Linux 原生与应用包的竞态检查通过
 ### C0 开发检查覆盖 MyGo 嵌入译文
 
 日常 Frontend 的 `i18n:check` 使用已扫描的 MyGo 翻译键校验签入的嵌入文件。一次隔离的负例只改动了生成文件中的译文，开发检查返回失效，且保留现场文件。重新生成后检查通过。原生构建继续使用同一生成器独立校验。18 项 CI 策略测试通过。
+
+
+### R5a MyGo 备份对话框
+
+`9dfad7ef` 将备份的格式、密码、预览、取消及覆盖确认移入原生控制器。窗口继续传递焦点、会话及隐私代次，已关闭或失焦的预览会清除，迟到的读取结果无法重新显示内容。
+
+`d405de5a` 修复合并导入覆盖同 ID 本地条目的问题。合并跳过已占用 ID，保留新条目的原始 ID。重复导入会跳过已存在的条目，原有内容、OCR 和全文索引保留。MyGo Native 与两种 WebView 共用 Host 返回的导入及跳过数量。只遇到冲突的合并不会广播历史重置，显式覆盖导入仍按原有事务清理历史。
+
+Rust Core 套件完成通过，Windows 和 Linux 的 Go 套件及 Linux 原生竞态检查通过。生产前端双构建和 Tauri WebView 冒烟通过。真实 Rust Service 验证冲突计数、再次导出保留原文，X11 实测了加密备份的密码确认、按内容识别非标准后缀、失焦清除预览、单次导入一条新记录并跳过一条冲突记录。 此提交的开发 CI 首轮用时 4 分 30 秒，Frontend、MyGo 安装器检查、双平台 Go 和 Rust 开发检查全部通过。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46230861979)
+
+### C5 条目编辑源码凭据
+
+`9abf3dd1` 的源码准入首轮耗时 14 分 21 秒。通过固定 artifact ID `15295762791` 读回，ZIP 的 SHA-256 为 `c3f9b1697f76c2ad7ce7c6a59d36dbe1945d43fd5e38b1cce116f5fd329e794b`。核对了同一源码及 attempt、Windows/Linux x64 和全部 44 项必需结果。两平台的真实 Service 日志均确认了条目冲突、隐私代次和写入确认。 [源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46224571103)
