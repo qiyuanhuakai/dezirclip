@@ -1555,6 +1555,7 @@ def check_reset_settings(desktop, *, native_main=False):
             ('app.language', 'en'), ('app.theme', 'retro'), ('app.hotkey', 'Ctrl+Shift+F8'),
             ('app.search_hotkey', 'Alt+C'), ('app.emoji_panel_enabled', 'true'),
             ('app.silent_start', 'false'), ('app.hide_tray_icon', 'true'),
+            ('app.update_channel', 'stable'), ('app.update_auto_check', 'false'),
             ('app.window_width', '720'), ('app.window_height', '610')])
     subprocess.run([cli, 'service', 'start', '--no-capture', '--json'], check=True, stdout=subprocess.DEVNULL)
     resident = subprocess.Popen([desktop, '--show'], stdout=subprocess.DEVNULL)
@@ -1599,10 +1600,11 @@ def check_reset_settings(desktop, *, native_main=False):
                      'Sound options did not expand in place')
                 assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('About'), 'About rail item unavailable'))
-                click(wait(lambda: enabled('Preview'), 'Preview channel unavailable'))
-                wait(lambda: setting_is('app.update_channel', 'preview'), 'Preview channel was not saved')
-                wait(lambda: enabled('Check for updates automatically'), 'The update controls disappeared')
-                assert visible_main_window(resident.pid, desktop) == original
+                for label, channel in [('Preview', 'preview'), ('Stable', 'stable')]:
+                    click(wait(lambda: enabled(label), f'{label} channel unavailable'))
+                    wait(lambda: setting_is('app.update_channel', channel), f'{label} channel was not saved')
+                    wait(lambda: enabled('Check for updates automatically'), 'The update controls disappeared')
+                    assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('Privacy'), 'Privacy rail item unavailable'))
                 click(wait(lambda: enabled('Privacy Protection'), 'Privacy Protection control unavailable'))
                 wait(lambda: setting_is('app.privacy_protection', 'false'), 'Privacy Protection was not saved')
