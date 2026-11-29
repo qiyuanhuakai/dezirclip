@@ -584,3 +584,13 @@ Release 增加只读 `verify-release-builds`。指定分支提交进入与正式
 ### M1 与 M2 最低版本复验产物
 
 `53ce3874` 的 macOS 26.7.2 ARM64 专项首轮用时 5 分 28 秒。将实测的 Swift launcher 和正式 Rust helper 归档，解包后再次验签。按固定 artifact ID `15290505711` 读回外层 ZIP，SHA-256 为 `02108b62a47e7ede335e1ef39156b855dd3f35f45c07ee70b00d35d2e035caec`。逐一核对内部 ZIP、两个可执行文件、Info.plist 和实际运行系统，独立读取 Mach-O 确认两个可执行文件均为 ARM64、最低系统版本 13.0 且带代码签名。该归档可供实机复用。macOS 13 运行和以 Developer ID 签名升级后的 Keychain 访问仍需单独验收。 [Darwin 专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46211820433) [签名探针](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46211820433/artifacts/15290505711)
+
+### R5a MyGo 窗口会话与尺寸存储
+
+`f737dcc5` 将唤醒请求、显式隐藏和空闲关闭定时器收口到 Go 运行时。唤醒请求号和待显示状态从同一份原子快照读取，回到 UI 线程时再核对请求。旧 Host 回执、旧隐藏周期的设置回执和已排队的关闭回调不能作用于新窗口状态。窗口尺寸的合并写入和退出时提交由运行时持有，读取启动偏好和持久化尺寸使用应用层的 Host 连接。快捷键、贴边及原有桥接签名继续调用同一套窗口入口。
+
+Windows、Linux Go 测试与 Linux 运行时竞态检查通过。X11 对原生二进制实际验证中键唤醒、提前重开、超时关闭和同一常驻进程重建，以及数据目录迁移失败回滚和迁移后的恢复。Windows 首轮已通过实际快捷键隐藏和唤醒，随后读到 Win+V 模态框切换时失效的 UI Automation 节点。`d71d9f12` 只在此节点失效时重新轮询。后续托管专项用时 3 分 51 秒，Windows 实际执行取消、确认、物理 Win+V 与系统恢复，Linux 的空闲关闭和 X11 截图门槛也通过。 [Windows 首轮日志](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46214003888/job/141193862717) [双平台复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46215092063)
+
+### C0 Checkout 运行时
+
+`39798f45` 把六个工作流中的 34 处 Checkout 改为 v5，使用 Node 24。现有授权、提交选择和凭据设置保留。Windows 原生专项日志核对了实际解析到的 Checkout SHA，Node 20 提示中已无 Checkout。当前 Windows 日志继续提示 `actions/setup-node@v4` 和 `pnpm/action-setup@v4` 的旧运行时。四目标独立 CLI 源码候选验收首轮 4 分 22 秒通过，macOS 26 ARM64 的签名 helper 专项首轮 2 分 46 秒通过。 [Checkout v5](https://github.com/actions/checkout#checkout-v5) [四目标 CLI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46215092013) [Darwin 专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46215092070)
