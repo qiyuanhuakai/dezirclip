@@ -50,6 +50,8 @@ MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再
 
 在缺少 Data Control 的 GNOME 46 原生 Wayland 会话中，Tauri 和 MyGo 都可正常启动、查看已有记录、打开设置和切换隐私模式。监听线程回收后，Host 继续提供历史和设置，状态报告 `native_listener_unavailable`。Sway 的原生监听仍能把独立客户端复制的内容写入历史。显式 `--no-capture` 仍报告 `disabled_by_request`，更新或迁移时会保留这个设置。
 
+同一 GNOME 环境中，使用 Linux 安装包内的应用菜单入口验证了首次启动、主窗口隐藏后唤回、空闲回收后重新打开，键盘焦点都进入主窗口。MyGo 让 GTK 使用安装包的 `StartupWMClass`，GNOME 将从命令行打开及唤回的窗口都归入 `DezirClip-MyGo.desktop`。
+
 同一 GNOME 环境中，两端可从具有键盘焦点的窗口复制普通历史记录。Host 按当前实例与隐私 epoch 校验选中项，并沿用原生 MIME 格式转换。独立接收端验证了纯文本、HTML、PNG 和文件 URI。受保护条目仍走可撤销的原生剪贴板路径。前台复制的能力独立于后台监听和自动粘贴。
 
 同一环境中，两端表情面板均可通过前台剪贴板交付表情、符号和收藏图片。独立接收端实测收到原始 UTF-8 字符和 PNG。两端还通过历史右键菜单实际复制了大写转换结果、二维码 SVG 和已有 OCR 文本。前台交付按原条目和隐私 epoch 重新授权。

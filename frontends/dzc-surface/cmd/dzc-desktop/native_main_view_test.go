@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/color"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -98,6 +99,9 @@ func TestNativeMainColorMode(t *testing.T) {
 }
 
 func TestNativeMainHeaderOrderAndSettingsClose(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
 	n := nativeMain{preferences: map[string]string{"app.language": "en", "app.emoji_panel_enabled": "true"}}
 	view := ui.NewTester(n.view, 700, 360)
 	labels := []string{"Keep on top", "Clear History", "Tags", "Emoji", "Settings", "Hide"}
@@ -111,6 +115,13 @@ func TestNativeMainHeaderOrderAndSettingsClose(t *testing.T) {
 	}
 	if view.HasText("Add Item") {
 		t.Fatal("the add-entry action replaced the clear-history action")
+	}
+	if runtime.GOOS == "linux" {
+		t.Setenv("XDG_SESSION_TYPE", "wayland")
+		view.Frame()
+		if _, ok := view.Find("Keep window visible when unfocused"); !ok {
+			t.Fatal("the Wayland pin action did not describe its focus behavior")
+		}
 	}
 	if err := view.Click("Settings"); err != nil {
 		t.Fatal(err)
