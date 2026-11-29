@@ -15,7 +15,7 @@ fn tray_image(privacy_active: bool) -> tauri::image::Image<'static> {
     let bytes = if privacy_active {
         crate::infrastructure::TRAY_PRIVACY_PNG
     } else {
-        include_bytes!("../../../icons/tray-icon.png")
+        crate::infrastructure::TRAY_PNG
     };
     tauri::image::Image::from_bytes(bytes).expect("valid tray icon")
 }

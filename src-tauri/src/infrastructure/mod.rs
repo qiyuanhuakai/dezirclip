@@ -103,5 +103,6 @@ pub mod update_support;
 pub mod capture_visibility;
 pub mod file_drag;
 
+pub(crate) const TRAY_PNG: &[u8] = include_bytes!("../../icons/tray-icon.png");
 pub(crate) const TRAY_PRIVACY_PNG: &[u8] =
     include_bytes!("../../../frontends/dzc-surface/cmd/dzc-desktop/tray-privacy.png");

@@ -18,6 +18,23 @@ struct DezirClipTray {
 }
 
 static LINUX_TRAY_HANDLE: OnceLock<Handle<DezirClipTray>> = OnceLock::new();
+static TRAY_PIXMAPS: OnceLock<[Icon; 2]> = OnceLock::new();
+
+fn tray_pixmap(png: &[u8]) -> Icon {
+    let image = image::load_from_memory(png)
+        .expect("valid embedded tray icon")
+        .into_rgba8();
+    let (width, height) = image.dimensions();
+    let mut data = image.into_raw();
+    for pixel in data.chunks_exact_mut(4) {
+        pixel.rotate_right(1);
+    }
+    Icon {
+        width: width as i32,
+        height: height as i32,
+        data,
+    }
+}
 
 pub fn setup_status_icon(hide_tray: bool, privacy_active: bool, callbacks: TrayCallbacks) {
     let tray = DezirClipTray {
@@ -62,27 +79,13 @@ impl Tray for DezirClipTray {
         "DezirClip".to_string()
     }
 
-    fn icon_name(&self) -> String {
-        if self.privacy_active {
-            String::new()
-        } else {
-            "dezirclip".to_string()
-        }
-    }
-
     fn icon_pixmap(&self) -> Vec<Icon> {
-        if !self.privacy_active {
-            return Vec::new();
-        }
-        let image = image::load_from_memory(crate::infrastructure::TRAY_PRIVACY_PNG)
-            .expect("valid privacy tray icon")
-            .into_rgba8();
-        let (width, height) = image.dimensions();
-        let mut data = image.into_raw();
-        for pixel in data.chunks_exact_mut(4) {
-            pixel.rotate_right(1);
-        }
-        vec![Icon { width: width as i32, height: height as i32, data }]
+        // The panel may have started outside the installed app's icon theme.
+        let icons = TRAY_PIXMAPS.get_or_init(|| [
+            tray_pixmap(crate::infrastructure::TRAY_PNG),
+            tray_pixmap(crate::infrastructure::TRAY_PRIVACY_PNG),
+        ]);
+        vec![icons[usize::from(self.privacy_active)].clone()]
     }
 
     fn status(&self) -> Status {
@@ -167,5 +170,21 @@ mod tests {
         };
 
         assert_eq!(tray.status(), Status::Passive);
+    }
+
+    #[test]
+    fn linux_tray_provides_both_icons_without_a_desktop_theme() {
+        let mut tray = DezirClipTray {
+            hidden: false,
+            privacy_active: false,
+            callbacks: noop_callbacks(),
+        };
+        assert!(tray.icon_name().is_empty());
+        let [normal]: [Icon; 1] = tray.icon_pixmap().try_into().unwrap();
+        tray.privacy_active = true;
+        let [private]: [Icon; 1] = tray.icon_pixmap().try_into().unwrap();
+        assert_eq!(normal.data.len(), (normal.width * normal.height * 4) as usize);
+        assert_eq!(private.data.len(), (private.width * private.height * 4) as usize);
+        assert_ne!(normal.data, private.data);
     }
 }
