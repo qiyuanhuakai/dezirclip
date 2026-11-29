@@ -196,7 +196,8 @@
     "native_clipboard_history": "Clipboard history",
     "native_copy_base64": "Copy image as Base64",
     "native_create": "Create",
-    "native_drop_failed": "Could not copy dropped files",
+    "native_drop_failed": "Could not import dropped files",
+    "native_drop_saved": "Dropped files saved to history",
     "native_edit_tags": "Edit tags",
     "native_editor_conflict": "This entry changed while you were editing. Reopen it to see the latest content.",
     "native_editor_load_failed": "Could not load this entry for editing.",
@@ -534,7 +535,8 @@
     "use_win_v_shortcut": "Use Win+V Shortcut",
     "use_win_v_shortcut_hint": "Enable to takeover system Win+V for instant access (will restart Windows Explorer to apply), disable to restore system clipboard.",
     "visual_theme": "Visual Theme",
-    "waiting_for_input": "Recording..."
+    "waiting_for_input": "Recording...",
+    "wayland_keep_window_visible": "Keep window visible when unfocused"
   },
   "zh": {
     "about_settings": "关于",
@@ -733,7 +735,8 @@
     "native_clipboard_history": "剪贴板历史",
     "native_copy_base64": "将图片复制为 Base64",
     "native_create": "创建",
-    "native_drop_failed": "无法复制拖入的文件",
+    "native_drop_failed": "无法接收拖入的文件",
+    "native_drop_saved": "拖入的文件已保存到历史",
     "native_edit_tags": "编辑标签",
     "native_editor_conflict": "此条目在编辑期间已变更，请重新打开查看最新内容。",
     "native_editor_load_failed": "无法读取用于编辑的条目。",
@@ -1071,7 +1074,8 @@
     "use_win_v_shortcut": "是否使用 Win+V 快捷键",
     "use_win_v_shortcut_hint": "启用后将接管系统 Win+V 快捷键实现极速呼出（修改此项会重启资源管理器），关闭后恢复系统剪贴板。",
     "visual_theme": "界面主题",
-    "waiting_for_input": "等待录制..."
+    "waiting_for_input": "等待录制...",
+    "wayland_keep_window_visible": "失焦后保持窗口显示"
   },
   "tw": {
     "about_settings": "關於",
@@ -1270,7 +1274,8 @@
     "native_clipboard_history": "剪貼簿歷史",
     "native_copy_base64": "將圖片複製為 Base64",
     "native_create": "建立",
-    "native_drop_failed": "無法複製拖入的檔案",
+    "native_drop_failed": "無法接收拖入的檔案",
+    "native_drop_saved": "拖入的檔案已儲存到歷史記錄",
     "native_edit_tags": "編輯標籤",
     "native_editor_conflict": "此項目在編輯期間已變更，請重新開啟以查看最新內容。",
     "native_editor_load_failed": "無法載入要編輯的項目。",
@@ -1608,6 +1613,7 @@
     "use_win_v_shortcut": "是否使用 Win+V 快速鍵",
     "use_win_v_shortcut_hint": "啟用後將接管系統 Win+V 快速鍵實現極速呼出 (修改此項會重啟檔案總管)，關閉後恢復系統剪貼簿。",
     "visual_theme": "界面主題",
-    "waiting_for_input": "等待錄製..."
+    "waiting_for_input": "等待錄製...",
+    "wayland_keep_window_visible": "失去焦點後保持視窗顯示"
   }
 }

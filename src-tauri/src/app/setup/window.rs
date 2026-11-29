@@ -32,12 +32,15 @@ pub(crate) fn is_background_launch(args: &[String]) -> bool {
 }
 
 pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences) {
-    let effective_pinned = s.window_pinned && !dzc_platform::runtime::is_native_wayland();
-    WINDOW_PINNED.store(effective_pinned, Ordering::Relaxed);
+    let native_wayland = dzc_platform::runtime::is_native_wayland();
+    let effective_pinned = s.window_pinned && !native_wayland;
+    WINDOW_PINNED.store(s.window_pinned, Ordering::Relaxed);
 
     if let Some(window) = app.get_webview_window("main") {
         apply_saved_size(&window, s.window_size);
-        let _ = window.set_always_on_top(effective_pinned);
+        if !native_wayland {
+            let _ = window.set_always_on_top(effective_pinned);
+        }
         let _ = window.set_focusable(!effective_pinned);
 
         #[cfg(windows)]
@@ -66,7 +69,6 @@ pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences) {
 
     // A Wayland desktop launch must work even with no tray host or shortcut portal.
     let args: Vec<String> = std::env::args().collect();
-    let native_wayland = dzc_platform::runtime::is_native_wayland();
     let should_show_window = (!native_wayland && cfg!(debug_assertions))
         || (!is_background_launch(&args) && (native_wayland || !s.silent_start));
     if should_show_window {

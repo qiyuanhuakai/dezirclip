@@ -394,7 +394,7 @@ impl Host {
                 methods.extend(["desktop.screen.begin", "desktop.screen.read", "desktop.screen.crop", "desktop.screen.cancel"]);
                 if self.actions.can_copy() {
                     methods.push("desktop.screen.finish");
-                } else if self.can_save_screen_without_clipboard() {
+                } else if self.can_record_without_clipboard() {
                     methods.push("desktop.screen.save");
                 }
             }
@@ -449,6 +449,10 @@ impl Host {
                 methods.push("desktop.files.drag");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.actions.can_copy() { methods.push("desktop.files.drop"); }
+                #[cfg(target_os = "linux")]
+                if can(Permission::ClipboardCopy) && self.can_record_without_clipboard() {
+                    methods.push("desktop.files.import");
+                }
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
                 methods.push("desktop.screen.preferences");
@@ -539,7 +543,7 @@ impl Host {
     pub(crate) fn independent_dispatch(method: Method) -> bool {
         matches!(method, Method::Health | Method::ServiceStatus | Method::PrivacyGet |
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
-            Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
+            Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
             Method::DesktopWindowPaste | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
             Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopSystemExplorerRestart)
     }
@@ -571,7 +575,7 @@ impl Host {
         let _delivery = if matches!(request.method, Method::DesktopWindowPaste | Method::DesktopQuickPaste | Method::DesktopQueueNext |
             Method::DesktopClipboardCopy | Method::DesktopClipboardTransformCopy | Method::DesktopClipboardQrCopy | Method::DesktopClipboardOcrCopy |
             Method::DesktopSurfaceCopy | Method::SurfaceCopy | Method::ClipboardCopy |
-            Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopScreenFinish | Method::DesktopScreenSave | Method::DesktopCaptureFinish) {
+            Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopScreenFinish | Method::DesktopScreenSave | Method::DesktopCaptureFinish) {
             Some(self.delivery.try_lock().map_err(|_| WireErrorCode::Busy)?)
         } else { None };
         if _delivery.is_some() && self.is_stopping() { return Err(WireErrorCode::Busy); }
@@ -720,6 +724,11 @@ impl Host {
             Method::DesktopFilesDrop => {
                 self.drop_files(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed: true })
+            }
+            #[cfg(target_os = "linux")]
+            Method::DesktopFilesImport => {
+                let performed = self.import_dropped_files(session, params(request.params)?)?;
+                result("OperationResult", OperationResult { performed })
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrag => result("FileDragResult", self.drag_files(session, params(request.params)?)?),

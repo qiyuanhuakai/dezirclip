@@ -19,6 +19,10 @@ func DropFiles(ctx context.Context, owner *client.Client, params protocol.FileDr
 	return nil
 }
 
+func ImportDroppedFiles(ctx context.Context, owner *client.Client, params protocol.FileDropParams) error {
+	return ApplyOperation(ctx, owner, protocol.MethodDesktopFilesImport, params)
+}
+
 func DragFilePaths(ctx context.Context, owner *client.Client, params protocol.FileDragParams) ([]string, error) {
 	var files protocol.FileDragResult
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopFilesDrag, params, "FileDragResult", &files)

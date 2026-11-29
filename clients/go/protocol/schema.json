@@ -1799,6 +1799,7 @@
         "desktop.history.open",
         "desktop.history.share",
         "desktop.files.drop",
+        "desktop.files.import",
         "desktop.files.drag",
         "desktop.applications.select",
         "desktop.window.target",
@@ -2697,7 +2698,10 @@
           "if": {
             "properties": {
               "method": {
-                "const": "desktop.files.drop"
+                "enum": [
+                  "desktop.files.drop",
+                  "desktop.files.import"
+                ]
               }
             },
             "required": [

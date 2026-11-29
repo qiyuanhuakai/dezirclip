@@ -358,7 +358,10 @@ const App = () => {
 
 
   useDragDegradation();
-  useNativeFileDrop(error => pushToast(t("common_error") + " · " + String(error)));
+  useNativeFileDrop(
+    error => pushToast(t("common_error") + " · " + String(error)),
+    () => pushToast(t("native_drop_saved")),
+  );
 
 
   const tagManagerSizeRef = useRef<{ width: number; height: number } | null>(null);

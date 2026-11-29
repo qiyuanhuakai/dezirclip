@@ -15,13 +15,23 @@ pub async fn share_history_entry(app: AppHandle, window: WebviewWindow, id: i64,
 }
 
 #[tauri::command]
-pub async fn copy_dropped_files(app: AppHandle, window: WebviewWindow, paths: Vec<String>, expected_host_instance_id: String, expected_privacy_epoch: u64) -> Result<(), String> {
-    if window.label() != "main" { return Err("FileDropWindowUnavailable".into()); }
-    if crate::infrastructure::file_drag::active() { return Ok(()); }
-    let result: OperationResult = app.state::<crate::app::ipc_host::DesktopHost>().blocking_call(Method::DesktopFilesDrop,
+pub async fn copy_dropped_files(app: AppHandle, window: WebviewWindow, paths: Vec<String>, expected_host_instance_id: String, expected_privacy_epoch: u64) -> Result<bool, String> {
+    if window.label() != "main" || !window.is_visible().map_err(|e| e.to_string())? {
+        return Err("FileDropWindowUnavailable".into());
+    }
+    if crate::infrastructure::file_drag::active() { return Ok(false); }
+    let save_to_history = dzc_platform::runtime::is_native_wayland()
+        && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
+            .await.map_err(|e| e.to_string())?;
+    let method = if save_to_history { Method::DesktopFilesImport } else { Method::DesktopFilesDrop };
+    let host = app.state::<crate::app::ipc_host::DesktopHost>();
+    let result: OperationResult = host.blocking_call(method,
         FileDropParams { paths, service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch }, "OperationResult").await?;
     if !result.performed { return Err("FileDropUnconfirmed".into()); }
-    Ok(())
+    if save_to_history {
+        host.refresh_embedded_history();
+    }
+    Ok(save_to_history)
 }
 
 #[tauri::command]

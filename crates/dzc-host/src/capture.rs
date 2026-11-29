@@ -237,33 +237,42 @@ fn process(host: &Host, task: Task, hooks: &dyn CaptureHooks, work: crate::Captu
         CaptureOutcome::Failed(_)=>Err(WireErrorCode::Unavailable),
     }
 }
-/// A portal-approved frame can be recorded without a running clipboard listener.
-#[cfg(all(feature = "native-screen", target_os = "linux"))]
-pub(crate) fn record_portal_screenshot(
-    host: &Host, png: Vec<u8>, ticket: dzc_core::api::CaptureTicket, timestamp: i64,
+#[cfg(any(target_os = "linux", feature = "native-screen"))]
+impl Host {
+    pub(crate) fn can_record_without_clipboard(&self) -> bool {
+        !self.actions.can_copy()
+            && self.capture_disabled_by_request() == Ok(false)
+            && dzc_platform::runtime::needs_foreground_clipboard()
+    }
+}
+
+/// Record a user-initiated input without a running clipboard listener.
+#[cfg(target_os = "linux")]
+pub(crate) fn record_desktop_capture(
+    host: &Host, mut frame: CaptureFrame, source_app: &str, ticket: dzc_core::api::CaptureTicket, timestamp: i64,
 ) -> Result<bool, WireErrorCode> {
-    struct PortalCapture;
-    impl CaptureHooks for PortalCapture {}
+    struct DesktopCapture;
+    impl CaptureHooks for DesktopCapture {}
 
     host.history.privacy().check_capture(&ticket, crate::router::now_ms()?)
         .map_err(|_| WireErrorCode::PrivacyBlocked)?;
     let mut settings = host.history.capture_settings_snapshot().map_err(|_| WireErrorCode::Unavailable)?;
-    // This image was never on the clipboard or copied into the sequential queue.
+    if matches!(&frame.data, CaptureData::Files(_)) && !settings.capture_files {
+        return Ok(false);
+    }
+    // This input never entered the clipboard or the sequential paste queue.
     settings.sequential_mode = false;
     let context = CaptureContext {
-        source: CaptureSource { app_name: "DezirClip Screenshot".into(), process_path: None },
+        source: CaptureSource { app_name: source_app.into(), process_path: None },
         timestamp,
         settings,
         session: &host.session,
         paused: false,
         sequential_echo: None,
     };
-    let frame = CaptureFrame {
-        data: CaptureData::EncodedImage { mime: "image/png".into(), bytes: png },
-        metadata: CaptureReadMetadata { privacy_ticket: Some(ticket), ..Default::default() },
-    };
+    frame.metadata.privacy_ticket = Some(ticket);
     let store = host.history.capture_store(&host.directory);
-    match CaptureEngine::capture_frame(&context, frame, &store, &mut HostEvents(host, &PortalCapture)) {
+    match CaptureEngine::capture_frame(&context, frame, &store, &mut HostEvents(host, &DesktopCapture)) {
         CaptureOutcome::Stored(_) => Ok(true),
         CaptureOutcome::Skipped(CaptureSkip::PrivacySession | CaptureSkip::PrivacyEpochChanged)
             | CaptureOutcome::Rejected(_) => Err(WireErrorCode::PrivacyBlocked),
@@ -300,16 +309,48 @@ mod tests {
         let privacy = host.history.privacy();
         let now = crate::router::now_ms().unwrap();
         let ticket = privacy.capture_ticket(now).unwrap();
+        let frame = || CaptureFrame {
+            data: CaptureData::EncodedImage { mime: "image/png".into(), bytes: png.clone() },
+            metadata: CaptureReadMetadata::default(),
+        };
         assert!(!host.capture_owner.load(Ordering::Acquire));
-        assert_eq!(record_portal_screenshot(&host, png.clone(), ticket, now), Ok(true));
+        assert_eq!(record_desktop_capture(&host, frame(), "DezirClip Screenshot", ticket, now), Ok(true));
         assert!(host.session.lock().unwrap().iter().any(|row| {
             row.source_app == "DezirClip Screenshot" && row.content_type == "image"
         }));
 
         let stale = privacy.capture_ticket(now).unwrap();
         privacy.set_session(dzc_core::api::PrivacySessionCommand::On { duration_ms: None }, now).unwrap();
-        assert_eq!(record_portal_screenshot(&host, png, stale, now), Err(WireErrorCode::PrivacyBlocked));
+        assert_eq!(record_desktop_capture(&host, frame(), "DezirClip Screenshot", stale, now), Err(WireErrorCode::PrivacyBlocked));
     }
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn desktop_file_import_honors_capture_files_without_a_listener() {
+        let host = crate::fixtures::synthetic_host();
+        std::fs::create_dir_all(&host.directory).unwrap();
+        let source = host.directory.join("fixture 文件.txt");
+        std::fs::write(&source, b"Explicit file drop").unwrap();
+        let now = crate::router::now_ms().unwrap();
+        let frame = || CaptureFrame {
+            data: CaptureData::Files(vec![source.to_str().unwrap().into()]),
+            metadata: CaptureReadMetadata { files: true, deduplicate_generated: true, ..Default::default() },
+        };
+        let record = || record_desktop_capture(
+            &host, frame(), "DezirClip File Drop", host.history.privacy().capture_ticket(now).unwrap(), now,
+        );
+        host.history.set_desktop_setting("app.capture_files", "false").unwrap();
+        assert_eq!(record(), Ok(false));
+        assert!(host.session.lock().unwrap().iter().next().is_none());
+        host.history.set_desktop_setting("app.capture_files", "true").unwrap();
+        assert_eq!(record(), Ok(true));
+        assert_eq!(record(), Ok(true));
+        let session = host.session.lock().unwrap();
+        assert_eq!(session.iter().filter(|row| row.source_app == "DezirClip File Drop").count(), 1);
+        assert_eq!(std::fs::read(&source).unwrap(), b"Explicit file drop");
+        drop(session);
+        std::fs::remove_dir_all(&host.directory).unwrap();
+    }
+
     #[test]
     fn isolated_native_listener_captures_into_the_real_host_and_releases_its_lease() {
         if std::env::var("DEZIRCLIP_HOST_NATIVE_TEST").as_deref() != Ok("1") { return; }

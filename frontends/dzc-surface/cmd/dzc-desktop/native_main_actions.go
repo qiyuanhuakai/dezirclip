@@ -130,8 +130,12 @@ func (n *nativeMain) dropFiles(paths []string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		if err := n.library.dropFiles(ctx, params); err != nil {
+		saved, err := n.library.dropFiles(ctx, params)
+		switch {
+		case err != nil:
 			n.update(session, func() { n.notice = n.text("native_drop_failed") })
+		case saved:
+			n.update(session, func() { n.notice = n.text("native_drop_saved") })
 		}
 	}()
 }

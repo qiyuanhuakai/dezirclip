@@ -875,7 +875,12 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
         let feedback_app = app.clone();
         tauri::async_runtime::spawn_blocking(move || show_capture_feedback(&feedback_app, cursor, feedback_generation, preview));
     }
-    let key = if saved_to_history { "screenshot_saved" } else { "screenshot_captured" };
+    let key = if saved_to_history {
+        host.refresh_embedded_history();
+        "screenshot_saved"
+    } else {
+        "screenshot_captured"
+    };
     let _ = app.emit(EVENT_TOAST, key);
     Ok(result)
 }
@@ -923,6 +928,7 @@ pub async fn capture_region(
             let rect = MonitorRect { x, y, width, height, is_primary: session.rect.is_primary };
             let result = crop_portal_frame(client, image, rect, session.generation, delivery).await?;
             if matches!(delivery, ScreenDelivery::SaveToHistory) {
+                app.state::<crate::app::ipc_host::DesktopHost>().refresh_embedded_history();
                 let _ = app.emit(EVENT_TOAST, "screenshot_saved");
             }
             Ok(result)

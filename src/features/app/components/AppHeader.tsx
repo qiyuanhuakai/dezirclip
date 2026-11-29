@@ -19,8 +19,11 @@ type AppHeaderProps = Omit<HeaderProps, "desktopInteractions" | "pending" | "fai
 };
 
 export default function AppHeader({ setIsWindowPinned, allTags, tagColors = {}, theme, ...props }: AppHeaderProps) {
-  const { desktopInteractions, pending, failed } = usePlatformCapabilities();
-  return <Header {...props} desktopInteractions={desktopInteractions} pending={pending} failed={failed}
+  const { report, desktopInteractions, pending, failed } = usePlatformCapabilities();
+  const nativeWayland = report?.native_wayland === true;
+  return <Header {...props}
+    t={key => props.t(nativeWayland && key === "pin" ? (props.isWindowPinned ? "unpin" : "wayland_keep_window_visible") : key)}
+    desktopInteractions={desktopInteractions || nativeWayland} pending={pending} failed={failed}
     dragAttributes={dragAttributes} onActivate={activate} onHide={hide}
     onPinChange={pinned => { void invoke("set_window_pinned", { pinned }).then(() => setIsWindowPinned(pinned)).catch(console.error); }}
     contentTypes={contentTypeIds.map(id => ({ id, label: getClipboardTypeName(id, props.t) }))}

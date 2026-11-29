@@ -10,6 +10,10 @@ and archived-file exports use the existing revocable private export lifetime.
 Native drag uses Windows OLE `CF_HDROP` or Linux GTK `text/uri-list`, with copy
 as the only allowed action; cancellation never deletes original files or
 injects a paste shortcut. File drops preserve the existing capture policy.
+When the native Wayland compositor omits Data Control, the authenticated
+Desktop can use `desktop.files.import` to record its user-initiated drop.
+It keeps the local path validation, file-capture setting and original privacy
+epoch. It returns whether the grouped file record was saved.
 
 When the native Wayland session lacks Data Control, the authenticated Desktop
 can request `desktop.clipboard.offer` for an ordinary selected history entry.

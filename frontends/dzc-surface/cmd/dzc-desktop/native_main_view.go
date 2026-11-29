@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -122,7 +123,14 @@ func (n *nativeMain) view(c *ui.Context) {
 			if displayPinned {
 				pinIcon = "unpin"
 			}
-			pin := uikit.HeaderAction{Icon: pinIcon, Label: n.text("native_keep_on_top"), Active: displayPinned, Run: n.togglePin,
+			pinLabel := n.text("native_keep_on_top")
+			if platform.NativeWayland() {
+				pinLabel = n.text("wayland_keep_window_visible")
+				if displayPinned {
+					pinLabel = n.text("unpin")
+				}
+			}
+			pin := uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: displayPinned, Run: n.togglePin,
 				Disabled: n.preferenceUnavailable("app.window_pinned")}
 			close := uikit.HeaderAction{Icon: "hide", Label: n.text("hide"), Run: n.hideWindow}
 			header := uikit.HeaderOptions{Title: "DezirClip", Actions: []uikit.HeaderAction{pin}, Draggable: true}

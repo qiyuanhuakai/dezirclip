@@ -289,8 +289,11 @@ pub fn set_ignore_blur(ignore: bool) {
 
 #[tauri::command]
 pub fn set_window_pinned(app_handle: AppHandle, state: State<'_, HistoryService>, pinned: bool) -> AppResult<()> {
-    super::capability_cmd::require_desktop_interaction().map_err(AppError::Validation)?;
+    state.set_desktop_setting("app.window_pinned", &pinned.to_string()).map_err(setting_error)?;
     crate::WINDOW_PINNED.store(pinned, Ordering::Relaxed);
+    if dzc_platform::runtime::is_native_wayland() {
+        return Ok(());
+    }
     if let Some(window) = app_handle.get_webview_window("main") {
         let _ = window.set_always_on_top(pinned);
         let _ = window.set_focusable(false);
@@ -312,8 +315,6 @@ pub fn set_window_pinned(app_handle: AppHandle, state: State<'_, HistoryService>
             }
         }
     }
-    let _ = state
-.set_desktop_setting("app.window_pinned", &pinned.to_string());
     Ok(())
 }
 
@@ -439,7 +440,7 @@ pub async fn reset_settings(
     settings.apply_preferences(&preferences);
     apply_tray_visibility(&app, !preferences.hide_tray_icon);
     let previously_pinned = crate::WINDOW_PINNED.swap(preferences.window_pinned, Ordering::Relaxed);
-    if preferences.window_pinned != previously_pinned {
+    if preferences.window_pinned != previously_pinned && !dzc_platform::runtime::is_native_wayland() {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.set_always_on_top(preferences.window_pinned);
         }

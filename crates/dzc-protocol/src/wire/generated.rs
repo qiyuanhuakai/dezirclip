@@ -643,6 +643,8 @@ pub enum Method {
     DesktopHistoryShare,
     #[serde(rename = "desktop.files.drop")]
     DesktopFilesDrop,
+    #[serde(rename = "desktop.files.import")]
+    DesktopFilesImport,
     #[serde(rename = "desktop.files.drag")]
     DesktopFilesDrag,
     #[serde(rename = "desktop.applications.select")]

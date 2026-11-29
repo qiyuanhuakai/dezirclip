@@ -369,6 +369,12 @@ impl DesktopHost {
     }
     pub fn embedded(&self)->Result<Option<Arc<Host>>,String> {match &*self.0.mode.lock().map_err(|_|failed())? {
         Mode::Embedded(host) if !host.is_stopping()=>Ok(Some(host.clone())),Mode::Remote(_)=>Ok(None),_=>Err(failed())}}
+    pub(crate) fn refresh_embedded_history(&self) {
+        // Service connections already forward history events to the frontend.
+        if matches!(self.embedded(), Ok(Some(_))) {
+            emit("clipboard-changed", ());
+        }
+    }
     pub fn instance(&self)->Result<String,String> {match &*self.0.mode.lock().map_err(|_|failed())? {
         Mode::Embedded(host)=>Ok(host.instance_id().into()),Mode::Remote(instance)=>Ok(instance.clone()),_=>Err(failed())}}
     pub(crate) async fn move_remote_profile(&self, destination: &std::path::Path, instance: &str, epoch: u64)

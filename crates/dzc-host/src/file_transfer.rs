@@ -117,6 +117,28 @@ impl Host {
         self.copy_payload(payload)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn import_dropped_files(&self, session: &Session, request: FileDropParams) -> Result<bool, WireErrorCode> {
+        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
+        session.require(Permission::ClipboardCopy)?;
+        if !self.can_record_without_clipboard() {
+            return Err(WireErrorCode::UnsupportedCapability);
+        }
+        let now = now_ms()?;
+        let ticket = self.history.privacy().capture_ticket(now).map_err(privacy_error)?;
+        if ticket.epoch() != request.expected_epoch {
+            return Err(WireErrorCode::PrivacyEpochChanged);
+        }
+        let frame = CaptureFrame {
+            data: CaptureData::Files(local_files(request.paths)?),
+            metadata: CaptureReadMetadata { files: true, deduplicate_generated: true, ..Default::default() },
+        };
+        if self.is_stopping() || !self.grants.still_valid(session) {
+            return Err(WireErrorCode::PermissionDenied);
+        }
+        crate::capture::record_desktop_capture(self, frame, "DezirClip File Drop", ticket, now)
+    }
+
     // Only the authenticated native Desktop consumes these paths. They are
     // never returned by the WebView binding or made available to Surface/MCP.
     pub(crate) fn drag_files(&self, session: &Session, request: FileDragParams) -> Result<FileDragResult, WireErrorCode> {

@@ -4,9 +4,9 @@ import { invoke } from "../lib/desktopInvoke";
 import { getMainPageStamp, getPrivacyViewState } from "../lib/privacySession";
 import { nativeFileDragActive } from "../lib/nativeFileDrag";
 
-export function useNativeFileDrop(onError: (error: unknown) => void) {
-  const report = useRef(onError);
-  report.current = onError;
+export function useNativeFileDrop(onError: (error: unknown) => void, onSaved: () => void) {
+  const report = useRef({ onError, onSaved });
+  report.current = { onError, onSaved };
   useEffect(() => {
     let disposed = false;
     const pending = new Set<string>();
@@ -19,14 +19,16 @@ export function useNativeFileDrop(onError: (error: unknown) => void) {
       const privacy = getPrivacyViewState();
       const stamp = getMainPageStamp();
       if (privacy.phase !== "ready" || !privacy.snapshot || !stamp || privacy.pending) {
-        report.current(new Error("PrivacyStateUnavailable")); return;
+        report.current.onError(new Error("PrivacyStateUnavailable")); return;
       }
       pending.add(key);
-      void invoke("copy_dropped_files", { paths: uniquePaths, expectedHostInstanceId: stamp.instanceId,
-        expectedPrivacyEpoch: privacy.snapshot.privacy_epoch }).catch(error => report.current(error))
+      void invoke<boolean>("copy_dropped_files", { paths: uniquePaths, expectedHostInstanceId: stamp.instanceId,
+        expectedPrivacyEpoch: privacy.snapshot.privacy_epoch })
+        .then(saved => { if (!disposed && saved) report.current.onSaved(); })
+        .catch(error => { if (!disposed) report.current.onError(error); })
         .finally(() => pending.delete(key));
     }).catch(error => {
-      if (!disposed) report.current(error);
+      if (!disposed) report.current.onError(error);
       return () => {};
     });
     const preventNavigation = (event: DragEvent) => {
