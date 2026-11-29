@@ -686,11 +686,13 @@ func (p *Panel) word(key string) string {
 		"read_failed":    {"Could not read history. Retry.", "读取失败，请重试。", "讀取失敗，請重試。"},
 		"paste_failed":   {"Paste failed. Select again to retry.", "粘贴失败，请重新选择。", "貼上失敗，請重新選擇。"},
 		"manual_paste":   {"Select an item to copy it, then paste in the target app.", "选择即复制，随后可在目标应用粘贴。", "選取即複製，之後可在目標應用程式貼上。"},
+		"copy_notice":    {"The previous copy could not be confirmed. Select an item to copy it again.", "上次复制未确认，请选择要重新复制的条目。", "上次複製未確認，請選取要重新複製的項目。"},
 		"paste_notice":   {"Previous paste could not be confirmed. Check the target content before selecting again.", "上次粘贴无法确认，请先检查目标内容后重新选择。", "上次貼上無法確認，請先檢查目標內容後重新選擇。"},
 		"retry":          {"Retry", "重试", "重試"},
 		"unavailable":    {"Quick Paste could not open. Focus the target app and try again.", "暂时无法打开快速粘贴。请先切换到要输入的应用，再试一次。", "暫時無法開啟快速貼上。請先切換到要輸入的應用程式，再試一次。"},
 		"close":          {"Close", "关闭", "關閉"},
 		"hint":           {"↑ ↓ Select   Enter Paste   Esc Close", "↑ ↓ 选择   Enter 粘贴   Esc 关闭", "↑ ↓ 選擇   Enter 貼上   Esc 關閉"},
+		"copy_hint":      {"↑ ↓ Select   Enter Copy   Esc Close", "↑ ↓ 选择   Enter 复制   Esc 关闭", "↑ ↓ 選擇   Enter 複製   Esc 關閉"},
 		"kind_all":       {"All", "全部", "全部"},
 		"kind_text":      {"Text", "文本", "文字"},
 		"kind_image":     {"Image", "图片", "圖片"},
@@ -841,11 +843,17 @@ func (p *Panel) view(c *ui.Context) {
 		if p.list == nil {
 			p.list = &ui.ListState{}
 		}
-		if p.model.ShowNotice {
-			notice := "paste_notice"
-			if platform.NativeWayland() {
-				notice = "manual_paste"
+		copyOnly := platform.NativeWayland()
+		notice, hint := "", "hint"
+		if copyOnly {
+			notice, hint = "manual_paste", "copy_hint"
+			if p.model.ShowNotice {
+				notice = "copy_notice"
 			}
+		} else if p.model.ShowNotice {
+			notice = "paste_notice"
+		}
+		if notice != "" {
 			ui.Text(c, p.word(notice)).TextColor(t.Text).Padding(6).Border(1, t.Border).Radius(float32(tokens.Radius))
 		}
 		c.OnShortcut(0, ui.KeyEscape, func() {
@@ -925,6 +933,6 @@ func (p *Panel) view(c *ui.Context) {
 		if p.model.Loading && len(p.model.Entries) > 0 {
 			ui.Text(c, p.word("loading")).FontSize(float32(tokens.FontSize - 2)).TextColor(t.TextMuted)
 		}
-		ui.Text(c, p.word("hint")).FontSize(float32(tokens.FontSize - 2)).TextColor(t.TextMuted)
+		ui.Text(c, p.word(hint)).FontSize(float32(tokens.FontSize - 2)).TextColor(t.TextMuted)
 	})
 }

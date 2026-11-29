@@ -264,7 +264,7 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 		} else {
 			p.local.connection, p.local.ticket = host, ticket
 			p.model.Show(host.Hello().SessionId, ticket.Token, ticket.State)
-			p.model.ShowNotice, p.local.notice = p.local.notice || platform.NativeWayland(), false
+			p.model.ShowNotice, p.local.notice = p.local.notice, false
 		}
 		if p.ringLayout {
 			p.ringFullSlots, p.ringHalfSlots = pref.FullSectors, pref.HalfSectors
@@ -340,8 +340,8 @@ func (p *Panel) watchDesktopDisplay(host *client.Client, ticket protocol.QuickTi
 func (p *Panel) finishDesktopDisplay(id int64, restore bool) {
 	host, ticket, state := p.local.connection, p.local.ticket, p.model.State
 	window := p.window
-	// Keep the panel foreground until Rust validates and restores the originally
-	// captured target. A blur during delivery must not issue a second action.
+	// Keep the panel open until Rust confirms delivery. For auto-paste Rust
+	// also restores the target. A blur during delivery must not issue a second action.
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

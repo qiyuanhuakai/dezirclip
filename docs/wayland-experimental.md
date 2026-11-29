@@ -54,6 +54,8 @@ MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再
 
 Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，Tauri 可从工具设置打开快速粘贴。选择条目后返回目标应用粘贴。隔离 Sway 已验证两端可以打开面板、选择条目并写入原生剪贴板。MyGo 的快速复制保留原记录使用次数。两种桌面可在支持 Layer Shell 的合成器中从中心拖动双环。松手时由应用按输出边缘定位，顶部、左侧和右侧均可吸附成半环。半环的箭头可以将窗口收成贴边小把手，悬浮或点击把手会在原处展开。拖开中央抓手可以恢复全环。隔离 Sway 已验证两端三边吸附、收起、悬浮展开和拖回全环。Tauri 的吸附和脱离也在 125% 显示缩放下通过，切回列表后仍可搜索并复制。桌面未提供 Layer Shell 时由合成器放置窗口，保留手动复制入口。
 
+在 CachyOS 的原生 KWin 6.8.3 虚拟桌面中验证两端的快贴列表。全局快捷键将焦点从一个独立的 GTK 3 输入框转给快贴，Enter 复制选中条目，面板关闭后 KWin 将焦点还给原输入框。独立测试进程调用该输入框的 AT-SPI `EditableText.PasteText`，验证了针对指定控件插入纯文本的路径。此路径只覆盖支持该接口的文本控件。切换到第二个窗口后，通过 Remote Desktop 门户送出的 Ctrl+V 实际进入第二个窗口，说明该接口无法将按键绑定到原目标。两项调用都由测试进程完成。 [AT-SPI EditableText 接口](https://github.com/GNOME/at-spi2-core/blob/main/xml/EditableText.xml) [Remote Desktop 键盘接口](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html#org-freedesktop-portal-remotedesktop-notifykeyboardkeycode)
+
 能力探测只读取已运行门户的接口版本。截图授权由系统在发起截图时处理。两种桌面通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请快捷键。实际绑定和使用的按键由桌面授权决定。新版门户要求先用已安装的桌面入口标识注册。直接运行和自动启动使用各自安装包的标识 `DezirClip`、`DezirClip-MyGo`。集成到桌面的 AppImage 可以使用集成后的标识。
 
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中禁用 XWayland，使用 xdg-desktop-portal 1.22.1 和 KDE 后端实际批准两端的绑定。通过 KDE 的快捷键服务触发已绑定的操作，两端均能从后台打开、隐藏、再次打开主界面，并以原生 Wayland 浮层显示快贴面板。自动粘贴和跨应用焦点恢复仍有合成器限制。
