@@ -48,6 +48,8 @@ GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 �
 
 MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再次从桌面入口启动可唤回主窗口，`--show`、`--settings` 和 `--search` 交给已运行的实例处理，重复传入 `--minimized` 保持现有窗口状态。在 CachyOS 的 KWin 6.8.3 虚拟桌面中验证了这些入口，并确认唤回前后驻留和渲染进程的 PID 一致。原实例退出后可以正常启动新实例。
 
+在缺少 Data Control 的 GNOME 46 原生 Wayland 会话中，Tauri 和 MyGo 都可正常启动、查看已有记录、打开设置和切换隐私模式。监听线程回收后，Host 继续提供历史和设置，状态报告 `native_listener_unavailable`。Sway 的原生监听仍能把独立客户端复制的内容写入历史。显式 `--no-capture` 仍报告 `disabled_by_request`，更新或迁移时会保留这个设置。
+
 全屏和区域截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，全屏截图直接复制系统批准的图像。支持 Layer Shell 时，全屏截图会在合成器选定的输出上显示缩略图，从中央缩向右下角后消失。浮层不接受鼠标或键盘输入。缺少 Layer Shell 或隐私会话正在运行时，使用不带图像的桌面通知。区域截图将批准的画面按原比例放进选择器，拖选后只复制选区，取消保留剪贴板原值。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中，两端通过了 1280×720 全屏截图、缩略图反馈、输入焦点保留和通知回退，以及 360×190 区域重复截图和取消测试。
 
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中接入渲染设备并禁用 XWayland。两端通过 KDE 门户完成授权，将 1280×800 全屏截图写入剪贴板。原生协议记录确认浮层持续绘制、使用空鼠标输入区域、没有获取键盘焦点，并在动画结束后销毁。KDE 门户还会在系统图片目录生成截图文件。隐私会话只控制 DezirClip 的历史记录与反馈展示。 [KDE 截图门户实现](https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/screenshot.cpp)

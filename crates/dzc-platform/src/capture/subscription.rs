@@ -94,6 +94,11 @@ impl ClipboardSubscription {
             .join()
             .map_err(|_| "ClipboardWorkerPanicked".to_owned())?;
         signal?;
+        // wait_ready already reported this terminal startup error. Joining
+        // the worker confirms cleanup without reporting startup failure again.
+        if result.is_err() && self.ready_result.as_ref() == Some(&result) {
+            return Ok(());
+        }
         result
     }
     pub fn is_stopped(&self) -> bool {
@@ -224,6 +229,30 @@ mod tests {
         subscription.stop().unwrap();
         assert!(subscription.is_stopped());
     }
+    #[test]
+    fn reported_startup_error_does_not_prevent_confirming_stop() {
+        let control = Arc::new(Control::default());
+        let (ready_tx, ready) = mpsc::sync_channel(1);
+        let (done_tx, done) = mpsc::sync_channel(1);
+        let worker = std::thread::spawn(move || {
+            let error = "ClipboardProtocolUnavailable".to_owned();
+            ready_tx.send(Err(error.clone())).unwrap();
+            done_tx.send(()).unwrap();
+            Err(error)
+        });
+        let mut subscription = ClipboardSubscription {
+            control,
+            ready,
+            done,
+            worker: Some(worker),
+            ready_result: None,
+        };
+        assert_eq!(subscription.wait_ready(Duration::from_secs(1)), Err("ClipboardProtocolUnavailable".into()));
+        assert!(!subscription.is_stopped());
+        subscription.stop().unwrap();
+        assert!(subscription.is_stopped());
+    }
+
     #[test]
     fn unconfirmed_stop_keeps_worker_owned_until_retry_joins() {
         let control = Arc::new(Control::default());

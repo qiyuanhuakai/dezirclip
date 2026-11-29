@@ -57,10 +57,10 @@ pub struct CaptureManager { host: Weak<Host>, running: Mutex<Option<Running>>, h
 impl CaptureManager {
     /// A failed readiness result still returns the owned manager. The Host keeps
     /// its lifecycle until stop confirms both native and processor completion.
-    pub fn start(host: &Arc<Host>) -> Result<(Arc<Self>, Result<(), WireErrorCode>), WireErrorCode> {
+    pub fn start(host: &Arc<Host>) -> Result<(Arc<Self>, Result<(), String>), WireErrorCode> {
         Self::start_with_hooks(host, Arc::new(HeadlessHooks(Arc::downgrade(host))))
     }
-    pub fn start_with_hooks(host: &Arc<Host>, hooks: Arc<dyn CaptureHooks>) -> Result<(Arc<Self>, Result<(), WireErrorCode>), WireErrorCode> {
+    pub fn start_with_hooks(host: &Arc<Host>, hooks: Arc<dyn CaptureHooks>) -> Result<(Arc<Self>, Result<(), String>), WireErrorCode> {
         // Reserve the lifecycle before creating either worker. Concurrent start
         // or shutdown cannot strand a manager that failed to attach afterwards.
         let mut lifecycle = host.lifecycle.lock().map_err(|_|WireErrorCode::Unavailable)?;
@@ -145,7 +145,7 @@ impl CaptureManager {
             Ok(subscription) => subscription,
             Err(_) => { drop(sender); let _ = processor.join(); return Err(WireErrorCode::Unavailable); },
         };
-        let ready = subscription.wait_ready(Duration::from_secs(5)).map_err(|_| WireErrorCode::Unavailable);
+        let ready = subscription.wait_ready(Duration::from_secs(5));
         let manager = Arc::new(Self { host: Arc::downgrade(host), hooks:manager_hooks, running: Mutex::new(Some(Running { native: Box::new(subscription), sender: Some(sender), processor: Some(processor), done, stop, _lease: lease, work, retention, pending:running_pending })) });
         *lifecycle = Some(manager.clone());
         host.capture_owner.store(true, Ordering::Release);

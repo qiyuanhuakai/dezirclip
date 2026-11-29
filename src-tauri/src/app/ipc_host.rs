@@ -862,7 +862,7 @@ impl DesktopHost {
             let mut client=self.service_client().await?;
             if client.hello.state.service_instance_id!=self.instance()? {return Err("ClipboardHostInstanceChanged".into());}
             let status:ServiceStatus=client.call(Method::ServiceStatus,serde_json::json!({}),"ServiceStatus").await.map_err(remote_error)?;
-            RestoreMode::Service{no_capture:!status.capture_owner}
+            RestoreMode::Service{no_capture:dzc_host::controller::restore_without_capture(&status)}
         }else {RestoreMode::Embedded};
         *self.0.restore.lock().map_err(|_|failed())?=Some(desired);
         self.0.closing.store(true,Ordering::Release);

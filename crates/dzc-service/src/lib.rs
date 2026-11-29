@@ -40,6 +40,27 @@ impl HostActions for NativeActions {
     fn stop_helpers(&self) -> Result<(), WireErrorCode> { self.writer.stop().map_err(|_| WireErrorCode::Busy) }
 }
 
+fn unavailable_wayland_capture(error: &str) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        use dzc_platform::wayland::WaylandError;
+        dzc_platform::runtime::is_native_wayland()
+            && [
+                WaylandError::DataControlUnavailable,
+                WaylandError::SeatUnavailable,
+                WaylandError::SeatNotFound,
+                WaylandError::PermissionDenied,
+                WaylandError::DisabledByConfiguration,
+                WaylandError::InheritedSocketUnavailable,
+            ].iter().any(|reason| error == reason.to_string())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = error;
+        false
+    }
+}
+
 pub fn main_entry() -> Result<(), String> {
     dzc_platform::video_preview::dispatch();
     dzc_platform::dispatch_export_guardian();
@@ -68,20 +89,31 @@ pub fn main_entry() -> Result<(), String> {
             eprintln!("Desktop focus tracking unavailable; direct foreground paste remains available");
         }
         let history = HistoryService::open(&database).map_err(|_| "HostDatabaseUnavailable")?;
-        let host = Host::new(HostOptions { mode: HostMode::Service, history, directory: directory.clone(), actions: Arc::new(NativeActions { writer: Default::default() }) }).map_err(|_| "HostInitializationFailed")?;
-        let _credentials = ControlFile::publish(&host, &endpoint).map_err(|_| "HostCredentialsUnavailable")?;
+        let open_host = || {
+            Host::new(HostOptions {
+                mode: HostMode::Service,
+                history: history.clone(),
+                directory: directory.clone(),
+                actions: Arc::new(NativeActions { writer: Default::default() }),
+            }).map_err(|_| "HostInitializationFailed")
+        };
+        let mut host = open_host()?;
         if options.no_capture {host.set_capture_diagnostic("disabled_by_request").map_err(|_|"HostInitializationFailed")?;}
         else {
-            let (manager, ready) = CaptureManager::start(&host).map_err(|_| "HostCaptureOwnershipUnavailable")?;
-            if ready.is_err() {
-                if manager.stop().is_err() { return Err("HostCaptureStopUnconfirmed".to_string()); }
-                return Err("HostCaptureUnavailable".to_string());
-            }
-            if host.initialize_privacy_shortcut().is_err() {
+            let (_, ready) = CaptureManager::start(&host).map_err(|_| "HostCaptureOwnershipUnavailable")?;
+            if let Err(error) = ready {
+                host.shutdown().map_err(|_| "HostCaptureStopUnconfirmed")?;
+                if !unavailable_wayland_capture(&error) { return Err("HostCaptureUnavailable".into()); }
+                host = open_host()?;
+                host.set_capture_diagnostic("native_listener_unavailable").map_err(|_| "HostInitializationFailed")?;
+            } else if host.initialize_privacy_shortcut().is_err() {
                 host.shutdown().map_err(|_|"HostCaptureStopUnconfirmed".to_owned())?;
                 return Err("PrivacyShortcutUnavailable".into());
             }
         }
+        let _credentials = ControlFile::publish(&host, &endpoint).map_err(|_| {
+            if host.shutdown().is_ok() { "HostCredentialsUnavailable" } else { "HostCaptureStopUnconfirmed" }
+        })?;
         let (shutdown, receiver) = tokio::sync::watch::channel(false);
         let signal_host = Arc::downgrade(&host);
         let signal_diagnostics = diagnostics.clone();

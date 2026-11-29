@@ -6,6 +6,21 @@ use std::{ffi::OsString, io, path::{Path, PathBuf}, time::Duration};
 struct UnconfirmedChild { child: dzc_platform::ipc::BackgroundChild, acknowledged: bool }
 impl Drop for UnconfirmedChild { fn drop(&mut self) { if !self.acknowledged { let _=self.child.kill(); let _=self.child.wait(); } } }
 
+fn capture_unavailable_on_wayland(status: &ServiceStatus) -> bool {
+    dzc_platform::runtime::is_native_wayland()
+        && status.capture_unavailable_reason.as_deref() == Some("native_listener_unavailable")
+}
+
+fn capture_request_matches(status: &ServiceStatus, no_capture: bool) -> bool {
+    if no_capture { return !status.capture_owner; }
+    status.capture_owner || capture_unavailable_on_wayland(status)
+}
+
+/// Retry capture during restoration when the desktop could not start it.
+pub fn restore_without_capture(status: &ServiceStatus) -> bool {
+    !status.capture_owner && !capture_unavailable_on_wayland(status)
+}
+
 pub fn endpoint(database: &Path) -> io::Result<Endpoint> {
     let directory = data::canonical_directory(database).map_err(io::Error::other)?;
     Endpoint::for_current_session(&directory)
@@ -62,7 +77,7 @@ pub async fn move_active_profile(database: &Path, destination: &Path, instance: 
         service_instance_id: instance.to_owned(), expected_epoch: epoch, path: path.to_owned(),
     }, "ProfileMoveResult").await?;
     if !moved.moved { return Ok(None); }
-    let no_capture = !before.capture_owner;
+    let no_capture = restore_without_capture(&before);
     let resume = async {
         if !moved.service_stopped {
             let _: OperationResult = client.call(Method::ServiceStop, serde_json::json!({}), "OperationResult").await
@@ -116,7 +131,7 @@ async fn restart_moved_profile(target: &Path, sibling: &Path, instance: &str, no
     }
     let after = start_preflight(&selected, sibling, no_capture, false, dzc_platform::ipc::ProcessExit::ensure_supported).await
         .map_err(|_| io::Error::other("Data moved, but the replacement Service could not start"))?;
-    if after.mode != HostMode::Service || after.state.service_instance_id == instance || after.capture_owner == no_capture {
+    if after.mode != HostMode::Service || after.state.service_instance_id == instance || !capture_request_matches(&after, no_capture) {
         return Err(io::Error::other("Data moved, but the replacement Service has an unexpected owner or capture mode"));
     }
     Ok(())
@@ -250,7 +265,7 @@ async fn start_verified(database: &Path, executable: &Path, no_capture: bool, al
         let status: ServiceStatus = existing.call(Method::ServiceStatus, serde_json::json!({}), "ServiceStatus").await?;
         if !allow_handoff { return Ok(status); }
         if status.mode == HostMode::Service {
-            if status.capture_owner != !no_capture { return Err(io::Error::new(io::ErrorKind::AlreadyExists,"ServiceCaptureModeConflict")); }
+            if !capture_request_matches(&status, no_capture) { return Err(io::Error::new(io::ErrorKind::AlreadyExists,"ServiceCaptureModeConflict")); }
             return Ok(status);
         }
         let _: OperationResult = existing.call(Method::ServiceHandoff, serde_json::json!({}), "OperationResult").await?;
@@ -277,7 +292,7 @@ async fn start_verified(database: &Path, executable: &Path, no_capture: bool, al
         if let Ok(mut client) = Client::control(&endpoint, ClientRole::Cli).await {
             if client.peer.pid() == Some(child.child.id()) {
                 let status: ServiceStatus = client.call(Method::ServiceStatus, serde_json::json!({}), "ServiceStatus").await?;
-                if status.mode == HostMode::Service && (no_capture || status.capture_owner) { child.acknowledged=true; return Ok(status); }
+                if status.mode == HostMode::Service && capture_request_matches(&status, no_capture) { child.acknowledged=true; return Ok(status); }
             }
         }
         if tokio::time::Instant::now() >= deadline {
