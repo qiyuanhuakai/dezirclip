@@ -49,8 +49,8 @@ fi
         print(f"Verifying actual standalone archive in {image}", flush=True)
         args = ["docker", "run", "--rm"]
         if image.startswith(("ubuntu:", "debian:")):
-            ca_bundle = ssl.get_default_verify_paths().cafile
-            if not ca_bundle:
+            ca_bundle = Path(ssl.get_default_verify_paths().cafile or "/etc/ssl/certs/ca-certificates.crt")
+            if not ca_bundle.is_file():
                 raise ValueError("A trusted host CA bundle is required for the APT containers")
             args.extend(["--mount", f"type=bind,src={ca_bundle},dst=/run/dzc-apt-ca.pem,readonly"])
         subprocess.run([*args, "-v", f"{ROOT}:/source:ro",

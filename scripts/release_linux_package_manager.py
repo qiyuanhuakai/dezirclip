@@ -180,8 +180,8 @@ def run_container(manager, fixture, results, namespaces):
         work = Path(directory)
         dockerfile = f'FROM {image}\n'
         if manager == 'dpkg':
-            ca_bundle = ssl.get_default_verify_paths().cafile
-            require(ca_bundle, 'A trusted host CA bundle is required for the APT container')
+            ca_bundle = Path(ssl.get_default_verify_paths().cafile or '/etc/ssl/certs/ca-certificates.crt')
+            require(ca_bundle.is_file(), 'A trusted host CA bundle is required for the APT container')
             shutil.copyfile(ca_bundle, work / 'dzc-apt-ca.pem')
             shutil.copyfile(ROOT / 'scripts/compat/apt-runtime-repositories.sh', work / 'apt-runtime-repositories.sh')
             dockerfile += ('SHELL ["/bin/bash", "-c"]\n'
