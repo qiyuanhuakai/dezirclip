@@ -13,9 +13,10 @@ func PrimaryPointerDown() bool {
 	return state&0x8000 != 0
 }
 
-func IsLayerShell(*mygo.Window) bool                { return false }
-func CenterQuickPaste(window *mygo.Window)          { window.Center() }
-func RemapLayerTab(*mygo.Window, mygo.Rectangle)    {}
-func RestoreLayerKeyboardFocus(*mygo.Window)        {}
-func SupportsLayerOutput() bool                     { return false }
-func ShowLayerOutputWithoutInput(*mygo.Window) bool { return false }
+func IsLayerShell(*mygo.Window) bool                                { return false }
+func CenterQuickPaste(window *mygo.Window)                          { window.Center() }
+func ProbeLayerPointer(func(mygo.Point, mygo.Rectangle, bool)) bool { return false }
+func RemapLayerTab(*mygo.Window, mygo.Rectangle)                    {}
+func RestoreLayerKeyboardFocus(*mygo.Window)                        {}
+func SupportsLayerOutput() bool                                     { return false }
+func ShowLayerOutputWithoutInput(*mygo.Window) bool                 { return false }

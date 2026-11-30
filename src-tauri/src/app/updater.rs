@@ -1,4 +1,4 @@
-use dzc_host::update::{automatic_check_due, expected_asset_name, summarize_channel_versions, validate_signature_metadata, AvailableUpdate, UpdateChannel, UpdateCheck, UpdateSupport, RELEASES_URL};
+use dzc_host::update::{automatic_check_due, expected_asset_name, expected_linux_package, summarize_channel_versions, validate_signature_metadata, AvailableUpdate, UpdateChannel, UpdateCheck, UpdateInstallation, UpdateSupport, RELEASES_URL};
 use dzc_core::api::UpdateAttemptChannel;
 use crate::infrastructure::update_support::installation_support;
 use semver::Version;
@@ -35,6 +35,7 @@ impl UpdaterState {
 struct PendingUpdate {
     id: String,
     update: Update,
+    package: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -168,7 +169,7 @@ async fn fetch_update(app: &AppHandle, channel: UpdateChannel, pending: &mut Opt
         channel_versions.push(manifest_version);
         if let Some(mut update) = update {
             update.timeout = Some(Duration::from_secs(600));
-            validate_download(&update)?;
+            validate_download(&update, None)?;
             if candidate.as_ref().is_none_or(|previous| {
                 Version::parse(&update.version).unwrap().cmp_precedence(
                     &Version::parse(&previous.version).unwrap()).is_gt()
@@ -178,8 +179,23 @@ async fn fetch_update(app: &AppHandle, channel: UpdateChannel, pending: &mut Opt
         }
     }
     let (status, channel_version) = summarize_channel_versions(&app.package_info().version, &channel_versions);
-    let available = if let Some(update) = candidate {
-        validate_download(&update)?;
+    let mut support = installation_support();
+    let available = if let Some(mut update) = candidate {
+        let package = package_filename(&support.installation, &update.version)?;
+        let installable = if let Some(filename) = package.as_deref() {
+            let root = format!("{RELEASES_URL}/download/v{}/{}", update.version, urlencoding::encode(filename));
+            if let Some(signature) = fetch_package_signature(&client, &root).await? {
+                update.download_url = root.parse().map_err(|_| "update_untrusted_download")?;
+                update.signature = signature;
+                validate_download(&update, Some(filename))?;
+                true
+            } else {
+                support = UpdateSupport::new(UpdateInstallation::PackageManager);
+                false
+            }
+        } else {
+            support.can_install
+        };
         let id = uuid::Uuid::new_v4().to_string();
         let result = AvailableUpdate {
             id: id.clone(),
@@ -188,11 +204,36 @@ async fn fetch_update(app: &AppHandle, channel: UpdateChannel, pending: &mut Opt
             notes: update.body.clone(),
             artifact: None,
         };
-        *pending = Some(PendingUpdate { id, update });
+        if installable {
+            *pending = Some(PendingUpdate { id, update, package });
+        }
         Some(result)
     } else { None };
     Ok(UpdateCheck { current_version: app.package_info().version.to_string(), channel, channel_version, status,
-        support: installation_support(), available, unpublished_channels })
+        support, available, unpublished_channels })
+}
+
+fn package_filename(installation: &UpdateInstallation, version: &str) -> Result<Option<String>, String> {
+    let deb = match installation {
+        UpdateInstallation::Deb => true,
+        UpdateInstallation::Rpm => false,
+        _ => return Ok(None),
+    };
+    let version = Version::parse(version).map_err(|_| "update_invalid_version")?;
+    expected_linux_package(false, std::env::consts::ARCH, &version, deb)
+        .map(Some).ok_or_else(|| "update_unsupported_platform".into())
+}
+
+async fn fetch_package_signature(client: &reqwest::Client, release_asset: &str) -> Result<Option<String>, String> {
+    let mut response = client.get(format!("{release_asset}.sig")).send().await.map_err(|_| "update_check_failed")?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND { return Ok(None); }
+    if !response.status().is_success() { return Err("update_server_failed".into()); }
+    let mut signature = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "update_check_failed")? {
+        if signature.len().saturating_add(chunk.len()) > 4096 { return Err("update_invalid_signature".into()); }
+        signature.extend_from_slice(&chunk);
+    }
+    String::from_utf8(signature).map(Some).map_err(|_| "update_invalid_signature".into())
 }
 
 fn github_redirect_policy() -> reqwest::redirect::Policy {
@@ -224,12 +265,12 @@ async fn fetch_manifest(client: &reqwest::Client, channel: UpdateChannel)
     serde_json::from_slice(&bytes).map(Some).map_err(|_| "update_invalid_manifest".into())
 }
 
-fn validate_download(update: &Update) -> Result<(), String> {
+fn validate_download(update: &Update, package: Option<&str>) -> Result<(), String> {
     let version = Version::parse(&update.version).map_err(|_| "update_invalid_version")?;
     let url = &update.download_url;
     let prefix = format!("/qiyuanhuakai/dezirclip/releases/download/v{version}/");
     let asset = url.path().strip_prefix(&prefix).unwrap_or_default();
-    let expected = expected_asset_name(std::env::consts::OS, std::env::consts::ARCH, &version)
+    let expected = package.map(str::to_owned).or_else(|| expected_asset_name(std::env::consts::OS, std::env::consts::ARCH, &version))
         .ok_or("update_unsupported_platform")?;
     let decoded_asset = urlencoding::decode(asset).map_err(|_| "update_untrusted_download")?;
     if url.scheme() != "https" || url.host_str() != Some("github.com")
@@ -255,7 +296,9 @@ pub async fn install_update(
     }
     let selected = pending.as_ref().filter(|value| value.id == update_id)
         .ok_or("update_check_required")?;
-    validate_download(&selected.update)?;
+    let package = package_filename(&installation_support().installation, &selected.update.version)?;
+    if package != selected.package { return Err("update_installation_unsupported".into()); }
+    validate_download(&selected.update, package.as_deref())?;
     let mut downloaded = 0_u64;
     let bytes = selected.update.download(|chunk, total| {
         downloaded = downloaded.saturating_add(chunk as u64);
@@ -269,6 +312,10 @@ pub async fn install_update(
     let host = state.host.clone();
     tauri::async_runtime::spawn_blocking(move || install_after_host_ready(host.as_ref(), || {
         let _ = on_progress.send(UpdateProgress::Installing);
+        #[cfg(target_os = "linux")]
+        if let Some(filename) = package {
+            return crate::infrastructure::update_support::install_system_package(filename.ends_with(".deb"), &filename, &bytes);
+        }
         update.install(bytes).map_err(|_| "update_install_failed".to_string())
     }))
         .await.map_err(|_| "update_install_failed")?

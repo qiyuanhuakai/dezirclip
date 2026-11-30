@@ -5,6 +5,8 @@ pub mod gpu_switcher;
 pub mod hooks;
 pub mod idle_destroyer;
 pub mod setup;
+#[cfg(target_os = "linux")]
+pub(crate) mod wayland_paste;
 pub mod system;
 pub mod webview_memory;
 pub mod window_manager;

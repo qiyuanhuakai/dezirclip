@@ -21,7 +21,21 @@ fn apply_saved_size(window: &tauri::WebviewWindow, size: Option<(u32, u32)>) {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn prepare_native_wayland_main(window: &tauri::WebviewWindow) {
+    if dzc_platform::runtime::is_native_wayland() {
+        if crate::app::idle_destroyer::runs_on_main_thread() {
+            super::wayland_main::prepare(window);
+        } else {
+            let main = window.clone();
+            let _ = window.run_on_main_thread(move || super::wayland_main::prepare(&main));
+        }
+    }
+}
+
 pub(in crate::app) fn restore_recreated_appearance(app: &AppHandle, window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "linux")]
+    prepare_native_wayland_main(window);
     let db = app.state::<HistoryService>();
     apply_saved_size(window, db.saved_window_size().ok().flatten());
     apply_initial_theme(app);
@@ -37,6 +51,8 @@ pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences, backgr
     WINDOW_PINNED.store(s.window_pinned, Ordering::Relaxed);
 
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(target_os = "linux")]
+        prepare_native_wayland_main(&window);
         apply_saved_size(&window, s.window_size);
         if !native_wayland {
             let _ = window.set_always_on_top(effective_pinned);
@@ -72,6 +88,8 @@ pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences, backgr
         || (!background && (native_wayland || !s.silent_start));
     if should_show_window {
         if let Some(window) = app.get_webview_window("main") {
+            #[cfg(target_os = "linux")]
+            crate::app::wayland_paste::remember(app.handle(), crate::app::wayland_paste::Presenter::Main);
             crate::app::webview_memory::restore_window_memory(&window, "startup-show");
             let _ = window.show();
             crate::app::idle_destroyer::notify_main_window_shown(app.handle());

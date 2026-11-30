@@ -268,15 +268,39 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 			p.model.Show(host.Hello().SessionId, ticket.Token, ticket.State)
 			p.model.ShowNotice, p.local.notice = p.local.notice, false
 		}
+		present := func() {
+			if p.ringLayout {
+				p.setRingSlots()
+			}
+			p.local.shown = time.Now()
+			p.window.Invalidate()
+			p.window.Show()
+			p.window.Focus()
+			if host != nil {
+				p.watchDesktopDisplay(host, ticket)
+			}
+		}
 		if p.ringLayout {
 			p.ringFullSlots, p.ringHalfSlots = pref.FullSectors, pref.HalfSectors
 			if platform.NativeWayland() {
 				p.window.SetContentSize(440, 440)
 				platform.CenterQuickPaste(p.window)
+				if platform.ProbeLayerPointer(func(point mygo.Point, output mygo.Rectangle, found bool) {
+					if p.stopping || p.local.request != request || !p.model.Visible {
+						return
+					}
+					if found && output.Width > 0 && output.Height > 0 {
+						bounds, dock := ringBounds(point, output)
+						p.ringDock = dock
+						p.window.SetContentBounds(bounds)
+					}
+					present()
+				}) {
+					return
+				}
 			} else {
 				p.placeDesktopRing()
 			}
-			p.setRingSlots()
 		} else {
 			p.window.SetContentSize(560, 440)
 			if platform.NativeWayland() {
@@ -285,13 +309,7 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 				p.local.placeAtCursor(p.window)
 			}
 		}
-		p.local.shown = time.Now()
-		p.window.Invalidate()
-		p.window.Show()
-		p.window.Focus()
-		if host != nil {
-			p.watchDesktopDisplay(host, ticket)
-		}
+		present()
 	})
 }
 
@@ -303,6 +321,10 @@ func (p *Panel) beginDesktopDisplay() (*client.Client, protocol.QuickTicket, err
 		host, connectErr := p.local.owner.DesktopConnection(ctx)
 		if connectErr != nil {
 			return nil, protocol.QuickTicket{}, connectErr
+		}
+		if platform.NativeWayland() {
+			var captured protocol.OperationResult
+			_ = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{}, "OperationResult", &captured)
 		}
 		var ticket protocol.QuickTicket
 		ticket, err = host.BeginQuickPaste(ctx, host.Hello().State)
@@ -378,6 +400,22 @@ func (p *Panel) finishDesktopDisplay(id int64, restore bool) {
 				log.Printf("Quick paste action failed: %v", err)
 			}
 			p.local.notice = id != 0 && err != nil
+			if id != 0 && err == nil && platform.NativeWayland() {
+				// The compositor returns focus after the panel is unmapped.
+				// Keep the authenticated target connection through that handoff.
+				p.local.connection = nil
+				p.releaseDesktopDisplay()
+				go func() {
+					defer host.Close()
+					ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+					defer cancel()
+					var pasted protocol.OperationResult
+					_ = host.Call(ctx, protocol.MethodDesktopWindowPasteCurrent, protocol.LibraryStateParams{
+						ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+					}, "OperationResult", &pasted)
+				}()
+				return
+			}
 			p.releaseDesktopDisplay()
 		})
 	}()

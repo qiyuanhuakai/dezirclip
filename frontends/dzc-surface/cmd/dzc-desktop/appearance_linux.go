@@ -40,10 +40,19 @@ func dockingAvailable() bool {
 			return false
 		}
 	}
-	return !nativeWaylandRequested()
+	return !nativeWaylandRequested() || platform.SupportsLayerOutput()
 }
 
 func readDockSample(w *mygo.Window) (dockSample, bool) {
+	if nativeWaylandRequested() {
+		if !platform.IsLayerShell(w) {
+			return dockSample{}, false
+		}
+		bounds := w.Bounds()
+		return dockSample{
+			window: bounds, monitor: mygo.Screen.DisplayMatching(bounds).Bounds, inside: platform.PointerOnWaylandSurface(w),
+		}, true
+	}
 	p, mask, ok := platform.RootPointer()
 	if !ok || mask&(7<<8) != 0 {
 		return dockSample{}, false

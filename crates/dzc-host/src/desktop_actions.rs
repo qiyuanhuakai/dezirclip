@@ -335,6 +335,13 @@ impl Host {
         *slot = None;
         let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
         let request: WindowTargetParams = serde_json::from_value(params).map_err(|_| WireErrorCode::InvalidRequest)?;
+        #[cfg(target_os = "linux")]
+        if dzc_platform::runtime::is_native_wayland() {
+            let peer = peer.pid().ok_or(WireErrorCode::PermissionDenied)?;
+            let mut wayland = session.wayland_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
+            *wayland = dzc_platform::runtime::WaylandPasteTarget::capture(peer);
+            return encoded(OperationResult { performed: wayland.is_some() });
+        }
         // Only presenting the main window may recover the last external target.
         // Global paste shortcuts must reject our own foreground window upfront.
         let target = if request.allow_previous == Some(true) {
@@ -344,6 +351,20 @@ impl Host {
         };
         *slot = Some(target.map_err(|_| WireErrorCode::Unavailable)?);
         encoded(OperationResult { performed: true })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn paste_wayland_current(&self, session: &Session, request: crate::wire::LibraryStateParams) -> Result<Value, WireErrorCode> {
+        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
+        session.require(Permission::ClipboardPaste)?;
+        if !dzc_platform::runtime::is_native_wayland() {
+            return Err(WireErrorCode::UnsupportedCapability);
+        }
+        let target = session.wayland_target.lock().map_err(|_| WireErrorCode::Unavailable)?.take();
+        let performed = target.is_some_and(|target| target.paste(|| {
+            !self.is_stopping() && self.check_library_state(session, &request.service_instance_id, request.expected_epoch).is_ok()
+        }).is_ok());
+        encoded(OperationResult { performed })
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]

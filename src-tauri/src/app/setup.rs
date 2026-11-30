@@ -1,4 +1,8 @@
 mod docking;
+#[cfg(target_os = "linux")]
+pub(crate) mod wayland_main;
+#[cfg(target_os = "linux")]
+pub(crate) use docking::{park_x11_docked_window, x11_docked_position};
 mod services;
 mod shortcuts;
 mod storage;

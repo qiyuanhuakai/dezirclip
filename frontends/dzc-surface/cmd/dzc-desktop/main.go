@@ -230,6 +230,10 @@ func run() error {
 		shell.refreshMemory = installMemoryPolicy(func() bool { return shell.lifecycle.PendingResume() != 0 })
 		options := mygo.WindowOptions{Title: "DezirClip", Width: 352, Height: 380, MinWidth: 250, MinHeight: 300,
 			Hidden: true, SkipTaskbar: true, DisableMaximize: true, Transparent: true, Vibrancy: mygo.VibrancyMica, TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true}
+		if platform.NativeWayland() {
+			options.Frameless = true
+			options.Panel = platform.SupportsLayerOutput()
+		}
 		native := &nativeMain{
 			shell: shell, library: library, actions: history, preview: preview, system: systemSettings,
 			systemDark: mygo.Theme.IsDark(), windows11: shell.PlatformInfo().Windows11,
@@ -296,6 +300,7 @@ func run() error {
 			fmt.Fprintln(os.Stdout, "visible")
 			shell.lifecycle.CancelIdle()
 			dock.hidden = false
+			dock.closeTab()
 			dock.shown = time.Now()
 			dock.syncPolling()
 			native.animateBackground()
@@ -312,6 +317,9 @@ func run() error {
 			fmt.Fprintln(os.Stdout, "recording-cancel")
 		})
 		win.OnMove(func() {
+			if platform.NativeWayland() {
+				dock.shown = time.Now()
+			}
 			if native.hover.row != 0 || preview.entryID != 0 {
 				native.hover.reset()
 				preview.clear()
@@ -344,6 +352,7 @@ func run() error {
 			shell.lifecycle.CancelResume()
 			shell.lifecycle.CancelIdle()
 			dock.hidden = false
+			dock.closeTab()
 			dock.configure(false)
 			preview.clear()
 			mygo.App.Quit()

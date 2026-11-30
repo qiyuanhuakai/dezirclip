@@ -532,6 +532,7 @@ const (
     MethodDesktopHistoryManualBegin Method = "desktop.history.manual.begin"
     MethodDesktopHistoryManualFinish Method = "desktop.history.manual.finish"
     MethodDesktopWindowPaste Method = "desktop.window.paste"
+    MethodDesktopWindowPasteCurrent Method = "desktop.window.paste-current"
     MethodDesktopWindowEmoji Method = "desktop.window.emoji"
     MethodDesktopWindowEmojiOffer Method = "desktop.window.emoji.offer"
     MethodDesktopEmojiFavorites Method = "desktop.emoji.favorites"

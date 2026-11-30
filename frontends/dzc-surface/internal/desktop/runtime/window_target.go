@@ -5,6 +5,7 @@ import (
 	"net"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -97,6 +98,21 @@ func (t *WindowTarget) PasteEmoji(ctx context.Context, params protocol.WindowEmo
 	return t.paste(func(host windowTargetConnection) error {
 		return host.PasteWindowEmoji(ctx, params)
 	})
+}
+
+func (t *WindowTarget) PasteCurrent(ctx context.Context, params protocol.LibraryStateParams, before func() bool) (bool, error) {
+	var result protocol.OperationResult
+	_, err := t.paste(func(host windowTargetConnection) error {
+		if !before() {
+			return ctx.Err()
+		}
+		// Hiding the history window stops its visible session. Complete the
+		// already claimed paste with its own bounded context after the handoff.
+		pasteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		return host.Call(pasteCtx, protocol.MethodDesktopWindowPasteCurrent, params, "OperationResult", &result)
+	})
+	return result.Performed, err
 }
 
 func (t *WindowTarget) paste(dispatch func(windowTargetConnection) error) (bool, error) {

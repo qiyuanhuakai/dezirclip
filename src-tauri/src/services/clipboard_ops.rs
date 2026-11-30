@@ -175,6 +175,33 @@ async fn deliver_foreground_entry(
 }
 
 #[tauri::command]
+pub async fn paste_wayland_history_clipboard(
+    window: tauri::WebviewWindow,
+    expected_host_instance_id: Option<String>,
+    expected_privacy_epoch: Option<u64>,
+) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        if window.label() != "main" || !dzc_platform::runtime::is_native_wayland() {
+            return Ok(false);
+        }
+        let app = window.app_handle();
+        let (instance, epoch) = app.state::<crate::app::ipc_host::DesktopHost>().queue_state()?;
+        if expected_host_instance_id.is_some_and(|expected| expected != instance)
+            || expected_privacy_epoch.is_some_and(|expected| expected != epoch)
+        {
+            return Ok(false);
+        }
+        crate::app::wayland_paste::finish(app, crate::app::wayland_paste::Presenter::Main, instance, epoch).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, expected_host_instance_id, expected_privacy_epoch);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
 pub async fn copy_foreground_emoji(
     window: tauri::WebviewWindow, content_type: String, content: String, expected_privacy_epoch: u64,
 ) -> Result<(), String> {

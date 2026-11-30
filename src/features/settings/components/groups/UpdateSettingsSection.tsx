@@ -12,6 +12,7 @@ const supportKey = (reason: string | undefined): string => {
     switch (reason) {
         case "nsis_in_place": return "updater_support_nsis";
         case "appimage_in_place": return "updater_support_appimage";
+        case "system_package_install": return "updater_support_system_install";
         case "appimage_not_writable": return "updater_support_readonly";
         case "use_package_manager": return "updater_support_package";
         case "replace_portable_manually": return "updater_support_portable";

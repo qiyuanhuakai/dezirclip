@@ -32,6 +32,35 @@ type mygoArtifact struct {
 	URL, Signature string
 }
 
+const updateDeb = "updater_support_deb"
+const updateRPM = "updater_support_rpm"
+
+func mygoUpdateFilename(version, support string) string {
+	if !updateVersion.MatchString(version) {
+		return ""
+	}
+	switch support {
+	case updateDeb:
+		if runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64" {
+			return fmt.Sprintf("DezirClip-MyGo_%s_%s.deb", version, runtime.GOARCH)
+		}
+	case updateRPM:
+		arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+		if arch != "" {
+			ver, _, _ := strings.Cut(version, "+")
+			base, pre, _ := strings.Cut(ver, "-")
+			release := "1"
+			if pre != "" {
+				release = "0." + pre
+			}
+			return fmt.Sprintf("DezirClip-MyGo-%s-%s.%s.rpm", base, release, arch)
+		}
+	default:
+		return mygoUpdateName(version)
+	}
+	return ""
+}
+
 func mygoUpdateName(version string) string {
 	if !updateVersion.MatchString(version) {
 		return ""
@@ -96,8 +125,8 @@ func verifyMyGoUpdate(reader io.Reader, encodedKey, encodedSignature, version, f
 
 const maxUpdateBytes = 512 * 1024 * 1024
 
-func downloadMyGoUpdate(ctx context.Context, artifact mygoArtifact, version, target string, report func(int64, int64)) (string, error) {
-	filename := mygoUpdateName(version)
+func downloadMyGoUpdate(ctx context.Context, artifact mygoArtifact, version, target, support string, report func(int64, int64)) (string, error) {
+	filename := mygoUpdateFilename(version, support)
 	endpoint, err := url.Parse(artifact.URL)
 	if err != nil || filename == "" || endpoint.Scheme != "https" || endpoint.Host != "github.com" || endpoint.User != nil ||
 		endpoint.Path != "/qiyuanhuakai/dezirclip/releases/download/v"+version+"/"+filename ||
@@ -118,7 +147,7 @@ func downloadMyGoUpdate(ctx context.Context, artifact mygoArtifact, version, tar
 		return "", errUpdateVerification
 	}
 	parent := ""
-	if runtime.GOOS == "linux" {
+	if runtime.GOOS == "linux" && support != updateDeb && support != updateRPM {
 		parent = filepath.Dir(target)
 	}
 	staging, err := os.MkdirTemp(parent, ".dezirclip-mygo-update-")
@@ -191,8 +220,8 @@ func copyUpdateBody(target io.Writer, body io.Reader, total int64, report func(i
 }
 
 type mygoInstallRequest struct {
-	Path, Version, Signature string
-	waitForWindow            bool
+	Path, Version, Signature, Support string
+	waitForWindow                     bool
 }
 
 type mygoUpdateHandoff struct {
@@ -202,7 +231,7 @@ type mygoUpdateHandoff struct {
 }
 
 func (r mygoInstallRequest) validate() error {
-	filename := mygoUpdateName(r.Version)
+	filename := mygoUpdateFilename(r.Version, r.Support)
 	if filename == "" || nativeUpdaterPublicKey == "" || !filepath.IsAbs(r.Path) || filepath.Base(r.Path) != filename ||
 		!strings.HasPrefix(filepath.Base(filepath.Dir(r.Path)), ".dezirclip-mygo-update-") {
 		return errUpdateVerification

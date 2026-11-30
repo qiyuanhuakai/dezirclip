@@ -210,6 +210,34 @@ func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.R
 	if params.Paste {
 		return true, "", nil
 	}
+	if wayland && (action == nativePaste || action == nativeRichPaste) {
+		pasted, err := n.actions.target.PasteCurrent(ctx, protocol.LibraryStateParams{
+			ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+		}, func() bool {
+			hidden := make(chan bool, 1)
+			mygo.RunOnMain(func() {
+				if ctx.Err() != nil || !n.window.IsVisible() || n.history.state.PrivacyEpoch != state.PrivacyEpoch ||
+					n.history.state.ServiceInstanceId != state.ServiceInstanceId {
+					hidden <- false
+					return
+				}
+				n.shell.hideMain(n.window)
+				hidden <- true
+			})
+			select {
+			case ready := <-hidden:
+				return ready
+			case <-ctx.Done():
+				return false
+			}
+		})
+		if err != nil {
+			return false, "", err
+		}
+		if pasted {
+			return true, "", nil
+		}
+	}
 	return false, mainLanguage(preferences["app.language"]).text("screenshot_captured"), nil
 }
 

@@ -166,6 +166,7 @@ public enum Method: String, Codable, Sendable {
     case desktopHistoryManualBegin = "desktop.history.manual.begin"
     case desktopHistoryManualFinish = "desktop.history.manual.finish"
     case desktopWindowPaste = "desktop.window.paste"
+    case desktopWindowPasteCurrent = "desktop.window.paste-current"
     case desktopWindowEmoji = "desktop.window.emoji"
     case desktopWindowEmojiOffer = "desktop.window.emoji.offer"
     case desktopEmojiFavorites = "desktop.emoji.favorites"

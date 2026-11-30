@@ -17,10 +17,55 @@ pub fn installation_support() -> UpdateSupport {
                 .is_some_and(|path| appimage_is_writable(&path));
             if writable { UpdateInstallation::AppImage } else { UpdateInstallation::AppImageReadOnly }
         }
+        #[cfg(target_os = "linux")]
+        Some(BundleType::Deb) if system_package_manager(true).is_some() => UpdateInstallation::Deb,
+        #[cfg(target_os = "linux")]
+        Some(BundleType::Rpm) if system_package_manager(false).is_some() => UpdateInstallation::Rpm,
         Some(BundleType::Deb | BundleType::Rpm) => UpdateInstallation::PackageManager,
         _ => UpdateInstallation::Unpackaged,
     };
     UpdateSupport::new(installation)
+}
+
+#[cfg(target_os = "linux")]
+fn system_package_manager(deb: bool) -> Option<&'static str> {
+    if !Path::new("/usr/bin/pkexec").is_file() { return None; }
+    let candidates: &[&str] = if deb { &["/usr/bin/apt-get"] }
+        else { &["/usr/bin/dnf5", "/usr/bin/dnf", "/usr/bin/zypper"] };
+    candidates.iter().copied().find(|path| Path::new(path).is_file())
+}
+
+#[cfg(target_os = "linux")]
+pub fn install_system_package(deb: bool, filename: &str, bytes: &[u8]) -> Result<(), String> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt, process::{Command, Stdio}};
+    let unavailable = || "update_install_failed".to_owned();
+    let manager = system_package_manager(deb).ok_or_else(unavailable)?;
+    if Path::new(filename).file_name().and_then(|name| name.to_str()) != Some(filename) {
+        return Err(unavailable());
+    }
+    let staging = std::env::temp_dir().canonicalize().map_err(|_| unavailable())?
+        .join(format!(".dezirclip-update-{}", uuid::Uuid::new_v4()));
+    let mut options = std::fs::DirBuilder::new();
+    use std::os::unix::fs::DirBuilderExt;
+    options.mode(0o700).create(&staging).map_err(|_| unavailable())?;
+    let package = staging.join(filename);
+    let result = (|| {
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600)
+            .open(&package).map_err(|_| unavailable())?;
+        file.write_all(bytes).and_then(|_| file.sync_all()).map_err(|_| unavailable())?;
+        drop(file);
+        let arguments: &[&str] = match manager {
+            "/usr/bin/apt-get" => &["--yes", "--no-remove", "install"],
+            "/usr/bin/zypper" => &["--non-interactive", "install"],
+            _ => &["--assumeyes", "install"],
+        };
+        let status = Command::new("/usr/bin/pkexec").arg(manager).args(arguments).arg(&package)
+            .stdin(Stdio::null()).status().map_err(|_| unavailable())?;
+        status.success().then_some(()).ok_or_else(unavailable)
+    })();
+    let _ = std::fs::remove_file(package);
+    let _ = std::fs::remove_dir(staging);
+    result
 }
 
 fn appimage_is_writable(path: &Path) -> bool {

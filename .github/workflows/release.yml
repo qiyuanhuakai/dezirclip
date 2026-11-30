@@ -366,6 +366,7 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then
             rpm_path="$(node -e 'const fs=require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).artifact);' "$RUNNER_TEMP/rpm-bundle.json")"
             test -s "$rpm_path"
+            pnpm exec tauri signer sign --app-version "${DZC_CANDIDATE_TAG#v}" "$rpm_path"
             echo "rpm=$rpm_path" >> "$GITHUB_OUTPUT"
           fi
 
@@ -400,7 +401,7 @@ jobs:
               Where-Object Extension -In '.exe', '.deb', '.AppImage', '.sig' |
               Select-Object -ExpandProperty FullName
           })
-          if ($env:TAURI_RPM) { $files += $env:TAURI_RPM }
+          if ($env:TAURI_RPM) { $files += @($env:TAURI_RPM, "$env:TAURI_RPM.sig") }
           $files += @(Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TEMP 'mygo-release') -File |
             Select-Object -ExpandProperty FullName)
           $archPackages = Join-Path $env:RUNNER_TEMP 'arch-release'

@@ -42,13 +42,13 @@ CLI、直接链接的 Core 客户端和 GUI 根据运行时会话选择同一原
 
 GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 既有多格式写入在替换前只关闭本 GUI 之前的私有 selection。Linux 文件导出直接归实际 Wayland/X11 selection worker 所有，外部原生客户端替换、自然取消或断线退出时，先关闭该 scoped export 再通知 worker 完成，不需要后续显式 stop、epoch 变化或等待五分钟期限。关闭失败仍保留原 owner/export 及 ACTIVE 跟踪，显式停止可重试；不关闭其他 writer 或外部编辑器的导出。隔离 wlr、ext 和 Xvfb 回归均覆盖私有文件 A 被普通内容替换后旧 URI 无法新打开，及独立原生客户端替换后相同边界；既有 reader 已持有的句柄不在撤回承诺内。
 
-捕获读取器在正文前读取同一 offer 的 KDE hint，交给 Core 隐私预检；明确 secret 直接跳过。Windows/X11 使用各自受限预检，X11 缺少足够 selection 跟踪证据时不会把空结果当作完整检查。GUI 历史项在 Wayland 中执行手动复制，保留当前搜索和记录，不自动粘贴或按“粘贴后删除”修改历史。
+捕获读取器在正文前读取同一 offer 的 KDE hint，交给 Core 隐私预检；明确 secret 直接跳过。Windows/X11 使用各自受限预检，X11 缺少足够 selection 跟踪证据时不会把空结果当作完整检查。Wayland 上点击历史卡片仍保留当前搜索和记录。能确认原输入控件时，窗口交还焦点后尝试粘贴，其他情况下可使用系统剪贴板。
 
 ## 原生桌面入口
 
 在 Wayland 桌面主动启动 Tauri 会显示主窗口。已有后台实例时，再次启动会唤起该实例。使用 `--autostart` 或 `--minimized` 仍可进入后台。隔离 Sway 中禁用 XWayland 后，发布版 `v0.3.0-alpha.1` 的 Arch 包复现了普通启动不显示窗口，修正后的构建通过了普通启动和二次唤起。原生 KWin 5.27 虚拟桌面也验证了 Tauri 主界面渲染和打开设置。
 
-在 CachyOS 的 KWin 6.8.3 虚拟桌面上同时启用 Wayland 和 XWayland，两端使用默认 GTK 后端完成普通启动、驻留进程的主界面唤回和快贴双环的收展。X11 客户端可连到该会话的 XWayland，应用的主界面、剪贴板和快贴双环分别通过原生 Wayland 的 xdg-shell、ext-data-control 和 Layer Shell 工作。
+在支持 Layer Shell 的 Wayland 桌面，两端的主窗口以无原生标题栏的浮层打开，从任务切换列表隐藏，并由合成器置于普通窗口之上。启用贴边隐藏后，可将主窗口拖到顶部、左侧或右侧，移开鼠标收为把手，悬浮把手即可唤回。缺少 Layer Shell 时使用无边框的普通 Wayland 窗口，窗口层级和任务栏入口遵循合成器行为。
 
 MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再次从桌面入口启动可唤回主窗口，`--show`、`--settings` 和 `--search` 交给已运行的实例处理，重复传入 `--minimized` 保持现有窗口状态。在 CachyOS 的 KWin 6.8.3 虚拟桌面中验证了这些入口，并确认唤回前后驻留和渲染进程的 PID 一致。原实例退出后可以正常启动新实例。
 
@@ -82,9 +82,9 @@ Wayland 的主窗口固定按钮可以让窗口在失焦后保持可见，便于
 
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中接入渲染设备并禁用 XWayland。两端通过 KDE 门户完成授权，将 1280×800 全屏截图写入剪贴板。原生协议记录确认浮层持续绘制、使用空鼠标输入区域、没有获取键盘焦点，并在动画结束后销毁。KDE 门户还会在系统图片目录生成截图文件。隐私会话只控制 DezirClip 的历史记录与反馈展示。 [KDE 截图门户实现](https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/screenshot.cpp)
 
-Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，Tauri 可从工具设置打开快速粘贴。选择条目后返回目标应用粘贴。隔离 Sway 已验证两端可以打开面板、选择条目并写入原生剪贴板。MyGo 的快速复制保留原记录使用次数。两种桌面可在支持 Layer Shell 的合成器中从中心拖动双环。松手时由应用按输出边缘定位，顶部、左侧和右侧均可吸附成半环。半环的箭头可以将窗口收成贴边小把手，悬浮或点击把手会在原处展开。拖开中央抓手可以恢复全环。隔离 Sway 已验证两端三边吸附、收起、悬浮展开和拖回全环。Tauri 的吸附和脱离也在 125% 显示缩放下通过，切回列表后仍可搜索并复制。桌面未提供 Layer Shell 时由合成器放置窗口，保留手动复制入口。
+Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表或双环，也可在工具设置里打开。靠近顶部、左侧或右侧唤出双环时，会直接展开为半环。拖动中央抓手也可在全环和半环之间切换，贴边位置取决于松手时的位置。鼠标离开半环后会收成贴边把手，用箭头也可主动收起。鼠标悬浮或点击把手可在原处展开。桌面未提供 Layer Shell 时由合成器放置窗口，保留手动复制入口。
 
-在 CachyOS 的原生 KWin 6.8.3 虚拟桌面中验证两端的快贴列表。全局快捷键将焦点从一个独立的 GTK 3 输入框转给快贴，Enter 复制选中条目，面板关闭后 KWin 将焦点还给原输入框。独立测试进程调用该输入框的 AT-SPI `EditableText.PasteText`，验证了针对指定控件插入纯文本的路径。此路径只覆盖支持该接口的文本控件。切换到第二个窗口后，通过 Remote Desktop 门户送出的 Ctrl+V 实际进入第二个窗口，说明该接口无法将按键绑定到原目标。两项调用都由测试进程完成。 [AT-SPI EditableText 接口](https://github.com/GNOME/at-spi2-core/blob/main/xml/EditableText.xml) [Remote Desktop 键盘接口](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html#org-freedesktop-portal-remotedesktop-notifykeyboardkeycode)
+主窗口唤出与快贴可记住原应用获得焦点的文本控件。成功交付剪贴板后，等到同一窗口和控件恢复焦点，才向该控件请求粘贴。目标未恢复或不支持接口时，仍可手动粘贴。 [AT-SPI EditableText 接口](https://github.com/GNOME/at-spi2-core/blob/main/xml/EditableText.xml)
 
 同一 KWin 环境使用系统授权的测试指针实测两端双环。顶部、左侧、右侧均可从全环拖为半环、收成把手、悬浮展开、再拖回全环。将指针移过内环的代码扇区会切换外环内容，无需点击。Enter 复制代码条目并将焦点交回原窗口。MyGo 的 GTK 原生绘制区域也处理了指针直接进入、停住时的悬浮状态。
 
@@ -92,7 +92,7 @@ Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表�
 
 在 KWin 双输出和 Sway 主屏 100%、副屏 125% 的配置下，两端从副屏唤出的双环可以在副屏的顶部、左侧和右侧贴靠、收起、重新展开和拖回。MyGo 在唤出时让合成器选择当前输出，在同一输出内拖动时保留已有的 Layer Shell 曲面，收成把手时才在原输出上重挂载并交还键盘焦点。
 
-独立 Qt 6.12.1 `QLineEdit` 也能通过 `EditableText.PasteText` 插入 Unicode 纯文本。输入框已有选区时，该方法在给定位置插入并保留选区原文，与键盘粘贴替换选区的行为有差异。两端的快贴确认继续使用剪贴板交付。
+独立 Qt 6.12.1 `QLineEdit` 也能通过 `EditableText.PasteText` 插入 Unicode 纯文本。输入框已有选区时，Qt 会将文本插入到光标处并保留原选区内容。
 
 能力探测只读取已运行门户的接口版本。截图授权由系统在发起截图时处理。两种桌面通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请快捷键。实际绑定和使用的按键由桌面授权决定。新版门户要求先用已安装的桌面入口标识注册。直接运行和自动启动使用各自安装包的标识 `DezirClip`、`DezirClip-MyGo`。集成到桌面的 AppImage 可以使用集成后的标识。
 

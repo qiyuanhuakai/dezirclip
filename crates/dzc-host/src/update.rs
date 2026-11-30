@@ -92,6 +92,8 @@ pub enum UpdateInstallation {
     AppImage,
     AppImageReadOnly,
     PackageManager,
+    Deb,
+    Rpm,
     Portable,
     Unpackaged,
 }
@@ -112,11 +114,23 @@ impl UpdateSupport {
             UpdateInstallation::AppImage => (true, "appimage_in_place"),
             UpdateInstallation::AppImageReadOnly => (false, "appimage_not_writable"),
             UpdateInstallation::PackageManager => (false, "use_package_manager"),
+            UpdateInstallation::Deb | UpdateInstallation::Rpm => (true, "system_package_install"),
             UpdateInstallation::Portable => (false, "replace_portable_manually"),
             UpdateInstallation::Unpackaged => (false, "install_supported_bundle"),
         };
         Self { installation, can_install, reason, releases_url: RELEASES_URL }
     }
+}
+
+pub fn expected_linux_package(mygo: bool, arch: &str, version: &Version, deb: bool) -> Option<String> {
+    let product = if mygo { "DezirClip-MyGo" } else { "DezirClip" };
+    if deb {
+        let arch = match arch { "x86_64" => "amd64", "aarch64" => "arm64", _ => return None };
+        return Some(format!("{product}_{version}_{arch}.deb"));
+    }
+    if !matches!(arch, "x86_64" | "aarch64") { return None; }
+    let release = if version.pre.is_empty() { "1".into() } else { format!("0.{}", version.pre) };
+    Some(format!("{product}-{}.{}.{}-{release}.{arch}.rpm", version.major, version.minor, version.patch))
 }
 
 #[derive(Clone, Serialize)]
@@ -224,6 +238,19 @@ pub fn check_manual_indexes(input: ManualIndexes, current: &Version, os: &str, a
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linux_package_names_keep_the_installed_variant_architecture_and_release() {
+        let preview = Version::parse("0.3.0-alpha.4").unwrap();
+        let stable = Version::parse("0.3.0").unwrap();
+        assert_eq!(expected_linux_package(true, "aarch64", &preview, true).as_deref(),
+            Some("DezirClip-MyGo_0.3.0-alpha.4_arm64.deb"));
+        assert_eq!(expected_linux_package(false, "x86_64", &preview, false).as_deref(),
+            Some("DezirClip-0.3.0-0.alpha.4.x86_64.rpm"));
+        assert_eq!(expected_linux_package(true, "aarch64", &stable, false).as_deref(),
+            Some("DezirClip-MyGo-0.3.0-1.aarch64.rpm"));
+        assert!(expected_linux_package(false, "riscv64", &stable, true).is_none());
+    }
 
     #[test]
     fn automatic_update_preferences_and_attempt_interval_match_desktop_policy() {

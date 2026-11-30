@@ -157,6 +157,8 @@ async fn show_surface(app:&AppHandle,toggle:bool)->Result<Option<crate::app::sur
 }
 
 fn show_quick_paste_window(app: &AppHandle, window: &tauri::WebviewWindow,ticket:&crate::app::surface_supervisor::SurfaceFallback) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    crate::app::wayland_paste::remember(app, crate::app::wayland_paste::Presenter::Quick);
     let (send, receive) = tokio::sync::oneshot::channel();
     let handle = app.clone();
     let shown_window = window.clone();
@@ -165,15 +167,32 @@ fn show_quick_paste_window(app: &AppHandle, window: &tauri::WebviewWindow,ticket
     // with_window owns its creation lock on this worker. The UI closure must
     // not build/collect auxiliary windows or wait for any worker operation.
     app.run_on_main_thread(move || {
-        let result = (|| {
-            if send.is_closed() || !shown_ticket.current(&handle) {
-                return Err("QuickPasteRequestCancelled".into());
-            }
-            crate::app::window_manager::hide_main_for_quick_paste(
-                &handle, shown_ticket.revision(), deadline, || !send.is_closed())?;
-            show_quick_paste_window_on_ui(&handle, &shown_window, &shown_ticket)
-        })();
-        let _ = send.send(result);
+        #[cfg(target_os = "linux")]
+        let probe_pointer = dzc_platform::runtime::is_native_wayland() && shown_ticket.current(&handle)
+            && crate::app::surface_supervisor::quick_paste_presentation(&handle).ring;
+        let present = move |#[cfg(target_os = "linux")] pointer| {
+            let result = (|| {
+                if send.is_closed() || !shown_ticket.current(&handle) {
+                    return Err("QuickPasteRequestCancelled".into());
+                }
+                crate::app::window_manager::hide_main_for_quick_paste(
+                    &handle, shown_ticket.revision(), deadline, || !send.is_closed())?;
+                show_quick_paste_window_on_ui(
+                    &handle, &shown_window, &shown_ticket,
+                    #[cfg(target_os = "linux")]
+                    pointer,
+                )
+            })();
+            let _ = send.send(result);
+        };
+        #[cfg(target_os = "linux")]
+        if probe_pointer {
+            crate::infrastructure::linux_api::layer_panel::LayerPanel::probe_pointer(present);
+        } else {
+            present(None);
+        }
+        #[cfg(not(target_os = "linux"))]
+        present();
     }).map_err(|error| error.to_string())?;
     let result = tauri::async_runtime::block_on(async {
         tokio::time::timeout_at(tokio::time::Instant::from_std(deadline), receive)
@@ -426,7 +445,20 @@ pub fn dock_quick_paste_ring(
         let slots = presentation.entry_slots(dock.is_some());
         return Ok(Some((dock, slots)));
     }
-    let (rect, _, dock) = crate::app::surface_supervisor::geometry(&app, true)?;
+    // The window manager stops moving the surface at button release. Sample
+    // its grip, since the pointer can already be on another output by now.
+    let origin = window.outer_position().map_err(|error| error.to_string())?;
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    let scale = window.scale_factor().map_err(|error| error.to_string())?;
+    let (width, height) = (f64::from(size.width), f64::from(size.height));
+    let x = match current_dock.as_deref() {
+        Some("left") => 24.0 * scale,
+        Some("right") => width - 24.0 * scale,
+        _ => width / 2.0,
+    };
+    let y = if current_dock.as_deref() == Some("top") { 16.0 * scale } else { height / 2.0 };
+    let point = tauri::PhysicalPosition::new(f64::from(origin.x) + x, f64::from(origin.y) + y);
+    let (rect, _, dock) = crate::app::surface_supervisor::geometry_at(&app, point, true)?;
     if dock == current_dock {
         return Ok(None);
     }
@@ -436,7 +468,12 @@ pub fn dock_quick_paste_ring(
     Ok(Some((dock, slots)))
 }
 
-fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,ticket:&crate::app::surface_supervisor::SurfaceFallback) -> Result<(), String> {
+fn show_quick_paste_window_on_ui(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    ticket: &crate::app::surface_supervisor::SurfaceFallback,
+    #[cfg(target_os = "linux")] pointer: Option<(gtk::gdk::Monitor, f64, f64)>,
+) -> Result<(), String> {
     if !ticket.current(app) {return Err("QuickPasteRequestCancelled".into());}
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
     let presentation = crate::app::surface_supervisor::quick_paste_presentation(app);
@@ -490,15 +527,35 @@ fn show_quick_paste_window_on_ui(app: &AppHandle, window: &tauri::WebviewWindow,
     }
     #[cfg(target_os = "linux")]
     if let Some(layer) = &layer {
+        use gtk::gdk::prelude::MonitorExt;
         if presentation.ring {
-            layer.center(440, 440);
+            let positioned = pointer.is_some_and(|(monitor, x, y)| {
+                let output = monitor.geometry();
+                let size = tauri::PhysicalSize::new(output.width().max(0) as u32, output.height().max(0) as u32);
+                let Ok((rect, _, side)) = crate::app::surface_supervisor::geometry_in_output(
+                    tauri::PhysicalPosition::new(x, y), tauri::PhysicalPosition::new(0, 0), size, 1.0, true,
+                ) else {
+                    return false;
+                };
+                layer.place_on_output(&monitor, rect.x as i32, rect.y as i32, rect.width as i32, rect.height as i32);
+                dock = side;
+                true
+            });
+            if !positioned {
+                layer.center(440, 440);
+            }
         } else {
             layer.center(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         }
     }
     let entry_slots = presentation.entry_slots(dock.is_some());
+    #[cfg(target_os = "linux")]
+    let manual_paste = copy_only && !crate::app::wayland_paste::has_target(crate::app::wayland_paste::Presenter::Quick);
+    #[cfg(not(target_os = "linux"))]
+    let manual_paste = false;
     let _ = app.emit_to(QUICK_PASTE_LABEL, "quick-paste-placement", serde_json::json!({
         "layout": presentation.layout(), "dock": dock, "entry_slots": entry_slots, "copy_only": copy_only,
+        "manual_paste": manual_paste,
         "revision": ticket.revision().to_string(),
         "layer_drag_revision": layer_drag.then(|| ticket.revision().to_string()),
     }));
@@ -596,9 +653,15 @@ pub async fn paste_quick_paste_selection(
     if entry_id == 0 {
         return Err(format!("Invalid entry id: {entry_id}"));
     }
-    let paste_target=clipboard_ops::capture_paste_target(!copy_only).map_err(|error|error.to_string())?;
+    let paste_target = clipboard_ops::capture_paste_target(!copy_only).unwrap_or_default();
+    #[cfg(target_os = "windows")]
+    let can_paste = paste_target.is_some();
+    #[cfg(target_os = "linux")]
+    let can_paste = !copy_only && crate::infrastructure::surface_focus::Target::capture().is_ok();
     let bridge=app.state::<crate::app::ipc_host::DesktopHost>();
     bridge.check_instance(entry_id,expected_host_instance_id.as_deref())?;
+    #[cfg(target_os = "linux")]
+    let queue_state = copy_only.then(|| bridge.queue_state()).transpose()?;
 
     // Remote Host copy needs the explicit plain/rich format choice. The
     // embedded copy already derives it from the record opened by its Host.
@@ -616,6 +679,11 @@ pub async fn paste_quick_paste_selection(
         clipboard_ops::copy_foreground_clipboard_entry(
             window, entry_id, expected_host_instance_id, None, with_format, None,
         ).await?;
+        #[cfg(target_os = "linux")]
+        if let Some((instance, epoch)) = queue_state {
+            crate::app::wayland_paste::finish(&app, crate::app::wayland_paste::Presenter::Quick, instance, epoch).await?;
+            return Ok(());
+        }
         return hide_quick_paste(app);
     }
 
@@ -624,11 +692,11 @@ pub async fn paste_quick_paste_selection(
         state,
         String::new(),
         String::new(),
-        !copy_only,
+        can_paste,
         entry_id,
         false, // quick paste does not consume the entry
         with_format,
-        copy_only.then_some(false),
+        (!can_paste).then_some(false),
         None,
         None,
         None,
@@ -637,8 +705,13 @@ pub async fn paste_quick_paste_selection(
     )
     .await
     .map_err(|e| e.to_string())?;
-    if copy_only {
-        hide_quick_paste(app)?;
+    #[cfg(target_os = "linux")]
+    if let Some((instance, epoch)) = queue_state {
+        crate::app::wayland_paste::finish(&app, crate::app::wayland_paste::Presenter::Quick, instance, epoch).await?;
+        return Ok(());
+    }
+    if !can_paste {
+        return hide_quick_paste(app);
     }
     Ok(())
 }

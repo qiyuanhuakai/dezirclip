@@ -204,6 +204,7 @@ export const en = {
         updater_all_releases: "View releases",
         updater_support_nsis: "Updates in place without manual uninstall. The app will close and restart during installation.",
         updater_support_appimage: "This AppImage can update in place. The app restarts after installation.",
+        updater_support_system_install: "Install the verified update with your system package manager. The system may ask for administrator approval. The app restarts after installation.",
         updater_support_readonly: "The AppImage or its directory is not writable. Move it to a writable location, or download the AppImage for your architecture from the release page.",
         updater_support_package: "Update using your current deb, rpm or Flatpak method. Choose the matching package on the release page; the app will not replace it with an AppImage.",
         updater_support_portable: "Portable copies need manual updates. Get the full package for your platform from the release page, keep the data directory, then replace program files.",

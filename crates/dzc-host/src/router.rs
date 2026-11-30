@@ -430,6 +430,10 @@ impl Host {
                 if can(Permission::ClipboardPaste) && self.actions.can_paste() && self.actions.can_copy() {
                     methods.extend(["desktop.window.target", "desktop.window.paste"]);
                 }
+                #[cfg(target_os = "linux")]
+                if can(Permission::ClipboardPaste) && dzc_platform::runtime::is_native_wayland() {
+                    methods.extend(["desktop.window.target", "desktop.window.paste-current"]);
+                }
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.platform.probe");
                 methods.push("desktop.profile.info");
@@ -544,7 +548,7 @@ impl Host {
         matches!(method, Method::Health | Method::ServiceStatus | Method::PrivacyGet |
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
             Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
-            Method::DesktopWindowPaste | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
+            Method::DesktopWindowTarget | Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
             Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopSystemExplorerRestart)
     }
     fn subscribe(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
@@ -572,7 +576,7 @@ impl Host {
         self.synchronize_privacy()?;
         if self.is_stopping() && !matches!(request.method, Method::ServiceStatus | Method::Health | Method::ServiceStop | Method::ServiceHandoff) { return Err(WireErrorCode::Busy); }
         // Keep another IPC writer from replacing the clipboard between copy and input.
-        let _delivery = if matches!(request.method, Method::DesktopWindowPaste | Method::DesktopQuickPaste | Method::DesktopQueueNext |
+        let _delivery = if matches!(request.method, Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopQuickPaste | Method::DesktopQueueNext |
             Method::DesktopClipboardCopy | Method::DesktopClipboardTransformCopy | Method::DesktopClipboardQrCopy | Method::DesktopClipboardOcrCopy |
             Method::DesktopSurfaceCopy | Method::SurfaceCopy | Method::ClipboardCopy |
             Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopScreenFinish | Method::DesktopScreenSave |
@@ -923,6 +927,10 @@ impl Host {
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopWindowPaste => self.paste_from_window(session, params(request.params)?),
+            #[cfg(target_os = "linux")]
+            Method::DesktopWindowPasteCurrent => self.paste_wayland_current(session, params(request.params)?),
+            #[cfg(not(target_os = "linux"))]
+            Method::DesktopWindowPasteCurrent => Err(WireErrorCode::UnsupportedCapability),
             Method::DesktopHistoryMutate => self.desktop_mutate(session,request.params),
             Method::DesktopPrivacyRules|Method::DesktopPrivacyDecision|Method::DesktopPrivacyFeedback|Method::DesktopPrivacyRemoveRule=>self.desktop_policy(session,request.method,request.params),
             Method::DesktopCaptureBegin | Method::DesktopCaptureWrite | Method::DesktopCaptureFinish

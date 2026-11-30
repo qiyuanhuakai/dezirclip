@@ -47,6 +47,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const [searchQuery, setSearchQuery] = useState("");
   const [ring, setRing] = useState(false);
   const [copyOnly, setCopyOnly] = useState(false);
+  const [manualPaste, setManualPaste] = useState(false);
   const [dock, setDock] = useState<QuickPasteDock>("");
   const [tucked, setTucked] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
@@ -54,6 +55,8 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const ringDragging = useRef(false);
   const placementRevision = useRef<string | null>(null);
   const changingTuck = useRef<string | null>(null);
+  const ringPointerOver = useRef(false);
+  const ringLeaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const layerRevision = useRef<string | null>(null);
   const layerDrag = useRef<{ pointerId: number; x: number; y: number; revision: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -157,7 +160,8 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       captured.invalidate();
       fetchRecent();
     });
-    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean; revision?: string; layer_drag_revision?: string | null }>("quick-paste-placement", ({ payload }) => {
+    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean; manual_paste?: boolean; revision?: string; layer_drag_revision?: string | null }>("quick-paste-placement", ({ payload }) => {
+      clearTimeout(ringLeaveTimer.current);
       placementRevision.current = payload.revision ?? null;
       setTucked(false);
       if (disposed) return;
@@ -175,6 +179,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       layerRevision.current = payload.layer_drag_revision ?? null;
       setRing(nextRing);
       setCopyOnly(payload.copy_only === true);
+      setManualPaste(payload.manual_paste ?? (payload.copy_only === true));
       const side = payload.dock === "left" || payload.dock === "right" || payload.dock === "top" ? payload.dock : "";
       setDock(side);
       const slots = payload.entry_slots;
@@ -226,7 +231,8 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     }
   }, []);
 
-  const tuckRing = async (next: boolean) => {
+  const tuckRing = useCallback(async (next: boolean) => {
+    clearTimeout(ringLeaveTimer.current);
     const revision = placementRevision.current;
     if (!dock || !revision || changingTuck.current === revision) return;
     changingTuck.current = revision;
@@ -238,7 +244,28 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     } finally {
       if (changingTuck.current === revision) changingTuck.current = null;
     }
-  };
+  }, [dock]);
+
+  const queueRingTuck = useCallback(() => {
+    clearTimeout(ringLeaveTimer.current);
+    if (!ring || !dock || tucked || ringPointerOver.current) return;
+    ringLeaveTimer.current = setTimeout(() => {
+      if (!ringPointerOver.current && !layerDrag.current && !ringDragging.current) void tuckRing(true);
+    }, 300);
+  }, [ring, dock, tucked, tuckRing]);
+
+  useEffect(() => {
+    queueRingTuck();
+    const unlisten = listen<boolean>("quick-paste-pointer-inside", ({ payload }) => {
+      ringPointerOver.current = payload;
+      if (payload) clearTimeout(ringLeaveTimer.current);
+      else queueRingTuck();
+    });
+    return () => {
+      clearTimeout(ringLeaveTimer.current);
+      void unlisten.then(remove => remove(), () => undefined);
+    };
+  }, [queueRingTuck]);
 
   // Merge forwarded ref with internal listRef
   const setListRef = useCallback(
@@ -333,10 +360,20 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   useAuxiliaryWindowReady(initialFetchSettled && listenersReady);
 
   return (
-    <QuickPastePanel className={ring ? "quick-paste-window--rings" : undefined}>
+    <QuickPastePanel className={ring ? "quick-paste-window--rings" : undefined}
+      onPointerEnter={event => {
+        if (event.pointerType !== "mouse") return;
+        ringPointerOver.current = true;
+        clearTimeout(ringLeaveTimer.current);
+      }}
+      onPointerLeave={event => {
+        if (event.pointerType !== "mouse") return;
+        ringPointerOver.current = false;
+        queueRingTuck();
+      }}>
       {!ring && <>
       <PrivacyStatusBanner t={t} />
-      {copyOnly && <div role="status" className="quick-paste-window__empty">选择后复制，再到目标应用粘贴</div>}
+      {manualPaste && <div role="status" className="quick-paste-window__empty">选择后复制，再到目标应用粘贴</div>}
       <QuickPasteSearch
         ref={inputRef}
         aria-label="搜索..."
@@ -389,7 +426,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
           aria-label="收起快速粘贴" title="收起快速粘贴" onClick={() => void tuckRing(true)}>
           <span aria-hidden="true" />
         </button>}
-        <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel="剪贴板类型" entryLabel={copyOnly ? "选择要复制的条目" : "剪贴板条目"}
+        <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel="剪贴板类型" entryLabel={manualPaste ? "选择要复制的条目" : "剪贴板条目"}
         categories={RING_TYPES.map(([id, label]) => ({ id, label, compactLabel: id === "rich_text" ? "富文" : label, active: activeCategory === id,
           onHighlight: () => hoverCategory(id), onSelect: () => hoverCategory(id) }))}
         entries={filtered.map((entry, i) => ({ id: entry.id, label: entry.preview?.trim() || RING_TYPES.find(([kind]) => kind === activeCategory)?.[1] || "—",

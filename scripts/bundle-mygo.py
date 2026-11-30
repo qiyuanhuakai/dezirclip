@@ -178,7 +178,7 @@ def main():
                 verify = runpy.run_path(str(ROOT / 'scripts/tests/mygo-installer-windows.py'))['verify']
                 verify(installer, stage_dir, native_main=True, focused=True)
     for file in output.iterdir():
-        if file.suffix in {'.AppImage', '.exe', '.deb'}:
+        if file.suffix in {'.AppImage', '.exe', '.deb', '.rpm'}:
             run([pnpm, 'exec', 'tauri', 'signer', 'sign', '--app-version', version, file], cwd=ROOT)
 
 

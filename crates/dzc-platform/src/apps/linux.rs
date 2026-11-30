@@ -17,16 +17,23 @@ fn read_desktop_metadata(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn application_dirs() -> Vec<PathBuf> {
+fn data_dirs() -> Vec<PathBuf> {
     let system = std::env::var_os("XDG_DATA_DIRS")
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    dirs::data_dir()
+    let user = dirs::data_dir();
+    let flatpak = user.as_ref().map(|dir| dir.join("flatpak/exports/share"));
+    user
         .into_iter()
         .chain(std::env::split_paths(&system))
+        .chain(flatpak)
+        .chain([PathBuf::from("/var/lib/flatpak/exports/share"), PathBuf::from("/var/lib/snapd/desktop")])
         .filter(|base| base.is_absolute())
-        .map(|base| base.join("applications"))
         .collect()
+}
+
+fn application_dirs() -> impl Iterator<Item = PathBuf> {
+    data_dirs().into_iter().map(|base| base.join("applications"))
 }
 
 pub enum Handler { System, Desktop(PathBuf), Executable(PathBuf) }
@@ -177,46 +184,16 @@ pub fn get_associated_apps(extension: String) -> io::Result<Vec<AppInfo>> {
 }
 
 pub fn get_executable_icon(executable_path: String) -> io::Result<Option<String>> {
-    let dirs = application_dirs();
-
-    let target_name = Path::new(&executable_path)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| executable_path.clone());
-
-    for dir in dirs {
-        if !dir.exists() {
-            continue;
-        }
-        if let Ok(entries) = read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) == Some("desktop") {
-                    if let Some(exec) = get_desktop_field(&path, "Exec") {
-                        let cleaned = strip_field_codes(&exec);
-                        let exec_name = Path::new(&cleaned)
-                            .file_name()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or(&cleaned);
-                        if exec_name == target_name || cleaned == executable_path {
-                            if let Some(icon) = get_desktop_field(&path, "Icon") {
-                                return Ok(resolve_icon_path(&icon));
-                            }
-                            return Ok(None);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(None)
+    Ok(lookup_source_icon(Some(&executable_path), None))
 }
 
 pub fn get_source_app_icon(executable_path: String) -> io::Result<Option<String>> {
+    history_source_app_icon(Some(&executable_path), None)
+}
+
+pub fn history_source_app_icon(executable_path: Option<&str>, source: Option<&str>) -> io::Result<Option<String>> {
     use base64::Engine;
-    let Some(path) = get_executable_icon(executable_path)? else { return Ok(None); };
+    let Some(path) = lookup_source_icon(executable_path, source) else { return Ok(None); };
     let path = Path::new(&path);
     let mime = match path.extension().and_then(|extension| extension.to_str()) {
         Some("png") => "image/png",
@@ -226,6 +203,72 @@ pub fn get_source_app_icon(executable_path: String) -> io::Result<Option<String>
     };
     let bytes = dzc_core::filesystem::read_bounded_regular(path, 256 * 1024)?;
     Ok(Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
+}
+
+fn app_key(name: &str) -> String {
+    name.trim().trim_end_matches(".desktop").trim_end_matches("-bin").to_ascii_lowercase()
+}
+
+fn command_name(exec: &str) -> Option<String> {
+    let command = exec.trim_start();
+    let executable = if let Some(quoted) = command.strip_prefix('"') {
+        quoted.split_once('"')?.0
+    } else {
+        let mut parts = command.split_whitespace();
+        let initial = parts.next()?;
+        if Path::new(initial).file_name()?.to_str()? == "env" {
+            parts.find(|part| !part.contains('=') && !part.starts_with('-'))?
+        } else {
+            initial
+        }
+    };
+    Some(app_key(Path::new(executable).file_name()?.to_str()?))
+}
+
+fn lookup_source_icon(executable: Option<&str>, source: Option<&str>) -> Option<String> {
+    let records = application_dirs().filter_map(|dir| read_dir(dir).ok()).flatten().flatten().map(|entry| entry.path());
+    lookup_source_icon_in(executable, source, records)
+}
+
+fn lookup_source_icon_in(executable: Option<&str>, source: Option<&str>, records: impl Iterator<Item = PathBuf>) -> Option<String> {
+    let exec_name = executable.and_then(|path| Path::new(path).file_name()?.to_str()).map(app_key);
+    let source = source.map(app_key).filter(|key| !key.is_empty());
+    if exec_name.is_none() && source.is_none() {
+        return None;
+    }
+    let matches = |candidate: &str| {
+        let candidate = app_key(candidate);
+        exec_name.as_ref() == Some(&candidate) || source.as_ref() == Some(&candidate)
+    };
+    let mut fallback = None;
+    for path in records {
+        if path.extension().and_then(|extension| extension.to_str()) != Some("desktop") { continue; }
+        let Some(content) = read_desktop_metadata(&path) else { continue; };
+        let section = content.lines().skip_while(|line| line.trim() != "[Desktop Entry]").skip(1)
+            .take_while(|line| !line.trim_start().starts_with('['));
+        let (mut icon, mut exec, mut wm_class, mut name) = (None, None, None, None);
+        for (key, value) in section.filter_map(|line| line.split_once('=')) {
+            match key.trim() {
+                "Icon" => icon = Some(value.trim()),
+                "Exec" => exec = Some(value.trim()),
+                "StartupWMClass" => wm_class = Some(value.trim()),
+                "Name" => name = Some(value.trim()),
+                _ => {}
+            }
+        }
+        let Some(icon) = icon else { continue; };
+        let command = exec.and_then(command_name);
+        if command.as_ref().is_some_and(|candidate| exec_name.as_ref() == Some(candidate)) {
+            if let Some(resolved) = resolve_icon_path(icon) { return Some(resolved); }
+        }
+        let by_id = path.file_stem().and_then(|value| value.to_str())
+            .is_some_and(|id| matches(id) || id.rsplit_once('.').is_some_and(|(_, tail)| matches(tail)));
+        if fallback.is_none() && (by_id || wm_class.is_some_and(matches) || name.is_some_and(matches)
+            || command.as_ref().is_some_and(|candidate| source.as_ref() == Some(candidate))) {
+            fallback = resolve_icon_path(icon);
+        }
+    }
+    fallback
 }
 
 fn parse_desktop_file(path: &Path) -> Option<AppInfo> {
@@ -287,29 +330,6 @@ fn parse_desktop_file(path: &Path) -> Option<AppInfo> {
     })
 }
 
-fn get_desktop_field(path: &Path, field: &str) -> Option<String> {
-    let content = read_desktop_metadata(path)?;
-    let mut in_desktop_entry = false;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if trimmed == "[Desktop Entry]" {
-            in_desktop_entry = true;
-            continue;
-        } else if trimmed.starts_with('[') && trimmed.ends_with(']') {
-            in_desktop_entry = false;
-            continue;
-        }
-        if in_desktop_entry {
-            if let Some((key, value)) = trimmed.split_once('=') {
-                if key.trim() == field {
-                    return Some(value.trim().to_string());
-                }
-            }
-        }
-    }
-    None
-}
-
 fn strip_field_codes(exec: &str) -> String {
     let mut result = String::with_capacity(exec.len());
     let mut chars = exec.chars().peekable();
@@ -331,68 +351,52 @@ fn strip_field_codes(exec: &str) -> String {
 
 fn resolve_icon_path(icon_name: &str) -> Option<String> {
     let path = Path::new(icon_name);
-    if path.is_absolute() && path.exists() {
-        return Some(icon_name.to_string());
+    if path.is_absolute() {
+        return existing_icon(path);
     }
-
-    let candidates: Vec<PathBuf> = vec![
-        PathBuf::from(format!(
-            "/usr/share/icons/hicolor/48x48/apps/{}.png",
-            icon_name
-        )),
-        PathBuf::from(format!(
-            "/usr/share/icons/hicolor/64x64/apps/{}.png",
-            icon_name
-        )),
-        PathBuf::from(format!(
-            "/usr/share/icons/hicolor/128x128/apps/{}.png",
-            icon_name
-        )),
-        PathBuf::from(format!(
-            "/usr/share/icons/hicolor/256x256/apps/{}.png",
-            icon_name
-        )),
-        PathBuf::from(format!(
-            "/usr/share/icons/hicolor/scalable/apps/{}.svg",
-            icon_name
-        )),
-        PathBuf::from(format!(
-            "/usr/share/icons/hicolor/48x48/apps/{}.svg",
-            icon_name
-        )),
-        PathBuf::from(format!("/usr/share/pixmaps/{}.png", icon_name)),
-        PathBuf::from(format!("/usr/share/pixmaps/{}.svg", icon_name)),
-        PathBuf::from(format!("/usr/share/pixmaps/{}.xpm", icon_name)),
-    ];
-
-    for p in &candidates {
-        if p.exists() {
-            return Some(p.to_string_lossy().to_string());
+    if path.file_name().and_then(|name| name.to_str()) != Some(icon_name) {
+        return None;
+    }
+    let names = if path.extension().and_then(|ext| ext.to_str())
+        .is_some_and(|ext| matches!(ext, "png" | "svg" | "jpg" | "jpeg" | "xpm")) {
+        vec![icon_name.to_owned()]
+    } else {
+        ["png", "svg", "xpm"].map(|ext| format!("{icon_name}.{ext}")).to_vec()
+    };
+    let data = data_dirs();
+    let roots: Vec<_> = dirs::home_dir().into_iter().map(|home| home.join(".icons"))
+        .chain(data.iter().map(|base| base.join("icons"))).collect();
+    for theme in ["hicolor", "breeze", "breeze-dark", "Adwaita"] {
+        if let Some(icon) = roots.iter().find_map(|root| icon_in_theme(&root.join(theme), &names)) {
+            return Some(icon);
         }
     }
+    data.iter().find_map(|base| icon_in_directory(&base.join("pixmaps"), &names))
+        .or_else(|| roots.iter().find_map(|root| {
+            icon_in_directory(root, &names).or_else(|| read_dir(root).ok()?.flatten()
+                .find_map(|entry| icon_in_theme(&entry.path(), &names)))
+        }))
+}
 
-    if let Ok(entries) = read_dir("/usr/share/icons/") {
-        for entry in entries.flatten() {
-            let theme_path = entry.path();
-            if !theme_path.is_dir() {
-                continue;
-            }
-            let theme_name = theme_path.file_name().and_then(|s| s.to_str())?;
-            if theme_name == "hicolor" {
-                continue;
-            }
-            let sizes = vec!["48x48", "64x64", "128x128", "256x256", "scalable"];
-            for size in sizes {
-                let ext = if size == "scalable" { "svg" } else { "png" };
-                let candidate = theme_path.join(format!("{}/apps/{}.{}", size, icon_name, ext));
-                if candidate.exists() {
-                    return Some(candidate.to_string_lossy().to_string());
-                }
-            }
+fn icon_in_theme(theme: &Path, names: &[String]) -> Option<String> {
+    if !theme.is_dir() { return None; }
+    for size in ["48", "64", "32", "24", "22", "16", "128", "256", "512"] {
+        if let Some(icon) = icon_in_directory(&theme.join(format!("{size}x{size}/apps")), names)
+            .or_else(|| icon_in_directory(&theme.join("apps").join(size), names)) {
+            return Some(icon);
         }
     }
+    icon_in_directory(&theme.join("scalable/apps"), names)
+        .or_else(|| icon_in_directory(&theme.join("apps/scalable"), names))
+}
 
-    None
+fn icon_in_directory(directory: &Path, names: &[String]) -> Option<String> {
+    names.iter().find_map(|name| existing_icon(&directory.join(name)))
+}
+
+fn existing_icon(path: &Path) -> Option<String> {
+    if !path.is_file() { return None; }
+    std::fs::canonicalize(path).ok()?.into_os_string().into_string().ok()
 }
 
 fn map_to_mime(content_type: &str) -> String {
@@ -404,5 +408,36 @@ fn map_to_mime(content_type: &str) -> String {
         "html" | "htm" => "text/html".to_string(),
         "video" | "mp4" | "mkv" | "avi" | "mov" | "webm" => "video/mp4".to_string(),
         _ => ct,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_icons_match_quoted_commands_launch_arguments_and_window_class() {
+        let root = std::env::temp_dir().join(format!("dzc-source-icons-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir(&root).unwrap();
+        let desktop = root.join("com.fixture.Editor.desktop");
+        let icon = root.join("fixture.svg");
+        std::fs::write(&icon, b"<svg/>").unwrap();
+        std::fs::write(&desktop, format!(
+            "[Desktop Entry]\nName=Fixture Editor\nExec=\"/opt/Fixture Editor/editor-bin\" --new-window %U\nStartupWMClass=fixture-window\nIcon={}\n",
+            icon.display(),
+        )).unwrap();
+        let expected = existing_icon(&icon);
+        assert!(expected.is_some());
+        for (path, source) in [
+            (Some("/opt/Fixture Editor/editor-bin"), None),
+            (None, Some("fixture-window")),
+            (None, Some("com.fixture.Editor")),
+        ] {
+            assert_eq!(lookup_source_icon_in(path, source, std::iter::once(desktop.clone())), expected);
+        }
+        assert_eq!(command_name("env GTK_THEME=Adwaita /usr/bin/fixture %F").as_deref(), Some("fixture"));
+        std::fs::remove_file(icon).unwrap();
+        std::fs::remove_file(desktop).unwrap();
+        std::fs::remove_dir(root).unwrap();
     }
 }

@@ -423,7 +423,8 @@ export function expectedDesktopCandidateFiles(version, target, archPackages = tr
     signed.push(`DezirClip_${value}_${debArch}.deb`, `DezirClip-MyGo_${value}_${debArch}.deb`);
     const rpm = rpmBundleConfig(value);
     const rpmSuffix = `${rpm.version}-${rpm.bundle.linux.rpm.release}.${rpmArch}.rpm`;
-    names.push(`DezirClip-${rpmSuffix}`, `DezirClip-MyGo-${rpmSuffix}`);
+    const signedRpm = compareVersions(value, '0.3.0-alpha.4') >= 0;
+    (signedRpm ? signed : names).push(`DezirClip-${rpmSuffix}`, `DezirClip-MyGo-${rpmSuffix}`);
     if (amd64 && archPackages) {
       const match = /^([0-9]+\.[0-9]+\.[0-9]+)(?:-([a-z]+)\.?([0-9]+))?$/.exec(value);
       if (!match) throw new Error('Invalid Arch Linux package version');

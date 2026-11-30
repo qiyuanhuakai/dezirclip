@@ -1,5 +1,6 @@
 use crate::app_state::SettingsState;
 use crate::global_state::*;
+#[cfg(target_os = "windows")]
 use dzc_core::api::HistoryService;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager};
@@ -290,237 +291,159 @@ pub(super) fn start_edge_docking_monitor(app_handle: AppHandle) {
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn start_edge_docking_monitor(app_handle: AppHandle) {
-    use std::thread;
-    use std::time::Duration;
-    use tauri::PhysicalPosition;
-    use x11rb::connection::Connection;
-    use x11rb::protocol::xproto::ConnectionExt;
-    use x11rb::protocol::xproto::KeyButMask;
+#[derive(Clone, Copy)]
+struct X11Dock {
+    side: i32,
+    position: tauri::PhysicalPosition<i32>,
+    strip: (i32, i32, i32, i32),
+    armed: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl X11Dock {
+    fn contains(self, x: f64, y: f64) -> bool {
+        let (left, top, right, bottom) = self.strip;
+        (f64::from(left)..f64::from(right)).contains(&x)
+            && (f64::from(top)..f64::from(bottom)).contains(&y)
+    }
+}
+
+#[cfg(target_os = "linux")]
+static X11_DOCK: std::sync::Mutex<Option<X11Dock>> = std::sync::Mutex::new(None);
+
+#[cfg(target_os = "linux")]
+pub(crate) fn x11_docked_position() -> Option<tauri::PhysicalPosition<i32>> {
+    X11_DOCK.lock().ok()?.as_ref().map(|dock| dock.position)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn park_x11_docked_window(app: &AppHandle, window: &tauri::WebviewWindow) -> bool {
+    if dzc_platform::runtime::is_native_wayland()
+        || !app.state::<SettingsState>().edge_docking.load(Ordering::Relaxed)
+    {
+        return false;
+    }
+    let Some(mut dock) = x11_dock(window) else { return false; };
+    dock.armed = app.cursor_position().is_ok_and(|point| !dock.contains(point.x, point.y));
+
+    // Store the visible geometry before unmapping. X11 window managers are
+    // free to forget a hidden window's position, and the WebView can be freed.
+    if let Ok(mut saved) = X11_DOCK.lock() {
+        *saved = Some(dock);
+    } else {
+        return false;
+    }
+    CURRENT_DOCK.store(dock.side, Ordering::Relaxed);
+    IS_HIDDEN.store(true, Ordering::Release);
+    if window.hide().is_err() {
+        IS_HIDDEN.store(false, Ordering::Release);
+        return false;
+    }
+    if !WINDOW_PINNED.swap(true, Ordering::Relaxed) {
+        let _ = window.set_always_on_top(true);
+        let _ = app.emit("window-pinned-changed", true);
+    }
+    let _ = window.set_focusable(false);
+    NAVIGATION_ENABLED.store(false, Ordering::SeqCst);
+    NAVIGATION_MODE_ACTIVE.store(false, Ordering::SeqCst);
+    crate::app::webview_memory::lower_window_memory(window, "linux-edge-dock-hide");
+    crate::app::idle_destroyer::mark_hidden();
+    true
+}
+
+#[cfg(target_os = "linux")]
+fn x11_dock(window: &tauri::WebviewWindow) -> Option<X11Dock> {
+    let position = window.outer_position().ok()?;
+    let size = window.outer_size().ok()?;
+    let monitor = window.current_monitor().ok()??;
+    let origin = monitor.position();
+    let screen = monitor.size();
+    let (right, bottom) = (origin.x + screen.width as i32, origin.y + screen.height as i32);
+    let (win_right, win_bottom) = (position.x + size.width as i32, position.y + size.height as i32);
+    let (x0, y0) = (position.x.max(origin.x), position.y.max(origin.y));
+    let (x1, y1) = (win_right.min(right), win_bottom.min(bottom));
+    if x0 >= x1 || y0 >= y1 {
+        return None;
+    }
+    let edge = 5;
+    let (side, x, y, strip) = if position.y.abs_diff(origin.y) <= edge {
+        (1, position.x, origin.y, (x0, origin.y, x1, origin.y + edge as i32))
+    } else if position.x.abs_diff(origin.x) <= edge {
+        (2, origin.x, position.y, (origin.x, y0, origin.x + edge as i32, y1))
+    } else if win_right.abs_diff(right) <= edge {
+        (3, right - size.width as i32, position.y, (right - edge as i32, y0, right, y1))
+    } else {
+        return None;
+    };
+    Some(X11Dock { side, position: tauri::PhysicalPosition::new(x, y), strip, armed: false })
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn start_edge_docking_monitor(app: AppHandle) {
+    use std::{thread, time::Duration};
+    use x11rb::{
+        connection::Connection,
+        protocol::xproto::{ConnectionExt, KeyButMask},
+    };
 
     thread::spawn(move || {
-        let (conn, screen_num) = match x11rb::connect(None) {
-            Ok(v) => v,
-            Err(_) => return,
-        };
-        let screen = match conn.setup().roots.get(screen_num) {
-            Some(s) => s,
-            None => return,
-        };
+        let Ok((conn, screen)) = x11rb::connect(None) else { return; };
+        let Some(screen) = conn.setup().roots.get(screen) else { return; };
         let root = screen.root;
 
         loop {
             thread::sleep(Duration::from_millis(150));
-
-            let settings = match app_handle.try_state::<SettingsState>() {
-                Some(s) => s,
-                None => continue,
-            };
-
-            if !settings.edge_docking.load(Ordering::Relaxed) {
-                if IS_HIDDEN.load(Ordering::Relaxed) {
-                    if app_handle.get_webview_window("main").is_some() {
-                        crate::app::idle_destroyer::show_main_window_from_edge(
-                            &app_handle, None, false, "linux-edge-docking-disabled-show",
-                        );
+            let Some(settings) = app.try_state::<SettingsState>() else { continue; };
+            let enabled = settings.edge_docking.load(Ordering::Relaxed);
+            let hidden = IS_HIDDEN.load(Ordering::Acquire);
+            if hidden && !enabled {
+                crate::app::idle_destroyer::show_main_window_from_edge(
+                    &app, x11_docked_position(), false, "linux-edge-docking-disabled-show",
+                );
+            }
+            if !enabled {
+                continue;
+            }
+            let Ok(cookie) = conn.query_pointer(root) else { continue; };
+            let Ok(pointer) = cookie.reply() else { continue; };
+            if pointer.mask.intersects(KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3) {
+                continue;
+            }
+            let (x, y) = (f64::from(pointer.root_x), f64::from(pointer.root_y));
+            if hidden {
+                let position = X11_DOCK.lock().ok().and_then(|mut saved| {
+                    let dock = saved.as_mut()?;
+                    let inside = dock.contains(x, y);
+                    if !inside {
+                        dock.armed = true;
                     }
+                    (inside && dock.armed).then_some(dock.position)
+                });
+                if let Some(position) = position {
+                    crate::app::idle_destroyer::show_main_window_from_edge(
+                        &app, Some(position), true, "linux-edge-dock-show",
+                    );
                 }
                 continue;
             }
-
-            if let Some(window) = app_handle.get_webview_window("main") {
-                if window.is_minimized().unwrap_or(false) {
-                    continue;
-                }
-
-                let is_window_visible = window.is_visible().unwrap_or(true);
-                let is_hidden_by_edge = IS_HIDDEN.load(Ordering::Relaxed);
-
-                if !is_window_visible && !is_hidden_by_edge {
-                    continue;
-                }
-
-                let last_show = LAST_SHOW_TIMESTAMP.load(Ordering::Relaxed);
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap()
-                    .as_millis() as u64;
-
-                if !is_hidden_by_edge
-                    && NAVIGATION_ENABLED.load(Ordering::SeqCst)
-                    && now.saturating_sub(last_show) < 800
-                {
-                    continue;
-                }
-
-                if now.saturating_sub(last_show) < 500 {
-                    continue;
-                }
-
-                let reply = match conn.query_pointer(root) {
-                    Ok(cookie) => match cookie.reply() {
-                        Ok(r) => r,
-                        Err(_) => continue,
-                    },
-                    Err(_) => continue,
-                };
-                let point_x = reply.root_x as i32;
-                let point_y = reply.root_y as i32;
-                let pointer_buttons = u16::from(reply.mask)
-                    & (u16::from(KeyButMask::BUTTON1)
-                        | u16::from(KeyButMask::BUTTON2)
-                        | u16::from(KeyButMask::BUTTON3));
-                let is_pointer_button_down = pointer_buttons != 0;
-
-                let win_pos = match window.outer_position() {
-                    Ok(p) => p,
-                    Err(_) => continue,
-                };
-                let win_size = match window.outer_size() {
-                    Ok(s) => s,
-                    Err(_) => continue,
-                };
-
-                let rect_left = win_pos.x;
-                let rect_top = win_pos.y;
-                let rect_right = win_pos.x + win_size.width as i32;
-                let rect_bottom = win_pos.y + win_size.height as i32;
-
-                let monitor = match window.current_monitor() {
-                    Ok(Some(m)) => m,
-                    _ => continue,
-                };
-                let screen_size = monitor.size();
-                let screen_pos = monitor.position();
-
-                let screen_left = screen_pos.x;
-                let screen_top = screen_pos.y;
-                let screen_right = screen_pos.x + screen_size.width as i32;
-                let screen_bottom = screen_pos.y + screen_size.height as i32;
-
-                let threshold = 5;
-                let is_mouse_near_edge = if is_hidden_by_edge {
-                    let current_dock = CURRENT_DOCK.load(Ordering::Relaxed);
-                    match current_dock {
-                        1 => point_y <= screen_top + threshold,
-                        2 => point_x <= screen_left + threshold,
-                        3 => point_x >= screen_right - threshold,
-                        _ => false,
-                    }
-                } else {
-                    false
-                };
-
-                let is_mouse_in = if is_hidden_by_edge {
-                    is_mouse_near_edge
-                } else {
-                    point_x >= rect_left
-                        && point_x <= rect_right
-                        && point_y >= rect_top
-                        && point_y <= rect_bottom
-                };
-
-                let window_center_x = (rect_left + rect_right) / 2;
-                let window_center_y = (rect_top + rect_bottom) / 2;
-                let is_on_current_monitor = window_center_x >= screen_left
-                    && window_center_x < screen_right
-                    && window_center_y >= screen_top
-                    && window_center_y < screen_bottom;
-
-                if !is_hidden_by_edge && !is_on_current_monitor {
-                    if IS_HIDDEN.load(Ordering::Relaxed) {
-                        IS_HIDDEN.store(false, Ordering::Relaxed);
-                        CURRENT_DOCK.store(0, Ordering::Relaxed);
-                    }
-                    continue;
-                }
-
-                let mut dock = DockPosition::None;
-                if rect_top <= screen_top + threshold {
-                    dock = DockPosition::Top;
-                } else if rect_left <= screen_left + threshold {
-                    dock = DockPosition::Left;
-                } else if rect_right >= screen_right - threshold {
-                    dock = DockPosition::Right;
-                }
-
-                if is_hidden_by_edge {
-                    if is_mouse_in {
-                        let current_dock = CURRENT_DOCK.load(Ordering::Relaxed);
-                        let dock_actual = match current_dock {
-                            1 => DockPosition::Top,
-                            2 => DockPosition::Left,
-                            3 => DockPosition::Right,
-                            _ => DockPosition::None,
-                        };
-
-                        if dock_actual != DockPosition::None {
-                            let target = match dock_actual {
-                                DockPosition::Top => Some(PhysicalPosition::new(rect_left, screen_top)),
-                                DockPosition::Left => Some(PhysicalPosition::new(screen_left, rect_top)),
-                                DockPosition::Right => Some(PhysicalPosition::new(screen_right - (rect_right - rect_left), rect_top)),
-                                _ => None,
-                            };
-                            crate::app::idle_destroyer::show_main_window_from_edge(
-                                &app_handle, target, true, "linux-edge-dock-show",
-                            );
-                        }
-                    }
-                } else if dock != DockPosition::None {
-                    if is_mouse_in || is_pointer_button_down || compact_preview_visible(&app_handle) {
-                        continue;
-                    }
-
-                    if !IS_HIDDEN.load(Ordering::Relaxed) {
-                        if !WINDOW_PINNED.load(Ordering::Relaxed) {
-                            WINDOW_PINNED.store(true, Ordering::Relaxed);
-                            let _ = window.set_always_on_top(true);
-                            let _ = window.set_focusable(false);
-                            let _ = app_handle.emit("window-pinned-changed", true);
-                        }
-
-                        match dock {
-                            DockPosition::Top => {
-                                CURRENT_DOCK.store(1, Ordering::Relaxed);
-                            }
-                            DockPosition::Left => {
-                                CURRENT_DOCK.store(2, Ordering::Relaxed);
-                            }
-                            DockPosition::Right => {
-                                CURRENT_DOCK.store(3, Ordering::Relaxed);
-                            }
-                            _ => {}
-                        }
-                        IS_HIDDEN.store(true, Ordering::Relaxed);
-                        let _ = window.hide();
-                        crate::app::webview_memory::lower_window_memory(
-                            &window,
-                            "linux-edge-dock-hide",
-                        );
-                        let now = std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .unwrap()
-                            .as_millis() as u64;
-                        LAST_SHOW_TIMESTAMP.store(now, Ordering::Relaxed);
-                    }
-                } else if IS_HIDDEN.load(Ordering::Relaxed) {
-                    IS_HIDDEN.store(false, Ordering::Relaxed);
-                    CURRENT_DOCK.store(0, Ordering::Relaxed);
-
-                    let mut user_pinned = WINDOW_PINNED.load(Ordering::Relaxed);
-                    if let Some(db_state) = app_handle.try_state::<HistoryService>() {
-                        if let Ok(pinned) = db_state.window_pinned() {
-                            user_pinned = pinned;
-                        }
-                    }
-
-                    let prev = WINDOW_PINNED.swap(user_pinned, Ordering::Relaxed);
-                    if prev != user_pinned {
-                        let _ = window.set_always_on_top(user_pinned);
-                        let _ = window.set_focusable(!user_pinned);
-                        let _ = app_handle.emit("window-pinned-changed", user_pinned);
-                    }
-                }
+            let Some(window) = app.get_webview_window("main") else { continue; };
+            if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(false)
+                || window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false)
+                || compact_preview_visible(&app)
+            {
+                continue;
+            }
+            let last_show = LAST_SHOW_TIMESTAMP.load(Ordering::Relaxed);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default().as_millis() as u64;
+            if now.saturating_sub(last_show) < 800 {
+                continue;
+            }
+            let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else { continue; };
+            let within_window = (f64::from(position.x)..f64::from(position.x) + f64::from(size.width)).contains(&x)
+                && (f64::from(position.y)..f64::from(position.y) + f64::from(size.height)).contains(&y);
+            if !within_window {
+                park_x11_docked_window(&app, &window);
             }
         }
     });

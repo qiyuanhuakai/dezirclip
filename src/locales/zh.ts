@@ -208,6 +208,7 @@ export const zh = {
         updater_all_releases: "查看发布版本",
         updater_support_nsis: "可原位升级，无需手动卸载；安装时应用会退出并重新启动。",
         updater_support_appimage: "可更新当前 AppImage；安装完成后应用会重新启动。",
+        updater_support_system_install: "使用系统软件包管理器安装已验证的更新，系统可能要求管理员授权。安装完成后应用会重新启动。",
         updater_support_readonly: "当前 AppImage 或所在目录不可写。请移到可写目录，或在发布页下载对应架构的 AppImage。",
         updater_support_package: "请按当前安装方式更新 deb、rpm 或 Flatpak。在此版本发布页选择对应软件包，应用内不会用 AppImage 覆盖它。",
         updater_support_portable: "便携版需要手动更新。请在发布页获取对应平台的完整包，保留 data 目录后替换程序文件。",

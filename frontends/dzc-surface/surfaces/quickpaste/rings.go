@@ -73,10 +73,13 @@ func (p *Panel) scheduleRingDock(window *mygo.Window) {
 				p.ringDragBlur = false
 				window.Focus()
 			}
-			cursor := mygo.Screen.CursorScreenPoint()
-			area := mygo.Screen.DisplayNearestPoint(cursor).WorkArea
+			bounds := window.ContentBounds()
+			x, y := ringGripOrigin(float32(bounds.Width), float32(bounds.Height), p.ringDock)
+			// Native movement ends at release even when the pointer moves on.
+			grip := mygo.Point{X: bounds.X + int(x+ringGripWidth/2), Y: bounds.Y + int(y+ringGripHeight/2)}
+			area := mygo.Screen.DisplayNearestPoint(grip).WorkArea
 			if area.Width > 0 && area.Height > 0 {
-				p.applyRingDrop(window, cursor, area, false)
+				p.applyRingDrop(window, grip, area, false)
 			}
 		})
 	})
@@ -90,27 +93,47 @@ func (p *Panel) applyRingDrop(window *mygo.Window, cursor mygo.Point, area mygo.
 		p.pointerKnown = false
 		window.SetContentBounds(bounds)
 		window.Invalidate()
+		p.scheduleRingTuck()
 	}
 }
 
-func (p *Panel) trackLayerRingDrag(grip ui.Element, x, y float32) {
+func (p *Panel) layerRingInput(event ui.InputEvent, x, y float32) bool {
 	// The compositor owns pointer coordinates. Keep the layer fixed during
 	// the implicit grab so every event has the same surface-local origin.
-	pointerX, pointerY, _ := grip.PointerPosition()
-	if _, _, released := grip.DragEnded(); !released {
-		return
+	if event.Button != 0 {
+		return false
 	}
-	window := p.window
-	content := window.ContentBounds()
-	area := mygo.Screen.DisplayMatching(content).WorkArea
-	if area.Width < 1 || area.Height < 1 {
-		return
+	switch event.Kind {
+	case ui.InputPointerDown:
+		p.ringPress = &[2]float32{event.X, event.Y}
+		return true
+	case ui.InputPointerUp:
+		press := p.ringPress
+		p.ringPress = nil
+		if press == nil || event.Canceled {
+			return true
+		}
+		dx, dy := event.X-press[0], event.Y-press[1]
+		if dx*dx+dy*dy < 16 {
+			return true
+		}
+		window, display := p.window, p.model.Display
+		content := window.ContentBounds()
+		area := mygo.Screen.DisplayMatching(content).WorkArea
+		cursor := mygo.Point{
+			X: content.X + int(x+event.X),
+			Y: content.Y + int(y+event.Y),
+		}
+		mygo.RunOnMain(func() {
+			if window == p.window && p.model.Visible && display == p.model.Display &&
+				area.Width > 0 && area.Height > 0 {
+				p.applyRingDrop(window, cursor, area, true)
+			}
+		})
+		return true
+	default:
+		return false
 	}
-	cursor := mygo.Point{
-		X: content.X + int(x+pointerX),
-		Y: content.Y + int(y+pointerY),
-	}
-	p.applyRingDrop(window, cursor, area, true)
 }
 
 const ringGripWidth, ringGripHeight = float32(48), float32(32)
@@ -139,7 +162,7 @@ func (p *Panel) drawRingGrip(c *ui.Context, size ui.Rect, tint ui.Color) {
 		Size(ringGripWidth, ringGripHeight).Radius(12).Background(fill).
 		Border(1, c.Theme().Text.Alpha(.15)).Cursor(ui.CursorMove)
 	if platform.IsLayerShell(p.window) {
-		p.trackLayerRingDrag(grip, x, y)
+		grip.HandleInput(func(event ui.InputEvent) bool { return p.layerRingInput(event, x, y) })
 	} else {
 		grip.DragWindow()
 	}
@@ -156,6 +179,37 @@ func (p *Panel) drawRingGrip(c *ui.Context, size ui.Rect, tint ui.Color) {
 }
 
 const ringTabThickness, ringTabLength = 24, 76
+
+func (p *Panel) cancelRingTuck() {
+	if p.ringLeave != nil {
+		p.ringLeave.Stop()
+		p.ringLeave = nil
+	}
+}
+
+func (p *Panel) scheduleRingTuck() {
+	p.cancelRingTuck()
+	if p.ringDock == "" || p.ringExpanded != nil {
+		return
+	}
+	window, display := p.window, p.model.Display
+	var timer *time.Timer
+	timer = time.AfterFunc(300*time.Millisecond, func() {
+		mygo.RunOnMain(func() {
+			if p.ringLeave != timer {
+				return
+			}
+			p.ringLeave = nil
+			if p.window != window || p.model.Display != display || p.pointerKnown || p.ringPress != nil ||
+				p.ringMove != nil || platform.PrimaryPointerDown() ||
+				(platform.IsLayerShell(window) && platform.PointerOnWaylandSurface(window)) {
+				return
+			}
+			p.changeRingTuck(true)
+		})
+	})
+	p.ringLeave = timer
+}
 
 func tuckedRingBounds(bounds mygo.Rectangle, dock string) mygo.Rectangle {
 	width, height := ringTabThickness, ringTabLength
@@ -180,6 +234,7 @@ func (p *Panel) changeRingTuck(tucked bool) {
 	if !p.model.Visible || p.model.PendingAction != "" || p.ringDock == "" {
 		return
 	}
+	p.cancelRingTuck()
 	if tucked && p.ringExpanded == nil {
 		bounds := p.window.ContentBounds()
 		p.ringExpanded = &bounds

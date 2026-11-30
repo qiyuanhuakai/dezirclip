@@ -41,6 +41,7 @@ func (s *DesktopShell) hideMain(w *mygo.Window) {
 		return
 	}
 	s.dock.hidden = false
+	s.dock.closeTab()
 	s.dock.history.target.Invalidate()
 	period := s.lifecycle.BeginIdle()
 	var delay time.Duration

@@ -461,6 +461,8 @@ func (n *nativeMain) updaterSupportDescription(reason string) string {
 		return n.text("updater_support_nsis")
 	case "updater_support_appimage":
 		return n.text("updater_support_appimage")
+	case updateDeb, updateRPM:
+		return n.text("updater_support_system_install")
 	case "updater_support_readonly":
 		return n.text("updater_support_readonly")
 	case "updater_support_package":

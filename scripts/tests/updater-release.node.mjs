@@ -12,6 +12,20 @@ import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
 
 const gateNames = ['public_assets', 'appimage_updates', 'windows_upgrade', 'performance'];
+
+test('new Linux releases require signatures for both desktop RPMs on each architecture', () => {
+  for (const [target, architecture] of [['linux-x86_64', 'x86_64'], ['linux-aarch64', 'aarch64']]) {
+    const signatures = expectedDesktopCandidateFiles('v0.3.0-alpha.4', target).filter(name => name.endsWith('.rpm.sig'));
+    assert.deepEqual(signatures.sort(), [
+      `DezirClip-0.3.0-0.alpha.4.${architecture}.rpm.sig`,
+      `DezirClip-MyGo-0.3.0-0.alpha.4.${architecture}.rpm.sig`,
+    ]);
+    assert.equal(expectedDesktopCandidateFiles('v0.3.0-alpha.3', target)
+      .some(name => name.endsWith('.rpm.sig')), false);
+    assert.equal(expectedDesktopCandidateFiles('v0.4.0', target)
+      .filter(name => name.endsWith('.rpm.sig')).length, 2);
+  }
+});
 const gateReport = (receipt, kind) => ({ schema_version: 1, kind, status: 'passed',
   version: receipt.version, source_revision: receipt.source_revision, release_id: receipt.release_id,
   signed_assets: receipt.signed_assets, checks: [{ name: `synthetic-${kind}`, status: 'passed' }] });

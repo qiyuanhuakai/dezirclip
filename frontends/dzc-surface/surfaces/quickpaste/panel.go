@@ -56,7 +56,9 @@ type Panel struct {
 	ringMoveEpoch   uint64
 	ringGripHovered bool
 	ringDragBlur    bool
+	ringPress       *[2]float32
 	ringExpanded    *mygo.Rectangle
+	ringLeave       *time.Timer
 	list            *ui.ListState
 	prefetch        pagePrefetch
 	viewRows        *model.View
@@ -129,7 +131,7 @@ func Run() error {
 			p.dismiss("cancel")
 		})
 		p.window.OnBlur(func() {
-			if p.model.Visible && !p.keepRingDuringDrag(p.window) {
+			if p.model.Visible && p.ringExpanded == nil && !p.keepRingDuringDrag(p.window) {
 				p.dismiss("blur")
 			}
 		})
@@ -652,6 +654,8 @@ func (p *Panel) hideLocal() bool {
 	}
 	p.resetList()
 	p.ringGripHovered, p.ringDragBlur = false, false
+	p.ringPress = nil
+	p.cancelRingTuck()
 	p.ringExpanded = nil
 	p.model.Clear()
 	p.search = ""
@@ -689,7 +693,7 @@ func (p *Panel) word(key string) string {
 		"copy_notice":    {"The previous copy could not be confirmed. Select an item to copy it again.", "上次复制未确认，请选择要重新复制的条目。", "上次複製未確認，請選取要重新複製的項目。"},
 		"paste_notice":   {"Previous paste could not be confirmed. Check the target content before selecting again.", "上次粘贴无法确认，请先检查目标内容后重新选择。", "上次貼上無法確認，請先檢查目標內容後重新選擇。"},
 		"retry":          {"Retry", "重试", "重試"},
-		"unavailable":    {"Quick Paste could not open. Focus the target app and try again.", "暂时无法打开快速粘贴。请先切换到要输入的应用，再试一次。", "暫時無法開啟快速貼上。請先切換到要輸入的應用程式，再試一次。"},
+		"unavailable":    {"Quick Paste is unavailable right now. Try again shortly.", "暂时无法打开快速粘贴，请稍后重试。", "暫時無法開啟快速貼上，請稍後重試。"},
 		"close":          {"Close", "关闭", "關閉"},
 		"hint":           {"↑ ↓ Select   Enter Paste   Esc Close", "↑ ↓ 选择   Enter 粘贴   Esc 关闭", "↑ ↓ 選擇   Enter 貼上   Esc 關閉"},
 		"copy_hint":      {"↑ ↓ Select   Enter Copy   Esc Close", "↑ ↓ 选择   Enter 复制   Esc 关闭", "↑ ↓ 選擇   Enter 複製   Esc 關閉"},
@@ -782,6 +786,11 @@ func (p *Panel) view(c *ui.Context) {
 		layer := ui.Box(c.Key("rings-" + display)).Fill()
 		x, y, over := layer.PointerPosition()
 		moved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
+		if over {
+			p.cancelRingTuck()
+		} else if p.pointerKnown {
+			p.scheduleRingTuck()
+		}
 		p.pointerKnown, p.pointerX, p.pointerY = over, x, y
 		background.A = uint8(0.82*255 + 0.18*float64(background.A) + .5)
 		layer.Children(func() {

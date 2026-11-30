@@ -1206,6 +1206,11 @@ mod quick_focus;
 #[cfg(feature = "ipc")]
 pub use quick_focus::RememberedFocus;
 
+#[cfg(all(feature = "ipc", target_os = "linux"))]
+mod wayland_paste;
+#[cfg(all(feature = "ipc", target_os = "linux"))]
+pub use wayland_paste::WaylandPasteTarget;
+
 #[cfg(all(feature = "ipc", target_os = "windows"))]
 mod window_target_tracking;
 

@@ -242,6 +242,13 @@ impl Host {
                     state,
                 });
             }
+            #[cfg(target_os = "linux")]
+            let src = match dzc_platform::apps::builtin_source_icon(&row.source_app) {
+                icon @ Some(_) => icon,
+                None => dzc_platform::apps::history_source_app_icon(row.source_app_path.as_deref(), Some(&row.source_app))
+                    .map_err(|_| WireErrorCode::Unavailable)?,
+            };
+            #[cfg(not(target_os = "linux"))]
             let src = match row.source_app_path {
                 Some(path) => dzc_platform::apps::get_source_app_icon(path).map_err(|_| WireErrorCode::Unavailable)?,
                 None => dzc_platform::apps::builtin_source_icon(&row.source_app),

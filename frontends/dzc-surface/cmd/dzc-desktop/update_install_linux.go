@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -30,7 +31,7 @@ func mygoUpdateTarget() (path, support string) {
 	if !filepath.IsAbs(image) || !filepath.IsAbs(appDir) ||
 		!strings.HasPrefix(executable, filepath.Clean(appDir)+string(filepath.Separator)) {
 		if filepath.Dir(executable) == "/usr/lib/DezirClip-MyGo" {
-			return "", "updater_support_package"
+			return installedMyGoPackage()
 		}
 		return "", "updater_support_portable"
 	}
@@ -45,6 +46,50 @@ func mygoUpdateTarget() (path, support string) {
 		return "", "updater_support_readonly"
 	}
 	return image, "updater_support_appimage"
+}
+
+var installedMyGoPackage = sync.OnceValues(func() (string, string) {
+	executable, err := os.Executable()
+	if err != nil {
+		return "", "updater_support_package"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	for _, choice := range []struct{ kind, query, option string }{
+		{updateDeb, "/usr/bin/dpkg-query", "--search"},
+		{updateRPM, "/usr/bin/rpm", "-qf"},
+	} {
+		if mygoSystemPackageCommand(choice.kind, executable) != nil &&
+			exec.CommandContext(ctx, choice.query, choice.option, executable).Run() == nil {
+			return executable, choice.kind
+		}
+	}
+	return "", "updater_support_package"
+})
+
+func mygoSystemPackageCommand(support, packagePath string) *exec.Cmd {
+	const pkexec = "/usr/bin/pkexec"
+	if info, err := os.Stat(pkexec); err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	candidates := []string{"/usr/bin/apt-get"}
+	if support == updateRPM {
+		candidates = []string{"/usr/bin/dnf5", "/usr/bin/dnf", "/usr/bin/zypper"}
+	}
+	for _, manager := range candidates {
+		if info, err := os.Stat(manager); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		switch manager {
+		case "/usr/bin/apt-get":
+			return exec.Command(pkexec, manager, "--yes", "--no-remove", "install", packagePath)
+		case "/usr/bin/zypper":
+			return exec.Command(pkexec, manager, "--non-interactive", "install", packagePath)
+		default:
+			return exec.Command(pkexec, manager, "--assumeyes", "install", packagePath)
+		}
+	}
+	return nil
 }
 
 func mygoAppImage(path string) bool {
@@ -66,6 +111,20 @@ func prepareMyGoUpdate(request mygoInstallRequest) (*mygoUpdateHandoff, error) {
 }
 
 func preflightMyGoUpdate(ctx context.Context, request *mygoInstallRequest) error {
+	if request.Support == updateDeb || request.Support == updateRPM {
+		file, err := os.Open(request.Path)
+		if err != nil {
+			return errUpdateInstall
+		}
+		defer file.Close()
+		var header [8]byte
+		if _, err = io.ReadFull(file, header[:]); err != nil ||
+			(request.Support == updateDeb && string(header[:]) != "!<arch>\n") ||
+			(request.Support == updateRPM && !bytes.Equal(header[:4], []byte{0xed, 0xab, 0xee, 0xdb})) {
+			return errUpdateInstall
+		}
+		return nil
+	}
 	if !mygoAppImage(request.Path) {
 		return fmt.Errorf("%w: candidate is not an AppImage", errUpdateInstall)
 	}
@@ -92,7 +151,26 @@ func preflightMyGoUpdate(ctx context.Context, request *mygoInstallRequest) error
 }
 
 func installMyGoUpdate(request mygoInstallRequest) error {
-	target, _ := mygoUpdateTarget()
+	target, support := mygoUpdateTarget()
+	if support == updateDeb || support == updateRPM {
+		if target == "" || request.Support != support || request.validate() != nil {
+			return errUpdateVerification
+		}
+		defer discardResidentUpdate(request.Path)
+		manager := mygoSystemPackageCommand(support, request.Path)
+		if manager == nil {
+			return errUpdateInstall
+		}
+		manager.Stderr = os.Stderr
+		installed := manager.Run()
+		child := exec.Command(target, "--show")
+		child.Stderr = os.Stderr
+		started := child.Start()
+		if started == nil {
+			_ = child.Process.Release()
+		}
+		return errors.Join(installed, started)
+	}
 	directory := filepath.Dir(request.Path)
 	if target == "" || filepath.Dir(directory) != filepath.Dir(target) || !mygoAppImage(request.Path) {
 		return errors.New("update_installation_unsupported")

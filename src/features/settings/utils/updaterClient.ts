@@ -9,7 +9,7 @@ import type { UpdateChannel } from "./updatePolicy";
 import { updateAutoCheckSetting, updateChannelSetting } from "../../../shared/protocol/settings";
 
 interface UpdateSupport {
-    installation: "nsis" | "app_image" | "app_image_read_only" | "package_manager" | "portable" | "unpackaged";
+    installation: "nsis" | "app_image" | "app_image_read_only" | "deb" | "rpm" | "package_manager" | "portable" | "unpackaged";
     canInstall: boolean;
     reason: string;
     releasesUrl: string;

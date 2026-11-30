@@ -75,6 +75,10 @@ pub fn main_view_needs_resume(native_visible: bool, app_hidden: bool) -> bool {
 /// Edge polling keeps its current request until presentation instead of restarting its deadline.
 pub fn show_main_window_from_edge(app: &AppHandle, position: Option<tauri::PhysicalPosition<i32>>, force_topmost: bool, reason: &'static str) {
     if !try_begin_edge_show() { return; }
+    if !ensure_main_window(app) {
+        EDGE_SHOW_PENDING.store(false, Ordering::Release);
+        return;
+    }
     let handle = app.clone();
     show_main_window_when_ready(app, move || {
         if let Some(window) = handle.get_webview_window("main") {
@@ -777,6 +781,8 @@ where
     let needs_resume = app.get_webview_window("main")
         .is_some_and(|window| main_view_needs_resume(window.is_visible().unwrap_or(false), IS_HIDDEN.load(Ordering::Acquire)));
     if needs_resume {
+        #[cfg(target_os = "linux")]
+        crate::app::wayland_paste::remember(app, crate::app::wayland_paste::Presenter::Main);
         arm_main_window_resume(request);
         if let Some(window) = app.get_webview_window("main") {
             if !window.is_visible().unwrap_or(true) {

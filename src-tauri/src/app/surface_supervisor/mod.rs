@@ -275,11 +275,19 @@ pub(crate) fn quick_paste_presentation(app: &AppHandle) -> dzc_core::api::QuickP
 
 pub(crate) fn geometry(app: &AppHandle, ring: bool) -> Result<(SurfacePhysicalRect, f64, Option<String>), String> {
     let cursor = app.cursor_position().map_err(error)?;
+    geometry_at(app, cursor, ring)
+}
+
+pub(crate) fn geometry_at(
+    app: &AppHandle,
+    point: tauri::PhysicalPosition<f64>,
+    ring: bool,
+) -> Result<(SurfacePhysicalRect, f64, Option<String>), String> {
     let monitor = app
-        .monitor_from_point(cursor.x, cursor.y)
+        .monitor_from_point(point.x, point.y)
         .map_err(error)?
         .ok_or("SurfaceGeometryUnavailable")?;
-    geometry_in_output(cursor, *monitor.position(), *monitor.size(), monitor.scale_factor(), ring)
+    geometry_in_output(point, *monitor.position(), *monitor.size(), monitor.scale_factor(), ring)
 }
 
 pub(crate) fn geometry_in_output(
@@ -922,6 +930,13 @@ impl SurfaceSupervisor {
             eprintln!("[surface] route-error-superseded revision={}", request.revision);
             return Ok(None);
         };
+        if !closing && request.target.is_none()
+            && matches!(failure, "SurfaceTargetUnavailable" | "SurfaceProcessUnavailable")
+        {
+            drop(_serial);
+            return SurfaceFallback::original_tauri(crate::GLOBAL_APP_HANDLE.get().ok_or("SurfaceDisplayCancelled")?, ticket)
+                .await.map(Some);
+        }
         if failure == "SurfaceFocusChanged" || request.target.as_ref().is_some_and(|target| !target.presentation_current()) {
             if let (Some(process), Some(display)) = (current.as_ref(), request.display.as_ref()) {
                 let owned_display = process.view.lock().map_err(error)?.display.as_ref()

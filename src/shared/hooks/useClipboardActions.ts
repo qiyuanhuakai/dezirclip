@@ -79,14 +79,22 @@ export const useClipboardActions = ({
           ...entryInstanceArgs(hostInstanceId)
         };
         const outcome = await copyHistorySelection(request, t);
+        if (manualCopy) {
+          const pasted = await invoke<boolean>("paste_wayland_history_clipboard", {
+            expectedPrivacyEpoch,
+            expectedHostInstanceId: hostInstanceId,
+          });
+          if (pasted) setSearch("");
+          else pushToast(t("wayland_manual_copy_done"));
+          return;
+        }
         if (outcome === "copied") {
           pushToast(t("wayland_manual_copy_done"));
           return;
         }
 
-        if (manualCopy) pushToast(t("wayland_manual_copy_done"));
-        else setSearch("");
-        if (import.meta.env.MODE === "mygo" && !manualCopy && !isWindowPinned) await invoke("hide_window_cmd", { afterPaste: true }).catch(console.error);
+        setSearch("");
+        if (import.meta.env.MODE === "mygo" && !isWindowPinned) await invoke("hide_window_cmd", { afterPaste: true }).catch(console.error);
       } catch (err) {
         const errorMsg = t("copy_failed") + (err?.toString() || "");
         pushToast(errorMsg, 3000);

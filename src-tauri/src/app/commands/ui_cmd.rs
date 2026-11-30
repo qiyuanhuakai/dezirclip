@@ -472,3 +472,18 @@ mod tests {
         assert!(!plan.shadow);
     }
 }
+#[tauri::command]
+pub fn main_uses_layer_shell(window: tauri::WebviewWindow) -> bool {
+    #[cfg(target_os = "linux")]
+    { crate::app::setup::wayland_main::uses_layer_shell(&window) }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = window; false }
+}
+
+#[tauri::command]
+pub fn move_wayland_main(window: tauri::WebviewWindow, dx: f64, dy: f64) -> bool {
+    #[cfg(target_os = "linux")]
+    { crate::app::setup::wayland_main::move_window(&window, dx, dy) }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (window, dx, dy); false }
+}

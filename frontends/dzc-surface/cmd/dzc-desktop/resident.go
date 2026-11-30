@@ -435,7 +435,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										reply(errors.New("update_busy"))
 										break
 									}
-									target, _ := mygoUpdateTarget()
+									target, support := mygoUpdateTarget()
 									if target == "" {
 										reply(errors.New("update_installation_unsupported"))
 										break
@@ -450,7 +450,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									publishUpdate(residentUpdateStatus{Progress: nativeInstallProgress{Phase: updateDownloading, Total: -1}})
 									reply(nil)
 									go func() {
-										install, err := downloadResidentUpdate(activationContext, artifact, version, target, func(progress nativeInstallProgress) {
+										install, err := downloadResidentUpdate(activationContext, artifact, version, target, support, func(progress nativeInstallProgress) {
 											mygo.RunOnMain(func() {
 												if !stopping && updateStatus.Progress.Phase == updateDownloading {
 													publishUpdate(residentUpdateStatus{Progress: progress})

@@ -789,6 +789,8 @@ pub enum Method {
     DesktopHistoryManualFinish,
     #[serde(rename = "desktop.window.paste")]
     DesktopWindowPaste,
+    #[serde(rename = "desktop.window.paste-current")]
+    DesktopWindowPasteCurrent,
     #[serde(rename = "desktop.window.emoji")]
     DesktopWindowEmoji,
     #[serde(rename = "desktop.window.emoji.offer")]

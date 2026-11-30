@@ -198,8 +198,28 @@ pub fn toggle_window(app: &AppHandle) {
             return;
         }
 
+        #[cfg(target_os = "linux")]
+        if is_hidden_by_edge {
+            if dzc_platform::runtime::is_native_wayland() {
+                idle_destroyer::show_main_window_from_edge(app, None, false, "wayland-edge-dock-toggle");
+                return;
+            }
+            if let Some(position) = crate::app::setup::x11_docked_position() {
+                idle_destroyer::show_main_window_from_edge(app, Some(position), true, "linux-edge-dock-toggle");
+                return;
+            }
+        }
+
         if is_visible && !is_hidden_by_edge {
+            #[cfg(target_os = "linux")]
+            if crate::app::setup::park_x11_docked_window(app, &window) {
+                hide_compact_preview_window(app);
+                let _ = restore_last_focus(app.clone());
+                return;
+            }
+            #[cfg(not(target_os = "linux"))]
             let current_dock_val = CURRENT_DOCK.load(Ordering::Relaxed);
+            #[cfg(not(target_os = "linux"))]
             if current_dock_val != 0 {
                 if let Ok(size) = window.outer_size() {
                     if let Some(monitor) = window.current_monitor().ok().flatten() {

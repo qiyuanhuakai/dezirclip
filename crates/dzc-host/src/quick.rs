@@ -65,7 +65,7 @@ impl Host {
             .ok_or(WireErrorCode::InvalidRequest)?;
         self.check_library_state(session, instance, epoch)?;
         let copy_only = dzc_platform::runtime::is_native_wayland();
-        session.require(if copy_only { Permission::ClipboardCopy } else { Permission::ClipboardPaste })?;
+        session.require(Permission::ClipboardCopy)?;
         let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
         let mut slot = session
             .quick
@@ -85,15 +85,13 @@ impl Host {
             let can_copy = self.actions.can_copy();
             let foreground_copy = !can_copy && copy_only
                 && dzc_platform::runtime::needs_foreground_clipboard();
-            if !(can_copy && (copy_only || self.actions.can_paste()) || foreground_copy) {
+            if !(can_copy || foreground_copy) {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
             let state = self.snapshot()?;
-            let target = if copy_only {
-                None
-            } else {
-                Some(RememberedFocus::capture_window(peer).map_err(|_| WireErrorCode::Unavailable)?)
-            };
+            let target = (!copy_only && self.actions.can_paste() && session.require(Permission::ClipboardPaste).is_ok())
+                .then(|| RememberedFocus::capture_window(peer).ok())
+                .flatten();
             if !crate::same_surface_state(&state, &self.snapshot()?) {
                 return Err(WireErrorCode::HistoryRevisionChanged);
             }
@@ -136,7 +134,12 @@ impl Host {
                 if current.history_revision != p.expected_history_revision {
                     return Err(WireErrorCode::HistoryRevisionChanged);
                 }
-                let Some(target) = ticket.target else {
+                let bound = ticket.target.as_ref().and_then(|target| target.restore().ok())
+                    .and_then(|target| QueueInputTarget::prepare(target).ok());
+                if !crate::same_surface_state(&current, &self.snapshot()?) {
+                    return Err(WireErrorCode::HistoryRevisionChanged);
+                }
+                let Some(bound) = bound else {
                     let mut request = quick_copy_params(p);
                     request.paste = false;
                     request.move_to_top = Some(false);
@@ -145,12 +148,6 @@ impl Host {
                     }
                     return self.desktop_copy_bound(session, request, None);
                 };
-                let target = target.restore().map_err(|_| WireErrorCode::Unavailable)?;
-                let bound =
-                    QueueInputTarget::prepare(target).map_err(|_| WireErrorCode::Unavailable)?;
-                if !crate::same_surface_state(&current, &self.snapshot()?) {
-                    return Err(WireErrorCode::HistoryRevisionChanged);
-                }
                 self.desktop_copy_bound(session, quick_copy_params(p), Some((bound, current)))
             }
             _ => Err(WireErrorCode::InvalidRequest),

@@ -2,13 +2,14 @@
 use gtk::glib::object::ObjectType;
 use gtk::prelude::*;
 use libloading::Library;
-use std::{ffi::c_int, sync::OnceLock};
+use std::{cell::RefCell, ffi::c_int, rc::Rc, sync::OnceLock, time::Duration};
 
 type GtkWindow = *mut gtk::ffi::GtkWindow;
 
 struct LayerApi {
     _lib: Library,
     supported: unsafe extern "C" fn() -> c_int,
+    protocol_version: unsafe extern "C" fn() -> u32,
     initialize: unsafe extern "C" fn(GtkWindow),
     is_layer: unsafe extern "C" fn(GtkWindow) -> c_int,
     layer: unsafe extern "C" fn(GtkWindow, c_int),
@@ -29,6 +30,7 @@ impl LayerApi {
             let library = Library::new("libgtk-layer-shell.so.0").ok()?;
             Some(Self {
                 supported: *library.get(b"gtk_layer_is_supported\0").ok()?,
+                protocol_version: *library.get(b"gtk_layer_get_protocol_version\0").ok()?,
                 initialize: *library.get(b"gtk_layer_init_for_window\0").ok()?,
                 is_layer: *library.get(b"gtk_layer_is_layer_window\0").ok()?,
                 layer: *library.get(b"gtk_layer_set_layer\0").ok()?,
@@ -52,12 +54,13 @@ impl LayerApi {
 
 const OVERLAY: c_int = 3;
 const KEYBOARD_EXCLUSIVE: c_int = 1;
+const KEYBOARD_ON_DEMAND: c_int = 2;
 const LEFT: c_int = 0;
 const TOP: c_int = 2;
 
 pub(crate) struct LayerPanel {
     api: &'static LayerApi,
-    window: gtk::ApplicationWindow,
+    window: gtk::Window,
 }
 
 impl LayerPanel {
@@ -65,9 +68,110 @@ impl LayerPanel {
         LayerApi::get().is_some_and(|api| unsafe { (api.supported)() != 0 })
     }
 
+    /// The compositor chooses the output under the pointer for a new layer.
+    /// Its pointer-enter event supplies output-local coordinates.
+    pub(crate) fn probe_pointer(
+        callback: impl FnOnce(Option<(gtk::gdk::Monitor, f64, f64)>) + 'static,
+    ) {
+        let Some(api) = LayerApi::get().filter(|api| unsafe { (api.supported)() != 0 }) else {
+            callback(None);
+            return;
+        };
+        let probe = gtk::Window::new(gtk::WindowType::Toplevel);
+        let Some(visual) = WidgetExt::screen(&probe).and_then(|screen| screen.rgba_visual()) else {
+            callback(None);
+            return;
+        };
+        probe.set_visual(Some(&visual));
+        probe.set_app_paintable(true);
+        probe.set_decorated(false);
+        probe.connect_draw(|_, context| {
+            context.set_operator(gtk::cairo::Operator::Source);
+            context.set_source_rgba(0.0, 0.0, 0.0, 0.0);
+            let _ = context.paint();
+            gtk::glib::Propagation::Stop
+        });
+        probe.add_events(gtk::gdk::EventMask::ENTER_NOTIFY_MASK);
+        let handle = probe.as_ptr();
+        unsafe {
+            (api.initialize)(handle);
+            (api.layer)(handle, OVERLAY);
+            (api.zone)(handle, -1);
+            for edge in 0..4 {
+                (api.anchor)(handle, edge, 1);
+            }
+        }
+
+        let completion = Rc::new(RefCell::new(Some(callback)));
+        let on_enter = completion.clone();
+        probe.connect_enter_notify_event(move |probe, event| {
+            if let Some(window) = probe.window() {
+                if let Some(monitor) = probe.display().monitor_at_window(&window) {
+                    let result = on_enter.borrow_mut().take();
+                    if let Some(complete) = result {
+                        let (x, y) = event.position();
+                        probe.hide();
+                        complete(Some((monitor, x, y)));
+                    }
+                }
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        probe.show();
+        gtk::glib::timeout_add_local_once(Duration::from_millis(120), move || {
+            probe.close();
+            if let Some(complete) = completion.borrow_mut().take() {
+                complete(None);
+            }
+        });
+    }
+
     /// Must be called on the GTK main thread, before first presentation.
     pub(crate) fn prepare(webview: &tauri::WebviewWindow) -> Option<Self> {
-        Self::initialize(webview, KEYBOARD_EXCLUSIVE)
+        let bind_ring_pointer = webview.label() == "quick-paste" && Self::existing(webview).is_none();
+        let panel = Self::initialize(webview, KEYBOARD_EXCLUSIVE)?;
+        if bind_ring_pointer {
+            use tauri::{Emitter, Manager};
+            let app = webview.app_handle().clone();
+            panel.window.add_events(gtk::gdk::EventMask::ENTER_NOTIFY_MASK | gtk::gdk::EventMask::LEAVE_NOTIFY_MASK);
+            let entered = app.clone();
+            panel.window.connect_enter_notify_event(move |_, event| {
+                if event.mode() == gtk::gdk::CrossingMode::Normal && event.detail() != gtk::gdk::NotifyType::Inferior {
+                    let _ = entered.emit_to("quick-paste", "quick-paste-pointer-inside", true);
+                }
+                gtk::glib::Propagation::Proceed
+            });
+            panel.window.connect_leave_notify_event(move |_, event| {
+                if event.mode() == gtk::gdk::CrossingMode::Normal && event.detail() != gtk::gdk::NotifyType::Inferior
+                    && !event.state().contains(gtk::gdk::ModifierType::BUTTON1_MASK)
+                {
+                    let _ = app.emit_to("quick-paste", "quick-paste-pointer-inside", false);
+                }
+                gtk::glib::Propagation::Proceed
+            });
+        }
+        Some(panel)
+    }
+
+    pub(crate) fn prepare_history(webview: &tauri::WebviewWindow) -> Option<Self> {
+        let window = webview.gtk_window().ok()?;
+        window.set_decorated(false);
+        window.set_skip_taskbar_hint(true);
+        let panel = Self::prepare(webview)?;
+        let api = panel.api;
+        window.connect_map(move |window| {
+            // A new map can be initiated by a global shortcut without a
+            // Wayland activation token from a regular toplevel.
+            unsafe { (api.keyboard)(window.upcast_ref::<gtk::Window>().as_ptr(), KEYBOARD_EXCLUSIVE) };
+        });
+        if unsafe { (api.protocol_version)() } >= 4 {
+            window.connect_focus_in_event(move |window, _| {
+                // Once raised, let a click on another app take back focus.
+                unsafe { (api.keyboard)(window.upcast_ref::<gtk::Window>().as_ptr(), KEYBOARD_ON_DEMAND) };
+                gtk::glib::Propagation::Proceed
+            });
+        }
+        Some(panel)
     }
 
     pub(crate) fn cover_output_without_input(webview: &tauri::WebviewWindow) -> Option<Self> {
@@ -81,10 +185,11 @@ impl LayerPanel {
     }
 
     fn initialize(webview: &tauri::WebviewWindow, keyboard: c_int) -> Option<Self> {
-        let panel = Self {
-            api: LayerApi::get()?,
-            window: webview.gtk_window().ok()?,
-        };
+        Self::initialize_window(webview.gtk_window().ok()?.upcast(), keyboard)
+    }
+
+    fn initialize_window(window: gtk::Window, keyboard: c_int) -> Option<Self> {
+        let panel = Self { api: LayerApi::get()?, window };
         let window = panel.pointer();
         // These calls use a live GtkWindow on its owning thread. Setting a
         // layer role is legal only before the Wayland toplevel is realized.
@@ -106,14 +211,32 @@ impl LayerPanel {
     pub(crate) fn existing(webview: &tauri::WebviewWindow) -> Option<Self> {
         let panel = Self {
             api: LayerApi::get()?,
-            window: webview.gtk_window().ok()?,
+            window: webview.gtk_window().ok()?.upcast(),
         };
         // Same GTK main-thread ownership as prepare.
         (unsafe { (panel.api.is_layer)(panel.pointer()) } != 0).then_some(panel)
     }
 
     fn pointer(&self) -> GtkWindow {
-        self.window.upcast_ref::<gtk::Window>().as_ptr()
+        self.window.as_ptr()
+    }
+
+    pub(crate) fn widget(&self) -> &gtk::Window {
+        &self.window
+    }
+
+    pub(crate) fn output(&self) -> Option<gtk::gdk::Monitor> {
+        self.window.window().and_then(|surface| self.window.display().monitor_at_window(&surface))
+    }
+
+    pub(crate) fn edge_tab() -> Option<Self> {
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        window.set_decorated(false);
+        window.set_accept_focus(false);
+        let visual = WidgetExt::screen(&window)?.rgba_visual()?;
+        window.set_visual(Some(&visual));
+        window.set_app_paintable(true);
+        Self::initialize_window(window, 0)
     }
 
     pub(crate) fn center(&self, width: i32, height: i32) {
@@ -125,6 +248,16 @@ impl LayerPanel {
     pub(crate) fn place(&self, x: i32, y: i32, width: i32, height: i32) {
         self.set_origin(Some((x, y)));
         self.resize(width, height);
+    }
+
+    pub(crate) fn place_on_output(&self, monitor: &gtk::gdk::Monitor, x: i32, y: i32, width: i32, height: i32) {
+        self.move_on_output(monitor, x, y);
+        self.resize(width, height);
+    }
+
+    pub(crate) fn move_on_output(&self, monitor: &gtk::gdk::Monitor, x: i32, y: i32) {
+        unsafe { (self.api.monitor)(self.pointer(), monitor.as_ptr()) };
+        self.set_origin(Some((x, y)));
     }
 
     pub(crate) fn place_ring_tab(&self, x: i32, y: i32, width: i32, height: i32, tucked: bool) {

@@ -2,9 +2,11 @@ package platform
 
 import (
 	"sync"
+	"time"
 
 	"github.com/ebitengine/purego"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 // GDK reports modifier and mouse-button state against the same root coordinates as GTK.
@@ -41,7 +43,7 @@ func PrimaryPointerDown() bool {
 	return mask&(1<<8) != 0
 }
 
-var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) bool {
+var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) (mygo.Point, bool) {
 	gdk, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		return nil
@@ -59,28 +61,30 @@ var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) bool {
 	purego.RegisterLibFunc(&windowAtPointer, gdk, "gdk_device_get_window_at_position")
 	purego.RegisterLibFunc(&topLevel, gdk, "gdk_window_get_toplevel")
 	purego.RegisterLibFunc(&widgetWindow, gtk, "gtk_widget_get_window")
-	return func(handle uintptr) bool {
+	return func(handle uintptr) (mygo.Point, bool) {
 		display := displayDefault()
 		if handle == 0 || display == 0 {
-			return false
+			return mygo.Point{}, false
 		}
 		seat := seatDefault(display)
 		if seat == 0 {
-			return false
+			return mygo.Point{}, false
 		}
 		pointer := seatPointer(seat)
 		if pointer == 0 {
-			return false
+			return mygo.Point{}, false
 		}
-		surface := windowAtPointer(pointer, nil, nil)
-		return surface != 0 && topLevel(surface) == widgetWindow(handle)
+		var x, y int32
+		surface := windowAtPointer(pointer, &x, &y)
+		return mygo.Point{X: int(x), Y: int(y)}, surface != 0 && topLevel(surface) == widgetWindow(handle)
 	}
 })
 
 // PointerOnWaylandSurface checks which client surface receives pointer events.
 func PointerOnWaylandSurface(window *mygo.Window) bool {
 	if contains := pointerOnWaylandSurface(); contains != nil {
-		return contains(window.NativeHandle())
+		_, over := contains(window.NativeHandle())
+		return over
 	}
 	return false
 }
@@ -89,6 +93,8 @@ type layerShellAPI struct {
 	isWindow     func(uintptr) int32
 	supported    func() int32
 	anchor       func(uintptr, int32, int32)
+	layer        func(uintptr, int32)
+	zone         func(uintptr, int32)
 	keyboardMode func(uintptr, int32)
 	monitor      func(uintptr, uintptr)
 	show         func(uintptr)
@@ -112,6 +118,8 @@ var layerShell = sync.OnceValue(func() layerShellAPI {
 		{"gtk_layer_is_layer_window", &api.isWindow},
 		{"gtk_layer_is_supported", &api.supported},
 		{"gtk_layer_set_anchor", &api.anchor},
+		{"gtk_layer_set_layer", &api.layer},
+		{"gtk_layer_set_exclusive_zone", &api.zone},
 		{"gtk_layer_set_keyboard_mode", &api.keyboardMode},
 		{"gtk_layer_set_monitor", &api.monitor},
 		{"gtk_widget_show", &api.show},
@@ -139,6 +147,47 @@ func CenterQuickPaste(window *mygo.Window) {
 	if monitor := layerShell().monitor; monitor != nil && IsLayerShell(window) {
 		monitor(window.NativeHandle(), 0)
 	}
+}
+
+// ProbeLayerPointer reads the pointer only while it belongs to an overlay
+// selected by the compositor. The overlay never requests keyboard focus.
+func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
+	api, pointer := layerShell(), pointerOnWaylandSurface()
+	if !SupportsLayerOutput() || api.layer == nil || api.zone == nil || pointer == nil {
+		return false
+	}
+	probe := mygo.NewWindow(mygo.WindowOptions{
+		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
+		Content: ui.View(func(*ui.Context) {}),
+	})
+	if !IsLayerShell(probe) {
+		probe.Close()
+		return false
+	}
+	handle := probe.NativeHandle()
+	api.layer(handle, 3) // Overlay is above other panels on this output.
+	api.zone(handle, -1)
+	api.keyboardMode(handle, layerKeyboardNone)
+	for edge := range int32(4) {
+		api.anchor(handle, edge, 1)
+	}
+	_ = probe.SetBackgroundColor("#00000000")
+	api.show(handle)
+
+	deadline := time.Now().Add(120 * time.Millisecond)
+	var inspect func()
+	inspect = func() {
+		local, over := pointer(handle)
+		if !over && time.Now().Before(deadline) {
+			time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
+			return
+		}
+		output := mygo.Screen.DisplayMatching(probe.Bounds()).Bounds
+		probe.Close()
+		complete(mygo.Point{X: output.X + local.X, Y: output.Y + local.Y}, output, over)
+	}
+	time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
+	return true
 }
 
 // ShowLayerOutputWithoutInput maps a visual overlay across the compositor's

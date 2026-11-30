@@ -1872,6 +1872,7 @@
         "desktop.history.manual.begin",
         "desktop.history.manual.finish",
         "desktop.window.paste",
+        "desktop.window.paste-current",
         "desktop.window.emoji",
         "desktop.window.emoji.offer",
         "desktop.emoji.favorites",
@@ -4085,6 +4086,25 @@
             "properties": {
               "params": {
                 "$ref": "#/$defs/DesktopMutationParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.window.paste-current"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/LibraryStateParams"
               }
             }
           }
