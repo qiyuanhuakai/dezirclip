@@ -160,7 +160,12 @@ function publisherFixture(options = {}) {
     for (const arch of ['x86_64', 'aarch64']) {
       const suffix = `${parsed.numbers.join('.')}-${parsed.pre.length ? `0.${parsed.pre.join('.')}` : '1'}.${arch}.rpm`;
       state.product.assets.push(asset(`DezirClip-${suffix}`, Buffer.from('rpm')));
-      if (options.dual) state.product.assets.push(asset(`DezirClip-MyGo-${suffix}`, Buffer.from('rpm')));
+      if (options.dual) {
+        state.product.assets.push(asset(`DezirClip-MyGo-${suffix}`, Buffer.from('rpm')));
+        for (const name of expectedDesktopCandidateFiles(tag, `linux-${arch}`).filter(name => name.endsWith('.rpm.sig'))) {
+          state.product.assets.push(asset(name, Buffer.from('signature')));
+        }
+      }
     }
     state.workflow = { id: 303481695, path: '.github/workflows/release.yml', state: 'active' };
     state.run = { id: 7001, run_attempt: 1, workflow_id: state.workflow.id, path: state.workflow.path,
@@ -683,8 +688,8 @@ test('a current workflow publishes only the asset identities read back from its 
   }
 });
 
-function sealFixture(options) {
-  const version = '0.2.1-beta.1', tag = 'v' + version, source = 'a'.repeat(40);
+function sealFixture(options, version = '0.2.1-beta.1') {
+  const tag = 'v' + version, source = 'a'.repeat(40);
   const fixture = currentDualFixture(version, true, true, options);
   const { state, readbacks, transport, config } = fixture;
   const publisher = state.jobs.find(job => job.name.startsWith('Verify signed artifacts'));
@@ -776,6 +781,23 @@ test('the independent sealing job freezes 40 products and reuses its original at
   assert.deepEqual(stages, ['candidate-verified', 'publish-product-requested', 'product-public-readback',
     'channel-observed', 'channel-staging-readback', 'channel-activation-requested',
     'channel-active-readback', 'channel-public-readback']);
+});
+
+test('new releases seal and publish the four RPM signatures with the other verified products', () => {
+  const version = '0.3.0-alpha.4';
+  const fixture = sealFixture(undefined, version);
+  const removed = fixture.state.product.assets.findIndex(asset => asset.name.endsWith('.rpm.sig'));
+  assert.ok(removed >= 0);
+  const [signature] = fixture.state.product.assets.splice(removed, 1);
+  assert.throws(() => fixture.attach(), /44 release assets/);
+  fixture.state.product.assets.splice(removed, 0, signature);
+  const identity = fixture.attach();
+  assert.equal(fixture.state.product.assets.filter(asset => asset.name.endsWith('.rpm.sig')).length, 4);
+  assert.equal(fixture.state.product.assets.length, 45);
+  fixture.sealSucceeded();
+  const result = fixture.publish('publish-dual', identity);
+  assert.equal(result.status, 'synchronized');
+  assert.equal(result.sealed_candidate.id, identity.id);
 });
 
 test('a successful seal permits publisher-only cancellation recovery', () => {

@@ -11,7 +11,6 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 export function candidateBytes({ tag, source, releaseId, repository, run, products, inputs, channel, manifest }) {
   const { workflow_id, run_id, run_attempt, product_cutoffs } = run;
   const files = JSON.parse(products);
-  if (files.length !== 40) throw new Error('Sealed release policy requires 40 product assets');
   const coverage = JSON.stringify(manifest, null, 2) + '\n';
   return Buffer.from(JSON.stringify({
     schema_version: 1,
