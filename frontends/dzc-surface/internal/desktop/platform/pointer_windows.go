@@ -14,6 +14,7 @@ func PrimaryPointerDown() bool {
 }
 
 func IsLayerShell(*mygo.Window) bool                                { return false }
+func PointerOnWaylandSurface(*mygo.Window) bool                     { return false }
 func CenterQuickPaste(window *mygo.Window)                          { window.Center() }
 func ProbeLayerPointer(func(mygo.Point, mygo.Rectangle, bool)) bool { return false }
 func RemapLayerTab(*mygo.Window, mygo.Rectangle)                    {}

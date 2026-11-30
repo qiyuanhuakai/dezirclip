@@ -13,6 +13,10 @@ var prepareShow = mygo.NewEvent[uint64]("main-window-prepare-show")
 // The request survives listener installation and is retired only after a fresh
 // history page has committed against the same Host and privacy epoch.
 func (s *DesktopShell) requestShow(w *mygo.Window, reposition, docked bool) {
+	if s.dock.hidden && s.dock.parked.Width > 0 && s.dock.parked.Height > 0 {
+		w.SetBounds(s.dock.parked)
+		reposition, docked = false, true
+	}
 	request := s.lifecycle.BeginResume(reposition, docked)
 	if s.refreshMemory != nil {
 		s.refreshMemory()
