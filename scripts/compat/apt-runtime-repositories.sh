@@ -9,7 +9,10 @@ install_runtime_apt_packages() {
     local source
     for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
         if [ -f "$source" ]; then
-            sed -i 's|http://|https://|g' "$source"
+            # The Ubuntu archive serves the security suite with the same
+            # signed metadata as the separately hosted security endpoint.
+            sed -i -e 's|http://|https://|g' \
+                -e 's|https://security\.ubuntu\.com/ubuntu/|https://archive.ubuntu.com/ubuntu/|g' "$source"
         fi
     done
     apt-get "${options[@]}" -o APT::Update::Error-Mode=any update -qq &&
