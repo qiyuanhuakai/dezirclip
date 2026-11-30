@@ -1604,8 +1604,26 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          choco install nsis --no-progress -y
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (-not (Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+            $nsis = @(
+              "$env:LOCALAPPDATA/tauri/NSIS-3.13"
+              "$env:LOCALAPPDATA/tauri/NSIS"
+              "${env:ProgramFiles(x86)}/NSIS"
+            ) | Where-Object { Test-Path (Join-Path $_ 'makensis.exe') } | Select-Object -First 1
+            if (-not $nsis) {
+              $root = Join-Path $env:RUNNER_TEMP 'mygo-installer-nsis'
+              New-Item -ItemType Directory -Path $root | Out-Null
+              $archive = Join-Path $root 'nsis-3.13.zip'
+              Invoke-WebRequest -Uri 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip' -OutFile $archive -MaximumRetryCount 2 -RetryIntervalSec 2 -TimeoutSec 30
+              if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8') {
+                throw 'The NSIS archive does not match its expected SHA-256.'
+              }
+              Expand-Archive -LiteralPath $archive -DestinationPath $root
+              $nsis = Join-Path $root 'nsis-3.13'
+            }
+            $env:PATH = "$nsis;$env:PATH"
+            Add-Content -LiteralPath $env:GITHUB_PATH -Value $nsis
+          }
           python scripts/build-mygo-installer.py --stage "$env:RUNNER_TEMP/mygo-installer-input/stage" --version 0.2.0-alpha.9 --output "$env:RUNNER_TEMP/DezirClip-v0.2.0-alpha.9-windows-x64-MyGo-setup.exe"
       - name: Verify installation, installed desktop, upgrade, locked files and uninstall
         run: python scripts/tests/mygo-installer-windows.py --stage "${{ runner.temp }}/mygo-installer-input/stage" --installer "${{ runner.temp }}/DezirClip-v0.2.0-alpha.9-windows-x64-MyGo-setup.exe" --pointer-margin 5 --legacy-close-after-paste

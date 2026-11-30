@@ -731,6 +731,8 @@ impl Host {
                 let performed = self.import_dropped_files(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed })
             }
+            #[cfg(not(target_os = "linux"))]
+            Method::DesktopFilesImport => Err(WireErrorCode::UnsupportedCapability),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrag => result("FileDragResult", self.drag_files(session, params(request.params)?)?),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
