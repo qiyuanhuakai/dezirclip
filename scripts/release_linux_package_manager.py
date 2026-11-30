@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+import ssl
 import tempfile
 
 from release_identities import ROOT, inspect_machine, json_output, native_target, require, run, sha, validate_info
@@ -146,7 +147,7 @@ def exercise(fixture, output, manager, target, current, previous):
 CONTAINER_RECIPES = {
     'dpkg': (
         'ubuntu:24.04',
-        'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends '
+        '. /run/apt-runtime-repositories.sh && install_runtime_apt_packages '
         'libwebkit2gtk-4.1-0 libgtk-3-0t64 libgtk-layer-shell0 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
         'libx11-6 libxi6 libxrandr2 libxtst6 libdbus-1-3 xdg-utils libayatana-appindicator3-1 python3',
     ),
@@ -177,7 +178,15 @@ def run_container(manager, fixture, results, namespaces):
     # bytes are mounted read-only when the network-isolated container runs.
     with tempfile.TemporaryDirectory(prefix='dzc-package-image-') as directory:
         work = Path(directory)
-        (work / 'Dockerfile').write_text(f'FROM {image}\nRUN {install_deps}\n', encoding='utf-8')
+        dockerfile = f'FROM {image}\n'
+        if manager == 'dpkg':
+            ca_bundle = ssl.get_default_verify_paths().cafile
+            require(ca_bundle, 'A trusted host CA bundle is required for the APT container')
+            shutil.copyfile(ca_bundle, work / 'dzc-apt-ca.pem')
+            shutil.copyfile(ROOT / 'scripts/compat/apt-runtime-repositories.sh', work / 'apt-runtime-repositories.sh')
+            dockerfile += ('SHELL ["/bin/bash", "-c"]\n'
+                           'COPY apt-runtime-repositories.sh dzc-apt-ca.pem /run/\n')
+        (work / 'Dockerfile').write_text(f'{dockerfile}RUN {install_deps}\n', encoding='utf-8')
         iid = work / 'image.id'
         run(['docker', 'build', '--iidfile', iid, work], results, manager + '-container-build', timeout=360)
         image_id = iid.read_text(encoding='utf-8').strip()
