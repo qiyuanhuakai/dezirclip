@@ -372,7 +372,7 @@ const ClipboardItem = ({
 
     useEffect(() => {
         let cancelled = false;
-        if (import.meta.env.MODE === "mygo") {
+        if (item.host_instance_id) {
             setSourceAppIcon(null);
             void getHistorySourceAppIcon(item).then(icon => {
                 if (!cancelled) setSourceAppIcon(icon);

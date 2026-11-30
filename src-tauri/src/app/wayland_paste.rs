@@ -65,7 +65,7 @@ pub(crate) async fn finish(
     match presenter {
         Presenter::Main if destination.is_none() => return Ok(false),
         Presenter::Main => crate::app::window_manager::hide_window_cmd(app.clone())?,
-        Presenter::Quick => crate::app::commands::quick_paste_cmd::hide_quick_paste(app.clone())?,
+        Presenter::Quick => crate::app::commands::quick_paste_cmd::hide_tauri_quick_paste(app)?,
     }
     let Some(destination) = destination else {
         return Ok(false);

@@ -137,6 +137,49 @@ impl Host {
         Ok(row)
     }
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub fn embedded_source_icon(&self, request: &DesktopEntryParams) -> Result<SourceAppIcon, WireErrorCode> {
+        if self.mode != HostMode::Embedded || self.is_stopping() {
+            return Err(WireErrorCode::Unavailable);
+        }
+        if request.service_instance_id != self.instance_id() {
+            return Err(WireErrorCode::PrivacyBlocked);
+        }
+        let now = crate::router::now_ms()?;
+        let permit = self.preview_permit(request, now).map_err(blocked)?;
+        self.source_icon(request, &permit, now)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn resource_entry(&self, id: i64, permit: &PrivacyReadPermit, now: i64) -> Result<api::ClipboardEntry, WireErrorCode> {
+        if id < 0 {
+            let entries = self.session.lock().map_err(|_| WireErrorCode::Unavailable)?;
+            let entry = entries.iter().find(|entry| entry.id == id).ok_or(WireErrorCode::NotFound)?;
+            self.history.authorize_session_entry(entry, permit, now).map_err(blocked)
+        } else {
+            self.history.get_entry_authorized(id, permit, now).map_err(blocked)?.ok_or(WireErrorCode::NotFound)
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn source_icon(&self, request: &DesktopEntryParams, permit: &PrivacyReadPermit, now: i64) -> Result<SourceAppIcon, WireErrorCode> {
+        if request.reveal || request.thumbnail_dimension.is_some() {
+            return Err(WireErrorCode::InvalidRequest);
+        }
+        let row = self.resource_entry(request.id, permit, now)?;
+        let src = if let Some(icon) = dzc_platform::apps::builtin_source_icon(&row.source_app) {
+            Some(icon)
+        } else {
+            #[cfg(target_os = "linux")]
+            let icon = dzc_platform::apps::history_source_app_icon(row.source_app_path.as_deref(), Some(&row.source_app));
+            #[cfg(target_os = "windows")]
+            let icon = row.source_app_path.map_or(Ok(None), dzc_platform::apps::get_source_app_icon);
+            icon.map_err(|_| WireErrorCode::Unavailable)?
+        };
+        self.history.privacy().check_read(permit, crate::router::now_ms()?).map_err(blocked)?;
+        Ok(SourceAppIcon { src })
+    }
+
     fn preview_permit(&self, request: &DesktopEntryParams, now: i64) -> api::PrivacyResult<PrivacyReadPermit> {
         let access = if request.reveal { api::SensitiveAccess::ExplicitUserAction } else { api::SensitiveAccess::Denied };
         self.history.privacy().authorize_read(
@@ -217,46 +260,29 @@ impl Host {
         if request.service_instance_id != self.snapshot()?.service_instance_id { return Err(WireErrorCode::PrivacyBlocked); }
         let permit = self.preview_permit(&request, now).map_err(blocked)?;
         #[cfg(any(target_os = "linux", target_os = "windows"))]
-        if matches!(method, Method::DesktopHistorySourceIcon | Method::DesktopHistoryLocalVideo) {
+        if method == Method::DesktopHistorySourceIcon {
+            let icon = self.source_icon(&request, &permit, now)?;
+            value("SourceAppIcon", &icon)?;
+            return self.authorized_snapshot(session, &permit, &icon);
+        }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        if method == Method::DesktopHistoryLocalVideo {
             if request.reveal || request.thumbnail_dimension.is_some() {
                 return Err(WireErrorCode::InvalidRequest);
             }
             let before = self.snapshot()?;
-            let row = if request.id < 0 {
-                let entries = self.session.lock().map_err(|_| WireErrorCode::Unavailable)?;
-                let entry = entries.iter().find(|entry| entry.id == request.id).ok_or(WireErrorCode::NotFound)?;
-                self.history.authorize_session_entry(entry, &permit, now).map_err(blocked)?
-            } else {
-                self.history.get_entry_authorized(request.id, &permit, now).map_err(blocked)?.ok_or(WireErrorCode::NotFound)?
-            };
-            if method == Method::DesktopHistoryLocalVideo {
-                let path = dzc_core::media_preview::local_video_path(&row).ok_or(WireErrorCode::NotFound)?;
-                dzc_platform::local_file::open_preview_file(&path).ok_or(WireErrorCode::NotFound)?;
-                self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(blocked)?;
-                let state = self.snapshot()?;
-                if state.history_revision != before.history_revision || state.privacy_epoch != before.privacy_epoch {
-                    return Err(WireErrorCode::PrivacyBlocked);
-                }
-                return value("LocalVideoSource", LocalVideoSource {
-                    path: path.into_os_string().into_string().map_err(|_| WireErrorCode::NotFound)?,
-                    state,
-                });
-            }
-            #[cfg(target_os = "linux")]
-            let src = match dzc_platform::apps::builtin_source_icon(&row.source_app) {
-                icon @ Some(_) => icon,
-                None => dzc_platform::apps::history_source_app_icon(row.source_app_path.as_deref(), Some(&row.source_app))
-                    .map_err(|_| WireErrorCode::Unavailable)?,
-            };
-            #[cfg(not(target_os = "linux"))]
-            let src = match row.source_app_path {
-                Some(path) => dzc_platform::apps::get_source_app_icon(path).map_err(|_| WireErrorCode::Unavailable)?,
-                None => dzc_platform::apps::builtin_source_icon(&row.source_app),
-            };
+            let row = self.resource_entry(request.id, &permit, now)?;
+            let path = dzc_core::media_preview::local_video_path(&row).ok_or(WireErrorCode::NotFound)?;
+            dzc_platform::local_file::open_preview_file(&path).ok_or(WireErrorCode::NotFound)?;
             self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(blocked)?;
-            let icon = SourceAppIcon { src };
-            value("SourceAppIcon", &icon)?;
-            return self.authorized_snapshot(session, &permit, &icon);
+            let state = self.snapshot()?;
+            if state.history_revision != before.history_revision || state.privacy_epoch != before.privacy_epoch {
+                return Err(WireErrorCode::PrivacyBlocked);
+            }
+            return value("LocalVideoSource", LocalVideoSource {
+                path: path.into_os_string().into_string().map_err(|_| WireErrorCode::NotFound)?,
+                state,
+            });
         }
         let row = self.read_preview_entry(&request, &permit, now).map_err(blocked)?.ok_or(WireErrorCode::NotFound)?;
         let row = entry(row, false);

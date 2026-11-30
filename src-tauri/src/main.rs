@@ -292,6 +292,7 @@ fn main() {
             app::commands::get_history_resource_preview,
             app::commands::get_clipboard_history,
             app::commands::get_captured_entry_summary,
+            app::commands::get_source_app_icon,
             app::commands::search_clipboard_history,
             app::commands::delete_clipboard_entry,
             app::commands::clear_clipboard_history,

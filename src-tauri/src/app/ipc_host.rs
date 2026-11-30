@@ -550,6 +550,32 @@ impl DesktopHost {
         Ok(result)
     }
 
+    pub(crate) async fn source_icon(&self, id: i64, instance: &str, epoch: u64) -> Result<Option<String>, String> {
+        self.check_queue_state(instance, epoch)?;
+        let request = DesktopEntryParams {
+            id,
+            service_instance_id: instance.into(),
+            expected_epoch: epoch,
+            reveal: false,
+            thumbnail_dimension: None,
+            include_video_frame: None,
+            omit_ocr_text: None,
+        };
+        let icon: SourceAppIcon = if let Some(host) = self.embedded()? {
+            tauri::async_runtime::spawn_blocking(move || host.embedded_source_icon(&request))
+                .await.map_err(remote_error)?.map_err(public_code)?
+        } else {
+            let mut client = self.service_client().await?;
+            check_queue_state(instance, epoch, &client.hello.state.service_instance_id, client.hello.state.privacy_epoch)?;
+            let body: BodySnapshot = client.call(Method::DesktopHistorySourceIcon, request, "BodySnapshot")
+                .await.map_err(remote_error)?;
+            check_queue_state(instance, epoch, &body.state.service_instance_id, body.state.privacy_epoch)?;
+            client.read_snapshot(body, "SourceAppIcon").await.map_err(remote_error)?
+        };
+        self.check_queue_state(instance, epoch)?;
+        Ok(icon.src)
+    }
+
     pub(crate) async fn background(&self, expected_path: String) -> Result<Option<String>, String> {
         let state: RuntimeState = self.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
         let request = BackgroundParams {

@@ -54,6 +54,7 @@ vi.mock("../../../shared/lib/richPreview", () => ({
 
 vi.mock("../../../shared/lib/sourceAppIcon", () => ({
   getSourceAppIcon: vi.fn().mockResolvedValue(null),
+  getHistorySourceAppIcon: vi.fn().mockResolvedValue(null),
   peekSourceAppIcon: () => null,
 }));
 

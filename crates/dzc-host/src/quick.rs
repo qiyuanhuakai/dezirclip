@@ -134,8 +134,10 @@ impl Host {
                 if current.history_revision != p.expected_history_revision {
                     return Err(WireErrorCode::HistoryRevisionChanged);
                 }
-                let bound = ticket.target.as_ref().and_then(|target| target.restore().ok())
-                    .and_then(|target| QueueInputTarget::prepare(target).ok());
+                let bound = ticket.target.as_ref().map(|target| {
+                    let target = target.restore().map_err(|_| WireErrorCode::Unavailable)?;
+                    QueueInputTarget::prepare(target).map_err(|_| WireErrorCode::Unavailable)
+                }).transpose()?;
                 if !crate::same_surface_state(&current, &self.snapshot()?) {
                     return Err(WireErrorCode::HistoryRevisionChanged);
                 }

@@ -44,6 +44,18 @@ pub async fn get_captured_entry_summary(
 }
 
 #[tauri::command]
+pub async fn get_source_app_icon(
+    host: State<'_, DesktopHost>,
+    id: i64,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> AppResult<Option<String>> {
+    host.source_icon(id, &expected_host_instance_id, expected_epoch)
+        .await
+        .map_err(AppError::Validation)
+}
+
+#[tauri::command]
 pub async fn get_clipboard_history(
     host: State<'_, DesktopHost>,
     limit: i32,

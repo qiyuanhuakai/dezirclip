@@ -602,6 +602,10 @@ fn show_quick_paste_window_on_ui(
 #[tauri::command]
 pub fn hide_quick_paste(app: AppHandle) -> Result<(), String> {
     crate::app::surface_supervisor::hide_blocking(&app)?;
+    hide_tauri_quick_paste(&app)
+}
+
+pub(crate) fn hide_tauri_quick_paste(app: &AppHandle) -> Result<(), String> {
     match app.get_webview_window(QUICK_PASTE_LABEL) {
         Some(window) => {
             crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
@@ -650,6 +654,9 @@ pub async fn paste_quick_paste_selection(
     expected_host_instance_id:Option<String>,
 ) -> Result<(), String> {
     let copy_only = dzc_platform::runtime::is_native_wayland();
+    if window.label() != QUICK_PASTE_LABEL {
+        return Err("QuickPasteWindowRequired".into());
+    }
     if entry_id == 0 {
         return Err(format!("Invalid entry id: {entry_id}"));
     }
@@ -673,9 +680,6 @@ pub async fn paste_quick_paste_selection(
     if copy_only && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
         .await.map_err(|error| error.to_string())?
     {
-        if window.label() != QUICK_PASTE_LABEL {
-            return Err("QuickPasteWindowRequired".into());
-        }
         clipboard_ops::copy_foreground_clipboard_entry(
             window, entry_id, expected_host_instance_id, None, with_format, None,
         ).await?;
@@ -684,7 +688,7 @@ pub async fn paste_quick_paste_selection(
             crate::app::wayland_paste::finish(&app, crate::app::wayland_paste::Presenter::Quick, instance, epoch).await?;
             return Ok(());
         }
-        return hide_quick_paste(app);
+        return hide_tauri_quick_paste(&app);
     }
 
     clipboard_ops::copy_to_clipboard_bound(
@@ -711,7 +715,7 @@ pub async fn paste_quick_paste_selection(
         return Ok(());
     }
     if !can_paste {
-        return hide_quick_paste(app);
+        return hide_tauri_quick_paste(&app);
     }
     Ok(())
 }
