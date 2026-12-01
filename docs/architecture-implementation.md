@@ -4,6 +4,8 @@
 
 **规范：** [DZC-ARCH-001 v1.2 Final](specs/architecture-simplification.md)
 
+**当前剩余工作：** [架构优化剩余工作](architecture-remaining-work.md)。2026-12-01 新增 [DZC-UI-001 / R5d](specs/frontend-controller-separation.md) 的工具包无关产品控制器要求；下文各批记录保留其原日期和验证范围。
+
 **源码基线：** `1f1641a0455bfcdbc72b4ba70a24d3cb810887a9`，`0.2.0-beta.4`
 
 **工作分支：** `refactor/architecture-phase1`

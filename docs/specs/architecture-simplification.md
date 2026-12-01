@@ -10,6 +10,8 @@
 
 **实施进度：** 上述状态及第 13 章记录规范交付时的审查基线；归档后的代码变更和验证状态见 [架构整理实施记录](../architecture-implementation.md)。
 
+**2026-12-01 范围补充：** 新增 R5d“产品交互控制器与 UI 工具包分离”，详细合同见 [DZC-UI-001](frontend-controller-separation.md)，当前计划见 [剩余工作](../architecture-remaining-work.md)。该补充提高 §6.3/§6.4 的前端复用目标；原基线统计与第 13 章历史审查保持原日期。当前 MyGo 产品采用 Native，原文中保留 MyGo WebView 产品的要求已被后续范围决定取代；兼容路径仍按真实消费者退役。
+
 **适用仓库：** https://github.com/qiyuanhuakai/dezirclip
 
 **审查基线：** `1f1641a0455bfcdbc72b4ba70a24d3cb810887a9`，`0.2.0-beta.4`
@@ -39,6 +41,7 @@
 | D07 候选与恢复 | 一份冻结的候选证据；产品资产与单个证据附件有严格、不同的契约 | workflow、publisher policy、资产目录规则同 PR 切换；阶段日志不覆盖冻结证据 |
 | D08 原生验收 | 每种证据明确是 static、实际客户端、原生或最终安装包 | Windows ARM64 保留当前 cross-build 验证级别并公开限制；不虚构原生通过 |
 | D09 Swift / macOS | 先做 UDS + Rust helper 的真实 M0 切片，再确定一个首发拓扑 | M0 必须包含系统操作与真实身份；未通过前不创建完整 SDK/空 CI，也不承诺 macOS 发行 |
+| D10 产品控制器 / 自绘 UI | 按功能提取不依赖工具包的产品状态与动作；先迁主历史，再验证第二消费者 | R5d / DZC-UI-001；同语言复用，窗口/绘制仍由 adapter 承担；不预建跨语言 FFI |
 
 优先处理 R1/R3/R4 的业务与构建边界，以及 C1/C2/C5/C6 的真实执行和发布资格。大文件机械拆分、无消费者的公共抽象、全面生成 Swift 类型、跨 run 自动验收复用、FFI 和样式池压缩都不阻塞本轮。
 
@@ -58,6 +61,7 @@
 6. 合并构建、打包和测试脚本的共同职责，退役已经失去当前用途的兼容入口。
 7. 明确 Darwin 平台接入、Swift 客户端和 macOS 分发的后续实施契约。
 8. 修复 CI 请求/执行范围、测试未执行状态及当前发布门槛的脱节，按 C0–C7 清理重复与失效路径。
+9. 按 R5d 提取可复用的每功能产品控制器，使新自绘 UI 无须重新实现后端接线、结果失效和动作授权流程；以两个真实消费者及分阶段证据验收。
 
 本轮主要修改内部结构。协议、默认设置、数据库格式、产品功能的有意变化，应另列行为变更，并有独立验证。
 
@@ -66,7 +70,7 @@
 | 项目 | 本轮要求 |
 |---|---|
 | Tauri + React 桌面 | 保留；默认 Embedded 路径继续通过进程内 API 工作 |
-| MyGo 桌面 | 保留现有 Go UI + Rust Service 运行方式，以及现有 React WebView fallback |
+| MyGo 桌面 | 保留 MyGo Native + Rust Service；已取消的 MyGo WebView 产品不恢复，兼容入口按真实消费者清理 |
 | CLI / TUI / MCP / shell | 保留现有命令、输出、退出码、权限和交互语义 |
 | Windows / Linux | 保持当前发行目标、安装方式及原生功能；Wayland 继续按已有能力声明处理 |
 | 功能与视觉 | 保留当前历史、搜索、标签、队列、隐私、备份、设置、六种主题和三种语言 |
@@ -94,6 +98,7 @@
 | 共享元数据 | 已覆盖的设置持久化默认值/静态元数据、主题 ID/能力、wire DTO 与 emoji 作者源各只有一处；上下文解析行为有明确归属 |
 | Go 分层 | `cmd/dzc-desktop` 负责装配；业务编排和窗口实现各有明确归属，无内部循环依赖 |
 | React 适配 | 业务调用为有类型的接口；底层适配器不读取 UI 的全局隐私状态 |
+| 产品控制器（R5d） | 查询/分页/选择/动作/失效按功能独立于 UI 工具包；第二消费者使用同一生产控制器与能力绑定，绘制层不自行接 Host |
 | 工具清理 | 重复的二进制检查、打包集合、测试生命周期实现由共享模块替代；原实现随迁移删除 |
 | macOS 准备 | 协议和能力不依赖 Tauri/MyGo 类型；Linux 特有实现不再伪装成所有非 Windows 平台 |
 | 验证 | 当前支持面保持；迁移 PR 有对应行为证据，最终候选有真实平台及产物验证；required skip/取消不算通过 |
@@ -437,13 +442,15 @@ Tauri command 做参数转换、调用、事件/错误映射。需要窗口句�
 | 内部包 | 职责 |
 |---|---|
 | `internal/desktop/application` | 类型化历史/设置/操作编排，调用 Go SDK；向 UI 暴露结果 |
-| `internal/desktop/native` | MyGo 窗口、控件、视图控制器 |
+| `internal/desktop/native` | MyGo 窗口、控件和宿主适配；可复用产品控制规则按 R5d 逐片迁出 |
 | `internal/desktop/webbridge` | React WebView bridge 的输入输出适配 |
 | `internal/desktop/platform` | 桌面所需的系统 UI 实现 |
-| `internal/desktop/runtime` | 启动、resident、窗口会话和退出的组合 |
+| `internal/desktop/runtime` | 事件连接、窗口目标、resident 请求等工具包无关运行能力；GUI 最终装配留 cmd/宿主 |
 | `cmd/dzc-desktop` | 参数、资源/链接参数入口和最终装配 |
 
-依赖方向为 runtime → native/webbridge/application；native/webbridge → application 的小接口。application 不导入 native 或 runtime。平台实现从装配层注入；接口定义在实际使用者所在层，避免额外“接口大全”包。
+上表保留原 R5a 的迁移起点。新增 R5d 后，主历史产品控制器与薄 Host 绑定采用同一 module 内的公开 `desktop/history`、`desktop/historyhost` 包；不以移进 internal 代替外部 Go 消费者可导入性。原生视图保留输入、绘制及窗口能力，详见 §6.5。涉及旧 WebView bridge 的条款只适用于仍明确保留的兼容消费者，不要求恢复已取消的产品。
+
+R5d 补充后的依赖方向为：cmd/宿主装配 → native 与能力绑定；historyhost → history/application/runtime；native → history 的窄接口，仍支持的 webbridge → application。application 和 runtime 不反向导入 native、history 或 historyhost；application 不导入具体 runtime，当前借用的纯错误分类能力按 R5a 收口；history 不导入具体 runtime 或 historyhost。原 runtime 统一组合 UI 的设想由此收紧，避免 native → historyhost → runtime → native 成环。平台实现从装配层注入；接口定义在实际使用者所在层，避免额外“接口大全”包。
 
 先抽纯类型和最小 application 接口，再移动控制器。首片为 `ProfileInfo` 查询与 `OpenDataFolder` adapter：当前同一个 `Library` receiver 同时含 SDK 查询和 MyGo Shell 操作，main 还直接写私有字段和双向回调，不能按文件整搬 receiver。[V16] [V17]
 
@@ -481,6 +488,18 @@ Tauri command 做参数转换、调用、事件/错误映射。需要窗口句�
 扩展现有协议生成器覆盖 `HostState` 等当前手写 wire 类型。产品 view model 继续手写；不能生成整个 UI 状态机。
 
 `ClipboardItem.tsx` 的业务操作 hook 归应用 feature，呈现部分可保留 UI 包；不把 Core 规则迁进“共享组件”。
+
+### 6.5 产品交互控制器与 UI 工具包分离（2026-12-01 补充）
+
+在 R5a/R5b 的 application、SDK 和 typed ports 之上，新增按功能组织的客户端产品控制器。它拥有查询/过滤、分页、逻辑选择、加载/错误、动作确认、请求代次及事件失效规则；MyGo/React adapter 拥有实际控件、像素滚动、焦点、动画、纹理和 UI 线程投递。每窗口状态独立，不将这些状态下沉为 Rust Host 的共享可变对象。
+
+Go 首片从 `native_history.go` 提取纯模型，继续迁移 `nativeMain` 的读取/事件/生命周期与动作编排。使用公开的 `desktop/history` 和 `desktop/historyhost`，后者复用已有 application/runtime；外部消费者不必命名 internal 类型。查询取消、presentation 退休与窗口事件连接关闭必须分开，维持原粘贴目标和 snapshot 资源合同。
+
+视图读取只读快照并发出语义动作；行操作使用捕获身份的不透明引用，确认后重验原意图，派发结果未知时不自动重试。旧帧、旧 Host、旧隐私代次和迟到回调不能重新生效。
+
+先将当前 MyGo 接回新实现，再用独立无窗口消费者验证导入/依赖和真实 Service，继而用最小真实自绘视图验证输入、状态、动作及窗口生命周期。无窗口通过、自绘复用和另一工具包接入分别记账。React 随后提取普通 TS controller，hook 只适配；Go/TS/Swift 共享语义合同，不隐含要求共用实现或新增 FFI。
+
+完整范围、U0–U7 顺序、CI/locale/proof 配套、16 项验收及旧实现退出条件见 [DZC-UI-001](frontend-controller-separation.md)。主历史首片完成不代表其余设置、预览、编辑、标签、备份和 Quick Paste 已全部可替换。
 
 ## 7. 工具、生成物、旧入口与 CI
 
@@ -1019,10 +1038,11 @@ M0 原型可为验证使用最小平台桥接；未实现的系统功能保持�
 | R5a | Go ProfileInfo/OpenDataFolder 首片，再逐控制器拆分 | R0；已触及的 R2 输出按需协调 | 业务进入 application；薄同名 wrapper 与生命周期所有者明确 | 模块无环；绑定方法集合、资源 hash、真实 native/WebView 行为 |
 | R5b | 实际 TS DTO/codec 切片、typed ports、状态循环解除 | R0；按需复用 R2；无 Swift generator 前置 | 被覆盖业务字符串调用/手写 wire 类型退出；不生成 view model | required-null/整数/未知字段契约；两适配器与原授权上下文保持 |
 | R5c | UI 包的 tokens/components/app-shell/产品样式入口 | R0；协调 R2b | 默认组件导入不再附带产品 shell 与业务样式；旧内部 import 退出 | 现有应用和展示显式导入；六主题、生成 presets 与宿主页面行为保持 |
+| R5d | 每功能产品控制器与 UI 工具包分离，详见 DZC-UI-001 | 所触及的 R5a application 边界；TS 切片协调 R5b；不等待 R5c/macOS 全部完成 | 当前视图接回新生产控制器；旧查询/事件/动作规则退出；公共入口可供外部消费者导入 | U0–U7：headless、真实自绘、Service/原生、授权与生命周期分别验收；原 MyGo 与新视图不各维护一套规则 |
 | R6 | 剩余领域 API/维护任务收口，最后切 GUI 初始化与共享装配 | R1、R3；R2a 按触及默认值协调 | 先迁消费者、后迁构造，最后删 DbState/legacy；不阻塞 R4 | 旧初始化政策、cache/session、数据/隐私/ownership/窗口场景等价 |
 | R7a | Python 公共职责与性能 harness | R0；与 C3/C4 协调 | 原检查/生命周期重复实现、源码派生器退出 | 原严格检查保留；功能和性能报告口径一致 |
 | R7b | 旧 adapters / alpha 恢复入口清理 | R4、R7a；alpha 退役遵循 C7 | 当前消费者迁移；离线复算与发布恢复的退役/保留状态明确 | 原生替代差异明确；当前发行和旧版升级不退化 |
-| R8 | C0–C7 专项汇合、最终边界验证和文档 | 所有相关任务；C0–C6 可提前并行 | 重复纯测试调用、残留旧路径退出 | 当前候选完整平台/产物通过；同口径维护量报告 |
+| R8 | C0–C7 与 R5d 专项汇合、最终边界验证和文档 | 所有相关任务；C0–C6、R5d 各片可按真实依赖并行 | 重复纯测试调用、残留旧路径和已迁产品控制规则退出 | 当前候选平台/产物、控制器复用及同口径维护量/相关性能报告 |
 
 Darwin 条件整理穿插 R3/R6/R5b，限于当前两平台等价的模块拆分与契约说明。不要把“实现全部 macOS”变成 R8 的依赖。
 
@@ -1069,6 +1089,7 @@ Darwin 条件整理穿插 R3/R6/R5b，限于当前两平台等价的模块拆分
 |---|---|
 | R4 二进制归属 | Cargo targets/features、sidecar 登记、staging、Windows resource、proof/BuildInfo、NSIS/归档输入、CI 参数及旧目标删除 |
 | R5 Go/资源 | 新包构造与 owner、原名 bridge 方法集合、对应 locale/embed/resource hash 消费者 |
+| R5d 产品控制器 | 生产视图消费者、新公开接口与 Host 绑定、旧模型/编排退出、取消/授权/资源所有者、测试发现与 locale/proof 路径 |
 | R6 最终初始化 | 原 GUI seed/PRAGMA/重置政策、共享 cache/session、托管 handle 与 legacy feature 删除 |
 | C3 测试/fixture 迁移 | 新 producer/入口、expected 场景、消费身份与结果汇总；通过后移除重复 producer |
 | C5 发布准入 | mode/workflow 图、当前 validator、required/skip policy、40+1 目录、封存 job、publisher 与反例测试 |
@@ -1218,6 +1239,7 @@ cargo build --locked -p dzc-service --release
 - [ ] Go module 内职责可定位、无环，cmd 只做入口装配。
 - [ ] React typed ports 到位，UI 状态不再反向渗入 adapter。
 - [ ] 共享 UI 的全局 shell/产品样式改为显式导入。
+- [ ] R5d 按功能将产品控制器从工具包提取；当前视图、独立消费者和最小真实自绘共享生产规则及能力绑定，分阶段证据齐全。
 - [ ] 工具重复实现被替换；源码派生机制退出。
 - [ ] 旧 adapter 和历史发布入口逐项决策，当前消费者无断链。
 - [ ] 两平台功能、隐私、生命周期和实际产物验证通过。

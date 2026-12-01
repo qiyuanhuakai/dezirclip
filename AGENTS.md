@@ -10,6 +10,8 @@
 
 **Current progress:** [Architecture implementation](docs/architecture-implementation.md)
 
+**Remaining work:** [Architecture closeout](docs/architecture-remaining-work.md). The 2026-12-01 [R5d UI-controller supplement](docs/specs/frontend-controller-separation.md) adds toolkit-independent product controllers and real second-consumer acceptance; it is planned work, not an implemented capability.
+
 ## OVERVIEW
 
 DezirClip is a local clipboard workspace for Windows and Linux. Its Rust Core, Platform, Protocol, Host and Service crates support Tauri + React, MyGo, CLI/TUI, MCP and shell clients. Tauri defaults to Embedded Host; MyGo uses the Rust Service. Ordinary local CLI commands may use Core directly; explicitly requested Host modes must not silently fall back to database access.
