@@ -11,7 +11,7 @@ import (
 )
 
 func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
-	if !n.canOpenHistoryDialog() || generation != n.history.generation || !nativeTextToolEntry(row.ContentType) {
+	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || !nativeTextToolEntry(row.ContentType) {
 		return
 	}
 	reveal := nativeConcealed(row)
@@ -20,7 +20,7 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 	}
 	n.resetPreviewSelection()
 	n.notice = ""
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	form := native.NewQRDialog(session, protocol.DesktopEntryParams{
 		Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal,
 	})

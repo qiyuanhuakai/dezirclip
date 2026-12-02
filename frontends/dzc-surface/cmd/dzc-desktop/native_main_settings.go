@@ -180,7 +180,7 @@ func (n *nativeMain) settingsResetUnavailable() bool {
 }
 
 func (n *nativeMain) confirmSettingsReset() {
-	state := n.history.state
+	state := n.history.State()
 	if n.settingsResetUnavailable() {
 		return
 	}
@@ -269,7 +269,7 @@ func (n *nativeMain) adminRestartSetting(c *ui.Context, kit uikit.Kit) {
 	label := n.text("restart_as_admin")
 	kit.SettingsField(c.Key("restart-as-admin"), uikit.SettingsFieldOptions{}).Children(func() {
 		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), n.text("restart_as_admin_hint"))
-		if kit.SettingsDataAction(c, n.text("restart"), "", n.session == nil || n.history.state.ServiceInstanceId == "" || n.mutating).Clicked() {
+		if kit.SettingsDataAction(c, n.text("restart"), "", n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating).Clicked() {
 			n.restartingAdmin, n.mutating, n.adminRestartFailed = true, true, false
 			window := n.window
 			go func() {
@@ -330,11 +330,11 @@ func (n *nativeMain) privacySettings(c *ui.Context, kit uikit.Kit) {
 }
 
 func (n *nativeMain) changePrivateSession(active bool) {
-	if n.session == nil || n.mutating || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.mutating || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.resetPreviewSelection()
-	n.history.clear()
+	n.history.Clear()
 	n.clearBackground()
 	n.cancelSearchTimer()
 	if n.stopRead != nil {
@@ -355,7 +355,7 @@ func (n *nativeMain) changePrivateSession(active bool) {
 				n.loadPage()
 				return
 			}
-			if status.State.ServiceInstanceId != n.history.state.ServiceInstanceId || status.State.PrivacyEpoch != n.history.state.PrivacyEpoch {
+			if status.State.ServiceInstanceId != n.history.State().ServiceInstanceId || status.State.PrivacyEpoch != n.history.State().PrivacyEpoch {
 				n.refreshPrivacyPresentation(status.State)
 				return
 			}
@@ -496,11 +496,11 @@ func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, key, label,
 }
 
 func (n *nativeMain) captureScreenshot(full bool) {
-	if n.session == nil || n.capturing || n.mutating || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.capturing || n.mutating || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.capturing, n.captureError, n.notice = true, "", ""
-	session, epoch := n.session, n.history.state.PrivacyEpoch
+	session, epoch := n.session, n.history.State().PrivacyEpoch
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 115*time.Second)
 		defer cancel()

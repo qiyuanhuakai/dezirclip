@@ -42,7 +42,7 @@ func (n *nativeMain) loginSettings(c *ui.Context) {
 }
 
 func (n *nativeMain) loadLogin(action string) {
-	if n.session == nil || n.history.state.ServiceInstanceId == "" || n.login.pending {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.login.pending {
 		return
 	}
 	n.login.pending, n.login.failed = true, false

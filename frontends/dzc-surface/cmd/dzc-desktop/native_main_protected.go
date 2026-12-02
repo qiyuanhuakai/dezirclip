@@ -62,11 +62,11 @@ func (n *nativeMain) clearProtectedRows() bool {
 }
 
 func (n *nativeMain) pruneProtectedRows(first, last int) {
-	first, last = max(0, first), min(last, len(n.history.rows)-1)
+	first, last = max(0, first), min(last, n.history.Count()-1)
 	for key := range n.protectedRows {
 		visible := false
 		for index := first; index <= last; index++ {
-			row := n.history.rows[index]
+			row := n.history.Row(index)
 			if row.Id == key.id && row.Timestamp == key.timestamp {
 				visible = true
 				break
@@ -108,14 +108,14 @@ func (n *nativeMain) revealTaggedRow(row protocol.DesktopEntry, generation uint6
 }
 
 func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation uint64, key nativeCardKey) {
-	if n.session == nil || generation != n.history.generation || n.failed || n.mutating || !nativeConcealed(row) {
+	if n.session == nil || generation != n.history.Generation() || n.failed || n.mutating || !nativeConcealed(row) {
 		return
 	}
 	if n.protectedRows[key] != nil {
 		n.forgetProtectedRow(key)
 		return
 	}
-	state := n.history.state
+	state := n.history.State()
 	if n.window == nil || !platform.WindowFocused(n.window) || state.ServiceInstanceId == "" {
 		return
 	}
@@ -152,7 +152,7 @@ func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation ui
 			if n.protectedRows[key] != request {
 				return
 			}
-			if !platform.WindowFocused(n.window) || n.history.generation != generation {
+			if !platform.WindowFocused(n.window) || n.history.Generation() != generation {
 				n.forgetProtectedRow(key)
 				return
 			}

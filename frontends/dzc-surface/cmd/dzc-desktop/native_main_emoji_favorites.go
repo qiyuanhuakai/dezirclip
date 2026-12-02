@@ -107,12 +107,12 @@ func orderedFavorites(paths, preferred []string) []string {
 }
 
 func (n *nativeMain) loadEmojiFavorites(panel *nativeEmojiPanel) {
-	if n.session == nil || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	panel.loading, panel.loadError = true, false
 	panel.read++
-	session, epoch, request := n.session, n.history.state.PrivacyEpoch, panel.read
+	session, epoch, request := n.session, n.history.State().PrivacyEpoch, panel.read
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
@@ -134,7 +134,7 @@ func (n *nativeMain) loadEmojiThumbnail(panel *nativeEmojiPanel, path string) {
 	if n.session == nil || !panel.thumbnails.begin(path) {
 		return
 	}
-	session, epoch := n.session, n.history.state.PrivacyEpoch
+	session, epoch := n.session, n.history.State().PrivacyEpoch
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
@@ -175,11 +175,11 @@ func (n *nativeMain) importEmojiPaths(paths []string) {
 }
 
 func (n *nativeMain) changeEmojiFavorites(action string, paths []string, choose bool) {
-	if n.session == nil || n.mutating || n.private || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.mutating || n.private || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.mutating, n.notice = true, ""
-	session, epoch := n.session, n.history.state.PrivacyEpoch
+	session, epoch := n.session, n.history.State().PrivacyEpoch
 	window := n.window
 	panel := n.emojiPanel()
 	panel.changing = true

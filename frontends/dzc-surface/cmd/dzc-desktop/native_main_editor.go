@@ -10,7 +10,7 @@ import (
 )
 
 func (n *nativeMain) canOpenHistoryDialog() bool {
-	return n.session != nil && n.history.state.ServiceInstanceId != "" && !n.mutating && !n.failed && !n.hasHistoryDialog()
+	return n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating && !n.failed && !n.hasHistoryDialog()
 }
 
 func (n *nativeMain) closeEntryEditor() {
@@ -25,11 +25,11 @@ func (n *nativeMain) addHistoryEntry(tag string) {
 		return
 	}
 	n.resetPreviewSelection()
-	n.editor = native.NewEntryEditor(n.session, n.history.state, tag)
+	n.editor = native.NewEntryEditor(n.session, n.history.State(), tag)
 }
 
 func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint64) {
-	if !n.canOpenHistoryDialog() || generation != n.history.generation || n.showSettings ||
+	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || n.showSettings ||
 		!application.EditableHistoryKind(row.ContentType) {
 		return
 	}
@@ -40,7 +40,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 	}
 	n.resetPreviewSelection()
 	session := n.session
-	form := native.NewHistoryEditor(session, n.history.state, row, protected)
+	form := native.NewHistoryEditor(session, n.history.State(), row, protected)
 	n.editor = form
 	form.Load(n.library.reader(), func(apply func()) {
 		n.update(session, func() {

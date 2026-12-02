@@ -110,7 +110,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 		privacyRules: nativePrivacyRules{started: true},
 		preferences:  map[string]string{"app.language": "en"},
 	}
-	n.history.state.ServiceInstanceId = "profile-a"
+	setHistoryInstance(&n.history, "profile-a")
 	view := ui.NewTester(n.view, 820, 640)
 	label := n.text("excluded_source_apps")
 	if err := view.Click(n.settingsHelpLabel(label)); err != nil {
@@ -144,7 +144,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	if draft := n.sourceExclusions; n.showSettings || draft.editing || !draft.dirty || draft.value != "Example Editor.exe" {
 		t.Fatalf("closing settings should queue the inactive draft: %+v", draft)
 	}
-	n.history.state.ServiceInstanceId = "profile-b"
+	setHistoryInstance(&n.history, "profile-b")
 	n.preferences[sourceExclusionsSetting] = "Other Editor"
 	n.openSettings()
 	n.settingsSection = "privacy"
@@ -156,7 +156,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 
 func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 	n := nativeMain{session: context.Background(), preferences: map[string]string{"app.language": "en"}}
-	n.history.state.ServiceInstanceId = "profile-a"
+	setHistoryInstance(&n.history, "profile-a")
 	view := ui.NewTester(func(c *ui.Context) { n.drawCustomPrivacyRules(c, n.mainKit()) }, 390, 245)
 	label := n.text("privacy_protection_custom_rules")
 	if err := view.Click(label); err != nil {

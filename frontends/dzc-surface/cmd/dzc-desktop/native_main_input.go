@@ -14,15 +14,15 @@ import (
 )
 
 func (n *nativeMain) selectedEntry() (protocol.DesktopEntry, bool) {
-	i := n.history.selected
-	if n.session == nil || n.failed || i < 0 || i >= len(n.history.rows) {
+	i := n.history.SelectedIndex()
+	if n.session == nil || n.failed || i < 0 || i >= n.history.Count() {
 		return protocol.DesktopEntry{}, false
 	}
-	return n.history.rows[i], true
+	return n.history.Row(i), true
 }
 
 func (n *nativeMain) navigateHistory(delta int) {
-	if n.session == nil || n.failed || len(n.history.rows) == 0 {
+	if n.session == nil || n.failed || n.history.Count() == 0 {
 		return
 	}
 	if n.hover.owns(n.preview) {
@@ -30,12 +30,12 @@ func (n *nativeMain) navigateHistory(delta int) {
 	}
 	n.hover.reset()
 	if n.keyboard {
-		n.history.selected = max(0, min(len(n.history.rows)-1, n.history.selected+delta))
+		n.history.MoveSelection(delta)
 	} else {
-		n.history.selected = 0
+		n.history.SelectIndex(0)
 		n.keyboard = true
 	}
-	n.list.List.ScrollTo(n.history.selected, ui.Center)
+	n.list.List.ScrollTo(n.history.SelectedIndex(), ui.Center)
 }
 
 func (n *nativeMain) searchKey(key ui.TextKey) bool {
@@ -78,7 +78,7 @@ func (n *nativeMain) searchKey(key ui.TextKey) bool {
 func (n *nativeMain) activateSelectedHistory() {
 	if batch := n.activeTagBatch(); batch != nil {
 		if row, ok := n.selectedEntry(); ok {
-			n.toggleTagBatchRow(batch, row.Id, n.history.generation)
+			n.toggleTagBatchRow(batch, row.Id, n.history.Generation())
 		}
 		return
 	}
@@ -87,7 +87,7 @@ func (n *nativeMain) activateSelectedHistory() {
 
 func (n *nativeMain) selectedAction(action nativeRowAction) {
 	if row, ok := n.selectedEntry(); ok {
-		n.rowAction(row, n.history.generation, action)
+		n.rowAction(row, n.history.Generation(), action)
 	}
 }
 
@@ -127,7 +127,7 @@ func (n *nativeMain) closePreview() bool {
 }
 
 func (n *nativeMain) showPreview(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) {
-	if n.preview == nil || n.window == nil || n.session == nil || n.history.generation != generation || n.failed || n.showSettings {
+	if n.preview == nil || n.window == nil || n.session == nil || n.history.Generation() != generation || n.failed || n.showSettings {
 		return
 	}
 	if n.preview.entryID == row.Id {
@@ -145,7 +145,7 @@ func (n *nativeMain) showPreview(row protocol.DesktopEntry, generation uint64, b
 		}
 	}
 	a := n.previewAppearance()
-	n.preview.present(n.window, n.preview.generation+1, row.Id, n.history.state, reveal, placement, a)
+	n.preview.present(n.window, n.preview.generation+1, row.Id, n.history.State(), reveal, placement, a)
 }
 
 func (n *nativeMain) previewKeyboardRow(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) {
@@ -225,7 +225,7 @@ func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
 		if n.tagLibrary != nil && n.keyboard {
 			c.OnShortcut(0, ui.KeyDelete, func() {
 				if row, ok := n.selectedEntry(); ok {
-					n.requestRowDeletion(row, n.history.generation)
+					n.requestRowDeletion(row, n.history.Generation())
 				}
 			})
 		}
@@ -234,8 +234,8 @@ func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
 		if n.closePreview() {
 			return
 		}
-		if n.keyboard && n.history.selected > 0 {
-			n.history.selected = 0
+		if n.keyboard && n.history.SelectedIndex() > 0 {
+			n.history.SelectIndex(0)
 			n.list.List.ScrollTo(0, ui.Start)
 		} else if n.window != nil {
 			n.shell.hideMain(n.window)
@@ -257,7 +257,7 @@ func (n *nativeMain) entryMenu(card ui.Element, row protocol.DesktopEntry, gener
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []uikit.MenuAction {
-	disabled := n.mutating || n.failed || n.history.generation != generation
+	disabled := n.mutating || n.failed || n.history.Generation() != generation
 	concealed, protected := nativeConcealed(row), n.protectedBody(row)
 	contentVisible := !concealed || protected != nil
 	contentDisabled := disabled || !contentVisible

@@ -31,7 +31,7 @@ type nativeShortcutForm struct {
 }
 
 func (n *nativeMain) shortcutAvailable() bool {
-	return n.session != nil && n.history.state.ServiceInstanceId != "" && !n.mutating &&
+	return n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating &&
 		n.shortcut == nil && !n.savingShortcut && n.privacyDialog == nil && n.backup == nil && !n.winV.changing
 }
 
@@ -104,7 +104,7 @@ func (n *nativeMain) openShortcut(key string) {
 		return
 	}
 	n.shortcutErrKey, n.shortcutErrText = "", ""
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	lifetime, cancel := context.WithTimeout(session, 45*time.Second)
 	form := &nativeShortcutForm{
 		key: key, open: true, focus: true, rendered: true, cancel: cancel, captured: make(chan string, 1),
@@ -398,7 +398,7 @@ func (n *nativeMain) saveNativeShortcut(key, value string) {
 	if !n.shortcutAvailable() {
 		return
 	}
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	n.savingShortcut = true
 	n.shortcutErrKey, n.shortcutErrText = "", ""
 	go func() {

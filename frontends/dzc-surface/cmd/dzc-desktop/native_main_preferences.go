@@ -21,7 +21,7 @@ func (n *nativeMain) saveSetting(key, value string) {
 }
 
 func (n *nativeMain) preferenceUnavailable(key string) bool {
-	return n.session == nil || n.history.state.ServiceInstanceId == "" || n.preferenceBusy(key)
+	return n.session == nil || n.history.State().ServiceInstanceId == "" || n.preferenceBusy(key)
 }
 
 func (n *nativeMain) preferenceBusy(key string) bool {
@@ -56,7 +56,7 @@ func (n *nativeMain) savePreference(key, value string, timeout time.Duration, wr
 	if n.notice == n.text("native_setting_save_failed") {
 		n.notice = ""
 	}
-	session, epoch := n.session, n.history.state.PrivacyEpoch
+	session, epoch := n.session, n.history.State().PrivacyEpoch
 	go func() {
 		ctx, cancel := context.WithTimeout(session, timeout)
 		defer cancel()
@@ -114,7 +114,7 @@ func (n *nativeMain) togglePin() {
 // Coalesce preference notifications while keeping the live history, scroll
 // positions and selection owned by the current presentation.
 func (n *nativeMain) refreshViewSettings() {
-	if n.session == nil || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.viewSettingsRevision++
@@ -124,12 +124,12 @@ func (n *nativeMain) refreshViewSettings() {
 
 func (n *nativeMain) readViewSettings() {
 	if !n.viewSettingsDirty || n.readingViewSettings || len(n.pendingSettings) != 0 ||
-		n.appearanceBusy || n.winV.changing || n.session == nil || n.history.state.ServiceInstanceId == "" {
+		n.appearanceBusy || n.winV.changing || n.session == nil || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.viewSettingsDirty = false
 	n.readingViewSettings = true
-	session, state, revision := n.session, n.history.state, n.viewSettingsRevision
+	session, state, revision := n.session, n.history.State(), n.viewSettingsRevision
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
@@ -181,7 +181,7 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 			}
 		}
 	}
-	background := n.backgroundKey(n.history.state)
+	background := n.backgroundKey(n.history.State())
 	oldBase, oldMode, oldImported := n.themeBase(), n.mode, n.importedTheme
 	n.configured(settings)
 	layoutThemeChanged := oldBase != n.themeBase() || oldImported != n.importedTheme
@@ -202,7 +202,7 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 	if panel := n.emoji; panel != nil && panel.ready && previous["app.emoji_favorites"] != settings["app.emoji_favorites"] {
 		panel.paths = favoriteOrder(panel.paths, settings["app.emoji_favorites"])
 	}
-	if next := n.backgroundKey(n.history.state); background != next && n.session != nil && n.window != nil {
+	if next := n.backgroundKey(n.history.State()); background != next && n.session != nil && n.window != nil {
 		if background.path != "" && next.path == "" && n.background.bitmap != nil {
 			n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
 		}

@@ -14,12 +14,12 @@ func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}
 	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
 	n := nativeMain{tagLibrary: tags}
-	n.history.reset(state, n.historyFilter())
-	tags.revealGeneration = n.history.generation
+	n.history.Reset(state, n.historyFilter())
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
+	tags.revealGeneration = n.history.Generation()
 	tags.reveal = map[nativeCardKey]bool{removed: true, retained: true}
-	tags.batch = nativeTagBatch{enabled: true, generation: n.history.generation,
+	tags.batch = nativeTagBatch{enabled: true, generation: n.history.Generation(),
 		selection: nativeTagSelection{ids: map[int64]struct{}{7: {}, 9: {}}}}
-	n.history.rows = []protocol.DesktopEntry{{Id: 7}, {Id: 9}}
 	next := state
 	next.HistoryRevision++
 	next.EventSequence++
@@ -29,10 +29,10 @@ func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 		State: next,
 		Data:  protocol.EventData{EntryId: &id},
 	}}})
-	if len(n.history.rows) != 1 || n.history.rows[0].Id != 9 ||
-		tags.revealGeneration != n.history.generation || !tags.reveal[retained] || tags.reveal[removed] ||
-		tags.batch.generation != n.history.generation || !tags.batch.selection.includes(9) || tags.batch.selection.includes(7) {
-		t.Fatalf("deletion reset live tag state: rows=%v, reveal=%v, batch=%+v", n.history.rows, tags.reveal, tags.batch)
+	if n.history.Count() != 1 || n.history.Row(0).Id != 9 ||
+		tags.revealGeneration != n.history.Generation() || !tags.reveal[retained] || tags.reveal[removed] ||
+		tags.batch.generation != n.history.Generation() || !tags.batch.selection.includes(9) || tags.batch.selection.includes(7) {
+		t.Fatalf("deletion reset live tag state: rows=%v, reveal=%v, batch=%+v", historyFixtureRows(&n.history), tags.reveal, tags.batch)
 	}
 }
 
@@ -41,10 +41,10 @@ func TestNativeTagDeletionWithTagAssociationsKeepsRevealOnFullRefresh(t *testing
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}
 	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
 	n := nativeMain{tagLibrary: tags}
-	n.history.reset(state, n.historyFilter())
-	tags.revealGeneration = n.history.generation
+	n.history.Reset(state, n.historyFilter())
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
+	tags.revealGeneration = n.history.Generation()
 	tags.reveal = map[nativeCardKey]bool{deleted: true, excluded: true}
-	n.history.rows = []protocol.DesktopEntry{{Id: 7}, {Id: 9}}
 	next := state
 	next.HistoryRevision += 2
 	next.EventSequence++
@@ -54,9 +54,9 @@ func TestNativeTagDeletionWithTagAssociationsKeepsRevealOnFullRefresh(t *testing
 		State: next,
 		Data:  protocol.EventData{EntryId: &id},
 	}}})
-	if len(n.history.rows) != 0 || tags.revealGeneration != n.history.generation ||
+	if n.history.Count() != 0 || tags.revealGeneration != n.history.Generation() ||
 		!tags.reveal[excluded] || tags.reveal[deleted] {
-		t.Fatalf("tag reveal choice was lost in the full refresh: rows=%v, reveal=%v", n.history.rows, tags.reveal)
+		t.Fatalf("tag reveal choice was lost in the full refresh: rows=%v, reveal=%v", historyFixtureRows(&n.history), tags.reveal)
 	}
 }
 
@@ -67,12 +67,12 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 		preferences: map[string]string{"app.language": "en", "app.arrow_key_selection": "true"},
 	}
 	n.tagCatalog.names, n.tagCatalog.counts, n.tagCatalog.fresh = []string{"Work"}, map[string]uint64{"Work": 185}, true
-	n.history.reset(protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}, n.historyFilter())
-	n.history.rows = []protocol.DesktopEntry{
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}, n.historyFilter())
+	setHistoryRows(&n.history, []protocol.DesktopEntry{
 		{Id: 9, Preview: "A tagged row", ContentType: "text", Tags: []string{"Work"}},
 		{Id: 11, Preview: "Another tagged row", ContentType: "text", Tags: []string{"Work"}},
-	}
-	n.history.total = 185
+	})
+	setHistoryRows(&n.history, historyFixtureRows(&n.history), 185)
 	n.cardTagColors = map[string]string{}
 	view := ui.NewTester(n.view, 740, 480)
 	click := func(label string) {
@@ -84,7 +84,7 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	}
 	click("Manage")
 	click("Select matches")
-	if got := tags.batch.selection.count(n.history.total); got != 185 || !tags.batch.selection.includes(700) {
+	if got := tags.batch.selection.count(n.history.Total()); got != 185 || !tags.batch.selection.includes(700) {
 		t.Fatalf("select matches = %d; did not include unloaded rows", got)
 	}
 	click("Select entry: A tagged row")
@@ -104,10 +104,11 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	if tags.batch.selection.includes(9) {
 		t.Fatal("Enter toggled something other than the focused checkbox")
 	}
-	n.history.selected, n.keyboard = 0, true
+	n.history.SelectIndex(0)
+	n.keyboard = true
 	view.Frame()
 	view.Key(0, ui.KeyDown)
-	if n.history.selected != 1 {
+	if n.history.SelectedIndex() != 1 {
 		t.Fatal("Down did not move to the next tag entry")
 	}
 	view.Frame()
@@ -130,10 +131,12 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 		t.Fatalf("wrong batch request: %+v", p)
 	}
 	// A changed history must return to a fresh selection before a delete is sent.
-	n.history.state.HistoryRevision++
+	state := n.history.State()
+	state.HistoryRevision++
+	setHistoryState(&n.history, state)
 	n.deleteTagBatch(tags, dialog)
 	if dialog.open || n.mutating || tags.batch.notice != n.text("tag_selection_changed") ||
-		tags.batch.selection.count(n.history.total) != 0 {
+		tags.batch.selection.count(n.history.Total()) != 0 {
 		t.Fatal("the stale confirmation remained actionable")
 	}
 }
@@ -145,12 +148,12 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 		preferences: map[string]string{"app.language": "en", "app.arrow_key_selection": "true"},
 	}
 	n.tagCatalog.fresh = true
-	n.history.reset(protocol.RuntimeState{ServiceInstanceId: "fixture", PrivacyEpoch: 1}, n.historyFilter())
-	n.history.rows = []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: "Tagged fixture", Tags: []string{"Work"}}}
-	n.history.total = 1
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture", PrivacyEpoch: 1}, n.historyFilter())
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: "Tagged fixture", Tags: []string{"Work"}}})
+	setHistoryRows(&n.history, historyFixtureRows(&n.history), 1)
 	n.cardTagColors = map[string]string{}
 	revealed := nativeCardKey{id: 9}
-	tags.revealGeneration = n.history.generation
+	tags.revealGeneration = n.history.Generation()
 	tags.reveal = map[nativeCardKey]bool{revealed: true}
 
 	view := ui.NewTester(n.view, 740, 400)
@@ -174,10 +177,10 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 		t.Fatal("Cancelling the confirmation turned off Reveal All")
 	}
 
-	row := n.history.rows[0]
-	n.requestRowDeletion(row, n.history.generation)
+	row := n.history.Row(0)
+	n.requestRowDeletion(row, n.history.Generation())
 	dialog := tags.entryDelete
-	n.history.generation++
+	n.history.Reflow(n.history.State(), nil)
 	n.confirmTagEntryDelete(tags, dialog)
 	if dialog.open || n.mutating || n.notice != n.text("tag_selection_changed") {
 		t.Fatal("an obsolete selection could still dispatch a deletion")

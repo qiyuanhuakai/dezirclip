@@ -62,7 +62,7 @@ func (n *nativeMain) backgroundKey(state protocol.RuntimeState) nativeBackground
 }
 
 func (n *nativeMain) loadBackground() {
-	key := n.backgroundKey(n.history.state)
+	key := n.backgroundKey(n.history.State())
 	if key.path == "" {
 		n.clearBackground()
 		return
@@ -105,7 +105,7 @@ func (n *nativeMain) replaceBackground(key nativeBackgroundKey) {
 			bitmap, animation = decodeNativeBackground(*source)
 		}
 		n.updateIfChanged(session, func() bool {
-			if b.pending != &key || n.backgroundKey(n.history.state) != key {
+			if b.pending != &key || n.backgroundKey(n.history.State()) != key {
 				return false
 			}
 			b.pause()
@@ -164,7 +164,7 @@ func (n *nativeMain) currentBackgroundOpacity() int {
 
 func (n *nativeMain) drawBackground(c *ui.Context, radius int) bool {
 	b := &n.background
-	key := n.backgroundKey(n.history.state)
+	key := n.backgroundKey(n.history.State())
 	if b.bitmap == nil || key.path == "" || b.key.instance != key.instance || b.key.epoch != key.epoch ||
 		b.key != key && (b.pending == nil || *b.pending != key) {
 		return false
@@ -188,7 +188,7 @@ func (n *nativeMain) drawBackground(c *ui.Context, radius int) bool {
 func (n *nativeMain) animateBackground() {
 	b := &n.background
 	if n.session == nil || b.gif == nil || b.timer != nil || !n.window.IsVisible() ||
-		b.key != n.backgroundKey(n.history.state) || n.currentBackgroundOpacity() == 0 {
+		b.key != n.backgroundKey(n.history.State()) || n.currentBackgroundOpacity() == 0 {
 		return
 	}
 	animation := b.gif
@@ -200,7 +200,7 @@ func (n *nativeMain) animateBackground() {
 	var timer *time.Timer
 	timer = time.AfterFunc(delay, func() {
 		n.updateIfChanged(session, func() bool {
-			if b.timer != timer || b.key != n.backgroundKey(n.history.state) {
+			if b.timer != timer || b.key != n.backgroundKey(n.history.State()) {
 				return false
 			}
 			b.timer = nil
@@ -257,7 +257,7 @@ func (n *nativeMain) drawBackgroundOpacity(c *ui.Context) {
 }
 
 func (n *nativeMain) chooseBackground(label string) {
-	state := n.history.state
+	state := n.history.State()
 	if n.appearanceBusy || n.preferenceUnavailable(backgroundSetting) || n.preferenceBusy("app.theme") {
 		return
 	}
@@ -311,7 +311,7 @@ func (n *nativeMain) chooseBackground(label string) {
 			}
 			if savedPath != "" {
 				if savedPath == n.preferences[backgroundSetting] {
-					n.replaceBackground(n.backgroundKey(n.history.state))
+					n.replaceBackground(n.backgroundKey(n.history.State()))
 				} else {
 					n.applySavedSetting(backgroundSetting, savedPath)
 				}

@@ -15,12 +15,13 @@ type nativePinSource struct {
 }
 
 func (n *nativeMain) canReorderVisiblePins() bool {
-	sort := n.history.filter.sort
+	sort := n.history.Filter().Sort
 	if n.session == nil || sort != "" && sort != "pinned" {
 		return false
 	}
 	count := 0
-	for _, row := range n.history.rows {
+	for i := 0; i < n.history.Count(); i++ {
+		row := n.history.Row(i)
 		if !row.IsPinned {
 			break
 		}
@@ -52,8 +53,8 @@ func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, genera
 			if earlier {
 				step = -1
 			}
-			for next := index + step; next >= 0 && next < len(n.history.rows); next += step {
-				anchor := n.history.rows[next]
+			for next := index + step; next >= 0 && next < n.history.Count(); next += step {
+				anchor := n.history.Row(next)
 				if !anchor.IsPinned {
 					break
 				}
@@ -90,8 +91,8 @@ func (n *nativeMain) pinDropTarget(c *ui.Context, card ui.Element, row protocol.
 }
 
 func (n *nativeMain) movePinnedRow(source nativePinSource, anchor int64, before, keyboard bool) {
-	if n.session == nil || n.history.state.ServiceInstanceId == "" || n.mutating || n.failed ||
-		source.generation != n.history.generation || source.id == anchor {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating || n.failed ||
+		source.generation != n.history.Generation() || source.id == anchor {
 		return
 	}
 	if keyboard {
@@ -100,7 +101,7 @@ func (n *nativeMain) movePinnedRow(source nativePinSource, anchor int64, before,
 	n.mutating, n.notice = true, ""
 	n.hover.reset()
 	n.closePreview()
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()

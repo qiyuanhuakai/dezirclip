@@ -33,18 +33,18 @@ func (n *nativeMain) hideWindow() {
 }
 
 func (n *nativeMain) openClearHistory() {
-	if n.session != nil && !n.mutating && !n.failed && n.history.state.ServiceInstanceId != "" {
+	if n.session != nil && !n.mutating && !n.failed && n.history.State().ServiceInstanceId != "" {
 		n.resetPreviewSelection()
 		n.clearHistoryOpen = true
 	}
 }
 
 func (n *nativeMain) clearHistory() {
-	if n.session == nil || n.mutating || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.mutating || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.mutating, n.notice = true, ""
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
@@ -59,7 +59,7 @@ func (n *nativeMain) clearHistory() {
 }
 
 func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, action nativeRowAction) {
-	if n.session == nil || n.history.generation != generation || n.mutating || n.failed {
+	if n.session == nil || n.history.Generation() != generation || n.mutating || n.failed {
 		return
 	}
 	reveal := false
@@ -72,7 +72,7 @@ func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, act
 	}
 	n.mutating, n.notice = true, ""
 	n.closePreview()
-	session, state, preferences := n.session, n.history.state, n.preferences
+	session, state, preferences := n.session, n.history.State(), n.preferences
 	fromTagLibrary := n.tagLibrary != nil
 	deleteAfterPaste := !fromTagLibrary && preferences["app.delete_after_paste"] == "true"
 
@@ -111,7 +111,7 @@ func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, act
 }
 
 func (n *nativeMain) dropFiles(paths []string) {
-	state := n.history.state
+	state := n.history.State()
 	if n.session == nil || n.failed || state.ServiceInstanceId == "" || len(paths) == 0 || len(paths) > 256 {
 		return
 	}
@@ -216,8 +216,8 @@ func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.R
 		}, func() bool {
 			hidden := make(chan bool, 1)
 			mygo.RunOnMain(func() {
-				if ctx.Err() != nil || !n.window.IsVisible() || n.history.state.PrivacyEpoch != state.PrivacyEpoch ||
-					n.history.state.ServiceInstanceId != state.ServiceInstanceId {
+				if ctx.Err() != nil || !n.window.IsVisible() || n.history.State().PrivacyEpoch != state.PrivacyEpoch ||
+					n.history.State().ServiceInstanceId != state.ServiceInstanceId {
 					hidden <- false
 					return
 				}
@@ -264,7 +264,7 @@ func (n *nativeMain) copyForegroundFallback(
 	err = errors.New("clipboard requires the focused window")
 	mygo.RunOnMain(func() {
 		if ctx.Err() != nil || n.window == nil || !n.window.IsFocused() || !n.window.IsVisible() ||
-			n.history.state.ServiceInstanceId != instance || n.history.state.PrivacyEpoch != epoch {
+			n.history.State().ServiceInstanceId != instance || n.history.State().PrivacyEpoch != epoch {
 			return
 		}
 		err = mygo.Clipboard.Write(data)

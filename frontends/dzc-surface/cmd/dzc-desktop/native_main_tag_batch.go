@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"maps"
 	"slices"
 	"strconv"
@@ -52,15 +53,15 @@ func (s nativeTagSelection) count(total uint64) uint64 {
 	return listed
 }
 
-func (s nativeTagSelection) request(filter nativeHistoryFilter, state protocol.RuntimeState) protocol.LibraryTagBatchParams {
+func (s nativeTagSelection) request(filter history.Filter, state protocol.RuntimeState) protocol.LibraryTagBatchParams {
 	ids := make([]int64, 0, len(s.ids))
 	ids = append(ids, slices.Sorted(maps.Keys(s.ids))...)
 	request := protocol.LibraryTagBatchParams{
 		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
-		Name: filter.tag, Scope: "selected", Ids: ids,
+		Name: filter.Tag, Scope: "selected", Ids: ids,
 	}
 	if s.all {
-		request.Scope, request.Query = "all", &filter.query
+		request.Scope, request.Query = "all", &filter.Query
 	}
 	return request
 }
@@ -90,12 +91,12 @@ func (n *nativeMain) activeTagBatch() *nativeTagBatch {
 
 func (n *nativeMain) tagBatchReady(batch *nativeTagBatch) bool {
 	return n.session != nil && n.activeTagBatch() == batch && !n.mutating && !n.failed &&
-		n.history.filter.tag != "" && n.history.filter == n.historyFilter() &&
-		batch.generation == n.history.generation
+		n.history.Filter().Tag != "" && n.history.Filter() == n.historyFilter() &&
+		batch.generation == n.history.Generation()
 }
 
 func (n *nativeMain) toggleTagBatchRow(batch *nativeTagBatch, id int64, generation uint64) {
-	if !n.tagBatchReady(batch) || id <= 0 || generation != n.history.generation {
+	if !n.tagBatchReady(batch) || id <= 0 || generation != n.history.Generation() {
 		return
 	}
 	batch.notice, batch.failed = "", false
@@ -106,7 +107,7 @@ func (n *nativeMain) toggleTagBatchRow(batch *nativeTagBatch, id int64, generati
 }
 
 func (n *nativeMain) selectTagBatchMatches(batch *nativeTagBatch) {
-	if !n.tagBatchReady(batch) || n.reading || n.history.total == 0 {
+	if !n.tagBatchReady(batch) || n.reading || n.history.Total() == 0 {
 		return
 	}
 	batch.selection = nativeTagSelection{all: !batch.selection.all || len(batch.selection.ids) != 0}
@@ -114,7 +115,8 @@ func (n *nativeMain) selectTagBatchMatches(batch *nativeTagBatch) {
 }
 
 func (n *nativeMain) navigateTagBatchRow(index int, key ui.Key) {
-	n.history.selected, n.keyboard = index, true
+	n.history.SelectIndex(index)
+	n.keyboard = true
 	delta := 0
 	switch key {
 	case ui.KeyUp:
@@ -124,7 +126,7 @@ func (n *nativeMain) navigateTagBatchRow(index int, key ui.Key) {
 	case ui.KeyHome:
 		delta = -index
 	case ui.KeyEnd:
-		delta = len(n.history.rows) - 1 - index
+		delta = n.history.Count() - 1 - index
 	}
 	n.navigateHistory(delta)
 	n.focusList = true
@@ -147,7 +149,7 @@ func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.InputEvent) boo
 
 func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	batch := &tags.batch
-	generation := n.history.generation
+	generation := n.history.Generation()
 	if batch.enabled && batch.generation != generation {
 		if batch.selection.all || len(batch.selection.ids) > 0 {
 			batch.notice, batch.failed = n.text("tag_selection_changed"), false
@@ -156,18 +158,18 @@ func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeT
 	}
 	if batch.enabled {
 		ready := n.tagBatchReady(batch) && !n.reading
-		count := batch.selection.count(n.history.total)
+		count := batch.selection.count(n.history.Total())
 		allSelected := batch.selection.all && len(batch.selection.ids) == 0
 		allLabel := n.text("tag_select_all")
 		if allSelected {
 			allLabel = n.text("tag_clear_selection")
-		} else if n.history.filter.query != "" {
+		} else if n.history.Filter().Query != "" {
 			allLabel = n.text("tag_select_all_matches")
 		}
 		kit.TagBatchToolbar(c, uikit.TagBatchToolbarOptions{
 			SelectLabel: allLabel, CountLabel: strings.ReplaceAll(n.text("tag_selected_count"), "{count}", strconv.FormatUint(count, 10)),
 			DeleteLabel: n.text("common_delete"), AllSelected: allSelected,
-			SelectDisabled: !ready || n.history.total == 0, DeleteDisabled: !ready || count == 0,
+			SelectDisabled: !ready || n.history.Total() == 0, DeleteDisabled: !ready || count == 0,
 			OnSelect: func() { n.selectTagBatchMatches(batch) }, OnDelete: func() { n.confirmTagBatch(batch) },
 		})
 	}
@@ -184,19 +186,19 @@ func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
 	if !n.tagBatchReady(batch) || n.reading || n.hasHistoryDialog() {
 		return
 	}
-	count := batch.selection.count(n.history.total)
+	count := batch.selection.count(n.history.Total())
 	if count == 0 {
 		return
 	}
-	filter, state := n.history.filter, n.history.state
+	filter, state := n.history.Filter(), n.history.State()
 	message := n.text("tag_batch_delete_confirm")
 	if batch.selection.all {
 		message = n.text("tag_batch_delete_all_confirm")
 	}
-	message = strings.NewReplacer("{count}", strconv.FormatUint(count, 10), "{tag}", filter.tag).Replace(message)
+	message = strings.NewReplacer("{count}", strconv.FormatUint(count, 10), "{tag}", filter.Tag).Replace(message)
 	n.resetPreviewSelection()
 	batch.pending = &nativeTagBatchConfirmation{
-		open: true, generation: n.history.generation, revision: state.HistoryRevision,
+		open: true, generation: n.history.Generation(), revision: state.HistoryRevision,
 		params: batch.selection.request(filter, state), message: message,
 	}
 }
@@ -219,7 +221,7 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 	if n.tagLibrary != tags || batch.pending != dialog || n.mutating {
 		return
 	}
-	if !n.tagBatchReady(batch) || dialog.generation != n.history.generation || dialog.revision != n.history.state.HistoryRevision {
+	if !n.tagBatchReady(batch) || dialog.generation != n.history.Generation() || dialog.revision != n.history.State().HistoryRevision {
 		dialog.open = false
 		batch.selection, batch.notice, batch.failed = nativeTagSelection{}, n.text("tag_selection_changed"), false
 		return
@@ -242,7 +244,7 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 			} else {
 				batch.notice = strings.ReplaceAll(n.text("tag_batch_deleted"), "{count}", strconv.FormatUint(deleted, 10))
 			}
-			n.history.reset(n.history.state, n.history.filter)
+			n.history.Reset(n.history.State(), n.history.Filter())
 			n.list.Reset()
 			n.loadPage()
 			n.tagCatalog.invalidate()

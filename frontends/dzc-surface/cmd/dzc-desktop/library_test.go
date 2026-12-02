@@ -8,6 +8,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"image"
 	"image/png"
 	"maps"
@@ -734,16 +736,22 @@ func TestReactLibraryWithService(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, filter := range []nativeHistoryFilter{{query: query}, {tag: "fixture", sort: "time"}} {
-			request := nativeHistoryRequest{state: ownerState.State, filter: filter}
-			native, err := library.nativeHistoryPage(ctx, request)
-			if err != nil || len(native.rows) != 1 || native.rows[0].Id != rows[0].Id || native.more ||
-				native.state.ServiceInstanceId != instance || native.state.PrivacyEpoch != epoch {
-				t.Fatalf("native query %v differs from bridge row identity or scope: %+v %v", filter, native.state, err)
+		read := historyhost.BindReader(library.reader())
+		for _, filter := range []history.Filter{{Query: query}, {Tag: "fixture", Sort: "time"}} {
+			var model history.Model
+			model.Reset(ownerState.State, filter)
+			request := model.Request()
+			native, err := read(ctx, request)
+			if err != nil || len(native.Rows) != 1 || native.Rows[0].Id != rows[0].Id || native.More ||
+				native.State.ServiceInstanceId != instance || native.State.PrivacyEpoch != epoch {
+				t.Fatalf("native query %v differs from bridge row identity or scope: %+v %v", filter, native.State, err)
 			}
-			request.state.ServiceInstanceId = "other-original-host"
-			if native, err := library.nativeHistoryPage(ctx, request); err == nil || err.Error() != "ClipboardHostInstanceChanged" || len(native.rows) != 0 {
-				t.Fatalf("native query used another host: %d %v", len(native.rows), err)
+			other := ownerState.State
+			other.ServiceInstanceId = "other-original-host"
+			model.Reset(other, filter)
+			request = model.Request()
+			if native, err := read(ctx, request); err == nil || err.Error() != "ClipboardHostInstanceChanged" || len(native.Rows) != 0 {
+				t.Fatalf("native query used another host: %d %v", len(native.Rows), err)
 			}
 		}
 		encoded, err := json.Marshal(page)

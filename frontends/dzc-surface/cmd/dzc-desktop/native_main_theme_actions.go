@@ -59,7 +59,7 @@ func (n *nativeMain) changeThemeFile(action nativeThemeAction, selected protocol
 		return
 	}
 	n.appearanceBusy, n.notice = true, ""
-	session, epoch, window := n.session, n.history.state.PrivacyEpoch, n.window
+	session, epoch, window := n.session, n.history.State().PrivacyEpoch, n.window
 	language := n.language()
 	n.shell.dock.dialogs.Add(1)
 	go func() {

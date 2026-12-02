@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"image"
 	"image/color"
 	"runtime"
@@ -19,9 +20,9 @@ import (
 
 func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 	window := nativeMain{theme: "macos", mode: "light", preferences: map[string]string{"app.language": "en"}}
-	window.history.rows = []protocol.DesktopEntry{
+	setHistoryRows(&window.history, []protocol.DesktopEntry{
 		{Id: 1, Timestamp: 1, SourceApp: "Fixture", ContentType: "files", Preview: "Test attachment group", Tags: []string{}},
-	}
+	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
 	window.cardMedia.finish(nativeCardKey{1, 1}, nativeCardMedia{attachments: []uikit.PreviewAttachment{
 		{Name: "First.png", Bitmap: bitmap}, {Name: "Second.png", Bitmap: bitmap},
@@ -42,7 +43,7 @@ func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 	if _, ok := tester.Find("Second.png"); !ok {
 		t.Fatal("the compact gallery did not use the narrower thumbnail columns")
 	}
-	window.history.rows[0].Tags = nil
+	setHistoryRowTags(&window.history, 0, nil)
 	tester.Frame()
 	if _, ok := tester.Find("First.png"); ok {
 		t.Fatal("the protected history card displayed a cached attachment")
@@ -202,7 +203,7 @@ func TestNativeResponsiveSettingsFieldPlacement(t *testing.T) {
 
 func TestNativeCompactChromeAndEmojiGrid(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
-	n.history.rows = []protocol.DesktopEntry{{Id: 1, Preview: "Short history fixture", SourceApp: "Example Editor", ContentType: "text", Tags: []string{}}}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "Short history fixture", SourceApp: "Example Editor", ContentType: "text", Tags: []string{}}})
 	view := ui.NewTester(n.view, 360, 420)
 	if !view.HasText("EXAMPLE EDITOR") && !view.HasText("Example Editor") {
 		t.Fatal("detailed history is missing source metadata")
@@ -239,16 +240,16 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 	const richText = "<p><strong>Rich clipboard sample</strong></p><p>Details from the original entry</p>"
 	row := protocol.DesktopEntry{Id: 1, Timestamp: 1, ContentType: "rich_text", SourceApp: "Editor",
 		Preview: "Short clipboard summary", Tags: []string{}}
-	window.history.rows = []protocol.DesktopEntry{row}
+	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
 	key := nativeCardKey{row.Id, row.Timestamp}
 	window.cardMedia.finish(key, nativeCardMedia{rich: uikit.ParseHistoryRichText(richText)})
 	view := ui.NewTester(window.view, 400, 350)
 	if !view.HasText("Details from the original entry") {
 		t.Fatalf("card did not draw its cached formatting: %v", view.Texts())
 	}
-	window.history.rows[0].Tags = nil
+	setHistoryRowTags(&window.history, 0, nil)
 	view.Frame()
-	hiddenLabel := nativeCardSummary(window.history.rows[0], window.language())
+	hiddenLabel := nativeCardSummary(window.history.Row(0), window.language())
 	if view.HasText("Details from the original entry") || !view.HasText(hiddenLabel) {
 		t.Fatalf("card exposed rich content after concealment: %v", view.Texts())
 	}
@@ -292,7 +293,8 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	n := nativeMain{showEmoji: true, preferences: map[string]string{
 		"app.language": "en", "app.emoji_panel_enabled": "true",
 	}}
-	n.history = nativeHistory{generation: 2, rows: []protocol.DesktopEntry{{Id: 11}}, selected: 0}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 11}})
+	generation := n.history.Generation()
 	panel := n.emojiPanel()
 	panel.ready = true
 	view := ui.NewTester(n.view, 430, 420)
@@ -330,8 +332,8 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	panel.searching = false
 	panel.query = ""
 	view.Frame()
-	if n.emoji != panel || !panel.ready || panel.visibleTab != "emoji" || panel.results["emoji"] != emoji || !n.showEmoji || n.history.generation != 2 ||
-		n.history.selectedID() != 11 {
+	if n.emoji != panel || !panel.ready || panel.visibleTab != "emoji" || panel.results["emoji"] != emoji || !n.showEmoji || n.history.Generation() != generation ||
+		n.history.SelectedID() != 11 {
 		t.Fatal("changing tabs recreated the saved panel or history")
 	}
 }
@@ -405,7 +407,7 @@ func TestNativeWideTagLibraryKeepsNavigationBesideHistory(t *testing.T) {
 	if err := view.Click("Work"); err != nil || n.tagLibrary.selected != "Work" {
 		t.Fatalf("wide tag navigation did not select the tag: %v", err)
 	}
-	n.history.rows = []protocol.DesktopEntry{{Id: 1, Preview: "Tagged entry fixture", ContentType: "text", Tags: []string{"Work"}}}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "Tagged entry fixture", ContentType: "text", Tags: []string{"Work"}}})
 	view.Frame()
 	rail, ok := view.Find("Work")
 	entry, ok2 := view.Find("Tagged entry fixture")
@@ -512,9 +514,9 @@ func TestNativeTagActionAvailabilityFollowsTheSelectedTag(t *testing.T) {
 func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 	n := nativeMain{tagLibrary: &nativeTagLibrary{selected: "Work", sort: "time"}, preferences: map[string]string{"app.language": "en"}}
 	n.tagCatalog.names, n.tagCatalog.fresh = []string{"Work"}, true
-	n.history.rows = []protocol.DesktopEntry{
+	setHistoryRows(&n.history, []protocol.DesktopEntry{
 		{Id: 1, Timestamp: 1, ContentType: "files", Preview: "Example attachment", Tags: []string{"Work"}},
-	}
+	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
 	n.cardMedia.finish(nativeCardKey{1, 1}, nativeCardMedia{attachments: []uikit.PreviewAttachment{
 		{Name: "Picture.png", Bitmap: bitmap}, {Name: "Notes.pdf"},
@@ -522,7 +524,7 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 	for _, width := range []int{360, 740} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			n.tagLibrary.batch.enabled = false
-			n.history.rows[0].Tags = []string{"Work"}
+			setHistoryRowTags(&n.history, 0, []string{"Work"})
 			view := ui.NewTester(n.view, width, 400)
 			if err := view.Click(n.text("tag_manage")); err != nil || !n.tagLibrary.batch.enabled {
 				t.Fatalf("could not enter batch selection: %v", err)
@@ -530,7 +532,7 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 			if _, visible := view.Find("Picture.png"); !visible {
 				t.Fatal("entering batch selection dropped the attachment preview")
 			}
-			n.history.rows[0].Tags = nil
+			setHistoryRowTags(&n.history, 0, nil)
 			view.Frame()
 			if _, visible := view.Find("Picture.png"); visible {
 				t.Fatal("batch selection exposed a concealed attachment")
@@ -546,11 +548,11 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 			n := nativeMain{tagLibrary: tags, session: context.Background(), preferences: map[string]string{"app.language": "en"}}
 			n.tagCatalog.names, n.tagCatalog.fresh = []string{"Work"}, true
 			n.cardTagColors = map[string]string{}
-			n.history.filter = n.historyFilter()
-			n.history.total = 1
-			n.history.rows = []protocol.DesktopEntry{
+			n.history.Reset(n.history.State(), n.historyFilter())
+			setHistoryRows(&n.history, historyFixtureRows(&n.history), 1)
+			setHistoryRows(&n.history, []protocol.DesktopEntry{
 				{Id: 7, Timestamp: 10, ContentType: "text", Preview: "••••••", Tags: []string{"Work", "sensitive"}},
-			}
+			})
 			view := ui.NewTester(n.view, 740, 400)
 			click := func(key string) {
 				t.Helper()
@@ -617,14 +619,14 @@ func TestNativeWindowsBackdropTint(t *testing.T) {
 			n := nativeMain{theme: preset.theme, mode: "dark", windows11: true, preferences: map[string]string{
 				"app.language": "en", "app.surface_opacity": "65", "app.custom_background_opacity": "0", backgroundSetting: "fixture.png",
 			}}
-			n.history.state.ServiceInstanceId = "test-host"
+			setHistoryInstance(&n.history, "test-host")
 			view := ui.NewTester(n.view, 360, 400)
 			sample := func() uint8 { return view.Image().RGBAAt(340, 380).A }
 			if got := sample(); got != preset.alpha {
 				t.Fatalf("system material tint at 65%% = %d, want %d", got, preset.alpha)
 			}
 			n.background = nativeBackground{
-				key:    n.backgroundKey(n.history.state),
+				key:    n.backgroundKey(n.history.State()),
 				bitmap: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 2, 2))),
 			}
 			view.Frame()
@@ -1054,7 +1056,7 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 func TestNativeAboutShowsTheUpdateCandidateInConfirmation(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "about", session: context.Background(),
 		preferences: map[string]string{"app.language": "en"}}
-	window.history.state.ServiceInstanceId = "fixture"
+	setHistoryInstance(&window.history, "fixture")
 	window.updater.channel = "preview"
 	if err := json.Unmarshal([]byte(`{"channel":"preview","status":"available","available":{"version":"2.0.0","artifact":{"url":"package","signature":"signature"}}}`), &window.updater.result); err != nil {
 		t.Fatal(err)
@@ -1112,10 +1114,10 @@ func TestNativeHistoryCardsResizeWithClipboardFont(t *testing.T) {
 	const plain = "Fixture history text"
 	const spaced = "Text with \r\n\t repeated  spacing"
 	window := nativeMain{theme: "macos", mode: "light", preferences: map[string]string{"app.language": "en"}}
-	window.history.rows = []protocol.DesktopEntry{
+	setHistoryRows(&window.history, []protocol.DesktopEntry{
 		{Id: 1, SourceApp: "Editor", ContentType: "text", Preview: plain, Tags: []string{}},
 		{Id: 2, SourceApp: "Editor", ContentType: "text", Preview: spaced, Tags: []string{}},
-	}
+	})
 	for _, compact := range []string{"false", "true"} {
 		window.preferences["app.compact_mode"] = compact
 		window.preferences["app.clipboard_item_font_size"] = "11"
@@ -1138,7 +1140,7 @@ func TestNativeMainNavigationAndDismissal(t *testing.T) {
 		for _, mode := range []string{"light", "dark"} {
 			t.Run(theme+"/"+mode, func(t *testing.T) {
 				window := nativeMain{theme: theme, mode: mode, private: true, preferences: map[string]string{"app.color_mode": mode, "app.language": "en"}}
-				window.history.rows = []protocol.DesktopEntry{{Id: 1, Preview: "Fixture history entry", SourceApp: "Editor", Tags: []string{"Work"}}}
+				setHistoryRows(&window.history, []protocol.DesktopEntry{{Id: 1, Preview: "Fixture history entry", SourceApp: "Editor", Tags: []string{"Work"}}})
 				tester := ui.NewTester(window.view, 360, 400)
 				if !tester.HasText("Fixture history entry") || !tester.HasText("Private session") {
 					t.Fatal("main history and privacy banner did not render")
@@ -1175,8 +1177,8 @@ func TestNativeWallpaperStaysBehindHistoryAndControls(t *testing.T) {
 	n := nativeMain{theme: "liquid-glass", mode: "light", preferences: map[string]string{
 		"app.language": "en", "app.surface_opacity": "20", "app.custom_background_opacity": "100", backgroundSetting: "synthetic.png",
 	}}
-	n.history.state.ServiceInstanceId = "test-service"
-	n.history.rows = []protocol.DesktopEntry{{Id: 1, ContentType: "text", Preview: "Example history", Tags: []string{}}}
+	setHistoryInstance(&n.history, "test-service")
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, ContentType: "text", Preview: "Example history", Tags: []string{}}})
 	view := ui.NewTester(n.view, 360, 410)
 	before := view.Image().RGBAAt(340, 390)
 	raster := image.NewRGBA(image.Rect(0, 0, 2, 2))
@@ -1186,7 +1188,7 @@ func TestNativeWallpaperStaysBehindHistoryAndControls(t *testing.T) {
 			raster.SetRGBA(x, y, background)
 		}
 	}
-	n.background = nativeBackground{key: n.backgroundKey(n.history.state), bitmap: ui.NewBitmap(raster)}
+	n.background = nativeBackground{key: n.backgroundKey(n.history.State()), bitmap: ui.NewBitmap(raster)}
 	view.Frame()
 	after := view.Image().RGBAAt(340, 390)
 	if after == background || after == before || after.A != 255 {
@@ -1201,7 +1203,7 @@ func TestNativeBackgroundKeepsFocusedSearchAcrossAppearanceChanges(t *testing.T)
 	window := nativeMain{theme: "mica", mode: "light", preferences: map[string]string{
 		"app.language": "en", "app.custom_background_opacity": "75",
 	}}
-	window.history.state.ServiceInstanceId = "fixture"
+	setHistoryInstance(&window.history, "fixture")
 	view := ui.NewTester(window.view, 400, 420)
 	if err := view.Click("Search clipboard…"); err != nil {
 		t.Fatal(err)
@@ -1212,7 +1214,7 @@ func TestNativeBackgroundKeepsFocusedSearchAcrossAppearanceChanges(t *testing.T)
 	}
 
 	window.preferences[backgroundSetting] = "/fixture.png"
-	window.background.key = window.backgroundKey(window.history.state)
+	window.background.key = window.backgroundKey(window.history.State())
 	window.background.bitmap = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 8, 8)))
 	view.Frame()
 	view.Type(" added")
@@ -1243,11 +1245,11 @@ func TestNativeMainSearchShortcutWithoutFocusedControl(t *testing.T) {
 func TestNativeMainHistoryPaintsTagsAfterEntryUpdate(t *testing.T) {
 	window := nativeMain{theme: "mica", mode: "light", preferences: map[string]string{"app.language": "en"}}
 	row := protocol.DesktopEntry{Id: 1, SourceApp: "dzc", Preview: "Fixture entry", Tags: []string{}}
-	window.history.rows = []protocol.DesktopEntry{row}
+	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
 	tester := ui.NewTester(window.view, 750, 650)
-	window.history.reset(protocol.RuntimeState{}, nativeHistoryFilter{})
+	window.history.Reset(protocol.RuntimeState{}, history.Filter{})
 	row.Tags = []string{"work"}
-	window.history.rows = []protocol.DesktopEntry{row}
+	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
 	window.list.Reset()
 	tester.Frame()
 	frame := tester.Image()
@@ -1267,10 +1269,10 @@ func TestNativeMainHistoryPaintsTagsAfterEntryUpdate(t *testing.T) {
 func TestNativeScrollToTopOverlaysHistory(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
 	for i := 1; i <= 30; i++ {
-		n.history.rows = append(n.history.rows, protocol.DesktopEntry{
+		setHistoryRows(&n.history, append(historyFixtureRows(&n.history), protocol.DesktopEntry{
 			Id: int64(i), Preview: "Example history row " + strconv.Itoa(i),
 			SourceApp: "Editor", ContentType: "text", Tags: []string{},
-		})
+		}))
 	}
 	tester := ui.NewTester(n.view, 500, 420)
 	tester.Scroll(220, 250, 0, 620)
@@ -1293,11 +1295,11 @@ func TestNativeCompactHistoryToolbarOpensTagsFromTheHoveredCard(t *testing.T) {
 		theme: "macos", mode: "dark", preferences: map[string]string{"app.language": "en", "app.compact_mode": "true"},
 		session: context.Background(),
 	}
-	n.history.state.ServiceInstanceId = "test-service"
-	n.history.rows = []protocol.DesktopEntry{
+	setHistoryInstance(&n.history, "test-service")
+	setHistoryRows(&n.history, []protocol.DesktopEntry{
 		{Id: 1, ContentType: "text", Preview: "Example text", Tags: []string{}},
 		{Id: 2, ContentType: "files", Preview: "Example.pdf", Tags: []string{}},
-	}
+	})
 	view := ui.NewTester(n.view, 440, 400)
 	textCard, ok := view.Find("Example text")
 	if !ok {

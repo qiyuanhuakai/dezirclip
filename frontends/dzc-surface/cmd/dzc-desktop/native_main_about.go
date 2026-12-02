@@ -340,7 +340,7 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 	if u.installErr != nil {
 		updateErr = u.installErr
 	}
-	disabled := u.channel == "" || busy || n.mutating || n.session == nil || n.history.state.ServiceInstanceId == ""
+	disabled := u.channel == "" || busy || n.mutating || n.session == nil || n.history.State().ServiceInstanceId == ""
 	title := n.text("updater_title")
 	support := n.updaterSupportDescription(u.result.installSupport)
 	if !busy && u.result.Status == "" && updateErr == nil {

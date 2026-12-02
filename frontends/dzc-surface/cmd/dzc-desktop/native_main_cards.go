@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"math"
 	"slices"
 	"strings"
@@ -127,7 +128,7 @@ func (t nativeCardThumbnails) matches(state protocol.RuntimeState) bool {
 // A quick reopen can reuse a few completed public thumbnails. The next
 // presentation still authorizes and reads its own history page.
 func (n *nativeMain) retainCardThumbnails() {
-	state := n.history.state
+	state := n.history.State()
 	if state.ServiceInstanceId == "" {
 		return
 	}
@@ -135,7 +136,8 @@ func (n *nativeMain) retainCardThumbnails() {
 	if !n.private && !n.failed {
 		remaining := 2 << 20
 		previous := n.cardThumbnails
-		for _, row := range n.history.rows[:min(len(n.history.rows), pageSize)] {
+		for i := 0; i < min(n.history.Count(), history.PageSize); i++ {
+			row := n.history.Row(i)
 			if row.ContentType != "image" || row.IsExternal || nativeConcealed(row) {
 				continue
 			}
@@ -237,7 +239,7 @@ func (n *nativeMain) imageCardBody(c *ui.Context, kit uikit.Kit, row protocol.De
 }
 
 func (n *nativeMain) canLoadCardPreview(row protocol.DesktopEntry) bool {
-	return n.session != nil && n.library != nil && n.history.state.ServiceInstanceId != "" && row.Id != 0
+	return n.session != nil && n.library != nil && n.history.State().ServiceInstanceId != "" && row.Id != 0
 }
 
 func (n *nativeMain) invalidateCardMedia(affected map[int64]struct{}) {
@@ -263,7 +265,7 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 	key := nativeCardKey{row.Id, row.Timestamp}
 	preview, loaded := n.cardMedia.lookup(key)
 	if !loaded && row.ContentType == "image" && !row.IsExternal && !nativeConcealed(row) &&
-		!n.private && n.cardThumbnails.matches(n.history.state) {
+		!n.private && n.cardThumbnails.matches(n.history.State()) {
 		if bitmap := n.cardThumbnails.images[key]; bitmap != nil {
 			return nativeCardMedia{image: bitmap}, true
 		}
@@ -271,7 +273,7 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 	if loaded || !n.canLoadCardPreview(row) || !n.cardMedia.begin(key) {
 		return preview, loaded
 	}
-	session, state, language, revision := n.session, n.history.state, n.language(), n.cardMediaRevision
+	session, state, language, revision := n.session, n.history.State(), n.language(), n.cardMediaRevision
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
@@ -335,7 +337,7 @@ func (n *nativeMain) cardTagColor(name string) ui.Color {
 
 func (n *nativeMain) loadCardTagColors() {
 	n.readingTagColors = true
-	session, epoch, revision := n.session, n.history.state.PrivacyEpoch, n.tagColorRevision
+	session, epoch, revision := n.session, n.history.State().PrivacyEpoch, n.tagColorRevision
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()

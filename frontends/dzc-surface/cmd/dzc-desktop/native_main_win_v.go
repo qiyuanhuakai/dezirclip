@@ -62,7 +62,7 @@ func (n *nativeMain) winVSettings(c *ui.Context, kit uikit.Kit) {
 }
 
 func (n *nativeMain) loadWinVStatus() {
-	if n.session == nil || n.history.state.ServiceInstanceId == "" || n.winV.loading || n.winV.changing {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.winV.loading || n.winV.changing {
 		return
 	}
 	n.winV.loading, n.winV.failed = true, false
@@ -85,7 +85,7 @@ func (n *nativeMain) confirmWinV() {
 	enabled := !n.winV.enabled
 	oldKeys := n.preferences[mainShortcutSetting]
 	oldPreference := strconv.FormatBool(n.preferences[winVSetting] == "true")
-	epoch := n.history.state.PrivacyEpoch
+	epoch := n.history.State().PrivacyEpoch
 	n.winV.changing, n.mutating, n.notice = true, true, ""
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)

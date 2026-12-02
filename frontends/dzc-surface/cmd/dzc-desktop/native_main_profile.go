@@ -19,7 +19,7 @@ type nativeProfileSettings struct {
 
 func (n *nativeMain) profileSettings(c *ui.Context) {
 	profile := &n.profile
-	ready := n.session != nil && n.history.state.ServiceInstanceId != ""
+	ready := n.session != nil && n.history.State().ServiceInstanceId != ""
 	if ready && profile.directory == "" && !profile.reading && !profile.failed {
 		n.loadProfileSettings()
 	}
@@ -104,12 +104,12 @@ func (n *nativeMain) openProfileDirectory() {
 }
 
 func (n *nativeMain) chooseProfileDirectory() {
-	if n.session == nil || n.mutating || n.private || n.window == nil || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.mutating || n.private || n.window == nil || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.mutating, n.notice = true, ""
 	session, window, language, current := n.session, n.window, n.language(), n.profile.directory
-	state := n.history.state
+	state := n.history.State()
 	n.shell.dock.dialogs.Add(1)
 	go func() {
 		title := language.text("change_data_path")
@@ -136,8 +136,8 @@ func (n *nativeMain) chooseProfileDirectory() {
 				n.notice = n.text("native_profile_picker_failed")
 				return
 			}
-			if directory == "" || n.private || n.history.state.ServiceInstanceId != state.ServiceInstanceId ||
-				n.history.state.PrivacyEpoch != state.PrivacyEpoch {
+			if directory == "" || n.private || n.history.State().ServiceInstanceId != state.ServiceInstanceId ||
+				n.history.State().PrivacyEpoch != state.PrivacyEpoch {
 				return
 			}
 			n.profile.moving = true

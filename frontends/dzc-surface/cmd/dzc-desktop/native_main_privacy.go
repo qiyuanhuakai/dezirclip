@@ -16,7 +16,7 @@ import (
 func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 	ui.Column(c).ColumnSpan(-1).Gap(8).Children(func() {
 		private := n.private
-		ready := n.session != nil && n.history.state.ServiceInstanceId != ""
+		ready := n.session != nil && n.history.State().ServiceInstanceId != ""
 		label := n.text("privacy_session_title")
 		if kit.SettingsToggleField(c.Key("privacy-session"), &private, label, n.settingsHelpLabel(label),
 			n.text("privacy_session_hint"), !ready || n.mutating) {
@@ -84,7 +84,7 @@ type nativePrivacyTextWrite struct {
 
 func (n *nativeMain) privacyText(draft *nativePrivacyTextDraft, key string) string {
 	saved := n.preferences[key]
-	instance := n.history.state.ServiceInstanceId
+	instance := n.history.State().ServiceInstanceId
 	if instance != "" && instance != draft.instance {
 		*draft = nativePrivacyTextDraft{instance: instance, value: saved, private: n.private}
 	}
@@ -101,7 +101,7 @@ func (n *nativeMain) observePrivacyText(draft *nativePrivacyTextDraft, field ui.
 		return
 	}
 	draft.dirty, draft.failed = draft.value != saved, false
-	if n.history.state.ServiceInstanceId == draft.instance {
+	if n.history.State().ServiceInstanceId == draft.instance {
 		draft.private = n.private
 	}
 	if delay == 0 {
@@ -144,14 +144,14 @@ func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *n
 	}
 	ui.Column(c.Key("privacy-text-error")).FillWidth().Gap(6).Transition(nativeSettingReveal).Children(func() {
 		ui.Text(c, n.text("privacy_rules_save_failed")).Wrap().TextColor(c.Theme().Danger)
-		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.state.ServiceInstanceId != draft.instance}).Clicked() {
+		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.State().ServiceInstanceId != draft.instance}).Clicked() {
 			draft.failed, draft.private = false, n.private
 		}
 	})
 }
 
 func (n *nativeMain) savePrivacyTexts(closing bool) {
-	instance := n.history.state.ServiceInstanceId
+	instance := n.history.State().ServiceInstanceId
 	if n.library == nil || n.window == nil || n.profile.moving || n.profile.restartPending ||
 		!closing && (n.session == nil || instance == "" || n.mutating) {
 		return
@@ -205,7 +205,7 @@ func (n *nativeMain) savePrivacyText(draft *nativePrivacyTextDraft, key, instanc
 			draft.pending = nil
 			if write.err == nil {
 				draft.dirty = draft.value != write.value
-				if current := n.history.state.ServiceInstanceId; current == "" || current == instance {
+				if current := n.history.State().ServiceInstanceId; current == "" || current == instance {
 					n.applySavedSetting(key, write.value)
 				}
 			} else if draft.value == write.value {
@@ -242,12 +242,12 @@ func (n *nativeMain) privacyFeedbackActions() []nativePrivacyFeedbackAction {
 }
 
 func (n *nativeMain) openPrivacyFeedback(row protocol.DesktopEntry, generation uint64, action nativePrivacyFeedbackAction) {
-	if !n.canOpenHistoryDialog() || generation != n.history.generation || row.Id == 0 {
+	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || row.Id == 0 {
 		return
 	}
 	n.resetPreviewSelection()
 	n.notice = ""
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
 	id := row.Id
 	dialog := &nativePrivacyDialog{
@@ -343,7 +343,7 @@ func (n *nativeMain) commitPrivacyDialog(dialog *nativePrivacyDialog) {
 		dialog.params.Id == nil || dialog.params.Action == nil {
 		return
 	}
-	state, params := n.history.state, dialog.params
+	state, params := n.history.State(), dialog.params
 	if params.ServiceInstanceId != state.ServiceInstanceId || params.ExpectedEpoch != state.PrivacyEpoch {
 		n.closePrivacyDialog()
 		return
@@ -369,7 +369,7 @@ func (n *nativeMain) commitPrivacyDialog(dialog *nativePrivacyDialog) {
 }
 
 func (n *nativeMain) loadPrivacyRules() {
-	state := n.history.state
+	state := n.history.State()
 	if n.session == nil || state.ServiceInstanceId == "" || n.privacyRules.loading {
 		return
 	}
@@ -492,7 +492,7 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol
 }
 
 func (n *nativeMain) removePrivacyRule(id string) {
-	state := n.history.state
+	state := n.history.State()
 	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.privacyRules.pendingDelete != id {
 		return
 	}

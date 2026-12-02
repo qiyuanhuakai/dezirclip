@@ -22,7 +22,7 @@ type nativeTagEditor struct {
 }
 
 func (n *nativeMain) editTags(row protocol.DesktopEntry, generation uint64) {
-	if n.session == nil || n.failed || n.mutating || n.history.generation != generation {
+	if n.session == nil || n.failed || n.mutating || n.history.Generation() != generation {
 		return
 	}
 	n.resetPreviewSelection()
@@ -103,7 +103,7 @@ func (n *nativeMain) saveTags(editor *nativeTagEditor) {
 	}
 	// The Host's metadata request accepts an empty array when all tags are removed.
 	tags := append([]string{}, editor.draft...)
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	n.mutating, editor.message = true, ""
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)

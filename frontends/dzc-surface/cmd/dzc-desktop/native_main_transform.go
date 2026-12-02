@@ -37,12 +37,12 @@ func (n *nativeMain) loadMenuTransforms() {
 
 func (n *nativeMain) copyMenuTransform(row protocol.DesktopEntry, generation uint64, kind string) {
 	protected := nativeConcealed(row)
-	if !n.canOpenHistoryDialog() || n.history.generation != generation || !nativeTextToolEntry(row.ContentType) ||
+	if !n.canOpenHistoryDialog() || n.history.Generation() != generation || !nativeTextToolEntry(row.ContentType) ||
 		protected && !n.canUseProtectedRow(row) {
 		return
 	}
 	n.mutating, n.notice = true, ""
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	lifetime := session
 	if protected {
 		lifetime = n.protectedRows[nativeCardKey{row.Id, row.Timestamp}].ctx

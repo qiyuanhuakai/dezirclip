@@ -76,16 +76,15 @@ func (n *nativeMain) view(c *ui.Context) {
 		palette.Background = ui.Color{}
 		c.SetTheme(&palette)
 	}
-	n.list.List.Selected = &n.history.selected
 	n.list.List.Key = func(index int) any {
-		if index >= 0 && index < len(n.history.rows) {
-			return n.history.rows[index].Id
+		if index >= 0 && index < n.history.Count() {
+			return n.history.IDAt(index)
 		}
 		return nil
 	}
 	n.list.List.Label = func(index int) string {
-		if index >= 0 && index < len(n.history.rows) {
-			return nativeCardSummary(n.history.rows[index], n.language())
+		if index >= 0 && index < n.history.Count() {
+			return nativeCardSummary(n.history.Row(index), n.language())
 		}
 		return ""
 	}
@@ -297,7 +296,7 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width float32) {
 }
 
 func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
-	generation := n.history.generation
+	generation := n.history.Generation()
 	compact := n.preferences["app.compact_mode"] == "true"
 	itemSize, tagSize := nativeItemSize.value(n.preferences), nativeTagSize.value(n.preferences)
 	first, last := n.list.List.Visible()
@@ -307,17 +306,20 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 	draggingPin := false
 	var hovered protocol.DesktopEntry
 	var hoverBounds ui.Rect
+	initialSelection := n.history.SelectedIndex()
+	n.listSelection = initialSelection
+	n.list.List.Selected = &n.listSelection
 	list := kit.HistoryList(c, &n.list, uikit.HistoryListOptions{
-		Count: len(n.history.rows), Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
-		LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"), Loading: n.reading, HasMore: n.history.more && !n.failed,
+		Count: n.history.Count(), Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
+		LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"), Loading: n.reading, HasMore: n.history.HasMore() && !n.failed,
 		Compact:    compact,
 		NoRowGap:   n.tagLibrary != nil,
 		OnLoadMore: n.loadPage,
 		Row: func(cell ui.ListRow) {
-			if generation != n.history.generation || cell.Index >= len(n.history.rows) {
+			if generation != n.history.Generation() || cell.Index >= n.history.Count() {
 				return
 			}
-			row := n.history.rows[cell.Index]
+			row := n.history.Row(cell.Index)
 			pinLabel := n.text("pin", "Pin entry")
 			pinIcon := "pin"
 			if row.IsPinned {
@@ -353,7 +355,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 					Run: func() { n.requestRowDeletion(row, generation) }},
 			)
 			if batch != nil {
-				focus := n.focusList && cell.Index == n.history.selected
+				focus := n.focusList && cell.Index == n.history.SelectedIndex()
 				selectionLabel := summary
 				if selectionLabel == "" {
 					selectionLabel = placeholder
@@ -362,7 +364,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 					Source: row.SourceApp, Time: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 					Placeholder: placeholder,
 					Pinned:      row.IsPinned, Compact: compact, Concealed: !contentVisible,
-					TextSize: float32(itemSize), Match: n.history.filter.query, Width: width,
+					TextSize: float32(itemSize), Match: n.history.Filter().Query, Width: width,
 					Rich:  n.cardRichText(row, protected),
 					Media: n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
 					Tags:  n.cardTags(row.Tags), TagSize: float32(tagSize),
@@ -382,7 +384,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				Source: row.SourceApp, Time: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 				Placeholder: placeholder,
 				Pinned:      row.IsPinned, Selected: cell.Selected(), Compact: compact, First: cell.Index == first,
-				Match:     n.history.filter.query,
+				Match:     n.history.Filter().Query,
 				Concealed: !contentVisible,
 				TextSize:  float32(itemSize),
 				TagSize:   float32(tagSize),
@@ -423,7 +425,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			}
 		},
 	})
-	if len(n.history.rows) != 0 {
+	if n.history.Count() != 0 {
 		// A setting may change the layout while this list is behind Settings.
 		animateNativeChange(list, "history-layout", n.historyLayoutRevision, &n.shownHistoryLayout)
 	}
@@ -443,11 +445,15 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 	} else {
 		n.hoverPreview(hovered, generation, hoverBounds)
 	}
-	if n.focusList && (batch == nil || n.history.selected < 0 || n.history.selected >= len(n.history.rows)) {
+	// Rows can also dispatch selection directly through the keyboard adapter.
+	if n.history.Generation() == generation && n.listSelection != initialSelection && n.history.SelectedIndex() == initialSelection {
+		n.history.SelectIndex(n.listSelection)
+	}
+	if n.focusList && (batch == nil || n.history.SelectedIndex() < 0 || n.history.SelectedIndex() >= n.history.Count()) {
 		list.Focus()
 		n.focusList = false
 	}
-	if list.Submitted() && n.history.selected >= 0 && n.history.selected < len(n.history.rows) {
+	if list.Submitted() && n.history.SelectedIndex() >= 0 && n.history.SelectedIndex() < n.history.Count() {
 		n.activateSelectedHistory()
 	}
 	if first > 0 && !draggingPin && n.preferences["app.show_scroll_top_button"] != "false" {

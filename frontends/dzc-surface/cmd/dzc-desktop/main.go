@@ -244,7 +244,7 @@ func run() error {
 		shell.nativePrepare = native.prepare
 		shell.keepMainAlive = func() bool { return native.updater.keepWindow() || native.winV.changing || native.restartingAdmin }
 		shell.idleCloseDelay = func() (time.Duration, bool) {
-			if native.mutating || native.readingViewSettings || native.history.state.ServiceInstanceId == "" {
+			if native.mutating || native.readingViewSettings || native.history.State().ServiceInstanceId == "" {
 				return 0, false
 			}
 			return idleDestroyDelay(native.preferences["app.idle_destroy_enabled"], native.preferences["app.idle_destroy_seconds"]), true

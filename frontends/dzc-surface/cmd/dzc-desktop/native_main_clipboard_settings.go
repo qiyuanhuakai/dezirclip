@@ -44,7 +44,7 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 }
 
 func (n *nativeMain) enableGameMode(previous string) {
-	state := n.history.state
+	state := n.history.State()
 	if n.preferenceUnavailable(nativePasteMethodKey) {
 		return
 	}
@@ -157,7 +157,7 @@ func (q *nativeQueueCount) finishRead(token uint64, count uint32, err error) boo
 }
 
 func (n *nativeMain) loadQueueCount() {
-	state := n.history.state
+	state := n.history.State()
 	if n.session == nil || state.ServiceInstanceId == "" || n.queueCount.reading {
 		return
 	}
@@ -212,7 +212,7 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 }
 
 func (n *nativeMain) clearNativePasteQueue() {
-	state := n.history.state
+	state := n.history.State()
 	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.queueCount.clearing {
 		return
 	}

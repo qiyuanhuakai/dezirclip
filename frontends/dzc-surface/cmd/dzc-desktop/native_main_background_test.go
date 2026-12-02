@@ -25,7 +25,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 				"app.language":    "en",
 				backgroundSetting: "fixture.png", "app.custom_background_opacity": "100", "app.surface_opacity": "0",
 			}}
-			n.history.state = protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3}
+			setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3})
 			n.background = nativeBackground{key: nativeBackgroundKey{"fixture.png", "host", 3}, bitmap: bitmap}
 			tester := ui.NewTester(n.view, 360, 420)
 			sample := func() color.RGBA { return tester.Image().RGBAAt(320, 385) }
@@ -46,7 +46,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 				t.Fatalf("wallpaper alpha = %d, want 50%%", alpha)
 			}
 			n.preferences[backgroundSetting] = "replacement.png"
-			pending := n.backgroundKey(n.history.state)
+			pending := n.backgroundKey(n.history.State())
 			n.background.pending = &pending
 			tester.Frame()
 			if alpha := sample().A; alpha < 127 || alpha > 128 {
@@ -62,8 +62,10 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			if mixed := sample(); mixed.R <= 5 || mixed.G <= 5 {
 				t.Fatalf("wallpaper replacement did not crossfade: %v", mixed)
 			}
-			n.history.state.PrivacyEpoch++
-			pending = n.backgroundKey(n.history.state)
+			state := n.history.State()
+			state.PrivacyEpoch++
+			setHistoryState(&n.history, state)
+			pending = n.backgroundKey(n.history.State())
 			tester.Frame()
 			if alpha := sample().A; alpha != 0 {
 				t.Fatalf("old wallpaper survived the privacy epoch: %v", sample())
@@ -76,10 +78,10 @@ func TestNativeBackgroundOpacityPreviewsBeforeSaving(t *testing.T) {
 	n := nativeMain{theme: "liquid-glass", mode: "light", showSettings: true, preferences: map[string]string{
 		"app.language": "en", backgroundSetting: "fixture.png", "app.custom_background_opacity": "20",
 	}}
-	n.history.state = protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3}
+	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3})
 	pixels := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	draw.Draw(pixels, pixels.Bounds(), image.NewUniform(color.RGBA{220, 10, 130, 255}), image.Point{}, draw.Src)
-	n.background = nativeBackground{key: n.backgroundKey(n.history.state), bitmap: ui.NewBitmap(pixels)}
+	n.background = nativeBackground{key: n.backgroundKey(n.history.State()), bitmap: ui.NewBitmap(pixels)}
 	view := ui.NewTester(func(c *ui.Context) {
 		n.mainKit().Apply(c)
 		palette := *c.Theme()

@@ -71,7 +71,7 @@ func (n *nativeMain) hasHistoryDialog() bool {
 }
 
 func (n *nativeMain) openTagLibrary() {
-	if n.session == nil || n.history.state.ServiceInstanceId == "" || n.mutating {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating {
 		return
 	}
 	n.tagLibrary = &nativeTagLibrary{sort: "time", selectInitial: true}
@@ -114,14 +114,14 @@ func (n *nativeMain) retainTagViewAfterDeletion(previous uint64, removed map[int
 				delete(tags.reveal, key)
 			}
 		}
-		tags.revealGeneration = n.history.generation
+		tags.revealGeneration = n.history.Generation()
 	}
 	batch := &tags.batch
 	if batch.enabled && batch.generation == previous && batch.pending == nil {
 		for id := range removed {
 			delete(batch.selection.ids, id)
 		}
-		batch.generation = n.history.generation
+		batch.generation = n.history.Generation()
 	}
 }
 
@@ -268,7 +268,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 	}
 	width, _ := c.Size()
 	selected := tags.selected != ""
-	if tags.reveal != nil && tags.revealGeneration != n.history.generation {
+	if tags.reveal != nil && tags.revealGeneration != n.history.Generation() {
 		n.clearProtectedRows()
 	}
 	compact := n.preferences["app.compact_mode"] == "true"
@@ -315,18 +315,18 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 			n.saveSetting("app.compact_mode", fmt.Sprint(!compact))
 		}},
 		{Icon: revealIcon, Label: revealLabel, Active: tags.reveal != nil,
-			Disabled: !selected || n.mutating || n.reading || n.failed || len(n.history.rows) == 0,
+			Disabled: !selected || n.mutating || n.reading || n.failed || n.history.Count() == 0,
 			Run: func() {
 				n.clearProtectedRows()
 				if revealIcon == "reveal" {
-					tags.reveal, tags.revealGeneration = make(map[nativeCardKey]bool), n.history.generation
+					tags.reveal, tags.revealGeneration = make(map[nativeCardKey]bool), n.history.Generation()
 				}
 			}},
 		{Icon: manageIcon, Label: manageLabel, Active: tags.batch.enabled, Disabled: !selected || n.mutating, Run: func() {
 			if tags.reveal == nil {
 				n.clearProtectedRows()
 			}
-			tags.batch = nativeTagBatch{enabled: !tags.batch.enabled, generation: n.history.generation}
+			tags.batch = nativeTagBatch{enabled: !tags.batch.enabled, generation: n.history.Generation()}
 			n.resetPreviewInteraction()
 		}},
 		{Icon: "add", Label: n.text("add_item", "Add entry"), Disabled: !selected || n.mutating || tags.batch.enabled,
@@ -370,7 +370,7 @@ func (n *nativeMain) requestRowDeletion(row protocol.DesktopEntry, generation ui
 		n.rowAction(row, generation, nativeDelete)
 		return
 	}
-	if row.Id == 0 || !n.canOpenHistoryDialog() || n.history.generation != generation || tags.batch.enabled {
+	if row.Id == 0 || !n.canOpenHistoryDialog() || n.history.Generation() != generation || tags.batch.enabled {
 		return
 	}
 	n.resetPreviewInteraction()
@@ -394,7 +394,7 @@ func (n *nativeMain) confirmTagEntryDelete(tags *nativeTagLibrary, dialog *nativ
 		return
 	}
 	dialog.open = false
-	if dialog.generation != n.history.generation {
+	if dialog.generation != n.history.Generation() {
 		n.notice = n.text("tag_selection_changed")
 		return
 	}
@@ -480,7 +480,7 @@ func (n *nativeMain) commitTagDialog(tags *nativeTagLibrary, dialog *nativeTagDi
 			}
 		}
 	}
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	action, oldName := dialog.action, dialog.tag
 	n.mutating, dialog.message = true, ""
 	go func() {

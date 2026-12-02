@@ -38,7 +38,7 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 		preferences: map[string]string{"app.language": "en"},
 		tagCatalog:  nativeTagCatalog{revision: 1, fresh: true, names: []string{"other", "Work Notes", "Workspace"}},
 	}
-	n.history.state = protocol.RuntimeState{ServiceInstanceId: "fixture"}
+	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
 	tester := ui.NewTester(func(c *ui.Context) {
 		input := ui.TextInput(c, &n.query).Width(240).Label("Search clipboard").OnTextKey(n.searchKey)
 		n.tagSuggestionsView(c, input)

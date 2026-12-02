@@ -25,7 +25,7 @@ func (catalog *nativeTagCatalog) invalidate() {
 }
 
 func (n *nativeMain) loadTagCatalog() {
-	catalog, state := &n.tagCatalog, n.history.state
+	catalog, state := &n.tagCatalog, n.history.State()
 	if n.session == nil || state.ServiceInstanceId == "" || catalog.loading || catalog.fresh {
 		return
 	}
@@ -141,7 +141,7 @@ func (picker *nativeTagSuggestions) move(key ui.Key) bool {
 
 func (n *nativeMain) tagSuggestionsView(c *ui.Context, input ui.Element) {
 	picker, catalog := &n.tagSuggestions, &n.tagCatalog
-	if n.session == nil || n.history.state.ServiceInstanceId == "" || n.failed || n.hasHistoryDialog() {
+	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.failed || n.hasHistoryDialog() {
 		picker.dismiss()
 		picker.focused = false
 		return

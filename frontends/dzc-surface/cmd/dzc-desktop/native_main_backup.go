@@ -21,7 +21,7 @@ func (n *nativeMain) closeBackup() {
 
 func (n *nativeMain) dataSettings(c *ui.Context) {
 	n.profileSettings(c)
-	ready := n.session != nil && n.history.state.ServiceInstanceId != "" && !n.mutating
+	ready := n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating
 	kit := n.mainKit()
 	kit.SettingsDataActions(c, func() {
 		if kit.SettingsDataAction(c, n.text("data.export.title"), "export", !ready || n.private).Clicked() {
@@ -72,14 +72,14 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 
 func (n *nativeMain) inspectBackup(form *native.BackupDialog) {
 	n.mutating = true
-	session, epoch, path := n.session, n.history.state.PrivacyEpoch, form.BeginInspection()
+	session, epoch, path := n.session, n.history.State().PrivacyEpoch, form.BeginInspection()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
 		defer cancel()
 		inspection, err := n.library.InspectBackup(ctx, epoch, path)
 		n.update(session, func() {
 			n.mutating = false
-			if n.backup == form && n.history.state.PrivacyEpoch == epoch {
+			if n.backup == form && n.history.State().PrivacyEpoch == epoch {
 				form.ApplyInspection(inspection, err, n.text)
 			}
 		})
@@ -95,7 +95,7 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 		return
 	}
 	n.mutating = true
-	session, epoch, restoring := n.session, n.history.state.PrivacyEpoch, form.Restoring()
+	session, epoch, restoring := n.session, n.history.State().PrivacyEpoch, form.Restoring()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 2*time.Minute)
 		defer cancel()

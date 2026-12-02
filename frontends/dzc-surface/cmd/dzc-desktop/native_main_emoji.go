@@ -273,12 +273,12 @@ func (n *nativeMain) emojiGroupName(name string) string {
 }
 
 func (n *nativeMain) sendEmoji(kind, value string) {
-	if n.session == nil || n.mutating || n.history.state.ServiceInstanceId == "" {
+	if n.session == nil || n.mutating || n.history.State().ServiceInstanceId == "" {
 		return
 	}
 	n.mutating, n.notice = true, ""
 	n.actions.diagnostics.record("emoji-send-requested", 0, nil)
-	session, state := n.session, n.history.state
+	session, state := n.session, n.history.State()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()

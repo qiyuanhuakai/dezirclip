@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"image"
 	"maps"
 	"strings"
@@ -14,7 +15,8 @@ import (
 
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "thumbnail-fixture", PrivacyEpoch: 2, HistoryRevision: 5}
-	n := nativeMain{history: nativeHistory{state: state}}
+	n := nativeMain{}
+	n.history.Reset(state, history.Filter{})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 384, 384)))
 	for id := int64(1); id <= 6; id++ {
 		row := protocol.DesktopEntry{Id: id, Timestamp: 10, ContentType: "image", Tags: []string{}}
@@ -24,13 +26,14 @@ func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 		case 2:
 			row.IsExternal = true
 		}
-		n.history.rows = append(n.history.rows, row)
+		setHistoryRows(&n.history, append(historyFixtureRows(&n.history), row))
 		n.cardMedia.finish(nativeCardKey{row.Id, row.Timestamp}, nativeCardMedia{image: bitmap})
 	}
-	rows := append([]protocol.DesktopEntry(nil), n.history.rows...)
+	rows := append([]protocol.DesktopEntry(nil), historyFixtureRows(&n.history)...)
 	n.retainCardThumbnails()
 	n.stopSession()
-	n.history.state, n.history.rows = state, rows
+	n.history.Reset(state, history.Filter{})
+	setHistoryRows(&n.history, rows)
 	for _, row := range rows {
 		media, ready := n.mediaForCard(row)
 		want := row.Id >= 3 && row.Id <= 5
@@ -44,12 +47,13 @@ func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 		{ServiceInstanceId: state.ServiceInstanceId, PrivacyEpoch: 3, HistoryRevision: 5},
 		{ServiceInstanceId: state.ServiceInstanceId, PrivacyEpoch: 2, HistoryRevision: 6},
 	} {
-		n.history.state = latest
+		setHistoryState(&n.history, latest)
 		if _, ready := n.mediaForCard(row); ready {
 			t.Fatalf("reused a thumbnail after the authorized state changed: %+v", latest)
 		}
 	}
-	n.history.state, n.private = state, true
+	setHistoryState(&n.history, state)
+	n.private = true
 	if _, ready := n.mediaForCard(row); ready {
 		t.Fatal("reused a thumbnail in a private session")
 	}
@@ -70,7 +74,7 @@ func TestNativePreviewRecoversReadableTextAndKeepsProtectedRowsHidden(t *testing
 		t.Fatalf("empty card: %q, %q", summary, placeholder)
 	}
 	n.session, n.library = context.Background(), &Library{}
-	n.history.state.ServiceInstanceId = "preview-fixture"
+	setHistoryInstance(&n.history, "preview-fixture")
 	key := nativeCardKey{row.Id, row.Timestamp}
 	n.cardMedia.begin(key)
 	if _, placeholder := n.cardPresentation(row, nil); placeholder != n.text("clipboard_preview_loading") {
@@ -94,7 +98,8 @@ func TestNativeProtectedRowsExpireOutsideTheirVisibleVersion(t *testing.T) {
 	visible := protocol.DesktopEntry{Id: 3, Timestamp: 22}
 	changed := protocol.DesktopEntry{Id: 4, Timestamp: 32}
 	offscreen := protocol.DesktopEntry{Id: 5, Timestamp: 42}
-	n := nativeMain{history: nativeHistory{rows: []protocol.DesktopEntry{visible, changed, offscreen}}}
+	n := nativeMain{}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{visible, changed, offscreen})
 	n.protectedRows = make(map[nativeCardKey]*nativeProtectedRow)
 	add := func(key nativeCardKey) context.Context {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -138,49 +143,20 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 
 func TestNativeMainHistoryFilterMatchesTagSearch(t *testing.T) {
 	window := nativeMain{query: "  TaG:  Work notes  ", kind: "text"}
-	if got := window.historyFilter(); got != (nativeHistoryFilter{tag: "Work notes", kind: "text", sort: "pinned"}) {
+	if got := window.historyFilter(); got != (history.Filter{Tag: "Work notes", Kind: "text", Sort: "pinned"}) {
 		t.Fatalf("tag-only search: %+v", got)
 	}
 	window.query = "tag: "
-	if got := window.historyFilter(); got != (nativeHistoryFilter{kind: "text", sort: "pinned"}) {
+	if got := window.historyFilter(); got != (history.Filter{Kind: "text", Sort: "pinned"}) {
 		t.Fatalf("empty tag selection: %+v", got)
 	}
 	window.query = " note "
-	if got := window.historyFilter(); got != (nativeHistoryFilter{query: "note", kind: "text"}) {
+	if got := window.historyFilter(); got != (history.Filter{Query: "note", Kind: "text"}) {
 		t.Fatalf("text search: %+v", got)
 	}
 	window.tagLibrary = &nativeTagLibrary{selected: "Work notes", query: strings.Repeat("測", 280), sort: "count"}
-	if got := window.historyFilter(); got != (nativeHistoryFilter{tag: "Work notes", query: strings.Repeat("測", 256), sort: "count"}) {
+	if got := window.historyFilter(); got != (history.Filter{Tag: "Work notes", Query: strings.Repeat("測", 256), Sort: "count"}) {
 		t.Fatalf("tag-content search: %+v", got)
-	}
-}
-
-func TestNativeHistoryFencesRowsAcrossPresentationAndPrivacyChanges(t *testing.T) {
-	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 7, HistoryRevision: 10}
-	var history nativeHistory
-	filter := nativeHistoryFilter{query: "clipboard", kind: "text"}
-	history.reset(state, filter)
-	first := history.request()
-	initialPage := nativeHistoryPage{state: state, rows: []protocol.DesktopEntry{{Id: 1, Preview: "Fixture"}}, more: true}
-	if !history.apply(first, initialPage) || len(history.rows) != 1 || !history.more {
-		t.Fatal("fresh first page did not commit")
-	}
-	next := history.request()
-	drifted := nativeHistoryPage{state: state, rows: []protocol.DesktopEntry{{Id: 2}}}
-	drifted.state.HistoryRevision++
-	if history.apply(next, drifted) || len(history.rows) != 1 {
-		t.Fatal("page with a moved cursor committed over the previous revision")
-	}
-
-	for _, changed := range []protocol.RuntimeState{
-		{ServiceInstanceId: "host-b", PrivacyEpoch: state.PrivacyEpoch, HistoryRevision: state.HistoryRevision},
-		{ServiceInstanceId: state.ServiceInstanceId, PrivacyEpoch: state.PrivacyEpoch + 1, HistoryRevision: state.HistoryRevision},
-		state,
-	} {
-		history.reset(changed, filter)
-		if history.apply(first, initialPage) || len(history.rows) != 0 || history.selected != -1 {
-			t.Fatalf("previous presentation committed after reset to %+v", changed)
-		}
 	}
 }
 
@@ -188,18 +164,18 @@ func TestNativeHistoryReflowsWithoutBlankingUnchangedCards(t *testing.T) {
 	const untouched = "The card that stays visible"
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 7, HistoryRevision: 10}
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
-	n.history.reset(state, nativeHistoryFilter{})
-	n.history.rows = []protocol.DesktopEntry{
+	n.history.Reset(state, history.Filter{})
+	setHistoryRows(&n.history, []protocol.DesktopEntry{
 		{Id: 1, ContentType: "text", Preview: "Delete this card", Tags: []string{}},
 		{Id: 2, ContentType: "text", Preview: untouched, Tags: []string{}},
 		{Id: 3, ContentType: "text", Preview: "Paste this card", Tags: []string{}},
-	}
-	n.history.selected = 1
+	})
+	n.history.SelectIndex(1)
 	view := ui.NewTester(n.view, 400, 480)
 	if !view.HasText(untouched) {
 		t.Fatal("fixture card is not visible")
 	}
-	oldRead := n.history.request()
+	oldRead := n.history.Request()
 	state.HistoryRevision++
 	deleteID, pasteID, usage := int64(1), int64(3), "usage_changed"
 	n.applyEvents(protocol.EventsResult{State: state, Events: []protocol.Event{
@@ -211,11 +187,11 @@ func TestNativeHistoryReflowsWithoutBlankingUnchangedCards(t *testing.T) {
 	if !view.HasText(untouched) || !view.HasText("Paste this card") || view.HasText("Delete this card") {
 		t.Fatalf("visible cards were not reconciled immediately: %v", view.Texts())
 	}
-	if n.history.accepts(oldRead) || n.history.request().offset != 0 {
+	if n.history.Accepts(oldRead) || n.history.Request().Offset() != 0 {
 		t.Fatal("refresh did not retire requests using the old offset")
 	}
-	reordered := []protocol.DesktopEntry{n.history.rows[1], n.history.rows[0]}
-	if !n.history.apply(n.history.request(), nativeHistoryPage{state: state, rows: reordered}) || n.history.selected != 1 {
+	reordered := []protocol.DesktopEntry{n.history.Row(1), n.history.Row(0)}
+	if !n.history.Apply(n.history.Request(), history.Page{State: state, Rows: reordered}) || n.history.SelectedIndex() != 1 {
 		t.Fatal("the replacement lost the selected entry or used the wrong order")
 	}
 	n.reading = false
@@ -225,55 +201,16 @@ func TestNativeHistoryReflowsWithoutBlankingUnchangedCards(t *testing.T) {
 	}
 }
 
-func TestNativeHistoryKeepsNoRowsAcrossUnknownRevisions(t *testing.T) {
-	current := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 7, HistoryRevision: 10}
-	next := current
-	next.HistoryRevision += 2
-	id := int64(3)
-	if _, ok := historyRefreshEntries(current, protocol.EventsResult{State: next, Events: []protocol.Event{
-		{Event: protocol.EventKindEntryUpdated, State: next, Data: protocol.EventData{EntryId: &id}},
-	}}); ok {
-		t.Fatal("an unaccounted-for revision permitted stale rows to remain visible")
-	}
-	next.HistoryRevision--
-	if affected, ok := historyRefreshEntries(current, protocol.EventsResult{State: next, Events: []protocol.Event{
-		{Event: protocol.EventKindEntryUpdated, State: next, Data: protocol.EventData{EntryId: &id}},
-	}}); !ok || len(affected) != 1 {
-		t.Fatal("a changed entry must be dropped pending its new authorized body")
-	}
-	next.PrivacyEpoch++
-	if _, ok := historyRefreshEntries(current, protocol.EventsResult{State: next}); ok {
-		t.Fatal("a privacy epoch change permitted stale rows to remain visible")
-	}
-}
-
-func TestNativeHistoryRangeDoesNotMixRevisions(t *testing.T) {
-	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 7, HistoryRevision: 20}
-	for _, drift := range []bool{false, true} {
-		request := nativeHistoryRequest{state: state, refreshLimit: 2}
-		page, err := readNativeHistoryRange(context.Background(), request, func(_ context.Context, request nativeHistoryRequest) (nativeHistoryPage, error) {
-			next := state
-			if request.offset == 1 && drift {
-				next.HistoryRevision++
-			}
-			return nativeHistoryPage{state: next, rows: []protocol.DesktopEntry{{Id: int64(request.offset) + 1}}, more: request.offset == 0}, nil
-		})
-		if drift && err == nil || !drift && (err != nil || len(page.rows) != 2 || page.rows[1].Id != 2) {
-			t.Fatalf("revision drift=%t: collected %+v, err=%v", drift, page, err)
-		}
-	}
-}
-
 func TestNativePreviewOpacityPreservesLivePresentation(t *testing.T) {
 	current := map[string]string{"app.theme": "macos", "app.preview_opacity": "65"}
 	next := map[string]string{"app.theme": "macos", "app.preview_opacity": "24"}
 	session := context.Background()
 	control := &previewOpacityControl{value: 65, committed: 65, slider: 65}
 	n := nativeMain{session: session, preferences: current, preview: &Preview{entryID: 7, opacity: control}}
-	n.history.rows = []protocol.DesktopEntry{{Id: 7, Preview: "Still visible"}}
-	n.history.generation = 2
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7, Preview: "Still visible"}})
+	generation := n.history.Generation()
 	n.applyViewSettings(next)
-	if n.session != session || n.history.generation != 2 || len(n.history.rows) != 1 || n.preview.entryID != 7 {
+	if n.session != session || n.history.Generation() != generation || n.history.Count() != 1 || n.preview.entryID != 7 {
 		t.Fatal("preview opacity restarted the live presentation")
 	}
 	if control.value != 24 || control.committed != 24 || current["app.preview_opacity"] != "65" {
@@ -284,45 +221,18 @@ func TestNativePreviewOpacityPreservesLivePresentation(t *testing.T) {
 	}
 }
 
-func TestNativePinUpdatesVisibleRowsWithoutDiscardingTheLoadedRange(t *testing.T) {
-	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 20}
-	h := nativeHistory{state: state, selected: 1, rows: []protocol.DesktopEntry{
-		{Id: 7, Preview: "Unchanged"}, {Id: 8, Preview: "Selected"},
-	}}
-	id := int64(8)
-	for _, status := range []string{"pin_set", "pin_cleared"} {
-		next := h.state
-		next.HistoryRevision++
-		events := protocol.EventsResult{State: next, Events: []protocol.Event{{
-			Event: protocol.EventKindEntryUpdated, State: next, Data: protocol.EventData{EntryId: &id, Status: &status},
-		}}}
-		affected, ok := historyRefreshEntries(h.state, events)
-		if !ok || len(affected) != 0 {
-			t.Fatalf("pin invalidated the visible row: %v", affected)
-		}
-		h.applyPinEvents(events.Events)
-		h.reflow(next, affected)
-		if len(h.rows) != 2 || h.selectedID() != 8 || h.rows[1].Preview != "Selected" ||
-			h.rows[1].IsPinned != (status == "pin_set") {
-			t.Fatalf("view lost its rows, selection or pin state: %+v", h)
-		}
-	}
-}
-
 func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	session := context.Background()
 	initial := map[string]string{"app.theme": "macos", "app.language": "en",
 		protocol.SettingUpdateChannel: "stable", "app.emoji_panel_enabled": "true"}
 	n := nativeMain{session: session, showSettings: true, settingsSection: "about"}
 	n.configured(initial)
-	n.history = nativeHistory{
-		generation: 9, selected: 0,
-		rows: []protocol.DesktopEntry{{Id: 8, Preview: "Loaded once"}},
-	}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 8, Preview: "Loaded once"}})
 	n.historyScroll.Y, n.settingsScroll.Y, n.settingsStackScroll.Y = 48, 120, 86
 	panel := n.emojiPanel()
 	panel.query = "heart"
-	n.history.state.ServiceInstanceId = "host"
+	setHistoryInstance(&n.history, "host")
+	generation := n.history.Generation()
 	n.readingViewSettings = true
 	if n.applyViewSettings(map[string]string{
 		"app.theme": "macos", "app.language": "en", "app.emoji_panel_enabled": "true",
@@ -331,7 +241,7 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 		t.Fatal("resizing or changing a hidden character tab should update the snapshot without repainting settings")
 	}
 	status := "view_settings_changed"
-	if n.applyEvents(protocol.EventsResult{State: n.history.state, Events: []protocol.Event{{
+	if n.applyEvents(protocol.EventsResult{State: n.history.State(), Events: []protocol.Event{{
 		Event: protocol.EventKindServiceStateChanged, Data: protocol.EventData{Status: &status},
 	}}}) || !n.viewSettingsDirty {
 		t.Fatal("a settings notification should schedule reconciliation without repainting the page")
@@ -344,7 +254,7 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 		t.Fatalf("saved choices did not reach the live controls: %+v", n.preferences)
 	}
 	n.applySavedSetting("app.window_pinned", "false")
-	if n.session != session || n.history.generation != 9 || n.history.selectedID() != 8 || n.pinned ||
+	if n.session != session || n.history.Generation() != generation || n.history.SelectedID() != 8 || n.pinned ||
 		n.settingsSection != "about" || !n.showSettings || n.settingsScroll.Y != 120 ||
 		n.settingsStackScroll.Y != 86 || n.historyScroll.Y != 48 || n.emoji != panel || n.emoji.query != "heart" {
 		t.Fatal("a saved setting discarded the current presentation")
@@ -364,7 +274,7 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 		t.Fatal("color mode should animate colors without fading the whole panel")
 	}
 	n.applySavedSetting("app.theme", "liquid-glass")
-	if n.appearanceRevision != 1 || n.settingsScroll.Y != 120 || n.history.selectedID() != 8 {
+	if n.appearanceRevision != 1 || n.settingsScroll.Y != 120 || n.history.SelectedID() != 8 {
 		t.Fatal("theme transition did not preserve the live settings and history")
 	}
 }
@@ -419,17 +329,17 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 			state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
 			n := nativeMain{session: context.Background(), settingsSection: "clipboard"}
 			n.showSettings, n.showEmoji = panel == "settings", panel == "emoji"
-			n.history.reset(state, nativeHistoryFilter{})
+			n.history.Reset(state, history.Filter{})
 			n.settingsScroll.Y = 120
 			read, cancel := context.WithCancel(n.session)
 			defer cancel()
 			n.stopRead, n.reading = cancel, true
-			request := n.history.request()
+			request := n.history.Request()
 			state.HistoryRevision++
 			if n.applyEvents(protocol.EventsResult{State: state}) {
 				t.Fatal("a covered history revision repainted the active panel")
 			}
-			if n.history.state != state || n.history.accepts(request) || read.Err() == nil || !n.historyNeedsLoad || n.reading {
+			if n.history.State() != state || n.history.Accepts(request) || read.Err() == nil || !n.historyNeedsLoad || n.reading {
 				t.Fatal("a covered history revision did not retire the old read and defer the new one")
 			}
 			if n.settingsSection != "clipboard" || n.settingsScroll.Y != 120 {
@@ -437,7 +347,7 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 			}
 			// An unselected tag has no rows to fetch, so the real close handlers
 			// can exercise deferred loading without a live Host.
-			n.history.filter.sort = "pinned"
+			n.history.Reset(n.history.State(), history.Filter{Sort: "pinned"})
 			if n.showSettings {
 				n.closeSettings()
 			} else {
@@ -453,14 +363,14 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 func TestNativeHistoryReadFinishesBehindSettings(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
 	n := nativeMain{showSettings: true, reading: true}
-	n.history.reset(state, nativeHistoryFilter{})
-	request := n.history.request()
-	page := nativeHistoryPage{state: state, rows: []protocol.DesktopEntry{{Id: 8}}}
-	if n.finishHistoryRead(request, page, nil) || n.reading || n.historyNeedsLoad || len(n.history.rows) != 1 {
+	n.history.Reset(state, history.Filter{})
+	request := n.history.Request()
+	page := history.Page{State: state, Rows: []protocol.DesktopEntry{{Id: 8}}}
+	if n.finishHistoryRead(request, page, nil) || n.reading || n.historyNeedsLoad || n.history.Count() != 1 {
 		t.Fatal("a successful read should update the cached rows without invalidating Settings")
 	}
 	n.reading = true
-	if n.finishHistoryRead(n.history.request(), nativeHistoryPage{}, errors.New("read failed")) ||
+	if n.finishHistoryRead(n.history.Request(), history.Page{}, errors.New("read failed")) ||
 		n.reading || n.failed || !n.historyNeedsLoad {
 		t.Fatal("a failed covered read should retry after closing Settings without flashing an error")
 	}
@@ -485,8 +395,8 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 			results: map[string]*nativeCharacterResults{"emoji": characters},
 		},
 	}
-	n.history.reset(protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1}, nativeHistoryFilter{})
-	n.history.rows = []protocol.DesktopEntry{{Id: 1, Preview: "old clipboard value"}}
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1}, history.Filter{})
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "old clipboard value"}})
 	n.settingsScroll.Y, n.settingsStackScroll.Y = 120, 160
 	n.retireSession(true)
 	if !n.showSettings || n.settingsSection != "privacy" || !*n.settingsOpen["privacy"] ||
@@ -495,8 +405,50 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		n.displayedToggle("app.privacy_protection", true) {
 		t.Fatal("renewing the privacy snapshot discarded settings or reverted the pending switch")
 	}
-	if session.Err() == nil || len(n.history.rows) != 0 || n.emoji.ready || len(n.emoji.paths) != 0 ||
+	if session.Err() == nil || n.history.Count() != 0 || n.emoji.ready || len(n.emoji.paths) != 0 ||
 		n.emoji.query != "heart" || n.emoji.results["emoji"] != characters {
 		t.Fatal("renewing privacy must retire old reads and favorites while retaining the public character list")
 	}
+}
+
+// View fixtures initialize the same model used by production frames.
+func historyFixtureRows(model *history.Model) []protocol.DesktopEntry {
+	rows := make([]protocol.DesktopEntry, model.Count())
+	for i := range rows {
+		rows[i] = model.Row(i)
+	}
+	return rows
+}
+
+func seedHistoryFixture(model *history.Model, state protocol.RuntimeState, rows []protocol.DesktopEntry, total uint64) {
+	filter, selection, more := model.Filter(), model.SelectedIndex(), model.HasMore()
+	model.Reset(state, filter)
+	if !model.Apply(model.Request(), history.Page{State: state, Rows: rows, Total: total, More: more}) {
+		panic("invalid history fixture")
+	}
+	model.SelectIndex(selection)
+}
+
+func setHistoryRows(model *history.Model, rows []protocol.DesktopEntry, counts ...uint64) {
+	total := model.Total()
+	if len(counts) != 0 {
+		total = counts[0]
+	}
+	seedHistoryFixture(model, model.State(), rows, total)
+}
+
+func setHistoryState(model *history.Model, state protocol.RuntimeState) {
+	seedHistoryFixture(model, state, historyFixtureRows(model), model.Total())
+}
+
+func setHistoryInstance(model *history.Model, instance string) {
+	state := model.State()
+	state.ServiceInstanceId = instance
+	setHistoryState(model, state)
+}
+
+func setHistoryRowTags(model *history.Model, index int, tags []string) {
+	rows := historyFixtureRows(model)
+	rows[index].Tags = tags
+	setHistoryRows(model, rows)
 }

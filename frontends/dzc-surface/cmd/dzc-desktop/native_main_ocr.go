@@ -39,13 +39,13 @@ func (n *nativeMain) ocrStatus(row protocol.DesktopEntry, body *nativeProtectedB
 }
 
 func (n *nativeMain) eligibleOCR(row protocol.DesktopEntry, generation uint64) bool {
-	return n.session != nil && generation == n.history.generation && row.Id > 0 &&
+	return n.session != nil && generation == n.history.Generation() && row.Id > 0 &&
 		row.ContentType == "image" && !n.failed && !n.mutating && !n.hasHistoryDialog() &&
 		(!nativeConcealed(row) || n.canUseProtectedRow(row))
 }
 
 func (n *nativeMain) ocrParams(row protocol.DesktopEntry) protocol.ManualOcrParams {
-	state := n.history.state
+	state := n.history.State()
 	return protocol.ManualOcrParams{
 		Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: nativeConcealed(row),
 	}

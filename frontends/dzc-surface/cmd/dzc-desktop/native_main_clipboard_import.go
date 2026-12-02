@@ -15,7 +15,7 @@ func (n *nativeMain) importForegroundClipboard() {
 		return
 	}
 	n.importingClipboard = true
-	session, window, state := n.session, n.window, n.history.state
+	session, window, state := n.session, n.window, n.history.State()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
