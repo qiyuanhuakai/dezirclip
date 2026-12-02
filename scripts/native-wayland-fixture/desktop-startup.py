@@ -113,7 +113,9 @@ def wait(process, condition, description):
         if result:
             return result
         time.sleep(.1)
-    raise RuntimeError(description)
+    controls = [(node.get_role_name(), node.get_name()) for node in descendants(Atspi.get_desktop(0))
+                if node.get_state_set().contains(Atspi.StateType.SHOWING) and node.get_name()]
+    raise RuntimeError(f"{description}; visible controls: {controls[:50]}")
 
 
 def register_tray_host():
@@ -142,6 +144,45 @@ def register_tray_host():
     return bus, items
 
 
+def activate_row(label):
+    for node in descendants(Atspi.get_desktop(0)):
+        if not node.get_state_set().contains(Atspi.StateType.SHOWING):
+            continue
+        name, interfaces = node.get_name(), node.get_interfaces()
+        if name != label and ("Text" not in interfaces or Atspi.Text.get_text(node, 0, 500) != label):
+            continue
+        while node is not None and node.get_role() not in (Atspi.Role.APPLICATION, Atspi.Role.FRAME, Atspi.Role.LANDMARK):
+            if "Action" in node.get_interfaces():
+                for index in range(Atspi.Action.get_n_actions(node)):
+                    action = Atspi.Action.get_action_name(node, index)
+                    if action in ("activate", "click", "press", "") and Atspi.Action.do_action(node, index):
+                        return True
+            node = node.get_parent()
+    return False
+
+
+def check_tauri_tag_copy(resident, env, text):
+    toolbar = wait(resident, lambda: visible_control("Tag Manager", exact=True),
+                   "Tauri has no tag library command")
+    if not Atspi.Action.do_action(toolbar, 0):
+        raise RuntimeError("Tauri did not accept the tag library action")
+    wait(resident, lambda: visible_control("Search this tag's contents"), "Tauri did not open the tag library")
+    wait(resident, lambda: visible_control(text), "Tauri did not show the tagged history")
+    if not activate_row(text):
+        raise RuntimeError("Tauri did not accept the tagged row action")
+
+    def copied():
+        result = subprocess.run(
+            ["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
+            env=env, capture_output=True, timeout=4,
+        )
+        return result.returncode == 0 and result.stdout.decode() == text
+
+    wait(resident, copied, "Tauri did not copy the tag row into the native Wayland clipboard")
+    wait(resident, lambda: visible_control(text) and visible_control("Copied. Paste manually in the destination app."),
+         "Tauri did not retain the tag and show the manual paste confirmation")
+
+
 def check_desktop(executable, tray_items=None):
     profile = FIXTURE / ("profile-" + executable)
     data = profile / "data"
@@ -152,13 +193,23 @@ def check_desktop(executable, tray_items=None):
                DEZIRCLIP_DB_PATH=str(database), GTK_MODULES="gail:atk-bridge", GTK_A11Y="atspi",
                WAYLAND_DEBUG="client")
     binary = str(FIXTURE / executable)
+    tagged_text = "Private Tauri tagged Wayland history" if executable == "dezirclip" else None
     subprocess.run(["/fixture/dzc", "add", MARKER], env=env, check=True,
                    stdout=subprocess.DEVNULL, timeout=8)
+    if tagged_text:
+        subprocess.run(["/fixture/dzc", "add", tagged_text], env=env, check=True,
+                       stdout=subprocess.DEVNULL, timeout=8)
     with sqlite3.connect(database) as db:
+        if tagged_text:
+            tagged_id, = db.execute("SELECT id FROM clipboard_history WHERE content=?", (tagged_text,)).fetchone()
         db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
             ("app.language", "en"), ("app.window_pinned", "true"),
             ("app.update_auto_check", "false"),
         ])
+
+    if tagged_text:
+        subprocess.run(["/fixture/dzc", "tag", "add", str(tagged_id), "Acceptance tag"], env=env, check=True,
+                       stdout=subprocess.DEVNULL, timeout=8)
 
     trace = FIXTURE / (executable + "-startup.log")
     with trace.open("wb") as log:
@@ -178,10 +229,14 @@ def check_desktop(executable, tray_items=None):
             reopened = wait(resident, lambda: history_surface(trace), f"{executable} repeat launch did not reveal its history")
             if reopened != original:
                 raise RuntimeError(f"{executable} repeat launch did not reuse the original renderer")
-            return {"resident_pid": resident.pid, "renderer_pid": reopened["pid"],
-                    "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
-                    "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
-                    "tray_host_fixture": tray_items is not None}
+            result = {"resident_pid": resident.pid, "renderer_pid": reopened["pid"],
+                      "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
+                      "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
+                      "tray_host_fixture": tray_items is not None}
+            if tagged_text:
+                check_tauri_tag_copy(resident, env, tagged_text)
+                result["tag_copy_without_target"] = "passed"
+            return result
         finally:
             if resident.poll() is None:
                 resident.terminate()
