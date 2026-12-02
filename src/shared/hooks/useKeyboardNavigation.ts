@@ -20,7 +20,7 @@ interface UseKeyboardNavigationOptions {
   showTagManager: boolean;
   searchTagPickerOpen: boolean;
   searchResultsReady: boolean;
-  chatMode: boolean;
+  dialogOpen: boolean;
   editingTagsId: number | null;
   arrowKeySelection: boolean;
   richPasteHotkey: string;
@@ -39,7 +39,7 @@ export const useKeyboardNavigation = ({
   showTagManager,
   searchTagPickerOpen,
   searchResultsReady,
-  chatMode,
+  dialogOpen,
   editingTagsId,
   arrowKeySelection,
   richPasteHotkey,
@@ -56,7 +56,7 @@ export const useKeyboardNavigation = ({
   const searchTagPickerOpenRef = useRef(searchTagPickerOpen);
   const searchResultsReadyRef = useRef(searchResultsReady);
   searchResultsReadyRef.current = searchResultsReady;
-  const chatModeRef = useRef(chatMode);
+  const dialogOpenRef = useRef(dialogOpen);
   const editingTagsIdRef = useRef(editingTagsId);
   const arrowKeySelectionRef = useRef(arrowKeySelection);
   const copyToClipboardRef = useRef(copyToClipboard);
@@ -74,7 +74,7 @@ export const useKeyboardNavigation = ({
   useEffect(() => {
     if (!searchResultsReady) setIsKeyboardMode(false);
   }, [searchResultsReady, setIsKeyboardMode]);
-  useEffect(() => { chatModeRef.current = chatMode; }, [chatMode]);
+  useEffect(() => { dialogOpenRef.current = dialogOpen; }, [dialogOpen]);
   useEffect(() => { editingTagsIdRef.current = editingTagsId; }, [editingTagsId]);
   useEffect(() => { arrowKeySelectionRef.current = arrowKeySelection; }, [arrowKeySelection]);
   useEffect(() => { copyToClipboardRef.current = copyToClipboard; }, [copyToClipboard]);
@@ -99,7 +99,7 @@ export const useKeyboardNavigation = ({
       if (
         showSettingsRef.current ||
         showTagManagerRef.current ||
-        chatModeRef.current ||
+        dialogOpenRef.current ||
         editingTagsIdRef.current !== null
       ) {
         return;
@@ -221,7 +221,7 @@ export const useKeyboardNavigation = ({
         console.warn("Failed to check window visibility:", err);
       }
 
-      if (showSettings || showTagManager || searchTagPickerOpenRef.current || chatMode || editingTagsId !== null) return;
+      if (showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null) return;
 
       const action = event.payload;
       if (action !== "escape" && !searchResultsReadyRef.current) return;
@@ -262,7 +262,7 @@ export const useKeyboardNavigation = ({
     return () => { unlisten.then(f => f()); };
   }, [
     arrowKeySelection,
-    chatMode,
+    dialogOpen,
     editingTagsId,
     setIsKeyboardMode,
     setSearch,

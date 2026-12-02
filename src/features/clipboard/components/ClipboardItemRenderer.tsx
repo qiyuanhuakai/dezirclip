@@ -10,6 +10,7 @@ import { clearRichTextSnapshots } from "../../../shared/lib/richTextSnapshot";
 import type { PrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
 import { matchesEntryIdentity } from "../../../shared/lib/historyIdentity";
 import { projectHistoryPreview, shouldLoadHistoryPreview, type HistoryPreviewContent, type HistoryPreviewPhase } from "../../../shared/lib/historyPreview";
+import { entryEditTarget, type EntryEditTarget } from "../controller/entryEdit";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 
 /**
@@ -65,6 +66,7 @@ export interface ClipboardItemRendererProps {
     setEditingTagsId: Dispatch<SetStateAction<number | null>>;
     setTagInput: Dispatch<SetStateAction<string>>;
     handleUpdateTags: (id: number, tags: string[], hostInstanceId?: string, intent?: PrivacyMetadataIntent) => void | Promise<void>;
+    onEditEntry: (target: EntryEditTarget) => void;
     onQRCode: (item: ClipboardEntry) => void;
     onTransformError: (item: ClipboardEntry, kind: string, message: string) => void;
     onTransformSuccess: (item: ClipboardEntry, kind: string) => void;
@@ -97,6 +99,7 @@ const ClipboardItemRenderer = ({
     setEditingTagsId,
     setTagInput,
     handleUpdateTags,
+    onEditEntry,
     onQRCode,
     onTransformError,
     onTransformSuccess
@@ -294,6 +297,11 @@ const ClipboardItemRenderer = ({
         }).catch(() => { if (mounted.current && access.isCurrent() && detailGeneration.current === generation) onTransformError(item, "privacy_read", t("privacy_action_failed")); });
     }, [onQRCode, item, loadFullItem, onTransformError, t, sensitive, isRevealed, detail]);
 
+    const editEntry = useCallback(() => {
+        const target = entryEditTarget(item, isRevealed && !!detail, beginPrivacyAccess);
+        if (target) onEditEntry(target);
+    }, [item, isRevealed, detail, onEditEntry]);
+
     const onTransformItemError = useCallback(
         (kind: string, message: string) => {
             onTransformError(item, kind, message);
@@ -339,6 +347,7 @@ const ClipboardItemRenderer = ({
             onTagDelete={onTagDelete}
             dragControls={dragControls}
             disableLayout={disableLayout}
+            onEdit={item.host_instance_id ? editEntry : undefined}
             onQRCode={onQRCodeForItem}
             onTransformItemError={onTransformItemError}
             onTransformItemSuccess={onTransformItemSuccess}

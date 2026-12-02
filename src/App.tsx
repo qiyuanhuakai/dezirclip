@@ -1,5 +1,5 @@
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
-import { useEffect, useMemo, useRef, useCallback, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
 import { listen } from "@tauri-apps/api/event";
 import ToastContainer from "@deziro/ui-react/components/ToastContainer";
@@ -52,6 +52,7 @@ import { useSearchFetchTrigger } from "./shared/hooks/useSearchFetchTrigger";
 import { useClipboardItemRenderer } from "./shared/hooks/useClipboardItemRenderer";
 import { useOverlays } from "./shared/hooks/useOverlays";
 import { applyHistoryUpdate } from "./shared/lib/historyInsert";
+import type { EntryEditTarget } from "./features/clipboard/controller/entryEdit";
 import QrCodeDialog from "./features/clipboard/components/QrCodeDialog";
 import { usePrivacySession } from "./shared/hooks/usePrivacySession";
 import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/usePreviewPreferences";
@@ -65,6 +66,7 @@ import type { VirtualClipboardListHandle } from "./features/clipboard/types";
 
 // How far the list has to be scrolled before the scroll-to-top button appears.
 const SCROLL_TOP_BUTTON_THRESHOLD_PX = 200;
+const EntryEditDialog = lazy(() => import("./features/clipboard/components/EntryEditDialog"));
 
 const App = () => {
   const privacyState = usePrivacySession();
@@ -228,6 +230,8 @@ const App = () => {
   const virtualListRef = useRef<VirtualClipboardListHandle | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const showScrollTopRef = useRef(false);
+  const [entryToEdit, setEntryToEdit] = useState<EntryEditTarget | null>(null);
+  const closeEntryEditor = useCallback(() => setEntryToEdit(null), []);
   const [qrEntry, setQrEntry] = useState<ClipboardEntry | null>(null);
   const PAGE_SIZE = HISTORY_PAGE_SIZE;
   const { fetchHistory, loadMoreHistory, appliedSearch } = useHistoryFetch({
@@ -249,6 +253,9 @@ const App = () => {
   const filteredHistory = useFilteredHistory({ history, debouncedSearch, search: debouncedSearch, typeFilter });
   const searchResultsReady = !isComposing && search === debouncedSearch && search === appliedSearch;
   const historyViewActive = !showSettings && !effectiveShowTagManager && !effectiveShowEmojiPanel;
+  useEffect(() => {
+    if (!historyViewActive) closeEntryEditor();
+  }, [historyViewActive, closeEntryEditor]);
   const [searchFocusRequested, setSearchFocusRequested] = useState(false);
 
   const t = useCallback((key: string) => {
@@ -632,7 +639,7 @@ const App = () => {
     });
 
   const searchTagPickerOpen = showTagFilter && searchIsFocused;
-  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen });
+  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen: !!entryToEdit });
 
   const { copyToClipboard, openContent, deleteEntry, togglePin, handleUpdateTags } =
     useClipboardActions({
@@ -686,7 +693,7 @@ const App = () => {
     setIsKeyboardMode,
     showSettings,
     showTagManager: effectiveShowTagManager || effectiveShowEmojiPanel,
-    chatMode: false,
+    dialogOpen: !!entryToEdit,
     searchTagPickerOpen,
     searchResultsReady,
     editingTagsId,
@@ -716,7 +723,7 @@ const App = () => {
     revealedIds,
     isKeyboardMode,
     previewKeyboardEnabled: previewPreferences.keyboardEnabled && !showSettings && !effectiveShowTagManager
-      && !effectiveShowEmojiPanel && !searchTagPickerOpen && searchResultsReady,
+      && !effectiveShowEmojiPanel && !entryToEdit && !searchTagPickerOpen && searchResultsReady,
     selectedIndex,
     isWindowPinned,
     editingTagsId,
@@ -736,6 +743,7 @@ const App = () => {
     setEditingTagsId,
     setTagInput,
     handleUpdateTags,
+    onEditEntry: setEntryToEdit,
     onQRCode: handleQRCode,
     onTransformError: handleTransformError,
     onTransformSuccess: handleTransformSuccess
@@ -889,6 +897,8 @@ const App = () => {
         onClose={closeConfirm}
         onConfirm={confirmDialog.onConfirm}
       />
+
+      {entryToEdit && <Suspense fallback={null}><EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} /></Suspense>}
 
       {qrEntry && (
         <QrCodeDialog

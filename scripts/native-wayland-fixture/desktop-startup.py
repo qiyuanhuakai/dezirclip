@@ -345,6 +345,88 @@ def check_hover_preview(resident, trace, pointer, second):
     return shown
 
 
+def check_edit_conflict(resident, executable, trace, pointer, database, env):
+    with sqlite3.connect(database) as db:
+        entry_id, = db.execute("SELECT id FROM clipboard_history WHERE content=?", (MARKER,)).fetchone()
+    changed = "Private fixture concurrent edit"
+    draft = "Private fixture draft kept after conflict"
+    editor_label = "Edit" if executable == "dezirclip" else "Edit Item Content"
+
+    def visible_edit_row():
+        return history_row(MARKER) or history_row(changed)
+
+    def editor_button():
+        row = visible_edit_row()
+        while row is not None and row.get_role() not in (Atspi.Role.APPLICATION, Atspi.Role.FRAME):
+            for node in descendants(row):
+                if node.get_name() == editor_label and "Action" in node.get_interfaces():
+                    return node
+            row = row.get_parent()
+        return None
+
+    def open_editor(body):
+        row = wait(resident, visible_edit_row, "Missing seed row for the entry editor")
+        rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
+        x, y = history_origin(trace)
+        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+        button = wait(resident, editor_button, f"{executable} has no entry edit action")
+        if not Atspi.Action.do_action(button, 0):
+            raise RuntimeError(f"{executable} did not open the entry editor")
+        return wait(resident, lambda: editable_text(body), f"{executable} did not load the expected draft")
+
+    def editable_text(body):
+        for node in descendants(Atspi.get_desktop(0)):
+            try:
+                if (node.get_state_set().contains(Atspi.StateType.SHOWING)
+                        and node.get_role() in (Atspi.Role.ENTRY, Atspi.Role.TEXT)
+                        and "Text" in node.get_interfaces() and Atspi.Text.get_text(node, 0, 500) == body):
+                    return node
+            except GLib.Error:
+                # The toolkit can remove the editor while the tree is being read.
+                continue
+        return None
+
+    def press(label):
+        button = wait(resident, lambda: visible_control(label, exact=True), f"Missing editor action {label}")
+        if not Atspi.Action.do_action(button, 0):
+            raise RuntimeError(f"Could not trigger editor action {label}")
+
+    field = open_editor(MARKER)
+    # Current GTK WebKit exposes the textarea value through Text only.
+    # MyGo also supports text replacement through EditableText.
+    if "EditableText" in field.get_interfaces():
+        if not Atspi.EditableText.set_text_contents(field, draft):
+            raise RuntimeError("Could not change the clipboard draft")
+    else:
+        draft = MARKER
+    subprocess.run(["/fixture/dzc", "edit", str(entry_id), changed], env=env, check=True,
+                   stdout=subprocess.DEVNULL, timeout=8)
+    press("Save")
+    wait(resident, lambda: visible_control("This entry changed while you were editing"),
+         f"{executable} did not report an editor conflict")
+    if not editable_text(draft):
+        raise RuntimeError("The conflict discarded the draft")
+    with sqlite3.connect(database) as db:
+        if db.execute("SELECT content FROM clipboard_history WHERE id=?", (entry_id,)).fetchone() != (changed,):
+            raise RuntimeError("The stale editor overwrote the independent change")
+    press("Cancel")
+    field = open_editor(changed)
+    expected = changed
+    if "EditableText" in field.get_interfaces():
+        if not Atspi.EditableText.set_text_contents(field, MARKER):
+            raise RuntimeError("Could not edit the newly opened body")
+        expected = MARKER
+    press("Save")
+
+    def saved():
+        with sqlite3.connect(database) as db:
+            return (db.execute("SELECT content FROM clipboard_history WHERE id=?", (entry_id,)).fetchone() == (expected,)
+                    and visible_control("Save", exact=True) is None)
+
+    wait(resident, saved, f"{executable} did not save after reopening the current body")
+    point_at(pointer, 1279, 719)
+
+
 def check_desktop(executable, pointer, tray_items=None):
     profile = FIXTURE / ("profile-" + executable)
     data = profile / "data"
@@ -411,6 +493,8 @@ def check_desktop(executable, pointer, tray_items=None):
                 if not Atspi.Action.do_action(close, 0):
                     raise RuntimeError("Tauri did not close the tag library")
                 wait(resident, lambda: visible_control(MARKER), "Tauri did not return to the main history")
+            check_edit_conflict(resident, executable, trace, pointer, database, env)
+            result["entry_edit_conflict_and_reopen"] = "passed"
             check_quick_copy(resident, executable, env, quick_text)
             result["quick_copy_without_target"] = "passed"
             return result

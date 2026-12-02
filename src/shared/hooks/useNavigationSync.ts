@@ -8,19 +8,21 @@ interface UseNavigationSyncOptions {
   showTagManager: boolean;
   showEmojiPanel: boolean;
   searchTagPickerOpen: boolean;
+  dialogOpen: boolean;
 }
 
 export const useNavigationSync = ({
   showSettings,
   showTagManager,
   showEmojiPanel,
-  searchTagPickerOpen
+  searchTagPickerOpen,
+  dialogOpen
 }: UseNavigationSyncOptions) => {
   useEffect(() => {
     void hideCompactPreviewGlobal();
     // MyGo focuses the WebView; its DOM keyboard handler owns navigation.
     if (import.meta.env.MODE === "mygo") return;
-    const shouldDisableNavigation = showSettings || showTagManager || showEmojiPanel || searchTagPickerOpen;
+    const shouldDisableNavigation = showSettings || showTagManager || showEmojiPanel || searchTagPickerOpen || dialogOpen;
     if (shouldDisableNavigation) {
       invoke("set_navigation_enabled", { enabled: false }).catch(console.error);
       return;
@@ -39,5 +41,5 @@ export const useNavigationSync = ({
         invoke("set_navigation_enabled", { enabled: false }).catch(console.error);
       });
     return () => { disposed = true; };
-  }, [showSettings, showTagManager, showEmojiPanel, searchTagPickerOpen]);
+  }, [showSettings, showTagManager, showEmojiPanel, searchTagPickerOpen, dialogOpen]);
 };

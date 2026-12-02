@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { TagDialog } from "@deziro/ui-react/components/TagDialog";
+import { createEntryEditController, type EntryEditTarget } from "../controller/entryEdit";
+import { desktopHistory } from "../../../shared/desktop/history";
+import { getPrivacyEntry, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
+import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
+import { hideCompactPreviewGlobal } from "./compactPreviewController";
+
+interface EntryEditDialogProps {
+    target: EntryEditTarget;
+    t: (key: string) => string;
+    onClose: () => void;
+}
+
+const feedbackLabels = {
+    loadFailed: "native_editor_load_failed",
+    tooLarge: "native_editor_too_large",
+    conflict: "native_editor_conflict",
+    saveFailed: "native_editor_save_failed",
+};
+
+export default function EntryEditDialog({ target, t, onClose }: EntryEditDialogProps) {
+    const privacy = usePrivacySession();
+    const privateSession = privacy.phase === "ready" && privacy.snapshot?.session.active === true;
+    const [editor] = useState(() => createEntryEditController({
+        read: (entry, epoch, current) => entry.protected
+            ? getPrivacyEntry(entry.id, entry.hostInstanceId, current)
+            : invokePrivacyBound("get_privacy_entry", {
+                id: entry.id, expectedHostInstanceId: entry.hostInstanceId, expectedEpoch: epoch, reveal: false,
+            }),
+        async digest(kind, content) {
+            const bytes = new TextEncoder().encode(kind + "\0" + content);
+            try {
+                const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+                return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+            } finally {
+                bytes.fill(0);
+            }
+        },
+        write: desktopHistory.edit,
+    }));
+    const state = useSyncExternalStore(editor.subscribe, editor.getSnapshot);
+    const input = useRef<HTMLTextAreaElement>(null);
+    const editing = state.phase === "editing" ? state : null;
+    const feedback = state.phase === "failed" ? state.feedback : editing?.feedback;
+    const ready = !!editing;
+    useEffect(() => {
+        if (!target.access.isCurrent()) { onClose(); return; }
+        const stop = subscribePrivacyInvalidation(scope => {
+            if (scope === "all" || target.protected) {
+                editor.close();
+                onClose();
+            }
+        });
+        void hideCompactPreviewGlobal();
+        void editor.load(target);
+        return () => { stop(); editor.close(); };
+    }, [editor, target, onClose]);
+    useEffect(() => { if (ready) input.current?.focus(); }, [ready]);
+
+    const close = () => {
+        if (editing?.saving) return;
+        editor.close();
+        onClose();
+    };
+
+    return <TagDialog title={t("edit_item")} closeLabel={t("common_close")} busy={!!editing?.saving} wide onClose={close} initialFocus={input}>
+        <form onSubmit={event => {
+            event.preventDefault();
+            void editor.save(privateSession).then(saved => {
+                if (!saved) return;
+                onClose();
+            });
+        }}>
+            {(state.phase === "idle" || state.phase === "loading") && <p role="status">{t("common_loading")}</p>}
+            {editing && <>
+                <label className="tag-manager-field" data-privacy-protected={target.protected ? "true" : undefined}
+                    onDragStart={event => { if (target.protected) event.preventDefault(); }}>
+                    <span>{t("input_content_placeholder")}</span>
+                    <textarea ref={input} className="modal-textarea" value={editing.draft} readOnly={editing.saving}
+                        onChange={event => editor.setDraft(event.target.value)} spellCheck={false} />
+                </label>
+                {privateSession && <>
+                    <label className="privacy-manual-confirm">
+                        <input type="checkbox" checked={editing.confirmed} disabled={editing.saving}
+                            onChange={event => editor.confirm(event.target.checked)} />
+                        <span>{t("privacy_manual_edit_confirm")}</span>
+                    </label>
+                    <p className="privacy-manual-hint">{t("privacy_manual_edit_hint")}</p>
+                </>}
+            </>}
+            {feedback && <p className="tag-manager-dialog-error" role="alert">{t(feedbackLabels[feedback])}</p>}
+            <div className="confirm-dialog-buttons">
+                <button type="button" className="confirm-dialog-button" disabled={!!editing?.saving} onClick={close}>{t("cancel")}</button>
+                <button type="submit" className="confirm-dialog-button primary" disabled={!editing || editing.saving ||
+                    editing.feedback === "conflict" || privacy.phase !== "ready" || !editing.draft.trim() ||
+                    (privateSession && !editing.confirmed)}>{t("common_save")}</button>
+            </div>
+        </form>
+    </TagDialog>;
+}

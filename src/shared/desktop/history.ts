@@ -61,7 +61,7 @@ function resolveMyGoEpoch(expected?: number): number {
 async function mutateMyGoEntry(
   request: AuthorizedMutation,
   action: DesktopMutationParams["action"],
-  fields: Pick<DesktopMutationParams, "pinned" | "tags" | "content"> = {},
+  fields: Pick<DesktopMutationParams, "pinned" | "tags" | "content" | "expected_entry_sha256"> = {},
 ): Promise<number> {
   const epoch = resolveMyGoEpoch(request.expectedPrivacyEpoch);
   if ((request.allowSensitive || request.confirmPersistence) && request.expectedPrivacyEpoch === undefined) {
@@ -103,8 +103,8 @@ export const desktopHistory = {
       ? mutateMyGoEntry(request, "tags", { tags: request.tags })
       : tauriInvoke("update_tags", request);
   },
-  async edit(request: AuthorizedMutation & { newContent: string }): Promise<void> {
-    if (import.meta.env.MODE === "mygo") await mutateMyGoEntry(request, "edit", { content: request.newContent });
+  async edit(request: AuthorizedMutation & { newContent: string; expectedEntrySha256?: string }): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await mutateMyGoEntry(request, "edit", { content: request.newContent, expected_entry_sha256: request.expectedEntrySha256 });
     else await tauriInvoke("update_item_content", request);
   },
   async addManual(request: ManualHistoryEntry): Promise<number> {

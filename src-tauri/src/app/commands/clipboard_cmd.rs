@@ -46,11 +46,16 @@ pub async fn add_manual_item(
 pub async fn update_item_content(
     app_handle:AppHandle,id:i64,new_content:String,expected_host_instance_id:Option<String>,
     expected_privacy_epoch:Option<u64>,confirm_persistence:Option<bool>,allow_sensitive:Option<bool>,
+    expected_entry_sha256:Option<String>,
 )->AppResult<()> {
     if (confirm_persistence==Some(true)||allow_sensitive==Some(true)) && expected_privacy_epoch.is_none() {return Err(AppError::Validation("PrivacyEpochRequired".into()));}
     let bridge=app_handle.state::<crate::app::ipc_host::DesktopHost>();
     let mut request=bridge.mutation_request(id,"edit",expected_privacy_epoch).map_err(AppError::Validation)?;
+    if expected_host_instance_id.as_deref().is_some_and(|expected| expected != request.service_instance_id) {
+        return Err(AppError::Validation("ClipboardHostInstanceChanged".into()));
+    }
     request.content=Some(new_content);request.confirm_persistence=confirm_persistence;request.reveal=allow_sensitive.unwrap_or(false);
+    request.expected_entry_sha256=expected_entry_sha256;
     bridge.mutation(request,expected_host_instance_id.as_deref()).await.map_err(AppError::Validation)?;
     let _=app_handle.emit("clipboard-changed",());Ok(())
 }

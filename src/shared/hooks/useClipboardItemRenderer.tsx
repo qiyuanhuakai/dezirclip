@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import type { Dispatch, SetStateAction, MouseEvent, ReactNode } from "react";
 import type { DragControls } from "framer-motion";
+import type { EntryEditTarget } from "../../features/clipboard/controller/entryEdit";
 import ClipboardItemRenderer from "../../features/clipboard/components/ClipboardItemRenderer";
 import type { ClipboardEntry } from "../types";
 import type { Locale } from "../types";
@@ -40,6 +41,7 @@ interface UseClipboardItemRendererOptions {
   setEditingTagsId: Dispatch<SetStateAction<number | null>>;
   setTagInput: Dispatch<SetStateAction<string>>;
   handleUpdateTags: (id: number, tags: string[], hostInstanceId?: string, intent?: PrivacyMetadataIntent) => void | Promise<void>;
+  onEditEntry: (target: EntryEditTarget) => void;
   onQRCode: (item: ClipboardEntry) => void;
   onTransformError: (item: ClipboardEntry, kind: string, message: string) => void;
   onTransformSuccess: (item: ClipboardEntry, kind: string) => void;
@@ -75,6 +77,7 @@ export const useClipboardItemRenderer = ({
   setEditingTagsId,
   setTagInput,
   handleUpdateTags,
+  onEditEntry,
   onQRCode,
   onTransformError,
   onTransformSuccess
@@ -114,6 +117,7 @@ export const useClipboardItemRenderer = ({
           setEditingTagsId={setEditingTagsId}
           setTagInput={setTagInput}
           handleUpdateTags={handleUpdateTags}
+          onEditEntry={onEditEntry}
           onQRCode={onQRCode}
           onTransformError={onTransformError}
           onTransformSuccess={onTransformSuccess}
@@ -143,6 +147,7 @@ export const useClipboardItemRenderer = ({
       setEditingTagsId,
       setTagInput,
       handleUpdateTags,
+      onEditEntry,
       onQRCode,
       onTransformError,
       onTransformSuccess
