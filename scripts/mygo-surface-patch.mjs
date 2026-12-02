@@ -136,6 +136,10 @@ function linuxPatches(source) {
 	if !s.w.b.onX11 {
 		connect(s.area, "enter-notify-event", cbSurfaceEnter, data)
 	}`);
+  surface = replacePatch(surface, 'connect(s.area, "button-release-event", cbSurfaceButton, data)', `if s.w.layer {
+		connect(s.area, "button-release-event", relativeRelease, data)
+	}
+	connect(s.area, "button-release-event", cbSurfaceButton, data)`);
   surface = replacePatch(surface, '// GdkEventCrossing: mode 72; only normal crossings leave.', `// A Wayland compositor can deliver enter without a follow-up motion.
 	// A normal crossing carries the new pointer position for hover.
 	cbSurfaceEnter = purego.NewCallback(func(widget, event, data ptr) bool {
@@ -164,6 +168,10 @@ function linuxPatches(source) {
 	if !w.press.hasPressed {
 		return
 	}
+	if w.layer && w.press.button == 1 {
+		w.beginLayerMove(-1)
+		return
+	}
 	// A native X11 title bar with maximization disabled can hand off
 	// the press right away, without waiting for client-side motion.
 	direct := w.b.onX11 && w.surface != nil && !w.opts.Maximizable && !w.IsMaximized()
@@ -186,8 +194,28 @@ function linuxPatches(source) {
 		w.Maximize()
 	}
 }`);
+  window = replacePatch(window, '\tconnectAfter(w.win, "map", cbWindowMap, data)', `\tconnectAfter(w.win, "map", cbWindowMap, data)
+	if w.layer {
+		connect(w.win, "unmap", relativeUnmap, data)
+	}`);
+  window = replacePatch(window, '\tconnect(w.web, "button-press-event", cbButtonPress, data)', `\tconnect(w.web, "button-press-event", cbButtonPress, data)
+	if w.layer {
+		gtkWidgetAddEvents(w.web, 1<<9) // GDK_BUTTON_RELEASE_MASK
+		connect(w.web, "button-release-event", relativeRelease, data)
+	}`);
+  window = replacePatch(window, '\tw.closeWebViews()\n\tw.closed = true', '\tw.cancelLayerMove()\n\tw.closeWebViews()\n\tw.closed = true');
+  window = replacePatch(window, '\t\tw.layerMove = nil', '\t\tw.cancelLayerMove()');
+  window = replacePatch(window, 'w.layerMove = &layerMove{edge: edge, start: w.layerBounds()}', 'w.beginLayerMove(edge)');
+  window = replacePatch(window, 'w.layerMove != nil && w.moveLayer(event)', 'w.layerMove != nil');
+  window = replacePatch(window, `\tif w.layer {
+		// The compositor moves toplevels only: a layer surface follows the
+		// pointer itself.
+		w.layerMove = &layerMove{edge: -1, start: w.layerBounds()}
+		return w.moveLayer(event)
+	}
+`, '');
   const layerFile = 'internal/linux/layer.go';
-  const layer = replacePatch(source(layerFile, '8cf9bf275af749617bdfb153c3552a59e3d122487833cdc9e3f4c8276447846e'),
+  let layer = replacePatch(source(layerFile, '8cf9bf275af749617bdfb153c3552a59e3d122487833cdc9e3f4c8276447846e'),
     `\tm := gdkDisplayGetMonitorAtPoint(gdkDisplayGetDefault(), int32(x), int32(y))
 \tvar g gdkRectangle
 \tgdkMonitorGetGeometry(m, &g)
@@ -200,7 +228,38 @@ function linuxPatches(source) {
 \tif gw := gtkWidgetGetWindow(w.win); gw == 0 || !gtkWidgetGetMapped(w.win) || gdkDisplayGetMonitorAtWin(display, gw) != m {
 \t\tgtkLayerSetMonitor(w.win, m)
 \t}`);
-  return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)], [layerFile, Buffer.from(layer)]];
+  layer = replacePatch(layer, '\t"math"\n', '');
+  layer = replacePatch(layer, '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
+  layer = replacePatch(layer, `\tstart platform.Rect // the bounds as the button pressed
+}
+
+// moveLayer moves or resizes a layer surface after the pointer while the
+// button stays down, and reports whether it still does. The pointer's
+// coordinates count from the surface, which moves under it: it has gone
+// as far as the surface moved, and as the pointer moved in it since the
+// press.
+func (w *window) moveLayer(event ptr) bool {
+	// GdkEventMotion: state 48, x_root 64, y_root 72.
+	if field[uint32](event, 48)&(1<<8) == 0 {
+		w.layerMove = nil
+		return false
+	}
+	m, now := w.layerMove, w.layerBounds()
+	dx := now.X - m.start.X + int(math.Round(field[float64](event, 64)-w.press.rootX))
+	dy := now.Y - m.start.Y + int(math.Round(field[float64](event, 72)-w.press.rootY))`, `\tstart platform.Rect // the bounds as the button pressed
+	relative, device ptr
+	tick uint32
+	dx, dy float64
+	lastX, lastY int
+	moving bool
+}
+
+func (w *window) applyLayerMove(dx, dy int) {
+	m, now := w.layerMove, w.layerBounds()`);
+  layer = replacePatch(layer, '\treturn true\n}\n\n// layerBounds', '}\n\n// layerBounds');
+  const relativeSource = readFileSync(new URL('../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+  return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)], [layerFile, Buffer.from(layer)],
+    ['internal/linux/dezirclip_relative_pointer.go', Buffer.from(relativeSource)]];
 }
 
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
@@ -233,7 +292,13 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   for (const [path, bytes] of changes) writeFileSync(join(patchedModule, path), bytes);
   const patchedFiles = treeFiles(patchedModule);
   const expectedFiles = originalFiles.map(file => changes.has(file.path) ? { ...file, sha256: sha256(changes.get(file.path)) } : file);
-  if (JSON.stringify(patchedFiles) !== JSON.stringify(expectedFiles)) throw new Error('MyGo patch changed unexpected module files');
+  const originalPaths = new Set(originalFiles.map(({ path }) => path));
+  const expectedAdded = [...changes].filter(([path]) => !originalPaths.has(path))
+    .map(([path, bytes]) => ({ path, sha256: sha256(bytes) }));
+  if (JSON.stringify(patchedFiles.filter(({ path }) => originalPaths.has(path))) !== JSON.stringify(expectedFiles)
+    || JSON.stringify(patchedFiles.filter(({ path }) => !originalPaths.has(path))) !== JSON.stringify(expectedAdded)) {
+    throw new Error('MyGo patch changed unexpected module files');
+  }
   const modfile = join(patchRoot, 'surface.mod');
   const sumfile = join(patchRoot, 'surface.sum');
   copyFileSync(join(moduleRoot, 'go.mod'), modfile);

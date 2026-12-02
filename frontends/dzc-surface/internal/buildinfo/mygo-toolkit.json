@@ -1,5 +1,5 @@
 {
-  "id": "mygo-v0.10.0-native-v7",
+  "id": "mygo-v0.10.0-native-v8",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
   "version": "v0.10.0",
@@ -14,6 +14,7 @@
     "internal/windows/window.go",
     "internal/linux/surface.go",
     "internal/linux/window.go",
-    "internal/linux/layer.go"
+    "internal/linux/layer.go",
+    "internal/linux/dezirclip_relative_pointer.go"
   ]
 }

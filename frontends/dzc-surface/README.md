@@ -49,7 +49,8 @@ version, source, state, build ID and Rust target triple through `-ldflags`.
 The builder verifies the original module and patches an isolated copy.
 The MyGo desktop build uses native Go views and excludes the React WebView bundle.
 The toolkit patch manifest records the startup-cleanup safeguard, focus
-handling for non-activating Windows flyouts, and Cairo frame flushing on X11.
+handling for non-activating Windows flyouts, Cairo frame flushing on X11,
+and compositor-relative pointer tracking while dragging Wayland layer windows.
 A temporary modfile selects the verified copy. The helper
 requires the manifest's patch ID at runtime and reports it as `toolkit_patch_id`.
 `--build-info` prints this Go helper's own identity and fixed MyGo identity;

@@ -321,15 +321,21 @@ def history_origin(trace, *, committed=False):
     return int(left), int(top)
 
 
-def check_live_history_drag(resident, trace, pointer):
+def check_live_history_drag(resident, trace, pointer, *, snap_on_release):
+    destroys = re.compile(r"zwp_relative_pointer_v1[@#]\d+\.destroy\(\)")
+
+    def stopped():
+        return len(destroys.findall(trace.read_text(errors="replace")))
+
     def grab(x, y):
         point_at(pointer, x + 45, y + 24)
         existing = trace.read_text(errors="replace").count(".get_relative_pointer(")
         change_left_button(pointer, True)
         wait(resident, lambda: trace.read_text(errors="replace").count(".get_relative_pointer(") > existing,
-             "Tauri did not attach the active Wayland drag pointer")
+             "The desktop did not attach the active Wayland drag pointer")
 
     x, y = history_origin(trace)
+    before_release = stopped()
     try:
         grab(x, y)
         move_relative(pointer, 68, 0)
@@ -343,17 +349,22 @@ def check_live_history_drag(resident, trace, pointer):
              "The Wayland window snapped before the mouse button was released")
     finally:
         change_left_button(pointer, False)
+    released_y = 0 if snap_on_release else 8
     point_at(pointer, 1279, 719)
-    wait(resident, lambda: history_origin(trace, committed=True) == (x + 46, 0),
-         "The Wayland window did not snap to the upper edge on release")
+    wait(resident, lambda: stopped() > before_release
+         and history_origin(trace, committed=True) == (x + 46, released_y),
+         "The Wayland window did not settle at the expected location on release")
+    before_release = stopped()
     try:
-        grab(x + 46, 0)
-        move_relative(pointer, -46, y)
+        grab(x + 46, released_y)
+        move_relative(pointer, -46, y - released_y)
         wait(resident, lambda: history_origin(trace, committed=True) == (x, y), "The Wayland window could not drag back")
     finally:
         change_left_button(pointer, False)
     point_at(pointer, 1279, 719)
-    return {"initial": [x, y], "held": [x + 46, 8], "released": [x + 46, 0]}
+    wait(resident, lambda: stopped() > before_release and history_origin(trace, committed=True) == (x, y),
+         "The Wayland window moved again after the button was released")
+    return {"initial": [x, y], "held": [x + 46, 8], "released": [x + 46, released_y]}
 
 
 def preview_content(label):
@@ -662,8 +673,9 @@ def check_desktop(executable, pointer, tray_items=None):
                       "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
-            if executable == "dezirclip" and reopened["surface_role"] == "layer-shell":
-                result["live_history_drag"] = check_live_history_drag(resident, trace, pointer)
+            if reopened["surface_role"] == "layer-shell":
+                result["live_history_drag"] = check_live_history_drag(
+                    resident, trace, pointer, snap_on_release=executable == "dezirclip")
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if reopened["surface_role"] == "layer-shell":
                 check_docking_setting(resident, executable, database)
