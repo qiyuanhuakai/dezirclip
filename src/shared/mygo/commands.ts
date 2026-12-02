@@ -75,6 +75,14 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   transform_text: args => library("Transform", { text: args.text, kind: args.kind }),
   generate_qr_png: args => library("QR", { content: args.content, format: "png", size_px: args.sizePx }),
   generate_qr_svg: args => library("QR", { content: args.content, format: "svg" }),
+  get_history_qr: args => library("HistoryQR", {
+    id: args.itemId, service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedPrivacyEpoch,
+    reveal: args.allowSensitive === true,
+  }),
+  copy_history_qr: args => library("CopyHistoryQR", {
+    id: args.itemId, service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedPrivacyEpoch,
+    reveal: args.allowSensitive === true, content_sha256: args.contentSha256,
+  }),
   recognize_clipboard_image: async args => {
     const result = await library<{ status: string; text?: string }>("OcrText", true, { id: args.itemId,
       service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedPrivacyEpoch, reveal: args.allowSensitive === true,

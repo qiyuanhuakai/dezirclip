@@ -64,32 +64,16 @@ pub async fn copy_clipboard_ocr(
     window: tauri::WebviewWindow, item_id: i64, expected_host_instance_id: String,
     expected_privacy_epoch: u64, allow_sensitive: bool,
 ) -> Result<(), String> {
-    use dzc_host::wire::{ManualOcrParams, OperationResult};
-
-    if window.label() != "main" || !window.is_visible().unwrap_or(false)
-        || (allow_sensitive && !window.is_focused().unwrap_or(false))
-    {
-        return Err("ClipboardForegroundUnavailable".into());
-    }
-    let bridge = window.state::<DesktopHost>().inner().clone();
-    let (instance, epoch) = bridge.queue_state()?;
-    if expected_host_instance_id != instance { return Err("ClipboardHostInstanceChanged".into()); }
-    if expected_privacy_epoch != epoch { return Err("PrivacyEpochChanged".into()); }
+    use dzc_host::wire::{LibraryStateParams, ManualOcrParams};
     let request = ManualOcrParams {
-        id: item_id, service_instance_id: instance.clone(), expected_epoch: epoch,
-        reveal: allow_sensitive, max_text_bytes: None,
+        id: item_id, service_instance_id: expected_host_instance_id.clone(),
+        expected_epoch: expected_privacy_epoch, reveal: allow_sensitive, max_text_bytes: None,
     };
-    #[cfg(target_os = "linux")]
-    if dzc_platform::runtime::is_native_wayland()
-        && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
-            .await.map_err(|_| "ClipboardForegroundUnavailable")?
-    {
-        let offer = bridge.foreground_clipboard_offer(Method::DesktopClipboardOcrOffer, request, &instance, epoch).await?;
-        return crate::services::clipboard_ops::deliver_foreground_offer(window, bridge, instance, epoch, offer).await;
-    }
-    let result: OperationResult = bridge.call(Method::DesktopClipboardOcrCopy, request, "OperationResult").await?;
-    if !result.performed { return Err("ClipboardCopyUnavailable".into()); }
-    Ok(())
+    let scope = LibraryStateParams {
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch,
+    };
+    crate::services::clipboard_ops::copy_host_result(window, scope, allow_sensitive,
+        Method::DesktopClipboardOcrCopy, Method::DesktopClipboardOcrOffer, request).await
 }
 
 #[tauri::command]

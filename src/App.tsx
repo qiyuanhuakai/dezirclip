@@ -53,6 +53,7 @@ import { useClipboardItemRenderer } from "./shared/hooks/useClipboardItemRendere
 import { useOverlays } from "./shared/hooks/useOverlays";
 import { applyHistoryUpdate } from "./shared/lib/historyInsert";
 import type { EntryEditTarget } from "./features/clipboard/controller/entryEdit";
+import type { QrTarget } from "./features/clipboard/controller/qrPreview";
 import QrCodeDialog from "./features/clipboard/components/QrCodeDialog";
 import { usePrivacySession } from "./shared/hooks/usePrivacySession";
 import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/usePreviewPreferences";
@@ -232,7 +233,8 @@ const App = () => {
   const showScrollTopRef = useRef(false);
   const [entryToEdit, setEntryToEdit] = useState<EntryEditTarget | null>(null);
   const closeEntryEditor = useCallback(() => setEntryToEdit(null), []);
-  const [qrEntry, setQrEntry] = useState<ClipboardEntry | null>(null);
+  const [qrEntry, setQrEntry] = useState<QrTarget | null>(null);
+  const closeQr = useCallback(() => setQrEntry(null), []);
   const PAGE_SIZE = HISTORY_PAGE_SIZE;
   const { fetchHistory, loadMoreHistory, appliedSearch } = useHistoryFetch({
     debouncedSearch,
@@ -254,8 +256,11 @@ const App = () => {
   const searchResultsReady = !isComposing && search === debouncedSearch && search === appliedSearch;
   const historyViewActive = !showSettings && !effectiveShowTagManager && !effectiveShowEmojiPanel;
   useEffect(() => {
-    if (!historyViewActive) closeEntryEditor();
-  }, [historyViewActive, closeEntryEditor]);
+    if (!historyViewActive) {
+      closeEntryEditor();
+      closeQr();
+    }
+  }, [historyViewActive, closeEntryEditor, closeQr]);
   const [searchFocusRequested, setSearchFocusRequested] = useState(false);
 
   const t = useCallback((key: string) => {
@@ -375,7 +380,7 @@ const App = () => {
   useEffect(() => subscribePrivacyInvalidation((scope) => {
     setHistory(previous => scope === "all" ? [] : previous.map(item => isSensitiveEntry(item) ? concealSensitiveEntry(item) : item));
     setRevealedIds(new Set());
-    setQrEntry(entry => scope === "all" || (entry && isSensitiveEntry(entry)) ? null : entry);
+    setQrEntry(entry => scope === "all" || entry?.protected ? null : entry);
     if (scope === "all" || (editingTagsId !== null && history.some(item => item.id === editingTagsId && isSensitiveEntry(item)))) {
       setEditingTagsId(null);
       setTagInput("");
@@ -639,7 +644,7 @@ const App = () => {
     });
 
   const searchTagPickerOpen = showTagFilter && searchIsFocused;
-  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen: !!entryToEdit });
+  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen: !!entryToEdit || !!qrEntry });
 
   const { copyToClipboard, openContent, deleteEntry, togglePin, handleUpdateTags } =
     useClipboardActions({
@@ -693,7 +698,7 @@ const App = () => {
     setIsKeyboardMode,
     showSettings,
     showTagManager: effectiveShowTagManager || effectiveShowEmojiPanel,
-    dialogOpen: !!entryToEdit,
+    dialogOpen: !!entryToEdit || !!qrEntry,
     searchTagPickerOpen,
     searchResultsReady,
     editingTagsId,
@@ -704,10 +709,6 @@ const App = () => {
     setSearch
   });
 
-
-  const handleQRCode = useCallback((item: ClipboardEntry) => {
-    setQrEntry(item);
-  }, []);
 
   const handleTransformError = useCallback((_item: ClipboardEntry, kind: string, message: string) => {
     const msg = message || "unknown error";
@@ -744,7 +745,7 @@ const App = () => {
     setTagInput,
     handleUpdateTags,
     onEditEntry: setEntryToEdit,
-    onQRCode: handleQRCode,
+    onQRCode: setQrEntry,
     onTransformError: handleTransformError,
     onTransformSuccess: handleTransformSuccess
   });
@@ -902,8 +903,9 @@ const App = () => {
 
       {qrEntry && (
         <QrCodeDialog
-          entry={qrEntry}
-          onClose={() => setQrEntry(null)}
+          target={qrEntry}
+          language={language}
+          onClose={closeQr}
         />
       )}
 

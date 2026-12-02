@@ -11,6 +11,7 @@ import type { PrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataI
 import { matchesEntryIdentity } from "../../../shared/lib/historyIdentity";
 import { projectHistoryPreview, shouldLoadHistoryPreview, type HistoryPreviewContent, type HistoryPreviewPhase } from "../../../shared/lib/historyPreview";
 import { entryEditTarget, type EntryEditTarget } from "../controller/entryEdit";
+import { qrTarget, type QrTarget } from "../controller/qrPreview";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 
 /**
@@ -67,7 +68,7 @@ export interface ClipboardItemRendererProps {
     setTagInput: Dispatch<SetStateAction<string>>;
     handleUpdateTags: (id: number, tags: string[], hostInstanceId?: string, intent?: PrivacyMetadataIntent) => void | Promise<void>;
     onEditEntry: (target: EntryEditTarget) => void;
-    onQRCode: (item: ClipboardEntry) => void;
+    onQRCode: (target: QrTarget) => void;
     onTransformError: (item: ClipboardEntry, kind: string, message: string) => void;
     onTransformSuccess: (item: ClipboardEntry, kind: string) => void;
 }
@@ -288,14 +289,10 @@ const ClipboardItemRenderer = ({
     );
 
     const onQRCodeForItem = useCallback(() => {
-        if (sensitive && (!isRevealed || !detail)) { onTransformError(item, "privacy_read", t("privacy_reveal_first")); return; }
-        const access = beginPrivacyAccess();
-        if (!access) return;
-        const generation = detailGeneration.current;
-        void loadFullItem().then(value => {
-            if (mounted.current && access.isCurrent() && currentItem.current === item && detailGeneration.current === generation) onQRCode(value);
-        }).catch(() => { if (mounted.current && access.isCurrent() && detailGeneration.current === generation) onTransformError(item, "privacy_read", t("privacy_action_failed")); });
-    }, [onQRCode, item, loadFullItem, onTransformError, t, sensitive, isRevealed, detail]);
+        const target = qrTarget(item, isRevealed && !!detail, beginPrivacyAccess);
+        if (target) onQRCode(target);
+        else onTransformError(item, "privacy_read", t(sensitive ? "privacy_reveal_first" : "privacy_action_failed"));
+    }, [onQRCode, item, onTransformError, t, sensitive, isRevealed, detail]);
 
     const editEntry = useCallback(() => {
         const target = entryEditTarget(item, isRevealed && !!detail, beginPrivacyAccess);

@@ -1,3 +1,4 @@
+import { qrTarget, type QrTarget } from "../../clipboard/controller/qrPreview";
 import { TagHistoryEntry } from "@deziro/ui-react/components/TagToolbar";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { desktopHistory } from '../../../shared/desktop/history';
@@ -31,7 +32,7 @@ interface TagHistoryRowProps {
     onSelect: (id: number) => void;
     onEdit: (item: ClipboardEntry, revealedDetail?: ClipboardEntry) => void;
     onDelete: (item: ClipboardEntry) => void;
-    onQRCode: (item: ClipboardEntry) => void;
+    onQRCode: (target: QrTarget) => void;
     onError: () => void;
     onRevealAction: () => void;
     onChanged: () => void;
@@ -308,12 +309,10 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
                 onEdit(item, detail ?? undefined);
             }}
             onQRCode={() => {
-                if (sensitive && !detail) { onError(); return; }
-                const access = beginPrivacyAccess();
-                const generation = detailGeneration.current;
-                if (access && !managing.current) void loadFullItem().then(next => {
-                    if (mounted.current && access.isCurrent() && !managing.current && currentItem.current === item && detailGeneration.current === generation) onQRCode(next);
-                }).catch(() => { if (mounted.current && access.isCurrent() && detailGeneration.current === generation && !managing.current) onError(); });
+                if (managing.current) return;
+                const target = qrTarget(item, !!detail, beginPrivacyAccess);
+                if (target) onQRCode(target);
+                else onError();
             }}
             onTransformItemError={onError} />
     </TagHistoryEntry>;

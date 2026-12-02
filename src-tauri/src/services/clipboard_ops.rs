@@ -228,8 +228,36 @@ pub async fn copy_foreground_emoji(
     }
 }
 
+/// Copy a result derived by the Host from an authorized history entry.
+pub(crate) async fn copy_host_result(
+    window: tauri::WebviewWindow, scope: dzc_host::wire::LibraryStateParams, reveal: bool,
+    method: dzc_host::wire::Method, offer_method: dzc_host::wire::Method,
+    request: impl serde::Serialize,
+) -> Result<(), String> {
+    if window.label() != "main" || !window.is_visible().unwrap_or(false)
+        || (reveal && !window.is_focused().unwrap_or(false))
+    {
+        return Err("ClipboardForegroundUnavailable".into());
+    }
+    let bridge = window.state::<crate::app::ipc_host::DesktopHost>().inner().clone();
+    bridge.check_queue_state(&scope.service_instance_id, scope.expected_epoch)?;
+    #[cfg(target_os = "linux")]
+    if dzc_platform::runtime::is_native_wayland()
+        && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
+            .await.map_err(|_| "ClipboardForegroundUnavailable")?
+    {
+        let offer = bridge.foreground_clipboard_offer(offer_method, request, &scope.service_instance_id, scope.expected_epoch).await?;
+        return deliver_foreground_offer(window, bridge, scope.service_instance_id, scope.expected_epoch, offer).await;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = offer_method;
+    let result: dzc_host::wire::OperationResult = bridge.call(method, request, "OperationResult").await?;
+    if !result.performed { return Err("ClipboardCopyUnavailable".into()); }
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
-pub(crate) async fn deliver_foreground_offer(
+async fn deliver_foreground_offer(
     window: tauri::WebviewWindow, bridge: crate::app::ipc_host::DesktopHost, instance: String, epoch: u64,
     offer: dzc_host::wire::ClipboardOffer,
 ) -> Result<(), String> {

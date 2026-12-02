@@ -1,121 +1,90 @@
-import { forwardRef, useEffect, useCallback, useMemo } from "react";
-import { derivedCopySource, invoke } from "../../../shared/lib/desktopInvoke";
-import type { ClipboardEntry } from "../../../shared/types";
-import { useQrCode } from "../hooks/useQrCode";
-import { beginPrivacyAccess } from "../../../shared/lib/privacySession";
-import { isSensitiveEntry } from "../../../shared/lib/privacyRuntime";
+import { forwardRef, useEffect, useState, useSyncExternalStore } from "react";
+import { translations } from "../../../locales";
+import type { Locale } from "../../../shared/types";
+import { beginPrivacyAccess, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
+import { createQrController, type QrTarget } from "../controller/qrPreview";
 
 interface QrCodeDialogProps {
-  entry: ClipboardEntry;
+  target: QrTarget;
+  language?: Locale;
   onClose: () => void;
 }
 
-const MAX_CONTENT_DISPLAY = 60;
+const requestArgs = (target: QrTarget) => ({
+  itemId: target.id,
+  expectedHostInstanceId: target.host,
+  expectedPrivacyEpoch: target.access.epoch,
+  allowSensitive: target.protected,
+});
 
 const QrCodeDialog = forwardRef<HTMLDivElement, QrCodeDialogProps>(
-  ({ entry, onClose }, ref) => {
-    const { dataUrl, loading, error, generate } = useQrCode();
-    const access = useMemo(() => beginPrivacyAccess(), [entry]);
-    const protectedContent = isSensitiveEntry(entry);
+  ({ target, language = "zh", onClose }, ref) => {
+    const text = translations[language];
+    const [controller] = useState(() => createQrController({
+      read: entry => invokePrivacyBound("get_history_qr", requestArgs(entry)),
+      copyAccess: () => beginPrivacyAccess("reveal"),
+      copy: (entry, digest) => invokePrivacyBound("copy_history_qr", { ...requestArgs(entry), contentSha256: digest }),
+    }));
+    const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+    const state = controller.displays(target) ? snapshot : { phase: "idle" } as const;
 
     useEffect(() => {
-      generate(entry.content, 256);
-    }, [entry.content, generate]);
+      if (!target.access.isCurrent()) { onClose(); return; }
+      const stop = subscribePrivacyInvalidation(scope => {
+        if (scope === "all" || target.protected) {
+          controller.close();
+          onClose();
+        }
+      });
+      void controller.load(target);
+      const escape = (event: KeyboardEvent) => {
+        if (event.key === "Escape") onClose();
+      };
+      document.addEventListener("keydown", escape);
+      return () => {
+        stop();
+        controller.close();
+        document.removeEventListener("keydown", escape);
+      };
+    }, [controller, target, onClose]);
 
-    const handleKeyDown = useCallback(
-      (e: KeyboardEvent) => {
-        if (e.key === "Escape") onClose();
-      },
-      [onClose]
-    );
-
-    useEffect(() => {
-      document.addEventListener("keydown", handleKeyDown);
-      return () => document.removeEventListener("keydown", handleKeyDown);
-    }, [handleKeyDown]);
-
-    const handleBackdropClick = useCallback(
-      (e: React.MouseEvent) => {
-        if (e.target === e.currentTarget) onClose();
-      },
-      [onClose]
-    );
-
-    const handleCopySvg = useCallback(async () => {
-      if (!access?.isCurrent()) return;
-      try {
-        const svg = await invoke<string>("generate_qr_svg", {
-          content: entry.content,
-        });
-        if (!access.isCurrent()) return;
-        await invoke("copy_to_clipboard", {
-          content: svg,
-          contentType: "text",
-          paste: false,
-          id: 0,
-          deleteAfterUse: false,
-          pasteWithFormat: false,
-          moveToTop: false,
-          pasteImageAsBase64: false,
-          ...derivedCopySource(entry, protectedContent, access.epoch),
-        });
-      } catch {
-        // clipboard write failure is non-critical
-      }
-    }, [entry, access, protectedContent]);
-
-    const truncatedContent =
-      entry.content.length > MAX_CONTENT_DISPLAY
-        ? `${entry.content.slice(0, MAX_CONTENT_DISPLAY)}...`
-        : entry.content;
-
+    const ready = state.phase === "ready" ? state : null;
+    const feedback = ready?.feedback;
     return (
-      <div
-        className="qr-dialog-overlay"
-        onClick={handleBackdropClick}
-        role="presentation"
-      >
+      <div className="qr-dialog-overlay" role="presentation" onClick={event => {
+        if (event.target === event.currentTarget) onClose();
+      }}>
         <div
           ref={ref}
           className="qr-dialog"
           role="dialog"
           aria-modal="true"
-          aria-label="二维码"
-          data-privacy-protected={protectedContent ? "true" : undefined}
-          onDragStart={event => { if (protectedContent) event.preventDefault(); }}
+          aria-label={text.native_qr_code}
+          data-privacy-protected={target.protected ? "true" : undefined}
+          onDragStart={event => { if (target.protected) event.preventDefault(); }}
         >
-          <div className="qr-dialog__title">二维码</div>
+          <div className="qr-dialog__title">{text.native_qr_code}</div>
 
-          {loading && (
-            <div className="qr-dialog__loading">生成中...</div>
+          {(state.phase === "idle" || state.phase === "loading") && (
+            <div className="qr-dialog__loading" role="status">{text.common_loading}</div>
           )}
+          {state.phase === "unavailable" && <div className="qr-dialog__error" role="alert">{text.native_qr_unavailable}</div>}
 
-          {error && <div className="qr-dialog__error">{error}</div>}
+          {ready && <>
+            <div className="qr-dialog__image"><img src={ready.image} alt={text.native_qr_code} width={256} height={256} /></div>
+            <div className="qr-dialog__content">{ready.summary}</div>
+          </>}
 
-          {dataUrl && !loading && (
-            <div className="qr-dialog__image">
-              <img src={dataUrl} alt="QR Code" width={256} height={256} />
-            </div>
+          {(feedback === "changed" || feedback === "copyFailed") && (
+            <div className="qr-dialog__error" role="alert">{text.native_qr_copy_failed}</div>
           )}
-
-          <div className="qr-dialog__content" title={entry.content}>
-            {truncatedContent}
-          </div>
+          {feedback === "copied" && <div role="status">{text.tag_copied}</div>}
 
           <div className="qr-dialog__actions">
-            <button
-              className="qr-dialog__btn"
-              onClick={onClose}
-              type="button"
-            >
-              关闭
-            </button>
-            <button
-              className="qr-dialog__btn qr-dialog__btn--primary"
-              onClick={handleCopySvg}
-              type="button"
-            >
-              复制 SVG
+            <button className="qr-dialog__btn" onClick={onClose} type="button">{text.common_close}</button>
+            <button className="qr-dialog__btn qr-dialog__btn--primary"
+              disabled={!ready || ready.copying || feedback === "changed"} onClick={() => void controller.copy()} type="button">
+              {text.native_qr_copy_svg}
             </button>
           </div>
         </div>

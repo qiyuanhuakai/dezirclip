@@ -133,7 +133,7 @@ const ItemContextMenu = forwardRef<HTMLDivElement, ItemContextMenuProps>(
 
     const menuItems = useMemo(() => {
       const ct = entry?.content_type;
-      const isBinary = ct === "image" || ct === "video" || ct === "file";
+      const isBinary = ct === "image" || ct === "video" || ct === "file" || ct === "files";
       const isImage = ct === "image";
       const isRichText = ct === "rich_text";
       const isTransformable = !isBinary;
@@ -148,7 +148,7 @@ const ItemContextMenu = forwardRef<HTMLDivElement, ItemContextMenuProps>(
         items.push({ key: "pasteRichText", label: "以富文本格式粘贴" });
       }
       if (!isBinary) {
-        items.push({ key: "qrCode", label: "QR 码" });
+        items.push({ key: "qrCode", label: translations[language].native_qr_code });
       }
       if (isImage) {
         if (entry && entry.id > 0) {

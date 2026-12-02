@@ -268,6 +268,12 @@ def point_at(pointer, x, y):
     pointer_reply(pointer, b"fixture-pointer-moved")
 
 
+def right_click(pointer):
+    pointer.stdin.write(b"right-click\n")
+    pointer.stdin.flush()
+    pointer_reply(pointer, b"fixture-pointer-clicked")
+
+
 def history_origin(trace):
     toplevel = main_window()
     if toplevel:
@@ -438,6 +444,63 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
     point_at(pointer, 1279, 719)
 
 
+def check_qr_copy(resident, trace, pointer, database, env, original):
+    changed = "Private QR source changed after preview"
+    with sqlite3.connect(database) as db:
+        entry_id, = db.execute("SELECT id FROM clipboard_history WHERE content=?", (original,)).fetchone()
+    origin_x, origin_y = history_origin(trace)
+
+    def clipboard():
+        result = subprocess.run(
+            ["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
+            env=env, capture_output=True, timeout=4,
+        )
+        return result.stdout if result.returncode == 0 else None
+
+    def press(label):
+        control = wait(resident, lambda: qr_action(label), f"Missing QR action {label}")
+        if not Atspi.Action.do_action(control, 0):
+            raise RuntimeError(f"QR action {label} did not run")
+
+    def qr_action(label):
+        return visible_control(label, exact=True) or visible_control(label.upper(), exact=True)
+
+    def open_qr(expected):
+        row = wait(resident, lambda: history_row(original) or history_row(changed), "Missing QR source card")
+        bounds = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
+        point_at(pointer, origin_x + bounds.x + bounds.width // 2, origin_y + bounds.y + bounds.height // 2)
+        right_click(pointer)
+        press("QR code")
+        wait(resident, lambda: visible_control(expected), "The QR source summary was not rendered")
+        wait(resident, lambda: copy_ready(), "The QR preview did not become copyable")
+
+    def copy_ready():
+        candidate = qr_action("Copy SVG")
+        return candidate is not None and candidate.get_state_set().contains(Atspi.StateType.SENSITIVE)
+
+    original_clipboard = clipboard()
+    open_qr(original)
+    subprocess.run(["/fixture/dzc", "edit", str(entry_id), changed], env=env, check=True,
+                   stdout=subprocess.DEVNULL, timeout=8)
+    try:
+        press("Copy SVG")
+        wait(resident, lambda: visible_control("Could not copy this QR code"), "An outdated QR was not rejected")
+        if copy_ready() or clipboard() != original_clipboard:
+            raise RuntimeError("The outdated QR remained copyable or changed CLIPBOARD")
+        press("Close")
+        wait(resident, lambda: qr_action("Copy SVG") is None, "The outdated QR dialog did not close")
+        open_qr(changed)
+        press("Copy SVG")
+        wait(resident, lambda: b"<svg" in (clipboard() or b""), "The fresh QR did not reach Wayland CLIPBOARD")
+        wait(resident, copy_ready, "The QR controls remained busy after copying")
+        press("Close")
+        wait(resident, lambda: qr_action("Copy SVG") is None, "The copied QR dialog did not close")
+    finally:
+        subprocess.run(["/fixture/dzc", "edit", str(entry_id), original], env=env, check=True,
+                       stdout=subprocess.DEVNULL, timeout=8)
+    point_at(pointer, 1279, 719)
+
+
 def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
     text = "Synthetic OCR clipboard proof 0842"
     seeded = subprocess.run(
@@ -468,9 +531,7 @@ def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
     bounds = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
     x, y = origin
     point_at(pointer, x + bounds.x + bounds.width // 2, y + bounds.y - 8)
-    pointer.stdin.write(b"right-click\n")
-    pointer.stdin.flush()
-    pointer_reply(pointer, b"fixture-pointer-clicked")
+    right_click(pointer)
     copy = wait(resident, lambda: visible_control("Copy OCR text", exact=True), "Missing copy action on collapsed OCR")
     if not Atspi.Action.do_action(copy, 0):
         raise RuntimeError("OCR copy action did not run")
@@ -553,6 +614,8 @@ def check_desktop(executable, pointer, tray_items=None):
                 wait(resident, lambda: visible_control(MARKER), "Tauri did not return to the main history")
             check_edit_conflict(resident, executable, trace, pointer, database, env)
             result["entry_edit_conflict_and_reopen"] = "passed"
+            check_qr_copy(resident, trace, pointer, database, env, quick_text)
+            result["qr_content_binding_and_copy"] = "passed"
             # Quick Paste may use another Wayland connection with overlapping object IDs.
             origin = history_origin(trace)
             check_quick_copy(resident, executable, env, quick_text)

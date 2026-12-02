@@ -389,6 +389,8 @@ fn main() {
             app::commands::set_tag_color,
             app::commands::qr_cmd::generate_qr_png,
             app::commands::qr_cmd::generate_qr_svg,
+            app::commands::qr_cmd::get_history_qr,
+            app::commands::qr_cmd::copy_history_qr,
             app::commands::ocr_cmd::recognize_clipboard_image,
             app::commands::ocr_cmd::get_ocr_status,
             app::commands::ocr_cmd::copy_clipboard_ocr,

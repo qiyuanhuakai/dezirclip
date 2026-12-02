@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import type { Dispatch, SetStateAction, MouseEvent, ReactNode } from "react";
 import type { DragControls } from "framer-motion";
 import type { EntryEditTarget } from "../../features/clipboard/controller/entryEdit";
+import type { QrTarget } from "../../features/clipboard/controller/qrPreview";
 import ClipboardItemRenderer from "../../features/clipboard/components/ClipboardItemRenderer";
 import type { ClipboardEntry } from "../types";
 import type { Locale } from "../types";
@@ -42,7 +43,7 @@ interface UseClipboardItemRendererOptions {
   setTagInput: Dispatch<SetStateAction<string>>;
   handleUpdateTags: (id: number, tags: string[], hostInstanceId?: string, intent?: PrivacyMetadataIntent) => void | Promise<void>;
   onEditEntry: (target: EntryEditTarget) => void;
-  onQRCode: (item: ClipboardEntry) => void;
+  onQRCode: (target: QrTarget) => void;
   onTransformError: (item: ClipboardEntry, kind: string, message: string) => void;
   onTransformSuccess: (item: ClipboardEntry, kind: string) => void;
 }

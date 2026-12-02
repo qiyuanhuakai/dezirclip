@@ -19,6 +19,7 @@ import { matchesTagName } from '../../../shared/lib/tagQuery';
 import { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
 import { clearRichTextSnapshots } from '../../../shared/lib/richTextSnapshot';
 import { useDebounce } from '../../../shared/hooks/useDebounce';
+import type { QrTarget } from '../../clipboard/controller/qrPreview';
 import EntryEditDialog from '../../clipboard/components/EntryEditDialog';
 import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controller/entryEdit';
 
@@ -80,7 +81,8 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const [dialog, setDialog] = useState<Dialog | null>(null);
     const [entryToEdit, setEntryToEdit] = useState<EntryEditTarget | null>(null);
     const closeEntryEditor = useCallback(() => setEntryToEdit(null), []);
-    const [qrEntry, setQrEntry] = useState<ClipboardEntry | null>(null);
+    const [qrEntry, setQrEntry] = useState<QrTarget | null>(null);
+    const closeQr = useCallback(() => setQrEntry(null), []);
     const [value, setValue] = useState('');
     const [busy, setBusy] = useState(false);
     const [dialogError, setDialogError] = useState<string | null>(null);
@@ -115,7 +117,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const changed = refresh;
     const excludeBulkReveal = useCallback((id: number) => setBulkRevealExcluded(previous => new Set(previous).add(id)), []);
     useEffect(() => subscribePrivacyInvalidation(scope => {
-        setQrEntry(entry => scope === 'all' || (entry && isSensitiveEntry(entry)) ? null : entry);
+        setQrEntry(entry => scope === 'all' || entry?.protected ? null : entry);
         setRevealedScope(null);
         if (scope === 'reveal' && !(dialog?.kind === 'deleteItem' && isSensitiveEntry(dialog.item))) return;
         setDialog(null);
@@ -503,6 +505,6 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             </form>
         </TagDialog>)}
         {entryToEdit && <EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} />}
-        {qrEntry && <Suspense fallback={null}><QrCodeDialog entry={qrEntry} onClose={() => setQrEntry(null)} /></Suspense>}
+        {qrEntry && <Suspense fallback={null}><QrCodeDialog target={qrEntry} language={language} onClose={closeQr} /></Suspense>}
     </div>;
 }

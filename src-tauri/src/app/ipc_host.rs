@@ -505,6 +505,26 @@ impl DesktopHost {
         params.expected_paste_target=target;
         client.call(Method::DesktopClipboardCopy,params,"OperationResult").await.map_err(remote_error)
     }
+    pub(crate) async fn history_qr(&self, request: DesktopEntryParams) -> Result<dzc_host::wire::DesktopQrPreview, String> {
+        let instance = request.service_instance_id.clone();
+        let epoch = request.expected_epoch;
+        self.check_queue_state(&instance, epoch)?;
+        let preview = if let Some(host) = self.embedded()? {
+            tokio::task::spawn_blocking(move || host.embedded_history_qr(&request))
+                .await.map_err(|_| failed())?.map_err(public_code)?
+        } else {
+            let mut client = self.desktop_client().await?;
+            if client.hello.state.service_instance_id != instance {
+                return Err("ClipboardHostInstanceChanged".into());
+            }
+            let body: BodySnapshot = client.call(Method::DesktopHistoryQr, request, "BodySnapshot").await.map_err(remote_error)?;
+            check_queue_state(&instance, epoch, &body.state.service_instance_id, body.state.privacy_epoch)?;
+            client.read_snapshot(body, "DesktopQrPreview").await.map_err(remote_error)?
+        };
+        self.check_queue_state(&instance, epoch)?;
+        Ok(preview)
+    }
+
     pub async fn manual_ocr(
         &self, method: Method, id: i64, original: Option<&str>, epoch: Option<u64>,
         reveal: bool, max_text_bytes: Option<u32>,

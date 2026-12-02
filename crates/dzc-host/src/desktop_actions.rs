@@ -267,6 +267,21 @@ impl Host {
     pub(crate) fn desktop_qr_preview(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
         let request: DesktopEntryParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
         self.desktop_permission(session, &request.service_instance_id)?;
+        let (permit, preview) = self.authorized_qr_preview(&request)?;
+        if !self.grants.still_valid(session) {
+            return Err(WireErrorCode::PermissionDenied);
+        }
+        self.authorized_snapshot(session, &permit, &preview)
+    }
+
+    pub fn embedded_history_qr(&self, request: &DesktopEntryParams) -> Result<DesktopQrPreview, WireErrorCode> {
+        self.authorized_qr_preview(request).map(|(_, preview)| preview)
+    }
+
+    fn authorized_qr_preview(&self, request: &DesktopEntryParams) -> Result<(PrivacyReadPermit, DesktopQrPreview), WireErrorCode> {
+        if request.service_instance_id != self.instance_id() || self.is_stopping() {
+            return Err(WireErrorCode::Unavailable);
+        }
         if request.id == 0 || request.thumbnail_dimension.is_some() || request.include_video_frame.is_some() || request.omit_ocr_text.is_some() {
             return Err(WireErrorCode::InvalidRequest);
         }
@@ -290,10 +305,7 @@ impl Host {
             content_sha256: qr_content_sha256(content),
         };
         self.history.privacy().check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
-        if !self.grants.still_valid(session) {
-            return Err(WireErrorCode::PermissionDenied);
-        }
-        self.authorized_snapshot(session, &permit, &preview)
+        Ok((permit, preview))
     }
 
     pub(crate) fn desktop_qr_copy(&self, session: &Session, parameters: Value, foreground: bool) -> Result<Value, WireErrorCode> {

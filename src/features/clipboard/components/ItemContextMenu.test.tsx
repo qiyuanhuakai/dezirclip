@@ -56,7 +56,7 @@ describe("ItemContextMenu", () => {
     expect(items).toHaveLength(7);
     expect(items[0]).toHaveTextContent("复制");
     expect(items[1]).toHaveTextContent("编辑标签");
-    expect(items[2]).toHaveTextContent("QR 码");
+    expect(items[2]).toHaveTextContent("二维码");
     expect(items[3]).toHaveTextContent("删除");
     expect(items[4]).toHaveTextContent("固定");
     expect(items[5]).toHaveTextContent("分享");
@@ -126,7 +126,7 @@ describe("ItemContextMenu", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("click QR 码 invokes onQRCode callback", () => {
+  it("click 二维码 invokes onQRCode callback", () => {
     const onQRCode = vi.fn();
     const onClose = vi.fn();
     const onSelect = vi.fn();

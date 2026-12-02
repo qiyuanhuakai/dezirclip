@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
 )
 
 func main() {
@@ -25,7 +27,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, and authorization for deletion")
+	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, QR preview, and authorization for deletion")
 }
 
 func check() error {
@@ -181,6 +183,26 @@ func check() error {
 	}
 	if row := view.Row(0); view.Count() != 1 || row.ContentType != "code" || !slices.Contains(row.Tags, "editor fixture") {
 		return fmt.Errorf("manual editor lost its type or tag: %+v", row)
+	}
+	qr := qrpreview.New(session, protocol.DesktopEntryParams{
+		Id: view.IDAt(0), ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+	})
+	defer qr.Close()
+	qrReady := make(chan func() bool, 1)
+	qr.Load(historyhost.NewQRReader(owner), func(apply func() bool) { qrReady <- apply })
+	select {
+	case apply := <-qrReady:
+		if !apply() {
+			return errors.New("standalone controller could not show the authorized QR")
+		}
+	case <-session.Done():
+		return session.Err()
+	}
+	preview := qr.State().Preview
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte("Standalone tagged draft")))
+	if preview.Summary != "Standalone tagged draft" || !strings.HasPrefix(preview.Image, "data:image/png;base64,") ||
+		preview.ContentSha256 != digest {
+		return errors.New("standalone QR did not resolve the original history content")
 	}
 	return nil
 }
