@@ -521,7 +521,7 @@ func TestNativeTagActionAvailabilityFollowsTheSelectedTag(t *testing.T) {
 	}
 	click(n.text("tag_manage"))
 	click(actions)
-	if !n.tagLibrary.batch.enabled || n.menu.Active() {
+	if !n.tagLibrary.batch.model.Enabled() || n.menu.Active() {
 		t.Fatal("tag actions should be disabled during batch selection")
 	}
 }
@@ -538,10 +538,10 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 	}})
 	for _, width := range []int{360, 740} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
-			n.tagLibrary.batch.enabled = false
+			n.tagLibrary.batch.model.SetEnabled(false, n.history.Generation())
 			setHistoryRowTags(&n.history, 0, []string{"Work"})
 			view := ui.NewTester(n.view, width, 400)
-			if err := view.Click(n.text("tag_manage")); err != nil || !n.tagLibrary.batch.enabled {
+			if err := view.Click(n.text("tag_manage")); err != nil || !n.tagLibrary.batch.model.Enabled() {
 				t.Fatalf("could not enter batch selection: %v", err)
 			}
 			if _, visible := view.Find("Picture.png"); !visible {
@@ -582,7 +582,7 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 				click("tag_manage")
 				click("tag_reveal_all")
 			}
-			if !tags.batch.enabled || tags.reveal == nil {
+			if !tags.batch.model.Enabled() || tags.reveal == nil {
 				t.Fatal("batch selection and bulk reveal did not stay active together")
 			}
 			// Supply the body that an authorized reveal read would return.
@@ -595,7 +595,7 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 			}
 			click("tag_select_all")
 			click("tag_hide_all")
-			if !tags.batch.enabled || !tags.batch.selection.includes(7) || tags.reveal != nil {
+			if !tags.batch.model.Enabled() || !tags.batch.model.Includes(7) || tags.reveal != nil {
 				t.Fatal("hiding protected content changed the batch selection")
 			}
 			if _, ok := view.Find("Revealed Work entry"); ok {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -18,8 +17,9 @@ func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
 	tags.revealGeneration = n.history.Generation()
 	tags.reveal = map[nativeCardKey]bool{removed: true, retained: true}
-	tags.batch = nativeTagBatch{enabled: true, generation: n.history.Generation(),
-		selection: nativeTagSelection{ids: map[int64]struct{}{7: {}, 9: {}}}}
+	tags.batch.model.SetEnabled(true, n.history.Generation())
+	tags.batch.model.Toggle(7)
+	tags.batch.model.Toggle(9)
 	next := state
 	next.HistoryRevision++
 	next.EventSequence++
@@ -31,7 +31,7 @@ func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 	}}})
 	if n.history.Count() != 1 || n.history.Row(0).Id != 9 ||
 		tags.revealGeneration != n.history.Generation() || !tags.reveal[retained] || tags.reveal[removed] ||
-		tags.batch.generation != n.history.Generation() || !tags.batch.selection.includes(9) || tags.batch.selection.includes(7) {
+		tags.batch.model.Generation() != n.history.Generation() || !tags.batch.model.Includes(9) || tags.batch.model.Includes(7) {
 		t.Fatalf("deletion reset live tag state: rows=%v, reveal=%v, batch=%+v", historyFixtureRows(&n.history), tags.reveal, tags.batch)
 	}
 }
@@ -84,24 +84,24 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	}
 	click("Manage")
 	click("Select matches")
-	if got := tags.batch.selection.count(n.history.Total()); got != 185 || !tags.batch.selection.includes(700) {
+	if got := tags.batch.model.Count(n.history.Total()); got != 185 || !tags.batch.model.Includes(700) {
 		t.Fatalf("select matches = %d; did not include unloaded rows", got)
 	}
 	click("Select entry: A tagged row")
-	if tags.batch.selection.includes(9) || !tags.batch.selection.includes(11) {
+	if tags.batch.model.Includes(9) || !tags.batch.model.Includes(11) {
 		t.Fatal("toggling the row checkbox did not create its exclusion")
 	}
 	click("A tagged row")
-	if !tags.batch.selection.includes(9) {
+	if !tags.batch.model.Includes(9) {
 		t.Fatal("clicking the card did not restore its inclusion")
 	}
 	click("Select entry: A tagged row")
 	view.Key(0, ui.KeyEnter)
-	if !tags.batch.selection.includes(9) {
+	if !tags.batch.model.Includes(9) {
 		t.Fatal("Enter did not toggle the focused checkbox")
 	}
 	view.Key(0, ui.KeyEnter)
-	if tags.batch.selection.includes(9) {
+	if tags.batch.model.Includes(9) {
 		t.Fatal("Enter toggled something other than the focused checkbox")
 	}
 	n.history.SelectIndex(0)
@@ -113,11 +113,11 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	}
 	view.Frame()
 	view.Key(0, ui.KeyEnter)
-	if tags.batch.selection.includes(11) {
-		t.Fatalf("Enter did not toggle the selected row while managing: exclusions = %v", tags.batch.selection.ids)
+	if tags.batch.model.Includes(11) {
+		t.Fatal("Enter did not toggle the selected row while managing")
 	}
 	view.Key(0, ui.KeyEnter)
-	if !tags.batch.selection.includes(11) {
+	if !tags.batch.model.Includes(11) {
 		t.Fatal("Enter did not restore the selected row")
 	}
 	click("Delete")
@@ -125,10 +125,8 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	if dialog == nil {
 		t.Fatal("delete skipped confirmation")
 	}
-	p := dialog.params
-	if p.Name != "Work" || p.Scope != "all" || p.Query == nil || *p.Query != "needle" ||
-		!slices.Equal(p.Ids, []int64{9}) || p.ServiceInstanceId != "host-a" || p.ExpectedEpoch != 4 {
-		t.Fatalf("wrong batch request: %+v", p)
+	if p := dialog.confirmation; p.Tag() != "Work" || !p.All() || p.Count() != 184 {
+		t.Fatalf("wrong batch confirmation: %+v", p)
 	}
 	// A changed history must return to a fresh selection before a delete is sent.
 	state := n.history.State()
@@ -136,7 +134,7 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	setHistoryState(&n.history, state)
 	n.deleteTagBatch(tags, dialog)
 	if dialog.open || n.mutating || tags.batch.notice != n.text("tag_selection_changed") ||
-		tags.batch.selection.count(n.history.Total()) != 0 {
+		tags.batch.model.Count(n.history.Total()) != 0 {
 		t.Fatal("the stale confirmation remained actionable")
 	}
 }
@@ -190,10 +188,11 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 func TestNativeHiddenTagLibraryKeepsNavigationButDismissesActions(t *testing.T) {
 	tags := &nativeTagLibrary{
 		selected: "Work", sort: "count", query: "meeting", nameQuery: "work",
-		railCollapsed: true, batch: nativeTagBatch{enabled: true},
+		railCollapsed: true,
 		entryDelete: &nativeTagEntryDeletion{open: true},
 		reveal:      map[nativeCardKey]bool{{id: 7}: true},
 	}
+	tags.batch.model.SetEnabled(true, 0)
 	n := nativeMain{tagLibrary: tags}
 	n.stopSession()
 	restored := n.tagLibrary
@@ -201,7 +200,7 @@ func TestNativeHiddenTagLibraryKeepsNavigationButDismissesActions(t *testing.T) 
 		restored.query != "meeting" || restored.nameQuery != "work" || !restored.railCollapsed {
 		t.Fatalf("tag navigation was lost when retiring the visible session: %+v", restored)
 	}
-	if restored.batch.enabled || restored.entryDelete != nil || restored.reveal != nil {
+	if restored.batch.model.Enabled() || restored.entryDelete != nil || restored.reveal != nil {
 		t.Fatal("an action or reveal survived beyond its presentation session")
 	}
 }

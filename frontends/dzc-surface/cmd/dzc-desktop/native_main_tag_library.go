@@ -116,13 +116,7 @@ func (n *nativeMain) retainTagViewAfterDeletion(previous uint64, removed map[int
 		}
 		tags.revealGeneration = n.history.Generation()
 	}
-	batch := &tags.batch
-	if batch.enabled && batch.generation == previous && batch.pending == nil {
-		for id := range removed {
-			delete(batch.selection.ids, id)
-		}
-		batch.generation = n.history.Generation()
-	}
+	tags.batch.model.RemoveKnown(previous, n.history.Generation(), removed)
 }
 
 func (n *nativeMain) closeTagLibrary() {
@@ -277,7 +271,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 		layoutIcon, layoutLabel = "list", n.text("tag_mode_detailed", "Detailed view")
 	}
 	manageIcon, manageLabel := "manage", n.text("tag_manage")
-	if tags.batch.enabled {
+	if tags.batch.model.Enabled() {
 		manageIcon, manageLabel = "done", n.text("tag_manage_done")
 	}
 	revealIcon, revealLabel := "reveal", n.text("tag_reveal_all")
@@ -322,18 +316,20 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 					tags.reveal, tags.revealGeneration = make(map[nativeCardKey]bool), n.history.Generation()
 				}
 			}},
-		{Icon: manageIcon, Label: manageLabel, Active: tags.batch.enabled, Disabled: !selected || n.mutating, Run: func() {
+		{Icon: manageIcon, Label: manageLabel, Active: tags.batch.model.Enabled(), Disabled: !selected || n.mutating, Run: func() {
 			if tags.reveal == nil {
 				n.clearProtectedRows()
 			}
-			tags.batch = nativeTagBatch{enabled: !tags.batch.enabled, generation: n.history.Generation()}
+			enabled := !tags.batch.model.Enabled()
+			tags.batch = nativeTagBatch{}
+			tags.batch.model.SetEnabled(enabled, n.history.Generation())
 			n.resetPreviewInteraction()
 		}},
-		{Icon: "add", Label: n.text("add_item", "Add entry"), Disabled: !selected || n.mutating || tags.batch.enabled,
+		{Icon: "add", Label: n.text("add_item", "Add entry"), Disabled: !selected || n.mutating || tags.batch.model.Enabled(),
 			Run: func() { n.addHistoryEntry(tags.selected) }},
 	}, func() {
 		more := kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "more", Label: n.text("tag_actions", "Tag actions"),
-			Disabled: !selected || tags.batch.enabled || n.mutating})
+			Disabled: !selected || tags.batch.model.Enabled() || n.mutating})
 		if more.Clicked() {
 			n.menu.Open(more, func() []uikit.MenuAction {
 				sort, sortLabel := "count", n.text("sort_usage")
@@ -371,7 +367,7 @@ func (n *nativeMain) requestRowDeletion(row protocol.DesktopEntry, generation ui
 		return
 	}
 	ref := n.history.Reference(row.Id, generation)
-	if !n.canOpenHistoryDialog() || !n.history.IsCurrent(ref) || tags.batch.enabled {
+	if !n.canOpenHistoryDialog() || !n.history.IsCurrent(ref) || tags.batch.model.Enabled() {
 		return
 	}
 	n.resetPreviewInteraction()

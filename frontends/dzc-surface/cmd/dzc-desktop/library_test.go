@@ -10,6 +10,7 @@ import (
 	"errors"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
 	"image"
 	"image/png"
 	"maps"
@@ -1004,8 +1005,23 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err := library.ClearHistory(ctx, epoch); err != nil {
 		t.Fatal(err)
 	}
-	deleted, err := library.DeleteTagEntries(ctx, protocol.LibraryTagBatchParams{Name: "renamed", ExpectedEpoch: epoch,
-		Scope: "selected", Ids: []int64{params.Id}})
+	var batch tagbatch.Controller
+	batchScope := tagbatch.Scope{Tag: "renamed", Instance: instance, Epoch: epoch, Generation: 1}
+	batch.SetEnabled(true, batchScope.Generation)
+	if !batch.Toggle(params.Id) {
+		t.Fatal("the controller could not select the tagged row")
+	}
+	confirmation := batch.Prepare(batchScope, 1)
+	request, ok := batch.Dispatch(confirmation, batchScope)
+	if !ok {
+		t.Fatal("the current confirmation was rejected")
+	}
+	staleBatch := request
+	staleBatch.ServiceInstanceId = "replaced-host"
+	if _, err := library.DeleteTagEntries(ctx, staleBatch); err == nil {
+		t.Fatal("the Service accepted a deletion bound to another Host")
+	}
+	deleted, err := library.DeleteTagEntries(ctx, request)
 	if err != nil || deleted != 1 {
 		t.Fatalf("delete selected tag entry: %d %v", deleted, err)
 	}

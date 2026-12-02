@@ -372,7 +372,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 					Tags:  n.cardTags(row.Tags), TagSize: float32(tagSize),
 				}, &uikit.TagHistorySelection{
 					Label:   n.text("tag_select_entry") + ": " + selectionLabel,
-					Checked: batch.selection.includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
+					Checked: batch.model.Includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
 					Focus: focus, OnToggle: func() { n.toggleTagBatchRow(batch, row.Id, generation) },
 					OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index, key) },
 				})

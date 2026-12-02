@@ -61,6 +61,7 @@ GO_CONTROLLER_CASES = {
         "TestOCRPreviewCancelsOnCollapseAndRejectsAnotherRow",
         "TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview",
     ),
+    "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
         "TestQRControllerDropsPreviewAfterClose",

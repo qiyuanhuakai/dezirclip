@@ -164,15 +164,20 @@ pub struct TagEntriesDeleted {
 }
 
 #[tauri::command]
-pub async fn delete_tag_entries(app: AppHandle, tag_name: String, selection: dzc_core::api::TagEntrySelection) -> AppResult<TagEntriesDeleted> {
+pub async fn delete_tag_entries(
+    app: AppHandle,
+    tag_name: String,
+    selection: dzc_core::api::TagEntrySelection,
+    expected_host_instance_id: String,
+    expected_privacy_epoch: u64,
+) -> AppResult<TagEntriesDeleted> {
     use dzc_core::api::TagEntrySelection;
-    let state = library_state(&app.state::<DesktopHost>()).await?;
     let (scope, ids, query) = match selection {
         TagEntrySelection::Selected { ids } => ("selected", ids, None),
         TagEntrySelection::All { query, excluded_ids } => ("all", excluded_ids, Some(query)),
     };
     delete_library_entries(&app, Method::DesktopTagsDeleteEntries, dzc_host::wire::LibraryTagBatchParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, name: tag_name,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch, name: tag_name,
         scope: scope.into(), ids, query,
     }).await
 }

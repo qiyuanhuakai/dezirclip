@@ -25,6 +25,11 @@ type OpenEntryRequest = EntryIdentity & {
   expectedPrivacyEpoch?: number;
 };
 
+export type TagBatchAuthority = {
+  readonly expectedHostInstanceId: string;
+  readonly expectedPrivacyEpoch: number;
+};
+
 export type TagBatchSelection =
   | { mode: "selected"; ids: number[] }
   | { mode: "all"; query: string; excludedIds: number[] };
@@ -132,16 +137,17 @@ export const desktopHistory = {
     if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.DeleteTagWithContents", tagName, requirePrivacyViewEpoch());
     else await tauriInvoke("delete_sensitive_tag_with_contents", { tagName });
   },
-  async deleteTagEntries(tagName: string, selection: TagBatchSelection): Promise<number> {
+  async deleteTagEntries(tagName: string, selection: TagBatchSelection, authority: TagBatchAuthority): Promise<number> {
     if (import.meta.env.MODE !== "mygo") {
-      return (await tauriInvoke<{ deletedCount: number }>("delete_tag_entries", { tagName, selection })).deletedCount;
+      return (await tauriInvoke<{ deletedCount: number }>("delete_tag_entries", { tagName, selection, ...authority })).deletedCount;
     }
     if (selection.mode !== "selected" && selection.mode !== "all") throw new Error("InvalidSelection");
     return window.mygo.call("Library.DeleteTagEntries", {
-      name: tagName, expected_epoch: requirePrivacyViewEpoch(),
+      name: tagName, expected_epoch: resolveMyGoEpoch(authority.expectedPrivacyEpoch),
+      service_instance_id: authority.expectedHostInstanceId,
       scope: selection.mode, ids: selection.mode === "selected" ? selection.ids : selection.excludedIds,
       query: selection.mode === "all" ? selection.query : undefined,
-    } satisfies Omit<LibraryTagBatchParams, "service_instance_id">);
+    } satisfies LibraryTagBatchParams);
   },
   async tagColors(): Promise<Record<string, string>> {
     return import.meta.env.MODE === "mygo"

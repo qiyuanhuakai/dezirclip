@@ -2,88 +2,38 @@ package main
 
 import (
 	"context"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
-	"maps"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-const maxNativeTagSelectionIDs = 10_000
-
-// In all mode, ids contains exclusions to the selected tag query.
-type nativeTagSelection struct {
-	all bool
-	ids map[int64]struct{}
-}
-
-func (s nativeTagSelection) includes(id int64) bool {
-	_, listed := s.ids[id]
-	return id > 0 && listed != s.all
-}
-
-func (s *nativeTagSelection) toggle(id int64) bool {
-	if id <= 0 {
-		return false
-	}
-	if _, listed := s.ids[id]; listed {
-		delete(s.ids, id)
-		return true
-	}
-	if len(s.ids) >= maxNativeTagSelectionIDs {
-		return false
-	}
-	if s.ids == nil {
-		s.ids = make(map[int64]struct{})
-	}
-	s.ids[id] = struct{}{}
-	return true
-}
-
-func (s nativeTagSelection) count(total uint64) uint64 {
-	listed := uint64(len(s.ids))
-	if s.all {
-		return total - min(total, listed)
-	}
-	return listed
-}
-
-func (s nativeTagSelection) request(filter history.Filter, state protocol.RuntimeState) protocol.LibraryTagBatchParams {
-	ids := make([]int64, 0, len(s.ids))
-	ids = append(ids, slices.Sorted(maps.Keys(s.ids))...)
-	request := protocol.LibraryTagBatchParams{
-		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
-		Name: filter.Tag, Scope: "selected", Ids: ids,
-	}
-	if s.all {
-		request.Scope, request.Query = "all", &filter.Query
-	}
-	return request
-}
-
 type nativeTagBatch struct {
-	enabled, failed bool
-	generation      uint64
-	selection       nativeTagSelection
-	notice          string
-	pending         *nativeTagBatchConfirmation
+	model   tagbatch.Controller
+	notice  string
+	failed  bool
+	pending *nativeTagBatchConfirmation
 }
 
 type nativeTagBatchConfirmation struct {
-	open       bool
-	generation uint64
-	revision   uint64
-	params     protocol.LibraryTagBatchParams
-	message    string
+	open         bool
+	confirmation *tagbatch.Confirmation
+	message      string
+}
+
+func (n *nativeMain) tagBatchScope() tagbatch.Scope {
+	filter, state := n.history.Filter(), n.history.State()
+	return tagbatch.Scope{
+		Tag: filter.Tag, Query: filter.Query, Instance: state.ServiceInstanceId,
+		Generation: n.history.Generation(), Revision: state.HistoryRevision, Epoch: state.PrivacyEpoch,
+	}
 }
 
 func (n *nativeMain) activeTagBatch() *nativeTagBatch {
-	if tags := n.tagLibrary; tags != nil && tags.batch.enabled {
+	if tags := n.tagLibrary; tags != nil && tags.batch.model.Enabled() {
 		return &tags.batch
 	}
 	return nil
@@ -92,16 +42,16 @@ func (n *nativeMain) activeTagBatch() *nativeTagBatch {
 func (n *nativeMain) tagBatchReady(batch *nativeTagBatch) bool {
 	return n.session != nil && n.activeTagBatch() == batch && !n.mutating && !n.history.Failed() &&
 		n.history.Filter().Tag != "" && n.history.Filter() == n.historyFilter() &&
-		batch.generation == n.history.Generation()
+		batch.model.Generation() == n.history.Generation()
 }
 
 func (n *nativeMain) toggleTagBatchRow(batch *nativeTagBatch, id int64, generation uint64) {
-	if !n.tagBatchReady(batch) || id <= 0 || generation != n.history.Generation() {
+	if batch.pending != nil || !n.tagBatchReady(batch) || id <= 0 || generation != n.history.Generation() {
 		return
 	}
 	batch.notice, batch.failed = "", false
-	if !batch.selection.toggle(id) {
-		batch.notice = strings.ReplaceAll(n.text("tag_selection_limit"), "{limit}", strconv.Itoa(maxNativeTagSelectionIDs))
+	if !batch.model.Toggle(id) {
+		batch.notice = strings.ReplaceAll(n.text("tag_selection_limit"), "{limit}", strconv.Itoa(tagbatch.MaxSelectionIDs))
 		batch.failed = true
 	}
 }
@@ -110,7 +60,7 @@ func (n *nativeMain) selectTagBatchMatches(batch *nativeTagBatch) {
 	if !n.tagBatchReady(batch) || n.history.Reading() || n.history.Total() == 0 {
 		return
 	}
-	batch.selection = nativeTagSelection{all: !batch.selection.all || len(batch.selection.ids) != 0}
+	batch.model.ToggleAll()
 	batch.notice, batch.failed = "", false
 }
 
@@ -149,17 +99,13 @@ func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.InputEvent) boo
 
 func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	batch := &tags.batch
-	generation := n.history.Generation()
-	if batch.enabled && batch.generation != generation {
-		if batch.selection.all || len(batch.selection.ids) > 0 {
-			batch.notice, batch.failed = n.text("tag_selection_changed"), false
-		}
-		batch.selection, batch.generation = nativeTagSelection{}, generation
+	if batch.model.Sync(n.history.Generation()) {
+		batch.notice, batch.failed = n.text("tag_selection_changed"), false
 	}
-	if batch.enabled {
+	if batch.model.Enabled() {
 		ready := n.tagBatchReady(batch) && !n.history.Reading()
-		count := batch.selection.count(n.history.Total())
-		allSelected := batch.selection.all && len(batch.selection.ids) == 0
+		count := batch.model.Count(n.history.Total())
+		allSelected := batch.model.AllSelected()
 		allLabel := n.text("tag_select_all")
 		if allSelected {
 			allLabel = n.text("tag_clear_selection")
@@ -186,21 +132,17 @@ func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
 	if !n.tagBatchReady(batch) || n.history.Reading() || n.hasHistoryDialog() {
 		return
 	}
-	count := batch.selection.count(n.history.Total())
-	if count == 0 {
+	confirmation := batch.model.Prepare(n.tagBatchScope(), n.history.Total())
+	if confirmation == nil {
 		return
 	}
-	filter, state := n.history.Filter(), n.history.State()
 	message := n.text("tag_batch_delete_confirm")
-	if batch.selection.all {
+	if confirmation.All() {
 		message = n.text("tag_batch_delete_all_confirm")
 	}
-	message = strings.NewReplacer("{count}", strconv.FormatUint(count, 10), "{tag}", filter.Tag).Replace(message)
+	message = strings.NewReplacer("{count}", strconv.FormatUint(confirmation.Count(), 10), "{tag}", confirmation.Tag()).Replace(message)
 	n.resetPreviewSelection()
-	batch.pending = &nativeTagBatchConfirmation{
-		open: true, generation: n.history.Generation(), revision: state.HistoryRevision,
-		params: batch.selection.request(filter, state), message: message,
-	}
+	batch.pending = &nativeTagBatchConfirmation{open: true, confirmation: confirmation, message: message}
 }
 
 func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
@@ -212,6 +154,7 @@ func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTa
 		Busy: n.mutating, Confirm: func() { n.deleteTagBatch(tags, dialog) },
 	})
 	if !dialog.open {
+		batch.model.Cancel(dialog.confirmation)
 		batch.pending = nil
 	}
 }
@@ -221,23 +164,27 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 	if n.tagLibrary != tags || batch.pending != dialog || n.mutating {
 		return
 	}
-	if !n.tagBatchReady(batch) || dialog.generation != n.history.Generation() || dialog.revision != n.history.State().HistoryRevision {
-		dialog.open = false
-		batch.selection, batch.notice, batch.failed = nativeTagSelection{}, n.text("tag_selection_changed"), false
+	if !n.tagBatchReady(batch) {
+		n.rejectTagBatch(batch, dialog)
+		return
+	}
+	params, ok := batch.model.Dispatch(dialog.confirmation, n.tagBatchScope())
+	if !ok {
+		n.rejectTagBatch(batch, dialog)
 		return
 	}
 	n.mutating = true
-	session, params := n.session, dialog.params
+	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 10*time.Second)
 		defer cancel()
 		deleted, err := n.library.DeleteTagEntries(ctx, params)
 		n.update(session, func() {
 			n.mutating = false
-			if n.tagLibrary != tags || batch.pending != dialog {
+			if n.tagLibrary != tags || batch.pending != dialog || !batch.model.Complete(dialog.confirmation) {
 				return
 			}
-			batch.pending, batch.selection = nil, nativeTagSelection{}
+			batch.pending = nil
 			batch.failed = err != nil
 			if err != nil {
 				batch.notice = n.text("tag_action_failed")
@@ -251,4 +198,11 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 			n.loadTagCatalog()
 		})
 	}()
+}
+
+func (n *nativeMain) rejectTagBatch(batch *nativeTagBatch, dialog *nativeTagBatchConfirmation) {
+	dialog.open = false
+	batch.model.Cancel(dialog.confirmation)
+	batch.model.Clear(n.history.Generation())
+	batch.notice, batch.failed = n.text("tag_selection_changed"), false
 }

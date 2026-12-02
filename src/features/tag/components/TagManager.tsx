@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { invoke } from '../../../shared/lib/desktopInvoke';
-import { desktopHistory, type TagBatchSelection } from '../../../shared/desktop/history';
+import { desktopHistory } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
@@ -15,6 +15,7 @@ import { TagConfirmation, TagDialog } from "@deziro/ui-react/components/TagDialo
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
 import { emptyTagSelection, MAX_TAG_BATCH_IDS, pruneTagSelection, selectAllTagEntries, tagEntrySelected, tagSelectionCount, toggleTagEntry } from '../utils/tagBatchSelection';
+import { prepareTagBatchConfirmation, type TagBatchConfirmation } from '../controller/tagBatchConfirmation';
 import { matchesTagName } from '../../../shared/lib/tagQuery';
 import { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
 import { clearRichTextSnapshots } from '../../../shared/lib/richTextSnapshot';
@@ -42,7 +43,7 @@ type Dialog = { kind: 'createTag' }
     | { kind: 'renameTag'; tag: string }
     | { kind: 'removeTag'; tag: string }
     | { kind: 'createItem'; tag: string; expectedPrivacyEpoch?: number }
-    | { kind: 'deleteSelection'; tag: string; selection: TagBatchSelection; count: number; scope: string }
+    | TagBatchConfirmation
     | { kind: 'deleteItem'; item: ClipboardEntry };
 
 function protectedTag(name: string): boolean { return isSensitiveEntry({ tags: [name] }); }
@@ -195,6 +196,13 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         setConfirmPersistence(false);
         setDialog(next.kind === 'createItem' ? { ...next, expectedPrivacyEpoch: access?.epoch } : next);
     }, [tagSearch, notifyError]);
+    const openBatchDelete = () => {
+        if (!selectedTag) return;
+        const confirmation = prepareTagBatchConfirmation(selectedTag, selection, selectedCount, confirmationScope,
+            library.items[0]?.host_instance_id, beginPrivacyAccess());
+        if (confirmation) openDialog(confirmation);
+        else notifyError();
+    };
     const editItem = useCallback((item: ClipboardEntry, revealedDetail?: ClipboardEntry) => {
         const revealed = revealedDetail?.id === item.id && revealedDetail.host_instance_id === item.host_instance_id;
         const target = entryEditTarget(item, revealed, beginPrivacyAccess);
@@ -225,7 +233,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const saveDialog = async () => {
         if (!dialog || busy) return;
         const current = dialog;
-        if (current.kind === 'deleteSelection' && current.scope !== confirmationScope) {
+        if (current.kind === 'deleteSelection' && (current.scope !== confirmationScope || !current.isCurrent())) {
             setDialog(null); clearSelection();
             setBatchFeedback({ message: t('tag_selection_changed'), error: false });
             return;
@@ -255,7 +263,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 await desktopHistory.addManual({ content: value, contentType: 'text', tags: [current.tag],
                     expectedPrivacyEpoch: current.expectedPrivacyEpoch, confirmPersistence: privacyActive && confirmPersistence });
             } else if (current.kind === 'deleteSelection') {
-                deletedCount = await desktopHistory.deleteTagEntries(current.tag, current.selection);
+                deletedCount = await desktopHistory.deleteTagEntries(current.tag, current.selection, current.authority);
             } else await desktopHistory.remove({ id: current.item.id, expectedHostInstanceId: current.item.host_instance_id });
             if (!mounted.current) return;
             setDialog(null);
@@ -306,7 +314,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); selectAll(); return; }
             if (event.key === 'Escape') { event.preventDefault(); toggleManagement(); manageButton.current?.focus(); return; }
             if (event.key === 'Delete' && selectedTag && selectedCount > 0 && !busy) {
-                event.preventDefault(); openDialog({ kind: 'deleteSelection', tag: selectedTag, selection, count: selectedCount, scope: confirmationScope }); return;
+                event.preventDefault(); openBatchDelete(); return;
             }
         }
         if (target.closest('input, textarea, [role="menu"]')) return;
@@ -459,7 +467,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 selectDisabled={busy || library.loading || library.error || library.total === 0}
                 deleteDisabled={busy || selectedCount === 0 || !selectedTag}
                 onSelect={selectAll}
-                onDelete={() => { if (selectedTag) openDialog({ kind: 'deleteSelection', tag: selectedTag, selection, count: selectedCount, scope: confirmationScope }); }} />}
+                onDelete={openBatchDelete} />}
             <div className="history-list-container tag-manager-results" aria-busy={library.loading}>
                 {library.loading || (library.metadataLoading && library.tags.length === 0) ? <div className="tag-manager-empty" role="status"><LoaderCircle className="tag-manager-spinner" size={22} /></div>
                     : library.items.length ? <div className="virtual-list-wrapper"><Virtuoso ref={list} key={`${selectedTag}:${library.query}:${library.sortBy}`} data={library.items}

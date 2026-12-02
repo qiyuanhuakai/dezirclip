@@ -131,6 +131,8 @@ describe("desktop tag operations", () => {
   const manual = { content: "ordinary text", contentType: "text", tags: ["work"],
     expectedPrivacyEpoch: 0, confirmPersistence: true };
 
+  const batchAuthority = { expectedHostInstanceId: "original-host", expectedPrivacyEpoch: 0 };
+
   it("preserves Tauri command arguments and returns the deleted count", async () => {
     vi.stubEnv("MODE", "production");
     vi.mocked(invoke).mockResolvedValue({ deletedCount: 3 });
@@ -139,7 +141,7 @@ describe("desktop tag operations", () => {
     await desktopHistory.removeTag("ordinary");
     await desktopHistory.deleteTagWithContents("protected");
     await desktopHistory.addManual(manual);
-    expect(await desktopHistory.deleteTagEntries("work", query)).toBe(3);
+    expect(await desktopHistory.deleteTagEntries("work", query, batchAuthority)).toBe(3);
     await desktopHistory.tagColors();
     expect(vi.mocked(invoke).mock.calls).toEqual([
       ["create_new_tag", { tagName: "first" }],
@@ -147,12 +149,12 @@ describe("desktop tag operations", () => {
       ["remove_tag_from_all", { tagName: "ordinary" }],
       ["delete_sensitive_tag_with_contents", { tagName: "protected" }],
       ["add_manual_item", manual],
-      ["delete_tag_entries", { tagName: "work", selection: query }],
+      ["delete_tag_entries", { tagName: "work", selection: query, ...batchAuthority }],
       ["get_tag_colors"],
     ]);
   });
 
-  it("binds MyGo selected and query-all batches to the current privacy epoch", async () => {
+  it("keeps the confirmed Host and privacy epoch for MyGo batch deletes", async () => {
     vi.stubEnv("MODE", "mygo");
     const call = vi.fn().mockResolvedValue(2);
     vi.stubGlobal("mygo", { call });
@@ -163,8 +165,8 @@ describe("desktop tag operations", () => {
     await desktopHistory.removeTag("ordinary");
     await desktopHistory.deleteTagWithContents("protected");
     await desktopHistory.addManual(manual);
-    expect(await desktopHistory.deleteTagEntries("work", selected)).toBe(2);
-    expect(await desktopHistory.deleteTagEntries("work", query)).toBe(2);
+    expect(await desktopHistory.deleteTagEntries("work", selected, batchAuthority)).toBe(2);
+    expect(await desktopHistory.deleteTagEntries("work", query, batchAuthority)).toBe(2);
     await desktopHistory.tagColors();
     expect(call.mock.calls).toEqual([
       ["Library.EditTag", "create", "first", "", 0],
@@ -172,13 +174,15 @@ describe("desktop tag operations", () => {
       ["Library.EditTag", "remove", "ordinary", "", 0],
       ["Library.DeleteTagWithContents", "protected", 0],
       ["Library.AddManual", manual.content, { expected_epoch: 0, content_type: "text", tags: ["work"], confirm_persistence: true }],
-      ["Library.DeleteTagEntries", { name: "work", expected_epoch: 0, scope: "selected", ids: [3, 8] }],
-      ["Library.DeleteTagEntries", { name: "work", expected_epoch: 0, scope: "all", ids: [4], query: "clip query" }],
+      ["Library.DeleteTagEntries", { name: "work", service_instance_id: "original-host", expected_epoch: 0, scope: "selected", ids: [3, 8] }],
+      ["Library.DeleteTagEntries", { name: "work", service_instance_id: "original-host", expected_epoch: 0, scope: "all", ids: [4], query: "clip query" }],
       ["Library.TagColors", 0],
     ]);
     await expect(desktopHistory.addManual({ ...manual, expectedPrivacyEpoch: 1 })).rejects.toThrow("PrivacyEpochChanged");
+    await expect(desktopHistory.deleteTagEntries("work", query, { ...batchAuthority, expectedPrivacyEpoch: 1 }))
+      .rejects.toThrow("PrivacyEpochChanged");
     setPrivacyViewState({ phase: "loading", pending: true, generation: 2, snapshot: null });
-    await expect(desktopHistory.deleteTagEntries("work", query)).rejects.toThrow("PrivacyStateUnavailable");
+    await expect(desktopHistory.deleteTagEntries("work", query, batchAuthority)).rejects.toThrow("PrivacyStateUnavailable");
     expect(call).toHaveBeenCalledTimes(8);
     expect(invoke).not.toHaveBeenCalled();
   });
