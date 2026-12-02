@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -42,11 +43,8 @@ func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 }
 
 type nativePrivacyRules struct {
-	started, loading, failed bool
-	rules                    []protocol.PolicyRuleValue
-	pendingDelete            string
-	actionFailed             bool
-	height                   float32
+	privacyrules.Controller
+	height float32
 }
 
 type nativePrivacyDialog struct {
@@ -368,20 +366,26 @@ func (n *nativeMain) commitPrivacyDialog(dialog *nativePrivacyDialog) {
 	}()
 }
 
-func (n *nativeMain) loadPrivacyRules() {
+func (n *nativeMain) privacyRuleScope() privacyrules.Scope {
 	state := n.history.State()
-	if n.session == nil || state.ServiceInstanceId == "" || n.privacyRules.loading {
+	return privacyrules.Scope{Instance: state.ServiceInstanceId, Epoch: state.PrivacyEpoch}
+}
+
+func (n *nativeMain) loadPrivacyRules() {
+	if n.session == nil || n.library == nil {
 		return
 	}
-	n.privacyRules = nativePrivacyRules{started: true, loading: true, height: n.privacyRules.height}
-	session := n.session
+	request, ok := n.privacyRules.BeginRead(n.privacyRuleScope())
+	if !ok {
+		return
+	}
+	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		rules, err := n.library.PolicyRules(ctx, state.PrivacyEpoch)
+		rules, err := library.PolicyRulesOwned(ctx, request.Params())
 		n.updateIfChanged(session, func() bool {
-			n.privacyRules = nativePrivacyRules{started: true, failed: err != nil, rules: rules}
-			return n.settingsPaneVisible("privacy")
+			return n.privacyRules.FinishRead(request, n.privacyRuleScope(), rules, err) && n.settingsPaneVisible("privacy")
 		})
 	}()
 }
@@ -390,7 +394,8 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 	manager := ui.Column(c.Key("privacy-rule-manager")).ColumnSpan(-1).FillWidth().MinWidth(0).
 		Gap(8).Role(ui.RoleGroup).Label(n.text("privacy_rules_manage")).Focusable().FocusRing(true)
 	rules := &n.privacyRules
-	if !rules.started || rules.loading {
+	rules.Sync(n.privacyRuleScope())
+	if view := rules.View(); !view.Started || view.Loading {
 		// Keep the current scroll range while the new epoch authorizes the list.
 		manager.MinHeight(rules.height)
 	} else if bounds := manager.LayoutBounds(); bounds.H > 0 {
@@ -416,25 +421,25 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 
 func (n *nativeMain) drawPrivacyRuleList(c *ui.Context) {
 	kit := n.mainKit()
-	rules := &n.privacyRules
-	if !rules.started {
+	if !n.privacyRules.View().Started {
 		n.loadPrivacyRules()
 	}
+	rules := n.privacyRules.View()
 	var count *int
-	if rules.started && !rules.loading && !rules.failed {
-		total := len(rules.rules)
+	if rules.Started && !rules.Loading && !rules.Failed {
+		total := len(rules.Rules)
 		count = &total
 	}
 	kit.PrivacyRulesHeading(c, n.text("privacy_rules_title"), count)
 	switch {
-	case !rules.started || rules.loading:
+	case !rules.Started || rules.Loading:
 		ui.Text(c, n.text("privacy_rules_loading")).TextColor(c.Theme().TextMuted).Wrap()
-	case rules.failed:
+	case rules.Failed:
 		ui.Text(c, n.text("privacy_rules_load_failed")).TextColor(c.Theme().Danger).Wrap()
 		if kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).Clicked() {
 			n.loadPrivacyRules()
 		}
-	case len(rules.rules) == 0:
+	case len(rules.Rules) == 0:
 		ui.Text(c, n.text("privacy_rules_empty")).TextColor(c.Theme().TextMuted).Wrap()
 	default:
 		width, _ := c.Size()
@@ -445,15 +450,18 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context) {
 			columns = 2
 		}
 		kit.PrivacyRuleGrid(c, columns, func() {
-			for _, rule := range rules.rules {
+			for _, rule := range rules.Rules {
 				ui.Column(c.Key(rule.Id)).FillWidth().Transition(nativePanelEnter).Children(func() {
 					n.drawPrivacyRule(c, kit, rule)
 				})
 			}
 		})
 	}
-	if rules.actionFailed {
+	if rules.ActionFailed {
 		ui.Text(c, n.text("privacy_rules_action_failed")).TextColor(c.Theme().Danger).Wrap()
+		if kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).Clicked() {
+			n.loadPrivacyRules()
+		}
 	}
 }
 
@@ -478,38 +486,48 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol
 		remove, prompt = n.text("privacy_rule_revoke_exception"), n.text("privacy_rule_delete_exact_confirm")
 	}
 	stamp := time.UnixMilli(rule.CreatedAtMs).Local().Format("2006-01-02 15:04")
+	authority := n.privacyRuleScope()
+	confirm := func(id string) {
+		if n.privacyRules.Confirm(authority, id) {
+			c.Invalidate()
+		}
+	}
 	kit.PrivacyRuleCard(c, uikit.PrivacyRuleCardOptions{
 		Title: name, Source: source, Scope: scope,
 		Identifier:  n.text("privacy_rule_identifier") + " " + rule.Id[:min(8, len(rule.Id))],
 		Created:     n.text("privacy_rule_created") + " " + stamp,
 		RemoveLabel: remove, CancelLabel: n.text("cancel"), ConfirmLabel: n.text("privacy_rule_delete_title"),
-		Prompt: strings.ReplaceAll(prompt, "{source}", source), Confirming: n.privacyRules.pendingDelete == rule.Id,
+		Prompt: strings.ReplaceAll(prompt, "{source}", source), Confirming: n.privacyRules.View().Confirmation == rule.Id,
 		Disabled:        n.mutating || n.privacyDialog != nil,
-		OnRequestRemove: func() { n.privacyRules.pendingDelete, n.privacyRules.actionFailed = rule.Id, false; c.Invalidate() },
-		OnCancel:        func() { n.privacyRules.pendingDelete, n.privacyRules.actionFailed = "", false; c.Invalidate() },
+		OnRequestRemove: func() { confirm(rule.Id) },
+		OnCancel:        func() { confirm("") },
 		OnConfirm:       func() { n.removePrivacyRule(rule.Id) },
 	})
 }
 
 func (n *nativeMain) removePrivacyRule(id string) {
-	state := n.history.State()
-	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.privacyRules.pendingDelete != id {
+	if n.session == nil || n.library == nil || n.mutating {
 		return
 	}
-	n.mutating, n.privacyRules.actionFailed = true, false
-	session := n.session
+	request, ok := n.privacyRules.BeginRemoval(n.privacyRuleScope(), id)
+	if !ok {
+		return
+	}
+	n.mutating = true
+	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
 		defer cancel()
-		result, err := n.library.RemovePolicyRule(ctx, id, state.PrivacyEpoch)
+		result, err := library.RemovePolicyRuleOwned(ctx, request.Params())
 		n.update(session, func() {
 			n.mutating = false
-			if err != nil {
-				n.privacyRules.actionFailed = true
-				return
+			accepted := n.privacyRules.FinishRemoval(request, n.privacyRuleScope(), err)
+			if err == nil {
+				n.refreshPrivacyPresentation(result.State)
+				if accepted {
+					n.notice = n.text("privacy_feedback_done")
+				}
 			}
-			n.refreshPrivacyPresentation(result.State)
-			n.notice = n.text("privacy_feedback_done")
 		})
 	}()
 }

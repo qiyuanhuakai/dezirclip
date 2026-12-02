@@ -148,11 +148,15 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
     return library("SetSetting", "app.privacy_protection_kinds", args.kinds.join(","), currentEpoch());
   },
   set_privacy_protection_custom_rules: args => library("SetSetting", "app.privacy_protection_custom_rules", args.rules, currentEpoch()),
-  get_privacy_rules: () => library("PolicyRules", currentEpoch()),
+  get_privacy_rules: args => library("PolicyRulesOwned", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
+  }),
   get_privacy_decision: args => library("PolicyDecision", { id: args.id, service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch }),
   privacy_feedback: async args => privacySnapshot(await library("PolicyFeedback", { id: args.id, action: args.action,
     service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch })),
-  remove_privacy_rule: async args => privacySnapshot(await library("RemovePolicyRule", args.ruleId, args.expectedEpoch)),
+  remove_privacy_rule: async args => privacySnapshot(await library("RemovePolicyRuleOwned", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch, rule_id: args.ruleId,
+  })),
   set_privacy_session: async args => privacySnapshot(await library("SetPrivacy", {
     active: args.enabled, duration_ms: args.durationMs ?? undefined,
   })),

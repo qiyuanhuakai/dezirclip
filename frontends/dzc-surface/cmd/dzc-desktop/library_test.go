@@ -30,6 +30,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 )
 
 //go:embed testdata/ocr-clipboard.png
@@ -891,13 +892,34 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.PolicyRules(ctx, epoch); err == nil {
 		t.Fatal("stale policy rules read succeeded")
 	}
-	rules, err := library.PolicyRules(ctx, changed.State.PrivacyEpoch)
+	var ruleManager privacyrules.Controller
+	policyScope := privacyrules.Scope{Instance: instance, Epoch: changed.State.PrivacyEpoch}
+	read, ok := ruleManager.BeginRead(policyScope)
+	if !ok {
+		t.Fatal("could not open the policy manager")
+	}
+	rules, err := library.PolicyRulesOwned(ctx, read.Params())
 	if err != nil || len(rules) != 1 || rules[0].Kind != action {
 		t.Fatalf("policy rules: %+v %v", rules, err)
 	}
-	removed, err := library.RemovePolicyRule(ctx, rules[0].Id, changed.State.PrivacyEpoch)
+	if !ruleManager.FinishRead(read, policyScope, rules, nil) || !ruleManager.Confirm(policyScope, rules[0].Id) {
+		t.Fatal("could not confirm removal from the authorized list")
+	}
+	remove, ok := ruleManager.BeginRemoval(policyScope, rules[0].Id)
+	if !ok {
+		t.Fatal("could not prepare the removal")
+	}
+	wrongHost := remove.Params()
+	wrongHost.ServiceInstanceId = "previous-host"
+	if _, err := library.RemovePolicyRuleOwned(ctx, wrongHost); err == nil {
+		t.Fatal("another Host's confirmation removed the rule")
+	}
+	removed, err := library.RemovePolicyRuleOwned(ctx, remove.Params())
 	if err != nil || removed.State.PrivacyEpoch <= changed.State.PrivacyEpoch {
 		t.Fatalf("remove policy rule: %+v %v", removed, err)
+	}
+	if !ruleManager.FinishRemoval(remove, policyScope, nil) || ruleManager.View().Started {
+		t.Fatal("a successful removal did not invalidate the original list")
 	}
 	epoch = removed.State.PrivacyEpoch
 	params.ExpectedEpoch = epoch

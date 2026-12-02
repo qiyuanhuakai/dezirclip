@@ -41,6 +41,7 @@ func (n *nativeMain) closeSettings() {
 	if !n.profile.moving && !n.profile.restartPending {
 		n.showSettings = false
 		n.focusPrivacyRules = false
+		n.privacyRules.Retire()
 		n.updater.confirm = false
 		n.resetOpacityPreviews()
 		if n.history.Deferred() {
@@ -61,6 +62,11 @@ func (n *nativeMain) settingsPaneVisible(section string) bool {
 }
 
 func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *int) {
+	defer func() {
+		if !n.settingsPaneVisible("privacy") && n.privacyRules.View().Started {
+			n.privacyRules.Retire()
+		}
+	}()
 	const horizontalInset, splitGap = 8, 12
 	width, _ := c.Size()
 	cardWidth := min(width-2*horizontalInset, uikit.SettingsStackMaxWidth)

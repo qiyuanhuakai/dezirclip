@@ -11,6 +11,10 @@ func (l *Library) PolicyRules(ctx context.Context, epoch uint64) ([]protocol.Pol
 	return l.reader().PolicyRules(ctx, epoch)
 }
 
+func (l *Library) PolicyRulesOwned(ctx context.Context, params protocol.DesktopPolicyParams) ([]protocol.PolicyRuleValue, error) {
+	return l.reader().PolicyRulesOwned(ctx, params)
+}
+
 func (l *Library) PolicyDecision(ctx context.Context, params protocol.DesktopPolicyParams) (protocol.DesktopPolicyDecision, error) {
 	return application.PolicyDecision(ctx, l.owner, params)
 }
@@ -21,4 +25,8 @@ func (l *Library) PolicyFeedback(ctx context.Context, params protocol.DesktopPol
 
 func (l *Library) RemovePolicyRule(ctx context.Context, id string, epoch uint64) (protocol.DesktopRuntimeValue, error) {
 	return application.RemovePolicyRule(ctx, l.owner, id, epoch)
+}
+
+func (l *Library) RemovePolicyRuleOwned(ctx context.Context, params protocol.DesktopPolicyParams) (protocol.DesktopRuntimeValue, error) {
+	return application.RemovePolicyRuleOwned(ctx, l.owner, params)
 }

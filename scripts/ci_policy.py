@@ -66,6 +66,10 @@ GO_CONTROLLER_CASES = {
         "TestMutationRetiresAnOlderReadAndPreservesImportOrder",
         "TestFavoritesRejectResultsAfterHostSwitchAtTheSameEpoch",
     ),
+    "desktop/privacyrules": (
+        "TestRuleRemovalBindsOriginalHostEpochAndView",
+        "TestRuleListDiscardsRetiredRead",
+    ),
     "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
@@ -96,6 +100,8 @@ GO_CONTROLLER_CASES = {
         "TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions",
         "TestNativeBackupFormatsAndReplaceConfirmation",
         "TestNativeEmojiSwitchKeepsPanelAndHistory",
+        "TestNativePrivacyRuleConfirmationStaysInItsCard",
+        "TestNativePrivacyRulesShortcutRevealsTheManager",
     ),
 }
 

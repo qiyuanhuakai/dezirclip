@@ -194,10 +194,9 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.winV = nativeWinVState{}
 	}
 	n.queueCount = nativeQueueCount{}
-	if keepView {
-		n.privacyRules = nativePrivacyRules{height: n.privacyRules.height}
-	} else {
-		n.privacyRules = nativePrivacyRules{}
+	n.privacyRules.Retire()
+	if !keepView {
+		n.privacyRules.height = 0
 	}
 	if tags := n.tagLibrary; tags != nil {
 		// Navigation outlives a hidden window, while confirmations, selection

@@ -106,9 +106,17 @@ func SetPrivacyHotkey(ctx context.Context, owner *client.Client, hotkey string) 
 }
 
 func (r LibraryReader) PolicyRules(ctx context.Context, epoch uint64) ([]protocol.PolicyRuleValue, error) {
-	params := protocol.DesktopPolicyParams{ServiceInstanceId: r.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
+	return r.PolicyRulesOwned(ctx, protocol.DesktopPolicyParams{
+		ServiceInstanceId: r.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
+	})
+}
+
+func (r LibraryReader) PolicyRulesOwned(ctx context.Context, params protocol.DesktopPolicyParams) ([]protocol.PolicyRuleValue, error) {
+	if params.ServiceInstanceId != r.owner.Hello().State.ServiceInstanceId {
+		return nil, client.ErrProtocol
+	}
 	var result protocol.DesktopPolicyRules
-	_, err := r.ReadSnapshot(ctx, protocol.MethodDesktopPrivacyRules, params, "DesktopPolicyRules", &result, epoch)
+	_, err := r.ReadSnapshot(ctx, protocol.MethodDesktopPrivacyRules, params, "DesktopPolicyRules", &result, params.ExpectedEpoch)
 	return result.Rules, err
 }
 
@@ -127,6 +135,10 @@ func PolicyFeedback(ctx context.Context, owner *client.Client, params protocol.D
 
 func RemovePolicyRule(ctx context.Context, owner *client.Client, id string, epoch uint64) (protocol.DesktopRuntimeValue, error) {
 	params := protocol.DesktopPolicyParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, RuleId: &id}
+	return RemovePolicyRuleOwned(ctx, owner, params)
+}
+
+func RemovePolicyRuleOwned(ctx context.Context, owner *client.Client, params protocol.DesktopPolicyParams) (protocol.DesktopRuntimeValue, error) {
 	return mutatePolicy(ctx, owner, protocol.MethodDesktopPrivacyRemoveRule, params)
 }
 

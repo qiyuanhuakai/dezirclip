@@ -978,10 +978,8 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 			const height = 300
 			window := nativeMain{
 				preferences: map[string]string{"app.language": "en"},
-				privacyRules: nativePrivacyRules{started: true, rules: []protocol.PolicyRuleValue{
-					{Id: "example-rule", Kind: "ignore_source"},
-				}},
 			}
+			seedPrivacyRules(t, &window, protocol.PolicyRuleValue{Id: "example-rule", Kind: "ignore_source"})
 			view := ui.NewTester(window.view, width, height)
 			window.showPrivacyRuleManager()
 			view.Frame()
@@ -1005,8 +1003,13 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 			if bounds, found := view.Find(remove); !found || bounds.W <= 0 || bounds.H <= 0 {
 				t.Fatalf("scrolling did not reveal the remove action: %+v", bounds)
 			}
-			if err := view.Click(remove); err != nil || window.privacyRules.pendingDelete != "example-rule" {
+			if err := view.Click(remove); err != nil || window.privacyRules.View().Confirmation != "example-rule" {
 				t.Fatalf("the rule could not be removed from the same viewport: %v", err)
+			}
+			window.closeSettings()
+			view.Frame()
+			if state := window.privacyRules.View(); state.Confirmation != "" || state.Started {
+				t.Fatal("closing settings left the rule confirmation active")
 			}
 		})
 	}
