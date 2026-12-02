@@ -13,6 +13,11 @@
           "minimum": 2,
           "maximum": 4294967295,
           "x-rust-type": "u32"
+        },
+        "wayland": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
         }
       },
       "required": [],
@@ -26,6 +31,11 @@
         {
           "required": [
             "x11"
+          ]
+        },
+        {
+          "required": [
+            "wayland"
           ]
         }
       ]
@@ -175,6 +185,7 @@
             "empty",
             "missing",
             "pasted",
+            "delivery_unconfirmed",
             "metadata_failed"
           ]
         },

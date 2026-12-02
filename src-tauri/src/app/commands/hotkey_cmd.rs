@@ -132,6 +132,9 @@ pub fn sync_hotkeys_from_settings(app: &AppHandle) -> AppResult<()> {
         let mut shortcuts = parse_hotkey_list(&main_hotkey).into_iter()
             .map(|key| (Action::Main, key)).collect::<Vec<_>>();
         shortcuts.push((Action::Search, search_hotkey));
+        if settings.sequential_mode.load(Ordering::Relaxed) {
+            shortcuts.push((Action::SequentialPaste, sequential_hotkey));
+        }
         if settings.screenshot_enabled.load(Ordering::Relaxed) {
             shortcuts.push((Action::RegionScreenshot, screenshot_hotkey));
             shortcuts.push((Action::Screenshot, screenshot_full_hotkey));

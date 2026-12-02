@@ -28,7 +28,7 @@ impl Events {
         let event = Event { event: kind, state: snapshot, data };
         if event.event == EventKind::PrivacyStateChanged ||
             (event.event == EventKind::ServiceStateChanged && matches!(event.data.status.as_deref(),
-                Some("application_settings_reset" | "view_settings_changed" | "custom_themes_changed"))) {
+                Some("application_settings_reset" | "view_settings_changed" | "custom_themes_changed" | "sequential_mode_changed"))) {
             state.last_setting = state.sequence;
             state.settings.push_back(event.clone());
             if state.settings.len() > 256 {

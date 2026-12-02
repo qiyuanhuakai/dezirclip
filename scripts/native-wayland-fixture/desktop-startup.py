@@ -7,6 +7,7 @@ import re
 import select
 import sqlite3
 import subprocess
+import threading
 import time
 
 import gi
@@ -151,6 +152,106 @@ def register_tray_host():
     return bus, items
 
 
+class ShortcutPortal:
+    path = "/org/freedesktop/portal/desktop"
+    interface = "org.freedesktop.portal.GlobalShortcuts"
+
+    def __init__(self):
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        self.sessions = {}
+        self.session_objects = {}
+        self.info = Gio.DBusNodeInfo.new_for_xml(f"""
+          <node>
+            <interface name="{self.interface}">
+              <method name="CreateSession"><arg type="a{{sv}}" direction="in"/><arg type="o" direction="out"/></method>
+              <method name="BindShortcuts"><arg type="o" direction="in"/><arg type="a(sa{{sv}})" direction="in"/>
+                <arg type="s" direction="in"/><arg type="a{{sv}}" direction="in"/><arg type="o" direction="out"/></method>
+              <property name="version" type="u" access="read"/>
+              <signal name="Activated"><arg type="o"/><arg type="s"/><arg type="t"/><arg type="a{{sv}}"/></signal>
+            </interface>
+            <interface name="org.freedesktop.portal.Session"><method name="Close"/><signal name="Closed"/></interface>
+          </node>
+        """)
+        assert self.bus.register_object(self.path, self.info.interfaces[0], self.request,
+                                        lambda *_: GLib.Variant("u", 1), None)
+        reply = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                                   "RequestName", GLib.Variant("(su)", ("org.freedesktop.portal.Desktop", 4)),
+                                   None, Gio.DBusCallFlags.NONE, 2000, None)
+        assert reply.unpack() == (1,)
+
+    def request(self, _bus, sender, _path, _interface, method, params, request):
+        args = params.unpack()
+        owner = sender[1:].replace(".", "_")
+        path = f"{self.path}/request/{owner}/{args[-1]['handle_token']}"
+        if method == "CreateSession":
+            session = f"{self.path}/session/{owner}/{args[-1]['session_handle_token']}"
+
+            def close(_conn, _sender, _path, _interface, _method, _params, pending):
+                self.sessions.pop(session, None)
+                self.bus.emit_signal(sender, session, "org.freedesktop.portal.Session", "Closed", None)
+                pending.return_value(None)
+                self.bus.unregister_object(self.session_objects.pop(session))
+
+            registration = self.bus.register_object(session, self.info.interfaces[1], close, None, None)
+            assert registration
+            self.session_objects[session] = registration
+            result = {"session_handle": GLib.Variant("s", session)}
+        else:
+            session, shortcuts = args[:2]
+            self.sessions[session] = (sender, {options["preferred_trigger"].lower(): ident
+                                               for ident, options in shortcuts})
+            result = {"shortcuts": GLib.Variant("a(sa{sv})", [
+                (ident, {"trigger_description": GLib.Variant("s", options["preferred_trigger"])})
+                for ident, options in shortcuts
+            ])}
+        request.return_value(GLib.Variant("(o)", (path,)))
+
+        def respond(*_):
+            self.bus.emit_signal(sender, path, "org.freedesktop.portal.Request", "Response",
+                                 GLib.Variant("(ua{sv})", (0, result)))
+            return False
+
+        delivery = GLib.timeout_source_new(20)
+        delivery.set_callback(respond)
+        delivery.attach(GLib.MainContext.get_thread_default())
+
+    def binding(self, chord, pid):
+        for path, (sender, keys) in reversed(list(self.sessions.items())):
+            if chord not in keys:
+                continue
+            try:
+                owner = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                           "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                                           GLib.Variant("(s)", (sender,)), None, Gio.DBusCallFlags.NONE, 1000, None)
+            except GLib.Error:
+                continue
+            if owner.unpack() == (pid,):
+                return path, sender, keys[chord]
+        return None
+
+    def activate(self, binding):
+        session, sender, key = binding
+        self.bus.emit_signal(sender, self.path, self.interface, "Activated",
+                             GLib.Variant("(osta{sv})", (session, key, 1000, {})))
+
+    @classmethod
+    def start(cls):
+        # GTK can synchronously query the portal while the test waits for an
+        # accessibility action. Dispatch portal replies on a separate context.
+        ready, ports = threading.Event(), []
+
+        def serve():
+            context = GLib.MainContext()
+            context.push_thread_default()
+            ports.append(cls())
+            ready.set()
+            GLib.MainLoop.new(context, False).run()
+
+        threading.Thread(target=serve, daemon=True).start()
+        assert ready.wait(5), "Private shortcut portal did not start"
+        return ports[0]
+
+
 def activate_row(label):
     for node in descendants(Atspi.get_desktop(0)):
         if not node.get_state_set().contains(Atspi.StateType.SHOWING):
@@ -285,7 +386,7 @@ def check_privacy_session(resident, executable, database, trace, pointer):
 
 
 
-def check_quick_copy(resident, executable, env, text):
+def check_quick_copy(resident, executable, env, text, portal_available):
     def open_action(label):
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True),
                        f"{executable} did not expose {label}")
@@ -296,7 +397,12 @@ def check_quick_copy(resident, executable, env, text):
     open_action("Clipboard")
     wait(resident, lambda: visible_control("Copy from DezirClip, then paste in the destination app.", include_offscreen=True),
          f"{executable} did not explain manual Wayland paste")
-    for label in ("Paste Scheme", "Sequential Paste Mode", "Use Win+V Shortcut", "Paste with Format Hotkey"):
+    if portal_available:
+        wait(resident, lambda: visible_control("Sequential Paste Mode", include_offscreen=True),
+             f"{executable} did not expose the supported Wayland sequential paste setting")
+    elif visible_control("Sequential Paste Mode", include_offscreen=True):
+        raise RuntimeError(f"{executable} exposed sequential paste without a shortcut portal")
+    for label in ("Paste Scheme", "Use Win+V Shortcut", "Paste with Format Hotkey"):
         if visible_control(label, include_offscreen=True):
             raise RuntimeError(f"{executable} exposed unavailable Wayland setting {label}")
     if not visible_control("Tools", exact=True, include_offscreen=True):
@@ -729,8 +835,90 @@ def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
     wait(resident, copied, "OCR copy did not reach Wayland CLIPBOARD")
 
 
-def check_desktop(executable, pointer, tray_items=None):
-    profile = FIXTURE / ("profile-" + executable)
+def check_sequential_paste(resident, executable, env, portal, database):
+    def press(label):
+        condition = lambda: visible_control(label, exact=True, include_offscreen=True)
+        control = wait(resident, condition, f"{executable} did not expose {label}")
+        assert Atspi.Action.do_action(control, 0), label
+
+    press("Settings")
+    press("Clipboard")
+    if executable == "dezirclip":
+        press("Sequential Paste Mode")
+
+    def enabled():
+        with sqlite3.connect(database) as db:
+            return db.execute("SELECT value FROM settings WHERE key='app.sequential_mode'").fetchone() == ("true",)
+
+    wait(resident, enabled, f"{executable} did not save sequential mode")
+    binding = wait(resident, lambda: portal.binding("alt+v", resident.pid),
+                   f"{executable} did not register the enabled sequential paste shortcut")
+    if executable == "dzc-desktop":
+        press("Back")
+        wait(resident, lambda: visible_control("Hide", exact=True), "MyGo did not return to clipboard history")
+    samples = [f"{executable} Queue A 中文😀", f"{executable} Queue B 日本語"]
+    for count, sample in enumerate(samples, 1):
+        subprocess.run(["/fixture/dzc", "clipboard", "write", "-", "--mime", "text/plain"],
+                       input=sample.encode(), env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
+        response = f"{count} waiting" if executable == "dezirclip" else sample
+        wait(resident, lambda: visible_control(response, include_offscreen=True),
+             f"{executable} did not enqueue clipboard item {count}")
+
+    if executable == "dezirclip":
+        press("Close")
+    press("Hide")
+    keyboard = subprocess.Popen(["/fixture/wtype", "-s", "60000"], env=env)
+    editor = subprocess.Popen(["/usr/bin/python3", "-c", """
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk
+window = Gtk.Window(title='Sequential paste fixture')
+entry = Gtk.Entry()
+entry.get_accessible().set_name('Sequential paste editor')
+window.add(entry)
+window.show_all()
+entry.grab_focus()
+Gtk.main()
+"""], env=env)
+    try:
+        def focused_editor():
+            if keyboard.poll() is not None:
+                raise RuntimeError(f"Private keyboard fixture exited with {keyboard.returncode}")
+            entry = visible_control("Sequential paste editor")
+            if entry and entry.get_state_set().contains(Atspi.StateType.FOCUSED):
+                return entry
+            return None
+
+        entry = wait(resident, focused_editor, f"{executable} fixture editor did not get keyboard focus")
+        expected = ""
+        for sample in samples:
+            expected += sample
+            portal.activate(binding)
+
+            def delivered():
+                actual = Atspi.Text.get_text(entry, 0, -1)
+                if actual and not expected.startswith(actual):
+                    raise RuntimeError(f"{executable} inserted text out of order: {actual!r}")
+                return actual == expected and Atspi.Text.get_caret_offset(entry) == len(expected)
+
+            wait(resident, delivered, f"{executable} did not finish inserting {expected!r}")
+            # The editor changes before the Host commits the queue receipt.
+            # Space the two activations as distinct user key presses.
+            time.sleep(.25)
+        clipboard = subprocess.check_output(["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
+                                            env=env, timeout=5).decode()
+        assert clipboard == samples[-1], f"{executable} changed the system clipboard during sequential paste"
+        return "passed"
+    finally:
+        editor.terminate()
+        keyboard.terminate()
+        editor.wait(timeout=5)
+        keyboard.wait(timeout=5)
+
+
+def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only=False):
+    identity = executable + ("-sequence" if sequence_only else "")
+    profile = FIXTURE / ("profile-" + identity)
     data = profile / "data"
     database = data / "io.github.qiyuanhuakai.dezirclip" / "clipboard.db"
     database.parent.mkdir(parents=True)
@@ -754,18 +942,25 @@ def check_desktop(executable, pointer, tray_items=None):
             ("app.language", "en"), ("app.window_pinned", "true"),
             ("app.update_auto_check", "false"), ("app.edge_docking", "false"),
         ])
+        if sequence_only:
+            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.sequential_mode','true')")
 
     if tagged_text:
         subprocess.run(["/fixture/dzc", "tag", "add", str(tagged_id), "Acceptance tag"], env=env, check=True,
                        stdout=subprocess.DEVNULL, timeout=8)
 
-    trace = FIXTURE / (executable + "-startup.log")
+    if sequence_only:
+        subprocess.run(["/fixture/dzc", "clipboard", "write", "", "--mime", "text/plain"],
+                       env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
+    trace = FIXTURE / (identity + "-startup.log")
     with trace.open("wb") as log:
         resident = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
             if tray_items is not None:
                 wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
             original = wait(resident, lambda: history_surface(trace), f"{executable} did not render history on a native Wayland surface")
+            if sequence_only:
+                return check_sequential_paste(resident, executable, env, portal, database)
             hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
             if not Atspi.Action.do_action(hide, 0):
                 raise RuntimeError(f"{executable} did not accept the Hide action")
@@ -808,10 +1003,14 @@ def check_desktop(executable, pointer, tray_items=None):
             result["qr_content_binding_and_copy"] = "passed"
             # Quick Paste may use another Wayland connection with overlapping object IDs.
             origin = history_origin(trace)
-            check_quick_copy(resident, executable, env, quick_text)
+            check_quick_copy(resident, executable, env, quick_text, portal is not None)
             result["quick_copy_without_target"] = "passed"
             check_ocr_preview_and_copy(resident, binary, origin, pointer, env)
             result["ocr_preview_and_copy"] = "passed"
+            if portal is not None and executable == "dezirclip":
+                result["sequential_paste_into_focused_editor"] = check_sequential_paste(
+                    resident, executable, env, portal, database)
+                print(f"{executable} sequential paste into focused editor passed", flush=True)
             return result
         finally:
             if resident.poll() is None:
@@ -833,6 +1032,7 @@ if __name__ == "__main__":
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
     Atspi.init()
+    portal = ShortcutPortal.start() if (FIXTURE / "wtype").is_file() else None
     with (FIXTURE / "pointer.stderr.log").open("wb") as errors:
         pointer = subprocess.Popen(
             ["/fixture/platform-tests", "--ignored", "--exact",
@@ -841,10 +1041,14 @@ if __name__ == "__main__":
         )
         try:
             pointer_reply(pointer, b"fixture-pointer-ready")
-            results = {"dezirclip": check_desktop("dezirclip", pointer)}
+            results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
             tray_bus, tray_items = register_tray_host()
             try:
-                results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, tray_items)
+                results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, portal, tray_items)
+                if portal is not None:
+                    results["dzc-desktop"]["sequential_paste_into_focused_editor"] = check_desktop(
+                        "dzc-desktop", pointer, portal, sequence_only=True)
+                    print("dzc-desktop sequential paste into focused editor passed", flush=True)
             finally:
                 tray_bus.close_sync(None)
         finally:

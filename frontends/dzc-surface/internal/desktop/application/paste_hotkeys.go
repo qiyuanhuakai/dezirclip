@@ -63,10 +63,14 @@ func PrepareShortcutPaste(owner *client.Client, rich bool) (func() error, error)
 				return nil
 			}
 			var result protocol.QueueStepResult
-			return host.Call(ctx, protocol.MethodDesktopQueueNext, protocol.QueueNextParams{
+			err := host.Call(ctx, protocol.MethodDesktopQueueNext, protocol.QueueNextParams{
 				ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 				ExpectedRevision: queue.Revision, Target: target,
 			}, "QueueStepResult", &result)
+			if err == nil && result.Status == "delivery_unconfirmed" {
+				return errors.New("PasteDeliveryUnconfirmed")
+			}
+			return err
 		}
 		var snapshot protocol.BodySnapshot
 		if err := host.Call(ctx, protocol.MethodDesktopHistoryPage, protocol.DesktopPageParams{Limit: 1}, "BodySnapshot", &snapshot); err != nil {

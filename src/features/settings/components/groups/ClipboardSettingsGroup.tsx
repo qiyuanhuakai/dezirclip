@@ -87,7 +87,9 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     const { report, portalShortcuts } = usePlatformCapabilities();
     const windows = report?.operating_system === "windows";
     const automaticPaste = report?.auto_paste?.availability.status === "available";
-    const queue = usePasteQueue(automaticPaste && props.sequentialMode && props.visible && !props.collapsed);
+    const waylandQueue = report?.native_wayland === true && portalShortcuts;
+    const sequentialPaste = automaticPaste || waylandQueue;
+    const queue = usePasteQueue(sequentialPaste && props.sequentialMode && props.visible && !props.collapsed);
     const modeWriting = useRef(false);
     const [modeSaving, setModeSaving] = useState(false);
     const [modeFailed, setModeFailed] = useState(false);
@@ -394,8 +396,10 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         />
                         {pasteMethodError && <span role="alert">{props.t('common_error')}</span>}
                     </SettingsField>
+                    </>}
+                    {sequentialPaste && <>
                     <SettingsToggleField label={props.t("sequential_paste_mode")} helpLabel={helpLabel}
-                        description={props.t("sequential_paste_mode_hint")} checked={props.sequentialMode}
+                        description={props.t(waylandQueue ? "wayland_sequential_paste_hint" : "sequential_paste_mode_hint")} checked={props.sequentialMode}
                         disabled={modeSaving || queue.clearing || !getMainPageStamp()}
                         onChange={(e) => { void saveSequentialMode(e.target.checked); }} />
                     {modeFailed && <span role="alert">{props.t("common_error")}</span>}

@@ -51,7 +51,7 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 		if result.State.ServiceInstanceId != state.ServiceInstanceId {
 			return client.ErrProtocol
 		}
-		changed, appearance := false, false
+		changed, appearance, sequential := false, false, false
 		for _, event := range result.Events {
 			if event.Event == protocol.EventKindServiceStateChanged && event.Data.Status != nil {
 				switch *event.Data.Status {
@@ -59,6 +59,8 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 					changed = true
 				case "view_settings_changed", "custom_themes_changed":
 					appearance = true
+				case "sequential_mode_changed":
+					sequential = true
 				}
 			}
 		}
@@ -70,7 +72,7 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 		if changed && ctx.Err() == nil {
 			reset()
 		} else if ctx.Err() == nil {
-			if result.ResyncRequired {
+			if sequential || result.ResyncRequired {
 				refresh()
 			}
 			if appearanceChanged != nil && (appearance || result.ResyncRequired) {

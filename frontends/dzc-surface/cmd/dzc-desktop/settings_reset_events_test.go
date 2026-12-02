@@ -64,6 +64,24 @@ func TestSettingsEventGapRefreshesClaimsWithoutRestartingTheMainWindow(t *testin
 	}
 }
 
+func TestSequentialModeRefreshesResidentShortcutClaims(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	state := protocol.RuntimeState{ServiceInstanceId: "original", EventSequence: 12}
+	status := "sequential_mode_changed"
+	source := resetEventFixture(func(_ protocol.SubscribeParams, result *protocol.EventsResult) error {
+		result.State = protocol.RuntimeState{ServiceInstanceId: "original", EventSequence: 13}
+		result.Events = []protocol.Event{{Event: protocol.EventKindServiceStateChanged, Data: protocol.EventData{Status: &status}}}
+		return nil
+	})
+	calls := 0
+	err := followSettingsReset(ctx, source, &state, func() { t.Fatal("sequential mode restarted the window") },
+		func() { calls++; cancel() }, nil, nil)
+	if !errors.Is(err, context.Canceled) || calls != 1 {
+		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+}
+
 func TestSettingsWatchRefreshesResidentAppearanceOncePerBatch(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

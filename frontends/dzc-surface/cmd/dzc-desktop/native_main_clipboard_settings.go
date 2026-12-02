@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -143,7 +144,11 @@ func (n *nativeMain) loadQueueCount() {
 
 func (n *nativeMain) sequentialSettings(c *ui.Context) {
 	const setting = "app.sequential_mode"
-	n.booleanSettingWithHelp(c, setting, n.text("sequential_paste_mode"), n.text("sequential_paste_mode_hint"), false)
+	hint := n.text("sequential_paste_mode_hint")
+	if platform.NativeWayland() {
+		hint = n.text("wayland_sequential_paste_hint")
+	}
+	n.booleanSettingWithHelp(c, setting, n.text("sequential_paste_mode"), hint, false)
 	if !n.displayedToggle(setting, false) {
 		return
 	}

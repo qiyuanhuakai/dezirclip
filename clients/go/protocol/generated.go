@@ -892,6 +892,7 @@ type DesktopPrivacySetParams struct {
 type QueueTarget struct {
     Windows *WindowsPasteTarget `json:"windows,omitempty"`
     X11 *uint32 `json:"x11,omitempty"`
+    Wayland *string `json:"wayland,omitempty"`
 }
 
 type QueuePreferences struct {

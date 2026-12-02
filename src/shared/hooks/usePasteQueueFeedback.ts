@@ -7,7 +7,8 @@ export function usePasteQueueFeedback(t: (key: string) => string, pushToast: (me
       listen<string>("paste-queue-unavailable", ({ payload }) => {
         if (payload === "PasteQueueBusy" || payload === "ClipboardHostBusy") return;
         const delivered = typeof payload === "string" && payload.startsWith("PasteCompletedMetadataUpdateFailed");
-        pushToast(t(delivered ? "sequential_paste_history_update_failed" : "sequential_paste_queue_unavailable"));
+        pushToast(t(payload === "PasteDeliveryUnconfirmed" ? "sequential_paste_delivery_unconfirmed"
+          : delivered ? "sequential_paste_history_update_failed" : "sequential_paste_queue_unavailable"));
       }),
       listen("paste-queue-empty", () => pushToast(t("sequential_paste_queue_empty"))),
     ];

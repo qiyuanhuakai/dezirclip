@@ -136,7 +136,7 @@ impl Host {
         if self.is_stopping() || !self.grants.still_valid(session) {
             return Err(WireErrorCode::PermissionDenied);
         }
-        crate::capture::record_desktop_capture(self, frame, "DezirClip File Drop", ticket, now)
+        crate::capture::record_desktop_capture(self, frame, "DezirClip File Drop", ticket, now, false)
     }
 
     // Only the authenticated native Desktop consumes these paths. They are

@@ -25,6 +25,9 @@ fn apply_setting_state_update(
             settings_state
                 .sequential_mode
                 .store(value == "true", Ordering::Relaxed);
+            if dzc_platform::runtime::is_native_wayland() {
+                let _ = sync_hotkeys_from_settings(app_handle);
+            }
         }
         "app.sound_enabled" => {
             settings_state
@@ -155,6 +158,9 @@ fn apply_setting_state_update(
 pub async fn set_sequential_mode(app: AppHandle, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
     app.state::<crate::app::ipc_host::DesktopHost>().save_queue_preference("app.sequential_mode", enabled.to_string()).await?;
     state.sequential_mode.store(enabled, Ordering::Relaxed);
+    if dzc_platform::runtime::is_native_wayland() {
+        sync_hotkeys_from_settings(&app)?;
+    }
     Ok(())
 }
 
@@ -172,6 +178,9 @@ pub async fn set_sequential_mode_owned(
     }).await?;
     if host.instance().as_deref() == Ok(expected_host_instance_id.as_str()) {
         state.sequential_mode.store(enabled, Ordering::Relaxed);
+        if dzc_platform::runtime::is_native_wayland() {
+            sync_hotkeys_from_settings(&app)?;
+        }
     }
     Ok(())
 }

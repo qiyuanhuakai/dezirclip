@@ -17,6 +17,7 @@ type Options<'a> = HashMap<&'a str, Value<'a>>;
 pub(crate) enum Action {
     Main,
     Search,
+    SequentialPaste,
     Screenshot,
     RegionScreenshot,
     QuickPaste,
@@ -27,6 +28,7 @@ impl Action {
         match self {
             Self::Main => "Show or hide DezirClip",
             Self::Search => "Search clipboard history",
+            Self::SequentialPaste => "Paste the next queued text",
             Self::Screenshot => "Capture the full screen",
             Self::RegionScreenshot => "Capture a selected region",
             Self::QuickPaste => "Open Quick Paste",
@@ -34,6 +36,12 @@ impl Action {
     }
 
     fn invoke(self, app: AppHandle, activation: Option<String>) {
+        if self == Self::SequentialPaste {
+            if app.state::<crate::app_state::SettingsState>().sequential_mode.load(std::sync::atomic::Ordering::Relaxed) {
+                crate::services::paste_queue::start_step(app, false);
+            }
+            return;
+        }
         if matches!(self, Self::Main | Self::Search) {
             let ui = app.clone();
             let _ = app.run_on_main_thread(move || {

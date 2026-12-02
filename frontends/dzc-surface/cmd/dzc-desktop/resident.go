@@ -162,13 +162,19 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			})
 		}
 		refreshPaste := func(settings map[string]string) {
-			if settings == nil || platform.NativeWayland() {
+			if settings == nil {
 				return
 			}
 			for setting, fallback := range map[string]string{"app.sequential_hotkey": "Alt+V", "app.rich_paste_hotkey": "Ctrl+Shift+Z"} {
+				if platform.NativeWayland() && setting == "app.rich_paste_hotkey" {
+					continue
+				}
 				key, found := settings[setting]
 				if !found {
 					key = fallback
+				}
+				if platform.NativeWayland() && settings["app.sequential_mode"] != "true" {
+					key = ""
 				}
 				if err := changeMainHotkeys(pasteKeys[setting], key, func(key string) error { return registerPaste(setting, key) }, unregisterMainShortcut, func() error { return nil }); err != nil {
 					log.Printf("Paste shortcut unavailable: %v", err)

@@ -213,10 +213,12 @@ try {
         if (command === "get_platform_capabilities") {
           const supported = { availability: { status: "available" }, backend: "fixture", active: true };
           const os = new URLSearchParams(location.search).get("os");
-          const autoPaste = os === "wayland" ? { availability: { status: "unsupported" }, backend: "fixture", active: false } : supported;
-          return { operating_system: os === "windows" ? "windows" : "linux", native_wayland: os === "wayland",
+          const wayland = os?.startsWith("wayland") ?? false;
+          const autoPaste = wayland ? { availability: { status: "unsupported" }, backend: "fixture", active: false } : supported;
+          return { operating_system: os === "windows" ? "windows" : "linux", native_wayland: wayland,
             read: supported, write: supported, monitor: supported, auto_paste: autoPaste,
-            global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported };
+            global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported,
+            wayland: os === "wayland-portal" ? { portals: [{ interface: "org.freedesktop.portal.GlobalShortcuts", status: "interface_present" }] } : undefined };
         }
         if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
         if (command === "search_clipboard_history") {
@@ -343,6 +345,13 @@ try {
   await page.getByText("Copy from DezirClip, then paste in the destination app.", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
   assert.equal(await page.getByText("Sequential Paste Mode", { exact: true }).count(), 0);
+  url.searchParams.set("os", "wayland-portal");
+  await page.goto(url.href);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("checkbox", { name: "Sequential Paste Mode" }).waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
+  assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   const keyboardPreview = page.getByRole("checkbox", { name: "Preview with arrow keys" });
   await keyboardPreview.waitFor({ state: "attached", timeout: 5000 });

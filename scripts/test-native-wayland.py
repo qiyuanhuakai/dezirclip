@@ -281,10 +281,14 @@ def main():
     parser.add_argument("--library-prefix", type=Path)
     parser.add_argument("--desktop-dir", type=Path,
                         help="Also verify native desktop launch and interaction using dezirclip, dzc-desktop and dzc-service from this directory")
+    parser.add_argument("--keyboard-fixture", type=checked_file,
+                        help="Use this wtype binary to give the private desktop test a Wayland keyboard")
     parser.add_argument("--expected-protocol", choices=["ext", "wlr"], required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
+    if args.keyboard_fixture and not args.desktop_dir:
+        parser.error("--keyboard-fixture requires --desktop-dir")
     inputs = {name: {"path": str(value), "sha256": digest(value)} for name, value in vars(args).items() if name in ["test_binary", "cli", "compositor", "swaymsg", "protocol_fixture"]}
     inputs["controller"] = {"path": str(Path(__file__).resolve()), "sha256": digest(__file__)}
     desktop_inputs = {}
@@ -293,6 +297,8 @@ def main():
                           for name in ("dezirclip", "dzc-desktop", "dzc-service")}
         desktop_inputs["desktop-startup.py"] = checked_file(
             Path(__file__).parent / "native-wayland-fixture" / "desktop-startup.py")
+        if args.keyboard_fixture:
+            desktop_inputs["wtype"] = args.keyboard_fixture
         inputs.update({name: {"path": str(path), "sha256": digest(path)}
                        for name, path in desktop_inputs.items()})
     prefix = None

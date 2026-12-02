@@ -1209,7 +1209,7 @@ pub use quick_focus::RememberedFocus;
 #[cfg(all(feature = "ipc", target_os = "linux"))]
 mod wayland_paste;
 #[cfg(all(feature = "ipc", target_os = "linux"))]
-pub use wayland_paste::WaylandPasteTarget;
+pub use wayland_paste::{TextDelivery, WaylandPasteTarget};
 
 #[cfg(all(feature = "ipc", target_os = "windows"))]
 mod window_target_tracking;
@@ -1235,13 +1235,14 @@ pub struct QueueInputTarget {
 impl QueueInputTarget {
     pub fn foreground() -> PlatformResult<dzc_protocol::wire::QueueTarget> {
         #[cfg(target_os = "windows")]
-        { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None }) }
+        { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None, wayland: None }) }
         #[cfg(target_os = "linux")]
-        { Ok(dzc_protocol::wire::QueueTarget { windows: None, x11: Some(x11_paste_focus()?) }) }
+        { Ok(dzc_protocol::wire::QueueTarget { windows: None, x11: Some(x11_paste_focus()?), wayland: None }) }
     }
 
     pub fn prepare(target: &dzc_protocol::wire::QueueTarget) -> PlatformResult<Self> {
         let invalid = || PlatformError::failed(Capability::AutoPaste);
+        if target.wayland.is_some() { return Err(invalid()); }
         #[cfg(target_os = "windows")]
         {
             if target.x11.is_some() { return Err(invalid()); }

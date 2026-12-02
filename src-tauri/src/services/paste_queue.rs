@@ -136,7 +136,14 @@ async fn next(
             "QueueStepResult",
         )
         .await?;
-    if result.status == "metadata_failed" {
+    emit_step(app, result, queue.preferences.delete_after_paste);
+    Ok(())
+}
+
+fn emit_step(app: &AppHandle, result: QueueStepResult, delete: bool) {
+    if result.status == "delivery_unconfirmed" {
+        let _ = app.emit("paste-queue-unavailable", "PasteDeliveryUnconfirmed");
+    } else if result.status == "metadata_failed" {
         let _ = app.emit(
             "paste-queue-unavailable",
             "PasteCompletedMetadataUpdateFailed",
@@ -144,17 +151,36 @@ async fn next(
     }
     if result.status == "pasted" || result.status == "metadata_failed" {
         let _ = app.emit("queue-item-pasted", result.id);
-        if queue.preferences.delete_after_paste && result.status == "pasted" {
+        if delete && result.status == "pasted" {
             let _ = app.emit("clipboard-removed", result.id);
         }
     }
     if result.remaining == 0 {
         let _ = app.emit("queue-finished", ());
     }
-    Ok(())
 }
 
 pub(crate) fn start_step(app: AppHandle, explicit: bool) {
+    #[cfg(target_os = "linux")]
+    if dzc_platform::runtime::is_native_wayland() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static ACTIVE: AtomicBool = AtomicBool::new(false);
+        if ACTIVE.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        tauri::async_runtime::spawn(async move {
+            let result = app.state::<DesktopHost>().step_wayland_queue().await;
+            ACTIVE.store(false, Ordering::Release);
+            match result {
+                Ok(result) if result.status == "empty" => {
+                    let _ = app.emit("paste-queue-empty", ());
+                }
+                Ok(result) => emit_step(&app, result, false),
+                Err(error) => { let _ = app.emit("paste-queue-unavailable", error); }
+            }
+        });
+        return;
+    }
     // Freeze the destination at hotkey dispatch, before scheduling any IPC.
     let target = dzc_platform::runtime::QueueInputTarget::foreground()
         .map_err(|_| "PasteTargetUnavailable".to_owned());

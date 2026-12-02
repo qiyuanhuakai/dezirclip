@@ -162,7 +162,7 @@ impl Host {
                 })?;
                 let performed = if let Some(mut frame) = frame {
                     frame.metadata.privacy_hints_checked = true;
-                    crate::capture::record_desktop_capture(self, frame, "Wayland", upload.ticket.ok_or(WireErrorCode::PrivacyBlocked)?, upload.timestamp)?
+                    crate::capture::record_desktop_capture(self, frame, "Wayland", upload.ticket.ok_or(WireErrorCode::PrivacyBlocked)?, upload.timestamp, true)?
                 } else { false };
                 return serde_json::to_value(OperationResult { performed }).map_err(|_| WireErrorCode::Internal);
             }

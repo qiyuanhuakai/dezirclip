@@ -237,6 +237,23 @@ func run() error {
 		options.Content = ui.View(native.view)
 		win := mygo.NewWindow(options)
 		native.window = win
+		if platform.NativeWayland() {
+			go func() {
+				probe, cancel := context.WithTimeout(ctx, 4*time.Second)
+				defer cancel()
+				report, err := library.Platform(probe)
+				if err == nil && application.WaylandShortcutPortal(report) {
+					mygo.RunOnMain(func() {
+						if ctx.Err() == nil {
+							native.waylandShortcutPortal = true
+							if native.showSettings {
+								win.Invalidate()
+							}
+						}
+					})
+				}
+			}()
+		}
 		shell.nativePrepare = native.prepare
 		shell.keepMainAlive = func() bool { return native.updater.keepWindow() || native.winV.changing || native.restartingAdmin }
 		shell.idleCloseDelay = func() (time.Duration, bool) {

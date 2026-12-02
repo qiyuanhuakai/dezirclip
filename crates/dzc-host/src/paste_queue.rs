@@ -13,6 +13,14 @@ use std::{
 
 const LIMIT: usize = 32768;
 
+#[cfg(target_os = "linux")]
+pub(crate) struct WaylandQueueTarget {
+    token: uuid::Uuid,
+    expires: std::time::Instant,
+    epoch: u64,
+    input: dzc_platform::runtime::WaylandPasteTarget,
+}
+
 #[derive(Default)]
 struct PasteQueueState {
     revision: uuid::Uuid,
@@ -267,10 +275,23 @@ impl Host {
             .ok_or(WireErrorCode::InvalidRequest)?;
         self.check_library_state(session, instance, epoch)?;
         match method {
-            Method::DesktopPasteTarget => encode(
-                dzc_platform::runtime::QueueInputTarget::foreground()
-                    .map_err(|_| WireErrorCode::Unavailable)?,
-            ),
+            Method::DesktopPasteTarget => {
+                session.require(Permission::ClipboardPaste)?;
+                #[cfg(target_os = "linux")]
+                if dzc_platform::runtime::is_native_wayland() {
+                    let mut slot = session.wayland_queue_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
+                    *slot = None;
+                    let peer = session.peer.as_ref().and_then(|peer| peer.pid()).ok_or(WireErrorCode::PermissionDenied)?;
+                    let input = dzc_platform::runtime::WaylandPasteTarget::capture(peer).ok_or(WireErrorCode::Unavailable)?;
+                    self.check_library_state(session, instance, epoch)?;
+                    let token = uuid::Uuid::new_v4();
+                    *slot = Some(WaylandQueueTarget {
+                        input, token, epoch, expires: std::time::Instant::now() + std::time::Duration::from_secs(2),
+                    });
+                    return encode(QueueTarget { windows: None, x11: None, wayland: Some(token.to_string()) });
+                }
+                encode(dzc_platform::runtime::QueueInputTarget::foreground().map_err(|_| WireErrorCode::Unavailable)?)
+            }
             Method::DesktopQueueGet => encode(self.queue_snapshot()?),
             Method::DesktopQueueStatus => encode(self.queue_status()?),
             Method::DesktopQueueSet => {
@@ -315,6 +336,11 @@ impl Host {
                     q.reset_tracking();
                 }
                 self.queue_changed()?;
+                if p.key == "app.sequential_mode" && dzc_platform::runtime::is_native_wayland() {
+                    self.publish(EventKind::ServiceStateChanged, EventData {
+                        entry_id: None, status: Some("sequential_mode_changed".into()),
+                    })?;
+                }
                 self.publish(
                     EventKind::ServiceStateChanged,
                     EventData { entry_id: None, status: Some("view_settings_changed".into()) },
@@ -323,16 +349,43 @@ impl Host {
             }
             Method::DesktopQueueNext => {
                 session.require(Permission::ClipboardPaste)?;
-                if !self.actions.can_copy() || !self.actions.can_paste() {
+                let request: QueueNextParams = decode(params)?;
+                let target = if let Some(token) = &request.target.wayland {
+                    #[cfg(target_os = "linux")]
+                    {
+                        if !dzc_platform::runtime::is_native_wayland() {
+                            return Err(WireErrorCode::UnsupportedCapability);
+                        }
+                        let mut slot = session.wayland_queue_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
+                        if !slot.as_ref().is_some_and(|target| target.matches(token, epoch)) {
+                            return Err(WireErrorCode::Unavailable);
+                        }
+                        slot.take()
+                    }
+                    #[cfg(not(target_os = "linux"))]
+                    {
+                        let _ = token;
+                        return Err(WireErrorCode::UnsupportedCapability);
+                    }
+                } else if self.actions.can_copy() && self.actions.can_paste() {
+                    None
+                } else {
                     return Err(WireErrorCode::UnsupportedCapability);
-                }
-                encode(self.queue_next(decode(params)?)?)
+                };
+                #[cfg(not(target_os = "linux"))]
+                let _: Option<()> = target;
+                encode(self.queue_next(session, request, #[cfg(target_os = "linux")] target)?)
             }
             _ => Err(WireErrorCode::InvalidRequest),
         }
     }
 
-    fn queue_next(&self, p: QueueNextParams) -> Result<QueueStepResult, WireErrorCode> {
+    fn queue_next(
+        &self,
+        session: &Session,
+        p: QueueNextParams,
+        #[cfg(target_os = "linux")] target: Option<WaylandQueueTarget>,
+    ) -> Result<QueueStepResult, WireErrorCode> {
         if self.is_stopping() {
             return Err(WireErrorCode::Busy);
         }
@@ -360,7 +413,7 @@ impl Host {
                 },
             )
         };
-        let outcome = self.deliver_queue_step(&guard, &p);
+        let outcome = self.deliver_queue_step(session, &guard, &p, #[cfg(target_os = "linux")] target);
         if outcome.is_err() {
             let mut q = self
                 .queue
@@ -382,8 +435,10 @@ impl Host {
 
     fn deliver_queue_step(
         &self,
+        session: &Session,
         guard: &QueueStepGuard,
         p: &QueueNextParams,
+        #[cfg(target_os = "linux")] wayland: Option<WaylandQueueTarget>,
     ) -> Result<&'static str, WireErrorCode> {
         let id = guard.step.id;
         let now = now_ms()?;
@@ -442,31 +497,47 @@ impl Host {
             .history
             .queue_preferences()
             .map_err(|_| WireErrorCode::Unavailable)?;
-        let target = dzc_platform::runtime::QueueInputTarget::prepare(&p.target)
-            .map_err(|_| WireErrorCode::Unavailable)?;
         let text = queue_text(&payload).map(str::to_owned);
-        guard.track(text.clone());
         let validate = || {
             if !guard.current() {
                 return Err(WireErrorCode::HistoryRevisionChanged);
+            }
+            if self.is_stopping() || !self.grants.still_valid(session) {
+                return Err(WireErrorCode::PermissionDenied);
             }
             self.history
                 .privacy()
                 .check_read(&permit, now_ms()?)
                 .map_err(privacy_error)
         };
-        validate()?;
-        self.copy_payload(if kind == "rich_text" {
-            payload
+        #[cfg(target_os = "linux")]
+        let delete = if let Some(target) = wayland {
+            use dzc_platform::runtime::TextDelivery;
+            let text = text.as_deref().ok_or(WireErrorCode::UnsupportedCapability)?;
+            validate()?;
+            match target.input.insert_text(text, || std::time::Instant::now() < target.expires && validate().is_ok()) {
+                TextDelivery::Rejected => {
+                    validate()?;
+                    return Err(WireErrorCode::Unavailable);
+                }
+                TextDelivery::Unconfirmed => {
+                    guard.consume(false);
+                    return Ok("delivery_unconfirmed");
+                }
+                TextDelivery::Inserted => {
+                    guard.track(Some(text.to_owned()));
+                    guard.consume(false);
+                }
+            }
+            // A profile shared with X11 may have delete-after-paste enabled.
+            // Wayland does not offer automatic deletion in its settings.
+            false
         } else {
-            crate::desktop_actions::plain(payload)
-        })?;
-        validate()?;
-        guard.accept_keystroke(
-            target
-                .send(&method, text.as_deref(), &kind, || validate().is_ok())
-                .map_err(|_| WireErrorCode::Unavailable),
-        )?;
+            self.send_queue_keystroke(guard, p, payload, text, &kind, &method, validate)?;
+            delete
+        };
+        #[cfg(not(target_os = "linux"))]
+        self.send_queue_keystroke(guard, p, payload, text, &kind, &method, validate)?;
         self.play_feedback(dzc_platform::sound::Cue::Paste);
         let complete = if !delete && id < 0 {
             self.history
@@ -510,6 +581,35 @@ impl Host {
         } else {
             "metadata_failed"
         })
+    }
+
+    fn send_queue_keystroke(
+        &self,
+        guard: &QueueStepGuard,
+        p: &QueueNextParams,
+        payload: ClipboardPayload,
+        text: Option<String>,
+        kind: &str,
+        method: &str,
+        validate: impl Fn() -> Result<(), WireErrorCode>,
+    ) -> Result<(), WireErrorCode> {
+        let target = dzc_platform::runtime::QueueInputTarget::prepare(&p.target)
+            .map_err(|_| WireErrorCode::Unavailable)?;
+        guard.track(text.clone());
+        validate()?;
+        self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
+        validate()?;
+        guard.accept_keystroke(target.send(method, text.as_deref(), kind, || validate().is_ok())
+            .map_err(|_| WireErrorCode::Unavailable))?;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl WaylandQueueTarget {
+    fn matches(&self, token: &str, epoch: u64) -> bool {
+        self.epoch == epoch && std::time::Instant::now() < self.expires
+            && uuid::Uuid::parse_str(token) == Ok(self.token)
     }
 }
 

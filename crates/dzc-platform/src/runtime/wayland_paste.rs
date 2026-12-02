@@ -24,6 +24,13 @@ pub struct WaylandPasteTarget {
     control: Accessible,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum TextDelivery {
+    Inserted,
+    Rejected,
+    Unconfirmed,
+}
+
 impl WaylandPasteTarget {
     /// Inspect focus metadata only, before the clipboard UI takes focus.
     /// The unique bus name and object path stay private to the native caller.
@@ -113,6 +120,33 @@ impl WaylandPasteTarget {
             return accepted.then_some(()).ok_or_else(unavailable);
         }
         Err(unavailable())
+    }
+
+    /// Insert into the captured editor without changing the system clipboard.
+    pub fn insert_text(&self, text: &str, current: impl Fn() -> bool) -> TextDelivery {
+        let Ok(length) = i32::try_from(text.len()) else { return TextDelivery::Rejected };
+        if text.is_empty() || text.contains('\0') || !current() || !self.focused() {
+            return TextDelivery::Rejected;
+        }
+        let input = proxy(&self.bus, &self.control);
+        let Ok(position): Result<i32, _> = input.get(TEXT, "CaretOffset") else {
+            return TextDelivery::Rejected;
+        };
+        if position < 0 || !self.focused() || !current() {
+            return TextDelivery::Rejected;
+        }
+        match input.method_call::<(bool,), _, _, _>(EDITABLE_TEXT, "InsertText", (position, text, length)) {
+            Ok((false,)) => TextDelivery::Rejected,
+            Err(_) => TextDelivery::Unconfirmed,
+            Ok((true,)) => {
+                if let Some(end) = i32::try_from(text.chars().count()).ok().and_then(|count| position.checked_add(count)) {
+                    if input.get::<i32>(TEXT, "CaretOffset").is_ok_and(|caret| caret == position) && self.focused() && current() {
+                        let _: Result<(bool,), _> = input.method_call(TEXT, "SetCaretOffset", (end,));
+                    }
+                }
+                TextDelivery::Inserted
+            }
+        }
     }
 
     fn focused(&self) -> bool {

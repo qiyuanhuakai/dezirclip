@@ -26,7 +26,7 @@ impl RememberedFocus {
             let peer_pid = peer.pid().ok_or_else(failed)?;
             let peer = ProcessExit::open(peer).map_err(|_| failed())?;
             let (windows, original) = super::window_target_tracking::previous(peer_pid, &peer)?;
-            Ok(Self { peer_pid, peer, original, target: QueueTarget { windows: Some(windows), x11: None } })
+            Ok(Self { peer_pid, peer, original, target: QueueTarget { windows: Some(windows), x11: None, wayland: None } })
         }
         #[cfg(target_os = "linux")]
         { Err(failed()) }

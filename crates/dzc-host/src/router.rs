@@ -465,7 +465,8 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.extend(["desktop.queue.get", "desktop.queue.status", "desktop.queue.set", "desktop.queue.configure"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
-                if self.actions.can_copy() && self.actions.can_paste() {
+                if can(Permission::ClipboardPaste) && (self.actions.can_copy() && self.actions.can_paste()
+                    || (session.peer.is_some() && dzc_platform::runtime::is_native_wayland())) {
                     methods.extend(["desktop.paste.target", "desktop.queue.next"]);
                 }
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -549,7 +550,7 @@ impl Host {
         matches!(method, Method::Health | Method::ServiceStatus | Method::PrivacyGet |
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
             Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
-            Method::DesktopWindowTarget | Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
+            Method::DesktopWindowTarget | Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopPasteTarget | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
             Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource | Method::DesktopSystemExplorerRestart)
     }
     fn subscribe(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {

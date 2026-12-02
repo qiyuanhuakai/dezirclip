@@ -219,7 +219,7 @@ fn process(host: &Host, task: Task, hooks: &dyn CaptureHooks, work: crate::Captu
     let store = host.history.capture_store(&host.directory);
     match CaptureEngine::capture_frame(&context, task.frame, &store, &mut HostEvents(host, hooks)) {
         CaptureOutcome::Stored(capture) => {
-            if sequential {
+            if sequential && (!dzc_platform::runtime::is_native_wayland() || queueable_text(&capture.entry.content_type)) {
                 if let Some(ticket) = &capture.privacy_ticket {
                     match host.queue.capture(&host.history, capture.entry.id, ticket) {
                         Ok(true) => { let _ = host.queue_changed(); }
@@ -237,6 +237,10 @@ fn process(host: &Host, task: Task, hooks: &dyn CaptureHooks, work: crate::Captu
         CaptureOutcome::Failed(_)=>Err(WireErrorCode::Unavailable),
     }
 }
+
+fn queueable_text(kind: &str) -> bool {
+    matches!(kind, "text" | "link" | "url" | "code" | "rich_text")
+}
 #[cfg(any(target_os = "linux", feature = "native-screen"))]
 impl Host {
     pub(crate) fn can_record_without_clipboard(&self) -> bool {
@@ -250,6 +254,7 @@ impl Host {
 #[cfg(target_os = "linux")]
 pub(crate) fn record_desktop_capture(
     host: &Host, mut frame: CaptureFrame, source_app: &str, ticket: dzc_core::api::CaptureTicket, timestamp: i64,
+    queue_clipboard_text: bool,
 ) -> Result<bool, WireErrorCode> {
     struct DesktopCapture;
     impl CaptureHooks for DesktopCapture {}
@@ -260,7 +265,8 @@ pub(crate) fn record_desktop_capture(
     if matches!(&frame.data, CaptureData::Files(_)) && !settings.capture_files {
         return Ok(false);
     }
-    // Explicit desktop imports do not join the sequential paste queue.
+    let queue_clipboard_text = queue_clipboard_text && settings.sequential_mode;
+    // Keep the ordinary import rules for deduplication and capture.
     settings.sequential_mode = false;
     let context = CaptureContext {
         source: CaptureSource { app_name: source_app.into(), process_path: None },
@@ -270,10 +276,16 @@ pub(crate) fn record_desktop_capture(
         paused: false,
         sequential_echo: None,
     };
-    frame.metadata.privacy_ticket = Some(ticket);
+    frame.metadata.privacy_ticket = Some(ticket.clone());
     let store = host.history.capture_store(&host.directory);
     match CaptureEngine::capture_frame(&context, frame, &store, &mut HostEvents(host, &DesktopCapture)) {
-        CaptureOutcome::Stored(_) => Ok(true),
+        CaptureOutcome::Stored(capture) => {
+            if queue_clipboard_text && queueable_text(&capture.entry.content_type)
+                && host.queue.capture(&host.history, capture.entry.id, &ticket) == Ok(true) {
+                let _ = host.queue_changed();
+            }
+            Ok(true)
+        }
         CaptureOutcome::Skipped(CaptureSkip::PrivacySession | CaptureSkip::PrivacyEpochChanged)
             | CaptureOutcome::Rejected(_) => Err(WireErrorCode::PrivacyBlocked),
         CaptureOutcome::Skipped(_) => Ok(false),
@@ -299,6 +311,27 @@ impl EventSink for HostEvents<'_> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn foreground_clipboard_import_queues_text_only_when_sequential_mode_is_enabled() {
+        let host = crate::fixtures::synthetic_host();
+        let now = crate::router::now_ms().unwrap();
+        let import = |text: &str, clipboard| {
+            let frame = CaptureFrame {
+                data: CaptureData::Text(text.into()),
+                metadata: CaptureReadMetadata::default(),
+            };
+            let ticket = host.history.privacy().capture_ticket(now).unwrap();
+            record_desktop_capture(&host, frame, "Foreground import", ticket, now, clipboard)
+        };
+        assert_eq!(import("First import", true), Ok(true));
+        assert_eq!(host.queue_length(), Ok(0));
+        host.history.update_queue_setting("app.sequential_mode", "true", host.snapshot().unwrap().privacy_epoch).unwrap();
+        assert_eq!(import("Second import 中文", true), Ok(true));
+        assert_eq!(import("Ordinary explicit addition", false), Ok(true));
+        assert_eq!(host.queue_length(), Ok(1));
+    }
+
     #[cfg(all(feature = "native-screen", target_os = "linux"))]
     #[test]
     fn portal_screenshot_records_in_memory_without_a_listener_and_rejects_expired_privacy() {
@@ -314,14 +347,14 @@ mod tests {
             metadata: CaptureReadMetadata::default(),
         };
         assert!(!host.capture_owner.load(Ordering::Acquire));
-        assert_eq!(record_desktop_capture(&host, frame(), "DezirClip Screenshot", ticket, now), Ok(true));
+        assert_eq!(record_desktop_capture(&host, frame(), "DezirClip Screenshot", ticket, now, false), Ok(true));
         assert!(host.session.lock().unwrap().iter().any(|row| {
             row.source_app == "DezirClip Screenshot" && row.content_type == "image"
         }));
 
         let stale = privacy.capture_ticket(now).unwrap();
         privacy.set_session(dzc_core::api::PrivacySessionCommand::On { duration_ms: None }, now).unwrap();
-        assert_eq!(record_desktop_capture(&host, frame(), "DezirClip Screenshot", stale, now), Err(WireErrorCode::PrivacyBlocked));
+        assert_eq!(record_desktop_capture(&host, frame(), "DezirClip Screenshot", stale, now, false), Err(WireErrorCode::PrivacyBlocked));
     }
     #[cfg(target_os = "linux")]
     #[test]
@@ -336,7 +369,7 @@ mod tests {
             metadata: CaptureReadMetadata { files: true, deduplicate_generated: true, ..Default::default() },
         };
         let record = || record_desktop_capture(
-            &host, frame(), "DezirClip File Drop", host.history.privacy().capture_ticket(now).unwrap(), now,
+            &host, frame(), "DezirClip File Drop", host.history.privacy().capture_ticket(now).unwrap(), now, false,
         );
         host.history.set_desktop_setting("app.capture_files", "false").unwrap();
         assert_eq!(record(), Ok(false));

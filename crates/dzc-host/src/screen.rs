@@ -182,7 +182,7 @@ impl Host {
                         metadata: Default::default(),
                     };
                     let recorded = crate::capture::record_desktop_capture(
-                        self, frame, "DezirClip Screenshot", ticket, selection.timestamp,
+                        self, frame, "DezirClip Screenshot", ticket, selection.timestamp, false,
                     )?;
                     if recorded {
                         let locale = self.history.desktop_setting("app.language").ok().flatten().unwrap_or_default();

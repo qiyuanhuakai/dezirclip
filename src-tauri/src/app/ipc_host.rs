@@ -565,6 +565,27 @@ impl DesktopHost {
         Ok(client)
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) async fn step_wayland_queue(&self) -> Result<QueueStepResult, String> {
+        let mut client = self.desktop_client().await?;
+        let access = LibraryStateParams {
+            service_instance_id: client.hello.state.service_instance_id.clone(),
+            expected_epoch: client.hello.state.privacy_epoch,
+        };
+        let queue: QueueStatus = client.call(Method::DesktopQueueStatus, &access, "QueueStatus").await.map_err(remote_error)?;
+        if !queue.preferences.sequential || queue.count == 0 {
+            return Ok(QueueStepResult { status: "empty".into(), id: None, remaining: 0 });
+        }
+        let destination: QueueTarget = client.call(Method::DesktopPasteTarget, &access, "QueueTarget").await.map_err(remote_error)?;
+        self.check_queue_state(&access.service_instance_id, access.expected_epoch)?;
+        client.call(Method::DesktopQueueNext, QueueNextParams {
+            service_instance_id: access.service_instance_id,
+            expected_epoch: access.expected_epoch,
+            expected_revision: queue.revision,
+            target: destination,
+        }, "QueueStepResult").await.map_err(remote_error)
+    }
+
     pub(crate) async fn library_snapshot<T: DeserializeOwned>(&self, method: Method, schema: &str) -> Result<T, String> {
         let mut client = self.desktop_client().await?;
         let state = client.hello.state.clone();
