@@ -194,7 +194,9 @@ def set_docking_setting(resident, executable, database, enabled, trace, pointer)
             rect = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
             x, y = history_origin(trace)
             point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+            time.sleep(.05)
             change_left_button(pointer, True)
+            time.sleep(.05)
             change_left_button(pointer, False)
         wait(resident, lambda: saved(value), f"{executable} did not save edge docking as {value}")
     if visible_control("Follow Mouse Position", include_offscreen=True):
@@ -730,6 +732,7 @@ def check_desktop(executable, pointer, tray_items=None):
                     for edge in ("top", "left", "right")
                 }
                 set_docking_setting(resident, executable, database, False, trace, pointer)
+                result["edge_docking_disabled_after_toggle"] = check_live_history_drag(resident, trace, pointer)
                 result["layer_shell_docking_setting_write"] = "passed"
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if tagged_text:
