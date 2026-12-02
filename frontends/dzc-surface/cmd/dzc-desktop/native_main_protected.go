@@ -41,8 +41,8 @@ func (n *nativeMain) forgetProtectedRow(key nativeCardKey) {
 	if request := n.protectedRows[key]; request != nil {
 		request.cancel()
 		delete(n.protectedRows, key)
-		if n.ocrPreview != nil && n.ocrPreview.key == key {
-			n.closeOCRPreview()
+		if source, open := n.ocr.PreviewSource(); open && source.Protected && source.ID == key.id && source.Timestamp == key.timestamp {
+			n.ocr.ClosePreview()
 		}
 		if n.preview != nil && n.preview.entryID == key.id {
 			n.closePreview()

@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -38,8 +39,7 @@ type nativeMain struct {
 	history               history.Controller
 	cardMedia             nativeVisibleCache[nativeCardKey, nativeCardMedia]
 	cardThumbnails        nativeCardThumbnails
-	ocrPreview            *nativeOCRPreview
-	ocrJob                nativeOCRJob
+	ocr                   ocr.Controller
 	ocrEngine             *protocol.OcrEngineInfo
 	ocrEngineLoading      bool
 	ocrEngineFailed       bool
@@ -147,7 +147,8 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.session = nil
 	n.history.Retire()
 	n.cardMedia = nativeVisibleCache[nativeCardKey, nativeCardMedia]{}
-	n.ocrJob, n.ocrEngineLoading = nativeOCRJob{}, false
+	n.ocr.Reset()
+	n.ocrEngineLoading = false
 	if !keepView {
 		n.ocrEngine, n.ocrEngineFailed = nil, false
 	}
@@ -536,10 +537,8 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			n.closePrivacyDialog()
 			changed = true
 		}
-		if event.Event == protocol.EventKindEntryUpdated && event.Data.EntryId != nil &&
-			*event.Data.EntryId == n.ocrJob.id && n.ocrJob.status != "processing" {
-			n.ocrJob = nativeOCRJob{}
-			changed = true
+		if event.Data.EntryId != nil && (event.Event == protocol.EventKindEntryUpdated || event.Event == protocol.EventKindEntryDeleted) {
+			changed = n.ocr.EntryChanged(*event.Data.EntryId, event.Event == protocol.EventKindEntryDeleted) || changed
 		}
 		if event.Event == protocol.EventKindHistoryReset {
 			n.cardTagColors = nil
@@ -641,7 +640,7 @@ func (n *nativeMain) resetPreviewSelection() {
 
 func (n *nativeMain) resetPreviewInteraction() {
 	n.menu.Close()
-	n.closeOCRPreview()
+	n.ocr.ClosePreview()
 	n.keyboard = false
 	n.previewSelection = 0
 	n.hover.reset()

@@ -43,7 +43,7 @@ replace github.com/qiyuanhuakai/dezirclip/clients/go => {json.dumps(sdk.as_posix
         gui = re.compile(r"mygo|deziro-ui|fyne|moego", re.IGNORECASE)
         if any(gui.search(package) for package in dependencies):
             raise RuntimeError("The headless history consumer depends on a toolkit")
-        print(f"Independent Go module imported the history and editor controllers, with {len(dependencies)} toolkit-free dependencies",
+        print(f"Independent Go module imported the history, editor, QR and OCR controllers, with {len(dependencies)} toolkit-free dependencies",
               flush=True)
     return binary
 
@@ -84,6 +84,7 @@ def run_fixture(directory, source, canvas):
         for index in range(43):
             command("add", f"History consumer fixture {index:02d}")
 
+        environment["DZC_HISTORY_FIXTURE_OCR"] = str(ROOT / "frontends/dzc-surface/cmd/dzc-desktop/testdata/ocr-clipboard.png")
         subprocess.run([binary], env=environment, cwd=directory, check=True, timeout=35)
     except subprocess.CalledProcessError as error:
         if error.stderr:

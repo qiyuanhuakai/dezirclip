@@ -302,6 +302,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 	itemSize, tagSize := nativeItemSize.value(n.preferences), nativeTagSize.value(n.preferences)
 	first, last := n.list.List.Visible()
 	n.pruneProtectedRows(first, last)
+	n.pruneOCRPreview(first, last)
 	batch := n.activeTagBatch()
 	reorderPins := batch == nil && n.canReorderVisiblePins()
 	draggingPin := false

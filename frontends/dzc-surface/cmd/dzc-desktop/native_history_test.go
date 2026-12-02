@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"image"
 	"maps"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 )
 
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
@@ -127,7 +127,18 @@ func TestNativeProtectedRowsExpireOutsideTheirVisibleVersion(t *testing.T) {
 func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	status := "done"
 	row := protocol.DesktopEntry{Id: 3, Timestamp: 22, ContentType: "image", OcrStatus: &status}
-	n := nativeMain{ocrPreview: &nativeOCRPreview{key: nativeCardKey{3, 22}, text: "Invoice 0842"}}
+	n := nativeMain{}
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture", PrivacyEpoch: 3}, history.Filter{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	loaded := make(chan func() bool, 1)
+	n.ocr.Open(ctx, n.ocrSource(row), func(context.Context, protocol.ManualOcrParams) (protocol.ManualOcrText, error) {
+		text := "Invoice 0842"
+		return protocol.ManualOcrText{Status: "done", Text: &text}, nil
+	}, func(apply func() bool) { loaded <- apply })
+	if !(<-loaded)() {
+		t.Fatal("fixture did not load OCR")
+	}
 	if badge, result := n.cardOCR(row, nil, 0); badge != nil || result != nil {
 		t.Fatal("a concealed image exposed its recognition status or text")
 	}
@@ -138,6 +149,10 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	row.Timestamp++
 	if _, result := n.cardOCR(row, body, 0); result == nil || result.Expanded || result.Text != "" {
 		t.Fatal("an image revision inherited previous recognition text")
+	}
+	n.pruneOCRPreview(0, -1)
+	if _, open := n.ocr.PreviewSource(); open {
+		t.Fatal("a row outside the visible history retained its OCR preview")
 	}
 }
 

@@ -288,7 +288,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 				label = n.text("ocr_processing")
 			}
 			actions = append(actions, uikit.MenuAction{Label: label, Disabled: !n.eligibleOCR(row, generation) || n.private ||
-				n.ocrJob.status == "processing" || status == "processing", Run: func() { n.recognizeOCR(row, generation) }})
+				n.ocr.Recognizing() || status == "processing", Run: func() { n.recognizeOCR(row, generation) }})
 			if status == "done" {
 				actions = append(actions, uikit.MenuAction{Label: n.text("native_ocr_copy"), Disabled: !n.eligibleOCR(row, generation),
 					Run: func() { n.copyOCR(row, generation) }})

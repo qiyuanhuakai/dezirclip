@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
 )
 
@@ -27,7 +29,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, QR preview, and authorization for deletion")
+	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, QR preview, OCR, and authorization for deletion")
 }
 
 func check() error {
@@ -204,6 +206,70 @@ func check() error {
 		preview.ContentSha256 != digest {
 		return errors.New("standalone QR did not resolve the original history content")
 	}
+	return checkOCR(session, owner, state, cli)
+}
+
+func checkOCR(ctx context.Context, owner *client.Client, state protocol.RuntimeState, cli string) error {
+	png := os.Getenv("DZC_HISTORY_FIXTURE_OCR")
+	added, err := exec.CommandContext(ctx, cli, "add", "--type", "image", "@"+png).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("seed OCR fixture: %w: %s", err, added)
+	}
+	id, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimSpace(string(added)), "Added: id="), 10, 64)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("could not identify the seeded image: %q", added)
+	}
+	source := ocr.ForRow(state, protocol.DesktopEntry{Id: id}, false)
+	ports := historyhost.NewOCR(owner)
+	var engine protocol.OcrEngineInfo
+	if err := owner.DesktopCall(ctx, protocol.MethodDesktopOcrEngine, protocol.ToolCatalogParams{}, "OcrEngineInfo", &engine); err != nil {
+		return err
+	}
+	var controller ocr.Controller
+	defer controller.Reset()
+	completed := make(chan func() bool, 1)
+	post := func(apply func() bool) { completed <- apply }
+	await := func() bool {
+		select {
+		case apply := <-completed:
+			return apply()
+		case <-ctx.Done():
+			return false
+		}
+	}
+	if !controller.Recognize(ctx, source, ports.Recognize, post) || !await() {
+		return errors.New("standalone OCR failed to complete")
+	}
+	if !engine.Available {
+		if controller.Status(source, "") != "unsupported" {
+			return fmt.Errorf("unavailable %s did not report unsupported OCR", engine.EngineName)
+		}
+		fmt.Printf("Standalone OCR verified explicit refusal from unavailable %s\n", engine.EngineName)
+		return nil
+	}
+	if controller.Status(source, "") != "" || controller.Preview(source).Expanded {
+		return errors.New("recognition unexpectedly exposed a preview or failed")
+	}
+	if !controller.Open(ctx, source, ports.Preview, post) || !await() {
+		return errors.New("standalone OCR did not load the stored result on demand")
+	}
+	result := controller.Preview(source)
+	if result.Failed || strings.Join(strings.Fields(result.Text), " ") != "DESKTOP TEST" {
+		return fmt.Errorf("standalone OCR could not read the result from %s", engine.EngineName)
+	}
+	controller.ClosePreview()
+	if controller.Preview(source) != (ocr.Preview{}) {
+		return errors.New("standalone OCR retained a closed preview")
+	}
+	stale := source
+	stale.Epoch++
+	if !controller.Open(ctx, stale, ports.Preview, post) || !await() {
+		return errors.New("stale OCR preview did not return a terminal result")
+	}
+	if result := controller.Preview(stale); !result.Failed || result.Text != "" {
+		return errors.New("stale privacy epoch returned OCR text")
+	}
+	fmt.Printf("Standalone OCR completed real recognition and lazy preview with %s\n", engine.EngineName)
 	return nil
 }
 

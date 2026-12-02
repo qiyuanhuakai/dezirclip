@@ -6,6 +6,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
@@ -90,14 +91,6 @@ func (l *Library) OcrText(ctx context.Context, recognize bool, params protocol.M
 	return l.reader().OcrText(ctx, recognize, params)
 }
 
-func (l *Library) copyOCRText(ctx context.Context, params protocol.ManualOcrParams) error {
-	return application.CopyOCRText(ctx, l.owner, params)
-}
-
-func (l *Library) recognizeForNative(ctx context.Context, params protocol.ManualOcrParams) error {
-	return l.reader().RecognizeOCRWithoutText(ctx, params)
-}
-
-func (l *Library) nativeOCRPreview(ctx context.Context, params protocol.ManualOcrParams) (protocol.ManualOcrText, error) {
-	return l.reader().OCRPreview(ctx, params)
+func (l *Library) ocrPorts() historyhost.OCR {
+	return historyhost.BindOCR(l.owner, l.reader())
 }
