@@ -180,6 +180,10 @@ func (u *nativeUpdater) applyCheckEvent(reply residentReply) bool {
 	changed := u.checking != reply.UpdateChecking
 	u.checking = reply.UpdateChecking
 	if reply.UpdateCheck != nil && u.applyCheck(reply.UpdateCheck) {
+		switch u.result.installSupport {
+		case updateDeb, updateRPM, "updater_support_package_tools_missing":
+			u.result.installTarget, u.result.installSupport = mygoUpdateTarget()
+		}
 		changed = true
 	}
 	return changed
@@ -420,6 +424,14 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		status = n.text("updater_ahead")
 	case "available":
 		status = n.text("updater_found")
+		switch u.result.installSupport {
+		case "updater_support_package_tools_missing":
+			status += "\n" + n.text("updater_support_package_tools_missing")
+		case updateDeb, updateRPM:
+			if u.result.Available != nil && u.result.Available.Artifact == nil {
+				status += "\n" + n.text("updater_support_package_signature_missing")
+			}
+		}
 	case "unpublished":
 		status = n.text("updater_unpublished")
 	}
@@ -467,6 +479,8 @@ func (n *nativeMain) updaterSupportDescription(reason string) string {
 		return n.text("updater_support_readonly")
 	case "updater_support_package":
 		return n.text("updater_support_package")
+	case "updater_support_package_tools_missing":
+		return n.text("updater_support_package_tools_missing")
 	case "updater_support_portable":
 		return n.text("updater_support_portable")
 	default:

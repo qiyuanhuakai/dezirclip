@@ -207,6 +207,8 @@ export const tw = {
         updater_support_system_install: "使用系統套件管理員安裝已驗證的更新，系統可能要求管理員授權。安裝完成後應用程式會重新啟動。",
         updater_support_readonly: "目前 AppImage 或所在目錄無法寫入。請移到可寫目錄，或在發佈頁下載對應架構的 AppImage。",
         updater_support_package: "請按目前安裝方式更新 deb、rpm 或 Flatpak。在此版本發佈頁選擇對應套件，應用程式不會以 AppImage 覆蓋它。",
+        updater_support_package_tools_missing: "應用程式內安裝需要 pkexec 和受支援的系統套件管理員。你可以從發佈頁下載對應的安裝套件。",
+        updater_support_package_signature_missing: "此版本未提供目前安裝格式的簽章。你可以從發佈頁下載對應的安裝套件。",
         updater_support_portable: "可攜版需要手動更新。請在發佈頁取得對應平台的完整套件，保留 data 目錄後替換程式檔案。",
         updater_support_unavailable: "目前執行形式尚無法確認支援就地更新。請開啟發佈頁，選擇對應系統與安裝方式的套件。",
         updater_current: "目前版本已是此通道提供的最新版本。",

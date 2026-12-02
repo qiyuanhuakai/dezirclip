@@ -18,21 +18,37 @@ pub fn installation_support() -> UpdateSupport {
             if writable { UpdateInstallation::AppImage } else { UpdateInstallation::AppImageReadOnly }
         }
         #[cfg(target_os = "linux")]
-        Some(BundleType::Deb) if system_package_manager(true).is_some() => UpdateInstallation::Deb,
+        Some(BundleType::Deb) => return system_package_support(UpdateInstallation::Deb),
         #[cfg(target_os = "linux")]
-        Some(BundleType::Rpm) if system_package_manager(false).is_some() => UpdateInstallation::Rpm,
-        Some(BundleType::Deb | BundleType::Rpm) => UpdateInstallation::PackageManager,
+        Some(BundleType::Rpm) => return system_package_support(UpdateInstallation::Rpm),
         _ => UpdateInstallation::Unpackaged,
     };
     UpdateSupport::new(installation)
 }
 
 #[cfg(target_os = "linux")]
+fn system_package_support(installation: UpdateInstallation) -> UpdateSupport {
+    let tools_available = system_package_manager(installation == UpdateInstallation::Deb).is_some();
+    let mut support = UpdateSupport::new(installation);
+    if !tools_available {
+        support.can_install = false;
+        support.reason = "system_package_tools_missing";
+    }
+    support
+}
+
+#[cfg(target_os = "linux")]
 fn system_package_manager(deb: bool) -> Option<&'static str> {
-    if !Path::new("/usr/bin/pkexec").is_file() { return None; }
+    use std::os::unix::fs::PermissionsExt;
+    let executable = |path: &str| std::fs::metadata(path).is_ok_and(|info| {
+        info.is_file() && info.permissions().mode() & 0o111 != 0
+    });
+    if !executable("/usr/bin/pkexec") {
+        return None;
+    }
     let candidates: &[&str] = if deb { &["/usr/bin/apt-get"] }
         else { &["/usr/bin/dnf5", "/usr/bin/dnf", "/usr/bin/zypper"] };
-    candidates.iter().copied().find(|path| Path::new(path).is_file())
+    candidates.iter().copied().find(|path| executable(path))
 }
 
 #[cfg(target_os = "linux")]

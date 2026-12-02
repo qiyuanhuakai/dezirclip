@@ -211,6 +211,8 @@ export const zh = {
         updater_support_system_install: "使用系统软件包管理器安装已验证的更新，系统可能要求管理员授权。安装完成后应用会重新启动。",
         updater_support_readonly: "当前 AppImage 或所在目录不可写。请移到可写目录，或在发布页下载对应架构的 AppImage。",
         updater_support_package: "请按当前安装方式更新 deb、rpm 或 Flatpak。在此版本发布页选择对应软件包，应用内不会用 AppImage 覆盖它。",
+        updater_support_package_tools_missing: "应用内安装需要 pkexec 和受支持的系统软件包管理器。你可以从发布页下载对应的安装包。",
+        updater_support_package_signature_missing: "此版本没有提供当前安装格式的签名。你可以从发布页下载对应的安装包。",
         updater_support_portable: "便携版需要手动更新。请在发布页获取对应平台的完整包，保留 data 目录后替换程序文件。",
         updater_support_unavailable: "当前运行形式尚不能确认支持原位更新。请打开发布页，选择与你的系统和安装方式对应的包。",
         updater_current: "当前版本已是此通道提供的最新版本。",

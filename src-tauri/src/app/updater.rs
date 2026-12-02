@@ -181,7 +181,11 @@ async fn fetch_update(app: &AppHandle, channel: UpdateChannel, pending: &mut Opt
     let (status, channel_version) = summarize_channel_versions(&app.package_info().version, &channel_versions);
     let mut support = installation_support();
     let available = if let Some(mut update) = candidate {
-        let package = package_filename(&support.installation, &update.version)?;
+        let package = if support.can_install {
+            package_filename(&support.installation, &update.version)?
+        } else {
+            None
+        };
         let installable = if let Some(filename) = package.as_deref() {
             let root = format!("{RELEASES_URL}/download/v{}/{}", update.version, urlencoding::encode(filename));
             if let Some(signature) = fetch_package_signature(&client, &root).await? {
@@ -190,7 +194,8 @@ async fn fetch_update(app: &AppHandle, channel: UpdateChannel, pending: &mut Opt
                 validate_download(&update, Some(filename))?;
                 true
             } else {
-                support = UpdateSupport::new(UpdateInstallation::PackageManager);
+                support.can_install = false;
+                support.reason = "system_package_signature_missing";
                 false
             }
         } else {

@@ -31,7 +31,14 @@ func mygoUpdateTarget() (path, support string) {
 	if !filepath.IsAbs(image) || !filepath.IsAbs(appDir) ||
 		!strings.HasPrefix(executable, filepath.Clean(appDir)+string(filepath.Separator)) {
 		if filepath.Dir(executable) == "/usr/lib/DezirClip-MyGo" {
-			return installedMyGoPackage()
+			support := installedMyGoPackage()
+			if support == "" {
+				return "", "updater_support_package"
+			}
+			if mygoSystemPackageCommand(support, executable) == nil {
+				return "", "updater_support_package_tools_missing"
+			}
+			return executable, support
 		}
 		return "", "updater_support_portable"
 	}
@@ -48,10 +55,10 @@ func mygoUpdateTarget() (path, support string) {
 	return image, "updater_support_appimage"
 }
 
-var installedMyGoPackage = sync.OnceValues(func() (string, string) {
+var installedMyGoPackage = sync.OnceValue(func() string {
 	executable, err := os.Executable()
 	if err != nil {
-		return "", "updater_support_package"
+		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -59,17 +66,16 @@ var installedMyGoPackage = sync.OnceValues(func() (string, string) {
 		{updateDeb, "/usr/bin/dpkg-query", "--search"},
 		{updateRPM, "/usr/bin/rpm", "-qf"},
 	} {
-		if mygoSystemPackageCommand(choice.kind, executable) != nil &&
-			exec.CommandContext(ctx, choice.query, choice.option, executable).Run() == nil {
-			return executable, choice.kind
+		if exec.CommandContext(ctx, choice.query, choice.option, executable).Run() == nil {
+			return choice.kind
 		}
 	}
-	return "", "updater_support_package"
+	return ""
 })
 
 func mygoSystemPackageCommand(support, packagePath string) *exec.Cmd {
 	const pkexec = "/usr/bin/pkexec"
-	if info, err := os.Stat(pkexec); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Stat(pkexec); err != nil || !info.Mode().IsRegular() || unix.Access(pkexec, unix.X_OK) != nil {
 		return nil
 	}
 	candidates := []string{"/usr/bin/apt-get"}
@@ -77,7 +83,7 @@ func mygoSystemPackageCommand(support, packagePath string) *exec.Cmd {
 		candidates = []string{"/usr/bin/dnf5", "/usr/bin/dnf", "/usr/bin/zypper"}
 	}
 	for _, manager := range candidates {
-		if info, err := os.Stat(manager); err != nil || !info.Mode().IsRegular() {
+		if info, err := os.Stat(manager); err != nil || !info.Mode().IsRegular() || unix.Access(manager, unix.X_OK) != nil {
 			continue
 		}
 		switch manager {

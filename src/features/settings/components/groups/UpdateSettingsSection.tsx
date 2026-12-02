@@ -15,6 +15,8 @@ const supportKey = (reason: string | undefined): string => {
         case "system_package_install": return "updater_support_system_install";
         case "appimage_not_writable": return "updater_support_readonly";
         case "use_package_manager": return "updater_support_package";
+        case "system_package_tools_missing": return "updater_support_package_tools_missing";
+        case "system_package_signature_missing": return "updater_support_package_signature_missing";
         case "replace_portable_manually": return "updater_support_portable";
         default: return "updater_support_unavailable";
     }
@@ -82,6 +84,9 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
                 {state.phase === "ahead" && <p>{t("updater_ahead")}</p>}
                 {state.phase === "unpublished" && <p>{t("updater_unpublished")}</p>}
                 {state.phase === "available" && <p>{t("updater_found")}</p>}
+                {state.phase === "available" && (state.support?.reason === "system_package_tools_missing"
+                    || state.support?.reason === "system_package_signature_missing")
+                    && <p className="update-note">{t(supportKey(state.support.reason))}</p>}
                 {state.checkedAt && <p className="update-note">{t("updater_checked_at")} {new Date(state.checkedAt).toLocaleTimeString()}</p>}
                 {state.channel === "preview" && state.phase !== "unpublished" && state.unpublishedChannels.includes("preview")
                     && <p className="update-note">{t("updater_preview_index_missing")}</p>}

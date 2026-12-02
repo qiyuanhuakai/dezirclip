@@ -180,10 +180,12 @@
     ],
     "linux": {
       "deb": {
-        "depends": ["libgtk-layer-shell0"]
+        "depends": ["libgtk-layer-shell0"],
+        "recommends": ["pkexec | policykit-1"]
       },
       "rpm": {
-        "depends": ["gtk-layer-shell"]
+        "depends": ["gtk-layer-shell"],
+        "recommends": ["polkit"]
       }
     },
     "windows": {
