@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"runtime"
+	"slices"
 	"strconv"
 	"time"
 
@@ -426,6 +427,64 @@ var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
 func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 	kit.CaptureSettingsHeading(c.Key("capture-settings-heading"), n.text("capture_settings"))
+	if !platform.NativeWayland() || n.screenshotCapability == nativeScreenshotAvailable {
+		n.screenshotSettings(c, kit)
+	} else {
+		n.probeWaylandScreenshot()
+		message := n.text("platform_capabilities_checking")
+		switch n.screenshotCapability {
+		case nativeScreenshotUnavailable:
+			message = n.text("wayland_screenshot_unavailable")
+		case nativeScreenshotProbeFailed:
+			message = n.text("platform_capabilities_unavailable")
+		}
+		ui.Text(c.Key("screenshot-capability"), message).TextColor(c.Theme().TextMuted).Wrap()
+	}
+	n.quickPasteSettings(c, kit)
+	n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
+	n.drawOCREngine(c.Key("ocr-engine-status"), kit)
+	n.cliSettings(c, kit)
+}
+
+type nativeScreenshotCapability uint8
+
+const (
+	nativeScreenshotUnchecked nativeScreenshotCapability = iota
+	nativeScreenshotChecking
+	nativeScreenshotAvailable
+	nativeScreenshotUnavailable
+	nativeScreenshotProbeFailed
+)
+
+func (n *nativeMain) probeWaylandScreenshot() {
+	if n.screenshotCapability != nativeScreenshotUnchecked || n.session == nil || n.library == nil ||
+		n.history.State().ServiceInstanceId == "" {
+		return
+	}
+	n.screenshotCapability = nativeScreenshotChecking
+	session, owner := n.session, n.library.owner
+	go func() {
+		ctx, cancel := context.WithTimeout(session, 3*time.Second)
+		defer cancel()
+		var capabilities protocol.CapabilityReport
+		err := owner.DesktopCall(ctx, protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &capabilities)
+		n.updateIfChanged(session, func() bool {
+			switch {
+			case err != nil:
+				n.screenshotCapability = nativeScreenshotProbeFailed
+			case slices.Contains(capabilities.Methods, string(protocol.MethodDesktopScreenBegin)) &&
+				(slices.Contains(capabilities.Methods, string(protocol.MethodDesktopScreenFinish)) ||
+					slices.Contains(capabilities.Methods, string(protocol.MethodDesktopScreenSave))):
+				n.screenshotCapability = nativeScreenshotAvailable
+			default:
+				n.screenshotCapability = nativeScreenshotUnavailable
+			}
+			return n.settingsPaneVisible("tools")
+		})
+	}()
+}
+
+func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
 	n.panelCheckbox(c.Key("screenshot-enabled"), kit, "screenshot", "app.screenshot_enabled",
 		n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"))
 	if n.displayedToggle("app.screenshot_enabled", true) {
@@ -440,6 +499,9 @@ func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 			})
 		})
 	}
+}
+
+func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 	n.panelCheckbox(c.Key("quick-paste-enabled"), kit, "quick-paste", "app.quick_paste_enabled",
 		n.text("quick_paste_enabled"), n.text("quick_paste_enabled_hint"))
 	if n.displayedToggle("app.quick_paste_enabled", true) {
@@ -476,9 +538,6 @@ func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 			kit.FixedCaptureRenderer(c, n.text("quick_paste_renderer"), "MyGo Native")
 		})
 	}
-	n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
-	n.drawOCREngine(c.Key("ocr-engine-status"), kit)
-	n.cliSettings(c, kit)
 }
 
 func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, key, label, hint string) {

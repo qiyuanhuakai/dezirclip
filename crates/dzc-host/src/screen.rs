@@ -16,7 +16,7 @@ pub(crate) fn supported() -> bool {
     #[cfg(target_os = "linux")]
     {
         if dzc_platform::runtime::is_native_wayland() {
-            return dzc_platform::screenshot::portal::available();
+            return dzc_platform::screenshot::portal::availability().can_request();
         }
         if dzc_platform::runtime_display::validate_x11_display().is_err() { return false; }
     }

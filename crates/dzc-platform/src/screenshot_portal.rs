@@ -15,28 +15,49 @@ const SCREENSHOT: &str = "org.freedesktop.portal.Screenshot";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const MAX_IMAGE_BYTES: u64 = 160 * 1024 * 1024;
 
-pub fn available() -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Availability {
+    Ready,
+    Startable,
+    Unavailable,
+}
+
+impl Availability {
+    pub fn can_request(self) -> bool {
+        self != Self::Unavailable
+    }
+}
+
+pub fn availability() -> Availability {
     if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() {
-        return false;
+        return Availability::Unavailable;
     }
     let Ok(connection) = Connection::new_session() else {
-        return false;
+        return Availability::Unavailable;
     };
     let timeout = Duration::from_millis(250);
     let daemon = connection.with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", timeout);
     let Ok((owner,)) =
         daemon.method_call::<(String,), _, _, _>("org.freedesktop.DBus", "GetNameOwner", (BUS,))
     else {
-        return false;
+        let activatable = daemon.method_call::<(Vec<String>,), _, _, _>(
+            "org.freedesktop.DBus", "ListActivatableNames", (),
+        );
+        return if activatable.is_ok_and(|(names,)| names.iter().any(|name| name == BUS)) {
+            Availability::Startable
+        } else {
+            Availability::Unavailable
+        };
     };
     let portal = connection.with_proxy(owner, DESKTOP, timeout);
-    match portal.get::<u32>(SCREENSHOT, "version") {
+    let ready = match portal.get::<u32>(SCREENSHOT, "version") {
         Ok(1 | 2) => true,
         Ok(version) if version >= 3 => portal
             .get::<u32>(SCREENSHOT, "AvailableTargets")
             .is_ok_and(|targets| targets & 1 != 0),
         _ => false,
-    }
+    };
+    if ready { Availability::Ready } else { Availability::Unavailable }
 }
 
 pub fn capture() -> io::Result<FrozenScreenFrame> {

@@ -112,6 +112,7 @@ type nativeMain struct {
 	clipboardImport       bool
 	importingClipboard    bool
 	captureError          string
+	screenshotCapability  nativeScreenshotCapability
 	cli                   nativeCLISettings
 	private               bool
 	privateUntil          *int64
@@ -160,6 +161,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	}
 	n.searchWheel, n.towardsTop = 0, time.Time{}
 	n.capturing, n.captureError = false, ""
+	n.screenshotCapability = nativeScreenshotUnchecked
 	n.profile.reading = false
 	n.resetOpen = false
 	n.clearHistoryOpen = false

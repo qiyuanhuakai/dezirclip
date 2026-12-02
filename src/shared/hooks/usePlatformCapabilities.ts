@@ -16,7 +16,7 @@ export interface SessionCapabilities {
   global_shortcut: RuntimeCapability;
   resolve_source: RuntimeCapability;
   read_privacy_hints: RuntimeCapability;
-  window_interactions?: { screenshot: RuntimeCapability; edge_docking?: RuntimeCapability };
+  window_interactions?: { screenshot: RuntimeCapability; screenshot_requestable?: boolean; edge_docking?: RuntimeCapability };
   wayland?: {
     experimental: boolean;
     connection?: { protocol: string; seat_name?: string; advertised_version: number; bound_version: number };
@@ -32,6 +32,9 @@ export function loadPlatformCapabilities(): Promise<SessionCapabilities> {
       throw new Error("PlatformCapabilityProbeFailed");
     }
     return report;
+  }).catch(error => {
+    request = null;
+    throw error;
   });
   return request;
 }

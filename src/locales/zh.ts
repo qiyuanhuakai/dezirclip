@@ -185,6 +185,7 @@ export const zh = {
         wayland_interaction_unavailable: "当前 Wayland 会话不支持这项桌面操作。可从 DezirClip 复制内容，再到目标程序粘贴。",
         wayland_manual_paste_hint: "从 DezirClip 复制后，在目标程序中粘贴。",
         wayland_portal_scope: "全屏和区域截图使用系统截图门户，可从设置发起并按系统提示授权。",
+        wayland_screenshot_unavailable: "当前 Wayland 桌面未提供可用的截图门户。",
         wayland_manual_copy_done: "已复制，请在目标程序手动粘贴。",
         paste_target_missing: "请选择粘贴目标",
         paste_target_copy_prompt: "当前没有已确认的目标窗口。要先复制这条记录，再到目标窗口手动粘贴吗？",

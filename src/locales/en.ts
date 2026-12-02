@@ -181,6 +181,7 @@ export const en = {
         wayland_interaction_unavailable: "This desktop action is unavailable in the current Wayland session. Copy from DezirClip, then paste in the destination app.",
         wayland_manual_paste_hint: "Copy from DezirClip, then paste in the destination app.",
         wayland_portal_scope: "Full-screen and region capture use the desktop Screenshot portal. Start capture in Settings and follow the system prompt.",
+        wayland_screenshot_unavailable: "Screen capture is unavailable on this Wayland desktop.",
         wayland_manual_copy_done: "Copied. Paste manually in the destination app.",
         paste_target_missing: "Choose a paste destination",
         paste_target_copy_prompt: "There is no confirmed destination window. Copy this entry to paste it manually?",

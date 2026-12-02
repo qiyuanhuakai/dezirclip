@@ -290,6 +290,8 @@
     "persistent_storage": "Persistent Storage",
     "persistent_storage_hint": "When off, new entries are kept only until you quit.",
     "pin": "Pin",
+    "platform_capabilities_checking": "Checking desktop capabilities…",
+    "platform_capabilities_unavailable": "Desktop capabilities could not be confirmed. Reopen the window and try again.",
     "preview_keyboard_enabled": "Preview with arrow keys",
     "preview_keyboard_enabled_hint": "Show the selected item's preview when using arrow keys. Off by default.",
     "preview_opacity": "Preview opacity",
@@ -544,7 +546,8 @@
     "wayland_import_clipboard_failed": "Could not save the current clipboard",
     "wayland_import_clipboard_protected": "Clipboard content is protected and cannot be saved",
     "wayland_import_clipboard_saved": "Clipboard content saved to history",
-    "wayland_keep_window_visible": "Keep window visible when unfocused"
+    "wayland_keep_window_visible": "Keep window visible when unfocused",
+    "wayland_screenshot_unavailable": "Screen capture is unavailable on this Wayland desktop."
   },
   "zh": {
     "about_settings": "关于",
@@ -837,6 +840,8 @@
     "persistent_storage": "持久化存储",
     "persistent_storage_hint": "关闭后，新记录仅保留到退出应用。",
     "pin": "固定",
+    "platform_capabilities_checking": "正在检查桌面能力…",
+    "platform_capabilities_unavailable": "无法确认桌面能力，请重新打开窗口后重试。",
     "preview_keyboard_enabled": "方向键切换时预览",
     "preview_keyboard_enabled_hint": "用方向键选中条目时显示悬浮预览，默认关闭。",
     "preview_opacity": "预览透明度",
@@ -1091,7 +1096,8 @@
     "wayland_import_clipboard_failed": "无法保存当前剪贴板",
     "wayland_import_clipboard_protected": "剪贴板内容受到保护，无法保存",
     "wayland_import_clipboard_saved": "剪贴板内容已保存到历史",
-    "wayland_keep_window_visible": "失焦后保持窗口显示"
+    "wayland_keep_window_visible": "失焦后保持窗口显示",
+    "wayland_screenshot_unavailable": "当前 Wayland 桌面未提供可用的截图门户。"
   },
   "tw": {
     "about_settings": "關於",
@@ -1384,6 +1390,8 @@
     "persistent_storage": "持久化儲存",
     "persistent_storage_hint": "關閉後，新記錄僅保留到結束應用程式。",
     "pin": "置頂",
+    "platform_capabilities_checking": "正在檢查桌面能力…",
+    "platform_capabilities_unavailable": "無法確認桌面能力，請重新開啟視窗後重試。",
     "preview_keyboard_enabled": "方向鍵切換時預覽",
     "preview_keyboard_enabled_hint": "用方向鍵選取項目時顯示懸浮預覽，預設關閉。",
     "preview_opacity": "預覽透明度",
@@ -1638,6 +1646,7 @@
     "wayland_import_clipboard_failed": "無法儲存目前剪貼簿",
     "wayland_import_clipboard_protected": "剪貼簿內容受到保護，無法儲存",
     "wayland_import_clipboard_saved": "剪貼簿內容已儲存到歷史記錄",
-    "wayland_keep_window_visible": "失去焦點後保持視窗顯示"
+    "wayland_keep_window_visible": "失去焦點後保持視窗顯示",
+    "wayland_screenshot_unavailable": "目前的 Wayland 桌面未提供可用的螢幕擷取入口。"
   }
 }

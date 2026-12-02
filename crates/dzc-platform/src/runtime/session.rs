@@ -20,6 +20,7 @@ pub struct WindowInteractions {
     pub always_on_top: CapabilityState,
     pub transparency: CapabilityState,
     pub screenshot: CapabilityState,
+    pub screenshot_requestable: bool,
     pub edge_docking: CapabilityState,
 }
 impl WindowInteractions {
@@ -62,9 +63,15 @@ pub fn session_capabilities() -> SessionCapabilityReport {
     let native_wayland = is_native_wayland();
     let platform = super::standalone_capabilities();
     #[cfg(all(target_os = "linux", feature = "native-screen"))]
-    let screenshot_portal = native_wayland && crate::screenshot::portal::available();
+    let (screenshot_portal, screenshot_requestable) = if native_wayland {
+        use crate::screenshot::portal::{availability, Availability};
+        let portal = availability();
+        (portal == Availability::Ready, portal.can_request())
+    } else {
+        (false, false)
+    };
     #[cfg(not(all(target_os = "linux", feature = "native-screen")))]
-    let screenshot_portal = false;
+    let (screenshot_portal, screenshot_requestable) = (false, false);
     let window_interactions = native_wayland.then(|| {
         let missing = |backend: &str| {
             CapabilityState::unsupported(backend, UnsupportedReason::AdapterUnavailable)
@@ -80,6 +87,7 @@ pub fn session_capabilities() -> SessionCapabilityReport {
             } else {
                 missing("wayland-authorized-screenshot")
             },
+            screenshot_requestable,
             edge_docking: missing("wayland-global-window-position"),
         }
     });

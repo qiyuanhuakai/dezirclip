@@ -94,7 +94,8 @@ const ToolsCaptureSection = ({
     const [hotkeyError, setHotkeyError] = useState<string | null>(null);
     const { report, desktopInteractions, portalShortcuts, foregroundClipboard } = usePlatformCapabilities();
     const portalScreenshot = Boolean(report?.native_wayland &&
-        report.window_interactions?.screenshot.availability.status === "available");
+        (report.window_interactions?.screenshot_requestable ||
+         report.window_interactions?.screenshot.availability.status === "available"));
     const screenshotAvailable = desktopInteractions || portalScreenshot;
     const quickCopy = Boolean(report?.native_wayland && (report.write.availability.status === "available" || foregroundClipboard));
     const [captureError, setCaptureError] = useState<string | null>(null);
@@ -161,7 +162,8 @@ const ToolsCaptureSection = ({
     return (
         <>
             <CaptureSettingsHeading label={t("capture_settings")} />
-            <fieldset className="native-feature-boundary" disabled={!screenshotAvailable} inert={!screenshotAvailable}>
+            {report?.native_wayland && !screenshotAvailable && <p className="settings-description">{t("wayland_screenshot_unavailable")}</p>}
+            {screenshotAvailable && <>
             <div className="setting-item">
                 <LabelWithHint label={t("screenshot_enabled")} hintKey="screenshot_enabled" />
                 <SettingsToggle aria-label={t("screenshot_enabled")} checked={screenshotEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("screenshot_enabled", e.target.checked, setScreenshotEnabled); }} />
@@ -175,7 +177,7 @@ const ToolsCaptureSection = ({
                     disabled={capturing} error={captureError} onRegion={() => void captureNow("show_region_selector")}
                     onFull={() => void captureNow("capture_full_screen")} />
             </>}
-            </fieldset>
+            </>}
             <NativeFeatureBoundary t={t} available={quickCopy}>
             <div className="setting-item">
                 <LabelWithHint label={t("quick_paste_enabled")} hintKey="quick_paste_enabled" />

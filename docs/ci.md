@@ -75,7 +75,7 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 
 | 类别 | 当前主入口与对象 | 结果含义 |
 |---|---|---|
-| 前端、生成一致性和工具纯逻辑 | `frontend`：i18n、版本、Surface tokens、协议生成、CSS、Node/Python fixture 与发布逻辑检查；`pnpm run test:unit`、前端 build | Vitest 发现 `src` 下的测试。原有生产 WebView 检查通过模拟桌面事件核对键盘选择与显示顺序，实际窗口另有原生验收 |
+| 前端、生成一致性和工具纯逻辑 | `frontend`：i18n、版本、Surface tokens、协议生成、CSS、Node/Python fixture 与发布逻辑检查；`pnpm run test:unit`、前端 build | Vitest 发现 `src` 下的测试。原有生产 WebView 检查通过模拟桌面事件核对键盘选择、显示顺序及快贴布局写入顺序。实际窗口另有原生验收 |
 | Rust 业务与客户端 | `rust-development`：Linux/Windows 各跑 `core-tests` 和 `desktop-check` | 前者使用 workspace/all-targets 和 CLI/Service 的 `native-screen` feature，后者执行桌面 `cargo check` |
 | Go 客户端和 UI 逻辑 | `go-development`：Linux/Windows 分别在 `clients/go` 和 `frontends/dzc-surface` 跑 `go test ./...` | Deziro UI Native 和 presets 使用独立仓库的固定版本。PNG 是渲染诊断 |
 | 真实 CLI / TUI | 日常 Windows `core-tests` 将工作区测试生成的普通 `dzc.exe` 交给 ConPTY。full 的 standalone integrations 使用隔离 ABI 产物 | 核对 Cargo 产物的入口、目标、`native-screen` feature 和文件 SHA-256。ConPTY 零用例或跳过会失败；Windows ARM64 按 static-only 验证 |
@@ -161,7 +161,7 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 | 缺口 | 定位与解释 |
 |---|---|
-| Wayland 合成器与桌面启动手动验收 | Linux 自动任务覆盖 X11、Wayland 快捷键回退负控及建连取消。隔离脚本验证实际合成器和 CLI MIME 读写，可选验收两种桌面的冷启动和二次唤回。 [运行说明](../scripts/native-wayland-fixture/README.md) |
+| Wayland 合成器与桌面启动手动验收 | Linux 自动任务覆盖 X11、Wayland 快捷键回退负控及建连取消。Linux 原生专项从一次 Cargo 构建复用截图测试，验证 X11 三种色深和 Wayland 截图门户的被动探测。隔离脚本验证实际合成器和 CLI MIME 读写，可选验收两种桌面的冷启动和二次唤回。 [运行说明](../scripts/native-wayland-fixture/README.md) |
 | 当前候选与发布闭环仍待实测 | 新 tag 完整发布链、首次总耗时，以及实际取消封存后的托管恢复均待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
 
 源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 的产品目录包含 40 项。Windows ARM64 产物按现有交叉构建级别验收。

@@ -239,7 +239,7 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
         jobs[f"Tauri backend ({name})"] = steps
     if mode == "native-file-drag":
         jobs.update({
-            "native-file-drag (ubuntu-24.04)": ("Verify actual Linux file transfers", "Verify X11 screenshot pixels across color depths"),
+            "native-file-drag (ubuntu-24.04)": ("Verify actual Linux file transfers", "Verify native Linux screenshot pixels and passive portal discovery"),
             "native-file-drag (windows-latest)": ("Verify actual Windows file transfers",),
         })
     if mode == "darwin-native":
