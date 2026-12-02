@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -26,7 +27,7 @@ var trayIcon []byte
 
 type History struct {
 	actions     *client.Client
-	events      *desktopruntime.EventStream
+	events      *historyhost.EventStream
 	target      *desktopruntime.WindowTarget
 	diagnostics *desktopDiagnostics
 }
@@ -80,7 +81,7 @@ func (h *History) Copy(ctx context.Context, id int64, state protocol.RuntimeStat
 
 func newHistory(actions *client.Client, diagnostics *desktopDiagnostics, dialEvents func(context.Context) (*client.Client, error)) *History {
 	h := &History{actions: actions, target: desktopruntime.NewWindowTarget(actions), diagnostics: diagnostics}
-	h.events = desktopruntime.NewEventStream(dialEvents, func(err error) {
+	h.events = historyhost.NewEventStream(dialEvents, func(err error) {
 		h.target.Invalidate()
 		diagnostics.record("events-reconnect", 0, err)
 	}, func(ctx context.Context, err error) {
@@ -119,12 +120,7 @@ func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyPara
 		}
 		return "completed", nil
 	}
-	var result protocol.OperationResult
-	err := h.actions.DesktopCall(ctx, protocol.MethodDesktopClipboardCopy, params, "OperationResult", &result)
-	if err == nil && !result.Performed {
-		return "", client.ErrProtocol
-	}
-	return "completed", err
+	return historyhost.NewEntries(h.actions).Copy(ctx, params)
 }
 
 func (h *History) SendEmoji(ctx context.Context, kind, content string, epoch uint64, paste bool) (string, error) {

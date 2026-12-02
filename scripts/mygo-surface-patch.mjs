@@ -244,7 +244,7 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const modfileHash = sha256(readFileSync(modfile));
   const sumfileHash = sha256(readFileSync(sumfile));
   return {
-    modfile,
+    modfile, patchedModule,
     proof: {
       ...MYGO_TOOLKIT,
       upstream_tree_sha256: sha256(JSON.stringify(originalFiles)), patched_tree_sha256: sha256(JSON.stringify(patchedFiles)),

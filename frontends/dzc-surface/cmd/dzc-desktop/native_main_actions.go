@@ -10,6 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
@@ -74,12 +75,16 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 	}
 	n.mutating, n.notice = true, ""
 	n.closePreview()
-	ports := history.ActionPorts{
-		Copy: n.copyHistoryEntry, CanAutoPaste: n.canAutoPaste, PasteCurrent: n.pasteHistoryClipboard,
-		Open: n.library.OpenEntry, Share: n.library.ShareEntry, Mutate: n.library.MutateEntry,
-		VerifyDeletion: func(ctx context.Context, scope protocol.LibraryStateParams) error {
-			return n.verifyHistoryDeletion(ctx, ref, scope)
-		},
+	entries := historyhost.NewEntries(n.library.owner)
+	ports := entries.Ports()
+	ports.Copy = n.copyHistoryEntry
+	ports.CanAutoPaste = n.canAutoPaste
+	ports.PasteCurrent = n.pasteHistoryClipboard
+	ports.VerifyDeletion = func(ctx context.Context, scope protocol.LibraryStateParams) error {
+		if err := entries.Verify(ctx, scope); err != nil {
+			return err
+		}
+		return n.verifyHistoryDeletion(ctx, ref)
 	}
 	go func() {
 		outcome, err := history.ExecuteAction(session, request, ports)
@@ -114,14 +119,7 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 	}()
 }
 
-func (n *nativeMain) verifyHistoryDeletion(ctx context.Context, ref history.EntryRef, scope protocol.LibraryStateParams) error {
-	status, err := n.library.Status(ctx)
-	if err != nil {
-		return err
-	}
-	if status.State.ServiceInstanceId != scope.ServiceInstanceId || status.State.PrivacyEpoch != scope.ExpectedEpoch {
-		return history.ErrActionSuperseded
-	}
+func (n *nativeMain) verifyHistoryDeletion(ctx context.Context, ref history.EntryRef) error {
 	result := make(chan bool, 1)
 	mygo.RunOnMain(func() {
 		result <- ctx.Err() == nil && n.window != nil && n.window.IsVisible() && n.window.IsFocused() && n.history.IsCurrent(ref)

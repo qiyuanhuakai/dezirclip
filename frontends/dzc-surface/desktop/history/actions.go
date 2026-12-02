@@ -146,6 +146,9 @@ func ExecuteAction(session context.Context, request ActionRequest, ports ActionP
 			mutation.Action, mutation.Pinned = "pin", &request.desiredPin
 		}
 		if options.ConfirmedDelete {
+			if ports.VerifyDeletion == nil {
+				return ActionCompleted, ErrActionSuperseded
+			}
 			if err := ports.VerifyDeletion(ctx, scope); err != nil {
 				return ActionCompleted, err
 			}
