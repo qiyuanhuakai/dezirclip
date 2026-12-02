@@ -306,26 +306,24 @@ const AppearanceSettingsGroup = ({
                     />
                 </SettingsField>
 
-                <NativeFeatureBoundary t={t}>
-                    <SettingsField stacked>
-                        <div className="settings-range-header">
-                            <div className="settings-label-line">
+                <SettingsField stacked>
+                    <div className="settings-range-header">
+                        <div className="settings-label-line">
                             <label className="item-label" htmlFor="preview-opacity">{t("preview_opacity")}</label>
                             <SettingHelp label={t("preview_opacity")}>{t("preview_opacity_hint")}</SettingHelp>
-                            </div>
-                            <span className="settings-range-value">{draftPreviewOpacity ?? previewPreferences.opacity}%</span>
                         </div>
-                        <SettingsSlider id="preview-opacity" min={0} max={100}
-                            aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
-                            disabled={!previewReady}
-                            onChange={event => {
-                                const value = Number(event.target.value);
-                                setDraftPreviewOpacity(value);
-                                void savePreview(() => savePreviewPreference("opacity", value));
-                            }} />
-                    </SettingsField>
-                    {(previewSaveError || previewLoadError) && <p className="hint" role="alert">{t("preview_preferences_failed")}</p>}
-                </NativeFeatureBoundary>
+                        <span className="settings-range-value">{draftPreviewOpacity ?? previewPreferences.opacity}%</span>
+                    </div>
+                    <SettingsSlider id="preview-opacity" min={0} max={100}
+                        aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
+                        disabled={!previewReady}
+                        onChange={event => {
+                            const value = Number(event.target.value);
+                            setDraftPreviewOpacity(value);
+                            void savePreview(() => savePreviewPreference("opacity", value));
+                        }} />
+                </SettingsField>
+                {(previewSaveError || previewLoadError) && <p className="hint" role="alert">{t("preview_preferences_failed")}</p>}
 
                 {(['mica', 'acrylic', 'liquid-glass'].includes(resolveBuiltinTheme(theme))) && (
                     <>

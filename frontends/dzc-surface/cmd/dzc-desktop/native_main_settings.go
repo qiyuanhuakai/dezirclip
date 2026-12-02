@@ -313,12 +313,16 @@ func (n *nativeMain) clipboardSettings(c *ui.Context, kit uikit.Kit) {
 	n.booleanSettingWithHelp(c, "app.deduplicate", n.text("merge_duplicates", "Merge duplicate entries"), n.text("merge_duplicates_hint"), true)
 	n.booleanSettings(c, nativeBooleanSetting{"app.capture_files", n.text("capture_files", "Capture copied files"), false})
 	n.booleanSettingWithHelp(c, "app.capture_rich_text", n.text("capture_rich_text"), n.text("capture_rich_text_hint"), false)
-	n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 	n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
-	n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste", "Delete entries after pasting"), "", false)
-	n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste", "Move pasted entries to top"), n.text("move_to_top_after_paste_hint"), true)
-	n.pasteMethodSetting(c, kit)
-	n.sequentialSettings(c)
+	if platform.NativeWayland() {
+		ui.Text(c.Key("manual-paste-hint"), n.text("wayland_manual_paste_hint")).TextColor(c.Theme().TextMuted).Wrap()
+	} else {
+		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
+		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste", "Delete entries after pasting"), "", false)
+		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste", "Move pasted entries to top"), n.text("move_to_top_after_paste_hint"), true)
+		n.pasteMethodSetting(c, kit)
+		n.sequentialSettings(c)
+	}
 	n.globalShortcutSettings(c)
 }
 

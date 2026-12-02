@@ -8,6 +8,7 @@ export interface RuntimeCapability {
   active: boolean;
 }
 export interface SessionCapabilities {
+  operating_system?: string;
   native_wayland: boolean;
   read: RuntimeCapability;
   write: RuntimeCapability;
@@ -26,11 +27,13 @@ export interface SessionCapabilities {
 }
 
 let request: Promise<SessionCapabilities> | null = null;
+let cachedReport: SessionCapabilities | null = null;
 export function loadPlatformCapabilities(): Promise<SessionCapabilities> {
   request ??= Promise.resolve(invoke<SessionCapabilities>("get_platform_capabilities")).then(report => {
     if (typeof report?.native_wayland !== "boolean" || !report.read?.availability || !report.write?.availability) {
       throw new Error("PlatformCapabilityProbeFailed");
     }
+    cachedReport = report;
     return report;
   }).catch(error => {
     request = null;
@@ -41,14 +44,15 @@ export function loadPlatformCapabilities(): Promise<SessionCapabilities> {
 
 /** One metadata probe per webview; no clipboard body or permission prompt. */
 export function usePlatformCapabilities() {
-  const [report, setReport] = useState<SessionCapabilities | null>(null);
+  const [report, setReport] = useState(() => cachedReport);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (report) return;
     let alive = true;
     loadPlatformCapabilities().then(value => { if (alive) setReport(value); })
       .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, []);
+  }, [report]);
   return { report, failed, pending: report === null && !failed,
     foregroundClipboard: report?.native_wayland === true && report.wayland?.failure === "data_control_unavailable",
     desktopInteractions: report !== null && !report.native_wayland,

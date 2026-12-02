@@ -84,12 +84,15 @@ interface ClipboardSettingsGroupProps {
 
 const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     const { report, portalShortcuts } = usePlatformCapabilities();
+    const windows = report?.operating_system === "windows";
+    const automaticPaste = report?.auto_paste?.availability.status === "available";
     const helpLabel = props.t("settings_help");
     const pasteMethodOptions = [
         { value: "shift_insert", label: props.t("paste_method_shift_insert") },
         { value: "ctrl_v", label: props.t("paste_method_ctrl_v") },
-        { value: "game_mode", label: props.t("paste_method_game_mode") }
     ];
+    if (windows) pasteMethodOptions.push({ value: "game_mode", label: props.t("paste_method_game_mode") });
+    const pasteMethod = !windows && props.pasteMethod === "game_mode" ? "shift_insert" : props.pasteMethod;
 
     const pasteMethodBusy = useRef(false);
     const [pasteToggleSaving, setPasteToggleSaving] = useState(false);
@@ -337,7 +340,9 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
                         onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />
                     </NativeFeatureBoundary>
-                    <NativeFeatureBoundary t={props.t}>
+                    {report?.native_wayland && !automaticPaste &&
+                        <p className="settings-description">{props.t("wayland_manual_paste_hint")}</p>}
+                    {automaticPaste && <>
                     <HotkeyRecorder t={props.t} labelKey="rich_paste_hotkey_label" hotkey={props.richPasteHotkey}
                         recording={props.isRecordingRich} setRecording={props.setIsRecordingRich}
                         onHotkeyChange={props.updateRichPasteHotkey} allowMiddleMouse={false} />
@@ -355,7 +360,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         <ThemedSelect
                             ariaLabel={props.t('paste_method')}
                             options={pasteMethodOptions}
-                            value={props.pasteMethod}
+                            value={pasteMethod}
                             width="max(160px, 12em)"
                             onChange={applyPasteMethod}
                         />
@@ -414,14 +419,14 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                             onHotkeyChange={props.updateSequentialHotkey} allowMiddleMouse={false} />
                     )}
 
-                    </NativeFeatureBoundary>
+                    </>}
                     <NativeFeatureBoundary t={props.t} available={portalShortcuts}>
                     <HotkeyListEditor t={props.t} labelKey="global_hotkey" hotkeys={props.mainHotkeys}
                         recording={props.isRecording} setRecording={props.setIsRecording}
                         onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
-                        canRemove={item => !isWinVHotkey(item) || !props.registryWinVEnabled} />
+                        canRemove={item => !windows || !isWinVHotkey(item) || !props.registryWinVEnabled} />
 
-                    {!report?.native_wayland && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
+                    {windows && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
                         description={props.t("use_win_v_shortcut_hint")} checked={props.registryWinVEnabled}
                                 disabled={registryWinVChanging}
                                 onChange={async (e) => {

@@ -5,6 +5,7 @@ use serde::Serialize;
 pub struct SessionCapabilityReport {
     #[serde(flatten)]
     pub platform: PlatformCapabilities,
+    pub operating_system: &'static str,
     /// Selects conservative Wayland behavior, including an unavailable native
     /// backend. Availability remains in each probed capability, not this flag.
     pub native_wayland: bool,
@@ -107,6 +108,7 @@ pub fn session_capabilities() -> SessionCapabilityReport {
     });
     SessionCapabilityReport {
         platform,
+        operating_system: std::env::consts::OS,
         native_wayland,
         #[cfg(target_os = "linux")]
         wayland,

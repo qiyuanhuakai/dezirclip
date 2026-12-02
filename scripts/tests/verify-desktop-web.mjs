@@ -66,6 +66,7 @@ try {
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
           };
         }
+        if (command === "list_system_fonts") return [];
         if (command === "get_clipboard_host_status") {
           return {
             state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: 0 },
@@ -82,7 +83,10 @@ try {
         if (command === "plugin:window|is_visible" || command === "plugin:window|is_focused") return true;
         if (command === "get_platform_capabilities") {
           const supported = { availability: { status: "available" }, backend: "fixture", active: true };
-          return { native_wayland: false, read: supported, write: supported, monitor: supported, auto_paste: supported,
+          const os = new URLSearchParams(location.search).get("os");
+          const autoPaste = os === "wayland" ? { availability: { status: "unsupported" }, backend: "fixture", active: false } : supported;
+          return { operating_system: os === "windows" ? "windows" : "linux", native_wayland: os === "wayland",
+            read: supported, write: supported, monitor: supported, auto_paste: autoPaste,
             global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported };
         }
         if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
@@ -119,6 +123,12 @@ try {
   await page.getByText("Settings", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(".settings-view .settings-layout").waitFor({ state: "attached", timeout: 5000 });
   await page.locator("html.theme-liquid-glass.dark-mode").waitFor({ state: "attached", timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
+  await page.getByRole("option", { name: "Ctrl+V", exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("option", { name: "Game Mode", exact: true }).count(), 0);
+  assert.equal(await page.getByText("Use Win+V Shortcut", { exact: true }).count(), 0);
+  await page.getByRole("combobox", { name: "Paste Scheme" }).press("Tab");
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   const layout = page.getByRole("group", { name: "Quick Paste layout" });
   await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
@@ -150,8 +160,31 @@ try {
   await emoji.getByRole("button", { name: "Symbols", exact: true }).click();
   await emoji.getByRole("searchbox").fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
+  const url = new URL(page.url());
+  url.searchParams.set("os", "windows");
+  await page.goto(url.href);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
+  await page.getByText("Use Win+V Shortcut", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
+  await page.getByRole("option", { name: "Game Mode", exact: true }).waitFor({ timeout: 5000 });
+  url.searchParams.set("os", "wayland");
+  await page.goto(url.href);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
+  await page.getByText("Copy from DezirClip, then paste in the destination app.", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
+  assert.equal(await page.getByText("Sequential Paste Mode", { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
+  const keyboardPreview = page.getByRole("checkbox", { name: "Preview with arrow keys" });
+  await keyboardPreview.waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await keyboardPreview.isEnabled(), true);
+  await page.getByRole("button", { name: "Appearance", exact: true }).click({ timeout: 5000 });
+  const opacity = page.getByRole("slider", { name: "Preview opacity" });
+  await opacity.waitFor({ timeout: 5000 });
+  assert.equal(await opacity.isEnabled(), true);
   assert.deepEqual(errors, []);
-  console.log("The production WebView searches clipboard history, pastes the displayed keyboard selection, orders Quick Paste settings writes, styles the backup dialog and searches the packaged character catalog.");
+  console.log("The production WebView checks platform-specific clipboard settings, searches history, pastes the displayed keyboard selection, orders Quick Paste settings writes, styles the backup dialog and searches the packaged character catalog.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

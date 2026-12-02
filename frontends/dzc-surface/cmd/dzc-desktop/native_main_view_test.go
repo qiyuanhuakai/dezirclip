@@ -155,6 +155,9 @@ func TestNativeWideSettingsScroll(t *testing.T) {
 }
 
 func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
 	n := nativeMain{showSettings: true, settingsSection: "clipboard", preferences: map[string]string{"app.language": "en"}}
 	view := ui.NewTester(n.view, 670, 760)
 	shortcut := n.text("sequential_paste_hotkey_label")
@@ -179,6 +182,14 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 			t.Fatalf("%q missing or out of order: %v shown=%t", label, bounds, shown)
 		}
 		lastY = bounds.Y
+	}
+	if runtime.GOOS == "linux" {
+		t.Setenv("XDG_SESSION_TYPE", "wayland")
+		view.Frame()
+		if !view.HasText(n.text("wayland_manual_paste_hint")) || view.HasText(shortcut) || view.HasText(clear) ||
+			view.HasText(n.text("paste_method")) || view.HasText(n.text("sequential_paste_mode")) {
+			t.Fatal("Wayland offered clipboard automation it cannot execute")
+		}
 	}
 }
 

@@ -155,7 +155,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			})
 		}
 		refreshPaste := func(settings map[string]string) {
-			if settings == nil {
+			if settings == nil || platform.NativeWayland() {
 				return
 			}
 			for setting, fallback := range map[string]string{"app.sequential_hotkey": "Alt+V", "app.rich_paste_hotkey": "Ctrl+Shift+Z"} {

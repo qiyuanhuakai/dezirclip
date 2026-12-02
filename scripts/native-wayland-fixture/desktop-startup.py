@@ -225,8 +225,15 @@ def check_quick_copy(resident, executable, env, text):
             raise RuntimeError(f"{executable} did not accept {label}")
 
     open_action("Settings")
-    if not visible_control("Open Quick Paste", exact=True, include_offscreen=True):
-        open_action("Tools")
+    open_action("Clipboard")
+    wait(resident, lambda: visible_control("Copy from DezirClip, then paste in the destination app.", include_offscreen=True),
+         f"{executable} did not explain manual Wayland paste")
+    for label in ("Paste Scheme", "Sequential Paste Mode", "Use Win+V Shortcut", "Paste with Format Hotkey"):
+        if visible_control(label, include_offscreen=True):
+            raise RuntimeError(f"{executable} exposed unavailable Wayland setting {label}")
+    if not visible_control("Tools", exact=True, include_offscreen=True):
+        open_action("Back")
+    open_action("Tools")
     open_action("Open Quick Paste")
     wait(resident, lambda: visible_control("Select an item to copy it, then paste in the target app."),
          f"{executable} did not show its copy-only Quick Paste in English")
