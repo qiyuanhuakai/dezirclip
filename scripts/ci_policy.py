@@ -62,6 +62,10 @@ GO_CONTROLLER_CASES = {
         "TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview",
     ),
     "desktop/backuprestore": ("TestRestoreKeepsOriginalFileAndAuthority",),
+    "desktop/emojifavorites": (
+        "TestMutationRetiresAnOlderReadAndPreservesImportOrder",
+        "TestFavoritesRejectResultsAfterHostSwitchAtTheSameEpoch",
+    ),
     "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
@@ -91,6 +95,7 @@ GO_CONTROLLER_CASES = {
         "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/emoji",
         "TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions",
         "TestNativeBackupFormatsAndReplaceConfirmation",
+        "TestNativeEmojiSwitchKeepsPanelAndHistory",
     ),
 }
 
@@ -458,6 +463,7 @@ def summarize():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     try:
         {"plan": plan, "summarize": summarize, "test-go-desktop": test_go_desktop,
          "test-go-library": test_go_library}[sys.argv[1]]()

@@ -52,10 +52,17 @@ pub(crate) fn image_ext_from_bytes(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-async fn favorite_state(host: &DesktopHost, expected_epoch: Option<u64>) -> AppResult<RuntimeState> {
+async fn favorite_state(
+    host: &DesktopHost,
+    expected_epoch: Option<u64>,
+    expected_host_instance_id: Option<&str>,
+) -> AppResult<RuntimeState> {
     let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState")
         .await
         .map_err(AppError::Internal)?;
+    if expected_host_instance_id.is_some_and(|instance| instance != state.service_instance_id) {
+        return Err(AppError::Validation("ClipboardHostInstanceChanged".into()));
+    }
     if expected_epoch.is_some_and(|epoch| epoch != state.privacy_epoch) {
         return Err(AppError::Validation("PrivacyEpochChanged".into()));
     }
@@ -99,7 +106,7 @@ async fn import_favorite(host: &DesktopHost, state: RuntimeState, path: &Path) -
 }
 
 #[tauri::command]
-pub async fn save_emoji_favorite(host: State<'_, DesktopHost>, source_path: String, expected_epoch: Option<u64>) -> AppResult<String> {
+pub async fn save_emoji_favorite(host: State<'_, DesktopHost>, source_path: String, expected_epoch: Option<u64>, expected_host_instance_id: Option<String>) -> AppResult<String> {
     let source_path = source_path.trim();
     if source_path.is_empty() {
         return Err(AppError::Validation("source_path is empty".into()));
@@ -107,33 +114,33 @@ pub async fn save_emoji_favorite(host: State<'_, DesktopHost>, source_path: Stri
     if image_ext_from_filename(source_path).is_none() {
         return Err(AppError::Validation("unsupported file type".into()));
     }
-    let state = favorite_state(&host, expected_epoch).await?;
+    let state = favorite_state(&host, expected_epoch, expected_host_instance_id.as_deref()).await?;
     let path = std::path::absolute(source_path)?;
     import_favorite(&host, state, &path).await
 }
 
 #[tauri::command]
-pub async fn remove_emoji_favorite(host: State<'_, DesktopHost>, path: String, expected_epoch: Option<u64>) -> AppResult<()> {
+pub async fn remove_emoji_favorite(host: State<'_, DesktopHost>, path: String, expected_epoch: Option<u64>, expected_host_instance_id: Option<String>) -> AppResult<()> {
     if path.trim().is_empty() {
         return Ok(());
     }
-    let state = favorite_state(&host, expected_epoch).await?;
+    let state = favorite_state(&host, expected_epoch, expected_host_instance_id.as_deref()).await?;
     favorite_request(&host, state, Some(path), Some("remove")).await?;
     Ok(())
 }
 
 #[tauri::command]
-pub async fn list_emoji_favorites(host: State<'_, DesktopHost>, expected_epoch: Option<u64>) -> AppResult<Vec<String>> {
-    let state = favorite_state(&host, expected_epoch).await?;
+pub async fn list_emoji_favorites(host: State<'_, DesktopHost>, expected_epoch: Option<u64>, expected_host_instance_id: Option<String>) -> AppResult<Vec<String>> {
+    let state = favorite_state(&host, expected_epoch, expected_host_instance_id.as_deref()).await?;
     Ok(favorite_request(&host, state, None, None).await?.paths)
 }
 
 #[tauri::command]
-pub async fn get_emoji_favorite_resource(host: State<'_, DesktopHost>, path: String, expected_epoch: Option<u64>) -> AppResult<String> {
+pub async fn get_emoji_favorite_resource(host: State<'_, DesktopHost>, path: String, expected_epoch: Option<u64>, expected_host_instance_id: Option<String>) -> AppResult<String> {
     if path.is_empty() || path.len() > 32_768 {
         return Err(AppError::Validation("UserResourceUnavailable".into()));
     }
-    let state = favorite_state(&host, expected_epoch).await?;
+    let state = favorite_state(&host, expected_epoch, expected_host_instance_id.as_deref()).await?;
     favorite_request(&host, state, Some(path), None)
         .await?
         .preview
@@ -168,10 +175,10 @@ pub async fn save_emoji_favorite_data_url(
     host: State<'_, DesktopHost>,
     data_url: String,
     file_name: Option<String>,
-    expected_epoch: Option<u64>,
+    expected_epoch: Option<u64>, expected_host_instance_id: Option<String>,
 ) -> AppResult<String> {
     let _ = file_name;
-    let state = favorite_state(&host, expected_epoch).await?;
+    let state = favorite_state(&host, expected_epoch, expected_host_instance_id.as_deref()).await?;
     let staged = tauri::async_runtime::spawn_blocking(move || stage_favorite(&data_url))
         .await
         .map_err(|error| AppError::Internal(error.to_string()))??;
@@ -199,7 +206,11 @@ mod tests {
             .unwrap();
         let encoded = base64::engine::general_purpose::STANDARD.encode(png.into_inner());
         let staged = stage_favorite(&format!("data:image/png;base64,{encoded}")).unwrap();
-        let descriptor = favorite_state(&host, None).await.unwrap();
+        let descriptor = favorite_state(&host, None, None).await.unwrap();
+        assert!(matches!(
+            favorite_state(&host, Some(descriptor.privacy_epoch), Some("previous-host")).await,
+            Err(AppError::Validation(message)) if message == "ClipboardHostInstanceChanged"
+        ));
         let path = import_favorite(&host, descriptor.clone(), &staged).await.unwrap();
         assert!(Path::new(&path).is_file());
 
@@ -217,7 +228,7 @@ mod tests {
         assert!(Path::new(&path).exists());
 
         history.privacy().set_session(PrivacySessionCommand::Off, change_time + 1).unwrap();
-        let current = favorite_state(&host, None).await.unwrap();
+        let current = favorite_state(&host, None, None).await.unwrap();
         favorite_request(&host, current, Some(path.clone()), Some("remove")).await.unwrap();
         assert!(!Path::new(&path).exists());
     }

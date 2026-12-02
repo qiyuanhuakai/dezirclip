@@ -29,6 +29,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
 )
 
 //go:embed testdata/ocr-clipboard.png
@@ -466,12 +467,38 @@ func TestReactLibraryWithService(t *testing.T) {
 		if err := os.WriteFile(alternate, encoded.Bytes(), 0600); err != nil {
 			t.Fatal(err)
 		}
-		window := nativeMain{library: &library}
-		first, err := window.saveEmojiFavorites(ctx, epoch, "import", []string{source}, refreshed.Paths, "")
+		port := emojiFavoritePort(&library)
+		scope := emojifavorites.Scope{Instance: instance, Epoch: epoch}
+		var stale emojifavorites.Controller
+		staleChange, ok := stale.BeginChange(emojifavorites.Scope{Instance: "previous-host", Epoch: epoch}, "")
+		if !ok {
+			t.Fatal("stale fixture could not capture a change")
+		}
+		if _, err := staleChange.Run(ctx, port, "import", []string{source}); err == nil {
+			t.Fatal("favorite import was rebound to a different Host")
+		}
+		var controller emojifavorites.Controller
+		read, ok := controller.BeginRead(scope)
+		if !ok || !controller.FinishRead(read, scope, refreshed.Paths, "", nil) {
+			t.Fatal("favorites load did not publish")
+		}
+		change := func(action string, paths []string, saved string) ([]string, error) {
+			t.Helper()
+			request, ok := controller.BeginChange(scope, saved)
+			if !ok {
+				t.Fatal("favorites change did not start")
+			}
+			order, err := request.Run(ctx, port, action, paths)
+			if !controller.FinishChange(request, scope, order) {
+				t.Fatal("favorites change did not publish")
+			}
+			return order, err
+		}
+		first, err := change("import", []string{source}, "")
 		if err != nil || len(first) != 2 || !sameFile(first[0], sticker) {
 			t.Fatalf("first selection: %v %v", first, err)
 		}
-		second, err := window.saveEmojiFavorites(ctx, epoch, "import", []string{alternate, source}, first, "")
+		second, err := change("import", []string{alternate, source}, "")
 		if err != nil || len(second) != 3 || !sameFile(filepath.Dir(second[2]), filepath.Dir(first[1])) ||
 			first[0] != second[0] || first[1] != second[1] {
 			t.Fatalf("second selection changed the existing order: %v → %v %v", first, second, err)
@@ -483,7 +510,7 @@ func TestReactLibraryWithService(t *testing.T) {
 			json.Unmarshal([]byte(saved["app.emoji_favorites"]), &order) != nil || !slices.Equal(order, second) {
 			t.Fatalf("saved favorites order: %v, want %v, error %v", order, second, err)
 		}
-		remaining, err := window.saveEmojiFavorites(ctx, epoch, "remove", second[1:], second, saved["app.emoji_favorites"])
+		remaining, err := change("remove", second[1:], saved["app.emoji_favorites"])
 		if err != nil || len(remaining) != 1 || !sameFile(remaining[0], sticker) {
 			t.Fatalf("remove selections: %v %v", remaining, err)
 		}

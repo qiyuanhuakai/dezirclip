@@ -13,16 +13,25 @@ import (
 )
 
 func EmojiFavorites(ctx context.Context, owner *client.Client, epoch uint64, path *string) (protocol.EmojiFavoritesResult, error) {
+	return FavoriteRequest(ctx, owner, protocol.EmojiFavoritesParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Path: path,
+	})
+}
+
+func FavoriteRequest(ctx context.Context, owner *client.Client, params protocol.EmojiFavoritesParams) (protocol.EmojiFavoritesResult, error) {
 	var result protocol.EmojiFavoritesResult
-	params := protocol.EmojiFavoritesParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Path: path}
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopEmojiFavorites, params, "EmojiFavoritesResult", &result)
 	return result, err
 }
 
 func MutateFavorite(ctx context.Context, owner *client.Client, epoch uint64, action, path string) (string, error) {
-	var result protocol.EmojiFavoritesResult
-	params := protocol.EmojiFavoritesParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Path: &path, Mutation: &action}
-	err := owner.DesktopCall(ctx, protocol.MethodDesktopEmojiFavorites, params, "EmojiFavoritesResult", &result)
+	return MutateFavoriteOwned(ctx, owner, owner.Hello().State.ServiceInstanceId, epoch, action, path)
+}
+
+func MutateFavoriteOwned(ctx context.Context, owner *client.Client, instance string, epoch uint64, action, path string) (string, error) {
+	result, err := FavoriteRequest(ctx, owner, protocol.EmojiFavoritesParams{
+		ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: &path, Mutation: &action,
+	})
 	if err != nil || action == "remove" {
 		return "", err
 	}
@@ -34,6 +43,10 @@ func MutateFavorite(ctx context.Context, owner *client.Client, epoch uint64, act
 
 // Browser drops may supply bytes without a filesystem path. Only the temporary path crosses IPC.
 func ImportFavoriteData(ctx context.Context, owner *client.Client, epoch uint64, dataURL string) (string, error) {
+	return ImportFavoriteDataOwned(ctx, owner, owner.Hello().State.ServiceInstanceId, epoch, dataURL)
+}
+
+func ImportFavoriteDataOwned(ctx context.Context, owner *client.Client, instance string, epoch uint64, dataURL string) (string, error) {
 	header, payload, ok := strings.Cut(dataURL, ",")
 	const limit = 16 << 20
 	if !ok || !strings.HasPrefix(header, "data:image/") || !strings.HasSuffix(header, ";base64") || len(payload) > base64.StdEncoding.EncodedLen(limit) {
@@ -55,5 +68,5 @@ func ImportFavoriteData(ctx context.Context, owner *client.Client, epoch uint64,
 	if n == 0 || n > limit {
 		return "", errors.New("invalid favorite image size")
 	}
-	return MutateFavorite(ctx, owner, epoch, "import", staging.Name())
+	return MutateFavoriteOwned(ctx, owner, instance, epoch, "import", staging.Name())
 }

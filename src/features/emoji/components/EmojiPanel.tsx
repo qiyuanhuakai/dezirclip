@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CharacterPanel, CharacterSearch, EmojiGrid, EmojiTabs, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
-import type { DragEvent } from "react";
-import { captureResourceAccess, desktopResources } from "../../../shared/desktop/resources";
+import { captureFavoriteAccess, captureResourceAccess, desktopResources, type FavoriteResourceAccess } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
 import { invoke } from "../../../shared/lib/desktopInvoke";
+import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import { open } from "@tauri-apps/plugin-dialog";
 import { EmojiAddTile, EmojiFavoritesPanel, EmojiFavoriteTile } from "@deziro/ui-react/components/EmojiFavoriteTiles";
 import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
+import { createEmojiFavorites, favoriteImageExtensions, favoritePaths, type FavoriteInput } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
 
 interface EmojiPanelProps {
@@ -21,10 +22,10 @@ interface EmojiPanelProps {
   saveSetting: (key: string, val: string) => void;
 }
 
-function FavoriteImage({ path, name }: { path: string; name: string }) {
+function FavoriteImage({ path, name, generation }: { path: string; name: string; generation: number }) {
   const image = useRef<HTMLImageElement>(null);
   const [visible, setVisible] = useState(false);
-  const [result, setResult] = useState<{ path: string; src: string } | null>(null);
+  const [result, setResult] = useState<{ path: string; src: string; generation: number } | null>(null);
   useEffect(() => {
     const target = image.current;
     if (!target) return;
@@ -35,23 +36,20 @@ function FavoriteImage({ path, name }: { path: string; name: string }) {
   useEffect(() => {
     const controller = new AbortController();
     setResult(null);
-    if (!visible) return;
-    void schedulePreview(controller.signal, async () => desktopResources.favoritePreview(path, captureResourceAccess())).then(src => {
-      if (!controller.signal.aborted && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(src)) setResult({ path, src });
+    const access = visible ? captureFavoriteAccess() : null;
+    if (!access) return;
+    void schedulePreview(controller.signal, async () => desktopResources.favoritePreview(path, access)).then(src => {
+      if (!controller.signal.aborted && access.isCurrent() && /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(src)) {
+        setResult({ path, src, generation });
+      }
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [path, visible]);
-  return <img ref={image} decoding="async" src={visible && result?.path === path ? result.src : undefined} alt={name} />;
+  }, [path, visible, generation]);
+  const src = visible && result?.path === path && result.generation === generation ? result.src : undefined;
+  return <img ref={image} decoding="async" src={src} alt={name} />;
 }
 
-const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
-
-const normalizePath = (path: string) => path.trim();
-
-const isImagePath = (path: string) => {
-  const ext = path.split(".").pop()?.toLowerCase() || "";
-  return IMAGE_EXTS.has(ext);
-};
+const IMAGE_EXTS = new Set<string>(favoriteImageExtensions);
 
 const isImageFile = (file: File) => {
   if (file.type && file.type.startsWith("image/")) return true;
@@ -147,15 +145,6 @@ const resolveDropPaths = (payload: unknown): string[] => {
   return [];
 };
 
-const dedupeFavoritePaths = (paths: string[]) =>
-  Array.from(
-    new Set(
-      paths
-        .map(normalizePath)
-        .filter((path) => path && isImagePath(path))
-    )
-  );
-
 const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveSetting }: EmojiPanelProps) => {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
@@ -192,133 +181,62 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
   const [favoriteImportFailed, setFavoriteImportFailed] = useState(false);
   const hasFavorites = favorites.length > 0;
 
-  // The drag-drop listeners below are bound to the window, not to the favorites
-  // list: every path that mutates favorites goes through `setFavorites`'s
-  // updater form, so none of those handlers ever reads the current array. The
-  // only prop they close over is `saveSetting`, and a ref keeps them pointed at
-  // the latest one — which is what lets the listener effect run once instead of
-  // tearing down and re-registering all seven listeners on every edit.
-  const saveSettingRef = useRef(saveSetting);
+  const privacy = usePrivacySession();
+  const favoritesView = useRef({ order: favorites, setFavorites, saveSetting });
   useEffect(() => {
-    saveSettingRef.current = saveSetting;
-  }, [saveSetting]);
-
-  const persistFavorites = (updater: string[] | ((prev: string[]) => string[])) => {
-    setFavorites((prev) => {
-      const next = dedupeFavoritePaths(typeof updater === "function" ? updater(prev) : updater);
-      saveSettingRef.current("app.emoji_favorites", JSON.stringify(next));
-      return next;
-    });
+    favoritesView.current = { order: favorites, setFavorites, saveSetting };
+  }, [favorites, setFavorites, saveSetting]);
+  const [favoriteController] = useState(() => createEmojiFavorites({
+    list: desktopResources.favorites,
+    importPath: desktopResources.importFavorite,
+    importData: desktopResources.importFavoriteData,
+    remove: desktopResources.removeFavorite,
+  }, {
+    order: () => favoritesView.current.order,
+    publish: paths => {
+      const view = favoritesView.current;
+      view.order = paths;
+      view.setFavorites(paths);
+      view.saveSetting("app.emoji_favorites", JSON.stringify(paths));
+    },
+    reportFailure: setFavoriteImportFailed,
+  }));
+  const captureFavoriteAction = () => {
+    const access = captureFavoriteAccess();
+    return access ? favoriteController.bind(access) : null;
   };
 
-  const removeFavoritePath = async (path: string) => {
-    await desktopResources.removeFavorite(path, captureResourceAccess());
-    persistFavorites((prev) => prev.filter((p) => p !== path));
-  };
-
+  useEffect(() => () => favoriteController.invalidate(), [favoriteController]);
   useEffect(() => {
-    if (activeTab !== "favorites") return;
+    if (activeTab !== "favorites" || privacy.phase !== "ready") return;
+    const access = captureFavoriteAccess();
+    if (access) void favoriteController.reconcile(access);
+    return () => favoriteController.cancelRead();
+  }, [activeTab, favoriteController, privacy.generation, privacy.phase]);
 
-    let cancelled = false;
-    Promise.resolve().then(() => desktopResources.favorites(captureResourceAccess()))
-      .then((diskPaths) => {
-        if (cancelled) return;
-        const present = new Set(diskPaths);
-        const merged = dedupeFavoritePaths([...favorites.filter(path => present.has(path)), ...diskPaths]);
-        const current = dedupeFavoritePaths(favorites);
-        if (
-          merged.length === current.length &&
-          merged.every((path, index) => path === current[index])
-        ) {
-          return;
-        }
-        persistFavorites(merged);
-      })
-      .catch(console.error);
-
-    return () => {
-      cancelled = true;
-    };
-  }, [activeTab, favorites]);
-
-  const addFavoritePaths = async (paths: string[]) => {
-    const normalized = dedupeFavoritePaths(paths);
-    if (normalized.length === 0) return;
-    const saved = await Promise.all(
-      normalized.map(async (path) => {
-        try {
-          return await desktopResources.importFavorite(path, captureResourceAccess());
-        } catch (e) {
-          console.warn("Failed to save emoji favorite:", e);
-          return null;
-        }
-      })
-    );
-    const valid = saved.filter((p): p is string => typeof p === "string" && p.length > 0);
-    setFavoriteImportFailed(valid.length !== saved.length);
-    if (valid.length === 0) return;
-    persistFavorites((prev) => Array.from(new Set([...prev, ...valid])));
+  const addFavoritePaths = (paths: string[], access = captureFavoriteAccess()) => {
+    const filePaths = favoritePaths(paths);
+    if (access && filePaths.length) return favoriteController.import(filePaths.map(path => ({ path })), access);
+    return Promise.resolve();
   };
 
-  const addFavoriteFiles = async (files: FileList | File[]) => {
-    const fileList = files instanceof FileList ? Array.from(files) : files;
-    const paths: string[] = [];
-    const dataUrlFiles: { dataUrl: string; fileName: string }[] = [];
-
-    for (const file of fileList) {
+  const addFavoriteFiles = async (files: File[], access: FavoriteResourceAccess) => {
+    const sources: FavoriteInput[] = [];
+    for (const file of files) {
+      if (!access.isCurrent()) return;
       if (!isImageFile(file)) continue;
-      const filePath = (file as { path?: string }).path;
-      if (filePath) {
-        paths.push(filePath);
+      const path = (file as { path?: string }).path;
+      if (path) {
+        if (favoritePaths([path]).length) sources.push({ path });
       } else {
         try {
-          const dataUrl = await fileToDataUrl(file);
-          dataUrlFiles.push({ dataUrl, fileName: file.name });
-        } catch (e) {
-          console.warn("Failed to read dropped file:", e);
+          sources.push({ dataUrl: await fileToDataUrl(file), fileName: file.name });
+        } catch (error) {
+          console.warn("Failed to read dropped file:", error);
         }
       }
     }
-
-    if (paths.length > 0) {
-      await addFavoritePaths(paths);
-    }
-
-    if (dataUrlFiles.length > 0) {
-      const saved = await Promise.all(
-        dataUrlFiles.map(async ({ dataUrl, fileName }) => {
-          try {
-            return await desktopResources.importFavoriteData(dataUrl, captureResourceAccess(), fileName);
-          } catch (e) {
-            console.warn("Failed to save dropped data url:", e);
-            return null;
-          }
-        })
-      );
-      const valid = saved.filter((p): p is string => typeof p === "string" && p.length > 0);
-      if (valid.length > 0) {
-        persistFavorites((prev) => Array.from(new Set([...prev, ...valid])));
-      }
-    }
-  };
-
-  const addFavoriteDataUrls = async (dataUrls: string[]) => {
-    const normalized = dataUrls.map((url) => url.trim()).filter((url) => url.startsWith("data:"));
-    if (normalized.length === 0) return;
-    const saved = await Promise.all(
-      normalized.map(async (dataUrl) => {
-        try {
-          return await desktopResources.importFavoriteData(dataUrl, captureResourceAccess());
-        } catch (e) {
-          console.warn("Failed to save dropped data url:", e);
-          return null;
-        }
-      })
-    );
-    const valid = saved.filter((p): p is string => typeof p === "string" && p.length > 0);
-    if (valid.length > 0) {
-      persistFavorites((prev) => Array.from(new Set([...prev, ...valid])));
-    }
+    if (sources.length) await favoriteController.import(sources, access);
   };
 
   const { report, foregroundClipboard } = usePlatformCapabilities();
@@ -354,6 +272,8 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
   };
 
   const handleSelectFiles = async () => {
+    const access = captureFavoriteAction();
+    if (!access) return;
     setSelectingImages(true);
     setFavoriteImportFailed(false);
     try {
@@ -362,9 +282,9 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
         multiple: true,
         filters: [{ name: t("native_images"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
       });
-      if (selected) await addFavoritePaths(Array.isArray(selected) ? selected : [selected]);
+      if (selected) await addFavoritePaths(Array.isArray(selected) ? selected : [selected], access);
     } catch {
-      setFavoriteImportFailed(true);
+      if (access.isCurrent()) setFavoriteImportFailed(true);
     } finally {
       setSelectingImages(false);
     }
@@ -388,13 +308,6 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     return files;
   };
 
-  const handleDomFiles = async (files: File[] | FileList | null | undefined) => {
-    if (!files) return;
-    const fileList = files instanceof FileList ? Array.from(files) : files;
-    if (fileList.length === 0) return;
-    await addFavoriteFiles(fileList);
-  };
-
   const urlToDataUrl = async (url: string): Promise<string | null> => {
     try {
       const response = await fetch(url);
@@ -407,30 +320,23 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
   };
 
   const handleDomDropDataTransfer = async (dt: DataTransfer | null) => {
+    const access = captureFavoriteAction();
+    if (!access) return;
     const files = getFilesFromDataTransfer(dt);
     if (files.length > 0) {
-      await handleDomFiles(files);
+      await addFavoriteFiles(files, access);
       return;
     }
     const urls = getDropUrls(dt);
-    if (urls.length === 0) return;
-    const dataUrls = urls.filter((url) => url.startsWith("data:"));
-    if (dataUrls.length > 0) {
-      await addFavoriteDataUrls(dataUrls);
-    }
-    const httpUrls = urls.filter((url) => url.startsWith("http://") || url.startsWith("https://"));
+    const sources: FavoriteInput[] = urls.filter(url => url.startsWith("data:")).map(dataUrl => ({ dataUrl }));
+    const httpUrls = urls.filter(url => url.startsWith("http://") || url.startsWith("https://"));
     if (httpUrls.length > 0) {
-      const fetchedDataUrls = (await Promise.all(httpUrls.map(urlToDataUrl))).filter(
-        (u): u is string => u !== null
-      );
-      if (fetchedDataUrls.length > 0) {
-        await addFavoriteDataUrls(fetchedDataUrls);
+      const fetched = await Promise.all(httpUrls.map(urlToDataUrl));
+      for (const dataUrl of fetched) {
+        if (dataUrl) sources.push({ dataUrl });
       }
     }
-  };
-
-  const handleDomDrop = async (event: DragEvent<HTMLDivElement>) => {
-    await handleDomDropDataTransfer(event.dataTransfer);
+    if (sources.length) await favoriteController.import(sources, access);
   };
 
   useEffect(() => {
@@ -468,7 +374,8 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
         "alreadySaved" in payload &&
         Boolean((payload as { alreadySaved?: boolean }).alreadySaved);
       if (alreadySaved) {
-        persistFavorites((prev) => Array.from(new Set([...prev, ...paths])));
+        const access = captureFavoriteAccess();
+        if (access) void favoriteController.reconcile(access);
       } else {
         void addFavoritePaths(paths);
       }
@@ -556,8 +463,9 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
           }}
           onDrop={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragging(false);
-            void handleDomDrop(e);
+            void handleDomDropDataTransfer(e.dataTransfer);
           }}
         >
             <EmojiAddTile label={t("emoji_add_files") || "添加表情"} disabled={selectingImages} onAdd={() => void handleSelectFiles()} />
@@ -571,10 +479,13 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
                   removeLabel={t("delete") || "删除"}
                   removeVisible={isDeleteVisible}
                   onRevealRemove={() => setDeleteTarget(path)}
-                  onRemove={() => { void removeFavoritePath(path).catch(console.error); }}
+                  onRemove={() => {
+                    const access = captureFavoriteAccess();
+                    if (access) void favoriteController.remove(path, access);
+                  }}
                   onChoose={() => handleSend(path, "image")}
                 >
-                  <FavoriteImage path={path} name={name} />
+                  <FavoriteImage path={path} name={name} generation={privacy.generation} />
                 </EmojiFavoriteTile>
               );
             })}

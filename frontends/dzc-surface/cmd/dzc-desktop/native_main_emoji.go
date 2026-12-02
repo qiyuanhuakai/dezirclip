@@ -9,18 +9,15 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeEmojiPanel struct {
-	paths          []string
+	favoriteModel  emojifavorites.Controller
 	favorites      ui.ListState
 	thumbnails     nativeVisibleCache[string, ui.ImageSource]
-	read           uint64
-	ready, loading bool
-	changing       bool
-	loadError      bool
 	query, nextTab string
 	visibleTab     string
 	searching      bool
@@ -94,6 +91,9 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 	width, _ := c.Size()
 	kit.CharacterPanel(c.Key("character-panel"), width, func(contentWidth float32) {
 		panel := n.emojiPanel()
+		if panel.favoriteModel.Sync(n.emojiFavoriteScope()) {
+			panel.thumbnails = nativeVisibleCache[string, ui.ImageSource]{}
+		}
 		selected := n.emojiTab()
 		kit.CharacterTabs(c.Key("character-tabs"), []uikit.CharacterTab{
 			{ID: "emoji", Label: n.text("emoji_tab")},
@@ -113,7 +113,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 		results := panel.results[tab]
 		showSearch := tab != "favorites"
 		if tab == "favorites" {
-			showSearch = panel.loading && panel.visibleTab != "" && panel.visibleTab != "favorites"
+			showSearch = panel.favoriteModel.Loading() && panel.visibleTab != "" && panel.visibleTab != "favorites"
 		} else if panel.visibleTab == "favorites" {
 			// Keep the favorites layout until the character list and its search field can enter together.
 			if results == nil || results.query != query {
@@ -139,7 +139,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 		// tab strip and search input have independent, stable identity.
 		visible := tab
 		if panel.visibleTab != "" && panel.visibleTab != tab {
-			waiting := tab == "favorites" && panel.loading ||
+			waiting := tab == "favorites" && panel.favoriteModel.Loading() ||
 				tab != "favorites" && (results == nil || !composing && results.query != query)
 			if waiting {
 				visible = panel.visibleTab

@@ -47,6 +47,14 @@ func (l *Library) SystemFonts(ctx context.Context) ([]protocol.DesktopFont, erro
 	return application.SystemFonts(ctx, l.owner)
 }
 
+func (l *Library) FavoriteRequest(ctx context.Context, params protocol.EmojiFavoritesParams) (protocol.EmojiFavoritesResult, error) {
+	return application.FavoriteRequest(ctx, l.owner, params)
+}
+
+func (l *Library) ImportFavoriteDataOwned(ctx context.Context, instance string, epoch uint64, dataURL string) (string, error) {
+	return application.ImportFavoriteDataOwned(ctx, l.owner, instance, epoch, dataURL)
+}
+
 func (l *Library) EmojiFavorites(ctx context.Context, epoch uint64, path *string) (protocol.EmojiFavoritesResult, error) {
 	return application.EmojiFavorites(ctx, l.owner, epoch, path)
 }

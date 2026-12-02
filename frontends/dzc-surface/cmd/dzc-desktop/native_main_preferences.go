@@ -199,8 +199,8 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 		previous["app.font_mono"] != settings["app.font_mono"] {
 		n.historyLayoutRevision++
 	}
-	if panel := n.emoji; panel != nil && panel.ready && previous["app.emoji_favorites"] != settings["app.emoji_favorites"] {
-		panel.paths = favoriteOrder(panel.paths, settings["app.emoji_favorites"])
+	if panel := n.emoji; panel != nil && panel.favoriteModel.Ready() && previous["app.emoji_favorites"] != settings["app.emoji_favorites"] {
+		panel.favoriteModel.UpdateOrder(settings["app.emoji_favorites"])
 	}
 	if next := n.backgroundKey(n.history.State()); background != next && n.session != nil && n.window != nil {
 		if background.path != "" && next.path == "" && n.background.bitmap != nil {

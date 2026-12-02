@@ -422,12 +422,16 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		sourceExclusions:    nativePrivacyTextDraft{instance: "host", value: "Draft", dirty: true},
 		surfaceOpacityDraft: &opacity, temporarySearch: true,
 		emoji: &nativeEmojiPanel{
-			query: "heart",
-			paths: []string{"private.png"}, ready: true,
+			query:   "heart",
 			results: map[string]*nativeCharacterResults{"emoji": characters},
 		},
 	}
 	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1}, history.Filter{})
+	scope := n.emojiFavoriteScope()
+	read, ok := n.emoji.favoriteModel.BeginRead(scope)
+	if !ok || !n.emoji.favoriteModel.FinishRead(read, scope, []string{"private.png"}, "", nil) {
+		t.Fatal("could not populate the fixture favorites")
+	}
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "old clipboard value"}})
 	n.settingsScroll.Y, n.settingsStackScroll.Y = 120, 160
 	n.retireSession(true)
@@ -437,7 +441,7 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		n.displayedToggle("app.privacy_protection", true) {
 		t.Fatal("renewing the privacy snapshot discarded settings or reverted the pending switch")
 	}
-	if session.Err() == nil || n.history.Count() != 0 || n.emoji.ready || len(n.emoji.paths) != 0 ||
+	if session.Err() == nil || n.history.Count() != 0 || n.emoji.favoriteModel.Ready() || n.emoji.favoriteModel.Count() != 0 ||
 		n.emoji.query != "heart" || n.emoji.results["emoji"] != characters {
 		t.Fatal("renewing privacy must retire old reads and favorites while retaining the public character list")
 	}

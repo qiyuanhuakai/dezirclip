@@ -312,10 +312,16 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	n := nativeMain{showEmoji: true, preferences: map[string]string{
 		"app.language": "en", "app.emoji_panel_enabled": "true",
 	}}
+	setHistoryInstance(&n.history, "fixture")
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 11}})
+	n.history.SelectIndex(0)
 	generation := n.history.Generation()
 	panel := n.emojiPanel()
-	panel.ready = true
+	scope := n.emojiFavoriteScope()
+	read, ok := panel.favoriteModel.BeginRead(scope)
+	if !ok || !panel.favoriteModel.FinishRead(read, scope, nil, "", nil) {
+		t.Fatal("could not load fixture favorites")
+	}
 	view := ui.NewTester(n.view, 430, 420)
 	emoji := panel.results["emoji"]
 	if panel.visibleTab != "emoji" || emoji == nil || len(emoji.matches) == 0 {
@@ -351,9 +357,11 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	panel.searching = false
 	panel.query = ""
 	view.Frame()
-	if n.emoji != panel || !panel.ready || panel.visibleTab != "emoji" || panel.results["emoji"] != emoji || !n.showEmoji || n.history.Generation() != generation ||
+	if n.emoji != panel || !panel.favoriteModel.Ready() || panel.visibleTab != "emoji" || panel.results["emoji"] != emoji || !n.showEmoji || n.history.Generation() != generation ||
 		n.history.SelectedID() != 11 {
-		t.Fatal("changing tabs recreated the saved panel or history")
+		t.Fatalf("tab switch changed presentation: panel=%v favorites=%v tab=%q catalog=%v shown=%v history=%d/%d selected=%d",
+			n.emoji == panel, panel.favoriteModel.Ready(), panel.visibleTab, panel.results["emoji"] == emoji,
+			n.showEmoji, n.history.Generation(), generation, n.history.SelectedID())
 	}
 }
 
