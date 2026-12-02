@@ -43,7 +43,7 @@ func PrimaryPointerDown() bool {
 	return mask&(1<<8) != 0
 }
 
-var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) (mygo.Point, bool) {
+var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr, *uint32) (mygo.Point, bool) {
 	gdk, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		return nil
@@ -55,13 +55,15 @@ var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) (mygo.Point, b
 	var displayDefault func() uintptr
 	var seatDefault, seatPointer, widgetWindow, topLevel func(uintptr) uintptr
 	var windowAtPointer func(uintptr, *int32, *int32) uintptr
+	var devicePosition func(uintptr, uintptr, *int32, *int32, *uint32) uintptr
 	purego.RegisterLibFunc(&displayDefault, gdk, "gdk_display_get_default")
 	purego.RegisterLibFunc(&seatDefault, gdk, "gdk_display_get_default_seat")
 	purego.RegisterLibFunc(&seatPointer, gdk, "gdk_seat_get_pointer")
 	purego.RegisterLibFunc(&windowAtPointer, gdk, "gdk_device_get_window_at_position")
+	purego.RegisterLibFunc(&devicePosition, gdk, "gdk_window_get_device_position")
 	purego.RegisterLibFunc(&topLevel, gdk, "gdk_window_get_toplevel")
 	purego.RegisterLibFunc(&widgetWindow, gtk, "gtk_widget_get_window")
-	return func(handle uintptr) (mygo.Point, bool) {
+	return func(handle uintptr, buttons *uint32) (mygo.Point, bool) {
 		display := displayDefault()
 		if handle == 0 || display == 0 {
 			return mygo.Point{}, false
@@ -71,20 +73,34 @@ var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr) (mygo.Point, b
 			return mygo.Point{}, false
 		}
 		pointer := seatPointer(seat)
-		if pointer == 0 {
+		window := widgetWindow(handle)
+		if pointer == 0 || window == 0 {
 			return mygo.Point{}, false
 		}
 		var x, y int32
 		surface := windowAtPointer(pointer, &x, &y)
-		return mygo.Point{X: int(x), Y: int(y)}, surface != 0 && topLevel(surface) == widgetWindow(handle)
+		if buttons != nil {
+			devicePosition(window, pointer, nil, nil, buttons)
+		}
+		return mygo.Point{X: int(x), Y: int(y)}, surface != 0 && topLevel(surface) == window
 	}
 })
 
-// PointerOnWaylandSurface checks which client surface receives pointer events.
+// WaylandPointerState reports whether the pointer is over this surface and
+// whether a mouse button is held according to its GDK seat.
+func WaylandPointerState(window *mygo.Window) (inside, pressed bool) {
+	if contains := pointerOnWaylandSurface(); contains != nil {
+		var mask uint32
+		_, inside = contains(window.NativeHandle(), &mask)
+		pressed = mask&(7<<8) != 0
+	}
+	return inside, pressed
+}
+
 func PointerOnWaylandSurface(window *mygo.Window) bool {
 	if contains := pointerOnWaylandSurface(); contains != nil {
-		_, over := contains(window.NativeHandle())
-		return over
+		_, inside := contains(window.NativeHandle(), nil)
+		return inside
 	}
 	return false
 }
@@ -177,7 +193,7 @@ func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
 	deadline := time.Now().Add(120 * time.Millisecond)
 	var inspect func()
 	inspect = func() {
-		local, over := pointer(handle)
+		local, over := pointer(handle, nil)
 		if !over && time.Now().Before(deadline) {
 			time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
 			return

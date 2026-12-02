@@ -73,7 +73,7 @@ func initRelativeLayerInput() {
 					dy := field[float64](event, 72) - w.press.rootY
 					w.applyLayerDelta(dx, dy)
 				}
-				w.cancelLayerMove()
+				w.completeLayerMove()
 			}
 			return false
 		})
@@ -173,7 +173,12 @@ func openRelativeLayerInput() {
 		// GTK can have read both release and later motion in the same batch.
 		// Check its native button state before applying the relative queue.
 		gdkWindowGetDevicePosition(gtkWidgetGetWindow(w.win), m.device, nil, nil, &mask)
-		if mask&(1<<8) == 0 || relativeDispatchPending(relativeDisplay, relativeQueue) < 0 {
+		if mask&(1<<8) == 0 {
+			m.tick = 0
+			w.completeLayerMove()
+			return false
+		}
+		if relativeDispatchPending(relativeDisplay, relativeQueue) < 0 {
 			m.tick = 0
 			w.cancelLayerMove()
 			return false
@@ -229,13 +234,37 @@ func stopRelativeLayerInput(pointer ptr) {
 func (w *window) cancelLayerMove() {
 	m := w.layerMove
 	w.layerMove = nil
-	if m == nil || m.relative == 0 {
+	if m == nil {
+		return
+	}
+	if m.edge < 0 && m.moving && w.surface != nil {
+		// The next press at the same place on the moved title bar starts
+		// a new gesture. Only stationary clicks contribute to double-clicks.
+		w.surface.clicks = platform.ClickCounter{}
+	}
+	if m.relative == 0 {
 		return
 	}
 	if m.tick != 0 {
 		relativeRemoveTick(w.win, m.tick)
 	}
 	stopRelativeLayerInput(m.relative)
+}
+
+func (w *window) SetLayerMoveEnded(fn func()) bool {
+	if !w.layer {
+		return false
+	}
+	w.layerMoveEnded = fn
+	return true
+}
+
+func (w *window) completeLayerMove() {
+	m := w.layerMove
+	w.cancelLayerMove()
+	if m != nil && m.edge < 0 && m.moving && w.layerMoveEnded != nil {
+		w.layerMoveEnded()
+	}
 }
 
 func (w *window) applyLayerDelta(dx, dy float64) {

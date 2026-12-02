@@ -260,7 +260,11 @@ pub(crate) fn move_window(window: &WebviewWindow, dx: f64, dy: f64) -> bool {
 
 fn finish_placement(window: &WebviewWindow, panel: &LayerPanel, monitor: gtk::gdk::Monitor,
     (mut x, mut y): (i32, i32), free_x: i32) {
-    let edge = if y <= 12 {
+    let enabled = supports_edge_docking(window)
+        && window.state::<SettingsState>().edge_docking.load(Ordering::Relaxed);
+    let edge = if !enabled {
+        None
+    } else if y <= 12 {
         y = 0;
         Some(Edge::Top)
     } else if x <= 12 {

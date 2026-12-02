@@ -47,25 +47,66 @@ func containsPoint(r mygo.Rectangle, p mygo.Point) bool {
 
 // The main window owns its docking monitor. The resident never polls the cursor.
 type edgeDock struct {
-	dialogs        atomic.Int32
-	ignoreBlur     atomic.Bool
-	window         *mygo.Window
-	preview        *Preview
-	history        *History
-	enabled        bool
-	stop           chan struct{}
-	hidden         bool
-	autoPinned     bool
-	strip, monitor mygo.Rectangle
-	parked         mygo.Rectangle
-	tab            *mygo.Window
-	shown          time.Time
-	show           func()
+	dialogs          atomic.Int32
+	ignoreBlur       atomic.Bool
+	window           *mygo.Window
+	preview          *Preview
+	history          *History
+	enabled          bool
+	stop             chan struct{}
+	hidden           bool
+	autoPinned       bool
+	observeLayerMove bool
+	layerSnapped     bool
+	strip, monitor   mygo.Rectangle
+	parked           mygo.Rectangle
+	tab              *mygo.Window
+	shown            time.Time
+	show             func()
+}
+
+func (d *edgeDock) observeWaylandMoves() {
+	if layer, ok := any(d.window).(interface{ SetLayerMoveEnded(func()) bool }); ok {
+		d.observeLayerMove = layer.SetLayerMoveEnded(d.finishWaylandMove)
+	}
+}
+
+func (d *edgeDock) finishWaylandMove() {
+	if !d.enabled || !d.window.IsVisible() {
+		return
+	}
+	bounds := d.window.Bounds()
+	output := mygo.Screen.DisplayMatching(bounds).Bounds
+	if output.Width <= 0 || output.Height <= 0 {
+		return
+	}
+	right := output.X + max(0, output.Width-bounds.Width)
+	bottom := output.Y + max(0, output.Height-bounds.Height)
+	x := min(max(bounds.X, output.X), right)
+	y := min(max(bounds.Y, output.Y), bottom)
+	const snapDistance = 12
+	d.layerSnapped = true
+	switch {
+	case y-output.Y <= snapDistance:
+		y = output.Y
+	case x-output.X <= snapDistance:
+		x = output.X
+	case right-x <= snapDistance:
+		x = right
+	default:
+		d.layerSnapped = false
+	}
+	if x != bounds.X || y != bounds.Y {
+		d.window.SetPosition(x, y)
+	}
+	d.shown = time.Now()
+	d.syncPolling()
 }
 
 func (d *edgeDock) configure(enabled bool) {
 	d.enabled = enabled && dockingAvailable()
-	if !enabled {
+	if !d.enabled {
+		d.layerSnapped = false
 		if d.hidden && !d.window.IsDestroyed() {
 			d.reveal()
 		}
@@ -74,7 +115,8 @@ func (d *edgeDock) configure(enabled bool) {
 }
 
 func (d *edgeDock) syncPolling() {
-	if !d.enabled || d.tab != nil || d.window.IsDestroyed() || (!d.hidden && !d.window.IsVisible()) {
+	if !d.enabled || d.tab != nil || d.window.IsDestroyed() || (!d.hidden && !d.window.IsVisible()) ||
+		(d.observeLayerMove && !d.layerSnapped) {
 		if d.stop != nil {
 			close(d.stop)
 			d.stop = nil
@@ -123,8 +165,12 @@ func (d *edgeDock) tick() {
 	if d.dialogs.Load() != 0 || d.ignoreBlur.Load() {
 		return
 	}
+	parkDelay := 800 * time.Millisecond
+	if d.observeLayerMove {
+		parkDelay = 220 * time.Millisecond
+	}
 	if !d.hidden && (!w.IsVisible() || w.IsMinimized() || w.IsMaximized() || w.IsFullScreen() ||
-		d.preview.window != nil || time.Since(d.shown) < 800*time.Millisecond) {
+		d.preview.window != nil || time.Since(d.shown) < parkDelay) {
 		return
 	}
 	sample, ok := readDockSample(w)

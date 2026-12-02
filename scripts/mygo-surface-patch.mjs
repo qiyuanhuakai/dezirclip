@@ -204,9 +204,18 @@ function linuxPatches(source) {
 		connect(w.web, "button-release-event", relativeRelease, data)
 	}`);
   window = replacePatch(window, '\tw.closeWebViews()\n\tw.closed = true', '\tw.cancelLayerMove()\n\tw.closeWebViews()\n\tw.closed = true');
+  window = replacePatch(window, `\t\tw.altAlone = false
+		// GdkEventButton: time 20, button 52, x_root 64, y_root 72.`, `\t\t// The surface counts clicks itself. GTK's additional double-click
+		// event must not cancel the drag started by the actual press.
+		if w.layer && field[int32](event, 0) != 4 {
+			return false
+		}
+		w.altAlone = false
+		// GdkEventButton: time 20, button 52, x_root 64, y_root 72.`);
   window = replacePatch(window, '\t\tw.layerMove = nil', '\t\tw.cancelLayerMove()');
   window = replacePatch(window, 'w.layerMove = &layerMove{edge: edge, start: w.layerBounds()}', 'w.beginLayerMove(edge)');
   window = replacePatch(window, 'w.layerMove != nil && w.moveLayer(event)', 'w.layerMove != nil');
+  window = replacePatch(window, '\tlayerMove *layerMove', '\tlayerMove *layerMove\n\tlayerMoveEnded func()');
   window = replacePatch(window, `\tif w.layer {
 		// The compositor moves toplevels only: a layer surface follows the
 		// pointer itself.
@@ -262,6 +271,23 @@ func (w *window) applyLayerMove(dx, dy int) {
     ['internal/linux/dezirclip_relative_pointer.go', Buffer.from(relativeSource)]];
 }
 
+function layerMoveObserver(source) {
+  const file = 'window.go';
+  const window = replacePatch(source(file, '26750befc34219f2ef3f47addc4102d3beec906fee236abfbf9ba9c2d1fe9e55'),
+    'func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }',
+    `func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }
+
+// SetLayerMoveEnded observes completed user moves on a Wayland layer surface.
+// Programmatic placement and cancellation do not invoke it.
+func (w *Window) SetLayerMoveEnded(fn func()) bool {
+	return get(w, func(native platform.Window) bool {
+		layer, ok := native.(interface{ SetLayerMoveEnded(func()) bool })
+		return ok && layer.SetLayerMoveEnded(fn)
+	})
+}`);
+  return [file, Buffer.from(window)];
+}
+
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const goRun = argv => run(go, argv, { cwd: moduleRoot, env });
   const downloaded = JSON.parse(goRun(['mod', 'download', '-json', `${modulePath}@${version}`]));
@@ -285,7 +311,8 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
     if (sha256(bytes) !== digest) throw new Error(`Unreviewed MyGo source: ${path}`);
     return bytes.toString('utf8');
   }
-  const changes = new Map([['app.go', patchedApp], ...windowsPatches(verifiedSource), ...linuxPatches(verifiedSource)]);
+  const changes = new Map([['app.go', patchedApp], layerMoveObserver(verifiedSource),
+    ...windowsPatches(verifiedSource), ...linuxPatches(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }

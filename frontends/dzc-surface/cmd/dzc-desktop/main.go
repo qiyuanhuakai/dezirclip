@@ -253,6 +253,7 @@ func run() error {
 		dock := &shell.dock
 		dock.window, dock.preview, dock.history = win, preview, history
 		dock.show = func() { shell.requestShow(win, false, true) }
+		dock.observeWaylandMoves()
 		dock.configure(settings.EdgeDocking == "true")
 		win.OnBlur(func() {
 			preview.clear()

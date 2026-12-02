@@ -1,5 +1,5 @@
 {
-  "id": "mygo-v0.10.0-native-v8",
+  "id": "mygo-v0.10.0-native-v9",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
   "version": "v0.10.0",
@@ -10,6 +10,7 @@
   "patched_app_sha256": "98cc0f1e6a9cf5d8a0bd327099b89bfcf3b03f9da8b44a442951cd4575049ef6",
   "changed_files": [
     "app.go",
+    "window.go",
     "internal/windows/surface.go",
     "internal/windows/window.go",
     "internal/linux/surface.go",

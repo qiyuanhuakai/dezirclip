@@ -168,7 +168,7 @@ def activate_row(label):
     return False
 
 
-def check_docking_setting(resident, executable, database):
+def set_docking_setting(resident, executable, database, enabled, trace, pointer):
     def activate(label, *, include_offscreen=False):
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen),
                        f"{executable} did not show {label}")
@@ -184,10 +184,19 @@ def check_docking_setting(resident, executable, database):
         activate("General Settings" if executable == "dezirclip" else "General")
     wait(resident, lambda: visible_control("Edge Docking", exact=True, include_offscreen=True),
          f"{executable} did not expose the supported Edge Docking setting")
-    if executable == "dezirclip":
-        for value in ("true", "false"):
+    value = str(enabled).lower()
+    if not saved(value):
+        if executable == "dezirclip":
             activate("Edge Docking", include_offscreen=True)
-            wait(resident, lambda: saved(value), f"Tauri did not save edge docking as {value}")
+        else:
+            toggle = wait(resident, lambda: visible_control("Edge Docking", exact=True, role=Atspi.Role.CHECK_BOX),
+                          "MyGo Edge Docking switch is outside the visible settings")
+            rect = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
+            x, y = history_origin(trace)
+            point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+            change_left_button(pointer, True)
+            change_left_button(pointer, False)
+        wait(resident, lambda: saved(value), f"{executable} did not save edge docking as {value}")
     if visible_control("Follow Mouse Position", include_offscreen=True):
         raise RuntimeError(f"{executable} exposed follow-mouse positioning in native Wayland")
     activate("Close" if executable == "dezirclip" else "Back")
@@ -321,7 +330,7 @@ def history_origin(trace, *, committed=False):
     return int(left), int(top)
 
 
-def check_live_history_drag(resident, trace, pointer, *, snap_on_release):
+def check_live_history_drag(resident, trace, pointer, *, docking_edge=None):
     destroys = re.compile(r"zwp_relative_pointer_v1[@#]\d+\.destroy\(\)")
 
     def stopped():
@@ -334,7 +343,30 @@ def check_live_history_drag(resident, trace, pointer, *, snap_on_release):
         wait(resident, lambda: trace.read_text(errors="replace").count(".get_relative_pointer(") > existing,
              "The desktop did not attach the active Wayland drag pointer")
 
+    def parked_tab():
+        layers = mapped_layer_roles(trace)
+        if len(layers) != 1 or visible_control(MARKER):
+            return None
+        role, _ = layers[0]
+        log = trace.read_text(errors="replace")
+        sizes = re.findall(re.escape(role) + r"\.set_size\((\d+), (\d+)\)", log)
+        return role if sizes and sizes[-1] == tab_size else None
+
     x, y = history_origin(trace)
+    role, _ = mapped_layer_roles(trace)[0]
+    log = trace.read_text(errors="replace")
+    sizes = re.findall(re.escape(role) + r"\.configure\(\d+, (\d+), (\d+)\)", log)
+    if not sizes:
+        raise RuntimeError("The mapped history layer has no compositor dimensions")
+    width, height = map(int, sizes[-1])
+    held = (x + 46, 8)
+    released = (x + 46, 0) if docking_edge else held
+    tab_size, tab_point = ("76", "16"), (released[0] + width // 2, 8)
+    if docking_edge in ("left", "right"):
+        side = 0 if docking_edge == "left" else 1280 - width
+        held = (8 if docking_edge == "left" else side - 8, 96)
+        released = (side, 96)
+        tab_size, tab_point = ("16", "76"), (8 if docking_edge == "left" else 1272, 96 + height // 2)
     before_release = stopped()
     try:
         grab(x, y)
@@ -344,27 +376,44 @@ def check_live_history_drag(resident, trace, pointer, *, snap_on_release):
         move_relative(pointer, -22, 0)
         wait(resident, lambda: history_origin(trace, committed=True) == (x + 46, y),
              "The held Wayland window did not follow the reverse pointer movement")
-        move_relative(pointer, 0, 8 - y)
-        wait(resident, lambda: history_origin(trace, committed=True) == (x + 46, 8),
+        move_relative(pointer, held[0] - x - 46, held[1] - y)
+        wait(resident, lambda: history_origin(trace, committed=True) == held,
              "The Wayland window snapped before the mouse button was released")
     finally:
         change_left_button(pointer, False)
-    released_y = 0 if snap_on_release else 8
-    point_at(pointer, 1279, 719)
+    if not docking_edge:
+        point_at(pointer, 1279, 719)
     wait(resident, lambda: stopped() > before_release
-         and history_origin(trace, committed=True) == (x + 46, released_y),
+         and history_origin(trace, committed=True) == released,
          "The Wayland window did not settle at the expected location on release")
+    tab = None
+    if docking_edge:
+        if not history_surface(trace):
+            raise RuntimeError("The edge window hid under the pointer")
+        point_at(pointer, 1279, 719)
+        tab = wait(resident, parked_tab, f"The desktop did not park into the {docking_edge} edge tab")
+        point_at(pointer, *tab_point)
+        wait(resident, lambda: history_surface(trace), f"Hovering the {docking_edge} edge tab did not restore the history")
+        if history_origin(trace, committed=True) != released:
+            raise RuntimeError("Restoring from the edge tab changed the window position")
+    else:
+        time.sleep(.45)  # Beyond the enabled Wayland parking delay.
+        if not history_surface(trace) or parked_tab():
+            raise RuntimeError("The desktop parked even though edge docking was disabled")
     before_release = stopped()
     try:
-        grab(x + 46, released_y)
-        move_relative(pointer, -46, y - released_y)
+        grab(*released)
+        move_relative(pointer, x - released[0], y - released[1])
         wait(resident, lambda: history_origin(trace, committed=True) == (x, y), "The Wayland window could not drag back")
     finally:
         change_left_button(pointer, False)
     point_at(pointer, 1279, 719)
     wait(resident, lambda: stopped() > before_release and history_origin(trace, committed=True) == (x, y),
          "The Wayland window moved again after the button was released")
-    return {"initial": [x, y], "held": [x + 46, 8], "released": [x + 46, released_y]}
+    result = {"initial": [x, y], "held": list(held), "released": list(released)}
+    if tab is not None:
+        result["reopened_from_tab"] = True
+    return result
 
 
 def preview_content(label):
@@ -674,14 +723,15 @@ def check_desktop(executable, pointer, tray_items=None):
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
             if reopened["surface_role"] == "layer-shell":
-                result["live_history_drag"] = check_live_history_drag(
-                    resident, trace, pointer, snap_on_release=executable == "dezirclip")
+                result["live_history_drag"] = check_live_history_drag(resident, trace, pointer)
+                set_docking_setting(resident, executable, database, True, trace, pointer)
+                result["layer_shell_docking"] = {
+                    edge: check_live_history_drag(resident, trace, pointer, docking_edge=edge)
+                    for edge in ("top", "left", "right")
+                }
+                set_docking_setting(resident, executable, database, False, trace, pointer)
+                result["layer_shell_docking_setting_write"] = "passed"
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
-            if reopened["surface_role"] == "layer-shell":
-                check_docking_setting(resident, executable, database)
-                result["layer_shell_docking_setting"] = "available"
-                if executable == "dezirclip":
-                    result["layer_shell_docking_setting_write"] = "passed"
             if tagged_text:
                 check_tauri_tag_copy(resident, env, tagged_text)
                 result["tag_copy_without_target"] = "passed"

@@ -49,8 +49,9 @@ func readDockSample(w *mygo.Window) (dockSample, bool) {
 			return dockSample{}, false
 		}
 		bounds := w.Bounds()
+		inside, pressed := platform.WaylandPointerState(w)
 		return dockSample{
-			window: bounds, monitor: mygo.Screen.DisplayMatching(bounds).Bounds, inside: platform.PointerOnWaylandSurface(w),
+			window: bounds, monitor: mygo.Screen.DisplayMatching(bounds).Bounds, inside: inside, pressed: pressed,
 		}, true
 	}
 	p, mask, ok := platform.RootPointer()
