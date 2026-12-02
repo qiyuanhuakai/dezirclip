@@ -14,9 +14,12 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
+
+var backupTestAuthority = backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
 
 func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 	window := nativeMain{theme: "macos", mode: "light", preferences: map[string]string{"app.language": "en"}}
@@ -1007,9 +1010,12 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 	for i := range entries {
 		entries[i].Content = "This is an ordinary entry from the selected clipboard backup."
 	}
-	window.backup.SelectFile("fixture.json", nil, window.text)
-	window.backup.BeginInspection()
-	window.backup.ApplyInspection(protocol.BackupInspection{Entries: entries}, nil, window.text)
+	window.backup.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
+	if inspection, ok := window.backup.BeginInspection(backupTestAuthority); ok {
+		window.backup.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{Entries: entries}, nil, window.text)
+	} else {
+		t.Fatal("backup fixture did not start inspection")
+	}
 	tester := ui.NewTester(window.view, 250, 300)
 	if err := tester.Click(window.text("data.import.replace")); err != nil {
 		t.Fatal(err)
@@ -1025,7 +1031,7 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
 	export := native.NewBackupDialog(false)
-	export.SelectFile("fixture.json", nil, window.text)
+	export.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
 	window.backup = export
 	tester := ui.NewTester(window.view, 560, 420)
 	if err := tester.Click("Encrypted backup"); err != nil {
@@ -1038,22 +1044,28 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 		t.Fatalf("cancel did not close the backup dialog: %v", err)
 	}
 	restore := native.NewBackupDialog(true)
-	restore.SelectFile("fixture.dzc", nil, window.text)
-	restore.BeginInspection()
-	restore.ApplyInspection(protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)
+	restore.SelectFile("fixture.dzc", backupTestAuthority, nil, window.text)
+	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
+		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)
+	} else {
+		t.Fatal("backup fixture did not start inspection")
+	}
 	window.backup = restore
 	tester.Frame()
 	password := "DECRYPTION PASSPHRASE"
 	if tester.HasText(password) || !tester.HasText("Sample backup entry") || !restore.CanSubmit() {
 		t.Fatalf("the detected JSON backup should show its preview at an encrypted filename: %v", tester.Texts())
 	}
-	restore.SelectFile("fixture.json", nil, window.text)
+	restore.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
 	tester.Frame()
 	if restore.CanSubmit() {
 		t.Fatal("import was enabled before the new selection was inspected")
 	}
-	restore.BeginInspection()
-	restore.ApplyInspection(protocol.BackupInspection{Encrypted: true}, nil, window.text)
+	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
+		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{Encrypted: true}, nil, window.text)
+	} else {
+		t.Fatal("backup fixture did not start inspection")
+	}
 	tester.Frame()
 	if !tester.HasText(password) || tester.HasText("Sample backup entry") {
 		t.Fatalf("the detected encrypted backup should request a password at a JSON filename: %v", tester.Texts())

@@ -61,6 +61,7 @@ GO_CONTROLLER_CASES = {
         "TestOCRPreviewCancelsOnCollapseAndRejectsAnotherRow",
         "TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview",
     ),
+    "desktop/backuprestore": ("TestRestoreKeepsOriginalFileAndAuthority",),
     "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
@@ -89,6 +90,7 @@ GO_CONTROLLER_CASES = {
         "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/settings",
         "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/emoji",
         "TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions",
+        "TestNativeBackupFormatsAndReplaceConfirmation",
     ),
 }
 

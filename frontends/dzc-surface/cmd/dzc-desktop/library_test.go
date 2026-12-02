@@ -651,7 +651,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || len(preview) != 1 || preview[0].Content != "bridge-marker" {
 		t.Fatalf("backup preview: %+v %v", preview, err)
 	}
-	imported, err := library.ImportBackup(ctx, epoch, file, "merge", nil)
+	imported, err := library.ImportBackup(ctx, protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: file, Mode: "merge", Passphrase: nil})
 	if err != nil || imported.Imported != 1 || imported.Mode != "merge" {
 		t.Fatalf("import: %+v %v", imported, err)
 	}
@@ -667,7 +667,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err := os.WriteFile(collision, changedBackup, 0600); err != nil {
 		t.Fatal(err)
 	}
-	imported, err = library.ImportBackup(ctx, epoch, collision, "merge", nil)
+	imported, err = library.ImportBackup(ctx, protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: collision, Mode: "merge", Passphrase: nil})
 	if err != nil || imported.Imported != 0 || imported.Skipped != 1 || imported.Mode != "merge" {
 		t.Fatalf("merge did not report its occupied ID: %+v %v", imported, err)
 	}
@@ -676,7 +676,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || exportedBackup.Count != 1 || exportedBackup.Encrypted {
 		t.Fatalf("JSON export: %+v %v", exportedBackup, err)
 	}
-	inspection, err := library.InspectBackup(ctx, epoch, plain)
+	inspection, err := library.InspectBackup(ctx, protocol.BackupPreviewParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: plain})
 	if err != nil || inspection.Encrypted || len(inspection.Entries) != 1 || inspection.Entries[0].Content != "bridge-marker" {
 		t.Fatalf("exported JSON inspection: %+v %v", inspection, err)
 	}
@@ -686,23 +686,29 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || !exportedBackup.Encrypted || exportedBackup.Count != 1 {
 		t.Fatalf("encrypted export: %+v %v", exportedBackup, err)
 	}
-	inspection, err = library.InspectBackup(ctx, epoch, encrypted)
+	inspection, err = library.InspectBackup(ctx, protocol.BackupPreviewParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted})
 	if err != nil || !inspection.Encrypted || len(inspection.Entries) != 0 {
 		t.Fatalf("encrypted backup inspection: %+v %v", inspection, err)
 	}
 	if _, err := library.PreviewBackup(ctx, epoch, encrypted); err == nil {
 		t.Fatal("legacy JSON preview accepted an encrypted backup")
 	}
-	if _, err := library.InspectBackup(ctx, epoch+1, encrypted); err == nil {
+	if _, err := library.InspectBackup(ctx, protocol.BackupPreviewParams{ServiceInstanceId: instance, ExpectedEpoch: epoch + 1, Path: encrypted}); err == nil {
 		t.Fatal("backup inspection ignored the private-session epoch")
 	}
-	if _, err := library.ImportBackup(ctx, epoch, encrypted, "replace", &wrong); err == nil {
+	if _, err := library.ImportBackup(ctx, protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &wrong}); err == nil {
 		t.Fatal("wrong backup passphrase accepted")
 	}
 	if page, err := library.Page(ctx, protocol.DesktopPageParams{Limit: 10}, epoch); err != nil || len(page) != 1 {
 		t.Fatalf("failed replacement changed history: %d %v", len(page), err)
 	}
-	imported, err = library.ImportBackup(ctx, epoch, encrypted, "replace", &password)
+	restore := protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &password}
+	wrongBackupHost := restore
+	wrongBackupHost.ServiceInstanceId = "replaced-host"
+	if _, err := library.ImportBackup(ctx, wrongBackupHost); err == nil {
+		t.Fatal("backup replacement was accepted by a different Host")
+	}
+	imported, err = library.ImportBackup(ctx, restore)
 	if err != nil || imported.Imported != 1 || imported.Mode != "replace" {
 		t.Fatalf("encrypted restore: %+v %v", imported, err)
 	}

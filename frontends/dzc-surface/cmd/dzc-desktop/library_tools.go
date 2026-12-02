@@ -27,12 +27,12 @@ func (l *Library) PreviewBackup(ctx context.Context, epoch uint64, path string) 
 	return application.PreviewBackup(ctx, l.owner, epoch, path)
 }
 
-func (l *Library) InspectBackup(ctx context.Context, epoch uint64, path string) (protocol.BackupInspection, error) {
-	return application.InspectBackup(ctx, l.owner, epoch, path)
+func (l *Library) InspectBackup(ctx context.Context, params protocol.BackupPreviewParams) (protocol.BackupInspection, error) {
+	return application.InspectBackup(ctx, l.owner, params)
 }
 
-func (l *Library) ImportBackup(ctx context.Context, epoch uint64, path, mode string, passphrase *string) (protocol.BackupImportResult, error) {
-	return application.ImportBackup(ctx, l.owner, epoch, path, mode, passphrase)
+func (l *Library) ImportBackup(ctx context.Context, params protocol.BackupImportParams) (protocol.BackupImportResult, error) {
+	return application.ImportBackup(ctx, l.owner, params)
 }
 
 func (l *Library) ExportBackup(ctx context.Context, epoch uint64, path, format string, passphrase *string) (protocol.BackupExportResult, error) {

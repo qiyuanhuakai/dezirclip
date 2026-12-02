@@ -4,27 +4,34 @@ import (
 	"testing"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 )
 
 func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 	text := func(key string, _ ...string) string { return key }
 	form := NewBackupDialog(true)
-	form.mode = "replace"
-	if !form.SelectFile("first.json", nil, text) || form.BeginInspection() != "first.json" {
+	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
+	form.restore.SetMode("replace")
+	form.SelectFile("first.json", authority, nil, text)
+	request, ok := form.BeginInspection(authority)
+	if !ok || request.Target().Path != "first.json" {
 		t.Fatal("the selected import did not start inspection")
 	}
 	form.ClearPreview()
-	form.ApplyInspection(protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil, text)
+	form.ApplyInspection(request, authority, protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil, text)
 	if len(form.preview) != 0 || form.CanSubmit() {
 		t.Fatal("a late inspection restored the preview or bypassed replacement confirmation")
 	}
-	form.replaceConfirmed = true
-	if request, ready := form.Submission(text); !ready || request.Path != "first.json" || request.Mode != "replace" {
+	form.restore.SetConfirmed(true)
+	if request, ready := form.Submission(authority, text); !ready || request.Path != "first.json" || request.Mode != "replace" {
 		t.Fatal("confirmed replacement did not apply to the selected file")
 	}
-	form.SelectFile("second.json", nil, text)
-	form.BeginInspection()
-	form.ApplyInspection(protocol.BackupInspection{Encrypted: true}, nil, text)
+	form.SelectFile("second.json", authority, nil, text)
+	request, ok = form.BeginInspection(authority)
+	if !ok {
+		t.Fatal("the replacement file did not start inspection")
+	}
+	form.ApplyInspection(request, authority, protocol.BackupInspection{Encrypted: true}, nil, text)
 	if form.CanSubmit() || !form.Encrypted() {
 		t.Fatal("a new file inherited the previous file's confirmation or format")
 	}
@@ -39,18 +46,20 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	text := func(key string, _ ...string) string { return key }
 	form := NewBackupDialog(true)
-	if !form.SelectFile("selected.json", nil, text) {
+	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
+	if !form.SelectFile("selected.json", authority, nil, text) {
 		t.Fatal("selection did not stage an inspection")
 	}
 	form.ClearPreview()
-	if path := form.BeginInspection(); path != "selected.json" {
-		t.Fatalf("a chooser blur discarded the pending selection: %q", path)
+	request, ok := form.BeginInspection(authority)
+	if !ok || request.Target().Path != "selected.json" {
+		t.Fatal("a chooser blur discarded the pending selection")
 	}
-	if path := form.BeginInspection(); path != "" {
-		t.Fatalf("repeated focus started a second inspection: %q", path)
+	if _, ok := form.BeginInspection(authority); ok {
+		t.Fatal("repeated focus started a second inspection")
 	}
 	form.ClearPreview()
-	form.ApplyInspection(protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil, text)
+	form.ApplyInspection(request, authority, protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil, text)
 	if len(form.preview) != 0 {
 		t.Fatal("inspection restored a preview after the window lost focus")
 	}

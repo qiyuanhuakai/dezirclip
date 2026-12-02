@@ -8,28 +8,31 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 // BackupDialog holds the file selection, passphrase and visible preview on the UI thread.
 type BackupDialog struct {
-	open, restoring, replaceConfirmed  bool
-	format, mode, path                 string
+	open, restoring                    bool
+	format, path                       string
+	restore                            backuprestore.Controller
 	passphrase, confirmation           string
 	passphraseError, confirmationError string
 	message                            string
 	preview                            []protocol.BackupPreviewRow
-	previewAllowed, inspectionPending  bool
+	previewAllowed                     bool
 }
 
 type BackupSubmission struct {
 	Path, Mode, Format string
 	Passphrase         *string
+	Authority          backuprestore.Authority
 }
 
 func NewBackupDialog(restoring bool) *BackupDialog {
 	if restoring {
-		return &BackupDialog{open: true, restoring: true, mode: "merge"}
+		return &BackupDialog{open: true, restoring: true}
 	}
 	return &BackupDialog{open: true, format: "json"}
 }
@@ -42,14 +45,23 @@ func (b *BackupDialog) ClearPreview() bool {
 
 func (b *BackupDialog) Close() {
 	b.ClearPreview()
-	b.open, b.passphrase, b.confirmation, b.inspectionPending = false, "", "", false
+	b.open, b.passphrase, b.confirmation = false, "", ""
+	b.restore = backuprestore.Controller{}
 }
 
-func (b *BackupDialog) Encrypted() bool { return b.format == "encrypted" }
+func (b *BackupDialog) Encrypted() bool {
+	if b.restoring {
+		return b.restore.Encrypted()
+	}
+	return b.format == "encrypted"
+}
 func (b *BackupDialog) Restoring() bool { return b.restoring }
 
 func (b *BackupDialog) CanSubmit() bool {
-	return b.open && b.path != "" && b.format != "" && (!b.restoring || b.mode != "replace" || b.replaceConfirmed)
+	if b.restoring {
+		return b.open && b.restore.CanSubmit()
+	}
+	return b.open && b.path != "" && b.format != ""
 }
 
 func (b *BackupDialog) BeginSelection() (restoring, encrypted bool) {
@@ -58,7 +70,7 @@ func (b *BackupDialog) BeginSelection() (restoring, encrypted bool) {
 }
 
 // SelectFile reports whether the selected file needs to be inspected.
-func (b *BackupDialog) SelectFile(path string, err error, text func(string, ...string) string) bool {
+func (b *BackupDialog) SelectFile(path string, authority backuprestore.Authority, err error, text func(string, ...string) string) bool {
 	if err != nil {
 		b.message = text("native_backup_picker_failed")
 		return false
@@ -67,42 +79,50 @@ func (b *BackupDialog) SelectFile(path string, err error, text func(string, ...s
 		return false
 	}
 	b.ClearPreview()
-	b.path, b.replaceConfirmed, b.inspectionPending = path, false, b.restoring
 	if b.restoring {
-		b.format, b.passphrase, b.passphraseError = "", "", ""
+		b.restore.Select(backuprestore.Target{Path: path, Authority: authority})
+		b.passphrase, b.passphraseError = "", ""
+		return true
 	}
-	return b.restoring
+	b.path = path
+	return false
 }
 
-func (b *BackupDialog) BeginInspection() string {
-	if !b.inspectionPending {
-		return ""
+func (b *BackupDialog) BeginInspection(authority backuprestore.Authority) (backuprestore.Inspection, bool) {
+	request, ok := b.restore.BeginInspection(authority)
+	if ok {
+		b.previewAllowed = true
 	}
-	b.inspectionPending = false
-	b.previewAllowed = true
-	return b.path
+	return request, ok
 }
 
-func (b *BackupDialog) ApplyInspection(inspection protocol.BackupInspection, err error, text func(string, ...string) string) {
+func (b *BackupDialog) ApplyInspection(request backuprestore.Inspection, authority backuprestore.Authority, inspection protocol.BackupInspection, err error, text func(string, ...string) string) {
+	if !b.restore.ResolveInspection(request, authority, inspection.Encrypted, err == nil) {
+		return
+	}
 	if err != nil {
 		b.message = text("native_backup_preview_failed")
 		return
-	}
-	b.format = "json"
-	if inspection.Encrypted {
-		b.format = "encrypted"
 	}
 	if b.previewAllowed {
 		b.preview = inspection.Entries
 	}
 }
 
-func (b *BackupDialog) Submission(text func(string, ...string) string) (BackupSubmission, bool) {
+func (b *BackupDialog) Submission(authority backuprestore.Authority, text func(string, ...string) string) (BackupSubmission, bool) {
 	if !b.CanSubmit() {
 		return BackupSubmission{}, false
 	}
 	b.passphraseError, b.confirmationError, b.message = "", "", ""
-	request := BackupSubmission{Path: b.path, Mode: b.mode, Format: b.format}
+	request := BackupSubmission{Path: b.path, Format: b.format}
+	if b.restoring {
+		selection, ok := b.restore.Submission(authority)
+		if !ok {
+			b.message = text("native_backup_preview_failed")
+			return BackupSubmission{}, false
+		}
+		request = BackupSubmission{Path: selection.Path, Mode: selection.Mode, Authority: selection.Authority}
+	}
 	if b.Encrypted() {
 		if b.restoring && b.passphrase == "" {
 			b.passphraseError = text("native_backup_password_required")
@@ -154,8 +174,12 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 		} else {
 			b.exportFields(c, kit, text, busy)
 		}
+		path := b.path
+		if b.restoring {
+			path = b.restore.Path()
+		}
 		kit.BackupField(c, uikit.BackupFieldOptions{
-			Label: text("data_path"), Value: &b.path, BrowseLabel: text("browse_file"),
+			Label: text("data_path"), Value: &path, BrowseLabel: text("browse_file"),
 			ReadOnly: true, Disabled: busy, OnBrowse: func() { browse(title) },
 		})
 		if b.restoring && b.Encrypted() {
@@ -182,17 +206,20 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 }
 
 func (b *BackupDialog) importFields(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, busy bool) {
-	if kit.BackupChoices(c, text("data.import.mode"), &b.mode, []uikit.SelectOption{
+	mode := b.restore.Mode()
+	if kit.BackupChoices(c, text("data.import.mode"), &mode, []uikit.SelectOption{
 		{Value: "merge", Label: text("data.import.merge")},
 		{Value: "replace", Label: text("data.import.replace")},
 	}, busy) {
-		b.replaceConfirmed = false
-		if b.format != "" {
+		b.restore.SetMode(mode)
+		if b.restore.Ready() {
 			b.message = ""
 		}
 	}
-	if b.mode == "replace" {
-		kit.BackupReplaceConfirmation(c, &b.replaceConfirmed, text("native_backup_replace_confirm"), busy || b.format == "")
+	if mode == "replace" {
+		confirmed := b.restore.Confirmed()
+		kit.BackupReplaceConfirmation(c, &confirmed, text("native_backup_replace_confirm"), busy || !b.restore.Ready())
+		b.restore.SetConfirmed(confirmed)
 	}
 }
 

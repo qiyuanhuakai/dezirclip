@@ -5,10 +5,17 @@ use std::path::Path;
 use tauri::State;
 
 #[tauri::command]
-pub async fn import_from_file(host: State<'_, DesktopHost>, path: String, mode: String, passphrase: Option<String>, expected_epoch: Option<u64>) -> Result<ImportSummaryResponse, String> {
-    let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
-    host.blocking_call(Method::DesktopBackupImport, BackupImportParams { service_instance_id: state.service_instance_id,
-        expected_epoch: expected_epoch.unwrap_or(state.privacy_epoch), path, mode, passphrase }, "BackupImportResult").await
+pub async fn import_from_file(
+    host: State<'_, DesktopHost>,
+    path: String,
+    mode: String,
+    passphrase: Option<String>,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> Result<ImportSummaryResponse, String> {
+    host.blocking_call(Method::DesktopBackupImport, BackupImportParams {
+        service_instance_id: expected_host_instance_id, expected_epoch, path, mode, passphrase,
+    }, "BackupImportResult").await
 }
 
 #[tauri::command]
@@ -21,11 +28,14 @@ pub async fn preview_backup_file(host: State<'_, DesktopHost>, path: String) -> 
 }
 
 #[tauri::command]
-pub async fn inspect_backup_file(host: State<'_, DesktopHost>, path: String, expected_epoch: Option<u64>) -> Result<BackupInspection, String> {
-    let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
+pub async fn inspect_backup_file(
+    host: State<'_, DesktopHost>,
+    path: String,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> Result<BackupInspection, String> {
     let capabilities: CapabilityReport = host.call(Method::Capabilities, serde_json::json!({}), "CapabilityReport").await?;
-    let params = BackupPreviewParams { service_instance_id: state.service_instance_id,
-        expected_epoch: expected_epoch.unwrap_or(state.privacy_epoch), path };
+    let params = BackupPreviewParams { service_instance_id: expected_host_instance_id, expected_epoch, path };
     if capabilities.methods.iter().any(|method| method == "desktop.backup.inspect") {
         return host.blocking_call(Method::DesktopBackupInspect, params, "BackupInspection").await;
     }

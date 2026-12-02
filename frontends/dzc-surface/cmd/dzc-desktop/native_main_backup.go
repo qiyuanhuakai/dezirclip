@@ -8,10 +8,16 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
+
+func (n *nativeMain) backupAuthority() backuprestore.Authority {
+	state := n.history.State()
+	return backuprestore.Authority{HostInstanceID: state.ServiceInstanceId, Epoch: state.PrivacyEpoch}
+}
 
 func (n *nativeMain) closeBackup() {
 	if form := n.backup; form != nil {
@@ -52,6 +58,7 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 	n.mutating = true
 	session, window, language := n.session, n.window, n.language()
 	restoring, encrypted := form.BeginSelection()
+	authority := n.backupAuthority()
 	n.shell.dock.dialogs.Add(1)
 	go func() {
 		path, err := native.PickBackupFile(window, title, language.text, restoring, encrypted)
@@ -61,11 +68,13 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 			if n.backup != form {
 				return
 			}
-			selected := form.SelectFile(path, err, n.text)
 			if window.IsVisible() && !window.IsMinimized() && !window.IsFocused() {
 				window.Focus()
 			}
-			if selected {
+			if restoring && n.backupAuthority() != authority {
+				return
+			}
+			if form.SelectFile(path, authority, err, n.text) {
 				n.inspectFocusedBackup()
 			}
 		})
@@ -78,20 +87,22 @@ func (n *nativeMain) inspectFocusedBackup() {
 		!window.IsVisible() || !platform.WindowFocused(window) {
 		return
 	}
-	path := form.BeginInspection()
-	if path == "" {
+	inspection, ok := form.BeginInspection(n.backupAuthority())
+	if !ok {
 		return
 	}
 	n.mutating = true
-	session, epoch := n.session, n.history.State().PrivacyEpoch
+	session, target, library := n.session, inspection.Target(), n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
 		defer cancel()
-		inspection, err := n.library.InspectBackup(ctx, epoch, path)
+		result, err := library.InspectBackup(ctx, protocol.BackupPreviewParams{
+			Path: target.Path, ServiceInstanceId: target.HostInstanceID, ExpectedEpoch: target.Epoch,
+		})
 		n.update(session, func() {
 			n.mutating = false
-			if n.backup == form && n.history.State().PrivacyEpoch == epoch {
-				form.ApplyInspection(inspection, err, n.text)
+			if n.backup == form {
+				form.ApplyInspection(inspection, n.backupAuthority(), result, err, n.text)
 			}
 		})
 	}()
@@ -101,25 +112,28 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 	if n.session == nil || n.backup != form || n.mutating || n.private {
 		return
 	}
-	request, valid := form.Submission(n.text)
+	request, valid := form.Submission(n.backupAuthority(), n.text)
 	if !valid {
 		return
 	}
 	n.mutating = true
-	session, epoch, restoring := n.session, n.history.State().PrivacyEpoch, form.Restoring()
+	session, epoch, restoring, library := n.session, n.history.State().PrivacyEpoch, form.Restoring(), n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 2*time.Minute)
 		defer cancel()
 		var err error
 		var receipt protocol.BackupImportResult
 		if restoring {
-			receipt, err = n.library.ImportBackup(ctx, epoch, request.Path, request.Mode, request.Passphrase)
+			receipt, err = library.ImportBackup(ctx, protocol.BackupImportParams{
+				Path: request.Path, Mode: request.Mode, Passphrase: request.Passphrase,
+				ServiceInstanceId: request.Authority.HostInstanceID, ExpectedEpoch: request.Authority.Epoch,
+			})
 		} else {
-			_, err = n.library.ExportBackup(ctx, epoch, request.Path, request.Format, request.Passphrase)
+			_, err = library.ExportBackup(ctx, epoch, request.Path, request.Format, request.Passphrase)
 		}
 		n.update(session, func() {
 			n.mutating = false
-			if n.backup != form {
+			if n.backup != form || (restoring && n.backupAuthority() != request.Authority) {
 				return
 			}
 			if err != nil {

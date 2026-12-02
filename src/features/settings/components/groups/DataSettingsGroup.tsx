@@ -1,5 +1,6 @@
+import { createBackupRestore } from "../../controller/backupRestore";
 import { displayPath } from "../../utils/displayPath";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { open, save, ask, message } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
@@ -157,12 +158,12 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
     const [passphraseError, setPassphraseError] = useState("");
     const [previewEntries, setPreviewEntries] = useState<Array<{ content: string }>>([]);
 
-    const selection = useRef(0);
+    const [restore] = useState(createBackupRestore);
     useEffect(() => {
         const unsubscribe = subscribePrivacyInvalidation(scope => {
             setPreviewEntries([]);
             if (scope === "all") {
-                selection.current++;
+                restore.clear();
                 setFilePath("");
                 setFormat(null);
                 setReplaceConfirmed(false);
@@ -171,15 +172,28 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
                 setFailure("");
             }
         });
-        return () => { selection.current++; unsubscribe(); };
-    }, []);
+        return () => { restore.clear(); unsubscribe(); };
+    }, [restore]);
 
     const handleBrowse = async () => {
-        const request = ++selection.current;
+        const access = beginPrivacyAccess("list");
+        const stamp = getMainPageStamp();
+        if (!access || !stamp || stamp.epoch !== access.epoch) {
+            setFailure(t("native_backup_preview_failed"));
+            return;
+        }
+        const authority = {
+            expectedHostInstanceId: stamp.instanceId,
+            expectedEpoch: access.epoch,
+            isCurrent: () => access.isCurrent() && getMainPageStamp()?.instanceId === stamp.instanceId,
+        };
+        const request = restore.beginPicker();
         setPicking(true);
         try {
             const path = await open({ multiple: false, filters: [{ name: "Backup", extensions: ["json", "dzc", "tiez"] }] });
-            if (!path || request !== selection.current) return;
+            if (!path) return;
+            const source = restore.select(request, path, authority);
+            if (!source) return;
             setFilePath(path);
             setFormat(null);
             setFailure("");
@@ -189,18 +203,18 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
             setPassphraseError("");
 
             try {
-                const access = beginPrivacyAccess("list");
                 const previewAccess = beginPrivacyAccess();
-                if (!access) throw new Error("PrivacyStateUnavailable");
-                const inspection = await invoke<BackupInspection>("inspect_backup_file", { path, expectedEpoch: access.epoch });
-                if (request !== selection.current || !access.isCurrent()) return;
+                const inspection = await invoke<BackupInspection>("inspect_backup_file", {
+                    path, expectedEpoch: authority.expectedEpoch, expectedHostInstanceId: authority.expectedHostInstanceId,
+                });
+                if (!restore.pickerIsCurrent(request) || !restore.acceptInspection(source)) return;
                 setFormat(inspection.encrypted ? "encrypted" : "json");
                 if (previewAccess?.isCurrent()) setPreviewEntries(inspection.entries);
             } catch {
-                if (request === selection.current) setFailure(t("native_backup_preview_failed"));
+                if (restore.pickerIsCurrent(request) && authority.isCurrent()) setFailure(t("native_backup_preview_failed"));
             }
         } catch {
-            if (request === selection.current) setFailure(t("native_backup_picker_failed"));
+            if (restore.pickerIsCurrent(request) && authority.isCurrent()) setFailure(t("native_backup_picker_failed"));
         } finally {
             setPicking(false);
         }
@@ -213,8 +227,8 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
             setPassphraseError(t("native_backup_password_required"));
             return;
         }
-        const access = beginPrivacyAccess("list");
-        if (!access) {
+        const source = restore.beginImport();
+        if (!source) {
             setFailure(t("native_backup_import_failed"));
             return;
         }
@@ -223,17 +237,16 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
         setImporting(true);
         try {
             const receipt = await invoke<BackupImportReceipt>("import_from_file", {
-                path: filePath,
+                ...source,
                 mode,
                 passphrase: format === "encrypted" ? passphrase : undefined,
-                expectedEpoch: access.epoch,
             });
-            if (access.isCurrent()) {
+            if (restore.finishImport()) {
                 onComplete(receipt);
                 onClose();
             }
         } catch {
-            setFailure(t("native_backup_import_failed"));
+            if (restore.finishImport()) setFailure(t("native_backup_import_failed"));
         } finally {
             setImporting(false);
         }
