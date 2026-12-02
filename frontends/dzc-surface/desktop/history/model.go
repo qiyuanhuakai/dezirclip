@@ -14,6 +14,7 @@ type Filter struct {
 type Request struct {
 	owner        *Model
 	generation   uint64
+	readSequence uint64
 	state        protocol.RuntimeState
 	filter       Filter
 	offset       uint32
@@ -86,6 +87,7 @@ func (h *Model) MoveSelection(delta int) {
 type Model struct {
 	state        protocol.RuntimeState
 	generation   uint64
+	readSequence uint64
 	filter       Filter
 	rows         []protocol.DesktopEntry
 	selected     int
@@ -248,14 +250,18 @@ func ReadRange(ctx context.Context, request Request, read ReadPage) (Page, error
 	return page, nil
 }
 
+// InvalidateRead retires the current request without changing the visible rows.
+func (h *Model) InvalidateRead() { h.readSequence++ }
+
 func (h *Model) Request() Request {
 	return Request{
-		owner: h, generation: h.generation, state: h.state, filter: h.filter, offset: h.nextOffset(), refreshLimit: h.refreshLimit,
+		owner: h, generation: h.generation, readSequence: h.readSequence, state: h.state, filter: h.filter, offset: h.nextOffset(), refreshLimit: h.refreshLimit,
 	}
 }
 
 func (h *Model) Accepts(request Request) bool {
-	return request.owner == h && request.generation == h.generation && request.refreshLimit == h.refreshLimit && request.offset == h.nextOffset()
+	return request.owner == h && request.generation == h.generation && request.readSequence == h.readSequence &&
+		request.refreshLimit == h.refreshLimit && request.offset == h.nextOffset()
 }
 
 func (h *Model) Apply(request Request, page Page) bool {

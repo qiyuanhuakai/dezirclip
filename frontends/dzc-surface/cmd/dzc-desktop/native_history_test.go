@@ -360,6 +360,29 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 	}
 }
 
+func TestNativeSupersededReadCannotFinishReplacement(t *testing.T) {
+	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
+	n := nativeMain{reading: true}
+	n.history.Reset(state, history.Filter{})
+	stale, stopStale := context.WithCancel(context.Background())
+	n.stopRead = stopStale
+	oldRequest := n.history.Request()
+	n.cancelHistoryRead()
+
+	active, stopActive := context.WithCancel(context.Background())
+	defer stopActive()
+	n.stopRead = stopActive
+	request := n.history.Request()
+	if n.finishHistoryRead(oldRequest, history.Page{}, stale.Err()) || !n.reading || n.failed ||
+		n.stopRead == nil || active.Err() != nil {
+		t.Fatal("the cancelled read changed the state of a replacement for the same page")
+	}
+	page := history.Page{State: state, Rows: []protocol.DesktopEntry{{Id: 8}}}
+	if !n.finishHistoryRead(request, page, nil) || n.reading || n.failed || n.history.Count() != 1 {
+		t.Fatal("the current read did not publish its page")
+	}
+}
+
 func TestNativeHistoryReadFinishesBehindSettings(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
 	n := nativeMain{showSettings: true, reading: true}

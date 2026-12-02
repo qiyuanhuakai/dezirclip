@@ -440,10 +440,7 @@ func (n *nativeMain) loadPage() {
 		return
 	}
 	n.cancelSearchTimer()
-	if n.stopRead != nil {
-		n.stopRead()
-		n.stopRead = nil
-	}
+	n.cancelHistoryRead()
 	n.historyNeedsLoad = n.historyCovered()
 	if n.historyNeedsLoad {
 		// Keep event and authorization state current while the rows are hidden.
@@ -470,10 +467,19 @@ func (n *nativeMain) loadPage() {
 	}()
 }
 
+func (n *nativeMain) cancelHistoryRead() {
+	if n.stopRead != nil {
+		n.history.InvalidateRead()
+		n.stopRead()
+		n.stopRead = nil
+	}
+}
+
 func (n *nativeMain) finishHistoryRead(request history.Request, page history.Page, err error) bool {
 	if !n.history.Accepts(request) {
 		return false
 	}
+	n.stopRead = nil
 	n.reading = false
 	covered := n.historyCovered()
 	if err != nil || !n.history.Apply(request, page) {
@@ -657,10 +663,7 @@ func (n *nativeMain) editQuery(composing bool) {
 	n.history.Reset(n.history.State(), filter)
 	n.list.Reset()
 	n.cancelSearchTimer()
-	if n.stopRead != nil {
-		n.stopRead()
-		n.stopRead = nil
-	}
+	n.cancelHistoryRead()
 	// Type and sort changes take effect immediately. Text edits wait for the
 	// same quiet period as WebView, and prior results cannot be activated.
 	changingTagPane := n.tagLibrary != nil && (previous.Sort != filter.Sort || previous.Tag != filter.Tag)

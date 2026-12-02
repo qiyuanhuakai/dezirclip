@@ -337,10 +337,7 @@ func (n *nativeMain) changePrivateSession(active bool) {
 	n.history.Clear()
 	n.clearBackground()
 	n.cancelSearchTimer()
-	if n.stopRead != nil {
-		n.stopRead()
-		n.stopRead = nil
-	}
+	n.cancelHistoryRead()
 	n.mutating, n.reading, n.notice = true, true, ""
 	session := n.session
 	go func() {
