@@ -24,7 +24,7 @@ const sameEntry = (prev: ClipboardEntry, next: ClipboardEntry): boolean => {
     const nextKeys = Object.keys(next) as (keyof ClipboardEntry)[];
     if (prevKeys.length !== nextKeys.length) return false;
     for (const key of prevKeys) {
-        if (!Object.hasOwn(next, key) || !sameValue(prev[key], next[key])) return false;
+        if (!Object.prototype.hasOwnProperty.call(next, key) || !sameValue(prev[key], next[key])) return false;
     }
     return true;
 };
