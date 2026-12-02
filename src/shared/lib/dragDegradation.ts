@@ -30,7 +30,7 @@ export type DragState = {
 export type DragActions = {
   /** Add the class and start the settle clock. */
   enter: () => void;
-  /** Push the settle clock back — called once per `Moved` frame. */
+  /** Record another movement or scroll sample. */
   hold: () => void;
   /** Remove the class immediately, cancelling any pending restore. */
   reset: () => void;
@@ -47,9 +47,11 @@ export const createDragState = (
   element: { classList: { add: (c: string) => void; remove: (c: string) => void } },
   setTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>,
   clearTimer: (handle: ReturnType<typeof setTimeout>) => void,
-  settleMs: number = DRAG_SETTLE_MS
+  now = () => performance.now(),
+  settleMs = DRAG_SETTLE_MS
 ): { state: DragState; actions: DragActions } => {
   const state: DragState = { dragging: false, timer: null };
+  let deadline = 0;
 
   const cancelPending = () => {
     if (state.timer !== null) {
@@ -64,17 +66,23 @@ export const createDragState = (
     element.classList.remove(DRAGGING_CLASS);
   };
 
+  const settle = () => {
+    const remaining = deadline - now();
+    if (remaining > 0) {
+      state.timer = setTimer(settle, remaining);
+      return;
+    }
+    state.timer = null;
+    exit();
+  };
+
   const hold = () => {
-    cancelPending();
+    deadline = now() + settleMs;
     if (!state.dragging) {
       state.dragging = true;
       element.classList.add(DRAGGING_CLASS);
     }
-    state.timer = setTimer(() => {
-      state.timer = null;
-      state.dragging = false;
-      element.classList.remove(DRAGGING_CLASS);
-    }, settleMs);
+    if (state.timer === null) state.timer = setTimer(settle, settleMs);
   };
 
   return {
@@ -95,11 +103,15 @@ export const createDragState = (
  * settle window and the whole stack was recomputed when they went back on, twice
  * per panel switch, for a drag that never happened.
  */
-const INTERACTIVE = "button, input, textarea, select, a, [role='button'], [contenteditable='true']";
+const INTERACTIVE = [
+  "button", "input", "textarea", "select", "a", "label", "summary",
+  "[tabindex]:not([tabindex='-1'])", "[contenteditable]:not([contenteditable='false'])",
+  ...["button", "link", "menuitem", "tab", "checkbox", "radio", "switch", "option"].map(role => `[role='${role}']`),
+].join(", ");
 
 /** True when a pointerdown landed on a native window-drag handle. */
-export const isDragHandleTarget = (target: EventTarget | null): boolean => {
+export const isDragHandleTarget = (target: EventTarget | null): target is Element => {
   if (!(target instanceof Element)) return false;
   if (target.closest(INTERACTIVE)) return false;
-  return target.closest("[data-tauri-drag-region]") !== null;
+  return target.closest("[data-tauri-drag-region], [data-wayland-main-drag]") !== null;
 };

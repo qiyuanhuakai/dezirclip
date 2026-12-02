@@ -3,10 +3,11 @@ import Header, { type AppHeaderProps as HeaderProps } from "@deziro/ui-react/com
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { getClipboardTypeName } from "../../../shared/lib/clipboardTypeName";
+import { isDragHandleTarget } from "../../../shared/lib/dragDegradation";
 
 const TagFilterPicker = lazy(() => import("../../tag/components/TagFilterPicker"));
 const contentTypeIds = ["text", "image", "file", "url", "code", "video", "rich_text"];
-const dragAttributes = { "data-tauri-drag-region": true };
+const dragAttributes = { "data-tauri-drag-region": "deep" };
 const managedDragAttributes = { "data-wayland-main-drag": true };
 const activate = () => { void invoke("activate_window_focus").catch(console.error); };
 const hide = () => { void invoke("hide_window_cmd").catch(console.error); };
@@ -35,9 +36,9 @@ export default function AppHeader({ setIsWindowPinned, allTags, tagColors = {}, 
     if (!managedDrag) return;
     let press: { id: number; x: number; y: number } | undefined;
     const down = (event: PointerEvent) => {
-      if (event.button !== 0 || !(event.target instanceof Element)) return;
+      if (event.button !== 0 || !isDragHandleTarget(event.target)) return;
       const handle = event.target.closest("[data-wayland-main-drag]");
-      if (!handle || event.target.closest("button,input,textarea,select,a,[contenteditable=true]")) return;
+      if (!handle) return;
       event.preventDefault();
       handle.setPointerCapture(event.pointerId);
       press = { id: event.pointerId, x: event.clientX, y: event.clientY };

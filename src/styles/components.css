@@ -7,7 +7,7 @@
 @import "@deziro/ui-react/styles/components/empty-state.css";
 @import "@deziro/ui-react/styles/components/emoji.css";
 @import "@deziro/ui-react/styles/components/FilterChips.css";
-@import "@deziro/ui-react/styles/components/interaction.css";
+@import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
 @import "@deziro/ui-react/styles/components/item-context-menu.css";
 @import "@deziro/ui-react/styles/components/layout.css";
 @import "@deziro/ui-react/styles/components/MatchHighlight.css";
@@ -21,6 +21,16 @@
 @import "@deziro/ui-react/styles/components/toast.css";
 @import "@deziro/ui-react/styles/components/utilities.css";
 
+/* The interaction layer's important declarations also override the important
+   backdrop rules on the theme shell and its decorative surfaces. */
+@layer window-interaction {
+  html.is-dragging,
+  html.is-dragging::before,
+  html.is-dragging::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
 
 .quick-paste-window__hint {
   flex: 0 0 auto;

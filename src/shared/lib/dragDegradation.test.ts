@@ -49,7 +49,7 @@ describe("createDragState", () => {
   });
 
   it("adds the degradation class on the first frame of a drag", () => {
-    const { actions } = createDragState(element, setTimer, clearTimer);
+    const { actions } = createDragState(element, setTimer, clearTimer, () => now);
     expect(element.classes.has(DRAGGING_CLASS)).toBe(false);
 
     actions.enter();
@@ -57,7 +57,7 @@ describe("createDragState", () => {
   });
 
   it("restores the effects one settle window after the drag stops", () => {
-    const { actions } = createDragState(element, setTimer, clearTimer);
+    const { actions } = createDragState(element, setTimer, clearTimer, () => now);
     actions.enter();
 
     advance(DRAG_SETTLE_MS);
@@ -68,7 +68,7 @@ describe("createDragState", () => {
   // seconds delivers hundreds of frames, and the class must not blink back on
   // between two of them.
   it("stays degraded across a long run of movement frames", () => {
-    const { state, actions } = createDragState(element, setTimer, clearTimer);
+    const { state, actions } = createDragState(element, setTimer, clearTimer, () => now);
 
     for (let frame = 0; frame < 500; frame++) {
       actions.hold();
@@ -77,8 +77,9 @@ describe("createDragState", () => {
 
     expect(element.classes.has(DRAGGING_CLASS)).toBe(true);
     expect(state.dragging).toBe(true);
-    // One outstanding timer at a time, not one per frame.
+    // The timer checks the deadline without being replaced on every frame.
     expect(pending.size).toBe(1);
+    expect(nextHandle).toBeLessThan(60);
 
     advance(DRAG_SETTLE_MS);
     expect(element.classes.has(DRAGGING_CLASS)).toBe(false);
@@ -87,7 +88,7 @@ describe("createDragState", () => {
   it("does not re-add the class across a run of frames once entered", () => {
     const add = vi.spyOn(element.classList, "add");
     const remove = vi.spyOn(element.classList, "remove");
-    const { actions } = createDragState(element, setTimer, clearTimer);
+    const { actions } = createDragState(element, setTimer, clearTimer, () => now);
 
     for (let frame = 0; frame < 200; frame++) {
       actions.hold();
@@ -100,19 +101,20 @@ describe("createDragState", () => {
   // A click on the drag handle produces a pointerdown and no Moved event at
   // all. Without the settle timer the window would be stuck degraded.
   it("recovers on its own when a drag never produces a move", () => {
-    const { actions } = createDragState(element, setTimer, clearTimer);
+    const { actions } = createDragState(element, setTimer, clearTimer, () => now);
     actions.enter();
 
     advance(DRAG_SETTLE_MS);
     expect(element.classes.has(DRAGGING_CLASS)).toBe(false);
   });
 
-  it("cancels a pending restore when the drag resumes", () => {
-    const { state, actions } = createDragState(element, setTimer, clearTimer);
+  it("keeps the original timer and extends the deadline when the drag resumes", () => {
+    const { state, actions } = createDragState(element, setTimer, clearTimer, () => now);
 
     actions.enter();
     advance(DRAG_SETTLE_MS - 1);
     actions.hold();
+    expect(nextHandle).toBe(2);
     advance(DRAG_SETTLE_MS - 1);
 
     expect(element.classes.has(DRAGGING_CLASS)).toBe(true);
@@ -120,7 +122,7 @@ describe("createDragState", () => {
   });
 
   it("reset clears immediately and drops any pending restore", () => {
-    const { state, actions } = createDragState(element, setTimer, clearTimer);
+    const { state, actions } = createDragState(element, setTimer, clearTimer, () => now);
     actions.enter();
 
     actions.reset();
@@ -154,6 +156,12 @@ describe("isDragHandleTarget", () => {
   });
 
   it("recognises the drag handle itself", () => {
+    expect(isDragHandleTarget(handle)).toBe(true);
+  });
+
+  it("recognises the Layer Shell handle", () => {
+    handle.removeAttribute("data-tauri-drag-region");
+    handle.setAttribute("data-wayland-main-drag", "");
     expect(isDragHandleTarget(handle)).toBe(true);
   });
 

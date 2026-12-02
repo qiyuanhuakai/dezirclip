@@ -207,9 +207,8 @@ const ClipboardItem = ({
         setContextMenuState(null);
     }), [sensitiveContent]);
     const imagePreview = useImagePreview(
-        item.id, item.content, item.timestamp,
-        item.content_type === "image" && !isSensitiveHidden && !(item.is_external && item.file_preview_exists === false),
-        item.host_instance_id
+        item,
+        item.content_type === "image" && !isSensitiveHidden && !(item.is_external && item.file_preview_exists === false)
     );
     const imageGeneration = contentIdentity.current.generation;
     const [imageFailure, setImageFailure] = useState<{ source: string; generation: number } | null>(null);

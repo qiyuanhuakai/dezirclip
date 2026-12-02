@@ -16,7 +16,8 @@ import {
  * recomputing them is the most expensive thing happening on screen at the
  * exact moment the user is moving the window fastest.
  *
- * Three signals, none of which does per-frame work beyond resetting a timer:
+ * Movement only updates a deadline, shared by the native event stream and the
+ * Layer Shell pointer grab. Scroll and resize use the same timer:
  * pointerdown on a native drag handle covers the first frame, `Moved` covers
  * every frame after it, and the settle timer guarantees the effects come back
  * even if the drag ends without a final event.
@@ -33,15 +34,31 @@ export const useDragDegradation = () => {
       (handle) => window.clearTimeout(handle)
     );
 
+    let managedPointer: number | null = null;
     const onPointerDown = (e: PointerEvent) => {
-      if (isDragHandleTarget(e.target)) actions.enter();
+      if (e.button !== 0 || !isDragHandleTarget(e.target)) return;
+      if (e.target.closest("[data-wayland-main-drag]")) managedPointer = e.pointerId;
+      actions.enter();
     };
-    const onWindowBlur = () => actions.reset();
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerId === managedPointer) actions.hold();
+    };
+    const onPointerEnd = (e: PointerEvent) => {
+      if (e.pointerId === managedPointer) managedPointer = null;
+    };
+    const onWindowBlur = () => {
+      managedPointer = null;
+      actions.reset();
+    };
     const onListScroll = (event: Event) => {
       if (event.target instanceof HTMLElement && event.target.closest(".virtual-list-wrapper")) actions.hold();
     };
 
     document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("pointermove", onPointerMove, { capture: true, passive: true });
+    document.addEventListener("pointerup", onPointerEnd, true);
+    document.addEventListener("pointercancel", onPointerEnd, true);
+    document.addEventListener("lostpointercapture", onPointerEnd, true);
     document.addEventListener("scroll", onListScroll, { capture: true, passive: true });
     window.addEventListener("blur", onWindowBlur);
     window.addEventListener("resize", actions.hold);
@@ -67,6 +84,10 @@ export const useDragDegradation = () => {
     return () => {
       disposed = true;
       document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("pointermove", onPointerMove, true);
+      document.removeEventListener("pointerup", onPointerEnd, true);
+      document.removeEventListener("pointercancel", onPointerEnd, true);
+      document.removeEventListener("lostpointercapture", onPointerEnd, true);
       document.removeEventListener("scroll", onListScroll, true);
       window.removeEventListener("blur", onWindowBlur);
       window.removeEventListener("resize", actions.hold);

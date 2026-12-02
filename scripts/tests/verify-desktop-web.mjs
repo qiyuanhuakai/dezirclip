@@ -16,12 +16,19 @@ try {
   const page = await browser.newPage();
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   await page.addInitScript(() => {
-    localStorage.setItem("dezirclip_theme", "liquid-glass");
+    const theme = new URLSearchParams(location.search).has("drag") ? "mica" : "liquid-glass";
+    localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", "dark");
     const row = (id, preview, is_pinned) => ({
       id, preview, content: preview, content_type: "text", content_kinds: ["text"], is_pinned,
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
     });
+    const thumbnails = new URLSearchParams(location.search).has("thumbnails");
+    let epoch = 0;
+    const image = id => ({
+      ...row(id, `Image fixture ${id}`, false), content: "", content_type: "image", content_kinds: ["image"],
+    });
+    window.__dezirclipSmokeThumbnailReads = [];
     window.__dezirclipSmokeCopies = [];
     const layouts = [];
     let savedLayout = "list";
@@ -30,6 +37,17 @@ try {
     let listenerId = 0;
     window.__dezirclipSmokeNavigate = payload => {
       for (const id of nativeEvents.get("navigation-action") ?? []) callbacks.get(id)?.({ event: "navigation-action", id, payload });
+    };
+    window.__dezirclipSmokeMove = () => {
+      for (const id of nativeEvents.get("tauri://move") ?? []) {
+        callbacks.get(id)?.({ event: "tauri://move", id, payload: { x: 200, y: 120 } });
+      }
+    };
+    window.__dezirclipSmokeRenewThumbnailEpoch = () => {
+      epoch++;
+      for (const id of nativeEvents.get("privacy-state-changed") ?? []) {
+        callbacks.get(id)?.({ event: "privacy-state-changed", id, payload: null });
+      }
     };
     window.__TAURI_INTERNALS__ = {
       metadata: {
@@ -62,24 +80,34 @@ try {
         if (command === "get_settings") {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
-            "app.theme": "liquid-glass", "app.color_mode": "dark", "app.arrow_key_selection": "true",
+            "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
           };
         }
         if (command === "list_system_fonts") return [];
+        if (command === "main_uses_layer_shell") return new URLSearchParams(location.search).get("os") === "wayland";
         if (command === "get_clipboard_host_status") {
           return {
-            state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: 0 },
-            privacy: { privacy_epoch: 0, active: false, expires_at_ms: null },
+            state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: epoch },
+            privacy: { privacy_epoch: epoch, active: false, expires_at_ms: null },
           };
         }
         if (command === "get_privacy_status") {
           return {
-            history_revision: 0, privacy_epoch: 0, host_instance_id: "web-smoke",
+            history_revision: 0, privacy_epoch: epoch, host_instance_id: "web-smoke",
             session: { active: false, expires_at_ms: null },
           };
         }
-        if (command === "get_clipboard_history") return [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
+        if (command === "get_clipboard_history") return thumbnails
+          ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
+          : [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
+        if (command === "get_history_resource_preview" && thumbnails) {
+          window.__dezirclipSmokeThumbnailReads.push({ id: args.id, epoch: args.expectedEpoch });
+          return {
+            ...image(args.id),
+            content: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jA7kAAAAASUVORK5CYII=",
+          };
+        }
         if (command === "plugin:window|is_visible" || command === "plugin:window|is_focused") return true;
         if (command === "get_platform_capabilities") {
           const supported = { availability: { status: "available" }, backend: "fixture", active: true };
@@ -183,8 +211,59 @@ try {
   const opacity = page.getByRole("slider", { name: "Preview opacity" });
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
+
+  url.searchParams.delete("os");
+  url.searchParams.set("drag", "1");
+  await page.goto(url.href);
+  await settings.waitFor({ timeout: 5000 });
+  assert.equal(await page.locator(".header-top").getAttribute("data-tauri-drag-region"), "deep");
+  await page.waitForFunction(() => document.body.classList.contains("theme-mica") &&
+    getComputedStyle(document.querySelector("#root")).backdropFilter !== "none", undefined, { timeout: 5000 });
+  const draggingFilter = await page.evaluate(() => {
+    window.__dezirclipSmokeMove();
+    return { active: document.documentElement.classList.contains("is-dragging"),
+      filter: getComputedStyle(document.querySelector("#root")).backdropFilter };
+  });
+  assert.deepEqual(draggingFilter, { active: true, filter: "none" }, "native movement must remove the Mica shell blur");
+  await page.waitForFunction(() => !document.documentElement.classList.contains("is-dragging") &&
+    getComputedStyle(document.querySelector("#root")).backdropFilter !== "none", undefined, { timeout: 5000 });
+
+  url.searchParams.set("os", "wayland");
+  await page.goto(url.href);
+  const managedTitleBar = page.locator(".header-top[data-wayland-main-drag]");
+  await managedTitleBar.waitFor({ timeout: 5000 });
+  const titleBarBounds = await managedTitleBar.boundingBox();
+  await page.mouse.move(titleBarBounds.x + 12, titleBarBounds.y + titleBarBounds.height / 2);
+  await page.mouse.down();
+  try {
+    await page.waitForFunction(() => document.documentElement.classList.contains("is-dragging") &&
+      getComputedStyle(document.querySelector("#root")).backdropFilter === "none", undefined, { timeout: 5000 });
+  } finally {
+    await page.mouse.up();
+  }
+
+  url.searchParams.delete("os");
+  url.searchParams.delete("drag");
+  url.searchParams.set("thumbnails", "1");
+  await page.goto(url.href);
+  const firstThumbnail = page.locator("#clipboard-item-2000 img[src^='data:image/']");
+  const firstCard = page.locator("#clipboard-item-2000");
+  const scroller = page.getByTestId("virtuoso-scroller");
+  const firstReads = () => page.evaluate(() => window.__dezirclipSmokeThumbnailReads.filter(read => read.id === 2000));
+  await firstThumbnail.waitFor({ timeout: 5000 });
+  const initialReads = await firstReads();
+  assert.equal(initialReads.length, 1);
+  await scroller.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await firstCard.waitFor({ state: "detached", timeout: 5000 });
+  await scroller.evaluate(element => { element.scrollTop = 0; });
+  await firstThumbnail.waitFor({ timeout: 5000 });
+  assert.deepEqual(await firstReads(), initialReads, "scrolling back must reuse the authorized image thumbnail");
+  await page.evaluate(() => window.__dezirclipSmokeRenewThumbnailEpoch());
+  await page.waitForFunction(() => window.__dezirclipSmokeThumbnailReads.some(read => read.id === 2000 && read.epoch === 1),
+    undefined, { timeout: 5000 });
+  await firstThumbnail.waitFor({ timeout: 5000 });
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific clipboard settings, searches history, pastes the displayed keyboard selection, orders Quick Paste settings writes, styles the backup dialog and searches the packaged character catalog.");
+  console.log("The production WebView checks platform-specific settings, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste writes, backup dialog typography and character search.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;
