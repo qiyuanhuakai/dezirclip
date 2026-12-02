@@ -206,21 +206,28 @@ func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
 	return true
 }
 
-// ShowLayerOutputWithoutInput maps a visual overlay across the compositor's
-// selected output with both keyboard and pointer input disabled.
-func ShowLayerOutputWithoutInput(window *mygo.Window) bool {
+// ShowLayerOutput maps a fullscreen overlay on the compositor's selected output.
+func ShowLayerOutput(window *mygo.Window, interactive bool) bool {
 	api := layerShell()
 	if api.anchor == nil || api.keyboardMode == nil || api.show == nil || !IsLayerShell(window) {
 		return false
 	}
 	handle := window.NativeHandle()
+	if interactive {
+		if api.layer == nil || api.zone == nil {
+			return false
+		}
+		api.layer(handle, 3)
+		api.zone(handle, -1)
+		api.keyboardMode(handle, layerKeyboardExclusive)
+	} else {
+		api.keyboardMode(handle, layerKeyboardNone)
+		window.SetIgnoreMouseEvents(true)
+	}
 	for edge := range int32(4) {
 		api.anchor(handle, edge, 1)
 	}
-	api.keyboardMode(handle, layerKeyboardNone)
-	window.SetIgnoreMouseEvents(true)
-	// MyGo's ShowInactive switches layer windows to on-demand keyboard
-	// focus, which KWin can grant on map. Map the configured GTK window.
+	// Map the configured GTK window directly so MyGo does not change the keyboard mode.
 	api.show(handle)
 	return true
 }
@@ -248,6 +255,21 @@ func RestoreLayerKeyboardFocus(window *mygo.Window) {
 	if set := layerShell().keyboardMode; set != nil && IsLayerShell(window) {
 		set(window.NativeHandle(), layerKeyboardExclusive)
 	}
+}
+
+// SetHistoryBehindSelector changes stacking without remapping the main window.
+func SetHistoryBehindSelector(window *mygo.Window, behind bool) {
+	set := layerShell().layer
+	if set == nil || !IsLayerShell(window) {
+		return
+	}
+	const top, overlay = 2, 3
+	layer := int32(overlay)
+	if behind {
+		layer = top
+	}
+	set(window.NativeHandle(), layer)
+	window.Invalidate()
 }
 
 func IsLayerShell(window *mygo.Window) bool {

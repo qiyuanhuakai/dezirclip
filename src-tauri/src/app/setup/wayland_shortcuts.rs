@@ -64,8 +64,8 @@ impl Action {
                 Self::QuickPaste => {
                     crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await
                 }
-                Self::RegionScreenshot => crate::app::commands::screenshot_cmd::show_region_selector(app).await,
-                Self::Screenshot => crate::app::commands::screenshot_cmd::capture_full_screen(app)
+                Self::RegionScreenshot => crate::app::commands::screenshot_cmd::show_region_selector(app, None, None).await,
+                Self::Screenshot => crate::app::commands::screenshot_cmd::capture_full_screen(app, None, None)
                     .await
                     .map(|_| ()),
                 _ => return,

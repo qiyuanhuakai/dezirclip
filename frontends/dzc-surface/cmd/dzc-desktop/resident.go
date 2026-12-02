@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -111,6 +112,12 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		var setTrayVisible func(bool) error
 		pinnedCount := 0
 		var commands io.WriteCloser
+		publishRegionLayer := func(active bool) {
+			if commands != nil {
+				_ = json.NewEncoder(commands).Encode(residentReply{RegionLayer: &active})
+			}
+		}
+		selector.SetRegionLayerListener(publishRegionLayer)
 		var updateStatus *residentUpdateStatus
 		updateInProgress := func() bool {
 			return updateStatus != nil && updateStatus.Progress.Phase != updateNotInstalling
@@ -371,6 +378,9 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				return
 			}
 			commands = input
+			if selector.RegionLayerActive() {
+				publishRegionLayer(true)
+			}
 			mainChild = child
 			done := make(chan struct{})
 			mainDone = done
@@ -636,7 +646,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									}
 									reply(err)
 								case "capture":
-									selector.Capture(request.Full, request.Epoch, reply)
+									selector.Capture(request.Full, screencapture.Authority{Instance: request.Instance, Epoch: request.Epoch}, reply)
 								case "show-quick-paste":
 									panel.ShowDesktop()
 									reply(nil)

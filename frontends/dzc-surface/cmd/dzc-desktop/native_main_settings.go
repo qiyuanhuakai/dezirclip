@@ -531,11 +531,11 @@ func (n *nativeMain) captureScreenshot(full bool) {
 		return
 	}
 	n.capturing, n.captureError, n.notice = true, "", ""
-	session, epoch := n.session, n.history.State().PrivacyEpoch
+	session, state := n.session, n.history.State()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 115*time.Second)
 		defer cancel()
-		err := n.shell.Capture(ctx, full, epoch)
+		err := n.shell.Capture(ctx, full, state.ServiceInstanceId, state.PrivacyEpoch)
 		n.update(session, func() {
 			n.capturing = false
 			if err != nil {

@@ -16,6 +16,7 @@ type residentRequest struct {
 	Appearance *theme.Appearance  `json:"appearance,omitempty"`
 	Preview    *pinPreviewRequest `json:"preview,omitempty"`
 	ID         uint64             `json:"request_id"`
+	Instance   string             `json:"service_instance_id,omitempty"`
 	Epoch      uint64             `json:"epoch"`
 	Operation  string             `json:"operation"`
 	Directory  string             `json:"directory,omitempty"`
@@ -30,10 +31,11 @@ type residentRequest struct {
 	UpdateVersion string `json:"update_version,omitempty"`
 }
 type residentReply struct {
-	ID        uint64 `json:"request_id"`
-	Reconnect bool   `json:"reconnect,omitempty"`
-	Success   bool   `json:"success"`
-	Error     string `json:"error,omitempty"`
+	ID          uint64 `json:"request_id"`
+	Reconnect   bool   `json:"reconnect,omitempty"`
+	RegionLayer *bool  `json:"region_layer,omitempty"`
+	Success     bool   `json:"success"`
+	Error       string `json:"error,omitempty"`
 
 	UpdateCheck    *nativeUpdateCheck    `json:"update_check,omitempty"`
 	UpdateChannel  string                `json:"update_channel,omitempty"`
@@ -60,8 +62,8 @@ func (s *DesktopShell) RelaunchProfile(ctx context.Context) error {
 	return s.resident.send(ctx, residentRequest{Operation: "relaunch-profile"}, 60*time.Second)
 }
 
-func (s *DesktopShell) Capture(ctx context.Context, full bool, epoch uint64) error {
-	return s.resident.send(ctx, residentRequest{Operation: "capture", Full: full, Epoch: epoch}, 115*time.Second)
+func (s *DesktopShell) Capture(ctx context.Context, full bool, instance string, epoch uint64) error {
+	return s.resident.send(ctx, residentRequest{Operation: "capture", Full: full, Instance: instance, Epoch: epoch}, 115*time.Second)
 }
 
 func (s *DesktopShell) ShowQuickPaste(ctx context.Context) error {

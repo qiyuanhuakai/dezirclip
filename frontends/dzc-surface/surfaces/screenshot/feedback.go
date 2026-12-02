@@ -95,7 +95,7 @@ func (s *Selector) showOutputFeedback(encoded *string) {
 			})
 		}),
 	})
-	if !platform.ShowLayerOutputWithoutInput(window) {
+	if !platform.ShowLayerOutput(window, false) {
 		window.Destroy()
 		return
 	}

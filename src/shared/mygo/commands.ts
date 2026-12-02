@@ -59,9 +59,9 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   set_follow_mouse: args => library("SetSetting", "app.follow_mouse", String(args.enabled), currentEpoch()),
   set_silent_start: args => library("SetSetting", "app.silent_start", String(args.enabled), currentEpoch()),
   get_file_size: async args => ({ size: await shellCall<number>("FileSize", args.path) }),
-  show_region_selector: () => shellCall("Capture", false, currentEpoch()),
-  capture_full_screen: async () => {
-    await shellCall("Capture", true, currentEpoch());
+  show_region_selector: args => shellCall("Capture", false, args.expectedHostInstanceId, args.expectedEpoch),
+  capture_full_screen: async args => {
+    await shellCall("Capture", true, args.expectedHostInstanceId, args.expectedEpoch);
     await emit("toast", "screenshot_captured");
   },
   get_platform_info: () => shellCall("PlatformInfo"),

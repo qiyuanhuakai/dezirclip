@@ -637,6 +637,29 @@ fn apply_remembered_overlay_rect(window: &tauri::Window) {
     let _ = apply_overlay_rect(&overlay, rect);
 }
 
+struct CaptureAuthority {
+    instance: String,
+    epoch: u64,
+}
+
+impl CaptureAuthority {
+    fn from_request(instance: Option<String>, epoch: Option<u64>) -> Result<Option<Self>, String> {
+        match (instance, epoch) {
+            (None, None) => Ok(None),
+            (Some(instance), Some(epoch)) if !instance.is_empty() => Ok(Some(Self { instance, epoch })),
+            _ => Err("PrivacyStateUnavailable".into()),
+        }
+    }
+
+    fn check(expected: Option<&Self>, instance: &str, epoch: u64) -> Result<(), String> {
+        if let Some(expected) = expected {
+            if expected.instance != instance { return Err("ClipboardHostInstanceChanged".into()); }
+            if expected.epoch != epoch { return Err("PrivacyEpochChanged".into()); }
+        }
+        Ok(())
+    }
+}
+
 /// Bring the region selector back if the idle destroyer took it away.
 ///
 /// The selector is a fullscreen overlay that holds a whole display's worth of
@@ -648,15 +671,19 @@ fn apply_remembered_overlay_rect(window: &tauri::Window) {
 /// Async because `build()` hands the window to the event loop and waits for it,
 /// which deadlocks if this runs on the main thread.
 #[tauri::command]
-pub async fn show_region_selector(app: AppHandle) -> Result<(), String> {
+pub async fn show_region_selector(
+    app: AppHandle, expected_host_instance_id: Option<String>, expected_epoch: Option<u64>,
+) -> Result<(), String> {
+    let expected = CaptureAuthority::from_request(expected_host_instance_id, expected_epoch)?;
     if dzc_platform::runtime::is_native_wayland() {
-        return show_portal_region_selector(app).await;
+        return show_portal_region_selector(app, expected.as_ref()).await;
     }
     clear_capture_feedback(&app);
     let _operation = REGION_WINDOW_OPERATION.lock().await;
     let generation = REGION_CAPTURE_GENERATION.load(Ordering::SeqCst);
     let privacy = super::privacy_cmd::get_privacy_status(app.clone()).await?;
     let host_instance = app.state::<crate::app::ipc_host::DesktopHost>().instance()?;
+    CaptureAuthority::check(expected.as_ref(), &host_instance, privacy.privacy_epoch)?;
     let embedded = app.state::<crate::app::ipc_host::DesktopHost>().embedded()?.is_some();
     let (ticket, remote_ticket) = if embedded {
         (crate::services::clipboard::generated_capture_ticket(&app).await?, None)
@@ -728,19 +755,20 @@ pub async fn show_region_selector(app: AppHandle) -> Result<(), String> {
 /// Lower its memory target immediately, retaining the webview for another use
 /// within the configured idle timeout. Safe to call when no selector exists.
 #[tauri::command]
-pub async fn hide_region_select(app: AppHandle, session_token: Option<String>) -> Result<(), String> {
+pub async fn hide_region_select(app: AppHandle, window: tauri::WebviewWindow, session_token: String) -> Result<(), String> {
+    if window.label() != REGION_SELECT_LABEL { return Err("RegionCaptureWindowRequired".into()); }
     let _operation = REGION_WINDOW_OPERATION.lock().await;
     tauri::async_runtime::spawn_blocking(move || {
         {
             let session = REGION_CAPTURE.lock().map_err(|_| "RegionCaptureUnavailable")?;
             // Keep ownership metadata after consuming the RAM frame. State
             // validation and native hide share the same window operation.
-            if session_token.as_deref().is_some_and(|token| session.owner.as_deref() != Some(token)) { return Ok(()); }
+            if session.owner.as_deref() != Some(session_token.as_str()) { return Ok(()); }
         }
         park_selector_window(&app)?;
         let generation = {
             let mut session = REGION_CAPTURE.lock().map_err(|_| "RegionCaptureUnavailable")?;
-            if !clear_region_slot(&mut session, session_token.as_deref()) { return Ok(()); }
+            if !clear_region_slot(&mut session, Some(&session_token)) { return Ok(()); }
             REGION_CAPTURE_GENERATION.fetch_add(1, Ordering::SeqCst);
             REGION_CAPTURE_GENERATION.load(Ordering::SeqCst)
         };
@@ -805,15 +833,12 @@ async fn finish_host_screen(
 
 async fn capture_host_display(
     client: &mut dzc_host::Client, cursor: Option<(i32, i32)>, delivery: ScreenDelivery,
-) -> Result<(ScreenshotResult, Option<String>), String> {
+) -> Result<Option<String>, String> {
     let image = begin_host_screen(client, cursor).await?;
-    let mut png = read_host_screen(client, &image).await?;
-    let (width, height) = (image.width, image.height);
-    let preview = finish_host_screen(client, image, delivery).await?;
-    Ok((ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) }, preview))
+    finish_host_screen(client, image, delivery).await
 }
 
-async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
+async fn show_portal_region_selector(app: AppHandle, expected: Option<&CaptureAuthority>) -> Result<(), String> {
     if !app.state::<crate::app_state::SettingsState>().screenshot_enabled.load(Ordering::Acquire) {
         return Err("ScreenshotUnavailable".into());
     }
@@ -828,6 +853,8 @@ async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
     let Some((mut client, delivery)) = host.screen_client(true).await? else {
         return Err("WaylandScreenshotPortalUnavailable".into());
     };
+    let state = &client.hello.state;
+    CaptureAuthority::check(expected, &state.service_instance_id, state.privacy_epoch)?;
     let image = begin_host_screen(&mut client, None).await?;
     let preview = Arc::new(read_host_screen(&mut client, &image).await?);
     let state = &client.hello.state;
@@ -841,7 +868,16 @@ async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
     }
     let rect = MonitorRect { x: image.x, y: image.y, width: image.width, height: image.height, is_primary: true };
     tauri::async_runtime::spawn_blocking(move || {
-        crate::app::auxiliary_windows::with_window(&app, REGION_SELECT_LABEL, |window, _created| {
+        crate::app::auxiliary_windows::with_window(&app, REGION_SELECT_LABEL, |window, created| {
+            #[cfg(target_os = "linux")]
+            if created {
+                let selector = window.clone();
+                window.run_on_main_thread(move || {
+                    crate::infrastructure::linux_api::layer_panel::LayerPanel::bind_region_selector_stack(&selector);
+                }).map_err(|error| error.to_string())?;
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = created;
             crate::infrastructure::capture_visibility::confirm_hidden_selector(window)?;
             // Size the hidden WebView to an output before asking for
             // fullscreen. GTK otherwise maps its parked minimum first.
@@ -872,22 +908,19 @@ async fn show_portal_region_selector(app: AppHandle) -> Result<(), String> {
 
 async fn crop_portal_frame(
     mut client: dzc_host::Client, source: dzc_host::wire::ScreenImage, rect: MonitorRect, generation: u64, delivery: ScreenDelivery,
-) -> Result<ScreenshotResult, String> {
+) -> Result<(), String> {
     use dzc_host::wire::*;
     let state = &client.hello.state;
     let image: ScreenImage = client.call(Method::DesktopScreenCrop, ScreenCropParams {
         service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
         token: source.token, x: rect.x, y: rect.y, width: rect.width, height: rect.height,
     }, "ScreenImage").await.map_err(|error| error.to_string())?;
-    let mut png = read_host_screen(&mut client, &image).await?;
-    let (width, height) = (image.width, image.height);
     check_region_generation(generation)?;
     let delivery = match delivery {
         ScreenDelivery::Copy { .. } => ScreenDelivery::Copy { preview: false },
         ScreenDelivery::SaveToHistory => ScreenDelivery::SaveToHistory,
     };
-    finish_host_screen(&mut client, image, delivery).await?;
-    Ok(ScreenshotResult { width, height, png_bytes: std::mem::take(&mut *png) })
+    finish_host_screen(&mut client, image, delivery).await.map(|_| ())
 }
 
 /// Capture the display the cursor is on as a PNG and broadcast a toast.
@@ -903,7 +936,10 @@ async fn crop_portal_frame(
 /// whenever the button was pressed from the settings page, which is the one
 /// place the main window is guaranteed to be on screen.
 #[tauri::command]
-pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, String> {
+pub async fn capture_full_screen(
+    app: AppHandle, expected_host_instance_id: Option<String>, expected_epoch: Option<u64>,
+) -> Result<(), String> {
+    let expected = CaptureAuthority::from_request(expected_host_instance_id, expected_epoch)?;
     let native_wayland = dzc_platform::runtime::is_native_wayland();
     let cursor = if native_wayland { None } else { global_cursor(&app) };
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
@@ -913,7 +949,9 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
     #[cfg(not(target_os = "linux"))]
     let feedback_options = Some(FeedbackOptions::default());
     let mut saved_to_history = false;
-    let (result, preview) = if let Some((mut client, delivery)) = host.screen_client(false).await? {
+    let preview = if let Some((mut client, delivery)) = host.screen_client(false).await? {
+        let state = &client.hello.state;
+        CaptureAuthority::check(expected.as_ref(), &state.service_instance_id, state.privacy_epoch)?;
         saved_to_history = matches!(delivery, ScreenDelivery::SaveToHistory);
         let delivery = match delivery {
             ScreenDelivery::Copy { preview } => ScreenDelivery::Copy { preview: preview && feedback_options.is_some() },
@@ -925,11 +963,19 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
             return Err("WaylandScreenshotPortalUnavailable".into());
         }
         // Earlier compatible services accept generated uploads but cannot acquire a display.
+        if expected.is_some() {
+            let current = super::privacy_cmd::get_privacy_status(app.clone()).await?;
+            CaptureAuthority::check(expected.as_ref(), &host.instance()?, current.privacy_epoch)?;
+        }
         let ticket = crate::services::clipboard::generated_capture_ticket(&app).await?;
         let result = screenshot::capture_full_screen(cursor).map_err(|error| error.to_string())?;
         save_screenshot_to_history(&app, &result, ticket).await?;
+        if expected.is_some() {
+            let current = super::privacy_cmd::get_privacy_status(app.clone()).await?;
+            CaptureAuthority::check(expected.as_ref(), &host.instance()?, current.privacy_epoch)?;
+        }
         copy_screenshot_to_clipboard(&result)?;
-        (result, None)
+        None
     };
     if let Some(options) = feedback_options.filter(|_| !native_wayland || preview.is_some()) {
         let feedback_app = app.clone();
@@ -944,7 +990,7 @@ pub async fn capture_full_screen(app: AppHandle) -> Result<ScreenshotResult, Str
         "screenshot_captured"
     };
     let _ = app.emit(EVENT_TOAST, key);
-    Ok(result)
+    Ok(())
 }
 
 /// Capture a rectangular region at absolute screen coordinates `(x, y)` with
@@ -959,7 +1005,7 @@ pub async fn capture_region(
     height: u32,
     app: AppHandle,
     window: tauri::WebviewWindow,
-) -> Result<ScreenshotResult, String> {
+) -> Result<(), String> {
     if window.label() != REGION_SELECT_LABEL { return Err("RegionCaptureWindowRequired".into()); }
     let operation = REGION_WINDOW_OPERATION.lock().await;
     {
@@ -988,12 +1034,12 @@ pub async fn capture_region(
     match session.source {
         RegionSource::Portal { client, image, delivery } => {
             let rect = MonitorRect { x, y, width, height, is_primary: session.rect.is_primary };
-            let result = crop_portal_frame(client, image, rect, session.generation, delivery).await?;
+            crop_portal_frame(client, image, rect, session.generation, delivery).await?;
             if matches!(delivery, ScreenDelivery::SaveToHistory) {
                 app.state::<crate::app::ipc_host::DesktopHost>().refresh_embedded_history();
                 let _ = app.emit(EVENT_TOAST, "screenshot_saved");
             }
-            Ok(result)
+            Ok(())
         }
         RegionSource::Local { frame, ticket } => {
             let result = frame.crop(x, y, width, height).map_err(|error| error.to_string())?;
@@ -1003,7 +1049,7 @@ pub async fn capture_region(
             save_screenshot_to_history(&app, &result, ticket).await?;
             check_region_generation(session.generation)?;
             copy_screenshot_to_clipboard(&result)?;
-            Ok(result)
+            Ok(())
         }
     }
 }
@@ -1058,6 +1104,15 @@ mod tests {
             source: RegionSource::Local { frame: FrozenScreenFrame::from_pixels(rect, image::RgbaImage::new(1, 1)).unwrap(), ticket: None },
             preview: Arc::new(zeroize::Zeroizing::new(Vec::new())),
             host_instance: "synthetic-host".into(), privacy_epoch: 7, presented: false }
+    }
+
+    #[test]
+    fn settings_capture_rejects_another_host_at_the_same_epoch() {
+        let expected = CaptureAuthority::from_request(Some("original".into()), Some(7)).unwrap();
+        assert_eq!(CaptureAuthority::check(expected.as_ref(), "replacement", 7).unwrap_err(), "ClipboardHostInstanceChanged");
+        assert_eq!(CaptureAuthority::check(expected.as_ref(), "original", 8).unwrap_err(), "PrivacyEpochChanged");
+        assert!(CaptureAuthority::check(expected.as_ref(), "original", 7).is_ok());
+        assert!(CaptureAuthority::from_request(None, Some(7)).is_err());
     }
 
     #[test]

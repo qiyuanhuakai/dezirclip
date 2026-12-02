@@ -5,6 +5,7 @@ import { CaptureEngineStatus, CaptureSettingsActions, CaptureSettingsHeading } f
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
+import { getMainPageStamp } from "../../../../shared/lib/privacySession";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { quickPasteLayoutSetting } from "../../../../shared/protocol/settings";
 import HotkeyRecorder from "../HotkeyRecorder";
@@ -106,7 +107,9 @@ const ToolsCaptureSection = ({
         setCapturing(true);
         setCaptureError(null);
         try {
-            await invoke(command);
+            const stamp = getMainPageStamp();
+            if (!stamp) throw new Error("PrivacyStateUnavailable");
+            await invoke(command, { expectedHostInstanceId: stamp.instanceId, expectedEpoch: stamp.epoch });
         } catch (error) {
             setCaptureError(`${t("screenshot_failed")}: ${String(error)}`);
         } finally {

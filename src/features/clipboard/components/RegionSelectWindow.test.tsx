@@ -158,7 +158,7 @@ describe("RegionSelectWindow", () => {
     });
 
     await act(async () => {
-      fireEvent.mouseUp(overlay);
+      fireEvent.mouseUp(overlay, { clientX: 430, clientY: 315 });
     });
 
     await waitFor(() => {
@@ -166,11 +166,11 @@ describe("RegionSelectWindow", () => {
         sessionToken: "synthetic-session",
         x: 100,
         y: 100,
-        width: 320,
-        height: 200,
+        width: 330,
+        height: 215,
       });
     });
-    expect(onSelect).toHaveBeenCalledWith({ x: 100, y: 100, width: 320, height: 200 });
+    expect(onSelect).toHaveBeenCalledWith({ x: 100, y: 100, width: 330, height: 215 });
     expect(mockInvoke).toHaveBeenCalledWith("hide_region_select", { sessionToken: "synthetic-session" });
   });
 
@@ -196,7 +196,7 @@ describe("RegionSelectWindow", () => {
     });
 
     await act(async () => {
-      fireEvent.mouseUp(overlay);
+      fireEvent.mouseUp(overlay, { clientX: 420, clientY: 280 });
     });
 
     await waitFor(() => {
@@ -239,7 +239,7 @@ describe("RegionSelectWindow", () => {
     });
 
     await act(async () => {
-      fireEvent.mouseUp(overlay);
+      fireEvent.mouseUp(overlay, { clientX: 105, clientY: 105 });
     });
 
     // Assert on the capture command specifically rather than on `invoke` as a
@@ -284,7 +284,7 @@ describe("RegionSelectWindow", () => {
     expect(dims).toHaveTextContent("300 × 200");
 
     await act(async () => {
-      fireEvent.mouseUp(overlay);
+      fireEvent.mouseUp(overlay, { clientX: 310, clientY: 210 });
     });
 
     await waitFor(() => {
@@ -309,7 +309,7 @@ describe("RegionSelectWindow", () => {
     expect(dims).toHaveTextContent("300 × 200");
 
     await act(async () => {
-      fireEvent.mouseUp(overlay);
+      fireEvent.mouseUp(overlay, { clientX: 100, clientY: 100 });
     });
 
     await waitFor(() => {

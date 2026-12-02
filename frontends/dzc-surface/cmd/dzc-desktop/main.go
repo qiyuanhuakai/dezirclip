@@ -406,6 +406,14 @@ func run() error {
 						continue
 					}
 					reply := shell.resident.accept(command)
+					if reply.RegionLayer != nil {
+						behind := *reply.RegionLayer
+						mygo.RunOnMain(func() {
+							if !win.IsDestroyed() {
+								platform.SetHistoryBehindSelector(win, behind)
+							}
+						})
+					}
 					if reply.UpdateStatus != nil || reply.UpdateChannel != "" {
 						mygo.RunOnMain(func() {
 							if win.IsDestroyed() {

@@ -18,12 +18,12 @@ func TestCaptureReplyBelongsToRequest(t *testing.T) {
 	decoder := json.NewDecoder(input)
 	start := func(ctx context.Context, full bool) (residentRequest, <-chan error) {
 		done := make(chan error, 1)
-		go func() { done <- shell.Capture(ctx, full, 7) }()
+		go func() { done <- shell.Capture(ctx, full, "profile", 7) }()
 		var request residentRequest
 		if err := decoder.Decode(&request); err != nil {
 			t.Fatal(err)
 		}
-		if request.ID == 0 || request.Full != full || request.Epoch != 7 {
+		if request.ID == 0 || request.Full != full || request.Epoch != 7 || request.Instance != "profile" {
 			t.Fatalf("wrong request: %+v", request)
 		}
 		return request, done
@@ -37,7 +37,7 @@ func TestCaptureReplyBelongsToRequest(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	old, stopped := start(ctx, true)
-	if err := shell.Capture(t.Context(), false, 7); err == nil {
+	if err := shell.Capture(t.Context(), false, "profile", 7); err == nil {
 		t.Fatal("parallel capture accepted")
 	}
 	cancel()

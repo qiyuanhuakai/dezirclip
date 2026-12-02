@@ -47,7 +47,7 @@ pub(crate) fn dispatch_global_shortcut(app: &AppHandle, matches: impl Fn(&str) -
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(err) =
-                    crate::app::commands::screenshot_cmd::show_region_selector(app).await
+                    crate::app::commands::screenshot_cmd::show_region_selector(app, None, None).await
                 {
                     crate::warn!("[hotkey] Failed to show the region selector: {}", err);
                 }
@@ -63,7 +63,7 @@ pub(crate) fn dispatch_global_shortcut(app: &AppHandle, matches: impl Fn(&str) -
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
                 if let Err(err) =
-                    crate::app::commands::screenshot_cmd::capture_full_screen(app).await
+                    crate::app::commands::screenshot_cmd::capture_full_screen(app, None, None).await
                 {
                     crate::warn!("[hotkey] Failed to capture the full screen: {}", err);
                 }

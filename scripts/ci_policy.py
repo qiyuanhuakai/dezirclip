@@ -70,6 +70,10 @@ GO_CONTROLLER_CASES = {
         "TestRuleRemovalBindsOriginalHostEpochAndView",
         "TestRuleListDiscardsRetiredRead",
     ),
+    "desktop/screencapture": (
+        "TestCaptureAuthorityRejectsReplacementHostAtSameEpoch",
+        "TestScreenBeginRetriesOnlyExplicitBusy",
+    ),
     "desktop/privacysession": ("TestSessionChangeDoesNotReleaseReplacementPresentation",),
     "desktop/privacyfeedback": ("TestPrivacyFeedbackBindsOriginalDecisionAndAuthority",),
     "desktop/privacytexts": (
@@ -111,6 +115,7 @@ GO_CONTROLLER_CASES = {
         "TestNativePrivacyFeedbackWaitsForTheHostDecision",
         "TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy",
         "TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft",
+        "TestCaptureReplyBelongsToRequest",
     ),
 }
 

@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useBackendAppearance } from "../../../shared/hooks/useBackendAppearance";
 import { useAuxiliaryWindowReady } from "../../../shared/hooks/useAuxiliaryWindowReady";
 import { canDecodeRegionFrame, matchesRegionFrameLayout } from "../../../shared/lib/regionFrameLayout";
+import { createRegionCapture, type CaptureRect, type RegionCaptureSession, type RegionSessionChange } from "../controller/regionCapture";
 import "@deziro/ui-react/styles/components/RegionSelectWindow.css";
 import "./RegionSelectWindow.css";
 
@@ -15,20 +16,11 @@ type Selection = {
   endY: number;
 };
 
-type CaptureRect = {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-};
-
 type RegionSelectWindowProps = {
   onSelect?: (result: { x: number; y: number; width: number; height: number }) => void;
   onCancel?: () => void;
 };
 
-type RegionCaptureSession = { token: string; x: number; y: number; width: number; height: number; scale: number; generation: number; presented: boolean; fit_image?: boolean };
-type RegionSessionChange = { token: string | null; generation: number };
 type RegionBackdrop = { url: string; session: RegionCaptureSession; revision: number };
 
 const frameLayout = (session: RegionCaptureSession) => ({
@@ -40,19 +32,6 @@ const matchesFrameLayout = (session: RegionCaptureSession) => matchesRegionFrame
 const canDecodeFrame = (session: RegionCaptureSession) => canDecodeRegionFrame(frameLayout(session), session.presented);
 
 const MIN_SELECTION_SIZE = 10;
-/**
- * A cancelled selection has no capture to make, and the overlay is fullscreen —
- * while it sits hidden it still holds a whole display's worth of compositor
- * surface. Handing the hide to the backend lets it drop the window's memory
- * target too, which is what gives the memory back. Success parks it only after
- * the capture reply, using its token so a new selection cannot be hidden.
- */
-const parkRegionSelectWindow = async (sessionToken?: string) => {
-  await invoke("hide_region_select", { sessionToken });
-};
-
-const reportHideFailure = (error: unknown) => console.warn("Region capture window could not be hidden", error);
-
 const normalizeRect = (sel: Selection) => {
   const x = Math.min(sel.startX, sel.endX);
   const y = Math.min(sel.startY, sel.endY);
@@ -106,15 +85,8 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   const framePending = useRef(false);
   const pendingRef = useRef<{ x: number; y: number } | null>(null);
   const visibleRef = useRef(false);
-  const capturePending = useRef<RegionCaptureSession | null>(null);
   const activeSession = useRef<RegionCaptureSession | null>(null);
   const fittedDragBounds = useRef<DOMRect | null>(null);
-  const readySession = useRef<RegionCaptureSession | null>(null);
-  const pendingSession = useRef<RegionCaptureSession | null>(null);
-  const backdropRevision = useRef(0);
-  const serverGeneration = useRef(-1);
-  const visibilityRevision = useRef(0);
-  const announcedSession = useRef<string | null>(null);
   const objectUrl = useRef<string | null>(null);
   const decodingImage = useRef<HTMLImageElement | null>(null);
   const displayedImage = useRef<HTMLImageElement | null>(null);
@@ -206,9 +178,6 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   }, [cancelFrame]);
 
   const clearBackdrop = useCallback(() => {
-    backdropRevision.current += 1;
-    readySession.current = null;
-    pendingSession.current = null;
     activeSession.current = null;
     if (decodingImage.current) decodingImage.current.src = "";
     decodingImage.current = null;
@@ -221,127 +190,59 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
     clearSelection();
   }, [clearSelection]);
 
+  const [controller] = useState(() => createRegionCapture<string>({
+    readSession: () => invoke("get_region_capture_session"),
+    readFrame: sessionToken => invoke("get_region_capture_frame", { sessionToken }),
+    isVisible: () => getCurrentWindow().isVisible(),
+    canDecode: canDecodeFrame,
+    matchesLayout: matchesFrameLayout,
+    async decode(bytes, session, current) {
+      const data = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
+      const url = URL.createObjectURL(new Blob([data], { type: "image/png" }));
+      const image = new Image();
+      decodingImage.current = image;
+      image.src = url;
+      let accepted = false;
+      try {
+        await image.decode();
+        accepted = current() && image.naturalWidth === session.width && image.naturalHeight === session.height;
+        return accepted ? url : null;
+      } finally {
+        if (decodingImage.current === image) decodingImage.current = null;
+        if (!accepted) URL.revokeObjectURL(url);
+      }
+    },
+    showFrame(url, session, revision) {
+      objectUrl.current = url;
+      setBackdrop({ url, session, revision });
+    },
+    releaseFrame: url => URL.revokeObjectURL(url),
+    resetFrame: clearBackdrop,
+    present: session => invoke("present_region_capture", { sessionToken: session.token, generation: session.generation }),
+    park: sessionToken => invoke("hide_region_select", { sessionToken }),
+    crop: (sessionToken, rect) => invoke("capture_region", { ...rect, sessionToken }),
+    report: error => console.warn("Region capture operation failed", error),
+  }));
+
   useEffect(() => {
-    if (!backdrop || backdrop.revision !== backdropRevision.current || objectUrl.current !== backdrop.url || !canDecodeFrame(backdrop.session)) return;
+    if (!backdrop || !controller.isCurrent(backdrop.revision) || !canDecodeFrame(backdrop.session)) return;
     let cancelled = false;
     const image = displayedImage.current;
     if (!image) return;
     void image.decode().then(() => {
-      if (cancelled || backdrop.revision !== backdropRevision.current || objectUrl.current !== backdrop.url || !canDecodeFrame(backdrop.session)) return;
-      readySession.current = backdrop.session;
-      pendingSession.current = null;
-      setBackdropReady(true);
+      if (!cancelled && controller.decoded(backdrop.session, backdrop.revision)) setBackdropReady(true);
     }).catch(error => {
-      if (cancelled || backdrop.revision !== backdropRevision.current) return;
-      console.warn("Region capture image could not be decoded", error);
-      void parkRegionSelectWindow(backdrop.session.token).then(() => {
-        if (!cancelled && backdrop.revision === backdropRevision.current) clearBackdrop();
-      }).catch(reportHideFailure);
+      if (!cancelled) controller.fail(backdrop.session, backdrop.revision, error);
     });
     return () => { cancelled = true; };
-  }, [backdrop, clearBackdrop]);
-
-  useEffect(() => {
-    if (!backdropReady || !backdrop || backdrop.session.presented || backdrop.revision !== backdropRevision.current) return;
-    const { token, generation } = backdrop.session;
-    void invoke("present_region_capture", { sessionToken: token, generation }).catch(error => {
-      if (backdrop.revision !== backdropRevision.current) return;
-      console.warn("Region capture could not be presented", error);
-      void parkRegionSelectWindow(token).then(() => {
-        if (backdrop.revision === backdropRevision.current) clearBackdrop();
-      }).catch(reportHideFailure);
-    });
-  }, [backdropReady, backdrop, clearBackdrop]);
+  }, [backdrop, controller]);
 
   useEffect(() => {
     let disposed = false;
     const cleanups: UnlistenFn[] = [];
-    const readNativeVisible = async (revision: number): Promise<boolean | null> => {
-      while (!disposed && revision === backdropRevision.current) {
-        const request = visibilityRevision.current;
-        try {
-          const visible = await getCurrentWindow().isVisible();
-          if (disposed || revision !== backdropRevision.current) return null;
-          if (request === visibilityRevision.current) return visible;
-        } catch (error) {
-          if (disposed || revision !== backdropRevision.current) return null;
-          if (request === visibilityRevision.current) throw error;
-        }
-      }
-      return null;
-    };
-    const syncBackdrop = async (change?: RegionSessionChange) => {
-      if (disposed) return;
-      if (change) {
-        if (!Number.isSafeInteger(change.generation) || change.generation < serverGeneration.current) return;
-        serverGeneration.current = change.generation;
-        if (change.token === null) { clearBackdrop(); return; }
-        announcedSession.current = change.token;
-        if (readySession.current?.token === change.token && readySession.current.generation === change.generation && matchesFrameLayout(readySession.current)) return;
-        clearBackdrop();
-      }
-      const initialRevision = backdropRevision.current;
-      let requestRevision = initialRevision;
-      try {
-        const session = await invoke<RegionCaptureSession>("get_region_capture_session");
-        if (disposed || initialRevision !== backdropRevision.current || session.generation < serverGeneration.current) return;
-        if (session.presented) {
-          const visible = await readNativeVisible(initialRevision);
-          if (disposed || initialRevision !== backdropRevision.current || visible === null) return;
-          if (!visible) { clearBackdrop(); return; }
-        }
-        serverGeneration.current = session.generation;
-        announcedSession.current = session.token;
-        if (change && (session.token !== change.token || session.generation !== change.generation)) return;
-        if (!canDecodeFrame(session)) { clearBackdrop(); return; }
-        if (readySession.current?.token === session.token && readySession.current.generation === session.generation) return;
-        if (pendingSession.current?.token === session.token && pendingSession.current.generation === session.generation) return;
-        clearBackdrop();
-        const revision = backdropRevision.current;
-        requestRevision = revision;
-        pendingSession.current = session;
-        const bytes = await invoke<ArrayBuffer | number[]>("get_region_capture_frame", { sessionToken: session.token });
-        if (disposed || revision !== backdropRevision.current || session.generation !== serverGeneration.current) return;
-        const data = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
-        const url = URL.createObjectURL(new Blob([data], { type: "image/png" }));
-        objectUrl.current = url;
-        const image = new Image();
-        decodingImage.current = image;
-        image.src = url;
-        try { await image.decode(); }
-        catch (error) {
-          URL.revokeObjectURL(url);
-          if (disposed || revision !== backdropRevision.current) return;
-          throw error;
-        }
-        if (disposed || revision !== backdropRevision.current || objectUrl.current !== url || session.generation !== serverGeneration.current) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        if (image.naturalWidth !== session.width || image.naturalHeight !== session.height || !canDecodeFrame(session)) {
-          clearBackdrop();
-          return;
-        }
-        const stillVisible = session.presented ? await readNativeVisible(revision) : true;
-        if (disposed || revision !== backdropRevision.current || objectUrl.current !== url || session.generation !== serverGeneration.current) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        if (stillVisible === null) return;
-        if (!stillVisible) { clearBackdrop(); return; }
-        decodingImage.current = null;
-        setBackdrop({ url, session, revision });
-      } catch (error) {
-        if (!disposed && requestRevision === backdropRevision.current) {
-          clearBackdrop();
-          console.warn("Region capture preview unavailable", error);
-          if (change?.token) void parkRegionSelectWindow(change.token).catch(reportHideFailure);
-        }
-      }
-    };
     const resize = () => {
-      visibilityRevision.current += 1;
-      const session = readySession.current;
+      controller.visibilityChanged();
+      const session = controller.ready();
       if (session) {
         if (matchesFrameLayout(session)) {
           if (fittedDragBounds.current) {
@@ -350,33 +251,31 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
           }
           return;
         }
-        // A different layout cannot select from the old monitor geometry.
-        // Keep its decoded pixels until native hide, rather than flashing an
-        // empty full-screen loading surface while cancelling this session.
-        readySession.current = null;
+        // Hold the decoded pixels until the obsolete native surface is hidden.
         clearSelection();
         setDragging(false);
-        const revision = backdropRevision.current;
-        void parkRegionSelectWindow(session.token).then(() => {
-          if (revision === backdropRevision.current) clearBackdrop();
-        }).catch(reportHideFailure);
+        controller.cancelLayout(session);
         return;
       }
-      clearBackdrop();
-      // A valid unpresented session deliberately loads while hidden. Its
-      // resize may be the final monitor-size update that makes loading possible.
-      void syncBackdrop();
+      controller.reset();
+      controller.sync();
     };
-    const visibility = () => { visibilityRevision.current += 1; if (document.hidden) clearBackdrop(); else void syncBackdrop(); };
-    const focus = () => { visibilityRevision.current += 1; if (!document.hidden) void syncBackdrop(); };
-    const hide = () => clearBackdrop();
+    const visibility = () => {
+      controller.visibilityChanged();
+      if (document.hidden) controller.reset();
+      else controller.sync();
+    };
+    const focus = () => {
+      controller.visibilityChanged();
+      if (!document.hidden) controller.sync();
+    };
+    const hide = () => controller.reset();
     const nativeFocus = (focused: boolean) => {
       if (focused) { focus(); return; }
-      const revision = backdropRevision.current;
-      const request = ++visibilityRevision.current;
+      controller.visibilityChanged();
       void getCurrentWindow().isVisible().then(visible => {
-        if (!disposed && revision === backdropRevision.current && request === visibilityRevision.current && !visible) void syncBackdrop();
-      }).catch(() => { if (!disposed && revision === backdropRevision.current && request === visibilityRevision.current) void syncBackdrop(); });
+        if (!disposed && !visible) controller.sync();
+      }).catch(() => { if (!disposed) controller.sync(); });
     };
     window.addEventListener("resize", resize);
     window.addEventListener("focus", focus);
@@ -384,7 +283,7 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
     document.addEventListener("visibilitychange", visibility);
     void (async () => {
       const registrations = [
-        () => listen<RegionSessionChange>("region-capture-session-changed", event => { void syncBackdrop(event.payload); }),
+        () => listen<RegionSessionChange>("region-capture-session-changed", event => { controller.sync(event.payload); }),
         () => getCurrentWindow().onFocusChanged(event => nativeFocus(event.payload)),
         () => getCurrentWindow().onScaleChanged(resize),
       ];
@@ -395,7 +294,7 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
           cleanups.push(unlisten);
         }
         setListenersReady(true);
-        void syncBackdrop();
+        controller.sync();
       } catch (error) { if (!disposed) console.warn("Region capture preview listeners unavailable", error); }
     })();
     return () => {
@@ -405,19 +304,20 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
       window.removeEventListener("focus", focus);
       window.removeEventListener("pagehide", hide);
       document.removeEventListener("visibilitychange", visibility);
-      clearBackdrop();
+      controller.stop();
     };
-  }, [clearBackdrop, clearSelection]);
+  }, [controller, clearSelection]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      if (!readySession.current || capturePending.current?.generation === readySession.current.generation || !matchesFrameLayout(readySession.current)) return;
-      if (readySession.current.fit_image) {
+      const session = controller.ready();
+      if (e.button !== 0 || !session || !controller.canStart()) return;
+      if (session.fit_image) {
         const image = displayedImage.current?.getBoundingClientRect();
         if (!image || e.clientX < image.left || e.clientX >= image.right || e.clientY < image.top || e.clientY >= image.bottom) return;
         fittedDragBounds.current = image;
       }
-      activeSession.current = readySession.current;
+      activeSession.current = session;
       e.preventDefault();
       const start = {
         startX: e.clientX,
@@ -432,7 +332,7 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
       setSelection(start);
       setDragging(true);
     },
-    []
+    [controller]
   );
 
   const handleMouseMove = useCallback(
@@ -448,76 +348,38 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
     [dragging, schedulePaint]
   );
 
-  const handleMouseUp = useCallback(async () => {
-    if (!dragging || (capturePending.current && capturePending.current.generation === activeSession.current?.generation)) return;
+  const handleMouseUp = useCallback(async (event: React.MouseEvent) => {
+    if (!dragging || event.button !== 0) return;
     setDragging(false);
-    // Flush the position queued for the next frame so a release between two
-    // frames still captures the rectangle the user actually saw.
-    cancelFrame();
-    const last = live.current;
-    const queued = pendingRef.current;
-    if (last && queued) {
-      live.current = { ...last, endX: queued.x, endY: queued.y };
-    }
-    const final = live.current;
-    if (!final) {
-      clearSelection();
-      return;
-    }
+    const start = live.current;
+    const session = activeSession.current;
+    const image = fittedDragBounds.current ?? displayedImage.current?.getBoundingClientRect();
+    clearSelection();
+    if (!start || !session || !image || image.width <= 0 || image.height <= 0) return;
+    const rect = normalizeRect({
+      ...start,
+      endX: Math.min(image.right, Math.max(image.left, event.clientX)),
+      endY: Math.min(image.bottom, Math.max(image.top, event.clientY)),
+    });
+    if (!meetsMinimum(rect)) return;
+    const captureRect = toPhysicalCaptureRect({ ...rect, x: rect.x - image.left, y: rect.y - image.top }, session, {
+      x: session.width / image.width,
+      y: session.height / image.height,
+    });
+    if (await controller.submit(session, captureRect)) onSelect?.(captureRect);
+  }, [dragging, onSelect, clearSelection, controller]);
 
-    const rect = normalizeRect(final);
-    if (!meetsMinimum(rect)) {
-      clearSelection();
-      return;
-    }
-
-    let sessionToken: string | undefined;
-    let captureGeneration: number | undefined;
-    try {
-      const session = activeSession.current;
-      if (!session || readySession.current !== session || !matchesFrameLayout(session)) throw new Error("RegionCaptureSessionExpired");
-      capturePending.current = session;
-      captureGeneration = session.generation;
-      sessionToken = session.token;
-      const imageBox = fittedDragBounds.current ?? displayedImage.current?.getBoundingClientRect();
-      if (!imageBox || imageBox.width <= 0 || imageBox.height <= 0) throw new Error("RegionCaptureLayoutUnavailable");
-      const captureRect = toPhysicalCaptureRect({ ...rect, x: rect.x - imageBox.left, y: rect.y - imageBox.top }, session, {
-        x: session.width / imageBox.width,
-        y: session.height / imageBox.height,
-      });
-      clearSelection();
-      await invoke("capture_region", { ...captureRect, sessionToken: session.token });
-      await parkRegionSelectWindow(session.token);
-      if (announcedSession.current === sessionToken) onSelect?.(captureRect);
-      return;
-    } catch (err) {
-      console.error("Failed to capture selected region", err);
-    } finally {
-      if (capturePending.current?.token === sessionToken) capturePending.current = null;
-    }
-
-    if (captureGeneration === serverGeneration.current) clearSelection();
-    if (sessionToken) await parkRegionSelectWindow(sessionToken).catch(reportHideFailure);
-  }, [dragging, onSelect, cancelFrame, clearSelection, clearBackdrop]);
-
-  // ESC key handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (capturePending.current?.generation === serverGeneration.current) return;
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && controller.cancel()) {
         clearSelection();
         setDragging(false);
         onCancel?.();
-        const session = readySession.current ?? pendingSession.current;
-        const revision = backdropRevision.current;
-        void parkRegionSelectWindow(session?.token).then(() => {
-          if (revision === backdropRevision.current) clearBackdrop();
-        }).catch(reportHideFailure);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onCancel, clearBackdrop, clearSelection]);
+  }, [onCancel, controller, clearSelection]);
 
   useAuxiliaryWindowReady(listenersReady);
 

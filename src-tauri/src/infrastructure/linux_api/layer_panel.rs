@@ -174,6 +174,27 @@ impl LayerPanel {
         Some(panel)
     }
 
+    /// Keep the clipboard layer behind the fullscreen selector for exactly its map lifetime.
+    pub(crate) fn bind_region_selector_stack(selector: &tauri::WebviewWindow) {
+        use tauri::Manager;
+        let Ok(window) = selector.gtk_window() else { return; };
+        let app = selector.app_handle().clone();
+        let visible = app.clone();
+        window.connect_map(move |_| Self::set_history_behind_selector(&visible, true));
+        window.connect_unmap(move |_| Self::set_history_behind_selector(&app, false));
+    }
+
+    fn set_history_behind_selector(app: &tauri::AppHandle, behind: bool) {
+        use tauri::Manager;
+        const BOTTOM_LAYER: c_int = 1;
+        let Some(main) = app.get_webview_window("main").and_then(|main| Self::existing(&main)) else {
+            return;
+        };
+        let layer = if behind { BOTTOM_LAYER } else { OVERLAY };
+        unsafe { (main.api.layer)(main.pointer(), layer); }
+        main.window.queue_draw();
+    }
+
     pub(crate) fn cover_output_without_input(webview: &tauri::WebviewWindow) -> Option<Self> {
         let panel = Self::initialize(webview, 0)?;
         let window = panel.pointer();

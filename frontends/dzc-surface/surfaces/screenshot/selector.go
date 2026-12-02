@@ -14,11 +14,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 type Selector struct {
 	diagnostic    func(string, error)
+	regionLayer   func(bool)
 	record        func(string) bool
 	window        *mygo.Window
 	feedback      *mygo.Window
@@ -38,19 +40,25 @@ type selection struct {
 	ready      func(error)
 	full       bool
 	portal     bool
-	host       *client.Client
-	state      protocol.RuntimeState
-	frame      protocol.ScreenImage
+	capture    *screencapture.Session
+	ctx        context.Context
 	bitmap     *ui.Bitmap
 	cancel     context.CancelFunc
 	start, end ui.Point
 	dragging   bool
 	started    time.Time
+	foreground bool
 }
 
 func (s *Selector) SetShortcutRecorder(record func(string) bool) { s.record = record }
 
 func (s *Selector) SetDiagnostic(record func(string, error)) { s.diagnostic = record }
+
+func (s *Selector) SetRegionLayerListener(listener func(bool)) { s.regionLayer = listener }
+
+func (s *Selector) RegionLayerActive() bool {
+	return s.session != nil && s.session.foreground
+}
 
 func (s *Selector) HasShortcut() bool { return len(s.hotkeys) != 0 }
 
@@ -87,8 +95,8 @@ func New(owner *client.Client) *Selector {
 	return s
 }
 
-func (s *Selector) prepareWindow() {
-	s.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 截图", Hidden: true, Frameless: true, Width: 1, Height: 1,
+func (s *Selector) prepareWindow(layer bool) {
+	s.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 截图", Hidden: true, Frameless: true, SkipTaskbar: layer, AlwaysOnTop: layer, Width: 1, Height: 1,
 		Content: ui.View(func(c *ui.Context) {
 			if s.session != nil {
 				s.draw(c, s.session)
@@ -100,7 +108,9 @@ func (s *Selector) prepareWindow() {
 			s.clear()
 		}
 	})
-	s.window.SetAlwaysOnTop(true)
+	if !layer {
+		s.window.SetAlwaysOnTop(true)
+	}
 }
 
 func (s *Selector) preferences() (protocol.ScreenPreferences, error) {
@@ -111,13 +121,7 @@ func (s *Selector) preferences() (protocol.ScreenPreferences, error) {
 		return protocol.ScreenPreferences{}, err
 	}
 	defer host.Close()
-	return screenPreferences(ctx, host)
-}
-
-func screenPreferences(ctx context.Context, host *client.Client) (protocol.ScreenPreferences, error) {
-	var pref protocol.ScreenPreferences
-	err := host.Call(ctx, protocol.MethodDesktopScreenPreferences, protocol.EmptyParams{}, "ScreenPreferences", &pref)
-	return pref, err
+	return screencapture.Preferences(ctx, host)
 }
 
 func (s *Selector) ClearShortcuts() {
@@ -185,12 +189,12 @@ func (s *Selector) begin(full bool) {
 }
 
 // Capture acknowledges a settings action when its selector is visible or its full frame has been copied.
-func (s *Selector) Capture(full bool, epoch uint64, ready func(error)) {
+func (s *Selector) Capture(full bool, authority screencapture.Authority, ready func(error)) {
 	if !s.supported || s.stopping || s.session != nil {
 		ready(errors.New("ScreenshotUnavailable"))
 		return
 	}
-	s.start(full, &epoch, ready)
+	s.start(full, &authority, ready)
 }
 
 func (shot *selection) notify(err error) {
@@ -200,7 +204,7 @@ func (shot *selection) notify(err error) {
 	}
 }
 
-func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
+func (s *Selector) start(full bool, authority *screencapture.Authority, ready func(error)) {
 	if s.diagnostic != nil {
 		s.diagnostic("screenshot-start", nil)
 	}
@@ -224,57 +228,28 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
-	shot := &selection{cancel: cancel, full: full, portal: portal, ready: ready, started: time.Now()}
+	shot := &selection{ctx: ctx, cancel: cancel, full: full, portal: portal, ready: ready, started: time.Now()}
 	s.session = shot
 	requestPreview := full && s.canPreview && (!portal || platform.SupportsLayerOutput())
 	go func() {
-		var host *client.Client
-		var state protocol.RuntimeState
-		var frame protocol.ScreenImage
-		err := retryBusyBegin(ctx, func() (attemptErr error) {
-			preflight, cancelPreflight := context.WithTimeout(ctx, 2*time.Second)
-			defer cancelPreflight()
-			host, attemptErr = s.owner.DesktopConnection(preflight)
-			if attemptErr != nil {
-				return attemptErr
-			}
-			defer func() {
-				if attemptErr != nil {
-					host.Close()
-				}
-			}()
-			state = host.Hello().State
-			if epoch != nil && state.PrivacyEpoch != *epoch {
-				return errors.New("PrivacyEpochChanged")
-			}
-			pref, err := screenPreferences(preflight, host)
-			if err != nil {
-				return err
-			}
-			if !pref.Enabled {
-				return errors.New("ScreenshotUnavailable")
-			}
-			cancelPreflight()
-			request := protocol.ScreenBeginParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
-			if portal {
-				request.Portal = &portal
-			} else {
-				request.Cursor = &target.point
-			}
-			return host.Call(ctx, protocol.MethodDesktopScreenBegin, request, "ScreenImage", &frame)
-		})
+		var cursor *protocol.ScreenPoint
+		if !portal {
+			cursor = &target.point
+		}
+		capture, err := screencapture.Begin(ctx, s.owner, authority, cursor, portal)
 		if err != nil {
 			s.end(shot, err)
 			return
 		}
+		frame := capture.Frame()
 		if !portal && !target.matches(frame) {
-			host.Close()
+			capture.Close()
 			s.end(shot, client.ErrProtocol)
 			return
 		}
 		if full {
-			result, err := s.finish(ctx, host, state, frame, requestPreview)
-			host.Close()
+			result, err := capture.Deliver(ctx, s.saveToHistory, requestPreview)
+			capture.Close()
 			mygo.RunOnMain(func() {
 				if s.session != shot {
 					return
@@ -292,68 +267,58 @@ func (s *Selector) start(full bool, epoch *uint64, ready func(error)) {
 			})
 			return
 		}
-		raw, err := host.ReadScreenPNG(ctx, state, frame)
+		raw, err := capture.ReadPNG(ctx)
 		var bitmap *ui.Bitmap
 		if err == nil {
 			bitmap, err = ui.DecodeBitmap(raw)
 		}
 		clear(raw)
 		if err != nil {
-			host.Close()
+			capture.Close()
 			s.end(shot, err)
 			return
 		}
-		var current protocol.RuntimeState
-		err = host.Call(ctx, protocol.MethodHealth, protocol.EmptyParams{}, "RuntimeState", &current)
-		if err != nil || current.PrivacyEpoch != state.PrivacyEpoch || current.ServiceInstanceId != state.ServiceInstanceId {
-			host.Close()
-			s.end(shot, client.ErrProtocol)
+		if err := capture.Check(ctx); err != nil {
+			capture.Close()
+			s.end(shot, err)
 			return
 		}
 		mygo.RunOnMain(func() {
 			if s.session != shot || ctx.Err() != nil {
-				host.Close()
+				capture.Close()
 				if s.session == shot {
 					s.clear()
 				}
 				return
 			}
-			shot.host, shot.state, shot.frame, shot.bitmap = host, state, frame, bitmap
-			s.prepareWindow()
-			if portal {
-				// The compositor chooses the output. Pixels are addressed relative
-				// to the approved image, regardless of the output's size.
-				s.window.SetFullScreen(true)
-			} else if !target.place(s.window, frame) {
-				s.clear()
-				return
+			shot.capture, shot.bitmap = capture, bitmap
+			layer := portal && platform.SupportsLayerOutput()
+			if layer && s.regionLayer != nil {
+				shot.foreground = true
+				s.regionLayer(true)
 			}
-			s.window.Show()
-			s.window.Focus()
+			s.prepareWindow(layer)
+			if layer && !platform.ShowLayerOutput(s.window, true) {
+				s.window.Destroy()
+				s.prepareWindow(false)
+				layer = false
+			}
+			if !layer {
+				if portal {
+					s.window.SetFullScreen(true)
+				} else if !target.place(s.window, frame) {
+					s.clear()
+					return
+				}
+				s.window.Show()
+				s.window.Focus()
+			}
 			s.window.Invalidate()
 			shot.notify(nil)
 			log.Printf("Screenshot selector ready in %d ms", time.Since(shot.started).Milliseconds())
-			go s.watch(ctx, shot, state)
+			go func() { s.end(shot, capture.Watch(ctx, s.owner)) }()
 		})
 	}()
-}
-
-func (s *Selector) watch(ctx context.Context, shot *selection, state protocol.RuntimeState) {
-	events, err := s.owner.DesktopConnection(ctx)
-	if err == nil {
-		defer events.Close()
-		cursor := state.EventSequence
-		for ctx.Err() == nil {
-			var update protocol.EventsResult
-			wait := uint16(1000)
-			err = events.Call(ctx, protocol.MethodEventsSubscribe, protocol.SubscribeParams{AfterSequence: cursor, WaitMs: &wait}, "EventsResult", &update)
-			if err != nil || update.State.PrivacyEpoch != state.PrivacyEpoch || update.State.ServiceInstanceId != state.ServiceInstanceId {
-				break
-			}
-			cursor = update.State.EventSequence
-		}
-	}
-	s.end(shot, err)
 }
 
 func (s *Selector) draw(c *ui.Context, shot *selection) {
@@ -366,7 +331,7 @@ func (s *Selector) draw(c *ui.Context, shot *selection) {
 	}
 	image := ui.Rect{W: w, H: h}
 	if shot.portal {
-		image = fitScreenshot(w, h, shot.frame.Width, shot.frame.Height)
+		image = fitScreenshot(w, h, shot.capture.Frame().Width, shot.capture.Frame().Height)
 	}
 	pane := ui.Column(c).Fill().Cursor(ui.CursorCrosshair)
 	pane.Draw(func(p *ui.Painter, _ ui.Rect) {
@@ -438,7 +403,7 @@ func fitScreenshot(width, height float32, pixelsWide, pixelsHigh uint32) ui.Rect
 }
 
 func (s *Selector) crop(shot *selection, image ui.Rect) {
-	frame := shot.frame
+	frame := shot.capture.Frame()
 	px := func(point, origin, span float32, size uint32) int64 {
 		return int64(math.Round(float64(point-origin) / float64(span) * float64(size)))
 	}
@@ -450,42 +415,15 @@ func (s *Selector) crop(shot *selection, image ui.Rect) {
 	if x1 == x2 || y1 == y2 {
 		return
 	}
-	host, state := shot.host, shot.state
+	capture := shot.capture
 	shot.bitmap = nil
 	s.window.Hide()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(shot.ctx, 10*time.Second)
 		defer cancel()
-		params := protocol.ScreenCropParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
-			Token: frame.Token, X: frame.X + x1, Y: frame.Y + y1, Width: uint32(x2 - x1), Height: uint32(y2 - y1)}
-		var cropped protocol.ScreenImage
-		err := host.Call(ctx, protocol.MethodDesktopScreenCrop, params, "ScreenImage", &cropped)
-		if err == nil {
-			_, err = s.finish(ctx, host, state, cropped, false)
-		}
+		err := capture.CropAndDeliver(ctx, frame.X+x1, frame.Y+y1, uint32(x2-x1), uint32(y2-y1), s.saveToHistory)
 		s.end(shot, err)
 	}()
-}
-
-func (s *Selector) finish(ctx context.Context, host *client.Client, state protocol.RuntimeState, frame protocol.ScreenImage, preview bool) (protocol.ScreenFinishResult, error) {
-	request := protocol.ScreenSessionParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Token: frame.Token}
-	if s.saveToHistory {
-		var saved protocol.OperationResult
-		err := host.Call(ctx, protocol.MethodDesktopScreenSave, request, "OperationResult", &saved)
-		if err == nil && !saved.Performed {
-			err = errors.New("ScreenshotHistoryNotSaved")
-		}
-		return protocol.ScreenFinishResult{}, err
-	}
-	if preview {
-		request.Preview = &preview
-	}
-	var result protocol.ScreenFinishResult
-	err := host.Call(ctx, protocol.MethodDesktopScreenFinish, request, "ScreenFinishResult", &result)
-	if err == nil && !result.Copied {
-		return result, client.ErrProtocol
-	}
-	return result, err
 }
 
 func (s *Selector) end(shot *selection, err error) {
@@ -523,8 +461,8 @@ func (s *Selector) clear() {
 	}
 	shot.notify(context.Canceled)
 	shot.cancel()
-	if shot.host != nil {
-		shot.host.Close()
+	if shot.capture != nil {
+		shot.capture.Close()
 	}
 	shot.bitmap = nil
 	if window := s.window; window != nil {
@@ -533,5 +471,8 @@ func (s *Selector) clear() {
 			window.Destroy()
 			go debug.FreeOSMemory()
 		}
+	}
+	if shot.foreground && s.regionLayer != nil {
+		s.regionLayer(false)
 	}
 }
