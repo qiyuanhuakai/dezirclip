@@ -1,6 +1,7 @@
 package native
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -8,6 +9,7 @@ import (
 )
 
 func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
+	sourceSHA256 := strings.Repeat("a", 64)
 	text := func(key string, _ ...string) string { return key }
 	form := NewBackupDialog(true)
 	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
@@ -18,7 +20,7 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 		t.Fatal("the selected import did not start inspection")
 	}
 	form.ClearPreview()
-	form.ApplyInspection(request, authority, protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil, text)
+	form.ApplyInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil, text)
 	if len(form.preview) != 0 || form.CanSubmit() {
 		t.Fatal("a late inspection restored the preview or bypassed replacement confirmation")
 	}
@@ -31,7 +33,7 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 	if !ok {
 		t.Fatal("the replacement file did not start inspection")
 	}
-	form.ApplyInspection(request, authority, protocol.BackupInspection{Encrypted: true}, nil, text)
+	form.ApplyInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil, text)
 	if form.CanSubmit() || !form.Encrypted() {
 		t.Fatal("a new file inherited the previous file's confirmation or format")
 	}
@@ -44,6 +46,7 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 
 // A file chooser can return before its parent regains focus.
 func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
+	sourceSHA256 := strings.Repeat("a", 64)
 	text := func(key string, _ ...string) string { return key }
 	form := NewBackupDialog(true)
 	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
@@ -59,7 +62,7 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 		t.Fatal("repeated focus started a second inspection")
 	}
 	form.ClearPreview()
-	form.ApplyInspection(request, authority, protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil, text)
+	form.ApplyInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil, text)
 	if len(form.preview) != 0 {
 		t.Fatal("inspection restored a preview after the window lost focus")
 	}

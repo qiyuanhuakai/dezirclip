@@ -44,6 +44,8 @@ export const zh = {
         native_backup_password_required: "请输入备份密码。",
         native_backup_protected_export: "历史中有受保护的条目，请选择加密备份。",
         native_backup_import_failed: "无法恢复此备份，请检查文件和密码。",
+        native_backup_source_changed: "备份文件在预检后发生变化。请重新选择文件并确认。",
+        native_backup_source_unverified: "当前服务未能提供备份文件的校验结果，暂时无法覆盖导入。",
         native_backup_export_failed: "无法导出剪贴板历史。",
         native_settings_sections: "设置分类",
         native_keep_on_top: "窗口置顶",

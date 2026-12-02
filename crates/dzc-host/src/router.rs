@@ -400,7 +400,8 @@ impl Host {
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             methods.extend(["desktop.ocr.recognize", "desktop.ocr.status", "desktop.ocr.engine"]);
-            methods.extend(["desktop.backup.preview", "desktop.backup.inspect", "desktop.backup.import", "desktop.backup.export"]);
+            methods.extend(["desktop.backup.preview", "desktop.backup.inspect", "desktop.backup.inspect_source",
+                "desktop.backup.import", "desktop.backup.export"]);
             methods.extend(["desktop.tools.catalog", "desktop.tools.classify", "desktop.tools.transform", "desktop.tools.qr"]);
             if session.extended_methods {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -549,7 +550,7 @@ impl Host {
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
             Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
             Method::DesktopWindowTarget | Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
-            Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopSystemExplorerRestart)
+            Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource | Method::DesktopSystemExplorerRestart)
     }
     fn subscribe(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
         if !self.grants.still_valid(session) { return Err(WireErrorCode::PermissionDenied); }
@@ -692,7 +693,7 @@ impl Host {
                 self.delete_library_entries(session, request.method, request.params),
             Method::DesktopTagsColor | Method::DesktopHistoryClear | Method::DesktopHistoryReorder | Method::DesktopTagsCreate
             | Method::DesktopTagsRename | Method::DesktopTagsRemove => self.edit_library(session, request.method, request.params),
-            Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect =>
+            Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource =>
                 self.backup(session, request.method, request.params),
             Method::DesktopThemesList | Method::DesktopThemesGet | Method::DesktopThemesImport |
             Method::DesktopThemesExport | Method::DesktopThemesRemove => self.theme_request(session, request.method, request.params),

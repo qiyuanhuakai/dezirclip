@@ -9,12 +9,12 @@ describe("backup restoration", () => {
         const second = restore.select(restore.beginPicker(), "/backup.json", authority);
         if (!first || !second) throw new Error("fixture selection failed");
         expect(restore.acceptInspection(first)).toBe(false);
-        expect(restore.beginImport()).toBeNull();
-        expect(restore.acceptInspection(second)).toBe(true);
-        expect(restore.beginImport()).toEqual({
-            path: "/backup.json", expectedHostInstanceId: "original", expectedEpoch: 3,
+        expect(restore.beginImport("replace")).toBeNull();
+        expect(restore.acceptInspection(second, "a".repeat(64))).toBe(true);
+        expect(restore.beginImport("replace")).toEqual({
+            path: "/backup.json", expectedHostInstanceId: "original", expectedEpoch: 3, expectedSourceSha256: "a".repeat(64),
         });
-        expect(restore.beginImport()).toBeNull();
+        expect(restore.beginImport("replace")).toBeNull();
         restore.clear();
         expect(restore.finishImport()).toBe(false);
     });
@@ -29,7 +29,10 @@ describe("backup restoration", () => {
         expect(restore.acceptInspection(source)).toBe(false);
         current = true;
         expect(restore.acceptInspection(source)).toBe(true);
+        expect(restore.beginImport("replace")).toBeNull();
+        const merge = restore.beginImport("merge");
+        expect(merge?.expectedHostInstanceId).toBe("original");
         current = false;
-        expect(restore.beginImport()).toBeNull();
+        expect(restore.finishImport()).toBe(false);
     });
 });

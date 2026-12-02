@@ -51,6 +51,10 @@
             "replace"
           ]
         },
+        "expected_source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
         "passphrase": {
           "type": "string",
           "maxLength": 65536
@@ -135,6 +139,10 @@
       "properties": {
         "encrypted": {
           "type": "boolean"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         },
         "entries": {
           "type": "array",

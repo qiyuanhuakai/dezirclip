@@ -257,13 +257,14 @@ pub(crate) fn public_code(code:WireErrorCode)->String {match code {
     WireErrorCode::PrivacySessionActive=>"PrivacySessionActive",WireErrorCode::SensitiveAccessDenied=>"SensitiveAccessDenied",
     WireErrorCode::ManualPersistenceConfirmationRequired=>"ManualPersistenceConfirmationRequired",WireErrorCode::PrivacyDurationInvalid=>"PrivacyDurationInvalid",
     WireErrorCode::HistoryRevisionChanged=>"HistoryRevisionChanged",
+    WireErrorCode::BackupSourceChanged=>"BackupSourceChanged",
     WireErrorCode::NotFound=>"ClipboardRecordUnavailable",WireErrorCode::Busy=>"ClipboardHostBusy",WireErrorCode::PrivacyBlocked=>"SensitiveAccessDenied",
     WireErrorCode::PermissionDenied=>"ClipboardHostPermissionDenied",_=>"ClipboardHostUnavailable",
 }.into()}
 fn remote_error(error:impl ToString)->String {
     let message=error.to_string();
     serde_json::from_str::<WireErrorCode>(&message).map(public_code).unwrap_or_else(|_|match message.as_str() {
-        "PrivacyStateUnavailable"|"PrivacyEpochChanged"|"PrivacySessionActive"|"SensitiveAccessDenied"|"ManualPersistenceConfirmationRequired"|"PrivacyDurationInvalid"|"HistoryRevisionChanged"=>message,
+        "PrivacyStateUnavailable"|"PrivacyEpochChanged"|"PrivacySessionActive"|"SensitiveAccessDenied"|"ManualPersistenceConfirmationRequired"|"PrivacyDurationInvalid"|"HistoryRevisionChanged"|"BackupSourceChanged"=>message,
         _=>failed(),
     })
 }

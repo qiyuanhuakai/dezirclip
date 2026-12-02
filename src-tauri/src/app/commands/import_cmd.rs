@@ -12,9 +12,13 @@ pub async fn import_from_file(
     passphrase: Option<String>,
     expected_host_instance_id: String,
     expected_epoch: u64,
+    expected_source_sha256: Option<String>,
 ) -> Result<ImportSummaryResponse, String> {
+    if mode == "replace" && expected_source_sha256.is_none() {
+        return Err("backup_source_unverified".into());
+    }
     host.blocking_call(Method::DesktopBackupImport, BackupImportParams {
-        service_instance_id: expected_host_instance_id, expected_epoch, path, mode, passphrase,
+        service_instance_id: expected_host_instance_id, expected_epoch, path, mode, passphrase, expected_source_sha256,
     }, "BackupImportResult").await
 }
 
@@ -36,16 +40,19 @@ pub async fn inspect_backup_file(
 ) -> Result<BackupInspection, String> {
     let capabilities: CapabilityReport = host.call(Method::Capabilities, serde_json::json!({}), "CapabilityReport").await?;
     let params = BackupPreviewParams { service_instance_id: expected_host_instance_id, expected_epoch, path };
+    if capabilities.methods.iter().any(|method| method == "desktop.backup.inspect_source") {
+        return host.blocking_call(Method::DesktopBackupInspectSource, params, "BackupInspection").await;
+    }
     if capabilities.methods.iter().any(|method| method == "desktop.backup.inspect") {
         return host.blocking_call(Method::DesktopBackupInspect, params, "BackupInspection").await;
     }
     let encrypted = Path::new(&params.path).extension().and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("dzc") || ext.eq_ignore_ascii_case("tiez"));
     if encrypted {
-        return Ok(BackupInspection { encrypted, entries: Vec::new() });
+        return Ok(BackupInspection { encrypted, entries: Vec::new(), source_sha256: None });
     }
     let preview: BackupPreview = host.blocking_call(Method::DesktopBackupPreview, params, "BackupPreview").await?;
-    Ok(BackupInspection { encrypted, entries: preview.entries })
+    Ok(BackupInspection { encrypted, entries: preview.entries, source_sha256: None })
 }
 
 #[cfg(test)]

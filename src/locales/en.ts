@@ -33,6 +33,8 @@ export const en = {
         native_backup_password_required: "Enter the backup passphrase.",
         native_backup_protected_export: "Choose an encrypted backup to export protected history.",
         native_backup_import_failed: "Could not restore this backup. Check the file and passphrase.",
+        native_backup_source_changed: "The backup changed after inspection. Select the file again and confirm.",
+        native_backup_source_unverified: "The current service could not verify this backup for replacement.",
         native_backup_export_failed: "Could not export clipboard history.",
         native_settings_sections: "Settings sections",
         native_keep_on_top: "Keep on top",

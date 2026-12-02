@@ -34,6 +34,7 @@ type BackupImportReceipt = { imported: number; skipped: number };
 
 interface BackupInspection {
     encrypted: boolean;
+    source_sha256?: string;
     entries: Array<{ content: string }>;
 }
 
@@ -207,7 +208,7 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
                 const inspection = await invoke<BackupInspection>("inspect_backup_file", {
                     path, expectedEpoch: authority.expectedEpoch, expectedHostInstanceId: authority.expectedHostInstanceId,
                 });
-                if (!restore.pickerIsCurrent(request) || !restore.acceptInspection(source)) return;
+                if (!restore.pickerIsCurrent(request) || !restore.acceptInspection(source, inspection.source_sha256)) return;
                 setFormat(inspection.encrypted ? "encrypted" : "json");
                 if (previewAccess?.isCurrent()) setPreviewEntries(inspection.entries);
             } catch {
@@ -220,14 +221,15 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
         }
     };
 
-    const canSubmit = Boolean(filePath && format && (mode !== "replace" || replaceConfirmed));
+    const sourceBound = restore.sourceBound();
+    const canSubmit = Boolean(filePath && format && (mode !== "replace" || (sourceBound && replaceConfirmed)));
     const handleImport = async () => {
         if (!canSubmit) return;
         if (format === "encrypted" && !passphrase) {
             setPassphraseError(t("native_backup_password_required"));
             return;
         }
-        const source = restore.beginImport();
+        const source = restore.beginImport(mode);
         if (!source) {
             setFailure(t("native_backup_import_failed"));
             return;
@@ -245,8 +247,20 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
                 onComplete(receipt);
                 onClose();
             }
-        } catch {
-            if (restore.finishImport()) setFailure(t("native_backup_import_failed"));
+        } catch (reason) {
+            if (restore.finishImport()) {
+                const errorCode = reason instanceof Error ? reason.message : reason;
+                if (errorCode === "BackupSourceChanged" || errorCode === "backup_source_changed") {
+                    restore.clear();
+                    setFormat(null);
+                    setReplaceConfirmed(false);
+                    setPreviewEntries([]);
+                    setPassphrase("");
+                    setFailure(t("native_backup_source_changed"));
+                } else {
+                    setFailure(t("native_backup_import_failed"));
+                }
+            }
         } finally {
             setImporting(false);
         }
@@ -265,7 +279,9 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
                 if (format) setFailure("");
             }} />
         {mode === "replace" && <BackupReplaceConfirmation label={t("native_backup_replace_confirm")}
-            checked={replaceConfirmed} disabled={busy || format === null} onChange={setReplaceConfirmed} />}
+            checked={replaceConfirmed} disabled={busy || !sourceBound} onChange={setReplaceConfirmed} />}
+        {mode === "replace" && format && !sourceBound &&
+            <p className="data-error" role="status">{t("native_backup_source_unverified")}</p>}
         <BackupField label={t("data_path")} value={filePath} readOnly title={filePath}
             browse={t("browse_file")} onBrowse={handleBrowse} disabled={busy} />
         {format === "encrypted" && <BackupField label={t("data.import.passphrase_prompt")} type="password"

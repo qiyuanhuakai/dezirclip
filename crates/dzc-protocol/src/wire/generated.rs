@@ -20,6 +20,8 @@ pub struct BackupImportParams {
     pub path: String,
     pub mode: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_source_sha256: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passphrase: Option<String>,
 }
 
@@ -50,6 +52,8 @@ pub struct BackupPreview {
 #[serde(deny_unknown_fields)]
 pub struct BackupInspection {
     pub encrypted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_sha256: Option<String>,
     pub entries: Vec<BackupPreviewRow>,
 }
 
@@ -673,6 +677,8 @@ pub enum Method {
     DesktopBackupPreview,
     #[serde(rename = "desktop.backup.inspect")]
     DesktopBackupInspect,
+    #[serde(rename = "desktop.backup.inspect_source")]
+    DesktopBackupInspectSource,
     #[serde(rename = "desktop.backup.import")]
     DesktopBackupImport,
     #[serde(rename = "desktop.backup.export")]
@@ -861,6 +867,8 @@ pub enum WireErrorCode {
     PrivacyStateUnavailable,
     #[serde(rename = "privacy_epoch_changed")]
     PrivacyEpochChanged,
+    #[serde(rename = "backup_source_changed")]
+    BackupSourceChanged,
     #[serde(rename = "privacy_session_active")]
     PrivacySessionActive,
     #[serde(rename = "sensitive_access_denied")]

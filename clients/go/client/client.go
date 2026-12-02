@@ -62,7 +62,7 @@ func (client *Client) Call(ctx context.Context, method protocol.Method, params a
     case protocol.MethodDesktopSettingsFonts:
         // A cold system font scan can outlast the ordinary request cap on Windows.
         limitDuration = 12 * time.Second
-    case protocol.MethodDesktopQueueNext, protocol.MethodDesktopOcrRecognize, protocol.MethodDesktopBackupImport, protocol.MethodDesktopBackupExport, protocol.MethodDesktopBackupPreview, protocol.MethodDesktopBackupInspect, protocol.MethodDesktopProfileMove:
+    case protocol.MethodDesktopQueueNext, protocol.MethodDesktopOcrRecognize, protocol.MethodDesktopBackupImport, protocol.MethodDesktopBackupExport, protocol.MethodDesktopBackupPreview, protocol.MethodDesktopBackupInspect, protocol.MethodDesktopBackupInspectSource, protocol.MethodDesktopProfileMove:
         limitDuration = 10 * time.Minute
     }
     if maximum := time.Now().Add(limitDuration); !ok || deadline.After(maximum) { deadline = maximum }

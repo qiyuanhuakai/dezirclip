@@ -28,6 +28,10 @@ func InspectBackup(ctx context.Context, owner *client.Client, params protocol.Ba
 	if err := owner.DesktopCall(ctx, protocol.MethodCapabilities, struct{}{}, "CapabilityReport", &capabilities); err != nil {
 		return result, err
 	}
+	if slices.Contains(capabilities.Methods, string(protocol.MethodDesktopBackupInspectSource)) {
+		err := owner.DesktopCall(ctx, protocol.MethodDesktopBackupInspectSource, params, "BackupInspection", &result)
+		return result, err
+	}
 	if !slices.Contains(capabilities.Methods, string(protocol.MethodDesktopBackupInspect)) {
 		switch strings.ToLower(filepath.Ext(params.Path)) {
 		case ".dzc", ".tiez":
@@ -43,6 +47,9 @@ func InspectBackup(ctx context.Context, owner *client.Client, params protocol.Ba
 
 func ImportBackup(ctx context.Context, owner *client.Client, params protocol.BackupImportParams) (protocol.BackupImportResult, error) {
 	var result protocol.BackupImportResult
+	if params.Mode == "replace" && params.ExpectedSourceSha256 == nil {
+		return result, client.ErrProtocol
+	}
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopBackupImport, params, "BackupImportResult", &result)
 	return result, err
 }

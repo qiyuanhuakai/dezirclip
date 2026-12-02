@@ -12,11 +12,12 @@ type Target struct {
 }
 
 type selectedFile struct {
-	target    Target
-	started   bool
-	finished  bool
-	ready     bool
-	encrypted bool
+	target       Target
+	started      bool
+	finished     bool
+	ready        bool
+	encrypted    bool
+	sourceSHA256 string
 }
 
 type Inspection struct {
@@ -27,8 +28,9 @@ func (i Inspection) Target() Target { return i.file.target }
 
 type Submission struct {
 	Target
-	Mode      string
-	Encrypted bool
+	Mode         string
+	Encrypted    bool
+	SourceSHA256 string
 }
 
 // Controller is owned by one presentation. Its zero value selects merge mode.
@@ -67,10 +69,17 @@ func (c *Controller) SetMode(mode string) {
 func (c *Controller) Confirmed() bool { return c.confirmed }
 
 func (c *Controller) SetConfirmed(confirmed bool) {
-	c.confirmed = confirmed && c.Ready() && c.Mode() == "replace"
+	c.confirmed = confirmed && c.SourceBound() && c.Mode() == "replace"
 }
 
 func (c *Controller) Ready() bool { return c.file != nil && c.file.ready }
+
+func (c *Controller) SourceBound() bool { return c.Ready() && c.file.sourceSHA256 != "" }
+
+func (c *Controller) Invalidate() {
+	c.file = nil
+	c.confirmed = false
+}
 
 func (c *Controller) Encrypted() bool { return c.Ready() && c.file.encrypted }
 
@@ -82,22 +91,23 @@ func (c *Controller) BeginInspection(current Authority) (Inspection, bool) {
 	return Inspection{file: c.file}, true
 }
 
-func (c *Controller) ResolveInspection(request Inspection, current Authority, encrypted, success bool) bool {
+func (c *Controller) ResolveInspection(request Inspection, current Authority, encrypted, success bool, sourceSHA256 string) bool {
 	file := request.file
 	if file == nil || file != c.file || !file.started || file.finished || file.target.Authority != current {
 		return false
 	}
 	file.finished, file.ready, file.encrypted = true, success, encrypted
+	file.sourceSHA256 = sourceSHA256
 	return true
 }
 
 func (c *Controller) CanSubmit() bool {
-	return c.Ready() && (c.Mode() != "replace" || c.confirmed)
+	return c.Ready() && (c.Mode() != "replace" || (c.SourceBound() && c.confirmed))
 }
 
 func (c *Controller) Submission(current Authority) (Submission, bool) {
 	if !c.CanSubmit() || c.file.target.Authority != current {
 		return Submission{}, false
 	}
-	return Submission{Target: c.file.target, Mode: c.Mode(), Encrypted: c.Encrypted()}, true
+	return Submission{Target: c.file.target, Mode: c.Mode(), Encrypted: c.Encrypted(), SourceSHA256: c.file.sourceSHA256}, true
 }

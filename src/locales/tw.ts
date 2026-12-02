@@ -33,6 +33,8 @@ export const tw = {
         native_backup_password_required: "請輸入備份密碼。",
         native_backup_protected_export: "歷史中有受保護的項目，請選擇加密備份。",
         native_backup_import_failed: "無法還原這份備份，請檢查檔案和密碼。",
+        native_backup_source_changed: "備份檔案在預檢後發生變更。請重新選取檔案並確認。",
+        native_backup_source_unverified: "目前的服務未能提供備份檔案的驗證結果，暫時無法覆蓋匯入。",
         native_backup_export_failed: "無法匯出剪貼簿歷史。",
         native_settings_sections: "設定分類",
         native_keep_on_top: "視窗置頂",

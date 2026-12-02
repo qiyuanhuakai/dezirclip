@@ -94,7 +94,7 @@ func (n *nativeMain) inspectFocusedBackup() {
 	n.mutating = true
 	session, target, library := n.session, inspection.Target(), n.library
 	go func() {
-		ctx, cancel := context.WithTimeout(session, 8*time.Second)
+		ctx, cancel := context.WithTimeout(session, 2*time.Minute)
 		defer cancel()
 		result, err := library.InspectBackup(ctx, protocol.BackupPreviewParams{
 			Path: target.Path, ServiceInstanceId: target.HostInstanceID, ExpectedEpoch: target.Epoch,
@@ -127,6 +127,7 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 			receipt, err = library.ImportBackup(ctx, protocol.BackupImportParams{
 				Path: request.Path, Mode: request.Mode, Passphrase: request.Passphrase,
 				ServiceInstanceId: request.Authority.HostInstanceID, ExpectedEpoch: request.Authority.Epoch,
+				ExpectedSourceSha256: request.ExpectedSourceSha256,
 			})
 		} else {
 			_, err = library.ExportBackup(ctx, epoch, request.Path, request.Format, request.Passphrase)

@@ -50,6 +50,10 @@
             "replace"
           ]
         },
+        "expected_source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
         "passphrase": {
           "type": "string",
           "maxLength": 65536
@@ -134,6 +138,10 @@
       "properties": {
         "encrypted": {
           "type": "boolean"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         },
         "entries": {
           "type": "array",
@@ -1814,6 +1822,7 @@
         "desktop.tools.qr",
         "desktop.backup.preview",
         "desktop.backup.inspect",
+        "desktop.backup.inspect_source",
         "desktop.backup.import",
         "desktop.backup.export",
         "desktop.ocr.recognize",
@@ -1911,6 +1920,7 @@
         "deadline_exceeded",
         "privacy_state_unavailable",
         "privacy_epoch_changed",
+        "backup_source_changed",
         "privacy_session_active",
         "sensitive_access_denied",
         "manual_persistence_confirmation_required",
@@ -3033,6 +3043,7 @@
                 "enum": [
                   "desktop.backup.preview",
                   "desktop.backup.inspect",
+                  "desktop.backup.inspect_source",
                   "desktop.profile.move"
                 ]
               }

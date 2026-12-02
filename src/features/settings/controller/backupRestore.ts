@@ -9,10 +9,15 @@ interface Source {
     readonly authority: BackupRestoreAuthority;
 }
 
+interface Inspection {
+    readonly source: Source;
+    readonly sourceSha256?: string;
+}
+
 export function createBackupRestore() {
     let picker = 0;
     let selected: Source | null = null;
-    let inspected: Source | null = null;
+    let inspected: Inspection | null = null;
     let importing: Source | null = null;
 
     return {
@@ -28,21 +33,29 @@ export function createBackupRestore() {
             selected = { path, authority };
             return selected;
         },
-        acceptInspection(source: Source): boolean {
+        acceptInspection(source: Source, sourceSha256?: string): boolean {
             if (selected !== source || inspected || !source.authority.isCurrent()) return false;
-            inspected = source;
+            inspected = { source, sourceSha256 };
             return true;
         },
-        beginImport(): { path: string; expectedHostInstanceId: string; expectedEpoch: number } | null {
-            if (!inspected || importing || !inspected.authority.isCurrent()) return null;
-            importing = inspected;
-            const { expectedHostInstanceId, expectedEpoch } = inspected.authority;
-            return { path: inspected.path, expectedHostInstanceId, expectedEpoch };
+        sourceBound(): boolean {
+            return Boolean(inspected?.sourceSha256);
+        },
+        beginImport(mode: "merge" | "replace") {
+            if (!inspected || importing) return null;
+            const { source, sourceSha256 } = inspected;
+            if (!source.authority.isCurrent() || (mode === "replace" && !sourceSha256)) return null;
+            importing = source;
+            const { expectedHostInstanceId, expectedEpoch } = source.authority;
+            return {
+                path: source.path, expectedHostInstanceId, expectedEpoch,
+                ...(sourceSha256 ? { expectedSourceSha256: sourceSha256 } : {}),
+            };
         },
         finishImport(): boolean {
             const source = importing;
             importing = null;
-            return source !== null && source === inspected && source.authority.isCurrent();
+            return source !== null && source === inspected?.source && source.authority.isCurrent();
         },
         clear(): void {
             picker++;

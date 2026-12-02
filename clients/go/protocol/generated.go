@@ -17,6 +17,7 @@ type BackupImportParams struct {
     ExpectedEpoch uint64 `json:"expected_epoch"`
     Path string `json:"path"`
     Mode string `json:"mode"`
+    ExpectedSourceSha256 *string `json:"expected_source_sha256,omitempty"`
     Passphrase *string `json:"passphrase,omitempty"`
 }
 
@@ -38,6 +39,7 @@ type BackupPreview struct {
 
 type BackupInspection struct {
     Encrypted bool `json:"encrypted"`
+    SourceSha256 *string `json:"source_sha256,omitempty"`
     Entries []BackupPreviewRow `json:"entries"`
 }
 
@@ -474,6 +476,7 @@ const (
     MethodDesktopToolsQr Method = "desktop.tools.qr"
     MethodDesktopBackupPreview Method = "desktop.backup.preview"
     MethodDesktopBackupInspect Method = "desktop.backup.inspect"
+    MethodDesktopBackupInspectSource Method = "desktop.backup.inspect_source"
     MethodDesktopBackupImport Method = "desktop.backup.import"
     MethodDesktopBackupExport Method = "desktop.backup.export"
     MethodDesktopOcrRecognize Method = "desktop.ocr.recognize"
@@ -570,6 +573,7 @@ const (
     WireErrorCodeDeadlineExceeded WireErrorCode = "deadline_exceeded"
     WireErrorCodePrivacyStateUnavailable WireErrorCode = "privacy_state_unavailable"
     WireErrorCodePrivacyEpochChanged WireErrorCode = "privacy_epoch_changed"
+    WireErrorCodeBackupSourceChanged WireErrorCode = "backup_source_changed"
     WireErrorCodePrivacySessionActive WireErrorCode = "privacy_session_active"
     WireErrorCodeSensitiveAccessDenied WireErrorCode = "sensitive_access_denied"
     WireErrorCodeManualPersistenceConfirmationRequired WireErrorCode = "manual_persistence_confirmation_required"

@@ -3,11 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
@@ -680,6 +682,46 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || inspection.Encrypted || len(inspection.Entries) != 1 || inspection.Entries[0].Content != "bridge-marker" {
 		t.Fatalf("exported JSON inspection: %+v %v", inspection, err)
 	}
+	plainBytes, err := os.ReadFile(plain)
+	if err != nil || inspection.SourceSha256 == nil || *inspection.SourceSha256 != fmt.Sprintf("%x", sha256.Sum256(plainBytes)) {
+		t.Fatalf("JSON inspection did not bind the preview bytes: %+v %v", inspection.SourceSha256, err)
+	}
+	var legacy protocol.BackupInspection
+	if err := owner.DesktopCall(ctx, protocol.MethodDesktopBackupInspect,
+		protocol.BackupPreviewParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: plain}, "BackupInspection", &legacy); err != nil ||
+		legacy.SourceSha256 != nil || len(legacy.Entries) != 1 {
+		t.Fatalf("legacy inspection response changed: %+v %v", legacy, err)
+	}
+	// Rewrite the same file with another valid, equally sized JSON backup.
+	plainInfo, err := os.Stat(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modified := bytes.ReplaceAll(plainBytes, []byte("bridge-marker"), []byte("forged-marker"))
+	if len(modified) != len(plainBytes) || bytes.Equal(modified, plainBytes) {
+		t.Fatal("replacement fixture did not change the backup at the same size")
+	}
+	if err := os.WriteFile(plain, modified, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(plain, plainInfo.ModTime(), plainInfo.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	rewrittenInfo, err := os.Stat(plain)
+	if err != nil || rewrittenInfo.Size() != plainInfo.Size() || !rewrittenInfo.ModTime().Equal(plainInfo.ModTime()) {
+		t.Fatalf("rewritten backup did not retain its size and modification time: %v", err)
+	}
+	_, changedErr := library.ImportBackup(ctx, protocol.BackupImportParams{
+		ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: plain, Mode: "replace",
+		ExpectedSourceSha256: inspection.SourceSha256,
+	})
+	var sourceError *client.RemoteError
+	if !errors.As(changedErr, &sourceError) || sourceError.Code != protocol.WireErrorCodeBackupSourceChanged {
+		t.Fatalf("rewritten backup did not report a source change: %v", changedErr)
+	}
+	if page, err := library.Page(ctx, protocol.DesktopPageParams{Limit: 10}, epoch); err != nil || len(page) != 1 || page[0].Preview != "bridge-marker" {
+		t.Fatalf("changed backup altered existing history: %+v %v", page, err)
+	}
 	encrypted := filepath.Join(t.TempDir(), "encrypted-with-plain-extension.json")
 	password, wrong := "mygo backup test passphrase", "incorrect backup test passphrase"
 	exportedBackup, err = library.ExportBackup(ctx, epoch, encrypted, "encrypted", &password)
@@ -696,13 +738,17 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.InspectBackup(ctx, protocol.BackupPreviewParams{ServiceInstanceId: instance, ExpectedEpoch: epoch + 1, Path: encrypted}); err == nil {
 		t.Fatal("backup inspection ignored the private-session epoch")
 	}
-	if _, err := library.ImportBackup(ctx, protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &wrong}); err == nil {
+	original, err := os.ReadFile(encrypted)
+	if err != nil || inspection.SourceSha256 == nil || *inspection.SourceSha256 != fmt.Sprintf("%x", sha256.Sum256(original)) {
+		t.Fatalf("encrypted inspection did not bind the file bytes: %+v %v", inspection.SourceSha256, err)
+	}
+	if _, err := library.ImportBackup(ctx, protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &wrong, ExpectedSourceSha256: inspection.SourceSha256}); err == nil {
 		t.Fatal("wrong backup passphrase accepted")
 	}
 	if page, err := library.Page(ctx, protocol.DesktopPageParams{Limit: 10}, epoch); err != nil || len(page) != 1 {
 		t.Fatalf("failed replacement changed history: %d %v", len(page), err)
 	}
-	restore := protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &password}
+	restore := protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &password, ExpectedSourceSha256: inspection.SourceSha256}
 	wrongBackupHost := restore
 	wrongBackupHost.ServiceInstanceId = "replaced-host"
 	if _, err := library.ImportBackup(ctx, wrongBackupHost); err == nil {
@@ -712,7 +758,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || imported.Imported != 1 || imported.Mode != "replace" {
 		t.Fatalf("encrypted restore: %+v %v", imported, err)
 	}
-	t.Log("verified content-based backup inspection and restore with mismatched filename suffixes")
+	t.Log("verified backup fingerprints, legacy inspection, and rejection of rewritten bytes before replacement")
 	query := "bridge-marker"
 	search := protocol.DesktopPageParams{Query: &query, Limit: 40}
 	rows, err := library.Page(ctx, search, epoch)

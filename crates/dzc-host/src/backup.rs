@@ -8,6 +8,7 @@ fn failure(error: CoreError) -> WireErrorCode {
     match error.code {
         CoreErrorCode::PrivacyEpochChanged | CoreErrorCode::PrivacySessionActive |
         CoreErrorCode::PrivacyStateUnavailable => privacy_error(error),
+        CoreErrorCode::Validation if error.to_string() == "BackupSourceChanged" => WireErrorCode::BackupSourceChanged,
         CoreErrorCode::Validation => WireErrorCode::InvalidRequest,
         _ if error.to_string() == "SensitiveBackupPassphraseRequired" => WireErrorCode::SensitiveAccessDenied,
         _ => WireErrorCode::Unavailable,
@@ -29,7 +30,7 @@ impl Host {
         let service = BackupService::new(self.history.clone());
         let invalid = |_| WireErrorCode::InvalidRequest;
         match method {
-            Method::DesktopBackupPreview | Method::DesktopBackupInspect => {
+            Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource => {
                 let p: BackupPreviewParams = serde_json::from_value(params).map_err(invalid)?;
                 let ticket = self.backup_ticket(session, &p.service_instance_id, p.expected_epoch, &p.path)?;
                 #[cfg(test)]
@@ -38,16 +39,19 @@ impl Host {
                     resume.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_| WireErrorCode::Busy)?;
                 }
                 let path = Path::new(&p.path);
-                let (encrypted, rows) = if method == Method::DesktopBackupInspect {
-                    service.inspect_file(path, &ticket).map_err(failure)?
-                } else {
-                    (false, service.preview_file(path, &ticket).map_err(failure)?)
+                let (encrypted, rows, source_sha256) = match method {
+                    Method::DesktopBackupInspectSource => service.inspect_file_source(path, &ticket).map_err(failure)?,
+                    Method::DesktopBackupInspect => {
+                        let (encrypted, rows) = service.inspect_file(path, &ticket).map_err(failure)?;
+                        (encrypted, rows, None)
+                    }
+                    _ => (false, service.preview_file(path, &ticket).map_err(failure)?, None),
                 };
                 let entries = rows.into_iter().map(|content| BackupPreviewRow { content }).collect();
-                if method == Method::DesktopBackupInspect {
-                    serde_json::to_value(BackupInspection { encrypted, entries })
-                } else {
+                if method == Method::DesktopBackupPreview {
                     serde_json::to_value(BackupPreview { entries })
+                } else {
+                    serde_json::to_value(BackupInspection { encrypted, entries, source_sha256 })
                 }
             }
             Method::DesktopBackupImport => {
@@ -58,7 +62,8 @@ impl Host {
                     _ => return Err(WireErrorCode::InvalidRequest),
                 };
                 let ticket = self.backup_ticket(session, &p.service_instance_id, p.expected_epoch, &p.path)?;
-                let summary = service.import_file_summary_authorized(Path::new(&p.path), p.passphrase.as_deref(), mode, &ticket).map_err(failure)?;
+                let summary = service.import_file_summary_matching_source(Path::new(&p.path), p.passphrase.as_deref(), mode,
+                    &ticket, p.expected_source_sha256.as_deref()).map_err(failure)?;
                 if mode == ImportMode::Replace || summary.imported != 0 {
                     self.publish(EventKind::HistoryReset, EventData { entry_id: None, status: None })?;
                 }

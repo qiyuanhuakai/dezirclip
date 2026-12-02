@@ -98,6 +98,14 @@ inspection returns an empty list and requests a passphrase through the format
 flag. Authentication takes place during import. The existing JSON-only preview
 method remains available to older clients.
 
+The `desktop.backup.inspect_source` method also returns the SHA-256 digest of
+the inspected file in `source_sha256`. Current desktop clients require that
+value for replacement and send it as `expected_source_sha256` on
+`desktop.backup.import`. The Host compares the digest to the bytes it will
+parse and returns `backup_source_changed` if they differ. Legacy inspection
+and import messages remain valid. Current clients can merge through Hosts that
+only support legacy inspection.
+
 Native transport fixture (synthetic data, no clipboard/GUI/database):
 
 ```text

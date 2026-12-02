@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -1004,6 +1005,7 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 }
 
 func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
+	sourceSHA256 := strings.Repeat("a", 64)
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
 	window.backup = native.NewBackupDialog(true)
 	entries := make([]protocol.BackupPreviewRow, 10)
@@ -1012,7 +1014,7 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 	}
 	window.backup.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
 	if inspection, ok := window.backup.BeginInspection(backupTestAuthority); ok {
-		window.backup.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{Entries: entries}, nil, window.text)
+		window.backup.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: entries}, nil, window.text)
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}
@@ -1029,6 +1031,7 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 }
 
 func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
+	sourceSHA256 := strings.Repeat("a", 64)
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
 	export := native.NewBackupDialog(false)
 	export.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
@@ -1046,7 +1049,7 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	restore := native.NewBackupDialog(true)
 	restore.SelectFile("fixture.dzc", backupTestAuthority, nil, window.text)
 	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
-		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)
+		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}
@@ -1062,7 +1065,7 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 		t.Fatal("import was enabled before the new selection was inspected")
 	}
 	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
-		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{Encrypted: true}, nil, window.text)
+		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil, window.text)
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}

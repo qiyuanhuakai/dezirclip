@@ -96,6 +96,26 @@ impl BackupService {
     }
 
     pub fn inspect_file(&self, path: &Path, ticket: &super::CaptureTicket) -> CoreResult<(bool, Vec<String>)> {
+        let (encrypted, rows, _) = self.inspect_file_impl(path, ticket, false)?;
+        Ok((encrypted, rows))
+    }
+
+    pub fn inspect_file_source(
+        &self,
+        path: &Path,
+        ticket: &super::CaptureTicket,
+    ) -> CoreResult<(bool, Vec<String>, Option<String>)> {
+        self.inspect_file_impl(path, ticket, true)
+    }
+
+    fn inspect_file_impl(
+        &self,
+        path: &Path,
+        ticket: &super::CaptureTicket,
+        fingerprint: bool,
+    ) -> CoreResult<(bool, Vec<String>, Option<String>)> {
+        use sha2::{Digest, Sha256};
+
         self.check_ticket(ticket)?;
         let io_error = |error: std::io::Error| CoreError::from(error.to_string());
         let file = crate::filesystem::open_regular_nofollow(path).map_err(io_error)?;
@@ -104,11 +124,26 @@ impl BackupService {
         let first_content = reader.fill_buf().map_err(io_error)?.iter()
             .copied().find(|byte| !byte.is_ascii_whitespace());
         if size >= backup::MIN_ENCRYPTED_BACKUP_LEN as u64 && first_content.is_some_and(|byte| byte != b'{') {
+            let source_sha256 = if fingerprint {
+                let mut hash = Sha256::new();
+                let mut buffer = [0; 32 * 1024];
+                loop {
+                    let count = reader.read(&mut buffer).map_err(io_error)?;
+                    if count == 0 {
+                        break;
+                    }
+                    hash.update(&buffer[..count]);
+                }
+                Some(format!("{:x}", hash.finalize()))
+            } else {
+                None
+            };
             self.check_ticket(ticket)?;
-            return Ok((true, Vec::new()));
+            return Ok((true, Vec::new(), source_sha256));
         }
         let mut bytes = Vec::new();
         reader.read_to_end(&mut bytes).map_err(io_error)?;
+        let source_sha256 = fingerprint.then(|| format!("{:x}", Sha256::digest(&bytes)));
         let encrypted = requires_passphrase(&bytes);
         let rows = if encrypted {
             Vec::new()
@@ -119,7 +154,7 @@ impl BackupService {
                 .take(10).map(|entry| entry.content.chars().take(500).collect()).collect()
         };
         self.check_ticket(ticket)?;
-        Ok((encrypted, rows))
+        Ok((encrypted, rows, source_sha256))
     }
 
     pub fn import_file_authorized(&self, path: &Path, passphrase: Option<&str>, mode: ImportMode, ticket: &super::CaptureTicket) -> CoreResult<usize> {
@@ -134,8 +169,26 @@ impl BackupService {
         mode: ImportMode,
         ticket: &super::CaptureTicket,
     ) -> CoreResult<backup::ImportSummary> {
+        self.import_file_summary_matching_source(path, passphrase, mode, ticket, None)
+    }
+
+    pub fn import_file_summary_matching_source(
+        &self,
+        path: &Path,
+        passphrase: Option<&str>,
+        mode: ImportMode,
+        ticket: &super::CaptureTicket,
+        expected_source_sha256: Option<&str>,
+    ) -> CoreResult<backup::ImportSummary> {
+        use sha2::{Digest, Sha256};
+
         self.check_ticket(ticket)?;
         let bytes = crate::filesystem::read_regular_nofollow(path).map_err(|error| CoreError::from(error.to_string()))?;
+        if let Some(expected) = expected_source_sha256 {
+            if format!("{:x}", Sha256::digest(&bytes)) != expected {
+                return Err(CoreError::validation("BackupSourceChanged"));
+            }
+        }
         let password = if requires_passphrase(&bytes) {
             Some(passphrase.filter(|value| !value.is_empty()).ok_or_else(|| CoreError::validation("encrypted import requires a passphrase"))?)
         } else {

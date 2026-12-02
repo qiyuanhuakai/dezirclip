@@ -25,9 +25,10 @@ type BackupDialog struct {
 }
 
 type BackupSubmission struct {
-	Path, Mode, Format string
-	Passphrase         *string
-	Authority          backuprestore.Authority
+	Path, Mode, Format   string
+	Passphrase           *string
+	Authority            backuprestore.Authority
+	ExpectedSourceSha256 *string
 }
 
 func NewBackupDialog(restoring bool) *BackupDialog {
@@ -97,7 +98,11 @@ func (b *BackupDialog) BeginInspection(authority backuprestore.Authority) (backu
 }
 
 func (b *BackupDialog) ApplyInspection(request backuprestore.Inspection, authority backuprestore.Authority, inspection protocol.BackupInspection, err error, text func(string, ...string) string) {
-	if !b.restore.ResolveInspection(request, authority, inspection.Encrypted, err == nil) {
+	sourceSHA256 := ""
+	if inspection.SourceSha256 != nil {
+		sourceSHA256 = *inspection.SourceSha256
+	}
+	if !b.restore.ResolveInspection(request, authority, inspection.Encrypted, err == nil, sourceSHA256) {
 		return
 	}
 	if err != nil {
@@ -122,6 +127,9 @@ func (b *BackupDialog) Submission(authority backuprestore.Authority, text func(s
 			return BackupSubmission{}, false
 		}
 		request = BackupSubmission{Path: selection.Path, Mode: selection.Mode, Authority: selection.Authority}
+		if selection.SourceSHA256 != "" {
+			request.ExpectedSourceSha256 = &selection.SourceSHA256
+		}
 	}
 	if b.Encrypted() {
 		if b.restoring && b.passphrase == "" {
@@ -146,6 +154,12 @@ func (b *BackupDialog) ApplyFailure(err error, text func(string, ...string) stri
 	var remote *client.RemoteError
 	if errors.As(err, &remote) {
 		switch remote.Code {
+		case protocol.WireErrorCodeBackupSourceChanged:
+			b.restore.Invalidate()
+			b.ClearPreview()
+			b.passphrase, b.passphraseError = "", ""
+			b.message = text("native_backup_source_changed")
+			return
 		case protocol.WireErrorCodePrivacySessionActive:
 			b.message = text("native_backup_private")
 			return
@@ -218,8 +232,11 @@ func (b *BackupDialog) importFields(c *ui.Context, kit uikit.Kit, text func(stri
 	}
 	if mode == "replace" {
 		confirmed := b.restore.Confirmed()
-		kit.BackupReplaceConfirmation(c, &confirmed, text("native_backup_replace_confirm"), busy || !b.restore.Ready())
+		kit.BackupReplaceConfirmation(c, &confirmed, text("native_backup_replace_confirm"), busy || !b.restore.SourceBound())
 		b.restore.SetConfirmed(confirmed)
+		if b.restore.Ready() && !b.restore.SourceBound() {
+			kit.BackupError(c, text("native_backup_source_unverified"))
+		}
 	}
 }
 
