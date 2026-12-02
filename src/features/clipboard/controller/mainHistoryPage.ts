@@ -11,7 +11,7 @@ interface HistoryQuery {
   reset: boolean;
 }
 
-interface HistoryReadPort {
+export interface HistoryReadPort {
   page(request: { limit: number; offset: number; kind?: string }): Promise<ClipboardEntry[]>;
   tagPage(request: { tag: string; limit: number; offset: number }): Promise<{
     items: ClipboardEntry[];
