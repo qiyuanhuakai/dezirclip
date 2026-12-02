@@ -14,7 +14,7 @@ import type { ClipboardEntry } from "../types";
 
 /** Where `activeId` sits in the list right now, or the top when it is not there. */
 export const resolveActiveIndex = (
-    list: ClipboardEntry[],
+    list: readonly ClipboardEntry[],
     activeId: number | null
 ): number => {
     if (list.length === 0) return -1;

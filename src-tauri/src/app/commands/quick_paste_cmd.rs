@@ -652,6 +652,7 @@ pub async fn paste_quick_paste_selection(
     state: tauri::State<'_, HistoryService>,
     entry_id: i64,
     expected_host_instance_id:Option<String>,
+    expected_presentation_revision: Option<String>,
 ) -> Result<(), String> {
     let copy_only = dzc_platform::runtime::is_native_wayland();
     if window.label() != QUICK_PASTE_LABEL {
@@ -660,6 +661,15 @@ pub async fn paste_quick_paste_selection(
     if entry_id == 0 {
         return Err(format!("Invalid entry id: {entry_id}"));
     }
+    let presentation_revision = expected_presentation_revision.as_deref()
+        .map(str::parse::<u64>).transpose().map_err(|_| "QuickPasteRequestCancelled".to_string())?;
+    let require_presentation = || {
+        if presentation_revision.is_some_and(|ticket| !crate::app::surface_supervisor::route_current(&app, ticket)) {
+            return Err("QuickPasteRequestCancelled".to_string());
+        }
+        Ok(())
+    };
+    require_presentation()?;
     let paste_target = clipboard_ops::capture_paste_target(!copy_only).unwrap_or_default();
     #[cfg(target_os = "windows")]
     let can_paste = paste_target.is_some();
@@ -674,15 +684,16 @@ pub async fn paste_quick_paste_selection(
     // embedded copy already derives it from the record opened by its Host.
     let with_format = bridge.quick_paste_format(entry_id, expected_host_instance_id.as_deref()).await?;
 
+    let foreground = copy_only && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
+        .await.map_err(|error| error.to_string())?;
+    require_presentation()?;
     // The paste pipeline hides the overlay before it returns to its caller.
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
-
-    if copy_only && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
-        .await.map_err(|error| error.to_string())?
-    {
+    if foreground {
         clipboard_ops::copy_foreground_clipboard_entry(
             window, entry_id, expected_host_instance_id, None, with_format, None,
         ).await?;
+        require_presentation()?;
         #[cfg(target_os = "linux")]
         if let Some((instance, epoch)) = queue_state {
             crate::app::wayland_paste::finish(&app, crate::app::wayland_paste::Presenter::Quick, instance, epoch).await?;
@@ -711,10 +722,12 @@ pub async fn paste_quick_paste_selection(
     .map_err(|e| e.to_string())?;
     #[cfg(target_os = "linux")]
     if let Some((instance, epoch)) = queue_state {
+        require_presentation()?;
         crate::app::wayland_paste::finish(&app, crate::app::wayland_paste::Presenter::Quick, instance, epoch).await?;
         return Ok(());
     }
     if !can_paste {
+        require_presentation()?;
         return hide_tauri_quick_paste(&app);
     }
     Ok(())

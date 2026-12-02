@@ -11,7 +11,7 @@ const server = await preview({
 let browser;
 const errors = [];
 try {
-  const channel = existsSync("/usr/bin/google-chrome") ? "chrome" : undefined;
+  const channel = process.env.PLAYWRIGHT_CHROMIUM_CHANNEL ?? (existsSync("/usr/bin/google-chrome") ? "chrome" : undefined);
   browser = await chromium.launch({ channel });
   const page = await browser.newPage();
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
@@ -23,7 +23,9 @@ try {
       id, preview, content: preview, content_type: "text", content_kinds: ["text"], is_pinned,
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
     });
-    const thumbnails = new URLSearchParams(location.search).has("thumbnails");
+    const params = new URLSearchParams(location.search);
+    const thumbnails = params.has("thumbnails");
+    const quickPaste = params.get("window") === "quick-paste";
     let epoch = 0;
     const image = id => ({
       ...row(id, `Image fixture ${id}`, false), content: "", content_type: "image", content_kinds: ["image"],
@@ -31,11 +33,20 @@ try {
     window.__dezirclipSmokeThumbnailReads = [];
     window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
+    window.__dezirclipSmokeQuickPastes = [];
     const layouts = [];
     let savedLayout = "list";
     window.__dezirclipSmokeLayouts = layouts;
     const callbacks = new Map(), nativeEvents = new Map();
     let listenerId = 0;
+    const emitNative = (event, payload) => {
+      for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+    };
+    window.__dezirclipSmokeShowQuickPaste = (layout, revision) => {
+      emitNative("quick-paste-placement", { layout, revision, locale: "en", dock: null, entry_slots: 5,
+        copy_only: true, manual_paste: true });
+      emitNative("quick-paste-shown", null);
+    };
     window.__dezirclipSmokeNavigate = payload => {
       for (const id of nativeEvents.get("navigation-action") ?? []) callbacks.get(id)?.({ event: "navigation-action", id, payload });
     };
@@ -52,8 +63,8 @@ try {
     };
     window.__TAURI_INTERNALS__ = {
       metadata: {
-        currentWindow: { label: "main" },
-        currentWebview: { label: "main", windowLabel: "main" },
+        currentWindow: { label: quickPaste ? "quick-paste" : "main" },
+        currentWebview: { label: quickPaste ? "quick-paste" : "main", windowLabel: quickPaste ? "quick-paste" : "main" },
       },
       transformCallback(callback) { callbacks.set(++listenerId, callback); return listenerId; },
       unregisterCallback(id) { callbacks.delete(id); },
@@ -102,6 +113,20 @@ try {
             history_revision: 0, privacy_epoch: epoch, host_instance_id: "web-smoke",
             session: { active: false, expires_at_ms: null },
           };
+        }
+        if (command === "notify_auxiliary_window_ready" && quickPaste) {
+          window.__dezirclipSmokeQuickReady = true;
+          return true;
+        }
+        if (command === "paste_quick_paste_selection") {
+          window.__dezirclipSmokeQuickPastes.push(args);
+          return null;
+        }
+        if (command === "get_clipboard_history" && quickPaste) {
+          return [
+            row(90, "Quick paste text", false),
+            { ...row(91, "Quick paste link", false), content: "https://example.invalid/needle", content_type: "url" },
+          ];
         }
         if (command === "get_clipboard_history") return thumbnails
           ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
@@ -273,8 +298,32 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeThumbnailReads.some(read => read.id === 2000 && read.epoch === 1),
     undefined, { timeout: 5000 });
   await firstThumbnail.waitFor({ timeout: 5000 });
+  url.searchParams.delete("thumbnails");
+  url.searchParams.set("window", "quick-paste");
+  url.searchParams.set("instance", "1");
+  await page.goto(url.href);
+  await page.waitForFunction(() => window.__dezirclipSmokeQuickReady === true, undefined, { timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("list", "91"));
+  const quickSearch = page.getByTestId("quick-paste-search");
+  await quickSearch.fill("needle");
+  const quickRows = page.getByTestId("quick-paste-item");
+  await quickRows.filter({ hasText: "Quick paste link" }).waitFor({ timeout: 5000 });
+  assert.equal(await quickRows.count(), 1);
+  await quickSearch.press("Enter");
+  await page.waitForFunction(() => window.__dezirclipSmokeQuickPastes.length === 1, undefined, { timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("ring", "92"));
+  await page.getByRole("button", { name: "Link", exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await quickSearch.count(), 0);
+  await page.getByRole("button", { name: "Link", exact: true }).focus();
+  await page.getByRole("button", { name: "Link", exact: true }).press("Enter");
+  await page.getByRole("button", { name: "Quick paste link", exact: true }).click({ timeout: 5000 });
+  await page.waitForFunction(() => window.__dezirclipSmokeQuickPastes.length === 2, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeQuickPastes), [
+    { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "91" },
+    { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
+  ], "list and ring selections must carry their original Host and presentation");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste writes, backup dialog typography and character search.");
+  console.log("The production WebView checks platform-specific settings, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;
