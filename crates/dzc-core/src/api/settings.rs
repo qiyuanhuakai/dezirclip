@@ -8,14 +8,20 @@ use dzc_protocol::settings::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct QuickPastePresentation {
     pub ring: bool,
+    pub locale: &'static str,
     full_sectors: u8,
     half_sectors: u8,
 }
 
 impl QuickPastePresentation {
-    pub(crate) fn from_settings(layout: Option<&str>, full: Option<&str>, half: Option<&str>) -> Self {
+    pub(crate) fn from_settings(layout: Option<&str>, full: Option<&str>, half: Option<&str>, locale: Option<&str>) -> Self {
         Self {
             ring: layout == Some("ring"),
+            locale: match locale {
+                Some("en") => "en",
+                Some("tw") => "tw",
+                _ => "zh",
+            },
             full_sectors: HistoryService::quick_paste_sectors(full, false),
             half_sectors: HistoryService::quick_paste_sectors(half, true),
         }
@@ -31,7 +37,7 @@ impl QuickPastePresentation {
 }
 
 impl Default for QuickPastePresentation {
-    fn default() -> Self { Self::from_settings(None, None, None) }
+    fn default() -> Self { Self::from_settings(None, None, None, None) }
 }
 
 pub struct SurfaceAppearancePreferences {

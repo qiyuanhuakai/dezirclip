@@ -99,6 +99,8 @@ const ToolsCaptureSection = ({
     const quickCopy = Boolean(report?.native_wayland && (report.write.availability.status === "available" || foregroundClipboard));
     const [captureError, setCaptureError] = useState<string | null>(null);
     const [capturing, setCapturing] = useState(false);
+    const [openingQuickPaste, setOpeningQuickPaste] = useState(false);
+    const [quickPasteError, setQuickPasteError] = useState(false);
     const captureNow = async (command: "show_region_selector" | "capture_full_screen") => {
         setCapturing(true);
         setCaptureError(null);
@@ -108,6 +110,17 @@ const ToolsCaptureSection = ({
             setCaptureError(`${t("screenshot_failed")}: ${String(error)}`);
         } finally {
             setCapturing(false);
+        }
+    };
+    const openQuickPaste = async () => {
+        setOpeningQuickPaste(true);
+        setQuickPasteError(false);
+        try {
+            await invoke("show_quick_paste");
+        } catch {
+            setQuickPasteError(true);
+        } finally {
+            setOpeningQuickPaste(false);
         }
     };
     const savePanelEnabled = async (key: string, enabled: boolean, apply: (value: boolean) => void) => {
@@ -171,10 +184,10 @@ const ToolsCaptureSection = ({
             {quickPasteEnabled && (desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value, setQuickPasteHotkey); }} />}
             {hotkeyError && <p role="alert" className="hotkey-recording-error">{hotkeyError}</p>}
             {quickPasteEnabled && quickCopy && <SettingsField className="settings-capture-actions" detail>
-                <div className="item-label-group"><span className="item-label">{t("quick_paste_copy_only")}</span></div>
-                <button type="button" className="btn-icon settings-action" onClick={() => void invoke("show_quick_paste").catch(error => setHotkeyError(String(error)))}>
+                <button type="button" className="btn-icon settings-action" disabled={openingQuickPaste} onClick={() => void openQuickPaste()}>
                     {t("open_quick_paste")}
                 </button>
+                {quickPasteError && <p role="alert" className="settings-description">{t("quick_paste_open_failed")}</p>}
             </SettingsField>}
             {quickPasteEnabled && desktopInteractions && <QuickPasteRendererSetting t={t} renderer={quickPasteRenderer} />}
             {quickPasteEnabled && <div className="setting-item">

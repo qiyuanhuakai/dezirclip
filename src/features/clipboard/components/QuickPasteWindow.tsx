@@ -12,20 +12,20 @@ import {
   resolveActiveIndex,
   selectionAfterUpdate,
 } from "../../../shared/lib/quickPasteSelection";
-import type { ClipboardEntry } from "../../../shared/types";
+import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { beginPrivacyAccess, invokePrivacyBound, privacyListGeneration, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { entryInstanceArgs } from "../../../shared/lib/historyIdentity";
 import { isSensitiveEntry } from "../../../shared/lib/privacyRuntime";
 import { PrivacyStatusBanner } from "../../../shared/components/PrivacyStatusBanner";
-import { privacyStatusZh } from "../../../locales/zh";
+import { translations } from "../../../locales";
 import { QuickPastePanel, QuickPasteSearch, QuickPasteRow, QuickPasteRings, type QuickPasteDock } from "@deziro/ui-react";
 
 const LIST_HISTORY_LIMIT = 10;
 const RING_HISTORY_LIMIT = 50;
 const RING_TYPES = [
-  ["text", "文本"], ["image", "图片"], ["file", "文件"],
-  ["url", "链接"], ["code", "代码"], ["video", "视频"], ["rich_text", "富文本"],
+  ["text", "type_text"], ["image", "type_image"], ["file", "type_file"], ["url", "tag_type_url"],
+  ["code", "type_code"], ["video", "type_video"], ["rich_text", "type_rich_text"],
 ] as const;
 const ringType = (type: string) => type === "files" ? "file" : type === "link" ? "url" : type;
 
@@ -34,7 +34,9 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   ref
 ) {
   const privacyState = usePrivacySession();
-  const t = (key: string) => privacyStatusZh[key as keyof typeof privacyStatusZh] || key;
+  const [locale, setLocale] = useState<Locale>("zh");
+  const messages: Readonly<Record<string, string>> = translations[locale];
+  const t = (key: string) => messages[key] ?? key;
   const [entries, setEntries] = useState<ClipboardEntry[]>([]);
   const [initialFetchSettled, setInitialFetchSettled] = useState(false);
   const [listenersReady, setListenersReady] = useState(false);
@@ -78,6 +80,10 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const defaultCategory = entries.map(entry => ringType(entry.content_type))
     .find(kind => RING_TYPES.some(([type]) => type === kind)) ?? RING_TYPES[0][0];
   const activeCategory = category ?? defaultCategory;
+  const previewLabel = (entry: ClipboardEntry) => {
+    const label = RING_TYPES.find(([kind]) => kind === ringType(entry.content_type))?.[1];
+    return entry.preview?.trim() || (label ? t(label) : "—");
+  };
 
   const filtered = useMemo(() => {
     if (ring) return entries.filter(entry => ringType(entry.content_type) === activeCategory).slice(0, entrySlots);
@@ -160,7 +166,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       captured.invalidate();
       fetchRecent();
     });
-    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean; manual_paste?: boolean; revision?: string; layer_drag_revision?: string | null }>("quick-paste-placement", ({ payload }) => {
+    const unlistenPlacement = listen<{ layout: string; dock: string | null; entry_slots: number | null; copy_only?: boolean; manual_paste?: boolean; locale?: string; revision?: string; layer_drag_revision?: string | null }>("quick-paste-placement", ({ payload }) => {
       clearTimeout(ringLeaveTimer.current);
       placementRevision.current = payload.revision ?? null;
       setTucked(false);
@@ -180,6 +186,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       setRing(nextRing);
       setCopyOnly(payload.copy_only === true);
       setManualPaste(payload.manual_paste ?? (payload.copy_only === true));
+      setLocale(payload.locale === "en" || payload.locale === "tw" ? payload.locale : "zh");
       const side = payload.dock === "left" || payload.dock === "right" || payload.dock === "top" ? payload.dock : "";
       setDock(side);
       const slots = payload.entry_slots;
@@ -373,26 +380,26 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       }}>
       {!ring && <>
       <PrivacyStatusBanner t={t} />
-      {manualPaste && <div role="status" className="quick-paste-window__empty">选择后复制，再到目标应用粘贴</div>}
+      {manualPaste && <div role="status" className="quick-paste-window__hint">{t("quick_paste_copy_only")}</div>}
       <QuickPasteSearch
         ref={inputRef}
-        aria-label="搜索..."
+        aria-label={t("search_placeholder")}
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
-        placeholder="搜索..."
+        placeholder={t("search_placeholder")}
         data-testid="quick-paste-search"
       />
       </>}
       {ring && tucked ? (
         <button type="button" className="quick-paste-edge-toggle quick-paste-edge-toggle--tucked" data-dock={dock}
-          aria-label="展开快速粘贴" title="展开快速粘贴"
+          aria-label={t("quick_paste_expand")} title={t("quick_paste_expand")}
           onPointerEnter={event => { if (event.pointerType === "mouse") void tuckRing(false); }}
           onClick={() => void tuckRing(false)}>
           <span aria-hidden="true" />
         </button>
       ) : ring ? <>
         <div className="quick-paste-ring-grip" data-dock={dock} role="img"
-          aria-label="拖动快贴面板" title="拖动快贴面板"
+          aria-label={t("quick_paste_drag")} title={t("quick_paste_drag")}
           onPointerDown={event => {
             if (event.button !== 0) return;
             event.preventDefault();
@@ -423,13 +430,13 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
           onLostPointerCapture={() => { layerDrag.current = null; }}
         ><span /></div>
         {dock && <button type="button" className="quick-paste-edge-toggle" data-dock={dock}
-          aria-label="收起快速粘贴" title="收起快速粘贴" onClick={() => void tuckRing(true)}>
+          aria-label={t("quick_paste_tuck")} title={t("quick_paste_tuck")} onClick={() => void tuckRing(true)}>
           <span aria-hidden="true" />
         </button>}
-        <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel="剪贴板类型" entryLabel={manualPaste ? "选择要复制的条目" : "剪贴板条目"}
-        categories={RING_TYPES.map(([id, label]) => ({ id, label, compactLabel: id === "rich_text" ? "富文" : label, active: activeCategory === id,
+        <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel={t("quick_paste_categories")} entryLabel={t(manualPaste ? "quick_paste_copy_entry" : "quick_paste_entries")}
+        categories={RING_TYPES.map(([id, labelKey]) => ({ id, label: t(labelKey), compactLabel: id === "rich_text" ? t("quick_paste_rich_short") : t(labelKey), active: activeCategory === id,
           onHighlight: () => hoverCategory(id), onSelect: () => hoverCategory(id) }))}
-        entries={filtered.map((entry, i) => ({ id: entry.id, label: entry.preview?.trim() || RING_TYPES.find(([kind]) => kind === activeCategory)?.[1] || "—",
+        entries={filtered.map((entry, i) => ({ id: entry.id, label: previewLabel(entry),
           detail: entry.source_app, active: i === activeIndex,
           onHighlight: () => setActiveId(entry.id), onSelect: () => void handlePaste(entry.id) }))} />
       </>
@@ -443,14 +450,25 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
             className="quick-paste-window__empty"
             data-testid="quick-paste-empty"
           >
-            暂无最近记录
+            {t(searchQuery.trim() ? "no_records" : "quick_paste_empty")}
           </div>
         ) : (
           filtered.map((entry, i) => (
             <QuickPasteRow
               key={entry.id}
+              role="button"
+              aria-label={previewLabel(entry)}
+              aria-description={entry.source_app}
+              tabIndex={0}
+              aria-current={i === activeIndex}
+              onFocus={() => setActiveId(entry.id)}
+              onKeyDown={event => {
+                if (event.key !== " " || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                void handlePaste(entry.id);
+              }}
               active={i === activeIndex}
-              preview={entry.preview?.trim() || RING_TYPES.find(([kind]) => kind === activeCategory)?.[1] || "—"}
+              preview={previewLabel(entry)}
               source={entry.source_app}
               onMouseEnter={() => setActiveId(entry.id)}
               onClick={() => handlePaste(entry.id)}

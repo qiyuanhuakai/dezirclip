@@ -130,9 +130,12 @@ impl SqliteClipboardRepository {
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
         conn.query_row("SELECT (SELECT value FROM settings WHERE key=?1),
             (SELECT value FROM settings WHERE key='app.quick_paste_full_sectors'),
-            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors')", [QUICK_PASTE_LAYOUT.key], |row| {
+            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors'),
+            (SELECT value FROM settings WHERE key='app.language')", [QUICK_PASTE_LAYOUT.key], |row| {
             let value = |column| row.get::<_, Option<String>>(column).ok().flatten();
-            Ok(QuickPastePresentation::from_settings(value(0).as_deref(), value(1).as_deref(), value(2).as_deref()))
+            Ok(QuickPastePresentation::from_settings(
+                value(0).as_deref(), value(1).as_deref(), value(2).as_deref(), value(3).as_deref(),
+            ))
         }).map_err(|error| CoreError::from(error.to_string()))
     }
     pub(crate) fn uses_external_quick_paste(&self) -> CoreResult<bool> {
@@ -323,15 +326,18 @@ mod tests {
         let repository = SqliteClipboardRepository::new(shared.clone());
         let default = repository.quick_paste_presentation().unwrap();
         assert_eq!(default.layout(), "list");
+        assert_eq!(default.locale, "zh");
         assert_eq!(default.entry_slots(false), None);
         assert!(!repository.uses_external_quick_paste().unwrap());
         shared.lock().unwrap().execute_batch("INSERT OR REPLACE INTO settings VALUES
             ('app.quick_paste_layout', 'ring'),
             ('app.quick_paste_full_sectors', '12'),
             ('app.quick_paste_half_sectors', 'invalid old value'),
+            ('app.language', 'en'),
             ('app.quick_paste_renderer', 'mygo');").unwrap();
         let saved = repository.quick_paste_presentation().unwrap();
         assert_eq!(saved.layout(), "ring");
+        assert_eq!(saved.locale, "en");
         assert_eq!(saved.entry_slots(false), Some(12));
         assert_eq!(saved.entry_slots(true), Some(5));
         assert!(repository.uses_external_quick_paste().unwrap());

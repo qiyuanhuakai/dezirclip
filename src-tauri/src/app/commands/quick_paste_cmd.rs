@@ -555,7 +555,7 @@ fn show_quick_paste_window_on_ui(
     let manual_paste = false;
     let _ = app.emit_to(QUICK_PASTE_LABEL, "quick-paste-placement", serde_json::json!({
         "layout": presentation.layout(), "dock": dock, "entry_slots": entry_slots, "copy_only": copy_only,
-        "manual_paste": manual_paste,
+        "manual_paste": manual_paste, "locale": presentation.locale,
         "revision": ticket.revision().to_string(),
         "layer_drag_revision": layer_drag.then(|| ticket.revision().to_string()),
     }));

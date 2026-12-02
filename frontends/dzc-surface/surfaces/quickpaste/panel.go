@@ -901,7 +901,7 @@ func (p *Panel) view(c *ui.Context) {
 					label = p.word("link")
 				}
 			}
-			cell := kit.QuickPasteRow(c, label, row.SourceApp, p.model.Selected == i)
+			cell := kit.QuickPasteRow(c, label, row.SourceApp, p.model.Selected == i).Role(ui.RoleButton).Label(label).Description(row.SourceApp)
 			if _, _, over := cell.PointerPosition(); over {
 				if p.model.CanSelect() && pointerMoved && p.model.Selected != i {
 					p.model.Selected = i

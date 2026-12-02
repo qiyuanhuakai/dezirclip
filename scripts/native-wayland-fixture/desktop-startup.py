@@ -33,10 +33,12 @@ def descendants(node):
         return
 
 
-def visible_control(label, *, exact=False, include_offscreen=False):
+def visible_control(label, *, exact=False, include_offscreen=False, role=None):
     for node in descendants(Atspi.get_desktop(0)):
         try:
             if not include_offscreen and not node.get_state_set().contains(Atspi.StateType.SHOWING):
+                continue
+            if role is not None and node.get_role() != role:
                 continue
             name = node.get_name()
             if exact:
@@ -209,6 +211,37 @@ def check_tauri_tag_copy(resident, env, text):
          "Tauri did not retain the tag and show the manual paste confirmation")
 
 
+
+def check_quick_copy(resident, executable, env, text):
+    def open_action(label):
+        control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True),
+                       f"{executable} did not expose {label}")
+        if not Atspi.Action.do_action(control, 0):
+            raise RuntimeError(f"{executable} did not accept {label}")
+
+    open_action("Settings")
+    if not visible_control("Open Quick Paste", exact=True, include_offscreen=True):
+        open_action("Tools")
+    open_action("Open Quick Paste")
+    wait(resident, lambda: visible_control("Select an item to copy it, then paste in the target app."),
+         f"{executable} did not show its copy-only Quick Paste in English")
+    row = wait(resident, lambda: visible_control(text, exact=True, role=Atspi.Role.PUSH_BUTTON),
+               f"{executable} did not render the actionable Quick Paste row")
+    if not Atspi.Action.do_action(row, 0):
+        raise RuntimeError(f"{executable} did not accept the Quick Paste row")
+
+    def copied():
+        result = subprocess.run(
+            ["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
+            env=env, capture_output=True, timeout=4,
+        )
+        return result.returncode == 0 and result.stdout.decode() == text
+
+    wait(resident, copied, f"{executable} did not copy the Quick Paste row into native Wayland CLIPBOARD")
+    wait(resident, lambda: visible_control("Select an item to copy it, then paste in the target app.") is None,
+         f"{executable} did not dismiss Quick Paste after copying")
+
+
 def check_desktop(executable, tray_items=None):
     profile = FIXTURE / ("profile-" + executable)
     data = profile / "data"
@@ -220,8 +253,10 @@ def check_desktop(executable, tray_items=None):
                WAYLAND_DEBUG="client")
     binary = str(FIXTURE / executable)
     tagged_text = "Private Tauri tagged Wayland history" if executable == "dezirclip" else None
-    subprocess.run(["/fixture/dzc", "add", MARKER], env=env, check=True,
-                   stdout=subprocess.DEVNULL, timeout=8)
+    quick_text = f"Private {executable} Wayland Quick Paste sample"
+    for text in (MARKER, quick_text):
+        subprocess.run(["/fixture/dzc", "add", text], env=env, check=True,
+                       stdout=subprocess.DEVNULL, timeout=8)
     if tagged_text:
         subprocess.run(["/fixture/dzc", "add", tagged_text], env=env, check=True,
                        stdout=subprocess.DEVNULL, timeout=8)
@@ -267,6 +302,13 @@ def check_desktop(executable, tray_items=None):
             if tagged_text:
                 check_tauri_tag_copy(resident, env, tagged_text)
                 result["tag_copy_without_target"] = "passed"
+                close = wait(resident, lambda: visible_control("Close", exact=True),
+                             "Tauri tag library has no Close action")
+                if not Atspi.Action.do_action(close, 0):
+                    raise RuntimeError("Tauri did not close the tag library")
+                wait(resident, lambda: visible_control(MARKER), "Tauri did not return to the main history")
+            check_quick_copy(resident, executable, env, quick_text)
+            result["quick_copy_without_target"] = "passed"
             return result
         finally:
             if resident.poll() is None:
