@@ -37,9 +37,7 @@ impl Action {
 
     fn invoke(self, app: AppHandle, activation: Option<String>) {
         if self == Self::SequentialPaste {
-            if app.state::<crate::app_state::SettingsState>().sequential_mode.load(std::sync::atomic::Ordering::Relaxed) {
-                crate::services::paste_queue::start_step(app, false);
-            }
+            crate::services::paste_queue::start_step(app, false);
             return;
         }
         if matches!(self, Self::Main | Self::Search) {

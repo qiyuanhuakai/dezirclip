@@ -142,23 +142,41 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		searchKeys := make(map[string]bool)
 		pasteKeys := map[string]map[string]bool{"app.sequential_hotkey": {}, "app.rich_paste_hotkey": {}}
 		pasteBusy := false
-		registerPaste := func(setting, key string) error {
-			return registerMainShortcut(key, func() {
-				if recorder.offer(key) || pasteBusy || stopping || migrating || moved || pending != nil {
-					return
+		startPaste := func(rich bool) {
+			if pasteBusy || stopping || migrating || moved || pending != nil || relaunch {
+				return
+			}
+			var work func() error
+			if platform.NativeWayland() {
+				// AT-SPI target discovery can wait for a separate application.
+				work = func() error {
+					perform, err := application.PrepareShortcutPaste(owner, rich)
+					if err != nil {
+						return err
+					}
+					return perform()
 				}
-				work, err := application.PrepareShortcutPaste(owner, setting == "app.rich_paste_hotkey")
+			} else {
+				perform, err := application.PrepareShortcutPaste(owner, rich)
 				if err != nil {
 					log.Printf("Paste shortcut target unavailable: %v", err)
 					return
 				}
-				pasteBusy = true
-				go func() {
-					if err := work(); err != nil {
-						log.Printf("Paste shortcut failed: %v", err)
-					}
-					mygo.RunOnMain(func() { pasteBusy = false })
-				}()
+				work = perform
+			}
+			pasteBusy = true
+			go func() {
+				if err := work(); err != nil {
+					log.Printf("Paste shortcut failed: %v", err)
+				}
+				mygo.RunOnMain(func() { pasteBusy = false })
+			}()
+		}
+		registerPaste := func(setting, key string) error {
+			return registerMainShortcut(key, func() {
+				if !recorder.offer(key) {
+					startPaste(setting == "app.rich_paste_hotkey")
+				}
 			})
 		}
 		refreshPaste := func(settings map[string]string) {
@@ -788,6 +806,10 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			}()
 		}
 		present = func(command string) {
+			if command == sequentialPasteActivation {
+				startPaste(false)
+				return
+			}
 			if stopping || migrating || relaunch {
 				return
 			}

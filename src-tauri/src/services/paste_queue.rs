@@ -165,11 +165,17 @@ pub(crate) fn start_step(app: AppHandle, explicit: bool) {
     if dzc_platform::runtime::is_native_wayland() {
         use std::sync::atomic::{AtomicBool, Ordering};
         static ACTIVE: AtomicBool = AtomicBool::new(false);
-        if ACTIVE.swap(true, Ordering::AcqRel) {
+        if app.try_state::<crate::app_state::SettingsState>()
+            .is_none_or(|settings| !settings.sequential_mode.load(Ordering::Relaxed))
+            || ACTIVE.swap(true, Ordering::AcqRel) {
             return;
         }
         tauri::async_runtime::spawn(async move {
-            let result = app.state::<DesktopHost>().step_wayland_queue().await;
+            let host = app.state::<DesktopHost>();
+            let result = match host.wait_for_startup().await {
+                Ok(()) => host.step_wayland_queue().await,
+                Err(error) => Err(error),
+            };
             ACTIVE.store(false, Ordering::Release);
             match result {
                 Ok(result) if result.status == "empty" => {

@@ -192,9 +192,12 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		t.Setenv("XDG_SESSION_TYPE", "wayland")
 		view.Frame()
-		if !view.HasText(n.text("wayland_manual_paste_hint")) || view.HasText(shortcut) || view.HasText(clear) ||
-			view.HasText(n.text("paste_method")) || view.HasText(n.text("sequential_paste_mode")) {
-			t.Fatal("Wayland offered clipboard automation it cannot execute")
+		if !view.HasText(n.text("wayland_manual_paste_hint")) || view.HasText(shortcut) ||
+			view.HasText(n.text("paste_method")) || !view.HasText(n.text("sequential_paste_mode")) || !view.HasText(clear) {
+			t.Fatal("Wayland did not limit the available controls to its own queue features")
+		}
+		if !view.HasText("Bind dezirclip-mygo --paste-next in your desktop’s custom shortcuts to paste the next text item.") {
+			t.Fatal("Wayland without a portal did not explain the system shortcut command")
 		}
 	}
 }

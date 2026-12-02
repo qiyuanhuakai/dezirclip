@@ -188,6 +188,13 @@ mod startup_probe_tests {
 }
 
 fn main() {
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments.next().is_some_and(|argument| argument == "--paste-next")
+        && (arguments.next().is_some() || !dzc_platform::runtime::is_native_wayland())
+    {
+        eprintln!("--paste-next takes no arguments and requires a native Wayland session");
+        std::process::exit(2);
+    }
     if !app::app_exit::accept_relaunch() {
         return;
     }
@@ -235,9 +242,11 @@ fn main() {
 
     if !cfg!(debug_assertions) || dzc_platform::runtime::is_native_wayland() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if setup::is_wayland_quick_paste_launch(&args) {
+            if setup::is_wayland_shortcut_launch(&args, "--quick-paste") {
                 let activation_app = app.clone();
                 let _ = app.run_on_main_thread(move || setup::queue_quick_paste_toggle(activation_app));
+            } else if setup::is_wayland_shortcut_launch(&args, "--paste-next") {
+                services::paste_queue::start_step(app.clone(), false);
             } else if dzc_platform::runtime::is_native_wayland() && !setup::is_background_launch(&args) {
                 let activation_app = app.clone();
                 let _ = app.run_on_main_thread(move || {

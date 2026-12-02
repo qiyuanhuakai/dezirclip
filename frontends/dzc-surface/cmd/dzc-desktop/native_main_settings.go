@@ -328,9 +328,7 @@ func (n *nativeMain) clipboardSettings(c *ui.Context, kit uikit.Kit) {
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste", "Move pasted entries to top"), n.text("move_to_top_after_paste_hint"), true)
 		n.pasteMethodSetting(c, kit)
 	}
-	if !platform.NativeWayland() || n.waylandShortcutPortal {
-		n.sequentialSettings(c)
-	}
+	n.sequentialSettings(c)
 	n.globalShortcutSettings(c)
 }
 

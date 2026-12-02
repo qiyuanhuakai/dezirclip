@@ -344,7 +344,13 @@ try {
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByText("Copy from DezirClip, then paste in the destination app.", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
-  assert.equal(await page.getByText("Sequential Paste Mode", { exact: true }).count(), 0);
+  const waylandSequence = page.locator("label.switch").filter({
+    has: page.getByRole("checkbox", { name: "Sequential Paste Mode" }),
+  });
+  await waylandSequence.click({ timeout: 5000 });
+  await page.getByText("Bind dezirclip --paste-next in your desktop’s custom shortcuts to paste the next text item.",
+                       { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByText("Sequential Paste Hotkey", { exact: true }).count(), 0);
   url.searchParams.set("os", "wayland-portal");
   await page.goto(url.href);
   await settings.click({ timeout: 5000 });

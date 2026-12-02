@@ -386,7 +386,7 @@ def check_privacy_session(resident, executable, database, trace, pointer):
 
 
 
-def check_quick_copy(resident, executable, env, text, portal_available):
+def check_quick_copy(resident, executable, env, text):
     def open_action(label):
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True),
                        f"{executable} did not expose {label}")
@@ -397,11 +397,8 @@ def check_quick_copy(resident, executable, env, text, portal_available):
     open_action("Clipboard")
     wait(resident, lambda: visible_control("Copy from DezirClip, then paste in the destination app.", include_offscreen=True),
          f"{executable} did not explain manual Wayland paste")
-    if portal_available:
-        wait(resident, lambda: visible_control("Sequential Paste Mode", include_offscreen=True),
-             f"{executable} did not expose the supported Wayland sequential paste setting")
-    elif visible_control("Sequential Paste Mode", include_offscreen=True):
-        raise RuntimeError(f"{executable} exposed sequential paste without a shortcut portal")
+    wait(resident, lambda: visible_control("Sequential Paste Mode", include_offscreen=True),
+         f"{executable} did not expose the supported Wayland sequential paste setting")
     for label in ("Paste Scheme", "Use Win+V Shortcut", "Paste with Format Hotkey"):
         if visible_control(label, include_offscreen=True):
             raise RuntimeError(f"{executable} exposed unavailable Wayland setting {label}")
@@ -891,15 +888,19 @@ Gtk.main()
 
         entry = wait(resident, focused_editor, f"{executable} fixture editor did not get keyboard focus")
         expected = ""
-        for sample in samples:
+        for index, sample in enumerate(samples):
             expected += sample
-            portal.activate(binding)
+            if index == 0:
+                portal.activate(binding)
+            else:
+                subprocess.run([str(FIXTURE / executable), "--paste-next"], env=env,
+                               check=True, capture_output=True, timeout=8)
 
             def delivered():
                 actual = Atspi.Text.get_text(entry, 0, -1)
                 if actual and not expected.startswith(actual):
                     raise RuntimeError(f"{executable} inserted text out of order: {actual!r}")
-                return actual == expected and Atspi.Text.get_caret_offset(entry) == len(expected)
+                return actual == expected and Atspi.Text.get_caret_offset(entry) == len(expected) and focused_editor()
 
             wait(resident, delivered, f"{executable} did not finish inserting {expected!r}")
             # The editor changes before the Host commits the queue receipt.
@@ -1003,7 +1004,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only
             result["qr_content_binding_and_copy"] = "passed"
             # Quick Paste may use another Wayland connection with overlapping object IDs.
             origin = history_origin(trace)
-            check_quick_copy(resident, executable, env, quick_text, portal is not None)
+            check_quick_copy(resident, executable, env, quick_text)
             result["quick_copy_without_target"] = "passed"
             check_ocr_preview_and_copy(resident, binary, origin, pointer, env)
             result["ocr_preview_and_copy"] = "passed"

@@ -33,8 +33,8 @@ pub(super) use window::restore_recreated_appearance;
 pub use window::handle_window_event;
 pub(crate) use window::is_background_launch;
 
-pub(crate) fn is_wayland_quick_paste_launch(args: &[String]) -> bool {
-    matches!(args, [_, command] if command == "--quick-paste")
+pub(crate) fn is_wayland_shortcut_launch(args: &[String], shortcut: &str) -> bool {
+    matches!(args, [_, command] if command == shortcut)
         && dzc_platform::runtime::is_native_wayland()
 }
 
@@ -100,8 +100,11 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     // 6. Window Initialization (Pinned/Focus)
     let args: Vec<String> = std::env::args().collect();
-    let quick_paste_launch = is_wayland_quick_paste_launch(&args);
-    setup_main_window(app, &settings, is_background_launch(&args) || quick_paste_launch);
+    let quick_paste_launch = is_wayland_shortcut_launch(&args, "--quick-paste");
+    let sequential_paste_launch = is_wayland_shortcut_launch(&args, "--paste-next");
+    setup_main_window(
+        app, &settings, is_background_launch(&args) || quick_paste_launch || sequential_paste_launch,
+    );
 
     // 6.1 External Drag-Drop (Web Images)
     #[cfg(windows)]
@@ -136,6 +139,8 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     if quick_paste_launch {
         queue_quick_paste_toggle(app_handle);
+    } else if sequential_paste_launch {
+        crate::services::paste_queue::start_step(app_handle, false);
     }
 
     Ok(())

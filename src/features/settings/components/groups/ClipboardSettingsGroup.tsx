@@ -87,8 +87,9 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     const { report, portalShortcuts } = usePlatformCapabilities();
     const windows = report?.operating_system === "windows";
     const automaticPaste = report?.auto_paste?.availability.status === "available";
-    const waylandQueue = report?.native_wayland === true && portalShortcuts;
+    const waylandQueue = report?.native_wayland === true;
     const sequentialPaste = automaticPaste || waylandQueue;
+    const recordSequentialShortcut = automaticPaste || (waylandQueue && portalShortcuts);
     const queue = usePasteQueue(sequentialPaste && props.sequentialMode && props.visible && !props.collapsed);
     const modeWriting = useRef(false);
     const [modeSaving, setModeSaving] = useState(false);
@@ -106,7 +107,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
             if (getMainSettingsInstance() !== stamp.instanceId) return;
             props.setSequentialModeState(enabled);
             const current = getMainPageStamp();
-            if (enabled && current?.epoch === stamp.epoch && props.checkHotkeyConflict(props.sequentialHotkey, "sequential")) {
+            if (enabled && recordSequentialShortcut && current?.epoch === stamp.epoch && props.checkHotkeyConflict(props.sequentialHotkey, "sequential")) {
                 void props.updateSequentialHotkey("");
             }
         } catch {
@@ -424,10 +425,15 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         </div>
                     )}
 
-                    {props.sequentialMode && (
+                    {props.sequentialMode && recordSequentialShortcut && (
                         <HotkeyRecorder t={props.t} labelKey="sequential_paste_hotkey_label" hotkey={props.sequentialHotkey}
                             recording={props.isRecordingSequential} setRecording={props.setIsRecordingSequential}
                             onHotkeyChange={props.updateSequentialHotkey} allowMiddleMouse={false} />
+                    )}
+                    {props.sequentialMode && !recordSequentialShortcut && (
+                        <p className="settings-description">
+                            {props.t("wayland_sequential_paste_launcher").replace("{command}", "dezirclip --paste-next")}
+                        </p>
                     )}
 
                     </>}
