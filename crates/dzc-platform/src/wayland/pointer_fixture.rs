@@ -5,7 +5,9 @@ use std::{
     time::Instant,
 };
 use wayland_client::{
-    globals::registry_queue_init, protocol::wl_registry, Connection, Dispatch, QueueHandle,
+    globals::registry_queue_init,
+    protocol::{wl_pointer, wl_registry},
+    Connection, Dispatch, QueueHandle,
 };
 use wayland_protocols_wlr::virtual_pointer::v1::client::{
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
@@ -52,6 +54,20 @@ fn move_private_wayland_pointer() {
     println!("fixture-pointer-ready");
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
+        if line == "right-click" {
+            let time = start.elapsed().as_millis() as u32;
+            for state in [
+                wl_pointer::ButtonState::Pressed,
+                wl_pointer::ButtonState::Released,
+            ] {
+                pointer.button(time, 0x111, state);
+                pointer.frame();
+            }
+            queue.roundtrip(&mut PointerFixture).unwrap();
+            println!("fixture-pointer-clicked");
+            io::stdout().flush().unwrap();
+            continue;
+        }
         let fields: Vec<u32> = line
             .split_whitespace()
             .map(|value| value.parse().unwrap())

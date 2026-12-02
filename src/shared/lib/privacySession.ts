@@ -333,7 +333,8 @@ export async function setPrivacySession(enabled: boolean, durationMs: number | n
 export async function invokePrivacyBound<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (model.phase !== "ready" || (command === "get_privacy_entry" && args?.reveal !== false && !activeView)) throw new Error("PrivacyStateUnavailable");
   // Only commands whose backend projects protected records to placeholders can survive blur.
-  const publicRead = publicReadCommands.has(command) || (command === "get_privacy_entry" && args?.reveal === false);
+  const publicRead = publicReadCommands.has(command) || (command === "get_privacy_entry" && args?.reveal === false)
+    || (command === "get_ocr_status" && args?.allowSensitive === false);
   const guard = publicRead ? listFence : fence;
   const token = guard.capture();
   const boundArgs = import.meta.env.MODE === "mygo" && publicReadCommands.has(command)

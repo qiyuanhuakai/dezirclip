@@ -38,7 +38,7 @@ export interface ItemContextMenuProps {
   transformKinds?: TransformKindDto[];
   language?: "zh" | "en" | "tw";
   ocrRunning?: boolean;
-  ocrText?: string | null;
+  ocrReady?: boolean;
   onPrivacyFeedback?: (action: PrivacyFeedbackAction) => void;
 }
 
@@ -106,7 +106,7 @@ const ItemContextMenu = forwardRef<HTMLDivElement, ItemContextMenuProps>(
       transformKinds = [],
       language = "zh",
       ocrRunning = false,
-      ocrText,
+      ocrReady,
       onPrivacyFeedback,
     },
     ref
@@ -151,8 +151,10 @@ const ItemContextMenu = forwardRef<HTMLDivElement, ItemContextMenuProps>(
         items.push({ key: "qrCode", label: "QR 码" });
       }
       if (isImage) {
-        items.push({ key: "ocr", label: ocrRunning ? "OCR 识别中..." : "OCR 识别" });
-        if (ocrText) {
+        if (entry && entry.id > 0) {
+          items.push({ key: "ocr", label: translations[language][ocrRunning ? "context_ocr_running" : "native_ocr_recognize"] });
+        }
+        if (ocrReady) {
           items.push({ key: "pasteOcr", label: translations[language].native_ocr_copy });
         }
         items.push({ key: "imageBase64", label: "转为 Base64" });
@@ -168,7 +170,7 @@ const ItemContextMenu = forwardRef<HTMLDivElement, ItemContextMenuProps>(
         items.push({ key: "privacy", label: translations[language].privacy_management, hasSubmenu: true });
       }
       return items;
-    }, [entry?.is_pinned, entry?.content_type, entry?.id, entry?.host_instance_id, ocrRunning, ocrText, onEdit, editLabel, onPrivacyFeedback, language]);
+    }, [entry?.is_pinned, entry?.content_type, entry?.id, entry?.host_instance_id, ocrRunning, ocrReady, onEdit, editLabel, onPrivacyFeedback, language]);
 
 	    const totalItems = menuItems.length;
 	    const menuHeight = totalItems * MENU_ITEM_HEIGHT + MENU_PADDING * 2;

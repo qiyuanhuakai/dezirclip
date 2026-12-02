@@ -64,7 +64,7 @@ func (r LibraryReader) OcrText(ctx context.Context, recognize bool, params proto
 		if params.ServiceInstanceId != "" && params.ServiceInstanceId != instance {
 			return result, client.ErrProtocol
 		}
-		params.Reveal = false
+		params.Reveal = params.Reveal && params.MaxTextBytes != nil
 		params.ServiceInstanceId = instance
 	}
 	_, err := r.ReadSnapshot(ctx, method, params, "ManualOcrText", &result, params.ExpectedEpoch)

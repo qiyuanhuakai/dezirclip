@@ -68,7 +68,7 @@ def main_window():
     return None
 
 
-def mapped_layers(log):
+def mapped_layer_roles(log):
     surfaces, pending, mapped = {}, {}, {}
     for line in log.read_text(errors="replace").splitlines():
         if layer := LAYER_SURFACE.search(line):
@@ -86,7 +86,11 @@ def mapped_layers(log):
                 pending[object_id] = args.startswith("wl_buffer")
             elif object_id in pending and action == "commit":
                 mapped[object_id] = pending.pop(object_id)
-    return [surfaces[surface][1] for surface, visible in mapped.items() if visible]
+    return [surfaces[surface] for surface, visible in mapped.items() if visible]
+
+
+def mapped_layers(log):
+    return [namespace for _, namespace in mapped_layer_roles(log)]
 
 
 def history_surface(log):
@@ -268,12 +272,16 @@ def history_origin(trace):
     toplevel = main_window()
     if toplevel:
         return toplevel["rect"]["x"], toplevel["rect"]["y"]
+    layers = mapped_layer_roles(trace)
+    if len(layers) != 1:
+        raise RuntimeError("Expected one top-left anchored history layer")
+    role, _ = layers[0]
     geometry = re.findall(
-        r"zwlr_layer_surface_v1[@#]\d+\.set_margin\((\d+), 0, 0, (\d+)\)",
+        re.escape(role) + r"\.set_margin\((\d+), 0, 0, (\d+)\)",
         trace.read_text(errors="replace"),
     )
-    if not geometry or len(mapped_layers(trace)) != 1:
-        raise RuntimeError("Expected one top-left anchored history layer")
+    if not geometry:
+        raise RuntimeError("Missing top-left margins of the mapped history layer")
     top, left = geometry[-1]
     return int(left), int(top)
 
@@ -297,10 +305,13 @@ def preview_content(label):
 
 def history_row(label):
     for node in descendants(Atspi.get_desktop(0)):
-        if not node.get_state_set().contains(Atspi.StateType.SHOWING):
+        try:
+            if not node.get_state_set().contains(Atspi.StateType.SHOWING):
+                continue
+            if node.get_name() == label or ("Text" in node.get_interfaces() and (Atspi.Text.get_text(node, 0, 500) or "").strip() == label):
+                return node
+        except GLib.Error:
             continue
-        if node.get_name() == label or ("Text" in node.get_interfaces() and (Atspi.Text.get_text(node, 0, 500) or "").strip() == label):
-            return node
     return None
 
 
@@ -427,6 +438,53 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
     point_at(pointer, 1279, 719)
 
 
+def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
+    text = "Synthetic OCR clipboard proof 0842"
+    seeded = subprocess.run(
+        ["/fixture/platform-tests", "--ignored", "--exact",
+         "wayland::ocr_fixture::seed_private_ocr_result", "--nocapture"],
+        env=env, check=True, capture_output=True, timeout=10,
+    )
+    if b"test result: ok. 1 passed; 0 failed; 0 ignored;" not in seeded.stdout:
+        raise RuntimeError("The private OCR image was not seeded")
+    subprocess.run([binary], env=env, check=True, stdout=subprocess.DEVNULL, timeout=8)
+    control = wait(resident, lambda: visible_control("Close", exact=True)
+                   or visible_control("Show/Hide OCR Text", exact=True), "Did not reopen the desktop")
+    if control.get_name() == "Close":
+        if not Atspi.Action.do_action(control, 0):
+            raise RuntimeError("Could not return from Quick Paste settings to the history")
+    toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR result toggle")
+    if visible_control(text) is not None:
+        raise RuntimeError("OCR starts expanded")
+    if not Atspi.Action.do_action(toggle, 0):
+        raise RuntimeError("OCR cannot be expanded")
+    wait(resident, lambda: visible_control(text), "Expanded OCR returned no stored text")
+    toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR collapse toggle")
+    if not Atspi.Action.do_action(toggle, 0):
+        raise RuntimeError("OCR cannot be collapsed")
+    wait(resident, lambda: visible_control(text) is None, "Collapsed OCR still exposes its text")
+
+    toggle = visible_control("Show/Hide OCR Text", exact=True)
+    bounds = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
+    x, y = origin
+    point_at(pointer, x + bounds.x + bounds.width // 2, y + bounds.y - 8)
+    pointer.stdin.write(b"right-click\n")
+    pointer.stdin.flush()
+    pointer_reply(pointer, b"fixture-pointer-clicked")
+    copy = wait(resident, lambda: visible_control("Copy OCR text", exact=True), "Missing copy action on collapsed OCR")
+    if not Atspi.Action.do_action(copy, 0):
+        raise RuntimeError("OCR copy action did not run")
+
+    def copied():
+        result = subprocess.run(
+            ["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
+            env=env, capture_output=True, timeout=4,
+        )
+        return result.returncode == 0 and result.stdout.decode() == text
+
+    wait(resident, copied, "OCR copy did not reach Wayland CLIPBOARD")
+
+
 def check_desktop(executable, pointer, tray_items=None):
     profile = FIXTURE / ("profile-" + executable)
     data = profile / "data"
@@ -495,8 +553,12 @@ def check_desktop(executable, pointer, tray_items=None):
                 wait(resident, lambda: visible_control(MARKER), "Tauri did not return to the main history")
             check_edit_conflict(resident, executable, trace, pointer, database, env)
             result["entry_edit_conflict_and_reopen"] = "passed"
+            # Quick Paste may use another Wayland connection with overlapping object IDs.
+            origin = history_origin(trace)
             check_quick_copy(resident, executable, env, quick_text)
             result["quick_copy_without_target"] = "passed"
+            check_ocr_preview_and_copy(resident, binary, origin, pointer, env)
+            result["ocr_preview_and_copy"] = "passed"
             return result
         finally:
             if resident.poll() is None:

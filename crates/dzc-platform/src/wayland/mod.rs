@@ -833,6 +833,8 @@ impl WaylandClipboardBackend {
 
 #[cfg(test)]
 mod pointer_fixture;
+#[cfg(test)]
+mod ocr_fixture;
 
 #[cfg(test)]
 mod tests {

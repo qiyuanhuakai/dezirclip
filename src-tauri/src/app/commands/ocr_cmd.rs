@@ -23,20 +23,73 @@ pub struct OcrStatusResponse {
     pub ocr_text: Option<String>,
 }
 
-#[tauri::command]
-pub async fn recognize_clipboard_image(item_id: i64, app: AppHandle, expected_privacy_epoch: Option<u64>,
-    expected_host_instance_id: Option<String>) -> Result<OcrResult, String> {
-    let output = app.state::<DesktopHost>().manual_ocr(Method::DesktopOcrRecognize, item_id,
-        expected_host_instance_id.as_deref(), expected_privacy_epoch).await?;
-    let _ = app.emit("ocr:complete", OcrResult { item_id, text: String::new(), confidence: None, status: output.status.clone() });
-    Ok(OcrResult { item_id, text: output.text.ok_or("OcrRecognitionFailed")?, confidence: None, status: output.status })
+#[derive(Clone, Serialize)]
+pub(crate) struct OcrStatusEvent {
+    pub item_id: i64,
+    pub host_instance_id: String,
+    pub status: String,
 }
 
 #[tauri::command]
-pub async fn get_ocr_status(host: State<'_, DesktopHost>, item_id: i64,
-    expected_host_instance_id: Option<String>, expected_epoch: Option<u64>) -> Result<OcrStatusResponse, String> {
-    let row = host.manual_ocr(Method::DesktopOcrStatus, item_id, expected_host_instance_id.as_deref(), expected_epoch).await?;
+pub async fn recognize_clipboard_image(
+    item_id: i64, app: AppHandle, expected_privacy_epoch: Option<u64>,
+    expected_host_instance_id: Option<String>, allow_sensitive: Option<bool>,
+    max_text_bytes: Option<u32>,
+) -> Result<OcrResult, String> {
+    let host = app.state::<DesktopHost>();
+    let instance = host.instance()?;
+    let expected = expected_host_instance_id.as_deref().unwrap_or(&instance);
+    let reveal = allow_sensitive.unwrap_or(expected_privacy_epoch.is_some());
+    let output = host.manual_ocr(Method::DesktopOcrRecognize, item_id, Some(expected),
+        expected_privacy_epoch, reveal, max_text_bytes).await?;
+    let _ = app.emit("ocr:complete", OcrStatusEvent { item_id, host_instance_id: instance, status: output.status.clone() });
+    let text = if max_text_bytes == Some(0) { String::new() } else { output.text.ok_or("OcrRecognitionFailed")? };
+    Ok(OcrResult { item_id, text, confidence: None, status: output.status })
+}
+
+#[tauri::command]
+pub async fn get_ocr_status(
+    host: State<'_, DesktopHost>, item_id: i64, expected_host_instance_id: Option<String>,
+    expected_epoch: Option<u64>, allow_sensitive: Option<bool>, max_text_bytes: Option<u32>,
+) -> Result<OcrStatusResponse, String> {
+    let reveal = allow_sensitive.unwrap_or(false);
+    if reveal && max_text_bytes.is_none() { return Err("OcrPreviewLimitRequired".into()); }
+    let row = host.manual_ocr(Method::DesktopOcrStatus, item_id, expected_host_instance_id.as_deref(),
+        expected_epoch, reveal, max_text_bytes).await?;
     Ok(OcrStatusResponse { item_id, ocr_status: row.status, ocr_text: row.text })
+}
+
+#[tauri::command]
+pub async fn copy_clipboard_ocr(
+    window: tauri::WebviewWindow, item_id: i64, expected_host_instance_id: String,
+    expected_privacy_epoch: u64, allow_sensitive: bool,
+) -> Result<(), String> {
+    use dzc_host::wire::{ManualOcrParams, OperationResult};
+
+    if window.label() != "main" || !window.is_visible().unwrap_or(false)
+        || (allow_sensitive && !window.is_focused().unwrap_or(false))
+    {
+        return Err("ClipboardForegroundUnavailable".into());
+    }
+    let bridge = window.state::<DesktopHost>().inner().clone();
+    let (instance, epoch) = bridge.queue_state()?;
+    if expected_host_instance_id != instance { return Err("ClipboardHostInstanceChanged".into()); }
+    if expected_privacy_epoch != epoch { return Err("PrivacyEpochChanged".into()); }
+    let request = ManualOcrParams {
+        id: item_id, service_instance_id: instance.clone(), expected_epoch: epoch,
+        reveal: allow_sensitive, max_text_bytes: None,
+    };
+    #[cfg(target_os = "linux")]
+    if dzc_platform::runtime::is_native_wayland()
+        && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
+            .await.map_err(|_| "ClipboardForegroundUnavailable")?
+    {
+        let offer = bridge.foreground_clipboard_offer(Method::DesktopClipboardOcrOffer, request, &instance, epoch).await?;
+        return crate::services::clipboard_ops::deliver_foreground_offer(window, bridge, instance, epoch, offer).await;
+    }
+    let result: OperationResult = bridge.call(Method::DesktopClipboardOcrCopy, request, "OperationResult").await?;
+    if !result.performed { return Err("ClipboardCopyUnavailable".into()); }
+    Ok(())
 }
 
 #[tauri::command]

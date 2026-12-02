@@ -77,14 +77,27 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   generate_qr_svg: args => library("QR", { content: args.content, format: "svg" }),
   recognize_clipboard_image: async args => {
     const result = await library<{ status: string; text?: string }>("OcrText", true, { id: args.itemId,
-      service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedPrivacyEpoch, reveal: args.allowSensitive === true });
-    if (result.text === undefined) throw new Error("OcrRecognitionFailed");
-    return { item_id: args.itemId, text: result.text, status: result.status, confidence: null };
+      service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedPrivacyEpoch, reveal: args.allowSensitive === true,
+      max_text_bytes: args.maxTextBytes });
+    if (result.text === undefined && args.maxTextBytes !== 0) throw new Error("OcrRecognitionFailed");
+    return { item_id: args.itemId, text: result.text ?? "", status: result.status, confidence: null };
   },
   get_ocr_status: async args => {
     const result = await library<{ status: string; text?: string }>("OcrText", false, { id: args.itemId,
-      service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch ?? currentEpoch() });
+      service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch ?? currentEpoch(),
+      reveal: args.allowSensitive === true, max_text_bytes: args.maxTextBytes });
     return { item_id: args.itemId, ocr_status: result.status, ocr_text: result.text ?? null };
+  },
+  copy_clipboard_ocr: async args => {
+    const generation = hostGeneration();
+    const result = await library<{ status: string; text?: string }>("OcrText", false, { id: args.itemId,
+      service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedPrivacyEpoch,
+      reveal: args.allowSensitive === true, max_text_bytes: 4_294_967_295 });
+    if (result.status !== "done" || !result.text) throw new Error("OcrTextUnavailable");
+    if (currentEpoch() !== args.expectedPrivacyEpoch || hostGeneration() !== generation) throw new Error("PrivacyEpochChanged");
+    return commands.copy_to_clipboard({ id: 0, content: result.text, contentType: "text", paste: false,
+      derivedFromId: args.itemId, allowSensitive: args.allowSensitive,
+      expectedHostInstanceId: args.expectedHostInstanceId, expectedPrivacyEpoch: args.expectedPrivacyEpoch });
   },
   set_window_pinned: async args => {
     await library("SetWindowPinned", args.pinned, currentEpoch());

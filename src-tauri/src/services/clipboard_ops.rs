@@ -229,7 +229,7 @@ pub async fn copy_foreground_emoji(
 }
 
 #[cfg(target_os = "linux")]
-async fn deliver_foreground_offer(
+pub(crate) async fn deliver_foreground_offer(
     window: tauri::WebviewWindow, bridge: crate::app::ipc_host::DesktopHost, instance: String, epoch: u64,
     offer: dzc_host::wire::ClipboardOffer,
 ) -> Result<(), String> {

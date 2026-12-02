@@ -61,7 +61,7 @@ async function watchHost() {
             dispatch("clipboard-captured", { id: data.entry_id, host_instance_id: state.service_instance_id });
           }
           if (event === "EntryUpdated" && data.status && ["processing", "done", "failed", "unsupported"].includes(data.status)) {
-            dispatch("ocr:complete", { item_id: data.entry_id, text: "", confidence: null, status: data.status });
+            dispatch("ocr:complete", { item_id: data.entry_id, host_instance_id: state.service_instance_id, status: data.status });
           }
         } else if (event === "EntryDeleted" && !onlyRemovals) {
           dispatch("clipboard-removed", data.entry_id);

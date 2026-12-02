@@ -53,9 +53,15 @@ fn distribute(app:&AppHandle,capture:StoredCapture,work:dzc_host::CaptureWork) {
     if history.privacy().check_capture(&ticket,timestamp()).is_err() {return;}
     dzc_platform::sound::play(&history, dzc_platform::sound::Cue::Copy);
     let id=capture.entry.id;
+    let instance=app.try_state::<crate::app::ipc_host::DesktopHost>().and_then(|bridge|bridge.instance().ok());
+    let ocr_instance=instance.clone();
     let updated=Arc::new(move|id:i64,status:&'static str| {
         if let Some(app)=self::app() {
-            let _=app.emit("ocr:complete",crate::app::commands::ocr_cmd::OcrResult{item_id:id,text:String::new(),confidence:None,status:status.into()});
+            if let Some(instance)=&ocr_instance {
+                let _=app.emit("ocr:complete",crate::app::commands::ocr_cmd::OcrStatusEvent{
+                    item_id:id,host_instance_id:instance.clone(),status:status.into(),
+                });
+            }
             if let Some(bridge)=app.try_state::<crate::app::ipc_host::DesktopHost>() {
                 if let Ok(Some(host))=bridge.embedded() {let _=host.publish(dzc_host::wire::EventKind::EntryUpdated,dzc_host::wire::EventData{entry_id:Some(id),status:Some(status.into())});}
             }
@@ -65,7 +71,6 @@ fn distribute(app:&AppHandle,capture:StoredCapture,work:dzc_host::CaptureWork) {
     let deliver=deliver_capture();
     if !deliver {crate::app::idle_destroyer::mark_frontend_catchup_pending();}
     if deliver {
-        let instance=app.try_state::<crate::app::ipc_host::DesktopHost>().and_then(|bridge|bridge.instance().ok());
         let _=app.emit("clipboard-captured",serde_json::json!({"id":id,"host_instance_id":instance}));
     }
 }

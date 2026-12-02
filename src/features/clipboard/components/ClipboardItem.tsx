@@ -6,7 +6,7 @@ import { useContext, useRef, useEffect, useState, useMemo, useCallback, memo } f
 import { derivedCopySource, invoke } from "../../../shared/lib/desktopInvoke";
 import { startNativeFileDrag } from "../../../shared/lib/nativeFileDrag";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
-import { listen } from "@tauri-apps/api/event";
+import { useOcrRow } from "../hooks/useOcrRow";
 import {
     Pin,
     PinOff,
@@ -72,67 +72,6 @@ const fetchTransformKinds = (): Promise<TransformKindDto[]> => {
             });
     }
     return transformKindsRequest;
-};
-
-type OcrCompletePayload = { item_id: number; text: string; status: string };
-
-// One backend subscription shared by every mounted row. Each row only cares
-// about its own entry, so N listeners were N register/unregister round trips
-// per scroll with no behavioural difference between one listener and N.
-//
-// The registration outlives the rows. It used to be dropped as soon as the last
-// row unsubscribed, but a capture that prepends an entry shifts every row one
-// slot, so each row tore its subscription down and built a new one in the same
-// commit. React runs every teardown before any setup, so the shared set went
-// empty mid-commit and the next subscriber registered the listener again: one
-// `plugin:event|listen` plus one `plugin:event|unlisten` per captured entry, to
-// no effect. One registration for the lifetime of the page costs nothing --
-// there is no per-row payload left to drop -- and a failed registration still
-// clears itself so a later subscriber can retry.
-const ocrSubscribers = new Set<{
-    matches: (itemId: number) => boolean;
-    handle: (p: OcrCompletePayload) => void;
-}>();
-let ocrUnlisten: Promise<() => void> | null = null;
-
-let ocrReadTail = Promise.resolve();
-function readPersistedOcr(item: ClipboardEntry, epoch: number, isCurrent: () => boolean) {
-    // Only the mounted rows hydrate, one at a time. OCR text does not need the
-    // original image payload, and refreshes must not exhaust local IPC slots.
-    const read = ocrReadTail.then(() => {
-        if (!isCurrent()) throw new Error("PrivacyReadSuperseded");
-        return isSensitiveEntry(item)
-            ? invokePrivacyBound<Pick<ClipboardEntry, "ocr_text" | "ocr_status">>("get_privacy_entry", {
-                id: item.id, expectedHostInstanceId: item.host_instance_id, expectedEpoch: epoch, reveal: true
-            })
-            : invokePrivacyBound<Pick<ClipboardEntry, "ocr_text" | "ocr_status">>("get_ocr_status", {
-                itemId: item.id, expectedHostInstanceId: item.host_instance_id, expectedEpoch: epoch
-            });
-    });
-    ocrReadTail = read.then(() => {}, () => {});
-    return read;
-}
-
-const subscribeOcrComplete = (
-    matches: (itemId: number) => boolean,
-    handle: (payload: OcrCompletePayload) => void
-): (() => void) => {
-    const entry = { matches, handle };
-    ocrSubscribers.add(entry);
-    if (!ocrUnlisten) {
-        ocrUnlisten = listen<OcrCompletePayload>("ocr:complete", (event) => {
-            for (const sub of ocrSubscribers) {
-                if (sub.matches(event.payload.item_id)) sub.handle(event.payload);
-            }
-        }).catch(() => {
-            // Let a later subscriber retry the registration.
-            ocrUnlisten = null;
-            return () => {};
-        });
-    }
-    return () => {
-        ocrSubscribers.delete(entry);
-    };
 };
 
 const getIcon = (type: string) => getContentTypeIcon(type);
@@ -258,20 +197,12 @@ const ClipboardItem = ({
     const [transformKinds, setTransformKinds] = useState<TransformKindDto[]>(
         () => transformKindsCache ?? []
     );
-    const [ocrTextValue, setOcrText] = useState<string | null>(item.ocr_text ?? null);
-    const [ocrStatusValue, setOcrStatus] = useState<string | null>(item.ocr_status ?? null);
-    const [ocrSource, setOcrSource] = useState<ClipboardEntry | null>(item);
-    const ocrText = !isSensitiveHidden && ocrSource === item ? ocrTextValue : null;
-    const ocrStatus = !isSensitiveHidden && ocrSource === item ? ocrStatusValue : null;
-    const [ocrTextExpanded, setOcrTextExpanded] = useState(false);
+    const { state: ocr, controller: ocrController } = useOcrRow(item, isSensitiveHidden);
+    const ocrStatus = ocr.status;
     const sensitiveContent = isSensitiveEntry(item);
     useEffect(() => subscribePrivacyInvalidation(scope => {
         if (scope === "reveal" && !sensitiveContent) return;
         contentIdentity.current.generation += 1;
-        setOcrSource(null);
-        setOcrText(null);
-        setOcrStatus(null);
-        setOcrTextExpanded(false);
         setRichTextSnapshotSrc(null);
         setContextMenuState(null);
     }), [sensitiveContent]);
@@ -564,78 +495,11 @@ const ClipboardItem = ({
             .catch(() => {});
     }, []);
 
-    // The row is reused for a different entry whenever the list shifts under
-    // it, so the subscription reads the id it is currently showing instead of
-    // re-subscribing on every shift.
-    const ocrItemIdRef = useRef(item.id);
-    ocrItemIdRef.current = item.id;
-
-    useEffect(() => {
-        return subscribeOcrComplete(
-            (itemId) => itemId === ocrItemIdRef.current,
-            (payload) => {
-                setOcrStatus(payload.status);
-                const access = beginPrivacyAccess();
-                if (!access || hiddenRef.current) { setOcrText(null); return; }
-                const generation = contentIdentity.current.generation;
-                const isCurrent = () => access.isCurrent() && !hiddenRef.current && generation === contentIdentity.current.generation;
-                void readPersistedOcr(contentIdentity.current.item, access.epoch, isCurrent)
-                    .then(entry => { if (isCurrent()) { setOcrSource(contentIdentity.current.item); setOcrText(entry.ocr_text ?? null); setOcrStatus(entry.ocr_status ?? null); } })
-                    .catch(() => { if (generation === contentIdentity.current.generation) setOcrText(null); });
-            }
-        );
-    }, []);
-
-    useEffect(() => {
-        setOcrSource(item);
-        setOcrText(item.ocr_text ?? null);
-        setOcrStatus(item.ocr_status ?? null);
-        setOcrTextExpanded(false);
-        if (isSensitiveHidden || item.content_type !== "image" || item.ocr_status !== "done" || item.ocr_text != null) return;
-        const access = beginPrivacyAccess();
-        if (!access) return;
-        let disposed = false;
-        const generation = contentIdentity.current.generation;
-        // List metadata omits OCR bodies. Hydrate the current authorized row
-        // after refresh/reopen instead of treating that omission as deletion.
-        const isCurrent = () => !disposed && access.isCurrent() && !hiddenRef.current && generation === contentIdentity.current.generation;
-        void readPersistedOcr(item, access.epoch, isCurrent).then(entry => {
-            if (!isCurrent()) return;
-            setOcrSource(item);
-            setOcrText(entry.ocr_text ?? null);
-            setOcrStatus(entry.ocr_status ?? null);
-        }).catch(() => {});
-        return () => { disposed = true; };
-    }, [item, isSensitiveHidden]);
-
-    const [ocrRunning, setOcrRunning] = useState(false);
     const shareInFlightRef = useRef(false);
 
     const handleOcr = useCallback(() => {
-        if (ocrRunning || item.content_type !== "image") return;
-        const access = beginPrivacyAccess();
-        if (!access || isSensitiveHidden) { onTransformItemError?.("privacy_read", t("privacy_reveal_first")); return; }
-        const generation = contentIdentity.current.generation;
-        setOcrSource(item);
-        setOcrRunning(true);
-        setOcrStatus("processing");
-        invokePrivacyBound("recognize_clipboard_image", { itemId: item.id, expectedHostInstanceId: item.host_instance_id, expectedPrivacyEpoch: access.epoch,
-            ...(import.meta.env.MODE === "mygo" ? { allowSensitive: isSensitiveEntry(item) } : {}) })
-            .then((result: unknown) => {
-                if (!access.isCurrent() || generation !== contentIdentity.current.generation || hiddenRef.current) return;
-                const res = result as { text: string; status: string };
-                setOcrText(res.text || null);
-                setOcrStatus(res.status);
-            })
-            .catch((err) => {
-                if (!access.isCurrent() || generation !== contentIdentity.current.generation || hiddenRef.current) return;
-                const msg = err instanceof Error ? err.message : String(err);
-                setOcrStatus("failed");
-                setContextMenuState(null);
-                console.error("OCR failed:", msg);
-            })
-            .finally(() => setOcrRunning(false));
-    }, [item.id, item.host_instance_id, item.content_type, ocrRunning, isSensitiveHidden, onTransformItemError, t]);
+        void ocrController.recognize().catch(() => onTransformItemError?.("privacy_read", t("privacy_reveal_first")));
+    }, [ocrController, onTransformItemError, t]);
 
     const handleTransform = useCallback((kind: string) => {
         const access = beginPrivacyAccess();
@@ -712,27 +576,12 @@ const ClipboardItem = ({
     }, [item, onTransformItemError, onTransformItemSuccess, isSensitiveHidden, t]);
 
     const handlePasteOcr = useCallback(async () => {
-        if (!ocrText) return;
-        const access = beginPrivacyAccess();
-        if (!access || isSensitiveHidden) { onTransformItemError?.("privacy_read", t("privacy_reveal_first")); return; }
         try {
-            await invoke("copy_to_clipboard", {
-                content: ocrText,
-                contentType: "text",
-                paste: false,
-                id: 0,
-                deleteAfterUse: false,
-                pasteWithFormat: false,
-                moveToTop: false,
-                pasteImageAsBase64: false,
-                ...derivedCopySource(item, isSensitiveEntry(item), access.epoch),
-            });
-            onTransformItemSuccess?.("paste_ocr");
-        } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            onTransformItemError?.("paste_ocr", msg);
+            if (await ocrController.copy()) onTransformItemSuccess?.("paste_ocr");
+        } catch {
+            onTransformItemError?.("privacy_read", t("native_ocr_copy_failed"));
         }
-    }, [ocrText, onTransformItemError, onTransformItemSuccess, isSensitiveHidden, t, item]);
+    }, [ocrController, onTransformItemError, onTransformItemSuccess, t]);
 
     const handleShare = useCallback(async () => {
         if (shareInFlightRef.current) {
@@ -1103,10 +952,11 @@ const ClipboardItem = ({
                 )}
             </HistoryCardContent>
 
-            {ocrStatus === "done" && ocrText && (
-                <HistoryOCRResult label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")} text={ocrText}
-                    expanded={ocrTextExpanded} protectedContent={isSensitiveEntry(item)}
-                    onToggle={() => setOcrTextExpanded(prev => !prev)} />
+            {ocrStatus === "done" && (
+                <HistoryOCRResult label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")}
+                    text={ocr.body === "loading" ? t("common_loading") : ocr.body === "failed" ? t("ocr_failed_label")
+                        : ocr.text?.trim() ? ocr.text : t("native_ocr_empty")}
+                    expanded={ocr.expanded} protectedContent={sensitiveContent} onToggle={ocrController.toggle} />
             )}
 
             {(item.tags?.length > 0 || isEditingTags) && (
@@ -1211,8 +1061,8 @@ const ClipboardItem = ({
                     onPrivacyFeedback={action => { void handlePrivacyFeedback(action); }}
                     transformKinds={transformKinds}
                     language={language}
-                    ocrRunning={ocrRunning}
-                    ocrText={ocrText}
+                    ocrRunning={ocr.recognizing || ocrStatus === "processing"}
+                    ocrReady={ocrStatus === "done" && (ocr.body !== "loaded" || !!ocr.text?.trim())}
                 />
             )}
         </HistoryCard>

@@ -505,15 +505,19 @@ impl DesktopHost {
         params.expected_paste_target=target;
         client.call(Method::DesktopClipboardCopy,params,"OperationResult").await.map_err(remote_error)
     }
-    pub async fn manual_ocr(&self, method: Method, id: i64, original: Option<&str>, epoch: Option<u64>) -> Result<ManualOcrText, String> {
-        if id < 0 { return Err("SessionOcrUnavailable".into()); }
+    pub async fn manual_ocr(
+        &self, method: Method, id: i64, original: Option<&str>, epoch: Option<u64>,
+        reveal: bool, max_text_bytes: Option<u32>,
+    ) -> Result<ManualOcrText, String> {
+        if id <= 0 { return Err("SessionOcrUnavailable".into()); }
+        if reveal && epoch.is_none() { return Err("PrivacyEpochRequired".into()); }
         let state: RuntimeState = self.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
         if original.is_some_and(|instance| instance != state.service_instance_id) {
             return Err("ClipboardHostInstanceChanged".into());
         }
         let params = ManualOcrParams {
             id, service_instance_id: state.service_instance_id.clone(),
-            expected_epoch: epoch.unwrap_or(state.privacy_epoch), reveal: method == Method::DesktopOcrRecognize && epoch.is_some(), max_text_bytes: None,
+            expected_epoch: epoch.unwrap_or(state.privacy_epoch), reveal, max_text_bytes,
         };
         let result = if let Some(host) = self.embedded()? {
             tokio::task::spawn_blocking(move || host.manual_ocr(method, params).map(|(_, output)| output))
