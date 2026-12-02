@@ -488,7 +488,7 @@ impl Host {
                 methods.extend(["desktop.clipboard.offer", "desktop.clipboard.transform_offer", "desktop.clipboard.qr_offer",
                     "desktop.clipboard.ocr_offer", "desktop.window.emoji.offer"]);
             }
-            if can(Permission::PrivacyWrite) {methods.extend(["desktop.privacy.rules", "desktop.privacy.decision", "desktop.privacy.feedback", "desktop.privacy.remove_rule"]);}
+            if can(Permission::PrivacyWrite) {methods.extend(["desktop.privacy.set", "desktop.privacy.rules", "desktop.privacy.decision", "desktop.privacy.feedback", "desktop.privacy.remove_rule"]);}
         }
         if can(Permission::ServiceManage) {
             methods.extend(["service.stop", "service.grant", "service.revoke"]);
@@ -631,6 +631,31 @@ impl Host {
                 self.history.privacy().set_session(if request.active { PrivacySessionCommand::On { duration_ms: request.duration_ms } } else { PrivacySessionCommand::Off }, now).map_err(privacy_error)?;
                 self.synchronize_privacy()?;
                 result("PrivacyState", self.privacy_state()?)
+            }
+            Method::DesktopPrivacySet => {
+                let request: DesktopPrivacySetParams = params(request.params)?;
+                self.desktop_permission(session, &request.service_instance_id)?;
+                session.require(Permission::PrivacyWrite)?;
+                if !request.active && request.duration_ms.is_some() {
+                    return Err(WireErrorCode::InvalidRequest);
+                }
+                let command = if request.active {
+                    PrivacySessionCommand::On { duration_ms: request.duration_ms }
+                } else {
+                    PrivacySessionCommand::Off
+                };
+                let changed = self.history.privacy().set_session_if_epoch(command, now, request.expected_epoch).map_err(privacy_error)?;
+                self.synchronize_privacy()?;
+                let state = self.snapshot()?;
+                if state.privacy_epoch != changed.privacy_epoch {
+                    return Err(WireErrorCode::PrivacyEpochChanged);
+                }
+                let privacy = PrivacyState {
+                    active: changed.session.active,
+                    expires_at_ms: changed.session.expires_at_ms,
+                    privacy_epoch: changed.privacy_epoch,
+                };
+                result("DesktopRuntimeValue", DesktopRuntimeValue { state, privacy })
             }
             Method::PrivacyToggle => {
                 session.require(Permission::PrivacyWrite)?;

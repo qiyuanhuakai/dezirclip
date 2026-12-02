@@ -1894,6 +1894,7 @@
         "desktop.clipboard.qr_offer",
         "desktop.clipboard.ocr_copy",
         "desktop.clipboard.ocr_offer",
+        "desktop.privacy.set",
         "desktop.privacy.rules",
         "desktop.privacy.decision",
         "desktop.privacy.feedback",
@@ -4307,6 +4308,25 @@
           "if": {
             "properties": {
               "method": {
+                "const": "desktop.privacy.set"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/DesktopPrivacySetParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
                 "const": "desktop.privacy.rules"
               }
             },
@@ -5591,6 +5611,37 @@
         }
       },
       "required": [
+        "active"
+      ],
+      "additionalProperties": true
+    },
+    "DesktopPrivacySetParams": {
+      "type": "object",
+      "properties": {
+        "service_instance_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "expected_epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "x-rust-type": "u64"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000,
+          "x-rust-type": "u64"
+        }
+      },
+      "required": [
+        "service_instance_id",
+        "expected_epoch",
         "active"
       ],
       "additionalProperties": true

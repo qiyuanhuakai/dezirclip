@@ -286,6 +286,7 @@ fn main() {
             app::commands::get_privacy_decision,
             app::commands::get_privacy_status,
             app::commands::set_privacy_session,
+            app::commands::set_privacy_session_owned,
             app::commands::toggle_privacy_session,
             app::commands::set_privacy_session_hotkey,
             app::commands::get_privacy_entry,

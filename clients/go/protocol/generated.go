@@ -548,6 +548,7 @@ const (
     MethodDesktopClipboardQrOffer Method = "desktop.clipboard.qr_offer"
     MethodDesktopClipboardOcrCopy Method = "desktop.clipboard.ocr_copy"
     MethodDesktopClipboardOcrOffer Method = "desktop.clipboard.ocr_offer"
+    MethodDesktopPrivacySet Method = "desktop.privacy.set"
     MethodDesktopPrivacyRules Method = "desktop.privacy.rules"
     MethodDesktopPrivacyDecision Method = "desktop.privacy.decision"
     MethodDesktopPrivacyFeedback Method = "desktop.privacy.feedback"
@@ -874,6 +875,13 @@ type PrivacyState struct {
 }
 
 type PrivacySetParams struct {
+    Active bool `json:"active"`
+    DurationMs *uint64 `json:"duration_ms,omitempty"`
+}
+
+type DesktopPrivacySetParams struct {
+    ServiceInstanceId string `json:"service_instance_id"`
+    ExpectedEpoch uint64 `json:"expected_epoch"`
     Active bool `json:"active"`
     DurationMs *uint64 `json:"duration_ms,omitempty"`
 }

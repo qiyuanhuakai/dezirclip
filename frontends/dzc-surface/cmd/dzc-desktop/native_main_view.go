@@ -280,7 +280,12 @@ func (n *nativeMain) view(c *ui.Context) {
 
 func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width float32) {
 	if n.private {
-		ui.Text(c, n.text("privacy_session_title", "Private session")).TextColor(c.Theme().TextMuted).Padding(4, 8)
+		ui.Row(c.Key("privacy-session-status")).FillWidth().Gap(8).Padding(4, 8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, n.text("privacy_session_active")).TextColor(c.Theme().TextMuted).Grow(1).Wrap()
+			kit.Button(c, uikit.ButtonOptions{
+				Label: n.text("privacy_session_end"), Disabled: n.session == nil || n.mutating,
+			}).OnClick(func() { n.changePrivateSession(false) })
+		})
 	}
 	if n.clipboardImport && !n.private {
 		ui.Row(c.Key("foreground-clipboard-action")).FillWidth().Padding(4, 8).Children(func() {

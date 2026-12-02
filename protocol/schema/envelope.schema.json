@@ -165,6 +165,7 @@
         "desktop.clipboard.qr_offer",
         "desktop.clipboard.ocr_copy",
         "desktop.clipboard.ocr_offer",
+        "desktop.privacy.set",
         "desktop.privacy.rules",
         "desktop.privacy.decision",
         "desktop.privacy.feedback",
@@ -2180,6 +2181,25 @@
             "properties": {
               "params": {
                 "$ref": "https://dezirclip.local/protocol/v1/desktop.schema.json#/$defs/DesktopCopyParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.privacy.set"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "https://dezirclip.local/protocol/v1/privacy.schema.json#/$defs/DesktopPrivacySetParams"
               }
             }
           }

@@ -1,7 +1,7 @@
 //! Trusted desktop requests use the same persistent state and opaque permissions as the Host.
 use dzc_core::api::RuntimeSnapshot;
 use crate::app::ipc_host::{DesktopHost, HostedEntry};
-use dzc_host::wire::{Method,PrivacyState,PrivacySetParams,PrivacyHotkey};
+use dzc_host::wire::{DesktopPrivacySetParams, DesktopRuntimeValue, Method,PrivacyState,PrivacySetParams,PrivacyHotkey};
 use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
@@ -26,6 +26,28 @@ pub async fn set_privacy_session(
     let bridge=app.state::<DesktopHost>();
     let privacy:PrivacyState=bridge.call(Method::PrivacySet,PrivacySetParams{active:enabled,duration_ms},"PrivacyState").await?;
     bridge.snapshot_after(privacy)
+}
+
+#[tauri::command]
+pub async fn set_privacy_session_owned(
+    host: State<'_, DesktopHost>,
+    enabled: bool,
+    duration_ms: Option<u64>,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> Result<DesktopRuntimeValue, String> {
+    if !enabled && duration_ms.is_some() {
+        return Err("PrivacyDurationInvalid".into());
+    }
+    if host.instance()? != expected_host_instance_id {
+        return Err("ClipboardHostInstanceChanged".into());
+    }
+    host.call(Method::DesktopPrivacySet, DesktopPrivacySetParams {
+        service_instance_id: expected_host_instance_id,
+        expected_epoch,
+        active: enabled,
+        duration_ms,
+    }, "DesktopRuntimeValue").await
 }
 
 #[tauri::command]

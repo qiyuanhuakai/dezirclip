@@ -13,11 +13,11 @@ export function PrivacySessionSection({ t, appSettings }: {
 }) {
   const state = usePrivacySession();
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [savingHotkey, setSavingHotkey] = useState(false);
   const [hotkey, setHotkey] = useState(appSettings["app.privacy_session_hotkey"] || "");
   const [recording, setRecording] = useState(false);
   const ready = state.phase === "ready";
-  const disabled = !ready || state.pending || busy;
+  const disabled = !ready || state.pending || savingHotkey;
   const active = state.snapshot?.session.active === true && ready;
 
   useEffect(() => { setHotkey(appSettings["app.privacy_session_hotkey"] || ""); }, [appSettings["app.privacy_session_hotkey"]]);
@@ -26,15 +26,13 @@ export function PrivacySessionSection({ t, appSettings }: {
   const changeSession = async (enabled: boolean) => {
     if (disabled) return;
     setError(null);
-    setBusy(true);
     try { await setPrivacySession(enabled, null); }
     catch { setError(t("privacy_action_failed")); }
-    finally { setBusy(false); }
   };
   const saveHotkey = async (value: string): Promise<boolean> => {
     if (disabled) return false;
     setError(null);
-    setBusy(true);
+    setSavingHotkey(true);
     try {
       const persisted = await invoke<string>("set_privacy_session_hotkey", { hotkey: value });
       setHotkey(persisted);
@@ -48,7 +46,7 @@ export function PrivacySessionSection({ t, appSettings }: {
       setError(t("hotkey_register_failed") + reason);
       return false;
     }
-    finally { setBusy(false); }
+    finally { setSavingHotkey(false); }
   };
 
 
@@ -58,7 +56,7 @@ export function PrivacySessionSection({ t, appSettings }: {
         <label className="item-label" id="privacy-session-heading" htmlFor="privacy-session-enabled">{t("privacy_session_title")}</label>
         <SettingHelp label={t("privacy_session_title")}>{t("privacy_session_hint")}</SettingHelp>
       </div></div>
-      <SettingsToggle id="privacy-session-enabled"  checked={active} disabled={disabled}
+      <SettingsToggle id="privacy-session-enabled" aria-labelledby="privacy-session-heading" checked={active} disabled={disabled}
           onChange={event => { void changeSession(event.target.checked); }} />
     </div>
     {active && state.snapshot?.session.expires_at_ms !== null && state.snapshot?.session.expires_at_ms !== undefined

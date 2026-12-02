@@ -821,6 +821,8 @@ pub enum Method {
     DesktopClipboardOcrCopy,
     #[serde(rename = "desktop.clipboard.ocr_offer")]
     DesktopClipboardOcrOffer,
+    #[serde(rename = "desktop.privacy.set")]
+    DesktopPrivacySet,
     #[serde(rename = "desktop.privacy.rules")]
     DesktopPrivacyRules,
     #[serde(rename = "desktop.privacy.decision")]
@@ -1272,6 +1274,15 @@ pub struct PrivacyState {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PrivacySetParams {
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DesktopPrivacySetParams {
+    pub service_instance_id: String,
+    pub expected_epoch: u64,
     pub active: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<u64>,

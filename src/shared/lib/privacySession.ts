@@ -6,7 +6,8 @@ import type { PrivacyRuntimeSnapshot } from "./privacyRuntime";
 import { privacyViewState as model, setPrivacyViewState } from "./privacyViewState";
 import type { PrivacyViewState } from "./privacyViewState";
 import type { ClipboardEntry } from "../types";
-import type { ServiceStatus } from "../protocol/wire";
+import type { DesktopRuntimeValue, ServiceStatus } from "../protocol/wire";
+import { createPrivacySessionChange } from "./privacySessionChange";
 import { entryInstanceArgs } from "./historyIdentity";
 import { privacyBlurScope, samePrivacyAuthority, sharesPrivacyFocusLifecycle } from "./privacyViewLifecycle";
 import type { PrivacyInvalidationScope } from "./privacyViewLifecycle";
@@ -23,6 +24,7 @@ const fence = createPrivacyFence();
 const listFence = createPrivacyFence();
 let mainPageStamp: PageStamp | null = null;
 export const getMainPageStamp = () => mainPageStamp;
+let privacyHostStamp: PageStamp | null = null;
 let mainSettingsInstance: string | null = null;
 export const getMainSettingsInstance = () => mainSettingsInstance;
 const reveals = new WeakMap<ClipboardEntry, ReturnType<typeof fence.capture>>();
@@ -61,6 +63,7 @@ const revoke = (scope: PrivacyInvalidationScope = "all", hidden = false) => {
     if (recoveryTimer !== null) clearTimeout(recoveryTimer);
     recoveryTimer = null;
     mainPageStamp = null;
+    privacyHostStamp = null;
     hiddenPreparation.revoke();
     listFence.revoke();
   }
@@ -80,29 +83,28 @@ const scheduleExpiry = () => {
       Math.min(2_147_000_000, Math.max(1, session.expires_at_ms - Date.now() + 50)));
   }
 };
-const accept = (value: unknown) => {
-  const snapshot = parsePrivacySnapshot(value);
+const acceptHostStatus = (snapshot: PrivacyRuntimeSnapshot, stamp: PageStamp) => {
   if (recoveryTimer !== null) clearTimeout(recoveryTimer);
   recoveryTimer = null;
   recoveryAttempts = 0;
-  if (model.phase === "ready" && model.snapshot && !samePrivacyAuthority(model.snapshot, snapshot)) revoke();
-  publish({ phase: "ready", snapshot });
+  const changedHost = privacyHostStamp !== null && privacyHostStamp.instanceId !== stamp.instanceId;
+  if (changedHost) sessionChange.retire();
+  if (changedHost || (model.phase === "ready" && model.snapshot && !samePrivacyAuthority(model.snapshot, snapshot))) revoke();
+  privacyHostStamp = stamp;
+  if (getCurrentWindow().label === "main") {
+    mainPageStamp = stamp;
+    mainSettingsInstance = stamp.instanceId;
+  }
+  publish({ phase: "ready", snapshot, pending: !changedHost && model.pending });
   scheduleExpiry();
 };
 
-async function readMainStatus() {
+async function readHostStatus() {
   const status = await invoke<ServiceStatus>("get_clipboard_host_status");
   const authority = readResumeAuthority(status);
   const snapshot = parsePrivacySnapshot({ history_revision: status.state.history_revision, privacy_epoch: authority.epoch,
     session: { active: status.privacy.active, expires_at_ms: status.privacy.expires_at_ms } });
   return { snapshot, stamp: authority };
-}
-
-function acceptMainStatus(snapshot: PrivacyRuntimeSnapshot, stamp: PageStamp) {
-  if (mainPageStamp && mainPageStamp.instanceId !== stamp.instanceId) revoke();
-  accept(snapshot);
-  mainPageStamp = stamp;
-  mainSettingsInstance = stamp.instanceId;
 }
 
 export async function refreshPrivacyState(): Promise<void> {
@@ -114,13 +116,8 @@ export async function refreshPrivacyState(): Promise<void> {
       if (viewSuspended) return;
       const token = listFence.capture();
       try {
-        if (getCurrentWindow().label === "main") {
-          const { snapshot, stamp } = await readMainStatus();
-          if (listFence.isCurrent(token)) { acceptMainStatus(snapshot, stamp); return; }
-        } else {
-          const value = await invoke<unknown>("get_privacy_status");
-          if (listFence.isCurrent(token)) { accept(value); return; }
-        }
+        const { snapshot, stamp } = await readHostStatus();
+        if (listFence.isCurrent(token)) { acceptHostStatus(snapshot, stamp); return; }
       } catch (error) {
         if (listFence.isCurrent(token)) {
           revoke();
@@ -185,10 +182,11 @@ const onHide = () => {
   visibilityRevision += 1;
   viewSuspended = true;
   activeView = false;
+  sessionChange.retire();
   if (expiryTimer !== null) clearTimeout(expiryTimer);
   expiryTimer = null;
   revoke("all", true);
-  publish({ phase: "loading" });
+  publish({ phase: "loading", pending: false });
 };
 const onDomHidden = () => {
   if (!hiddenPreparation.current()) onHide();
@@ -254,14 +252,17 @@ export function subscribePrivacyState(observer: () => void): () => void {
       listen("clipboard-host-changed", () => {
         if (started === lifecycle) {
           mainSettingsInstance = null;
-          invalidatePrivacyState();
+          sessionChange.retire();
+          revoke();
+          publish({ phase: "loading", pending: false });
           void refreshPrivacyState();
         }
       }), listen("clipboard-host-unavailable", () => {
         if (started === lifecycle) {
           mainSettingsInstance = null;
+          sessionChange.retire();
           revoke();
-          publish({ phase: "unavailable", snapshot: null });
+          publish({ phase: "unavailable", snapshot: null, pending: false });
         }
       }),
       listen<{ source: string }>("privacy-application-blurred", event => {
@@ -301,6 +302,7 @@ export function subscribePrivacyState(observer: () => void): () => void {
       if (expiryTimer !== null) clearTimeout(expiryTimer);
       expiryTimer = null;
       revoke();
+      sessionChange.retire();
       viewSuspended = false;
       activeView = true;
       nativeBlurPending = false;
@@ -312,22 +314,30 @@ export function subscribePrivacyState(observer: () => void): () => void {
   };
 }
 
-export async function setPrivacySession(enabled: boolean, durationMs: number | null = null): Promise<void> {
-  if (model.pending) throw new Error("PrivacyRequestPending");
-  revoke();
-  publish({ phase: "loading", pending: true });
-  try {
-    await invoke<unknown>("set_privacy_session", { enabled, durationMs });
-    await refreshPrivacyState();
-    if (model.phase !== "ready" || model.snapshot?.session.active !== enabled) {
-      throw new Error("PrivacyStateUnavailable");
-    }
-  } catch (error) {
-    await refreshPrivacyState();
-    throw error;
-  } finally {
-    publish({ pending: false });
-  }
+const sessionChange = createPrivacySessionChange({
+  read: () => {
+    const stamp = privacyHostStamp;
+    const snapshot = model.snapshot;
+    if (viewSuspended || model.phase !== "ready" || !snapshot || !stamp || stamp.epoch !== snapshot.privacy_epoch) return null;
+    return { instance: stamp.instanceId, epoch: stamp.epoch, active: snapshot.session.active };
+  },
+  prepare: () => {
+    revoke();
+    publish({ phase: "loading", pending: true });
+  },
+  apply: async (authority, enabled, durationMs) => {
+    const result = await invoke<DesktopRuntimeValue>("set_privacy_session_owned", {
+      enabled, durationMs, expectedHostInstanceId: authority.instance, expectedEpoch: authority.epoch,
+    });
+    const stamp = readResumeAuthority(result);
+    return { instance: stamp.instanceId, epoch: stamp.epoch, active: result.privacy.active };
+  },
+  refresh: refreshPrivacyState,
+  finish: () => publish({ pending: false }),
+});
+
+export function setPrivacySession(enabled: boolean, durationMs: number | null = null): Promise<void> {
+  return sessionChange.set(enabled, durationMs);
 }
 
 export async function invokePrivacyBound<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -403,9 +413,9 @@ export async function prepareMainWindowResume(requestIsCurrent: () => boolean) {
   viewSuspended = false;
   activeView = false;
   try {
-  const { snapshot, stamp } = await readMainStatus();
+  const { snapshot, stamp } = await readHostStatus();
   if (!lease.isCurrent() || !requestIsCurrent()) throw new Error("PrivacyEpochChanged");
-  acceptMainStatus(snapshot, stamp);
+  acceptHostStatus(snapshot, stamp);
   lease.allowFocusRelease();
   await releaseVisiblePreparation(lease);
   if (!requestIsCurrent() || started !== lifecycle || !listFence.isCurrent(token) || viewSuspended || model.phase !== "ready") throw new Error("PrivacyStateUnavailable");

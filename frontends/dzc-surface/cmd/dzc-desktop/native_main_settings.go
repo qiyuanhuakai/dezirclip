@@ -339,40 +339,6 @@ func (n *nativeMain) privacySettings(c *ui.Context, kit uikit.Kit) {
 	n.drawPrivacyDetection(c, kit)
 }
 
-func (n *nativeMain) changePrivateSession(active bool) {
-	if n.session == nil || n.mutating || n.history.State().ServiceInstanceId == "" {
-		return
-	}
-	n.resetPreviewSelection()
-	n.history.Clear()
-	n.clearBackground()
-	n.history.CancelPending()
-	n.history.StartLoading()
-	n.mutating, n.notice = true, ""
-	session := n.session
-	go func() {
-		ctx, cancel := context.WithTimeout(session, 4*time.Second)
-		defer cancel()
-		status, err := n.library.SetPrivacy(ctx, protocol.PrivacySetParams{Active: active})
-		n.update(session, func() {
-			if err != nil {
-				n.mutating = false
-				n.notice = n.text("privacy_action_failed", "Could not change the private session.")
-				n.loadBackground()
-				n.loadPage()
-				return
-			}
-			if status.State.ServiceInstanceId != n.history.State().ServiceInstanceId || status.State.PrivacyEpoch != n.history.State().PrivacyEpoch {
-				n.refreshPrivacyPresentation(status.State)
-				return
-			}
-			n.mutating = false
-			n.loadBackground()
-			n.loadPage()
-		})
-	}()
-}
-
 func (n *nativeMain) appearanceSettings(c *ui.Context, kit uikit.Kit, width float32, surfaceOpacity *int) {
 	kit.SettingsField(c.Key("theme"), uikit.SettingsFieldOptions{Stacked: true}).ColumnSpan(-1).Children(func() {
 		n.themeSettings(c, kit, width)

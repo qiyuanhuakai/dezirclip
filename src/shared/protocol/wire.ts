@@ -47,6 +47,11 @@ export interface ServiceStatus {
     capture_unavailable_reason?: "native_listener_unavailable" | "capture_ownership_unavailable" | "disabled_by_request";
 }
 
+export interface DesktopRuntimeValue {
+    state: RuntimeState;
+    privacy: PrivacyState;
+}
+
 export interface DesktopPageParams {
     limit: number;
     offset: number;

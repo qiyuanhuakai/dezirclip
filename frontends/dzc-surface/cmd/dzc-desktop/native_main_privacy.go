@@ -42,6 +42,57 @@ func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 	})
 }
 
+func (n *nativeMain) changePrivateSession(active bool) {
+	if n.session == nil || n.library == nil || n.mutating {
+		return
+	}
+	request := n.privacySession.Begin(n.history.State(), active)
+	if request == nil {
+		return
+	}
+	n.resetPreviewSelection()
+	n.history.Clear()
+	n.clearBackground()
+	n.history.CancelPending()
+	n.history.StartLoading()
+	n.mutating, n.notice = true, ""
+	session, library := n.session, n.library
+	go func() {
+		ctx, cancel := context.WithTimeout(session, 4*time.Second)
+		defer cancel()
+		receipt, err := library.SetPrivacyOwned(ctx, request.Params())
+		var state protocol.RuntimeState
+		if err != nil && session.Err() == nil {
+			// The change may have raced an expiry or shortcut. Re-read
+			// the authority before re-enabling the original presentation.
+			latest, latestErr := library.Status(ctx)
+			if latestErr == nil {
+				state = latest.State
+			}
+		}
+		n.update(session, func() {
+			current := n.history.State()
+			accepted, err := n.privacySession.Finish(request, current, receipt, err)
+			if !accepted {
+				return
+			}
+			if err == nil {
+				state = receipt.State
+			}
+			n.mutating = false
+			if state.ServiceInstanceId == current.ServiceInstanceId && state.PrivacyEpoch > current.PrivacyEpoch {
+				n.refreshPrivacyPresentation(state)
+				return
+			}
+			if err != nil {
+				n.notice = n.text("privacy_action_failed", "Could not change the private session.")
+			}
+			n.loadBackground()
+			n.loadPage()
+		})
+	}()
+}
+
 type nativePrivacyRules struct {
 	privacyrules.Controller
 	height float32

@@ -1,2 +1,16 @@
 @import "@deziro/ui-react/styles/components/data-settings.css";
 @import "@deziro/ui-react/styles/components/settings.css";
+
+.privacy-session-section .switch .cb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.privacy-session-section .switch .cb:disabled {
+  cursor: default;
+}

@@ -251,7 +251,8 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     await stage('real_privacy_epoch_revokes_native_display', async () => {
       await native.request('clear-target'); await activateAndShow(first.pid);
       const before = await bridge.invoke('get_clipboard_host_status');
-      await bridge.invoke('set_privacy_session', { enabled: true, durationMs: null });
+      const originalScope = { expectedHostInstanceId: before.state.service_instance_id, expectedEpoch: before.state.privacy_epoch };
+      await bridge.invoke('set_privacy_session_owned', { enabled: true, durationMs: null, ...originalScope });
       const after = await bridge.invoke('get_clipboard_host_status');
       assert.equal(before.state.service_instance_id, after.state.service_instance_id);
       assert(after.state.privacy_epoch > before.state.privacy_epoch);
@@ -261,7 +262,9 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       });
       await native.request('activate-target'); await native.request('keys', { role: 'target', key: 'enter' }); await delay(300);
       assert.equal((await native.request('target-text')).text, '', 'Enter after revoked display must not paste the old selection');
-      await bridge.invoke('set_privacy_session', { enabled: false, durationMs: null });
+      await assert.rejects(bridge.invoke('set_privacy_session_owned', { enabled: false, durationMs: null, ...originalScope }));
+      await bridge.invoke('set_privacy_session_owned', { enabled: false, durationMs: null,
+        expectedHostInstanceId: after.state.service_instance_id, expectedEpoch: after.state.privacy_epoch });
       return { before: before.state, after: after.state, hidden, stale_foreground_enter_pasted: false,
         boundary: 'Native user-observable revocation; not forged private-pipe stale-action injection.' };
     });

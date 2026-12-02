@@ -291,6 +291,24 @@ impl PrivacySessionService {
         command: PrivacySessionCommand,
         now_ms: i64,
     ) -> PrivacyResult<RuntimeSnapshot> {
+        self.set_session_checked(command, now_ms, None)
+    }
+
+    pub fn set_session_if_epoch(
+        &self,
+        command: PrivacySessionCommand,
+        now_ms: i64,
+        expected_epoch: u64,
+    ) -> PrivacyResult<RuntimeSnapshot> {
+        self.set_session_checked(command, now_ms, Some(expected_epoch))
+    }
+
+    fn set_session_checked(
+        &self,
+        command: PrivacySessionCommand,
+        now_ms: i64,
+        expected_epoch: Option<u64>,
+    ) -> PrivacyResult<RuntimeSnapshot> {
         if now_ms < 0 {
             return Err(PrivacyError::PrivacyDurationInvalid);
         }
@@ -314,6 +332,11 @@ impl PrivacySessionService {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(unavailable)?;
         let current = read_state(&tx, now_ms)?;
+        if expected_epoch.is_some_and(|epoch| epoch != current.snapshot.privacy_epoch
+            || (current.enabled && !current.snapshot.session.active))
+        {
+            return Err(PrivacyError::PrivacyEpochChanged);
+        }
         if current.enabled != enabled || current.snapshot.session.expires_at_ms != expires_at_ms {
             tx.execute(
                 "UPDATE privacy_runtime_state SET session_enabled=?1,session_expires_at_ms=?2,
@@ -974,6 +997,25 @@ mod tests {
         assert_eq!(reopened.runtime_snapshot(1_000_001).unwrap(), expired);
         drop(reopened);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn bound_session_change_rejects_unobserved_expiry() {
+        let history = memory();
+        let privacy = history.privacy();
+        let before = privacy.status(100).unwrap();
+        let timed = privacy.set_session_if_epoch(
+            PrivacySessionCommand::On { duration_ms: Some(50) }, 100, before.privacy_epoch,
+        ).unwrap();
+        let enable = PrivacySessionCommand::On { duration_ms: None };
+        assert!(matches!(
+            privacy.set_session_if_epoch(enable, 150, timed.privacy_epoch),
+            Err(PrivacyError::PrivacyEpochChanged),
+        ));
+        let expired = privacy.status(150).unwrap();
+        assert!(!expired.session.active);
+        assert_eq!(expired.privacy_epoch, timed.privacy_epoch + 1);
+        assert!(privacy.set_session_if_epoch(enable, 151, expired.privacy_epoch).unwrap().session.active);
     }
 
     #[test]

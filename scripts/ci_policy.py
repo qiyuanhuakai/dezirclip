@@ -70,6 +70,7 @@ GO_CONTROLLER_CASES = {
         "TestRuleRemovalBindsOriginalHostEpochAndView",
         "TestRuleListDiscardsRetiredRead",
     ),
+    "desktop/privacysession": ("TestSessionChangeDoesNotReleaseReplacementPresentation",),
     "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",

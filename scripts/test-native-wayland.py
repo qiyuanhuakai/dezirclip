@@ -179,8 +179,12 @@ def inside():
             sockets = [path for path in runtime.glob("wayland-*") if path.is_socket()]
             ipc = [path for path in runtime.glob("sway-ipc.*.sock") if path.is_socket()]
             if sockets and ipc:
-                ready = subprocess.run(["/fixture/swaymsg", "-s", str(ipc[0]), "-t", "get_version"], capture_output=True, timeout=2)
-                if ready.returncode == 0:
+                try:
+                    ready = subprocess.run(["/fixture/swaymsg", "-s", str(ipc[0]), "-t", "get_version"],
+                                           capture_output=True, timeout=min(2, max(.01, deadline - time.monotonic())))
+                except subprocess.TimeoutExpired:
+                    ready = None
+                if ready is not None and ready.returncode == 0:
                     (root / "compositor-ready.json").write_bytes(ready.stdout)
                     break
             if compositor.poll() is not None:

@@ -31,6 +31,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 )
 
 //go:embed testdata/ocr-clipboard.png
@@ -1172,9 +1173,19 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err := inFlight.Call(ctx, protocol.MethodDesktopHistoryManualBegin, manual, "CaptureBeginResult", &begun); err != nil || begun.CaptureId == nil {
 		t.Fatalf("begin manual entry: %v", err)
 	}
-	after, err := library.SetPrivacy(ctx, protocol.PrivacySetParams{Active: true})
+	var sessionChange privacysession.Controller
+	originalSession := protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}
+	switchOn := sessionChange.Begin(originalSession, true)
+	after, err := library.SetPrivacyOwned(ctx, switchOn.Params())
 	if err != nil || !after.Privacy.Active || after.State.PrivacyEpoch == epoch {
 		t.Fatalf("set privacy: %+v %v", after, err)
+	}
+	if accepted, err := sessionChange.Finish(switchOn, originalSession, after, nil); !accepted || err != nil {
+		t.Fatalf("the original session did not accept the receipt: %v", err)
+	}
+	oldSwitch := protocol.DesktopPrivacySetParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Active: false}
+	if _, err := library.SetPrivacyOwned(ctx, oldSwitch); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodePrivacyEpochChanged {
+		t.Fatalf("the old session disabled the current one: %v", err)
 	}
 	if _, err := library.Entry(ctx, params); err == nil {
 		t.Fatal("accepted stale epoch")
@@ -1215,5 +1226,10 @@ func TestReactLibraryWithService(t *testing.T) {
 	manual.ConfirmPersistence = true
 	if id, err := library.AddManual(ctx, "confirmed manual note", manual); err != nil || id <= 0 {
 		t.Fatalf("confirmed manual note: %d %v", id, err)
+	}
+	switchOff := sessionChange.Begin(after.State, false)
+	ended, err := library.SetPrivacyOwned(ctx, switchOff.Params())
+	if accepted, finishErr := sessionChange.Finish(switchOff, after.State, ended, err); !accepted || finishErr != nil || ended.Privacy.Active {
+		t.Fatalf("the current session could not disable privacy: %v", finishErr)
 	}
 }

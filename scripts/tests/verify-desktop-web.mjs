@@ -27,6 +27,11 @@ try {
     const thumbnails = params.has("thumbnails");
     const quickPaste = params.get("window") === "quick-paste";
     let epoch = 0;
+    let privacyActive = false;
+    const privacyStatus = () => ({
+      state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: epoch },
+      privacy: { privacy_epoch: epoch, active: privacyActive, expires_at_ms: null },
+    });
     const image = id => ({
       ...row(id, `Image fixture ${id}`, false), content: "", content_type: "image", content_kinds: ["image"],
     });
@@ -34,6 +39,7 @@ try {
     window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
     window.__dezirclipSmokeQuickPastes = [];
+    window.__dezirclipSmokePrivacyChanges = [];
     const layouts = [];
     let savedLayout = "list";
     window.__dezirclipSmokeLayouts = layouts;
@@ -102,16 +108,22 @@ try {
           window.__dezirclipSmokeLayerDrops.push({ dx: args.dx, dy: args.dy });
           return true;
         }
-        if (command === "get_clipboard_host_status") {
-          return {
-            state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: epoch },
-            privacy: { privacy_epoch: epoch, active: false, expires_at_ms: null },
-          };
+        if (command === "get_clipboard_host_status") return privacyStatus();
+        if (command === "get_privacy_rules") return [];
+        if (command === "set_privacy_session_owned") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) {
+            throw new Error("PrivacyEpochChanged");
+          }
+          window.__dezirclipSmokePrivacyChanges.push(args);
+          privacyActive = args.enabled;
+          epoch++;
+          emitNative("privacy-state-changed", null);
+          return privacyStatus();
         }
         if (command === "get_privacy_status") {
           return {
             history_revision: 0, privacy_epoch: epoch, host_instance_id: "web-smoke",
-            session: { active: false, expires_at_ms: null },
+            session: { active: privacyActive, expires_at_ms: null },
           };
         }
         if (command === "notify_auxiliary_window_ready" && quickPaste) {
@@ -241,6 +253,16 @@ try {
   const opacity = page.getByRole("slider", { name: "Preview opacity" });
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
+  await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("checkbox", { name: "Privacy session", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("button", { name: "End privacy session", exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("button", { name: "End privacy session", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("button", { name: "End privacy session", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyChanges), [
+    { enabled: true, durationMs: null, expectedHostInstanceId: "web-smoke", expectedEpoch: 0 },
+    { enabled: false, durationMs: null, expectedHostInstanceId: "web-smoke", expectedEpoch: 1 },
+  ]);
 
   url.searchParams.delete("os");
   url.searchParams.set("drag", "1");
@@ -323,7 +345,7 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
+  console.log("The production WebView checks platform-specific settings, privacy session controls, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

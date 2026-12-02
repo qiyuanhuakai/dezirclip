@@ -227,6 +227,63 @@ def check_tauri_tag_copy(resident, env, text):
          "Tauri did not retain the tag and show the manual paste confirmation")
 
 
+def check_privacy_session(resident, executable, database, trace, pointer):
+    def control(label, *, role=None, include_offscreen=False):
+        return wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen, role=role),
+                    f"{executable} did not expose {label}")
+
+    def press(label, *, include_offscreen=False):
+        if not Atspi.Action.do_action(control(label, include_offscreen=include_offscreen), 0):
+            raise RuntimeError(f"{executable} did not activate {label}")
+
+    def state():
+        with sqlite3.connect(database) as connection:
+            return connection.execute(
+                "SELECT session_enabled, privacy_epoch FROM privacy_runtime_state WHERE singleton=1"
+            ).fetchone()
+
+    def transitioned(active, after):
+        enabled, epoch = state()
+        return epoch if enabled == active and epoch > after else None
+
+    active, before = state()
+    if active:
+        raise RuntimeError(f"{executable} started the test with privacy enabled")
+    press("Settings")
+    press("Privacy", include_offscreen=True)
+    def privacy_switch():
+        toggle = visible_control("Privacy session", exact=True, role=Atspi.Role.CHECK_BOX)
+        if toggle is not None and toggle.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            return toggle
+        return None
+
+    toggle = wait(resident, privacy_switch, f"{executable} did not expose the enabled privacy switch")
+    if executable == "dezirclip":
+        if not Atspi.Action.do_action(toggle, 0):
+            raise RuntimeError("Tauri did not accept the privacy switch action")
+    else:
+        rect = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
+        x, y = history_origin(trace)
+        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+        time.sleep(.05)
+        change_left_button(pointer, True)
+        time.sleep(.05)
+        change_left_button(pointer, False)
+
+    def started_epoch():
+        if visible_control("The operation could not be confirmed.", include_offscreen=True):
+            raise RuntimeError(f"{executable} reported that the privacy switch failed")
+        return transitioned(1, before)
+
+    started = wait(resident, started_epoch, f"{executable} did not start a privacy session")
+    press("Close" if executable == "dezirclip" else "Back")
+    press("End privacy session")
+    ended = wait(resident, lambda: transitioned(0, started), f"{executable} did not end the session from the main window")
+    wait(resident, lambda: visible_control(MARKER) and not visible_control("End privacy session", exact=True),
+         f"{executable} did not return to ordinary history after ending privacy")
+    return {"before": before, "started": started, "ended": ended}
+
+
 
 def check_quick_copy(resident, executable, env, text):
     def open_action(label):
@@ -734,6 +791,8 @@ def check_desktop(executable, pointer, tray_items=None):
                 set_docking_setting(resident, executable, database, False, trace, pointer)
                 result["edge_docking_disabled_after_toggle"] = check_live_history_drag(resident, trace, pointer)
                 result["layer_shell_docking_setting_write"] = "passed"
+            result["privacy_session_switch_and_end"] = check_privacy_session(resident, executable, database, trace, pointer)
+            print(f"{executable} privacy switch and end passed: {result['privacy_session_switch_and_end']}", flush=True)
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if tagged_text:
                 check_tauri_tag_copy(resident, env, tagged_text)

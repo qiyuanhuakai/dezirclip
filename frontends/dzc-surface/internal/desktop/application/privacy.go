@@ -90,6 +90,13 @@ func SetPrivacy(ctx context.Context, owner *client.Client, params protocol.Priva
 	return status, err
 }
 
+func SetPrivacyOwned(ctx context.Context, owner *client.Client, params protocol.DesktopPrivacySetParams) (protocol.DesktopRuntimeValue, error) {
+	if !params.Active && params.DurationMs != nil {
+		return protocol.DesktopRuntimeValue{}, errors.New("PrivacyDurationInvalid")
+	}
+	return mutatePrivacy(ctx, owner, protocol.MethodDesktopPrivacySet, params, params.ServiceInstanceId)
+}
+
 func SetPrivacyHotkey(ctx context.Context, owner *client.Client, hotkey string) (string, error) {
 	var result protocol.PrivacyHotkey
 	err := owner.DesktopCall(ctx, protocol.MethodPrivacyHotkeySet, protocol.PrivacyHotkey{Hotkey: hotkey}, "PrivacyHotkey", &result)
@@ -143,14 +150,18 @@ func RemovePolicyRuleOwned(ctx context.Context, owner *client.Client, params pro
 }
 
 func mutatePolicy(ctx context.Context, owner *client.Client, method protocol.Method, params protocol.DesktopPolicyParams) (protocol.DesktopRuntimeValue, error) {
-	if params.ServiceInstanceId != owner.Hello().State.ServiceInstanceId {
+	return mutatePrivacy(ctx, owner, method, params, params.ServiceInstanceId)
+}
+
+func mutatePrivacy(ctx context.Context, owner *client.Client, method protocol.Method, params any, instance string) (protocol.DesktopRuntimeValue, error) {
+	if instance != owner.Hello().State.ServiceInstanceId {
 		return protocol.DesktopRuntimeValue{}, client.ErrProtocol
 	}
 	var result protocol.DesktopRuntimeValue
 	if err := owner.DesktopCall(ctx, method, params, "DesktopRuntimeValue", &result); err != nil {
 		return protocol.DesktopRuntimeValue{}, err
 	}
-	if !matchesPrivacyState(params.ServiceInstanceId, result.State, result.Privacy) {
+	if !matchesPrivacyState(instance, result.State, result.Privacy) {
 		return protocol.DesktopRuntimeValue{}, client.ErrProtocol
 	}
 	return result, nil

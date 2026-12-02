@@ -180,6 +180,7 @@ public enum Method: String, Codable, Sendable {
     case desktopClipboardQrOffer = "desktop.clipboard.qr_offer"
     case desktopClipboardOcrCopy = "desktop.clipboard.ocr_copy"
     case desktopClipboardOcrOffer = "desktop.clipboard.ocr_offer"
+    case desktopPrivacySet = "desktop.privacy.set"
     case desktopPrivacyRules = "desktop.privacy.rules"
     case desktopPrivacyDecision = "desktop.privacy.decision"
     case desktopPrivacyFeedback = "desktop.privacy.feedback"

@@ -404,7 +404,9 @@ jobs:
 
       - name: Check single-source local protocol generation
         if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: python scripts/generate-protocol.py --check
+        run: |
+          python scripts/generate-protocol.py --check
+          node scripts/generate-mygo-main-messages.mjs --check
 
       - name: Test updater release gates
         if: needs.ci-desktop-plan.outputs.development == 'true'

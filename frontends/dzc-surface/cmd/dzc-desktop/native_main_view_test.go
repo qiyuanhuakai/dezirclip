@@ -1187,7 +1187,8 @@ func TestNativeMainNavigationAndDismissal(t *testing.T) {
 				window := nativeMain{theme: theme, mode: mode, private: true, preferences: map[string]string{"app.color_mode": mode, "app.language": "en"}}
 				setHistoryRows(&window.history, []protocol.DesktopEntry{{Id: 1, Preview: "Fixture history entry", SourceApp: "Editor", Tags: []string{"Work"}}})
 				tester := ui.NewTester(window.view, 360, 400)
-				if !tester.HasText("Fixture history entry") || !tester.HasText("Private session") {
+				if !tester.HasText("Fixture history entry") || !tester.HasText("Privacy session on · automatic history paused") ||
+					!tester.HasText("End privacy session") {
 					t.Fatal("main history and privacy banner did not render")
 				}
 				if bounds, ok := tester.Find("Work"); !ok || bounds.W < 18 || bounds.H == 0 {

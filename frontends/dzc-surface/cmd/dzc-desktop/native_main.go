@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -116,6 +117,7 @@ type nativeMain struct {
 	cli                   nativeCLISettings
 	private               bool
 	privateUntil          *int64
+	privacySession        privacysession.Controller
 	pinned                bool
 	mutating              bool
 	notice                string
@@ -145,6 +147,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.stop = nil
 	}
 	n.session = nil
+	n.privacySession.Retire()
 	n.history.Retire()
 	n.cardMedia = nativeVisibleCache[nativeCardKey, nativeCardMedia]{}
 	n.ocr.Reset()

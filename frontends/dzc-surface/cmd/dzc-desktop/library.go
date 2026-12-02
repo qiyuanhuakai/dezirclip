@@ -27,6 +27,10 @@ func (l *Library) SetPrivacy(ctx context.Context, params protocol.PrivacySetPara
 	return application.SetPrivacy(ctx, l.owner, params)
 }
 
+func (l *Library) SetPrivacyOwned(ctx context.Context, params protocol.DesktopPrivacySetParams) (protocol.DesktopRuntimeValue, error) {
+	return application.SetPrivacyOwned(ctx, l.owner, params)
+}
+
 func (l *Library) SetPrivacyHotkey(ctx context.Context, hotkey string) (string, error) {
 	return application.SetPrivacyHotkey(ctx, l.owner, hotkey)
 }

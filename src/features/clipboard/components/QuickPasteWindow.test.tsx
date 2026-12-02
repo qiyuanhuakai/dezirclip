@@ -12,6 +12,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
+    label: "quick-paste",
     isVisible: async () => true,
     listen: async () => vi.fn(),
     onFocusChanged: async () => vi.fn(),
@@ -54,7 +55,10 @@ describe("QuickPasteWindow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockInvoke.mockImplementation(async (cmd: string) => {
-      if (cmd === "get_privacy_status") return { history_revision: 0, privacy_epoch: 0, session: { active: false, expires_at_ms: null } };
+      if (cmd === "get_clipboard_host_status") return {
+        state: { service_instance_id: "quick-paste-host", history_revision: 0, privacy_epoch: 0 },
+        privacy: { active: false, expires_at_ms: null, privacy_epoch: 0 },
+      };
       if (cmd === "get_clipboard_history") return ENTRIES;
       return null;
     });

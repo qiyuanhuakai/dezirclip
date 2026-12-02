@@ -160,6 +160,10 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   set_privacy_session: async args => privacySnapshot(await library("SetPrivacy", {
     active: args.enabled, duration_ms: args.durationMs ?? undefined,
   })),
+  set_privacy_session_owned: args => library("SetPrivacyOwned", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
+    active: args.enabled, duration_ms: args.durationMs ?? undefined,
+  }),
   set_privacy_session_hotkey: args => library("SetPrivacyHotkey", args.hotkey),
   get_captured_entry_summary: args => library("Summary", { id: args.id, expected_epoch: args.expectedEpoch,
     service_instance_id: args.expectedHostInstanceId }),

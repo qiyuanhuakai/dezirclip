@@ -44,6 +44,33 @@ mod tests {
         let state=host.snapshot().unwrap();
         host.dispatch(session,Request{request_id:"policy-fixture".into(),method,params:serde_json::to_value(DesktopPolicyParams{service_instance_id:state.service_instance_id,expected_epoch:state.privacy_epoch,id:Some(id),action:action.map(str::to_owned),rule_id:rule.map(str::to_owned)}).unwrap()})
     }
+
+    #[test]
+    fn desktop_session_change_requires_original_host_epoch_and_grant() {
+        let (host, _) = host();
+        let desktop = session(&host, ClientRole::Desktop, true);
+        let cli = session(&host, ClientRole::Cli, true);
+        let before = host.snapshot().unwrap();
+        let change = |session: &Session, instance: &str, epoch: u64, active: bool| {
+            host.dispatch(session, Request {
+                request_id: "session-change-fixture".into(),
+                method: Method::DesktopPrivacySet,
+                params: serde_json::json!({
+                    "service_instance_id": instance, "expected_epoch": epoch, "active": active,
+                }),
+            })
+        };
+        let instance = &before.service_instance_id;
+        assert_eq!(change(&cli, instance, before.privacy_epoch, true).error.unwrap().code, WireErrorCode::PermissionDenied);
+        assert_eq!(change(&desktop, "previous-host", before.privacy_epoch, true).error.unwrap().code, WireErrorCode::PrivacyBlocked);
+        let changed: DesktopRuntimeValue = serde_json::from_value(change(&desktop, instance, before.privacy_epoch, true).result.unwrap()).unwrap();
+        assert!(changed.privacy.active);
+        assert_eq!(changed.privacy.privacy_epoch, changed.state.privacy_epoch);
+        assert_eq!(change(&desktop, instance, before.privacy_epoch, false).error.unwrap().code, WireErrorCode::PrivacyEpochChanged);
+        let ended: DesktopRuntimeValue = serde_json::from_value(change(&desktop, instance, changed.state.privacy_epoch, false).result.unwrap()).unwrap();
+        assert!(!ended.privacy.active);
+    }
+
     #[test]
     fn policy_uses_the_owners_real_session_and_revokes_before_ack() {
         let (host,actions)=host();let desktop=session(&host,ClientRole::Desktop,true);
