@@ -3,8 +3,7 @@ import { beginPrivacyAccess, getMainPageStamp, subscribePrivacyInvalidation } fr
 import { createResumePage, type PageStamp } from "../lib/resumePage";
 import type { Dispatch, SetStateAction } from "react";
 import type { ClipboardEntry } from "../types";
-import { HISTORY_SEARCH_LIMIT } from "../../features/app/constants/pagination";
-import { reuseUnchangedEntries } from "../lib/reuseUnchanged";
+import { mergeMainHistoryPage, readMainHistoryPage } from "../../features/clipboard/controller/mainHistoryPage";
 import { createHistoryRequestGate } from "../lib/historyRequestGate";
 import { parseTagFilter } from "../lib/tagQuery";
 import { desktopHistory } from "../desktop/history";
@@ -79,72 +78,37 @@ export const useHistoryFetch = ({
           ? 0
           : Math.min(currentOffsetRef.current, historyLengthRef.current);
 
-        const hasSearch = debouncedSearch && debouncedSearch.trim().length > 0;
+        const cache: { pending?: { stamp: PageStamp; key: string; rows: ClipboardEntry[] } } = {};
+        const result = await readMainHistoryPage({
+          search: debouncedSearch, kind: typeFilter || undefined, pageSize, offset: baseOffset, reset,
+        }, {
+          search: (query, limit) => desktopHistory.search(beginPrivacyAccess("list"), query, limit),
+          tagPage: async query => {
+            const access = beginPrivacyAccess("list");
+            if (!access) throw new Error("PrivacyStateUnavailable");
+            return query.tag ? desktopHistory.tagPage(access, { ...query, query: "", sortBy: "time" })
+              : { items: [], has_more: false, next_offset: null };
+          },
+          page: async query => {
+            const stamp = reset ? resume ?? getMainPageStamp() : null;
+            const key = JSON.stringify([typeFilter, query.limit]);
+            const cached = resume && stamp ? resumePage.read(stamp, key) : null;
+            if (cached) return cached;
+            const rows = await desktopHistory.page(beginPrivacyAccess("list"), query);
+            if (stamp) cache.pending = { stamp, key, rows };
+            return rows;
+          },
+        });
+        if (!request.isCurrent(currentQueryKey.current)) return false;
 
-        const selectedTag = hasSearch ? parseTagFilter(debouncedSearch) : null;
-        if (selectedTag !== null) {
-          const access = beginPrivacyAccess("list");
-          if (!access) throw new Error("PrivacyStateUnavailable");
-          const page = selectedTag ? await desktopHistory.tagPage(access, {
-            tag: selectedTag, query: "", sortBy: "time", limit: Math.min(pageSize, 100), offset: baseOffset,
-          }) : { items: [], has_more: false, next_offset: null };
-          if (!request.isCurrent(currentQueryKey.current)) return false;
-          setHistory(previous => reset ? reuseUnchangedEntries(previous, page.items) : [
-            ...previous, ...page.items.filter(item => !previous.some(existing => existing.id === item.id
-              && existing.host_instance_id === item.host_instance_id))
-          ]);
-          setCurrentOffset(page.next_offset ?? baseOffset + page.items.length);
-          setHasMore(page.has_more);
-        } else if (hasSearch) {
-          const data = await desktopHistory.search(beginPrivacyAccess("list"), debouncedSearch, HISTORY_SEARCH_LIMIT);
-
-          if (!request.isCurrent(currentQueryKey.current)) return false;
-          // Search results are not paginated; always replace list and stop infinite loading.
-          setHistory((prev) => reuseUnchangedEntries(prev, data));
-          setCurrentOffset(data.length);
-          setHasMore(false);
-        } else {
-          const requestedLimit = pageSize + 1; // Use standard page size for DB limit
-          const stamp = reset ? resume ?? getMainPageStamp() : null;
-          const key = JSON.stringify([typeFilter, requestedLimit]);
-          const cached = resume && stamp ? resumePage.read(stamp, key) : null;
-          const rawData = cached ?? await desktopHistory.page(beginPrivacyAccess("list"), {
-            limit: requestedLimit,
-            offset: baseOffset,
-            kind: typeFilter || undefined,
-          });
-
-          if (!request.isCurrent(currentQueryKey.current)) return false;
-
-          if (stamp && !cached) resumePage.save(stamp, key, rawData);
-          const hasMoreNow = rawData.length > pageSize;
-          const data = hasMoreNow ? rawData.slice(0, pageSize) : rawData;
-
-          // Calculate how many DB items we actually retrieved (id > 0)
-          // This is critical for the next offset to be correct
-          const dbItemsCount = data.filter(item => item.id > 0).length;
-
-          if (reset) {
-            setHistory((prev) => reuseUnchangedEntries(prev, data));
-            setCurrentOffset(dbItemsCount);
-            setHasMore(hasMoreNow);
-          } else {
-            let nextItems: ClipboardEntry[] = [];
-            setHistory((prev) => {
-              const existingIds = new Set(prev.map((item) => item.id));
-              nextItems = data.filter((item) => !existingIds.has(item.id) || item.id === 0);
-
-              if (nextItems.length === 0) return prev;
-              return [...prev, ...nextItems];
-            });
-
-            setCurrentOffset(prev => prev + dbItemsCount);
-            // If we didn't add any NEW items but the backend says there are more,
-            // it means the items we got were already in our list (maybe shifted due to sorting).
-            // We should keep hasMore true so the user can try to load further.
-            setHasMore(hasMoreNow);
-          }
+        if (cache.pending) {
+          const { stamp, key, rows } = cache.pending;
+          resumePage.save(stamp, key, rows);
         }
+        setHistory(previous => mergeMainHistoryPage(previous, result));
+        if (result.merge === "history") setCurrentOffset(previous => previous + result.offset);
+        else setCurrentOffset(result.offset);
+        setHasMore(result.hasMore);
         setAppliedSearch(debouncedSearch);
         success = true;
         return true;
