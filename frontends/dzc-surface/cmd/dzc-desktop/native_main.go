@@ -552,7 +552,6 @@ func (n *nativeMain) watch(session context.Context, cursor uint64) {
 }
 
 func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
-	current, next := n.history.State(), events.State
 	reset := false
 	for _, event := range events.Events {
 		if event.Event == protocol.EventKindServiceStateChanged && event.Data.Status != nil && *event.Data.Status == "application_settings_reset" {
@@ -565,8 +564,9 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 		n.mutating, n.resetOpen = false, false
 		n.resetOpacityPreviews()
 	}
-	if current.ServiceInstanceId != next.ServiceInstanceId || current.PrivacyEpoch != next.PrivacyEpoch {
-		n.refreshPrivacyPresentation(next)
+	historyUpdate := n.history.ApplyEvents(events)
+	if historyUpdate.SessionChanged {
+		n.refreshPrivacyPresentation(events.State)
 		return true
 	}
 	changed := reset
@@ -605,44 +605,33 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 	if settingsChanged {
 		n.refreshViewSettings()
 	}
-	if next.HistoryRevision != current.HistoryRevision {
+	if historyUpdate.HistoryChanged {
 		n.cardThumbnails = nativeCardThumbnails{}
-		affected, canReflow := history.RefreshEntries(current, events)
-		removed := history.DeletionEntries(current.HistoryRevision, events.Events)
-		deletionOnly := len(removed) > 0
-		var tagReveal map[nativeCardKey]bool
-		if canReflow && deletionOnly {
+		deletionOnly := len(historyUpdate.Removed) > 0
+		if historyUpdate.RetainedRange && deletionOnly {
 			n.resetPreviewInteraction()
+			n.retainTagViewAfterDeletion(historyUpdate.PreviousGeneration, historyUpdate.Affected)
 		} else {
-			if tags := n.tagLibrary; deletionOnly && tags != nil && tags.revealGeneration == n.history.Generation() {
+			var tagReveal map[nativeCardKey]bool
+			if tags := n.tagLibrary; deletionOnly && tags != nil && tags.revealGeneration == historyUpdate.PreviousGeneration {
 				tagReveal = tags.reveal
 			}
 			n.resetPreviewSelection()
-		}
-		if canReflow {
-			generation := n.history.Generation()
-			n.history.ApplyPinEvents(events.Events)
-			n.history.Reflow(next, affected)
-			if deletionOnly {
-				n.retainTagViewAfterDeletion(generation, affected)
-			}
-		} else {
-			n.history.Reset(next, n.history.Filter())
 			if tagReveal != nil {
 				// Fetch the remaining rows and authorize their details again
 				// against the current epoch, keeping the user's tag view choice.
 				for key := range tagReveal {
-					if _, deleted := removed[key.id]; deleted {
+					if _, deleted := historyUpdate.Removed[key.id]; deleted {
 						delete(tagReveal, key)
 					}
 				}
 				n.tagLibrary.reveal, n.tagLibrary.revealGeneration = tagReveal, n.history.Generation()
 			}
-			if n.historyScroll.Y <= 0 {
-				n.list.Reset()
-			}
 		}
-		n.invalidateCardMedia(affected)
+		if !historyUpdate.RetainedRange && n.historyScroll.Y <= 0 {
+			n.list.Reset()
+		}
+		n.invalidateCardMedia(historyUpdate.Affected)
 		n.tagCatalog.invalidate()
 		covered := n.historyCovered()
 		changed = changed || !covered

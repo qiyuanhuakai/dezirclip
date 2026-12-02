@@ -40,19 +40,19 @@ func TestHistoryKeepsNoRowsAcrossUnknownRevisions(t *testing.T) {
 	next := current
 	next.HistoryRevision += 2
 	id := int64(3)
-	if _, ok := RefreshEntries(current, protocol.EventsResult{State: next, Events: []protocol.Event{
+	if _, ok := refreshEntries(current, protocol.EventsResult{State: next, Events: []protocol.Event{
 		{Event: protocol.EventKindEntryUpdated, State: next, Data: protocol.EventData{EntryId: &id}},
 	}}); ok {
 		t.Fatal("an unaccounted-for revision permitted stale rows to remain visible")
 	}
 	next.HistoryRevision--
-	if affected, ok := RefreshEntries(current, protocol.EventsResult{State: next, Events: []protocol.Event{
+	if affected, ok := refreshEntries(current, protocol.EventsResult{State: next, Events: []protocol.Event{
 		{Event: protocol.EventKindEntryUpdated, State: next, Data: protocol.EventData{EntryId: &id}},
 	}}); !ok || len(affected) != 1 {
 		t.Fatal("a changed entry must be dropped pending its new authorized body")
 	}
 	next.PrivacyEpoch++
-	if _, ok := RefreshEntries(current, protocol.EventsResult{State: next}); ok {
+	if _, ok := refreshEntries(current, protocol.EventsResult{State: next}); ok {
 		t.Fatal("a privacy epoch change permitted stale rows to remain visible")
 	}
 }
@@ -86,12 +86,10 @@ func TestPinUpdatesVisibleRowsWithoutDiscardingTheLoadedRange(t *testing.T) {
 		events := protocol.EventsResult{State: next, Events: []protocol.Event{{
 			Event: protocol.EventKindEntryUpdated, State: next, Data: protocol.EventData{EntryId: &id, Status: &status},
 		}}}
-		affected, ok := RefreshEntries(h.state, events)
-		if !ok || len(affected) != 0 {
-			t.Fatalf("pin invalidated the visible row: %v", affected)
+		update := h.ApplyEvents(events)
+		if !update.HistoryChanged || !update.RetainedRange || len(update.Affected) != 0 {
+			t.Fatalf("pin invalidated the visible row: %+v", update)
 		}
-		h.ApplyPinEvents(events.Events)
-		h.Reflow(next, affected)
 		if len(h.rows) != 2 || h.SelectedID() != 8 || h.rows[1].Preview != "Selected" ||
 			h.rows[1].IsPinned != (status == "pin_set") {
 			t.Fatalf("view lost its rows, selection or pin state: %+v", h)
