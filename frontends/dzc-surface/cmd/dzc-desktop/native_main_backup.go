@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -60,19 +61,29 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 			if n.backup != form {
 				return
 			}
+			selected := form.SelectFile(path, err, n.text)
 			if window.IsVisible() && !window.IsMinimized() && !window.IsFocused() {
 				window.Focus()
 			}
-			if form.SelectFile(path, err, n.text) {
-				n.inspectBackup(form)
+			if selected {
+				n.inspectFocusedBackup()
 			}
 		})
 	}()
 }
 
-func (n *nativeMain) inspectBackup(form *native.BackupDialog) {
+func (n *nativeMain) inspectFocusedBackup() {
+	form, window := n.backup, n.window
+	if form == nil || n.session == nil || n.mutating || n.private || window == nil ||
+		!window.IsVisible() || !platform.WindowFocused(window) {
+		return
+	}
+	path := form.BeginInspection()
+	if path == "" {
+		return
+	}
 	n.mutating = true
-	session, epoch, path := n.session, n.history.State().PrivacyEpoch, form.BeginInspection()
+	session, epoch := n.session, n.history.State().PrivacyEpoch
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
 		defer cancel()

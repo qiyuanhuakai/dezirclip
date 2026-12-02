@@ -19,7 +19,7 @@ type BackupDialog struct {
 	passphraseError, confirmationError string
 	message                            string
 	preview                            []protocol.BackupPreviewRow
-	previewAllowed                     bool
+	previewAllowed, inspectionPending  bool
 }
 
 type BackupSubmission struct {
@@ -42,7 +42,7 @@ func (b *BackupDialog) ClearPreview() bool {
 
 func (b *BackupDialog) Close() {
 	b.ClearPreview()
-	b.open, b.passphrase, b.confirmation = false, "", ""
+	b.open, b.passphrase, b.confirmation, b.inspectionPending = false, "", "", false
 }
 
 func (b *BackupDialog) Encrypted() bool { return b.format == "encrypted" }
@@ -67,7 +67,7 @@ func (b *BackupDialog) SelectFile(path string, err error, text func(string, ...s
 		return false
 	}
 	b.ClearPreview()
-	b.path, b.replaceConfirmed = path, false
+	b.path, b.replaceConfirmed, b.inspectionPending = path, false, b.restoring
 	if b.restoring {
 		b.format, b.passphrase, b.passphraseError = "", "", ""
 	}
@@ -75,6 +75,10 @@ func (b *BackupDialog) SelectFile(path string, err error, text func(string, ...s
 }
 
 func (b *BackupDialog) BeginInspection() string {
+	if !b.inspectionPending {
+		return ""
+	}
+	b.inspectionPending = false
 	b.previewAllowed = true
 	return b.path
 }

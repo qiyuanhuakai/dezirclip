@@ -34,3 +34,24 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 		t.Fatal("closed backup dialog retained a passphrase or could still submit")
 	}
 }
+
+// A file chooser can return before its parent regains focus.
+func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
+	text := func(key string, _ ...string) string { return key }
+	form := NewBackupDialog(true)
+	if !form.SelectFile("selected.json", nil, text) {
+		t.Fatal("selection did not stage an inspection")
+	}
+	form.ClearPreview()
+	if path := form.BeginInspection(); path != "selected.json" {
+		t.Fatalf("a chooser blur discarded the pending selection: %q", path)
+	}
+	if path := form.BeginInspection(); path != "" {
+		t.Fatalf("repeated focus started a second inspection: %q", path)
+	}
+	form.ClearPreview()
+	form.ApplyInspection(protocol.BackupInspection{Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil, text)
+	if len(form.preview) != 0 {
+		t.Fatal("inspection restored a preview after the window lost focus")
+	}
+}

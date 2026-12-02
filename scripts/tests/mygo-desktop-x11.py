@@ -912,15 +912,18 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
                 return selector and selector.get_state_set().contains(atspi.StateType.SENSITIVE) and atspi.Component.grab_focus(selector)
             wait_for(focus_saved_selector, 'Text application selector did not reactivate after saving')
             shortcut((Gdk.KEY_Down,))
-            shortcut((Gdk.KEY_Home,))
-            shortcut((Gdk.KEY_Return,))
+            system_default = wait_for(lambda: next((item for item, name, interfaces, _ in mygo_nodes(atspi, executable)
+                                    if name.startswith('[System Default]') and 'dzc-system-fixture.desktop' in name
+                                    and item.get_role() == atspi.Role.LIST_ITEM and 'Action' in interfaces), None),
+                                      'Text selector did not expose the system option')
+            assert atspi.Action.do_action(system_default, 0)
             wait_for(lambda: saved_app() == ('',), 'Returning to the system handler did not clear the override')
-        open_settings_group('Data Management', 'EXPORT CLIPBOARD HISTORY')
+        open_settings_group('Data Management', 'Export Clipboard History')
         print('Verified system association, selection of an installed application and restoration of the default')
         imported_note = 'import-' + secrets.token_hex(8)
         backup = Path(os.environ['HOME'])/'fixture-backup.json'
         backup.write_text(json.dumps({'version': 'dezirclip-export-v2', 'exported_at': 1, 'entries': [{
-            'id': 1, 'content_type': 'text', 'content': imported_note, 'created_at': 1, 'updated_at': 1, 'tags': []
+            'id': 1000000, 'content_type': 'text', 'content': imported_note, 'created_at': 1, 'updated_at': 1, 'tags': []
         }]}))
         def action(name):
             return next((item for item, label, interfaces, _ in mygo_nodes(atspi, executable)
@@ -944,11 +947,22 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             assert atspi.Action.do_action(accept_file, 0)
         choose_file(browse, backup)
         wait_for(lambda: find_item(imported_note, text=True), 'Selected backup did not show its preview')
-        assert atspi.Action.do_action(action('Import Clipboard History'), 0)
+        def import_submit():
+            for item, label, interfaces, _ in mygo_nodes(atspi, executable):
+                if (label != 'Import Clipboard History' or item.get_role() != atspi.Role.PUSH_BUTTON
+                        or 'Action' not in interfaces or not item.get_state_set().contains(atspi.StateType.SENSITIVE)):
+                    continue
+                ancestor = item.get_parent()
+                while ancestor and ancestor.get_role() != atspi.Role.DIALOG:
+                    ancestor = ancestor.get_parent()
+                if ancestor:
+                    return item
+        submit = wait_for(import_submit, 'Backup dialog did not enable Import')
+        assert atspi.Action.do_action(submit, 0)
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             wait_for(lambda: db.execute('SELECT COUNT(*) FROM clipboard_history WHERE content=?', (imported_note,)).fetchone()[0] == 1,
                      'Confirmed import did not persist the previewed entry')
-        print('Verified choosing a backup file in the native dialog, previewing its text and importing it through the shared React settings')
+        print('Verified choosing a backup file in the native dialog, previewing its text and importing it through MyGo Native settings')
         main_recorder = open_settings_group('Clipboard', 'Global Hotkey')
         atspi.Component.scroll_to(main_recorder, atspi.ScrollType.ANYWHERE)
         assert atspi.Action.do_action(main_recorder, 0)

@@ -267,7 +267,7 @@ func run() error {
 				native.closeQR()
 				concealed = true
 			}
-			if native.backup != nil {
+			if native.backup != nil && !platform.WindowFocused(win) {
 				concealed = native.backup.ClearPreview() || concealed
 			}
 			if concealed {
@@ -286,6 +286,7 @@ func run() error {
 			}
 		})
 		win.OnFocus(func() {
+			native.inspectFocusedBackup()
 			if history.target.NeedsCapture() {
 				history.target.Capture(ctx)
 			}
