@@ -49,7 +49,7 @@ Disconnect readiness failures, wait timeouts and normal exits all write `disconn
 
 Add `--desktop-dir /absolute/path/to/desktop-binaries` to the same command to test both desktop editions. Put the Linux `dezirclip`, `dzc-desktop`, and `dzc-service` executables from the candidate in that directory and pass the matching `dzc` with `--cli`. The host needs `dbus-run-session`, the desktop runtime libraries, and the Python GI bindings for AT-SPI 2.
 
-The check uses the private compositor and a private D-Bus session. It seeds synthetic history in each edition's isolated profile and exercises cold launch with the default startup preference. A test tray watcher gives MyGo an available tray, covering the startup decision that would otherwise be exercised only on a desktop with a reachable shortcut or tray. The check verifies a mapped native Wayland window displaying the history, then hides it and repeats the launch. `report.json` records the native app ID and process IDs to confirm reuse, and each edition has its own startup log.
+The check uses the private compositor and a private D-Bus session. It seeds synthetic history in each edition's isolated profile and exercises cold launch with the default startup preference. A test tray watcher gives MyGo an available tray, covering the startup decision that would otherwise be exercised only on a desktop with a reachable shortcut or tray. The check verifies a mapped native Wayland window displaying the history, then hides it and repeats the launch. `report.json` records the native surface role, Layer Shell namespace or xdg-toplevel app ID, and process IDs to confirm reuse. Each edition has its own Wayland protocol startup log.
 
 ## ext and wlr coverage
 
