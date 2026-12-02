@@ -276,7 +276,7 @@ def main():
     parser.add_argument("--protocol-fixture", type=checked_file, required=True)
     parser.add_argument("--library-prefix", type=Path)
     parser.add_argument("--desktop-dir", type=Path,
-                        help="Also verify cold and repeat launch using dezirclip, dzc-desktop and dzc-service from this directory")
+                        help="Also verify native desktop launch and interaction using dezirclip, dzc-desktop and dzc-service from this directory")
     parser.add_argument("--expected-protocol", choices=["ext", "wlr"], required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--execute", action="store_true")

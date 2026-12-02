@@ -832,6 +832,9 @@ impl WaylandClipboardBackend {
 }
 
 #[cfg(test)]
+mod pointer_fixture;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn empty_wayland_variables_do_not_disable_x11() {

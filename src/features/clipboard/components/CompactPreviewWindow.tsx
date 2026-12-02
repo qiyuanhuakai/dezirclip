@@ -232,7 +232,10 @@ const CompactPreviewWindow = () => {
                     Math.max(0, ...Array.from(gallery?.querySelectorAll<HTMLElement>("figcaption > span, .attachment-name > span") ?? [])
                         .map(name => name.scrollWidth + 24)));
                 container.style.width = `${Math.min(bounds.width, Math.max(minimumWidth, contentWidth + horizontal))}px`;
-            } else container.style.width = "";
+            } else {
+                const fitText = !pinned && ["text", "code", "url"].includes(payload.contentType);
+                container.style.width = fitText ? "max-content" : "";
+            }
             const width = Math.min(Math.max(Math.ceil(container.getBoundingClientRect().width), minimumWidth), bounds.width);
             const height = Math.min(Math.max(Math.ceil(container.offsetHeight), playable ? 310 : 80), bounds.height);
             const last = lastSentSizeRef.current;

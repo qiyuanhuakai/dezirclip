@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import sqlite3
 import subprocess
 import time
@@ -242,7 +243,109 @@ def check_quick_copy(resident, executable, env, text):
          f"{executable} did not dismiss Quick Paste after copying")
 
 
-def check_desktop(executable, tray_items=None):
+def pointer_reply(pointer, expected):
+    deadline = time.monotonic() + 5
+    output = bytearray()
+    while time.monotonic() < deadline:
+        if not select.select([pointer.stdout], [], [], max(0, deadline - time.monotonic()))[0]:
+            break
+        chunk = pointer.stdout.read(4096)
+        if not chunk:
+            break
+        output.extend(chunk)
+        if expected + b"\n" in output:
+            return
+    raise RuntimeError(f"Virtual pointer did not report {expected}; exit status {pointer.poll()}")
+
+
+def point_at(pointer, x, y):
+    pointer.stdin.write(f"{x} {y} 1280 720\n".encode())
+    pointer.stdin.flush()
+    pointer_reply(pointer, b"fixture-pointer-moved")
+
+
+def history_origin(trace):
+    toplevel = main_window()
+    if toplevel:
+        return toplevel["rect"]["x"], toplevel["rect"]["y"]
+    geometry = re.findall(
+        r"zwlr_layer_surface_v1[@#]\d+\.set_margin\((\d+), 0, 0, (\d+)\)",
+        trace.read_text(errors="replace"),
+    )
+    if not geometry or len(mapped_layers(trace)) != 1:
+        raise RuntimeError("Expected one top-left anchored history layer")
+    top, left = geometry[-1]
+    return int(left), int(top)
+
+
+def preview_content(label):
+    control = visible_control("Pin this preview", exact=True)
+    if control is None:
+        return None
+    frame = control
+    while frame is not None and frame.get_role() not in (Atspi.Role.FRAME, Atspi.Role.WINDOW, Atspi.Role.APPLICATION):
+        frame = frame.get_parent()
+    if frame is None or frame.get_role() == Atspi.Role.APPLICATION:
+        return None
+    for item in descendants(frame):
+        if label in (item.get_name() or ""):
+            return control
+        if "Text" in item.get_interfaces() and label in (Atspi.Text.get_text(item, 0, 500) or ""):
+            return control
+    return None
+
+
+def history_row(label):
+    for node in descendants(Atspi.get_desktop(0)):
+        if not node.get_state_set().contains(Atspi.StateType.SHOWING):
+            continue
+        if node.get_name() == label or ("Text" in node.get_interfaces() and (Atspi.Text.get_text(node, 0, 500) or "").strip() == label):
+            return node
+    return None
+
+
+def popup_configurations(trace):
+    return re.findall(r"(xdg_popup[@#]\d+)\.configure\((-?\d+), (-?\d+), (\d+), (\d+)\)",
+                      trace.read_text(errors="replace"))
+
+
+def check_hover_preview(resident, trace, pointer, second):
+    origin_x, origin_y = history_origin(trace)
+    shown = []
+    for label in (MARKER, second):
+        row = wait(resident, lambda: history_row(label), f"Missing preview seed row {label}")
+        rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
+        if rect.width <= 0 or rect.height <= 0:
+            raise RuntimeError(f"Seed row has no native bounds: {label}")
+        x = origin_x + rect.x + rect.width // 2
+        y = origin_y + rect.y + rect.height // 2
+        print(f"Hover {label!r} at {x},{y}", flush=True)
+        popup_count = len(popup_configurations(trace))
+
+        def shown_popup():
+            configurations = popup_configurations(trace)
+            return configurations[-1] if len(configurations) > popup_count and preview_content(label) else None
+
+        point_at(pointer, x, y)
+        popup, left, top, width, height = wait(resident, shown_popup, f"Missing native preview for {label}")
+        width, height = int(width), int(height)
+        if not 0 < width < 560 or height <= 0:
+            raise RuntimeError(f"Short preview did not fit its content: {width}x{height}")
+        shown.append({"width": width, "height": height})
+        if label == second:
+            point_at(pointer, origin_x + int(left) + width // 2, origin_y + int(top) + height // 2)
+            time.sleep(.65)
+            if preview_content(label) is None:
+                raise RuntimeError("The popup closed while the pointer was inside it")
+
+    point_at(pointer, 1279, 719)
+    wait(resident, lambda: visible_control("Pin this preview", exact=True) is None
+         and f"{popup}.destroy()" in trace.read_text(errors="replace"),
+         "Native preview remained mapped after pointer left the history and popup")
+    return shown
+
+
+def check_desktop(executable, pointer, tray_items=None):
     profile = FIXTURE / ("profile-" + executable)
     data = profile / "data"
     database = data / "io.github.qiyuanhuakai.dezirclip" / "clipboard.db"
@@ -294,6 +397,7 @@ def check_desktop(executable, tray_items=None):
                       "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
+            result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if reopened["surface_role"] == "layer-shell":
                 check_docking_setting(resident, executable, database)
                 result["layer_shell_docking_setting"] = "available"
@@ -330,10 +434,29 @@ if __name__ == "__main__":
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
     Atspi.init()
-    results = {"dezirclip": check_desktop("dezirclip")}
-    tray_bus, tray_items = register_tray_host()
-    try:
-        results["dzc-desktop"] = check_desktop("dzc-desktop", tray_items)
-    finally:
-        tray_bus.close_sync(None)
+    with (FIXTURE / "pointer.stderr.log").open("wb") as errors:
+        pointer = subprocess.Popen(
+            ["/fixture/platform-tests", "--ignored", "--exact",
+             "wayland::pointer_fixture::move_private_wayland_pointer", "--nocapture"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, bufsize=0,
+        )
+        try:
+            pointer_reply(pointer, b"fixture-pointer-ready")
+            results = {"dezirclip": check_desktop("dezirclip", pointer)}
+            tray_bus, tray_items = register_tray_host()
+            try:
+                results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, tray_items)
+            finally:
+                tray_bus.close_sync(None)
+        finally:
+            pointer.stdin.close()
+            try:
+                if pointer.wait(timeout=5):
+                    raise RuntimeError("Private virtual pointer fixture failed")
+            except subprocess.TimeoutExpired:
+                pointer.kill()
+                pointer.wait(timeout=5)
+                raise
+            finally:
+                pointer.stdout.close()
     (FIXTURE / "desktop-startup.json").write_text(json.dumps(results, indent=2) + "\n")

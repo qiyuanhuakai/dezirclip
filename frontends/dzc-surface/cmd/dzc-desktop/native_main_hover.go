@@ -9,8 +9,12 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
+const nativePreviewHoverDelay = 300 * time.Millisecond
+
 type nativeHoverPreview struct {
-	row     int64
+	row     protocol.DesktopEntry
+	history uint64
+	entered time.Time
 	bounds  ui.Rect
 	timer   *time.Timer
 	ticket  uint64
@@ -29,11 +33,11 @@ func (h *nativeHoverPreview) owns(p *Preview) bool {
 }
 
 func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) {
-	if n.session == nil || n.window == nil || n.preview == nil || n.keyboard || n.history.Failed() || n.mutating || n.hasHistoryDialog() || n.menu.Active() {
+	if !n.canHoverPreview() {
 		return
 	}
 	h := &n.hover
-	if h.row == row.Id && h.bounds == bounds {
+	if h.row.Id == row.Id && h.history == generation && h.bounds == bounds {
 		return
 	}
 	active := h.owns(n.preview)
@@ -41,8 +45,9 @@ func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, 
 		if n.preview.window != nil {
 			// Moving toward a flyout can cross other cards, especially
 			// when the monitor edge puts it above or below its source.
-			firstExit := h.row == n.preview.entryID
-			h.row, h.bounds = row.Id, bounds
+			firstExit := h.row.Id == n.preview.entryID
+			h.row, h.bounds, h.history = row, bounds, generation
+			h.entered = time.Now()
 			if firstExit || h.timer == nil {
 				n.waitForHoverExit(n.session, h.ticket, 500*time.Millisecond)
 			}
@@ -53,32 +58,55 @@ func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, 
 	}
 	previous := h.preview
 	h.reset()
-	h.row, h.bounds = row.Id, bounds
+	h.row, h.bounds, h.history = row, bounds, generation
+	h.entered = time.Now()
 	if active {
 		h.preview = previous
 	}
-	if row.Id == 0 {
+	n.scheduleHoveredRow()
+}
+
+func (n *nativeMain) scheduleHoveredRow() {
+	h := &n.hover
+	if h.row.Id == 0 || h.bounds.W <= 0 || h.bounds.H <= 0 || n.preview.entryID != 0 {
 		return
 	}
-	if bounds.W <= 0 || bounds.H <= 0 || n.preview.entryID != 0 {
+	delay := nativePreviewHoverDelay - time.Since(h.entered)
+	if delay <= 0 {
+		n.showHoveredRow()
 		return
 	}
 	session, ticket := n.session, h.ticket
-	h.timer = time.AfterFunc(300*time.Millisecond, func() {
+	h.timer = time.AfterFunc(delay, func() {
 		n.update(session, func() {
-			if h.ticket != ticket || n.mutating || n.preview.entryID != 0 ||
-				!n.window.IsVisible() || n.history.Generation() != generation {
+			if h.ticket != ticket {
 				return
 			}
-			if !platform.WindowFocused(n.window) && (!n.pinned || nativeConcealed(row)) {
-				return
-			}
-			n.showPreview(row, generation, bounds)
-			if n.preview.entryID == row.Id {
-				h.preview = n.preview.generation
-			}
+			h.timer = nil
+			n.showHoveredRow()
 		})
 	})
+}
+
+func (n *nativeMain) canHoverPreview() bool {
+	return n.session != nil && n.window != nil && n.preview != nil && !n.keyboard &&
+		!n.history.Failed() && !n.mutating && !n.hasHistoryDialog() && !n.menu.Active()
+}
+
+func (n *nativeMain) showHoveredRow() {
+	h := &n.hover
+	row := h.row
+	if !n.canHoverPreview() || n.preview.entryID != 0 || row.Id == 0 || h.bounds.W <= 0 || h.bounds.H <= 0 ||
+		!n.window.IsVisible() || n.history.Generation() != h.history {
+		return
+	}
+	if !platform.WindowFocused(n.window) && (!n.pinned || nativeConcealed(row)) {
+		return
+	}
+	n.showPreview(row, h.history, h.bounds)
+	if n.preview.entryID == row.Id {
+		h.preview = n.preview.generation
+	}
 }
 
 func (n *nativeMain) waitForHoverExit(session context.Context, ticket uint64, delay time.Duration) {
@@ -93,7 +121,10 @@ func (n *nativeMain) waitForHoverExit(session context.Context, ticket uint64, de
 				return
 			}
 			n.closePreview()
-			h.reset()
+			h.timer = nil
+			h.preview = 0
+			// Count the time already spent over the next row during handoff.
+			n.scheduleHoveredRow()
 		})
 	})
 }

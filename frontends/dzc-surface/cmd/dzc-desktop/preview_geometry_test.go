@@ -149,7 +149,7 @@ func TestNativeHoverRetainsPreviewWhileCrossingAnotherCard(t *testing.T) {
 	n := nativeMain{
 		session: session, window: new(mygo.Window),
 		preview: &Preview{entryID: 7, generation: 3, window: new(mygo.Window)},
-		hover:   nativeHoverPreview{row: 7, preview: 3},
+		hover:   nativeHoverPreview{row: protocol.DesktopEntry{Id: 7}, preview: 3},
 	}
 	defer n.hover.reset()
 	bounds := ui.Rect{X: 8, Y: 24, W: 100, H: 32}
