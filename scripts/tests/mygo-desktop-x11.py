@@ -561,9 +561,11 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             return subprocess.check_output(['xprop','-root','_NET_ACTIVE_WINDOW'], text=True).split()[-1] == main
         shortcut()
         wait_for(main_active, 'Configured keyboard shortcut did not focus the existing MyGo window')
-        tags = wait_for(lambda: find_item('标签管理'), 'Missing tag manager in shared WebView')
+        tags = wait_for(lambda: find_item('标签') or find_item('标签管理'), 'Missing tag library command')
         assert atspi.Action.do_action(tags, 0)
-        wait_for(lambda: find_item('标签管理') is None, 'Tag manager did not open')
+        wait_for(lambda: find_item('添加条目'), 'The tag library did not open with a selected tag')
+        tag = wait_for(lambda: find_item('test-tag'), 'The fixture tag is absent from the tag library')
+        assert atspi.Action.do_action(tag, 0)
         tagged = wait_for(lambda: find_item(marker, text=True), 'Tagged history row missing')
         bounds = atspi.Component.get_extents(tagged, atspi.CoordType.SCREEN)
         click()
@@ -578,7 +580,9 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         assert other.get_text() == marker and editor.get_text() == marker
         add = wait_for(lambda: find_item('添加条目'), 'Missing manual entry command')
         assert atspi.Action.do_action(add, 0)
-        field = wait_for(lambda: find_item('在此处输入条目内容...'), 'Manual text editor did not open')
+        field = wait_for(lambda: next((item for item, name, interfaces, _ in mygo_nodes(atspi, executable)
+                                   if name == '条目文本' and 'Text' in interfaces), None),
+                         'Manual text editor did not open')
         note = 'manual' + secrets.token_hex(8)
         assert atspi.Component.grab_focus(field)
         for char in note:
@@ -588,14 +592,15 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         assert atspi.Action.do_action(save, 0)
         wait_for(lambda: find_item(note, text=True) if find_item('保存') is None else None,
                  'Manual note did not appear in its original tag after saving')
-        print('Verified creating a manual text entry in the shared React tag manager')
+        print('Verified creating a manual text entry in the native tag library')
         saved = find_item(note, text=True)
         bounds = atspi.Component.get_extents(saved, atspi.CoordType.SCREEN)
         assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
-        qr = wait_for(lambda: find_item('QR 码'), 'Missing QR action on the saved entry')
+        qr = wait_for(lambda: find_item('二维码'), 'Missing QR action on the saved entry')
         assert atspi.Action.do_action(qr, 0)
-        wait_for(lambda: any(name == 'QR Code' for _, name, _, _ in mygo_nodes(atspi, executable)),
-                 'The shared QR dialog did not render its PNG')
+        wait_for(lambda: any(name == '二维码' and item.get_role() == atspi.Role.IMAGE
+                             for item, name, _, _ in mygo_nodes(atspi, executable)),
+                 'The native QR dialog did not render its image')
         copy_svg = wait_for(lambda: find_item('复制 SVG'), 'Missing SVG copy action')
         assert atspi.Action.do_action(copy_svg, 0)
         wait_for(lambda: '<svg' in (clipboard.wait_for_text() or ''), 'SVG did not reach the system clipboard')
@@ -609,16 +614,16 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         wait_for(main_active, 'Shortcut failed to show the pinned window again')
         shortcut()
         wait_for(lambda: 'IsUnMapped' in subprocess.check_output(['xwininfo','-id',main], text=True),
-                 'Foreground shortcut did not hide the WebView')
+                 'Foreground shortcut did not hide the window')
         shortcut()
-        wait_for(main_active, 'Resident shortcut did not reveal the same WebView')
+        wait_for(main_active, 'Resident shortcut did not reveal the same window')
         wait_for(lambda: any(label == '搜索此标签内容' for _, label, _, _ in mygo_nodes(atspi, executable))
                  and find_item(note, text=True),
                  'Shortcut wake did not preserve the selected tag and its contents')
-        back = wait_for(lambda: find_item('关闭'), 'Missing tag panel back action')
+        back = wait_for(lambda: find_item('返回'), 'Missing tag panel back action')
         assert atspi.Action.do_action(back, 0)
         wait_for(lambda: find_item('图片'), 'Tag panel back action did not restore history')
-        print('Verified shared tag-row paste and shortcut hide/show preserve the same WebView and selected tag')
+        print('Verified tag-row paste and shortcut hide/show preserve the same native renderer and selected tag')
         def open_settings_group(name, control):
             if not find_item(control):
                 heading = wait_for(lambda: find_item(name) or find_item(name, text=True), f'{name} settings unavailable')
@@ -658,7 +663,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             note += ' externally edited'
             wait_for(lambda: db.execute('SELECT content,use_count FROM clipboard_history WHERE id=?', (entry_id,)).fetchone() == (note, used + 1),
                      'Opening the row did not persist the external edit and exactly one use')
-        wait_for(lambda: find_item(note, text=True), 'External edit notification did not refresh the open WebView')
+        wait_for(lambda: find_item(note, text=True), 'External edit notification did not refresh the history')
         print('Verified MyGo Open launches the system text handler and the Rust Service writes its edit back to the original row')
         cli = executable.with_name('dzc')
         subprocess.run([cli, 'privacy', 'on', '--seconds', '60'], check=True)
@@ -681,13 +686,14 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             wait_for(lambda: dict(db.execute("SELECT key, value FROM settings WHERE key IN ('app.theme','app.color_mode','app.language')"))
                      == {'app.theme': 'retro', 'app.color_mode': 'dark', 'app.language': 'en'}, 'Appearance changes did not reach the profile')
             font_input = wait_for(lambda: next((item for item, name, _, _ in mygo_nodes(atspi, executable)
-                                                if name == 'UI Font' and item.get_role() == atspi.Role.COMBO_BOX), None),
+                                                if name == 'Interface font' and item.get_role() == atspi.Role.COMBO_BOX), None),
                                   'UI font selector unavailable')
             atspi.Component.scroll_to(font_input, atspi.ScrollType.ANYWHERE)
             assert atspi.Component.grab_focus(font_input)
             shortcut((Gdk.KEY_Down,))
-            wait_for(lambda: any(item.get_role() == atspi.Role.LIST_BOX and item.get_child_count() >= 2
-                                 for item, _, _, _ in mygo_nodes(atspi, executable)),
+            wait_for(lambda: any(item.get_role() == atspi.Role.LIST_ITEM and 'Action' in interfaces
+                                 and name != 'Default (Theme)'
+                                 for item, name, interfaces, _ in mygo_nodes(atspi, executable)),
                      'Installed font options did not load')
             # Start on the theme default, then select the first installed proportional family.
             shortcut((Gdk.KEY_Home,))
@@ -695,7 +701,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             shortcut((Gdk.KEY_Return,))
             family = wait_for(lambda: next((value for value, in db.execute(
                 "SELECT value FROM settings WHERE key='app.font_main'") if value), None), 'UI font selection was not saved')
-        # AT-SPI can operate on background controls. Address the actual WebView
+        # AT-SPI can operate on background controls. Address the actual window
         # before asking the window manager to close it.
         def settings_window():
             for window in Gdk.Screen.get_default().get_window_stack() or []:
@@ -729,18 +735,20 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         wait_for(lambda: client_size(original) == (703, 585), 'Final native resize did not complete')
         shortcut((Gdk.KEY_Alt_L, Gdk.KEY_F4))
         wait_for(lambda: subprocess.run(['xwininfo','-id',str(original)], capture_output=True).returncode != 0,
-                 'Settings WebView did not close')
+                 'Settings window did not close')
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             wait_for(lambda: saved_size(db) == {'app.window_width':'703', 'app.window_height':'585'},
-                     'Closing the WebView lost its final resize')
+                     'Closing the window lost its final resize')
         shortcut()
-        wait_for(lambda: find_item('Image'), 'New WebView did not restore the selected language')
+        wait_for(lambda: find_item('Images'), 'Recreated window did not restore the selected language')
         reopened = wait_for(settings_window, 'Cannot inspect recreated main window')
         measured = client_size(reopened.get_xid())
         assert measured == (703, 585), f'Recreated X11 client size {measured}, expected (703, 585)'
-        print('Verified legacy window dimensions and a live resize survive main WebView destruction')
+        print('Verified saved dimensions and a live resize survive window recreation')
         selected = open_appearance('Settings', 'Appearance', 'Retro')
-        assert selected.get_state_set().contains(atspi.StateType.PRESSED)
+        states = selected.get_state_set()
+        selected_states = (atspi.StateType.CHECKED, atspi.StateType.SELECTED, atspi.StateType.PRESSED)
+        assert any(states.contains(state) for state in selected_states), f'Retro theme is not selected: {states.get_states()}'
         opacity = wait_for(lambda: next((node for node,name,interfaces,_ in mygo_nodes(atspi, executable)
                                           if name == 'Preview opacity' and 'Value' in interfaces), None), 'Preview opacity slider')
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
@@ -748,8 +756,8 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
                 assert atspi.Value.set_current_value(opacity, value)
                 wait_for(lambda: db.execute("SELECT value FROM settings WHERE key='app.preview_opacity'").fetchone() == (str(value),),
                          'Preview opacity did not reach the Service')
-        wait_for(lambda: find_item(family, text=True), 'New WebView did not restore the selected font family')
-        print('Verified saved theme, color mode, language and installed UI font selection in a newly opened WebView')
+        wait_for(lambda: find_item(family, text=True), 'Recreated window did not restore the selected font family')
+        print('Verified saved theme, color mode, language and installed UI font selection in the recreated window')
         details = open_settings_group('About', 'View build details')
         update_help = wait_for(lambda: find_item('Setting help: Software updates'), 'Software updates help button missing')
         assert atspi.Action.do_action(update_help, 0)
