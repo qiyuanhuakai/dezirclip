@@ -1,8 +1,7 @@
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
 import { useEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
-import { desktopSettings, captureSettingsAccess } from "./shared/desktop/settings";
-import { emit, listen } from "@tauri-apps/api/event";
+import { listen } from "@tauri-apps/api/event";
 import ToastContainer from "@deziro/ui-react/components/ToastContainer";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
 import ProgressToast from "./features/shared/components/ProgressToast";
@@ -22,6 +21,7 @@ import { useInputFocus } from "./shared/hooks/useInputFocus";
 import { useSearchScroll } from "./shared/hooks/useSearchScroll";
 import { useSettingsApply } from "./shared/hooks/useSettingsApply";
 import { useSettingsInit } from "./shared/hooks/useSettingsInit";
+import { useSettingsWrites } from "./shared/hooks/useSettingsWrites";
 import { useMainWindowPaintSignal } from "./shared/hooks/useMainWindowPaintSignal";
 import { useMainWindowResume } from "./shared/hooks/useMainWindowResume";
 import { useSettingsPostInit } from "./shared/hooks/useSettingsPostInit";
@@ -588,103 +588,9 @@ const App = () => {
     fetchHistory
   });
 
-  // Writing a setting that already holds that value is a no-op on disk, but it
-  // used to cost a round trip every time. The six effects in useSettingsSync
-  // write every value they just read the moment settings finish loading, so a
-  // cold start paid that several times over. The map is read through a ref so
-  // these two callbacks keep their identity: both are listed in the dependency
-  // arrays of the search and tag-manager triggers, and a callback that moved
-  // whenever a setting changed would re-run those instead.
-  const appSettingsRef = useRef(appSettings);
-  appSettingsRef.current = appSettings;
-  const backgroundSaveQueue = useRef<Promise<void>>(Promise.resolve());
-  const backgroundSaveGeneration = useRef(0);
-  const sourceExclusionsSaveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
-
-  const saveAppSetting = useCallback(async (type: string, path: string) => {
-    const key = `app.${type}`;
-    const writeAccess = captureSettingsAccess();
-    if (type === "excluded_source_apps") {
-      const request = sourceExclusionsSaveQueue.current.then(async () => {
-        try {
-          await desktopSettings.save({ key, value: path }, writeAccess);
-          setAppSettings(prev => ({ ...prev, [key]: path }));
-          return true;
-        } catch {
-          pushToast(t("privacy_action_failed"));
-          return false;
-        }
-      });
-      sourceExclusionsSaveQueue.current = request;
-      return request;
-    }
-    if (appSettingsRef.current[key] === path) return;
-    if (["quick_paste_enabled", "quick_paste_layout", "quick_paste_full_sectors", "quick_paste_half_sectors", "screenshot_enabled", "quick_paste_hotkey", "screenshot_hotkey",
-      "screenshot_full_hotkey", "delete_after_paste", "move_to_top_after_paste"].includes(type)) {
-      try {
-        await desktopSettings.save({ key, value: path }, writeAccess);
-        setAppSettings(prev => ({ ...prev, [key]: path }));
-        return true;
-      } catch (error) {
-        pushToast(t("common_error") + " · " + String(error));
-        return false;
-      }
-    }
-    if (["text", "rich_text", "image", "video", "code", "url"].includes(type)) {
-      try {
-        await desktopSettings.save({ key, value: path }, writeAccess);
-        setAppSettings(prev => ({ ...prev, [key]: path }));
-      } catch (error) {
-        pushToast(t("common_error") + " · " + String(error));
-      }
-      return;
-    }
-    const backgroundGeneration = type === "custom_background" ? ++backgroundSaveGeneration.current : 0;
-    if (type === "custom_background") {
-      appSettingsRef.current = { ...appSettingsRef.current, [key]: path };
-    }
-    setAppSettings(prev => ({ ...prev, [key]: path }));
-
-    // Sync theme-related settings to localStorage for instant startup (prevents flash)
-    try {
-      if (type === 'theme') localStorage.setItem('dezirclip_theme', path);
-      if (type === 'color_mode') localStorage.setItem('dezirclip_color_mode', path);
-      if (type === 'compact_mode') localStorage.setItem('dezirclip_compact_mode', path);
-    } catch (e) {
-      // Ignore localStorage errors
-    }
-
-    try {
-      if (type === "custom_background") {
-        const request = backgroundSaveQueue.current.then(() => desktopSettings.save({ key, value: path }, writeAccess));
-        backgroundSaveQueue.current = request.catch(() => undefined);
-        await request;
-        if (import.meta.env.MODE === "mygo") await emit("custom-background-changed", path);
-      } else {
-        await desktopSettings.save({ key, value: path }, writeAccess);
-      }
-    } catch (err) {
-      console.error("保存设置失败", err);
-      if (type === "custom_background") {
-        pushToast(t("custom_background_save_failed"));
-        if (backgroundGeneration !== backgroundSaveGeneration.current) return;
-        let persisted = "";
-        try {
-          const settings = await desktopSettings.read();
-          persisted = settings[key] || "";
-        } catch (readError) { console.error("Failed to reload saved background", readError); }
-        if (backgroundGeneration !== backgroundSaveGeneration.current) return;
-        appSettingsRef.current = { ...appSettingsRef.current, [key]: persisted };
-        setAppSettings(prev => ({ ...prev, [key]: persisted }));
-        setCustomBackground(persisted);
-      }
-    }
-  }, [setAppSettings, setCustomBackground, pushToast, t]);
-
-  const saveSetting = useCallback((key: string, val: string) => {
-    if (appSettingsRef.current[key] === val) return;
-    desktopSettings.save({ key, value: val }, captureSettingsAccess()).catch(console.error);
-  }, []);
+  const { saveAppSetting, saveSetting, resetSettings } = useSettingsWrites({
+    settings: appSettings, setSettings: setAppSettings, setCustomBackground, t, pushToast,
+  });
 
   useSettingsSync({
     settingsLoaded,
@@ -743,7 +649,8 @@ const App = () => {
     openConfirm,
     closeConfirm,
     pushToast,
-    fetchHistory
+    fetchHistory,
+    resetSettings,
   });
 
   const effectiveHasMore = hasMore && filteredHistory.length >= PAGE_SIZE;

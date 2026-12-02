@@ -23,6 +23,8 @@ const fence = createPrivacyFence();
 const listFence = createPrivacyFence();
 let mainPageStamp: PageStamp | null = null;
 export const getMainPageStamp = () => mainPageStamp;
+let mainSettingsInstance: string | null = null;
+export const getMainSettingsInstance = () => mainSettingsInstance;
 const reveals = new WeakMap<ClipboardEntry, ReturnType<typeof fence.capture>>();
 const observers = new Set<() => void>();
 const invalidators = new Set<(scope: PrivacyInvalidationScope, hidden: boolean) => void>();
@@ -100,6 +102,7 @@ function acceptMainStatus(snapshot: PrivacyRuntimeSnapshot, stamp: PageStamp) {
   if (mainPageStamp && mainPageStamp.instanceId !== stamp.instanceId) revoke();
   accept(snapshot);
   mainPageStamp = stamp;
+  mainSettingsInstance = stamp.instanceId;
 }
 
 export async function refreshPrivacyState(): Promise<void> {
@@ -249,9 +252,17 @@ export function subscribePrivacyState(observer: () => void): () => void {
     }), getCurrentWindow().listen("privacy-view-hidden", () => { if (started === lifecycle) onHide(); }),
       getCurrentWindow().listen("privacy-view-shown", () => { if (started === lifecycle) onFocus(); }),
       listen("clipboard-host-changed", () => {
-        if (started === lifecycle) { invalidatePrivacyState(); void refreshPrivacyState(); }
+        if (started === lifecycle) {
+          mainSettingsInstance = null;
+          invalidatePrivacyState();
+          void refreshPrivacyState();
+        }
       }), listen("clipboard-host-unavailable", () => {
-        if (started === lifecycle) { revoke(); publish({ phase: "unavailable", snapshot: null }); }
+        if (started === lifecycle) {
+          mainSettingsInstance = null;
+          revoke();
+          publish({ phase: "unavailable", snapshot: null });
+        }
       }),
       listen<{ source: string }>("privacy-application-blurred", event => {
         if (started !== lifecycle || !sharesPrivacyFocusLifecycle(event.payload?.source)
@@ -295,6 +306,7 @@ export function subscribePrivacyState(observer: () => void): () => void {
       nativeBlurPending = false;
       activationRequest = null;
       recoveryAttempts = 0;
+      mainSettingsInstance = null;
       setPrivacyViewState({ phase: "loading", snapshot: null, pending: false, generation: fence.current() });
     }
   };

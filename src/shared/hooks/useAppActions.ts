@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { invoke } from "../lib/desktopInvoke";
-import { desktopSettings, captureSettingsAccess } from "../desktop/settings";
 
 interface UseAppActionsOptions {
   t: (key: string) => string;
@@ -8,6 +7,7 @@ interface UseAppActionsOptions {
   closeConfirm: () => void;
   pushToast: (msg: string, duration?: number) => number;
   fetchHistory: (reset?: boolean) => Promise<unknown>;
+  resetSettings: () => Promise<void>;
 }
 
 export const useAppActions = ({
@@ -15,7 +15,8 @@ export const useAppActions = ({
   openConfirm,
   closeConfirm,
   pushToast,
-  fetchHistory
+  fetchHistory,
+  resetSettings,
 }: UseAppActionsOptions) => {
   const clearHistory = useCallback(() => {
     openConfirm({
@@ -39,7 +40,7 @@ export const useAppActions = ({
       message: t("reset_confirm"),
       onConfirm: async () => {
         try {
-          await desktopSettings.reset(captureSettingsAccess());
+          await resetSettings();
           if (import.meta.env.MODE !== "mygo") window.location.reload();
         } catch (err) {
           const errorMsg = t("reset_failed") + (err?.toString() || "");
@@ -48,7 +49,7 @@ export const useAppActions = ({
         closeConfirm();
       }
     });
-  }, [closeConfirm, openConfirm, pushToast, t]);
+  }, [closeConfirm, openConfirm, pushToast, resetSettings, t]);
 
   return { clearHistory, handleResetSettings };
 };

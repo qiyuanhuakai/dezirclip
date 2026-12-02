@@ -23,6 +23,9 @@ try {
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
     });
     window.__dezirclipSmokeCopies = [];
+    const layouts = [];
+    let savedLayout = "list";
+    window.__dezirclipSmokeLayouts = layouts;
     const callbacks = new Map(), nativeEvents = new Map();
     let listenerId = 0;
     window.__dezirclipSmokeNavigate = payload => {
@@ -48,10 +51,19 @@ try {
           return null;
         }
         if (command === "set_navigation_mode") window.__dezirclipSmokeNavigationActive = args.active;
+        if (command === "save_setting" && args.key === "app.quick_paste_layout") {
+          layouts.push(args.value);
+          if (args.value === "ring") {
+            await new Promise(resolve => { window.__dezirclipSmokeFinishLayout = resolve; });
+          }
+          savedLayout = args.value;
+          return null;
+        }
         if (command === "get_settings") {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": "liquid-glass", "app.color_mode": "dark", "app.arrow_key_selection": "true",
+            "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
           };
         }
         if (command === "get_clipboard_host_status") {
@@ -107,6 +119,17 @@ try {
   await page.getByText("Settings", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(".settings-view .settings-layout").waitFor({ state: "attached", timeout: 5000 });
   await page.locator("html.theme-liquid-glass.dark-mode").waitFor({ state: "attached", timeout: 5000 });
+  await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  const layout = page.getByRole("group", { name: "Quick Paste layout" });
+  await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeFinishLayout === "function", undefined, { timeout: 5000 });
+  assert.equal(await layout.getByRole("button", { name: "Double ring", exact: true }).getAttribute("aria-pressed"), "true");
+  await layout.getByRole("button", { name: "List", exact: true }).click();
+  assert.equal(await layout.getByRole("button", { name: "List", exact: true }).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeLayouts), ["ring"]);
+  await page.evaluate(() => window.__dezirclipSmokeFinishLayout());
+  await page.waitForFunction(() => window.__dezirclipSmokeLayouts.length === 2, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeLayouts), ["ring", "list"]);
   await page.getByRole("button", { name: "Data Management", exact: true }).click({ timeout: 5000 });
   await page.getByRole("button", { name: "Export Clipboard History", exact: true }).click({ timeout: 5000 });
   const backup = page.getByRole("dialog", { name: "Export Clipboard History" });
@@ -128,7 +151,7 @@ try {
   await emoji.getByRole("searchbox").fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
   assert.deepEqual(errors, []);
-  console.log("The production WebView searches clipboard history, pastes the displayed keyboard selection, opens Settings, styles the backup dialog and searches the packaged character catalog.");
+  console.log("The production WebView searches clipboard history, pastes the displayed keyboard selection, orders Quick Paste settings writes, styles the backup dialog and searches the packaged character catalog.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;
