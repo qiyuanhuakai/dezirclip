@@ -42,7 +42,7 @@ func (n *nativeMain) closeSettings() {
 		n.focusPrivacyRules = false
 		n.updater.confirm = false
 		n.resetOpacityPreviews()
-		if n.historyNeedsLoad {
+		if n.history.Deferred() {
 			n.loadPage()
 		}
 	}
@@ -335,9 +335,9 @@ func (n *nativeMain) changePrivateSession(active bool) {
 	n.resetPreviewSelection()
 	n.history.Clear()
 	n.clearBackground()
-	n.cancelSearchTimer()
-	n.cancelHistoryRead()
-	n.mutating, n.reading, n.notice = true, true, ""
+	n.history.CancelPending()
+	n.history.StartLoading()
+	n.mutating, n.notice = true, ""
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)

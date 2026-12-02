@@ -72,7 +72,7 @@ func (n *nativeMain) fileCardInput(event ui.InputEvent, row protocol.DesktopEntr
 func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint64) {
 	state := n.history.State()
 	reveal := nativeConcealed(row)
-	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.failed ||
+	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.history.Failed() ||
 		n.history.Generation() != generation || reveal && !n.canUseProtectedRow(row) {
 		return
 	}

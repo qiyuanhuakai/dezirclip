@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -53,9 +54,8 @@ type nativeTagDialog struct {
 }
 
 type nativeTagEntryDeletion struct {
-	row        protocol.DesktopEntry
-	generation uint64
-	open       bool
+	ref  history.EntryRef
+	open bool
 }
 
 func (n *nativeMain) historyQuery() string {
@@ -315,7 +315,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 			n.saveSetting("app.compact_mode", fmt.Sprint(!compact))
 		}},
 		{Icon: revealIcon, Label: revealLabel, Active: tags.reveal != nil,
-			Disabled: !selected || n.mutating || n.reading || n.failed || n.history.Count() == 0,
+			Disabled: !selected || n.mutating || n.history.Reading() || n.history.Failed() || n.history.Count() == 0,
 			Run: func() {
 				n.clearProtectedRows()
 				if revealIcon == "reveal" {
@@ -367,14 +367,15 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 func (n *nativeMain) requestRowDeletion(row protocol.DesktopEntry, generation uint64) {
 	tags := n.tagLibrary
 	if tags == nil {
-		n.rowAction(row, generation, nativeDelete)
+		n.rowAction(row, generation, history.Delete)
 		return
 	}
-	if row.Id == 0 || !n.canOpenHistoryDialog() || n.history.Generation() != generation || tags.batch.enabled {
+	ref := n.history.Reference(row.Id, generation)
+	if !n.canOpenHistoryDialog() || !n.history.IsCurrent(ref) || tags.batch.enabled {
 		return
 	}
 	n.resetPreviewInteraction()
-	tags.entryDelete = &nativeTagEntryDeletion{row: row, generation: generation, open: true}
+	tags.entryDelete = &nativeTagEntryDeletion{ref: ref, open: true}
 }
 
 func (n *nativeMain) tagEntryDeleteDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
@@ -390,15 +391,15 @@ func (n *nativeMain) tagEntryDeleteDialog(c *ui.Context, kit uikit.Kit, tags *na
 }
 
 func (n *nativeMain) confirmTagEntryDelete(tags *nativeTagLibrary, dialog *nativeTagEntryDeletion) {
-	if n.tagLibrary != tags || tags.entryDelete != dialog || n.mutating {
+	if n.tagLibrary != tags || tags.entryDelete != dialog || !dialog.open || n.mutating {
 		return
 	}
 	dialog.open = false
-	if dialog.generation != n.history.Generation() {
+	if !n.history.IsCurrent(dialog.ref) {
 		n.notice = n.text("tag_selection_changed")
 		return
 	}
-	n.rowAction(dialog.row, dialog.generation, nativeDelete)
+	n.startRowAction(dialog.ref, history.Delete, false, true)
 }
 
 func (n *nativeMain) startTagDialog(tags *nativeTagLibrary, action string) {

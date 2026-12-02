@@ -10,7 +10,7 @@ import (
 )
 
 func (n *nativeMain) canOpenHistoryDialog() bool {
-	return n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating && !n.failed && !n.hasHistoryDialog()
+	return n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating && !n.history.Failed() && !n.hasHistoryDialog()
 }
 
 func (n *nativeMain) closeEntryEditor() {

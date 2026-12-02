@@ -3,8 +3,9 @@ package history
 import (
 	"context"
 	"errors"
-	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"slices"
+
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
 type Filter struct {

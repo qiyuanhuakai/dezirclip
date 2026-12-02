@@ -9,21 +9,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-)
-
-type nativeRowAction string
-
-const (
-	nativeCopy      nativeRowAction = "copy"
-	nativeRichCopy  nativeRowAction = "rich-copy"
-	nativePaste     nativeRowAction = "paste"
-	nativeRichPaste nativeRowAction = "rich-paste"
-	nativeBase64    nativeRowAction = "base64"
-	nativeOpen      nativeRowAction = "open"
-	nativeShare     nativeRowAction = "share"
-	nativePin       nativeRowAction = "pin"
-	nativeDelete    nativeRowAction = "delete"
 )
 
 func (n *nativeMain) hideWindow() {
@@ -33,7 +20,7 @@ func (n *nativeMain) hideWindow() {
 }
 
 func (n *nativeMain) openClearHistory() {
-	if n.session != nil && !n.mutating && !n.failed && n.history.State().ServiceInstanceId != "" {
+	if n.session != nil && !n.mutating && !n.history.Failed() && n.history.State().ServiceInstanceId != "" {
 		n.resetPreviewSelection()
 		n.clearHistoryOpen = true
 	}
@@ -58,47 +45,64 @@ func (n *nativeMain) clearHistory() {
 	}()
 }
 
-func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, action nativeRowAction) {
-	if n.session == nil || n.history.Generation() != generation || n.mutating || n.failed {
+func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, action history.RowAction) {
+	ref := n.history.Reference(row.Id, generation)
+	if !n.history.IsCurrent(ref) || n.session == nil || n.mutating || n.history.Failed() {
 		return
 	}
-	reveal := false
-	if nativeConcealed(row) && action != nativePin && action != nativeDelete {
-		if !n.canUseProtectedRow(row) {
-			n.notice = n.text("privacy_reveal_first", "Reveal the sensitive entry first")
-			return
-		}
-		reveal = true
+	reveal := nativeConcealed(row) && action.NeedsContent()
+	if reveal && !n.canUseProtectedRow(row) {
+		n.notice = n.text("privacy_reveal_first", "Reveal the sensitive entry first")
+		return
+	}
+	n.startRowAction(ref, action, reveal, false)
+}
+
+func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowAction, reveal, confirmedDelete bool) {
+	session := n.session
+	if session == nil || n.mutating {
+		return
+	}
+	fromTagLibrary := n.tagLibrary != nil
+	request, ready := n.history.BeginAction(ref, action, history.ActionOptions{
+		Reveal: reveal, Wayland: platform.NativeWayland(),
+		DeleteAfterPaste: !fromTagLibrary && n.preferences["app.delete_after_paste"] == "true",
+		ConfirmedDelete:  confirmedDelete,
+	})
+	if !ready {
+		return
 	}
 	n.mutating, n.notice = true, ""
 	n.closePreview()
-	session, state, preferences := n.session, n.history.State(), n.preferences
-	fromTagLibrary := n.tagLibrary != nil
-	deleteAfterPaste := !fromTagLibrary && preferences["app.delete_after_paste"] == "true"
-
-	timeout := 4 * time.Second
-	switch action {
-	case nativeOpen:
-		timeout = nativeExternalApplicationTimeout
-	case nativeShare:
-		timeout = 16 * time.Second
+	ports := history.ActionPorts{
+		Copy: n.copyHistoryEntry, CanAutoPaste: n.canAutoPaste, PasteCurrent: n.pasteHistoryClipboard,
+		Open: n.library.OpenEntry, Share: n.library.ShareEntry, Mutate: n.library.MutateEntry,
+		VerifyDeletion: func(ctx context.Context, scope protocol.LibraryStateParams) error {
+			return n.verifyHistoryDeletion(ctx, ref, scope)
+		},
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(session, timeout)
-		defer cancel()
-		pasted, notice, err := n.runRowAction(ctx, row, state, preferences, action, reveal, deleteAfterPaste)
+		outcome, err := history.ExecuteAction(session, request, ports)
 		n.update(session, func() {
+			if !n.history.EndAction(request) {
+				return
+			}
 			n.mutating = false
 			if err != nil {
-				if action == nativeShare {
+				switch {
+				case errors.Is(err, history.ErrActionSuperseded):
+					n.notice = n.text("tag_selection_changed")
+				case action == history.Share:
 					n.notice = n.text("native_share_unavailable", "Sharing is unavailable")
-				} else {
+				default:
 					n.notice = n.text("privacy_action_failed", "Clipboard action failed")
 				}
 				return
 			}
-			n.notice = notice
-			if pasted {
+			if outcome == history.ActionCopied {
+				n.notice = n.text("screenshot_captured")
+			}
+			if outcome == history.ActionPasted {
 				if !fromTagLibrary {
 					n.query = ""
 				}
@@ -110,9 +114,32 @@ func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, act
 	}()
 }
 
+func (n *nativeMain) verifyHistoryDeletion(ctx context.Context, ref history.EntryRef, scope protocol.LibraryStateParams) error {
+	status, err := n.library.Status(ctx)
+	if err != nil {
+		return err
+	}
+	if status.State.ServiceInstanceId != scope.ServiceInstanceId || status.State.PrivacyEpoch != scope.ExpectedEpoch {
+		return history.ErrActionSuperseded
+	}
+	result := make(chan bool, 1)
+	mygo.RunOnMain(func() {
+		result <- ctx.Err() == nil && n.window != nil && n.window.IsVisible() && n.window.IsFocused() && n.history.IsCurrent(ref)
+	})
+	select {
+	case current := <-result:
+		if !current {
+			return history.ErrActionSuperseded
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (n *nativeMain) dropFiles(paths []string) {
 	state := n.history.State()
-	if n.session == nil || n.failed || state.ServiceInstanceId == "" || len(paths) == 0 || len(paths) > 256 {
+	if n.session == nil || n.history.Failed() || state.ServiceInstanceId == "" || len(paths) == 0 || len(paths) > 256 {
 		return
 	}
 	unique := make(map[string]struct{}, len(paths))
@@ -140,105 +167,37 @@ func (n *nativeMain) dropFiles(paths []string) {
 	}()
 }
 
-func (n *nativeMain) runRowAction(ctx context.Context, row protocol.DesktopEntry, state protocol.RuntimeState, preferences map[string]string, action nativeRowAction, reveal, deleteAfterPaste bool) (bool, string, error) {
-	switch action {
-	case nativeShare:
-		_, err := n.library.ShareEntry(ctx, protocol.ShareEntryParams{
-			Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal,
-		})
-		return false, "", err
-	case nativeOpen:
-		err := n.library.OpenEntry(ctx, protocol.ExternalOpenParams{
-			Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal,
-		})
-		return false, "", err
-	case nativePin, nativeDelete:
-		params := protocol.DesktopMutationParams{
-			Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Action: string(action),
-		}
-		if action == nativePin {
-			pinned := !row.IsPinned
-			params.Pinned = &pinned
-		}
-		_, err := n.library.MutateEntry(ctx, params)
-		return false, "", err
-	default:
-		return n.transferRow(ctx, row.Id, state, preferences, action, reveal, deleteAfterPaste)
+func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
+	outcome, err := n.actions.CopyEntry(ctx, params)
+	if err == nil {
+		return outcome, nil
 	}
+	if err = n.copyForegroundFallback(ctx, err, protocol.MethodDesktopClipboardOffer, params, params.ServiceInstanceId, params.ExpectedEpoch); err != nil {
+		return "", err
+	}
+	return "completed", nil
 }
 
-func (n *nativeMain) transferRow(ctx context.Context, id int64, state protocol.RuntimeState, preferences map[string]string, action nativeRowAction, reveal, deleteAfterPaste bool) (bool, string, error) {
-	params := protocol.DesktopCopyParams{Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal}
-	wayland := platform.NativeWayland()
-	if !wayland && (action == nativePaste || action == nativeRichPaste) {
-		paste, err := n.canAutoPaste(ctx)
-		if err != nil {
-			return false, "", err
-		}
-		params.Paste = paste
-	}
-	if action == nativeRichPaste || action == nativeRichCopy {
-		withFormat := true
-		params.WithFormat = &withFormat
-	}
-	if action == nativeBase64 {
-		base64 := true
-		params.ImageAsBase64 = &base64
-	}
-	if params.Paste {
-		params.DeleteAfterUse = &deleteAfterPaste
-	}
-	outcome, err := n.actions.CopyEntry(ctx, params)
-	if err != nil {
-		err = n.copyForegroundFallback(ctx, err, protocol.MethodDesktopClipboardOffer, params, params.ServiceInstanceId, params.ExpectedEpoch)
-		if err != nil {
-			return false, "", err
-		}
-		outcome = "completed"
-	}
-	if outcome == "target_required" && params.Paste {
-		// The Host guarantees that this outcome preceded dispatch. Retry only as a copy.
-		params.Paste, params.DeleteAfterUse = false, nil
-		outcome, err = n.actions.CopyEntry(ctx, params)
-		if err != nil {
-			return false, "", err
-		}
-	}
-	if outcome != "completed" {
-		return false, "", errors.New("unexpected clipboard action outcome")
-	}
-	if params.Paste {
-		return true, "", nil
-	}
-	if wayland && (action == nativePaste || action == nativeRichPaste) {
-		pasted, err := n.actions.target.PasteCurrent(ctx, protocol.LibraryStateParams{
-			ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
-		}, func() bool {
-			hidden := make(chan bool, 1)
-			mygo.RunOnMain(func() {
-				if ctx.Err() != nil || !n.window.IsVisible() || n.history.State().PrivacyEpoch != state.PrivacyEpoch ||
-					n.history.State().ServiceInstanceId != state.ServiceInstanceId {
-					hidden <- false
-					return
-				}
-				n.shell.hideMain(n.window)
-				hidden <- true
-			})
-			select {
-			case ready := <-hidden:
-				return ready
-			case <-ctx.Done():
-				return false
+func (n *nativeMain) pasteHistoryClipboard(ctx context.Context, scope protocol.LibraryStateParams) (bool, error) {
+	return n.actions.target.PasteCurrent(ctx, scope, func() bool {
+		hidden := make(chan bool, 1)
+		mygo.RunOnMain(func() {
+			state := n.history.State()
+			if ctx.Err() != nil || !n.window.IsVisible() || state.PrivacyEpoch != scope.ExpectedEpoch ||
+				state.ServiceInstanceId != scope.ServiceInstanceId {
+				hidden <- false
+				return
 			}
+			n.shell.hideMain(n.window)
+			hidden <- true
 		})
-		if err != nil {
-			return false, "", err
+		select {
+		case ready := <-hidden:
+			return ready
+		case <-ctx.Done():
+			return false
 		}
-		if pasted {
-			return true, "", nil
-		}
-	}
-	return false, mainLanguage(preferences["app.language"]).text("screenshot_captured"), nil
+	})
 }
 
 func (n *nativeMain) copyForegroundFallback(

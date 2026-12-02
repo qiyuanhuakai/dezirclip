@@ -182,7 +182,7 @@ func TestNativeHistoryReflowsWithoutBlankingUnchangedCards(t *testing.T) {
 		{Event: protocol.EventKindEntryDeleted, State: state, Data: protocol.EventData{EntryId: &deleteID}},
 		{Event: protocol.EventKindEntryUpdated, State: state, Data: protocol.EventData{EntryId: &pasteID, Status: &usage}},
 	}})
-	n.reading = true
+	n.history.StartLoading()
 	view.Frame()
 	if !view.HasText(untouched) || !view.HasText("Paste this card") || view.HasText("Delete this card") {
 		t.Fatalf("visible cards were not reconciled immediately: %v", view.Texts())
@@ -194,7 +194,7 @@ func TestNativeHistoryReflowsWithoutBlankingUnchangedCards(t *testing.T) {
 	if !n.history.Apply(n.history.Request(), history.Page{State: state, Rows: reordered}) || n.history.SelectedIndex() != 1 {
 		t.Fatal("the replacement lost the selected entry or used the wrong order")
 	}
-	n.reading = false
+	n.history.BeginRead(n.session, true)
 	view.Frame()
 	if !view.HasText(untouched) || view.HasText("Delete this card") {
 		t.Fatal("the refreshed view lost an unchanged entry or brought a deleted one back")
@@ -331,15 +331,15 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 			n.showSettings, n.showEmoji = panel == "settings", panel == "emoji"
 			n.history.Reset(state, history.Filter{})
 			n.settingsScroll.Y = 120
-			read, cancel := context.WithCancel(n.session)
-			defer cancel()
-			n.stopRead, n.reading = cancel, true
-			request := n.history.Request()
+			read, request, started := n.history.BeginRead(n.session, false)
+			if !started {
+				t.Fatal("fixture did not start an active read")
+			}
 			state.HistoryRevision++
 			if n.applyEvents(protocol.EventsResult{State: state}) {
 				t.Fatal("a covered history revision repainted the active panel")
 			}
-			if n.history.State() != state || n.history.Accepts(request) || read.Err() == nil || !n.historyNeedsLoad || n.reading {
+			if n.history.State() != state || n.history.Accepts(request) || read.Err() == nil || !n.history.Deferred() || n.history.Reading() {
 				t.Fatal("a covered history revision did not retire the old read and defer the new one")
 			}
 			if n.settingsSection != "clipboard" || n.settingsScroll.Y != 120 {
@@ -353,7 +353,7 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 			} else {
 				n.closeEmoji()
 			}
-			if n.showSettings || n.showEmoji || n.historyNeedsLoad {
+			if n.showSettings || n.showEmoji || n.history.Deferred() {
 				t.Fatal("closing the active panel did not service the deferred read")
 			}
 		})
@@ -362,39 +362,33 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 
 func TestNativeSupersededReadCannotFinishReplacement(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
-	n := nativeMain{reading: true}
+	n := nativeMain{session: context.Background()}
 	n.history.Reset(state, history.Filter{})
-	stale, stopStale := context.WithCancel(context.Background())
-	n.stopRead = stopStale
-	oldRequest := n.history.Request()
-	n.cancelHistoryRead()
-
-	active, stopActive := context.WithCancel(context.Background())
-	defer stopActive()
-	n.stopRead = stopActive
-	request := n.history.Request()
-	if n.finishHistoryRead(oldRequest, history.Page{}, stale.Err()) || !n.reading || n.failed ||
-		n.stopRead == nil || active.Err() != nil {
+	stale, oldRequest, _ := n.history.BeginRead(n.session, false)
+	n.history.CancelPending()
+	active, request, _ := n.history.BeginRead(n.session, false)
+	if n.finishHistoryRead(oldRequest, history.Page{}, stale.Err()) || !n.history.Reading() || n.history.Failed() ||
+		active == nil || active.Err() != nil {
 		t.Fatal("the cancelled read changed the state of a replacement for the same page")
 	}
 	page := history.Page{State: state, Rows: []protocol.DesktopEntry{{Id: 8}}}
-	if !n.finishHistoryRead(request, page, nil) || n.reading || n.failed || n.history.Count() != 1 {
+	if !n.finishHistoryRead(request, page, nil) || n.history.Reading() || n.history.Failed() || n.history.Count() != 1 {
 		t.Fatal("the current read did not publish its page")
 	}
 }
 
 func TestNativeHistoryReadFinishesBehindSettings(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1, HistoryRevision: 1}
-	n := nativeMain{showSettings: true, reading: true}
+	n := nativeMain{showSettings: true, session: context.Background()}
 	n.history.Reset(state, history.Filter{})
-	request := n.history.Request()
+	_, request, _ := n.history.BeginRead(n.session, false)
 	page := history.Page{State: state, Rows: []protocol.DesktopEntry{{Id: 8}}}
-	if n.finishHistoryRead(request, page, nil) || n.reading || n.historyNeedsLoad || n.history.Count() != 1 {
+	if n.finishHistoryRead(request, page, nil) || n.history.Reading() || n.history.Deferred() || n.history.Count() != 1 {
 		t.Fatal("a successful read should update the cached rows without invalidating Settings")
 	}
-	n.reading = true
-	if n.finishHistoryRead(n.history.Request(), history.Page{}, errors.New("read failed")) ||
-		n.reading || n.failed || !n.historyNeedsLoad {
+	_, request, _ = n.history.BeginRead(n.session, false)
+	if n.finishHistoryRead(request, history.Page{}, errors.New("read failed")) ||
+		n.history.Reading() || n.history.Failed() || !n.history.Deferred() {
 		t.Fatal("a failed covered read should retry after closing Settings without flashing an error")
 	}
 }
@@ -435,7 +429,7 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 }
 
 // View fixtures initialize the same model used by production frames.
-func historyFixtureRows(model *history.Model) []protocol.DesktopEntry {
+func historyFixtureRows(model *history.Controller) []protocol.DesktopEntry {
 	rows := make([]protocol.DesktopEntry, model.Count())
 	for i := range rows {
 		rows[i] = model.Row(i)
@@ -443,7 +437,7 @@ func historyFixtureRows(model *history.Model) []protocol.DesktopEntry {
 	return rows
 }
 
-func seedHistoryFixture(model *history.Model, state protocol.RuntimeState, rows []protocol.DesktopEntry, total uint64) {
+func seedHistoryFixture(model *history.Controller, state protocol.RuntimeState, rows []protocol.DesktopEntry, total uint64) {
 	filter, selection, more := model.Filter(), model.SelectedIndex(), model.HasMore()
 	model.Reset(state, filter)
 	if !model.Apply(model.Request(), history.Page{State: state, Rows: rows, Total: total, More: more}) {
@@ -452,7 +446,7 @@ func seedHistoryFixture(model *history.Model, state protocol.RuntimeState, rows 
 	model.SelectIndex(selection)
 }
 
-func setHistoryRows(model *history.Model, rows []protocol.DesktopEntry, counts ...uint64) {
+func setHistoryRows(model *history.Controller, rows []protocol.DesktopEntry, counts ...uint64) {
 	total := model.Total()
 	if len(counts) != 0 {
 		total = counts[0]
@@ -460,17 +454,17 @@ func setHistoryRows(model *history.Model, rows []protocol.DesktopEntry, counts .
 	seedHistoryFixture(model, model.State(), rows, total)
 }
 
-func setHistoryState(model *history.Model, state protocol.RuntimeState) {
+func setHistoryState(model *history.Controller, state protocol.RuntimeState) {
 	seedHistoryFixture(model, state, historyFixtureRows(model), model.Total())
 }
 
-func setHistoryInstance(model *history.Model, instance string) {
+func setHistoryInstance(model *history.Controller, instance string) {
 	state := model.State()
 	state.ServiceInstanceId = instance
 	setHistoryState(model, state)
 }
 
-func setHistoryRowTags(model *history.Model, index int, tags []string) {
+func setHistoryRowTags(model *history.Controller, index int, tags []string) {
 	rows := historyFixtureRows(model)
 	rows[index].Tags = tags
 	setHistoryRows(model, rows)

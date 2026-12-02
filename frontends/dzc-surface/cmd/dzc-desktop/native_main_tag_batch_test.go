@@ -159,7 +159,7 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 	view := ui.NewTester(n.view, 740, 400)
 	view.Key(0, ui.KeyDown)
 	view.Key(0, ui.KeyDelete)
-	if tags.entryDelete == nil || tags.entryDelete.row.Id != 9 || n.mutating {
+	if tags.entryDelete == nil || tags.entryDelete.ref.ID() != 9 || n.mutating {
 		t.Fatal("Delete did not request confirmation for the selected row")
 	}
 	if !tags.reveal[revealed] {

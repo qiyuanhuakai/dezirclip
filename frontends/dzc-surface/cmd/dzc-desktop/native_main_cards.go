@@ -133,7 +133,7 @@ func (n *nativeMain) retainCardThumbnails() {
 		return
 	}
 	retained := nativeCardThumbnails{state: state}
-	if !n.private && !n.failed {
+	if !n.private && !n.history.Failed() {
 		remaining := 2 << 20
 		previous := n.cardThumbnails
 		for i := 0; i < min(n.history.Count(), history.PageSize); i++ {

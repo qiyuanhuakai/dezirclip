@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"log"
 	"runtime"
 	"slices"
@@ -14,6 +12,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -34,10 +34,8 @@ type nativeMain struct {
 
 	session               context.Context
 	stop                  context.CancelFunc
-	stopRead              context.CancelFunc
-	searchTimer           *time.Timer
 	resume                uint64
-	history               history.Model
+	history               history.Controller
 	cardMedia             nativeVisibleCache[nativeCardKey, nativeCardMedia]
 	cardThumbnails        nativeCardThumbnails
 	ocrPreview            *nativeOCRPreview
@@ -115,12 +113,9 @@ type nativeMain struct {
 	importingClipboard    bool
 	captureError          string
 	cli                   nativeCLISettings
-	reading               bool
-	historyNeedsLoad      bool
 	private               bool
 	privateUntil          *int64
 	pinned                bool
-	failed                bool
 	mutating              bool
 	notice                string
 	keyboard              bool
@@ -149,17 +144,14 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.stop = nil
 	}
 	n.session = nil
-	n.stopRead = nil
-	n.cancelSearchTimer()
-	n.history.Reset(protocol.RuntimeState{}, history.Filter{})
+	n.history.Retire()
 	n.cardMedia = nativeVisibleCache[nativeCardKey, nativeCardMedia]{}
 	n.ocrJob, n.ocrEngineLoading = nativeOCRJob{}, false
 	if !keepView {
 		n.ocrEngine, n.ocrEngineFailed = nil, false
 	}
 	n.cardTagColors, n.readingTagColors = nil, false
-	n.reading, n.failed, n.mutating = false, false, n.profile.moving || n.profile.restartPending || n.winV.changing || n.restartingAdmin
-	n.historyNeedsLoad = false
+	n.mutating = n.profile.moving || n.profile.restartPending || n.winV.changing || n.restartingAdmin
 	n.keyboard, n.focusList = false, false
 	if !keepView {
 		n.private, n.privateUntil = false, nil
@@ -254,7 +246,7 @@ func (n *nativeMain) startPresentation(request uint64, keepView bool) {
 	n.retireSession(keepView)
 	session, cancel := context.WithCancel(context.Background())
 	n.session, n.stop, n.resume = session, cancel, request
-	n.reading = true
+	n.history.StartLoading()
 	go n.open(session, keepView)
 }
 
@@ -371,7 +363,7 @@ func (n *nativeMain) configured(settings map[string]string) {
 	}
 	if n.showEmoji && settings["app.emoji_panel_enabled"] != "true" {
 		n.showEmoji = false
-		if n.historyNeedsLoad && !n.showSettings {
+		if n.history.Deferred() && !n.showSettings {
 			n.loadPage()
 		}
 	}
@@ -439,27 +431,16 @@ func (n *nativeMain) loadPage() {
 	if n.session == nil || n.history.State().ServiceInstanceId == "" {
 		return
 	}
-	n.cancelSearchTimer()
-	n.cancelHistoryRead()
-	n.historyNeedsLoad = n.historyCovered()
-	if n.historyNeedsLoad {
-		// Keep event and authorization state current while the rows are hidden.
-		// Closing the covering panel will read only the latest history revision.
-		n.reading, n.failed = false, false
-		return
-	}
-	if n.history.Filter().Sort != "" && n.history.Filter().Tag == "" {
-		n.reading, n.failed = false, false
-		n.revealWhenReady()
-		return
-	}
-	request := n.history.Request()
-	reader := historyhost.BindReader(n.library.reader())
 	session := n.session
-	read, cancel := context.WithTimeout(session, 4*time.Second)
-	n.stopRead, n.reading, n.failed = cancel, true, false
+	read, request, started := n.history.BeginRead(session, n.historyCovered())
+	if !started {
+		if !n.history.Deferred() {
+			n.revealWhenReady()
+		}
+		return
+	}
+	reader := historyhost.BindReader(n.library.reader())
 	go func() {
-		defer cancel()
 		page, err := history.ReadRange(read, request, reader)
 		n.updateIfChanged(session, func() bool {
 			return n.finishHistoryRead(request, page, err)
@@ -467,44 +448,26 @@ func (n *nativeMain) loadPage() {
 	}()
 }
 
-func (n *nativeMain) cancelHistoryRead() {
-	if n.stopRead != nil {
-		n.history.InvalidateRead()
-		n.stopRead()
-		n.stopRead = nil
-	}
-}
-
 func (n *nativeMain) finishHistoryRead(request history.Request, page history.Page, err error) bool {
-	if !n.history.Accepts(request) {
-		return false
-	}
-	n.stopRead = nil
-	n.reading = false
 	covered := n.historyCovered()
-	if err != nil || !n.history.Apply(request, page) {
-		if request.ReplacesRange() {
-			n.history.Clear()
-		}
-		if covered {
-			// Report or retry the read after returning to history.
-			n.historyNeedsLoad = true
-			return false
-		}
-		n.failed = true
+	switch n.history.Finish(request, page, err, covered) {
+	case history.ReadCommitted:
+		n.revealWhenReady()
+		return !covered
+	case history.ReadFailed:
 		if n.resume != 0 && !n.window.IsVisible() {
 			n.retryPending(n.session, n.history.Request())
 		}
 		return true
+	default:
+		return false
 	}
-	n.revealWhenReady()
-	return !covered
 }
 
 func (n *nativeMain) retryPending(session context.Context, request history.Request) {
 	time.AfterFunc(220*time.Millisecond, func() {
 		n.update(session, func() {
-			if n.resume != 0 && n.history.Accepts(request) && n.failed {
+			if n.resume != 0 && n.history.Accepts(request) && n.history.Failed() {
 				n.loadPage()
 			}
 		})
@@ -523,31 +486,19 @@ func (n *nativeMain) reveal(session context.Context, request uint64, state proto
 }
 
 func (n *nativeMain) revealWhenReady() {
-	if n.resume != 0 && !n.reading && !n.failed && n.background.pending == nil {
+	if n.resume != 0 && !n.history.Reading() && !n.history.Failed() && n.background.pending == nil {
 		go n.reveal(n.session, n.resume, n.history.State())
 	}
 }
 
 func (n *nativeMain) watch(session context.Context, cursor uint64) {
-	for session.Err() == nil {
-		// Finish the bounded read when a view refresh retires its presentation.
-		// Interrupting the transport here would also retire the original paste target.
-		read, cancel := context.WithTimeout(context.WithoutCancel(session), 5*time.Second)
-		events, err := n.actions.Changes(read, &cursor)
-		cancel()
-		if session.Err() != nil {
-			return
-		}
-		if err != nil {
-			// Re-authorize history after an interrupted subscription while
-			// keeping the current settings section and its local edits.
-			n.update(session, func() { n.startPresentation(n.resume, n.historyCovered()) })
-			return
-		}
-		cursor = events.State.EventSequence
-		if len(events.Events) > 0 || events.ResyncRequired {
-			n.updateIfChanged(session, func() bool { return n.applyEvents(events) })
-		}
+	err := historyhost.Watch(session, cursor, n.actions.Changes, func(events protocol.EventsResult) {
+		n.updateIfChanged(session, func() bool { return n.applyEvents(events) })
+	})
+	if err != nil {
+		// Re-authorize history after an interrupted subscription while
+		// keeping the current settings section and its local edits.
+		n.update(session, func() { n.startPresentation(n.resume, n.historyCovered()) })
 	}
 }
 
@@ -635,7 +586,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 		n.tagCatalog.invalidate()
 		covered := n.historyCovered()
 		changed = changed || !covered
-		if covered || n.searchTimer == nil {
+		if n.history.RefreshAfterEvent(covered) {
 			n.loadPage()
 		}
 	}
@@ -643,41 +594,21 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 }
 
 func (n *nativeMain) editQuery(composing bool) {
-	filter := n.historyFilter()
-	if n.session == nil || n.history.State().ServiceInstanceId == "" || composing || filter == n.history.Filter() {
+	session := n.session
+	if session == nil {
 		return
 	}
-	previous := n.history.Filter()
+	change := n.history.ChangeFilter(n.historyFilter(), n.historyQuery(), composing, n.tagLibrary != nil)
+	if change == history.FilterUnchanged {
+		return
+	}
 	n.resetPreviewSelection()
-	n.history.Reset(n.history.State(), filter)
 	n.list.Reset()
-	n.cancelSearchTimer()
-	n.cancelHistoryRead()
-	// Type and sort changes take effect immediately. Text edits wait for the
-	// same quiet period as WebView, and prior results cannot be activated.
-	changingTagPane := n.tagLibrary != nil && (previous.Sort != filter.Sort || previous.Tag != filter.Tag)
-	if changingTagPane || previous.Kind != filter.Kind || strings.TrimSpace(n.historyQuery()) == "" {
+	if change == history.FilterReadNow {
 		n.loadPage()
 		return
 	}
-	n.reading, n.failed = true, false
-	session := n.session
-	var timer *time.Timer
-	timer = time.AfterFunc(300*time.Millisecond, func() {
-		n.update(session, func() {
-			if n.searchTimer == timer {
-				n.loadPage()
-			}
-		})
-	})
-	n.searchTimer = timer
-}
-
-func (n *nativeMain) cancelSearchTimer() {
-	if n.searchTimer != nil {
-		n.searchTimer.Stop()
-		n.searchTimer = nil
-	}
+	n.history.DebounceSearch(func(fn func()) { n.update(session, fn) }, n.loadPage)
 }
 
 func (n *nativeMain) historyFilter() history.Filter {

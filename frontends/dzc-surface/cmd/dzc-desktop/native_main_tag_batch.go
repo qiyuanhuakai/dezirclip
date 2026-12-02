@@ -90,7 +90,7 @@ func (n *nativeMain) activeTagBatch() *nativeTagBatch {
 }
 
 func (n *nativeMain) tagBatchReady(batch *nativeTagBatch) bool {
-	return n.session != nil && n.activeTagBatch() == batch && !n.mutating && !n.failed &&
+	return n.session != nil && n.activeTagBatch() == batch && !n.mutating && !n.history.Failed() &&
 		n.history.Filter().Tag != "" && n.history.Filter() == n.historyFilter() &&
 		batch.generation == n.history.Generation()
 }
@@ -107,7 +107,7 @@ func (n *nativeMain) toggleTagBatchRow(batch *nativeTagBatch, id int64, generati
 }
 
 func (n *nativeMain) selectTagBatchMatches(batch *nativeTagBatch) {
-	if !n.tagBatchReady(batch) || n.reading || n.history.Total() == 0 {
+	if !n.tagBatchReady(batch) || n.history.Reading() || n.history.Total() == 0 {
 		return
 	}
 	batch.selection = nativeTagSelection{all: !batch.selection.all || len(batch.selection.ids) != 0}
@@ -157,7 +157,7 @@ func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeT
 		batch.selection, batch.generation = nativeTagSelection{}, generation
 	}
 	if batch.enabled {
-		ready := n.tagBatchReady(batch) && !n.reading
+		ready := n.tagBatchReady(batch) && !n.history.Reading()
 		count := batch.selection.count(n.history.Total())
 		allSelected := batch.selection.all && len(batch.selection.ids) == 0
 		allLabel := n.text("tag_select_all")
@@ -183,7 +183,7 @@ func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeT
 }
 
 func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
-	if !n.tagBatchReady(batch) || n.reading || n.hasHistoryDialog() {
+	if !n.tagBatchReady(batch) || n.history.Reading() || n.hasHistoryDialog() {
 		return
 	}
 	count := batch.selection.count(n.history.Total())

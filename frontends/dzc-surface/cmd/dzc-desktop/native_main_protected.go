@@ -85,7 +85,7 @@ func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation ui
 		icon, label = "conceal", n.text("native_hide_sensitive")
 	}
 	return uikit.HeaderAction{
-		Icon: icon, Label: label, Active: icon == "conceal", Disabled: n.mutating || n.failed,
+		Icon: icon, Label: label, Active: icon == "conceal", Disabled: n.mutating || n.history.Failed(),
 		Run: func() {
 			if tags := n.tagLibrary; tags != nil && tags.reveal != nil {
 				tags.reveal[key] = n.protectedRows[key] != nil
@@ -97,7 +97,7 @@ func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation ui
 
 func (n *nativeMain) revealTaggedRow(row protocol.DesktopEntry, generation uint64) {
 	tags := n.tagLibrary
-	if tags == nil || tags.reveal == nil || tags.revealGeneration != generation || n.mutating || n.failed {
+	if tags == nil || tags.reveal == nil || tags.revealGeneration != generation || n.mutating || n.history.Failed() {
 		return
 	}
 	key := nativeCardKey{row.Id, row.Timestamp}
@@ -108,7 +108,7 @@ func (n *nativeMain) revealTaggedRow(row protocol.DesktopEntry, generation uint6
 }
 
 func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation uint64, key nativeCardKey) {
-	if n.session == nil || generation != n.history.Generation() || n.failed || n.mutating || !nativeConcealed(row) {
+	if n.session == nil || generation != n.history.Generation() || n.history.Failed() || n.mutating || !nativeConcealed(row) {
 		return
 	}
 	if n.protectedRows[key] != nil {

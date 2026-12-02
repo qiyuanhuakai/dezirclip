@@ -40,7 +40,7 @@ func (n *nativeMain) ocrStatus(row protocol.DesktopEntry, body *nativeProtectedB
 
 func (n *nativeMain) eligibleOCR(row protocol.DesktopEntry, generation uint64) bool {
 	return n.session != nil && generation == n.history.Generation() && row.Id > 0 &&
-		row.ContentType == "image" && !n.failed && !n.mutating && !n.hasHistoryDialog() &&
+		row.ContentType == "image" && !n.history.Failed() && !n.mutating && !n.hasHistoryDialog() &&
 		(!nativeConcealed(row) || n.canUseProtectedRow(row))
 }
 

@@ -45,7 +45,7 @@ func (n *nativeMain) openEmoji() {
 func (n *nativeMain) closeEmoji() {
 	if !n.mutating {
 		n.showEmoji = false
-		if n.historyNeedsLoad {
+		if n.history.Deferred() {
 			n.loadPage()
 		}
 	}

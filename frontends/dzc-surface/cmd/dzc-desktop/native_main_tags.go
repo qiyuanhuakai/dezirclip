@@ -22,7 +22,7 @@ type nativeTagEditor struct {
 }
 
 func (n *nativeMain) editTags(row protocol.DesktopEntry, generation uint64) {
-	if n.session == nil || n.failed || n.mutating || n.history.Generation() != generation {
+	if n.session == nil || n.history.Failed() || n.mutating || n.history.Generation() != generation {
 		return
 	}
 	n.resetPreviewSelection()
@@ -93,7 +93,7 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 }
 
 func (n *nativeMain) saveTags(editor *nativeTagEditor) {
-	if n.session == nil || n.mutating || n.tags != editor || n.failed {
+	if n.session == nil || n.mutating || n.tags != editor || n.history.Failed() {
 		return
 	}
 	editor.addTag()

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -15,14 +16,14 @@ import (
 
 func (n *nativeMain) selectedEntry() (protocol.DesktopEntry, bool) {
 	i := n.history.SelectedIndex()
-	if n.session == nil || n.failed || i < 0 || i >= n.history.Count() {
+	if n.session == nil || n.history.Failed() || i < 0 || i >= n.history.Count() {
 		return protocol.DesktopEntry{}, false
 	}
 	return n.history.Row(i), true
 }
 
 func (n *nativeMain) navigateHistory(delta int) {
-	if n.session == nil || n.failed || n.history.Count() == 0 {
+	if n.session == nil || n.history.Failed() || n.history.Count() == 0 {
 		return
 	}
 	if n.hover.owns(n.preview) {
@@ -82,10 +83,10 @@ func (n *nativeMain) activateSelectedHistory() {
 		}
 		return
 	}
-	n.selectedAction(nativePaste)
+	n.selectedAction(history.Paste)
 }
 
-func (n *nativeMain) selectedAction(action nativeRowAction) {
+func (n *nativeMain) selectedAction(action history.RowAction) {
 	if row, ok := n.selectedEntry(); ok {
 		n.rowAction(row, n.history.Generation(), action)
 	}
@@ -127,7 +128,7 @@ func (n *nativeMain) closePreview() bool {
 }
 
 func (n *nativeMain) showPreview(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) {
-	if n.preview == nil || n.window == nil || n.session == nil || n.history.Generation() != generation || n.failed || n.showSettings {
+	if n.preview == nil || n.window == nil || n.session == nil || n.history.Generation() != generation || n.history.Failed() || n.showSettings {
 		return
 	}
 	if n.preview.entryID == row.Id {
@@ -221,7 +222,7 @@ func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
 		})
 	}
 	if !batch {
-		c.OnShortcut(ui.Ctrl, ui.KeyC, func() { n.selectedAction(nativeCopy) })
+		c.OnShortcut(ui.Ctrl, ui.KeyC, func() { n.selectedAction(history.Copy) })
 		if n.tagLibrary != nil && n.keyboard {
 			c.OnShortcut(0, ui.KeyDelete, func() {
 				if row, ok := n.selectedEntry(); ok {
@@ -257,14 +258,14 @@ func (n *nativeMain) entryMenu(card ui.Element, row protocol.DesktopEntry, gener
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []uikit.MenuAction {
-	disabled := n.mutating || n.failed || n.history.Generation() != generation
+	disabled := n.mutating || n.history.Failed() || n.history.Generation() != generation
 	concealed, protected := nativeConcealed(row), n.protectedBody(row)
 	contentVisible := !concealed || protected != nil
 	contentDisabled := disabled || !contentVisible
-	action := func(label string, unavailable bool, kind nativeRowAction) uikit.MenuAction {
+	action := func(label string, unavailable bool, kind history.RowAction) uikit.MenuAction {
 		return uikit.MenuAction{Label: label, Disabled: unavailable, Run: func() { n.rowAction(row, generation, kind) }}
 	}
-	actions := []uikit.MenuAction{action(n.text("common_copy"), contentDisabled, nativeCopy)}
+	actions := []uikit.MenuAction{action(n.text("common_copy"), contentDisabled, history.Copy)}
 	if application.EditableHistoryKind(row.ContentType) {
 		actions = append(actions, uikit.MenuAction{Label: n.text("edit_item"), Disabled: contentDisabled,
 			Run: func() { n.editHistoryEntry(row, generation) }})
@@ -272,7 +273,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	actions = append(actions, uikit.MenuAction{Label: n.text("native_edit_tags"), Disabled: disabled,
 		Run: func() { n.editTags(row, generation) }})
 	if row.ContentType == "rich_text" {
-		actions = append(actions, action(n.text("native_paste_formatted"), contentDisabled, nativeRichPaste))
+		actions = append(actions, action(n.text("native_paste_formatted"), contentDisabled, history.PasteFormatted))
 	}
 	textTools := nativeTextToolEntry(row.ContentType)
 	if textTools {
@@ -293,13 +294,13 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 					Run: func() { n.copyOCR(row, generation) }})
 			}
 		}
-		actions = append(actions, action(n.text("native_copy_base64"), contentDisabled, nativeBase64))
+		actions = append(actions, action(n.text("native_copy_base64"), contentDisabled, history.CopyImageAsBase64))
 	}
 	actions = append(actions,
 		uikit.MenuAction{Label: n.text("preview_toolbar_title"), Disabled: contentDisabled, Run: func() { n.showPreview(row, generation, bounds) }},
-		action(n.text("common_paste"), contentDisabled, nativePaste))
+		action(n.text("common_paste"), contentDisabled, history.Paste))
 	if row.Id > 0 {
-		actions = append(actions, action(n.text("open"), contentDisabled, nativeOpen))
+		actions = append(actions, action(n.text("open"), contentDisabled, history.Open))
 	}
 	pinLabel := n.text("pin")
 	if row.IsPinned {
@@ -308,8 +309,8 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	actions = append(actions,
 		uikit.MenuAction{Label: n.text("delete", "Delete entry"), Disabled: disabled,
 			Run: func() { n.requestRowDeletion(row, generation) }},
-		action(pinLabel, disabled, nativePin),
-		action(n.shareLabel(), contentDisabled || row.Id == 0, nativeShare))
+		action(pinLabel, disabled, history.TogglePin),
+		action(n.shareLabel(), contentDisabled || row.Id == 0, history.Share))
 	if textTools && contentVisible {
 		toolsDisabled := contentDisabled || concealed && !n.canUseProtectedRow(row)
 		choices := make([]uikit.MenuAction, 0, len(n.transformKinds))

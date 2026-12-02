@@ -46,7 +46,7 @@ func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, genera
 	}
 	return &uikit.HistoryReorder{
 		Label: n.text("native_pin_reorder"),
-		Value: source, Disabled: n.mutating || n.failed, Focus: focus,
+		Value: source, Disabled: n.mutating || n.history.Failed(), Focus: focus,
 		OnDrag: onDrag,
 		OnMove: func(earlier bool) {
 			step := 1
@@ -71,7 +71,7 @@ func (n *nativeMain) pinDropTarget(c *ui.Context, card ui.Element, row protocol.
 	_, y, _ := card.PointerPosition()
 	before := y < card.Bounds().H/2
 	valid := func(source nativePinSource) bool {
-		return !n.mutating && !n.failed && source.id != row.Id && source.generation == generation
+		return !n.mutating && !n.history.Failed() && source.id != row.Id && source.generation == generation
 	}
 	source, over := ui.DragOver[nativePinSource](card)
 	if over && valid(source) {
@@ -91,7 +91,7 @@ func (n *nativeMain) pinDropTarget(c *ui.Context, card ui.Element, row protocol.
 }
 
 func (n *nativeMain) movePinnedRow(source nativePinSource, anchor int64, before, keyboard bool) {
-	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating || n.failed ||
+	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating || n.history.Failed() ||
 		source.generation != n.history.Generation() || source.id == anchor {
 		return
 	}

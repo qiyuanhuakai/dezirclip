@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -148,7 +149,7 @@ func (n *nativeMain) view(c *ui.Context) {
 				header.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"), Run: n.closeTagLibrary, Disabled: n.mutating}
 			} else {
 				header.Actions = append(header.Actions, uikit.HeaderAction{Icon: "clear", Label: n.text("clear_history"),
-					Disabled: n.session == nil || n.mutating || n.failed, Run: n.openClearHistory})
+					Disabled: n.session == nil || n.mutating || n.history.Failed(), Run: n.openClearHistory})
 				if n.preferences["app.tag_manager_enabled"] != "false" {
 					header.Actions = append(header.Actions, uikit.HeaderAction{
 						Icon: "tag", Label: n.text("tags"), Run: n.openTagLibrary, Disabled: n.mutating,
@@ -210,7 +211,7 @@ func (n *nativeMain) view(c *ui.Context) {
 			if n.notice != "" {
 				ui.Text(c.Key("window-notice"), n.notice).Padding(4, 8).TextColor(c.Theme().TextMuted)
 			}
-			if n.failed && !n.historyCovered() {
+			if n.history.Failed() && !n.historyCovered() {
 				ui.Row(c.Key("service-unavailable")).Padding(8).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, n.text("native_service_unavailable")).Grow(1).TextColor(c.Theme().Danger)
 					if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Clicked() {
@@ -311,7 +312,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 	n.list.List.Selected = &n.listSelection
 	list := kit.HistoryList(c, &n.list, uikit.HistoryListOptions{
 		Count: n.history.Count(), Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
-		LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"), Loading: n.reading, HasMore: n.history.HasMore() && !n.failed,
+		LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"), Loading: n.history.Reading(), HasMore: n.history.HasMore() && !n.history.Failed(),
 		Compact:    compact,
 		NoRowGap:   n.tagLibrary != nil,
 		OnLoadMore: n.loadPage,
@@ -346,9 +347,9 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			}
 			actions = append(actions,
 				uikit.HeaderAction{Icon: "open", Label: n.text("open"), Disabled: n.mutating || !contentVisible || row.Id <= 0,
-					Run: func() { n.rowAction(row, generation, nativeOpen) }},
+					Run: func() { n.rowAction(row, generation, history.Open) }},
 				uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
-					Run: func() { n.rowAction(row, generation, nativePin) }},
+					Run: func() { n.rowAction(row, generation, history.TogglePin) }},
 				uikit.HeaderAction{Icon: "tag", Label: n.text("native_edit_tags"), Active: len(row.Tags) != 0, Disabled: !n.canOpenHistoryDialog(),
 					Run: func() { n.editTags(row, generation) }},
 				uikit.HeaderAction{Icon: "hide", Label: n.text("delete", "Delete entry"), Disabled: n.mutating,
@@ -399,7 +400,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 					if n.fileGesture.takeClick(row.Id) {
 						return
 					}
-					n.rowAction(row, generation, nativePaste)
+					n.rowAction(row, generation, history.Paste)
 					n.resetPreviewSelection()
 				},
 				Actions: actions,
