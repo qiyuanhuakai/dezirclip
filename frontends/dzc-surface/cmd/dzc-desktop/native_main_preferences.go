@@ -15,7 +15,13 @@ func (n *nativeMain) saveSetting(key, value string) {
 	if saved, ok := n.preferences[key]; ok && saved == value {
 		return
 	}
+	instance := n.history.State().ServiceInstanceId
 	n.savePreference(key, value, 4*time.Second, func(ctx context.Context, epoch uint64) error {
+		if key == "app.sequential_mode" {
+			return n.library.ConfigurePasteQueueOwned(ctx, protocol.QueueSettingParams{
+				ServiceInstanceId: instance, ExpectedEpoch: epoch, Key: key, Value: value,
+			})
+		}
 		return n.library.SetSetting(ctx, key, value, epoch)
 	}, nil)
 }

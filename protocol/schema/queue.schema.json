@@ -109,6 +109,11 @@
           "maximum": 9007199254740991,
           "x-rust-type": "u64"
         },
+        "expected_revision": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
         "ids": {
           "type": "array",
           "items": {

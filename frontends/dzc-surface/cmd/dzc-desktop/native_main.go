@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastequeue"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
@@ -99,7 +100,7 @@ type nativeMain struct {
 	savingShortcut        bool
 	shortcutErrKey        string
 	shortcutErrText       string
-	queueCount            nativeQueueCount
+	queueCount            pastequeue.Controller
 	queueCountVisible     bool
 	applications          nativeApplicationCatalog
 	profile               nativeProfileSettings
@@ -197,7 +198,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	if !n.winV.changing {
 		n.winV = nativeWinVState{}
 	}
-	n.queueCount = nativeQueueCount{}
+	n.queueCount = pastequeue.Controller{}
 	n.privacyRules.Retire()
 	if !keepView {
 		n.privacyRules.height = 0
@@ -526,11 +527,12 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 		n.refreshPrivacyPresentation(events.State)
 		return true
 	}
+	n.queueCount.Bind(n.history.State())
 	changed := reset
 	settingsChanged := reset || events.ResyncRequired
 	if events.ResyncRequired {
-		changed = changed || n.queueCountVisible && (n.queueCount.known || n.queueCount.failed || n.queueCount.clearFailed)
-		n.queueCount = nativeQueueCount{events: n.queueCount.events + 1, reading: n.queueCount.reading, clearing: n.queueCount.clearing}
+		n.queueCount.Invalidate()
+		changed = changed || n.queueCountVisible
 		if n.privacyDialog != nil {
 			n.closePrivacyDialog()
 			changed = true
@@ -549,7 +551,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			n.tagColorRevision++
 		}
 		if event.Event == protocol.EventKindServiceStateChanged && event.Data.Status != nil {
-			if n.queueCount.observe(*event.Data.Status) && n.queueCountVisible {
+			if n.queueCount.Observe(*event.Data.Status) && n.queueCountVisible {
 				changed = true
 			}
 			switch *event.Data.Status {

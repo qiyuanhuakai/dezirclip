@@ -280,6 +280,14 @@ impl Host {
                     .state
                     .lock()
                     .map_err(|_| WireErrorCode::Unavailable)?;
+                if let Some(expected) = p.expected_revision.as_deref() {
+                    if !p.ids.is_empty() {
+                        return Err(WireErrorCode::InvalidRequest);
+                    }
+                    if q.revision.to_string() != expected {
+                        return Err(WireErrorCode::HistoryRevisionChanged);
+                    }
+                }
                 q.items = p.ids.into();
                 q.reset_tracking();
                 drop(q);

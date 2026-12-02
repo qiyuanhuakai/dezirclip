@@ -19,6 +19,54 @@ async fn queue_state(host: &DesktopHost) -> Result<(RuntimeState, QueueState), S
     Ok((state, queue))
 }
 
+async fn read_queue_status(host: &DesktopHost, access: LibraryStateParams) -> Result<QueueStatus, String> {
+    match host.call(Method::DesktopQueueStatus, &access, "QueueStatus").await {
+        Ok(status) => Ok(status),
+        Err(error) if error == "ClipboardHostUnavailable" => {
+            // Earlier Hosts expose the same revision only with the full queue.
+            let queue: QueueState = host.call(Method::DesktopQueueGet, access, "QueueState").await?;
+            Ok(QueueStatus {
+                count: u32::try_from(queue.ids.len()).map_err(|_| "PasteQueueStatusInvalid")?,
+                revision: queue.revision,
+                preferences: queue.preferences,
+            })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+#[tauri::command]
+pub async fn get_paste_queue_status_owned(
+    host: State<'_, DesktopHost>,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> Result<QueueStatus, String> {
+    read_queue_status(&host, LibraryStateParams {
+        service_instance_id: expected_host_instance_id,
+        expected_epoch,
+    }).await
+}
+
+#[tauri::command]
+pub async fn clear_paste_queue_owned(
+    host: State<'_, DesktopHost>,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+    expected_revision: String,
+) -> Result<(), String> {
+    let result: OperationResult = host.call(
+        Method::DesktopQueueSet,
+        QueueReplaceParams {
+            service_instance_id: expected_host_instance_id,
+            expected_epoch,
+            expected_revision: Some(expected_revision),
+            ids: Vec::new(),
+        },
+        "OperationResult",
+    ).await?;
+    if result.performed { Ok(()) } else { Err("PasteQueueClearUnconfirmed".into()) }
+}
+
 #[tauri::command]
 pub async fn get_paste_queue(host: State<'_, DesktopHost>) -> Result<Vec<i64>, String> {
     Ok(queue_state(&host).await?.1.ids)
@@ -41,6 +89,7 @@ pub async fn set_paste_queue(app_handle: AppHandle, item_ids: Vec<i64>) -> Resul
             QueueReplaceParams {
                 service_instance_id: state.service_instance_id,
                 expected_epoch: state.privacy_epoch,
+                expected_revision: None,
                 ids: item_ids,
             },
             "OperationResult",
@@ -63,8 +112,12 @@ async fn next(
     explicit: bool,
 ) -> Result<(), String> {
     let host = app.state::<DesktopHost>();
-    let (state, queue) = queue_state(&host).await?;
-    if queue.ids.is_empty() {
+    let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
+    let queue = read_queue_status(&host, LibraryStateParams {
+        service_instance_id: state.service_instance_id.clone(),
+        expected_epoch: state.privacy_epoch,
+    }).await?;
+    if queue.count == 0 {
         if explicit || queue.preferences.sequential {
             let _ = app.emit("paste-queue-empty", ());
             let _ = app.emit("queue-finished", ());

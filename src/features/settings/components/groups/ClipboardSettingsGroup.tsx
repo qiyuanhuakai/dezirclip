@@ -5,6 +5,8 @@ import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCap
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
+import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/lib/privacySession";
+import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -60,8 +62,7 @@ interface ClipboardSettingsGroupProps {
     pasteMethod: string;
     setPasteMethod: (val: string) => void;
     sequentialMode: boolean;
-    pasteQueueCount: number;
-    clearPasteQueue: () => void;
+    visible: boolean;
     setSequentialModeState: (val: boolean) => void;
     sequentialHotkey: string;
     isRecordingSequential: boolean;
@@ -86,6 +87,33 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     const { report, portalShortcuts } = usePlatformCapabilities();
     const windows = report?.operating_system === "windows";
     const automaticPaste = report?.auto_paste?.availability.status === "available";
+    const queue = usePasteQueue(automaticPaste && props.sequentialMode && props.visible && !props.collapsed);
+    const modeWriting = useRef(false);
+    const [modeSaving, setModeSaving] = useState(false);
+    const [modeFailed, setModeFailed] = useState(false);
+    const saveSequentialMode = async (enabled: boolean) => {
+        const stamp = getMainPageStamp();
+        if (!stamp || modeWriting.current) return;
+        modeWriting.current = true;
+        setModeSaving(true);
+        setModeFailed(false);
+        try {
+            await invoke("set_sequential_mode_owned", {
+                enabled, expectedHostInstanceId: stamp.instanceId, expectedEpoch: stamp.epoch,
+            });
+            if (getMainSettingsInstance() !== stamp.instanceId) return;
+            props.setSequentialModeState(enabled);
+            const current = getMainPageStamp();
+            if (enabled && current?.epoch === stamp.epoch && props.checkHotkeyConflict(props.sequentialHotkey, "sequential")) {
+                void props.updateSequentialHotkey("");
+            }
+        } catch {
+            setModeFailed(true);
+        } finally {
+            modeWriting.current = false;
+            setModeSaving(false);
+        }
+    };
     const helpLabel = props.t("settings_help");
     const pasteMethodOptions = [
         { value: "shift_insert", label: props.t("paste_method_shift_insert") },
@@ -368,48 +396,27 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     </SettingsField>
                     <SettingsToggleField label={props.t("sequential_paste_mode")} helpLabel={helpLabel}
                         description={props.t("sequential_paste_mode_hint")} checked={props.sequentialMode}
-                                onChange={(e) => {
-                                    const val = e.target.checked;
-                                    props.setSequentialModeState(val);
-                                    invoke('set_sequential_mode', { enabled: val }).catch(console.error);
-                                    // Turning the mode off used to leave the queue
-                                    // intact, and the hotkey accepts a non-empty
-                                    // queue even when the mode is off, so a batch
-                                    // copied before the switch stayed pasteable.
-                                    //
-                                    // No `pasteQueueCount > 0` guard: that number
-                                    // is refreshed on paste events and on window
-                                    // focus, but copying into the queue emits
-                                    // none of them, so it is routinely stale at
-                                    // exactly this moment -- the batch this
-                                    // branch exists to drop is the batch the
-                                    // count cannot see. Clearing is idempotent,
-                                    // and `clear_paste_queue` answers with
-                                    // `queue-finished`, which is the refresh the
-                                    // count was waiting for anyway.
-                                    if (!val) {
-                                        props.clearPasteQueue();
-                                    }
-                                    if (val) {
-                                        if (props.checkHotkeyConflict(props.sequentialHotkey, 'sequential')) {
-                                            void props.updateSequentialHotkey("");
-                                        }
-                                    }
-                                }} />
-                    {props.sequentialMode && props.pasteQueueCount > 0 && (
+                        disabled={modeSaving || queue.clearing || !getMainPageStamp()}
+                        onChange={(e) => { void saveSequentialMode(e.target.checked); }} />
+                    {modeFailed && <span role="alert">{props.t("common_error")}</span>}
+                    {props.sequentialMode && queue.count > 0 && (
                         <div className="setting-item setting-item--detail">
                             <div className="item-label-group">
                                 <span className="item-label">
-                                    {props.t('sequential_paste_queue_count').replace('{count}', String(props.pasteQueueCount))}
+                                    {props.t("sequential_paste_queue_count").replace("{count}", String(queue.count))}
                                 </span>
                             </div>
-                            <button
-                                type="button"
-                                className="btn-icon settings-action settings-action--compact"
-                                onClick={() => props.clearPasteQueue()}
-                            >
-                                {props.t('sequential_paste_clear_queue')}
+                            <button type="button" className="btn-icon settings-action settings-action--compact"
+                                disabled={!queue.canClear || modeSaving} onClick={() => void queue.clear()}>
+                                {props.t("sequential_paste_clear_queue")}
                             </button>
+                        </div>
+                    )}
+                    {props.sequentialMode && (queue.readFailed || queue.clearFailed) && (
+                        <div className="setting-item setting-item--detail">
+                            <span role="alert">{props.t(queue.readFailed ? "sequential_paste_queue_read_failed" : "sequential_paste_queue_clear_failed")}</span>
+                            {queue.readFailed && <button type="button" className="btn-icon settings-action settings-action--compact"
+                                onClick={queue.refresh}>{props.t("common_retry")}</button>}
                         </div>
                     )}
 

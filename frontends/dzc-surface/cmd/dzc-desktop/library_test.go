@@ -833,15 +833,44 @@ func TestReactLibraryWithService(t *testing.T) {
 	if queue, err := library.PasteQueue(ctx, epoch); err != nil || len(queue) != 1 || queue[0] != rows[0].Id {
 		t.Fatalf("queue order: %v %v", queue, err)
 	}
-	if err := library.SetPasteQueue(ctx, epoch+1, []int64{}); err == nil {
-		t.Fatal("stale queue clear succeeded")
-	}
-	if err := library.SetPasteQueue(ctx, epoch, []int64{}); err != nil {
-		t.Fatal(err)
-	}
-	if queue, err := library.PasteQueue(ctx, epoch); err != nil || len(queue) != 0 {
-		t.Fatalf("queue clear: %v %v", queue, err)
-	}
+	t.Run("owned queue clear", func(t *testing.T) {
+		access := protocol.LibraryStateParams{ServiceInstanceId: instance, ExpectedEpoch: epoch}
+		seen, err := library.PasteQueueStatusOwned(ctx, access)
+		if err != nil || seen.Count != 1 {
+			t.Fatalf("queue status: %+v %v", seen, err)
+		}
+		clear := protocol.QueueReplaceParams{ServiceInstanceId: instance, ExpectedEpoch: epoch,
+			ExpectedRevision: &seen.Revision, Ids: []int64{}}
+		if err := library.SetPasteQueue(ctx, epoch, []int64{rows[0].Id, rows[0].Id}); err != nil {
+			t.Fatal(err)
+		}
+		err = library.ClearPasteQueueOwned(ctx, clear)
+		var remote *client.RemoteError
+		if !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeHistoryRevisionChanged {
+			t.Fatalf("stale queue clear did not report a revision conflict: %v", err)
+		}
+		current, err := library.PasteQueueStatusOwned(ctx, access)
+		if err != nil || current.Count != 2 || current.Revision == seen.Revision {
+			t.Fatalf("conflict changed the newer queue: %+v %v", current, err)
+		}
+		clear.ExpectedRevision = &current.Revision
+		replacement := clear
+		replacement.ServiceInstanceId = "replacement-host"
+		if err := library.ClearPasteQueueOwned(ctx, replacement); err == nil {
+			t.Fatal("clear was accepted for a different Host with the same epoch")
+		}
+		staleEpoch := clear
+		staleEpoch.ExpectedEpoch++
+		if err := library.ClearPasteQueueOwned(ctx, staleEpoch); err == nil {
+			t.Fatal("clear was accepted with the wrong epoch")
+		}
+		if err := library.ClearPasteQueueOwned(ctx, clear); err != nil {
+			t.Fatal(err)
+		}
+		if queue, err := library.PasteQueue(ctx, epoch); err != nil || len(queue) != 0 {
+			t.Fatalf("owned queue clear: %v %v", queue, err)
+		}
+	})
 	page, err := library.TagPage(ctx, protocol.DesktopTagPageParams{Tag: "fixture", SortBy: "time", Limit: 40, ExpectedEpoch: epoch})
 	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != rows[0].Id {
 		t.Fatalf("tag page: %+v %v", page, err)

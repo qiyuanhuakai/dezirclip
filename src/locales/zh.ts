@@ -445,6 +445,8 @@ export const zh = {
         sequential_paste_queue_unavailable: "本次顺序粘贴未完成，条目仍保留在队列中",
         sequential_paste_history_update_failed: "粘贴已完成，但历史记录更新失败，请检查该条记录",
         sequential_paste_queue_count: "待粘贴 {count} 条",
+        sequential_paste_queue_read_failed: "无法读取顺序粘贴队列。",
+        sequential_paste_queue_clear_failed: "无法清空队列。请核对最新条目数后重试。",
         sequential_paste_clear_queue: "清空队列",
         sequential_paste_hotkey_label: "顺序粘贴快捷键",
         rich_paste_hotkey_label: "带格式粘贴快捷键",

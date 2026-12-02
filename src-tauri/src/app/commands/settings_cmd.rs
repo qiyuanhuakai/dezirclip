@@ -159,6 +159,24 @@ pub async fn set_sequential_mode(app: AppHandle, state: State<'_, SettingsState>
 }
 
 #[tauri::command]
+pub async fn set_sequential_mode_owned(
+    app: AppHandle, state: State<'_, SettingsState>, enabled: bool,
+    expected_host_instance_id: String, expected_epoch: u64,
+) -> AppResult<()> {
+    let host = app.state::<crate::app::ipc_host::DesktopHost>();
+    host.save_queue_preference_owned(dzc_host::wire::QueueSettingParams {
+        service_instance_id: expected_host_instance_id.clone(),
+        expected_epoch,
+        key: "app.sequential_mode".into(),
+        value: enabled.to_string(),
+    }).await?;
+    if host.instance().as_deref() == Ok(expected_host_instance_id.as_str()) {
+        state.sequential_mode.store(enabled, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn set_sequential_hotkey(
     app_handle: AppHandle,
     state: State<'_, SettingsState>,
@@ -585,6 +603,7 @@ mod tests {
             QueueReplaceParams {
                 service_instance_id: before.service_instance_id.clone(),
                 expected_epoch: before.privacy_epoch,
+                expected_revision: None,
                 ids: vec![1],
             },
             "OperationResult",

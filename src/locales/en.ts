@@ -443,6 +443,8 @@ export const en = {
         sequential_paste_queue_unavailable: "Sequential paste did not complete. The item remains in the queue",
         sequential_paste_history_update_failed: "Paste completed, but history could not be updated. Please check the entry",
         sequential_paste_queue_count: "{count} waiting",
+        sequential_paste_queue_read_failed: "Could not read the sequential paste queue.",
+        sequential_paste_queue_clear_failed: "Could not clear the queue. Review the latest count and try again.",
         sequential_paste_clear_queue: "Clear queue",
         sequential_paste_hotkey_label: "Sequential Paste Hotkey",
         rich_paste_hotkey_label: "Paste with Format Hotkey",

@@ -129,9 +129,19 @@ func (l *Library) PasteQueue(ctx context.Context, epoch uint64) ([]int64, error)
 	return application.PasteQueue(ctx, l.owner, epoch)
 }
 
-func (l *Library) queueStatus(ctx context.Context, state protocol.RuntimeState) (protocol.QueueStatus, error) {
-	params := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+func (l *Library) PasteQueueStatusOwned(ctx context.Context, params protocol.LibraryStateParams) (protocol.QueueStatus, error) {
 	return application.ReadQueueStatus(ctx, l.owner.DesktopCall, params)
+}
+
+func (l *Library) ClearPasteQueueOwned(ctx context.Context, params protocol.QueueReplaceParams) error {
+	if params.ExpectedRevision == nil || len(params.Ids) != 0 {
+		return client.ErrProtocol
+	}
+	return l.edit(ctx, protocol.MethodDesktopQueueSet, params)
+}
+
+func (l *Library) ConfigurePasteQueueOwned(ctx context.Context, params protocol.QueueSettingParams) error {
+	return l.edit(ctx, protocol.MethodDesktopQueueConfigure, params)
 }
 
 func (l *Library) SetPasteQueue(ctx context.Context, epoch uint64, ids []int64) error {

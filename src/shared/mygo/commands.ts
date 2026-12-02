@@ -111,6 +111,17 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
     await library("SetWindowPinned", args.pinned, currentEpoch());
     return window.mygo.call("DesktopShell.SetAlwaysOnTop", args.pinned);
   },
+  get_paste_queue_status_owned: args => library("PasteQueueStatusOwned", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
+  }),
+  clear_paste_queue_owned: args => library("ClearPasteQueueOwned", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
+    expected_revision: args.expectedRevision, ids: [],
+  }),
+  set_sequential_mode_owned: args => library("ConfigurePasteQueueOwned", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
+    key: "app.sequential_mode", value: String(args.enabled),
+  }),
   get_paste_queue: () => library("PasteQueue", currentEpoch()),
   clear_paste_queue: () => library("SetPasteQueue", currentEpoch(), []),
   set_paste_queue: args => library("SetPasteQueue", currentEpoch(), args.itemIds),

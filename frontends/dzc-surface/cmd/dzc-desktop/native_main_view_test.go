@@ -170,12 +170,14 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 		t.Fatal("disabled sequential paste showed its shortcut or queue controls")
 	}
 	n.preferences["app.sequential_mode"] = "true"
-	n.queueCount.known = true
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture", PrivacyEpoch: 1}, history.Filter{})
+	n.queueCount.Bind(n.history.State())
+	n.queueCount.FinishRead(n.queueCount.BeginRead(), protocol.QueueStatus{Revision: "empty"}, nil)
 	view.Frame()
 	if !view.HasText(shortcut) || view.HasText(clear) {
 		t.Fatal("empty sequential queue should show only the shortcut")
 	}
-	n.queueCount.count = 3
+	n.queueCount.FinishRead(n.queueCount.BeginRead(), protocol.QueueStatus{Count: 3, Revision: "three"}, nil)
 	view.Frame()
 	order := []string{n.text("search_hotkey_label"), "Move pasted entries to top", n.text("paste_method"),
 		n.text("sequential_paste_mode"), clear, shortcut, n.text("global_hotkey")}

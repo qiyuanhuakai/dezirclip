@@ -1332,6 +1332,8 @@ pub struct QueueStatus {
 pub struct QueueReplaceParams {
     pub service_instance_id: String,
     pub expected_epoch: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<String>,
     pub ids: Vec<i64>,
 }
 

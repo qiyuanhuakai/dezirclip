@@ -70,6 +70,10 @@ GO_CONTROLLER_CASES = {
         "TestRuleRemovalBindsOriginalHostEpochAndView",
         "TestRuleListDiscardsRetiredRead",
     ),
+    "desktop/pastequeue": (
+        "TestQueueEventsRetireReadsAndGateClearing",
+        "TestQueueDropsPreviousHostReceiptsAtTheSameEpoch",
+    ),
     "desktop/screencapture": (
         "TestCaptureAuthorityRejectsReplacementHostAtSameEpoch",
         "TestScreenBeginRetriesOnlyExplicitBusy",
@@ -116,12 +120,16 @@ GO_CONTROLLER_CASES = {
         "TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy",
         "TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft",
         "TestCaptureReplyBelongsToRequest",
+        "TestNativeClipboardSettingsKeepSequentialControlsTogether",
     ),
 }
 
 
 GO_LIBRARY_CASES = {
-    "cmd/dzc-desktop": ("TestReactLibraryWithService", "TestBundledUpdateChannels", "TestDesktopServiceShutdown"),
+    "cmd/dzc-desktop": (
+        "TestReactLibraryWithService", "TestReactLibraryWithService/owned_queue_clear",
+        "TestBundledUpdateChannels", "TestDesktopServiceShutdown",
+    ),
 }
 
 
@@ -176,7 +184,8 @@ def test_go_library():
     subprocess.run(["go", "test", "-c", "-o", str(fixture), "./cmd/dzc-desktop"],
                    cwd=root / "frontends/dzc-surface", check=True)
     package = f"{GO_DESKTOP_MODULE}/cmd/dzc-desktop"
-    selected = "|".join(GO_LIBRARY_CASES["cmd/dzc-desktop"])
+    roots = dict.fromkeys(case.split("/", 1)[0] for case in GO_LIBRARY_CASES["cmd/dzc-desktop"])
+    selected = "|".join(roots)
     command = ["go", "tool", "test2json", "-t", "-p", package, str(fixture),
                f"-test.run=^({selected})$", "-test.v=test2json", "-test.timeout=90s"]
     environment = {**os.environ, "DZC_TEST_LIBRARY_VERSION": version}

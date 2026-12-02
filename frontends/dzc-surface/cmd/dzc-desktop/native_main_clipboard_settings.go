@@ -121,54 +121,22 @@ func (n *nativeMain) restorePasteMethod(instance, previous string) {
 	}
 }
 
-type nativeQueueCount struct {
-	events                 uint64
-	count                  uint32
-	known, reading, failed bool
-	clearing, clearFailed  bool
-}
-
-func (q *nativeQueueCount) observe(status string) bool {
-	if count, ok := strings.CutPrefix(status, "paste_queue_changed:"); ok {
-		value, err := strconv.ParseUint(count, 10, 32)
-		if err == nil && value <= 32768 {
-			changed := q.count != uint32(value) || q.failed
-			q.events++
-			q.count, q.known, q.failed = uint32(value), true, false
-			if value == 0 {
-				changed = changed || q.clearFailed
-				q.clearFailed = false
-			}
-			return changed
-		}
-	}
-	return false
-}
-
-func (q *nativeQueueCount) finishRead(token uint64, count uint32, err error) bool {
-	q.reading = false
-	if token != q.events {
-		// A resync invalidated this read without supplying a new count.
-		return !q.known && !q.failed
-	}
-	changed := q.count != count || q.failed != (err != nil)
-	q.count, q.known, q.failed = count, err == nil, err != nil
-	return changed
-}
-
 func (n *nativeMain) loadQueueCount() {
-	state := n.history.State()
-	if n.session == nil || state.ServiceInstanceId == "" || n.queueCount.reading {
+	if n.session == nil {
 		return
 	}
-	n.queueCount.reading, n.queueCount.failed = true, false
-	session, token := n.session, n.queueCount.events
+	n.queueCount.Bind(n.history.State())
+	read := n.queueCount.BeginRead()
+	if read == nil {
+		return
+	}
+	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		status, err := n.library.queueStatus(ctx, state)
+		status, err := n.library.PasteQueueStatusOwned(ctx, read.Params)
 		n.updateIfChanged(session, func() bool {
-			return n.queueCount.finishRead(token, status.Count, err) && n.queueCountVisible
+			return n.queueCount.FinishRead(read, status, err) && n.queueCountVisible
 		})
 	}()
 }
@@ -180,53 +148,55 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 		return
 	}
 	n.queueCountVisible = true
-	if n.settingEnabled(setting, false) && !n.queueCount.known && !n.queueCount.failed {
+	n.queueCount.Bind(n.history.State())
+	queue := n.queueCount.View()
+	if n.settingEnabled(setting, false) && queue.NeedsRead {
 		n.loadQueueCount()
 	}
 	switch {
-	case n.queueCount.failed:
+	case queue.Failed:
 		ui.Column(c.Key("sequential-queue-error")).ColumnSpan(-1).Gap(6).Transition(nativeSettingReveal).Children(func() {
-			ui.Text(c, n.text("sequential_paste_queue_unavailable")).TextColor(c.Theme().Danger).Wrap()
+			ui.Text(c, n.text("sequential_paste_queue_read_failed")).TextColor(c.Theme().Danger).Wrap()
 			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: n.mutating}).Clicked() {
 				n.loadQueueCount()
 			}
 		})
-	case n.queueCount.known && n.queueCount.count > 0:
+	case queue.Count > 0:
 		kit := n.mainKit()
 		kit.SettingsField(c.Key("sequential-queue"), uikit.SettingsFieldOptions{}).
 			ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
-			label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(n.queueCount.count), 10))
+			label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(queue.Count), 10))
 			kit.SettingsLabel(c, label).Grow(1).Wrap()
 			if kit.Button(c, uikit.ButtonOptions{
-				Label: n.text("sequential_paste_clear_queue"), Disabled: n.mutating || n.queueCount.clearing,
+				Label: n.text("sequential_paste_clear_queue"), Disabled: n.mutating || !queue.CanClear,
 			}).Clicked() {
 				n.clearNativePasteQueue()
 			}
 		})
 	}
-	if n.queueCount.clearFailed {
-		ui.Text(c.Key("sequential-queue-clear-error"), n.text("sequential_paste_queue_unavailable")).
+	if queue.ClearFailed {
+		ui.Text(c.Key("sequential-queue-clear-error"), n.text("sequential_paste_queue_clear_failed")).
 			TextColor(c.Theme().Danger).Wrap().ColumnSpan(-1).Transition(nativeSettingReveal)
 	}
 	n.shortcutSetting(c, "app.sequential_hotkey", n.text("sequential_paste_hotkey_label"), "Alt+V")
 }
 
 func (n *nativeMain) clearNativePasteQueue() {
-	state := n.history.State()
-	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.queueCount.clearing {
+	if n.session == nil || n.mutating {
 		return
 	}
-	n.queueCount.clearing, n.queueCount.clearFailed = true, false
+	n.queueCount.Bind(n.history.State())
+	clear := n.queueCount.BeginClear()
+	if clear == nil {
+		return
+	}
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		err := n.library.SetPasteQueue(ctx, state.PrivacyEpoch, []int64{})
+		err := n.library.ClearPasteQueueOwned(ctx, clear.Params)
 		n.updateIfChanged(session, func() bool {
-			n.queueCount.clearing = false
-			n.queueCount.clearFailed = err != nil && (!n.queueCount.known || n.queueCount.count != 0)
-			// The reset action is visible in every settings section.
-			return n.showSettings
+			return n.queueCount.FinishClear(clear, err) && n.showSettings
 		})
 	}()
 }

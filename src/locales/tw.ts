@@ -441,6 +441,8 @@ export const tw = {
         sequential_paste_queue_unavailable: "本次順序貼上未完成，項目仍保留在佇列中",
         sequential_paste_history_update_failed: "貼上已完成，但歷史記錄更新失敗，請檢查該項記錄",
         sequential_paste_queue_count: "待貼上 {count} 條",
+        sequential_paste_queue_read_failed: "無法讀取順序貼上佇列。",
+        sequential_paste_queue_clear_failed: "無法清空佇列。請核對最新項目數後重試。",
         sequential_paste_clear_queue: "清空佇列",
         sequential_paste_hotkey_label: "順序貼上快速鍵",
         rich_paste_hotkey_label: "帶格式貼上快速鍵",

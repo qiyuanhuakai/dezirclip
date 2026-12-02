@@ -62,19 +62,15 @@ impl DesktopHost {
 
     pub(crate) async fn save_queue_preference(&self, key: &str, value: String) -> AppResult<()> {
         let access = self.settings_access().await?;
-        let result: OperationResult = self
-            .call(
-                Method::DesktopQueueConfigure,
-                QueueSettingParams {
-                    service_instance_id: access.service_instance_id,
-                    expected_epoch: access.expected_epoch,
-                    key: key.into(),
-                    value,
-                },
-                "OperationResult",
-            )
-            .await
-            .map_err(AppError::Validation)?;
+        self.save_queue_preference_owned(QueueSettingParams {
+            service_instance_id: access.service_instance_id, expected_epoch: access.expected_epoch,
+            key: key.into(), value,
+        }).await
+    }
+
+    pub(crate) async fn save_queue_preference_owned(&self, change: QueueSettingParams) -> AppResult<()> {
+        let result: OperationResult = self.call(Method::DesktopQueueConfigure, change, "OperationResult")
+            .await.map_err(AppError::Validation)?;
         confirm_setting(result, "SettingsWriteUnconfirmed")
     }
 

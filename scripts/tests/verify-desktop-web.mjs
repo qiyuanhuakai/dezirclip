@@ -42,6 +42,16 @@ try {
     window.__dezirclipSmokePrivacyChanges = [];
     window.__dezirclipSmokePrivacyFeedback = [];
     window.__dezirclipSmokePrivacyText = [];
+    const queueCalls = { reads: 0, clears: [], modes: [] };
+    window.__dezirclipSmokeQueueCalls = queueCalls;
+    window.__dezirclipSmokeQueueChange = () => emitNative("paste-queue-changed");
+    let sequentialMode = false;
+    let queueCount = 3, queueRevision = "56c4e037-eaeb-47cb-ac54-bb78ca3b1761";
+    window.__dezirclipSmokeAppendQueue = () => {
+      queueCount++;
+      queueRevision = "4339b9c4-8fc7-4cb5-ad23-6cf4cef628b9";
+    };
+
     const privacyText = {};
     const layouts = [];
     let savedLayout = "list";
@@ -102,7 +112,8 @@ try {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
-            "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout, ...privacyText,
+            "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
+            "app.sequential_mode": String(sequentialMode), ...privacyText,
           };
         }
         if (command === "list_system_fonts") return [];
@@ -113,6 +124,25 @@ try {
         }
         if (command === "get_clipboard_host_status") return privacyStatus();
         if (command === "get_privacy_rules") return [];
+        if (command === "get_paste_queue_status_owned" || command === "clear_paste_queue_owned" || command === "set_sequential_mode_owned") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale queue owner");
+          if (command === "get_paste_queue_status_owned") {
+            queueCalls.reads++;
+            return { count: queueCount, revision: queueRevision };
+          }
+          if (command === "set_sequential_mode_owned") {
+            queueCalls.modes.push(args.enabled);
+            sequentialMode = args.enabled;
+            if (!sequentialMode) queueCount = 0;
+          } else {
+            queueCalls.clears.push(args.expectedRevision);
+            if (args.expectedRevision !== queueRevision) throw new Error("HistoryRevisionChanged");
+            queueCount = 0;
+          }
+          emitNative("paste-queue-changed", queueCount);
+          return null;
+        }
+
         if (command === "save_privacy_text") {
           if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch ||
               args.expectedValue !== (privacyText[args.key] ?? "")) throw new Error("Stale privacy text draft");
@@ -274,6 +304,36 @@ try {
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByText("Use Win+V Shortcut", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeQueueCalls.reads), 0);
+  const sequential = page.locator("label.switch").filter({
+    has: page.getByRole("checkbox", { name: "Sequential Paste Mode" }),
+  });
+  await sequential.click({ timeout: 5000 });
+  const queueStatus = page.getByText("3 waiting", { exact: true });
+  await queueStatus.waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
+  await queueStatus.waitFor({ state: "hidden", timeout: 5000 });
+  const hiddenReads = await page.evaluate(() => {
+    const before = window.__dezirclipSmokeQueueCalls.reads;
+    window.__dezirclipSmokeQueueChange();
+    return window.__dezirclipSmokeQueueCalls.reads - before;
+  });
+  assert.equal(hiddenReads, 0, "a hidden Clipboard section must not read the queue");
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
+  await queueStatus.waitFor({ timeout: 5000 });
+  const clearQueue = page.getByRole("button", { name: "Clear queue" });
+  await page.evaluate(() => window.__dezirclipSmokeAppendQueue());
+  await clearQueue.click();
+  await page.getByText("4 waiting", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText("Could not clear the queue. Review the latest count and try again.", { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeQueueCalls.clears), ["56c4e037-eaeb-47cb-ac54-bb78ca3b1761"]);
+  await clearQueue.click();
+  await clearQueue.waitFor({ state: "hidden", timeout: 5000 });
+  await sequential.click({ timeout: 5000 });
+  await page.waitForFunction(() => window.__dezirclipSmokeQueueCalls.modes.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeQueueCalls.clears), [
+    "56c4e037-eaeb-47cb-ac54-bb78ca3b1761", "4339b9c4-8fc7-4cb5-ad23-6cf4cef628b9",
+  ]);
   await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
   await page.getByRole("option", { name: "Game Mode", exact: true }).waitFor({ timeout: 5000 });
   url.searchParams.set("os", "wayland");
@@ -394,7 +454,7 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

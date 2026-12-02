@@ -915,6 +915,7 @@ type QueueStatus struct {
 type QueueReplaceParams struct {
     ServiceInstanceId string `json:"service_instance_id"`
     ExpectedEpoch uint64 `json:"expected_epoch"`
+    ExpectedRevision *string `json:"expected_revision,omitempty"`
     Ids []int64 `json:"ids"`
 }
 
