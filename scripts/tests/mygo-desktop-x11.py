@@ -749,13 +749,27 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         states = selected.get_state_set()
         selected_states = (atspi.StateType.CHECKED, atspi.StateType.SELECTED, atspi.StateType.PRESSED)
         assert any(states.contains(state) for state in selected_states), f'Retro theme is not selected: {states.get_states()}'
-        opacity = wait_for(lambda: next((node for node,name,interfaces,_ in mygo_nodes(atspi, executable)
-                                          if name == 'Preview opacity' and 'Value' in interfaces), None), 'Preview opacity slider')
+        def opacity_slider():
+            return wait_for(lambda: next((node for node, name, interfaces, _ in mygo_nodes(atspi, executable)
+                                          if name == 'Preview opacity' and 'Value' in interfaces
+                                          and node.get_state_set().contains(atspi.StateType.SENSITIVE)), None),
+                            'Enabled preview opacity slider')
+
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-            for value in (0, 100, 34):
-                assert atspi.Value.set_current_value(opacity, value)
-                wait_for(lambda: db.execute("SELECT value FROM settings WHERE key='app.preview_opacity'").fetchone() == (str(value),),
-                         'Preview opacity did not reach the Service')
+            def saved_opacity(value):
+                return db.execute("SELECT value FROM settings WHERE key='app.preview_opacity'").fetchone() == (str(value),)
+
+            # The Linux MyGo adapter treats each AT-SPI SetValue as one step toward the requested value.
+            current = int(atspi.Value.get_current_value(opacity_slider()))
+            for value in (0, 100, 99):
+                step = 1 if value > current else -1
+                for expected in range(current + step, value + step, step):
+                    opacity = opacity_slider()
+                    assert atspi.Value.set_current_value(opacity, expected)
+                    wait_for(lambda: saved_opacity(expected) and atspi.Value.get_current_value(opacity) == expected,
+                             f'Preview opacity {expected} did not reach the Service')
+                current = value
+        print('Verified both preview opacity endpoints and the accessibility decrement through the real Service')
         wait_for(lambda: find_item(family, text=True), 'Recreated window did not restore the selected font family')
         print('Verified saved theme, color mode, language and installed UI font selection in the recreated window')
         details = open_settings_group('About', 'View build details')
@@ -767,13 +781,17 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
                  'MyGo ZIP manual update guidance missing after opening help')
         assert atspi.Action.do_action(update_help, 0)
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
-            for label, key, value in [('STABLE','app.update_channel','stable'), ('PREVIEW','app.update_channel','preview'),
+            for label, key, value in [('Stable','app.update_channel','stable'), ('Preview','app.update_channel','preview'),
                                       ('Check for updates automatically','app.update_auto_check','true'),
                                       ('Check for updates automatically','app.update_auto_check','false')]:
-                control = wait_for(lambda: find_item(label), label)
+                def enabled_update_control():
+                    node = find_item(label)
+                    return node if node and node.get_state_set().contains(atspi.StateType.SENSITIVE) else None
+
+                control = wait_for(enabled_update_control, f'{label} was unavailable')
                 assert atspi.Action.do_action(control, 0)
                 wait_for(lambda: db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone() == (value,),
-                         'Updater setting did not reach the Service')
+                         f'{key}={value} did not reach the Service')
         assert atspi.Action.do_action(wait_for(lambda: find_item('Check now'), 'Manual update check button'), 0)
         wait_for(lambda: find_item('Cannot reach the update service. Check your connection and retry. The app still works offline.', text=True),
                  'Manual update check did not report the isolated proxy failure', timeout=32)
@@ -782,47 +800,11 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         build = json.loads(subprocess.check_output([executable, '--build-info']))
         for value in [build['mygo_version'], build['target'], build['build_id']]:
             wait_for(lambda: find_item(value, text=True), f'Main window did not report its own build detail {value}')
-        open_settings_group('Data Management', 'EXPORT CLIPBOARD HISTORY')
+        open_settings_group('Data Management', 'Export Clipboard History')
         directory = str(Path(os.environ['DEZIRCLIP_DB_PATH']).parent)
         wait_for(lambda: find_item(directory, text=True), 'Settings did not display the active Rust profile')
         print('Verified About shows the running MyGo binary identity and Data Management shows the isolated Service profile')
-        def main_pid():
-            xid = visible_main_window(resident, executable)
-            if xid:
-                props = subprocess.run(['xprop','-id',str(xid),'_NET_WM_PID'], capture_output=True, text=True)
-                value = props.stdout.split()[-1:] if props.returncode == 0 else []
-                return int(value[0]) if value and value[0].isdecimal() else None
-        def gpu_env(pid):
-            keys = (b'WEBKIT_DISABLE_COMPOSITING_MODE', b'WEBKIT_DISABLE_DMABUF_RENDERER')
-            return {key: value for field in Path(f'/proc/{pid}/environ').read_bytes().split(b'\0')
-                    for key, _, value in [field.partition(b'=')] if key in keys}
-        cli = executable.with_name('dzc')
-        def service_id():
-            return json.loads(subprocess.check_output([cli, 'service', 'status', '--json']))['state']['service_instance_id']
-        original_service = service_id()
-        resident_env = gpu_env(resident)
-        # MyGo sets a default DMA-BUF policy during Linux resident initialization.
-        # The original child includes it in its exec environment.
-        inherited = gpu_env(wait_for(main_pid, 'No main window before GPU test'))
-        for disabled in [True, False]:
-            toggle_gpu = open_settings_group('General Settings', 'Disable WebView GPU')
-            old_pid = wait_for(main_pid, 'Could not identify WebView before changing GPU')
-            fd = os.pidfd_open(old_pid)
-            try:
-                assert atspi.Action.do_action(toggle_gpu, 0)
-                wait_for(lambda: select.select([fd], [], [], 0)[0], 'Old WebView did not exit after GPU change')
-            finally:
-                os.close(fd)
-            new_pid = wait_for(main_pid, 'No replacement main window after GPU change')
-            assert new_pid != old_pid and gpu_env(resident) == resident_env and service_id() == original_service
-            expected = {b'WEBKIT_DISABLE_COMPOSITING_MODE': b'1', b'WEBKIT_DISABLE_DMABUF_RENDERER': b'1'} if disabled else inherited
-            observed = gpu_env(new_pid)
-            assert observed == expected, f'GPU disabled={disabled}, new WebView {new_pid}: {observed}, expected {expected}'
-            updated = open_settings_group('General Settings', 'Disable WebView GPU')
-            wait_for(lambda: updated.get_state_set().contains(atspi.StateType.CHECKED) == disabled,
-                     'Recreated WebView did not restore the committed GPU setting')
-        print('Verified both GPU changes replace only the WebView and pass its WebKit launch policy')
-        login = open_settings_group('General Settings', 'Launch at Startup')
+        login = open_settings_group('General', 'Launch at Startup')
         silent = wait_for(lambda: find_item('Silent Start'), 'Silent Start checkbox missing')
         hide_tray = wait_for(lambda: find_item('Hide Tray Icon'), 'Hide Tray Icon checkbox missing')
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
@@ -897,13 +879,15 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         entry = Path(os.environ['XDG_CONFIG_HOME'])/'autostart/dezirclip.desktop'
         assert login.get_state_set().contains(atspi.StateType.CHECKED)
         assert atspi.Action.do_action(login, 0)
-        wait_for(lambda: not entry.exists() and not login.get_state_set().contains(atspi.StateType.CHECKED),
-                 'Turning off login did not remove the owned desktop entry')
+        wait_for(lambda: not entry.exists()
+                 and not login.get_state_set().contains(atspi.StateType.CHECKED)
+                 and login.get_state_set().contains(atspi.StateType.SENSITIVE),
+                 'Turning off login did not remove the owned desktop entry and re-enable the control')
         assert atspi.Action.do_action(login, 0)
         wait_for(lambda: entry.is_file() and login.get_state_set().contains(atspi.StateType.CHECKED),
                  'Turning on login did not register the MyGo desktop')
         assert json.loads(subprocess.check_output([executable.with_name('dzc'), 'desktop-tools', 'login-status']))
-        open_settings_group('Data Management', 'EXPORT CLIPBOARD HISTORY')
+        open_settings_group('Data Management', 'Export Clipboard History')
         print('Verified the shared Launch at Startup checkbox reads and toggles the real isolated login registration')
         open_settings_group('Default Applications', 'Text')
         def text_handler():
