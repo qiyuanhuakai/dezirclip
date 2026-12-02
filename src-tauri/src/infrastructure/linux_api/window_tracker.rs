@@ -15,13 +15,6 @@ pub struct ActiveAppInfo {
     pub process_path: Option<String>,
 }
 
-fn unknown_app_info() -> ActiveAppInfo {
-    ActiveAppInfo {
-        app_name: "Unknown".to_string(),
-        process_path: None,
-    }
-}
-
 pub fn init_window_tracking(_app_handle: AppHandle) -> AppResult<()> {
     if dzc_platform::runtime::is_native_wayland() { return Ok(()); }
     std::thread::spawn(move || {
@@ -138,60 +131,6 @@ fn get_window_pid(
     } else {
         Ok(0)
     }
-}
-
-pub fn get_foreground_window_info() -> AppResult<ActiveAppInfo> {
-    if dzc_platform::runtime::is_native_wayland() { return Ok(unknown_app_info()); }
-    let (conn, screen_num) = x11rb::connect(None).map_err(|e| AppError::Internal(e.to_string()))?;
-    let screen = &conn.setup().roots[screen_num];
-    let root = screen.root;
-
-    let net_active_window_atom = conn
-        .intern_atom(false, b"_NET_ACTIVE_WINDOW")
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .reply()
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .atom;
-
-    let net_wm_pid_atom = conn
-        .intern_atom(false, b"_NET_WM_PID")
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .reply()
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .atom;
-
-    let active_window = get_active_window_id(&conn, root, net_active_window_atom)
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    if active_window == 0 {
-        return Ok(unknown_app_info());
-    }
-
-    let pid = get_window_pid(&conn, active_window, net_wm_pid_atom)
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    if pid == 0 {
-        return Ok(unknown_app_info());
-    }
-
-    resolve_app_info_from_pid(pid)
-}
-
-fn resolve_app_info_from_pid(pid: u32) -> AppResult<ActiveAppInfo> {
-    let comm_path = format!("/proc/{}/comm", pid);
-    let app_name = std::fs::read_to_string(&comm_path)
-        .map(|s| s.trim().to_string())
-        .unwrap_or_else(|_| "Unknown".to_string());
-
-    let exe_path = format!("/proc/{}/exe", pid);
-    let process_path = std::fs::read_link(&exe_path)
-        .ok()
-        .map(|p| p.to_string_lossy().to_string());
-
-    Ok(ActiveAppInfo {
-        app_name,
-        process_path,
-    })
 }
 
 fn send_net_active_window(
@@ -442,62 +381,18 @@ pub(crate) fn surface_has_input_focus(window: usize, pid: u32) -> AppResult<bool
     Ok(after == focus && active() && owned())
 }
 
-pub fn get_clipboard_source_app_info() -> AppResult<ActiveAppInfo> {
-    if dzc_platform::runtime::is_native_wayland() { return Ok(unknown_app_info()); }
-    let (conn, screen_num) = x11rb::connect(None).map_err(|e| AppError::Internal(e.to_string()))?;
-    let _screen = &conn.setup().roots[screen_num];
-
-    let clipboard_atom = conn
-        .intern_atom(false, b"CLIPBOARD")
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .reply()
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .atom;
-
-    let owner_reply = conn
-        .get_selection_owner(clipboard_atom)
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .reply()
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    let owner_window = owner_reply.owner;
-
-    if owner_window == 0 {
-        return get_foreground_window_info();
-    }
-
-    let net_wm_pid_atom = conn
-        .intern_atom(false, b"_NET_WM_PID")
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .reply()
-        .map_err(|e| AppError::Internal(e.to_string()))?
-        .atom;
-
-    let pid = get_window_pid(&conn, owner_window, net_wm_pid_atom)
-        .map_err(|e| AppError::Internal(e.to_string()))?;
-
-    if pid == 0 {
-        return get_foreground_window_info();
-    }
-
-    let our_pid = std::process::id() as u32;
-    if pid == our_pid {
-        return get_foreground_window_info();
-    }
-
-    resolve_app_info_from_pid(pid)
-}
-
 pub fn start_window_tracking(app_handle: AppHandle) {
     let _ = init_window_tracking(app_handle);
 }
 
-pub fn get_active_app_info() -> ActiveAppInfo {
-    get_foreground_window_info().unwrap_or_else(|_| unknown_app_info())
-}
-
 pub fn get_clipboard_capture_app_info() -> ActiveAppInfo {
-    get_clipboard_source_app_info().unwrap_or_else(|_| get_active_app_info())
+    use dzc_core::ports::SourceResolver;
+
+    let source = dzc_platform::runtime::NativeSourceResolver.resolve_source().unwrap_or_default();
+    ActiveAppInfo {
+        app_name: source.app_name.unwrap_or_else(|| "Unknown".to_string()),
+        process_path: source.process_path,
+    }
 }
 
 pub fn launch_uwp_with_file(_package: &str, _file: &str) -> Result<(), Box<dyn std::error::Error>> {

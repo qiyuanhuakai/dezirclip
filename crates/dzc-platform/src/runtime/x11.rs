@@ -2,11 +2,31 @@ use super::*;
 use x11rb::{
     connection::Connection,
     protocol::{
+        res::{ClientIdMask, ClientIdSpec, ConnectionExt as _},
         xkb::{self, ConnectionExt as _},
         xproto::{AtomEnum, ConnectionExt},
         xtest::ConnectionExt as _,
     },
 };
+
+pub(super) fn local_client_pid(
+    conn: &x11rb::rust_connection::RustConnection,
+    window: u32,
+) -> Option<u32> {
+    conn.res_query_client_ids(&[ClientIdSpec {
+        client: window,
+        mask: ClientIdMask::LOCAL_CLIENT_PID,
+    }])
+    .ok()?
+    .reply()
+    .ok()?
+    .ids
+    .iter()
+    .find_map(|entry| match entry.value.as_slice() {
+        [pid] if entry.spec.mask == ClientIdMask::LOCAL_CLIENT_PID && *pid > 0 => Some(*pid),
+        _ => None,
+    })
+}
 pub(super) fn connection() -> Result<(x11rb::rust_connection::RustConnection, usize), UnsupportedReason> {
     crate::runtime_display::validate_x11_display().map_err(|error| match error {
         crate::runtime_display::DisplayUnavailable::NotSet
@@ -63,57 +83,104 @@ fn active(conn: &x11rb::rust_connection::RustConnection, screen: usize) -> Resul
 }
 pub fn source_probe() -> CapabilityState {
     let result = connection().and_then(|(conn, screen)| {
-        active(&conn, screen)
+        capture_source(&conn, screen)
             .map_err(|_| UnsupportedReason::ConnectionUnavailable)?
             .ok_or(UnsupportedReason::ExtensionUnavailable)
     });
     match result {
+        Ok(identity) if identity.resolution == SourceResolution::ClipboardOwner => {
+            CapabilityState::available("x11-clipboard-owner", false)
+        }
         Ok(_) => CapabilityState::available("x11-ewmh-active-window", false),
-        Err(reason) => CapabilityState::unsupported("x11-ewmh-active-window", reason),
+        Err(reason) => CapabilityState::unsupported("x11-clipboard-source", reason),
     }
-    .with_probe("ewmh_active_window")
+    .with_probe("clipboard_owner_or_ewmh_active_window")
 }
 pub fn source() -> PlatformResult<SourceIdentity> {
     let (conn, screen) = connection()
         .map_err(|reason| PlatformError::unsupported(Capability::ResolveSource, reason))?;
-    let window = active(&conn, screen)
+    capture_source(&conn, screen)
         .map_err(|_| PlatformError::failed(Capability::ResolveSource))?
         .ok_or_else(|| {
             PlatformError::unsupported(
                 Capability::ResolveSource,
                 UnsupportedReason::ExtensionUnavailable,
             )
-        })?;
-    let mut identity = SourceIdentity {
-        resolution: SourceResolution::ActiveWindow,
-        ..Default::default()
+        })
+}
+
+fn capture_source(
+    conn: &x11rb::rust_connection::RustConnection,
+    screen: usize,
+) -> Result<Option<SourceIdentity>, ()> {
+    let root = conn.setup().roots[screen].root;
+    let pid_atom = conn.intern_atom(true, b"_NET_WM_PID").map_err(|_| ())?.reply().map_err(|_| ())?.atom;
+    let clipboard = conn.intern_atom(true, b"CLIPBOARD").map_err(|_| ())?.reply().map_err(|_| ())?.atom;
+    let owner = || {
+        if clipboard == 0 { return None; }
+        conn.get_selection_owner(clipboard).ok()?.reply().ok()
+            .map(|reply| reply.owner).filter(|owner| *owner != 0)
     };
-    let atom = conn
-        .intern_atom(true, b"_NET_WM_PID")
-        .map_err(|_| PlatformError::failed(Capability::ResolveSource))?
-        .reply()
-        .map_err(|_| PlatformError::failed(Capability::ResolveSource))?
-        .atom;
-    if atom != 0 {
-        let reply = conn
-            .get_property(false, window, atom, AtomEnum::CARDINAL, 0, 1)
-            .map_err(|_| PlatformError::failed(Capability::ResolveSource))?
-            .reply()
-            .map_err(|_| PlatformError::failed(Capability::ResolveSource))?;
-        if let Some(pid) = reply
-            .value32()
-            .and_then(|mut values| values.next())
-            .filter(|pid| *pid > 0)
-        {
-            identity.process_path = std::fs::read_link(format!("/proc/{pid}/exe"))
-                .ok()
-                .map(|path| path.to_string_lossy().into_owned());
-            identity.app_name = std::fs::read_to_string(format!("/proc/{pid}/comm"))
-                .ok()
-                .map(|name| name.trim_end().to_owned());
+    if let Some(window) = owner() {
+        if let Some(identity) = source_window(conn, window, root, pid_atom, SourceResolution::ClipboardOwner) {
+            if owner() == Some(window) {
+                return Ok(Some(identity));
+            }
         }
     }
-    Ok(identity)
+    Ok(active(conn, screen)?.and_then(|window|
+        source_window(conn, window, root, pid_atom, SourceResolution::ActiveWindow)))
+}
+
+fn source_window(
+    conn: &x11rb::rust_connection::RustConnection,
+    mut window: u32,
+    root: u32,
+    pid_atom: u32,
+    resolution: SourceResolution,
+) -> Option<SourceIdentity> {
+    let selection_owner = resolution == SourceResolution::ClipboardOwner;
+    // XRes can identify unmapped clipboard windows without a PID or WM_CLASS property.
+    let owner_pid = selection_owner.then(|| local_client_pid(conn, window)).flatten();
+    let mut identity = SourceIdentity { resolution, ..Default::default() };
+    // Toolkit selection windows can be children of an application window.
+    // Limit the walk and never consider the root window application metadata.
+    let max_windows = if selection_owner { 8 } else { 1 };
+    for _ in 0..max_windows {
+        if window == 0 || window == root { break; }
+        let pid = owner_pid.or_else(|| {
+            if pid_atom == 0 { return None; }
+            conn.get_property(false, window, pid_atom, AtomEnum::CARDINAL, 0, 1)
+                .ok().and_then(|cookie| cookie.reply().ok())
+                .and_then(|reply| reply.value32()?.next()).filter(|pid| *pid != 0)
+        });
+        if selection_owner && pid == Some(std::process::id()) { return None; }
+        if identity.app_name.is_none() {
+            identity.app_name = conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64)
+                .ok().and_then(|cookie| cookie.reply().ok()).and_then(|reply| {
+                    if reply.format != 8 || reply.bytes_after != 0 { return None; }
+                    let mut parts = reply.value.split(|byte| *byte == 0);
+                    let name = parts.next()?.trim_ascii();
+                    let class = parts.next().map(|bytes| bytes.trim_ascii()).filter(|bytes| !bytes.is_empty());
+                    let name = class.unwrap_or(name);
+                    (!name.is_empty()).then(|| String::from_utf8_lossy(name).into_owned())
+                });
+        }
+        if let Some(pid) = pid {
+            identity.process_path = std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+                .map(|path| path.to_string_lossy().into_owned());
+            if let Ok(name) = std::fs::read_to_string(format!("/proc/{pid}/comm")) {
+                let name = name.trim_end();
+                if !name.is_empty() { identity.app_name = Some(name.to_owned()); }
+            }
+            break;
+        }
+        if identity.app_name.is_some() || !selection_owner { break; }
+        let Some(parent) = conn.query_tree(window).ok()
+            .and_then(|cookie| cookie.reply().ok()).map(|reply| reply.parent) else { break; };
+        window = parent;
+    }
+    (identity.app_name.is_some() || identity.process_path.is_some()).then_some(identity)
 }
 fn idle_keyboard(conn: &x11rb::rust_connection::RustConnection) -> Result<(), ()> {
     let state = conn
@@ -658,11 +725,14 @@ mod tests {
     #[test]
     #[ignore = "requires isolated Xvfb and a private runtime"]
     fn isolated_x11_ports_probe_source_and_explicit_paste() {
-        crate::native_test::private_x11("DEZIRCLIP_RUN_LINUX_CLIPBOARD_SMOKE_TESTS");
+        use base64::Engine;
+        use std::io::{BufRead, BufReader};
+        use std::process::{Command, Stdio};
         use x11rb::{
             protocol::xproto::{CreateWindowAux, EventMask, InputFocus, PropMode, WindowClass},
             wrapper::ConnectionExt as _,
         };
+        let runtime = crate::native_test::private_x11("DEZIRCLIP_RUN_LINUX_CLIPBOARD_SMOKE_TESTS");
         let (conn, screen) = connection().unwrap();
         assert!(
             conn.xkb_use_extension(1, 0)
@@ -737,6 +807,67 @@ mod tests {
         let identity = source().unwrap();
         assert_eq!(identity.resolution, SourceResolution::ActiveWindow);
         assert!(identity.process_path.is_some());
+        // The other client owns a hidden window with no _NET_WM_PID or WM_CLASS.
+        let client_script = r#"
+import ctypes as c
+import sys
+
+x11 = c.CDLL("libX11.so.6")
+xid = c.c_ulong
+display = c.c_void_p
+x11.XOpenDisplay.argtypes = [c.c_char_p]
+x11.XOpenDisplay.restype = display
+x11.XDefaultRootWindow.argtypes = [display]
+x11.XDefaultRootWindow.restype = xid
+x11.XCreateSimpleWindow.argtypes = [display, xid, c.c_int, c.c_int, c.c_uint, c.c_uint, c.c_uint, xid, xid]
+x11.XCreateSimpleWindow.restype = xid
+x11.XInternAtom.argtypes = [display, c.c_char_p, c.c_int]
+x11.XInternAtom.restype = xid
+x11.XSetSelectionOwner.argtypes = [display, xid, xid, xid]
+x11.XSync.argtypes = [display, c.c_int]
+connection = x11.XOpenDisplay(None)
+assert connection
+owner = x11.XCreateSimpleWindow(connection, x11.XDefaultRootWindow(connection), 0, 0, 1, 1, 0, 0, 0)
+x11.XSetSelectionOwner(connection, x11.XInternAtom(connection, b"CLIPBOARD", 0), owner, 0)
+x11.XSync(connection, 0)
+print("ready", flush=True)
+sys.stdin.read()
+"#;
+        let mut clipboard_client = Command::new("python3")
+            .args(["-c", client_script])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut ready = String::new();
+        BufReader::new(clipboard_client.stdout.take().unwrap()).read_line(&mut ready).unwrap();
+        assert_eq!(ready.trim(), "ready");
+        let identity = source().unwrap();
+        assert_eq!(identity.resolution, SourceResolution::ClipboardOwner);
+        let executable = std::fs::read_link(format!("/proc/{}/exe", clipboard_client.id())).unwrap();
+        assert_eq!(identity.process_path.as_deref(), executable.to_str());
+        let data = dirs::data_dir().unwrap();
+        assert!(data.starts_with(runtime));
+        let applications = data.join("applications");
+        let icons = data.join("icons/hicolor/48x48@2/apps");
+        std::fs::create_dir_all(&applications).unwrap();
+        std::fs::create_dir_all(&icons).unwrap();
+        let icon = "dezirclip-x11-clipboard-owner-fixture";
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>"#;
+        std::fs::write(icons.join(format!("{icon}.svg")), svg).unwrap();
+        std::fs::write(applications.join(format!("{icon}.desktop")),
+            format!("[Desktop Entry]\nType=Application\nName=Clipboard Fixture\nExec=\"{}\"\nIcon={icon}\n", executable.display())).unwrap();
+        assert_eq!(
+            crate::apps::history_source_app_icon(identity.process_path.as_deref(), identity.app_name.as_deref()).unwrap(),
+            Some(format!("data:image/svg+xml;base64,{}", base64::engine::general_purpose::STANDARD.encode(svg))),
+        );
+        conn.delete_property(root, active).unwrap().check().unwrap();
+        assert!(source_probe().is_available(), "a known selection owner requires no active window");
+        drop(clipboard_client.stdin.take());
+        assert!(clipboard_client.wait().unwrap().success());
+        conn.change_property32(PropMode::REPLACE, root, active, AtomEnum::WINDOW, &[window])
+            .unwrap().check().unwrap();
+        assert_eq!(source().unwrap().resolution, SourceResolution::ActiveWindow);
         assert_actual_control_v(&conn);
         eprintln!("verified default keymap: actual Control+v and no held keys after delivery");
 

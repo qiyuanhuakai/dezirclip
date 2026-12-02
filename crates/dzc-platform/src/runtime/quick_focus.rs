@@ -69,7 +69,6 @@ mod linux {
     use x11rb::{
         connection::Connection,
         protocol::{
-            res::{ClientIdMask, ClientIdSpec, ConnectionExt as _},
             xproto::{
                 AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt, EventMask,
                 InputFocus, MapState,
@@ -90,24 +89,7 @@ mod linux {
     fn owner(conn: &RustConnection, window: u32) -> PlatformResult<u32> {
         // XRes identifies the local client that allocated the XID. Window
         // properties such as _NET_WM_PID are writable by other X11 clients.
-        let replies = conn
-            .res_query_client_ids(&[ClientIdSpec {
-                client: window,
-                mask: ClientIdMask::LOCAL_CLIENT_PID,
-            }])
-            .map_err(|_| failed())?
-            .reply()
-            .map_err(|_| failed())?;
-        replies
-            .ids
-            .iter()
-            .find_map(|value| match value.value.as_slice() {
-                [pid] if value.spec.mask == ClientIdMask::LOCAL_CLIENT_PID && *pid > 0 => {
-                    Some(*pid)
-                }
-                _ => None,
-            })
-            .ok_or_else(failed)
+        super::super::x11::local_client_pid(conn, window).ok_or_else(failed)
     }
 
     impl Original {

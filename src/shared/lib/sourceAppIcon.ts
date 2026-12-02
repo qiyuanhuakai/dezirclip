@@ -9,7 +9,7 @@ const SOURCE_APP_ICON_CACHE_LIMIT = 256;
 const normalizeSourceAppPath = (sourceAppPath?: string | null) => {
   const value = sourceAppPath?.trim();
   if (!value) return "";
-  return value.replace(/\//g, "\\").toLowerCase();
+  return /^(?:[a-z]:[\\/]|\\\\)/i.test(value) ? value.replace(/\//g, "\\").toLowerCase() : value;
 };
 
 export const peekSourceAppIcon = (sourceAppPath?: string | null) => {

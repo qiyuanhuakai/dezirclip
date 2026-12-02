@@ -184,7 +184,7 @@ pub fn get_associated_apps(extension: String) -> io::Result<Vec<AppInfo>> {
 }
 
 pub fn get_executable_icon(executable_path: String) -> io::Result<Option<String>> {
-    Ok(lookup_source_icon(Some(&executable_path), None))
+    history_source_app_icon(Some(&executable_path), None)
 }
 
 pub fn get_source_app_icon(executable_path: String) -> io::Result<Option<String>> {
@@ -195,13 +195,15 @@ pub fn history_source_app_icon(executable_path: Option<&str>, source: Option<&st
     use base64::Engine;
     let Some(path) = lookup_source_icon(executable_path, source) else { return Ok(None); };
     let path = Path::new(&path);
-    let mime = match path.extension().and_then(|extension| extension.to_str()) {
-        Some("png") => "image/png",
-        Some("svg") => "image/svg+xml",
-        Some("jpg" | "jpeg") => "image/jpeg",
-        _ => return Ok(None),
-    };
     let bytes = dzc_core::filesystem::read_bounded_regular(path, 256 * 1024)?;
+    let mime = match path.extension().and_then(|extension| extension.to_str()) {
+        Some("svg") => "image/svg+xml",
+        _ => match image::guess_format(&bytes) {
+            Ok(image::ImageFormat::Png) => "image/png",
+            Ok(image::ImageFormat::Jpeg) => "image/jpeg",
+            _ => return Ok(None),
+        },
+    };
     Ok(Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))))
 }
 
@@ -209,7 +211,7 @@ fn app_key(name: &str) -> String {
     name.trim().trim_end_matches(".desktop").trim_end_matches("-bin").to_ascii_lowercase()
 }
 
-fn command_name(exec: &str) -> Option<String> {
+fn command_executable(exec: &str) -> Option<&str> {
     let command = exec.trim_start();
     let executable = if let Some(quoted) = command.strip_prefix('"') {
         quoted.split_once('"')?.0
@@ -222,7 +224,7 @@ fn command_name(exec: &str) -> Option<String> {
             initial
         }
     };
-    Some(app_key(Path::new(executable).file_name()?.to_str()?))
+    Some(executable)
 }
 
 fn lookup_source_icon(executable: Option<&str>, source: Option<&str>) -> Option<String> {
@@ -231,8 +233,10 @@ fn lookup_source_icon(executable: Option<&str>, source: Option<&str>) -> Option<
 }
 
 fn lookup_source_icon_in(executable: Option<&str>, source: Option<&str>, records: impl Iterator<Item = PathBuf>) -> Option<String> {
+    use std::cmp::Reverse;
+
     let exec_name = executable.and_then(|path| Path::new(path).file_name()?.to_str()).map(app_key);
-    let source = source.map(app_key).filter(|key| !key.is_empty());
+    let source = source.map(app_key).filter(|key| !key.is_empty() && key != "unknown");
     if exec_name.is_none() && source.is_none() {
         return None;
     }
@@ -240,7 +244,8 @@ fn lookup_source_icon_in(executable: Option<&str>, source: Option<&str>, records
         let candidate = app_key(candidate);
         exec_name.as_ref() == Some(&candidate) || source.as_ref() == Some(&candidate)
     };
-    let mut fallback = None;
+    let exact_source = |candidate: &str| source.as_ref() == Some(&app_key(candidate));
+    let mut candidates = Vec::new();
     for path in records {
         if path.extension().and_then(|extension| extension.to_str()) != Some("desktop") { continue; }
         let Some(content) = read_desktop_metadata(&path) else { continue; };
@@ -257,18 +262,25 @@ fn lookup_source_icon_in(executable: Option<&str>, source: Option<&str>, records
             }
         }
         let Some(icon) = icon else { continue; };
-        let command = exec.and_then(command_name);
-        if command.as_ref().is_some_and(|candidate| exec_name.as_ref() == Some(candidate)) {
-            if let Some(resolved) = resolve_icon_path(icon) { return Some(resolved); }
-        }
-        let by_id = path.file_stem().and_then(|value| value.to_str())
-            .is_some_and(|id| matches(id) || id.rsplit_once('.').is_some_and(|(_, tail)| matches(tail)));
-        if fallback.is_none() && (by_id || wm_class.is_some_and(matches) || name.is_some_and(matches)
-            || command.as_ref().is_some_and(|candidate| source.as_ref() == Some(candidate))) {
-            fallback = resolve_icon_path(icon);
-        }
+        let command = exec.and_then(command_executable);
+        let command_name = command.and_then(|value| Path::new(value).file_name()?.to_str());
+        let desktop_id = path.file_stem().and_then(|value| value.to_str());
+        let priority = if desktop_id.is_some_and(exact_source) {
+            4
+        } else if command.is_some_and(|value| Path::new(value).is_absolute() && Some(value) == executable) {
+            3
+        } else if wm_class.is_some_and(exact_source) {
+            2
+        } else if command_name.is_some_and(matches) || wm_class.is_some_and(matches) || name.is_some_and(matches)
+            || desktop_id.is_some_and(|id| matches(id) || id.rsplit_once('.').is_some_and(|(_, tail)| matches(tail))) {
+            1
+        } else {
+            continue;
+        };
+        candidates.push((priority, icon.to_owned()));
     }
-    fallback
+    candidates.sort_by_key(|(priority, _)| Reverse(*priority));
+    candidates.iter().find_map(|(_, icon)| resolve_icon_path(icon))
 }
 
 fn parse_desktop_file(path: &Path) -> Option<AppInfo> {
@@ -382,6 +394,7 @@ fn icon_in_theme(theme: &Path, names: &[String]) -> Option<String> {
     if !theme.is_dir() { return None; }
     for size in ["48", "64", "32", "24", "22", "16", "128", "256", "512"] {
         if let Some(icon) = icon_in_directory(&theme.join(format!("{size}x{size}/apps")), names)
+            .or_else(|| icon_in_directory(&theme.join(format!("{size}x{size}@2/apps")), names))
             .or_else(|| icon_in_directory(&theme.join("apps").join(size), names)) {
             return Some(icon);
         }
@@ -435,9 +448,38 @@ mod tests {
         ] {
             assert_eq!(lookup_source_icon_in(path, source, std::iter::once(desktop.clone())), expected);
         }
-        assert_eq!(command_name("env GTK_THEME=Adwaita /usr/bin/fixture %F").as_deref(), Some("fixture"));
+        assert_eq!(command_executable("env GTK_THEME=Adwaita /usr/bin/fixture %F"), Some("/usr/bin/fixture"));
         std::fs::remove_file(icon).unwrap();
         std::fs::remove_file(desktop).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn source_icon_prefers_the_desktop_id_over_a_shared_executable_name() {
+        let root = std::env::temp_dir().join(format!("dzc-source-ranking-{}", uuid::Uuid::new_v4()));
+        let themed = root.join("48x48@2/apps");
+        std::fs::create_dir_all(&themed).unwrap();
+        let icon = themed.join("editor.svg");
+        let other = themed.join("other.svg");
+        std::fs::write(&icon, b"<svg/>").unwrap();
+        std::fs::write(&other, b"<svg/>").unwrap();
+        let legacy_entry = root.join("other.desktop");
+        let exact_entry = root.join("org.example.Editor.desktop");
+        std::fs::write(&legacy_entry, format!(
+            "[Desktop Entry]\nExec=/usr/bin/editor --alternate\nIcon={}\n", other.display()
+        )).unwrap();
+        std::fs::write(&exact_entry, format!(
+            "[Desktop Entry]\nExec=/opt/editor --new-window\nIcon={}\n", icon.display()
+        )).unwrap();
+        let records = [legacy_entry.clone(), exact_entry.clone()];
+        assert_eq!(lookup_source_icon_in(Some("/usr/bin/editor"), Some("org.example.Editor"), records.into_iter()), existing_icon(&icon));
+        assert_eq!(lookup_source_icon_in(Some("/opt/editor"), None, [legacy_entry.clone(), exact_entry.clone()].into_iter()), existing_icon(&icon));
+        assert_eq!(icon_in_theme(&root, &["editor.svg".into()]), existing_icon(&icon));
+        for file in [&icon, &other, &legacy_entry, &exact_entry] {
+            std::fs::remove_file(file).unwrap();
+        }
+        std::fs::remove_dir(themed).unwrap();
+        std::fs::remove_dir(root.join("48x48@2")).unwrap();
         std::fs::remove_dir(root).unwrap();
     }
 }
