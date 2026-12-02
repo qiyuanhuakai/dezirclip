@@ -261,6 +261,8 @@ fn main() {
             app::window_manager::activate_window_focus,
             app::commands::ui_cmd::main_uses_layer_shell,
             app::commands::ui_cmd::move_wayland_main,
+            app::commands::ui_cmd::start_wayland_main_drag,
+            app::commands::ui_cmd::finish_wayland_main_drag,
             app::window_manager::focus_clipboard_window,
             app::window_manager::set_navigation_enabled,
             app::window_manager::set_navigation_mode,

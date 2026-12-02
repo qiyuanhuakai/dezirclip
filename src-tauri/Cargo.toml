@@ -18,6 +18,7 @@ desktop = [
     "dep:dotenvy", "native-screen",
     "dep:windows-core", "dep:windows-future", "dep:windows-version",
     "dep:webview2-com", "dep:x11-clipboard", "dep:ksni", "dep:gdk", "dep:gtk", "dep:libloading", "dep:zbus",
+    "dep:gdkwayland-sys", "dep:wayland-client", "dep:wayland-protocols",
     "dep:tauri-plugin-updater", "dep:reqwest", "dep:rustls",
     "dep:futures-util", "dep:http-body-util", "dep:hyper", "dep:hyper-util",
 ]
@@ -82,6 +83,9 @@ hyper = { version = "1", features = ["http1", "server"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 gdk = { version = "=0.18.2", features = ["v3_24"], optional = true }
 gtk = { version = "=0.18.2", optional = true }
+gdkwayland-sys = { version = "=0.18.2", optional = true }
+wayland-client = { version = "0.31", features = ["system"], optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"], optional = true }
 libloading = { version = "0.8.9", optional = true }
 libc = { workspace = true }
 x11rb = { workspace = true }

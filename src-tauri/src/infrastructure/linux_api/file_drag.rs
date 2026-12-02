@@ -4,11 +4,7 @@ use std::{cell::RefCell, rc::Rc};
 pub fn start(window: &tauri::WebviewWindow, paths: Vec<String>, done: impl FnOnce(Result<(), String>) + 'static) {
     let widget = match window.gtk_window() { Ok(window) => window, Err(error) => { done(Err(error.to_string())); return; } };
     if !widget.is_visible() { done(Err("WindowUnavailable".into())); return; }
-    let held = widget.window().and_then(|native| {
-        native.display().default_seat().and_then(|seat| seat.pointer())
-            .map(|pointer| native.device_position(&pointer).3.contains(gtk::gdk::ModifierType::BUTTON1_MASK))
-    }).unwrap_or(false);
-    if !held { done(Ok(())); return; }
+    if !super::primary_pointer_held(&widget) { done(Ok(())); return; }
     let uris = paths.iter().map(|path| tauri::Url::from_file_path(path).map(|url| url.to_string()))
         .collect::<Result<Vec<_>, _>>();
     let Ok(uris) = uris else { done(Err("FileDragPathInvalid".into())); return; };

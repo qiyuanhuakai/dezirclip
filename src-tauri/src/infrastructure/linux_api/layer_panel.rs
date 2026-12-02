@@ -260,6 +260,14 @@ impl LayerPanel {
         self.set_origin(Some((x, y)));
     }
 
+    pub(crate) fn move_anchored(&self, x: i32, y: i32) {
+        let window = self.pointer();
+        unsafe {
+            (self.api.margin)(window, LEFT, x);
+            (self.api.margin)(window, TOP, y);
+        }
+    }
+
     pub(crate) fn place_ring_tab(&self, x: i32, y: i32, width: i32, height: i32, tucked: bool) {
         if tucked {
             // KWin may retain the seat focus on a mapped layer when its

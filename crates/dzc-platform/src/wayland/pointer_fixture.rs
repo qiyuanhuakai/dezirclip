@@ -54,8 +54,8 @@ fn move_private_wayland_pointer() {
     println!("fixture-pointer-ready");
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
+        let time = start.elapsed().as_millis() as u32;
         if line == "right-click" {
-            let time = start.elapsed().as_millis() as u32;
             for state in [
                 wl_pointer::ButtonState::Pressed,
                 wl_pointer::ButtonState::Released,
@@ -68,6 +68,31 @@ fn move_private_wayland_pointer() {
             io::stdout().flush().unwrap();
             continue;
         }
+        if matches!(line.as_str(), "left-down" | "left-up") {
+            let state = if line == "left-down" {
+                wl_pointer::ButtonState::Pressed
+            } else {
+                wl_pointer::ButtonState::Released
+            };
+            pointer.button(time, 0x110, state);
+            pointer.frame();
+            queue.roundtrip(&mut PointerFixture).unwrap();
+            println!("fixture-pointer-button");
+            io::stdout().flush().unwrap();
+            continue;
+        }
+        if let Some(delta) = line.strip_prefix("relative ") {
+            let values: Vec<i32> = delta.split_whitespace().map(|value| value.parse().unwrap()).collect();
+            let [dx, dy] = values[..] else {
+                panic!("expected relative dx dy");
+            };
+            pointer.motion(time, f64::from(dx), f64::from(dy));
+            pointer.frame();
+            queue.roundtrip(&mut PointerFixture).unwrap();
+            println!("fixture-pointer-moved");
+            io::stdout().flush().unwrap();
+            continue;
+        }
         let fields: Vec<u32> = line
             .split_whitespace()
             .map(|value| value.parse().unwrap())
@@ -76,7 +101,7 @@ fn move_private_wayland_pointer() {
             panic!("expected x y width height")
         };
         assert!(x < width && y < height);
-        pointer.motion_absolute(start.elapsed().as_millis() as u32, x, y, width, height);
+        pointer.motion_absolute(time, x, y, width, height);
         pointer.frame();
         queue.roundtrip(&mut PointerFixture).unwrap();
         println!("fixture-pointer-moved");

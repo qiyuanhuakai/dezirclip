@@ -29,6 +29,7 @@ try {
       ...row(id, `Image fixture ${id}`, false), content: "", content_type: "image", content_kinds: ["image"],
     });
     window.__dezirclipSmokeThumbnailReads = [];
+    window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
     const layouts = [];
     let savedLayout = "list";
@@ -86,6 +87,10 @@ try {
         }
         if (command === "list_system_fonts") return [];
         if (command === "main_uses_layer_shell") return new URLSearchParams(location.search).get("os") === "wayland";
+        if (command === "move_wayland_main") {
+          window.__dezirclipSmokeLayerDrops.push({ dx: args.dx, dy: args.dy });
+          return true;
+        }
         if (command === "get_clipboard_host_status") {
           return {
             state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: epoch },
@@ -233,14 +238,20 @@ try {
   const managedTitleBar = page.locator(".header-top[data-wayland-main-drag]");
   await managedTitleBar.waitFor({ timeout: 5000 });
   const titleBarBounds = await managedTitleBar.boundingBox();
-  await page.mouse.move(titleBarBounds.x + 12, titleBarBounds.y + titleBarBounds.height / 2);
+  const dragStart = { x: titleBarBounds.x + 12, y: titleBarBounds.y + titleBarBounds.height / 2 };
+  await page.mouse.move(dragStart.x, dragStart.y);
   await page.mouse.down();
   try {
     await page.waitForFunction(() => document.documentElement.classList.contains("is-dragging") &&
       getComputedStyle(document.querySelector("#root")).backdropFilter === "none", undefined, { timeout: 5000 });
+    await page.mouse.move(dragStart.x + 32, dragStart.y + 26);
+    assert.equal(await page.evaluate(() => window.__dezirclipSmokeLayerDrops.length), 0);
   } finally {
     await page.mouse.up();
   }
+  await page.waitForFunction(() => window.__dezirclipSmokeLayerDrops.length === 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeLayerDrops), [{ dx: 32, dy: 26 }],
+    "a compositor without relative pointer support must still honor the drop");
 
   url.searchParams.delete("os");
   url.searchParams.delete("drag");

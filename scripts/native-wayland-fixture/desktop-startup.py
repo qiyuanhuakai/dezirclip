@@ -281,7 +281,19 @@ def right_click(pointer):
     pointer_reply(pointer, b"fixture-pointer-clicked")
 
 
-def history_origin(trace):
+def change_left_button(pointer, pressed):
+    pointer.stdin.write(b"left-down\n" if pressed else b"left-up\n")
+    pointer.stdin.flush()
+    pointer_reply(pointer, b"fixture-pointer-button")
+
+
+def move_relative(pointer, dx, dy):
+    pointer.stdin.write(f"relative {dx} {dy}\n".encode())
+    pointer.stdin.flush()
+    pointer_reply(pointer, b"fixture-pointer-moved")
+
+
+def history_origin(trace, *, committed=False):
     toplevel = main_window()
     if toplevel:
         return toplevel["rect"]["x"], toplevel["rect"]["y"]
@@ -289,14 +301,59 @@ def history_origin(trace):
     if len(layers) != 1:
         raise RuntimeError("Expected one top-left anchored history layer")
     role, _ = layers[0]
-    geometry = re.findall(
-        re.escape(role) + r"\.set_margin\((\d+), 0, 0, (\d+)\)",
-        trace.read_text(errors="replace"),
-    )
+    log = trace.read_text(errors="replace")
+    margins = re.escape(role) + r"\.set_margin\((\d+), 0, 0, (\d+)\)"
+    if committed:
+        mapping = next(match for match in reversed(list(LAYER_SURFACE.finditer(log))) if match[1] == role)
+        transactions = re.finditer(margins + "|" + re.escape(mapping[2]) + r"\.commit\(\)", log[mapping.end():])
+        geometry, pending = [], None
+        for event in transactions:
+            if event[1] is not None:
+                pending = event.groups()
+            elif pending is not None:
+                geometry.append(pending)
+                pending = None
+    else:
+        geometry = re.findall(margins, log)
     if not geometry:
         raise RuntimeError("Missing top-left margins of the mapped history layer")
     top, left = geometry[-1]
     return int(left), int(top)
+
+
+def check_live_history_drag(resident, trace, pointer):
+    def grab(x, y):
+        point_at(pointer, x + 45, y + 24)
+        existing = trace.read_text(errors="replace").count(".get_relative_pointer(")
+        change_left_button(pointer, True)
+        wait(resident, lambda: trace.read_text(errors="replace").count(".get_relative_pointer(") > existing,
+             "Tauri did not attach the active Wayland drag pointer")
+
+    x, y = history_origin(trace)
+    try:
+        grab(x, y)
+        move_relative(pointer, 68, 0)
+        wait(resident, lambda: history_origin(trace, committed=True) == (x + 68, y),
+             "The held Wayland window did not follow the first pointer movement")
+        move_relative(pointer, -22, 0)
+        wait(resident, lambda: history_origin(trace, committed=True) == (x + 46, y),
+             "The held Wayland window did not follow the reverse pointer movement")
+        move_relative(pointer, 0, 8 - y)
+        wait(resident, lambda: history_origin(trace, committed=True) == (x + 46, 8),
+             "The Wayland window snapped before the mouse button was released")
+    finally:
+        change_left_button(pointer, False)
+    point_at(pointer, 1279, 719)
+    wait(resident, lambda: history_origin(trace, committed=True) == (x + 46, 0),
+         "The Wayland window did not snap to the upper edge on release")
+    try:
+        grab(x + 46, 0)
+        move_relative(pointer, -46, y)
+        wait(resident, lambda: history_origin(trace, committed=True) == (x, y), "The Wayland window could not drag back")
+    finally:
+        change_left_button(pointer, False)
+    point_at(pointer, 1279, 719)
+    return {"initial": [x, y], "held": [x + 46, 8], "released": [x + 46, 0]}
 
 
 def preview_content(label):
@@ -605,6 +662,8 @@ def check_desktop(executable, pointer, tray_items=None):
                       "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
+            if executable == "dezirclip" and reopened["surface_role"] == "layer-shell":
+                result["live_history_drag"] = check_live_history_drag(resident, trace, pointer)
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if reopened["surface_role"] == "layer-shell":
                 check_docking_setting(resident, executable, database)

@@ -2,6 +2,8 @@ use crate::app::idle_destroyer;
 use crate::app_state::SettingsState;
 use crate::global_state::{IS_HIDDEN, NAVIGATION_ENABLED, NAVIGATION_MODE_ACTIVE};
 use crate::infrastructure::linux_api::layer_panel::LayerPanel;
+use crate::infrastructure::linux_api::primary_pointer_held;
+use crate::infrastructure::linux_api::relative_pointer::RelativePointer;
 use gtk::prelude::*;
 use std::cell::RefCell;
 use std::sync::atomic::Ordering;
@@ -28,10 +30,63 @@ struct Dock {
     placement: Option<Placement>,
     tab: Option<gtk::Window>,
     motion: u64,
+    next_drag: u32,
+    drag: Option<Drag>,
 }
 
 thread_local! {
     static DOCK: RefCell<Dock> = RefCell::new(Dock::default());
+    static RELATIVE_POINTER: RefCell<Option<RelativePointer>> = const { RefCell::new(None) };
+}
+
+fn stop_relative_pointer() {
+    RELATIVE_POINTER.with_borrow_mut(|pointer| {
+        if let Some(pointer) = pointer { pointer.stop(); }
+    });
+}
+
+struct Drag {
+    ticket: u32,
+    monitor: gtk::gdk::Monitor,
+    geometry: DragGeometry,
+}
+
+struct DragGeometry {
+    pointer: (f64, f64),
+    grab: (f64, f64),
+    output: (i32, i32),
+    window: (i32, i32),
+    position: (i32, i32),
+    moved: bool,
+}
+
+impl DragGeometry {
+    fn new(grab: (f64, f64), output: (i32, i32), bounds: (i32, i32, i32, i32)) -> Self {
+        let (x, y, width, height) = bounds;
+        Self {
+            pointer: (f64::from(x) + grab.0, f64::from(y) + grab.1),
+            grab, output, window: (width, height), position: (x, y), moved: false,
+        }
+    }
+
+    fn motion(&mut self, dx: f64, dy: f64) -> Option<(i32, i32)> {
+        self.pointer.0 = (self.pointer.0 + dx).clamp(0.0, f64::from(self.output.0));
+        self.pointer.1 = (self.pointer.1 + dy).clamp(0.0, f64::from(self.output.1));
+        let x = self.pointer.0 - self.grab.0;
+        let y = self.pointer.1 - self.grab.1;
+        if !self.moved {
+            self.moved = (x - f64::from(self.position.0)).hypot(y - f64::from(self.position.1)) >= 4.0;
+        }
+        let free = free_space(self.output, self.window);
+        let next = ((x.round() as i32).clamp(0, free.0), (y.round() as i32).clamp(0, free.1));
+        if !self.moved || next == self.position { return None; }
+        self.position = next;
+        Some(next)
+    }
+}
+
+fn free_space(output: (i32, i32), window: (i32, i32)) -> (i32, i32) {
+    ((output.0 - window.0).max(0), (output.1 - window.1).max(0))
 }
 
 fn monitor_connected(monitor: &gtk::gdk::Monitor) -> bool {
@@ -66,6 +121,17 @@ pub(super) fn prepare(main: &WebviewWindow) {
         );
     }
     let app = main.app_handle().clone();
+    let display = gtk.display();
+    gtk::glib::idle_add_local_once(move || {
+        RELATIVE_POINTER.with_borrow_mut(|pointer| {
+            if pointer.is_none() { *pointer = RelativePointer::open(display); }
+        });
+    });
+    gtk.connect_unmap(|_| {
+        if DOCK.with_borrow_mut(|dock| dock.drag.take().is_some()) {
+            stop_relative_pointer();
+        }
+    });
     gtk.add_events(gtk::gdk::EventMask::ENTER_NOTIFY_MASK | gtk::gdk::EventMask::LEAVE_NOTIFY_MASK);
     gtk.connect_map(|_| {
         if let Some(tab) = DOCK.with_borrow_mut(|dock| dock.tab.take()) {
@@ -97,8 +163,82 @@ pub(crate) fn supports_edge_docking(window: &WebviewWindow) -> bool {
     uses_layer_shell(window) && !super::linux_service_disabled("edge_docking")
 }
 
+pub(crate) fn start_drag(window: &WebviewWindow, x: f64, y: f64) -> Option<u32> {
+    if window.label() != "main" || !x.is_finite() || !y.is_finite() ||
+        DOCK.with_borrow(|dock| dock.drag.is_some()) {
+        return None;
+    }
+    let panel = LayerPanel::existing(window)?;
+    let monitor = panel.output()?;
+    let bounds = panel.anchored_bounds();
+    let output = monitor.geometry();
+    if output.width() < 1 || output.height() < 1 || x < 0.0 || y < 0.0 ||
+        x >= f64::from(bounds.2) || y >= f64::from(bounds.3) ||
+        !panel.widget().is_mapped() || !primary_pointer_held(panel.widget()) {
+        return None;
+    }
+    RELATIVE_POINTER.with_borrow_mut(|pointer| pointer.as_mut()?.start())?;
+    let geometry = DragGeometry::new((x, y), (output.width(), output.height()), bounds);
+    let ticket = DOCK.with_borrow_mut(|dock| {
+        dock.motion = dock.motion.wrapping_add(1);
+        dock.next_drag = dock.next_drag.wrapping_add(1);
+        dock.drag = Some(Drag { ticket: dock.next_drag, monitor, geometry });
+        dock.next_drag
+    });
+    let app = window.app_handle().clone();
+    panel.widget().add_tick_callback(move |_, _| {
+        let Some(window) = app.get_webview_window("main") else { return gtk::glib::ControlFlow::Break; };
+        if advance_drag(&window, ticket) { gtk::glib::ControlFlow::Continue }
+        else { gtk::glib::ControlFlow::Break }
+    });
+    Some(ticket)
+}
+
+fn advance_drag(window: &WebviewWindow, ticket: u32) -> bool {
+    let Some(panel) = LayerPanel::existing(window) else { return false; };
+    if !DOCK.with_borrow(|dock| dock.drag.as_ref().is_some_and(|drag| drag.ticket == ticket)) {
+        return false;
+    }
+    // GTK processes button releases before WebKit returns the end command.
+    // Motion that arrives in that interval belongs to the next pointer action.
+    if !primary_pointer_held(panel.widget()) {
+        stop_relative_pointer();
+        return false;
+    }
+    let Some((dx, dy)) = RELATIVE_POINTER.with_borrow_mut(|pointer| pointer.as_mut()?.take_motion()) else {
+        return false;
+    };
+    let next = DOCK.with_borrow_mut(|dock| {
+        let drag = dock.drag.as_mut()?;
+        let (x, y) = drag.geometry.motion(dx, dy)?;
+        dock.placement = Some(Placement { monitor: drag.monitor.clone(), x, y, edge: None });
+        Some((x, y))
+    });
+    if let Some((x, y)) = next { panel.move_anchored(x, y); }
+    true
+}
+
+pub(crate) fn finish_drag(window: &WebviewWindow, ticket: u32, cancelled: bool) -> bool {
+    if window.label() != "main" { return false; }
+    if !cancelled { advance_drag(window, ticket); }
+    let Some(drag) = DOCK.with_borrow_mut(|dock| {
+        if dock.drag.as_ref().is_some_and(|drag| drag.ticket == ticket) { dock.drag.take() }
+        else { None }
+    }) else { return false; };
+    stop_relative_pointer();
+    if !drag.geometry.moved { return false; }
+    if !cancelled && monitor_connected(&drag.monitor) {
+        if let Some(panel) = LayerPanel::existing(window) {
+            finish_placement(window, &panel, drag.monitor, drag.geometry.position,
+                free_space(drag.geometry.output, drag.geometry.window).0);
+        }
+    }
+    true
+}
+
 pub(crate) fn move_window(window: &WebviewWindow, dx: f64, dy: f64) -> bool {
-    if window.label() != "main" || !dx.is_finite() || !dy.is_finite() {
+    if window.label() != "main" || !dx.is_finite() || !dy.is_finite() ||
+        DOCK.with_borrow(|dock| dock.drag.is_some()) {
         return false;
     }
     let Some(panel) = LayerPanel::existing(window) else {
@@ -111,10 +251,15 @@ pub(crate) fn move_window(window: &WebviewWindow, dx: f64, dy: f64) -> bool {
         return false;
     };
     let (width, height) = panel.widget().size();
-    let free_x = (size.width as i32 - width).max(0);
-    let free_y = (size.height as i32 - height).max(0);
-    let mut x = ((origin.x + dx).round() as i32).clamp(0, free_x);
-    let mut y = ((origin.y + dy).round() as i32).clamp(0, free_y);
+    let (free_x, free_y) = free_space((size.width as i32, size.height as i32), (width, height));
+    let x = ((origin.x + dx).round() as i32).clamp(0, free_x);
+    let y = ((origin.y + dy).round() as i32).clamp(0, free_y);
+    finish_placement(window, &panel, monitor, (x, y), free_x);
+    true
+}
+
+fn finish_placement(window: &WebviewWindow, panel: &LayerPanel, monitor: gtk::gdk::Monitor,
+    (mut x, mut y): (i32, i32), free_x: i32) {
     let edge = if y <= 12 {
         y = 0;
         Some(Edge::Top)
@@ -139,7 +284,6 @@ pub(crate) fn move_window(window: &WebviewWindow, dx: f64, dy: f64) -> bool {
     if edge.is_some() {
         schedule_park(window.app_handle());
     }
-    true
 }
 
 fn schedule_park(app: &AppHandle) {
@@ -161,6 +305,7 @@ fn park(app: &AppHandle) {
         .edge_docking
         .load(Ordering::Relaxed);
     if !enabled
+        || DOCK.with_borrow(|dock| dock.drag.is_some())
         || super::linux_service_disabled("edge_docking")
         || IS_HIDDEN.load(Ordering::Acquire)
         || app

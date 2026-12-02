@@ -487,3 +487,19 @@ pub fn move_wayland_main(window: tauri::WebviewWindow, dx: f64, dy: f64) -> bool
     #[cfg(not(target_os = "linux"))]
     { let _ = (window, dx, dy); false }
 }
+
+#[tauri::command]
+pub fn start_wayland_main_drag(window: tauri::WebviewWindow, x: f64, y: f64) -> Option<u32> {
+    #[cfg(target_os = "linux")]
+    { crate::app::setup::wayland_main::start_drag(&window, x, y) }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (window, x, y); None }
+}
+
+#[tauri::command]
+pub fn finish_wayland_main_drag(window: tauri::WebviewWindow, ticket: u32, cancelled: bool) -> bool {
+    #[cfg(target_os = "linux")]
+    { crate::app::setup::wayland_main::finish_drag(&window, ticket, cancelled) }
+    #[cfg(not(target_os = "linux"))]
+    { let _ = (window, ticket, cancelled); false }
+}
