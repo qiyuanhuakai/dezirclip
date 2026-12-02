@@ -8,6 +8,7 @@ import type { PrivacyViewState } from "./privacyViewState";
 import type { ClipboardEntry } from "../types";
 import type { DesktopRuntimeValue, ServiceStatus } from "../protocol/wire";
 import { createPrivacySessionChange } from "./privacySessionChange";
+import type { PrivacyFeedbackAccess } from "./privacyFeedback";
 import { entryInstanceArgs } from "./historyIdentity";
 import { privacyBlurScope, samePrivacyAuthority, sharesPrivacyFocusLifecycle } from "./privacyViewLifecycle";
 import type { PrivacyInvalidationScope } from "./privacyViewLifecycle";
@@ -460,11 +461,23 @@ export async function getPrivacyEntry(id: number, hostInstanceId?: string, reque
 }
 
 export type PrivacyFeedbackAction = "not_sensitive" | "exact_exception" | "ignore_source" | "protect_source";
-export async function submitPrivacyFeedback(id: number, action: PrivacyFeedbackAction, hostInstanceId?: string): Promise<void> {
-  const epoch = model.snapshot?.privacy_epoch;
-  if (model.phase !== "ready" || epoch === undefined) throw new Error("PrivacyStateUnavailable");
+export function capturePrivacyFeedbackAccess(id: number, entryHost?: string): PrivacyFeedbackAccess | null {
+  const access = beginPrivacyAccess("list");
+  const stamp = getMainPageStamp();
+  if (!access || !stamp || access.epoch !== stamp.epoch || !Number.isSafeInteger(id) || id === 0 || entryHost !== stamp.instanceId) {
+    return null;
+  }
+  return {
+    epoch: access.epoch,
+    hostInstanceId: stamp.instanceId,
+    isCurrent: () => access.isCurrent() && getMainPageStamp()?.instanceId === stamp.instanceId,
+  };
+}
+
+export async function submitPrivacyFeedback(id: number, action: PrivacyFeedbackAction, access: PrivacyFeedbackAccess, feedbackToken: string): Promise<void> {
+  if (!access.isCurrent() || !activeView || viewSuspended) throw new Error("PrivacyEpochChanged");
   try {
-    await invoke("privacy_feedback", { id, expectedEpoch: epoch, action, ...entryInstanceArgs(hostInstanceId) });
+    await invoke("privacy_feedback", { id, expectedEpoch: access.epoch, expectedHostInstanceId: access.hostInstanceId, action, feedbackToken });
   } finally {
     await refreshPrivacyState();
   }

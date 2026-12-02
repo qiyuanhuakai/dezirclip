@@ -38,7 +38,8 @@ import { COMPACT_PREVIEW_LABEL, hideCompactPreviewGlobal, leaveCompactPreview, s
     holdNativeDialogBlur, setIgnoreBlurSafe, ownsCompactPreview, previewScrollIdle, subscribePreviewScroll, type CompactPreviewAnchor } from "./compactPreviewController";
 export { hideCompactPreviewGlobal } from "./compactPreviewController";
 import { resolveContextMenuPoint } from "./contextMenuPosition";
-import { beginPrivacyAccess, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, submitPrivacyFeedback, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
+import { beginPrivacyAccess, capturePrivacyFeedbackAccess, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, submitPrivacyFeedback, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
+import { createPrivacyFeedback } from "../../../shared/lib/privacyFeedback";
 import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
 import { ask } from "@tauri-apps/plugin-dialog";
 import { capturePrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
@@ -171,6 +172,11 @@ const ClipboardItem = ({
         setMenuPoint(point);
     }, []);
     const [privacyFeedbackPending, setPrivacyFeedbackPending] = useState(false);
+    const [privacyFeedback] = useState(createPrivacyFeedback);
+    useEffect(() => {
+        setPrivacyFeedbackPending(false);
+        return privacyFeedback.cancel;
+    }, [privacyFeedback, item.id, item.host_instance_id]);
     const [metadataActionPending, setMetadataActionPending] = useState(false);
     const metadataActionRunning = useRef(false);
     const metadataMounted = useRef(true);
@@ -648,33 +654,31 @@ const ClipboardItem = ({
                 break;
         }
     }, [onCopy, onToggleTagEditor, onQRCode, onDelete, onTogglePin, handleShare, handleImageBase64Copy, runMetadataAction]);
-    const handlePrivacyFeedback = useCallback(async (action: PrivacyFeedbackAction) => {
-        const access = beginPrivacyAccess();
-        if (!access || item.id === 0 || privacyFeedbackPending) return;
-        setPrivacyFeedbackPending(true);
-        let release: (() => void) | undefined;
-        try {
-            release = await holdNativeDialogBlur();
-            const decision = await invokePrivacyBound<{ reason: string }>("get_privacy_decision", { id: item.id, expectedHostInstanceId: item.host_instance_id, expectedEpoch: access.epoch });
-            const hint = decision.reason === "scan_incomplete" ? t("privacy_scan_incomplete")
-                : decision.reason === "suspected_sensitive" ? t("privacy_scan_suspected") : "";
-            const prompt = t(action === "not_sensitive" ? "privacy_feedback_unprotect_confirm"
-                : action === "exact_exception" ? "privacy_feedback_exact_confirm"
-                : action === "ignore_source" ? "privacy_feedback_ignore_confirm" : "privacy_feedback_protect_confirm")
-                .replace("{source}", item.source_app?.trim() || t("privacy_source_unknown"));
-            const confirmed = await ask(hint ? `${hint}\n\n${prompt}` : prompt, { title: t("privacy_feedback_title"), kind: "warning" });
-            await refreshPrivacyAfterConfirmation(confirmed ? access.epoch : undefined);
-            if (!confirmed) return;
-            if (getPrivacyViewState().phase !== "ready" || getPrivacyViewState().snapshot?.privacy_epoch !== access.epoch) throw new Error("PrivacyEpochChanged");
-            await submitPrivacyFeedback(item.id, action, item.host_instance_id);
-            onTransformItemSuccess?.("privacy_feedback");
-        } catch {
-            onTransformItemError?.("privacy_feedback", t("privacy_action_failed"));
-        } finally {
-            release?.();
-            setPrivacyFeedbackPending(false);
-        }
-    }, [item.id, item.host_instance_id, privacyFeedbackPending, onTransformItemError, onTransformItemSuccess, t]);
+    const handlePrivacyFeedback = useCallback((action: PrivacyFeedbackAction) => {
+        const id = item.id;
+        const access = capturePrivacyFeedbackAccess(id, item.host_instance_id);
+        if (!access) return;
+        void privacyFeedback.run(access, {
+            hold: holdNativeDialogBlur,
+            read: () => invokePrivacyBound("get_privacy_decision", {
+                id, expectedHostInstanceId: access.hostInstanceId, expectedEpoch: access.epoch,
+            }),
+            confirm: decision => {
+                const hint = decision.reason === "scan_incomplete" ? t("privacy_scan_incomplete")
+                    : decision.reason === "suspected_sensitive" ? t("privacy_scan_suspected") : "";
+                const prompt = t(action === "not_sensitive" ? "privacy_feedback_unprotect_confirm"
+                    : action === "exact_exception" ? "privacy_feedback_exact_confirm"
+                    : action === "ignore_source" ? "privacy_feedback_ignore_confirm" : "privacy_feedback_protect_confirm")
+                    .replace("{source}", decision.source_app?.trim() || t("privacy_source_unknown"));
+                return ask(hint ? `${hint}\n\n${prompt}` : prompt, { title: t("privacy_feedback_title"), kind: "warning" });
+            },
+            restoreFocus: confirmed => refreshPrivacyAfterConfirmation(confirmed ? access.epoch : undefined),
+            submit: token => submitPrivacyFeedback(id, action, access, token),
+            pending: setPrivacyFeedbackPending,
+            done: () => onTransformItemSuccess?.("privacy_feedback"),
+            failed: () => onTransformItemError?.("privacy_feedback", t("privacy_action_failed")),
+        });
+    }, [item.id, item.host_instance_id, privacyFeedback, onTransformItemError, onTransformItemSuccess, t]);
 
     useEffect(() => {
         if (!contextMenuState && !privacyFeedbackPending && !metadataActionPending) return;

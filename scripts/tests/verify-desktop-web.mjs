@@ -40,6 +40,7 @@ try {
     window.__dezirclipSmokeCopies = [];
     window.__dezirclipSmokeQuickPastes = [];
     window.__dezirclipSmokePrivacyChanges = [];
+    window.__dezirclipSmokePrivacyFeedback = [];
     const layouts = [];
     let savedLayout = "list";
     window.__dezirclipSmokeLayouts = layouts;
@@ -110,6 +111,22 @@ try {
         }
         if (command === "get_clipboard_host_status") return privacyStatus();
         if (command === "get_privacy_rules") return [];
+        if (command === "get_privacy_decision") {
+          if (args.id !== 82 || args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) {
+            throw new Error("PrivacyEpochChanged");
+          }
+          return { reason: "scan_incomplete", source_app: "Host-reported editor", feedback_token: "a".repeat(64) };
+        }
+        if (command === "plugin:dialog|message" && args.title === "Privacy feedback") {
+          window.__dezirclipSmokePrivacyPrompt = args.message;
+          return "Yes";
+        }
+        if (command === "privacy_feedback") {
+          window.__dezirclipSmokePrivacyFeedback.push(args);
+          epoch++;
+          emitNative("privacy-state-changed", null);
+          return null;
+        }
         if (command === "set_privacy_session_owned") {
           if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) {
             throw new Error("PrivacyEpochChanged");
@@ -186,6 +203,15 @@ try {
   const copies = await page.evaluate(() => window.__dezirclipSmokeCopies);
   assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"]],
     "Keyboard paste must use the same pinned-first history order as the visible list");
+  await page.getByText("Pinned row for keyboard check", { exact: true }).first().click({ button: "right", timeout: 5000 });
+  await page.getByText("Privacy management", { exact: true }).click({ timeout: 5000 });
+  const feedbackMenu = page.getByTestId("privacy-submenu");
+  await feedbackMenu.getByText("Ignore future same-name sources…", { exact: true }).click({ timeout: 5000 });
+  await page.waitForFunction(() => window.__dezirclipSmokePrivacyFeedback.length === 1, undefined, { timeout: 5000 });
+  assert.match(await page.evaluate(() => window.__dezirclipSmokePrivacyPrompt), /Host-reported editor/);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyFeedback), [
+    { id: 82, action: "ignore_source", expectedEpoch: 0, expectedHostInstanceId: "web-smoke", feedbackToken: "a".repeat(64) },
+  ]);
   await historySearch.fill("smoke-history-query", { timeout: 5000 });
   await page.getByText("Smoke history result", { exact: true }).first().waitFor({ timeout: 5000 });
   await historySearch.fill("");
@@ -345,7 +371,7 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session controls, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
+  console.log("The production WebView checks platform-specific settings, privacy session and feedback controls, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

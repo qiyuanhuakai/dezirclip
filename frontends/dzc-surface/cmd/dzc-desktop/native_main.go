@@ -530,12 +530,13 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 	if events.ResyncRequired {
 		changed = changed || n.queueCountVisible && (n.queueCount.known || n.queueCount.failed || n.queueCount.clearFailed)
 		n.queueCount = nativeQueueCount{events: n.queueCount.events + 1, reading: n.queueCount.reading, clearing: n.queueCount.clearing}
+		if n.privacyDialog != nil {
+			n.closePrivacyDialog()
+			changed = true
+		}
 	}
 	for _, event := range events.Events {
-		if dialog := n.privacyDialog; dialog != nil && dialog.params.Id != nil &&
-			(event.Event == protocol.EventKindHistoryReset ||
-				(event.Event == protocol.EventKindEntryUpdated || event.Event == protocol.EventKindEntryDeleted) &&
-					event.Data.EntryId != nil && *event.Data.EntryId == *dialog.params.Id) {
+		if dialog := n.privacyDialog; dialog != nil && dialog.confirmation.AffectedBy(event) {
 			n.closePrivacyDialog()
 			changed = true
 		}

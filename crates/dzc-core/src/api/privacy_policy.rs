@@ -41,6 +41,11 @@ pub struct PrivacyDecisionReport {
     pub scan_status: PrivacyScanStatus,
     pub scanned_bytes: usize,
     pub total_bytes: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_app: Option<String>,
+    /// An opaque, process-bound confirmation value for the entry that was assessed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feedback_token: Option<String>,
 }
 #[derive(Clone)]
 pub struct PrivacyPolicyService {
@@ -156,9 +161,20 @@ impl PrivacyPolicyService {
         permit: &PrivacyReadPermit,
         now_ms: i64,
     ) -> CoreResult<super::RuntimeSnapshot> {
+        self.feedback_checked(id, action, permit, now_ms, None)
+    }
+
+    pub fn feedback_checked(
+        &self,
+        id: i64,
+        action: PrivacyFeedbackAction,
+        permit: &PrivacyReadPermit,
+        now_ms: i64,
+        feedback_token: Option<&str>,
+    ) -> CoreResult<super::RuntimeSnapshot> {
         self.history
             .repository
-            .privacy_feedback(id, None, action, permit, now_ms)
+            .privacy_feedback_checked(id, None, action, permit, now_ms, feedback_token)
             .map_err(CoreError::from)
     }
     /// The owning client holds its session-entry lock for this complete operation.
@@ -169,10 +185,21 @@ impl PrivacyPolicyService {
         permit: &PrivacyReadPermit,
         now_ms: i64,
     ) -> CoreResult<super::RuntimeSnapshot> {
+        self.feedback_for_session_checked(entry, action, permit, now_ms, None)
+    }
+
+    pub fn feedback_for_session_checked(
+        &self,
+        entry: &mut ClipboardEntry,
+        action: PrivacyFeedbackAction,
+        permit: &PrivacyReadPermit,
+        now_ms: i64,
+        feedback_token: Option<&str>,
+    ) -> CoreResult<super::RuntimeSnapshot> {
         let id = entry.id;
         self.history
             .repository
-            .privacy_feedback(id, Some(entry), action, permit, now_ms)
+            .privacy_feedback_checked(id, Some(entry), action, permit, now_ms, feedback_token)
             .map_err(CoreError::from)
     }
     pub fn remove_rule(
@@ -238,6 +265,8 @@ impl PrivacyPolicyService {
             .repository
             .assess_privacy_entry(entry, true)
             .map_err(CoreError::from)?;
+        report.feedback_token = Some(self.history.repository.privacy_feedback_token(entry));
+        report.source_app = Some(entry.source_app.clone());
         if self
             .history
             .runtime_snapshot(now_ms)

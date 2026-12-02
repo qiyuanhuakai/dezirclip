@@ -834,6 +834,7 @@ type DesktopPolicyParams struct {
     Id *int64 `json:"id,omitempty"`
     Action *string `json:"action,omitempty"`
     RuleId *string `json:"rule_id,omitempty"`
+    FeedbackToken *string `json:"feedback_token,omitempty"`
 }
 
 type PolicyRuleValue struct {
@@ -861,6 +862,8 @@ type DesktopPolicyDecision struct {
     ScanStatus string `json:"scan_status"`
     ScannedBytes uint64 `json:"scanned_bytes"`
     TotalBytes uint64 `json:"total_bytes"`
+    SourceApp *string `json:"source_app,omitempty"`
+    FeedbackToken *string `json:"feedback_token,omitempty"`
 }
 
 type DesktopRuntimeValue struct {

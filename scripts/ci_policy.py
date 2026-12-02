@@ -71,6 +71,7 @@ GO_CONTROLLER_CASES = {
         "TestRuleListDiscardsRetiredRead",
     ),
     "desktop/privacysession": ("TestSessionChangeDoesNotReleaseReplacementPresentation",),
+    "desktop/privacyfeedback": ("TestPrivacyFeedbackBindsOriginalDecisionAndAuthority",),
     "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
@@ -103,6 +104,7 @@ GO_CONTROLLER_CASES = {
         "TestNativeEmojiSwitchKeepsPanelAndHistory",
         "TestNativePrivacyRuleConfirmationStaysInItsCard",
         "TestNativePrivacyRulesShortcutRevealsTheManager",
+        "TestNativePrivacyFeedbackWaitsForTheHostDecision",
     ),
 }
 

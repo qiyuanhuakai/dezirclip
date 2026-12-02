@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -99,11 +100,10 @@ type nativePrivacyRules struct {
 }
 
 type nativePrivacyDialog struct {
-	open, loading, failed bool
-	cancel                context.CancelFunc
-	params                protocol.DesktopPolicyParams
-	source, hint          string
-	prompt                string
+	open         bool
+	cancel       context.CancelFunc
+	confirmation *privacyfeedback.Confirmation
+	prompt       string
 }
 
 type nativePrivacyFeedbackAction struct {
@@ -291,37 +291,30 @@ func (n *nativeMain) privacyFeedbackActions() []nativePrivacyFeedbackAction {
 }
 
 func (n *nativeMain) openPrivacyFeedback(row protocol.DesktopEntry, generation uint64, action nativePrivacyFeedbackAction) {
-	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || row.Id == 0 {
+	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || n.library == nil {
+		return
+	}
+	confirmation := privacyfeedback.New(n.history.State(), row.Id, action.id)
+	if confirmation == nil {
 		return
 	}
 	n.resetPreviewSelection()
 	n.notice = ""
-	session, state := n.session, n.history.State()
+	session, library := n.session, n.library
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
-	id := row.Id
 	dialog := &nativePrivacyDialog{
-		open: true, loading: true, cancel: cancel, source: n.privacySource(row.SourceApp),
-		params: protocol.DesktopPolicyParams{
-			Id: &id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Action: &action.id,
-		},
+		open: true, cancel: cancel, confirmation: confirmation, prompt: action.prompt,
 	}
-	dialog.prompt = strings.ReplaceAll(action.prompt, "{source}", dialog.source)
 	n.privacyDialog = dialog
-	params := dialog.params
-	params.Action = nil
 	go func() {
 		defer cancel()
-		decision, err := n.library.PolicyDecision(ctx, params)
+		decision, err := library.PolicyDecision(ctx, confirmation.DecisionRequest())
 		n.update(session, func() {
 			if n.privacyDialog != dialog {
 				return
 			}
-			dialog.loading, dialog.failed = false, err != nil
-			switch decision.Reason {
-			case "scan_incomplete":
-				dialog.hint = n.text("privacy_scan_incomplete")
-			case "suspected_sensitive":
-				dialog.hint = n.text("privacy_scan_suspected")
+			if !confirmation.FinishDecision(n.history.State(), decision, err) {
+				n.closePrivacyDialog()
 			}
 		})
 	}()
@@ -345,20 +338,33 @@ func (n *nativeMain) showPrivacyRuleManager() {
 }
 
 func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nativePrivacyDialog) {
+	confirmation := dialog.confirmation
+	decision := confirmation.Decision()
+	var hint string
+	switch decision.Reason {
+	case "scan_incomplete":
+		hint = n.text("privacy_scan_incomplete")
+	case "suspected_sensitive":
+		hint = n.text("privacy_scan_suspected")
+	}
+	source := ""
+	if decision.SourceApp != nil {
+		source = *decision.SourceApp
+	}
 	kit.Dialog(c, &dialog.open, n.text("privacy_feedback_title"), "", n.mutating, func() {
 		_, height := c.Size()
 		ui.Scroll(c).FillWidth().MaxHeight(max(72, height-146)).Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
 				switch {
-				case dialog.loading:
+				case confirmation.Loading():
 					ui.Text(c, n.text("common_loading")).Wrap()
-				case dialog.failed:
+				case confirmation.Failed():
 					ui.Text(c, n.text("privacy_action_failed")).TextColor(c.Theme().Danger).Wrap()
 				case dialog.prompt != "":
-					if dialog.hint != "" {
-						ui.Text(c, dialog.hint).TextColor(c.Theme().TextMuted).Wrap()
+					if hint != "" {
+						ui.Text(c, hint).TextColor(c.Theme().TextMuted).Wrap()
 					}
-					ui.Text(c, dialog.prompt).Wrap()
+					ui.Text(c, strings.ReplaceAll(dialog.prompt, "{source}", n.privacySource(source))).Wrap()
 				}
 			})
 		})
@@ -366,7 +372,7 @@ func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nat
 			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_cancel")}).Clicked() {
 				dialog.open = false
 			}
-			if dialog.prompt != "" && !dialog.loading && !dialog.failed && n.mainKit().Button(c, uikit.ButtonOptions{
+			if !confirmation.Loading() && !confirmation.Failed() && n.mainKit().Button(c, uikit.ButtonOptions{
 				Label: n.text("common_confirm"), Primary: true, Disabled: n.mutating,
 			}).Clicked() {
 				n.commitPrivacyDialog(dialog)
@@ -388,23 +394,21 @@ func (n *nativeMain) closePrivacyDialog() {
 }
 
 func (n *nativeMain) commitPrivacyDialog(dialog *nativePrivacyDialog) {
-	if n.session == nil || n.privacyDialog != dialog || n.mutating || dialog.loading || dialog.failed ||
-		dialog.params.Id == nil || dialog.params.Action == nil {
+	if n.session == nil || n.privacyDialog != dialog || n.mutating {
 		return
 	}
-	state, params := n.history.State(), dialog.params
-	if params.ServiceInstanceId != state.ServiceInstanceId || params.ExpectedEpoch != state.PrivacyEpoch {
-		n.closePrivacyDialog()
+	params, ok := dialog.confirmation.Confirm(n.history.State())
+	if !ok {
 		return
 	}
 	n.closePrivacyDialog()
 	n.resetPreviewSelection()
 	n.mutating, n.notice = true, ""
-	session := n.session
+	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
 		defer cancel()
-		result, err := n.library.PolicyFeedback(ctx, params)
+		result, err := library.PolicyFeedback(ctx, params)
 		n.update(session, func() {
 			n.mutating = false
 			if err != nil {

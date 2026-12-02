@@ -143,6 +143,34 @@ fn salted_digest(digest: &[u8; 32], salt: &[u8; 16]) -> [u8; 32] {
     hash.update(digest);
     hash.finalize().into()
 }
+
+fn feedback_token(entry: &ClipboardEntry) -> String {
+    static SECRET: std::sync::OnceLock<[u8; 16]> = std::sync::OnceLock::new();
+    let mut digest = Sha256::new();
+    digest.update(b"dzc-privacy-feedback-v1");
+    digest.update(entry.id.to_le_bytes());
+    digest.update([u8::from(entry.is_external), u8::from(protected(entry))]);
+    for value in [
+        Some(entry.source_app.as_str()),
+        Some(entry.content_type.as_str()),
+        Some(entry.content.as_str()),
+        entry.html_content.as_deref(),
+        entry.ocr_text.as_deref(),
+    ] {
+        match value {
+            Some(value) => {
+                digest.update([1]);
+                digest.update((value.len() as u64).to_le_bytes());
+                digest.update(value.as_bytes());
+            }
+            None => digest.update([0]),
+        }
+    }
+    // The secret covers a fixed-length digest, so the confirmation exposes
+    // neither the entry's content nor a public hash of a protected value.
+    let token = salted_digest(&digest.finalize().into(), SECRET.get_or_init(|| *uuid::Uuid::new_v4().as_bytes()));
+    format!("{:x}", sha2::digest::Output::<Sha256>::from(token))
+}
 fn fingerprint(entry: &ClipboardEntry, salt: &[u8; 16]) -> Result<[u8; 32], String> {
     Ok(salted_digest(&content_digest(entry)?, salt))
 }
@@ -442,6 +470,8 @@ fn assess_entry_with_plan(
         scan_status,
         scanned_bytes,
         total_bytes,
+        source_app: None,
+        feedback_token: None,
     })
 }
 pub(super) fn check_entry_digest(entry: &ClipboardEntry, expected: Option<&str>) -> Result<(), String> {
@@ -459,6 +489,10 @@ pub(super) fn check_entry_digest(entry: &ClipboardEntry, expected: Option<&str>)
 }
 
 impl SqliteClipboardRepository {
+    pub(crate) fn privacy_feedback_token(&self, entry: &ClipboardEntry) -> String {
+        feedback_token(entry)
+    }
+
     pub(crate) fn policy_entry_authorized(
         &self,
         id: i64,
@@ -610,13 +644,26 @@ impl SqliteClipboardRepository {
         .map_err(unavailable)?;
         Ok(())
     }
+    #[cfg(test)]
     pub(crate) fn privacy_feedback(
+        &self,
+        id: i64,
+        session: Option<&mut ClipboardEntry>,
+        action: crate::api::PrivacyFeedbackAction,
+        permit: &crate::api::PrivacyReadPermit,
+        now_ms: i64,
+    ) -> Result<crate::api::RuntimeSnapshot, String> {
+        self.privacy_feedback_checked(id, session, action, permit, now_ms, None)
+    }
+
+    pub(crate) fn privacy_feedback_checked(
         &self,
         id: i64,
         mut session: Option<&mut ClipboardEntry>,
         action: crate::api::PrivacyFeedbackAction,
         permit: &crate::api::PrivacyReadPermit,
         now_ms: i64,
+        expected_token: Option<&str>,
     ) -> Result<crate::api::RuntimeSnapshot, String> {
         use crate::api::PrivacyFeedbackAction;
         permit
@@ -639,6 +686,9 @@ impl SqliteClipboardRepository {
             }
             strict_entry(self, &tx, id)?
         };
+        if expected_token.is_some_and(|expected| expected != feedback_token(&entry)) {
+            return Err("HistoryRevisionChanged".into());
+        }
         let was_protected = if id > 0 {
             tx.query_row("SELECT NOT dc_search_visible(tags,content,preview,html_content,ocr_text) FROM clipboard_history WHERE id=?1",[id],|row|row.get(0)).map_err(unavailable)?
         } else {

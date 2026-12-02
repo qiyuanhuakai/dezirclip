@@ -153,7 +153,7 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   }),
   get_privacy_decision: args => library("PolicyDecision", { id: args.id, service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch }),
   privacy_feedback: async args => privacySnapshot(await library("PolicyFeedback", { id: args.id, action: args.action,
-    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch })),
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch, feedback_token: args.feedbackToken })),
   remove_privacy_rule: async args => privacySnapshot(await library("RemovePolicyRuleOwned", {
     service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch, rule_id: args.ruleId,
   })),

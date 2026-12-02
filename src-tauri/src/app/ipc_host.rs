@@ -848,11 +848,14 @@ impl DesktopHost {
         Ok(DesktopMutationParams{id,action:action.into(),service_instance_id:self.instance()?,expected_epoch:epoch.unwrap_or(self.0.history.runtime_snapshot(now()).map_err(remote_error)?.privacy_epoch),
             reveal:false,pinned:None,tags:None,content:None,confirm_persistence:None,expected_entry_sha256:None})
     }
-    pub async fn feedback(&self,id:i64,action:dzc_core::api::PrivacyFeedbackAction,epoch:u64,expected:Option<&str>)->Result<dzc_core::api::RuntimeSnapshot,String> {
-        self.check_instance(id,expected)?;
-        if let Some(host)=self.embedded()? {return host.policy_feedback_owned(id,action,epoch).map_err(public_code);}
+    pub async fn feedback(&self,id:i64,action:dzc_core::api::PrivacyFeedbackAction,epoch:u64,expected:Option<&str>,feedback_token:Option<&str>)->Result<dzc_core::api::RuntimeSnapshot,String> {
+        let instance = self.entry_instance(id,expected)?;
+        if let Some(host)=self.embedded()? {
+            if host.instance_id()!=instance {return Err("ClipboardHostInstanceChanged".into());}
+            return host.policy_feedback_owned(id,action,epoch,feedback_token).map_err(public_code);
+        }
         let action=serde_json::to_value(action).map_err(|_|failed())?.as_str().ok_or_else(failed)?.to_owned();
-        let result:DesktopRuntimeValue=self.call(Method::DesktopPrivacyFeedback,DesktopPolicyParams{service_instance_id:self.instance()?,expected_epoch:epoch,id:Some(id),action:Some(action),rule_id:None},"DesktopRuntimeValue").await?;
+        let result:DesktopRuntimeValue=self.call(Method::DesktopPrivacyFeedback,DesktopPolicyParams{service_instance_id:instance,expected_epoch:epoch,id:Some(id),action:Some(action),rule_id:None,feedback_token:feedback_token.map(str::to_owned)},"DesktopRuntimeValue").await?;
         self.snapshot_after(result.privacy)
     }
     pub async fn remove_rule(&self,id:String,epoch:u64,instance:&str)->Result<dzc_core::api::RuntimeSnapshot,String> {
@@ -860,13 +863,16 @@ impl DesktopHost {
             if host.instance_id()!=instance {return Err("ClipboardHostInstanceChanged".into());}
             return host.policy_remove_owned(&id,epoch).map_err(public_code);
         }
-        let result:DesktopRuntimeValue=self.call(Method::DesktopPrivacyRemoveRule,DesktopPolicyParams{service_instance_id:instance.into(),expected_epoch:epoch,id:None,action:None,rule_id:Some(id)},"DesktopRuntimeValue").await?;
+        let result:DesktopRuntimeValue=self.call(Method::DesktopPrivacyRemoveRule,DesktopPolicyParams{service_instance_id:instance.into(),expected_epoch:epoch,id:None,action:None,rule_id:Some(id),feedback_token:None},"DesktopRuntimeValue").await?;
         self.snapshot_after(result.privacy)
     }
     pub async fn policy_decision(&self,id:i64,epoch:u64,expected:Option<&str>)->Result<dzc_core::api::PrivacyDecisionReport,String> {
-        self.check_instance(id,expected)?;
-        if let Some(host)=self.embedded()? {return host.policy_decision_owned(id,epoch).map_err(public_code);}
-        let result:DesktopPolicyDecision=self.call(Method::DesktopPrivacyDecision,DesktopPolicyParams{service_instance_id:self.instance()?,expected_epoch:epoch,id:Some(id),action:None,rule_id:None},"DesktopPolicyDecision").await?;
+        let instance = self.entry_instance(id,expected)?;
+        if let Some(host)=self.embedded()? {
+            if host.instance_id()!=instance {return Err("ClipboardHostInstanceChanged".into());}
+            return host.policy_decision_owned(id,epoch).map_err(public_code);
+        }
+        let result:DesktopPolicyDecision=self.call(Method::DesktopPrivacyDecision,DesktopPolicyParams{service_instance_id:instance,expected_epoch:epoch,id:Some(id),action:None,rule_id:None,feedback_token:None},"DesktopPolicyDecision").await?;
         serde_json::from_value(serde_json::to_value(result).map_err(|_|failed())?).map_err(|_|failed())
     }
     pub async fn policy_rules(&self,epoch:u64,instance:&str)->Result<Vec<dzc_core::api::PrivacyRuleSummary>,String> {
@@ -876,7 +882,7 @@ impl DesktopHost {
         }
         let mut client=self.service_client().await?;
         if client.hello.state.service_instance_id!=instance || self.instance()?!=instance {return Err("ClipboardHostInstanceChanged".into());}
-        let descriptor:BodySnapshot=client.call(Method::DesktopPrivacyRules,DesktopPolicyParams{service_instance_id:instance.into(),expected_epoch:epoch,id:None,action:None,rule_id:None},"BodySnapshot").await.map_err(remote_error)?;
+        let descriptor:BodySnapshot=client.call(Method::DesktopPrivacyRules,DesktopPolicyParams{service_instance_id:instance.into(),expected_epoch:epoch,id:None,action:None,rule_id:None,feedback_token:None},"BodySnapshot").await.map_err(remote_error)?;
         let result:DesktopPolicyRules=client.read_snapshot(descriptor,"DesktopPolicyRules").await.map_err(remote_error)?;
         serde_json::from_value(serde_json::to_value(result.rules).map_err(|_|failed())?).map_err(|_|failed())
     }
@@ -1047,6 +1053,19 @@ impl crate::domain::update_host::UpdateHost for DesktopUpdateHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn policy_feedback_checks_the_original_host_for_persistent_ids() {
+        let history = HistoryService::open_desktop(std::path::Path::new(":memory:")).unwrap();
+        let host = DesktopHost::synthetic_fixture(history, Arc::new(dzc_core::api::SessionHistoryStore::default()));
+        let (_, epoch) = host.queue_state().unwrap();
+        let wrong = Some("previous-host");
+        assert_eq!(host.policy_decision(1, epoch, wrong).await.err().unwrap(), "ClipboardHostInstanceChanged");
+        assert_eq!(
+            host.feedback(1, dzc_core::api::PrivacyFeedbackAction::IgnoreSource, epoch, wrong, None).await.err().unwrap(),
+            "ClipboardHostInstanceChanged",
+        );
+    }
 
     #[tokio::test]
     async fn policy_rule_commands_require_the_list_hosts_identity_and_epoch() {

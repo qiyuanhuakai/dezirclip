@@ -89,6 +89,30 @@ fn snapshot(repo: &SqliteClipboardRepository) -> Vec<Vec<Vec<Value>>> {
 }
 
 #[test]
+fn privacy_feedback_rejects_changes_to_the_original_body_or_source() {
+    for (body, source) in [("changed text", "Synthetic Editor"), ("original text", "Other Editor")] {
+        let repo = memory();
+        let id = repo.save(&entry("original text"), None).unwrap();
+        let observed = repo.policy_entry_authorized(id, &permit(&repo), 1).unwrap();
+        let token = repo.privacy_feedback_token(&observed);
+        repo.conn.lock().unwrap().execute(
+            "UPDATE clipboard_history SET content=?1,source_app=?2 WHERE id=?3",
+            rusqlite::params![body, source, id],
+        ).unwrap();
+        let before = snapshot(&repo);
+        let action = PrivacyFeedbackAction::IgnoreSource;
+        let stale = repo.privacy_feedback_checked(id, None, action, &permit(&repo), 1, Some(&token));
+        assert_eq!(stale.unwrap_err(), "HistoryRevisionChanged");
+        assert_eq!(snapshot(&repo), before);
+
+        let observed = repo.policy_entry_authorized(id, &permit(&repo), 1).unwrap();
+        let fresh = repo.privacy_feedback_token(&observed);
+        repo.privacy_feedback_checked(id, None, action, &permit(&repo), 1, Some(&fresh)).unwrap();
+        assert_eq!(repo.privacy_rule_summaries().unwrap()[0].source_app.as_deref(), Some(source));
+    }
+}
+
+#[test]
 fn exact_exception_is_encrypted_scoped_to_complete_representation_and_reversible() {
     let repo = memory();
     configure_custom(&repo);

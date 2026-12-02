@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -51,6 +52,35 @@ func seedPrivacyRules(t *testing.T, n *nativeMain, rules ...protocol.PolicyRuleV
 	request, ok := n.privacyRules.BeginRead(scope)
 	if !ok || !n.privacyRules.FinishRead(request, scope, rules, nil) {
 		t.Fatal("could not initialize the rule fixture")
+	}
+}
+
+func TestNativePrivacyFeedbackWaitsForTheHostDecision(t *testing.T) {
+	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
+	authority := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 6}
+	confirmation := privacyfeedback.New(authority, 8, "ignore_source")
+	n.privacyDialog = &nativePrivacyDialog{
+		open: true, confirmation: confirmation, prompt: n.text("privacy_feedback_ignore_confirm"),
+	}
+	view := ui.NewTester(func(c *ui.Context) {
+		if dialog := n.privacyDialog; dialog != nil {
+			n.privacyDialogView(c, n.mainKit(), dialog)
+		}
+	}, 470, 430)
+	if _, found := view.Find(n.text("common_confirm")); found {
+		t.Fatal("confirmation appeared before the Host decision")
+	}
+	source, token := "Confirmed Editor", "confirmation"
+	decision := protocol.DesktopPolicyDecision{SourceApp: &source, FeedbackToken: &token}
+	if !confirmation.FinishDecision(authority, decision, nil) {
+		t.Fatal("could not finish the Host decision")
+	}
+	view.Frame()
+	if _, found := view.Find(n.text("common_confirm")); !found || !strings.Contains(strings.Join(view.Texts(), "\n"), source) {
+		t.Fatal("the dialog must show the source from the Host decision")
+	}
+	if err := view.Click(n.text("common_cancel")); err != nil || n.privacyDialog != nil {
+		t.Fatalf("cancel did not retire the dialog: %v", err)
 	}
 }
 

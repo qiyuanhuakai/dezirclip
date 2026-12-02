@@ -30,6 +30,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 )
@@ -882,9 +883,24 @@ func TestReactLibraryWithService(t *testing.T) {
 		t.Fatal("source icon differs from installed application icon")
 	}
 	action := "ignore_source"
-	policy := protocol.DesktopPolicyParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Id: &params.Id, Action: &action}
-	if decision, err := library.PolicyDecision(ctx, policy); err != nil || decision.Reason == "" {
+	presentation := protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}
+	feedback := privacyfeedback.New(presentation, params.Id, action)
+	decision, err := library.PolicyDecision(ctx, feedback.DecisionRequest())
+	if err != nil || decision.Reason == "" || decision.SourceApp == nil ||
+		!feedback.FinishDecision(presentation, decision, err) || feedback.Failed() {
 		t.Fatalf("policy decision: %+v %v", decision, err)
+	}
+	policy, ok := feedback.Confirm(presentation)
+	if !ok {
+		t.Fatal("could not confirm the decision")
+	}
+	wrongDecision := policy
+	otherToken := strings.Repeat("0", 64)
+	wrongDecision.FeedbackToken = &otherToken
+	var feedbackError *client.RemoteError
+	if _, err := library.PolicyFeedback(ctx, wrongDecision); !errors.As(err, &feedbackError) ||
+		feedbackError.Code != protocol.WireErrorCodeHistoryRevisionChanged {
+		t.Fatalf("policy accepted a different decision token: %v", err)
 	}
 	changed, err := library.PolicyFeedback(ctx, policy)
 	if err != nil || changed.State.PrivacyEpoch <= epoch {

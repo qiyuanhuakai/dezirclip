@@ -42,7 +42,35 @@ mod tests {
     }
     fn call(host:&Host,session:&Session,method:Method,id:i64,action:Option<&str>,rule:Option<&str>)->Response {
         let state=host.snapshot().unwrap();
-        host.dispatch(session,Request{request_id:"policy-fixture".into(),method,params:serde_json::to_value(DesktopPolicyParams{service_instance_id:state.service_instance_id,expected_epoch:state.privacy_epoch,id:Some(id),action:action.map(str::to_owned),rule_id:rule.map(str::to_owned)}).unwrap()})
+        host.dispatch(session,Request{request_id:"policy-fixture".into(),method,params:serde_json::to_value(DesktopPolicyParams{service_instance_id:state.service_instance_id,expected_epoch:state.privacy_epoch,id:Some(id),action:action.map(str::to_owned),rule_id:rule.map(str::to_owned),feedback_token:None}).unwrap()})
+    }
+
+    #[test]
+    fn privacy_feedback_rejects_same_id_ram_edits_after_the_decision() {
+        let (host, _) = host();
+        let desktop = session(&host, ClientRole::Desktop, true);
+        host.session.lock().unwrap().push_back(entry(-1, "original RAM text"));
+        let assess = || -> DesktopPolicyDecision {
+            let report = call(&host, &desktop, Method::DesktopPrivacyDecision, -1, None, None);
+            serde_json::from_value(report.result.unwrap()).unwrap()
+        };
+        let before = assess();
+        host.session.lock().unwrap()[0].content = "changed RAM text".into();
+        let state = host.snapshot().unwrap();
+        let submit = |token: Option<String>| {
+            host.dispatch(&desktop, Request {
+                request_id: "feedback-fixture".into(),
+                method: Method::DesktopPrivacyFeedback,
+                params: serde_json::json!({
+                    "service_instance_id": state.service_instance_id, "expected_epoch": state.privacy_epoch,
+                    "id": -1, "action": "ignore_source", "feedback_token": token.unwrap(),
+                }),
+            })
+        };
+        assert_eq!(submit(before.feedback_token).error.unwrap().code, WireErrorCode::HistoryRevisionChanged);
+        assert!(host.history.privacy_policy().rules().unwrap().is_empty());
+        assert!(submit(assess().feedback_token).error.is_none());
+        assert_eq!(host.history.privacy_policy().rules().unwrap().len(), 1);
     }
 
     #[test]
@@ -143,11 +171,11 @@ impl Host {
         Ok(snapshot)
     }
     /// Trusted in-process Desktop facade; no body is serialized through IPC.
-    pub fn policy_feedback_owned(&self,id:i64,action:dzc_core::api::PrivacyFeedbackAction,epoch:u64)->Result<dzc_core::api::RuntimeSnapshot,WireErrorCode> {
+    pub fn policy_feedback_owned(&self,id:i64,action:dzc_core::api::PrivacyFeedbackAction,epoch:u64,feedback_token:Option<&str>)->Result<dzc_core::api::RuntimeSnapshot,WireErrorCode> {
         let _request=self.requests.lock().map_err(|_|WireErrorCode::Unavailable)?;
         let permit=self.policy_permit(epoch)?;let now=crate::router::now_ms()?;
         let result=if id<0 {let mut entries=self.session.lock().map_err(|_|WireErrorCode::Unavailable)?;let row=entries.iter_mut().find(|row|row.id==id).ok_or(WireErrorCode::NotFound)?;
-            self.history.privacy_policy().feedback_for_session(row,action,&permit,now)}else{self.history.privacy_policy().feedback(id,action,&permit,now)};
+            self.history.privacy_policy().feedback_for_session_checked(row,action,&permit,now,feedback_token)}else{self.history.privacy_policy().feedback_checked(id,action,&permit,now,feedback_token)};
         self.finish_policy(result)
     }
     pub fn policy_remove_owned(&self,id:&str,epoch:u64)->Result<dzc_core::api::RuntimeSnapshot,WireErrorCode> {
@@ -197,8 +225,8 @@ impl Host {
             let id=request.id.ok_or(WireErrorCode::InvalidRequest)?;
             let action=serde_json::from_value(serde_json::Value::String(request.action.ok_or(WireErrorCode::InvalidRequest)?)).map_err(|_|WireErrorCode::InvalidRequest)?;
             if id<0 {let mut entries=self.session.lock().map_err(|_|WireErrorCode::Unavailable)?;let entry=entries.iter_mut().find(|entry|entry.id==id).ok_or(WireErrorCode::NotFound)?;
-                policy.feedback_for_session(entry,action,&permit,now)}
-            else {policy.feedback(id,action,&permit,now)}
+                policy.feedback_for_session_checked(entry,action,&permit,now,request.feedback_token.as_deref())}
+            else {policy.feedback_checked(id,action,&permit,now,request.feedback_token.as_deref())}
         }else {
             let id=request.rule_id.ok_or(WireErrorCode::InvalidRequest)?;
             let mut entries=self.session.lock().map_err(|_|WireErrorCode::Unavailable)?;

@@ -4,8 +4,8 @@ use dzc_core::api::{PrivacyDecisionReport,PrivacyFeedbackAction,PrivacyRuleSumma
 use tauri::{AppHandle,Emitter,Manager};
 
 #[tauri::command]
-pub async fn privacy_feedback(app:AppHandle,id:i64,expected_epoch:u64,action:PrivacyFeedbackAction,expected_host_instance_id:Option<String>)->Result<RuntimeSnapshot,String> {
-    let result=app.state::<DesktopHost>().feedback(id,action,expected_epoch,expected_host_instance_id.as_deref()).await?;
+pub async fn privacy_feedback(app:AppHandle,id:i64,expected_epoch:u64,action:PrivacyFeedbackAction,expected_host_instance_id:Option<String>,feedback_token:Option<String>)->Result<RuntimeSnapshot,String> {
+    let result=app.state::<DesktopHost>().feedback(id,action,expected_epoch,expected_host_instance_id.as_deref(),feedback_token.as_deref()).await?;
     let _=app.emit("clipboard-changed",());Ok(result)
 }
 #[tauri::command]
