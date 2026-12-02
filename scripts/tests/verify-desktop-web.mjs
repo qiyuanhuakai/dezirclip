@@ -41,6 +41,8 @@ try {
     window.__dezirclipSmokeQuickPastes = [];
     window.__dezirclipSmokePrivacyChanges = [];
     window.__dezirclipSmokePrivacyFeedback = [];
+    window.__dezirclipSmokePrivacyText = [];
+    const privacyText = {};
     const layouts = [];
     let savedLayout = "list";
     window.__dezirclipSmokeLayouts = layouts;
@@ -100,7 +102,7 @@ try {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
-            "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
+            "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout, ...privacyText,
           };
         }
         if (command === "list_system_fonts") return [];
@@ -111,6 +113,16 @@ try {
         }
         if (command === "get_clipboard_host_status") return privacyStatus();
         if (command === "get_privacy_rules") return [];
+        if (command === "save_privacy_text") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch ||
+              args.expectedValue !== (privacyText[args.key] ?? "")) throw new Error("Stale privacy text draft");
+          window.__dezirclipSmokePrivacyText.push(args);
+          privacyText[args.key] = args.value;
+          epoch++;
+          emitNative("privacy-state-changed", null);
+          emitNative("settings-changed", null);
+          return null;
+        }
         if (command === "get_privacy_decision") {
           if (args.id !== 82 || args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) {
             throw new Error("PrivacyEpochChanged");
@@ -290,6 +302,17 @@ try {
     { enabled: false, durationMs: null, expectedHostInstanceId: "web-smoke", expectedEpoch: 1 },
   ]);
 
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
+  const exclusionEditor = page.getByRole("textbox", { name: "Do not record these apps" });
+  await exclusionEditor.fill("Fixture Editor", { timeout: 5000 });
+  await page.getByRole("button", { name: "Close", exact: true }).evaluate(button => button.click());
+  await page.waitForFunction(() => window.__dezirclipSmokePrivacyText.length === 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyText), [
+    { key: "app.excluded_source_apps", value: "Fixture Editor", expectedValue: "",
+      expectedHostInstanceId: "web-smoke", expectedEpoch: 2 },
+  ]);
+
   url.searchParams.delete("os");
   url.searchParams.set("drag", "1");
   await page.goto(url.href);
@@ -371,7 +394,7 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session and feedback controls, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

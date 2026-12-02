@@ -16,6 +16,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -88,10 +89,10 @@ type nativeMain struct {
 	privacyKindsOpen      bool
 	privacyCustomOpen     bool
 	focusPrivacyRules     bool
-	sourceExclusions      nativePrivacyTextDraft
-	customPrivacyRules    nativePrivacyTextDraft
+	sourceExclusions      privacytexts.Draft
+	customPrivacyRules    privacytexts.Draft
 	privacyTextTimer      *time.Timer
-	privacyTextWrite      *nativePrivacyTextWrite
+	privacyTextWrite      *privacytexts.Write
 	privacyRules          nativePrivacyRules
 	privacyDialog         *nativePrivacyDialog
 	shortcut              *nativeShortcutForm
@@ -516,7 +517,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 		}
 	}
 	if reset {
-		n.sourceExclusions, n.customPrivacyRules = nativePrivacyTextDraft{}, nativePrivacyTextDraft{}
+		n.sourceExclusions, n.customPrivacyRules = privacytexts.Draft{}, privacytexts.Draft{}
 		n.mutating, n.resetOpen = false, false
 		n.resetOpacityPreviews()
 	}

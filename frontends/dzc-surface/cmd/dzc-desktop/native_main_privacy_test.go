@@ -165,7 +165,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	}
 	view.ClickAt(labelBox.X+12, labelBox.Y+labelBox.H+30)
 	view.Type("Example Editor.exe")
-	if draft := n.sourceExclusions; !draft.editing || !draft.dirty || draft.value != "Example Editor.exe" {
+	if draft := n.sourceExclusions; !draft.Editing || !draft.Dirty || draft.Value != "Example Editor.exe" {
 		t.Fatalf("typed exclusions were not held in an active draft: %+v", draft)
 	}
 	if view.HasText(n.text("common_save")) {
@@ -175,7 +175,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	if err := view.Click(n.text("common_close")); err != nil {
 		t.Fatal(err)
 	}
-	if draft := n.sourceExclusions; n.showSettings || draft.editing || !draft.dirty || draft.value != "Example Editor.exe" {
+	if draft := n.sourceExclusions; n.showSettings || draft.Editing || !draft.Dirty || draft.Value != "Example Editor.exe" {
 		t.Fatalf("closing settings should queue the inactive draft: %+v", draft)
 	}
 	setHistoryInstance(&n.history, "profile-b")
@@ -183,7 +183,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	n.openSettings()
 	n.settingsSection = "privacy"
 	view.Frame()
-	if draft := n.sourceExclusions; draft.dirty || draft.value != "Other Editor" || draft.instance != "profile-b" {
+	if draft := n.sourceExclusions; draft.Dirty || draft.Value != "Other Editor" || draft.Instance != "profile-b" {
 		t.Fatalf("a different profile inherited the previous draft: %+v", draft)
 	}
 }
@@ -204,7 +204,7 @@ func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 	before := time.Now()
 	view.Type("example-[0-9]+")
 	draft := &n.customPrivacyRules
-	if !draft.dirty || draft.value != "example-[0-9]+" || !draft.ready.After(before) {
+	if !draft.Dirty || draft.Value != "example-[0-9]+" || !draft.Ready.After(before) {
 		t.Fatalf("custom pattern did not request a delayed save: %+v", draft)
 	}
 	if view.HasText(n.text("common_save")) {

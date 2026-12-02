@@ -195,14 +195,12 @@ const SettingsGroups = ({
             </div>
 
             <div className="settings-group-slot" hidden={!shown("privacy")}>
-                <PrivacySettingsGroup t={t} collapsed={isCollapsed("privacy")} onToggle={() => collapse("privacy")}
-                    LabelWithHint={LabelWithHint} appSettings={settings.appSettings} saveAppSetting={saveAppSetting}
+                <PrivacySettingsGroup t={t} visible={shown("privacy")} collapsed={isCollapsed("privacy")} onToggle={() => collapse("privacy")}
+                    LabelWithHint={LabelWithHint} appSettings={settings.appSettings}
                     privacyProtection={settings.privacyProtection}
                     setPrivacyProtection={settings.setPrivacyProtection}
                     privacyProtectionKinds={settings.privacyProtectionKinds}
                     setPrivacyProtectionKinds={settings.setPrivacyProtectionKinds}
-                    privacyProtectionCustomRules={settings.privacyProtectionCustomRules}
-                    setPrivacyProtectionCustomRules={settings.setPrivacyProtectionCustomRules}
                     privacyKindsOpen={privacyKindsOpen}
                     setPrivacyKindsOpen={setPrivacyKindsOpen}
                     privacyRulesOpen={privacyRulesOpen}

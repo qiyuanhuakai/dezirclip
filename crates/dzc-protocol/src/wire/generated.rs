@@ -1547,6 +1547,8 @@ pub struct CaptureSettingParams {
     pub expected_epoch: u64,
     pub key: String,
     pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_value: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

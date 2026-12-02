@@ -1,9 +1,10 @@
 import { PrivacyDetectionOptions, PrivacyPatternsField, SourceExclusionField } from "@deziro/ui-react/components/PrivacySettings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
-import { useCallback, useLayoutEffect, useRef, useState, type ComponentType } from "react";
+import type { ComponentType } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
-import { refreshPrivacyState } from "../../../../shared/lib/privacySession";
+import { usePrivacyTextDrafts } from "../../hooks/usePrivacyTextDrafts";
+import { sourceExclusionsKey, customPatternsKey } from "../../controller/privacyTextDrafts";
 import { PrivacySessionSection } from "./PrivacySessionSection";
 import PrivacyRulesManager from "./PrivacyRulesManager";
 import type { LabelWithHintProps } from "../SettingsPanel.types";
@@ -11,16 +12,14 @@ import type { LabelWithHintProps } from "../SettingsPanel.types";
 interface PrivacySettingsGroupProps {
     t: (key: string) => string;
     collapsed: boolean;
+    visible?: boolean;
     onToggle: () => void;
     LabelWithHint: ComponentType<LabelWithHintProps>;
     appSettings: Record<string, string>;
-    saveAppSetting: (key: string, value: string) => void | Promise<boolean | void>;
     privacyProtection: boolean;
     setPrivacyProtection: (val: boolean) => void;
     privacyProtectionKinds: string[];
     setPrivacyProtectionKinds: (val: string[]) => void;
-    privacyProtectionCustomRules: string;
-    setPrivacyProtectionCustomRules: (val: string) => void;
     privacyKindsOpen: boolean;
     setPrivacyKindsOpen: (val: boolean) => void;
     privacyRulesOpen: boolean;
@@ -28,78 +27,9 @@ interface PrivacySettingsGroupProps {
 }
 
 export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
-    const [rulesDraft, setRulesDraft] = useState<string | null>(null);
-    const [rulesSaveFailed, setRulesSaveFailed] = useState(false);
-    const pendingRules = useRef<string | null>(null);
-    const editingRules = useRef(false);
-    const savingRules = useRef(false);
-    const rulesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const flushRules = async () => {
-        if (savingRules.current) return;
-        savingRules.current = true;
-        try {
-            while (pendingRules.current !== null && rulesTimer.current === null) {
-                const rules: string = pendingRules.current;
-                if (import.meta.env.MODE === "mygo") await refreshPrivacyState();
-                await invoke("set_privacy_protection_custom_rules", { rules });
-                if (pendingRules.current === rules) {
-                    pendingRules.current = null;
-                    props.setPrivacyProtectionCustomRules(rules);
-                    if (!editingRules.current) setRulesDraft(null);
-                }
-            }
-        } catch {
-            setRulesSaveFailed(true);
-        } finally {
-            savingRules.current = false;
-        }
-    };
-
-    const saveRules = (value: string) => {
-        pendingRules.current = value;
-        setRulesDraft(value);
-        setRulesSaveFailed(false);
-        if (rulesTimer.current !== null) clearTimeout(rulesTimer.current);
-        rulesTimer.current = setTimeout(() => {
-            rulesTimer.current = null;
-            void flushRules();
-        }, 250);
-    };
-
-    const excludedSourceApps = props.appSettings['app.excluded_source_apps'] || '';
-    const [excludedSourceAppsDraft, setExcludedSourceAppsDraft] = useState<string | null>(null);
-    const [exclusionsSaveFailed, setExclusionsSaveFailed] = useState(false);
-    const pendingExclusions = useRef<string | null>(null);
-    const exclusionsWrite = useRef<{ value: string } | null>(null);
-    const exclusionsWriter = useRef(props.saveAppSetting);
-    exclusionsWriter.current = props.saveAppSetting;
-
-    const saveExclusions = useCallback(() => {
-        const value = pendingExclusions.current;
-        if (value === null || exclusionsWrite.current?.value === value) return;
-        const request = { value };
-        exclusionsWrite.current = request;
-        const finish = (saved: boolean) => {
-            if (exclusionsWrite.current !== request) return;
-            exclusionsWrite.current = null;
-            if (pendingExclusions.current !== value) return;
-            setExclusionsSaveFailed(!saved);
-            if (saved) {
-                pendingExclusions.current = null;
-                setExcludedSourceAppsDraft(null);
-            }
-        };
-        void (async () => {
-            try {
-                finish((await exclusionsWriter.current("excluded_source_apps", value)) !== false);
-            } catch {
-                finish(false);
-            }
-        })();
-    }, []);
-    useLayoutEffect(() => {
-        if (!props.collapsed) return saveExclusions;
-    }, [props.collapsed, saveExclusions]);
+    const drafts = usePrivacyTextDrafts(props.appSettings, props.visible !== false && !props.collapsed, props.privacyRulesOpen);
+    const exclusions = drafts.view(sourceExclusionsKey);
+    const rules = drafts.view(customPatternsKey);
     return <div className={`settings-group ${props.collapsed ? "collapsed" : ""}`}>
         <div className="group-header" onClick={props.onToggle}>
             <h3>{props.t("privacy_settings")}</h3>
@@ -130,19 +60,18 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                         <SourceExclusionField
                             aria-label={props.t('excluded_source_apps')}
                             placeholder={props.t('excluded_source_apps_placeholder')}
-                            value={excludedSourceAppsDraft ?? excludedSourceApps}
+                            value={exclusions.value} readOnly={drafts.disabled}
                             onFocus={() => invoke('focus_clipboard_window').catch(console.error)}
-                            onChange={({ target: { value } }) => {
-                                pendingExclusions.current = value;
-                                setExcludedSourceAppsDraft(value);
-                                setExclusionsSaveFailed(false);
-                            }}
-                            onBlur={saveExclusions}
+                            onCompositionStart={() => drafts.startComposition(sourceExclusionsKey)}
+                            onCompositionEnd={event => drafts.edit(sourceExclusionsKey, event.currentTarget.value, true)}
+                            onChange={event => drafts.edit(sourceExclusionsKey, event.currentTarget.value)}
+                            onBlur={() => drafts.finish(sourceExclusionsKey)}
                             spellCheck={false}
                         />
-                        {exclusionsSaveFailed && (
+                        {exclusions.failed && (
                             <p role="alert">{props.t("privacy_rules_save_failed")}{" "}
-                                <button type="button" className="btn-icon settings-action" onClick={saveExclusions}>
+                                <button type="button" className="btn-icon settings-action" disabled={drafts.disabled}
+                                    onClick={() => drafts.retry(sourceExclusionsKey)}>
                                     {props.t("common_retry")}
                                 </button>
                             </p>
@@ -203,26 +132,20 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                             <PrivacyPatternsField
                                 aria-label={props.t("privacy_protection_custom_rules")}
                                 placeholder={props.t('privacy_protection_custom_rules_placeholder')}
-                                value={rulesDraft ?? props.privacyProtectionCustomRules}
+                                value={rules.value} readOnly={drafts.disabled}
                                 onFocus={() => {
-                                    editingRules.current = true;
                                     if (import.meta.env.MODE !== "mygo") void invoke("focus_clipboard_window").catch(console.error);
                                 }}
-                                onBlur={() => {
-                                    editingRules.current = false;
-                                    if (rulesTimer.current !== null) {
-                                        clearTimeout(rulesTimer.current);
-                                        rulesTimer.current = null;
-                                        void flushRules();
-                                    }
-                                    if (pendingRules.current === null) setRulesDraft(null);
-                                }}
-                                onChange={e => { void saveRules(e.target.value); }}
+                                onCompositionStart={() => drafts.startComposition(customPatternsKey)}
+                                onCompositionEnd={event => drafts.edit(customPatternsKey, event.currentTarget.value, true)}
+                                onBlur={() => drafts.finish(customPatternsKey)}
+                                onChange={event => drafts.edit(customPatternsKey, event.currentTarget.value)}
                             />
                         )}
-                        {rulesSaveFailed && rulesDraft !== null && (
+                        {rules.failed && (
                             <p role="alert">{props.t("privacy_rules_save_failed")}{" "}
-                                <button type="button" className="btn-icon settings-action" onClick={() => { void saveRules(rulesDraft); }}>
+                                <button type="button" className="btn-icon settings-action" disabled={drafts.disabled}
+                                    onClick={() => drafts.retry(customPatternsKey)}>
                                     {props.t("common_retry")}
                                 </button>
                             </p>

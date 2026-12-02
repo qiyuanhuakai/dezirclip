@@ -61,7 +61,6 @@ export const useAppState = (): AppState => {
     "email",
     "secret"
   ]);
-  const [privacyProtectionCustomRules, setPrivacyProtectionCustomRules] = useState<string>("");
   const [captureFiles, setCaptureFiles] = useState(true);
   const [captureRichText, setCaptureRichText] = useState(false);
   const [richTextSnapshotPreview, setRichTextSnapshotPreview] = useState(false);
@@ -179,8 +178,6 @@ export const useAppState = (): AppState => {
     setPrivacyProtection,
     privacyProtectionKinds,
     setPrivacyProtectionKinds,
-    privacyProtectionCustomRules,
-    setPrivacyProtectionCustomRules,
     captureFiles,
     setCaptureFiles,
     captureRichText,

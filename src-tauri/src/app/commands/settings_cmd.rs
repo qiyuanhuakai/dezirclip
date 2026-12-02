@@ -66,6 +66,11 @@ fn apply_setting_state_update(
                 *rules = crate::services::source_exclusion::parse_excluded_source_apps(value);
             }
         }
+        "app.privacy_protection_custom_rules" => {
+            if let Ok(mut rules) = settings_state.privacy_protection_custom_rules.lock() {
+                *rules = value.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect();
+            }
+        }
         "app.edge_docking" => {
             settings_state
                 .edge_docking
@@ -405,14 +410,35 @@ pub async fn set_privacy_protection_custom_rules(
     state: State<'_, crate::app_state::SettingsState>,
     rules: String,
 ) -> AppResult<()> {
-    let list = rules
-        .lines()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect::<Vec<_>>();
-    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection_custom_rules", rules).await?;
-    *state.privacy_protection_custom_rules.lock().unwrap()=list;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection_custom_rules", rules.clone()).await?;
+    apply_setting_state_update(&app, &state, "app.privacy_protection_custom_rules", &rules);
     crate::app::ipc_host::notify_privacy_change(&app).await.map_err(AppError::Validation)?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn save_privacy_text(
+    app: AppHandle,
+    state: State<'_, SettingsState>,
+    key: String,
+    value: String,
+    expected_value: String,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> AppResult<()> {
+    let host = app.state::<crate::app::ipc_host::DesktopHost>();
+    host.save_privacy_text(dzc_host::wire::CaptureSettingParams {
+        service_instance_id: expected_host_instance_id.clone(),
+        expected_epoch,
+        key: key.clone(),
+        value: value.clone(),
+        expected_value: Some(expected_value),
+    }).await?;
+    if host.instance().as_deref() == Ok(expected_host_instance_id.as_str()) {
+        apply_setting_state_update(&app, &state, &key, &value);
+        let _ = crate::app::ipc_host::notify_privacy_change(&app).await;
+        let _ = app.emit("settings-changed", ());
+    }
     Ok(())
 }
 

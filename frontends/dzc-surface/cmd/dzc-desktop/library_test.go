@@ -549,6 +549,38 @@ func TestReactLibraryWithService(t *testing.T) {
 			}
 		}
 	})
+	t.Run("privacy text draft receipts", func(t *testing.T) {
+		const key = "app.privacy_protection_custom_rules"
+		original := "backup example\napp credential"
+		request := protocol.CaptureSettingParams{
+			ServiceInstanceId: instance, ExpectedEpoch: epoch, Key: key,
+			Value: original + "\nnew credential", ExpectedValue: &original,
+		}
+		if err := library.SavePrivacyText(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		status, err := library.Status(ctx)
+		if err != nil || status.State.PrivacyEpoch <= epoch {
+			t.Fatalf("privacy policy did not advance: %+v %v", status.State, err)
+		}
+		epoch = status.State.PrivacyEpoch
+		stale := request
+		stale.ExpectedEpoch = epoch
+		stale.Value = "must not overwrite"
+		if err := library.SavePrivacyText(ctx, stale); err == nil {
+			t.Fatal("accepted a stale draft with the latest epoch")
+		}
+		original = request.Value
+		request.ExpectedEpoch, request.Value = epoch, "backup example\napp credential"
+		if err := library.SavePrivacyText(ctx, request); err != nil {
+			t.Fatal(err)
+		}
+		status, err = library.Status(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		epoch = status.State.PrivacyEpoch
+	})
 	if err := library.SetWindowPinned(ctx, true, epoch); err != nil {
 		t.Fatal(err)
 	}

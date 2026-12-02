@@ -181,12 +181,26 @@ impl SqliteClipboardRepository {
     }
 
     pub(crate) fn set_settings_at_epoch(&self, settings: &[(&str, &str)], epoch: u64) -> CoreResult<()> {
+        self.set_settings_checked(settings, epoch, None)
+    }
+
+    pub(crate) fn set_setting_if_unchanged(&self, key: &str, value: &str, epoch: u64, expected: &str) -> CoreResult<()> {
+        self.set_settings_checked(&[(key, value)], epoch, Some((key, expected)))
+    }
+
+    fn set_settings_checked(&self, settings: &[(&str, &str)], epoch: u64, expected: Option<(&str, &str)>) -> CoreResult<()> {
         let database = |error: rusqlite::Error| CoreError::from(error.to_string());
         let mut connection = self.conn.lock().map_err(|_| CoreError::from("CaptureSettingsUnavailable".to_owned()))?;
         let transaction = connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(database)?;
         let state = crate::api::privacy_session::snapshot_with_conn(&transaction, chrono::Utc::now().timestamp_millis())
             .map_err(|error| CoreError::from(error.to_string()))?;
         if state.privacy_epoch != epoch { return Err(CoreError::from("PrivacyEpochChanged".to_owned())); }
+        if let Some((key, expected)) = expected {
+            let saved = SqliteSettingsRepository::get_raw(&transaction, key).map_err(|e| CoreError::from(e.to_string()))?;
+            if saved.as_deref().unwrap_or("") != expected {
+                return Err(CoreError::from("HistoryRevisionChanged".to_owned()));
+            }
+        }
         for &(key, value) in settings {
             super::settings_repo::SqliteSettingsRepository::write_value(&transaction, key, value).map_err(database)?;
         }

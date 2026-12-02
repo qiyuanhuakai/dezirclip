@@ -333,6 +333,7 @@ fn main() {
             app::commands::set_privacy_protection,
             app::commands::set_privacy_protection_kinds,
             app::commands::set_privacy_protection_custom_rules,
+            app::commands::save_privacy_text,
             app::commands::reset_settings,
             app::commands::set_sound_enabled,
             app::commands::set_arrow_key_selection,

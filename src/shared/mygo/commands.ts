@@ -148,6 +148,10 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
     return library("SetSetting", "app.privacy_protection_kinds", args.kinds.join(","), currentEpoch());
   },
   set_privacy_protection_custom_rules: args => library("SetSetting", "app.privacy_protection_custom_rules", args.rules, currentEpoch()),
+  save_privacy_text: args => library("SavePrivacyText", {
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
+    key: args.key, value: args.value, expected_value: args.expectedValue,
+  }),
   get_privacy_rules: args => library("PolicyRulesOwned", {
     service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
   }),

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -117,46 +117,14 @@ const (
 	privacyTextTimeout      = 4 * time.Second
 )
 
-type nativePrivacyTextDraft struct {
-	instance, value                   string
-	editing, composing, dirty, failed bool
-	private                           bool
-	ready                             time.Time
-	pending                           *nativePrivacyTextWrite
+func (n *nativeMain) privacyText(draft *privacytexts.Draft, key string) {
+	draft.Sync(n.history.State().ServiceInstanceId, n.preferences[key])
 }
 
-type nativePrivacyTextWrite struct {
-	value string
-	done  chan struct{}
-	err   error
-}
-
-func (n *nativeMain) privacyText(draft *nativePrivacyTextDraft, key string) string {
-	saved := n.preferences[key]
-	instance := n.history.State().ServiceInstanceId
-	if instance != "" && instance != draft.instance {
-		*draft = nativePrivacyTextDraft{instance: instance, value: saved, private: n.private}
-	}
-	if !draft.dirty && draft.pending == nil {
-		draft.value = saved
-	}
-	return saved
-}
-
-func (n *nativeMain) observePrivacyText(draft *nativePrivacyTextDraft, field ui.Element, previous, saved string, delay time.Duration) {
-	draft.composing = field.Composing()
-	draft.editing = field.Focused() || draft.composing
-	if draft.value == previous {
+func (n *nativeMain) observePrivacyText(draft *privacytexts.Draft, field ui.Element, delay time.Duration) {
+	if !draft.Observe(field.Focused(), field.Composing(), n.private, time.Now(), delay) {
 		return
 	}
-	draft.dirty, draft.failed = draft.value != saved, false
-	if n.history.State().ServiceInstanceId == draft.instance {
-		draft.private = n.private
-	}
-	if delay == 0 {
-		return
-	}
-	draft.ready = time.Now().Add(delay)
 	if window := n.window; window != nil {
 		if n.privacyTextTimer != nil {
 			n.privacyTextTimer.Stop()
@@ -175,26 +143,25 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
 	label := n.text("excluded_source_apps")
 	hint := n.text("excluded_source_apps_hint") + "\n" + n.text("privacy_rules_legacy_exclusions_hint")
 	draft := &n.sourceExclusions
-	saved := n.privacyText(draft, sourceExclusionsSetting)
-	disabled := n.session == nil || draft.instance == "" || n.mutating
+	n.privacyText(draft, sourceExclusionsSetting)
+	disabled := n.session == nil || draft.Instance == "" || n.mutating
 	kit.SettingsField(c.Key(sourceExclusionsSetting), uikit.SettingsFieldOptions{Stacked: true}).
 		ColumnSpan(-1).Children(func() {
 		kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		previous := draft.value
-		field := kit.SourceExclusionField(c, &draft.value, label, n.text("excluded_source_apps_placeholder")).ReadOnly(disabled)
-		n.observePrivacyText(draft, field, previous, saved, 0)
+		field := kit.SourceExclusionField(c, &draft.Value, label, n.text("excluded_source_apps_placeholder")).ReadOnly(disabled)
+		n.observePrivacyText(draft, field, 0)
 		n.drawPrivacyTextRetry(c, kit, draft, disabled)
 	})
 }
 
-func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *nativePrivacyTextDraft, disabled bool) {
-	if !draft.failed {
+func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *privacytexts.Draft, disabled bool) {
+	if !draft.Failed {
 		return
 	}
 	ui.Column(c.Key("privacy-text-error")).FillWidth().Gap(6).Transition(nativeSettingReveal).Children(func() {
 		ui.Text(c, n.text("privacy_rules_save_failed")).Wrap().TextColor(c.Theme().Danger)
-		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.State().ServiceInstanceId != draft.instance}).Clicked() {
-			draft.failed, draft.private = false, n.private
+		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.State().ServiceInstanceId != draft.Instance}).Clicked() {
+			draft.Retry(n.private)
 		}
 	})
 }
@@ -209,56 +176,29 @@ func (n *nativeMain) savePrivacyTexts(closing bool) {
 	n.savePrivacyText(&n.customPrivacyRules, customPrivacySetting, instance, closing)
 }
 
-func (n *nativeMain) savePrivacyText(draft *nativePrivacyTextDraft, key, instance string, closing bool) {
-	pending := draft.pending
-	if draft.instance == "" || instance != "" && draft.instance != instance || draft.failed ||
-		pending == nil && !draft.dirty || pending != nil && (!closing || pending.value == draft.value) {
+func (n *nativeMain) savePrivacyText(draft *privacytexts.Draft, key, instance string, closing bool) {
+	write := draft.Begin(key, instance, time.Now(), closing)
+	if write == nil {
 		return
 	}
-	if !closing && (draft.composing || draft.editing && (draft.ready.IsZero() || time.Now().Before(draft.ready))) {
-		return
-	}
-	write := &nativePrivacyTextWrite{value: draft.value, done: make(chan struct{})}
 	previous := n.privacyTextWrite
-	draft.pending, n.privacyTextWrite = write, write
-	instance, private := draft.instance, draft.private
+	n.privacyTextWrite = write
 	window, library := n.window, n.library
 	ctx, cancel := context.WithTimeout(context.Background(), privacyTextTimeout)
 	go func() {
-		// The capture setting belongs to the authenticated profile even when its window hides.
 		defer cancel()
-		if previous != nil {
-			select {
-			case <-previous.done:
-			case <-ctx.Done():
-			}
-		}
-		// Capture policy edits advance the epoch. Read it after the prior write
-		// and keep the original Service and privacy mode of the edit.
-		status, err := library.Status(ctx)
-		if err == nil && (status.State.ServiceInstanceId != instance || status.Privacy.Active != private) {
-			err = errors.New("PrivacyEpochChanged")
-		}
-		write.err = err
-		if err == nil {
-			write.err = library.edit(ctx, protocol.MethodDesktopSettingsCaptureSet, protocol.CaptureSettingParams{
-				ServiceInstanceId: instance, ExpectedEpoch: status.State.PrivacyEpoch, Key: key, Value: write.value,
-			})
-		}
-		close(write.done)
+		write.Run(ctx, previous, library)
 		mygo.RunOnMain(func() {
-			if window.IsDestroyed() || draft.pending != write {
+			if window.IsDestroyed() {
 				return
 			}
 			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
-			draft.pending = nil
-			if write.err == nil {
-				draft.dirty = draft.value != write.value
-				if current := n.history.State().ServiceInstanceId; current == "" || current == instance {
-					n.applySavedSetting(key, write.value)
-				}
-			} else if draft.value == write.value {
-				draft.failed = true
+			current, saved := draft.Complete(write)
+			if !current {
+				return
+			}
+			if host := n.history.State().ServiceInstanceId; saved && (host == "" || host == write.Instance) {
+				n.applySavedSetting(key, write.Value)
 			}
 			if n.preferenceVisible(key) || resetWasDisabled != (n.showSettings && n.settingsResetUnavailable()) {
 				window.Invalidate()
@@ -275,7 +215,7 @@ func (n *nativeMain) waitForPrivacyTexts() {
 		timer := time.NewTimer(privacyTextTimeout)
 		defer timer.Stop()
 		select {
-		case <-pending.done:
+		case <-pending.Done():
 		case <-timer.C:
 		}
 	}
@@ -626,15 +566,14 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 	label := n.text("privacy_protection_custom_rules")
 	row := ui.Column(c.Key(customPrivacySetting)).ColumnSpan(-1).FillWidth().MinWidth(0).Gap(5)
 	draft := &n.customPrivacyRules
-	saved := n.privacyText(draft, customPrivacySetting)
-	disabled := n.session == nil || draft.instance == "" || n.mutating
+	n.privacyText(draft, customPrivacySetting)
+	disabled := n.session == nil || draft.Instance == "" || n.mutating
 	row.Children(func() {
 		kit.SettingsDisclosure(c, label, &n.privacyCustomOpen, func() {
 			ui.Column(c.Key("privacy-pattern-editor")).FillWidth().Gap(5).Transition(nativePanelEnter).Children(func() {
-				previous := draft.value
-				field := kit.PrivacyPatternsField(c, &draft.value, label, n.text("privacy_protection_custom_rules_placeholder")).
+				field := kit.PrivacyPatternsField(c, &draft.Value, label, n.text("privacy_protection_custom_rules_placeholder")).
 					ReadOnly(disabled).Tooltip(n.text("privacy_rules_custom_patterns_hint"))
-				n.observePrivacyText(draft, field, previous, saved, privacyTextDelay)
+				n.observePrivacyText(draft, field, privacyTextDelay)
 				n.drawPrivacyTextRetry(c, kit, draft, disabled)
 			})
 		})

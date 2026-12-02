@@ -182,7 +182,7 @@ func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) 
 
 func (n *nativeMain) settingsResetUnavailable() bool {
 	return n.preferenceUnavailable("") || len(n.pendingSettings) != 0 ||
-		n.sourceExclusions.pending != nil || n.customPrivacyRules.pending != nil ||
+		n.sourceExclusions.Pending() || n.customPrivacyRules.Pending() ||
 		n.capturing || n.savingShortcut || n.appearanceBusy || n.queueCount.clearing
 }
 

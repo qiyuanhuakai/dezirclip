@@ -241,6 +241,10 @@ impl HistoryService {
     }
 
     pub fn update_capture_setting(&self, key: &str, value: &str, epoch: u64) -> CoreResult<()> {
+        self.update_capture_setting_checked(key, value, epoch, None)
+    }
+
+    pub fn update_capture_setting_checked(&self, key: &str, value: &str, epoch: u64, expected: Option<&str>) -> CoreResult<()> {
         use super::CoreError;
         if !Self::is_capture_setting(key) || value.len() > 64 * 1024 {
             return Err(CoreError::validation("CaptureSettingsInvalid"));
@@ -254,7 +258,14 @@ impl HistoryService {
         if !valid {
             return Err(CoreError::validation("CaptureSettingsInvalid"));
         }
-        self.repository.set_setting_at_epoch(key, value, epoch)
+        if let Some(expected) = expected {
+            if !matches!(key, "app.excluded_source_apps" | "app.privacy_protection_custom_rules") {
+                return Err(CoreError::validation("CaptureSettingsInvalid"));
+            }
+            self.repository.set_setting_if_unchanged(key, value, epoch, expected)
+        } else {
+            self.repository.set_setting_at_epoch(key, value, epoch)
+        }
     }
 
     /// Existing desktop accelerators reserved by this profile. This fixed list
@@ -271,6 +282,24 @@ impl HistoryService {
 #[cfg(test)]
 mod tests {
     use super::HistoryService;
+
+    #[test]
+    fn privacy_text_write_checks_original_value_and_epoch() {
+        let history = HistoryService::open(std::path::Path::new(":memory:")).unwrap();
+        for key in ["app.excluded_source_apps", "app.privacy_protection_custom_rules"] {
+            let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+            history.update_capture_setting_checked(key, "first", epoch, Some("")).unwrap();
+            let current = history.runtime_snapshot(0).unwrap().privacy_epoch;
+
+            let conflict = history.update_capture_setting_checked(key, "stale", current, Some("")).unwrap_err();
+            assert_eq!(conflict.to_string(), "HistoryRevisionChanged");
+            assert!(history.update_capture_setting_checked(key, "stale", current + 1, Some("first")).is_err());
+            assert_eq!(history.desktop_preferences().unwrap().get(key).map(String::as_str), Some("first"));
+
+            history.update_capture_setting_checked(key, "second", current, Some("first")).unwrap();
+            assert_eq!(history.desktop_preferences().unwrap().get(key).map(String::as_str), Some("second"));
+        }
+    }
 
     #[test]
     fn update_preferences_are_explicit_and_follow_view_mutation_rules() {

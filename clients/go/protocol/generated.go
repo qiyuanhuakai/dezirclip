@@ -1073,6 +1073,7 @@ type CaptureSettingParams struct {
     ExpectedEpoch uint64 `json:"expected_epoch"`
     Key string `json:"key"`
     Value string `json:"value"`
+    ExpectedValue *string `json:"expected_value,omitempty"`
 }
 
 type CaptureSettingValues struct {

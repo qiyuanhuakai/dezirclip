@@ -192,8 +192,6 @@ func (n *nativeMain) view(c *ui.Context) {
 			if !n.settingsPaneVisible("about") {
 				n.drawBackgroundUpdate(c, kit)
 			}
-			n.sourceExclusions.editing, n.sourceExclusions.composing = false, false
-			n.customPrivacyRules.editing, n.customPrivacyRules.composing = false, false
 			kit.WindowContent(c.Key("window-content"), func() {
 				switch {
 				case n.showSettings:
@@ -207,6 +205,8 @@ func (n *nativeMain) view(c *ui.Context) {
 					n.historyView(c, kit, width)
 				}
 			})
+			n.sourceExclusions.FinishFrame()
+			n.customPrivacyRules.FinishFrame()
 			n.savePrivacyTexts(false)
 			if n.notice != "" {
 				ui.Text(c.Key("window-notice"), n.notice).Padding(4, 8).TextColor(c.Theme().TextMuted)

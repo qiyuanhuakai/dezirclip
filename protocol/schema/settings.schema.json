@@ -80,6 +80,10 @@
         "value": {
           "type": "string",
           "maxLength": 65536
+        },
+        "expected_value": {
+          "type": "string",
+          "maxLength": 65536
         }
       },
       "required": [

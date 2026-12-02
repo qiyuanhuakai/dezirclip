@@ -47,8 +47,6 @@ export interface SettingsPanelProps {
     readonly privacyProtection: boolean;
     readonly privacyProtectionKinds: string[];
     readonly setPrivacyProtectionKinds: (val: string[]) => void;
-    readonly privacyProtectionCustomRules: string;
-    readonly setPrivacyProtectionCustomRules: (val: string) => void;
     readonly hotkey: string;
     readonly registryWinVEnabled: boolean;
     readonly setRegistryWinVEnabled: (val: boolean) => void;

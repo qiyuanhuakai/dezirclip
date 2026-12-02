@@ -94,8 +94,6 @@ function makeSettingsPanelProps(): SettingsPanelProps {
     privacyProtection: false,
     privacyProtectionKinds: [],
     setPrivacyProtectionKinds: noop,
-    privacyProtectionCustomRules: "",
-    setPrivacyProtectionCustomRules: noop,
     hotkey: "",
     registryWinVEnabled: false,
     setRegistryWinVEnabled: noop,

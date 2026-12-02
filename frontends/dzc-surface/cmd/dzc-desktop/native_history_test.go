@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 )
 
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
@@ -419,7 +420,7 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		showSettings: true, settingsSection: "privacy",
 		settingsOpen:        map[string]*bool{"privacy": &open},
 		pendingSettings:     map[string]string{"app.privacy_protection": "false"},
-		sourceExclusions:    nativePrivacyTextDraft{instance: "host", value: "Draft", dirty: true},
+		sourceExclusions:    privacytexts.Draft{Instance: "host", Value: "Draft", Dirty: true},
 		surfaceOpacityDraft: &opacity, temporarySearch: true,
 		emoji: &nativeEmojiPanel{
 			query:   "heart",
@@ -437,7 +438,7 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 	n.retireSession(true)
 	if !n.showSettings || n.settingsSection != "privacy" || !*n.settingsOpen["privacy"] ||
 		n.settingsScroll.Y != 120 || n.settingsStackScroll.Y != 160 || !n.temporarySearch ||
-		n.sourceExclusions.value != "Draft" || n.surfaceOpacityDraft != &opacity ||
+		n.sourceExclusions.Value != "Draft" || n.surfaceOpacityDraft != &opacity ||
 		n.displayedToggle("app.privacy_protection", true) {
 		t.Fatal("renewing the privacy snapshot discarded settings or reverted the pending switch")
 	}

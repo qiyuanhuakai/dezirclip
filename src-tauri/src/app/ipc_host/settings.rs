@@ -44,12 +44,19 @@ impl DesktopHost {
                     expected_epoch: access.expected_epoch,
                     key: key.into(),
                     value,
+                    expected_value: None,
                 },
                 "OperationResult",
             )
             .await
         }
         .map_err(AppError::Validation)?;
+        confirm_setting(result, "SettingsWriteUnconfirmed")
+    }
+
+    pub(crate) async fn save_privacy_text(&self, change: CaptureSettingParams) -> AppResult<()> {
+        let result: OperationResult = self.call(Method::DesktopSettingsCaptureSet, change, "OperationResult")
+            .await.map_err(AppError::Validation)?;
         confirm_setting(result, "SettingsWriteUnconfirmed")
     }
 

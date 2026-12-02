@@ -80,8 +80,6 @@ export interface AppState {
   setPrivacyProtection: StateSetter<boolean>;
   privacyProtectionKinds: string[];
   setPrivacyProtectionKinds: StateSetter<string[]>;
-  privacyProtectionCustomRules: string;
-  setPrivacyProtectionCustomRules: StateSetter<string>;
   captureFiles: boolean;
   setCaptureFiles: StateSetter<boolean>;
   captureRichText: boolean;

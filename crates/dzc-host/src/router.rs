@@ -733,9 +733,10 @@ impl Host {
                 let input: CaptureSettingParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
                 session.require(Permission::PrivacyWrite)?;
-                self.history.update_capture_setting(&input.key, &input.value, input.expected_epoch).map_err(|error| match error.code {
+                self.history.update_capture_setting_checked(&input.key, &input.value, input.expected_epoch, input.expected_value.as_deref()).map_err(|error| match error.code {
                     dzc_core::api::CoreErrorCode::Validation => WireErrorCode::InvalidRequest,
                     dzc_core::api::CoreErrorCode::PrivacyEpochChanged => WireErrorCode::PrivacyEpochChanged,
+                    _ if error.to_string() == "HistoryRevisionChanged" => WireErrorCode::HistoryRevisionChanged,
                     _ => WireErrorCode::Unavailable,
                 })?;
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("capture_settings_changed".into()) })?;

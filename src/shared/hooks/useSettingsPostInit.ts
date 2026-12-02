@@ -22,7 +22,6 @@ interface UseSettingsPostInitOptions {
   setRichTextSnapshotCacheLimit: (val: number) => void;
   setPrivacyProtection: (val: boolean) => void;
   setPrivacyProtectionKinds: (val: string[]) => void;
-  setPrivacyProtectionCustomRules: (val: string) => void;
   setSilentStart: (val: boolean) => void;
   setFollowMouse: (val: boolean) => void;
   setShowAppBorder: (val: boolean) => void;
@@ -73,7 +72,6 @@ export const useSettingsPostInit = ({
   setRichTextSnapshotCacheLimit,
   setPrivacyProtection,
   setPrivacyProtectionKinds,
-  setPrivacyProtectionCustomRules,
   setSilentStart,
   setFollowMouse,
   setShowAppBorder,
@@ -173,7 +171,6 @@ export const useSettingsPostInit = ({
       const list = settings["app.privacy_protection_kinds"].split(",").map((s) => s.trim()).filter(Boolean);
       if (list.length > 0) setPrivacyProtectionKinds(list);
     }
-    if (settings["app.privacy_protection_custom_rules"] !== undefined) setPrivacyProtectionCustomRules(settings["app.privacy_protection_custom_rules"] || "");
     setSilentStart(settings["app.silent_start"] !== "false");
     setFollowMouse(settings["app.follow_mouse"] !== "false");
     setShowAppBorder(settings["app.show_app_border"] !== "false");
@@ -232,7 +229,6 @@ export const useSettingsPostInit = ({
     setRichTextSnapshotPreview,
     setPrivacyProtection,
     setPrivacyProtectionKinds,
-    setPrivacyProtectionCustomRules,
     setSilentStart,
     setFollowMouse,
     setShowAppBorder,

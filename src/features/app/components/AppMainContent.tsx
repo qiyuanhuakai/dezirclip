@@ -1,3 +1,4 @@
+import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, RefObject, ReactNode } from "react";
@@ -252,7 +253,9 @@ const AppMainContent = ({
       >
         <Suspense fallback={<div style={{ minHeight: "240px" }} />}>
           {(showSettings || settingsMounted) && (
-            <SettingsPanel {...settingsPanelProps} />
+            <SettingsVisibility.Provider value={showSettings}>
+              <SettingsPanel {...settingsPanelProps} />
+            </SettingsVisibility.Provider>
           )}
         </Suspense>
       </div>

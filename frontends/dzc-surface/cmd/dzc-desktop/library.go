@@ -142,6 +142,13 @@ func (l *Library) SetSetting(ctx context.Context, key, value string, epoch uint6
 	return application.SetSetting(ctx, l.owner, key, value, epoch)
 }
 
+func (l *Library) SavePrivacyText(ctx context.Context, params protocol.CaptureSettingParams) error {
+	if params.ExpectedValue == nil {
+		return client.ErrProtocol
+	}
+	return l.edit(ctx, protocol.MethodDesktopSettingsCaptureSet, params)
+}
+
 func (l *Library) SourceIcon(ctx context.Context, params protocol.DesktopEntryParams) (*string, error) {
 	return l.reader().SourceIcon(ctx, params)
 }
