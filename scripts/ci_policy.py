@@ -73,10 +73,15 @@ GO_HISTORY_CASES = {
 }
 
 
-def validate_go_history_cases(results):
+GO_LIBRARY_CASES = {
+    "cmd/dzc-desktop": ("TestReactLibraryWithService", "TestBundledUpdateChannels", "TestDesktopServiceShutdown"),
+}
+
+
+def validate_go_cases(results, groups):
     incomplete = [
         f"{package}:{test} ({', '.join(results.get((f'{GO_DESKTOP_MODULE}/{package}', test), [])) or 'missing'})"
-        for package, cases in GO_HISTORY_CASES.items()
+        for package, cases in groups.items()
         for test in cases
         if results.get((f"{GO_DESKTOP_MODULE}/{package}", test)) != ["pass"]
     ]
@@ -113,8 +118,46 @@ def test_go_desktop():
         status = run.wait()
     if status:
         raise subprocess.CalledProcessError(status, run.args)
-    validate_go_history_cases(results)
+    validate_go_cases(results, GO_HISTORY_CASES)
     print(f"Verified {sum(map(len, GO_HISTORY_CASES.values()))} required history cases in the existing Go suite")
+
+
+def test_go_library():
+    root = Path(__file__).resolve().parents[1]
+    fixture = root / "target/debug" / ("mygo-library.test.exe" if os.name == "nt" else "mygo-library.test")
+    version = json.loads((root / "package.json").read_text(encoding="utf-8"))["version"]
+    subprocess.run(["go", "test", "-c", "-o", str(fixture), "./cmd/dzc-desktop"],
+                   cwd=root / "frontends/dzc-surface", check=True)
+    package = f"{GO_DESKTOP_MODULE}/cmd/dzc-desktop"
+    selected = "|".join(GO_LIBRARY_CASES["cmd/dzc-desktop"])
+    command = ["go", "tool", "test2json", "-t", "-p", package, str(fixture),
+               f"-test.run=^({selected})$", "-test.v=test2json", "-test.timeout=90s"]
+    environment = {**os.environ, "DZC_TEST_LIBRARY_VERSION": version}
+    if os.name == "nt":
+        run = subprocess.run(command, env=environment, stdout=subprocess.PIPE, encoding="utf-8")
+        output = run.stdout
+    else:
+        environment["DZC_TEST_REQUIRE_OCR"] = "1"
+        subprocess.run(["cargo", "build", "--locked", "-p", "dzc-platform", "--example",
+                        "release_receipt_preseed"], cwd=root, check=True)
+        evidence = Path(os.environ["RUNNER_TEMP"]) / "mygo-library-keyring"
+        run = subprocess.run([sys.executable, str(root / "scripts/release_identity_secret_service.py"),
+                              "--temporary-profile", "--helper", str(root / "target/debug/examples/release_receipt_preseed"),
+                              "--output", str(evidence), "--", *command], env=environment)
+        stderr = evidence / "command.stderr.log"
+        if stderr.is_file():
+            print(stderr.read_text(encoding="utf-8"), end="", file=sys.stderr)
+        stdout = evidence / "command.stdout.log"
+        output = stdout.read_text(encoding="utf-8") if stdout.is_file() else ""
+    results = {}
+    for line in output.splitlines():
+        event = json.loads(line)
+        print(event.get("Output", ""), end="")
+        if event.get("Test") and event.get("Action") in ("pass", "fail", "skip"):
+            results.setdefault((event.get("Package"), event["Test"]), []).append(event["Action"])
+    run.check_returncode()
+    validate_go_cases(results, GO_LIBRARY_CASES)
+    print(f"Verified {len(GO_LIBRARY_CASES['cmd/dzc-desktop'])} required MyGo Service cases")
 
 
 def resolve_mode(event, inputs):
@@ -394,6 +437,7 @@ def summarize():
 
 if __name__ == "__main__":
     try:
-        {"plan": plan, "summarize": summarize, "test-go-desktop": test_go_desktop}[sys.argv[1]]()
+        {"plan": plan, "summarize": summarize, "test-go-desktop": test_go_desktop,
+         "test-go-library": test_go_library}[sys.argv[1]]()
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
