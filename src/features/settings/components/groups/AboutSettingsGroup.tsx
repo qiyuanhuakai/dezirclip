@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import UpdateSettingsSection from "./UpdateSettingsSection";
+import WaylandCapabilitiesSection from "./WaylandCapabilitiesSection";
 import SettingsDisclosure from "@deziro/ui-react/components/SettingsDisclosure";
 
 interface BuildInfo {
@@ -61,6 +62,7 @@ const BuildInfoSection = ({ t }: { readonly t: (key: string) => string }) => {
                         <dt className="item-label-group">{label}</dt><dd className="settings-value">{value}</dd>
                     </div>)}
                 </dl>
+                <WaylandCapabilitiesSection t={t} />
             </SettingsDisclosure>}
         </section>
     );

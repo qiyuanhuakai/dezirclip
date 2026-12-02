@@ -7,7 +7,6 @@ import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
-import WaylandCapabilitiesSection from "./WaylandCapabilitiesSection";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import KeyboardPreviewSetting from "./KeyboardPreviewSetting";
 
@@ -159,7 +158,6 @@ const GeneralSettingsGroup = ({
 
     return (
     <SettingsSectionCard title={t('general_settings')} collapsed={collapsed} onToggle={onToggle}>
-                <WaylandCapabilitiesSection t={t} />
                 <div className="setting-item">
                     <div className="item-label-group">
                         <span className="item-label">{t('autostart')}</span>
