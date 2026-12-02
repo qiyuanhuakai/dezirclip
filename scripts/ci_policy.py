@@ -49,6 +49,67 @@ CURRENT_MYGO_STEPS = (
     "Stage Windows x64 MyGo package for testing", "Upload Windows x64 MyGo test installer",
 )
 SOURCE_JOBS = ("frontend", "rust-development", "go-development", "ci-desktop-plan", "tauri")
+GO_DESKTOP_MODULE = "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface"
+GO_HISTORY_CASES = {
+    "desktop/history": (
+        "TestHistoryFencesRowsAcrossPresentationAndPrivacyChanges",
+        "TestHistoryRangeDoesNotMixRevisions",
+        "TestHistoryKeepsNoRowsAcrossUnknownRevisions",
+        "TestHistoryRequestBelongsToOneModel",
+        "TestHistoryRowsDoNotExposeMutableStorage",
+        "TestPinUpdatesVisibleRowsWithoutDiscardingTheLoadedRange",
+    ),
+    "cmd/dzc-desktop": (
+        "TestNativeHistoryReflowsWithoutBlankingUnchangedCards",
+        "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/settings",
+        "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/emoji",
+        "TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions",
+    ),
+}
+
+
+def validate_go_history_cases(results):
+    incomplete = [
+        f"{package}:{test} ({', '.join(results.get((f'{GO_DESKTOP_MODULE}/{package}', test), [])) or 'missing'})"
+        for package, cases in GO_HISTORY_CASES.items()
+        for test in cases
+        if results.get((f"{GO_DESKTOP_MODULE}/{package}", test)) != ["pass"]
+    ]
+    if incomplete:
+        raise ValueError("Required Go desktop cases did not pass exactly once: " + ", ".join(incomplete))
+
+
+def test_go_desktop():
+    root = Path(__file__).resolve().parents[1]
+    results = {}
+    package_output = {}
+    with subprocess.Popen(
+        ["go", "test", "-json", "./..."], cwd=root / "frontends/dzc-surface",
+        stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
+    ) as run:
+        for line in run.stdout:
+            event = json.loads(line)
+            action = event.get("Action")
+            package = event.get("Package", event.get("ImportPath"))
+            test = event.get("Test")
+            output = event.get("Output")
+            if action == "build-output":
+                print(output or "", end="")
+            elif output is not None:
+                if not test and output.startswith(("ok ", "? ")):
+                    print(output, end="")
+                package_output.setdefault(package, []).append(output)
+            if test and action in ("pass", "fail", "skip"):
+                results.setdefault((package, test), []).append(action)
+            elif action in ("pass", "fail", "skip"):
+                messages = package_output.pop(package, [])
+                if action == "fail":
+                    print("".join(messages), end="")
+        status = run.wait()
+    if status:
+        raise subprocess.CalledProcessError(status, run.args)
+    validate_go_history_cases(results)
+    print(f"Verified {sum(map(len, GO_HISTORY_CASES.values()))} required history cases in the existing Go suite")
 
 
 def resolve_mode(event, inputs):
@@ -328,6 +389,6 @@ def summarize():
 
 if __name__ == "__main__":
     try:
-        {"plan": plan, "summarize": summarize}[sys.argv[1]]()
+        {"plan": plan, "summarize": summarize, "test-go-desktop": test_go_desktop}[sys.argv[1]]()
     except (KeyError, ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

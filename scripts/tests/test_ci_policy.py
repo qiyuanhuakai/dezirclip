@@ -13,6 +13,22 @@ RUN = 217
 ATTEMPT = 2
 
 
+class GoDesktopCaseTests(unittest.TestCase):
+    def test_required_history_scenarios_must_run_and_pass_exactly_once(self):
+        all_passed = {
+            (f"{ci_policy.GO_DESKTOP_MODULE}/{package}", case): ["pass"]
+            for package, cases in ci_policy.GO_HISTORY_CASES.items()
+            for case in cases
+        }
+        required = next(iter(all_passed))
+        ci_policy.validate_go_history_cases(all_passed)
+        with self.assertRaisesRegex(ValueError, "missing"):
+            ci_policy.validate_go_history_cases({})
+        for statuses in ([], ["skip"], ["fail"], ["pass", "pass"]):
+            with self.subTest(statuses=statuses), self.assertRaises(ValueError):
+                ci_policy.validate_go_history_cases({**all_passed, required: statuses})
+
+
 def finished(mode, *, legacy_installer=False, prefix=""):
     return [
         dict(name=prefix + name, head_sha=SHA, run_id=RUN, run_attempt=ATTEMPT,

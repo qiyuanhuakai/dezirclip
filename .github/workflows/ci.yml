@@ -1792,10 +1792,9 @@ jobs:
         shell: pwsh
         run: ./scripts/tests/native-webview-environment.ps1
       - name: Test MyGo desktop and native surfaces
-        working-directory: frontends/dzc-surface
         env:
           DZC_VISUAL_DIR: ${{ github.workspace }}/target/native-development-visuals
-        run: go test ./...
+        run: python -B scripts/ci_policy.py test-go-desktop
       - name: Preserve native development renderings
         if: always()
         uses: actions/upload-artifact@v4
