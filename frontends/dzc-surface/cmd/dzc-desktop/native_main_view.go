@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -337,7 +337,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			}
 			summary, placeholder := n.cardPresentation(row, protected)
 			contentVisible := !nativeConcealed(row) || protected != nil
-			if application.EditableHistoryKind(row.ContentType) && contentVisible {
+			if entryedit.SupportsKind(row.ContentType) && contentVisible {
 				actions = append(actions, uikit.HeaderAction{Icon: "edit", Label: n.text("edit_item"),
 					Disabled: !n.canOpenHistoryDialog(),
 					Run:      func() { n.editHistoryEntry(row, generation) }})

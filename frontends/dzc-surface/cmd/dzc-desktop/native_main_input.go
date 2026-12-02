@@ -8,8 +8,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -266,7 +266,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 		return uikit.MenuAction{Label: label, Disabled: unavailable, Run: func() { n.rowAction(row, generation, kind) }}
 	}
 	actions := []uikit.MenuAction{action(n.text("common_copy"), contentDisabled, history.Copy)}
-	if application.EditableHistoryKind(row.ContentType) {
+	if entryedit.SupportsKind(row.ContentType) {
 		actions = append(actions, uikit.MenuAction{Label: n.text("edit_item"), Disabled: contentDisabled,
 			Run: func() { n.editHistoryEntry(row, generation) }})
 	}

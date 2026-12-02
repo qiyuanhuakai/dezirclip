@@ -11,6 +11,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 )
 
 // EntryEdit binds a draft to the authorized content it was opened from.
@@ -20,10 +21,6 @@ type EntryEdit struct {
 }
 
 var ErrEntryTextTooLarge = errors.New("clipboard entry text is too large")
-
-func EditableHistoryKind(kind string) bool {
-	return kind == "text" || kind == "code"
-}
 
 func EntryTextFits(content string, editing bool) bool {
 	if len(content) > maxManualEntryBytes {
@@ -44,7 +41,7 @@ func (r LibraryReader) LoadEntryEdit(ctx context.Context, target protocol.Deskto
 	if err != nil {
 		return "", EntryEdit{}, err
 	}
-	if entry.Timestamp != timestamp || entry.ContentType != kind || !EditableHistoryKind(kind) {
+	if entry.Timestamp != timestamp || entry.ContentType != kind || !entryedit.SupportsKind(kind) {
 		return "", EntryEdit{}, client.ErrProtocol
 	}
 	if !EntryTextFits(entry.Content, true) {

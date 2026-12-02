@@ -9,11 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 )
@@ -23,7 +25,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("Independent history consumer passed paging, event reflow, and authorization for deletion")
+	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, and authorization for deletion")
 }
 
 func check() error {
@@ -169,6 +171,86 @@ func check() error {
 	}
 	if view.Count() != history.PageSize+2 || view.Reference(id, view.Generation()).ID() != 0 {
 		return errors.New("fresh confirmed deletion did not remove exactly one row")
+	}
+	if err := checkEditors(session, view.State(), view.Row(0), historyhost.NewEditor(owner)); err != nil {
+		return err
+	}
+	view.Reset(state, history.Filter{Query: "Standalone tagged draft"})
+	if err := pull(); err != nil {
+		return err
+	}
+	if row := view.Row(0); view.Count() != 1 || row.ContentType != "code" || !slices.Contains(row.Tags, "editor fixture") {
+		return fmt.Errorf("manual editor lost its type or tag: %+v", row)
+	}
+	return nil
+}
+
+func checkEditors(session context.Context, state protocol.RuntimeState, row protocol.DesktopEntry, ports entryedit.Ports) error {
+	load := func() (*entryedit.Controller, error) {
+		editor := entryedit.NewEdit(session, state, row, false, ports)
+		loaded := make(chan func(), 1)
+		editor.Load(func(apply func()) { loaded <- apply })
+		select {
+		case apply := <-loaded:
+			apply()
+			if editor.State().Phase == entryedit.Ready {
+				return editor, nil
+			}
+			editor.Close()
+			return nil, errors.New("authenticated clipboard body failed to load")
+		case <-session.Done():
+			editor.Close()
+			return nil, session.Err()
+		}
+	}
+	save := func(editor *entryedit.Controller, text string) (bool, error) {
+		draft := editor.State().Draft
+		draft.Text = text
+		editor.SetDraft(draft)
+		saved := make(chan func() bool, 1)
+		if !editor.Save(false, func(apply func() bool) { saved <- apply }) {
+			return false, errors.New("editor did not dispatch the expected save")
+		}
+		select {
+		case apply := <-saved:
+			return apply(), nil
+		case <-session.Done():
+			return false, session.Err()
+		}
+	}
+	first, err := load()
+	if err != nil {
+		return err
+	}
+	defer first.Close()
+	second, err := load()
+	if err != nil {
+		return err
+	}
+	defer second.Close()
+	if closed, err := save(first, "First editor saved"); err != nil || !closed {
+		return fmt.Errorf("first editor did not save against its original body: %v", err)
+	}
+	if closed, err := save(second, "Preserved conflicting draft"); err != nil || closed {
+		return fmt.Errorf("second editor was not rejected on conflict: %v", err)
+	}
+	if snapshot := second.State(); snapshot.Feedback != entryedit.Conflict || snapshot.Draft.Text != "Preserved conflicting draft" ||
+		second.CanSave(false) {
+		return fmt.Errorf("conflict did not preserve the retired draft: %+v", snapshot)
+	}
+	reopened, err := load()
+	if err != nil {
+		return err
+	}
+	defer reopened.Close()
+	if reopened.State().Draft.Text != "First editor saved" {
+		return errors.New("the rejected edit replaced the persisted body")
+	}
+	addition := entryedit.NewAddition(session, state, "editor fixture", ports)
+	defer addition.Close()
+	addition.SetDraft(entryedit.Draft{Kind: "code"})
+	if closed, err := save(addition, "Standalone tagged draft"); err != nil || !closed {
+		return fmt.Errorf("tagged manual editor did not save: %v", err)
 	}
 	return nil
 }

@@ -44,13 +44,19 @@ NATIVE_DESKTOP_STEPS = (
     "Verify native Rust and Go protocol compatibility",
     "Verify optional local service without native capture",
     "Verify MyGo React library operations against the Rust Service",
+    "Verify independent history and entry editor controllers",
 )
 CURRENT_MYGO_STEPS = (
     "Stage Windows x64 MyGo package for testing", "Upload Windows x64 MyGo test installer",
 )
 SOURCE_JOBS = ("frontend", "rust-development", "go-development", "ci-desktop-plan", "tauri")
 GO_DESKTOP_MODULE = "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface"
-GO_HISTORY_CASES = {
+GO_CONTROLLER_CASES = {
+    "desktop/entryedit": (
+        "TestClosingEntryEditorRejectsQueuedProtectedRead",
+        "TestEntryEditorConflictKeepsConfirmedDraft",
+        "TestEntryEditorAdditionPreservesOriginalTagAndIgnoresLateSave",
+    ),
     "desktop/history": (
         "TestHistoryFencesRowsAcrossPresentationAndPrivacyChanges",
         "TestHistoryRangeDoesNotMixRevisions",
@@ -118,8 +124,8 @@ def test_go_desktop():
         status = run.wait()
     if status:
         raise subprocess.CalledProcessError(status, run.args)
-    validate_go_cases(results, GO_HISTORY_CASES)
-    print(f"Verified {sum(map(len, GO_HISTORY_CASES.values()))} required history cases in the existing Go suite")
+    validate_go_cases(results, GO_CONTROLLER_CASES)
+    print(f"Verified {sum(map(len, GO_CONTROLLER_CASES.values()))} required desktop controller cases in the existing Go suite")
 
 
 def test_go_library():

@@ -15,7 +15,7 @@ ATTEMPT = 2
 
 class GoDesktopCaseTests(unittest.TestCase):
     def test_required_go_scenarios_must_run_and_pass_exactly_once(self):
-        for groups in (ci_policy.GO_HISTORY_CASES, ci_policy.GO_LIBRARY_CASES):
+        for groups in (ci_policy.GO_CONTROLLER_CASES, ci_policy.GO_LIBRARY_CASES):
             all_passed = {
                 (f"{ci_policy.GO_DESKTOP_MODULE}/{package}", case): ["pass"]
                 for package, cases in groups.items()

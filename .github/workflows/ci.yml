@@ -874,7 +874,7 @@ jobs:
           CGO_ENABLED: '0'
         run: python -B scripts/ci_policy.py test-go-library
 
-      - name: Verify the independent history controller against the Rust Service
+      - name: Verify independent history and entry editor controllers
         if: matrix.can_test
         run: python -B scripts/tests/history-consumer.py --desktop-dir target/debug
 

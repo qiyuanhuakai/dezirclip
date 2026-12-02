@@ -4,22 +4,17 @@ import (
 	"testing"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 )
 
-func TestEntryEditorClearsProtectedDraftOnClose(t *testing.T) {
-	editor := NewHistoryEditor(t.Context(), protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 4},
-		protocol.DesktopEntry{Id: -5, Timestamp: 42, ContentType: "text"}, true)
-	editor.loading = false
-	editor.content = "revealed draft"
-	if !editor.Protected() || editor.canSave(true) || !editor.canSave(false) {
-		t.Fatal("the draft must require persistence confirmation during a private session")
-	}
-	editor.confirmed = true
-	if !editor.canSave(true) {
-		t.Fatal("confirmed private draft was not editable")
-	}
-	editor.Close()
-	if editor.content != "" || editor.confirmed || editor.canSave(true) || editor.ctx.Err() == nil {
-		t.Fatal("closed editor retained protected text, confirmation or authorization")
+func TestEntryEditorClearsNativeInputOnClose(t *testing.T) {
+	controller := entryedit.NewEdit(t.Context(), protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 4},
+		protocol.DesktopEntry{Id: -5, Timestamp: 42, ContentType: "text"}, true, entryedit.Ports{})
+	form := NewEntryEditor(controller)
+	form.draftReady = true
+	form.draft = entryedit.Draft{Kind: "text", Text: "revealed draft", Confirmed: true}
+	form.Close()
+	if form.open || form.draftReady || form.draft != (entryedit.Draft{}) || controller.State().Phase != entryedit.Closed {
+		t.Fatal("closed editor retained the native input or controller draft")
 	}
 }

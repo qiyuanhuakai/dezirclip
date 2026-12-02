@@ -43,7 +43,7 @@ replace github.com/qiyuanhuakai/dezirclip/clients/go => {json.dumps(sdk.as_posix
         gui = re.compile(r"mygo|deziro-ui|fyne|moego", re.IGNORECASE)
         if any(gui.search(package) for package in dependencies):
             raise RuntimeError("The headless history consumer depends on a toolkit")
-        print(f"Independent Go module imported both history packages, with {len(dependencies)} toolkit-free dependencies",
+        print(f"Independent Go module imported the history and editor controllers, with {len(dependencies)} toolkit-free dependencies",
               flush=True)
     return binary
 
