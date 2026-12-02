@@ -15,6 +15,15 @@ const makeEntry = (over: Partial<ClipboardEntry> = {}): ClipboardEntry => ({
 });
 
 describe("reuseUnchangedEntries", () => {
+    it("preserves the list reference after an identical ordered page refresh", () => {
+        const previous = [makeEntry({ id: 5, tags: ["tag"] }), makeEntry({ id: 6 })];
+        expect(reuseUnchangedEntries(previous, previous.map(entry => ({ ...entry, tags: [...entry.tags] })))).toBe(previous);
+        const reordered = [previous[1], previous[0]];
+        const result = reuseUnchangedEntries(previous, reordered);
+        expect(result).toEqual(reordered);
+        expect(result).not.toBe(previous);
+    });
+
     it("hands back the previous object when nothing changed", () => {
         const old = makeEntry({ id: 5 });
         const out = reuseUnchangedEntries([old], [makeEntry({ id: 5 })]);

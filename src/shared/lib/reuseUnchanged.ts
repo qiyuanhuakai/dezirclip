@@ -24,7 +24,7 @@ const sameEntry = (prev: ClipboardEntry, next: ClipboardEntry): boolean => {
     const nextKeys = Object.keys(next) as (keyof ClipboardEntry)[];
     if (prevKeys.length !== nextKeys.length) return false;
     for (const key of prevKeys) {
-        if (!sameValue(prev[key], next[key])) return false;
+        if (!Object.hasOwn(next, key) || !sameValue(prev[key], next[key])) return false;
     }
     return true;
 };
@@ -48,10 +48,19 @@ export const reuseUnchangedEntries = (
     next: ClipboardEntry[]
 ): ClipboardEntry[] => {
     if (prev.length === 0) return next;
+    if (prev.length === next.length && next.every((entry, index) =>
+        entry.id > 0 && prev[index].id === entry.id && sameEntry(prev[index], entry))) {
+        return prev;
+    }
 
+    const requestedIds = new Set<number>();
+    for (const entry of next) {
+        if (entry.id > 0) requestedIds.add(entry.id);
+    }
+    if (requestedIds.size === 0) return next;
     const byId = new Map<number, ClipboardEntry>();
     for (const entry of prev) {
-        if (entry.id > 0) byId.set(entry.id, entry);
+        if (requestedIds.has(entry.id)) byId.set(entry.id, entry);
     }
     if (byId.size === 0) return next;
 
