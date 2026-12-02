@@ -16,7 +16,7 @@ export interface SessionCapabilities {
   global_shortcut: RuntimeCapability;
   resolve_source: RuntimeCapability;
   read_privacy_hints: RuntimeCapability;
-  window_interactions?: { screenshot: RuntimeCapability };
+  window_interactions?: { screenshot: RuntimeCapability; edge_docking?: RuntimeCapability };
   wayland?: {
     experimental: boolean;
     connection?: { protocol: string; seat_name?: string; advertised_version: number; bound_version: number };

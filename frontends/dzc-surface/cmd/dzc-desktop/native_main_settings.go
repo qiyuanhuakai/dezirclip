@@ -237,13 +237,12 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 			return n.shell.SetTrayVisible(ctx, !hideTray, epoch)
 		}, nil)
 	}
-	const edge = "app.edge_docking"
-	dock, dockLabel := n.displayedToggle(edge, false), n.text("edge_docking")
-	if kit.SettingsToggleField(c.Key(edge), &dock, dockLabel, n.settingsHelpLabel(dockLabel), n.text("edge_docking_hint"),
-		n.preferenceUnavailable(edge) || !dock && !dockingAvailable()) {
-		n.saveSetting(edge, strconv.FormatBool(dock))
+	if dockingAvailable() {
+		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
 	}
-	n.booleanSettingWithHelp(c, "app.follow_mouse", n.text("follow_mouse"), "", true)
+	if !platform.NativeWayland() {
+		n.booleanSettingWithHelp(c, "app.follow_mouse", n.text("follow_mouse"), "", true)
+	}
 	n.idleSettings(c)
 	n.soundSettings(c)
 	n.booleanSettingWithHelp(c, "app.silent_start", n.text("silent_start"), n.text("silent_start_hint"), true)

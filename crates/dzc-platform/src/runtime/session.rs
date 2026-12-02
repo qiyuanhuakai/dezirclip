@@ -22,6 +22,14 @@ pub struct WindowInteractions {
     pub screenshot: CapabilityState,
     pub edge_docking: CapabilityState,
 }
+impl WindowInteractions {
+    /// Report docking only after the desktop shell has attached its Layer Shell surface.
+    pub fn record_layer_shell_docking(&mut self) {
+        self.edge_docking = CapabilityState::available("wayland-layer-shell", false)
+            .with_probe("main_layer_surface");
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[derive(Debug, Serialize)]
 pub struct WaylandRuntimeReport {

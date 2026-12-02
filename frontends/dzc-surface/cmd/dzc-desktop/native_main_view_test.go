@@ -183,6 +183,10 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 }
 
 func TestNativeResponsiveSettingsFieldPlacement(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
+	t.Setenv("DEZIRCLIP_DISABLE_LINUX_SERVICES", "")
 	n := nativeMain{showSettings: true, settingsSection: "general", preferences: map[string]string{"app.language": "en"}}
 	view := ui.NewTester(n.view, 699, 420)
 	for _, test := range []struct{ width, columns int }{{699, 1}, {700, 2}, {999, 2}, {1000, 3}} {
@@ -810,6 +814,10 @@ func TestNativeSettingsFieldHelpExpandsIndependently(t *testing.T) {
 }
 
 func TestNativeGeneralSettingsOrderAndKeyboardPreviewDependency(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
+	t.Setenv("DEZIRCLIP_DISABLE_LINUX_SERVICES", "")
 	n := &nativeMain{preferences: map[string]string{
 		"app.language": "en", "app.idle_destroy_enabled": "true", "app.sound_enabled": "true",
 	}}

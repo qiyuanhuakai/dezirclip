@@ -33,10 +33,10 @@ def descendants(node):
         return
 
 
-def visible_control(label, *, exact=False):
+def visible_control(label, *, exact=False, include_offscreen=False):
     for node in descendants(Atspi.get_desktop(0)):
         try:
-            if not node.get_state_set().contains(Atspi.StateType.SHOWING):
+            if not include_offscreen and not node.get_state_set().contains(Atspi.StateType.SHOWING):
                 continue
             name = node.get_name()
             if exact:
@@ -161,6 +161,32 @@ def activate_row(label):
     return False
 
 
+def check_docking_setting(resident, executable, database):
+    def activate(label, *, include_offscreen=False):
+        control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen),
+                       f"{executable} did not show {label}")
+        if not Atspi.Action.do_action(control, 0):
+            raise RuntimeError(f"{executable} did not activate {label}")
+
+    def saved(expected):
+        with sqlite3.connect(database) as db:
+            return db.execute("SELECT value FROM settings WHERE key='app.edge_docking'").fetchone() == (expected,)
+
+    activate("Settings")
+    if not visible_control("Edge Docking", exact=True, include_offscreen=True):
+        activate("General Settings" if executable == "dezirclip" else "General")
+    wait(resident, lambda: visible_control("Edge Docking", exact=True, include_offscreen=True),
+         f"{executable} did not expose the supported Edge Docking setting")
+    if executable == "dezirclip":
+        for value in ("true", "false"):
+            activate("Edge Docking", include_offscreen=True)
+            wait(resident, lambda: saved(value), f"Tauri did not save edge docking as {value}")
+    if visible_control("Follow Mouse Position", include_offscreen=True):
+        raise RuntimeError(f"{executable} exposed follow-mouse positioning in native Wayland")
+    activate("Close" if executable == "dezirclip" else "Back")
+    wait(resident, lambda: visible_control(MARKER), f"{executable} did not return to the history from Settings")
+
+
 def check_tauri_tag_copy(resident, env, text):
     toolbar = wait(resident, lambda: visible_control("Tag Manager", exact=True),
                    "Tauri has no tag library command")
@@ -204,7 +230,7 @@ def check_desktop(executable, tray_items=None):
             tagged_id, = db.execute("SELECT id FROM clipboard_history WHERE content=?", (tagged_text,)).fetchone()
         db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
             ("app.language", "en"), ("app.window_pinned", "true"),
-            ("app.update_auto_check", "false"),
+            ("app.update_auto_check", "false"), ("app.edge_docking", "false"),
         ])
 
     if tagged_text:
@@ -233,6 +259,11 @@ def check_desktop(executable, tray_items=None):
                       "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
+            if reopened["surface_role"] == "layer-shell":
+                check_docking_setting(resident, executable, database)
+                result["layer_shell_docking_setting"] = "available"
+                if executable == "dezirclip":
+                    result["layer_shell_docking_setting_write"] = "passed"
             if tagged_text:
                 check_tauri_tag_copy(resident, env, tagged_text)
                 result["tag_copy_without_target"] = "passed"

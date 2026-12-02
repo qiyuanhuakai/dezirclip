@@ -93,6 +93,10 @@ pub(crate) fn uses_layer_shell(window: &WebviewWindow) -> bool {
     window.label() == "main" && LayerPanel::existing(window).is_some()
 }
 
+pub(crate) fn supports_edge_docking(window: &WebviewWindow) -> bool {
+    uses_layer_shell(window) && !super::linux_service_disabled("edge_docking")
+}
+
 pub(crate) fn move_window(window: &WebviewWindow, dx: f64, dy: f64) -> bool {
     if window.label() != "main" || !dx.is_finite() || !dy.is_finite() {
         return false;

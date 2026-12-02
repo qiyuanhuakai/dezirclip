@@ -7,7 +7,7 @@ import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
-import NativeFeatureBoundary from "../NativeFeatureBoundary";
+import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import KeyboardPreviewSetting from "./KeyboardPreviewSetting";
 
 interface LabelWithHintProps {
@@ -95,6 +95,8 @@ const GeneralSettingsGroup = ({
     setArrowKeySelection,
     saveAppSetting
 }: GeneralSettingsGroupProps) => {
+    const { report, desktopInteractions } = usePlatformCapabilities();
+    const canDock = desktopInteractions || report?.window_interactions?.edge_docking?.availability.status === "available";
     const [loginSaving, setLoginSaving] = useState(false);
     const [loginError, setLoginError] = useState("");
     const [traySaving, setTraySaving] = useState(false);
@@ -204,8 +206,7 @@ const GeneralSettingsGroup = ({
                     {trayError && <span role="alert">{trayError}</span>}
                 </div>
 
-                <NativeFeatureBoundary t={t}>
-                <div className="setting-item">
+                {canDock && <div className="setting-item">
                     <LabelWithHint
                         label={t('edge_docking')}
                         hintKey="edge_docking"
@@ -227,9 +228,9 @@ const GeneralSettingsGroup = ({
                                 }
                             }} />
                     {dockError && <span role="alert">{dockError}</span>}
-                </div>
+                </div>}
 
-                <div className="setting-item">
+                {desktopInteractions && <div className="setting-item">
                     <div className="item-label-group">
                         <span className="item-label">{t('follow_mouse')}</span>
                     </div>
@@ -250,9 +251,7 @@ const GeneralSettingsGroup = ({
                                 }
                             }} />
                     {followError && <span role="alert">{t("common_error")} · {followError}</span>}
-                </div>
-
-                </NativeFeatureBoundary>
+                </div>}
                 <div className="setting-item">
                     <LabelWithHint
                         label={t('disable_webview_gpu')}

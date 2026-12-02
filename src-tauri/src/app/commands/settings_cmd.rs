@@ -476,11 +476,14 @@ pub async fn set_tray_visible(
 
 #[tauri::command]
 pub async fn set_edge_docking(
+    window: tauri::WebviewWindow,
     host: State<'_, crate::app::ipc_host::DesktopHost>,
     state: State<'_, crate::app_state::SettingsState>,
     enabled: bool,
 ) -> AppResult<()> {
-    if enabled { super::capability_cmd::require_desktop_interaction().map_err(AppError::Validation)?; }
+    if enabled && !super::capability_cmd::main_can_dock(&window).await {
+        return Err(AppError::Validation("wayland_interaction_unavailable".into()));
+    }
     host.save_view_or_capture_preference("app.edge_docking", enabled.to_string()).await?;
     state.edge_docking.store(enabled, Ordering::Relaxed);
     Ok(())
