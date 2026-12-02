@@ -407,7 +407,9 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
     requestTimer = { id, handle: setTimeout(() => { if (sessions.current() === id) void hideCompactPreviewGlobal(); }, 6000) };
     try {
         await ensureListeners();
+        if (!sessions.get(id)) return;
         const window = await ensureWindow();
+        if (!sessions.get(id)) return;
         await waitForMounted(window);
         if (!sessions.get(id)) return;
         const main = getCurrentWindow();

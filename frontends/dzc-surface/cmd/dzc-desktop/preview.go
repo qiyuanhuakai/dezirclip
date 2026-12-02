@@ -262,12 +262,18 @@ func readPreview(ctx context.Context, host *client.Client, params protocol.Deskt
 	if err := host.Call(ctx, protocol.MethodDesktopHistoryGet, params, "BodySnapshot", &snapshot); err != nil {
 		return nil, snapshot.State, err
 	}
+	if snapshot.State.ServiceInstanceId != params.ServiceInstanceId || snapshot.State.PrivacyEpoch != params.ExpectedEpoch {
+		return nil, snapshot.State, client.ErrProtocol
+	}
 	var row protocol.DesktopEntry
 	if err := host.ReadSnapshot(ctx, snapshot, "DesktopEntry", &row); err != nil {
 		return nil, snapshot.State, err
 	}
 	if row.Id != params.Id {
 		return nil, snapshot.State, client.ErrProtocol
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, snapshot.State, err
 	}
 	var bitmap *ui.Bitmap
 	var formatted *richtext.Document
@@ -286,6 +292,10 @@ func readPreview(ctx context.Context, host *client.Client, params protocol.Deskt
 		if err != nil || config.Height <= 0 || config.Width <= 0 || config.Width > 64*1024*1024/config.Height {
 			clear(raw)
 			return nil, snapshot.State, client.ErrProtocol
+		}
+		if err := ctx.Err(); err != nil {
+			clear(raw)
+			return nil, snapshot.State, err
 		}
 		bitmap, err = ui.DecodeBitmap(raw)
 		clear(raw)
@@ -318,6 +328,9 @@ func readPreview(ctx context.Context, host *client.Client, params protocol.Deskt
 	if bitmap == nil && formatted == nil && len(attachments) == 0 {
 		formatted = previewDocument(richtext.NewText(text))
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, snapshot.State, err
+	}
 	var sourceIcon ui.ImageSource
 	if !params.Reveal && row.SourceApp != "" {
 		iconParams := params
@@ -326,10 +339,13 @@ func readPreview(ctx context.Context, host *client.Client, params protocol.Deskt
 		var iconSnapshot protocol.BodySnapshot
 		if host.Call(ctx, protocol.MethodDesktopHistorySourceIcon, iconParams, "BodySnapshot", &iconSnapshot) == nil {
 			var icon protocol.SourceAppIcon
-			if host.ReadSnapshot(ctx, iconSnapshot, "SourceAppIcon", &icon) == nil && icon.Src != nil {
+			if host.ReadSnapshot(ctx, iconSnapshot, "SourceAppIcon", &icon) == nil && ctx.Err() == nil && icon.Src != nil {
 				sourceIcon = previewSourceImage(*icon.Src)
 			}
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, snapshot.State, err
 	}
 	var latest protocol.RuntimeState
 	if host.Call(ctx, protocol.MethodHealth, struct{}{}, "RuntimeState", &latest) != nil || latest.PrivacyEpoch != snapshot.State.PrivacyEpoch || latest.ServiceInstanceId != snapshot.State.ServiceInstanceId {
@@ -401,8 +417,8 @@ func (p *Preview) IsAlwaysOnTop(ctx context.Context) bool {
 	return onTop
 }
 
-func (p *Preview) load(ctx context.Context, main *mygo.Window, sequence uint64, id int64, state protocol.RuntimeState, reveal bool, placement *previewPlacement, appearance previewAppearance) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+func (p *Preview) load(lifetime context.Context, main *mygo.Window, sequence uint64, id int64, state protocol.RuntimeState, reveal bool, placement *previewPlacement, appearance previewAppearance) {
+	ctx, cancel := context.WithTimeout(lifetime, 5*time.Second)
 	defer cancel()
 	host, err := p.owner.DesktopConnection(ctx)
 	if err != nil {
@@ -415,7 +431,7 @@ func (p *Preview) load(ctx context.Context, main *mygo.Window, sequence uint64, 
 		return
 	}
 	main.Update(func() {
-		if main != p.main || p.generation != sequence || p.cancel == nil || !main.IsVisible() || main.IsMinimized() || reveal && !main.IsFocused() {
+		if lifetime.Err() != nil || main != p.main || p.generation != sequence || p.cancel == nil || !main.IsVisible() || main.IsMinimized() || reveal && !main.IsFocused() {
 			return
 		}
 		bounds := main.ContentBounds()

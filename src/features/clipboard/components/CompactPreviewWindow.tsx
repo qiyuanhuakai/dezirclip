@@ -11,7 +11,8 @@ import {
 import HtmlContent from "../../../shared/components/HtmlContent";
 import { getConciseTime } from "../../../shared/lib/utils";
 import type { PreviewRequest } from "./compactPreviewProtocol";
-import { isRamImageSource, isSensitiveEntry } from "../../../shared/lib/privacyRuntime";
+import { acceptsPreviewRequest, createPreviewContentController, type PreviewPayload } from "../controller/previewContent";
+import { isRamImageSource } from "../../../shared/lib/privacyRuntime";
 import { getRichTextSnapshotDataUrl } from "../../../shared/lib/richTextSnapshot";
 import { getRichPreviewData } from "../../../shared/lib/richPreviewState";
 import { richPreviewPresentation } from "../../../shared/lib/richPreviewPresentation";
@@ -29,16 +30,6 @@ import { PreviewImage } from "./PreviewImage";
 import { PinnedVideoPreview } from "./PinnedVideoPreview";
 import { translations } from "../../../locales";
 
-type PreviewPayload = PreviewRequest & {
-    protectedContent: boolean;
-    contentType: string;
-    content: string;
-    preview?: string;
-    htmlContent?: string;
-    sourceApp?: string;
-    timestamp?: number;
-};
-
 import { compactPreviewLog, richPreviewFailureLog } from "../../../shared/lib/compactPreviewLog";
 
 const getIcon = (type: string) => getContentTypeIcon(type);
@@ -47,16 +38,10 @@ const CompactPreviewWindow = () => {
     const pinned = isPinnedPreviewLabel(getCurrentWindow().label);
     const privacyState = usePrivacySession();
     const [storedPayload, setPayload] = useState<PreviewPayload | null>(null);
-    const [previewRequest, setPreviewRequest] = useState<{ value: PreviewRequest; sequence: number } | null>(null);
     const payload = privacyState.phase === "ready" && storedPayload?.privacyEpoch === privacyState.snapshot?.privacy_epoch ? storedPayload : null;
-    const payloadSequence = useRef(0);
     const payloadRef = useRef<PreviewPayload | null>(null);
     payloadRef.current = payload;
     const lastRequest = useRef<PreviewRequest | null>(null);
-    const notifyPayloadInvalidated = () => {
-        const requestId = lastRequest.current?.requestId;
-        if (requestId) void emitTo("main", "compact-preview-failed", { requestId }).catch(() => undefined);
-    };
     const [concealed, setConcealed] = useState(false);
     const [presented, setPresented] = useState(false);
     const [pinPending, setPinPending] = useState(false);
@@ -78,46 +63,35 @@ const CompactPreviewWindow = () => {
         });
     };
     const [previewListenerReady, setPreviewListenerReady] = useState(false);
-    useEffect(() => subscribePrivacyInvalidation(scope => {
-        if (scope === "reveal" && lastRequest.current?.allowSensitive === false && !payloadRef.current?.protectedContent) return;
-        notifyPayloadInvalidated();
-        payloadSequence.current += 1;
-        setPreviewRequest(null);
-        setPayload(null);
-        if (pinned && lastRequest.current) setConcealed(true);
-        clearRichTextSnapshots();
-    }), []);
-    useEffect(() => {
-        if (!previewRequest) return;
-        const { value: request, sequence } = previewRequest;
-        let disposed = false;
-        let releasePreparation: (() => void) | null = null;
-        void (async () => {
-            const access = await prepareOwnedPreview(request.privacyEpoch,
-                () => !disposed && sequence === payloadSequence.current, request.allowSensitive);
-            releasePreparation = access.release;
-            if (disposed) { releasePreparation(); return; }
-            if (disposed || sequence !== payloadSequence.current || !access.isCurrent()) return;
-            const fullContent = pinned || request.allowSensitive;
-            const entry = await invokePrivacyBound<ClipboardEntry>(fullContent ? "get_privacy_entry" : "get_history_resource_preview",
-                { id: request.id, expectedHostInstanceId: request.expectedHostInstanceId, expectedEpoch: request.privacyEpoch,
-                    ...(fullContent ? { reveal: request.allowSensitive } : { maxDimension: 560, includeVideoFrame: true }) });
-            if (disposed || sequence !== payloadSequence.current || !access.isCurrent()) return;
-            const next: PreviewPayload = { ...request, contentType: entry.content_type, content: entry.content,
-                protectedContent: isSensitiveEntry(entry), preview: entry.preview, htmlContent: entry.html_content,
-                sourceApp: entry.source_app, timestamp: entry.timestamp };
+    const [contentController] = useState(() => createPreviewContentController(pinned, {
+        prepare: (request, current) => prepareOwnedPreview(request.privacyEpoch, current, request.allowSensitive),
+        read: (request, full) => invokePrivacyBound<ClipboardEntry>(
+            full ? "get_privacy_entry" : "get_history_resource_preview",
+            { id: request.id, expectedHostInstanceId: request.expectedHostInstanceId, expectedEpoch: request.privacyEpoch,
+                ...(full ? { reveal: request.allowSensitive } : { maxDimension: 560, includeVideoFrame: true }) }),
+        show: next => {
             setConcealed(false);
             setZoom("fit");
             setActionFailed(false);
             setPayload(next);
-        })().catch(() => {
-            if (disposed || sequence !== payloadSequence.current) return;
+        },
+        failed: request => {
             setPayload(null);
             if (pinned) { setConcealed(true); setActionFailed(true); }
             void emitTo("main", "compact-preview-failed", { requestId: request.requestId }).catch(() => undefined);
-        });
-        return () => { disposed = true; releasePreparation?.(); };
-    }, [previewRequest]);
+        },
+    }));
+    const invalidateContent = () => {
+        const request = contentController.cancel();
+        if (request) void emitTo("main", "compact-preview-failed", { requestId: request.requestId }).catch(() => undefined);
+        setPayload(null);
+    };
+    useEffect(() => subscribePrivacyInvalidation(scope => {
+        if (scope === "reveal" && lastRequest.current?.allowSensitive === false && !payloadRef.current?.protectedContent) return;
+        invalidateContent();
+        if (pinned && lastRequest.current) setConcealed(true);
+        clearRichTextSnapshots();
+    }), []);
     useEffect(() => {
         if (previewListenerReady) void emitTo("main", "compact-preview-mounted", { label: getCurrentWindow().label }).catch(() => undefined);
     }, [previewListenerReady]);
@@ -152,9 +126,7 @@ const CompactPreviewWindow = () => {
         if (!pinned) return;
         const invalidate = (id: number) => {
             if (lastRequest.current?.id !== id) return;
-            payloadSequence.current += 1;
-            setPreviewRequest(null);
-            setPayload(null);
+            invalidateContent();
             setConcealed(true);
         };
         const subscriptions = [
@@ -188,12 +160,7 @@ const CompactPreviewWindow = () => {
         let disposed = false;
         const unlisten = getCurrentWindow().listen<PreviewRequest>("compact-preview-update", (event) => {
             const request = event.payload;
-            if (!request || typeof request.requestId !== "string" || !Number.isSafeInteger(request.id) || request.id === 0
-                || !Number.isSafeInteger(request.privacyEpoch) || request.privacyEpoch < 0
-                || !Number.isFinite(request.maxWidth) || request.maxWidth <= 0 || request.maxWidth > 560
-                || !Number.isFinite(request.maxHeight) || request.maxHeight <= 0 || request.maxHeight > 560) return;
-            if (!!request.pinned !== pinned) return;
-            const sequence = ++payloadSequence.current;
+            if (disposed || !acceptsPreviewRequest(request, pinned)) return;
             lastRequest.current = request;
             setPinPending(false);
             setActionFailed(false);
@@ -208,13 +175,11 @@ const CompactPreviewWindow = () => {
             root.style.setProperty("--preview-media-max-width", `${mediaWidth}px`);
             root.style.setProperty("--preview-media-max-height", `${mediaHeight}px`);
             root.style.setProperty("--preview-min-width", `${Math.min(320, request.maxWidth)}px`);
-            if (!disposed) { setPayload(null); setPreviewRequest({ value: request, sequence }); }
+            setPayload(null);
+            void contentController.load(request);
         });
         const clear = () => {
-            notifyPayloadInvalidated();
-            payloadSequence.current += 1;
-            setPreviewRequest(null);
-            setPayload(null);
+            invalidateContent();
             lastSentSizeRef.current = null;
             clearRichTextSnapshots();
         };
@@ -234,8 +199,8 @@ const CompactPreviewWindow = () => {
         void Promise.all(subscriptions).then(() => { if (!disposed) setPreviewListenerReady(true); }).catch(() => undefined);
         return () => {
             disposed = true;
-            notifyPayloadInvalidated();
-            payloadSequence.current += 1;
+            const request = contentController.cancel();
+            if (request) void emitTo("main", "compact-preview-failed", { requestId: request.requestId }).catch(() => undefined);
             subscriptions.forEach(subscription => { void subscription.then(stop => stop(), () => undefined); });
         };
     }, []);
@@ -445,7 +410,7 @@ const CompactPreviewWindow = () => {
         setActionFailed(false);
         const next = { ...lastRequest.current, privacyEpoch: privacyState.snapshot.privacy_epoch };
         lastRequest.current = next;
-        setPreviewRequest({ value: next, sequence: ++payloadSequence.current });
+        void contentController.load(next);
     };
     const pointer = (inside: boolean) => {
         if (!pinned && request) void emitTo("main", "compact-preview-pointer", { requestId: request.requestId, inside }).catch(() => undefined);

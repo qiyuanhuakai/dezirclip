@@ -2,7 +2,10 @@
 export function createPreviewSessionQueue<T>() {
     let sequence = 0;
     let active: { id: number; owner: object; value: T; valid: () => boolean } | null = null;
-    let tail = Promise.resolve();
+    const idle = Promise.resolve();
+    let tail = idle;
+    let cleanupVersion = 0;
+    let cleanupPending: Promise<void> | null = null;
     const get = (id: number) => active?.id === id && active.valid() ? active.value : null;
     const enqueue = (action: () => Promise<void>) => {
         const result = tail.then(action);
@@ -27,9 +30,19 @@ export function createPreviewSessionQueue<T>() {
             });
         },
         cancel(cleanup: () => Promise<void>, owner?: object) {
-            if (owner && active?.owner !== owner) return Promise.resolve();
+            if (owner && active?.owner !== owner) return idle;
+            if (!active && cleanupVersion === sequence) return cleanupPending ?? idle;
             active = null;
-            return enqueue(cleanup);
+            const version = sequence;
+            cleanupVersion = version;
+            const task = enqueue(cleanup).catch(error => {
+                if (cleanupVersion === version) cleanupVersion = -1;
+                throw error;
+            }).finally(() => {
+                if (cleanupPending === task) cleanupPending = null;
+            });
+            cleanupPending = task;
+            return task;
         }
     };
 }
