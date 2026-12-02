@@ -47,9 +47,8 @@ import { matchesHotkey } from "./shared/hooks/useHotkeyMatching";
 import { usePinnedSort } from "./shared/hooks/usePinnedSort";
 import { useFilteredHistory } from "./shared/hooks/useFilteredHistory";
 import { useKeyboardNavigation } from "./shared/hooks/useKeyboardNavigation";
-import { useListSelectionReset } from "./shared/hooks/useListSelectionReset";
+import { useMainHistorySelection } from "./shared/hooks/useMainHistorySelection";
 import { useSearchFetchTrigger } from "./shared/hooks/useSearchFetchTrigger";
-import { useScrollToSelection } from "./shared/hooks/useScrollToSelection";
 import { useClipboardItemRenderer } from "./shared/hooks/useClipboardItemRenderer";
 import { useOverlays } from "./shared/hooks/useOverlays";
 import { applyHistoryUpdate } from "./shared/lib/historyInsert";
@@ -736,8 +735,7 @@ const App = () => {
       pushToast,
       deleteAfterPaste,
       setSearch,
-      setHistory,
-      virtualListRef
+      setHistory
     });
 
   const { clearHistory, handleResetSettings } = useAppActions({
@@ -750,44 +748,37 @@ const App = () => {
 
   const effectiveHasMore = hasMore && filteredHistory.length >= PAGE_SIZE;
 
-  const { pinnedItems, unpinnedItems, handlePinnedReorder } = usePinnedSort({
+  const { pinnedItems, unpinnedItems, orderedHistory, handlePinnedReorder } = usePinnedSort({
     filteredHistory,
     history,
     setHistory
   });
 
-  useListSelectionReset({ filteredHistory, setSelectedIndex });
-
+  useMainHistorySelection({
+    rows: orderedHistory, search: debouncedSearch, kind: typeFilter, generation: listGeneration, setSelectedIndex,
+  });
   useSearchFetchTrigger({ debouncedSearch, isComposing, typeFilter, fetchHistory });
 
-  useScrollToSelection({
-    filteredHistory,
-    selectedIndex,
-    isKeyboardMode,
-    virtualListRef
-  });
-
-  const copyFromKeyboard = useCallback((id: number, content: string, contentType: string,
-    pasteWithFormat = false, pasteImageAsBase64 = false) => {
-    if (!searchResultsReady) return Promise.resolve();
-    const entry = filteredHistory.find(item => item.id === id);
+  const copyFromKeyboard = useCallback((entry: ClipboardEntry, pasteWithFormat = false) => {
+    if (!searchResultsReady || !orderedHistory.includes(entry)) return Promise.resolve();
     const access = beginPrivacyAccess();
-    const epoch = entry && isSensitiveEntry(entry) ? privacyRevealEpoch(entry) : undefined;
-    if (!entry || !access || (isSensitiveEntry(entry) && (!revealedIds.has(id) || epoch === null))) {
+    const sensitive = isSensitiveEntry(entry);
+    const epoch = sensitive ? privacyRevealEpoch(entry) : undefined;
+    if (!access || (sensitive && (!revealedIds.has(entry.id) || epoch === null))) {
       pushToast(t("privacy_reveal_first"));
       return Promise.resolve();
     }
-    return copyToClipboard(id, content, contentType, pasteWithFormat, pasteImageAsBase64, epoch ?? undefined, undefined, entry.host_instance_id);
-  }, [searchResultsReady, filteredHistory, revealedIds, copyToClipboard, pushToast, t]);
+    return copyToClipboard(entry.id, entry.content, entry.content_type, pasteWithFormat, false, epoch ?? undefined, undefined, entry.host_instance_id);
+  }, [searchResultsReady, orderedHistory, revealedIds, copyToClipboard, pushToast, t]);
 
   useKeyboardNavigation({
-    filteredHistory,
+    filteredHistory: orderedHistory,
     selectedIndex,
     setSelectedIndex,
     isKeyboardMode,
     setIsKeyboardMode,
     showSettings,
-    showTagManager: effectiveShowTagManager,
+    showTagManager: effectiveShowTagManager || effectiveShowEmojiPanel,
     chatMode: false,
     searchTagPickerOpen,
     searchResultsReady,
@@ -923,7 +914,7 @@ const App = () => {
     emojiPanelTab,
     setEmojiPanelTab,
     saveSetting,
-    filteredHistory,
+    filteredHistory: orderedHistory,
     search,
     pinnedItems,
     unpinnedItems,

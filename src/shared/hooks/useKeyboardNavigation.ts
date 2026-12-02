@@ -25,13 +25,7 @@ interface UseKeyboardNavigationOptions {
   arrowKeySelection: boolean;
   richPasteHotkey: string;
   searchInputRef: RefObject<HTMLInputElement | null>;
-  copyToClipboard: (
-    id: number,
-    content: string,
-    contentType: string,
-    pasteWithFormat?: boolean,
-    pasteImageAsBase64?: boolean
-  ) => Promise<void>;
+  copyToClipboard: (item: ClipboardEntry, pasteWithFormat?: boolean) => Promise<void>;
   setSearch: (val: string) => void;
 }
 
@@ -193,12 +187,7 @@ export const useKeyboardNavigation = ({
           setSelectedIndex(0);
 
           if (copyToClipboardRef.current) {
-            await copyToClipboardRef.current(
-              item.id,
-              item.content,
-              item.content_type,
-              isRich
-            );
+            await copyToClipboardRef.current(item, isRich);
           }
 
           setTimeout(() => {
@@ -262,7 +251,7 @@ export const useKeyboardNavigation = ({
         if (!isNavMode) return;
         if (currentIndex >= 0 && currentIndex < history.length) {
           const item = history[currentIndex];
-          copyToClipboardRef.current(item.id, item.content, item.content_type, false);
+          void copyToClipboardRef.current(item);
         }
       } else if (action === "escape") {
         setSearch("");
@@ -274,7 +263,6 @@ export const useKeyboardNavigation = ({
   }, [
     arrowKeySelection,
     chatMode,
-    copyToClipboard,
     editingTagsId,
     setIsKeyboardMode,
     setSearch,

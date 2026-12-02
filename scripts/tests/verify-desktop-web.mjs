@@ -18,18 +18,40 @@ try {
   await page.addInitScript(() => {
     localStorage.setItem("dezirclip_theme", "liquid-glass");
     localStorage.setItem("dezirclip_color_mode", "dark");
+    const row = (id, preview, is_pinned) => ({
+      id, preview, content: preview, content_type: "text", content_kinds: ["text"], is_pinned,
+      timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
+    });
+    window.__dezirclipSmokeCopies = [];
+    const callbacks = new Map(), nativeEvents = new Map();
+    let listenerId = 0;
+    window.__dezirclipSmokeNavigate = payload => {
+      for (const id of nativeEvents.get("navigation-action") ?? []) callbacks.get(id)?.({ event: "navigation-action", id, payload });
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: {
         currentWindow: { label: "main" },
         currentWebview: { label: "main", windowLabel: "main" },
       },
-      transformCallback: () => 1,
-      unregisterCallback() {},
+      transformCallback(callback) { callbacks.set(++listenerId, callback); return listenerId; },
+      unregisterCallback(id) { callbacks.delete(id); },
       invoke: async (command, args) => {
+        if (command === "plugin:event|listen") {
+          const ids = nativeEvents.get(args.event) ?? [];
+          ids.push(args.handler);
+          nativeEvents.set(args.event, ids);
+          return args.handler;
+        }
+        if (command === "plugin:event|unlisten") {
+          const ids = nativeEvents.get(args.event) ?? [];
+          nativeEvents.set(args.event, ids.filter(id => id !== args.eventId));
+          return null;
+        }
+        if (command === "set_navigation_mode") window.__dezirclipSmokeNavigationActive = args.active;
         if (command === "get_settings") {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
-            "app.theme": "liquid-glass", "app.color_mode": "dark",
+            "app.theme": "liquid-glass", "app.color_mode": "dark", "app.arrow_key_selection": "true",
           };
         }
         if (command === "get_clipboard_host_status") {
@@ -44,7 +66,14 @@ try {
             session: { active: false, expires_at_ms: null },
           };
         }
-        if (command === "get_clipboard_history") return [];
+        if (command === "get_clipboard_history") return [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
+        if (command === "plugin:window|is_visible" || command === "plugin:window|is_focused") return true;
+        if (command === "get_platform_capabilities") {
+          const supported = { availability: { status: "available" }, backend: "fixture", active: true };
+          return { native_wayland: false, read: supported, write: supported, monitor: supported, auto_paste: supported,
+            global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported };
+        }
+        if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
         if (command === "search_clipboard_history") {
           if (args.searchTerm !== "smoke-history-query") return [];
           return [{
@@ -63,6 +92,14 @@ try {
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await settings.waitFor({ timeout: 5000 });
   const historySearch = page.getByPlaceholder("Search clipboard...");
+  await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
+  await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeNavigate("enter"));
+  await page.waitForFunction(() => window.__dezirclipSmokeCopies.length > 0, undefined, { timeout: 5000 });
+  const copies = await page.evaluate(() => window.__dezirclipSmokeCopies);
+  assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"]],
+    "Keyboard paste must use the same pinned-first history order as the visible list");
   await historySearch.fill("smoke-history-query", { timeout: 5000 });
   await page.getByText("Smoke history result", { exact: true }).first().waitFor({ timeout: 5000 });
   await historySearch.fill("");
@@ -91,7 +128,7 @@ try {
   await emoji.getByRole("searchbox").fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
   assert.deepEqual(errors, []);
-  console.log("The production WebView searches clipboard history, opens Settings, styles the backup dialog and searches the packaged character catalog.");
+  console.log("The production WebView searches clipboard history, pastes the displayed keyboard selection, opens Settings, styles the backup dialog and searches the packaged character catalog.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

@@ -79,8 +79,9 @@ pub async fn delete_clipboard_entry(
     host: State<'_, DesktopHost>,
     id: i64,
     expected_host_instance_id: Option<String>,
+    expected_privacy_epoch: Option<u64>,
 ) -> AppResult<()> {
-    let request = host.mutation_request(id, "delete", None).map_err(AppError::Validation)?;
+    let request = host.mutation_request(id, "delete", expected_privacy_epoch).map_err(AppError::Validation)?;
     host.mutation(request, expected_host_instance_id.as_deref()).await
         .map(|_| ()).map_err(AppError::Validation)
 }

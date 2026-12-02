@@ -90,7 +90,7 @@ export const desktopHistory = {
       reveal: request.expectedPrivacyEpoch !== undefined,
     } satisfies Omit<ExternalOpenParams, "service_instance_id"> & { service_instance_id?: string });
   },
-  async remove(request: EntryIdentity): Promise<void> {
+  async remove(request: EntryIdentity & { expectedPrivacyEpoch?: number }): Promise<void> {
     if (import.meta.env.MODE === "mygo") await mutateMyGoEntry(request, "delete");
     else await tauriInvoke("delete_clipboard_entry", request);
   },

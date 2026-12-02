@@ -14,17 +14,22 @@ export const usePinnedSort = ({
   history,
   setHistory
 }: UsePinnedSortOptions) => {
-  const { pinnedItems, unpinnedItems } = useMemo(() => {
+  const { pinnedItems, unpinnedItems, orderedHistory } = useMemo(() => {
     const pinnedItems: ClipboardEntry[] = [];
     const unpinnedItems: ClipboardEntry[] = [];
+    let alreadyGrouped = true;
     for (const item of filteredHistory) {
       if (item.is_pinned) {
+        if (unpinnedItems.length > 0) alreadyGrouped = false;
         pinnedItems.push(item);
       } else {
         unpinnedItems.push(item);
       }
     }
-    return { pinnedItems, unpinnedItems };
+    return {
+      pinnedItems, unpinnedItems,
+      orderedHistory: alreadyGrouped ? filteredHistory : [...pinnedItems, ...unpinnedItems],
+    };
   }, [filteredHistory]);
 
   const handlePinnedReorder = useCallback(
@@ -63,6 +68,7 @@ export const usePinnedSort = ({
   return {
     pinnedItems,
     unpinnedItems,
+    orderedHistory,
     handlePinnedReorder
   };
 };

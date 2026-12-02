@@ -1,7 +1,7 @@
 import { invoke } from "./desktopInvoke";
 import { getPrivacyViewState, refreshPrivacyAfterConfirmation } from "./privacySession";
 
-interface CopyRequest {
+export interface CopyRequest {
   id: number;
   expectedHostInstanceId?: string;
   content: string;

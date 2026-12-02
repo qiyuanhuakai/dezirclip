@@ -139,31 +139,17 @@ const AppMainContent = ({
   onScrollTop
 }: AppMainContentProps) => {
   const [settingsMounted, setSettingsMounted] = useState(showSettings);
-  const [pinnedOrderIds, setPinnedOrderIds] = useState<number[]>(
-    () => pinnedItems.map((item) => item.id)
-  );
-  const pinnedOrderRef = useRef<number[]>(pinnedItems.map((item) => item.id));
+  const [pinnedOrderIds, setPinnedOrderIds] = useState<number[]>([]);
+  const pinnedOrderRef = useRef<number[]>([]);
+  const savedPinnedIds = useMemo(() => pinnedItems.map(item => item.id), [pinnedItems]);
   const [isDraggingPinned, setIsDraggingPinned] = useState(false);
 
   useEffect(() => {
     if (showSettings) setSettingsMounted(true);
   }, [showSettings]);
 
-  useEffect(() => {
-    if (isDraggingPinned) return;
-    const next = pinnedItems.map((item) => item.id);
-    // An id list rebuilt from the same pinned rows is a different array with the
-    // same contents, and handing that to the setter is a state change all the
-    // same -- one render pass per firing for an ordering that has not moved.
-    // This effect runs once per search keystroke, and the list it reads is
-    // rebuilt several times while the keystroke settles.
-    if (sameIdOrder(pinnedOrderRef.current, next)) return;
-    pinnedOrderRef.current = next;
-    setPinnedOrderIds(next);
-  }, [pinnedItems, isDraggingPinned]);
-
   const orderedPinnedItems = useMemo(() => {
-    if (pinnedItems.length === 0) return [];
+    if (!isDraggingPinned) return pinnedItems;
     const map = new Map<number, ClipboardEntry>();
     pinnedItems.forEach((item) => map.set(item.id, item));
 
@@ -184,35 +170,40 @@ const AppMainContent = ({
     });
 
     return ordered;
-  }, [pinnedItems, pinnedOrderIds]);
+  }, [isDraggingPinned, pinnedItems, pinnedOrderIds]);
 
   const orderedPinnedIds = useMemo(
     () => orderedPinnedItems.map((item) => item.id),
     [orderedPinnedItems]
   );
 
-  const rows = useMemo(() => [...orderedPinnedItems, ...unpinnedItems], [orderedPinnedItems, unpinnedItems]);
+  const rows = useMemo(() => isDraggingPinned ? [...orderedPinnedItems, ...unpinnedItems] : filteredHistory,
+    [filteredHistory, isDraggingPinned, orderedPinnedItems, unpinnedItems]);
   const handlePinnedIdsReorder = useCallback((nextIds: number[]) => {
     setPinnedOrderIds(nextIds);
     pinnedOrderRef.current = nextIds;
   }, []);
 
   const handlePinnedDragStart = useCallback(() => {
+    setPinnedOrderIds(savedPinnedIds);
+    pinnedOrderRef.current = savedPinnedIds;
     setIsDraggingPinned(true);
-  }, []);
+  }, [savedPinnedIds]);
 
   const handlePinnedDragEnd = useCallback(() => {
     setIsDraggingPinned(false);
     const finalIds = pinnedOrderRef.current;
-    const currentIds = pinnedItems.map((item) => item.id);
-    if (
-      finalIds.length === currentIds.length &&
-      finalIds.every((id, idx) => id === currentIds[idx])
-    ) {
-      return;
+    if (!sameIdOrder(finalIds, savedPinnedIds)) handlePinnedReorder(finalIds);
+  }, [handlePinnedReorder, savedPinnedIds]);
+
+  const renderRow = useCallback((item: ClipboardEntry, index: number, isFirst?: boolean) => {
+    if (item.is_pinned) {
+      return <SortableItem item={item} index={index} renderItem={renderItemContent} isFirst={isFirst} dragging={isDraggingPinned}
+        onDragStart={handlePinnedDragStart} onDragEnd={handlePinnedDragEnd} />;
     }
-    handlePinnedReorder(finalIds);
-  }, [handlePinnedReorder, pinnedItems]);
+    const content = renderItemContent(item, index, undefined, true);
+    return isFirst ? <div className="first-virtual-item" style={{ height: "100%", paddingTop: "4px" }}>{content}</div> : content;
+  }, [handlePinnedDragEnd, handlePinnedDragStart, isDraggingPinned, renderItemContent]);
 
   // The tag manager and the emoji panel are shown instead of the list, but the
   // list is hidden rather than unmounted: closing either panel used to destroy
@@ -305,22 +296,8 @@ const AppMainContent = ({
               items={rows}
               compactMode={compactMode}
               selectedIndex={selectedIndex}
-              isKeyboardMode={isKeyboardMode}
-              renderItem={(item, index, isFirst?: boolean) => {
-                if (index < orderedPinnedItems.length) {
-                  return <SortableItem item={item} index={index} renderItem={renderItemContent} isFirst={isFirst} dragging={isDraggingPinned}
-                    onDragStart={handlePinnedDragStart} onDragEnd={handlePinnedDragEnd} />;
-                }
-                const el = renderItemContent(item, index, undefined, true);
-                if (isFirst) {
-                  return (
-                    <div className="first-virtual-item" style={{ height: "100%", paddingTop: "4px" }}>
-                      {el}
-                    </div>
-                  );
-                }
-                return el;
-              }}
+              isKeyboardMode={isKeyboardMode && !isDraggingPinned}
+              renderItem={renderRow}
               onLoadMore={loadMoreHistory}
               onScroll={handleListScroll}
               onScrollFrame={handleListScrollFrame}
