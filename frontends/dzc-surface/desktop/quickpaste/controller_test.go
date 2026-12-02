@@ -1,7 +1,6 @@
-package model
+package quickpaste
 
 import (
-	"math"
 	"strings"
 	"testing"
 
@@ -15,9 +14,9 @@ func row(id int64) protocol.EntrySummary {
 	text := "Known summary"
 	return protocol.EntrySummary{Id: id, Kind: "text", Preview: &text, PrivacyVisibility: "ordinary"}
 }
-func ready(t *testing.T) Model {
+func ready(t *testing.T) Controller {
 	t.Helper()
-	var view Model
+	var view Controller
 	view.Show("session", "display", state())
 	ticket := view.Begin(0)
 	if !view.Apply(ticket, protocol.SurfacePage{Entries: []protocol.EntrySummary{row(1)}, State: state()}) {
@@ -59,7 +58,7 @@ func TestReturningToSameQueryDoesNotReviveOldRequest(t *testing.T) {
 }
 
 func TestEveryDispatchInvalidatesPriorSameQueryDelivery(t *testing.T) {
-	var view Model
+	var view Controller
 	view.Show("s", "d", state())
 	old, latest := view.Begin(0), view.Begin(0)
 	page := protocol.SurfacePage{Entries: []protocol.EntrySummary{row(1)}, State: state()}
@@ -84,7 +83,7 @@ func TestHideAndNewDisplayRejectLateResults(t *testing.T) {
 func TestHostEpochRevisionAndBackwardsSequenceFence(t *testing.T) {
 	for _, field := range []string{"host", "epoch", "revision", "sequence"} {
 		t.Run(field, func(t *testing.T) {
-			var view Model
+			var view Controller
 			view.Show("s", "d", state())
 			ticket := view.Begin(0)
 			changed := state()
@@ -143,9 +142,9 @@ func TestMalformedPaginationDoesNotMutateRows(t *testing.T) {
 	}
 }
 
-func hundredRows(t *testing.T) Model {
+func hundredRows(t *testing.T) Controller {
 	t.Helper()
-	var view Model
+	var view Controller
 	view.Show("session", "display", state())
 	for offset := 0; offset < 100; offset += PageSize {
 		entries := make([]protocol.EntrySummary, PageSize)
@@ -226,7 +225,7 @@ func TestFailedOrStaleRequestCannotChangeRetriedResults(t *testing.T) {
 }
 
 func TestAppendingPagePreservesCurrentSelection(t *testing.T) {
-	var view Model
+	var view Controller
 	view.Show("session", "display", state())
 	if !view.Apply(view.Begin(0), firstPage()) {
 		t.Fatal("first page rejected")
@@ -253,32 +252,6 @@ func TestMaskedSummaryNeverUsesProtectedPreview(t *testing.T) {
 	got := DisplayText(entry, "Hidden")
 	if strings.Contains(got, "\n") || len([]rune(got)) != 241 {
 		t.Fatal("summary rendering is unbounded")
-	}
-}
-
-func TestPhysicalCoordinatesMapNegativeOriginsAndDPI(t *testing.T) {
-	bounds, ok := LogicalBounds(protocol.SurfacePhysicalRect{X: -1200, Y: -150, Width: 840, Height: 660}, 1.5)
-	if !ok || bounds != (Bounds{X: -800, Y: -100, Width: 560, Height: 440}) {
-		t.Fatalf("wrong DPI conversion: %+v", bounds)
-	}
-}
-
-func TestInvalidWindowGeometryIsRejected(t *testing.T) {
-	for _, scale := range []float64{0, -1, math.NaN(), math.Inf(1), 100} {
-		if _, ok := LogicalBounds(protocol.SurfacePhysicalRect{Width: 560, Height: 440}, scale); ok {
-			t.Fatalf("accepted scale %v", scale)
-		}
-	}
-	for _, rect := range []protocol.SurfacePhysicalRect{{Width: 0, Height: 1}, {X: math.MaxInt32 + 1, Width: 1, Height: 1}, {Width: 20000, Height: 1}} {
-		if _, ok := LogicalBounds(rect, 1); ok {
-			t.Fatalf("accepted rectangle %+v", rect)
-		}
-	}
-}
-
-func TestTraditionalChineseUsesNativeLocaleIdentifier(t *testing.T) {
-	if NativeLocale("tw") != "zh-TW" || NativeLocale("zh") != "zh" || NativeLocale("en") != "en" {
-		t.Fatal("invalid native locale mapping")
 	}
 }
 

@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -323,7 +323,7 @@ func ringCategory(kind string) string {
 	}
 }
 
-func (p *Panel) ringRows(rows *model.View) []int {
+func (p *Panel) ringRows(rows *quickpaste.View) []int {
 	kind := p.ringKind
 	limit := p.ringSlots
 	indices := make([]int, 0, limit)
@@ -336,7 +336,7 @@ func (p *Panel) ringRows(rows *model.View) []int {
 	return indices
 }
 
-func (p *Panel) moveRing(rows *model.View, delta int) {
+func (p *Panel) moveRing(rows *quickpaste.View, delta int) {
 	indices := p.ringRows(rows)
 	if len(indices) > 0 {
 		index := slices.Index(indices, p.model.Selected)
@@ -379,7 +379,7 @@ func ringSlots(value *int64, dock string) int {
 	return fallback
 }
 
-func (p *Panel) drawRings(c *ui.Context, kit uikit.Kit, tint ui.Color, rows *model.View, pointerMoved bool) {
+func (p *Panel) drawRings(c *ui.Context, kit uikit.Kit, tint ui.Color, rows *quickpaste.View, pointerMoved bool) {
 	if p.ringKind == "" {
 		for i := range rows.Len(&p.model) {
 			row, ok := rows.Row(&p.model, i)
@@ -438,7 +438,7 @@ func (p *Panel) drawRings(c *ui.Context, kit uikit.Kit, tint ui.Color, rows *mod
 	}
 }
 
-func (p *Panel) bindRingKeys(c *ui.Context, display string, rows *model.View) {
+func (p *Panel) bindRingKeys(c *ui.Context, display string, rows *quickpaste.View) {
 	for key, action := range map[ui.Key]func(){
 		ui.KeyEscape: func() { p.dismiss("cancel") },
 		ui.KeyEnter:  func() { p.paste(rows) },

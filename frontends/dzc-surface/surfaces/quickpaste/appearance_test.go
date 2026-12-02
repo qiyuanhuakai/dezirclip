@@ -226,9 +226,10 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			}
 			frame.Move(linkSector.X+linkSector.W/2, linkSector.Y+linkSector.H/2)
 			frame.Frame()
-			rows := p.ringRows(p.viewRows)
-			if len(rows) != 1 || rows[0] != 1 || len(p.out) != 0 {
-				t.Fatalf("wrong filtered entries or category activated paste: %v", rows)
+			_, linkVisible := frame.Find("Example URL")
+			_, textVisible := frame.Find("Text clip")
+			if !linkVisible || textVisible || len(p.out) != 0 {
+				t.Fatal("wrong filtered entries or category activated paste")
 			}
 			if err := frame.Click("Example URL"); err != nil {
 				t.Fatal(err)

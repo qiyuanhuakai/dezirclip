@@ -1,9 +1,10 @@
-// Package model fences ephemeral Surface metadata without native UI or IO.
-package model
+// Package quickpaste owns the short-lived Quick Paste display and its bound results.
+package quickpaste
 
 import (
-	"math"
+	"context"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -11,13 +12,6 @@ import (
 
 const PageSize = 50
 const MaxVisibleEntries = 1000
-
-func NativeLocale(locale string) string {
-	if locale == "tw" {
-		return "zh-TW"
-	}
-	return locale
-}
 
 // Ticket binds a result to the view that requested it. No response changes its
 // original Host, epoch or query in order to become current again.
@@ -28,7 +22,7 @@ type Ticket struct {
 	Offset                  uint32
 }
 
-type Model struct {
+type Controller struct {
 	Session, Display            string
 	State                       protocol.RuntimeState
 	Visible, Loading, Composing bool
@@ -41,19 +35,27 @@ type Model struct {
 	PendingAction               string
 	Error                       string
 	ShowNotice                  bool
+	queryCancel                 context.CancelFunc
+	debounce                    *time.Timer
+	debounceUntil               time.Time
+	prefetch                    *Ticket
+	view                        *View
 }
 
 func SameIdentity(a, b protocol.RuntimeState) bool {
 	return a.ServiceInstanceId == b.ServiceInstanceId && a.PrivacyEpoch == b.PrivacyEpoch && a.HistoryRevision == b.HistoryRevision
 }
 
-func (m *Model) Show(session, display string, state protocol.RuntimeState) {
+func (m *Controller) Show(session, display string, state protocol.RuntimeState) {
 	m.Clear()
 	m.Session, m.Display, m.State, m.Visible = session, display, state, true
 	m.Loading = true
 }
 
-func (m *Model) Clear() {
+func (m *Controller) Clear() {
+	m.cancelRead()
+	m.RevokeView()
+	m.debounceUntil = time.Time{}
 	m.Sequence++
 	m.Display, m.RawQuery, m.AppliedQuery, m.PendingAction, m.Error = "", "", "", "", ""
 	m.State = protocol.RuntimeState{}
@@ -62,15 +64,18 @@ func (m *Model) Clear() {
 	m.ShowNotice = false
 }
 
-func (m *Model) clearResults() {
+func (m *Controller) clearResults() {
 	m.Entries, m.HasMore, m.NextOffset = nil, false, 0
 	m.Selected, m.AppliedQuery = 0, ""
 }
 
-func (m *Model) Edit(query string, composing bool) bool {
+func (m *Controller) Edit(query string, composing bool) bool {
 	if m.RawQuery == query && m.Composing == composing {
 		return false
 	}
+	m.cancelRead()
+	m.RevokeView()
+	m.debounceUntil = time.Now().Add(300 * time.Millisecond)
 	m.Sequence++
 	m.RawQuery, m.Composing = query, composing
 	m.clearResults()
@@ -79,7 +84,7 @@ func (m *Model) Edit(query string, composing bool) bool {
 	return true
 }
 
-func (m *Model) Begin(offset uint32) Ticket {
+func (m *Controller) Begin(offset uint32) Ticket {
 	m.Sequence++
 	if offset == 0 {
 		m.clearResults()
@@ -88,7 +93,7 @@ func (m *Model) Begin(offset uint32) Ticket {
 	return Ticket{m.Session, m.Display, m.RawQuery, m.Sequence, m.State, offset}
 }
 
-func (m *Model) Fail(t Ticket, message string) bool {
+func (m *Controller) Fail(t Ticket, message string) bool {
 	if !m.Current(t) {
 		return false
 	}
@@ -98,11 +103,11 @@ func (m *Model) Fail(t Ticket, message string) bool {
 	return true
 }
 
-func (m *Model) Current(t Ticket) bool {
+func (m *Controller) Current(t Ticket) bool {
 	return m.Visible && m.Session == t.Session && m.Display == t.Display && m.Sequence == t.Sequence && m.RawQuery == t.Query && SameIdentity(m.State, t.State)
 }
 
-func (m *Model) Apply(t Ticket, page protocol.SurfacePage) bool {
+func (m *Controller) Apply(t Ticket, page protocol.SurfacePage) bool {
 	if !m.Current(t) || !SameIdentity(t.State, page.State) || page.State.EventSequence < t.State.EventSequence || len(page.Entries) > PageSize {
 		return false
 	}
@@ -135,11 +140,11 @@ func (m *Model) Apply(t Ticket, page protocol.SurfacePage) bool {
 	return true
 }
 
-func (m *Model) CanSelect() bool {
+func (m *Controller) CanSelect() bool {
 	return m.Visible && !m.Loading && !m.Composing && m.RawQuery == m.AppliedQuery && m.PendingAction == "" && m.Selected >= 0 && m.Selected < len(m.Entries)
 }
 
-func (m *Model) Move(delta int) {
+func (m *Controller) Move(delta int) {
 	if m.CanSelect() {
 		m.Selected = max(0, min(len(m.Entries)-1, m.Selected+delta))
 	}
@@ -168,21 +173,4 @@ func DisplayText(entry protocol.EntrySummary, hidden string) string {
 		count++
 	}
 	return out.String()
-}
-
-type Bounds struct{ X, Y, Width, Height int }
-
-// MyGo's public window API uses DIPs; the parent sends physical coordinates.
-func LogicalBounds(rect protocol.SurfacePhysicalRect, scale float64) (Bounds, bool) {
-	if math.IsNaN(scale) || math.IsInf(scale, 0) || scale < 0.25 || scale > 16 || rect.X < math.MinInt32 || rect.X > math.MaxInt32 || rect.Y < math.MinInt32 || rect.Y > math.MaxInt32 || rect.Width == 0 || rect.Height == 0 || rect.Width > 16384 || rect.Height > 16384 {
-		return Bounds{}, false
-	}
-	values := []float64{float64(rect.X) / scale, float64(rect.Y) / scale, float64(rect.Width) / scale, float64(rect.Height) / scale}
-	for _, value := range values {
-		if value < math.MinInt32 || value > math.MaxInt32 {
-			return Bounds{}, false
-		}
-	}
-	b := Bounds{int(math.Round(values[0])), int(math.Round(values[1])), int(math.Round(values[2])), int(math.Round(values[3]))}
-	return b, b.Width > 0 && b.Height > 0
 }

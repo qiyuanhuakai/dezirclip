@@ -22,6 +22,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 )
 
 func main() {
@@ -29,7 +30,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, QR preview, OCR, and authorization for deletion")
+	fmt.Println("Independent history consumer passed paging, event reflow, bound edits, QR preview, OCR, Quick Paste, and authorization for deletion")
 }
 
 func check() error {
@@ -206,7 +207,69 @@ func check() error {
 		preview.ContentSha256 != digest {
 		return errors.New("standalone QR did not resolve the original history content")
 	}
-	return checkOCR(session, owner, state, cli)
+	if err := checkOCR(session, owner, state, cli); err != nil {
+		return err
+	}
+	return checkQuickPaste(session, owner, cli)
+}
+
+func checkQuickPaste(ctx context.Context, owner *client.Client, cli string) error {
+	const text = "Standalone Quick Paste selection 3581"
+	stateReader := historyhost.NewEntries(owner)
+	previous, err := stateReader.State(ctx)
+	if err != nil {
+		return err
+	}
+	if output, err := exec.CommandContext(ctx, cli, "add", text).CombinedOutput(); err != nil {
+		return fmt.Errorf("seed Quick Paste: %w: %s", err, output)
+	}
+	read := historyhost.NewQuickPasteReader(owner.DesktopConnection, true)
+	var panel quickpaste.Controller
+	defer panel.Clear()
+	query := func(display string, state protocol.RuntimeState, expected quickpaste.ReadOutcome) error {
+		panel.Show("standalone", display, state)
+		panel.Edit(text, false)
+		delivery := make(chan func(), 1)
+		var got quickpaste.ReadOutcome
+		if !panel.Query(0, read, func(fn func()) { delivery <- fn }, "page failed", func(result quickpaste.ReadOutcome) { got = result }) {
+			return errors.New("standalone Quick Paste could not start its query")
+		}
+		select {
+		case apply := <-delivery:
+			apply()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		if got != expected {
+			return fmt.Errorf("standalone Quick Paste got outcome %v, expected %v", got, expected)
+		}
+		return nil
+	}
+	if err := query("stale", previous, quickpaste.PageFailed); err != nil {
+		return err
+	}
+	stale := panel.CaptureView("Protected")
+	fresh, err := stateReader.State(ctx)
+	if err != nil {
+		return err
+	}
+	if err := query("fresh", fresh, quickpaste.PageApplied); err != nil {
+		return err
+	}
+	view := panel.CaptureView("Protected")
+	row, shown := view.Row(&panel, 0)
+	if !shown || row.Text != text {
+		return errors.New("standalone Quick Paste could not read the seeded summary")
+	}
+	if _, accepted := panel.BeginSelection(stale, text, "old-action"); accepted {
+		return errors.New("the new display accepted an action from the stale view")
+	}
+	selection, accepted := panel.BeginSelection(view, text, "current-action")
+	if !accepted || selection.EntryID != row.ID || selection.Display != "fresh" ||
+		!quickpaste.SameIdentity(selection.State, fresh) {
+		return errors.New("standalone Quick Paste did not bind the action to the displayed row and Host")
+	}
+	return nil
 }
 
 func checkOCR(ctx context.Context, owner *client.Client, state protocol.RuntimeState, cli string) error {

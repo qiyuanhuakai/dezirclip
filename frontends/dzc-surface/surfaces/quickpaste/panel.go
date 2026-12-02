@@ -16,6 +16,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/control"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
@@ -35,7 +37,7 @@ type outgoing struct {
 type Panel struct {
 	local           *desktopPresenter
 	window          *mygo.Window
-	model           model.Model
+	model           quickpaste.Controller
 	init            *protocol.SurfaceInitialize
 	initializing    bool
 	stopping        bool
@@ -60,8 +62,6 @@ type Panel struct {
 	ringExpanded    *mygo.Rectangle
 	ringLeave       *time.Timer
 	list            *ui.ListState
-	prefetch        pagePrefetch
-	viewRows        *model.View
 	pointerKnown    bool
 	pointerX        float32
 	pointerY        float32
@@ -71,9 +71,6 @@ type Panel struct {
 	displays        map[string]bool
 	initCancel      context.CancelFunc
 	displayCancel   context.CancelFunc
-	queryCancel     context.CancelFunc
-	debounce        *time.Timer
-	debounceUntil   time.Time
 	actionDeadline  *time.Timer
 	diagnostics     atomic.Uint32
 }
@@ -107,7 +104,7 @@ func (p *Panel) diagnosticStage(stage string) {
 
 // Read model fields only on the UI thread; the writer records fixed stages.
 func (p *Panel) diagnosticGate(stage string) {
-	if p.model.Selected < -1 || p.model.Selected > model.MaxVisibleEntries || len(p.model.Entries) > model.MaxVisibleEntries {
+	if p.model.Selected < -1 || p.model.Selected > quickpaste.MaxVisibleEntries || len(p.model.Entries) > quickpaste.MaxVisibleEntries {
 		return
 	}
 	p.diagnosticRecord(map[string]any{"stage": stage, "visible": p.model.Visible,
@@ -215,13 +212,8 @@ func (p *Panel) send(id string, kind protocol.SurfaceControlType, payload any, a
 
 func (p *Panel) nextID() string { p.sequence++; return "surface-" + strconv.FormatUint(p.sequence, 10) }
 
-func (p *Panel) revokeView() {
-	p.viewRows.Revoke()
-	p.viewRows = nil
-}
-
 func (p *Panel) resetList() {
-	p.revokeView()
+	p.model.RevokeView()
 	p.pointerKnown = false
 	// MyGo's previous render tree retains the old ListState's frame pointer.
 	// Replacing the instance leaves that frame valid until MyGo replaces it.
@@ -278,7 +270,7 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 					return
 				}
 				p.initializing = false
-				if err != nil || !model.SameIdentity(init.State, state) || state.EventSequence < init.State.EventSequence {
+				if err != nil || !quickpaste.SameIdentity(init.State, state) || state.EventSequence < init.State.EventSequence {
 					p.fail(message.RequestId, "host_handshake_rejected")
 					return
 				}
@@ -360,16 +352,14 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 		} else {
 			p.diagnosticStage("result_not_performed")
 		}
-		if result.DisplayRequestId == p.model.Display && result.ActionId == p.model.PendingAction {
+		if p.model.IsCurrentAction(result.DisplayRequestId, result.ActionId) {
 			if p.actionDeadline != nil {
 				p.actionDeadline.Stop()
 			}
 			if result.Performed {
 				p.hideLocal()
 			} else {
-				p.revokeView()
-				p.model.PendingAction = ""
-				p.model.Error = p.word("paste_failed")
+				p.model.RejectAction(result.DisplayRequestId, result.ActionId, p.word("paste_failed"))
 			}
 		}
 	case protocol.SurfaceControlTypeShutdown:
@@ -404,7 +394,7 @@ func (p *Panel) connectDisplay(ctx context.Context, show protocol.SurfaceShow, b
 			accepted <- false
 			return
 		}
-		if !model.SameIdentity(state, show.State) || state.EventSequence < show.State.EventSequence {
+		if !quickpaste.SameIdentity(state, show.State) || state.EventSequence < show.State.EventSequence {
 			p.fail(requestID, "state_changed")
 			accepted <- false
 			return
@@ -461,48 +451,23 @@ func (p *Panel) watchDisplay(ctx context.Context, host *client.Client, state pro
 				if ctx.Err() != nil || p.model.Display != display {
 					return
 				}
-				if events.ResyncRequired || nextState.ServiceInstanceId != previous.ServiceInstanceId || nextState.PrivacyEpoch != previous.PrivacyEpoch || nextState.HistoryRevision < previous.HistoryRevision || nextState.EventSequence < previous.EventSequence {
+				switch p.model.ObserveEvents(display, previous, events) {
+				case quickpaste.DisplayInvalid:
 					p.fail(p.nextID(), "resync_required")
-					return
-				}
-				if nextState.HistoryRevision != p.model.State.HistoryRevision {
-					p.cancelQuery()
+				case quickpaste.DisplayReload:
 					p.resetList()
-					p.model.State = nextState
-					p.model.Begin(0)
-					if !p.model.Composing {
-						p.scheduleQuery()
-					}
+					p.model.QueueFirstPage(window.Update, p.query)
 				}
 			})
 		}
 	}
 }
 
-func (p *Panel) cancelQuery() {
-	if p.queryCancel != nil {
-		p.queryCancel()
-		p.queryCancel = nil
-	}
-	if p.debounce != nil {
-		p.debounce.Stop()
-		p.debounce = nil
-	}
-}
-
 func (p *Panel) query(offset uint32) {
-	if !p.model.Visible || p.model.Composing || (p.init == nil && p.local == nil) {
+	window := p.window
+	if window == nil || (p.init == nil && p.local == nil) {
 		return
 	}
-	p.cancelQuery()
-	p.revokeView()
-	ticket := p.model.Begin(offset)
-	if offset == 0 {
-		p.resetList()
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	p.queryCancel = cancel
-	window := p.window
 	var connect func(context.Context) (*client.Client, error)
 	if p.local != nil {
 		connect = p.local.owner.DesktopConnection
@@ -512,80 +477,31 @@ func (p *Panel) query(offset uint32) {
 			return client.DialSurface(ctx, endpoint, grant, buildinfo.Identity())
 		}
 	}
-	go func() {
-		defer cancel()
-		host, err := connect(ctx)
-		var page protocol.SurfacePage
-		if err == nil {
-			defer host.Close()
-			request := protocol.SurfacePageParams{ServiceInstanceId: ticket.State.ServiceInstanceId, ExpectedEpoch: ticket.State.PrivacyEpoch, ExpectedHistoryRevision: ticket.State.HistoryRevision, Limit: model.PageSize, Offset: offset}
-			if ticket.Query != "" {
-				query := ticket.Query
-				mode := protocol.SearchModeFuzzy
-				request.Query = &query
-				request.Mode = &mode
-			}
-			page, err = host.SurfacePage(ctx, request)
-			if err == nil && p.local != nil {
-				err = enrichDesktopPage(ctx, host, request, &page)
-			}
-		}
-		cancelled := ctx.Err() == context.Canceled
-		window.Update(func() {
-			if !p.model.Current(ticket) || cancelled {
-				return
-			}
-			if err != nil {
+	started := p.model.Query(offset, historyhost.NewQuickPasteReader(connect, p.local != nil),
+		window.Update, p.word("read_failed"), func(result quickpaste.ReadOutcome) {
+			switch result {
+			case quickpaste.PageFailed:
 				p.resetList()
-				p.model.Fail(ticket, p.word("read_failed"))
-				return
-			}
-			p.revokeView()
-			if !p.model.Apply(ticket, page) {
+			case quickpaste.PageRejected:
 				p.fail(p.nextID(), "state_changed")
 			}
 		})
-	}()
+	if started && offset == 0 {
+		p.resetList()
+	}
 }
 
 func (p *Panel) edit(query string, composing bool) {
-	if p.model.RawQuery == query && p.model.Composing == composing {
-		return
-	}
-	p.resetList()
 	if !p.model.Edit(query, composing) {
 		return
 	}
-	p.cancelQuery()
-	p.debounceUntil = time.Now().Add(300 * time.Millisecond)
-	if composing {
-		return
+	p.resetList()
+	if window := p.window; window != nil {
+		p.model.QueueFirstPage(window.Update, p.query)
 	}
-	p.scheduleQuery()
 }
 
-func (p *Panel) scheduleQuery() {
-	if !p.model.Visible || p.model.Composing {
-		return
-	}
-	remaining := time.Until(p.debounceUntil)
-	if remaining <= 0 {
-		p.query(0)
-		return
-	}
-	p.revokeView()
-	ticket := p.model.Begin(0)
-	window := p.window
-	p.debounce = time.AfterFunc(remaining, func() {
-		window.Update(func() {
-			if p.model.Current(ticket) && !p.model.Composing {
-				p.query(0)
-			}
-		})
-	})
-}
-
-func (p *Panel) paste(view *model.View) {
+func (p *Panel) paste(view *quickpaste.View) {
 	p.diagnosticGate("attempt")
 	// Read the current native input binding, not a value captured by an old frame.
 	if p.search != p.model.RawQuery {
@@ -593,24 +509,23 @@ func (p *Panel) paste(view *model.View) {
 		p.edit(p.search, p.model.Composing)
 		return
 	}
-	entryID, selectable := view.SelectedID(&p.model)
-	if !selectable {
+	action, started := p.model.BeginSelection(view, p.search, p.nextID())
+	if !started {
 		p.diagnosticGate("selection_unavailable")
 		return
 	}
-	action := p.nextID()
-	p.revokeView()
-	p.model.PendingAction = action
 	if p.local != nil {
-		p.finishDesktopDisplay(entryID, true)
+		p.finishDesktopDisplay(action, true)
 		return
 	}
 	p.diagnosticStage("dispatch_requested")
-	p.send(action, protocol.SurfaceControlTypePaste, protocol.SurfacePaste{SurfaceSessionId: p.model.Session, DisplayRequestId: p.model.Display, ActionId: action, EntryId: entryID, State: p.model.State}, nil)
-	display := p.model.Display
+	p.send(action.ActionID, protocol.SurfaceControlTypePaste, protocol.SurfacePaste{
+		SurfaceSessionId: action.Session, DisplayRequestId: action.Display,
+		ActionId: action.ActionID, EntryId: action.EntryID, State: action.State,
+	}, nil)
 	p.actionDeadline = time.AfterFunc(5*time.Second, func() {
 		p.window.Update(func() {
-			if p.model.Display == display && p.model.PendingAction == action {
+			if p.model.IsCurrentAction(action.Display, action.ActionID) {
 				p.fail(p.nextID(), "action_timeout")
 			}
 		})
@@ -626,9 +541,8 @@ func (p *Panel) dismiss(reason string) {
 		return
 	}
 	if p.local != nil {
-		if p.model.PendingAction == "" {
-			p.model.PendingAction = p.nextID()
-			p.finishDesktopDisplay(0, reason == "cancel")
+		if action, started := p.model.BeginDismiss(p.nextID()); started {
+			p.finishDesktopDisplay(action, reason == "cancel")
 		}
 		return
 	}
@@ -646,8 +560,6 @@ func (p *Panel) hideLocal() bool {
 		p.displayCancel()
 		p.displayCancel = nil
 	}
-	p.cancelQuery()
-	p.debounceUntil = time.Time{}
 	if p.actionDeadline != nil {
 		p.actionDeadline.Stop()
 		p.actionDeadline = nil
@@ -775,14 +687,13 @@ func (p *Panel) view(c *ui.Context) {
 	}
 	display := p.model.Display
 	if p.ringLayout {
-		p.revokeView()
 		if p.ringExpanded != nil {
+			p.model.RevokeView()
 			p.drawRingEdgeToggle(c, ui.Rect{}, background, true)
 			c.OnShortcut(0, ui.KeyEscape, func() { p.dismiss("cancel") })
 			return
 		}
 		rows := p.model.CaptureView(p.word("hidden"))
-		p.viewRows = rows
 		layer := ui.Box(c.Key("rings-" + display)).Fill()
 		x, y, over := layer.PointerPosition()
 		moved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
@@ -803,7 +714,7 @@ func (p *Panel) view(c *ui.Context) {
 		p.bindRingKeys(c, display, rows)
 		return
 	}
-	var rows *model.View
+	var rows *quickpaste.View
 	panel := kit.QuickPastePanel(c.Key("display-"+display), background)
 	x, y, over := panel.PointerPosition()
 	pointerMoved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
@@ -846,9 +757,7 @@ func (p *Panel) view(c *ui.Context) {
 			return false
 		})
 		p.edit(p.search, input.Composing())
-		p.revokeView()
 		rows = p.model.CaptureView(p.word("hidden"))
-		p.viewRows = rows
 		if p.list == nil {
 			p.list = &ui.ListState{}
 		}
@@ -937,7 +846,7 @@ func (p *Panel) view(c *ui.Context) {
 		}
 		_, last := p.list.Visible()
 		if p.window != nil {
-			p.prefetch.nearEnd(&p.model, last, p.window.Update, p.query)
+			p.model.NearEnd(last, p.window.Update, p.query)
 		}
 		if p.model.Loading && len(p.model.Entries) > 0 {
 			ui.Text(c, p.word("loading")).FontSize(float32(tokens.FontSize - 2)).TextColor(t.TextMuted)

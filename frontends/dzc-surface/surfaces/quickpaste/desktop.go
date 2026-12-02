@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -12,48 +11,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
-
-// The resident Desktop already has ordinary GUI metadata authority. Enrich
-// only IDs admitted by the restricted Surface page; never reveal a hidden row.
-func enrichDesktopPage(ctx context.Context, host *client.Client, request protocol.SurfacePageParams, page *protocol.SurfacePage) error {
-	var snapshot protocol.BodySnapshot
-	params := protocol.DesktopPageParams{Limit: request.Limit, Offset: request.Offset, Query: request.Query}
-	if err := host.Call(ctx, protocol.MethodDesktopHistoryPage, params, "BodySnapshot", &snapshot); err != nil {
-		return err
-	}
-	if snapshot.State.ServiceInstanceId != request.ServiceInstanceId || snapshot.State.PrivacyEpoch != request.ExpectedEpoch || snapshot.State.HistoryRevision != request.ExpectedHistoryRevision {
-		return client.ErrProtocol
-	}
-	var metadata protocol.DesktopEntries
-	if err := host.ReadSnapshot(ctx, snapshot, "DesktopEntries", &metadata); err != nil {
-		return err
-	}
-	byID := make(map[int64]string)
-	for _, entry := range metadata.Entries {
-		if entry.ContentType != "rich_text" && entry.ContentType != "url" && entry.ContentType != "link" {
-			continue
-		}
-		text := strings.TrimSpace(entry.Preview)
-		lower := strings.ToLower(text)
-		if strings.HasPrefix(lower, "data:") || strings.HasPrefix(lower, "file:") || strings.HasPrefix(lower, "asset:") || strings.ContainsAny(text, "<>") {
-			continue
-		}
-		byID[entry.Id] = text
-	}
-	for i := range page.Entries {
-		row := &page.Entries[i]
-		if row.PrivacyVisibility == "ordinary" && row.Preview == nil {
-			if text := byID[row.Id]; text != "" {
-				row.Preview = &text
-			}
-		}
-	}
-	return nil
-}
 
 type desktopPresenter struct {
 	owner             *client.Client
@@ -361,8 +323,9 @@ func (p *Panel) watchDesktopDisplay(host *client.Client, ticket protocol.QuickTi
 	}()
 }
 
-func (p *Panel) finishDesktopDisplay(id int64, restore bool) {
-	host, ticket, state := p.local.connection, p.local.ticket, p.model.State
+func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) {
+	host, ticket := p.local.connection, p.local.ticket
+	id, state := action.EntryID, action.State
 	window := p.window
 	// Keep the panel open until Rust confirms delivery. For auto-paste Rust
 	// also restores the target. A blur during delivery must not issue a second action.
@@ -385,12 +348,12 @@ func (p *Panel) finishDesktopDisplay(id int64, restore bool) {
 			err = host.PasteQuickSelection(ctx, ticket, state, id)
 		}
 		window.Update(func() {
-			if p.model.Display != ticket.Token {
+			if !p.model.IsCurrentAction(action.Display, action.ActionID) {
 				return
 			}
 			if foreground && err == nil {
 				if !window.IsFocused() || !window.IsVisible() ||
-					p.model.State.PrivacyEpoch != state.PrivacyEpoch || p.model.State.HistoryRevision != state.HistoryRevision {
+					!quickpaste.SameIdentity(p.model.State, state) {
 					err = errors.New("focused quick paste selection changed")
 				} else {
 					err = mygo.Clipboard.Write(data)

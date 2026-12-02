@@ -1,4 +1,4 @@
-package model
+package quickpaste
 
 import (
 	"testing"
@@ -38,16 +38,16 @@ func TestViewRevocationClearsStoredValues(t *testing.T) {
 func TestViewRejectsEveryChangedGeneration(t *testing.T) {
 	tests := []struct {
 		name   string
-		change func(*Model)
+		change func(*Controller)
 	}{
-		{"session", func(m *Model) { m.Session = "other-session" }},
-		{"display", func(m *Model) { m.Display = "other-display" }},
-		{"sequence", func(m *Model) { m.Sequence++ }},
-		{"query", func(m *Model) { m.RawQuery = "other-query" }},
-		{"service", func(m *Model) { m.State.ServiceInstanceId = "other-service" }},
-		{"privacy", func(m *Model) { m.State.PrivacyEpoch++ }},
-		{"history", func(m *Model) { m.State.HistoryRevision++ }},
-		{"hidden", func(m *Model) { m.Visible = false }},
+		{"session", func(m *Controller) { m.Session = "other-session" }},
+		{"display", func(m *Controller) { m.Display = "other-display" }},
+		{"sequence", func(m *Controller) { m.Sequence++ }},
+		{"query", func(m *Controller) { m.RawQuery = "other-query" }},
+		{"service", func(m *Controller) { m.State.ServiceInstanceId = "other-service" }},
+		{"privacy", func(m *Controller) { m.State.PrivacyEpoch++ }},
+		{"history", func(m *Controller) { m.State.HistoryRevision++ }},
+		{"hidden", func(m *Controller) { m.Visible = false }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestViewSameQueryDoesNotReviveOldFrame(t *testing.T) {
 }
 
 func TestLoadingViewCannotSelectNewlyDeliveredRows(t *testing.T) {
-	var m Model
+	var m Controller
 	m.Show("session", "display", state())
 	ticket := m.Begin(0)
 	v := m.CaptureView("Protected")

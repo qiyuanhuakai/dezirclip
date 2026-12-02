@@ -52,6 +52,11 @@ CURRENT_MYGO_STEPS = (
 SOURCE_JOBS = ("frontend", "rust-development", "go-development", "ci-desktop-plan", "tauri")
 GO_DESKTOP_MODULE = "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface"
 GO_CONTROLLER_CASES = {
+    "desktop/quickpaste": (
+        "TestQuickPasteDropsAbandonedPrefetchAtNextDisplay",
+        "TestQuickPasteLatePageCannotChangeReplacementDisplay",
+        "TestQuickPasteDelayedEventCannotRewindAcceptedPage",
+    ),
     "desktop/ocr": (
         "TestOCRPreviewCancelsOnCollapseAndRejectsAnotherRow",
         "TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview",

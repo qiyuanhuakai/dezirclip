@@ -1,4 +1,4 @@
-package model
+package quickpaste
 
 // ViewRow contains only the values rendered by a single frame. It never retains
 // an EntrySummary, its preview pointer, or its tags.
@@ -19,7 +19,8 @@ type View struct {
 	revoked bool
 }
 
-func (m *Model) CaptureView(hidden string) *View {
+func (m *Controller) CaptureView(hidden string) *View {
+	m.RevokeView()
 	v := &View{
 		ticket: Ticket{Session: m.Session, Display: m.Display, Query: m.RawQuery,
 			Sequence: m.Sequence, State: m.State},
@@ -33,7 +34,13 @@ func (m *Model) CaptureView(hidden string) *View {
 		}
 		v.rows[i] = row
 	}
+	m.view = v
 	return v
+}
+
+func (m *Controller) RevokeView() {
+	m.view.Revoke()
+	m.view = nil
 }
 
 func (v *View) Revoke() {
@@ -46,7 +53,7 @@ func (v *View) Revoke() {
 	v.ready, v.revoked = false, true
 }
 
-func (v *View) Current(m *Model) bool {
+func (v *View) Current(m *Controller) bool {
 	if v == nil || v.revoked {
 		return false
 	}
@@ -57,21 +64,21 @@ func (v *View) Current(m *Model) bool {
 	return true
 }
 
-func (v *View) Len(m *Model) int {
+func (v *View) Len(m *Controller) int {
 	if !v.Current(m) {
 		return 0
 	}
 	return len(v.rows)
 }
 
-func (v *View) Row(m *Model, index int) (ViewRow, bool) {
+func (v *View) Row(m *Controller, index int) (ViewRow, bool) {
 	if !v.Current(m) || index < 0 || index >= len(v.rows) {
 		return ViewRow{}, false
 	}
 	return v.rows[index], true
 }
 
-func (v *View) SelectedID(m *Model) (int64, bool) {
+func (v *View) SelectedID(m *Controller) (int64, bool) {
 	if !v.Current(m) || !v.ready || !m.CanSelect() {
 		return 0, false
 	}
