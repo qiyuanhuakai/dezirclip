@@ -2,14 +2,14 @@ import { usePlatformCapabilities } from "./usePlatformCapabilities";
 import { useCallback } from "react";
 import { invoke } from "../lib/desktopInvoke";
 import { desktopHistory } from "../desktop/history";
-import { copyHistorySelection } from "../lib/copyHistorySelection";
+import { copyHistorySelection, transferWaylandHistorySelection } from "../lib/copyHistorySelection";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import type { ClipboardEntry } from "../types";
 import { entryIdentityArgs, entryInstanceArgs, matchesEntryIdentity } from "../lib/historyIdentity";
 import type { VirtualClipboardListHandle } from "../../features/clipboard/types";
 import { ask } from "@tauri-apps/plugin-dialog";
-import { getPrivacyViewState, refreshPrivacyAfterConfirmation } from "../lib/privacySession";
+import { beginPrivacyAccess, getPrivacyViewState, refreshPrivacyAfterConfirmation } from "../lib/privacySession";
 import { capturePrivacyMetadataIntent, needsMetadataPersistenceConfirmation, privacyMetadataWriteArgs } from "../lib/privacyMetadataIntent";
 import type { PrivacyMetadataIntent } from "../lib/privacyMetadataIntent";
 
@@ -78,16 +78,15 @@ export const useClipboardActions = ({
           foreground,
           ...entryInstanceArgs(hostInstanceId)
         };
-        const outcome = await copyHistorySelection(request, t);
         if (manualCopy) {
-          const pasted = await invoke<boolean>("paste_wayland_history_clipboard", {
-            expectedPrivacyEpoch,
-            expectedHostInstanceId: hostInstanceId,
-          });
-          if (pasted) setSearch("");
-          else pushToast(t("wayland_manual_copy_done"));
+          const access = beginPrivacyAccess(expectedPrivacyEpoch === undefined ? "list" : "reveal");
+          if (!access || (expectedPrivacyEpoch !== undefined && expectedPrivacyEpoch !== access.epoch)) return;
+          const outcome = await transferWaylandHistorySelection(request, t, access.epoch, access.isCurrent);
+          if (outcome === "completed") setSearch("");
+          if (outcome === "copied") pushToast(t("wayland_manual_copy_done"));
           return;
         }
+        const outcome = await copyHistorySelection(request, t);
         if (outcome === "copied") {
           pushToast(t("wayland_manual_copy_done"));
           return;

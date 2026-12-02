@@ -8,6 +8,7 @@ import type { ClipboardEntry, Locale } from '../../../shared/types';
 import { errorMessage } from '../../../shared/lib/errorMessage';
 import { beginPrivacyAccess, invokePrivacyBound, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
 import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
+import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { useTagLibrary } from '../hooks/useTagLibrary';
 import { TagConfirmation, TagDialog } from "@deziro/ui-react/components/TagDialog";
@@ -47,6 +48,7 @@ function protectedTag(name: string): boolean { return isSensitiveEntry({ tags: [
 export default function TagManager({ t, theme, language = 'zh', compactMode = false, isWindowPinned = false,
     privacyProtection = true, tagColors, richTextSnapshotPreview = false, onCompactModeChange }: TagManagerProps) {
     const library = useTagLibrary();
+    const capabilities = usePlatformCapabilities();
     const privacy = usePrivacySession();
     const privacyActive = privacy.phase === 'ready' && privacy.snapshot?.session.active === true;
     const { selectedTag, selectTag, refresh } = library;
@@ -104,6 +106,10 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     }, [library.tags, debouncedTagSearch]);
     const notifyError = useCallback(() => { if (mounted.current) setActionError(true); }, []);
     const clearRevealError = useCallback(() => { if (mounted.current) setActionError(false); }, []);
+    const onManualCopy = useCallback(() => {
+        setActionError(false);
+        setBatchFeedback({ message: t('wayland_manual_copy_done'), error: false });
+    }, [t]);
     const changed = refresh;
     const excludeBulkReveal = useCallback((id: number) => setBulkRevealExcluded(previous => new Set(previous).add(id)), []);
     useEffect(() => subscribePrivacyInvalidation(scope => {
@@ -479,8 +485,8 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                             revealAll={revealAll}
                             bulkRevealExcluded={bulkRevealExcluded.has(item.id)} onExcludeBulkReveal={excludeBulkReveal}
                             managementMode={managementMode} selectedForDeletion={managementMode && Number.isSafeInteger(item.id) && item.id > 0 && tagEntrySelected(selection, item.id)} onToggleSelection={toggleEntry}
-                            richTextSnapshotPreview={richTextSnapshotPreview} theme={theme} language={language} t={t} tagColors={colors}
-                            onSelect={setSelectedId} onEdit={editItem} onDelete={deleteItem} onQRCode={setQrEntry} onChanged={changed} onError={notifyError} onRevealAction={clearRevealError} />}
+                            richTextSnapshotPreview={richTextSnapshotPreview} theme={theme} language={language} t={t} tagColors={colors} capabilities={capabilities}
+                            onSelect={setSelectedId} onEdit={editItem} onDelete={deleteItem} onQRCode={setQrEntry} onChanged={changed} onManualCopy={onManualCopy} onError={notifyError} onRevealAction={clearRevealError} />}
                         components={{ Footer: () => library.loadingMore ? <div className="tag-manager-loading"><LoaderCircle size={15} className="tag-manager-spinner" /></div> : null }} /></div>
                         : <div className="tag-manager-empty">{t(library.error || library.metadataError ? 'tag_load_failed' : !selectedTag ? (library.tags.length ? 'tag_select_hint' : 'tag_library_empty') : library.query ? 'tag_no_matching_entries' : 'tag_no_entries')}</div>}
             </div>

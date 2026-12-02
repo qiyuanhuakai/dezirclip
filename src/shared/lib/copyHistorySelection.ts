@@ -32,3 +32,27 @@ export async function copyHistorySelection(request: CopyRequest, _t: (key: strin
   if (copied !== "completed") throw new Error("UnexpectedCopyResult");
   return "copied";
 }
+
+let waylandTransferPending = false;
+
+/** Keep the clipboard write and original-target handoff together within this window. */
+export async function transferWaylandHistorySelection(
+  request: CopyRequest,
+  t: (key: string) => string,
+  viewEpoch: number,
+  isCurrent: () => boolean,
+): Promise<"completed" | "copied" | "superseded"> {
+  if (waylandTransferPending || !isCurrent()) return "superseded";
+  waylandTransferPending = true;
+  try {
+    await copyHistorySelection({ ...request, paste: false, deleteAfterUse: false, moveToTop: false }, t);
+    if (!isCurrent()) return "superseded";
+    const pasted = await invoke<boolean>("paste_wayland_history_clipboard", {
+      expectedPrivacyEpoch: viewEpoch,
+      expectedHostInstanceId: request.expectedHostInstanceId,
+    });
+    return pasted ? "completed" : "copied";
+  } finally {
+    waylandTransferPending = false;
+  }
+}

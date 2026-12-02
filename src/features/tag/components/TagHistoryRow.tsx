@@ -1,13 +1,13 @@
 import { TagHistoryEntry } from "@deziro/ui-react/components/TagToolbar";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { desktopHistory } from '../../../shared/desktop/history';
-import { copyHistorySelection } from '../../../shared/lib/copyHistorySelection';
+import { copyHistorySelection, transferWaylandHistorySelection } from '../../../shared/lib/copyHistorySelection';
 import ClipboardItem, { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
 import type { ClipboardEntry, Locale } from '../../../shared/types';
 import { beginPrivacyAccess, forgetPrivacyReveal, getPrivacyEntry, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, registerPrivacyReveal, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
 import { concealSensitiveEntry, isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { clearRichTextSnapshots } from '../../../shared/lib/richTextSnapshot';
-import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
+import type { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { schedulePreview } from '../../../shared/lib/previewQueue';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { capturePrivacyMetadataIntent, needsMetadataPersistenceConfirmation, privacyMetadataWriteArgs } from '../../../shared/lib/privacyMetadataIntent';
@@ -27,6 +27,7 @@ interface TagHistoryRowProps {
     language: Locale;
     t: (key: string) => string;
     tagColors: Record<string, string>;
+    capabilities: ReturnType<typeof usePlatformCapabilities>;
     onSelect: (id: number) => void;
     onEdit: (item: ClipboardEntry, revealedDetail?: ClipboardEntry) => void;
     onDelete: (item: ClipboardEntry) => void;
@@ -34,6 +35,7 @@ interface TagHistoryRowProps {
     onError: () => void;
     onRevealAction: () => void;
     onChanged: () => void;
+    onManualCopy: () => void;
     managementMode?: boolean;
     selectedForDeletion?: boolean;
     onToggleSelection?: (id: number) => void;
@@ -43,7 +45,7 @@ interface TagHistoryRowProps {
 }
 
 export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinned,
-    richTextSnapshotPreview, theme, language, t, tagColors, onSelect, onEdit, onDelete, onQRCode, onError, onRevealAction, onChanged,
+    richTextSnapshotPreview, theme, language, t, tagColors, capabilities, onSelect, onEdit, onDelete, onQRCode, onError, onRevealAction, onChanged, onManualCopy,
     managementMode = false, selectedForDeletion = false, onToggleSelection, revealAll = false,
     bulkRevealExcluded = false, onExcludeBulkReveal }: TagHistoryRowProps) {
     const [detailState, setDetailState] = useState<{ source: ClipboardEntry; value: ClipboardEntry; bulkReveal: boolean } | null>(null);
@@ -66,7 +68,6 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
     currentItem.current = item;
     const managing = useRef(managementMode);
     const sensitive = isSensitiveEntry(item);
-    const capabilities = usePlatformCapabilities();
     managing.current = managementMode;
 
     const loadFullItem = useCallback(() => {
@@ -189,10 +190,18 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
         }
         const access = beginPrivacyAccess();
         if (!access || (sensitive && !detail)) { onError(); return; }
-        void copyHistorySelection({ id: item.id, expectedHostInstanceId: item.host_instance_id, content: '', contentType: item.content_type,
-            paste: !capabilities.report.native_wayland, deleteAfterUse: false, pasteWithFormat, pasteImageAsBase64,
-            expectedPrivacyEpoch: sensitive ? access.epoch : undefined, foreground: capabilities.foregroundClipboard }, t)
-            .then(() => onChanged()).catch(onError);
+        const request = { id: item.id, expectedHostInstanceId: item.host_instance_id, content: '', contentType: item.content_type,
+            paste: true, deleteAfterUse: false, pasteWithFormat, pasteImageAsBase64,
+            expectedPrivacyEpoch: sensitive ? access.epoch : undefined, foreground: capabilities.foregroundClipboard };
+        if (capabilities.report.native_wayland) {
+            const isCurrent = () => mounted.current && !managing.current && access.isCurrent()
+                && matchesEntryIdentity(currentItem.current, item.id, item.host_instance_id);
+            void transferWaylandHistorySelection(request, t, access.epoch, isCurrent)
+                .then(outcome => { if (outcome === 'copied' && isCurrent()) onManualCopy(); })
+                .catch(onError);
+            return;
+        }
+        void copyHistorySelection(request, t).then(() => onChanged()).catch(onError);
     };
     const authorizeMetadata = async (persists: boolean, original?: PrivacyMetadataIntent) => {
         const intent = original ?? capturePrivacyMetadataIntent(getPrivacyViewState());
