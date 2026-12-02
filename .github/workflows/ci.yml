@@ -829,21 +829,7 @@ jobs:
 
       - name: Verify the built CLI identity and Schema 24 writes
         if: matrix.can_test
-        shell: python
-        run: |
-          import os, sys, unittest
-          from pathlib import Path
-          sys.path.insert(0, str(Path.cwd()))
-          binary = Path("target/debug") / ("dzc.exe" if os.name == "nt" else "dzc")
-          os.environ["DZC_TEST_BIN"] = str(binary.resolve(strict=True))
-          tests = unittest.defaultTestLoader.loadTestsFromNames([
-              "scripts.tests.test_build_info.CliBuildInfoTests",
-              "scripts.tests.test_sqlite_history_fixture.SchemaTwentyFourWriterTests",
-              "scripts.tests.test_sqlite_history_fixture.SyntheticSeederTests.test_direct_sqlite_fixture_stays_deterministic_for_legacy_and_schema24",
-          ])
-          result = unittest.TextTestRunner(verbosity=2).run(tests)
-          if result.testsRun < 3 or result.skipped or not result.wasSuccessful():
-              raise SystemExit(1)
+        run: python -B -m scripts.ci_contracts cli --binary target/debug/${{ runner.os == 'Windows' && 'dzc.exe' || 'dzc' }}
 
       - name: Exercise the built Service without a WebView
         if: matrix.can_test
@@ -1472,9 +1458,7 @@ jobs:
       - name: Check native installer tests and packaging contracts
         shell: pwsh
         run: |
-          python -m unittest discover -s scripts/tests -p test_native_windows_clipboard.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s scripts/tests -p test_native_windows_nsis_webview.py
+          python -B -m unittest scripts.tests.test_native_windows_clipboard.SyntheticClipboardBoundaryTests.test_actual_child_rejects_before_any_native_operation_outside_ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test --test-name-pattern '^native acceptance refuses local execution before any product operation$' scripts/tests/packaging-sidecars.node.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

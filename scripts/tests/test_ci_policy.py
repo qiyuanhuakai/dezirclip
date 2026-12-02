@@ -187,6 +187,21 @@ class AcceptanceTests(unittest.TestCase):
         self.assertIn(("Tauri backend (linux-x86_64)", "required", "missing", False), report)
         self.assertIn(("Tauri backend (windows-x86_64)", "required", "wrong run, attempt or source", False), report)
 
+    def test_source_acceptance_requires_built_cli_contracts_on_native_runners(self):
+        step = "Verify the built CLI identity and Schema 24 writes"
+        jobs = finished("source-acceptance")
+        for platform, conclusion in (("linux-x86_64", "missing"), ("windows-x86_64", "skipped")):
+            name = f"Tauri backend ({platform})"
+            job = next(row for row in jobs if row["name"] == name)
+            cli_step = next(row for row in job["steps"] if row["name"] == step)
+            if conclusion == "missing":
+                job["steps"].remove(cli_step)
+            else:
+                cli_step["conclusion"] = conclusion
+            report = ci_policy.evaluate("source-acceptance", False, jobs, SHA, RUN, ATTEMPT)
+            self.assertIn((f"{name} / {step}", "required", conclusion, False), report)
+        self.assertNotIn(step, ci_policy.job_requirements("full", True)["Tauri backend (windows-aarch64)"])
+
     def test_manual_source_acceptance_binds_both_release_and_direct_ci(self):
         mode = "source-acceptance"
         targets = ci_policy.desktop_targets(mode)

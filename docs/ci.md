@@ -60,7 +60,8 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 |---|---|---|
 | 翻译键与 MyGo 嵌入译文 | Frontend 的 i18n 检查 | 核对三语词典和实际签入的 MyGo JSON。开发检查与发布源码准入共用这一入口。原生构建继续核对嵌入文件 |
 | 可移植的打包、发布恢复、Flatpak 验证器和诊断脚本契约 | 前端任务的共享工具检查 | 同一轮运行一次。Standalone 保留归档 ABI、解包与实际运行验收。Flatpak 保留实际包的安装和运行验证 |
-| 真实 SQLite 夹具、Rust 构建身份和平台打包工具 | Linux、Windows 可执行的桌面任务 | 保留对应 Python、SQLite、Rust 工具。Linux 的私有挂载和凭据负例须实际通过 |
+| 归档格式、资源和校验器的纯测试 | Frontend 的可移植工具检查 | 跨平台样本集中验证一次。Windows PowerShell 归档和 Linux 的 DEB 解包与资源暂存仍在对应桌面任务实际执行 |
+| 真实 SQLite 夹具、Rust 构建身份和平台打包工具 | Linux、Windows 可执行的桌面任务 | 保留对应 Python、SQLite、Rust 工具。Linux 私有挂载、凭据拒绝用例及各自平台的打包检查都须实际通过 |
 | Windows NSIS 卸载钩子夹具 | 当前 MyGo 包的打包验收 | 安装 NSIS 后必跑，零用例或跳过视为失败 |
 | Windows MyGo Native 测试安装包 | Windows x64 桌面任务 | 复用本轮原生验收的 Go 可执行文件，暂存后核对实际 BuildInfo 和构建证明的 SHA-256。Rust CLI、Service 仍按 release profile 构建 |
 | Windows WebView 环境恢复 | Windows 开发任务和六场景 NSIS | 开发任务直接调用共享 PowerShell helper，使用真实进程环境测试缺失、空值、文本和失败。完整 NSIS 验收继续检查原 GUI 生命周期和升级 |
@@ -77,16 +78,17 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 |---|---|---|
 | 前端、生成一致性和工具纯逻辑 | `frontend`：i18n、版本、Surface tokens、协议生成、CSS、Node/Python fixture 与发布逻辑检查；`pnpm run test:unit`、前端 build | Vitest 发现 `src` 下的测试。原有生产 WebView 检查通过模拟桌面事件核对键盘选择、显示顺序及快贴布局写入顺序。实际窗口另有原生验收 |
 | Rust 业务与客户端 | `rust-development`：Linux/Windows 各跑 `core-tests` 和 `desktop-check` | 前者使用 workspace/all-targets 和 CLI/Service 的 `native-screen` feature，后者执行桌面 `cargo check` |
-| Go 客户端和 UI 逻辑 | `go-development`：Linux/Windows 分别在 `clients/go` 和 `frontends/dzc-surface` 跑 `go test ./...`，并从同轮结果确认 22 个必需控制器用例实际通过 | Deziro UI Native 和 presets 使用独立仓库的固定版本。PNG 是渲染诊断 |
+| Go 客户端和 UI 逻辑 | `go-development`：Linux/Windows 分别在 `clients/go` 和 `frontends/dzc-surface` 跑 `go test ./...`，并从同轮结果确认 48 个必需控制器用例实际通过 | Deziro UI Native 和 presets 使用独立仓库的固定版本。PNG 是渲染诊断 |
 | 真实 CLI / TUI | 日常 Windows `core-tests` 将工作区测试生成的普通 `dzc.exe` 交给 ConPTY。full 的 standalone integrations 使用隔离 ABI 产物 | 核对 Cargo 产物的入口、目标、`native-screen` feature 和文件 SHA-256。ConPTY 零用例或跳过会失败；Windows ARM64 按 static-only 验证 |
-| 真实 Host 客户端 | `tauri` 可执行目标在本次 CLI/Service 构建后运行 `test-local-host.py`、`test-local-clients.py` 和 CLI BuildInfo 契约 | 单独保存 CLI/MCP 报告，覆盖授权、撤销、显式持久化确认和 Host 停止后拒绝回退 |
+| 桌面配套 CLI 与 SQLite | `tauri` 可执行目标使用本次构建的 CLI 执行 `scripts.ci_contracts cli` | 版本、BuildInfo、Schema 24 跨连接读写，以及 Schema 24 和旧库的造数用例共四项，每项须实际通过一次。源码验收汇总检查这一步 |
+| 真实 Host 客户端 | `tauri` 可执行目标在本次 CLI/Service 构建后运行 `test-local-host.py` 和 `test-local-clients.py` | 单独保存 CLI/MCP 报告，覆盖授权、撤销、显式持久化确认和 Host 停止后拒绝回退 |
 | 桌面与原生 OS | full/对应专项的 `tauri`：Linux x64/ARM64、Windows x64 的真实 harness；Windows clipboard、Explorer、private lease 等显式用例 | Linux MyGo 使用隔离 X11；Windows ARM64 `can_test=false`，不能称为四目标均已原生执行 |
 | 安装与升级 | `native-windows-upgrade` 六场景；历史 `mygo-installer`；当前 MyGo installer 的专项步骤 | 来源与构建形态见下文，不能互换成正式候选证据 |
 | standalone 最终 archive | [standalone-cli.yml](../.github/workflows/standalone-cli.yml)：隔离构建、依赖/架构检查、解包及适用平台运行 | Linux 还在 AlmaLinux 8、Ubuntu 22.04、Debian 12 运行；Windows ARM64 只做 static-only |
 | Flatpak 最终环境 | [flatpak.yml](../.github/workflows/flatpak.yml)：Linux x64/ARM64，构建并经 `verify-flatpak.py` 验证后导出 | 在 org.gnome.Platform runtime 验证 OCR/paste；是 full 的验收 artifact，当前 tag 不发布 |
 | 性能与诊断 | `scripts/performance/tests` / frontend 的比较器与 fixture 单测；手动性能或崩溃入口 | 工具单测、崩溃诊断与真实性能测量分别报告，不互相代替 |
 
-Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rust 客户端和原生桌面。Tauri 测试任务只运行其 Cargo 包的套件。侧车和发布路由的可移植测试由 Frontend 执行，日常与源码验收都能发现问题。Windows NSIS 样件任务保留平台专属脚本及本机误运行拒绝用例。完整验证的跨目标 Python discovery 仍待收口。
+Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rust 客户端和原生桌面。Tauri 测试任务只运行其 Cargo 包的套件。侧车、发布路由和 NSIS 模拟环境的可移植测试由 Frontend 执行，日常与源码验收都能发现问题。Windows NSIS 样件任务继续执行平台专属脚本以及 Python、Node 的本机误运行拒绝用例。
 
 `4182ba55` 的首次开发 CI 在 4 分 14 秒完成。Frontend 日志确认执行 353 项 Python 工具测试，并运行侧车及发布路由契约。Windows 本机误运行拒绝用例在 Linux 入口按平台跳过，并在本地 Windows 上单独通过。 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46179388833)
 
