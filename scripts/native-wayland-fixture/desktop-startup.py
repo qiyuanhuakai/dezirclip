@@ -1165,11 +1165,22 @@ Gtk.main()
                                   env={**env, "WAYLAND_DEBUG": ""}, stdout=log, stderr=subprocess.STDOUT)
         try:
             node = wait(source, lambda: compositor_window("Fixture File Drag Source"), "GTK drag source did not map")
-            command = f"[con_id={node['id']}] floating enable, border none, resize set 200 100, move position 980 460"
+            command = f"[con_id={node['id']}] floating enable, border none, resize set 260 130, move position 900 430"
             subprocess.run(["/fixture/swaymsg", command], check=True, stdout=subprocess.DEVNULL, timeout=5)
-            source_rect = {"x": 980, "y": 460, "width": 200, "height": 100}
-            wait(source, lambda: (node := compositor_window("Fixture File Drag Source")) and node["rect"] == source_rect,
-                 "GTK drag source did not reach its configured bounds")
+
+            def placed_source():
+                window = compositor_window("Fixture File Drag Source")
+                if window is None or window["id"] != node["id"]:
+                    return None
+                rect = window["rect"]
+                # GTK can clamp the requested size to its minimum content dimensions.
+                if (rect["x"] >= 800 and rect["y"] >= 360
+                        and 48 <= rect["width"] <= 1280 - rect["x"]
+                        and 1 <= rect["height"] <= 720 - rect["y"]):
+                    return rect
+                return None
+
+            source_rect = wait(source, placed_source, "GTK drag source was not placed beside the history window")
 
             def activate(label):
                 control = wait(resident, lambda: visible_control(label, exact=True), f"{label} control unavailable")
