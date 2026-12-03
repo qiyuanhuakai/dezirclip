@@ -254,8 +254,26 @@ func (n *nativeMain) aboutWayland(c *ui.Context) {
 	if report.AutoPaste.Availability.Reason == "adapter_unavailable" {
 		ui.Text(c, n.text("wayland_remote_desktop_not_integrated")).Wrap()
 	}
-	if report.WindowInteractions.Screenshot.Available() || report.WindowInteractions.ScreenshotRequestable {
-		ui.Text(c, n.text("wayland_portal_scope")).Wrap()
+	screenshot := n.waylandScreenshotPortalHint()
+	if screenshot == "" {
+		screenshot = n.text("wayland_portal_scope")
+	}
+	ui.Text(c, screenshot).Wrap()
+}
+
+// This describes portal support. Settings also checks how the Host can deliver a screenshot.
+func (n *nativeMain) waylandScreenshotPortalHint() string {
+	screen := n.waylandPlatform.WindowInteractions
+	if screen.Screenshot.Available() || screen.ScreenshotRequestable {
+		return ""
+	}
+	switch screen.Screenshot.Availability.Reason {
+	case "extension_unavailable":
+		return n.text("wayland_screenshot_unavailable")
+	case "adapter_unavailable":
+		return n.text("wayland_screenshot_adapter_unavailable")
+	default:
+		return n.text("platform_capabilities_unavailable")
 	}
 }
 

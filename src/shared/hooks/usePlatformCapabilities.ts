@@ -28,6 +28,16 @@ export interface SessionCapabilities {
   };
 }
 
+export function waylandScreenshotHint(report: SessionCapabilities) {
+  const screen = report.window_interactions;
+  if (screen?.screenshot_requestable || screen?.screenshot?.availability.status === "available") return null;
+  switch (screen?.screenshot?.availability.reason) {
+    case "adapter_unavailable": return "wayland_screenshot_adapter_unavailable";
+    case "extension_unavailable": return "wayland_screenshot_unavailable";
+    default: return "platform_capabilities_unavailable";
+  }
+}
+
 let request: Promise<SessionCapabilities> | null = null;
 let cachedReport: SessionCapabilities | null = null;
 export function loadPlatformCapabilities(): Promise<SessionCapabilities> {

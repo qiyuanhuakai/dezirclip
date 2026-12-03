@@ -412,18 +412,10 @@ var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
 func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
 	kit.CaptureSettingsHeading(c.Key("capture-settings-heading"), n.text("capture_settings"))
-	if !platform.NativeWayland() || n.screenshotCapability == nativeScreenshotAvailable {
-		n.screenshotSettings(c, kit)
+	if message := n.screenshotSettingsHint(); message != "" {
+		ui.Text(c.Key("screenshot-capability"), message).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
 	} else {
-		n.probeWaylandScreenshot()
-		message := n.text("platform_capabilities_checking")
-		switch n.screenshotCapability {
-		case nativeScreenshotUnavailable:
-			message = n.text("wayland_screenshot_unavailable")
-		case nativeScreenshotProbeFailed:
-			message = n.text("platform_capabilities_unavailable")
-		}
-		ui.Text(c.Key("screenshot-capability"), message).TextColor(c.Theme().TextMuted).Wrap()
+		n.screenshotSettings(c, kit)
 	}
 	n.quickPasteSettings(c, kit)
 	n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
@@ -440,6 +432,32 @@ const (
 	nativeScreenshotUnavailable
 	nativeScreenshotProbeFailed
 )
+
+func (n *nativeMain) screenshotSettingsHint() string {
+	if !platform.NativeWayland() {
+		return ""
+	}
+	if n.waylandPlatform != nil {
+		if hint := n.waylandScreenshotPortalHint(); hint != "" {
+			return hint
+		}
+	}
+	switch n.screenshotCapability {
+	case nativeScreenshotAvailable:
+		return ""
+	case nativeScreenshotUnavailable:
+		if n.waylandPlatform != nil {
+			return n.text("wayland_screenshot_delivery_unavailable")
+		}
+		return n.text("platform_capabilities_unavailable")
+	case nativeScreenshotProbeFailed:
+		return n.text("platform_capabilities_unavailable")
+	}
+	if n.waylandPlatformReady || n.waylandPlatform != nil {
+		n.probeWaylandScreenshot()
+	}
+	return n.text("platform_capabilities_checking")
+}
 
 func (n *nativeMain) probeWaylandScreenshot() {
 	if n.screenshotCapability != nativeScreenshotUnchecked || n.session == nil || n.library == nil ||
@@ -531,9 +549,11 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 				n.settingChoices(c, kit, "app.quick_paste_half_sectors", n.text("quick_paste_half_sectors"), "5", options[:6])
 			}
 		}
-		ui.Column(c.Key("quick-paste-renderer")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
-			kit.FixedCaptureRenderer(c, n.text("quick_paste_renderer"), "MyGo Native")
-		})
+		if !platform.NativeWayland() {
+			ui.Column(c.Key("quick-paste-renderer")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
+				kit.FixedCaptureRenderer(c, n.text("quick_paste_renderer"), "MyGo Native")
+			})
+		}
 	}
 }
 

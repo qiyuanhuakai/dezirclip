@@ -257,6 +257,26 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 				t.Fatalf("Wayland build details omitted %q", text)
 			}
 		}
+		n.settingsSection = "tools"
+		screen := &n.waylandPlatform.WindowInteractions
+		screen.ScreenshotRequestable = false
+		for _, row := range []struct{ reason, hint string }{
+			{"extension_unavailable", "wayland_screenshot_unavailable"},
+			{"adapter_unavailable", "wayland_screenshot_adapter_unavailable"},
+		} {
+			screen.Screenshot.Availability.Reason = row.reason
+			view.Frame()
+			details.Frame()
+			if !view.HasText(n.text(row.hint)) || !details.HasText(n.text(row.hint)) || view.HasText(n.text("capture_now")) {
+				t.Fatalf("Screenshot tools and build details did not explain %s", row.reason)
+			}
+		}
+		screen.ScreenshotRequestable = true
+		n.screenshotCapability = nativeScreenshotUnavailable
+		view.Frame()
+		if !view.HasText(n.text("wayland_screenshot_delivery_unavailable")) || view.HasText(n.text("capture_now")) {
+			t.Fatal("A requestable portal without a delivery path must explain why capture is unavailable")
+		}
 	}
 }
 

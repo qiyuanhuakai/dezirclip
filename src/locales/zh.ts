@@ -198,6 +198,8 @@ export const zh = {
         wayland_sequential_paste_launcher: "在系统自定义快捷键中绑定 {command}，即可粘贴下一条文字。",
         wayland_portal_scope: "全屏和区域截图使用系统截图门户，可从设置发起并按系统提示授权。",
         wayland_screenshot_unavailable: "当前 Wayland 桌面未提供可用的截图门户。",
+        wayland_screenshot_adapter_unavailable: "此 DezirClip 构建未包含 Wayland 截图适配器。",
+        wayland_screenshot_delivery_unavailable: "截图门户可用，但当前无法将截图写入剪贴板或历史。",
         wayland_screenshot_launchers: "在系统自定义快捷键中绑定 {full} 和 {region}，分别进行全屏和区域截图。",
         wayland_manual_copy_done: "已复制，请在目标程序手动粘贴。",
         paste_target_missing: "请选择粘贴目标",

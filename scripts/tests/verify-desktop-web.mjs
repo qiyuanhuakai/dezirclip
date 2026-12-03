@@ -319,9 +319,13 @@ try {
           const params = new URLSearchParams(location.search);
           const os = params.get("os");
           const wayland = os?.startsWith("wayland") ?? false;
+          const screenshotReason = params.get("screenshot-reason");
+          const screenshotRequestable = !screenshotReason && os === "wayland-portal";
+          const blockedClipboard = params.has("blocked-clipboard");
           const autoPaste = wayland ? unsupported("adapter_unavailable") : supported;
           const missingDataControl = os === "wayland-no-data-control";
-          const clipboard = missingDataControl ? unsupported("extension_unavailable") : supported;
+          const clipboard = missingDataControl ? unsupported("extension_unavailable")
+            : blockedClipboard ? unsupported("permission_denied") : supported;
           const waylandReport = missingDataControl ? { failure: "data_control_unavailable", portals: [] }
             : os === "wayland-portal" ? { portals: [{ interface: "org.freedesktop.portal.GlobalShortcuts", status: "interface_present" }] }
               : undefined;
@@ -330,7 +334,11 @@ try {
             global_shortcut: supported, resolve_source: wayland ? unsupported("protocol_limit") : supported, read_privacy_hints: supported,
             quick_paste_edge_docking: !wayland || params.has("layer-shell"),
             main_follow_mouse: !wayland || params.has("layer-shell"),
-            window_interactions: wayland ? { screenshot: supported } : undefined,
+            window_interactions: wayland ? {
+              screenshot: screenshotReason ? unsupported(screenshotReason)
+                : screenshotRequestable ? unsupported("backend_unavailable") : supported,
+              screenshot_requestable: screenshotRequestable,
+            } : undefined,
             wayland: waylandReport };
         }
         if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
@@ -504,6 +512,23 @@ try {
   await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
   await page.getByRole("group", { name: "Full ring sectors" }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("group", { name: "Half ring sectors" }).count(), 0);
+  for (const [reason, message] of [
+    ["extension_unavailable", "This Wayland desktop does not provide a usable Screenshot portal."],
+    ["adapter_unavailable", "This DezirClip build does not include the Wayland screenshot adapter."],
+    ["", "The Screenshot portal is available, but screenshots cannot currently be saved to the clipboard or history."],
+  ]) {
+    const blockedScreenshot = new URL(url);
+    blockedScreenshot.searchParams.set("os", "wayland");
+    if (reason) blockedScreenshot.searchParams.set("screenshot-reason", reason);
+    else blockedScreenshot.searchParams.set("blocked-clipboard", "1");
+    await page.goto(blockedScreenshot.href);
+    await settings.click({ timeout: 5000 });
+    await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+    await page.getByText(message, { exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await page.getByRole("checkbox", { name: "Screenshot", exact: true }).count(), 0);
+    assert.equal(await page.getByText("Screenshot Hotkey", { exact: true }).count(), 0);
+    assert.equal(await screenLaunchers.count(), 0);
+  }
   url.searchParams.set("os", "wayland-portal");
   url.searchParams.set("layer-shell", "1");
   await page.goto(url.href);

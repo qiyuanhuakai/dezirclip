@@ -194,6 +194,8 @@ export const tw = {
         wayland_sequential_paste_launcher: "在系統自訂快速鍵中綁定 {command}，即可貼上下一筆文字。",
         wayland_portal_scope: "全螢幕及區域擷取使用系統的畫面擷取入口，可從設定發起並依系統提示授權。",
         wayland_screenshot_unavailable: "目前的 Wayland 桌面未提供可用的螢幕擷取入口。",
+        wayland_screenshot_adapter_unavailable: "此 DezirClip 組建未包含 Wayland 螢幕擷取轉接器。",
+        wayland_screenshot_delivery_unavailable: "螢幕擷取入口可用，但目前無法將擷取畫面寫入剪貼簿或歷史。",
         wayland_screenshot_launchers: "在系統自訂快速鍵中綁定 {full} 和 {region}，分別進行全螢幕和區域擷取。",
         wayland_manual_copy_done: "已複製，請在目標程式手動貼上。",
         paste_target_missing: "請選擇貼上目標",

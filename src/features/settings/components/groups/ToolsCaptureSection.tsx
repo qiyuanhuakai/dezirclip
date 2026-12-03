@@ -6,7 +6,7 @@ import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { getMainPageStamp } from "../../../../shared/lib/privacySession";
-import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
+import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
 import { quickPasteLayoutSetting } from "../../../../shared/protocol/settings";
 import HotkeyRecorder from "../HotkeyRecorder";
 import QuickPasteRendererSetting from "./QuickPasteRendererSetting";
@@ -94,11 +94,12 @@ const ToolsCaptureSection = ({
     const [panelSaving, setPanelSaving] = useState(false);
     const [hotkeyError, setHotkeyError] = useState<string | null>(null);
     const { report, desktopInteractions, portalShortcuts, foregroundClipboard } = usePlatformCapabilities();
-    const portalScreenshot = Boolean(report?.native_wayland &&
-        (report.window_interactions?.screenshot_requestable ||
-         report.window_interactions?.screenshot.availability.status === "available"));
-    const screenshotAvailable = desktopInteractions || portalScreenshot;
     const quickCopy = Boolean(report?.native_wayland && (report.write.availability.status === "available" || foregroundClipboard));
+    const screenshotHint = report?.native_wayland
+        ? waylandScreenshotHint(report) ?? (quickCopy ? null : "wayland_screenshot_delivery_unavailable")
+        : null;
+    const portalScreenshot = report?.native_wayland === true && screenshotHint === null;
+    const screenshotAvailable = desktopInteractions || portalScreenshot;
     const quickPasteEdgeDocking = desktopInteractions || report?.quick_paste_edge_docking === true;
     const [captureError, setCaptureError] = useState<string | null>(null);
     const [capturing, setCapturing] = useState(false);
@@ -166,7 +167,7 @@ const ToolsCaptureSection = ({
     return (
         <>
             <CaptureSettingsHeading label={t("capture_settings")} />
-            {report?.native_wayland && !screenshotAvailable && <p className="settings-description">{t("wayland_screenshot_unavailable")}</p>}
+            {screenshotHint && <p className="settings-description">{t(screenshotHint)}</p>}
             {screenshotAvailable && <>
             <div className="setting-item">
                 <LabelWithHint label={t("screenshot_enabled")} hintKey="screenshot_enabled" />

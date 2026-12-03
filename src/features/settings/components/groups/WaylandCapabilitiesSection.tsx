@@ -1,4 +1,4 @@
-import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
+import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
 import "@deziro/ui-react/styles/components/wayland.css";
 
 export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => string }) {
@@ -14,8 +14,6 @@ export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => 
     : clipboardReason === "permission_denied" ? "wayland_data_control_denied"
     : clipboardReason === "disabled_by_configuration" ? "wayland_data_control_disabled" : null;
   const inputAdapterMissing = report?.auto_paste.availability.reason === "adapter_unavailable";
-  const screenshotRequestable = report?.window_interactions?.screenshot_requestable ||
-    report?.window_interactions?.screenshot.availability.status === "available";
   return <section className="wayland-capabilities" role="status">
     <strong>{t(failed ? "platform_capabilities_unavailable" : "wayland_support_title")}</strong>
     {report?.native_wayland && <>
@@ -33,7 +31,7 @@ export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => 
       </dl>
       {clipboardNote && <p>{t(clipboardNote)}</p>}
       {inputAdapterMissing && <p>{t("wayland_remote_desktop_not_integrated")}</p>}
-      {screenshotRequestable && <p>{t("wayland_portal_scope")}</p>}
+      <p>{t(waylandScreenshotHint(report) ?? "wayland_portal_scope")}</p>
     </>}
   </section>;
 }

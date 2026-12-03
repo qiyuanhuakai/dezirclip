@@ -253,7 +253,7 @@ func run() error {
 					if err == nil && report.NativeWayland {
 						native.waylandPlatform = &report
 					}
-					if native.showSettings && (native.buildDetailsOpen || native.waylandPlatform.HasWaylandShortcutPortal()) {
+					if native.showSettings && (native.buildDetailsOpen || native.settingsPaneVisible("tools") || native.waylandPlatform.HasWaylandShortcutPortal()) {
 						win.Invalidate()
 					}
 				})
