@@ -7,6 +7,7 @@ import type { DragControls } from "framer-motion";
 import { Clipboard } from "lucide-react";
 import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton";
 import { sameIdOrder } from "../../../shared/lib/idOrder";
+import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import { VirtualClipboardList } from "@deziro/ui-react/components/VirtualClipboardList";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import type { VirtualClipboardListHandle } from "../../clipboard/types";
@@ -43,6 +44,7 @@ interface AppMainContentProps {
   setEmojiFavorites: (val: string[] | ((prev: string[]) => string[])) => void;
   emojiPanelTab: EmojiTab;
   setEmojiPanelTab: (val: EmojiTab) => void;
+  favoriteFileDrop: RefObject<FavoriteFileDrop | null>;
   saveSetting: (key: string, val: string) => void;
   filteredHistory: ClipboardEntry[];
   search: string;
@@ -120,6 +122,7 @@ const AppMainContent = ({
   setEmojiFavorites,
   emojiPanelTab,
   setEmojiPanelTab,
+  favoriteFileDrop,
   saveSetting,
   filteredHistory,
   search,
@@ -213,7 +216,8 @@ const AppMainContent = ({
   // worked this way. The two panels stay conditional so their chunks are still
   // fetched on first use rather than at startup.
   const tagManagerVisible = showTagManager && tagManagerEnabled;
-  const sidePanelVisible = tagManagerVisible || showEmojiPanel;
+  const emojiVisible = showEmojiPanel && !showSettings;
+  const sidePanelVisible = tagManagerVisible || emojiVisible;
 
   return (
     <>
@@ -228,7 +232,7 @@ const AppMainContent = ({
         )}
       </Suspense>
       <Suspense fallback={<div className="main-panel-view" />}>
-        {showEmojiPanel && (
+        {emojiVisible && (
           <div className="main-panel-view">
             <EmojiPanel
               t={t}
@@ -236,6 +240,7 @@ const AppMainContent = ({
               setFavorites={setEmojiFavorites}
               activeTab={emojiPanelTab}
               setActiveTab={setEmojiPanelTab}
+              nativeFileDrop={favoriteFileDrop}
               saveSetting={saveSetting}
             />
           </div>

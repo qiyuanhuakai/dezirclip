@@ -1,5 +1,6 @@
 """Desktop startup assertions run inside the private Wayland test session."""
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -57,12 +58,16 @@ def visible_control(label, *, exact=False, include_offscreen=False, role=None):
 
 
 def main_window():
+    return compositor_window("DezirClip")
+
+
+def compositor_window(title):
     tree = json.loads(subprocess.check_output(
         ["/fixture/swaymsg", "-t", "get_tree", "-r"], timeout=4))
     pending = [tree]
     while pending:
         node = pending.pop()
-        if node.get("name") == "DezirClip" and node.get("app_id") and node.get("pid"):
+        if node.get("name") == title and node.get("app_id") and node.get("pid"):
             return node
         pending.extend(node.get("nodes", []))
         pending.extend(node.get("floating_nodes", []))
@@ -917,6 +922,125 @@ Gtk.main()
         keyboard.wait(timeout=5)
 
 
+def check_file_drop_destinations(resident, executable, trace, pointer, database, env):
+    point_at(pointer, 1279, 719)
+    path = FIXTURE / f"{executable} 收藏 sample.png"
+    path.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4nGPUqDjxn4GBgYEJRIAwACQIAmtWatY2AAAAAElFTkSuQmCC"))
+    sentinel = "Clipboard before favorite file drop"
+    subprocess.run(["/fixture/dzc", "clipboard", "write", sentinel, "--mime", "text/plain"],
+                   env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
+    source_code = """
+import sys
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, Gtk
+window = Gtk.Window(title="Fixture File Drag Source")
+window.set_decorated(False)
+button = Gtk.Button(label="Drag the synthetic PNG")
+button.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,
+                       [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.COPY)
+def offer(_widget, _drag, data, *_rest):
+    if data.set_uris([sys.argv[1]]):
+        print("file URI offered", flush=True)
+button.connect("drag-data-get", offer)
+button.connect("drag-begin", lambda *_: print("drag started", flush=True))
+def log_pointer(event):
+    print(event, flush=True)
+    return False
+button.connect("enter-notify-event", lambda *_: log_pointer("drag source entered"))
+button.connect("button-press-event", lambda *_: log_pointer("drag source pressed"))
+window.add(button)
+window.show_all()
+Gtk.main()
+"""
+    source_log = FIXTURE / f"{executable}-file-drag-source.log"
+    with source_log.open("wb") as log:
+        source = subprocess.Popen(["/usr/bin/python3", "-c", source_code, path.as_uri()],
+                                  env={**env, "WAYLAND_DEBUG": ""}, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            node = wait(source, lambda: compositor_window("Fixture File Drag Source"), "GTK drag source did not map")
+            command = f"[con_id={node['id']}] floating enable, resize set 200 100, move position 980 460"
+            subprocess.run(["/fixture/swaymsg", command], check=True, stdout=subprocess.DEVNULL, timeout=5)
+
+            def activate(label):
+                control = wait(resident, lambda: visible_control(label, exact=True), f"{label} control unavailable")
+                if not Atspi.Action.do_action(control, 0):
+                    raise RuntimeError(f"The desktop did not accept {label}")
+
+            def clipboard(mime):
+                return subprocess.run(["/fixture/dzc", "clipboard", "read", "--mime", mime],
+                                      env=env, capture_output=True, timeout=5).stdout
+
+            drag_enter = re.compile(r"wl_data_device[@#]\d+\.enter\(")
+            drag_copy = re.compile(r"wl_data_offer[@#]\d+\.set_actions\(\d+, 1\)")
+
+            def drag_into_main():
+                rect = compositor_window("Fixture File Drag Source")["rect"]
+                sx, sy = rect["x"] + rect["width"] // 2, rect["y"] + rect["height"] // 2
+                x, y = history_origin(trace)
+                print(f"{executable} file drag from {(sx, sy)} to {(x + 125, y + 175)}", flush=True)
+                def source_count(event):
+                    return source_log.read_text(errors="replace").count(event)
+                entered = source_count("drag source entered")
+                pressed = source_count("drag source pressed")
+                previous = source_count("drag started")
+                log_start = trace.stat().st_size
+                point_at(pointer, sx, sy)
+                wait(source, lambda: source_count("drag source entered") > entered,
+                     "Pointer did not enter the GTK drag source")
+                change_left_button(pointer, True)
+                try:
+                    wait(source, lambda: source_count("drag source pressed") > pressed,
+                         "GTK drag source did not receive the press")
+                    point_at(pointer, sx - 28, sy)
+                    wait(source, lambda: source_count("drag started") > previous,
+                         "GTK did not start the native file drag")
+                    point_at(pointer, x + 125, y + 175)
+                    offset = 0
+
+                    def accepted():
+                        nonlocal offset
+                        with trace.open("rb") as log:
+                            log.seek(log_start)
+                            events = log.read().decode(errors="replace")
+                        entered = drag_enter.search(events)
+                        if entered and drag_copy.search(events, entered.end()):
+                            return True
+                        offset = 1 - offset
+                        point_at(pointer, x + 125 + offset, y + 175)
+                        return False
+
+                    wait(resident, accepted, "The desktop did not accept the file drag with a copy action")
+                finally:
+                    change_left_button(pointer, False)
+
+            emoji_control = "Stickers" if executable == "dezirclip" else "Emoji"
+            activate(emoji_control)
+            activate("FAVORITES" if executable == "dezirclip" else "Favorites")
+            drag_into_main()
+
+            def favorite_saved():
+                with sqlite3.connect(database) as db:
+                    row = db.execute("SELECT value FROM settings WHERE key='app.emoji_favorites'").fetchone()
+                return row and len(json.loads(row[0])) == 1
+
+            wait(resident, favorite_saved, "Dropped PNG did not become a favorite")
+            if clipboard("text/plain") != sentinel.encode():
+                raise RuntimeError("Dropping into emoji favorites also changed the clipboard")
+            activate("Close" if executable == "dezirclip" else "Back")
+            wait(resident, lambda: visible_control(emoji_control, exact=True),
+                 "Desktop did not return to history from the favorites panel")
+            drag_into_main()
+            wait(resident, lambda: path.as_uri().encode() in clipboard("text/uri-list"),
+                 "Dropping into history did not copy the file URI into the native clipboard")
+            return "passed"
+        finally:
+            source.terminate()
+            source.wait(timeout=5)
+
+
 def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only=False):
     identity = executable + ("-sequence" if sequence_only else "")
     profile = FIXTURE / ("profile-" + identity)
@@ -942,6 +1066,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only
         db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
             ("app.language", "en"), ("app.window_pinned", "true"),
             ("app.update_auto_check", "false"), ("app.edge_docking", "false"),
+            ("app.emoji_panel_enabled", "true"),
         ])
         if sequence_only:
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.sequential_mode','true')")
@@ -1008,6 +1133,8 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only
             result["quick_copy_without_target"] = "passed"
             check_ocr_preview_and_copy(resident, binary, origin, pointer, env)
             result["ocr_preview_and_copy"] = "passed"
+            result["exclusive_file_drop_destinations"] = check_file_drop_destinations(
+                resident, executable, trace, pointer, database, env)
             if portal is not None and executable == "dezirclip":
                 result["sequential_paste_into_focused_editor"] = check_sequential_paste(
                     resident, executable, env, portal, database)

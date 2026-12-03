@@ -205,6 +205,7 @@ function makeBaseProps(overrides: Partial<AppMainContentProps> = {}): AppMainCon
     setEmojiFavorites: noopFn as AppMainContentProps["setEmojiFavorites"],
     emojiPanelTab: "emoji",
     setEmojiPanelTab: noopFn as AppMainContentProps["setEmojiPanelTab"],
+    favoriteFileDrop: { current: null },
     saveSetting: noopFn,
     filteredHistory: [],
     search: "",

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
 import { CharacterPanel, CharacterSearch, EmojiGrid, EmojiTabs, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { captureFavoriteAccess, captureResourceAccess, desktopResources, type FavoriteResourceAccess } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
+import { nativeFileDragActive } from "../../../shared/lib/nativeFileDrag";
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
+import type { FavoriteFileDrop } from "../../app/hooks/useNativeFileDrop";
 import { open } from "@tauri-apps/plugin-dialog";
 import { EmojiAddTile, EmojiFavoritesPanel, EmojiFavoriteTile } from "@deziro/ui-react/components/EmojiFavoriteTiles";
 import { schedulePreview } from "../../../shared/lib/previewQueue";
@@ -19,6 +21,7 @@ interface EmojiPanelProps {
   setFavorites: (val: string[] | ((prev: string[]) => string[])) => void;
   activeTab: EmojiTab;
   setActiveTab: (val: EmojiTab) => void;
+  nativeFileDrop: RefObject<FavoriteFileDrop | null>;
   saveSetting: (key: string, val: string) => void;
 }
 
@@ -132,20 +135,7 @@ const getDropUrls = (dt: DataTransfer | null) => {
   );
 };
 
-const resolveDropPaths = (payload: unknown): string[] => {
-  if (Array.isArray(payload)) {
-    return payload.filter((p): p is string => typeof p === "string");
-  }
-  if (payload && typeof payload === "object" && "paths" in payload) {
-    const maybePaths = (payload as { paths?: unknown }).paths;
-    if (Array.isArray(maybePaths)) {
-      return maybePaths.filter((p): p is string => typeof p === "string");
-    }
-  }
-  return [];
-};
-
-const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveSetting }: EmojiPanelProps) => {
+const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
   const [searchCharacters, setSearchCharacters] = useState<Awaited<ReturnType<typeof loadCharacterSearch>> | false | null>(null);
@@ -214,11 +204,16 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     return () => favoriteController.cancelRead();
   }, [activeTab, favoriteController, privacy.generation, privacy.phase]);
 
-  const addFavoritePaths = (paths: string[], access = captureFavoriteAccess()) => {
+  const addFavoritePaths = (paths: string[], access: FavoriteResourceAccess) => {
     const filePaths = favoritePaths(paths);
-    if (access && filePaths.length) return favoriteController.import(filePaths.map(path => ({ path })), access);
+    if (filePaths.length) return favoriteController.import(filePaths.map(path => ({ path })), access);
     return Promise.resolve();
   };
+
+  useImperativeHandle(nativeFileDrop, () => ({
+    finishHover: () => setIsDragging(false),
+    importPaths: (paths, access) => addFavoritePaths(paths, favoriteController.bind(access)),
+  }));
 
   const addFavoriteFiles = async (files: File[], access: FavoriteResourceAccess) => {
     const sources: FavoriteInput[] = [];
@@ -342,54 +337,16 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
   useEffect(() => {
     const appWindow = getCurrentWindow();
 
-    const unlistenDrop = appWindow.listen("tauri://file-drop", (e) => {
-      const paths = resolveDropPaths(e.payload);
-      if (paths.length > 0) void addFavoritePaths(paths);
-      setIsDragging(false);
+    const unlistenEnter = appWindow.listen("tauri://drag-enter", () => {
+      if (!nativeFileDragActive()) setIsDragging(true);
     });
-    const unlistenHover = appWindow.listen("tauri://file-drop-hover", () => {
-      setIsDragging(true);
-    });
-    const unlistenCancel = appWindow.listen("tauri://file-drop-cancelled", () => {
-      setIsDragging(false);
-    });
-    const unlistenV2Drop = appWindow.listen("tauri://drag-drop", (e) => {
-      const paths = resolveDropPaths(e.payload);
-      if (paths.length > 0) void addFavoritePaths(paths);
-      setIsDragging(false);
-    });
-    const unlistenV2Enter = appWindow.listen("tauri://drag-enter", () => {
-      setIsDragging(true);
-    });
-    const unlistenV2Leave = appWindow.listen("tauri://drag-leave", () => {
-      setIsDragging(false);
-    });
-    const unlistenNativeEmoji = appWindow.listen("emoji-favorite-drop", (e) => {
-      const payload = e.payload as unknown;
-      const paths = resolveDropPaths(payload);
-      if (paths.length === 0) return;
-      const alreadySaved =
-        typeof payload === "object" &&
-        payload !== null &&
-        "alreadySaved" in payload &&
-        Boolean((payload as { alreadySaved?: boolean }).alreadySaved);
-      if (alreadySaved) {
-        const access = captureFavoriteAccess();
-        if (access) void favoriteController.reconcile(access);
-      } else {
-        void addFavoritePaths(paths);
-      }
+    const unlistenLeave = appWindow.listen("tauri://drag-leave", () => {
       setIsDragging(false);
     });
 
     return () => {
-      unlistenDrop.then((f) => f());
-      unlistenHover.then((f) => f());
-      unlistenCancel.then((f) => f());
-      unlistenV2Drop.then((f) => f());
-      unlistenV2Enter.then((f) => f());
-      unlistenV2Leave.then((f) => f());
-      unlistenNativeEmoji.then((f) => f());
+      void unlistenEnter.then(unlisten => unlisten());
+      void unlistenLeave.then(unlisten => unlisten());
     };
   }, []);
 
@@ -397,9 +354,9 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     const handleDragOver = (event: globalThis.DragEvent) => {
       event.preventDefault();
       if (event.dataTransfer) {
-        event.dataTransfer.dropEffect = "copy";
+        event.dataTransfer.dropEffect = nativeFileDragActive() ? "none" : "copy";
       }
-      if (!isDragging) setIsDragging(true);
+      if (!nativeFileDragActive() && !isDragging) setIsDragging(true);
     };
 
     const handleDragLeave = (event: globalThis.DragEvent) => {
@@ -411,7 +368,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, saveS
     const handleDrop = (event: globalThis.DragEvent) => {
       event.preventDefault();
       setIsDragging(false);
-      void handleDomDropDataTransfer(event.dataTransfer);
+      if (!nativeFileDragActive()) void handleDomDropDataTransfer(event.dataTransfer);
     };
 
     window.addEventListener("dragover", handleDragOver);

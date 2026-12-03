@@ -42,6 +42,8 @@ try {
     window.__dezirclipSmokePrivacyChanges = [];
     window.__dezirclipSmokePrivacyFeedback = [];
     window.__dezirclipSmokePrivacyText = [];
+    const fileDrops = { history: [], favorites: [] };
+    window.__dezirclipSmokeFileDrops = fileDrops;
     const queueCalls = { reads: 0, clears: [], modes: [] };
     window.__dezirclipSmokeQueueCalls = queueCalls;
     window.__dezirclipSmokeQueueChange = () => emitNative("paste-queue-changed");
@@ -61,6 +63,7 @@ try {
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
     };
+    window.__dezirclipSmokeDropFiles = paths => emitNative("tauri://drag-drop", { paths });
     window.__dezirclipSmokeShowQuickPaste = (layout, revision) => {
       emitNative("quick-paste-placement", { layout, revision, locale: "en", dock: null, entry_slots: 5,
         copy_only: true, manual_paste: true });
@@ -123,6 +126,17 @@ try {
           return true;
         }
         if (command === "get_clipboard_host_status") return privacyStatus();
+        if (command === "copy_dropped_files") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedPrivacyEpoch !== epoch) throw new Error("Stale file drop");
+          fileDrops.history.push(args.paths);
+          return true;
+        }
+        if (command === "save_emoji_favorite") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale favorite drop");
+          fileDrops.favorites.push(args.sourcePath);
+          return args.sourcePath;
+        }
+        if (command === "list_emoji_favorites") return fileDrops.favorites;
         if (command === "get_privacy_rules") return [];
         if (command === "get_paste_queue_status_owned" || command === "clear_paste_queue_owned" || command === "set_sequential_mode_owned") {
           if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale queue owner");
@@ -343,6 +357,21 @@ try {
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByText("Copy from DezirClip, then paste in the destination app.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
+  const droppedPath = "/fixture/收藏 sample.PNG";
+  await page.getByTitle("Stickers", { exact: true }).click();
+  await page.locator(".emoji-panel").getByRole("button", { name: "Favorites", exact: true }).click();
+  await page.evaluate(path => window.__dezirclipSmokeDropFiles([path, path]), droppedPath);
+  await page.waitForFunction(() => window.__dezirclipSmokeFileDrops.favorites.length === 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeFileDrops), { history: [], favorites: [droppedPath] });
+  await page.locator("header").getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });
+  await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
+  await page.evaluate(path => window.__dezirclipSmokeDropFiles([path]), droppedPath);
+  await page.waitForFunction(() => window.__dezirclipSmokeFileDrops.history.length === 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeFileDrops), { history: [[droppedPath]], favorites: [droppedPath] });
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
   const waylandSequence = page.locator("label.switch").filter({
     has: page.getByRole("checkbox", { name: "Sequential Paste Mode" }),
@@ -469,7 +498,7 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and character search.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search and exclusive file drop routing.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

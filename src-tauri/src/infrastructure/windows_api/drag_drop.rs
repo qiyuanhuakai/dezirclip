@@ -279,19 +279,16 @@ impl EmojiDropTarget {
 
     fn emit_file_drop(app_handle: &AppHandle, paths: Vec<String>) {
         let payload = DropPayload { paths };
-        let _ = app_handle.emit("tauri://file-drop", payload.clone());
         let _ = app_handle.emit("tauri://drag-drop", payload);
     }
 
     fn emit_drag_enter(app_handle: &AppHandle) {
         let payload = DropPayload { paths: Vec::new() };
-        let _ = app_handle.emit("tauri://file-drop-hover", payload.clone());
         let _ = app_handle.emit("tauri://drag-enter", payload);
     }
 
     fn emit_drag_leave(app_handle: &AppHandle) {
         let payload = DropPayload { paths: Vec::new() };
-        let _ = app_handle.emit("tauri://file-drop-cancelled", payload.clone());
         let _ = app_handle.emit("tauri://drag-leave", payload);
     }
 

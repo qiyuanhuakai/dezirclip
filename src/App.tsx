@@ -12,6 +12,7 @@ import AppHeader from "./features/app/components/AppHeader";
 import AppMainContent from "./features/app/components/AppMainContent";
 import { WheelHotZone } from "@deziro/ui-react/components/WheelHotZone";
 import { useAppState } from "./features/app/hooks/useAppState";
+import { useNativeFileDrop, type FavoriteFileDrop } from "./features/app/hooks/useNativeFileDrop";
 import { useSettingsPanelProps } from "./features/settings/hooks/useSettingsPanelProps";
 import { useDebounce } from "./shared/hooks/useDebounce";
 import { useHistoryFetch } from "./shared/hooks/useHistoryFetch";
@@ -32,7 +33,6 @@ import { useClipboardActions } from "./shared/hooks/useClipboardActions";
 import { useWindowPinnedListener } from "./shared/hooks/useWindowPinnedListener";
 import { useCustomBackground } from "./shared/hooks/useCustomBackground";
 import { useDragDegradation } from "./shared/hooks/useDragDegradation";
-import { useNativeFileDrop } from "./shared/hooks/useNativeFileDrop";
 import { usePlatformCapabilities } from "./shared/hooks/usePlatformCapabilities";
 import { useToastListener } from "./shared/hooks/useToastListener";
 import { usePasteQueueFeedback } from "./shared/hooks/usePasteQueueFeedback";
@@ -396,10 +396,6 @@ const App = () => {
 
 
   useDragDegradation();
-  useNativeFileDrop(
-    error => pushToast(t("common_error") + " · " + String(error)),
-    () => setClipboardImportNotice("native_drop_saved"),
-  );
 
 
   const tagManagerSizeRef = useRef<{ width: number; height: number } | null>(null);
@@ -544,6 +540,14 @@ const App = () => {
   useMainWindowPaintSignal(settingsLoaded && customBackgroundReady);
   const mainResume = useMainWindowResume(settingsLoaded, fetchHistory, historyViewActive, customBackgroundReady);
   const mainResumePending = mainResume.phase !== "idle" || privacyState.phase !== "ready";
+  const favoriteFileDrop = useRef<FavoriteFileDrop>(null);
+  const fileDropPage = showSettings ? "settings" : effectiveShowEmojiPanel ? "favorites" : effectiveShowTagManager ? "tags" : "history";
+  useNativeFileDrop(
+    mainResumePending ? null : fileDropPage,
+    favoriteFileDrop,
+    error => pushToast(t("common_error") + " · " + String(error)),
+    () => setClipboardImportNotice("native_drop_saved"),
+  );
   useEffect(() => {
     if (!searchFocusRequested || mainResumePending || !historyViewActive || !showSearchBox) return;
     const frame = requestAnimationFrame(() => {
@@ -825,6 +829,7 @@ const App = () => {
     setEmojiFavorites,
     emojiPanelTab,
     setEmojiPanelTab,
+    favoriteFileDrop,
     saveSetting,
     filteredHistory: orderedHistory,
     search,
