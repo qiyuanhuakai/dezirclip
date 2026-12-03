@@ -66,4 +66,39 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	if len(form.preview) != 0 {
 		t.Fatal("inspection restored a preview after the window lost focus")
 	}
+	otherHost := backuprestore.Authority{HostInstanceID: "replacement", Epoch: authority.Epoch}
+	if _, ok := form.BeginInspection(otherHost); ok {
+		t.Fatal("a new Host inherited the concealed preview")
+	}
+	resumed, ok := form.BeginInspection(authority)
+	if !ok || resumed.Target() != request.Target() {
+		t.Fatal("refocusing did not reread the original selection")
+	}
+	form.ApplyInspection(request, authority, protocol.BackupInspection{
+		SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "late result"}},
+	}, nil, text)
+	if len(form.preview) != 0 {
+		t.Fatal("a retired receipt altered the resumed preview")
+	}
+	form.ApplyInspection(resumed, authority, protocol.BackupInspection{
+		SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}},
+	}, nil, text)
+	if len(form.preview) != 1 || form.preview[0].Content != "backup fixture" {
+		t.Fatal("refocusing did not restore the matching preview")
+	}
+	if _, ok := form.BeginInspection(authority); ok {
+		t.Fatal("a visible preview reread the backup")
+	}
+	form.ClearPreview()
+	resumed, ok = form.BeginInspection(authority)
+	if !ok {
+		t.Fatal("second focus transition did not resume the preview")
+	}
+	changedSHA256 := strings.Repeat("b", 64)
+	form.ApplyInspection(resumed, authority, protocol.BackupInspection{
+		SourceSha256: &changedSHA256, Entries: []protocol.BackupPreviewRow{{Content: "changed backup"}},
+	}, nil, text)
+	if form.CanSubmit() || len(form.preview) != 0 || form.message != "native_backup_source_changed" {
+		t.Fatal("refocusing accepted a backup that changed after inspection")
+	}
 }

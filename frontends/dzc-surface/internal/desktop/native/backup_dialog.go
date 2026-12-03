@@ -22,6 +22,7 @@ type BackupDialog struct {
 	message                            string
 	preview                            []protocol.BackupPreviewRow
 	previewAllowed                     bool
+	resumePreview                      bool
 }
 
 type BackupSubmission struct {
@@ -40,6 +41,7 @@ func NewBackupDialog(restoring bool) *BackupDialog {
 
 func (b *BackupDialog) ClearPreview() bool {
 	hadPreview := len(b.preview) != 0
+	b.resumePreview = b.resumePreview || hadPreview || b.previewAllowed
 	b.preview, b.previewAllowed = nil, false
 	return hadPreview
 }
@@ -47,6 +49,7 @@ func (b *BackupDialog) ClearPreview() bool {
 func (b *BackupDialog) Close() {
 	b.ClearPreview()
 	b.open, b.passphrase, b.confirmation = false, "", ""
+	b.resumePreview = false
 	b.restore = backuprestore.Controller{}
 }
 
@@ -80,6 +83,7 @@ func (b *BackupDialog) SelectFile(path string, authority backuprestore.Authority
 		return false
 	}
 	b.ClearPreview()
+	b.resumePreview = false
 	if b.restoring {
 		b.restore.Select(backuprestore.Target{Path: path, Authority: authority})
 		b.passphrase, b.passphraseError = "", ""
@@ -91,8 +95,12 @@ func (b *BackupDialog) SelectFile(path string, authority backuprestore.Authority
 
 func (b *BackupDialog) BeginInspection(authority backuprestore.Authority) (backuprestore.Inspection, bool) {
 	request, ok := b.restore.BeginInspection(authority)
+	if !ok && b.resumePreview {
+		request, ok = b.restore.BeginPreview(authority)
+	}
 	if ok {
 		b.previewAllowed = true
+		b.resumePreview = false
 	}
 	return request, ok
 }
@@ -102,16 +110,34 @@ func (b *BackupDialog) ApplyInspection(request backuprestore.Inspection, authori
 	if inspection.SourceSha256 != nil {
 		sourceSHA256 = *inspection.SourceSha256
 	}
-	if !b.restore.ResolveInspection(request, authority, inspection.Encrypted, err == nil, sourceSHA256) {
+	switch b.restore.ResolveInspection(request, authority, inspection.Encrypted, err == nil, sourceSHA256) {
+	case backuprestore.InspectionRetired:
+		return
+	case backuprestore.InspectionSourceChanged:
+		b.applyChangedSource(text)
 		return
 	}
+	allowPreview := b.previewAllowed
+	b.previewAllowed = false
 	if err != nil {
+		b.resumePreview = false
 		b.message = text("native_backup_preview_failed")
 		return
 	}
-	if b.previewAllowed {
+	if len(inspection.Entries) == 0 {
+		b.resumePreview = false
+	}
+	if allowPreview {
 		b.preview = inspection.Entries
 	}
+}
+
+func (b *BackupDialog) applyChangedSource(text func(string, ...string) string) {
+	b.restore.Invalidate()
+	b.ClearPreview()
+	b.resumePreview = false
+	b.passphrase, b.passphraseError = "", ""
+	b.message = text("native_backup_source_changed")
 }
 
 func (b *BackupDialog) Submission(authority backuprestore.Authority, text func(string, ...string) string) (BackupSubmission, bool) {
@@ -155,10 +181,7 @@ func (b *BackupDialog) ApplyFailure(err error, text func(string, ...string) stri
 	if errors.As(err, &remote) {
 		switch remote.Code {
 		case protocol.WireErrorCodeBackupSourceChanged:
-			b.restore.Invalidate()
-			b.ClearPreview()
-			b.passphrase, b.passphraseError = "", ""
-			b.message = text("native_backup_source_changed")
+			b.applyChangedSource(text)
 			return
 		case protocol.WireErrorCodePrivacySessionActive:
 			b.message = text("native_backup_private")

@@ -81,6 +81,25 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 	}()
 }
 
+func (n *nativeMain) backupFocusChanged() {
+	session, form := n.session, n.backup
+	if session == nil || form == nil {
+		return
+	}
+	// GTK focus signals can precede the window-manager/GTK active state.
+	// Check after the signal handler returns to the desktop event loop.
+	go n.updateIfChanged(session, func() bool {
+		if n.backup != form {
+			return false
+		}
+		if !platform.WindowFocused(n.window) {
+			return form.ClearPreview()
+		}
+		n.inspectFocusedBackup()
+		return false
+	})
+}
+
 func (n *nativeMain) inspectFocusedBackup() {
 	form, window := n.backup, n.window
 	if form == nil || n.session == nil || n.mutating || n.private || window == nil ||
@@ -102,7 +121,11 @@ func (n *nativeMain) inspectFocusedBackup() {
 		n.update(session, func() {
 			n.mutating = false
 			if n.backup == form {
+				if !platform.WindowFocused(window) {
+					form.ClearPreview()
+				}
 				form.ApplyInspection(inspection, n.backupAuthority(), result, err, n.text)
+				n.inspectFocusedBackup()
 			}
 		})
 	}()

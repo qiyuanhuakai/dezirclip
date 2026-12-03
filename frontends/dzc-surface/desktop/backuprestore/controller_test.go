@@ -17,12 +17,12 @@ func TestRestoreKeepsOriginalFileAndAuthority(t *testing.T) {
 	}
 	restore.Select(target)
 	second, ok := restore.BeginInspection(authority)
-	if !ok || restore.ResolveInspection(first, authority, false, true, "") {
+	if !ok || restore.ResolveInspection(first, authority, false, true, "") != InspectionRetired {
 		t.Fatal("reselecting the same path accepted a retired result")
 	}
 	otherHost := Authority{HostInstanceID: "replacement", Epoch: authority.Epoch}
-	if restore.ResolveInspection(second, otherHost, false, true, "") ||
-		!restore.ResolveInspection(second, authority, true, true, strings.Repeat("a", 64)) {
+	if restore.ResolveInspection(second, otherHost, false, true, "") != InspectionRetired ||
+		restore.ResolveInspection(second, authority, true, true, strings.Repeat("a", 64)) != InspectionAccepted {
 		t.Fatal("inspection did not require its original Host")
 	}
 	if _, ok := restore.Submission(authority); ok {
@@ -49,11 +49,14 @@ func TestLegacyInspectionPermitsMergeOnly(t *testing.T) {
 	authority := Authority{HostInstanceID: "original", Epoch: 3}
 	restore.Select(Target{Path: "/legacy.json", Authority: authority})
 	request, ok := restore.BeginInspection(authority)
-	if !ok || !restore.ResolveInspection(request, authority, false, true, "") {
+	if !ok || restore.ResolveInspection(request, authority, false, true, "") != InspectionAccepted {
 		t.Fatal("legacy file could not be inspected")
 	}
 	if !restore.CanSubmit() {
 		t.Fatal("legacy merge was rejected")
+	}
+	if _, ok := restore.BeginPreview(authority); ok {
+		t.Fatal("legacy preview reopened without a verified source")
 	}
 	restore.SetMode("replace")
 	restore.SetConfirmed(true)

@@ -294,6 +294,8 @@ func run() error {
 			}
 			if native.backup != nil && !platform.WindowFocused(win) {
 				concealed = native.backup.ClearPreview() || concealed
+			} else {
+				native.backupFocusChanged()
 			}
 			if concealed {
 				win.Invalidate()
@@ -311,7 +313,7 @@ func run() error {
 			}
 		})
 		win.OnFocus(func() {
-			native.inspectFocusedBackup()
+			native.backupFocusChanged()
 			if history.target.NeedsCapture() {
 				history.target.Capture(ctx)
 			}

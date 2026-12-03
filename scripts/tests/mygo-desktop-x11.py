@@ -969,7 +969,25 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
                                    'Native chooser did not enable Open')
             assert atspi.Action.do_action(accept_file, 0)
         choose_file(browse, backup)
+        wait_for(lambda: find_item(str(backup), text=True), 'The chooser did not return the selected backup')
+        backup_window = wait_for(settings_window, 'Backup settings window unavailable')
+        def backup_focused():
+            return int(subprocess.check_output(
+                ['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1], 16) == backup_window.get_xid()
+        def focus_backup():
+            if not backup_focused():
+                title = wait_for(lambda: find_item('IMPORT CLIPBOARD HISTORY', text=True), 'Backup dialog title unavailable')
+                box = atspi.Component.get_extents(title, atspi.CoordType.SCREEN)
+                assert box.width > 0 and box.height > 0
+                assert atspi.generate_mouse_event(box.x + box.width//2, box.y + box.height//2, 'b1c')
+            wait_for(backup_focused, 'The backup dialog did not regain window-manager focus')
+        focus_backup()
         wait_for(lambda: find_item(imported_note, text=True), 'Selected backup did not show its preview')
+        alternate.present()
+        wait_for(alternate.is_active, 'Independent editor did not regain focus during backup preview')
+        wait_for(lambda: not find_item(imported_note, text=True), 'Backup preview remained visible after losing focus')
+        focus_backup()
+        wait_for(lambda: find_item(imported_note, text=True), 'Backup preview did not return on refocus')
         def import_submit():
             for item, label, interfaces, _ in mygo_nodes(atspi, executable):
                 if (label != 'Import Clipboard History' or item.get_role() != atspi.Role.PUSH_BUTTON
@@ -985,7 +1003,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             wait_for(lambda: db.execute('SELECT COUNT(*) FROM clipboard_history WHERE content=?', (imported_note,)).fetchone()[0] == 1,
                      'Confirmed import did not persist the previewed entry')
-        print('Verified choosing a backup file in the native dialog, previewing its text and importing it through MyGo Native settings')
+        print('Verified native backup selection, focus-bound preview recovery and import through MyGo Native settings')
         main_recorder = open_settings_group('Clipboard', 'Global Hotkey')
         atspi.Component.scroll_to(main_recorder, atspi.ScrollType.ANYWHERE)
         assert atspi.Action.do_action(main_recorder, 0)

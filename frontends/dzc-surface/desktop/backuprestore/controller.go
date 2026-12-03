@@ -13,18 +13,30 @@ type Target struct {
 
 type selectedFile struct {
 	target       Target
-	started      bool
 	finished     bool
 	ready        bool
 	encrypted    bool
 	sourceSHA256 string
+	pending      *inspectionAttempt
 }
 
 type Inspection struct {
+	attempt *inspectionAttempt
+}
+
+type inspectionAttempt struct {
 	file *selectedFile
 }
 
-func (i Inspection) Target() Target { return i.file.target }
+func (i Inspection) Target() Target { return i.attempt.file.target }
+
+type InspectionResult uint8
+
+const (
+	InspectionRetired InspectionResult = iota
+	InspectionAccepted
+	InspectionSourceChanged
+)
 
 type Submission struct {
 	Target
@@ -84,21 +96,45 @@ func (c *Controller) Invalidate() {
 func (c *Controller) Encrypted() bool { return c.Ready() && c.file.encrypted }
 
 func (c *Controller) BeginInspection(current Authority) (Inspection, bool) {
-	if c.file == nil || c.file.started || c.file.target.Authority != current {
+	if c.file == nil || c.file.finished {
 		return Inspection{}, false
 	}
-	c.file.started = true
-	return Inspection{file: c.file}, true
+	return c.beginInspection(current)
 }
 
-func (c *Controller) ResolveInspection(request Inspection, current Authority, encrypted, success bool, sourceSHA256 string) bool {
-	file := request.file
-	if file == nil || file != c.file || !file.started || file.finished || file.target.Authority != current {
-		return false
+// BeginPreview rereads the visible preview of a previously inspected file.
+// The original digest and replacement consent remain bound to the same bytes.
+func (c *Controller) BeginPreview(current Authority) (Inspection, bool) {
+	if !c.SourceBound() || c.Encrypted() {
+		return Inspection{}, false
+	}
+	return c.beginInspection(current)
+}
+
+func (c *Controller) beginInspection(current Authority) (Inspection, bool) {
+	if c.file.pending != nil || c.file.target.Authority != current {
+		return Inspection{}, false
+	}
+	c.file.pending = &inspectionAttempt{file: c.file}
+	return Inspection{attempt: c.file.pending}, true
+}
+
+func (c *Controller) ResolveInspection(request Inspection, current Authority, encrypted, success bool, sourceSHA256 string) InspectionResult {
+	file := c.file
+	if request.attempt == nil || file != request.attempt.file || file.pending != request.attempt || file.target.Authority != current {
+		return InspectionRetired
+	}
+	file.pending = nil
+	if file.finished {
+		if success && (sourceSHA256 != file.sourceSHA256 || encrypted != file.encrypted) {
+			c.Invalidate()
+			return InspectionSourceChanged
+		}
+		return InspectionAccepted
 	}
 	file.finished, file.ready, file.encrypted = true, success, encrypted
 	file.sourceSHA256 = sourceSHA256
-	return true
+	return InspectionAccepted
 }
 
 func (c *Controller) CanSubmit() bool {
