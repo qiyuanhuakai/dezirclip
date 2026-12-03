@@ -128,7 +128,7 @@ func (n *nativeMain) readViewSettings() {
 		return
 	}
 	session, state := n.session, n.history.State()
-	ticket := n.preferenceController.BeginRead(preferenceScope(state), n.appearanceBusy || n.winV.Changing())
+	ticket := n.preferenceController.BeginRead(preferenceScope(state), n.appearanceChanging() || n.winV.Changing())
 	if ticket == nil {
 		return
 	}
@@ -138,7 +138,7 @@ func (n *nativeMain) readViewSettings() {
 		settings, err := n.library.reader().PreferenceValues(ctx, state)
 		n.updateIfChanged(session, func() bool {
 			switch n.preferenceController.FinishRead(ticket, preferenceScope(n.history.State()),
-				n.appearanceBusy || n.winV.Changing(), err == nil && settings != nil) {
+				n.appearanceChanging() || n.winV.Changing(), err == nil && settings != nil) {
 			case preferences.RetryRead:
 				n.readViewSettings()
 			case preferences.ApplyRead:

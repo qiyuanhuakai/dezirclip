@@ -8,19 +8,37 @@ import (
 )
 
 func ImportTheme(ctx context.Context, owner *client.Client, path string, epoch uint64) (protocol.DesktopThemePackage, error) {
-	params := protocol.ThemeImportParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Path: path}
+	return ImportThemeOwned(ctx, owner, path, protocol.LibraryStateParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
+	})
+}
+
+func ImportThemeOwned(ctx context.Context, owner *client.Client, path string, scope protocol.LibraryStateParams) (protocol.DesktopThemePackage, error) {
+	params := protocol.ThemeImportParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Path: path}
 	var theme protocol.DesktopThemePackage
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopThemesImport, params, "DesktopThemePackage", &theme)
 	return theme, err
 }
 
 func ExportTheme(ctx context.Context, owner *client.Client, id, path string, epoch uint64) error {
-	params := protocol.ThemeExportParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Id: id, Path: path}
+	return ExportThemeOwned(ctx, owner, id, path, protocol.LibraryStateParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
+	})
+}
+
+func ExportThemeOwned(ctx context.Context, owner *client.Client, id, path string, scope protocol.LibraryStateParams) error {
+	params := protocol.ThemeExportParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Id: id, Path: path}
 	return ApplyOperation(ctx, owner, protocol.MethodDesktopThemesExport, params)
 }
 
 func RemoveTheme(ctx context.Context, owner *client.Client, id string, epoch uint64) error {
-	params := protocol.ThemeIdParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Id: id}
+	return RemoveThemeOwned(ctx, owner, id, protocol.LibraryStateParams{
+		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
+	})
+}
+
+func RemoveThemeOwned(ctx context.Context, owner *client.Client, id string, scope protocol.LibraryStateParams) error {
+	params := protocol.ThemeIdParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Id: id}
 	var result protocol.ThemeRemoved
 	return owner.DesktopCall(ctx, protocol.MethodDesktopThemesRemove, params, "ThemeRemoved", &result)
 }

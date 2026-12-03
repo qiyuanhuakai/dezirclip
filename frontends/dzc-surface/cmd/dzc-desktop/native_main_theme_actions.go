@@ -6,18 +6,20 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/themefiles"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-type nativeThemeAction uint8
+func (n *nativeMain) appearanceChanging() bool {
+	return n.backgroundFileBusy || n.themeFiles.Busy()
+}
 
-const (
-	importNativeTheme nativeThemeAction = iota
-	exportNativeTheme
-	removeNativeTheme
-)
+func (n *nativeMain) themeFileScope() themefiles.Scope {
+	state := n.history.State()
+	return themefiles.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+}
 
 func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width float32) {
 	themes := model.BuiltinThemes()
@@ -37,16 +39,17 @@ func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width float32) 
 	options := uikit.ThemeManagerOptions{
 		Label: n.text("visual_theme"), BuiltinLabel: n.text("theme_builtin", "Built-in themes"), ImportedLabel: n.text("theme_custom", "Imported themes"),
 		Active: n.displayedSetting("app.theme", active), Builtins: builtins, Imported: imported, ImportDisabled: full,
-		Disabled:    n.appearanceBusy || n.preferenceUnavailable("app.theme"),
+		Disabled:    n.appearanceChanging() || n.preferenceUnavailable("app.theme"),
 		ImportLabel: n.text("theme_import"), ExportLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
 		OnChange: func(value string) { n.saveSetting("app.theme", value) },
 		OnImport: func() {
-			n.changeThemeFile(importNativeTheme, protocol.DesktopThemePackage{})
+			n.changeThemeFile(themefiles.Import, themefiles.Target{})
 		},
 	}
 	if selected := n.findImportedTheme(active); selected != nil {
-		options.OnExport = func() { n.changeThemeFile(exportNativeTheme, *selected) }
-		options.OnRemove = func() { n.changeThemeFile(removeNativeTheme, *selected) }
+		target := themefiles.Target{ID: selected.Id, Name: selected.Name}
+		options.OnExport = func() { n.changeThemeFile(themefiles.Export, target) }
+		options.OnRemove = func() { n.changeThemeFile(themefiles.Remove, target) }
 	}
 	if full {
 		options.LimitMessage = n.text("theme_limit_reached")
@@ -54,53 +57,81 @@ func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width float32) 
 	kit.SettingsThemeManager(c, width, options)
 }
 
-func (n *nativeMain) changeThemeFile(action nativeThemeAction, selected protocol.DesktopThemePackage) {
-	if n.appearanceBusy || n.preferenceUnavailable("app.theme") || n.preferenceBusy(backgroundSetting) {
+func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefiles.Target) {
+	if n.appearanceChanging() || n.preferenceUnavailable("app.theme") || n.preferenceBusy(backgroundSetting) {
 		return
 	}
-	n.appearanceBusy, n.notice = true, ""
-	session, epoch, window := n.session, n.history.State().PrivacyEpoch, n.window
+	request := n.themeFiles.Begin(action, selected, n.themeFileScope())
+	if request == nil {
+		return
+	}
+	n.notice = ""
+	session, window, library := n.session, n.window, n.library
 	language := n.language()
 	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
-		path, confirmed, err := pickThemeFile(window, language, action, selected)
+		path, confirmed, err := pickThemeFile(window, language, request.Action(), request.Target())
 		endDialog()
-		var notice string
-		refresh := false
-		if err != nil {
-			notice = language.text("theme_operation_failed", "Could not open the theme dialog.")
-		} else if confirmed && session.Err() == nil {
-			ctx, cancel := context.WithTimeout(session, 10*time.Second)
-			notice, refresh = n.updateThemeFile(ctx, epoch, action, selected.Id, path, language)
-			cancel()
-		}
 		n.update(session, func() {
-			n.appearanceBusy = false
-			if refresh {
-				n.refreshViewSettings()
-			} else {
-				n.readViewSettings()
+			if !n.themeFiles.BeginWrite(request, n.themeFileScope(), confirmed && err == nil) {
+				result := themefiles.Result{}
+				if err != nil {
+					result.Notice = themefiles.DialogFailed
+				}
+				n.finishThemeFile(request, result, language)
+				return
 			}
-			n.notice = notice
+			go func() {
+				ctx, cancel := context.WithTimeout(session, 10*time.Second)
+				defer cancel()
+				result := request.Apply(ctx, path, themefiles.Effects{
+					Import: func(ctx context.Context, path string, scope themefiles.Scope) (string, error) {
+						imported, err := application.ImportThemeOwned(ctx, library.owner, path, scope)
+						return imported.Id, err
+					},
+					Choose: func(ctx context.Context, value string, scope themefiles.Scope) error {
+						return library.setSettingOwned(ctx, "app.theme", value, scope)
+					},
+					Export: func(ctx context.Context, id, path string, scope themefiles.Scope) error {
+						return application.ExportThemeOwned(ctx, library.owner, id, path, scope)
+					},
+					Remove: func(ctx context.Context, id string, scope themefiles.Scope) error {
+						return application.RemoveThemeOwned(ctx, library.owner, id, scope)
+					},
+				})
+				n.update(session, func() { n.finishThemeFile(request, result, language) })
+			}()
 		})
 	}()
 }
 
-func pickThemeFile(window *mygo.Window, language nativeLanguage, action nativeThemeAction, selected protocol.DesktopThemePackage) (string, bool, error) {
+func (n *nativeMain) finishThemeFile(request *themefiles.Request, result themefiles.Result, language nativeLanguage) {
+	if !n.themeFiles.Finish(request, n.themeFileScope()) {
+		return
+	}
+	if result.Refresh {
+		n.refreshViewSettings()
+	} else {
+		n.readViewSettings()
+	}
+	n.notice = themeFileNotice(language, result.Notice)
+}
+
+func pickThemeFile(window *mygo.Window, language nativeLanguage, action themefiles.Action, selected themefiles.Target) (string, bool, error) {
 	filters := []mygo.FileFilter{{Name: language.text("native_theme_filter"), Extensions: []string{"json"}}}
 	switch action {
-	case importNativeTheme:
+	case themefiles.Import:
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: window, Title: language.text("theme_import"), Filters: filters})
 		if err != nil || len(paths) == 0 {
 			return "", false, err
 		}
 		return paths[0], true, nil
-	case exportNativeTheme:
+	case themefiles.Export:
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent: window, Title: language.text("theme_export"), DefaultPath: selected.Id + ".json", Filters: filters,
+			Parent: window, Title: language.text("theme_export"), DefaultPath: selected.ID + ".json", Filters: filters,
 		})
 		return path, path != "", err
-	case removeNativeTheme:
+	case themefiles.Remove:
 		result, err := mygo.Dialog.Message(mygo.MessageOptions{
 			Parent: window, Title: selected.Name, Type: mygo.MessageWarning, Message: language.text("theme_delete_confirm"),
 			Buttons: []string{language.text("native_remove"), language.text("common_cancel")}, DefaultButton: 1, CancelButton: 1,
@@ -110,27 +141,25 @@ func pickThemeFile(window *mygo.Window, language nativeLanguage, action nativeTh
 	return "", false, nil
 }
 
-func (n *nativeMain) updateThemeFile(ctx context.Context, epoch uint64, action nativeThemeAction, id, path string, language nativeLanguage) (notice string, refresh bool) {
-	switch action {
-	case importNativeTheme:
-		imported, err := n.library.ImportTheme(ctx, path, epoch)
-		if err != nil {
-			return language.text("theme_operation_failed", "Could not import the theme."), true
-		}
-		if err := n.library.SetSetting(ctx, "app.theme", "custom:"+imported.Id, epoch); err != nil {
-			return language.text("native_theme_apply_failed"), true
-		}
-		return language.text("native_theme_applied"), true
-	case exportNativeTheme:
-		if err := n.library.ExportTheme(ctx, id, path, epoch); err != nil {
-			return language.text("theme_operation_failed", "Could not export the theme."), false
-		}
-		return language.text("theme_exported", "Theme exported."), false
-	case removeNativeTheme:
-		if err := n.library.RemoveTheme(ctx, id, epoch); err != nil {
-			return language.text("theme_operation_failed", "Could not remove the theme."), true
-		}
-		return language.text("native_theme_removed"), true
+func themeFileNotice(language nativeLanguage, notice themefiles.Notice) string {
+	switch notice {
+	case themefiles.DialogFailed:
+		return language.text("theme_operation_failed", "Could not open the theme dialog.")
+	case themefiles.ImportFailed:
+		return language.text("theme_operation_failed", "Could not import the theme.")
+	case themefiles.ApplyFailed:
+		return language.text("native_theme_apply_failed")
+	case themefiles.ExportFailed:
+		return language.text("theme_operation_failed", "Could not export the theme.")
+	case themefiles.RemoveFailed:
+		return language.text("theme_operation_failed", "Could not remove the theme.")
+	case themefiles.Imported:
+		return language.text("native_theme_applied")
+	case themefiles.Exported:
+		return language.text("theme_exported", "Theme exported.")
+	case themefiles.Removed:
+		return language.text("native_theme_removed")
+	default:
+		return ""
 	}
-	return "", false
 }

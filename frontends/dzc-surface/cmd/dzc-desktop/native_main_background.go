@@ -228,7 +228,7 @@ func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
 	ui.Column(c.Key("background")).ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
 		kit.SettingsBackground(c, uikit.SettingsBackgroundOptions{
 			Label: n.text("custom_background"), ChooseLabel: label, ClearLabel: n.text("clear_background"), Filename: filename,
-			Disabled: n.appearanceBusy || n.preferenceUnavailable(backgroundSetting),
+			Disabled: n.appearanceChanging() || n.preferenceUnavailable(backgroundSetting),
 			OnChoose: func() { n.chooseBackground(label) },
 			OnClear:  func() { n.saveSetting(backgroundSetting, "") },
 		}, func() {
@@ -255,10 +255,10 @@ func (n *nativeMain) drawBackgroundOpacity(c *ui.Context) {
 
 func (n *nativeMain) chooseBackground(label string) {
 	state := n.history.State()
-	if n.appearanceBusy || n.preferenceUnavailable(backgroundSetting) || n.preferenceBusy("app.theme") {
+	if n.appearanceChanging() || n.preferenceUnavailable(backgroundSetting) || n.preferenceBusy("app.theme") {
 		return
 	}
-	n.appearanceBusy, n.notice = true, ""
+	n.backgroundFileBusy, n.notice = true, ""
 	window, session, language := n.window, n.session, n.language()
 	wasVisible, visibility := window.IsVisible(), n.shell.lifecycle.VisibilityRevision()
 	// Keep docking suspended until the picker returns focus to this window.
@@ -299,7 +299,7 @@ func (n *nativeMain) chooseBackground(label string) {
 				return
 			}
 			defer window.Invalidate()
-			n.appearanceBusy = false
+			n.backgroundFileBusy = false
 			if wasVisible && visibility == n.shell.lifecycle.VisibilityRevision() && !window.IsMinimized() {
 				n.shell.dock.shown = time.Now()
 				if !window.IsVisible() {

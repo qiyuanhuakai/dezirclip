@@ -22,6 +22,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/themefiles"
 	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
@@ -66,7 +67,8 @@ type nativeMain struct {
 	theme, mode           string
 	importedThemes        []protocol.DesktopThemePackage
 	importedTheme         *nativeTheme
-	appearanceBusy        bool
+	backgroundFileBusy    bool
+	themeFiles            themefiles.Controller
 	appearanceMotionUntil time.Time
 	appearanceRevision    uint64
 	historyLayoutRevision uint64
@@ -176,7 +178,8 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.menuTransformsLoading = false
 	n.preferenceController.Retire(keepView)
 	n.clipboardImporter.Retire()
-	n.appearanceBusy = false
+	n.backgroundFileBusy = false
+	n.themeFiles.Retire()
 	if keepView {
 		// Settings are still mounted. The backdrop and other snapshots are
 		// bound to the previous privacy epoch, but the slider draft is local.
