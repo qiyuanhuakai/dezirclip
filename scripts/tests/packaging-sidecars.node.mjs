@@ -75,9 +75,26 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(rehearsal, /permissions:\n      contents: read\n      actions: read\n/);
   assert.match(rehearsal, /updater-release\.mjs inspect-rehearsed-release/);
   const desktopBuild = releaseJob(workflow, "publish-desktop");
+  const winX64Build = releaseJob(workflow, "publish-desktop-windows-x64");
+  const winArm64Build = releaseJob(workflow, "publish-desktop-windows-arm64");
+  assert.match(desktopBuild, /^    steps: &desktop_build_steps$/m);
+  for (const build of [winX64Build, winArm64Build]) {
+    assert.match(build, /^    steps: \*desktop_build_steps$/m);
+    assert.match(build, /^    permissions: \*desktop_build_permissions$/m);
+    assert.match(build, /^    env: \*desktop_build_env$/m);
+  }
+  const windowsRuntime = releaseJob(workflow, "verify-windows-candidate");
+  const linuxRuntime = releaseJob(workflow, "verify-linux-runtime");
+  assert.match(windowsRuntime, /^    needs: \[publish-desktop-windows-x64, plan-rehearsed-runtime\]$/m);
+  assert.match(windowsRuntime, /github\.event_name == 'push' && needs\.publish-desktop-windows-x64\.result == 'success'/);
+  assert.match(linuxRuntime, /^    needs: \[publish-desktop, plan-rehearsed-runtime\]$/m);
+  assert.match(linuxRuntime, /github\.event_name == 'push' && needs\.publish-desktop\.result == 'success'/);
+  assert.match(rehearsal, /^    needs: \[publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64, build-standalone-cli\]$/m);
   assert.equal([...desktopBuild.matchAll(/TAURI_SIGNING_PRIVATE_KEY: \$\{\{ github\.event_name == 'push' && secrets\.TAURI_SIGNING_PRIVATE_KEY \|\| '' \}\}/g)].length, 2);
   assert.match(desktopBuild, /github\.event_name == 'push' && 'release-desktop' \|\| 'desktop-rehearsal'/);
-  assert.match(releaseJob(workflow, "upload-desktop"), /^    if: github\.event_name == 'push'$/m);
+  const desktopUpload = releaseJob(workflow, "upload-desktop");
+  assert.match(desktopUpload, /^    if: github\.event_name == 'push'$/m);
+  assert.match(desktopUpload, /^    needs: \[create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64\]$/m);
   const review = releaseJob(workflow, "review-dual-seal");
   const recover = releaseJob(workflow, "recover-dual-release");
   for (const job of [review, recover]) {
@@ -259,8 +276,13 @@ test("packaging entry points use the shared hook and portable CLI feature", () =
   assert.match(rpmStep, /--reuse-sidecars/);
   assertReleaseSourceRouting(workflow);
   const desktop = releaseJob(workflow, "publish-desktop");
-  for (const target of ["linux-x86_64", "linux-aarch64", "windows-x86_64", "windows-aarch64"]) {
-    assert(desktop.includes(`- name: ${target}`));
+  for (const [job, targets] of [
+    ["publish-desktop", ["linux-x86_64", "linux-aarch64"]],
+    ["publish-desktop-windows-x64", ["windows-x86_64"]],
+    ["publish-desktop-windows-arm64", ["windows-aarch64"]],
+  ]) {
+    const section = releaseJob(workflow, job);
+    assert.deepEqual([...section.matchAll(/^\s+- name: ((?:windows|linux)-(?:x86_64|aarch64))$/gm)].map(match => match[1]), targets);
   }
   assert.match(desktop, /python scripts\/bundle-mygo\.py --target "\$MYGO_PLATFORM" --sidecars "\$SIDECARS"/);
   assert.match(desktop, /tag="\$GITHUB_REF_NAME"/);
@@ -287,6 +309,8 @@ test("release source routing rejects tag mismatch, lost recovery identity or ret
     ["lost immutable asset identity", value => value.replace("SEAL_ID: ${{ needs.seal-candidate.outputs.asset_id }}", "SEAL_ID: 1")],
     ["lost original attempt", value => value.replace("RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}", "RELEASE_ATTEMPT: 1")],
     ["publication bypasses interrupted seal review", value => value.replace("    needs: review-dual-seal", "")],
+    ["Windows installer check waits on ARM64 too", value => value.replace("[publish-desktop-windows-x64, plan-rehearsed-runtime]", "[publish-desktop-windows-x64, publish-desktop-windows-arm64, plan-rehearsed-runtime]")],
+    ["loses the Windows ARM64 upload prerequisite", value => value.replace("[create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64]", "[create-release, publish-desktop, publish-desktop-windows-x64]")],
     ["candidate read permission elevated", value => value.replace("      contents: read\n      actions: read\n    uses: ./.github/workflows/ci.yml", "      contents: write\n      actions: read\n    uses: ./.github/workflows/ci.yml")],
     ["retired operation", value => value.replace(/^(        options: \[[^\n]+)\]$/m, "$1, resume-existing-alpha2]")],
   ];

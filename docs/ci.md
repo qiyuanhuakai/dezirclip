@@ -119,9 +119,11 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 上传后以四个为一组并发流式读回资产，逐项核对服务器资产 ID、字节数和 SHA-256。公开和同步前的独立校验继续执行。
 
+Windows x64 的安装验收在本架构的两个安装包完成后即可开始，Linux 原生验收等待两个 Linux 构建。Windows ARM64 独立构建，其产物仍须通过打包预演汇总、正式上传读回和封存。三个构建任务共用同一份步骤，保留四个目标各自的生产作业名称和 artifact 命名。 [GitHub Actions 共享工作流配置](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases)
+
 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 CLI 和 Service，随后 Tauri 打包阶段复用已暂存的二进制，MyGo 使用相同目录。独立 CLI 下载保持原 ABI 构建边界。生产 Web bundle 的浏览器测试在源码验收执行一次。本地以同一路径构建并解包 Windows x64 NSIS 和 Linux x64 deb，两个 helper 的 SHA-256 和实际 CLI/MCP 集成通过。
 
-历史基线 `v0.2.0` 的 tag push 首次运行，从触发到公开和更新通道同步任务完成用时 18 分 09 秒。`v0.3.0-alpha.4` 第一次运行从开始到通道同步结束用时 22 分 57 秒，总耗时 22 分 58 秒。关键路径上的 Windows x64 源码验收用时 20 分 31 秒。本次 Cargo 合并之后的托管首跑耗时仍待测量。 [v0.2.0 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/45952455038) [alpha.4 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46441824610) [alpha.4 Windows x64 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46441824610/job/141928700295)
+历史基线 `v0.2.0` 的 tag push 首次运行，从触发到公开和更新通道同步任务完成用时 18 分 09 秒。`v0.3.0-alpha.4` 第一次运行从开始到通道同步结束用时 22 分 57 秒，总耗时 22 分 58 秒。关键路径上的 Windows x64 源码验收用时 20 分 31 秒。合并 Cargo 构建后的独立源码验收首跑用时 12 分 46 秒，其中 Windows x64 用时 12 分 08 秒。正式发布和通道同步的首跑时长仍待实测。 [v0.2.0 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/45952455038) [alpha.4 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46441824610) [后续源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47138813537)
 
 当前门槛保留仓库/tag/SHA/run/attempt、必需 job、资产目录及时间、签名/版本/文件名、updater 下载读回和防降级检查。恢复含 Arch 资产的候选时也核对原 Release run 的源码验收工作。只读的 `replay-windows-candidate` 已用公开签名安装包验证两个桌面从 v0.2.0-rc5 升到 v0.2.0。未创建新 release，也未切换更新通道。Linux x64 和 ARM64 已对 v0.2.0 的 AppImage、DEB 和 RPM 执行隔离启动验收。Linux 最终包检查并行启动 Ubuntu 和 Fedora 的隔离容器，用 `dpkg`、`rpm` 验证两个桌面的安装、从固定上一版本升级、重装、卸载及 profile 保留。候选封存核对这四组包管理器结果及安装后程序的哈希。只读重放使用 v0.2.0-rc5 和 v0.2.0，已在 Linux x64 和 ARM64 各通过四组原生事务和六份最终包的 X11 运行。正常 tag 使用 v0.2.0 作为基线。Linux x64 tag 验收另用无网络 Arch 容器对两份原始候选包执行 pacman 安装、升级、重装和卸载，封存核对原始归档摘要与三个已安装程序的摘要。已发布的 v0.2.0 没有 Arch 包，升级起点沿用验证过签名的 Debian 字节和同一生产配方，三个旧程序与 dpkg 实装结果逐一比对。只读重放也从已验证的 Debian 包重建当前侧的 Arch 包。[双桌面 Windows 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46040562056) [双架构 Linux 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46133365670)
 

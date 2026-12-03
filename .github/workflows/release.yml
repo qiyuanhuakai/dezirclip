@@ -170,10 +170,10 @@ jobs:
   publish-desktop:
     name: Dual desktop release (${{ matrix.name }})
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
-    permissions:
+    permissions: &desktop_build_permissions
       contents: read
     runs-on: ${{ matrix.platform }}
-    env:
+    env: &desktop_build_env
       CARGO_PROFILE_RELEASE_LTO: thin
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
     strategy:
@@ -188,15 +188,7 @@ jobs:
             platform: ubuntu-24.04-arm
             msvc_arch: ''
             target: aarch64-unknown-linux-gnu
-          - name: windows-x86_64
-            platform: windows-latest
-            msvc_arch: ''
-            target: x86_64-pc-windows-msvc
-          - name: windows-aarch64
-            platform: windows-latest
-            msvc_arch: amd64_arm64
-            target: aarch64-pc-windows-msvc
-    steps:
+    steps: &desktop_build_steps
       - name: Checkout
         uses: actions/checkout@v5
         with:
@@ -418,10 +410,42 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  # Installer checks consume their own platform's artifacts. The complete
+  # inventory still depends on all three producer jobs.
+  publish-desktop-windows-x64:
+    name: Dual desktop release (${{ matrix.name }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
+    permissions: *desktop_build_permissions
+    runs-on: ${{ matrix.platform }}
+    env: *desktop_build_env
+    strategy:
+      matrix:
+        include:
+          - name: windows-x86_64
+            platform: windows-latest
+            msvc_arch: ''
+            target: x86_64-pc-windows-msvc
+    steps: *desktop_build_steps
+
+  publish-desktop-windows-arm64:
+    name: Dual desktop release (${{ matrix.name }})
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
+    permissions: *desktop_build_permissions
+    runs-on: ${{ matrix.platform }}
+    env: *desktop_build_env
+    strategy:
+      matrix:
+        include:
+          - name: windows-aarch64
+            platform: windows-latest
+            msvc_arch: amd64_arm64
+            target: aarch64-pc-windows-msvc
+    steps: *desktop_build_steps
+
   verify-rehearsed-archives:
     name: Verify rehearsed release archives
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds'
-    needs: [publish-desktop, build-standalone-cli]
+    needs: [publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64, build-standalone-cli]
     permissions:
       contents: read
       actions: read
@@ -472,7 +496,7 @@ jobs:
   upload-desktop:
     name: Upload verified desktop assets
     if: github.event_name == 'push'
-    needs: [create-release, publish-desktop]
+    needs: [create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64]
     permissions:
       contents: write
       actions: read
@@ -526,8 +550,8 @@ jobs:
 
   verify-windows-candidate:
     name: Verify final Windows installer (${{ matrix.variant }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop.result == 'success') || inputs.mode == 'replay-windows-candidate' || needs.plan-rehearsed-runtime.result == 'success') }}
-    needs: [publish-desktop, plan-rehearsed-runtime]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || needs.plan-rehearsed-runtime.result == 'success') }}
+    needs: [publish-desktop-windows-x64, plan-rehearsed-runtime]
     runs-on: windows-latest
     timeout-minutes: 12
     permissions:
