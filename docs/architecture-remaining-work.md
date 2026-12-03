@@ -31,7 +31,7 @@
 | R5b | 已覆盖 typed ports 的旧入口退出，补整数/codec 边界 | TS 新控制器复用 ports；不另建 Host transport，也不为统一 UI 改 wire |
 | R5c | 组件样式与产品 body/#root/window shell 分离 | 可与 Go 控制器并行；呈现层干净不能替代产品控制器独立 |
 | R7a | 合并剩余 PE/ELF 等重复检查，保持较强负控 | 复用既有测试/运行 helper，不建另一套控制器工具链 |
-| R7b | 切换当前 Python adapter 的包资源及 shell 消费者，再退役旧实现 | 与 R5d 首片可并行 |
+| R7b | 随独立包出货的五个 Shell 入口已切换。继续核对显式 Python 入口和 Rofi script mode 的现有消费者 | 与 R5d 首片可并行 |
 | C1 | 补齐必需场景零执行/缺项/skip 的判定 | 新控制器和第二消费者的必需场景接同一执行契约 |
 | C2 | 各模式与实际入口保持一致，按当前候选复验相关专项 | 使用现有 development/source-acceptance/原生专项模式 |
 | C3 / C4 | 纯测试去重；以真实模块行为替代剩余源码形状检查 | 迁测试消费者，不长期保留新旧状态机各自的一套测试 |
@@ -494,3 +494,9 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - 隔离 Sway 在首个映射时即把 GTK 文件拖放来源窗口设为浮动。来源在应用主面板之外，以实际坐标发出按下、移动、释放与原生 `text/uri-list`。两端都通过收藏落点写入、原剪贴板保持和历史落点更新文件剪贴板的检查。
 - 本地禁用 XWayland 的 Sway 1.9 完整验收耗时 96 秒。Tauri 与 MyGo 均通过顶部、左侧、右侧的半环收起与恢复、键盘焦点交回及选择后的实际剪贴板验证。生产 WebView 和 14 项 Wayland 门禁测试通过。
 - 独立分支的三个候选均使用第 1 次托管源码验收。首轮耗时 16 分 12 秒，前端门户预期和 GTK 拖放夹具失败。第二轮耗时 13 分 17 秒，MyGo 文件拖放停在 GTK 来源窗口定位。第三轮 `6b5c95aa` 用时 12 分 46 秒，全部源码门禁通过。Windows 作业用时 12 分 08 秒，alpha.4 同项用时 20 分 31 秒。Linux 作业用时 7 分 18 秒，其中双端原生 Wayland 用时 89 秒，X11 验收也通过。完整出货与发布时长仍待验证。 [首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47131884096) · [第二轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47135346655) · [通过的候选](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47138813537)
+
+## 70. 独立 CLI 的 Shell 入口
+
+- Bash、Zsh、Fish、PowerShell 和 Nushell 直接加载的五个文件由 Rust CLI 同时用于生成初始化代码。直接加载从 `PATH` 找到 `dzc` 并默认选择 `fzf`。生成脚本绑定原可执行文件并默认打开内置 TUI。两种入口继续接受 `DZC_BIN`、`DZC_PICKER`。Python 兼容入口与 Rofi script mode 回调仍有出货路径。
+- Linux x64 实际独立包使用 AlmaLinux 8 的 glibc 2.28 构建。解压后的包在 AlmaLinux 8、Ubuntu 22.04、Debian 12 通过验证。Windows x64 实际独立 CLI ZIP 通过静态 C 运行库、包内容及解压运行验收。Linux 的 APT 验收脚本固定使用 LF，Windows 检出交给容器后可以直接执行。
+- Linux 的集成套件执行 73 项并按平台跳过 15 项。Windows 的 Shell 套件执行 11 项并跳过 POSIX 专用项。实际 PowerShell 和 Nushell 输入行验证了字面插入、失败保留原输入及内置 TUI 交接。独立 CLI 的 ARM64 构建和整套桌面打包留待托管预演。

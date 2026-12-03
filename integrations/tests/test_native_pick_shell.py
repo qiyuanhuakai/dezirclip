@@ -1,4 +1,4 @@
-"""Opt-in native selectors and generated Shell widgets; no Python runtime adapter."""
+"""Opt-in tests of native selectors and both ways of loading the Shell widgets."""
 
 from contextlib import closing
 import importlib.util
@@ -18,6 +18,7 @@ from sqlite_history_fixture import connect_fixture_database
 
 BIN = os.environ.get("DZC_TEST_BIN")
 NU = os.environ.get("DZC_TEST_NU") or shutil.which("nu")
+SHELL_DIR = Path(__file__).resolve().parents[1] / "shell"
 PAYLOAD = "中文🙂 DZC_NATIVE_LITERAL\r\n$(not-a-command)\r\n\n"
 FIXTURE = r'''
 use std::{env, fs, io::{self, Read, Write}, process};
@@ -201,16 +202,18 @@ class NativePickShellTests(unittest.TestCase):
                 continue
             script = self.root / ("widget." + shell)
             script.write_bytes(self.dzc(shell).stdout)
-            for picker in ("tui", "fzf"):
+            for widget, picker in ((script, "tui"), (script, "fzf"), (SHELL_DIR / ("dzc." + shell), None)):
                 for exit_code in (0, 1, 130, 2):
-                    with self.subTest(shell=shell, picker=picker, exit_code=exit_code):
-                        environment = {**self.environment, "DZC_BIN": str(self.fake), "DZC_PICKER": picker,
+                    with self.subTest(shell=shell, widget=widget.name, picker=picker, exit_code=exit_code):
+                        environment = {**self.environment, "DZC_BIN": str(self.fake),
                                        "DZC_FAKE_MODE": "widget", "DZC_FAKE_PAYLOAD": PAYLOAD,
                                        "DZC_FAKE_EXIT": str(exit_code)}
+                        if picker:
+                            environment["DZC_PICKER"] = picker
                         arguments = [shell, "-c", program]
                         if shell != "fish":
                             arguments.append("dzc-widget-test")
-                        result = subprocess.run([*arguments, str(script)], env=environment,
+                        result = subprocess.run([*arguments, str(widget)], env=environment,
                                                 capture_output=True, timeout=10, check=True)
                         expected = "前pre:" + (PAYLOAD if exit_code == 0 else "") + "tail"
                         if shell == "fish" and exit_code != 0:
@@ -223,8 +226,7 @@ class NativePickShellTests(unittest.TestCase):
                          "PowerShell editor interaction requires Windows, pwsh and optional pywinpty")
     def test_powershell_real_editor_inserts_literal_text_and_ignores_partial_error_output(self):
         from winpty import PtyProcess
-        script = self.root / "widget.ps1"
-        script.write_bytes(self.dzc("pwsh").stdout)
+        script = SHELL_DIR / "dzc.ps1"
         for exit_code in (0, 2):
             with self.subTest(exit_code=exit_code):
                 captured = self.root / f"powershell-buffer-{exit_code}.txt"
@@ -255,7 +257,7 @@ class NativePickShellTests(unittest.TestCase):
                     self.assertTrue(captured.exists(), screen)
                     expected = "prefix:" + (PAYLOAD if exit_code == 0 else "")
                     self.assertEqual(captured.read_bytes(), expected.encode("utf-8"))
-                    self.assert_arguments(["tui", "--action", "insert"])
+                    self.assert_arguments(["pick", "--backend", "fzf", "--action", "insert"])
                 finally:
                     if process.isalive():
                         process.write("\x03")
@@ -266,8 +268,7 @@ class NativePickShellTests(unittest.TestCase):
                          "Nushell editor interaction requires Windows, Nushell and optional pywinpty")
     def test_nushell_real_editor_modes_cancellation_and_missing_executable(self):
         from winpty import PtyProcess
-        script = self.root / "widget.nu"
-        script.write_bytes(self.dzc("nu").stdout)
+        script = SHELL_DIR / "dzc.nu"
         cases = [("emacs", 0, False), ("vi_insert", 0, False), ("vi_normal", 0, False),
                  ("emacs", 1, False), ("emacs", 130, False), ("emacs", 2, False), ("emacs", 0, True)]
         for index, (mode, exit_code, missing) in enumerate(cases):
@@ -315,7 +316,7 @@ class NativePickShellTests(unittest.TestCase):
                         expected = "prefix" + PAYLOAD + ":" if mode == "vi_normal" else "prefix:" + PAYLOAD
                     self.assertEqual(captured.read_bytes(), expected.encode("utf-8"))
                     if not missing:
-                        self.assert_arguments(["tui", "--action", "insert"])
+                        self.assert_arguments(["pick", "--backend", "fzf", "--action", "insert"])
                 finally:
                     if process.isalive():
                         process.write("\x03")
@@ -337,13 +338,21 @@ class NativePickShellTests(unittest.TestCase):
                     if shell == "pwsh":
                         quote = lambda value: "'" + str(value).replace("'", "''") + "'"
                         setup = self.root / "nested-setup.ps1"
+                        finished = captured.with_suffix(".finished")
+                        staging = captured.with_suffix(".tmp")
                         setup.write_text(
                             "Import-Module PSReadLine\n. " + quote(widget) + "\n"
                             "Set-PSReadLineOption -BellStyle None\n"
+                            "$originalDzcInsert = ${function:Invoke-DzcInsert}\n"
+                            "function Invoke-DzcInsert {\n"
+                            " & $originalDzcInsert\n"
+                            " [IO.File]::WriteAllText(" + quote(finished) + ", 'ready')\n"
+                            "}\n"
                             "Set-PSReadLineKeyHandler -Chord Ctrl+x -ScriptBlock {\n"
                             " $taskLine = ''; $taskCursor = 0\n"
                             " [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$taskLine, [ref]$taskCursor)\n"
-                            " [IO.File]::WriteAllText(" + quote(captured) + ", $taskLine, [Text.UTF8Encoding]::new($false))\n"
+                            " [IO.File]::WriteAllText(" + quote(staging) + ", $taskLine, [Text.UTF8Encoding]::new($false))\n"
+                            " [IO.File]::Move(" + quote(staging) + ", " + quote(captured) + ")\n"
                             " [Microsoft.PowerShell.PSConsoleReadLine]::RevertLine()\n}\n"
                             "function prompt { 'DZC_NESTED_READY> ' }\n", encoding="utf-8")
                         arguments = [shutil.which("pwsh"), "-NoLogo", "-NoProfile", "-NoExit", "-File", str(setup)]
@@ -368,9 +377,8 @@ class NativePickShellTests(unittest.TestCase):
                         screen = self.read_until(process, screen, lambda current: "DZC_NESTED_READY>" in current)
                         self.assertIn("DZC_NESTED_READY>", screen)
                         process.write("prefix:")
-                        if shell == "nu":
-                            screen = self.read_until(process, screen, lambda current: "prefix:" in current)
-                            self.assertIn("prefix:", screen)
+                        screen = self.read_until(process, screen, lambda current: "prefix:" in current)
+                        self.assertIn("prefix:", screen)
                         completed = screen.count("\x1b]133;D")
                         process.write("\x07")
                         screen = self.read_until(process, screen, lambda current: "Enter insert" in current)
@@ -381,6 +389,9 @@ class NativePickShellTests(unittest.TestCase):
                         if shell == "nu":
                             screen = self.read_until(process, screen, lambda current: current.count("\x1b]133;D") > completed)
                             self.assertGreater(screen.count("\x1b]133;D"), completed, screen)
+                        else:
+                            screen = self.read_until(process, screen, lambda _: finished.exists())
+                            self.assertTrue(finished.exists(), screen)
                         process.write("\x18")
                         screen = self.read_until(process, screen, lambda _: captured.exists())
                         self.assertTrue(captured.exists(), screen)

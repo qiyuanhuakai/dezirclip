@@ -106,6 +106,8 @@ Windows 使用实际 `dzc.exe` 路径。正常安装使用当前用户数据库�
 
 ## 旧适配器与开发验证
 
-原有 Python 适配器和脚本保留在此目录供旧版兼容，原生命令不依赖它们。旧用户可逐步把入口换成 `dzc pick/tui/mcp` 和生成的 Shell 初始化代码。Rofi script mode 的旧专有回调仍由旧适配器提供；原生命令使用 `dzc pick --backend rofi` 的逐行菜单。
+直接加载包内 `integrations/shell/dzc.*` 的现有配置会运行 `PATH` 上的原生 `dzc`，也可用 `DZC_BIN` 指定路径。这些文件保留 `fzf` 默认值，可设置 `DZC_PICKER=tui` 切换到内置界面。由 `dzc bash/zsh/fish/pwsh/nu` 生成的初始化代码仍默认使用内置 TUI，并绑定生成代码的 `dzc`。两种方式共用同一份 Shell 实现。
+
+Python 适配器仍提供旧版兼容入口及 Rofi script mode 专用回调。原生 `dzc pick --backend rofi` 使用 Rofi 的逐行菜单。
 
 开发测试使用 Python；设置 `DZC_TEST_BIN` 指向本次源码编译的 CLI 后运行 `python -m unittest discover -s integrations/tests -v`。Nu/真实 Windows 终端交互测试需要对应的可选测试环境；发布包不包含测试工具。

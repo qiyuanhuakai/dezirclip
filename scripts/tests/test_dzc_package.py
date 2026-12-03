@@ -99,7 +99,8 @@ class PackageTests(unittest.TestCase):
         for name in ("LICENSE", "docs/dzc-standalone.md", "docs/data-safety.md", "docs/cli.md", "docs/LINUX_INSTALL.md",
                      "integrations/README.md", "integrations/dzc-integrations.py",
                      "integrations/dzc_integrations/__main__.py",
-                     "integrations/dzc_integrations/client.py", "integrations/shell/dzc.nu",
+                     "integrations/dzc_integrations/client.py",
+                     *(f"integrations/shell/dzc.{shell}" for shell in ("bash", "zsh", "fish", "nu", "ps1")),
                      "integrations/requirements-tui.txt", "skills/dzc-cli/SKILL.md",
                      "skills/dezirclip-theme/SKILL.md", "skills/dezirclip-theme/assets/forest.theme.json",
                      "integrations/tests/test_private.py", "integrations/.venv/private.txt",
@@ -206,7 +207,9 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(report["binary_sha256"], hashlib.sha256((extracted / binary_name).read_bytes()).hexdigest())
                 verify.verify(archive, static_only=True)
                 self.assertEqual((extracted / "README.md").read_text(), "docs/dzc-standalone.md")
-                self.assertTrue((extracted / "integrations" / "shell" / "dzc.nu").is_file())
+                for shell in ("bash", "zsh", "fish", "nu", "ps1"):
+                    widget = extracted / "integrations" / "shell" / f"dzc.{shell}"
+                    self.assertEqual(widget.read_text(encoding="utf-8"), widget.relative_to(extracted).as_posix())
                 self.assertTrue((extracted / "skills" / "dzc-cli" / "SKILL.md").is_file())
                 self.assertTrue((extracted / "skills" / "dezirclip-theme" / "SKILL.md").is_file())
                 self.assertTrue((extracted / "skills" / "dezirclip-theme" / "assets" / "forest.theme.json").is_file())

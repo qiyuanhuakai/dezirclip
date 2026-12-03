@@ -1,16 +1,22 @@
-# Source this file from an interactive Bash session. Ctrl-G inserts clipboard text.
-DZC_ADAPTER="${DZC_ADAPTER:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/dzc-integrations.py}"
-DZC_PYTHON="${DZC_PYTHON:-python3}"
-DZC_PICKER="${DZC_PICKER:-fzf}"
+# Bash 5+. Load with: eval "$(dzc bash)". Ctrl-G inserts text without submitting it.
+if [[ -z ${DZC_BIN:-} ]]; then DZC_BIN='dzc'; fi
+if [[ -z ${DZC_PICKER:-} ]]; then DZC_PICKER='fzf'; fi
 
 _dzc_insert() {
-    local selected status
-    selected=$("$DZC_PYTHON" "$DZC_ADAPTER" pick --backend "$DZC_PICKER" --action insert
-        status=$?
+    if (( BASH_VERSINFO[0] < 5 )); then
+        printf 'dzc Bash integration requires Bash 5 or newer.\n' >&2
+        return 1
+    fi
+    local selected result
+    selected=$(if [[ $DZC_PICKER == tui ]]; then
+            "$DZC_BIN" tui --action insert
+        else
+            "$DZC_BIN" pick --backend "$DZC_PICKER" --action insert
+        fi
+        result=$?
         printf '\036'
-        exit "$status") || return
+        exit "$result") || return
     selected=${selected%$'\036'}
-    local LC_ALL=C
     READLINE_LINE="${READLINE_LINE:0:READLINE_POINT}${selected}${READLINE_LINE:READLINE_POINT}"
     READLINE_POINT=$((READLINE_POINT + ${#selected}))
 }

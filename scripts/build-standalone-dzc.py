@@ -58,7 +58,7 @@ if [ -d /registry-seed ] && [ ! -d /cargo/registry/index ]; then
     cp -a /registry-seed/. /cargo/registry/
 fi
 tar -C /source --exclude=target --exclude='crates/*/target' --exclude=src-tauri/target --exclude=src-tauri/binaries --exclude=src-tauri/gen \
-    --exclude=src-tauri/.env --exclude='src-tauri/.env.*' -cf - Cargo.toml Cargo.lock crates src-tauri skills/dzc-cli skills/dezirclip-theme \
+    --exclude=src-tauri/.env --exclude='src-tauri/.env.*' -cf - Cargo.toml Cargo.lock crates src-tauri integrations/shell skills/dzc-cli skills/dezirclip-theme \
     | tar -C /work/project -xf -
 cd /work/project
 cargo build -p dzc-cli --release --bin dzc --locked --no-default-features --target "$DZC_BUILD_TARGET"

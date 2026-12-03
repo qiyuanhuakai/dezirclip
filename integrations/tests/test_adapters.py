@@ -1,5 +1,4 @@
 import io
-import importlib.util
 import json
 from pathlib import Path
 import subprocess
@@ -268,101 +267,7 @@ class McpTests(unittest.TestCase):
         self.assertEqual(responses[1]["result"], {})
 
 
-class ShellTests(unittest.TestCase):
-    @unittest.skipUnless(sys.platform == "win32" and importlib.util.find_spec("winpty"),
-                         "Windows widget interaction needs optional pywinpty")
-    def test_powershell_widget_inserts_literal_text_without_submitting_it(self):
-        import os
-        import shutil
-        import socket
-        import time
-        from winpty import PtyProcess
-
-        powershell = shutil.which("pwsh")
-        if not powershell:
-            self.skipTest("PowerShell 7 is unavailable")
-        payload = "中文 DZC_WIDGET_LITERAL\n$(not-a-command)\n\n"
-        widget = Path(__file__).resolve().parents[1] / "shell" / "dzc.ps1"
-        with tempfile.TemporaryDirectory(prefix="dzc-powershell-widget-") as directory:
-            adapter = Path(directory) / "fake adapter.py"
-            buffer = Path(directory) / "buffer.txt"
-            setup = Path(directory) / "setup.ps1"
-            adapter.write_text("import sys\nsys.stdout.buffer.write(" + repr(payload.encode("utf-8")) + ")\n", encoding="utf-8")
-            quote = lambda path: "'" + str(path).replace("'", "''") + "'"
-            setup.write_text(
-                "Import-Module PSReadLine\n"
-                ". " + quote(widget) + "\n"
-                "Set-PSReadLineOption -BellStyle None\n"
-                "Set-PSReadLineKeyHandler -Chord Ctrl+x -ScriptBlock {\n"
-                " $taskLine = ''; $taskCursor = 0\n"
-                " [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$taskLine, [ref]$taskCursor)\n"
-                " [System.IO.File]::WriteAllText(" + quote(buffer) + ", $taskLine, [Text.UTF8Encoding]::new($false))\n"
-                " [Microsoft.PowerShell.PSConsoleReadLine]::RevertLine()\n"
-                "}\n"
-                "function prompt { 'DZC_WIDGET_READY> ' }\n", encoding="utf-8")
-            environment = {**os.environ, "DZC_ADAPTER": str(adapter), "DZC_PYTHON": sys.executable}
-            process = PtyProcess.spawn([powershell, "-NoLogo", "-NoProfile", "-NoExit", "-File", str(setup)],
-                                       env=environment, dimensions=(30, 110), backend="0")
-            process.fileobj.settimeout(0.2)
-            screen = ""
-            try:
-                deadline = time.monotonic() + 10
-                while "DZC_WIDGET_READY>" not in screen and time.monotonic() < deadline:
-                    try:
-                        screen += process.read(65536)
-                    except socket.timeout:
-                        pass
-                self.assertIn("DZC_WIDGET_READY>", screen)
-                process.write("prefix:\x07")
-                deadline = time.monotonic() + 8
-                while "DZC_WIDGET_LITERAL" not in screen and time.monotonic() < deadline:
-                    try:
-                        screen += process.read(65536)
-                    except socket.timeout:
-                        pass
-                self.assertIn("DZC_WIDGET_LITERAL", screen)
-                process.write("\x18")
-                deadline = time.monotonic() + 5
-                while not buffer.exists() and time.monotonic() < deadline:
-                    try:
-                        screen += process.read(65536)
-                    except socket.timeout:
-                        pass
-                self.assertTrue(buffer.exists(), screen)
-                self.assertEqual(buffer.read_bytes(), ("prefix:" + payload).encode("utf-8"))
-            finally:
-                if process.isalive():
-                    process.write("\x03exit\r")
-                process.close(force=True)
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX shell behavior is checked on Linux/WSL")
-    def test_shell_widgets_insert_unicode_multiline_and_trailing_newlines_without_execution(self):
-        import shutil
-        payload = "中文\n$(printf untrusted)\n\n"
-        shell_root = Path(__file__).resolve().parents[1] / "shell"
-        with tempfile.TemporaryDirectory() as directory:
-            adapter = Path(directory) / "fake adapter.py"
-            adapter.write_text("import sys\nsys.stdout.buffer.write(" + repr(payload.encode("utf-8")) + ")\n", encoding="utf-8")
-            commands = {
-                "bash": 'source "$1"; DZC_PYTHON="$2"; DZC_ADAPTER="$3"; READLINE_LINE="pre:tail"; '
-                        'READLINE_POINT=4; _dzc_insert; printf "%s" "$READLINE_LINE"',
-                "zsh": 'source "$1"; DZC_PYTHON="$2"; DZC_ADAPTER="$3"; '
-                       'zle() { :; }; LBUFFER="pre:"; RBUFFER="tail"; _dzc_insert; printf "%s" "$LBUFFER$RBUFFER"',
-                "fish": 'source "$argv[1]"; set -g DZC_PYTHON "$argv[2]"; set -g DZC_ADAPTER "$argv[3]"; '
-                        'function commandline; if test "$argv[1]" = --insert; printf "pre:%stail" "$argv[-1]"; end; end; __dzc_insert',
-            }
-            for shell, command in commands.items():
-                if not shutil.which(shell):
-                    continue
-                with self.subTest(shell=shell):
-                    script = shell_root / ("dzc." + shell)
-                    arguments = [shell, "-c", command]
-                    if shell != "fish":
-                        arguments += ["widget-test"]
-                    result = subprocess.run([*arguments, str(script), sys.executable, str(adapter)],
-                                            capture_output=True, check=True)
-                    self.assertEqual(result.stdout.decode("utf-8"), "pre:" + payload + "tail")
-
+class LegacyTerminalTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform.startswith("linux"), "Requires a POSIX controlling terminal")
     def test_tui_controls_stay_on_terminal_when_selected_text_is_captured(self):
         import fcntl

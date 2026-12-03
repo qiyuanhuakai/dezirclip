@@ -35,25 +35,33 @@ pub fn run(shell: Shell, install: Option<&Path>) -> Result<(), String> {
 
 fn render(shell: Shell, executable: &str) -> Result<String, String> {
     let (template, quoted) = match shell {
-        Shell::Bash => (include_str!("shell/bash.sh"), posix_quote(executable)),
-        Shell::Zsh => (include_str!("shell/zsh.zsh"), posix_quote(executable)),
+        Shell::Bash => (
+            include_str!("../../../../integrations/shell/dzc.bash"),
+            posix_quote(executable),
+        ),
+        Shell::Zsh => (
+            include_str!("../../../../integrations/shell/dzc.zsh"),
+            posix_quote(executable),
+        ),
         Shell::Fish => (
-            include_str!("shell/fish.fish"),
+            include_str!("../../../../integrations/shell/dzc.fish"),
             format!(
                 "'{}'",
                 executable.replace('\\', "\\\\").replace('\'', "\\'")
             ),
         ),
         Shell::Nu => (
-            include_str!("shell/nu.nu"),
+            include_str!("../../../../integrations/shell/dzc.nu"),
             serde_json::to_string(executable).map_err(|error| error.to_string())?,
         ),
         Shell::Pwsh => (
-            include_str!("shell/pwsh.ps1"),
+            include_str!("../../../../integrations/shell/dzc.ps1"),
             format!("'{}'", executable.replace('\'', "''")),
         ),
     };
-    Ok(template.replace("__DZC_EXECUTABLE__", &quoted))
+    // Sourcing the shipped file keeps its PATH and fzf defaults. The command
+    // can bind the generating executable and defaults to its built-in TUI.
+    Ok(template.replacen("'fzf'", "'tui'", 1).replacen("'dzc'", &quoted, 1))
 }
 
 fn posix_quote(value: &str) -> String {
@@ -103,7 +111,8 @@ mod tests {
         let executable = "/tmp/中文 path/'literal'/$()\\dzc";
         for shell in [Shell::Bash, Shell::Zsh, Shell::Fish, Shell::Nu, Shell::Pwsh] {
             let script = render(shell, executable).unwrap();
-            assert!(!script.contains("__DZC_EXECUTABLE__"));
+            assert!(!script.contains("'fzf'"));
+            assert!(script.contains("'tui'"));
             assert!(script.contains("DZC_BIN"));
             assert!(script.contains("pick"));
             assert!(script.contains("insert"));

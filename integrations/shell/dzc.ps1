@@ -1,17 +1,19 @@
-# Dot-source in PowerShell 7 with PSReadLine. Ctrl-G inserts selected clipboard text.
-if (-not $env:DZC_ADAPTER) {
-    $env:DZC_ADAPTER = Join-Path (Split-Path -Parent $PSScriptRoot) 'dzc-integrations.py'
-}
-if (-not $env:DZC_PYTHON) { $env:DZC_PYTHON = 'python' }
+# Load with: dzc pwsh | Out-String | Invoke-Expression. Requires PowerShell 7 and PSReadLine.
+if (-not $env:DZC_BIN) { $env:DZC_BIN = 'dzc' }
 if (-not $env:DZC_PICKER) { $env:DZC_PICKER = 'fzf' }
 
 function Invoke-DzcInsert {
     $processInfo = [System.Diagnostics.ProcessStartInfo]::new()
-    $processInfo.FileName = $env:DZC_PYTHON
+    $processInfo.FileName = $env:DZC_BIN
     $processInfo.UseShellExecute = $false
     $processInfo.RedirectStandardOutput = $true
     $processInfo.StandardOutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    foreach ($argument in @($env:DZC_ADAPTER, 'pick', '--backend', $env:DZC_PICKER, '--action', 'insert')) {
+    $arguments = if ($env:DZC_PICKER -eq 'tui') {
+        @('tui', '--action', 'insert')
+    } else {
+        @('pick', '--backend', $env:DZC_PICKER, '--action', 'insert')
+    }
+    foreach ($argument in $arguments) {
         $processInfo.ArgumentList.Add($argument)
     }
     $process = [System.Diagnostics.Process]::new()
@@ -21,9 +23,14 @@ function Invoke-DzcInsert {
             $selection = $process.StandardOutput.ReadToEnd()
             $process.WaitForExit()
             if ($process.ExitCode -eq 0) {
-                [Microsoft.PowerShell.PSConsoleReadLine]::Insert($selection)
+                $dzcLine = ''; $dzcCursor = 0
+                [Microsoft.PowerShell.PSConsoleReadLine]::GetBufferState([ref]$dzcLine, [ref]$dzcCursor)
+                [Microsoft.PowerShell.PSConsoleReadLine]::Replace($dzcCursor, 0, $selection)
             }
         }
+    }
+    catch {
+        [Console]::Error.WriteLine('Could not run dzc; check DZC_BIN and its dependencies.')
     }
     finally {
         $process.Dispose()
