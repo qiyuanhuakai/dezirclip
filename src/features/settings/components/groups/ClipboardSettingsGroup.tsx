@@ -2,7 +2,8 @@ import { captureFilesSetting, persistentLimitEnabledSetting, persistentLimitSett
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsToggle, SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createWinVChange } from "../../controller/winVChange";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/lib/privacySession";
@@ -178,7 +179,52 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
             pasteMethodBusy.current = false;
         }
     };
-    const [registryWinVChanging, setRegistryWinVChanging] = useState(false);
+    const [winV] = useState(createWinVChange);
+    const registryWinVChanging = useSyncExternalStore(winV.subscribe, winV.isBusy);
+    const changeRegistryWinV = async (enabled: boolean) => {
+        const access = captureSettingsAccess();
+        const host = getMainSettingsInstance();
+        if (!access || !host) return;
+        const isCurrent = () => access.isCurrent() && getMainSettingsInstance() === host;
+        const onOriginalHost = async <T,>(effect: () => Promise<T>) => {
+            if (getMainSettingsInstance() !== host) throw new Error("Win+V settings Host changed");
+            return effect();
+        };
+        const outcome = await winV.change({
+            enabled,
+            previousEnabled: props.registryWinVEnabled,
+            hotkeys: props.mainHotkeys,
+            matchedBinding: props.mainHotkeys.find(isWinVHotkey),
+        }, {
+            isCurrent,
+            display: props.setRegistryWinVEnabled,
+            save: next => onOriginalHost(() =>
+                desktopSettings.save({ key: "app.use_win_v_shortcut", value: String(next) }, access)),
+            begin: next => invoke<[boolean, string]>("begin_registry_win_v_change", { enable: next }),
+            finish: (token, rollback) => invoke<void>("finish_registry_win_v_change", { token, rollback }),
+            confirmRestart: () => ask(props.t("restart_explorer_confirm"), {
+                title: props.t("restart_explorer_title"), kind: "warning",
+            }),
+            restartExplorer: () => invoke<void>("restart_explorer"),
+            addBinding: binding => onOriginalHost(() => props.addMainHotkey(binding, { skipAvailabilityCheck: true })),
+            removeBinding: binding => onOriginalHost(() => props.removeMainHotkey(binding)),
+            registerBindings: bindings => onOriginalHost(() =>
+                invoke<void>("register_hotkey", { hotkey: bindings.join("\n") })),
+        });
+        if (outcome?.status === "failed") {
+            console.error("Win+V setting change failed", ...outcome.errors);
+            if (isCurrent()) void message(props.t("error") + `: ${outcome.errors[0]}`, { kind: "error" });
+        }
+        if (outcome?.status === "applied" && outcome.restarted) {
+            setTimeout(() => {
+                if (getMainSettingsInstance() !== host) return;
+                void invoke("set_theme", {
+                    theme: props.theme, color_mode: props.colorMode,
+                    show_app_border: props.appSettings["app.show_app_border"] !== "false",
+                }).catch(error => console.error("Failed to restore theme:", error));
+            }, 2500);
+        }
+    };
     const [persistentLimitDraft, setPersistentLimitDraft] = useState(
         props.persistentLimit.toString()
     );
@@ -454,109 +500,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     {windows && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
                         description={props.t("use_win_v_shortcut_hint")} checked={props.registryWinVEnabled}
                                 disabled={registryWinVChanging}
-                                onChange={async (e) => {
-                                    if (registryWinVChanging) return;
-                                    setRegistryWinVChanging(true);
-                                    let rollbackToken: string | undefined;
-                                    let explorerRestarted = false;
-                                    const enabled = e.target.checked;
-                                    const previousEnabled = props.registryWinVEnabled;
-                                    const matchedWinV = props.mainHotkeys.find((item) => isWinVHotkey(item));
-                                    const hasWinV = !!matchedWinV;
-                                    props.setRegistryWinVEnabled(enabled);
-                                    try {
-                                        if (!enabled && matchedWinV) {
-                                            const removed = await props.removeMainHotkey(matchedWinV);
-                                            if (!removed) {
-                                                props.setRegistryWinVEnabled(previousEnabled);
-                                                setRegistryWinVChanging(false);
-                                                return;
-                                            }
-                                        }
-
-                                        await desktopSettings.save({ key: 'app.use_win_v_shortcut', value: String(enabled) }, captureSettingsAccess());
-                                        const [changed, token] = await invoke<[boolean, string]>("begin_registry_win_v_change", { enable: enabled });
-                                        rollbackToken = token;
-
-                                        if (changed) {
-                                            const confirmed = await ask(
-                                                props.t('restart_explorer_confirm'),
-                                                { title: props.t('restart_explorer_title'), kind: 'warning' }
-                                            );
-                                            if (confirmed) {
-                                                await invoke("restart_explorer");
-                                                explorerRestarted = true;
-                                            } else {
-                                                if (enabled && !hasWinV) {
-                                                    await props.removeMainHotkey("Win+V");
-                                                }
-                                                if (!enabled && matchedWinV) {
-                                                    await props.addMainHotkey(matchedWinV, { skipAvailabilityCheck: true });
-                                                }
-                                                await desktopSettings.save({ key: 'app.use_win_v_shortcut', value: String(previousEnabled) }, captureSettingsAccess());
-                                                await invoke("finish_registry_win_v_change", { token: rollbackToken, rollback: true });
-                                                rollbackToken = undefined;
-                                                props.setRegistryWinVEnabled(previousEnabled);
-                                            }
-                                        }
-                                        if (rollbackToken !== undefined) {
-                                            // Explorer must release its system claim before MyGo can
-                                            // acquire the same Windows shortcut. Keep the receipt until
-                                            // registration succeeds so failures restore the original state.
-                                            if (enabled && !hasWinV) {
-                                                const added = await props.addMainHotkey("Win+V", { skipAvailabilityCheck: true });
-                                                if (!added) throw new Error("Win+V registration was not completed");
-                                            } else if (enabled) {
-                                                await invoke("register_hotkey", { hotkey: props.mainHotkeys.join("\n") });
-                                            }
-                                            await invoke("finish_registry_win_v_change", { token: rollbackToken, rollback: false });
-                                            rollbackToken = undefined;
-                                            if (explorerRestarted) {
-                                                setTimeout(async () => {
-                                                    try {
-                                                        await invoke("set_theme", {
-                                                            theme: props.theme,
-                                                            color_mode: props.colorMode,
-                                                            show_app_border: props.appSettings["app.show_app_border"] !== "false"
-                                                        });
-                                                    } catch (e) {
-                                                        console.error("Failed to restore theme:", e);
-                                                    }
-                                                }, 2500);
-                                            }
-                                        }
-                                    } catch (err) {
-                                        try {
-                                            if (rollbackToken !== undefined) {
-                                                await invoke("finish_registry_win_v_change", { token: rollbackToken, rollback: true });
-                                                rollbackToken = undefined;
-                                                if (explorerRestarted) await invoke("restart_explorer");
-                                            }
-                                        } catch (registryErr) {
-                                            console.error("Rollback registry optimization failed:", registryErr);
-                                        }
-                                        try {
-                                            if (enabled && !hasWinV) {
-                                                await props.removeMainHotkey("Win+V");
-                                            }
-                                            if (!enabled && matchedWinV) {
-                                                await props.addMainHotkey(matchedWinV, { skipAvailabilityCheck: true });
-                                            }
-                                        } catch (hotkeyErr) {
-                                            console.error("Rollback Win+V hotkey failed:", hotkeyErr);
-                                        }
-                                        try {
-                                            await desktopSettings.save({ key: 'app.use_win_v_shortcut', value: String(previousEnabled) }, captureSettingsAccess());
-                                        } catch (saveErr) {
-                                            console.error("Rollback save_setting failed:", saveErr);
-                                        }
-                                        props.setRegistryWinVEnabled(previousEnabled);
-                                        console.error(err);
-                                        message(props.t('error') + `: ${err}`, { kind: 'error' });
-                                    } finally {
-                                        setRegistryWinVChanging(false);
-                                    }
-                                }} />}
+                                onChange={e => void changeRegistryWinV(e.target.checked)} />}
                     </>}
                 </div>
             )}
