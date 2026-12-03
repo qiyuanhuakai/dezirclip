@@ -390,7 +390,10 @@ def main():
     runtime = output / "runtime"
     runtime.mkdir(mode=0o700)
     (runtime / "dezirclip-isolated-wayland-fixture").write_text(MARKER)
-    (output / "sway.conf").write_text("xwayland disable\noutput * resolution 1280x720\nseat seat0 fallback true\n")
+    (output / "sway.conf").write_text(
+        "xwayland disable\noutput * resolution 1280x720\nseat seat0 fallback true\n"
+        'for_window [title="^Fixture File Drag Source$"] floating enable, border none\n'
+    )
     shutil.copyfile(__file__, output / "controller.py")
     save(output / "plan.json", plan)
     command = ["/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]

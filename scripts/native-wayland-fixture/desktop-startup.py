@@ -1138,6 +1138,8 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk
 window = Gtk.Window(title="Fixture File Drag Source")
 window.set_decorated(False)
+window.set_default_size(208, 96)
+window.set_resizable(False)
 button = Gtk.Button(label="Drag the synthetic PNG")
 button.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,
                        [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.COPY)
@@ -1165,16 +1167,21 @@ Gtk.main()
                                   env={**env, "WAYLAND_DEBUG": ""}, stdout=log, stderr=subprocess.STDOUT)
         try:
             node = wait(source, lambda: compositor_window("Fixture File Drag Source"), "GTK drag source did not map")
-            command = f"[con_id={node['id']}] floating enable, border none, resize set 260 130, move position 900 430"
+            # The compositor rule floats the window before its first size negotiation.
+            command = f"[con_id={node['id']}] move position 1056 590"
             subprocess.run(["/fixture/swaymsg", command], check=True, stdout=subprocess.DEVNULL, timeout=5)
+            observed_rect = None
 
             def placed_source():
+                nonlocal observed_rect
                 window = compositor_window("Fixture File Drag Source")
                 if window is None or window["id"] != node["id"]:
                     return None
                 rect = window["rect"]
-                # GTK can clamp the requested size to its minimum content dimensions.
-                if (rect["x"] >= 800 and rect["y"] >= 360
+                if rect != observed_rect:
+                    print(f"{executable} drag source geometry: {rect}", flush=True)
+                    observed_rect = rect
+                if (rect["x"] >= 1024 and rect["y"] >= 540
                         and 48 <= rect["width"] <= 1280 - rect["x"]
                         and 1 <= rect["height"] <= 720 - rect["y"]):
                     return rect
