@@ -100,7 +100,7 @@ Generated build output and session artifacts remain ignored. The tracked `AGENTS
 
 9. **NO ESLint / Prettier / rustfmt config.** Project relies on `tsc --strict` + `cargo clippy` (not configured either) + code review. Adding these is a deliberate decision, not an oversight.
 
-10. **NO new general-purpose CI workflows.** Work within the existing CI/release entry points. The historical identity workflow remains while its shared utilities have current consumers. The retired Windows upgrade workflow has a pinned offline review entry in `docs/release-windows-upgrade.md`. Follow `docs/ci.md` for actual execution and DZC-ARCH-001 C0–C7 for proposed changes. Normal local frontend builds use pnpm scripts.
+10. **NO new general-purpose CI workflows.** Work within the existing CI/release entry points. The historical identity and Windows upgrade workflows have pinned offline review entries in `docs/release-identities.md` and `docs/release-windows-upgrade.md`. Follow `docs/ci.md` for actual execution and DZC-ARCH-001 C0–C7 for proposed changes. Normal local frontend builds use pnpm scripts.
 
 11. **NO npm commands for project management.** `package.json` pins `packageManager: pnpm@11.0.9`; use `pnpm install`, `pnpm run ...`, and `pnpm exec ...` for all frontend/Tauri package tasks. Do not use `npm install`, `npm run ...`, or `npx` in project instructions or local verification commands.
 

@@ -1,5 +1,4 @@
-"""Collect actual identities from final release bytes on matching disposable runners."""
-import argparse
+"""Validate identities and capture bounded diagnostics for release packages."""
 import hashlib
 import json
 import os
@@ -7,16 +6,13 @@ from pathlib import Path
 import platform
 import re
 import subprocess
-import sys
 import threading
 from dzc_compat import inspect_machine
-from release_version import release_version, rpm_parts
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {'linux-x86_64': 'x86_64-unknown-linux-gnu', 'linux-aarch64': 'aarch64-unknown-linux-gnu',
            'windows-x86_64': 'x86_64-pc-windows-msvc', 'windows-aarch64': 'aarch64-pc-windows-msvc'}
 ROLES = {'desktop': 'dezirclip', 'cli': 'dzc', 'service': 'dzc-service'}
-VERSION = release_version(ROOT)
 FIELDS = {'metadata_version', 'component', 'component_version', 'build_id', 'source_revision', 'source_state',
           'revision_origin', 'target', 'protocol_version', 'database_schema_version', 'linked_components'}
 
@@ -58,19 +54,6 @@ def validate_info(info, role, target, revision, *, version):
                 for item in info['linked_components']), 'BuildInfo linked version differs')
     require(sorted(item['component'] for item in info['linked_components']) == sorted(names), 'BuildInfo inventory differs')
     return info
-
-def expected_assets(target):
-    extension = 'zip' if target.startswith('windows-') else 'tar.gz'
-    standalone = f'dzc-{VERSION}-{target}.{extension}'
-    if target.startswith('windows-'):
-        arch = 'arm64' if target.endswith('aarch64') else 'x64'
-        return standalone, [f'DezirClip_{VERSION}_{arch}-setup.exe']
-    arm = target.endswith('aarch64')
-    rpm_version, rpm_release = rpm_parts(VERSION)
-    return standalone, [f'DezirClip_{VERSION}_{"aarch64" if arm else "amd64"}.AppImage',
-                        f'DezirClip_{VERSION}_{"arm64" if arm else "amd64"}.deb',
-                        f'DezirClip-{rpm_version}-{rpm_release}.{"aarch64" if arm else "x86_64"}.rpm',
-                        f'DezirClip-{VERSION}-{target}.flatpak']
 
 def native_target(target, machine=None, system=None):
     machine = (machine or platform.machine()).lower()
@@ -126,62 +109,6 @@ def find_members(directory, target, roles=ROLES):
         result[role] = path
     return result
 
-def source_boundary(target, revision, out):
-    require(os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted', 'Final identities require disposable Actions runners')
-    require(os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip', 'Only the original receipt repository is supported')
-    require(re.fullmatch('[0-9a-f]{40}', revision), 'Exact final source required')
-    from release_recovery import authority
-    provenance = authority(revision, ROOT)
-    require(provenance['mode'] in ('tag', 'recovery') and provenance['source_revision'] == revision and provenance['tag'] == 'v' + VERSION,
-            'Receipt release authority differs')
-    if provenance['mode'] == 'tag':
-        require(os.environ.get('GITHUB_REF') == 'refs/tags/v' + VERSION
-                and os.environ.get('GITHUB_SHA') == revision
-                and subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip() == revision,
-                'Exact final tag checkout required')
-    require(not subprocess.check_output(['git', 'status', '--porcelain=v1', '--untracked-files=no'], cwd=ROOT, text=True).strip(),
-            'Receipt helper checkout differs')
-    native_target(target)
-    boundary = Path(os.environ['RUNNER_TEMP']).resolve()
-    require(out.resolve().is_relative_to(boundary) and out.name.startswith('dezirclip-release-identities-') and not out.exists(), 'New owned receipt output required')
-    out.mkdir(mode=0o700)
-    return provenance
-
 def json_output(text):
     require(len(text.encode()) <= 64 * 1024, 'BuildInfo exceeds bound')
     return json.loads(text)
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--target', choices=TARGETS, required=True)
-    parser.add_argument('--source', required=True)
-    parser.add_argument('--assets', type=Path, required=True)
-    parser.add_argument('--out', type=Path, required=True)
-    parser.add_argument('--job-id', type=int, required=True)
-    parser.add_argument('--preseed-helper', type=Path)
-    args = parser.parse_args()
-    provenance = source_boundary(args.target, args.source, args.out)
-    require(args.job_id > 0, 'Actual Actions job id required')
-    report = {'schema_version': 1, 'status': 'running', 'tag': 'v' + VERSION, 'source_revision': args.source,
-              'workflow_source_revision': provenance['workflow_source_revision'], 'source_authority': provenance,
-              'target': args.target, 'runner': {'system': platform.system(), 'machine': platform.machine()},
-              'run_url': f'https://github.com/qiyuanhuakai/dezirclip/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
-              'job_id': args.job_id, 'method': 'executed_native', 'standalone': [], 'containers': []}
-    try:
-        from release_identity_packages import collect
-        collect(args, report)
-        report['status'] = 'passed'
-    except BaseException as error:
-        report.update(status='failed',error=type(error).__name__ + ': ' + str(error))
-        raise
-    finally:
-        (args.out / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
-        summary = {k: report[k] for k in ('schema_version', 'status', 'source_revision', 'workflow_source_revision', 'target', 'run_url', 'job_id')}
-        summary.update(report_sha256=sha(args.out / 'report.json'), artifacts_path=str(args.out))
-        print('DEZIRCLIP_RELEASE_IDENTITIES ' + json.dumps(summary), flush=True)
-        bounded=json.dumps(report,separators=(',',':'))
-        require(len(bounded.encode())<=256*1024,'Identity report exceeds diagnostic bound')
-        print('DEZIRCLIP_RELEASE_IDENTITIES_REPORT '+bounded,flush=True)
-
-if __name__ == '__main__':
-    main()

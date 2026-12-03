@@ -208,7 +208,7 @@ def exercise(fixture, result_dir, index):
     root = Path('/tmp/unpacked')
     target, source, version = receipt['target'], receipt['source_revision'], receipt['tag'][1:]
     mygo = archive.name.startswith(('DezirClip-MyGo', 'dezirclip-mygo-bin-'))
-    unpack(archive, root, logs, target)
+    unpack(archive, root, logs)
     members = desktop_package_files(root, target, mygo, source)
     cli = root / members['cli']['path']
     service = root / members['service']['path']

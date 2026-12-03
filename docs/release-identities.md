@@ -1,20 +1,13 @@
-# Final release identity receipts
+# Historical release identity receipts
 
-This is a Release-only gate between production of the draft assets and
-`publish-only`. It does not add PR jobs, new public assets, product metadata
-flags, updater keys or publishing permissions. Until the final tagged release
-actually runs these jobs, the collector is prepared and package acceptance is
-pending. Pure tests use synthetic records and do not prove any release binary.
-The current policy accepts only the alpha.2 tag and schema24; later release
-versions require a reviewed update of this frozen policy.
-This progress connects only the implemented identity gate to `publish-only`.
-The independent final NSIS upgrade workflow and its additional publication
-dependency are pending a separate progress. Do not create the final release tag
-until both reviewed changes and their complete dependencies are integrated.
-Installation and upgrade results must come from that workflow's final-byte
-reports, never from extraction or the five debug installer scenarios.
+The retired identity collector and its tests can be reviewed at
+[`7cd1d8f`](https://github.com/qiyuanhuakai/dezirclip/blob/7cd1d8fcac516b62fea3e9b07fe2c5c10fb0ac0a/.github/workflows/release-identities.yml).
+The current Release workflow validates the exact executable members of each
+desktop package and obtains native Windows and Linux runtime receipts before
+sealing the candidate. Shared package validation, profile isolation and
+bounded diagnostic helpers are used by those checks. See [CI and release](ci.md).
 
-The four native jobs download the exact original draft archives. They neither
+The historical collector operated on the original draft archives. Its four jobs neither
 rebuild products nor substitute the compatible standalone CLI for a desktop
 sidecar. Each standalone archive is checked against its checksum, and each of
 the ten desktop containers is extracted independently. Every final member has
@@ -68,18 +61,16 @@ separate names so an earlier failure is not overwritten. The aggregate artifact
 hashes into the acceptance controller's four standalone and ten container
 receipts, without adding anything to the 24 public assets.
 
-Root still reviews the originating reports and compares public bytes during
-public acceptance. A report hash is not an independent CI attestation. If the
-CodeReview tool cannot expose the final tag run with the required source
-binding, retain the run/job/artifact references and report that tool limitation;
-do not retrieve CI logs through another API as a workaround. This gate does not
-replace the separate real Windows upgrade, two old-version AppImage upgrades,
-performance checks, signature verification or later Preview promotion.
-
-Local preparation checks execute no product:
+To reproduce the historical source and synthetic report checks, use a detached
+checkout of the archived tooling revision. The Linux mount and syscall cases
+require the corresponding native Linux facilities.
 
 ```powershell
+git worktree add --detach ../dezirclip-historical-identity-gate 7cd1d8fcac516b62fea3e9b07fe2c5c10fb0ac0a
+Set-Location ../dezirclip-historical-identity-gate
 python -I -B -m unittest discover -s scripts/tests -p test_release_identities.py -v
+python -I -B -m unittest discover -s scripts/tests -p test_release_identity_inputs.py -v
+python -I -B -m unittest discover -s scripts/tests -p test_release_identity_windows_env.py -v
 node --check scripts/release-identity-desktop.mjs
 cargo check --locked -p dzc-platform --example release_receipt_preseed
 ```

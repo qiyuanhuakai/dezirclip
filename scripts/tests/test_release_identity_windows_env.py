@@ -3,7 +3,6 @@ import ast
 from pathlib import Path
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -74,42 +73,6 @@ class WindowsPrivatePathTests(unittest.TestCase):
             self.assertEqual(result['status'], 'failed')
             self.assertEqual(result['runtime_path'], observation['runtime_path'])
         self.assertFalse((expected / 'missing').exists())
-
-    def test_failed_path_preflight_blocks_every_native_role_call(self):
-        with patch.dict(packages.os.environ, self.environment, clear=True), patch.object(packages, 'run', side_effect=ValueError('synthetic preflight rejection')) as run:
-            with self.assertRaisesRegex(ValueError, 'synthetic preflight rejection'):
-                packages.windows_info({}, self.logs, 'windows-x86_64', '0' * 40)
-        self.assertEqual(run.call_count, 1)
-        command = run.call_args.args[0]
-        self.assertEqual(Path(command[1]).name, 'release_identity_windows_paths.py')
-        self.assertEqual(Path(command[command.index('--output') + 1]), self.root / 'windows-known-folders-asset-1.json')
-        self.assertEqual(run.call_args.args[2], 'known-folders')
-
-    def test_failed_standalone_preflight_prevents_the_first_cli_execution(self):
-        assets = self.root / 'download'
-        output = self.root / 'receipt'
-        assets.mkdir()
-        output.mkdir()
-        (assets / 'synthetic.zip').write_bytes(b'pure archive placeholder, never extracted or executed')
-        arguments = SimpleNamespace(target='windows-x86_64', source='0' * 40, assets=assets, out=output)
-        report = {'standalone': [], 'containers': []}
-        with patch.dict(packages.os.environ, self.environment, clear=True), \
-             patch.object(packages, 'expected_assets', return_value=('synthetic.zip', [])), \
-             patch.object(packages, 'standalone'), patch.object(packages, 'inspect_machine'), \
-             patch.object(packages, 'sha', return_value='f' * 64), \
-             patch.object(packages, 'run', side_effect=ValueError('synthetic standalone path refusal')) as run:
-            with self.assertRaisesRegex(ValueError, 'synthetic standalone path refusal'):
-                packages.collect(arguments, report)
-        self.assertEqual(run.call_count, 1)
-        self.assertEqual(Path(run.call_args.args[0][1]).name, 'release_identity_windows_paths.py')
-        self.assertEqual(report, {'standalone': [], 'containers': []})
-
-    def test_standalone_and_container_use_distinct_fresh_root_diagnostics(self):
-        with patch.dict(packages.os.environ, self.environment, clear=True), patch.object(packages, 'run', return_value='') as run:
-            environments = [packages.windows_preflight(self.root / name, '0' * 40) for name in ['asset-0', 'asset-1']]
-        outputs = [Path(call.args[0][call.args[0].index('--output') + 1]) for call in run.call_args_list]
-        self.assertEqual(outputs, [self.root / 'windows-known-folders-asset-0.json', self.root / 'windows-known-folders-asset-1.json'])
-        self.assertNotEqual(environments[0]['USERPROFILE'], environments[1]['USERPROFILE'])
 
     def test_pure_hosted_prefix_and_owned_path_checks_refuse_other_contexts(self):
         paths.assert_disposable_windows('win32', self.environment)
