@@ -1,5 +1,5 @@
 import { createBackupExport } from "../../controller/backupExport";
-import { createBackupRestore } from "../../controller/backupRestore";
+import { createBackupRestore, type BackupImportReceipt, type BackupInspection } from "../../controller/backupRestore";
 import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { displayPath } from "../../utils/displayPath";
@@ -31,14 +31,6 @@ interface ImportModalProps {
     t: (key: string) => string;
     onClose: () => void;
     onComplete: (receipt: BackupImportReceipt) => void;
-}
-
-type BackupImportReceipt = { imported: number; skipped: number };
-
-interface BackupInspection {
-    encrypted: boolean;
-    source_sha256?: string;
-    entries: Array<{ content: string }>;
 }
 
 const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
@@ -98,149 +90,67 @@ const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
 };
 
 const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
-    const [mode, setMode] = useState<"merge" | "replace">("merge");
-    const [replaceConfirmed, setReplaceConfirmed] = useState(false);
-    const [filePath, setFilePath] = useState("");
-    const [format, setFormat] = useState<"json" | "encrypted" | null>(null);
-    const [passphrase, setPassphrase] = useState("");
-    const [importing, setImporting] = useState(false);
-    const [picking, setPicking] = useState(false);
-    const [failure, setFailure] = useState("");
-    const [passphraseError, setPassphraseError] = useState("");
-    const [previewEntries, setPreviewEntries] = useState<Array<{ content: string }>>([]);
-
     const [restore] = useState(createBackupRestore);
+    const view = useSyncExternalStore(restore.subscribe, restore.getSnapshot);
     useEffect(() => {
         const unsubscribe = subscribePrivacyInvalidation(scope => {
-            setPreviewEntries([]);
-            if (scope === "all") {
-                restore.clear();
-                setFilePath("");
-                setFormat(null);
-                setReplaceConfirmed(false);
-                setPassphrase("");
-                setPassphraseError("");
-                setFailure("");
-            }
+            if (scope === "all") restore.retire();
+            else restore.hidePreview();
         });
-        return () => { restore.clear(); unsubscribe(); };
+        return () => {
+            unsubscribe();
+            restore.retire();
+        };
     }, [restore]);
 
-    const handleBrowse = async () => {
+    const handleBrowse = () => {
         const access = beginPrivacyAccess("list");
         const stamp = getMainPageStamp();
-        if (!access || !stamp || stamp.epoch !== access.epoch) {
-            setFailure(t("native_backup_preview_failed"));
-            return;
-        }
-        const authority = {
+        const authority = access && stamp && stamp.epoch === access.epoch ? {
             expectedHostInstanceId: stamp.instanceId,
             expectedEpoch: access.epoch,
             isCurrent: () => access.isCurrent() && getMainPageStamp()?.instanceId === stamp.instanceId,
-        };
-        const request = restore.beginPicker();
-        setPicking(true);
-        try {
-            const path = await open({ title: t("data.import.title"), multiple: false,
-                filters: [{ name: "Backup", extensions: ["json", "dzc", "tiez"] }] });
-            if (!path) return;
-            const source = restore.select(request, path, authority);
-            if (!source) return;
-            setFilePath(path);
-            setFormat(null);
-            setFailure("");
-            setReplaceConfirmed(false);
-            setPreviewEntries([]);
-            setPassphrase("");
-            setPassphraseError("");
-
-            try {
-                const previewAccess = beginPrivacyAccess();
-                const inspection = await invoke<BackupInspection>("inspect_backup_file", {
-                    path, expectedEpoch: authority.expectedEpoch, expectedHostInstanceId: authority.expectedHostInstanceId,
-                });
-                if (!restore.pickerIsCurrent(request) || !restore.acceptInspection(source, inspection.source_sha256)) return;
-                setFormat(inspection.encrypted ? "encrypted" : "json");
-                if (previewAccess?.isCurrent()) setPreviewEntries(inspection.entries);
-            } catch {
-                if (restore.pickerIsCurrent(request) && authority.isCurrent()) setFailure(t("native_backup_preview_failed"));
-            }
-        } catch {
-            if (restore.pickerIsCurrent(request) && authority.isCurrent()) setFailure(t("native_backup_picker_failed"));
-        } finally {
-            setPicking(false);
-        }
+        } : null;
+        return restore.browse(authority, () => open({
+            title: t("data.import.title"), multiple: false,
+            filters: [{ name: "Backup", extensions: ["json", "dzc", "tiez"] }],
+        }), async source => {
+            const access = beginPrivacyAccess();
+            return {
+                result: await invoke<BackupInspection>("inspect_backup_file", source),
+                canReveal: () => access?.isCurrent() ?? false,
+            };
+        });
     };
 
-    const sourceBound = restore.sourceBound();
-    const canSubmit = Boolean(filePath && format && (mode !== "replace" || (sourceBound && replaceConfirmed)));
     const handleImport = async () => {
-        if (!canSubmit) return;
-        if (format === "encrypted" && !passphrase) {
-            setPassphraseError(t("native_backup_password_required"));
-            return;
-        }
-        const source = restore.beginImport(mode);
-        if (!source) {
-            setFailure(t("native_backup_import_failed"));
-            return;
-        }
-        setPassphraseError("");
-        setFailure("");
-        setImporting(true);
-        try {
-            const receipt = await invoke<BackupImportReceipt>("import_from_file", {
-                ...source,
-                mode,
-                passphrase: format === "encrypted" ? passphrase : undefined,
-            });
-            if (restore.finishImport()) {
-                onComplete(receipt);
-                onClose();
-            }
-        } catch (reason) {
-            if (restore.finishImport()) {
-                const errorCode = reason instanceof Error ? reason.message : reason;
-                if (errorCode === "BackupSourceChanged" || errorCode === "backup_source_changed") {
-                    restore.clear();
-                    setFormat(null);
-                    setReplaceConfirmed(false);
-                    setPreviewEntries([]);
-                    setPassphrase("");
-                    setFailure(t("native_backup_source_changed"));
-                } else {
-                    setFailure(t("native_backup_import_failed"));
-                }
-            }
-        } finally {
-            setImporting(false);
+        const receipt = await restore.submit(request => invoke<BackupImportReceipt>("import_from_file", request));
+        if (receipt) {
+            onComplete(receipt);
+            onClose();
         }
     };
 
-    const busy = picking || importing;
+    const busy = view.status !== "idle";
     const close = () => { if (!busy) onClose(); };
     return <BackupDialog title={t("data.import.title")} busy={busy} onClose={close}
         footer={<BackupActions cancel={t("cancel")} submit={t(busy ? "processing" : "data.import.title")}
-            busy={busy} disabled={!canSubmit} onCancel={close} onSubmit={handleImport} />}>
-        <BackupChoices label={t("data.import.mode")} value={mode}
+            busy={busy} disabled={!restore.canSubmit()} onCancel={close} onSubmit={handleImport} />}>
+        <BackupChoices label={t("data.import.mode")} value={view.mode}
             options={[{ value: "merge", label: t("data.import.merge") }, { value: "replace", label: t("data.import.replace") }]}
-            disabled={busy} onChange={next => {
-                setMode(next);
-                setReplaceConfirmed(false);
-                if (format) setFailure("");
-            }} />
-        {mode === "replace" && <BackupReplaceConfirmation label={t("native_backup_replace_confirm")}
-            checked={replaceConfirmed} disabled={busy || !sourceBound} onChange={setReplaceConfirmed} />}
-        {mode === "replace" && format && !sourceBound &&
+            disabled={busy} onChange={restore.setMode} />
+        {view.mode === "replace" && <BackupReplaceConfirmation label={t("native_backup_replace_confirm")}
+            checked={view.replaceConfirmed} disabled={busy || !view.sourceBound} onChange={restore.setConfirmed} />}
+        {view.mode === "replace" && view.format && !view.sourceBound &&
             <p className="data-error" role="status">{t("native_backup_source_unverified")}</p>}
-        <BackupField label={t("data_path")} value={filePath} readOnly title={filePath}
+        <BackupField label={t("data_path")} value={view.filePath} readOnly title={view.filePath}
             browse={t("browse_file")} onBrowse={handleBrowse} disabled={busy} />
-        {format === "encrypted" && <BackupField label={t("data.import.passphrase_prompt")} type="password"
-            value={passphrase} onChange={e => setPassphrase(e.target.value)} placeholder="••••••••••••"
-            autoComplete="off" disabled={busy} error={passphraseError} />}
-        {previewEntries.length > 0 &&
-            <BackupPreview label={t("data.import.preview")} entries={previewEntries.map(entry => entry.content)} />}
-        {failure && <p className="data-error" role="alert">{failure}</p>}
+        {view.format === "encrypted" && <BackupField label={t("data.import.passphrase_prompt")} type="password"
+            value={view.passphrase} onChange={e => restore.setPassphrase(e.target.value)} placeholder="••••••••••••"
+            autoComplete="off" disabled={busy} error={view.passphraseError ? t("native_backup_password_required") : ""} />}
+        {view.previewEntries.length > 0 &&
+            <BackupPreview label={t("data.import.preview")} entries={view.previewEntries} />}
+        {view.failure && <p className="data-error" role="alert">{t(view.failure)}</p>}
     </BackupDialog>;
 };
 
