@@ -47,6 +47,7 @@ try {
     window.__dezirclipSmokeCopies = [];
     window.__dezirclipSmokeQuickPastes = [];
     window.__dezirclipSmokePrivacyChanges = [];
+    window.__dezirclipSmokePrivacyShortcuts = [];
     window.__dezirclipSmokePrivacyFeedback = [];
     window.__dezirclipSmokePrivacyText = [];
     const fileDrops = { history: [], favorites: [] };
@@ -62,6 +63,7 @@ try {
     };
 
     const privacyText = {};
+    let privacyShortcut = "";
     const layouts = [];
     let savedLayout = "list";
     window.__dezirclipSmokeLayouts = layouts;
@@ -143,6 +145,7 @@ try {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
+            "app.privacy_session_hotkey": privacyShortcut,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
@@ -235,6 +238,11 @@ try {
           epoch++;
           emitNative("privacy-state-changed", null);
           return privacyStatus();
+        }
+        if (command === "set_privacy_session_hotkey") {
+          window.__dezirclipSmokePrivacyShortcuts.push(args.hotkey);
+          privacyShortcut = args.hotkey;
+          return privacyShortcut;
         }
         if (command === "get_privacy_status") {
           return {
@@ -458,6 +466,11 @@ try {
   const searchLaunchers = page.getByText("In your desktop’s custom shortcuts, bind dezirclip --show to open clipboard history or dezirclip --search to focus search.", { exact: true });
   await searchLaunchers.waitFor({ timeout: 5000 });
   assert.equal(await page.locator(".native-feature-boundary").count(), 0, "Wayland clipboard settings should omit unsupported recorders");
+  const privacyLauncher = page.getByText("Bind dezirclip --toggle-privacy in your desktop’s custom shortcuts to toggle the privacy session without opening a window.", { exact: true });
+  const privacyRecorder = page.getByRole("button", { name: "Toggle privacy session shortcut", exact: true });
+  await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
+  await privacyLauncher.waitFor({ timeout: 5000 });
+  assert.equal(await privacyRecorder.count(), 0);
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
   const droppedPath = "/fixture/收藏 sample.PNG";
@@ -518,8 +531,16 @@ try {
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
-  await page.getByText("Bind dezirclip --toggle-privacy in your desktop’s custom shortcuts to toggle the privacy session without opening a window.", { exact: true }).waitFor({ timeout: 5000 });
-  assert.equal(await page.getByRole("button", { name: "Toggle privacy session shortcut", exact: true }).count(), 0);
+  await privacyRecorder.waitFor({ timeout: 5000 });
+  assert.equal(await privacyLauncher.count(), 0);
+  await privacyRecorder.click({ timeout: 5000 });
+  await privacyRecorder.and(page.locator('[aria-pressed="true"][aria-busy="false"]')).waitFor({ timeout: 5000 });
+  await privacyRecorder.press("Control+Alt+F11");
+  await privacyRecorder.and(page.locator('[aria-description="Ctrl+Alt+F11"]')).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Setting help: Toggle privacy session shortcut", exact: true }).click();
+  await page.getByRole("button", { name: "Clear shortcut", exact: true }).click();
+  await page.waitForFunction(() => window.__dezirclipSmokePrivacyShortcuts.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyShortcuts), ["Ctrl+Alt+F11", ""]);
   await page.getByRole("checkbox", { name: "Privacy session", exact: true }).click({ timeout: 5000 });
   await page.getByRole("button", { name: "End privacy session", exact: true }).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });
