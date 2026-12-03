@@ -202,6 +202,24 @@ class AcceptanceTests(unittest.TestCase):
             self.assertIn((f"{name} / {step}", "required", conclusion, False), report)
         self.assertNotIn(step, ci_policy.job_requirements("full", True)["Tauri backend (windows-aarch64)"])
 
+    def test_wayland_compositor_is_required_on_linux_for_release_source_and_full_ci(self):
+        name = "Rust development (ubuntu-24.04, core-tests)"
+        step = "Verify native Wayland clipboard against an isolated compositor"
+        for mode in ("source-acceptance", "full"):
+            for conclusion in ("missing", "skipped"):
+                with self.subTest(mode=mode, conclusion=conclusion):
+                    legacy = mode == "full"
+                    jobs = finished(mode, legacy_installer=legacy)
+                    job = next(row for row in jobs if row["name"] == name)
+                    recorded = next(row for row in job["steps"] if row["name"] == step)
+                    if conclusion == "missing":
+                        job["steps"].remove(recorded)
+                    else:
+                        recorded["conclusion"] = conclusion
+                    report = ci_policy.evaluate(mode, legacy, jobs, SHA, RUN, ATTEMPT)
+                    self.assertIn((f"{name} / {step}", "required", conclusion, False), report)
+        self.assertNotIn(step, ci_policy.job_requirements("development", False)[name])
+
     def test_manual_source_acceptance_binds_both_release_and_direct_ci(self):
         mode = "source-acceptance"
         targets = ci_policy.desktop_targets(mode)

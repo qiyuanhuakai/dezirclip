@@ -1,4 +1,4 @@
-"""Run selected Rust Platform tests using only private X11 and synthetic input."""
+"""Run Rust Platform tests with private displays and synthetic input."""
 import argparse
 from contextlib import contextmanager
 import hashlib
@@ -43,14 +43,17 @@ XFIXES_RESTART = "capture::subscription::tests::isolated_established_xfixes_loss
 XVFB_ARGS = "-screen 0 1024x768x24 -noreset -nolisten tcp"
 
 
-def workspace_tests():
+def workspace_tests(record_wayland_inputs):
     command = [
         "cargo", "test", "--locked", "--workspace", "--all-targets",
         "--no-default-features", "--features", "dzc-cli/native-screen,dzc-service/native-screen",
         "--message-format=json-render-diagnostics",
     ]
     source = ROOT / "crates/dzc-platform/src/lib.rs"
+    cli_source = ROOT / "crates/dzc-cli/src/main.rs"
     executables = []
+    cli_executables = []
+    protocol_manifests = set()
     with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, text=True) as cargo:
         for line in cargo.stdout:
             try:
@@ -63,16 +66,32 @@ def workspace_tests():
                 continue
             if message.get("reason") == "compiler-message":
                 print(message["message"]["rendered"] or "", end="", flush=True)
-            if (message.get("reason") == "compiler-artifact"
-                    and message.get("profile", {}).get("test")
-                    and Path(message["target"]["src_path"]).resolve() == source
-                    and message.get("executable")):
-                executables.append(Path(message["executable"]).resolve(strict=True))
+            if message.get("reason") != "compiler-artifact":
+                continue
+            target = message["target"]
+            executable = message["executable"]
+            if executable and message["profile"]["test"] and Path(target["src_path"]).resolve() == source:
+                executables.append(Path(executable).resolve(strict=True))
+            if not record_wayland_inputs:
+                continue
+            if (executable and not message["profile"]["test"] and target["kind"] == ["bin"]
+                    and target["name"] == "dzc" and "native-screen" in message["features"]
+                    and Path(target["src_path"]).resolve() == cli_source):
+                cli_executables.append(Path(executable).resolve(strict=True))
+            if target["name"] == "wayland_protocols" and target["kind"] == ["lib"]:
+                protocol_manifests.add(Path(message["manifest_path"]).resolve(strict=True))
         if code := cargo.wait():
             raise SystemExit(code)
     if len(executables) != 1:
         raise ValueError("Expected exactly one Platform unit-test executable from this workspace run")
-    return executables[0]
+    inputs = {}
+    if record_wayland_inputs:
+        if len(cli_executables) != 1 or len(protocol_manifests) != 1:
+            raise ValueError("Expected the normal dzc binary and locked Wayland protocol from this workspace run")
+        protocol = protocol_manifests.pop().parent / "protocols/staging/ext-data-control/ext-data-control-v1.xml"
+        inputs = {"platform_tests": executables[0], "cli": cli_executables[0],
+                  "protocol_xml": protocol.resolve(strict=True)}
+    return executables[0], inputs
 
 
 def report_case(name, stdout, stderr, code):
@@ -203,9 +222,18 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--workspace", action="store_true", help="Run workspace tests and reuse the compiled Platform test executable")
     mode.add_argument("--binary", type=Path, help="Run only the isolated tests with a local Platform test executable")
+    parser.add_argument("--record-wayland-inputs", action="store_true",
+                        help="Export this Cargo run's executable and XML paths via GITHUB_OUTPUT")
     args = parser.parse_args()
+    if args.record_wayland_inputs and not args.workspace:
+        parser.error("--record-wayland-inputs requires --workspace")
     if args.workspace:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        exercise(workspace_tests(), revision)
+        binary, inputs = workspace_tests(args.record_wayland_inputs)
+        exercise(binary, revision)
+        if inputs:
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                for name, path in inputs.items():
+                    print(f"{name}={path}", file=output)
     else:
         exercise(args.binary.resolve(strict=True))

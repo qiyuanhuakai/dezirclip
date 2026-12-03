@@ -69,6 +69,7 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 | Tauri Web 前端与原生构建 | Frontend、Windows 原生 Surface 验收和 Linux release-inputs 专项 | Frontend 保留生产 Web 构建与浏览器检查。桌面矩阵仍安装 Surface token 校验所需依赖，仅在嵌入 Web 产物的场景额外构建前端。Windows Surface 验收复用 `--all-targets` 随备份集成测试产出的 `custom-protocol` 可执行文件，核对 Cargo 产物记录和 SHA-256 |
 | Windows 原生剪贴板和阻塞 UI 的中键钩子 | Windows 桌面任务 | 真实剪贴板用例在同一测试进程串行执行。中键钩子复用 MyGo 库验收使用的 Go 测试程序，并确认用例实际通过 |
 | Linux 原生剪贴板、输入和快捷键 | Linux Rust 开发任务 | 复用当轮 Cargo JSON 中的 Platform 单测程序，在私有 Xvfb/DBus 中执行。精确核对 15 项实际结果，包含 XFixes 服务器重启和无合成器的 Wayland 建连取消 |
+| Wayland 原生剪贴板 | `source-acceptance` 与 `full` 的 Linux Rust 核心测试 | 复用同次 Cargo 测试产生的 Platform 单测程序、正式 CLI 和锁定版本的协议 XML。在关闭 XWayland 的独立 Sway 中检查 MIME 读写、所有权生命周期、断连和能力缺失，保留脱离用户会话的验收日志 |
 
 ## 测试入口与证据种类
 
@@ -163,7 +164,7 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 | 缺口 | 定位与解释 |
 |---|---|
-| Wayland 合成器与桌面启动手动验收 | Linux 自动任务覆盖 X11、Wayland 快捷键回退负控及建连取消。Linux 原生专项从一次 Cargo 构建复用截图测试，验证 X11 三种色深和 Wayland 截图门户的被动探测。隔离脚本验证实际合成器和 CLI MIME 读写，可选验收两种桌面的冷启动、二次唤回和真实指针触发的预览弹出层。 [运行说明](../scripts/native-wayland-fixture/README.md) |
+| Wayland 双桌面手动验收 | 隔离脚本还可加载两个桌面的实际二进制，验收冷启动、二次唤回和真实指针触发的预览弹出层。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
 | 当前候选与发布闭环仍待实测 | 新 tag 完整发布链、首次总耗时，以及实际取消封存后的托管恢复均待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
 
 源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 的产品目录包含 40 项。Windows ARM64 产物按现有交叉构建级别验收。

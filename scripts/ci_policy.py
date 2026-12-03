@@ -296,6 +296,8 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                         "Verify the bare CLI in a real Windows pseudoterminal")
             else:
                 core = ("Test Linux workspace and isolated Platform",)
+                if mode in ("full", "source-acceptance"):
+                    core += ("Verify native Wayland clipboard against an isolated compositor",)
             jobs[f"Rust development ({runner}, core-tests)"] = core
             jobs[f"Rust development ({runner}, desktop-check)"] = ("Check all desktop targets without linking another application",)
     if mode == "full" or (mode == "development" and legacy_installer):

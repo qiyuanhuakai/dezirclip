@@ -1623,6 +1623,7 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
       CARGO_INCREMENTAL: '0'
+      DZC_CI_WAYLAND: ${{ matrix.os == 'ubuntu-24.04' && matrix.mode == 'core-tests' && contains(fromJSON('["full", "source-acceptance"]'), needs.ci-desktop-plan.outputs.mode) }}
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -1637,6 +1638,9 @@ jobs:
             packages+=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev)
           else
             packages+=(xvfb xauth dbus-daemon)
+          fi
+          if [[ "$DZC_CI_WAYLAND" == true ]]; then
+            packages+=(sway bubblewrap)
           fi
           network=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
           install_libraries() {
@@ -1667,7 +1671,53 @@ jobs:
         run: python -B scripts/ci_desktop_binaries.py test-windows-workspace
       - name: Test Linux workspace and isolated Platform
         if: matrix.mode == 'core-tests' && runner.os == 'Linux'
-        run: python3 -B scripts/test-linux-platform.py --workspace
+        id: linux-workspace
+        run: |
+          args=(--workspace)
+          if [[ "$DZC_CI_WAYLAND" == true ]]; then
+            args+=(--record-wayland-inputs)
+          fi
+          python3 -B scripts/test-linux-platform.py "${args[@]}"
+      - name: Verify native Wayland clipboard against an isolated compositor
+        if: env.DZC_CI_WAYLAND == 'true'
+        timeout-minutes: 5
+        env:
+          PLATFORM_TESTS: ${{ steps.linux-workspace.outputs.platform_tests }}
+          DZC_CLI: ${{ steps.linux-workspace.outputs.cli }}
+          PROTOCOL_XML: ${{ steps.linux-workspace.outputs.protocol_xml }}
+        run: |
+          [[ "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          userns=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+          if [[ -e "$userns" && "$(cat "$userns")" == 1 ]]; then
+            sudo -n sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            test "$(cat "$userns")" = 0
+          fi
+          [[ -x "$PLATFORM_TESTS" && -x "$DZC_CLI" && -f "$PROTOCOL_XML" ]]
+          root="/tmp/dezirclip-wayland-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          evidence="$RUNNER_TEMP/dezirclip-wayland-evidence"
+          mkdir "$evidence"
+          save_evidence() {
+            if [[ -d "$root-protocol" ]]; then
+              find "$root-protocol" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) -exec cp -t "$evidence" -- {} +
+            fi
+            if [[ -d "$root-result" ]]; then
+              find "$root-result" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) -exec cp -t "$evidence" -- {} +
+            fi
+          }
+          trap save_evidence EXIT
+          python3 -B scripts/build-wayland-protocol-fixture.py \
+            --xml "$PROTOCOL_XML" --output "$root-protocol" --execute
+          python3 -B scripts/test-native-wayland.py \
+            --test-binary "$PLATFORM_TESTS" --cli "$DZC_CLI" --expected-protocol wlr \
+            --compositor /usr/bin/sway --swaymsg /usr/bin/swaymsg \
+            --protocol-fixture "$root-protocol/protocol-fixture" --output "$root-result" --execute
+      - name: Preserve isolated Wayland acceptance evidence
+        if: always() && env.DZC_CI_WAYLAND == 'true' && steps.linux-workspace.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-wayland-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dezirclip-wayland-evidence/
+          if-no-files-found: error
       - name: Verify the bare CLI in a real Windows pseudoterminal
         if: matrix.mode == 'core-tests' && runner.os == 'Windows'
         shell: pwsh
