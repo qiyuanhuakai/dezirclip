@@ -29,3 +29,12 @@ func BuiltinWindowsBackdrop(theme string) string {
 		return ""
 	}
 }
+
+func BuiltinSupportsCustomBackground(theme string) bool {
+	switch theme {
+	case "mica", "acrylic", "liquid-glass":
+		return true
+	default:
+		return false
+	}
+}

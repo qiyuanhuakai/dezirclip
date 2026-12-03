@@ -15,7 +15,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import ThemedSelect from "../ThemedSelect";
 import { shouldRequestSystemFonts } from "../../utils/systemFontLoading";
 import ThemeManager from "../ThemeManager";
-import { resolveBuiltinTheme } from "../../../../shared/lib/themeRuntime";
+import { supportsCustomBackground } from "../../../../shared/lib/themeRuntime";
 import { getCustomThemes, subscribeCustomThemes } from "../../../../shared/lib/themeCatalog";
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../../shared/lib/previewPreferenceClient";
@@ -326,7 +326,7 @@ const AppearanceSettingsGroup = ({
                 </SettingsField>
                 {(previewSaveError || previewLoadError) && <p className="hint" role="alert">{t("preview_preferences_failed")}</p>}
 
-                {(['mica', 'acrylic', 'liquid-glass'].includes(resolveBuiltinTheme(theme))) && (
+                {supportsCustomBackground(theme) && (
                     <>
                         <SettingsBackground label={t("custom_background")} clearLabel={t("clear_background")}
                             chooseLabel={t(customBackground ? "change_background" : "choose_background")}

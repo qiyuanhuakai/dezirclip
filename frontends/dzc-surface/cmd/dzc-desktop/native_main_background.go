@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -52,11 +53,9 @@ func (n *nativeMain) clearBackground() {
 }
 
 func (n *nativeMain) backgroundKey(state protocol.RuntimeState) nativeBackgroundKey {
-	switch n.themeBase() {
-	case "mica", "acrylic", "liquid-glass":
-		if path := n.preferences[backgroundSetting]; path != "" && state.ServiceInstanceId != "" {
-			return nativeBackgroundKey{path: path, instance: state.ServiceInstanceId, epoch: state.PrivacyEpoch}
-		}
+	path := n.preferences[backgroundSetting]
+	if path != "" && state.ServiceInstanceId != "" && model.BuiltinSupportsCustomBackground(n.themeBase()) {
+		return nativeBackgroundKey{path: path, instance: state.ServiceInstanceId, epoch: state.PrivacyEpoch}
 	}
 	return nativeBackgroundKey{}
 }
@@ -216,9 +215,7 @@ func (n *nativeMain) animateBackground() {
 }
 
 func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
-	switch n.themeBase() {
-	case "mica", "acrylic", "liquid-glass":
-	default:
+	if !model.BuiltinSupportsCustomBackground(n.themeBase()) {
 		return
 	}
 	path := n.displayedSetting(backgroundSetting, "")

@@ -16,6 +16,8 @@ export type ThemePackage = {
 export const MAX_CUSTOM_THEMES = 32;
 export const MAX_THEME_BYTES = 256 * 1024;
 export const DEFAULT_BUILTIN_THEME = themeCatalog.default as BuiltinTheme;
+export const builtinSupportsCustomBackground = (theme: BuiltinTheme): boolean =>
+  themeCatalog.themes.some(entry => entry.id === theme && entry.customBackground === true);
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const object = (value: unknown): Record<string, unknown> => {

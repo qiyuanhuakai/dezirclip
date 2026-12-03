@@ -1,5 +1,5 @@
 import { getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
-import { DEFAULT_BUILTIN_THEME, resolveThemeSelection, type BuiltinTheme } from "./themePackage";
+import { builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection, type BuiltinTheme } from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
 import { loadBuiltinTheme, type ThemeMode } from "@deziro/ui-react/themes";
 import "@deziro/ui-react/styles/theme-core/custom-theme-fonts.shared.css";
@@ -11,6 +11,9 @@ let currentTheme: string | null = null;
 
 export const resolveBuiltinTheme = (theme: string): BuiltinTheme =>
   resolveThemeSelection(theme, getCustomThemes()).base;
+
+export const supportsCustomBackground = (theme: string): boolean =>
+  builtinSupportsCustomBackground(resolveBuiltinTheme(theme));
 
 export const ensureThemeCssLoaded = async (theme: string) => {
   if (resolveThemeSelection(theme, getCustomThemes()).custom) return;

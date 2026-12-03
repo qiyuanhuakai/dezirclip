@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { desktopResources } from "../desktop/resources";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { resolveBuiltinTheme } from "../lib/themeRuntime";
+import { supportsCustomBackground } from "../lib/themeRuntime";
 import { subscribeCustomThemes } from "../lib/themeCatalog";
 import { decodeBackgroundImage } from "../lib/backgroundImage";
 import { subscribePrivacyInvalidation } from "../lib/privacySession";
@@ -94,7 +94,7 @@ export const useCustomBackground = ({
       clearTimeout(deadline);
       setSettled(null);
       cancelPendingImages();
-      if (customBackground && ["mica", "acrylic", "liquid-glass"].includes(resolveBuiltinTheme(theme))) {
+      if (customBackground && supportsCustomBackground(theme)) {
         // A missing/unreadable resource must not hold a hidden window forever.
         // Retire this read on timeout so it cannot pop in after the fallback shows.
         deadline = setTimeout(() => {
