@@ -120,6 +120,7 @@ export const tw = {
         privacy_session_hotkey: "切換隱私工作階段快速鍵",
         privacy_session_hotkey_clear: "清除快捷鍵",
         privacy_session_hotkey_hint: "可嘗試 Ctrl+Alt+P；留空表示不註冊。儲存前會檢查衝突與目前系統能力。",
+        wayland_privacy_session_hotkey_hint: "設定偏好的組合鍵。快速鍵由桌面授權，桌面也可能分配不同的組合鍵。",
         wayland_privacy_session_launcher: "在系統自訂快速鍵中綁定 {command}，無需開啟視窗即可切換隱私工作階段。",
         privacy_rules_save_failed: "隱私規則儲存失敗，編輯內容已保留。",
         privacy_retry: "重新讀取",

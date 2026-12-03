@@ -489,6 +489,12 @@ pub async fn reset_settings(
     history: State<'_, HistoryService>,
     settings: State<'_, SettingsState>,
 ) -> AppResult<()> {
+    #[cfg(target_os = "linux")]
+    let _privacy_edit = if dzc_platform::runtime::is_native_wayland() {
+        Some(settings.privacy_shortcut_edit.lock().await)
+    } else {
+        None
+    };
     host.reset_preferences().await?;
 
     let preferences = history.desktop_startup_preferences();

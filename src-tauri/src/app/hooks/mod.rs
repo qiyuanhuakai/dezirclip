@@ -103,11 +103,13 @@ pub fn set_recording_mode(app_handle: AppHandle, enabled: bool) -> Result<(), St
 
     #[cfg(target_os = "linux")]
     {
-        if enabled {
-            start_recording_grab();
-            println!("Recording mode ON: Linux X11 grab started");
-        } else {
-            println!("Recording mode OFF: Linux X11 grab will self-terminate");
+        if !dzc_platform::runtime::is_native_wayland() {
+            if enabled {
+                start_recording_grab();
+                println!("Recording mode ON: Linux X11 grab started");
+            } else {
+                println!("Recording mode OFF: Linux X11 grab will self-terminate");
+            }
         }
         let _ = app_handle;
     }

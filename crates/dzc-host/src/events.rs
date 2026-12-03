@@ -28,7 +28,7 @@ impl Events {
         let event = Event { event: kind, state: snapshot, data };
         if event.event == EventKind::PrivacyStateChanged ||
             (event.event == EventKind::ServiceStateChanged && matches!(event.data.status.as_deref(),
-                Some("application_settings_reset" | "view_settings_changed" | "custom_themes_changed" | "sequential_mode_changed"))) {
+                Some("application_settings_reset" | "view_settings_changed" | "custom_themes_changed" | "sequential_mode_changed" | "PrivacyHotkeyChanged"))) {
             state.last_setting = state.sequence;
             state.settings.push_back(event.clone());
             if state.settings.len() > 256 {
@@ -104,6 +104,17 @@ mod tests {
         assert!(!retained.resync_required);
         assert_eq!(retained.events.len(), 256);
         assert_eq!(retained.state.event_sequence, 557);
+    }
+
+    #[test]
+    fn settings_watch_delivers_privacy_shortcut_changes() {
+        let events = Events::new();
+        let snapshot = RuntimeState { service_instance_id: "synthetic".into(), history_revision: 1, privacy_epoch: 1, event_sequence: 0 };
+        events.push(EventKind::ServiceStateChanged, snapshot.clone(),
+            EventData { entry_id: None, status: Some("PrivacyHotkeyChanged".into()) }).unwrap();
+        let page = events.settings_after(0, Duration::ZERO, snapshot).unwrap();
+        assert_eq!(page.events.len(), 1);
+        assert_eq!(page.events[0].data.status.as_deref(), Some("PrivacyHotkeyChanged"));
     }
 
 }

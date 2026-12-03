@@ -9,7 +9,7 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 | 后台监听与读写剪贴板 | 核心 Wayland 剪贴板接口受窗口焦点限制。后台访问依赖合成器提供并允许 Data Control。 | 两端已接入 ext 和 wlr Data Control。没有扩展时，可在获得焦点的主窗口保存当前剪贴板，也可从窗口复制。 [核心剪贴板协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) |
 | 自动识别剪贴板来源及应用图标 | 当前使用的 Data Control 协议提供 MIME 及内容，未公开所有者的应用身份。前台窗口身份也不能代表剪贴板所有者。 | 两端对原生 Wayland 捕获不猜测来源。无法据此自动补应用图标或执行按来源应用匹配的规则。 [ext Data Control](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/staging/ext-data-control/ext-data-control-v1.xml) |
 | 快捷键在其他应用前台时生效 | 取决于桌面的 GlobalShortcuts 门户及实际批准的键盘绑定。 | 两端已接入该门户。桌面没有开放或授权绑定时，可以用对应的启动命令绑定系统快捷键。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
-| 隐私会话快捷键 | DezirClip 的隐私快捷键由 Host 直接注册，目前使用 Win32 或 X11。Wayland 的 GlobalShortcuts 可以授权键盘绑定，此操作还未接入应用内门户适配。 | 两端均支持在系统快捷键里绑定 `--toggle-privacy` 入口，并保留已有的 X11 设置。 |
+| 隐私会话快捷键 | Wayland 下需要桌面提供 GlobalShortcuts 门户，并授权相应的键盘绑定。 | 两端可在隐私设置中录入首选组合键，启动后台后恢复已保存的绑定。门户不可用或未授权时，仍可在系统快捷键里绑定 `--toggle-privacy`。Windows 和 X11 继续由 Host 注册。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
 | 点击历史后自动粘贴及顺序粘贴 | 普通 Wayland 客户端无法直接向其他窗口注入按键或强制恢复焦点。RemoteDesktop 门户能按授权向桌面会话发送按键，目标窗口和控件仍须由应用单独确认。DezirClip 尚未接入该输入适配器。 | 两端已接入 AT-SPI。匹配到重新获得焦点的可编辑控件时可请求粘贴，顺序模式可插入纯文本。目标不支持时保留手动粘贴。 [RemoteDesktop 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) |
 | 贴边收起和浮层置顶 | 普通 xdg-shell 顶层窗口由合成器布局。浮层需要 Layer Shell 扩展及可用的 GTK 接入。 | 两端已接入 Layer Shell。缺少它时，普通窗口仍可打开，主窗口和双环的贴边收起不可用。窗口「固定」仍可控制应用是否在失焦后隐藏。 [xdg-shell](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/stable/xdg-shell/xdg-shell.xml) |
 | 历史主窗口跟随鼠标位置呼出 | 普通窗口拿不到窗口外的全局指针坐标。有 Layer Shell 时，可以让合成器选择输出，并读取临时浮层内的指针坐标。 | Tauri 和 MyGo 的历史主窗口已接入这条路径。缺少 Layer Shell 时隐藏开关。 [核心指针协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_pointer) |
@@ -98,7 +98,9 @@ Wayland 的主窗口固定按钮可以让窗口在失焦后保持可见，便于
 
 也可以在系统的自定义快捷键中绑定 `dezirclip --quick-paste`（Tauri）或 `dezirclip-mygo --quick-paste`（MyGo）。首次执行会直接打开快贴，已有后台实例时会由该实例打开或关闭快贴。GNOME 46 实测覆盖两端的列表和双环、关闭快速粘贴时忽略请求，以及面板关闭后在独立 GTK 编辑器中粘贴。
 
-在 Wayland 上可将 `dezirclip --toggle-privacy` 或 `dezirclip-mygo --toggle-privacy` 绑定到系统自定义快捷键。冷启动会启动后台并切换隐私会话。已有实例时由同一 Host 完成切换，主窗口保持原有可见状态。从 X11 带来的隐私快捷键保留在配置中，Wayland 后台服务会跳过它的注册。
+Wayland 桌面提供 GlobalShortcuts 门户时，两端的「隐私」设置可以录入、更换和清除快捷键。原有配置也会提交给门户。桌面负责授权及分配实际按键，Host 负责执行隐私会话切换。缺少门户时，设置会提示系统命令并保留现有配置。
+
+也可将 `dezirclip --toggle-privacy` 或 `dezirclip-mygo --toggle-privacy` 绑定到系统自定义快捷键。冷启动会启动后台并切换隐私会话。已有实例时由同一 Host 完成切换，主窗口保持原有可见状态。
 
 两端也支持把 `--show`、`--search` 和 `--settings` 加到各自的启动命令中。`--show` 打开历史，`--search` 聚焦历史搜索框，即使已关闭默认显示搜索框的设置。`--settings` 直接打开设置，包括已有实例处于后台时。没有全局快捷键门户时，「剪贴板」和「工具」给出对应的系统自定义快捷键命令。
 

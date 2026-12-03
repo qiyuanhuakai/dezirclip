@@ -34,15 +34,19 @@ func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 			ui.Text(c.Key("privacy-session-expiry"), n.text("privacy_session_until")+" "+until).
 				TextColor(c.Theme().TextMuted).Wrap().Transition(nativeSettingReveal)
 		}
-		if platform.NativeWayland() {
+		if !n.shortcutRecorderSupported() {
 			hint := strings.Replace(n.text("wayland_privacy_session_launcher"), "{command}", "dezirclip-mygo --"+togglePrivacyActivation, 1)
 			ui.Text(c.Key("privacy-session-command"), hint).TextColor(c.Theme().TextMuted).Wrap()
 			return
 		}
 		const key = "app.privacy_session_hotkey"
 		shortcut := n.text("privacy_session_hotkey")
+		description := n.text("privacy_session_hotkey_hint")
+		if platform.NativeWayland() {
+			description = n.text("wayland_privacy_session_hotkey_hint")
+		}
 		n.shortcutSettingWithOptions(c, key, shortcut, "", uikit.HotkeyRowOptions{
-			HelpLabel: n.settingsHelpLabel(shortcut), Description: n.text("privacy_session_hotkey_hint"),
+			HelpLabel: n.settingsHelpLabel(shortcut), Description: description,
 			ClearLabel: n.text("privacy_session_hotkey_clear"),
 			OnClear:    func() { n.saveNativeShortcut(key, "") },
 		})

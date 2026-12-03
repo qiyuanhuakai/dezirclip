@@ -1,6 +1,6 @@
 use futures_util::StreamExt;
-use std::{collections::HashMap, sync::OnceLock, time::Duration};
-use tauri::{AppHandle, Manager};
+use std::{collections::HashMap, sync::{OnceLock, atomic::Ordering}, time::Duration};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 use zbus::{
     zvariant::{OwnedObjectPath, Value},
@@ -375,7 +375,11 @@ async fn listen(
         let (handle, id, _, options): (OwnedObjectPath, &str, u64, Options<'_>) =
             body.deserialize()?;
         if handle == session {
-            if let Some((action, _)) = bindings.iter().find(|(_, key)| key == id) {
+            if let Some((action, key)) = bindings.iter().find(|(_, key)| key == id) {
+                if crate::global_state::IS_RECORDING.load(Ordering::Acquire) {
+                    let _ = app.emit("hotkey-recorded", key);
+                    continue;
+                }
                 let token = options
                     .get("activation_token")
                     .and_then(|value| value.downcast_ref::<&str>().ok())

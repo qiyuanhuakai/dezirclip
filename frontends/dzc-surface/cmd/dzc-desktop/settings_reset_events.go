@@ -6,6 +6,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 // Keep the cursor across reconnects: a failed reset may complete on a later request.
@@ -51,7 +52,7 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 		if result.State.ServiceInstanceId != state.ServiceInstanceId {
 			return client.ErrProtocol
 		}
-		changed, appearance, sequential := false, false, false
+		changed, appearance, shortcuts := false, false, false
 		for _, event := range result.Events {
 			if event.Event == protocol.EventKindServiceStateChanged && event.Data.Status != nil {
 				switch *event.Data.Status {
@@ -60,7 +61,9 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 				case "view_settings_changed", "custom_themes_changed":
 					appearance = true
 				case "sequential_mode_changed":
-					sequential = true
+					shortcuts = true
+				case "PrivacyHotkeyChanged":
+					shortcuts = shortcuts || platform.NativeWayland()
 				}
 			}
 		}
@@ -72,7 +75,7 @@ func followSettingsReset(ctx context.Context, host settingsEventSource, state *p
 		if changed && ctx.Err() == nil {
 			reset()
 		} else if ctx.Err() == nil {
-			if sequential || result.ResyncRequired {
+			if shortcuts || result.ResyncRequired {
 				refresh()
 			}
 			if appearanceChanged != nil && (appearance || result.ResyncRequired) {

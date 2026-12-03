@@ -58,8 +58,22 @@ pub async fn toggle_privacy_session(app: AppHandle) -> Result<RuntimeSnapshot, S
 }
 
 #[tauri::command]
-pub async fn set_privacy_session_hotkey(app:AppHandle,hotkey:String)->Result<String,String> {
-    let result:PrivacyHotkey=app.state::<DesktopHost>().call(Method::PrivacyHotkeySet,PrivacyHotkey{hotkey},"PrivacyHotkey").await?;
+pub async fn set_privacy_session_hotkey(app: AppHandle, hotkey: String) -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    let settings = dzc_platform::runtime::is_native_wayland()
+        .then(|| app.state::<crate::app_state::SettingsState>());
+    #[cfg(target_os = "linux")]
+    let _privacy_edit = match &settings {
+        Some(settings) => Some(settings.privacy_shortcut_edit.lock().await),
+        None => None,
+    };
+    let result: PrivacyHotkey = app.state::<DesktopHost>()
+        .call(Method::PrivacyHotkeySet, PrivacyHotkey { hotkey }, "PrivacyHotkey").await?;
+    #[cfg(target_os = "linux")]
+    if let Some(settings) = &settings {
+        settings.privacy_session_hotkey.lock().unwrap().clone_from(&result.hotkey);
+        super::hotkey_cmd::sync_hotkeys_from_settings(&app).map_err(|error| error.to_string())?;
+    }
     Ok(result.hotkey)
 }
 

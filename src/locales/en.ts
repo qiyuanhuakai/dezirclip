@@ -120,6 +120,7 @@ export const en = {
         privacy_session_hotkey: "Toggle privacy session shortcut",
         privacy_session_hotkey_clear: "Clear shortcut",
         privacy_session_hotkey_hint: "Try Ctrl+Alt+P, or leave empty to disable. Saving checks conflicts and current platform support.",
+        wayland_privacy_session_hotkey_hint: "Choose a preferred key combination. Your desktop authorizes the shortcut and may assign a different combination.",
         wayland_privacy_session_launcher: "Bind {command} in your desktop’s custom shortcuts to toggle the privacy session without opening a window.",
         privacy_rules_save_failed: "Could not save the privacy rules. Your edits are still here.",
         privacy_retry: "Refresh state",

@@ -11,6 +11,7 @@ pub struct DesktopStartupPreferences {
     pub privacy_protection: bool,
     pub privacy_kinds: String,
     pub privacy_custom: String,
+    pub privacy_session_hotkey: String,
     pub excluded_source_apps: String,
     pub sequential_mode: bool,
     pub sequential_hotkey: String,
@@ -67,6 +68,7 @@ mod tests {
             assert!(!initial.persistent);
             assert!(!initial.capture_files);
             assert!(!initial.arrow_key_selection);
+            assert_eq!(initial.privacy_session_hotkey, "");
             assert_eq!(initial.window_size, None);
             let shared = history.clone();
             let seeded = shared.desktop_preferences().unwrap();
@@ -109,7 +111,7 @@ mod tests {
                 INSERT OR REPLACE INTO settings VALUES ('app.capture_files', 'invalid'), ('app.search_hotkey', ''),
                 ('app.paste_method', 'game_mode'), ('app.window_pinned', 'true'),
                 ('app.window_width', '800'), ('app.window_height', '480'), ('app.idle_destroy_seconds', '-2'),
-                ('app.arrow_key_selection', 'true');").unwrap();
+                ('app.arrow_key_selection', 'true'), ('app.privacy_session_hotkey', 'Ctrl+Alt+P');").unwrap();
             drop(table);
             let saved = history.desktop_startup_preferences();
             assert_eq!(saved.theme, "retro");
@@ -119,6 +121,7 @@ mod tests {
             history.set_desktop_setting("app.capture_files", "true").unwrap();
             assert!(history.capture_settings_snapshot().unwrap().capture_files);
             assert_eq!(saved.search_hotkey, "");
+            assert_eq!(saved.privacy_session_hotkey, "Ctrl+Alt+P");
             assert_eq!(saved.window_size, Some((800, 480)));
             assert_eq!(saved.idle_destroy_seconds, None);
             assert_eq!(history.saved_window_size().unwrap(), saved.window_size);

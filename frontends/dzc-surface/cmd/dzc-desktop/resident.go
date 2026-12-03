@@ -137,6 +137,38 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		reopen := ""
 		registered := make(map[string]bool)
 		searchKeys := make(map[string]bool)
+		var privacyKey string
+		clearPrivacyShortcut := func() {
+			if privacyKey != "" {
+				unregisterMainShortcut(privacyKey)
+				privacyKey = ""
+			}
+		}
+		refreshPrivacyShortcut := func(settings map[string]string) {
+			if !platform.NativeWayland() || settings == nil {
+				return
+			}
+			key := typedShortcutChord(settings["app.privacy_session_hotkey"])
+			if key == "MouseMiddle" {
+				key = ""
+			}
+			if key == privacyKey {
+				return
+			}
+			clearPrivacyShortcut()
+			if key == "" {
+				return
+			}
+			if err := registerMainShortcut(key, func() {
+				if privacyKey == key && !recorder.offer(key) {
+					present(togglePrivacyActivation)
+				}
+			}); err != nil {
+				log.Printf("Privacy shortcut unavailable: %v", err)
+			} else {
+				privacyKey = key
+			}
+		}
 		pasteKeys := map[string]map[string]bool{"app.sequential_hotkey": {}, "app.rich_paste_hotkey": {}}
 		pasteBusy := false
 		startPaste := func(rich bool) {
@@ -785,6 +817,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 								settings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
 								refreshSearch(settings)
 								refreshPaste(settings)
+								refreshPrivacyShortcut(settings)
 							}
 						})
 					}
@@ -903,6 +936,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, true, configureAutomaticUpdate)
 		refreshSearch(startupSettings)
 		refreshPaste(startupSettings)
+		refreshPrivacyShortcut(startupSettings)
 		currentTrayIcon := trayIcon
 		setTrayVisible = func(visible bool) error {
 			if trayVisible == visible {
@@ -960,6 +994,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 					}
 					clearKeys(registered)
 					clearKeys(searchKeys)
+					clearPrivacyShortcut()
 					for _, keys := range pasteKeys {
 						clearKeys(keys)
 					}
@@ -969,6 +1004,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				settings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
 				refreshSearch(settings)
 				refreshPaste(settings)
+				refreshPrivacyShortcut(settings)
 				if settings != nil {
 					_ = setTrayVisible(settings["app.hide_tray_icon"] != "true")
 				}
@@ -1018,6 +1054,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			for key := range registered {
 				unregisterMainShortcut(key)
 			}
+			clearPrivacyShortcut()
 			if commands != nil {
 				commands.Close()
 			}

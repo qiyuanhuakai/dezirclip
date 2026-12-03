@@ -120,7 +120,9 @@ impl Hotkey {
         let reserved = host.history.reserved_shortcuts().map_err(|_| WireErrorCode::Unavailable)?;
         if !chord.is_empty() && reserved.iter().any(|value| normalize_shortcut(value).is_ok_and(|reserved| reserved == chord)) { return Err(WireErrorCode::Busy); }
         if self.current.as_ref().is_some_and(|current| current.chord == chord) && self.provider.capability().active { return Ok(chord); }
-        let mut next = if chord.is_empty() { None } else {
+        // Wayland applications own their portal sessions. The Host still
+        // validates and saves the preference for either desktop backend.
+        let mut next = if chord.is_empty() || dzc_platform::runtime::is_native_wayland() { None } else {
             let lease = host.lifecycle.lock().map_err(|_| WireErrorCode::Unavailable)?.as_ref()
                 .and_then(|lifecycle| lifecycle.capture_lease()).ok_or(WireErrorCode::Unavailable)?;
             Some(self.register(&chord, lease)?)

@@ -14,6 +14,10 @@ pub struct SettingsState {
     pub privacy_protection: AtomicBool,
     pub privacy_protection_kinds: Mutex<Vec<String>>,
     pub privacy_protection_custom_rules: Mutex<Vec<String>>,
+    #[cfg(target_os = "linux")]
+    pub privacy_session_hotkey: Mutex<String>,
+    #[cfg(target_os = "linux")]
+    pub privacy_shortcut_edit: tokio::sync::Mutex<()>,
     pub excluded_source_apps: Mutex<Vec<String>>,
     pub sequential_mode: AtomicBool,
     pub sequential_paste_hotkey: Mutex<String>,
@@ -75,6 +79,9 @@ impl SettingsState {
             preferences.privacy_kinds.split(',').map(|value| value.trim().to_owned()).collect();
         *self.privacy_protection_custom_rules.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
             preferences.privacy_custom.lines().map(|value| value.trim().to_owned()).collect();
+        #[cfg(target_os = "linux")]
+        self.privacy_session_hotkey.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone_from(&preferences.privacy_session_hotkey);
         *self.excluded_source_apps.lock().unwrap_or_else(std::sync::PoisonError::into_inner) =
             crate::services::source_exclusion::parse_excluded_source_apps(&preferences.excluded_source_apps);
         self.idle_destroy_seconds.store(

@@ -13,7 +13,7 @@ export function PrivacySessionSection({ t, appSettings }: {
   t: (key: string) => string; appSettings: Record<string, string>;
 }) {
   const state = usePrivacySession();
-  const { report, desktopInteractions } = usePlatformCapabilities();
+  const { report, desktopInteractions, portalShortcuts } = usePlatformCapabilities();
   const [error, setError] = useState<string | null>(null);
   const [savingHotkey, setSavingHotkey] = useState(false);
   const [hotkey, setHotkey] = useState(appSettings["app.privacy_session_hotkey"] || "");
@@ -68,11 +68,12 @@ export function PrivacySessionSection({ t, appSettings }: {
       <button type="button" className="btn-icon settings-action" disabled={state.phase === "loading"}
         onClick={() => { void refreshPrivacyState(); }}>{t("privacy_retry")}</button>
     </div>}
-    {desktopInteractions && <HotkeyRecorder t={t} labelKey="privacy_session_hotkey" hotkey={hotkey}
+    {(desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="privacy_session_hotkey" hotkey={hotkey}
       recording={recording} setRecording={setRecording} disabled={disabled}
-      description={t("privacy_session_hotkey_hint")} clearLabel={t("privacy_session_hotkey_clear")}
+      description={t(portalShortcuts ? "wayland_privacy_session_hotkey_hint" : "privacy_session_hotkey_hint")}
+      clearLabel={t("privacy_session_hotkey_clear")}
       onHotkeyChange={value => { void saveHotkey(value); }} onClear={() => { void saveHotkey(""); }} />}
-    {report?.native_wayland && <p className="settings-description">
+    {report?.native_wayland && !portalShortcuts && <p className="settings-description">
       {t("wayland_privacy_session_launcher").replace("{command}", "dezirclip --toggle-privacy")}
     </p>}
 

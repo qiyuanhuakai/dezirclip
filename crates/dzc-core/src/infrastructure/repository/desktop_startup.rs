@@ -33,6 +33,7 @@ impl SqliteClipboardRepository {
                 "phone,idcard,email,secret,password",
             ),
             privacy_custom: value("app.privacy_protection_custom_rules", ""),
+            privacy_session_hotkey: value("app.privacy_session_hotkey", ""),
             excluded_source_apps: value("app.excluded_source_apps", ""),
             sequential_mode: boolean("app.sequential_mode", false),
             sequential_hotkey: value("app.sequential_hotkey", "Alt+V"),

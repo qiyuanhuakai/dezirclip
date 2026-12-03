@@ -142,6 +142,8 @@ pub fn sync_hotkeys_from_settings(app: &AppHandle) -> AppResult<()> {
         if settings.quick_paste_enabled.load(Ordering::Relaxed) {
             shortcuts.push((Action::QuickPaste, quick_paste_hotkey));
         }
+        let privacy_hotkey = settings.privacy_session_hotkey.lock().unwrap().clone();
+        shortcuts.push((Action::TogglePrivacy, privacy_hotkey));
         wayland_shortcuts::sync(app, shortcuts);
         return Ok(());
     }

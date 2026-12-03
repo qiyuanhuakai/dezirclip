@@ -348,7 +348,7 @@ def privacy_session_state(database):
         ).fetchone()
 
 
-def check_privacy_session(resident, executable, database, trace, pointer):
+def check_privacy_session(resident, executable, database, trace, pointer, portal):
     def control(label, *, role=None, include_offscreen=False):
         return wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen, role=role),
                     f"{executable} did not expose {label}")
@@ -366,9 +366,12 @@ def check_privacy_session(resident, executable, database, trace, pointer):
         raise RuntimeError(f"{executable} started the test with privacy enabled")
     press("Settings")
     press("Privacy", include_offscreen=True)
-    command = "dezirclip" if executable == "dezirclip" else "dezirclip-mygo"
-    wait(resident, lambda: visible_control(f"{command} --toggle-privacy", include_offscreen=True),
-         f"{executable} did not expose the desktop shortcut command in Privacy")
+    if portal is None:
+        command = "dezirclip" if executable == "dezirclip" else "dezirclip-mygo"
+        wait(resident, lambda: visible_control(f"{command} --toggle-privacy", include_offscreen=True),
+             f"{executable} did not expose the desktop shortcut command in Privacy")
+    else:
+        control("Toggle privacy session shortcut", include_offscreen=True)
     def privacy_switch():
         toggle = visible_control("Privacy session", exact=True, role=Atspi.Role.CHECK_BOX)
         if toggle is not None and toggle.get_state_set().contains(Atspi.StateType.SENSITIVE):
@@ -1349,6 +1352,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         point_at(pointer, 640, 360)
     with trace.open("wb") as log:
         resident = subprocess.Popen(launch, env=env, stdout=log, stderr=subprocess.STDOUT)
+        privacy_keyboard = None
         try:
             if scenario == "ring":
                 return check_quick_ring(resident, executable, trace, pointer, env, quick_text)
@@ -1369,7 +1373,84 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 assert main_window() is None and not mapped_layers(trace)
                 with sqlite3.connect(database) as db:
                     assert db.execute("SELECT value FROM settings WHERE key='app.privacy_session_hotkey'").fetchone() == ("Ctrl+Alt+P",)
-                return {"cold_start": True, "resident_toggle": True, "kept_window_hidden": True, "saved_x11_chord_preserved": True}
+                result = {"cold_start": True, "resident_toggle": True, "kept_window_hidden": True,
+                          "saved_x11_chord_preserved": True}
+                if portal is None:
+                    return result
+
+                original = wait(resident, lambda: portal.binding("ctrl+alt+p", resident.pid),
+                                f"{executable} did not register the saved privacy shortcut")
+                portal.activate(original)
+                wait(resident, lambda: toggles() == (1, 0, 1), f"{executable} did not start privacy from the portal")
+                assert main_window() is None and not mapped_layers(trace)
+                portal.activate(original)
+                wait(resident, lambda: toggles() == (1, 0, 1, 0), f"{executable} did not end privacy from the portal")
+                assert main_window() is None and not mapped_layers(trace)
+
+                recorder_label = "Toggle privacy session shortcut"
+                recorder_role = Atspi.Role.PUSH_BUTTON if executable == "dzc-desktop" else None
+
+                def control(*labels, role=None):
+                    def available():
+                        for label in labels:
+                            button = visible_control(label, exact=True, include_offscreen=True, role=role)
+                            if button and button.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                                return button
+                        return None
+                    return wait(resident, available, f"{executable} did not expose {labels[0]}")
+
+                def press(*labels):
+                    assert Atspi.Action.do_action(control(*labels), 0), f"{executable} did not accept {labels[0]}"
+
+                def recording_ready():
+                    for node in descendants(Atspi.get_desktop(0)):
+                        if node.get_name() != recorder_label or (recorder_role is not None and node.get_role() != recorder_role):
+                            continue
+                        state = node.get_state_set()
+                        if not state.contains(Atspi.StateType.BUSY) and (
+                                state.contains(Atspi.StateType.PRESSED) or node.get_description() == "Recording..."):
+                            return True
+                    return False
+
+                def saved_chord(expected):
+                    with sqlite3.connect(database) as db:
+                        return db.execute("SELECT value FROM settings WHERE key='app.privacy_session_hotkey'").fetchone() == (expected,)
+
+                # Keep a keyboard on the seat between virtual key sequences.
+                privacy_keyboard = subprocess.Popen(["/fixture/wtype", "-s", "60000"], env=env)
+                subprocess.run([binary, "--settings"], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
+                press("Privacy")
+                Atspi.Component.scroll_to(control(recorder_label, role=recorder_role), Atspi.ScrollType.ANYWHERE)
+                button = wait(resident, lambda: visible_control(recorder_label, exact=True, role=recorder_role),
+                              f"{executable} did not scroll to the privacy shortcut recorder")
+                if recorder_role is not None:
+                    assert Atspi.Action.do_action(button, 0), f"{executable} did not accept the shortcut recorder action"
+                else:
+                    rect = Atspi.Component.get_extents(button, Atspi.CoordType.WINDOW)
+                    x, y = history_origin(trace)
+                    point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+                    time.sleep(.05)
+                    change_left_button(pointer, True)
+                    time.sleep(.05)
+                    change_left_button(pointer, False)
+                wait(resident, recording_ready, f"{executable} did not focus the privacy shortcut recorder")
+                subprocess.run(["/fixture/wtype", "-s", "120", "-M", "ctrl", "-M", "alt", "-k", "F11", "-m", "alt", "-m", "ctrl"],
+                               env=env, check=True, timeout=5)
+                wait(resident, lambda: saved_chord("Ctrl+Alt+F11"), f"{executable} did not save the recorded privacy shortcut")
+                replacement = wait(resident, lambda: portal.binding("ctrl+alt+f11", resident.pid),
+                                   f"{executable} did not replace the portal privacy shortcut")
+                wait(resident, lambda: portal.binding("ctrl+alt+p", resident.pid) is None,
+                     f"{executable} kept the retired portal privacy shortcut")
+                portal.activate(replacement)
+                wait(resident, lambda: toggles() == (1, 0, 1, 0, 1),
+                     f"{executable} did not toggle privacy with the replacement shortcut")
+                press("Setting help: Toggle privacy session shortcut")
+                press("Clear shortcut", "CLEAR SHORTCUT")
+                wait(resident, lambda: saved_chord("") and portal.binding("ctrl+alt+f11", resident.pid) is None,
+                     f"{executable} did not release the cleared portal privacy shortcut")
+                assert mapped_layers(trace) and visible_control("Privacy session", exact=True, include_offscreen=True)
+                result["portal"] = {"toggled_when_hidden": True, "recorded_replacement": True, "cleared": True}
+                return result
 
             def hide_main():
                 hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
@@ -1483,7 +1564,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 set_docking_setting(resident, executable, database, False, trace, pointer)
                 result["edge_docking_disabled_after_toggle"] = check_live_history_drag(resident, trace, pointer)
                 result["layer_shell_docking_setting_write"] = "passed"
-            result["privacy_session_switch_and_end"] = check_privacy_session(resident, executable, database, trace, pointer)
+            result["privacy_session_switch_and_end"] = check_privacy_session(resident, executable, database, trace, pointer, portal)
             print(f"{executable} privacy switch and end passed: {result['privacy_session_switch_and_end']}", flush=True)
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if tagged_text:
@@ -1511,6 +1592,9 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 print(f"{executable} sequential and history paste into focused editor passed", flush=True)
             return result
         finally:
+            if privacy_keyboard is not None and privacy_keyboard.poll() is None:
+                privacy_keyboard.terminate()
+                privacy_keyboard.wait(timeout=5)
             if resident.poll() is None:
                 resident.terminate()
                 try:
