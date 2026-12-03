@@ -171,6 +171,14 @@ def inside():
             raise RuntimeError(label + " did not execute its selected native test")
         return output
 
+    def verify_capabilities(env):
+        capabilities = json.loads(run("cli-capabilities", ["/fixture/dzc", "capabilities", "--json"], env))
+        assert capabilities["native_wayland"] and capabilities["read"]["availability"]["status"] == "available"
+        assert capabilities["wayland"]["connection"]["protocol"] == config["expected_protocol"]
+        assert capabilities["auto_paste"]["availability"]["status"] == "unsupported"
+        assert capabilities["resolve_source"]["availability"]["status"] == "unsupported"
+        report["capabilities"] = capabilities
+
     try:
         report["compositor_version"] = subprocess.check_output(["/fixture/compositor", "--version"], text=True).strip()
         compositor = subprocess.Popen(["/fixture/compositor", "--unsupported-gpu", "-d", "-c", "/fixture/sway.conf"], stdout=compositor_log, stderr=subprocess.STDOUT)
@@ -193,21 +201,27 @@ def inside():
         else:
             raise RuntimeError("private compositor readiness timed out")
         env = dict(os.environ, WAYLAND_DISPLAY=sockets[0].name, SWAYSOCK=str(ipc[0]))
+        if config["desktop_only"]:
+            verify_capabilities(env)
         if config["desktop_startup"]:
             run("desktop-startup", ["/usr/bin/dbus-run-session", "--", "/usr/bin/python3",
                                     "/fixture/desktop-startup.py"], env, timeout=95)
             report["desktop_startup"] = json.loads((root / "desktop-startup.json").read_text())
+            if config["require_layer_shell"]:
+                for edition in ("dezirclip", "dzc-desktop"):
+                    desktop = report["desktop_startup"][edition]
+                    if (desktop["surface_role"] != "layer-shell" or not desktop.get("live_history_drag")
+                            or set(desktop.get("layer_shell_docking", {})) != {"top", "left", "right"}):
+                        raise RuntimeError(f"{edition} must exercise Layer Shell dragging and all three docking edges")
+        if config["desktop_only"]:
+            report["status"] = "passed"
+            return
         lifecycle = test("lifecycle", TESTS[0], env)
         if ('"protocol":"' + config["expected_protocol"] + '"').encode() not in lifecycle:
             raise RuntimeError("actual negotiated protocol differs from requested matrix")
         for label, name in zip(["uri-fallback", "ports-core"], TESTS[1:]):
             test(label, name, env)
-        capabilities = json.loads(run("cli-capabilities", ["/fixture/dzc", "capabilities", "--json"], env))
-        assert capabilities["native_wayland"] and capabilities["read"]["availability"]["status"] == "available"
-        assert capabilities["wayland"]["connection"]["protocol"] == config["expected_protocol"]
-        assert capabilities["auto_paste"]["availability"]["status"] == "unsupported"
-        assert capabilities["resolve_source"]["availability"]["status"] == "unsupported"
-        report["capabilities"] = capabilities
+        verify_capabilities(env)
 
         def png_chunk(kind, body):
             return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
@@ -277,19 +291,33 @@ def main():
     parser.add_argument("--cli", type=checked_file, required=True)
     parser.add_argument("--compositor", type=checked_file, required=True)
     parser.add_argument("--swaymsg", type=checked_file, required=True)
-    parser.add_argument("--protocol-fixture", type=checked_file, required=True)
+    parser.add_argument("--protocol-fixture", type=checked_file)
     parser.add_argument("--library-prefix", type=Path)
     parser.add_argument("--desktop-dir", type=Path,
                         help="Also verify native desktop launch and interaction using dezirclip, dzc-desktop and dzc-service from this directory")
+    parser.add_argument("--desktop-only", action="store_true",
+                        help="Verify the two desktops and the active Wayland protocol")
+    parser.add_argument("--require-layer-shell", action="store_true",
+                        help="Require both desktops to exercise live dragging and three docking edges")
     parser.add_argument("--keyboard-fixture", type=checked_file,
                         help="Use this wtype binary to give the private desktop test a Wayland keyboard")
     parser.add_argument("--expected-protocol", choices=["ext", "wlr"], required=True)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
+    if args.desktop_only and (not args.desktop_dir or args.protocol_fixture):
+        parser.error("--desktop-only requires --desktop-dir and omits --protocol-fixture")
+    if not args.desktop_only and not args.protocol_fixture:
+        parser.error("--protocol-fixture is required for clipboard protocol acceptance")
+    if args.require_layer_shell and not args.desktop_dir:
+        parser.error("--require-layer-shell requires --desktop-dir")
     if args.keyboard_fixture and not args.desktop_dir:
         parser.error("--keyboard-fixture requires --desktop-dir")
-    inputs = {name: {"path": str(value), "sha256": digest(value)} for name, value in vars(args).items() if name in ["test_binary", "cli", "compositor", "swaymsg", "protocol_fixture"]}
+    fixtures = {"test_binary": "platform-tests", "cli": "dzc", "compositor": "compositor", "swaymsg": "swaymsg"}
+    if args.protocol_fixture:
+        fixtures["protocol_fixture"] = "protocol-fixture"
+    inputs = {name: {"path": str(getattr(args, name)), "sha256": digest(getattr(args, name))}
+              for name in fixtures}
     inputs["controller"] = {"path": str(Path(__file__).resolve()), "sha256": digest(__file__)}
     desktop_inputs = {}
     if args.desktop_dir:
@@ -306,7 +334,8 @@ def main():
         prefix, runtime_inputs = private_libraries(args.library_prefix)
         inputs.update(runtime_inputs)
     plan = {"functional_only": True, "expected_protocol": args.expected_protocol,
-            "desktop_startup": bool(desktop_inputs), "inputs": inputs,
+            "desktop_startup": bool(desktop_inputs), "desktop_only": args.desktop_only,
+            "require_layer_shell": args.require_layer_shell, "inputs": inputs,
             "boundary": "no host display/session bus/HOME/database; private bwrap namespaces; synthetic payloads only"}
     if not args.execute:
         print(json.dumps({"status": "prepared_read_only", **plan}, indent=2))
@@ -328,7 +357,7 @@ def main():
         if Path(path).exists():
             command += ["--ro-bind", path, path]
     command += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/home", "--dir", "/home/fixture", "--bind", str(output), "/fixture"]
-    for name, target in [("test_binary", "platform-tests"), ("cli", "dzc"), ("compositor", "compositor"), ("swaymsg", "swaymsg"), ("protocol_fixture", "protocol-fixture")]:
+    for name, target in fixtures.items():
         command += ["--ro-bind", str(getattr(args, name)), "/fixture/" + target]
     if desktop_inputs:
         machine_id = output / "machine-id"

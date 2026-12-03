@@ -545,6 +545,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
     env:
       DZC_COMPANION_TARGET: ${{ matrix.rust_target }}
+      DZC_CI_WAYLAND_DESKTOP: ${{ needs.ci-desktop-plan.outputs.mode == 'full' && matrix.name == 'linux-x86_64' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.ci-desktop-plan.outputs.matrix) }}
@@ -616,6 +617,10 @@ jobs:
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
         run: |
+          wayland_desktop=()
+          if [[ "$DZC_CI_WAYLAND_DESKTOP" == true ]]; then
+            wayland_desktop=(sway wtype gir1.2-gtk-3.0)
+          fi
           sudo apt-get update
           sudo apt-get install -y \
             libwebkit2gtk-4.1-dev \
@@ -632,7 +637,7 @@ jobs:
             libxtst-dev \
             libdbus-1-dev \
             bubblewrap \
-            xdg-utils fonts-noto-cjk
+            xdg-utils fonts-noto-cjk "${wayland_desktop[@]}"
 
       - name: Install Rust stable
         if: matrix.rust_target == ''
@@ -789,8 +794,8 @@ jobs:
           import os, subprocess, sys
           command = [sys.executable, "-B", "scripts/ci_desktop_binaries.py", "protect",
                      "cargo", "test", "--locked", "--manifest-path", "src-tauri/Cargo.toml", "-p", "dezirclip", "--all-targets"]
-          if sys.platform == "win32":
-              command = [sys.executable, "-B", "scripts/ci_desktop_binaries.py", "test-windows-desktop"]
+          if sys.platform == "win32" or os.environ["DZC_CI_WAYLAND_DESKTOP"] == "true":
+              command = [sys.executable, "-B", "scripts/ci_desktop_binaries.py", "test-embedded-desktop"]
           if sys.platform == "linux":
               command = ["xvfb-run", "-a", *command]
               os.environ["XDG_SESSION_TYPE"] = "x11"
@@ -799,7 +804,7 @@ jobs:
           subprocess.run(command, check=True)
 
       - name: Build Tauri crate
-        if: "!matrix.can_test || (runner.os == 'Linux' && needs.ci-desktop-plan.outputs.mode != 'source-acceptance')"
+        if: "!matrix.can_test || (runner.os == 'Linux' && needs.ci-desktop-plan.outputs.mode != 'source-acceptance' && env.DZC_CI_WAYLAND_DESKTOP != 'true')"
         run: python -B scripts/ci_desktop_binaries.py protect cargo build --locked --manifest-path src-tauri/Cargo.toml ${{ matrix.cargo_args }}
 
       - name: Verify optional local service without native capture
@@ -892,6 +897,42 @@ jobs:
           /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --reset-settings
           /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --move-profile
           python -B scripts/tests/history-consumer.py --desktop-dir target/debug --canvas
+
+      - name: Build the private Wayland virtual pointer fixture
+        if: env.DZC_CI_WAYLAND_DESKTOP == 'true'
+        id: wayland-pointer
+        run: python3 -B scripts/ci_desktop_binaries.py build-wayland-pointer-fixture
+
+      - name: Verify Tauri and MyGo Native on an isolated Wayland desktop
+        if: env.DZC_CI_WAYLAND_DESKTOP == 'true'
+        timeout-minutes: 4
+        env:
+          PLATFORM_TESTS: ${{ steps.wayland-pointer.outputs.platform_tests }}
+          TESTED_TAURI_SHA256: ${{ steps.tauri-tests.outputs.desktop_sha256 }}
+        run: |
+          output="/tmp/dezirclip-wayland-desktop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          evidence="$RUNNER_TEMP/dezirclip-wayland-desktop-evidence"
+          mkdir "$evidence"
+          save_evidence() {
+            if [[ -d "$output" ]]; then
+              find "$output" -maxdepth 1 -type f \( -name '*.json' -o -name '*.log' \) -exec cp -t "$evidence" -- {} +
+            fi
+          }
+          trap save_evidence EXIT
+          [[ "$TESTED_TAURI_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$TESTED_TAURI_SHA256" target/debug/dezirclip | sha256sum --check
+          python3 -B scripts/test-native-wayland.py --desktop-only --require-layer-shell \
+            --test-binary "$PLATFORM_TESTS" --cli target/debug/dzc --desktop-dir target/debug \
+            --compositor /usr/bin/sway --swaymsg /usr/bin/swaymsg --expected-protocol wlr \
+            --keyboard-fixture /usr/bin/wtype --output "$output" --execute
+
+      - name: Preserve Wayland desktop acceptance evidence
+        if: always() && env.DZC_CI_WAYLAND_DESKTOP == 'true' && steps.wayland-pointer.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-wayland-desktop-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dezirclip-wayland-desktop-evidence/
+          if-no-files-found: error
 
       - name: Verify MyGo Native paste into an independent Windows editor
         if: runner.os == 'Windows' && matrix.can_test

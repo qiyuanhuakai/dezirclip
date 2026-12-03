@@ -55,10 +55,9 @@ def binary_from_test(lines, expected, source, feature):
     return normal_binary
 
 
-def test_windows_desktop():
-    if os.name != "nt":
-        raise RuntimeError("The embedded frontend fixture requires a native Windows test")
-    executable = (ROOT / "target/debug/dezirclip.exe").resolve()
+def test_embedded_desktop():
+    suffix = ".exe" if os.name == "nt" else ""
+    executable = (ROOT / "target" / "debug" / ("dezirclip" + suffix)).resolve()
     command = ["cargo", "test", "--locked", "--manifest-path", "src-tauri/Cargo.toml", "-p", "dezirclip",
                "--all-targets", "--features", "tauri/custom-protocol", "--message-format=json-render-diagnostics"]
     # Cargo builds the normal binary when preparing the backup integration test.
@@ -73,6 +72,23 @@ def test_windows_desktop():
         raise RuntimeError("The Tauri test invocation did not produce the embedded desktop")
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         print(f"desktop_sha256={executable_digest(desktop)}", file=output)
+
+
+def build_wayland_pointer_fixture():
+    command = ["cargo", "test", "--locked", "-p", "dzc-platform", "--lib", "--no-run",
+               "--features", "native-screen,ipc", "--message-format=json-render-diagnostics"]
+    source = (ROOT / "crates/dzc-platform/src/lib.rs").resolve()
+    stdout = subprocess.check_output(command, cwd=ROOT, encoding="utf-8")
+    fixtures = []
+    for line in stdout.splitlines():
+        row = json.loads(line)
+        if (row["reason"] == "compiler-artifact" and row["profile"]["test"]
+                and Path(row["target"]["src_path"]).resolve() == source and row["executable"]):
+            fixtures.append(Path(row["executable"]).resolve(strict=True))
+    if len(fixtures) != 1:
+        raise RuntimeError("The Cargo invocation must produce exactly one Platform test executable")
+    with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+        print(f"platform_tests={fixtures[0]}", file=output)
 
 
 def test_windows_workspace():
@@ -99,11 +115,14 @@ if __name__ == "__main__":
     target = os.environ.get("DZC_COMPANION_TARGET", "")
     if sys.argv[1:] == ["build"]:
         build_companions(target)
-    elif sys.argv[1:] == ["test-windows-desktop"]:
-        test_windows_desktop()
+    elif sys.argv[1:] == ["test-embedded-desktop"]:
+        test_embedded_desktop()
+    elif sys.argv[1:] == ["build-wayland-pointer-fixture"]:
+        build_wayland_pointer_fixture()
     elif sys.argv[1:] == ["test-windows-workspace"]:
         test_windows_workspace()
     elif len(sys.argv) > 2 and sys.argv[1] == "protect":
         protect_companions(sys.argv[2:], target)
     else:
-        sys.exit("Expected build, test-windows-desktop, test-windows-workspace, or protect <command>")
+        sys.exit("Expected build, test-embedded-desktop, build-wayland-pointer-fixture, "
+                 "test-windows-workspace, or protect <command>")

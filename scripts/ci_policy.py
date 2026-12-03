@@ -262,7 +262,8 @@ def desktop_targets(mode):
     return [
         dict(name=name, platform=platform, rust_target=triple, msvc_arch=arch,
              can_test=not triple, cargo_args=f"--target {triple}" if triple else "",
-             build_web=(name.startswith("windows-") and not triple) or mode == "linux-release-inputs")
+             build_web=(name == "windows-x86_64" or mode == "linux-release-inputs"
+                        or (mode == "full" and name == "linux-x86_64")))
         for name, platform, triple, arch in TARGETS
         if mode == "full" or name in names
     ]
@@ -335,6 +336,8 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                           "Verify real Service-mode paste target binding on disposable Windows")
         if name == "windows-x86_64" and mode in ("full", "mygo-package"):
             steps += CURRENT_MYGO_STEPS
+        if name == "linux-x86_64" and mode == "full":
+            steps += ("Verify Tauri and MyGo Native on an isolated Wayland desktop",)
         if mode == "linux-release-inputs":
             steps += ("Supply optional Linux x64 release inputs",
                       "Preserve optional Linux x64 release inputs and original build failures")
