@@ -1873,20 +1873,28 @@ def check_screenshot_launchers(executable, portal, pointer):
             # Full capture feedback is transient. Wait for the next mapped layer
             # to be the region selector, not the screenshot-feedback overlay.
             wait(resident, lambda: not mapped_layer_roles(trace), executable + " feedback did not close")
+            # Place the pointer first so the compositor confirms the new
+            # selector owns it before any selection input is sent.
+            point_at(pointer, 200, 220)
+            selector_trace_start = trace.stat().st_size
             subprocess.run([binary, "--screenshot-region"], env=env, check=True, stdout=log, stderr=subprocess.STDOUT,
                            timeout=8)
+
             def selector_ready():
                 if len(portal.requests) != baseline + 2:
                     return False
-                log_text = trace.read_text(errors="replace")
+                with trace.open("rb") as stream:
+                    stream.seek(selector_trace_start)
+                    log_text = stream.read().decode(errors="replace")
                 if executable == "dezirclip":
                     return re.search(r"xdg_toplevel[@#]\d+\.configure\(1280, 720,", log_text) and visible_control(
                         "DezirClip", role=Atspi.Role.DOCUMENT_WEB)
-                return "Screenshot selector ready" in log_text
+                return "Screenshot selector ready" in log_text and re.search(
+                    r"wl_pointer[@#]\d+\.enter\(\d+, wl_surface[@#]\d+, 200(?:\.0+)?, 220(?:\.0+)?\)", log_text
+                )
 
             wait(resident, selector_ready,
                  executable + " did not display its forwarded region selector")
-            point_at(pointer, 200, 220)
             change_left_button(pointer, True)
             try:
                 point_at(pointer, 480, 385)
