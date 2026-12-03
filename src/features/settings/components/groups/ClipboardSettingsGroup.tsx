@@ -1,18 +1,19 @@
+import { createClipboardModes } from "../../controller/clipboardModes";
+import { createClipboardLimits } from "../../controller/clipboardLimits";
 import { captureFilesSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../../../../shared/protocol/settings";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsToggle, SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { createWinVChange } from "../../controller/winVChange";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
-import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/lib/privacySession";
+import { getMainPageStamp, getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "../../../../shared/desktop/dialog";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import ThemedSelect from "../ThemedSelect";
-import { resolveRichTextSnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshotCache";
 import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshot";
 import HotkeyListEditor from "../HotkeyListEditor";
 import HotkeyRecorder from "../HotkeyRecorder";
@@ -84,6 +85,14 @@ interface ClipboardSettingsGroupProps {
     colorMode: string;
 }
 
+function captureClipboardSettingsScope() {
+    const host = getMainSettingsInstance();
+    const access = captureSettingsAccess();
+    if (!host || !access) return null;
+    const onOriginalHost = () => getMainSettingsInstance() === host;
+    return { access, onOriginalHost, isCurrent: () => access.isCurrent() && onOriginalHost() };
+}
+
 const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     const { report, desktopInteractions, portalShortcuts, pending, failed } = usePlatformCapabilities();
     const shortcutRecorderSupported = desktopInteractions || portalShortcuts;
@@ -93,31 +102,45 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     const sequentialPaste = automaticPaste || waylandQueue;
     const recordSequentialShortcut = automaticPaste || (waylandQueue && portalShortcuts);
     const queue = usePasteQueue(sequentialPaste && props.sequentialMode && props.visible && !props.collapsed);
-    const modeWriting = useRef(false);
-    const [modeSaving, setModeSaving] = useState(false);
-    const [modeFailed, setModeFailed] = useState(false);
-    const saveSequentialMode = async (enabled: boolean) => {
+    const [clipboardModes] = useState(createClipboardModes);
+    const modes = useSyncExternalStore(clipboardModes.subscribe, clipboardModes.getSnapshot);
+    const { persistentLimit, persistentLimitEnabled, richTextSnapshotCacheLimit } = props;
+    const [clipboardLimits] = useState(() => createClipboardLimits({
+        persistentLimit, persistentLimitEnabled, cacheLimit: richTextSnapshotCacheLimit,
+    }));
+    const limits = useSyncExternalStore(clipboardLimits.subscribe, clipboardLimits.getSnapshot);
+    useEffect(() => {
+        clipboardLimits.sync({ persistentLimit, persistentLimitEnabled, cacheLimit: richTextSnapshotCacheLimit });
+    }, [clipboardLimits, persistentLimit, persistentLimitEnabled, richTextSnapshotCacheLimit]);
+    const modeSaving = modes.sequential === "saving";
+    const modeFailed = modes.sequential === "failed";
+    useEffect(() => {
+        const retire = () => {
+            clipboardModes.retire();
+            clipboardLimits.retire();
+        };
+        const unsubscribe = subscribePrivacyInvalidation(scope => { if (scope === "all") retire(); });
+        return () => {
+            unsubscribe();
+            retire();
+        };
+    }, [clipboardModes, clipboardLimits]);
+    const saveSequentialMode = (enabled: boolean) => {
         const stamp = getMainPageStamp();
-        if (!stamp || modeWriting.current) return;
-        modeWriting.current = true;
-        setModeSaving(true);
-        setModeFailed(false);
-        try {
-            await invoke("set_sequential_mode_owned", {
-                enabled, expectedHostInstanceId: stamp.instanceId, expectedEpoch: stamp.epoch,
-            });
-            if (getMainSettingsInstance() !== stamp.instanceId) return;
-            props.setSequentialModeState(enabled);
-            const current = getMainPageStamp();
-            if (enabled && recordSequentialShortcut && current?.epoch === stamp.epoch && props.checkHotkeyConflict(props.sequentialHotkey, "sequential")) {
-                void props.updateSequentialHotkey("");
-            }
-        } catch {
-            setModeFailed(true);
-        } finally {
-            modeWriting.current = false;
-            setModeSaving(false);
-        }
+        if (!stamp) return;
+        void clipboardModes.setSequential(enabled, {
+            isCurrent() {
+                const current = getMainPageStamp();
+                return current?.instanceId === stamp.instanceId && current.epoch === stamp.epoch &&
+                    getMainSettingsInstance() === stamp.instanceId;
+            },
+            write: value => invoke<void>("set_sequential_mode_owned", {
+                enabled: value, expectedHostInstanceId: stamp.instanceId, expectedEpoch: stamp.epoch,
+            }),
+            publish: props.setSequentialModeState,
+            hasShortcutConflict: () => recordSequentialShortcut && props.checkHotkeyConflict(props.sequentialHotkey, "sequential"),
+            clearShortcut: () => { void props.updateSequentialHotkey(""); },
+        });
     };
     const helpLabel = props.t("settings_help");
     const pasteMethodOptions = [
@@ -127,57 +150,45 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     if (windows) pasteMethodOptions.push({ value: "game_mode", label: props.t("paste_method_game_mode") });
     const pasteMethod = !windows && props.pasteMethod === "game_mode" ? "shift_insert" : props.pasteMethod;
 
-    const pasteMethodBusy = useRef(false);
-    const [pasteToggleSaving, setPasteToggleSaving] = useState(false);
-    const savePasteToggle = async (key: "delete_after_paste" | "move_to_top_after_paste", enabled: boolean) => {
-        setPasteToggleSaving(true);
-        try {
-            if (await props.saveAppSetting(key, String(enabled)) === false) return;
-            if (key === "delete_after_paste") props.setDeleteAfterPaste(enabled);
-            else props.setMoveToTopAfterPaste(enabled);
-        } finally {
-            setPasteToggleSaving(false);
-        }
+    const pasteToggleSaving = modes.pasteBehavior === "saving";
+    const savePasteToggle = (key: "delete_after_paste" | "move_to_top_after_paste", enabled: boolean) => {
+        const scope = captureClipboardSettingsScope();
+        if (!scope) return;
+        void clipboardModes.setPasteBehavior(key, enabled, {
+            isCurrent: scope.isCurrent,
+            write: (setting, value) => props.saveAppSetting(setting, String(value)),
+            publish(setting, value) {
+                const setter = setting === "delete_after_paste" ? props.setDeleteAfterPaste : props.setMoveToTopAfterPaste;
+                setter(value);
+            },
+        });
     };
-    const [pasteMethodError, setPasteMethodError] = useState(false);
-    const applyPasteMethod = async (val: string) => {
-        if (pasteMethodBusy.current) return;
-        pasteMethodBusy.current = true;
-        setPasteMethodError(false);
-        let staged = false;
-        try {
-            if (val === 'game_mode') {
-                const isAdmin = await invoke<boolean>("check_is_admin");
-                if (!isAdmin) {
-                    const confirmed = await ask(
-                        props.t('game_mode_admin_required') || "Game Mode requires Administrator privileges to work correctly with games (especially for IME/Input handling). Restart as Admin now?",
-                        {
-                            title: props.t('admin_required') || "Administrator Required",
-                            kind: 'warning'
-                        }
-                    );
-
-                    if (confirmed) {
-                        await desktopSettings.save({ key: 'app.paste_method', value: 'game_mode' }, captureSettingsAccess());
-                        staged = true;
-                        await invoke("restart_as_admin");
-                        return;
-                    } else {
-                        return;
-                    }
+    const pasteMethodError = modes.method === "failed";
+    const applyPasteMethod = (value: string) => {
+        const scope = captureClipboardSettingsScope();
+        if (!scope) return;
+        const key = "app.paste_method";
+        void clipboardModes.setPasteMethod(value, props.pasteMethod, {
+            isCurrent: scope.isCurrent,
+            isAdmin: () => invoke<boolean>("check_is_admin"),
+            confirmRestart: () => ask(props.t("game_mode_admin_required"), {
+                title: props.t("admin_required"), kind: "warning",
+            }),
+            write: next => desktopSettings.save({ key, value: next }, scope.access),
+            publish: props.setPasteMethod,
+            restart: () => invoke<void>("restart_as_admin"),
+            async readSavedMethod() {
+                if (!scope.onOriginalHost()) return;
+                const saved = await desktopSettings.read();
+                if (scope.onOriginalHost()) return saved[key];
+            },
+            async restore(previous) {
+                if (scope.onOriginalHost()) {
+                    await desktopSettings.save({ key, value: previous }, captureSettingsAccess());
                 }
-            }
-            await desktopSettings.save({ key: 'app.paste_method', value: val }, captureSettingsAccess());
-            props.setPasteMethod(val);
-        } catch (err) {
-            if (staged) {
-                await desktopSettings.save({ key: 'app.paste_method', value: props.pasteMethod }, captureSettingsAccess()).catch(console.error);
-            }
-            console.error("Failed to change paste method:", err);
-            setPasteMethodError(true);
-        } finally {
-            pasteMethodBusy.current = false;
-        }
+            },
+            report: error => console.error("Failed to change paste method:", error),
+        });
     };
     const [winV] = useState(createWinVChange);
     const registryWinVChanging = useSyncExternalStore(winV.subscribe, winV.isBusy);
@@ -225,12 +236,6 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
             }, 2500);
         }
     };
-    const [persistentLimitDraft, setPersistentLimitDraft] = useState(
-        props.persistentLimit.toString()
-    );
-    const [snapshotCacheLimitDraft, setSnapshotCacheLimitDraft] = useState(
-        props.richTextSnapshotCacheLimit.toString()
-    );
     const isWinVHotkey = (value: string) => {
         const parts = value
             .split('+')
@@ -242,66 +247,32 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
         return hasWin && hasV;
     };
 
-    useEffect(() => {
-        setPersistentLimitDraft(props.persistentLimit.toString());
-    }, [props.persistentLimit, props.persistentLimitEnabled]);
-
-    useEffect(() => {
-        setSnapshotCacheLimitDraft(props.richTextSnapshotCacheLimit.toString());
-    }, [props.richTextSnapshotCacheLimit]);
-
-    // Blank or non-numeric input reverts instead of committing, so a
-    // half-typed number never lands as 0 -- which would read as "caching
-    // disabled" and quietly cost the memory the user meant to keep.
-    const commitSnapshotCacheLimit = (rawValue?: string) => {
-        const source = rawValue ?? snapshotCacheLimitDraft;
-        if (!/^\d+$/.test(source)) {
-            setSnapshotCacheLimitDraft(props.richTextSnapshotCacheLimit.toString());
-            return;
-        }
-        const clamped = resolveRichTextSnapshotCacheLimit(source);
-        setSnapshotCacheLimitDraft(clamped.toString());
-        if (clamped !== props.richTextSnapshotCacheLimit) {
-            props.setRichTextSnapshotCacheLimit(clamped);
-            props.saveAppSetting('rich_text_snapshot_cache_limit', String(clamped));
-            // The module owns the Map as well as the number, and only this
-            // call reaches it -- React state and the settings row do not. Without
-            // it the setting would not take effect until something else happened
-            // to reload every setting, which for a user means "the number moved
-            // and nothing did". Lowering it this way also hands the memory back
-            // straight away, since the setter trims.
-            applySnapshotCacheLimit(clamped);
-        }
+    const commitSnapshotCacheLimit = (raw: string) => {
+        const scope = captureClipboardSettingsScope();
+        if (!scope) return;
+        void clipboardLimits.commitCache(raw, {
+            isCurrent: scope.isCurrent,
+            save: value => props.saveAppSetting("rich_text_snapshot_cache_limit", String(value)),
+            read: async () => (await desktopSettings.read())["app.rich_text_snapshot_cache_limit"],
+            apply(value) {
+                props.setRichTextSnapshotCacheLimit(value);
+                applySnapshotCacheLimit(value);
+            },
+        });
     };
-
-    const [limitSaving, setLimitSaving] = useState(false);
-    const [limitError, setLimitError] = useState("");
-    const saveLimit = async (key: typeof persistentLimitSetting.key | typeof persistentLimitEnabledSetting.key, value: string) => {
-        setLimitSaving(true);
-        setLimitError("");
-        try {
-            await desktopSettings.save({ key, value }, captureSettingsAccess());
-            if (key === persistentLimitEnabledSetting.key) props.setPersistentLimitEnabled(value === "true");
-            else {
-                props.setPersistentLimit(Number(value));
-                setPersistentLimitDraft(value);
-            }
-        } catch (error) {
-            setLimitError(String(error));
-            setPersistentLimitDraft(String(props.persistentLimit));
-        } finally {
-            setLimitSaving(false);
-        }
-    };
-    const commitPersistentLimit = () => {
-        const parsed = Number.parseInt(persistentLimitDraft, 10);
-        if (!Number.isFinite(parsed)) {
-            setPersistentLimitDraft(String(props.persistentLimit));
-            return;
-        }
-        const value = Math.max(persistentLimitSetting.minimum, Math.min(persistentLimitSetting.maximum, parsed));
-        if (value === props.persistentLimit) setPersistentLimitDraft(String(value));
-        else void saveLimit(persistentLimitSetting.key, String(value));
+    const savePersistentLimit = (enabled?: boolean) => {
+        const scope = captureClipboardSettingsScope();
+        if (!scope) return;
+        const ports: Parameters<typeof clipboardLimits.togglePersistent>[1] = {
+            isCurrent: scope.isCurrent,
+            save: (key, value) => desktopSettings.save({ key, value }, scope.access),
+            publish(change) {
+                if ("enabled" in change) props.setPersistentLimitEnabled(change.enabled);
+                else props.setPersistentLimit(change.limit);
+            },
+        };
+        if (enabled === undefined) void clipboardLimits.commitPersistent(ports);
+        else void clipboardLimits.togglePersistent(enabled, ports);
     };
 
     return (
@@ -319,9 +290,9 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         <>
                             <SettingsToggleField label={props.t(persistentLimitEnabledSetting.labelKey)} helpLabel={helpLabel}
                                 description={props.t("persistent_limit_enabled_hint")} checked={props.persistentLimitEnabled}
-                                disabled={limitSaving}
-                                onChange={(e) => void saveLimit(persistentLimitEnabledSetting.key, String(e.target.checked))} />
-                            {limitError && <span role="alert">{props.t("common_error")} · {limitError}</span>}
+                                disabled={limits.persistentSaving}
+                                onChange={(e) => savePersistentLimit(e.target.checked)} />
+                            {limits.persistentError && <span role="alert">{props.t("common_error")} · {limits.persistentError}</span>}
                             {props.persistentLimitEnabled && (
                                 <SettingsField>
                                     <props.LabelWithHint
@@ -330,24 +301,14 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                     />
                                     <NumberField
                                         aria-label={props.t(persistentLimitSetting.labelKey)}
-                                        disabled={limitSaving}
-                                        value={persistentLimitDraft}
+                                        disabled={limits.persistentSaving}
+                                        value={limits.persistentDraft}
                                         onFocus={(e) => {
                                             e.target.select();
                                             invoke("focus_clipboard_window").catch(console.error);
                                         }}
-                                        onChange={(e) => {
-                                            const next = e.target.value;
-                                            if (next === "") {
-                                                setPersistentLimitDraft("");
-                                                return;
-                                            }
-                                            if (!/^\d+$/.test(next)) return;
-                                            setPersistentLimitDraft(next);
-                                        }}
-                                        onBlur={() => {
-                                            commitPersistentLimit();
-                                        }}
+                                        onChange={(e) => clipboardLimits.editPersistent(e.target.value)}
+                                        onBlur={() => savePersistentLimit()}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') {
                                                 e.currentTarget.blur();
@@ -392,19 +353,14 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                 hintKey="rich_text_snapshot_cache_limit"
                             />
                             <NumberField
-                                value={snapshotCacheLimitDraft}
+                                value={limits.cacheDraft}
+                                disabled={limits.cacheSaving}
                                 aria-label={props.t('rich_text_snapshot_cache_limit')}
                                 onFocus={(e) => e.target.select()}
-                                onChange={(e) => {
-                                    const next = e.target.value;
-                                    if (next === "" || /^\d+$/.test(next)) {
-                                        setSnapshotCacheLimitDraft(next);
-                                    }
-                                }}
+                                onChange={(e) => clipboardLimits.editCache(e.target.value)}
                                 onBlur={(e) => commitSnapshotCacheLimit(e.target.value)}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') {
-                                        commitSnapshotCacheLimit(e.currentTarget.value);
                                         e.currentTarget.blur();
                                     }
                                 }}

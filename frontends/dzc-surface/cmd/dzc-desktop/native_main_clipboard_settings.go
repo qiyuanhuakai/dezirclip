@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"runtime"
 	"strconv"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastemethod"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -25,17 +25,17 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 	}
 	saved := n.displayedSetting(nativePasteMethodKey, "shift_insert")
 	if runtime.GOOS == "windows" {
-		options = append(options, uikit.SelectOption{Value: "game_mode", Label: n.text("paste_method_game_mode")})
+		options = append(options, uikit.SelectOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
 	}
 	// X11 uses the Shift+Insert path for the Windows game-mode setting.
-	if saved == "" || runtime.GOOS != "windows" && saved == "game_mode" {
+	if saved == "" || runtime.GOOS != "windows" && saved == pastemethod.GameMode {
 		saved = "shift_insert"
 	}
 	selected, label := saved, n.text("paste_method")
 	kit.SettingsField(c.Key(nativePasteMethodKey), uikit.SettingsFieldOptions{}).Children(func() {
 		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
 		if kit.Select(c, &selected, label, options, n.preferenceUnavailable(nativePasteMethodKey)).Changed() && selected != saved {
-			if selected == "game_mode" {
+			if selected == pastemethod.GameMode {
 				n.enableGameMode(saved)
 			} else {
 				n.saveSetting(nativePasteMethodKey, selected)
@@ -45,18 +45,49 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 }
 
 func (n *nativeMain) enableGameMode(previous string) {
-	state := n.history.State()
 	if n.preferenceUnavailable(nativePasteMethodKey) {
 		return
 	}
+	state := n.history.State()
+	scope := pastemethod.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 	n.mutating, n.notice = true, ""
-	session, language := n.session, n.language()
+	session, window, language, library := n.session, n.window, n.language(), n.library
 	go func() {
-		changed, err := n.saveGameMode(session, state, language, previous)
+		changed, err := pastemethod.EnableGameMode(session, context.Background(), scope, previous, pastemethod.Effects{
+			IsAdmin: func(ctx context.Context) (bool, error) {
+				ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+				defer cancel()
+				return application.IsWindowsAdmin(ctx, library.owner)
+			},
+			Confirm: func() (bool, error) {
+				endDialog := n.shell.beginNativeDialog(window)
+				defer endDialog()
+				result, err := mygo.Dialog.Message(mygo.MessageOptions{
+					Parent: window, Title: language.text("admin_required"),
+					Message: language.text("game_mode_admin_required"), Type: mygo.MessageWarning,
+					Buttons:       []string{language.text("common_confirm"), language.text("common_cancel")},
+					DefaultButton: 1, CancelButton: 1,
+				})
+				return result.Button == 0, err
+			},
+			Save: func(ctx context.Context, scope pastemethod.Scope, value string) error {
+				ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+				defer cancel()
+				return library.setSettingOwned(ctx, nativePasteMethodKey, value, scope)
+			},
+			Restart: func() error { return n.shell.RestartAsAdmin(context.Background()) },
+			ReadBack: func(ctx context.Context) (pastemethod.Scope, string, error) {
+				return readGameModeSetting(ctx, library)
+			},
+		})
 		n.update(session, func() {
 			n.mutating = false
+			current := n.history.State()
+			if current.ServiceInstanceId != scope.ServiceInstanceId || current.PrivacyEpoch != scope.ExpectedEpoch {
+				return
+			}
 			if changed && err == nil {
-				n.applySavedSetting(nativePasteMethodKey, "game_mode")
+				n.applySavedSetting(nativePasteMethodKey, pastemethod.GameMode)
 				n.readViewSettings()
 			} else if err != nil {
 				n.refreshViewSettings()
@@ -68,59 +99,16 @@ func (n *nativeMain) enableGameMode(previous string) {
 	}()
 }
 
-func (n *nativeMain) saveGameMode(session context.Context, state protocol.RuntimeState, language nativeLanguage, previous string) (bool, error) {
-	ctx, cancel := context.WithTimeout(session, 4*time.Second)
-	admin, err := application.IsWindowsAdmin(ctx, n.library.owner)
-	cancel()
-	if err != nil {
-		return false, err
-	}
-	if !admin {
-		window := n.window
-		endDialog := n.shell.beginNativeDialog(window)
-		result, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Parent: window, Title: language.text("admin_required"),
-			Message: language.text("game_mode_admin_required"), Type: mygo.MessageWarning,
-			Buttons:       []string{language.text("common_confirm"), language.text("common_cancel")},
-			DefaultButton: 1, CancelButton: 1,
-		})
-		endDialog()
-		if err != nil || result.Button != 0 {
-			return false, err
-		}
-	}
-	write, cancel := context.WithTimeout(session, 4*time.Second)
-	err = n.library.SetSetting(write, nativePasteMethodKey, "game_mode", state.PrivacyEpoch)
-	cancel()
-	if err != nil {
-		return false, err
-	}
-	if admin {
-		return true, nil
-	}
-	// Once consent is given, a window hide must not interrupt the UAC exchange
-	// or the corresponding rollback if the restart is declined.
-	err = n.shell.RestartAsAdmin(context.Background())
-	if err != nil {
-		n.restorePasteMethod(state.ServiceInstanceId, previous)
-	}
-	return true, err
-}
-
-func (n *nativeMain) restorePasteMethod(instance, previous string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+func readGameModeSetting(ctx context.Context, library *Library) (pastemethod.Scope, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
-	status, err := n.library.Status(ctx)
-	if err == nil && status.State.ServiceInstanceId == instance {
-		current, readErr := n.library.reader().PreferenceValues(ctx, status.State)
-		err = readErr
-		if err == nil && current[nativePasteMethodKey] == "game_mode" {
-			err = n.library.SetSetting(ctx, nativePasteMethodKey, previous, status.State.PrivacyEpoch)
-		}
-	}
+	status, err := library.Status(ctx)
 	if err != nil {
-		log.Printf("Could not restore the previous paste method: %v", err)
+		return pastemethod.Scope{}, "", err
 	}
+	state := status.State
+	current, err := library.reader().PreferenceValues(ctx, state)
+	return pastemethod.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}, current[nativePasteMethodKey], err
 }
 
 func (n *nativeMain) loadQueueCount() {
