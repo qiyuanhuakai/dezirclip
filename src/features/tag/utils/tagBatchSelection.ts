@@ -2,8 +2,12 @@ import type { TagBatchSelection } from "../../../shared/desktop/history";
 
 export const MAX_TAG_BATCH_IDS = 10000;
 
+export function isTagEntrySelectable(id: number): boolean {
+    return Number.isSafeInteger(id) && id > 0;
+}
+
 function validEntryId(id: number): void {
-    if (!Number.isSafeInteger(id) || id <= 0) {
+    if (!isTagEntrySelectable(id)) {
         throw new RangeError('tag entry id must be a positive safe integer');
     }
 }

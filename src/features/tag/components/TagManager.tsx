@@ -14,8 +14,8 @@ import { useTagLibrary } from '../hooks/useTagLibrary';
 import { TagConfirmation, TagDialog } from "@deziro/ui-react/components/TagDialog";
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
-import { emptyTagSelection, MAX_TAG_BATCH_IDS, pruneTagSelection, selectAllTagEntries, tagEntrySelected, tagSelectionCount, toggleTagEntry } from '../utils/tagBatchSelection';
-import { prepareTagBatchConfirmation } from '../controller/tagBatchConfirmation';
+import { isTagEntrySelectable, MAX_TAG_BATCH_IDS, tagEntrySelected } from '../utils/tagBatchSelection';
+import { createTagReview, type TagReviewNotice } from '../controller/tagReview';
 import { createTagDialogs, protectedTag, type TagDialog as TagDialogIntent } from '../controller/tagDialogs';
 import { matchesTagName } from '../../../shared/lib/tagQuery';
 import { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
@@ -51,6 +51,16 @@ function captureTagAuthority(reveal: boolean) {
     };
 }
 
+function reviewNoticeText(message: TagReviewNotice, t: (key: string) => string): string {
+    switch (message.kind) {
+        case 'changed': return t('tag_selection_changed');
+        case 'limit': return t('tag_selection_limit').replace('{limit}', String(MAX_TAG_BATCH_IDS));
+        case 'manual-copy': return t('wayland_manual_copy_done');
+        case 'deleted': return t('tag_batch_deleted').replace('{count}', String(message.count));
+        case 'failed': return errorMessage(message.error) || t('tag_action_failed');
+    }
+}
+
 export default function TagManager({ t, theme, language = 'zh', compactMode = false, isWindowPinned = false,
     privacyProtection = true, tagColors, richTextSnapshotPreview = false, onCompactModeChange }: TagManagerProps) {
     const library = useTagLibrary();
@@ -65,22 +75,13 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const [collapsed, setCollapsed] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pickerActiveTag, setPickerActiveTag] = useState<string | null>(null);
-    const [managementMode, setManagementMode] = useState(false);
-    const revealScope = JSON.stringify([selectedTag, library.query, library.sortBy, privacy.generation]);
-    const [revealedScope, setRevealedScope] = useState<string | null>(null);
-    const [bulkRevealExcluded, setBulkRevealExcluded] = useState(() => new Set<number>());
-    const revealAll = privacy.phase === 'ready' && revealedScope === revealScope;
-    const selectionContext = JSON.stringify([selectedTag, library.query]);
-    const selectionScope = JSON.stringify([selectionContext, library.sortBy, library.contentRevision, privacy.generation]);
-    const confirmationScope = JSON.stringify([selectionScope, library.total]);
+    const [tagReview] = useState(createTagReview);
+    const { managementMode, selection, selectionVersion, selectedCount, allSelected, canReview, revealAccess, notice } =
+        useSyncExternalStore(tagReview.subscribe, tagReview.getSnapshot);
+    const revealAll = revealAccess?.isCurrent() === true;
     const dialogScope = JSON.stringify([selectedTag, library.query, library.sortBy]);
-    const [entrySelection, setEntrySelection] = useState(() => ({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() }));
-    const selection = entrySelection.scope === selectionScope
-        ? pruneTagSelection(entrySelection.selection, library.deletions)
-        : emptyTagSelection();
-    const selectedCount = tagSelectionCount(selection, library.total);
-    const allSelected = selection.mode === 'all' && selection.excludedIds.length === 0;
-    const [batchFeedback, setBatchFeedback] = useState<{ message: string; error: boolean } | null>(null);
+    const confirmationScope = String(selectionVersion);
+    const ready = privacy.phase === 'ready';
     const [menuOpen, setMenuOpen] = useState(false);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [tagDialogs] = useState(() => createTagDialogs(desktopHistory, captureTagAuthority));
@@ -115,35 +116,34 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const clearRevealError = useCallback(() => { if (mounted.current) setActionError(false); }, []);
     const onManualCopy = useCallback(() => {
         setActionError(false);
-        setBatchFeedback({ message: t('wayland_manual_copy_done'), error: false });
-    }, [t]);
+        tagReview.showNotice({ kind: 'manual-copy' });
+    }, [tagReview]);
     const changed = refresh;
-    const excludeBulkReveal = useCallback((id: number) => setBulkRevealExcluded(previous => new Set(previous).add(id)), []);
     useEffect(() => subscribePrivacyInvalidation(scope => {
         setQrEntry(entry => scope === 'all' || entry?.protected ? null : entry);
-        setRevealedScope(null);
+        tagReview.invalidate(scope);
         tagDialogs.invalidate(scope);
         if (scope === 'all') setMenuOpen(false);
-    }), [tagDialogs]);
+    }), [tagDialogs, tagReview]);
 
     useEffect(() => {
         mounted.current = true;
         return () => {
             mounted.current = false;
             focusSequence.current += 1;
+            tagReview.invalidate('all');
             tagDialogs.invalidate('all');
         };
-    }, [tagDialogs]);
+    }, [tagDialogs, tagReview]);
     useEffect(() => { setEntryToEdit(null); setActionError(false); setSelectedId(null); setMenuOpen(false); }, [selectedTag, library.query, library.sortBy]);
-    useEffect(() => { setRevealedScope(null); }, [selectedTag, library.query, library.sortBy, privacy.generation]);
-    useEffect(() => {
-        const hadSelection = entrySelection.selection.mode === 'all' || entrySelection.selection.ids.length > 0;
-        if (entrySelection.context !== selectionContext) setBatchFeedback(null);
-        else if (entrySelection.scope !== selectionScope && hadSelection) {
-            setBatchFeedback({ message: t('tag_selection_changed'), error: false });
-        }
-        setEntrySelection({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() });
-    }, [selectionScope]);
+    useLayoutEffect(() => {
+        tagReview.setContext({
+            tag: selectedTag, query: library.query, sort: library.sortBy, revision: library.contentRevision,
+            privacyGeneration: privacy.generation, ready, loading: library.loading, error: library.error,
+            total: library.total, deletions: library.deletions,
+        });
+    }, [tagReview, selectedTag, library.query, library.sortBy, library.contentRevision,
+        privacy.generation, ready, library.loading, library.error, library.total, library.deletions]);
     useLayoutEffect(() => {
         tagDialogs.followScope({ view: dialogScope, batch: confirmationScope });
     }, [tagDialogs, dialogScope, confirmationScope, busy]);
@@ -172,23 +172,10 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         return () => { document.removeEventListener('pointerdown', dismiss); focusSequence.current += 1; };
     }, [pickerOpen]);
 
-    const clearSelection = () => setEntrySelection({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() });
-    const selectAll = () => {
-        if (!selectedTag || library.loading || library.error || library.total === 0) return;
-        setEntrySelection({ context: selectionContext, scope: selectionScope, selection: selection.mode === 'all' && selection.excludedIds.length === 0
-            ? emptyTagSelection() : selectAllTagEntries(library.query) });
-        setBatchFeedback(null);
-    };
-    const toggleEntry = (id: number) => {
-        try {
-            setEntrySelection({ context: selectionContext, scope: selectionScope, selection: toggleTagEntry(selection, id) });
-            setBatchFeedback(null);
-        } catch {
-            setBatchFeedback({ message: t('tag_selection_limit').replace('{limit}', String(MAX_TAG_BATCH_IDS)), error: true });
-        }
-    };
     const toggleManagement = () => {
-        setManagementMode(current => !current); clearSelection(); setBatchFeedback(null); setMenuOpen(false); setPickerOpen(false);
+        tagReview.toggleManagement();
+        setMenuOpen(false);
+        setPickerOpen(false);
     };
 
     const openDialog = useCallback((next: TagDialogIntent) => {
@@ -198,9 +185,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     }, [tagDialogs, dialogScope, tagSearch, notifyError]);
 
     const openBatchDelete = () => {
-        if (!selectedTag) return;
-        const confirmation = prepareTagBatchConfirmation(selectedTag, selection, selectedCount, confirmationScope,
-            library.items[0]?.host_instance_id, beginPrivacyAccess());
+        const confirmation = tagReview.prepareDelete(library.items[0]?.host_instance_id, beginPrivacyAccess());
         if (confirmation) openDialog(confirmation);
         else notifyError();
     };
@@ -246,12 +231,10 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         }
         if (!mounted.current) return;
         if (outcome.kind === 'selection-changed') {
-            clearSelection();
-            setBatchFeedback({ message: t('tag_selection_changed'), error: false });
+            tagReview.clearSelection({ kind: 'changed' });
         } else if (outcome.kind === 'batch-failed') {
-            clearSelection();
+            tagReview.clearSelection({ kind: 'failed', error: outcome.error });
             changed();
-            setBatchFeedback({ message: errorMessage(outcome.error) || t('tag_action_failed'), error: true });
         } else if (outcome.kind === 'saved') {
             if (outcome.selectTag !== undefined) selectTag(outcome.selectTag);
             if (outcome.createdTag) {
@@ -261,8 +244,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             if (outcome.removedIds) library.removeItems(new Set(outcome.removedIds), outcome.deletedCount);
             else changed();
             if (outcome.deletedCount !== undefined) {
-                clearSelection();
-                setBatchFeedback({ message: t('tag_batch_deleted').replace('{count}', String(outcome.deletedCount)), error: false });
+                tagReview.clearSelection({ kind: 'deleted', count: outcome.deletedCount });
             }
             void emit('clipboard-changed', outcome.removedIds ? { removedIds: outcome.removedIds } : undefined).catch(console.error);
         }
@@ -286,7 +268,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         }
         const editable = target.closest('textarea, input:not([type="checkbox"])');
         if (managementMode && !editable) {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); selectAll(); return; }
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); tagReview.selectAll(); return; }
             if (event.key === 'Escape') { event.preventDefault(); toggleManagement(); manageButton.current?.focus(); return; }
             if (event.key === 'Delete' && selectedTag && selectedCount > 0 && !busy) {
                 event.preventDefault(); openBatchDelete(); return;
@@ -390,13 +372,12 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                     {compactMode ? <List size={16} /> : <ListCollapse size={16} />}
                 </button>
                 <button type="button" className={`btn-icon${revealAll ? ' active' : ''}`}
-                    disabled={busy || !selectedTag || library.loading || library.error || library.total === 0 || privacy.phase !== 'ready'}
+                    disabled={busy || (!revealAll && !canReview)}
                     aria-pressed={revealAll} title={t(revealAll ? 'tag_hide_all' : 'tag_reveal_all')} aria-label={t(revealAll ? 'tag_hide_all' : 'tag_reveal_all')}
                     onClick={() => {
+                        if (!tagReview.toggleReveal(() => captureTagAuthority(true))) { notifyError(); return; }
                         clearRevealError();
                         clearRichTextSnapshots(); void hideCompactPreviewGlobal();
-                        setBulkRevealExcluded(new Set());
-                        setRevealedScope(revealAll ? null : revealScope);
                     }}>
                     {revealAll ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -439,9 +420,9 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 selectLabel={t(allSelected ? 'tag_clear_selection' : library.query ? 'tag_select_all_matches' : 'tag_select_all')}
                 countLabel={t('tag_selected_count').replace('{count}', String(selectedCount))}
                 deleteLabel={t('common_delete')} allSelected={allSelected}
-                selectDisabled={busy || library.loading || library.error || library.total === 0}
+                selectDisabled={busy || !canReview}
                 deleteDisabled={busy || selectedCount === 0 || !selectedTag}
-                onSelect={selectAll}
+                onSelect={tagReview.selectAll}
                 onDelete={openBatchDelete} />}
             <div className="history-list-container tag-manager-results" aria-busy={library.loading}>
                 {library.loading || (library.metadataLoading && library.tags.length === 0) ? <div className="tag-manager-empty" role="status"><LoaderCircle className="tag-manager-spinner" size={22} /></div>
@@ -449,16 +430,17 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                         computeItemKey={(_, item) => item.id} endReached={library.loadMore} increaseViewportBy={100}
                         itemContent={(index, item) => <TagHistoryRow key={`${item.host_instance_id}:${item.id}`} item={item} index={index} selected={selectedId === item.id}
                             compactMode={compactMode} isWindowPinned={isWindowPinned}
-                            revealAll={revealAll}
-                            bulkRevealExcluded={bulkRevealExcluded.has(item.id)} onExcludeBulkReveal={excludeBulkReveal}
-                            managementMode={managementMode} selectedForDeletion={managementMode && Number.isSafeInteger(item.id) && item.id > 0 && tagEntrySelected(selection, item.id)} onToggleSelection={toggleEntry}
+                            bulkReveal={revealAccess} onExcludeBulkReveal={tagReview.excludeReveal}
+                            managementMode={managementMode} selectedForDeletion={managementMode && isTagEntrySelectable(item.id) && tagEntrySelected(selection, item.id)}
+                            onToggleSelection={tagReview.toggleEntry}
                             richTextSnapshotPreview={richTextSnapshotPreview} theme={theme} language={language} t={t} tagColors={colors} capabilities={capabilities}
                             onSelect={setSelectedId} onEdit={editItem} onDelete={deleteItem} onQRCode={setQrEntry} onChanged={changed} onManualCopy={onManualCopy} onError={notifyError} onRevealAction={clearRevealError} />}
                         components={{ Footer: () => library.loadingMore ? <div className="tag-manager-loading"><LoaderCircle size={15} className="tag-manager-spinner" /></div> : null }} /></div>
                         : <div className="tag-manager-empty">{t(library.error || library.metadataError ? 'tag_load_failed' : !selectedTag ? (library.tags.length ? 'tag_select_hint' : 'tag_library_empty') : library.query ? 'tag_no_matching_entries' : 'tag_no_entries')}</div>}
             </div>
-            {(batchFeedback || actionError) && <div className="tag-manager-notice" role={batchFeedback && !batchFeedback.error ? 'status' : 'alert'}>{batchFeedback?.message ?? t('tag_action_failed')}
-                <button type="button" className="btn-icon" aria-label={t('common_close')} onClick={() => { setActionError(false); setBatchFeedback(null); }}><X size={13} /></button></div>}
+            {(notice || actionError) && <div className="tag-manager-notice" role={notice && notice.kind !== 'failed' && notice.kind !== 'limit' ? 'status' : 'alert'}>
+                {notice ? reviewNoticeText(notice, t) : t('tag_action_failed')}
+                <button type="button" className="btn-icon" aria-label={t('common_close')} onClick={() => { setActionError(false); tagReview.showNotice(null); }}><X size={13} /></button></div>}
         </section>
         {dialog && (dialog.kind === 'deleteItem' || dialog.kind === 'deleteSelection'
             ? <TagConfirmation title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}

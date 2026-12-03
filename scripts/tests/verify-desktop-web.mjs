@@ -34,6 +34,7 @@ try {
     let privacyActive = false;
     let hostInstance = "web-smoke";
     let personalTag = "personal";
+    let tagRevealReads = 0;
     const privacyStatus = () => ({
       state: { service_instance_id: hostInstance, history_revision: 0, privacy_epoch: epoch },
       privacy: { privacy_epoch: epoch, active: privacyActive, expires_at_ms: null },
@@ -261,13 +262,25 @@ try {
         if (command === "get_tag_colors" && tagLibrary) return {};
         if (command === "get_tag_items_page" && tagLibrary) {
           const tagged = (id, text) => ({ ...row(id, text, false), tags: [args.tag], host_instance_id: hostInstance });
-          const response = item => ({ items: [item], total: 1, has_more: false, next_offset: null });
+          const response = (...items) => ({ items, total: items.length, has_more: false, next_offset: null });
           if (args.tag === "work" && args.query === "delayed") {
             return new Promise(resolve => {
               window.__dezirclipSmokeReleaseTagSearch = () => resolve(response(tagged(212, "Retired tag search result")));
             });
           }
-          return response(args.tag === "work" ? tagged(210, "Work tag result") : tagged(211, "Personal tag result"));
+          return args.tag === "work"
+            ? response(tagged(210, "Work tag result"), { ...tagged(213, "••••••"), content: "", tags: ["work", "sensitive"] })
+            : response(tagged(211, "Personal tag result"));
+        }
+        if (command === "get_privacy_entry" && tagLibrary && args.id === 213) {
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch) throw new Error("Stale protected tag read");
+          const entry = text => ({ ...row(213, text, false), tags: ["work", "sensitive"], host_instance_id: hostInstance });
+          if (++tagRevealReads === 1) {
+            return new Promise(resolve => {
+              window.__dezirclipSmokeReleaseTagBody = () => resolve(entry("Retired protected tag body"));
+            });
+          }
+          return entry("Visible protected tag body");
         }
         if (command === "rename_tag_globally" && tagLibrary) {
           window.__dezirclipSmokeTagWrites.push(args);
@@ -656,6 +669,26 @@ try {
   await page.getByRole("button", { name: "Tag Manager", exact: true }).click({ timeout: 5000 });
   const tags = page.locator(".tag-manager");
   await tags.getByText("Work tag result", { exact: true }).first().waitFor({ timeout: 5000 });
+  await tags.getByRole("button", { name: "Manage", exact: true }).click();
+  await tags.getByRole("button", { name: "Select all", exact: true }).click();
+  const selectedTagsCount = tags.getByText("2 selected", { exact: true });
+  await selectedTagsCount.waitFor({ timeout: 5000 });
+  const showTagBody = tags.getByRole("button", { name: "Show all content in this tag", exact: true });
+  const hideTagBody = tags.getByRole("button", { name: "Hide all protected content", exact: true });
+  await showTagBody.click();
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeReleaseTagBody === "function", undefined, { timeout: 5000 });
+  assert.equal(await hideTagBody.getAttribute("aria-pressed"), "true");
+  await hideTagBody.click();
+  await page.evaluate(async () => {
+    window.__dezirclipSmokeReleaseTagBody();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal(await tags.getByText("Retired protected tag body", { exact: true }).count(), 0);
+  await showTagBody.click();
+  await tags.getByText("Visible protected tag body", { exact: true }).first().waitFor({ timeout: 5000 });
+  assert.equal(await selectedTagsCount.isVisible(), true);
+  assert.equal(await tags.getByRole("checkbox", { name: /^Select entry:/, checked: true }).count(), 2);
+  await tags.getByRole("button", { name: "Done", exact: true }).click();
   await tags.locator(".tag-manager-content input").fill("delayed", { timeout: 5000 });
   await page.waitForFunction(() => typeof window.__dezirclipSmokeReleaseTagSearch === "function", undefined, { timeout: 5000 });
   const picker = tags.getByRole("button", { name: "Tags: work", exact: true });
@@ -687,7 +720,7 @@ try {
     { oldName: "personal", newName: "new name", expectedHostInstanceId: "replacement-host", expectedPrivacyEpoch: 0 },
   ]);
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing, update confirmation and tag selection.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

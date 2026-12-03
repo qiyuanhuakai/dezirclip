@@ -16,6 +16,8 @@ import type { PrivacyMetadataIntent } from '../../../shared/lib/privacyMetadataI
 import { matchesEntryIdentity } from '../../../shared/lib/historyIdentity';
 import { projectHistoryPreview, shouldLoadHistoryPreview, type HistoryPreviewContent, type HistoryPreviewPhase } from '../../../shared/lib/historyPreview';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
+import type { BulkRevealAccess } from '../controller/tagReview';
+import { isTagEntrySelectable } from '../utils/tagBatchSelection';
 
 interface TagHistoryRowProps {
     item: ClipboardEntry;
@@ -40,18 +42,19 @@ interface TagHistoryRowProps {
     managementMode?: boolean;
     selectedForDeletion?: boolean;
     onToggleSelection?: (id: number) => void;
-    revealAll?: boolean;
-    bulkRevealExcluded?: boolean;
+    bulkReveal?: BulkRevealAccess | null;
     onExcludeBulkReveal?: (id: number) => void;
 }
 
 export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinned,
     richTextSnapshotPreview, theme, language, t, tagColors, capabilities, onSelect, onEdit, onDelete, onQRCode, onError, onRevealAction, onChanged, onManualCopy,
-    managementMode = false, selectedForDeletion = false, onToggleSelection, revealAll = false,
-    bulkRevealExcluded = false, onExcludeBulkReveal }: TagHistoryRowProps) {
-    const [detailState, setDetailState] = useState<{ source: ClipboardEntry; value: ClipboardEntry; bulkReveal: boolean } | null>(null);
-    const detail = (!managementMode || revealAll) && detailState?.source === item && detailState.bulkReveal === revealAll ? detailState.value : null;
-    const setDetail = (value: ClipboardEntry | null) => setDetailState(value ? { source: item, value, bulkReveal: revealAll } : null);
+    managementMode = false, selectedForDeletion = false, onToggleSelection, bulkReveal = null, onExcludeBulkReveal }: TagHistoryRowProps) {
+    const revealAll = bulkReveal?.isCurrent() === true;
+    const bulkAllowed = bulkReveal?.allows(item.id) === true;
+    const [detailState, setDetailState] = useState<{ source: ClipboardEntry; value: ClipboardEntry; bulkReveal: BulkRevealAccess | null } | null>(null);
+    const mayShowDetail = revealAll || (!bulkReveal && !managementMode);
+    const detail = mayShowDetail && detailState?.source === item && detailState.bulkReveal === bulkReveal ? detailState.value : null;
+    const setDetail = (value: ClipboardEntry | null) => setDetailState(value ? { source: item, value, bulkReveal } : null);
     const privacy = usePrivacySession();
     const [resourceState, setResourceState] = useState<{ source: ClipboardEntry; epoch: number; phase: HistoryPreviewPhase; value: HistoryPreviewContent | null } | null>(null);
     const resource = privacy.phase === 'ready' && resourceState?.source === item && resourceState.epoch === privacy.snapshot?.privacy_epoch ? resourceState : null;
@@ -71,13 +74,14 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
     const sensitive = isSensitiveEntry(item);
     managing.current = managementMode;
 
-    const loadFullItem = useCallback(() => {
+    const loadFullItem = useCallback((bulk: BulkRevealAccess | null = null) => {
         if (!fullItem.current) {
             const generation = detailGeneration.current;
             const requestedItem = currentItem.current;
             const access = beginPrivacyAccess();
             if (!access) return Promise.reject(new Error('PrivacyStateUnavailable'));
             const read = sensitive ? getPrivacyEntry(item.id, item.host_instance_id, () => mounted.current && access.isCurrent()
+                && (!bulk || bulk.allows(item.id))
                 && detailGeneration.current === generation && currentItem.current === requestedItem)
                 : invokePrivacyBound<ClipboardEntry>('get_privacy_entry', { id: item.id, expectedHostInstanceId: item.host_instance_id, expectedEpoch: access.epoch, reveal: false });
             const request: Promise<ClipboardEntry> = read.then(value => {
@@ -163,25 +167,25 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
         setRevealPending(false);
         forgetPrivacyReveal(item);
         setDetail(null);
-        if (revealAll && !bulkRevealExcluded) {
+        if (bulkReveal && bulkAllowed) {
             const access = beginPrivacyAccess();
             if (access) {
                 pendingReveal.current = generation;
                 setRevealPending(true);
-                void loadFullItem().then(next => {
-                    if (disposed || !mounted.current || !access.isCurrent() || currentItem.current !== item
+                void loadFullItem(bulkReveal).then(next => {
+                    if (disposed || !mounted.current || !access.isCurrent() || !bulkReveal.allows(item.id) || currentItem.current !== item
                         || detailGeneration.current !== generation) return;
                     registerPrivacyReveal(item);
                     setDetail(next);
                 }).catch(() => {
-                    if (!disposed && mounted.current && access.isCurrent() && detailGeneration.current === generation) onError();
+                    if (!disposed && mounted.current && access.isCurrent() && bulkReveal.allows(item.id) && detailGeneration.current === generation) onError();
                 }).finally(() => {
                     if (mounted.current && pendingReveal.current === generation) { pendingReveal.current = null; setRevealPending(false); }
                 });
             }
         }
         return () => { disposed = true; };
-    }, [revealAll, bulkRevealExcluded, compactMode, item, sensitive, loadFullItem, onError]);
+    }, [bulkReveal, bulkAllowed, compactMode, item, sensitive, loadFullItem, onError]);
 
     const copy = (pasteWithFormat = false, pasteImageAsBase64 = false) => {
         if (managing.current) return;
@@ -261,7 +265,7 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
 
     return <TagHistoryEntry data-entry-index={index} data-entry-id={item.id}
         aria-label={rendered.preview.slice(0, 100)}
-        selection={managementMode ? {
+        selection={managementMode && isTagEntrySelectable(item.id) ? {
             checked: selectedForDeletion,
             label: `${t('tag_select_entry')}: ${rendered.preview.slice(0, 80)}`,
             onToggle: () => onToggleSelection?.(item.id),

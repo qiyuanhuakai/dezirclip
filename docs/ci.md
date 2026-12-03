@@ -66,11 +66,11 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 | Windows MyGo Native 测试安装包 | Windows x64 桌面任务 | 复用本轮原生验收的 Go 可执行文件，暂存后核对实际 BuildInfo 和构建证明的 SHA-256。Rust CLI、Service 仍按 release profile 构建 |
 | Windows WebView 环境恢复 | Windows 开发任务和六场景 NSIS | 开发任务直接调用共享 PowerShell helper，使用真实进程环境测试缺失、空值、文本和失败。完整 NSIS 验收继续检查原 GUI 生命周期和升级 |
 | Standalone Companion 归属 | Tauri 桌面任务 | CLI 与 Service 一次构建。Tauri 测试和实际 Desktop 链接前后核对两个可执行文件的 SHA-256 |
-| Tauri Web 前端与原生构建 | Frontend、Windows 原生 Surface、`full` 的 Linux x64 Wayland 及 Linux release-inputs 专项 | Frontend 保留生产 Web 构建与浏览器检查。会打开实际 WebView 的桌面任务构建嵌入资源。Windows Surface 和 Linux Wayland 验收复用 `--all-targets` 随备份集成测试产出的 `custom-protocol` 可执行文件，核对 Cargo 产物记录和 SHA-256 |
+| Tauri Web 前端与原生构建 | Frontend、Windows 原生 Surface、`full` 和 `source-acceptance` 的 Linux x64 Wayland 及 Linux release-inputs 专项 | Frontend 保留生产 Web 构建与浏览器检查。会打开实际 WebView 的桌面任务构建嵌入资源。Windows Surface 和 Linux Wayland 验收复用 `--all-targets` 随备份集成测试产出的 `custom-protocol` 可执行文件，核对 Cargo 产物记录和 SHA-256 |
 | Windows 原生剪贴板和阻塞 UI 的中键钩子 | Windows 桌面任务 | 真实剪贴板用例在同一测试进程串行执行。中键钩子复用 MyGo 库验收使用的 Go 测试程序，并确认用例实际通过 |
 | Linux 原生剪贴板、输入和快捷键 | Linux Rust 开发任务 | 复用当轮 Cargo JSON 中的 Platform 单测程序，在私有 Xvfb/DBus 中执行。精确核对 15 项实际结果，包含 XFixes 服务器重启和无合成器的 Wayland 建连取消 |
 | Wayland 原生剪贴板 | `source-acceptance` 与 `full` 的 Linux Rust 核心测试 | 复用同次 Cargo 测试产生的 Platform 单测程序、正式 CLI 和锁定版本的协议 XML。在关闭 XWayland 的独立 Sway 中检查 MIME 读写、所有权生命周期、断连和能力缺失，保留脱离用户会话的验收日志 |
-| Wayland 双桌面交互 | `full` 的 Linux x64 桌面任务 | 复用本轮 Tauri、MyGo、CLI 和 Service，构建私有虚拟指针夹具。验收标题栏拖动与贴边、真实文件拖入、预览、唤回搜索、顺序粘贴，以及双环快贴在三条边上的收起、焦点归还和原位展开。截图启动器在独立 D-Bus 会话中验证全屏冷启动、驻留区域截图和禁用设置，模拟门户只提供截图接口。日志附有两个桌面的真实进程与输入哈希 |
+| Wayland 双桌面交互 | `full` 和 `source-acceptance` 的 Linux x64 桌面任务 | 复用本轮 Tauri、MyGo、CLI 和 Service，构建私有虚拟指针夹具。验收标题栏拖动与贴边、真实文件拖入、预览、唤回搜索、顺序粘贴，以及双环快贴在三条边上的收起、焦点归还和原位展开。截图启动器在独立 D-Bus 会话中验证全屏冷启动、驻留区域截图和禁用设置，模拟门户只提供截图接口。日志附有两个桌面的真实进程与输入哈希 |
 
 ## 测试入口与证据种类
 

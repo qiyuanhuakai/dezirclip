@@ -2,7 +2,7 @@ import type { desktopHistory, TagBatchAuthority } from '../../../shared/desktop/
 import type { ClipboardEntry } from '../../../shared/types';
 import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import type { TagInfo } from '../types';
-import { tagEntrySelected } from '../utils/tagBatchSelection';
+import { isTagEntrySelectable, tagEntrySelected } from '../utils/tagBatchSelection';
 import type { TagBatchConfirmation } from './tagBatchConfirmation';
 
 export type TagDialog = { kind: 'createTag' }
@@ -142,7 +142,9 @@ export function createTagDialogs(ports: WritePort, capture: (reveal: boolean) =>
                         });
                         break;
                     case 'deleteSelection':
-                        outcome.removedIds = context.items.filter(item => tagEntrySelected(dialog.selection, item.id)).map(item => item.id);
+                        outcome.removedIds = context.items
+                            .filter(item => isTagEntrySelectable(item.id) && tagEntrySelected(dialog.selection, item.id))
+                            .map(item => item.id);
                         outcome.deletedCount = await ports.deleteTagEntries(dialog.tag, dialog.selection, dialog.authority);
                         break;
                     case 'deleteItem':
