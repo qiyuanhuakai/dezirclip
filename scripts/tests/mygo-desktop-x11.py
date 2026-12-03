@@ -11,6 +11,7 @@ import re
 import runpy
 import select
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -18,20 +19,21 @@ import tempfile
 import time
 
 
-def private_portal_mounted(home, mount_table):
-    target = str(home / 'runtime/doc')
+def private_desktop_mounts(home, mount_table):
+    expected = {str(home / 'runtime/doc'): 'fuse.portal', str(home / 'runtime/gvfs'): 'fuse.gvfsd-fuse'}
+    mounted = set()
     for line in mount_table.splitlines():
         fields = line.split()
         if len(fields) < 7:
             continue
         point = re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), fields[4])
-        if point != target:
+        if point not in expected:
             continue
         separator = fields.index('-')
-        if fields[separator + 1] != 'fuse.portal':
-            raise RuntimeError('Unexpected filesystem at the private document portal')
-        return True
-    return False
+        if fields[separator + 1] != expected[point]:
+            raise RuntimeError(f'Unexpected filesystem at the private desktop mount {point}')
+        mounted.add(Path(point))
+    return sorted(mounted)
 
 
 @contextlib.contextmanager
@@ -41,20 +43,20 @@ def private_desktop_directory():
         try:
             yield path
         finally:
-            # The private D-Bus session has ended. Detach its document portal
-            # before walking the temporary profile, including a disconnected FUSE mount.
+            # Detach the private GTK file chooser's FUSE mounts before walking
+            # the temporary profile, including mounts disconnected with D-Bus.
             mounts = Path('/proc/self/mountinfo')
-            if private_portal_mounted(home, mounts.read_text()):
-                runtime = home / 'runtime'
+            runtime = home / 'runtime'
+            for mount in private_desktop_mounts(home, mounts.read_text()):
                 if runtime.is_symlink() or runtime.resolve(strict=True) != runtime:
                     raise RuntimeError('Private runtime directory escaped the fixture')
                 helper = shutil.which('fusermount3') or shutil.which('fusermount')
                 if not helper:
-                    raise RuntimeError('Cannot detach the private document portal without fusermount')
-                result = subprocess.run([helper, '-u', '-z', str(runtime / 'doc')],
+                    raise RuntimeError('Cannot detach a private desktop mount without fusermount')
+                result = subprocess.run([helper, '-u', '-z', str(mount)],
                                         capture_output=True, text=True, timeout=10)
-                if private_portal_mounted(home, mounts.read_text()):
-                    raise RuntimeError(f'Private document portal remained mounted: {result.stderr}')
+                if mount in private_desktop_mounts(home, mounts.read_text()):
+                    raise RuntimeError(f'Private desktop mount remained mounted at {mount}: {result.stderr.strip()}')
 
 
 @contextlib.contextmanager
@@ -114,6 +116,40 @@ def assert_x11_stays_mapped(window):
         x.XSync(display, False)
         event = (ctypes.c_long * 24)()  # XEvent
         assert not x.XCheckTypedWindowEvent(display, window, 18, event), 'Settings briefly unmapped the main window'
+    finally:
+        x.XCloseDisplay(display)
+
+
+def request_x11_activation(window, current):
+    # Act as the task switcher in the private Openbox session. Openbox
+    # makes the focus change and reports the resulting active window.
+    class ClientMessage(ctypes.Structure):
+        _fields_ = [('type', ctypes.c_int), ('serial', ctypes.c_ulong),
+                    ('send_event', ctypes.c_int), ('display', ctypes.c_void_p),
+                    ('window', ctypes.c_ulong), ('message_type', ctypes.c_ulong),
+                    ('format', ctypes.c_int), ('data', ctypes.c_long * 5)]
+
+    class Event(ctypes.Union):
+        _fields_ = [('client', ClientMessage), ('padding', ctypes.c_long * 24)]
+
+    x = ctypes.CDLL('libX11.so.6')
+    x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    x.XOpenDisplay.restype = ctypes.c_void_p
+    x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+    x.XDefaultRootWindow.restype = ctypes.c_ulong
+    x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+    x.XInternAtom.restype = ctypes.c_ulong
+    x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.POINTER(Event)]
+    x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    display = x.XOpenDisplay(None)
+    assert display, 'Could not connect to the isolated X11 window manager'
+    try:
+        event = Event()
+        atom = x.XInternAtom(display, b'_NET_ACTIVE_WINDOW', False)
+        event.client = ClientMessage(33, 0, False, display, window, atom, 32,
+                                     (ctypes.c_long * 5)(2, 0, current, 0, 0))
+        mask = (1 << 19) | (1 << 20)  # SubstructureNotifyMask | SubstructureRedirectMask
+        assert x.XSendEvent(display, x.XDefaultRootWindow(display), False, mask, ctypes.byref(event))
     finally:
         x.XCloseDisplay(display)
 
@@ -522,6 +558,12 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
                 if content == name: return item
             elif label == name and 'Action' in interfaces: return item
 
+    def find_menu_item(name):
+        # A card's toolbar can publish its identically named button before the context menu.
+        return next((item for item, label, interfaces, _ in mygo_nodes(atspi, executable)
+                     if label == name and 'Action' in interfaces and item.get_role() == atspi.Role.MENU_ITEM
+                     and item.get_state_set().contains(atspi.StateType.SENSITIVE)), None)
+
     main = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1]
     assert '_NET_WM_STATE_ABOVE' in subprocess.check_output(['xprop','-id',main,'_NET_WM_STATE'], text=True)
     bounds = atspi.Component.get_extents(row, atspi.CoordType.SCREEN)
@@ -596,7 +638,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         saved = find_item(note, text=True)
         bounds = atspi.Component.get_extents(saved, atspi.CoordType.SCREEN)
         assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
-        edit_tags = wait_for(lambda: find_item('编辑标签'), 'Missing edit-tags action on the saved entry')
+        edit_tags = wait_for(lambda: find_menu_item('编辑标签'), 'Missing edit-tags action on the saved entry')
         assert atspi.Action.do_action(edit_tags, 0)
         field = wait_for(lambda: next((item for item, name, interfaces, _ in mygo_nodes(atspi, executable)
                                        if name == '标签名称' and 'Text' in interfaces), None),
@@ -619,7 +661,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         saved = wait_for(lambda: find_item(note, text=True), 'The saved entry did not return after its tag update')
         bounds = atspi.Component.get_extents(saved, atspi.CoordType.SCREEN)
         assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
-        qr = wait_for(lambda: find_item('二维码'), 'Missing QR action on the saved entry')
+        qr = wait_for(lambda: find_menu_item('二维码'), 'Missing QR action on the saved entry')
         assert atspi.Action.do_action(qr, 0)
         wait_for(lambda: any(name == '二维码' and item.get_role() == atspi.Role.IMAGE
                              for item, name, _, _ in mygo_nodes(atspi, executable)),
@@ -968,23 +1010,25 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
                                    and item.get_state_set().contains(atspi.StateType.SENSITIVE)), None),
                                    'Native chooser did not enable Open')
             assert atspi.Action.do_action(accept_file, 0)
-        choose_file(browse, backup)
-        wait_for(lambda: find_item(str(backup), text=True), 'The chooser did not return the selected backup')
         backup_window = wait_for(settings_window, 'Backup settings window unavailable')
-        def backup_focused():
+        def active_xid():
             return int(subprocess.check_output(
-                ['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1], 16) == backup_window.get_xid()
+                ['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1], 16)
+        def backup_focused():
+            return active_xid() == backup_window.get_xid()
         def focus_backup():
-            if not backup_focused():
-                title = wait_for(lambda: find_item('IMPORT CLIPBOARD HISTORY', text=True), 'Backup dialog title unavailable')
-                box = atspi.Component.get_extents(title, atspi.CoordType.SCREEN)
-                assert box.width > 0 and box.height > 0
-                assert atspi.generate_mouse_event(box.x + box.width//2, box.y + box.height//2, 'b1c')
+            current = active_xid()
+            if current != backup_window.get_xid():
+                request_x11_activation(backup_window.get_xid(), current)
             wait_for(backup_focused, 'The backup dialog did not regain window-manager focus')
         focus_backup()
+        choose_file(browse, backup)
+        wait_for(lambda: find_item(str(backup), text=True), 'The chooser did not return the selected backup')
+        focus_backup()
         wait_for(lambda: find_item(imported_note, text=True), 'Selected backup did not show its preview')
-        alternate.present()
-        wait_for(alternate.is_active, 'Independent editor did not regain focus during backup preview')
+        editor_window = alternate.get_window().get_xid()
+        request_x11_activation(editor_window, active_xid())
+        wait_for(lambda: active_xid() == editor_window, 'Independent editor did not regain focus during backup preview')
         wait_for(lambda: not find_item(imported_note, text=True), 'Backup preview remained visible after losing focus')
         focus_backup()
         wait_for(lambda: find_item(imported_note, text=True), 'Backup preview did not return on refocus')
@@ -2288,8 +2332,16 @@ with open(sys.argv[1], 'r+') as document:
                 recorder.chmod(0o700)
                 env['PATH'] = str(recorder.parent) + os.pathsep + env['PATH']
             display_options = ['-s','-screen 0 800x600x24'] if '--pin-preview' in flags else []
-            subprocess.run(['xvfb-run', '-a', *display_options, 'dbus-run-session', '--', sys.executable, __file__, desktop, path, *flags],
-                           env=env, check=True, timeout=105)
+            command = ['xvfb-run', '-a', *display_options, 'dbus-run-session', '--', sys.executable, __file__, desktop, path, *flags]
+            with subprocess.Popen(command, env=env, start_new_session=True) as session:
+                try:
+                    result = session.wait(timeout=105)
+                except (KeyboardInterrupt, subprocess.TimeoutExpired):
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(session.pid, signal.SIGKILL)
+                    raise
+                if result:
+                    raise subprocess.CalledProcessError(result, command)
     else:
         home = Path(sys.argv[2]).resolve(strict=True)
         assert home == Path(os.environ['HOME']) and home/'data/clipboard.db' == Path(os.environ['DEZIRCLIP_DB_PATH'])
