@@ -93,8 +93,8 @@ try {
       searchRequested = true;
       emitNative("focus-search-input");
     };
-    window.__dezirclipSmokeShowQuickPaste = (layout, revision) => {
-      emitNative("quick-paste-placement", { layout, revision, locale: "en", dock: null, entry_slots: 5,
+    window.__dezirclipSmokeShowQuickPaste = (layout, revision, dock = null) => {
+      emitNative("quick-paste-placement", { layout, revision, locale: "en", dock, entry_slots: 5,
         copy_only: true, manual_paste: true });
       emitNative("quick-paste-shown", null);
     };
@@ -254,6 +254,7 @@ try {
           window.__dezirclipSmokeQuickReady = true;
           return true;
         }
+        if (command === "tuck_quick_paste_ring" && quickPaste) return true;
         if (command === "paste_quick_paste_selection") {
           window.__dezirclipSmokeQuickPastes.push(args);
           return null;
@@ -653,6 +654,27 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "91" },
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
+  const fullViewport = page.viewportSize();
+  await page.setViewportSize({ width: 224, height: 440 });
+  await page.mouse.move(12, 220);
+  await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("ring", "93", "left"));
+  const ringText = page.getByRole("button", { name: "Quick paste text", exact: true });
+  const ringLink = page.getByRole("button", { name: "Link", exact: true });
+  await ringText.waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Collapse Quick Paste", exact: true }).evaluate(button => button.click());
+  await page.getByRole("button", { name: "Expand Quick Paste", exact: true }).waitFor({ timeout: 5000 });
+  await page.setViewportSize({ width: 24, height: 76 });
+  await page.mouse.move(12, 38);
+  await ringLink.waitFor({ timeout: 5000 });
+  await page.setViewportSize({ width: 224, height: 440 });
+  await ringLink.dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
+  assert.equal(await ringLink.getAttribute("aria-pressed"), "false", "layout-only pointer entry must keep the selected category");
+  await ringText.waitFor({ timeout: 5000 });
+  const linkLabel = await ringLink.locator(".quick-paste-ring__label").boundingBox();
+  assert.ok(linkLabel);
+  await page.mouse.move(linkLabel.x + linkLabel.width / 2, linkLabel.y + linkLabel.height / 2);
+  await page.getByRole("button", { name: "Quick paste link", exact: true }).waitFor({ timeout: 5000 });
+  await page.setViewportSize(fullViewport);
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control";
   await page.goto(diagnosticURL.href);

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, forwardRef } from "react";
+import { useState, useEffect, useRef, useCallback, forwardRef, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -51,6 +51,23 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     const label = QUICK_PASTE_CATEGORIES.find(([kind]) => kind === quickPasteCategory(entry.content_type))?.[1];
     return entry.preview?.trim() || (label ? t(label) : "—");
   };
+
+  function highlightRingSector(event: PointerEvent<HTMLDivElement>) {
+    if (!ring || tucked || layerDrag.current || ringDragging.current || event.pointerType !== "mouse") return;
+    if (!(event.target instanceof Element)) return;
+    // Resizing the surface can dispatch pointer-enter over a new sector even
+    // while the pointer is stationary on the edge tab. Follow motion instead.
+    const sector = event.target.closest(".quick-paste-ring button");
+    if (!sector?.parentElement) return;
+    const index = Array.from(sector.parentElement.children).indexOf(sector);
+    if (sector.classList.contains("quick-paste-ring__category")) {
+      const category = QUICK_PASTE_CATEGORIES[index];
+      if (category) controller.chooseCategory(view, category[0]);
+    } else {
+      const entry = filtered[index];
+      if (entry) controller.highlight(view, entry);
+    }
+  }
 
   useEffect(() => {
     document.body.classList.add("quick-paste");
@@ -179,6 +196,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
 
   return (
     <QuickPastePanel className={ring ? "quick-paste-window--rings" : undefined}
+      onPointerMove={highlightRingSector}
       onPointerEnter={event => {
         if (event.pointerType !== "mouse") return;
         ringPointerOver.current = true;
@@ -246,10 +264,10 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         </button>}
         <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel={t("quick_paste_categories")} entryLabel={t(manualPaste ? "quick_paste_copy_entry" : "quick_paste_entries")}
         categories={QUICK_PASTE_CATEGORIES.map(([id, labelKey]) => ({ id, label: t(labelKey), compactLabel: id === "rich_text" ? t("quick_paste_rich_short") : t(labelKey), active: activeCategory === id,
-          onHighlight: () => controller.chooseCategory(view, id), onSelect: () => controller.chooseCategory(view, id) }))}
+          onSelect: () => controller.chooseCategory(view, id) }))}
         entries={filtered.map((entry, i) => ({ id: entry.id, label: previewLabel(entry),
           detail: entry.source_app, active: i === activeIndex,
-          onHighlight: () => controller.highlight(view, entry), onSelect: () => void controller.paste(view, entry) }))} />
+          onSelect: () => void controller.paste(view, entry) }))} />
       </>
       : <div
         ref={setListRef}
