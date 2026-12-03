@@ -220,6 +220,9 @@ def inside():
                 require_focused_editor_results(report["desktop_startup"])
                 for edition in ("dezirclip", "dzc-desktop"):
                     desktop = report["desktop_startup"][edition]
+                    shortcuts = desktop.get("system_search_launcher", {})
+                    if any(shortcuts.get(key) != "passed" for key in ("portal_search", "portal_history_with_legacy_mouse")):
+                        raise RuntimeError(f"{edition} must verify keypad and context menu portal shortcuts")
                     if desktop.get("system_settings_launcher") != {"cold_settings": True, "resident_settings": True, "same_renderer": True}:
                         raise RuntimeError(f"{edition} must verify cold and resident settings launches")
                     if (desktop.get("follow_mouse") or {}).get("disabled_preserved") is not True:

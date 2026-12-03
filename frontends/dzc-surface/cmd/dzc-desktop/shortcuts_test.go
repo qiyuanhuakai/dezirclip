@@ -106,6 +106,19 @@ func TestMainShortcutAliasesShareOneNativeClaim(t *testing.T) {
 	}
 }
 
+func TestWaylandMainHotkeyClaimsLeaveStoredMouseBindingAlone(t *testing.T) {
+	stored := "MButton\nControl+J"
+	if got := mainHotkeyClaims(stored, false); !slices.Equal(got, []string{"MouseMiddle", "Ctrl+J"}) {
+		t.Fatalf("X11 claims = %v", got)
+	}
+	if got := mainHotkeyClaims(stored, true); !slices.Equal(got, []string{"Ctrl+J"}) {
+		t.Fatalf("Wayland claims = %v", got)
+	}
+	if got := nativeMainChords(stored); !slices.Equal(got, []string{"MouseMiddle", "Ctrl+J"}) {
+		t.Fatalf("stored bindings = %v", got)
+	}
+}
+
 func TestMainHotkeysPreserveOldClaimsOnRegistrationOrSaveFailure(t *testing.T) {
 	for _, failRegister := range []bool{true, false} {
 		registered := map[string]bool{"Alt+C": true}

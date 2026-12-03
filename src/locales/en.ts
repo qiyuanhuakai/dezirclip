@@ -186,6 +186,7 @@ export const en = {
         wayland_interaction_unavailable: "This desktop action is unavailable in the current Wayland session. Copy from DezirClip, then paste in the destination app.",
         wayland_manual_paste_hint: "Copy from DezirClip, then paste in the destination app.",
         wayland_main_shortcut_launchers: "In your desktop’s custom shortcuts, bind {show} to open clipboard history or {search} to focus search.",
+        wayland_middle_shortcut_unavailable: "Your middle-click binding is saved. The Wayland global shortcut portal accepts keyboard keys, so use a keyboard shortcut in this session.",
         wayland_quick_paste_launcher: "Bind {command} in your desktop’s custom shortcuts to open Quick Paste.",
         wayland_sequential_paste_hint: "Use the shortcut to insert the next text item into an accessible editor. If clipboard monitoring is unavailable, use DezirClip’s clipboard import button to add text to the queue.",
         wayland_sequential_paste_launcher: "Bind {command} in your desktop’s custom shortcuts to paste the next text item.",

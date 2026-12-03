@@ -35,11 +35,8 @@ func refreshMainShortcuts(owner *client.Client, registered map[string]bool, togg
 		return nil
 	}
 	wanted := make(map[string]bool)
-	for _, line := range strings.FieldsFunc(values["app.hotkey"], func(r rune) bool { return r == '\r' || r == '\n' }) {
-		key := mainShortcutName(line)
-		if key != "" {
-			wanted[key] = true
-		}
+	for _, key := range mainHotkeyClaims(values[mainShortcutSetting], platform.NativeWayland()) {
+		wanted[key] = true
 	}
 	for key := range registered {
 		if !wanted[key] {
@@ -621,7 +618,12 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										return persistPanelHotkey(owner, request.Panel, value, request.Epoch)
 									}, refresh))
 								case "main-hotkeys":
-									reply(changeMainHotkeys(registered, request.Hotkey, func(key string) error {
+									if len(request.Hotkey) > maxMainHotkeyBytes {
+										reply(fmt.Errorf("InvalidShortcut"))
+										break
+									}
+									claims := mainHotkeyClaims(request.Hotkey, platform.NativeWayland())
+									reply(changeMainHotkeys(registered, strings.Join(claims, "\n"), func(key string) error {
 										return registerMainShortcut(key, func() {
 											if !recorder.offer(key) {
 												toggle()

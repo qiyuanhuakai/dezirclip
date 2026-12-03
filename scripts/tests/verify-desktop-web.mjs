@@ -145,6 +145,7 @@ try {
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
+            ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
             "app.sequential_mode": String(sequentialMode), ...privacyText,
           };
         }
@@ -496,6 +497,7 @@ try {
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByRole("checkbox", { name: "Sequential Paste Mode" }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await searchLaunchers.count(), 0);
+  await page.getByText("Your middle-click binding is saved.", { exact: false }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });

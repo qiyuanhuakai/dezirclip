@@ -8,7 +8,7 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 | --- | --- | --- |
 | 后台监听与读写剪贴板 | 核心 Wayland 剪贴板接口受窗口焦点限制。后台访问依赖合成器提供并允许 Data Control。 | 两端已接入 ext 和 wlr Data Control。没有扩展时，可在获得焦点的主窗口保存当前剪贴板，也可从窗口复制。 [核心剪贴板协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) |
 | 自动识别剪贴板来源及应用图标 | 当前使用的 Data Control 协议提供 MIME 及内容，未公开所有者的应用身份。前台窗口身份也不能代表剪贴板所有者。 | 两端对原生 Wayland 捕获不猜测来源。无法据此自动补应用图标或执行按来源应用匹配的规则。 [ext Data Control](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/staging/ext-data-control/ext-data-control-v1.xml) |
-| 快捷键在其他应用前台时生效 | 取决于桌面的 GlobalShortcuts 门户及实际批准的绑定。 | 两端已接入该门户。桌面没有开放或授权绑定时，可以用对应的启动命令绑定系统快捷键。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
+| 快捷键在其他应用前台时生效 | 取决于桌面的 GlobalShortcuts 门户及实际批准的键盘绑定。 | 两端已接入该门户。桌面没有开放或授权绑定时，可以用对应的启动命令绑定系统快捷键。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
 | 点击历史后自动粘贴及顺序粘贴 | 普通 Wayland 客户端无法直接向其他窗口注入按键或强制恢复焦点。RemoteDesktop 门户能按授权向桌面会话发送按键，目标窗口和控件仍须由应用单独确认。DezirClip 尚未接入该输入适配器。 | 两端已接入 AT-SPI。匹配到重新获得焦点的可编辑控件时可请求粘贴，顺序模式可插入纯文本。目标不支持时保留手动粘贴。 [RemoteDesktop 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) |
 | 贴边收起和浮层置顶 | 普通 xdg-shell 顶层窗口由合成器布局。浮层需要 Layer Shell 扩展及可用的 GTK 接入。 | 两端已接入 Layer Shell。缺少它时，普通窗口仍可打开，主窗口和双环的贴边收起不可用。窗口「固定」仍可控制应用是否在失焦后隐藏。 [xdg-shell](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/stable/xdg-shell/xdg-shell.xml) |
 | 历史主窗口跟随鼠标位置呼出 | 普通窗口拿不到窗口外的全局指针坐标。有 Layer Shell 时，可以让合成器选择输出，并读取临时浮层内的指针坐标。 | Tauri 和 MyGo 的历史主窗口已接入这条路径。缺少 Layer Shell 时隐藏开关。 [核心指针协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_pointer) |
@@ -126,6 +126,8 @@ Wayland 快速粘贴使用原生剪贴板交付。MyGo 可从托盘唤起列表�
 独立 Qt 6.12.1 `QLineEdit` 也能通过 `EditableText.PasteText` 插入 Unicode 纯文本。输入框已有选区时，Qt 会将文本插入到光标处并保留原选区内容。
 
 能力探测读取已运行门户的接口版本，并通过会话总线区分截图门户缺失和可按需启动。探测不启动门户。截图授权由系统在发起截图时处理。两种桌面通过 [GlobalShortcuts Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) 申请快捷键。实际绑定和使用的按键由桌面授权决定。新版门户要求先用已安装的桌面入口标识注册。直接运行和自动启动使用各自安装包的标识 `DezirClip`、`DezirClip-MyGo`。集成到桌面的 AppImage 可以使用集成后的标识。
+
+两端可以向门户申请数字键盘 Enter、等号、分隔键、菜单键、Pause 和国际反斜线。门户的按键名称按 XKB 发送。两端的设置在 Wayland 会话中保留已有的鼠标中键绑定，并说明键盘快捷键可用。MyGo 在注册其他快捷键时会跳过这条旧鼠标绑定，回到 X11 后可继续使用中键。 [XDG 快捷键规范](https://xdg.pages.freedesktop.org/xdg-specs/shortcuts/latest/)
 
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中禁用 XWayland，使用 xdg-desktop-portal 1.22.1 和 KDE 后端实际批准两端的绑定。通过 KDE 的快捷键服务触发已绑定的操作，两端均能从后台打开、隐藏、再次打开主界面，并以原生 Wayland 浮层显示快贴面板。自动粘贴和跨应用焦点恢复仍有合成器限制。
 

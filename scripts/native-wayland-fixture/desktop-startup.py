@@ -1309,7 +1309,10 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.sequential_mode','true')")
         if scenario == "search":
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.show_search_box','false')")
-            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.search_hotkey','Alt+F')")
+            db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
+                ("app.search_hotkey", "Ctrl+Alt+NumpadEnter"),
+                ("app.hotkey", "MouseMiddle\nCtrl+Alt+ContextMenu"),
+            ])
         if scenario == "ring":
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.quick_paste_layout','ring')")
 
@@ -1400,8 +1403,10 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 wait(resident, history_search_focused, f"{executable} repeat --search did not focus the search field")
                 search_result = {"cold_search": "passed", "resident_search": "passed", "preference_preserved": True}
                 if portal is not None:
-                    binding = wait(resident, lambda: portal.binding("alt+f", resident.pid),
-                                   f"{executable} did not bind the search shortcut")
+                    binding = wait(resident, lambda: portal.binding("ctrl+alt+kp_enter", resident.pid),
+                                   f"{executable} did not bind keypad Enter for search")
+                    main_binding = wait(resident, lambda: portal.binding("ctrl+alt+menu", resident.pid),
+                                        f"{executable} did not bind the context menu key alongside an old mouse binding")
                     hide_main()
                     portal.activate(binding)
                     reopened = wait(resident, lambda: history_surface(trace) if history_search_focused() else None,
@@ -1409,9 +1414,17 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                     if reopened != original:
                         raise RuntimeError(f"{executable} portal search replaced {original} with {reopened}")
                     search_result["portal_search"] = "passed"
+                    hide_main()
+                    portal.activate(main_binding)
+                    if wait(resident, lambda: history_surface(trace),
+                            f"{executable} did not open history from the portal menu key") != original:
+                        raise RuntimeError(f"{executable} portal history shortcut replaced the renderer")
+                    search_result["portal_history_with_legacy_mouse"] = "passed"
                 with sqlite3.connect(database) as db:
                     if db.execute("SELECT value FROM settings WHERE key='app.show_search_box'").fetchone() != ("false",):
                         raise RuntimeError(f"{executable} changed the saved search visibility preference")
+                    if db.execute("SELECT value FROM settings WHERE key='app.hotkey'").fetchone() != ("MouseMiddle\nCtrl+Alt+ContextMenu",):
+                        raise RuntimeError(f"{executable} discarded existing shortcut preferences on Wayland")
                 return search_result
             result = {"resident_pid": resident.pid, "renderer_pid": reopened["pid"],
                       "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],

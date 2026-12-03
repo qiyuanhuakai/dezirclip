@@ -18,7 +18,7 @@ interface HotkeyRecorderProps {
     readonly placeholder?: string;
     readonly allowMiddleMouse?: boolean;
 }
-const HotkeyRecorder = ({ t, labelKey, hotkey, recording, setRecording, onHotkeyChange, onClear, clearLabel, description, disabled = false, placeholder, allowMiddleMouse = true }: HotkeyRecorderProps) => {
+const HotkeyRecorder = ({ t, labelKey, hotkey, recording, setRecording, onHotkeyChange, onClear, clearLabel, description, disabled = false, placeholder, allowMiddleMouse = false }: HotkeyRecorderProps) => {
     const [recordingError, setRecordingError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const blocked = disabled || saving;

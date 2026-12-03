@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
+
+const mainShortcutSetting = "app.hotkey"
+const maxMainHotkeyBytes = 2064
 
 func (s *DesktopShell) SetMainHotkeys(ctx context.Context, hotkeys string, epoch uint64) error {
 	return s.resident.send(ctx, residentRequest{Operation: "main-hotkeys", Hotkey: hotkeys, Epoch: epoch}, 10*time.Second)
@@ -74,6 +78,23 @@ func persistPanelHotkey(owner *client.Client, key, hotkey string, epoch uint64) 
 	return err
 }
 
+func nativeMainChords(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == '\r' || r == '\n' })
+	for i, part := range parts {
+		parts[i] = mainShortcutName(part)
+	}
+	return slices.DeleteFunc(parts, func(chord string) bool { return chord == "" })
+}
+
+// Retain bindings in the profile when switching between X11 and Wayland.
+func mainHotkeyClaims(raw string, nativeWayland bool) []string {
+	bindings := nativeMainChords(raw)
+	if !nativeWayland {
+		return bindings
+	}
+	return slices.DeleteFunc(bindings, func(chord string) bool { return chord == "MouseMiddle" })
+}
+
 // Keep old registrations until both new native claims and persistence succeed.
 func changeMainHotkeys(registered map[string]bool, raw string, register func(string) error, unregister func(string), save func() error) error {
 	wanted := make(map[string]bool)
@@ -83,7 +104,7 @@ func changeMainHotkeys(registered map[string]bool, raw string, register func(str
 			wanted[key] = true
 		}
 	}
-	if len(raw) > 2064 || len(wanted) > 16 {
+	if len(raw) > maxMainHotkeyBytes || len(wanted) > 16 {
 		return errors.New("InvalidShortcut")
 	}
 	added := make([]string, 0, len(wanted))

@@ -13,8 +13,6 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-const mainShortcutSetting = "app.hotkey"
-
 type nativeShortcutForm struct {
 	received   bool
 	key        string
@@ -72,16 +70,11 @@ func (n *nativeMain) globalShortcutSettings(c *ui.Context) {
 			})
 			kit.HotkeyError(c, n.shortcutFeedback(mainShortcutSetting))
 		})
+		if platform.NativeWayland() && slices.Contains(bindings, "MouseMiddle") {
+			ui.Text(c.Key("wayland-middle-shortcut"), n.text("wayland_middle_shortcut_unavailable")).TextColor(c.Theme().TextMuted).Wrap()
+		}
 	})
 	n.winVSettings(c, kit)
-}
-
-func nativeMainChords(raw string) []string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == '\r' || r == '\n' })
-	for i, part := range parts {
-		parts[i] = mainShortcutName(part)
-	}
-	return slices.DeleteFunc(parts, func(chord string) bool { return chord == "" })
 }
 
 func (n *nativeMain) shortcutSetting(c *ui.Context, key, label, fallback string) {
@@ -299,7 +292,7 @@ func (n *nativeMain) recordShortcutInput(field ui.Element, form *nativeShortcutF
 				n.captureNativeShortcut(form, nativeShortcutChord(event.Key, event.Mods))
 			}
 			return true
-		case event.Kind == ui.InputPointerDown && event.Button == 2 && event.Mods == 0 && form.key == mainShortcutSetting:
+		case event.Kind == ui.InputPointerDown && event.Button == 2 && event.Mods == 0 && form.key == mainShortcutSetting && !platform.NativeWayland():
 			n.captureNativeShortcut(form, "MouseMiddle")
 			return true
 		default:
@@ -380,11 +373,11 @@ func shortcutChord(name string, mods ui.Modifiers) string {
 
 func (n *nativeMain) applyRecordedShortcut(key, recorded string) {
 	chord := mainShortcutName(recorded)
+	if chord == "MouseMiddle" && (key != mainShortcutSetting || platform.NativeWayland()) {
+		n.reportShortcutError(key, n.text("hotkey_unavailable"))
+		return
+	}
 	if key != mainShortcutSetting {
-		if chord == "MouseMiddle" {
-			n.reportShortcutError(key, n.text("hotkey_unavailable"))
-			return
-		}
 		if chord != mainShortcutName(n.shortcutValue(key, "")) {
 			n.saveNativeShortcut(key, chord)
 		}

@@ -186,6 +186,7 @@ export const tw = {
         wayland_interaction_unavailable: "目前的 Wayland 工作階段不支援這項桌面操作。可從 DezirClip 複製內容，再到目標程式貼上。",
         wayland_manual_paste_hint: "從 DezirClip 複製後，在目標程式中貼上。",
         wayland_main_shortcut_launchers: "在系統自訂快速鍵中綁定 {show} 開啟剪貼簿歷史，或綁定 {search} 直接將焦點移到搜尋框。",
+        wayland_middle_shortcut_unavailable: "滑鼠中鍵的綁定已保留。Wayland 的全域快速鍵入口接受鍵盤按鍵，請在此工作階段使用鍵盤快速鍵。",
         wayland_quick_paste_launcher: "在系統自訂快速鍵中綁定 {command} 開啟快速貼上。",
         wayland_sequential_paste_hint: "用快速鍵將下一筆文字插入支援輔助功能的輸入框。沒有剪貼簿監聽時，先用 DezirClip 的匯入按鈕將文字加入佇列。",
         wayland_sequential_paste_launcher: "在系統自訂快速鍵中綁定 {command}，即可貼上下一筆文字。",

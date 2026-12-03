@@ -288,6 +288,28 @@ func (w *Window) SetLayerMoveEnded(fn func()) bool {
   return [file, Buffer.from(window)];
 }
 
+function shortcutKeyPatches(source) {
+  const parserFile = 'internal/accelerator/accelerator.go';
+  const parser = replacePatch(source(parserFile, '83672e838b11ea02c9326e4cd35885275dc6c3d57cf65278eabf49273a6f1bf1'),
+    '\t"numdiv":             "NumDiv",\n',
+    `\t"numdiv":             "NumDiv",
+\t"pause":              "Pause",
+\t"contextmenu":        "ContextMenu",
+\t"intlbackslash":      "IntlBackslash",
+\t"numpadenter":        "NumpadEnter",
+\t"numpadequal":        "NumpadEqual",
+\t"numpadseparator":    "NumpadSeparator",
+`);
+  const keysymFile = 'internal/accelerator/keysym.go';
+  const keysyms = replacePatch(source(keysymFile, '416d2b289fb11ccf39a685fc0b2bbde53ac0909586027f632d1c11891219a67c'),
+    '\t"NumMult": "KP_Multiply", "NumDiv": "KP_Divide",\n',
+    `\t"NumMult": "KP_Multiply", "NumDiv": "KP_Divide",
+\t"Pause": "Pause", "ContextMenu": "Menu", "IntlBackslash": "less",
+\t"NumpadEnter": "KP_Enter", "NumpadEqual": "KP_Equal", "NumpadSeparator": "KP_Separator",
+`);
+  return [[parserFile, Buffer.from(parser)], [keysymFile, Buffer.from(keysyms)]];
+}
+
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const goRun = argv => run(go, argv, { cwd: moduleRoot, env });
   const downloaded = JSON.parse(goRun(['mod', 'download', '-json', `${modulePath}@${version}`]));
@@ -312,7 +334,7 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
     return bytes.toString('utf8');
   }
   const changes = new Map([['app.go', patchedApp], layerMoveObserver(verifiedSource),
-    ...windowsPatches(verifiedSource), ...linuxPatches(verifiedSource)]);
+    ...windowsPatches(verifiedSource), ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }

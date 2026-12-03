@@ -445,8 +445,11 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     {shortcutRecorderSupported && <>
                     <HotkeyListEditor t={props.t} labelKey="global_hotkey" hotkeys={props.mainHotkeys}
                         recording={props.isRecording} setRecording={props.setIsRecording}
+                        allowMiddleMouse={desktopInteractions}
                         onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
                         canRemove={item => !windows || !isWinVHotkey(item) || !props.registryWinVEnabled} />
+                    {report?.native_wayland && props.mainHotkeys.some(key => /^(MouseMiddle|MButton)$/i.test(key.trim())) &&
+                        <p className="settings-description">{props.t("wayland_middle_shortcut_unavailable")}</p>}
 
                     {windows && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
                         description={props.t("use_win_v_shortcut_hint")} checked={props.registryWinVEnabled}

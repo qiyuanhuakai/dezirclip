@@ -38,7 +38,7 @@ func extraWindowsKey(name string) uintptr {
 	}
 }
 
-// These keys use Win32 directly because MyGo's accelerator parser omits them.
+// These keys use the explicit Win32 virtual-key mapping.
 func registerExtraShortcut(chord string, pressed func()) (bool, error) {
 	parts := strings.Split(chord, "+")
 	keyName := parts[len(parts)-1]
