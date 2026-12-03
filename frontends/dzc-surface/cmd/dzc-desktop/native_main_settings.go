@@ -519,7 +519,9 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 				options = append(options, uikit.SelectOption{Value: value, Label: value})
 			}
 			n.settingChoices(c, kit, "app.quick_paste_full_sectors", n.text("quick_paste_full_sectors"), "8", options)
-			n.settingChoices(c, kit, "app.quick_paste_half_sectors", n.text("quick_paste_half_sectors"), "5", options[:6])
+			if !platform.NativeWayland() || platform.SupportsLayerOutput() {
+				n.settingChoices(c, kit, "app.quick_paste_half_sectors", n.text("quick_paste_half_sectors"), "5", options[:6])
+			}
 		}
 		ui.Column(c.Key("quick-paste-renderer")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
 			kit.FixedCaptureRenderer(c, n.text("quick_paste_renderer"), "MyGo Native")

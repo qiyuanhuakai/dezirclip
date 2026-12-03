@@ -240,12 +240,14 @@ try {
         if (command === "plugin:window|is_visible" || command === "plugin:window|is_focused") return true;
         if (command === "get_platform_capabilities") {
           const supported = { availability: { status: "available" }, backend: "fixture", active: true };
-          const os = new URLSearchParams(location.search).get("os");
+          const params = new URLSearchParams(location.search);
+          const os = params.get("os");
           const wayland = os?.startsWith("wayland") ?? false;
           const autoPaste = wayland ? { availability: { status: "unsupported" }, backend: "fixture", active: false } : supported;
           return { operating_system: os === "windows" ? "windows" : "linux", native_wayland: wayland,
             read: supported, write: supported, monitor: supported, auto_paste: autoPaste,
             global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported,
+            quick_paste_edge_docking: !wayland || params.has("layer-shell"),
             window_interactions: wayland ? { screenshot: supported } : undefined,
             wayland: os === "wayland-portal" ? { portals: [{ interface: "org.freedesktop.portal.GlobalShortcuts", status: "interface_present" }] } : undefined };
         }
@@ -404,7 +406,11 @@ try {
   const screenLaunchers = page.getByText("Bind dezirclip --screenshot and dezirclip --screenshot-region in your desktop’s custom shortcuts for full-screen and region capture.", { exact: true });
   await screenLaunchers.waitFor({ timeout: 5000 });
   assert.equal(await page.getByText("Screenshot Hotkey", { exact: true }).count(), 0);
+  await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("group", { name: "Full ring sectors" }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("group", { name: "Half ring sectors" }).count(), 0);
   url.searchParams.set("os", "wayland-portal");
+  url.searchParams.set("layer-shell", "1");
   await page.goto(url.href);
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
@@ -415,6 +421,8 @@ try {
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   await page.getByText("Screenshot Hotkey", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await screenLaunchers.count(), 0);
+  await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("group", { name: "Half ring sectors" }).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   const keyboardPreview = page.getByRole("checkbox", { name: "Preview with arrow keys" });
   await keyboardPreview.waitFor({ state: "attached", timeout: 5000 });

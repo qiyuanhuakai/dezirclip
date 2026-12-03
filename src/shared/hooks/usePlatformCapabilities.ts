@@ -10,6 +10,7 @@ export interface RuntimeCapability {
 export interface SessionCapabilities {
   operating_system?: string;
   native_wayland: boolean;
+  quick_paste_edge_docking?: boolean;
   read: RuntimeCapability;
   write: RuntimeCapability;
   monitor: RuntimeCapability;

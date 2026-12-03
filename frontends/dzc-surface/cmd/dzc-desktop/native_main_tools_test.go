@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"strconv"
 	"testing"
 
@@ -35,6 +36,14 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			view.Frame()
 			if !view.HasText(n.text("quick_paste_full_sectors")) || !view.HasText(n.text("quick_paste_half_sectors")) {
 				t.Fatal("sector settings did not appear while the selected layout was saving")
+			}
+			if runtime.GOOS == "linux" {
+				t.Setenv("XDG_SESSION_TYPE", "wayland")
+				view.Frame()
+				if !view.HasText(n.text("quick_paste_full_sectors")) || view.HasText(n.text("quick_paste_half_sectors")) {
+					t.Fatal("Wayland without Layer Shell must show only full ring sectors")
+				}
+				t.Setenv("XDG_SESSION_TYPE", "x11")
 			}
 			n.pendingSettings = map[string]string{"app.screenshot_enabled": "false", "app.quick_paste_enabled": "false"}
 			view.Frame()

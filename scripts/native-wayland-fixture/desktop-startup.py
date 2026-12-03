@@ -7,9 +7,12 @@ from pathlib import Path
 import re
 import select
 import sqlite3
+import struct
 import subprocess
+import sys
 import threading
 import time
+import zlib
 
 import gi
 
@@ -239,22 +242,21 @@ class ShortcutPortal:
         self.bus.emit_signal(sender, self.path, self.interface, "Activated",
                              GLib.Variant("(osta{sv})", (session, key, 1000, {})))
 
-    @classmethod
-    def start(cls):
-        # GTK can synchronously query the portal while the test waits for an
-        # accessibility action. Dispatch portal replies on a separate context.
-        ready, ports = threading.Event(), []
+def start_portal(create):
+    # GTK can synchronously query the portal while the test waits for an
+    # accessibility action. Dispatch portal replies on a separate context.
+    ready, ports = threading.Event(), []
 
-        def serve():
-            context = GLib.MainContext()
-            context.push_thread_default()
-            ports.append(cls())
-            ready.set()
-            GLib.MainLoop.new(context, False).run()
+    def serve():
+        context = GLib.MainContext()
+        context.push_thread_default()
+        ports.append(create())
+        ready.set()
+        GLib.MainLoop.new(context, False).run()
 
-        threading.Thread(target=serve, daemon=True).start()
-        assert ready.wait(5), "Private shortcut portal did not start"
-        return ports[0]
+    threading.Thread(target=serve, daemon=True).start()
+    assert ready.wait(5), "Private desktop portal did not start"
+    return ports[0]
 
 
 def activate_row(label):
@@ -1363,6 +1365,174 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                                stdout=log, stderr=subprocess.STDOUT, timeout=8)
 
 
+class ScreenshotPortal:
+    path = "/org/freedesktop/portal/desktop"
+    interface = "org.freedesktop.portal.Screenshot"
+
+    def __init__(self, frame):
+        self.frame = frame
+        self.requests = []
+        self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        self.info = Gio.DBusNodeInfo.new_for_xml(f"""
+          <node><interface name="{self.interface}">
+          <method name="Screenshot"><arg type="s" direction="in"/><arg type="a{{sv}}" direction="in"/>
+            <arg type="o" direction="out"/></method>
+          <property name="version" type="u" access="read"/>
+          </interface></node>""")
+        assert self.bus.register_object(self.path, self.info.interfaces[0], self.capture,
+                                        lambda *_: GLib.Variant("u", 2), None)
+        reply = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                   "org.freedesktop.DBus", "RequestName",
+                                   GLib.Variant("(su)", ("org.freedesktop.portal.Desktop", 4)),
+                                   None, Gio.DBusCallFlags.NONE, 2000, None)
+        assert reply.unpack() == (1,)
+
+    def capture(self, _bus, sender, _path, _interface, _method, params, request):
+        _, options = params.unpack()
+        path = f"{self.path}/request/{sender[1:].replace('.', '_')}/{options['handle_token']}"
+        if options.get("interactive") is not False:
+            request.return_dbus_error("org.freedesktop.DBus.Error.InvalidArgs", "Expected non-interactive screenshot request")
+            return
+        self.requests.append(path)
+        request.return_value(GLib.Variant("(o)", (path,)))
+
+        def respond(*_):
+            self.bus.emit_signal(sender, path, "org.freedesktop.portal.Request", "Response",
+                                 GLib.Variant("(ua{sv})", (0, {"uri": GLib.Variant("s", self.frame.as_uri())})))
+            return False
+
+        delivery = GLib.timeout_source_new(50)
+        delivery.set_callback(respond)
+        delivery.attach(GLib.MainContext.get_thread_default())
+
+
+def check_screenshot_launchers(executable, portal, pointer):
+    profile = FIXTURE / f"profile-{executable}-screenshot-launch"
+    data = profile / "data"
+    database = data / "io.github.qiyuanhuakai.dezirclip/clipboard.db"
+    database.parent.mkdir(parents=True)
+    env = dict(os.environ, HOME=str(profile), XDG_DATA_HOME=str(data),
+               XDG_CONFIG_HOME=str(profile / "config"), XDG_CACHE_HOME=str(profile / "cache"),
+               DEZIRCLIP_DB_PATH=str(database), GTK_MODULES="gail:atk-bridge", GTK_A11Y="atspi",
+               WAYLAND_DEBUG="client")
+    cli = "/fixture/dzc"
+    binary = "/fixture/" + executable
+    subprocess.run([cli, "add", MARKER], env=env, check=True, stdout=subprocess.DEVNULL, timeout=8)
+    with sqlite3.connect(database) as db:
+        db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
+            ("app.language", "en"), ("app.update_auto_check", "false"), ("app.screenshot_enabled", "true"),
+        ])
+    subprocess.run([cli, "clipboard", "write", "before screen capture", "--mime", "text/plain"], env=env, check=True,
+                   stdout=subprocess.DEVNULL, timeout=5)
+    baseline = len(portal.requests)
+    trace = FIXTURE / f"{executable}-screenshot-launch.log"
+
+    def clipboard_size():
+        cmd = subprocess.run([cli, "clipboard", "read", "--mime", "image/png"], env={**env, "WAYLAND_DEBUG": ""},
+                             timeout=5, capture_output=True)
+        if cmd.returncode == 0 and cmd.stdout.startswith(b"\x89PNG\r\n\x1a\n"):
+            return struct.unpack(">II", cmd.stdout[16:24])
+
+    def no_history():
+        assert visible_control(MARKER) is None, executable + " showed history for a screenshot"
+
+    with trace.open("wb") as log:
+        resident = subprocess.Popen([binary, "--screenshot"], env=env, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            wait(resident, lambda: len(portal.requests) == baseline + 1 and clipboard_size() == (1280, 720),
+                 executable + " did not deliver its cold full screenshot")
+            print(executable, "cold full screenshot passed", flush=True)
+            no_history()
+
+            # Full capture feedback is transient. Wait for the next mapped layer
+            # to be the region selector, not the screenshot-feedback overlay.
+            wait(resident, lambda: not mapped_layer_roles(trace), executable + " feedback did not close")
+            subprocess.run([binary, "--screenshot-region"], env=env, check=True, stdout=log, stderr=subprocess.STDOUT,
+                           timeout=8)
+            def selector_ready():
+                if len(portal.requests) != baseline + 2:
+                    return False
+                log_text = trace.read_text(errors="replace")
+                if executable == "dezirclip":
+                    return re.search(r"xdg_toplevel[@#]\d+\.configure\(1280, 720,", log_text) and visible_control(
+                        "DezirClip", role=Atspi.Role.DOCUMENT_WEB)
+                return "Screenshot selector ready" in log_text
+
+            wait(resident, selector_ready,
+                 executable + " did not display its forwarded region selector")
+            point_at(pointer, 200, 220)
+            change_left_button(pointer, True)
+            try:
+                point_at(pointer, 480, 385)
+            finally:
+                change_left_button(pointer, False)
+            wait(resident, lambda: clipboard_size() == (280, 165),
+                 executable + " did not deliver its selected region")
+            no_history()
+            print(executable, "resident region screenshot passed", flush=True)
+
+            with sqlite3.connect(database) as db:
+                db.execute("UPDATE settings SET value='false' WHERE key='app.screenshot_enabled'")
+            start = trace.stat().st_size
+            subprocess.run([binary, "--screenshot"], env=env, check=True, stdout=log, stderr=subprocess.STDOUT,
+                           timeout=8)
+            def denied():
+                with trace.open("rb") as f:
+                    f.seek(start)
+                    body = f.read()
+                return b"unsupported_capability" in body or b"ScreenshotUnavailable" in body
+            wait(resident, denied, executable + " did not reject disabled screenshot capture")
+            assert len(portal.requests) == baseline + 2 and clipboard_size() == (280, 165)
+            no_history()
+            print(executable, "disabled screenshot did not request authorization", flush=True)
+            return {"cold_full": [1280, 720], "resident_region": [280, 165], "disabled_without_portal_request": True}
+        finally:
+            if resident.poll() is None:
+                resident.terminate()
+                resident.wait(timeout=5)
+            if executable == "dzc-desktop":
+                subprocess.run([cli, "service", "stop"], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=8)
+
+
+def screenshot_launcher_results(pointer):
+    frame = FIXTURE / "private-selected-screen.png"
+
+    def chunk(tag, body):
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+    row = b"\0" + b"\x37\x62\x91" * 1280
+    frame.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1280, 720, 8, 2, 0, 0, 0))
+                      + chunk(b"IDAT", zlib.compress(row * 720)) + chunk(b"IEND", b""))
+    portal = start_portal(lambda: ScreenshotPortal(frame))
+    return {edition: check_screenshot_launchers(edition, portal, pointer)
+            for edition in ("dezirclip", "dzc-desktop")}
+
+
+def desktop_startup_results(pointer):
+    require_layer_shell = json.loads((FIXTURE / "plan.json").read_text())["require_layer_shell"]
+    portal = start_portal(ShortcutPortal) if (FIXTURE / "wtype").is_file() else None
+    results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
+    results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
+    if require_layer_shell:
+        results["dezirclip"]["quick_ring_docking"] = check_desktop(
+            "dezirclip", pointer, portal, scenario="ring")
+    tray_bus, tray_items = register_tray_host()
+    try:
+        results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, portal, tray_items)
+        results["dzc-desktop"]["system_search_launcher"] = check_desktop(
+            "dzc-desktop", pointer, portal, tray_items, scenario="search")
+        if require_layer_shell:
+            results["dzc-desktop"]["quick_ring_docking"] = check_desktop(
+                "dzc-desktop", pointer, portal, tray_items, scenario="ring")
+        if portal is not None:
+            results["dzc-desktop"]["sequential_paste_into_focused_editor"] = check_desktop(
+                "dzc-desktop", pointer, portal, scenario="sequence")
+            print("dzc-desktop sequential paste into focused editor passed", flush=True)
+    finally:
+        tray_bus.close_sync(None)
+    return results
+
+
 if __name__ == "__main__":
     if (os.environ.get("XDG_RUNTIME_DIR") != "/fixture/runtime"
             or os.environ.get("DISPLAY")
@@ -1370,9 +1540,13 @@ if __name__ == "__main__":
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
     Atspi.init()
-    require_layer_shell = json.loads((FIXTURE / "plan.json").read_text())["require_layer_shell"]
-    portal = ShortcutPortal.start() if (FIXTURE / "wtype").is_file() else None
-    with (FIXTURE / "pointer.stderr.log").open("wb") as errors:
+    if sys.argv[1:] == ["--screenshot-launchers"]:
+        scenario, exercise, pointer_log = "screenshot-launchers", screenshot_launcher_results, "screenshot-pointer.stderr.log"
+    elif not sys.argv[1:]:
+        scenario, exercise, pointer_log = "desktop-startup", desktop_startup_results, "pointer.stderr.log"
+    else:
+        raise SystemExit("Unknown private Wayland desktop scenario")
+    with (FIXTURE / pointer_log).open("wb") as errors:
         pointer = subprocess.Popen(
             ["/fixture/platform-tests", "--ignored", "--exact",
              "wayland::pointer_fixture::move_private_wayland_pointer", "--nocapture"],
@@ -1380,25 +1554,7 @@ if __name__ == "__main__":
         )
         try:
             pointer_reply(pointer, b"fixture-pointer-ready")
-            results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
-            results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
-            if require_layer_shell:
-                results["dezirclip"]["quick_ring_docking"] = check_desktop(
-                    "dezirclip", pointer, portal, scenario="ring")
-            tray_bus, tray_items = register_tray_host()
-            try:
-                results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, portal, tray_items)
-                results["dzc-desktop"]["system_search_launcher"] = check_desktop(
-                    "dzc-desktop", pointer, portal, tray_items, scenario="search")
-                if require_layer_shell:
-                    results["dzc-desktop"]["quick_ring_docking"] = check_desktop(
-                        "dzc-desktop", pointer, portal, tray_items, scenario="ring")
-                if portal is not None:
-                    results["dzc-desktop"]["sequential_paste_into_focused_editor"] = check_desktop(
-                        "dzc-desktop", pointer, portal, scenario="sequence")
-                    print("dzc-desktop sequential paste into focused editor passed", flush=True)
-            finally:
-                tray_bus.close_sync(None)
+            results = exercise(pointer)
         finally:
             pointer.stdin.close()
             try:
@@ -1410,4 +1566,4 @@ if __name__ == "__main__":
                 raise
             finally:
                 pointer.stdout.close()
-    (FIXTURE / "desktop-startup.json").write_text(json.dumps(results, indent=2) + "\n")
+    (FIXTURE / f"{scenario}.json").write_text(json.dumps(results, indent=2) + "\n")

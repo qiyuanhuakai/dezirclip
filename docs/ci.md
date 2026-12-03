@@ -70,7 +70,7 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 | Windows 原生剪贴板和阻塞 UI 的中键钩子 | Windows 桌面任务 | 真实剪贴板用例在同一测试进程串行执行。中键钩子复用 MyGo 库验收使用的 Go 测试程序，并确认用例实际通过 |
 | Linux 原生剪贴板、输入和快捷键 | Linux Rust 开发任务 | 复用当轮 Cargo JSON 中的 Platform 单测程序，在私有 Xvfb/DBus 中执行。精确核对 15 项实际结果，包含 XFixes 服务器重启和无合成器的 Wayland 建连取消 |
 | Wayland 原生剪贴板 | `source-acceptance` 与 `full` 的 Linux Rust 核心测试 | 复用同次 Cargo 测试产生的 Platform 单测程序、正式 CLI 和锁定版本的协议 XML。在关闭 XWayland 的独立 Sway 中检查 MIME 读写、所有权生命周期、断连和能力缺失，保留脱离用户会话的验收日志 |
-| Wayland 双桌面交互 | `full` 的 Linux x64 桌面任务 | 复用本轮 Tauri、MyGo、CLI 和 Service，构建私有虚拟指针夹具。验收标题栏拖动与贴边、真实文件拖入、预览、唤回搜索、顺序粘贴，以及双环快贴在三条边上的收起、焦点归还和原位展开。日志附有两个桌面的真实进程与输入哈希 |
+| Wayland 双桌面交互 | `full` 的 Linux x64 桌面任务 | 复用本轮 Tauri、MyGo、CLI 和 Service，构建私有虚拟指针夹具。验收标题栏拖动与贴边、真实文件拖入、预览、唤回搜索、顺序粘贴，以及双环快贴在三条边上的收起、焦点归还和原位展开。截图启动器在独立 D-Bus 会话中验证全屏冷启动、驻留区域截图和禁用设置，模拟门户只提供截图接口。日志附有两个桌面的真实进程与输入哈希 |
 
 ## 测试入口与证据种类
 

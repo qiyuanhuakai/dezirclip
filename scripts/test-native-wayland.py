@@ -205,8 +205,8 @@ def inside():
             verify_capabilities(env)
         if config["desktop_startup"]:
             desktop_timeout = 120 if config["require_layer_shell"] else 95
-            run("desktop-startup", ["/usr/bin/dbus-run-session", "--", "/usr/bin/python3",
-                                    "/fixture/desktop-startup.py"], env, timeout=desktop_timeout)
+            desktop_command = ["/usr/bin/dbus-run-session", "--", "/usr/bin/python3", "/fixture/desktop-startup.py"]
+            run("desktop-startup", desktop_command, env, timeout=desktop_timeout)
             report["desktop_startup"] = json.loads((root / "desktop-startup.json").read_text())
             if config["require_layer_shell"]:
                 for edition in ("dezirclip", "dzc-desktop"):
@@ -218,6 +218,13 @@ def inside():
                     if (set(rings) != {"top", "left", "right"}
                             or not all(result["focus_returned"] is True for result in rings.values())):
                         raise RuntimeError(f"{edition} must verify Quick Paste ring docking and focus at all three edges")
+                run("screenshot-launchers", [*desktop_command, "--screenshot-launchers"], env, timeout=55)
+                screenshots = json.loads((root / "screenshot-launchers.json").read_text())
+                expected = {"cold_full": [1280, 720], "resident_region": [280, 165],
+                            "disabled_without_portal_request": True}
+                if screenshots != {"dezirclip": expected, "dzc-desktop": expected}:
+                    raise RuntimeError("Both desktops must verify cold, resident and disabled screenshot launchers")
+                report["screenshot_launchers"] = screenshots
         if config["desktop_only"]:
             report["status"] = "passed"
             return
@@ -303,7 +310,7 @@ def main():
     parser.add_argument("--desktop-only", action="store_true",
                         help="Verify the two desktops and the active Wayland protocol")
     parser.add_argument("--require-layer-shell", action="store_true",
-                        help="Require both desktops to exercise live dragging and three docking edges")
+                        help="Require desktop dragging, docking and screenshot launchers on the private output")
     parser.add_argument("--keyboard-fixture", type=checked_file,
                         help="Use this wtype binary to give the private desktop test a Wayland keyboard")
     parser.add_argument("--expected-protocol", choices=["ext", "wlr"], required=True)

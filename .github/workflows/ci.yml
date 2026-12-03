@@ -619,7 +619,7 @@ jobs:
         run: |
           wayland_desktop=()
           if [[ "$DZC_CI_WAYLAND_DESKTOP" == true ]]; then
-            wayland_desktop=(sway wtype gir1.2-gtk-3.0)
+            wayland_desktop=(sway wtype gir1.2-gtk-3.0 libgtk-layer-shell0)
           fi
           sudo apt-get update
           sudo apt-get install -y \

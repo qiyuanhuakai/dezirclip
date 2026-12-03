@@ -99,6 +99,7 @@ const ToolsCaptureSection = ({
          report.window_interactions?.screenshot.availability.status === "available"));
     const screenshotAvailable = desktopInteractions || portalScreenshot;
     const quickCopy = Boolean(report?.native_wayland && (report.write.availability.status === "available" || foregroundClipboard));
+    const quickPasteEdgeDocking = desktopInteractions || report?.quick_paste_edge_docking === true;
     const [captureError, setCaptureError] = useState<string | null>(null);
     const [capturing, setCapturing] = useState(false);
     const [openingQuickPaste, setOpeningQuickPaste] = useState(false);
@@ -209,7 +210,9 @@ const ToolsCaptureSection = ({
             </div>}
             {quickPasteEnabled && quickPasteLayout === "ring" &&
                 [{ key: "quick_paste_full_sectors", max: 12, fallback: 8 },
-                 { key: "quick_paste_half_sectors", max: 8, fallback: 5 }].map(({ key, max, fallback }) => {
+                 { key: "quick_paste_half_sectors", max: 8, fallback: 5 }]
+                .filter(({ key }) => key !== "quick_paste_half_sectors" || quickPasteEdgeDocking)
+                .map(({ key, max, fallback }) => {
                     const options = Array.from({ length: max - 2 }, (_, index) => {
                         const value = String(index + 3);
                         return { value, label: value };
