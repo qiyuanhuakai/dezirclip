@@ -10,6 +10,25 @@ from scripts import ci_desktop_binaries
 
 
 class DesktopCompanionGuardTests(unittest.TestCase):
+    def test_native_fixture_targets_share_the_companion_build(self):
+        for platform, target, with_fixtures, examples in (
+            ("posix", "", True, ["ipc_protocol_fixture", "video_preview_fixture"]),
+            ("nt", "", True, ["ipc_protocol_fixture", "video_preview_fixture",
+                              "windows_service_paste_acceptance", "native_crash_fixture"]),
+            ("nt", "aarch64-pc-windows-msvc", False, []),
+        ):
+            with self.subTest(platform=platform, target=target), patch.object(ci_desktop_binaries.os, "name", platform), \
+                    patch.object(ci_desktop_binaries.subprocess, "run") as run:
+                ci_desktop_binaries.build_companions(target, with_fixtures=with_fixtures)
+                run.assert_called_once()
+                command, = run.call_args.args
+                self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == "--example"], examples)
+                self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == "--bin"], ["dzc", "dzc-service"])
+                features = command[command.index("--features") + 1].split(",")
+                self.assertEqual(features[:2], ["dzc-cli/native-screen", "dzc-service/native-screen"])
+                self.assertEqual("dzc-platform/ipc" in features, with_fixtures)
+                self.assertEqual([command[i + 1] for i, arg in enumerate(command) if arg == "--target"], [target] if target else [])
+
     def test_desktop_and_cli_must_come_from_normal_cargo_test_binaries(self):
         for binary, crate, feature in (
             ("dezirclip", "src-tauri", "desktop"),

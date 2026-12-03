@@ -16,7 +16,7 @@
 | `mode=source-acceptance` 或 Release 复用调用 | 前端、Rust 与 Go 开发检查，Linux / Windows x64 的源码、真实客户端和桌面验收，写出绑定候选提交和 attempt 的凭据 | Linux x64 包含隔离 Sway 下的两端原生界面操作。正常 tag 的独立打包和最终包验收按下文执行 |
 | 手动触发 Release 的 `mode=verify-source-candidate` | 指定分支提交走正式 tag 使用的同一源码验收 | 仅有读取源码和 Actions 的权限，输出验收记录和准入凭据 |
 | 手动触发 Release 的 `mode=verify-standalone-candidate` | 指定分支提交走正式 tag 使用的四目标 CLI 归档构建和解包验收 | 上传四份 CI 归档及校验文件，使用源码已声明的版本 |
-| 手动触发 Release 的 `mode=verify-release-builds` | 正式 Release 的四目标双桌面、兼容 CLI 构建及包内容检查 | 各桌面作业使用独立临时签名密钥，按本轮固定 artifact ID 核对 40 项归档、签名和校验文件 |
+| 手动触发 Release 的 `mode=verify-release-builds` | 正式 Release 的四目标双桌面、兼容 CLI 构建及包内容检查 | 各桌面作业使用独立临时签名密钥，按本轮固定 artifact ID 核对候选版本对应的归档、签名和校验文件 |
 | 手动触发 Release 的 `mode=verify-rehearsed-runtime` | 复用同一分支上已通过的打包预演产物运行原生验收 | Windows x64 两种桌面和 Linux 两种架构下载原 run/attempt 的固定 artifact，从已发布的 v0.2.0-rc5 验证升级 |
 | `v*` tag push | draft、四目标 standalone、四目标双桌面构建与验收、候选封存、公开与通道同步 | 以本页“正常 tag 发布”部分的实际门槛为准 |
 
@@ -44,11 +44,13 @@ Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正�
 
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-standalone-candidate` 核对分支候选的独立 CLI 归档。复用正式发布的 package-only 作业，构建后实际解包验证。Linux 两个架构各在三种发行版中运行，Windows x64 执行隔离 CLI 场景，并从可运行的解包程序读出 BuildInfo 核对源码提交和目标。Windows ARM64 核对架构、静态 CRT 和二进制内嵌提交。正式 tag 直接核对源码版本与标签一致后再构建。
 
-使用 `gh workflow run release.yml --ref <branch> -f mode=verify-release-builds` 验收指定提交的完整打包。桌面构建从源码读取候选版本，签名步骤使用存放于各 runner 临时目录中的密钥。产物在 `desktop-rehearsal-*` 命名下上传。只读汇总作业按本次 attempt 的 8 个 producer artifact ID 读回，验证测试签名、文件集合及包内程序的架构、内嵌提交和哈希，输出 `release-build-rehearsal.json`。正式 tag 的上传任务核对 release 产物名称和生产签名，并拒绝带预演凭据的包。安装升级、草稿上传与读回、40+1 封存和通道发布继续使用各自的正式验收门槛。
+使用 `gh workflow run release.yml --ref <branch> -f mode=verify-release-builds` 验收指定提交的完整打包。桌面构建从源码读取候选版本，签名步骤使用存放于各 runner 临时目录中的密钥。产物在 `desktop-rehearsal-*` 命名下上传。只读汇总作业按本次 attempt 的 8 个 producer artifact ID 读回，验证测试签名、文件集合及包内程序的架构、内嵌提交和哈希，输出 `release-build-rehearsal.json`。正式 tag 的上传任务核对 release 产物名称和生产签名，并拒绝带预演凭据的包。安装升级、草稿上传与读回、候选封存和通道发布继续使用各自的正式验收门槛。
 
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-rehearsed-runtime -f release-run-id=<run> -f release-run-attempt=<attempt>` 在同一分支验收原打包预演的最终字节。先核对原 run 的工作流、提交和成功的 producer，再按 artifact ID 下载验签凭据及测试包。Windows x64 安装、升级、重装、卸载并用 UI Automation 核对主窗口。Linux 双架构运行实际 X11 桌面以及包管理器事务，x64 直接安装原预演的 Arch 包。报告携带原生产 run 和当前验收 run 的身份。
 
 tag 源码准入的 Tauri 任务会恢复可用的 Rust 缓存，跳过本 tag 独占缓存的保存步骤。手动源码准入实跑中，Windows 桌面任务最后的 Rust 缓存保存耗时 1 分 46 秒。跨 tag 的缓存访问范围见 [GitHub 缓存说明](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache)。 [手动源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46122651572)
+
+能运行原生测试的桌面作业用一次 Cargo 构建产出配套 CLI、Service 和本次任务需要的验收程序。Rust／Go 通信、采集租约、媒体首帧、Windows 异常日志和 Service 模式粘贴各自执行。Windows x64 的 `source-acceptance` 关闭这轮开发和测试构建的调试符号，独立 Windows 崩溃诊断继续按原方式生成符号。
 
 PR 更新和新的 master push 会取消同组旧 CI。手动 full 不适用该取消条件。Windows ABBA、Darwin 专项和候选源码验收各用自己的并发组。普通开发检查和手动 `mode=development` 使用开发组，可以在同一分支的 ABBA 采样期间执行。普通日常检查的耗时目标仍为 10 分钟以内；排队、外部下载和真实原生验收耗时须分别记录，超时或取消不能算成功。
 
@@ -113,15 +115,15 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 ## 正常 tag 发布
 
-`release.yml` 并行创建 draft、构建产物与执行候选源码验收。standalone 上传等待其构建和 draft，按当前 attempt 的固定 artifact ID 下载四份归档，核对校验文件、绑定 draft ID 并读回已上传 asset。桌面上传任务按源码 SHA 和 attempt 下载四个生产 artifact ID 对应的文件，先验证 12 个签名和 20 份桌面归档，再绑定 draft ID 上传。归档检查核对安装路径、可执行文件架构和适用的包元数据，并确认 Arch 二进制和 AUR 配方对应候选中的 Debian 包。Windows x64 的 Tauri 和 MyGo 安装包各交给独立 runner。验证从固定签名旧版 v0.2.0 升级、三个安装文件的 SHA-256、启动、重装、卸载和数据保留。独立封存任务按固定 artifact ID 下载源码记录、上传读回以及 Windows 和 Linux 的原生验收。封存附件绑定原 draft ID、每项资产的摘要、原 producer 及预期更新 manifest。正常 tag 的公开任务需要封存 job 成功，并独立核对原封存资产身份、签名与写入前后的远端状态。 [发布脚本](../scripts/updater-release.mjs)
+`release.yml` 并行创建 draft、构建产物与执行候选源码验收。standalone 上传等待其构建和 draft，按当前 attempt 的固定 artifact ID 下载四份归档，核对校验文件、绑定 draft ID 并读回已上传 asset。桌面上传任务按源码 SHA 和 attempt 下载四个生产 artifact ID 对应的文件，自 v0.3.0-alpha.4 起验证 16 个签名和 20 份桌面归档，再绑定 draft ID 上传。归档检查核对安装路径、可执行文件架构和适用的包元数据，并确认 Arch 二进制和 AUR 配方对应候选中的 Debian 包。Windows x64 的 Tauri 和 MyGo 安装包各交给独立 runner。验证从固定签名旧版 v0.2.0 升级、三个安装文件的 SHA-256、启动、重装、卸载和数据保留。独立封存任务按固定 artifact ID 下载源码记录、上传读回以及 Windows 和 Linux 的原生验收。封存附件绑定原 draft ID、每项资产的摘要、原 producer 及预期更新 manifest。正常 tag 的公开任务需要封存 job 成功，并独立核对原封存资产身份、签名与写入前后的远端状态。 [发布脚本](../scripts/updater-release.mjs)
 
 上传后以四个为一组并发流式读回资产，逐项核对服务器资产 ID、字节数和 SHA-256。公开和同步前的独立校验继续执行。
 
 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 CLI 和 Service，随后 Tauri 打包阶段复用已暂存的二进制，MyGo 使用相同目录。独立 CLI 下载保持原 ABI 构建边界。生产 Web bundle 的浏览器测试在源码验收执行一次。本地以同一路径构建并解包 Windows x64 NSIS 和 Linux x64 deb，两个 helper 的 SHA-256 和实际 CLI/MCP 集成通过。
 
-历史基线 `v0.2.0` 的 tag push 首次运行，从触发到公开和更新通道同步任务完成用时 18 分 09 秒。当前架构候选的首次发布总耗时仍需实测。 [v0.2.0 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/45952455038)
+历史基线 `v0.2.0` 的 tag push 首次运行，从触发到公开和更新通道同步任务完成用时 18 分 09 秒。`v0.3.0-alpha.4` 第一次运行从开始到通道同步结束用时 22 分 57 秒，总耗时 22 分 58 秒。关键路径上的 Windows x64 源码验收用时 20 分 31 秒。本次 Cargo 合并之后的托管首跑耗时仍待测量。 [v0.2.0 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/45952455038) [alpha.4 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46441824610) [alpha.4 Windows x64 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46441824610/job/141928700295)
 
-当前门槛保留仓库/tag/SHA/run/attempt、必需 job、资产目录及时间、签名/版本/文件名、updater 下载读回和防降级检查。恢复含 Arch 资产的候选时也核对原 Release run 的源码验收工作。只读的 `replay-windows-candidate` 已用公开签名安装包验证两个桌面从 v0.2.0-rc5 升到 v0.2.0。未创建新 release，也未切换更新通道。Linux x64 和 ARM64 已对 v0.2.0 的 AppImage、DEB 和 RPM 执行隔离启动验收。Linux 最终包检查并行启动 Ubuntu 和 Fedora 的隔离容器，用 `dpkg`、`rpm` 验证两个桌面的安装、从固定上一版本升级、重装、卸载及 profile 保留。候选封存核对这四组包管理器结果及安装后程序的哈希。只读重放使用 v0.2.0-rc5 和 v0.2.0，已在 Linux x64 和 ARM64 各通过四组原生事务和六份最终包的 X11 运行。正常 tag 使用 v0.2.0 作为基线。Linux x64 tag 验收另用无网络 Arch 容器对两份原始候选包执行 pacman 安装、升级、重装和卸载，封存核对原始归档摘要与三个已安装程序的摘要。已发布的 v0.2.0 没有 Arch 包，升级起点沿用验证过签名的 Debian 字节和同一生产配方，三个旧程序与 dpkg 实装结果逐一比对。只读重放也从已验证的 Debian 包重建当前侧的 Arch 包。真实 40+1 tag 链路和首次总耗时仍待实测。 [双桌面 Windows 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46040562056) [双架构 Linux 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46133365670)
+当前门槛保留仓库/tag/SHA/run/attempt、必需 job、资产目录及时间、签名/版本/文件名、updater 下载读回和防降级检查。恢复含 Arch 资产的候选时也核对原 Release run 的源码验收工作。只读的 `replay-windows-candidate` 已用公开签名安装包验证两个桌面从 v0.2.0-rc5 升到 v0.2.0。未创建新 release，也未切换更新通道。Linux x64 和 ARM64 已对 v0.2.0 的 AppImage、DEB 和 RPM 执行隔离启动验收。Linux 最终包检查并行启动 Ubuntu 和 Fedora 的隔离容器，用 `dpkg`、`rpm` 验证两个桌面的安装、从固定上一版本升级、重装、卸载及 profile 保留。候选封存核对这四组包管理器结果及安装后程序的哈希。只读重放使用 v0.2.0-rc5 和 v0.2.0，已在 Linux x64 和 ARM64 各通过四组原生事务和六份最终包的 X11 运行。正常 tag 使用 v0.2.0 作为基线。Linux x64 tag 验收另用无网络 Arch 容器对两份原始候选包执行 pacman 安装、升级、重装和卸载，封存核对原始归档摘要与三个已安装程序的摘要。已发布的 v0.2.0 没有 Arch 包，升级起点沿用验证过签名的 Debian 字节和同一生产配方，三个旧程序与 dpkg 实装结果逐一比对。只读重放也从已验证的 Debian 包重建当前侧的 Arch 包。[双桌面 Windows 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46040562056) [双架构 Linux 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46133365670)
 
 ### 当前发布资产集合
 
@@ -131,15 +133,15 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 |---|---|---:|
 | Tauri updater | Windows x64/ARM64 NSIS、Linux x64/ARM64 AppImage，各带 `.sig` | 8 |
 | Tauri deb | amd64/arm64，各带 `.sig` | 4 |
-| Tauri rpm | x86_64/aarch64 | 2 |
+| Tauri rpm | x86_64/aarch64，各带 `.sig` | 4 |
 | MyGo updater | Windows x64/ARM64 NSIS、Linux x64/ARM64 AppImage，各带 `.sig` | 8 |
 | MyGo deb | amd64/arm64，各带 `.sig` | 4 |
-| MyGo rpm | x86_64/aarch64 | 2 |
+| MyGo rpm | x86_64/aarch64，各带 `.sig` | 4 |
 | standalone CLI | 四目标 archive，各带 `.sha256` | 8 |
 | Arch Linux x86_64 | Tauri 和 MyGo 各有一个 pacman 包和一个 AUR 配方归档 | 4 |
-| 合计 | 28 个原桌面文件 + 8 个 standalone 文件 + 4 个 Arch 文件 | **40** |
+| 合计 | 32 个桌面文件 + 8 个 standalone 文件 + 4 个 Arch 文件 | **44** |
 
-含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。当前发布要求 40 项产品资产和唯一的 `dezirclip-candidate.json`，拒绝其它附件和 Flatpak。两种 Windows 桌面均只分发安装器。产品和封存附件分别受上传 job 和封存 job 的时间约束。
+含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，发布目录只接受 44 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
 
 手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存被取消但附件已上传，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
 
@@ -166,9 +168,9 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 | 缺口 | 定位与解释 |
 |---|---|
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
-| 当前候选与发布闭环仍待实测 | 新 tag 完整发布链、首次总耗时，以及实际取消封存后的托管恢复均待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
+| 当前候选和中断恢复 | alpha.4 的正常 tag 已发布并同步通道。当前拆分候选需复验托管完整链路与首次耗时，实际取消封存后的托管恢复也待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
 
-源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 的产品目录包含 40 项。Windows ARM64 产物按现有交叉构建级别验收。
+源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 和 RPM 签名的产品目录包含 44 项。Windows ARM64 产物按现有交叉构建级别验收。
 
 ## 名称消费者、产物命名与仓库外设置
 

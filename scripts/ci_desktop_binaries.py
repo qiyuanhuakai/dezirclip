@@ -11,11 +11,19 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def build_companions(target):
+def build_companions(target, with_fixtures=False):
     target_args = ["--target", target] if target else []
-    subprocess.run(["cargo", "build", "--locked", "-p", "dzc-cli", "-p", "dzc-service",
-                    "--no-default-features", "--features", "dzc-cli/native-screen,dzc-service/native-screen",
-                    "--bin", "dzc", "--bin", "dzc-service", *target_args], cwd=ROOT, check=True)
+    packages = ["-p", "dzc-cli", "-p", "dzc-service"]
+    features = ["dzc-cli/native-screen", "dzc-service/native-screen"]
+    targets = ["--bin", "dzc", "--bin", "dzc-service"]
+    if with_fixtures:
+        packages += ["-p", "dzc-platform"]
+        features.append("dzc-platform/ipc")
+        targets += ["--example", "ipc_protocol_fixture", "--example", "video_preview_fixture"]
+        if os.name == "nt":
+            targets += ["--example", "windows_service_paste_acceptance", "--example", "native_crash_fixture"]
+    subprocess.run(["cargo", "build", "--locked", *packages, "--no-default-features",
+                    "--features", ",".join(features), *targets, *target_args], cwd=ROOT, check=True)
 
 
 def executable_digest(path):
@@ -113,8 +121,8 @@ def test_windows_workspace():
 
 if __name__ == "__main__":
     target = os.environ.get("DZC_COMPANION_TARGET", "")
-    if sys.argv[1:] == ["build"]:
-        build_companions(target)
+    if sys.argv[1:] in (["build"], ["build", "--with-fixtures"]):
+        build_companions(target, with_fixtures=len(sys.argv) == 3)
     elif sys.argv[1:] == ["test-embedded-desktop"]:
         test_embedded_desktop()
     elif sys.argv[1:] == ["build-wayland-pointer-fixture"]:
@@ -124,5 +132,5 @@ if __name__ == "__main__":
     elif len(sys.argv) > 2 and sys.argv[1] == "protect":
         protect_companions(sys.argv[2:], target)
     else:
-        sys.exit("Expected build, test-embedded-desktop, build-wayland-pointer-fixture, "
+        sys.exit("Expected build [--with-fixtures], test-embedded-desktop, build-wayland-pointer-fixture, "
                  "test-windows-workspace, or protect <command>")

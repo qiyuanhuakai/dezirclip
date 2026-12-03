@@ -686,6 +686,11 @@ jobs:
               output.write('CARGO_PROFILE_DEV_DEBUG=0\nCARGO_PROFILE_TEST_DEBUG=0\n')
           print('DEZIRCLIP_CI_DISK', encoded, flush=True)
 
+      - name: Limit debug data for Windows source acceptance builds
+        if: needs.ci-desktop-plan.outputs.mode == 'source-acceptance' && matrix.name == 'windows-x86_64'
+        shell: bash
+        run: printf 'CARGO_PROFILE_DEV_DEBUG=0\nCARGO_PROFILE_TEST_DEBUG=0\n' >> "$GITHUB_ENV"
+
       - name: Cache Rust artifacts
         uses: swatinem/rust-cache@v2
         with:
@@ -750,21 +755,20 @@ jobs:
           pnpm run surface:build
           pnpm run desktop:mygo:build
 
-      - name: Build the native local IPC interoperability fixture
-        if: matrix.can_test
-        run: cargo build --locked -p dzc-platform --features ipc --example ipc_protocol_fixture
+      - name: Build standalone CLI and Service for desktop acceptance
+        run: python -B scripts/ci_desktop_binaries.py build ${{ matrix.can_test && '--with-fixtures' || '' }}
 
       - name: Test shared Windows settings ownership and rollback
         if: matrix.can_test && runner.os == 'Windows'
         run: |
-          cargo test --locked -p dzc-platform system_settings::
+          cargo test --locked -p dzc-platform --lib system_settings::
 
       - name: Verify shared Explorer restart on disposable Windows desktop
         if: matrix.can_test && runner.os == 'Windows'
         env:
           DZC_TEST_RESTART_EXPLORER: '1'
         run: |
-          cargo test --locked -p dzc-platform system_settings::explorer_restart_on_disposable_runner -- --ignored --exact
+          cargo test --locked -p dzc-platform --lib system_settings::explorer_restart_on_disposable_runner -- --ignored --exact
 
       - name: Verify native Rust and Go protocol compatibility
         if: matrix.can_test
@@ -781,9 +785,6 @@ jobs:
       - name: Test desktop tooling in its platform environment
         if: matrix.can_test
         run: python -B -m scripts.ci_contracts desktop
-
-      - name: Build standalone CLI and Service for desktop acceptance
-        run: python -B scripts/ci_desktop_binaries.py build
 
       - name: Test Tauri crate
         id: tauri-tests
@@ -883,7 +884,7 @@ jobs:
 
       - name: Verify isolated media and native exception diagnostics
         if: matrix.can_test
-        run: python scripts/tests/media-preview.py
+        run: python scripts/tests/media-preview.py --prebuilt target/debug/examples
 
       - name: Verify MyGo Native history and clipboard on X11
         if: runner.os == 'Linux' && matrix.can_test
@@ -1084,17 +1085,6 @@ jobs:
             !${{ runner.temp }}/dezirclip-surface-*/environment/**
             !${{ runner.temp }}/dezirclip-surface-*/candidate/**
           if-no-files-found: warn
-
-      - name: Build disposable Windows Service paste client
-        if: runner.os == 'Windows' && matrix.can_test
-        timeout-minutes: 12
-        shell: python
-        run: |
-          import os, struct, subprocess, sys
-          assert sys.platform == 'win32' and struct.calcsize('P') == 8
-          assert os.environ.get('GITHUB_ACTIONS') == 'true' and os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'
-          assert os.environ.get('GITHUB_REPOSITORY') == 'qiyuanhuakai/dezirclip'
-          subprocess.run(['cargo', 'build', '--locked', '-p', 'dzc-service', '--example', 'windows_service_paste_acceptance'], check=True, timeout=600)
 
       - name: Verify real Service-mode paste target binding on disposable Windows
         if: runner.os == 'Windows' && matrix.can_test
