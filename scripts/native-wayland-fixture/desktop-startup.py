@@ -469,6 +469,117 @@ def move_relative(pointer, dx, dy):
     pointer_reply(pointer, b"fixture-pointer-moved")
 
 
+def quick_ring_geometry(trace):
+    layers = mapped_layer_roles(trace)
+    if len(layers) != 1:
+        return None
+    role, _ = layers[0]
+    log = trace.read_text(errors="replace")
+    mapping = next(match for match in reversed(list(LAYER_SURFACE.finditer(log))) if match[1] == role)
+    events = log[mapping.end():]
+    prefix = re.escape(role)
+    sizes = re.findall(prefix + r"\.configure\(\d+, (\d+), (\d+)\)", events)
+    if not sizes:
+        return None
+    width, height = map(int, sizes[-1])
+    margins = re.findall(prefix + r"\.set_margin\((\d+), 0, 0, (\d+)\)", events)
+    if margins:
+        y, x = map(int, margins[-1])
+    else:
+        x, y = (1280 - width) // 2, (720 - height) // 2
+    return x, y, width, height
+
+
+def check_quick_ring(resident, executable, trace, pointer, env, text):
+    center = (640, 360)
+    full = (420, 140, 440, 440)
+    edges = {
+        "top": ((640, 12), (420, 0, 440, 224), (602, 0, 76, 24), (640, 21)),
+        "left": ((12, 360), (0, 140, 224, 440), (0, 322, 24, 76), (29, 360)),
+        "right": ((1268, 360), (1056, 140, 224, 440), (1256, 322, 24, 76), (1251, 360)),
+    }
+
+    def ring_entry():
+        return visible_control(text, exact=True)
+
+    def drag(start, end):
+        point_at(pointer, *start)
+        change_left_button(pointer, True)
+        try:
+            point_at(pointer, *end)
+        finally:
+            change_left_button(pointer, False)
+
+    def expanded(rect, description):
+        return wait(resident, lambda: quick_ring_geometry(trace) == rect and ring_entry(),
+                    f"{executable} {description}")
+
+    keyboard = subprocess.Popen(["/fixture/wtype", "-s", "60000"], env=env)
+    editor = subprocess.Popen(["/usr/bin/python3", "-c", """
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+window = Gtk.Window(title="Quick Paste focus fixture")
+entry = Gtk.Entry()
+entry.get_accessible().set_name("Quick Paste focus editor")
+window.add(entry)
+window.show_all()
+entry.grab_focus()
+Gtk.main()
+"""], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        expanded(full, "did not open a centered full ring")
+        wait(resident, lambda: visible_control("Quick Paste focus editor"),
+             "The independent focus fixture did not open")
+        results = {}
+        editor_text = ""
+        for edge, (drop, half, tab, grip) in edges.items():
+            drag(center, drop)
+            expanded(half, f"did not dock its half ring at {edge}")
+            point_at(pointer, 1278, 718)
+
+            def tucked():
+                if keyboard.poll() is not None:
+                    raise RuntimeError("The private virtual keyboard exited")
+                entry = visible_control("Quick Paste focus editor")
+                if (quick_ring_geometry(trace) == tab and ring_entry() is None and entry
+                        and entry.get_state_set().contains(Atspi.StateType.FOCUSED)):
+                    return entry
+
+            entry = wait(resident, tucked, f"{executable} did not tuck at {edge} and release focus")
+            typed = edge + " "
+            subprocess.run(["/fixture/wtype", typed], env=env, check=True, timeout=5)
+            editor_text += typed
+            wait(resident, lambda: Atspi.Text.get_text(entry, 0, -1) == editor_text,
+                 f"{executable} did not return keyboard input to the editor at {edge}")
+            x, y, width, height = tab
+            point_at(pointer, x + width // 2, y + height // 2)
+            expanded(half, f"did not restore the same half ring at {edge}")
+            drag(grip, center)
+            expanded(full, f"did not return to a centered full ring from {edge}")
+            results[edge] = {"half": half, "tab": tab, "focus_returned": True}
+
+        entry = expanded(full, "lost the history item")
+        assert Atspi.Action.do_action(entry, 0), f"{executable} rejected the ring entry action"
+
+        def copied():
+            result = subprocess.run(
+                ["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
+                env=env, capture_output=True, timeout=4,
+            )
+            return result.returncode == 0 and result.stdout.decode() == text
+
+        wait(resident, copied, f"{executable} did not copy the selected ring entry")
+        wait(resident, lambda: not mapped_layer_roles(trace),
+             f"{executable} did not dismiss the ring after copying")
+        return results
+    finally:
+        editor.terminate()
+        keyboard.terminate()
+        editor.wait(timeout=5)
+        keyboard.wait(timeout=5)
+
+
 def history_origin(trace, *, committed=False):
     toplevel = main_window()
     if toplevel:
@@ -955,7 +1066,7 @@ import sys
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 window = Gtk.Window(title="Fixture File Drag Source")
 window.set_decorated(False)
 button = Gtk.Button(label="Drag the synthetic PNG")
@@ -963,7 +1074,10 @@ button.drag_source_set(Gdk.ModifierType.BUTTON1_MASK,
                        [Gtk.TargetEntry.new("text/uri-list", 0, 0)], Gdk.DragAction.COPY)
 def offer(_widget, _drag, data, *_rest):
     if data.set_uris([sys.argv[1]]):
-        print("file URI offered", flush=True)
+        def delivered():
+            print("file URI delivered", flush=True)
+            return False
+        GLib.idle_add(delivered)
 button.connect("drag-data-get", offer)
 button.connect("drag-begin", lambda *_: print("drag started", flush=True))
 def log_pointer(event):
@@ -982,8 +1096,11 @@ Gtk.main()
                                   env={**env, "WAYLAND_DEBUG": ""}, stdout=log, stderr=subprocess.STDOUT)
         try:
             node = wait(source, lambda: compositor_window("Fixture File Drag Source"), "GTK drag source did not map")
-            command = f"[con_id={node['id']}] floating enable, resize set 200 100, move position 980 460"
+            command = f"[con_id={node['id']}] floating enable, border none, resize set 200 100, move position 980 460"
             subprocess.run(["/fixture/swaymsg", command], check=True, stdout=subprocess.DEVNULL, timeout=5)
+            source_rect = {"x": 980, "y": 460, "width": 200, "height": 100}
+            wait(source, lambda: (node := compositor_window("Fixture File Drag Source")) and node["rect"] == source_rect,
+                 "GTK drag source did not reach its configured bounds")
 
             def activate(label):
                 control = wait(resident, lambda: visible_control(label, exact=True), f"{label} control unavailable")
@@ -996,10 +1113,13 @@ Gtk.main()
 
             drag_enter = re.compile(r"wl_data_device[@#]\d+\.enter\(")
             drag_copy = re.compile(r"wl_data_offer[@#]\d+\.set_actions\(\d+, 1\)")
+            drag_motion = re.compile(r"wl_data_device[@#]\d+\.motion\(")
+            # WebKit's native adapter prefetches the URI. MyGo requests it on drop.
+            prefetch_uri = executable == "dezirclip"
 
             def drag_into_main():
-                rect = compositor_window("Fixture File Drag Source")["rect"]
-                sx, sy = rect["x"] + rect["width"] // 2, rect["y"] + rect["height"] // 2
+                sx = source_rect["x"] + source_rect["width"] // 2
+                sy = source_rect["y"] + source_rect["height"] // 2
                 x, y = history_origin(trace)
                 print(f"{executable} file drag from {(sx, sy)} to {(x + 125, y + 175)}", flush=True)
                 def source_count(event):
@@ -1007,6 +1127,7 @@ Gtk.main()
                 over = source_count("drag source pointer over")
                 pressed = source_count("drag source pressed")
                 previous = source_count("drag started")
+                delivered = source_count("file URI delivered")
                 log_start = trace.stat().st_size
                 offset = 0
 
@@ -1028,20 +1149,28 @@ Gtk.main()
                          "GTK did not start the native file drag")
                     point_at(pointer, x + 125, y + 175)
                     offset = 0
+                    delivered_offset = None
 
                     def accepted():
-                        nonlocal offset
+                        nonlocal offset, delivered_offset
                         with trace.open("rb") as log:
-                            log.seek(log_start)
+                            log.seek(log_start if delivered_offset is None else delivered_offset)
                             events = log.read().decode(errors="replace")
-                        entered = drag_enter.search(events)
-                        if entered and drag_copy.search(events, entered.end()):
+                        if delivered_offset is not None and drag_motion.search(events):
                             return True
+                        if delivered_offset is None:
+                            entered = drag_enter.search(events)
+                            if entered and drag_copy.search(events, entered.end()):
+                                if not prefetch_uri:
+                                    return True
+                                if source_count("file URI delivered") > delivered:
+                                    # Wait for one more target motion after GTK supplies the URI.
+                                    delivered_offset = trace.stat().st_size
                         offset = 1 - offset
                         point_at(pointer, x + 125 + offset, y + 175)
                         return False
 
-                    wait(resident, accepted, "The desktop did not accept the file drag with a copy action")
+                    wait(resident, accepted, "The desktop did not finish negotiating the file drop")
                 finally:
                     change_left_button(pointer, False)
 
@@ -1115,6 +1244,8 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         if scenario == "search":
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.show_search_box','false')")
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.search_hotkey','Alt+F')")
+        if scenario == "ring":
+            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.quick_paste_layout','ring')")
 
     if tagged_text:
         subprocess.run(["/fixture/dzc", "tag", "add", str(tagged_id), "Acceptance tag"], env=env, check=True,
@@ -1124,10 +1255,16 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         subprocess.run(["/fixture/dzc", "clipboard", "write", "", "--mime", "text/plain"],
                        env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
     trace = FIXTURE / (identity + "-startup.log")
-    launch = [binary, "--search"] if scenario == "search" else [binary]
+    flag = {"search": "--search", "ring": "--quick-paste"}.get(scenario)
+    launch = [binary, flag] if flag else [binary]
+    if scenario == "ring":
+        point_at(pointer, 640, 360)
     with trace.open("wb") as log:
         resident = subprocess.Popen(launch, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
+            if scenario == "ring":
+                return check_quick_ring(resident, executable, trace, pointer, env, quick_text)
+
             def hide_main():
                 hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
                 if not Atspi.Action.do_action(hide, 0):
@@ -1233,6 +1370,7 @@ if __name__ == "__main__":
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
     Atspi.init()
+    require_layer_shell = json.loads((FIXTURE / "plan.json").read_text())["require_layer_shell"]
     portal = ShortcutPortal.start() if (FIXTURE / "wtype").is_file() else None
     with (FIXTURE / "pointer.stderr.log").open("wb") as errors:
         pointer = subprocess.Popen(
@@ -1244,11 +1382,17 @@ if __name__ == "__main__":
             pointer_reply(pointer, b"fixture-pointer-ready")
             results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
             results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
+            if require_layer_shell:
+                results["dezirclip"]["quick_ring_docking"] = check_desktop(
+                    "dezirclip", pointer, portal, scenario="ring")
             tray_bus, tray_items = register_tray_host()
             try:
                 results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, portal, tray_items)
                 results["dzc-desktop"]["system_search_launcher"] = check_desktop(
                     "dzc-desktop", pointer, portal, tray_items, scenario="search")
+                if require_layer_shell:
+                    results["dzc-desktop"]["quick_ring_docking"] = check_desktop(
+                        "dzc-desktop", pointer, portal, tray_items, scenario="ring")
                 if portal is not None:
                     results["dzc-desktop"]["sequential_paste_into_focused_editor"] = check_desktop(
                         "dzc-desktop", pointer, portal, scenario="sequence")

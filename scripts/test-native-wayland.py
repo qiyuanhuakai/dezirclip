@@ -204,8 +204,9 @@ def inside():
         if config["desktop_only"]:
             verify_capabilities(env)
         if config["desktop_startup"]:
+            desktop_timeout = 120 if config["require_layer_shell"] else 95
             run("desktop-startup", ["/usr/bin/dbus-run-session", "--", "/usr/bin/python3",
-                                    "/fixture/desktop-startup.py"], env, timeout=95)
+                                    "/fixture/desktop-startup.py"], env, timeout=desktop_timeout)
             report["desktop_startup"] = json.loads((root / "desktop-startup.json").read_text())
             if config["require_layer_shell"]:
                 for edition in ("dezirclip", "dzc-desktop"):
@@ -213,6 +214,10 @@ def inside():
                     if (desktop["surface_role"] != "layer-shell" or not desktop.get("live_history_drag")
                             or set(desktop.get("layer_shell_docking", {})) != {"top", "left", "right"}):
                         raise RuntimeError(f"{edition} must exercise Layer Shell dragging and all three docking edges")
+                    rings = desktop.get("quick_ring_docking", {})
+                    if (set(rings) != {"top", "left", "right"}
+                            or not all(result["focus_returned"] is True for result in rings.values())):
+                        raise RuntimeError(f"{edition} must verify Quick Paste ring docking and focus at all three edges")
         if config["desktop_only"]:
             report["status"] = "passed"
             return
@@ -309,8 +314,8 @@ def main():
         parser.error("--desktop-only requires --desktop-dir and omits --protocol-fixture")
     if not args.desktop_only and not args.protocol_fixture:
         parser.error("--protocol-fixture is required for clipboard protocol acceptance")
-    if args.require_layer_shell and not args.desktop_dir:
-        parser.error("--require-layer-shell requires --desktop-dir")
+    if args.require_layer_shell and (not args.desktop_dir or not args.keyboard_fixture):
+        parser.error("--require-layer-shell requires --desktop-dir and --keyboard-fixture")
     if args.keyboard_fixture and not args.desktop_dir:
         parser.error("--keyboard-fixture requires --desktop-dir")
     fixtures = {"test_binary": "platform-tests", "cli": "dzc", "compositor": "compositor", "swaymsg": "swaymsg"}
