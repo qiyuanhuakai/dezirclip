@@ -13,7 +13,7 @@ import (
 )
 
 func (n *nativeMain) appearanceChanging() bool {
-	return n.backgroundFileBusy || n.themeFiles.Busy()
+	return n.backgroundFiles.Busy() || n.themeFiles.Busy()
 }
 
 func (n *nativeMain) themeFileScope() themefiles.Scope {

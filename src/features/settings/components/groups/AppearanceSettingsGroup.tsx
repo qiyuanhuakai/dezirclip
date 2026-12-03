@@ -19,6 +19,9 @@ import { supportsCustomBackground } from "../../../../shared/lib/themeRuntime";
 import { getCustomThemes, subscribeCustomThemes } from "../../../../shared/lib/themeCatalog";
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../../shared/lib/previewPreferenceClient";
+import { captureSettingsAccess } from "../../../../shared/desktop/settings";
+import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
+import { createBackgroundFiles } from "../../controller/backgroundFiles";
 
 interface LabelWithHintProps {
     label: string;
@@ -55,7 +58,7 @@ interface AppearanceSettingsGroupProps {
     setCustomBackgroundOpacity: (val: number) => void;
     surfaceOpacity: number;
     setSurfaceOpacity: (val: number) => void;
-    saveAppSetting: (key: string, val: string) => void;
+    saveAppSetting: (key: string, val: string) => void | Promise<boolean | void>;
 }
 
 type SystemFont = { family: string; is_mono: boolean; path: string };
@@ -155,23 +158,41 @@ const AppearanceSettingsGroup = ({
     const fontMainOptions = useMemo(() => fontOptions(systemFonts, false, fontMain, defaultOption), [defaultOption, systemFonts, fontMain]);
     const fontMonoOptions = useMemo(() => fontOptions(systemFonts, true, fontMono, defaultOption), [defaultOption, systemFonts, fontMono]);
 
-    const chooseBackground = async () => {
-        try {
-            const selected = await open({
-                multiple: false,
-                filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
-            });
-            if (typeof selected !== "string") return;
-            try {
-                const stats = await invoke<{ size: number }>("get_file_size", { path: selected });
-                if (stats.size > 10 * 1024 * 1024) {
-                    await message(t("background_size_error"), { title: t("error"), kind: "error" });
-                    return;
-                }
-            } catch (err) { console.warn(err); }
-            setCustomBackground(selected);
-            saveAppSetting("custom_background", selected);
-        } catch (err) { console.error(err); }
+    const [backgroundFiles] = useState(createBackgroundFiles);
+    const backgroundBusy = useSyncExternalStore(backgroundFiles.subscribe, backgroundFiles.getSnapshot);
+    useEffect(() => {
+        const unsubscribe = subscribePrivacyInvalidation(scope => { if (scope === "all") backgroundFiles.retire(); });
+        return () => {
+            unsubscribe();
+            backgroundFiles.retire();
+        };
+    }, [backgroundFiles]);
+    const changeBackground = async (kind: "choose" | "clear") => {
+        const host = getMainSettingsInstance();
+        const access = captureSettingsAccess();
+        if (!host || !access) return;
+        const isCurrent = () => access.isCurrent() && getMainSettingsInstance() === host;
+        const result = await backgroundFiles.change(kind, {
+            isCurrent,
+            async choose() {
+                const selected = await open({
+                    multiple: false,
+                    filters: [{ name: "Image", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
+                });
+                return typeof selected === "string" ? selected : null;
+            },
+            async fileSize(path) {
+                return (await invoke<{ size: number }>("get_file_size", { path })).size;
+            },
+            async save(path) {
+                setCustomBackground(path);
+                return saveAppSetting("custom_background", path);
+            },
+            reportFileSizeFailure: error => console.warn(error),
+        });
+        if (result === "too-large" && isCurrent()) {
+            await message(t("background_size_error"), { title: t("error"), kind: "error" });
+        }
     };
 
     return (
@@ -331,10 +352,8 @@ const AppearanceSettingsGroup = ({
                         <SettingsBackground label={t("custom_background")} clearLabel={t("clear_background")}
                             chooseLabel={t(customBackground ? "change_background" : "choose_background")}
                             filename={customBackground.split(/[/\\]/).pop()}
-                            onChoose={() => void chooseBackground()} onClear={() => {
-                                setCustomBackground("");
-                                saveAppSetting("custom_background", "");
-                            }}>
+                            disabled={backgroundBusy} onChoose={() => void changeBackground("choose")}
+                            onClear={() => void changeBackground("clear")}>
                             {customBackground && (
                                 <div className="setting-item column no-border" style={{ marginTop: '12px' }}>
                                     <div className="settings-range-header">

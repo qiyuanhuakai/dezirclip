@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/charactersend"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
@@ -68,7 +69,7 @@ type nativeMain struct {
 	theme, mode           string
 	importedThemes        []protocol.DesktopThemePackage
 	importedTheme         *nativeTheme
-	backgroundFileBusy    bool
+	backgroundFiles       backgroundfiles.Controller
 	themeFiles            themefiles.Controller
 	characterSend         charactersend.Controller
 	appearanceMotionUntil time.Time
@@ -180,7 +181,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.menuTransformsLoading = false
 	n.preferenceController.Retire(keepView)
 	n.clipboardImporter.Retire()
-	n.backgroundFileBusy = false
+	n.backgroundFiles.Cancel()
 	n.themeFiles.Retire()
 	n.characterSend.Retire()
 	if keepView {

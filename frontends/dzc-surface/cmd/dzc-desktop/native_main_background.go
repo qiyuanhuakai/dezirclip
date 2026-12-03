@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -254,12 +255,15 @@ func (n *nativeMain) drawBackgroundOpacity(c *ui.Context) {
 }
 
 func (n *nativeMain) chooseBackground(label string) {
-	state := n.history.State()
 	if n.appearanceChanging() || n.preferenceUnavailable(backgroundSetting) || n.preferenceBusy("app.theme") {
 		return
 	}
-	n.backgroundFileBusy, n.notice = true, ""
-	window, session, language := n.window, n.session, n.language()
+	selection := n.backgroundFiles.Begin(n.themeFileScope())
+	if selection == nil {
+		return
+	}
+	n.notice = ""
+	window, session, language, library := n.window, n.session, n.language(), n.library
 	wasVisible, visibility := window.IsVisible(), n.shell.lifecycle.VisibilityRevision()
 	// Keep docking suspended until the picker returns focus to this window.
 	n.shell.dock.dialogs.Add(1)
@@ -270,36 +274,19 @@ func (n *nativeMain) chooseBackground(label string) {
 			Filters: []mygo.FileFilter{{Name: language.text("native_background_file_filter"), Extensions: []string{"png", "jpg", "jpeg", "webp", "gif"}}},
 		})
 		endDialog()
-		var notice string
-		var savedPath string
-		if err != nil {
-			notice = language.text("custom_background_save_failed")
-		} else if len(paths) != 0 && session.Err() == nil {
-			path := paths[0]
-			size, err := n.shell.FileSize(path)
-			switch {
-			case err != nil:
-				notice = language.text("custom_background_save_failed")
-			case size > maxBackgroundFile:
-				notice = language.text("background_size_error")
-			default:
-				ctx, cancel := context.WithTimeout(session, 4*time.Second)
-				err = n.library.SetSetting(ctx, backgroundSetting, path, state.PrivacyEpoch)
-				cancel()
-				if err != nil {
-					notice = language.text("custom_background_save_failed")
-				} else {
-					savedPath = path
-				}
-			}
-		}
+		result := selection.Apply(session, paths, err, maxBackgroundFile, n.shell.FileSize,
+			func(ctx context.Context, scope backgroundfiles.Scope, path string) error {
+				ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+				defer cancel()
+				return library.setSettingOwned(ctx, backgroundSetting, path, scope)
+			})
 		mygo.RunOnMain(func() {
 			defer n.shell.dock.dialogs.Add(-1)
 			if window.IsDestroyed() || session.Err() != nil || n.session != session {
 				return
 			}
 			defer window.Invalidate()
-			n.backgroundFileBusy = false
+			current := n.backgroundFiles.Finish(selection, n.themeFileScope())
 			if wasVisible && visibility == n.shell.lifecycle.VisibilityRevision() && !window.IsMinimized() {
 				n.shell.dock.shown = time.Now()
 				if !window.IsVisible() {
@@ -309,19 +296,29 @@ func (n *nativeMain) chooseBackground(label string) {
 					window.Focus()
 				}
 			}
-			if savedPath != "" {
-				if savedPath == n.preferences[backgroundSetting] {
+			if !current {
+				n.readViewSettings()
+				return
+			}
+			switch result.Status {
+			case backgroundfiles.Saved:
+				if result.Path == n.preferences[backgroundSetting] {
 					n.replaceBackground(n.backgroundKey(n.history.State()))
 				} else {
-					n.applySavedSetting(backgroundSetting, savedPath)
+					n.applySavedSetting(backgroundSetting, result.Path)
 				}
-			}
-			if savedPath != "" {
 				n.refreshViewSettings()
-			} else {
+				n.notice = ""
+			case backgroundfiles.TooLarge:
 				n.readViewSettings()
+				n.notice = language.text("background_size_error")
+			case backgroundfiles.Failed:
+				n.readViewSettings()
+				n.notice = language.text("custom_background_save_failed")
+			default:
+				n.readViewSettings()
+				n.notice = ""
 			}
-			n.notice = notice
 		})
 	}()
 }
