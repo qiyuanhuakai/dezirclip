@@ -26,13 +26,16 @@ class BuildProvenanceTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(prefix="dzc-build-info-tree-")
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name).resolve()
+        # Git's repository environment takes precedence over -C.
+        self.environment = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
         (self.root / "crates/dzc-protocol/src").mkdir(parents=True)
         (self.root / "Cargo.toml").write_text('[workspace]\n')
         (self.root / "crates/dzc-protocol/Cargo.toml").write_text('[package]\nname="fixture"\n')
         (self.root / "crates/dzc-protocol/src/lib.rs").write_text('pub const VERSION: u8 = 1;\n')
 
     def git(self, *args):
-        return subprocess.check_output(["git", "-C", str(self.root), *args], stderr=subprocess.STDOUT).decode().strip()
+        return subprocess.check_output(["git", "-C", str(self.root), *args],
+                                       env=self.environment, stderr=subprocess.STDOUT).decode().strip()
 
     def commit_fixture(self):
         self.git("init", "--quiet")
@@ -41,7 +44,8 @@ class BuildProvenanceTests(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def run_script(self, root=None, **values):
-        env = {key: value for key, value in os.environ.items() if key not in ("DZC_BUILD_REVISION", "DZC_BUILD_SOURCE_ROOT", "GITHUB_ACTIONS", "GITHUB_SHA")}
+        env = {key: value for key, value in self.environment.items()
+               if key not in ("DZC_BUILD_REVISION", "DZC_BUILD_SOURCE_ROOT", "GITHUB_ACTIONS", "GITHUB_SHA")}
         env.update(CARGO_MANIFEST_DIR=str((root or self.root) / "crates/dzc-protocol"), TARGET="x86_64-pc-windows-msvc", **values)
         return subprocess.run([str(self.binary)], env=env, capture_output=True, text=True, timeout=15)
 
