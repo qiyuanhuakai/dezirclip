@@ -998,10 +998,14 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
         raise RuntimeError("OCR cannot be collapsed")
     wait(resident, lambda: visible_control(text) is None, "Collapsed OCR still exposes its text")
 
-    toggle = visible_control("Show/Hide OCR Text", exact=True)
-    bounds = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
+    image_label = "Clipboard image thumbnail" if Path(binary).name == "dzc-desktop" else "Clipboard Image"
+    image = wait(resident, lambda: visible_control(image_label, role=Atspi.Role.IMAGE),
+                 "Missing image for the collapsed OCR context menu")
+    bounds = Atspi.Component.get_extents(image, Atspi.CoordType.WINDOW)
+    if bounds.width <= 0 or bounds.height <= 0:
+        raise RuntimeError("The OCR image has no native bounds")
     x, y = history_origin(trace, committed=True)
-    point_at(pointer, x + bounds.x + bounds.width // 2, y + bounds.y - 8)
+    point_at(pointer, x + bounds.x + bounds.width // 4, y + bounds.y + bounds.height // 2)
     right_click(pointer)
     copy = wait(resident, lambda: visible_control("Copy OCR text", exact=True), "Missing copy action on collapsed OCR")
     if not Atspi.Action.do_action(copy, 0):

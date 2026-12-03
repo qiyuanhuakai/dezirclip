@@ -567,3 +567,9 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - WebView 控制器保留原设置作用域与注册表回执，负责确认、注册、保存和回滚顺序。系统操作成功后才保存新设置。发生失败时，先释放本次新增的快捷键，再恢复 Explorer 的系统快捷键。
 - MyGo 控制器拥有状态读取、待确认请求和在途操作。确认绑定原 Host 与隐私代次。驻留进程在注册前核对 Host，写入键位和设置时也传递原来的作用域。
 - 本地通过 43 项设置测试与 WebView 生产构建。Windows 通过 Win+V 控制器、桌面应用层和 MyGo 主程序测试。回滚测试使用模拟的 Explorer、注册表和全局快捷键端口。
+
+## 83. Wayland 折叠 OCR 复制验收
+
+- `8a8c73d2` 的 Wayland 源码验收在折叠 OCR 后打开了 WebKit 菜单，应用的复制动作未收到右键。验收在进入备份用例之前结束。 [失败作业](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47195726999/job/144573383224)
+- 验收使用 Tauri 图片和 MyGo 缩略图各自的可访问边界发送真实右键。仍检查 OCR 正文展开后可见、折叠后隐藏，并从应用菜单复制后读取 Wayland 剪贴板核对内容。
+- 使用已构建的双端程序在本地隔离 Sway 完整复验，通过两端的折叠 OCR 复制及其余桌面用例。 [原失败作业](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47195726999/job/144573383224)
