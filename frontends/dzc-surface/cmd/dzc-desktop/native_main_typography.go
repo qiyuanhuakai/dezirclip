@@ -138,7 +138,7 @@ func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, lab
 		row.Transition(nativeSettingReveal)
 	}
 	edit := ui.Local(row, setting.key, func() draft { return draft{value: float64(saved)} })
-	if _, pending := n.pendingSettings[setting.key]; !edit.dirty && !pending {
+	if !edit.dirty && !n.preferenceController.Pending(setting.key) {
 		edit.value = float64(saved)
 	}
 	row.Children(func() {

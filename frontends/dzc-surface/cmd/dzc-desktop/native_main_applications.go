@@ -97,7 +97,7 @@ func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 
 func (n *nativeMain) applicationSelectionPending() bool {
 	for _, kind := range []string{"text", "rich_text", "image", "video", "code", "url"} {
-		if _, pending := n.pendingSettings["app."+kind]; pending {
+		if n.preferenceController.Pending("app." + kind) {
 			return true
 		}
 	}

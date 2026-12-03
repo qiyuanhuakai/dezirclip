@@ -253,7 +253,9 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	panel.query = "heart"
 	setHistoryInstance(&n.history, "host")
 	generation := n.history.Generation()
-	n.readingViewSettings = true
+	scope := preferenceScope(n.history.State())
+	n.preferenceController.Invalidate()
+	read := n.preferenceController.BeginRead(scope, false)
 	if n.applyViewSettings(map[string]string{
 		"app.theme": "macos", "app.language": "en", "app.emoji_panel_enabled": "true",
 		protocol.SettingUpdateChannel: "stable", "app.window_width": "720", nativeEmojiTabSetting: "symbols",
@@ -263,8 +265,12 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	status := "view_settings_changed"
 	if n.applyEvents(protocol.EventsResult{State: n.history.State(), Events: []protocol.Event{{
 		Event: protocol.EventKindServiceStateChanged, Data: protocol.EventData{Status: &status},
-	}}}) || !n.viewSettingsDirty {
+	}}}) {
 		t.Fatal("a settings notification should schedule reconciliation without repainting the page")
+	}
+	n.preferenceController.FinishRead(read, scope, false, true)
+	if n.preferenceController.BeginRead(scope, false) == nil {
+		t.Fatal("notification received during a snapshot read was lost")
 	}
 	n.applySavedSetting(protocol.SettingUpdateChannel, "preview")
 	n.applySavedSetting(protocol.SettingUpdateAutoCheck, "true")
@@ -337,7 +343,7 @@ func TestNativeSettingsReconcileWithoutAFrameForHiddenControls(t *testing.T) {
 	if !n.preferenceVisible("app.hide_tray_icon") || n.preferenceVisible("app.sound_volume") {
 		t.Fatal("opening General should only make its enabled controls visible")
 	}
-	n.pendingSettings = map[string]string{"app.sound_enabled": "true"}
+	n.preferenceController.BeginWrite(preferenceScope(protocol.RuntimeState{ServiceInstanceId: "host"}), "app.sound_enabled", "true")
 	if !n.preferenceVisible("app.sound_volume") {
 		t.Fatal("optimistically expanded sound controls should receive updates while saving")
 	}
@@ -423,7 +429,6 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		session: session, stop: cancel, preferences: initial,
 		showSettings: true, settingsSection: "privacy",
 		settingsOpen:        map[string]*bool{"privacy": &open},
-		pendingSettings:     map[string]string{"app.privacy_protection": "false"},
 		sourceExclusions:    privacytexts.Draft{Instance: "host", Value: "Draft", Dirty: true},
 		surfaceOpacityDraft: &opacity, temporarySearch: true,
 		emoji: &nativeEmojiPanel{
@@ -432,6 +437,7 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		},
 	}
 	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 1}, history.Filter{})
+	n.preferenceController.BeginWrite(preferenceScope(n.history.State()), "app.privacy_protection", "false")
 	scope := n.emojiFavoriteScope()
 	read, ok := n.emoji.favoriteModel.BeginRead(scope)
 	if !ok || !n.emoji.favoriteModel.FinishRead(read, scope, []string{"private.png"}, "", nil) {

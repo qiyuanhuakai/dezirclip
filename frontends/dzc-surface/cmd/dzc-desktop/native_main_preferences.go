@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
 )
 
 func (n *nativeMain) saveSetting(key, value string) {
@@ -31,45 +32,46 @@ func (n *nativeMain) preferenceUnavailable(key string) bool {
 }
 
 func (n *nativeMain) preferenceBusy(key string) bool {
-	_, pending := n.pendingSettings[key]
-	return n.mutating || pending
+	return n.mutating || n.preferenceController.Pending(key)
 }
 
 // Show pending writes in their controls and dependent settings. Clipboard and
 // platform behavior still uses the acknowledged values in preferences.
 func (n *nativeMain) displayedSetting(key, fallback string) string {
-	if pending, ok := n.pendingSettings[key]; ok {
-		return pending
-	}
-	if saved, ok := n.preferences[key]; ok {
-		return saved
-	}
-	return fallback
+	return n.preferenceController.Displayed(n.preferences, key, fallback)
 }
 
 func (n *nativeMain) displayedToggle(key string, initial bool) bool {
 	return n.displayedSetting(key, strconv.FormatBool(initial)) == "true"
 }
 
+func preferenceScope(state protocol.RuntimeState) preferences.Scope {
+	return preferences.Scope{Host: state.ServiceInstanceId, Epoch: state.PrivacyEpoch}
+}
+
 func (n *nativeMain) savePreference(key, value string, timeout time.Duration, write func(context.Context, uint64) error, finish func(error)) {
-	if n.preferenceUnavailable(key) {
+	if n.session == nil || n.mutating {
 		return
 	}
-	if n.pendingSettings == nil {
-		n.pendingSettings = make(map[string]string)
+	scope := preferenceScope(n.history.State())
+	ticket := n.preferenceController.BeginWrite(scope, key, value)
+	if ticket == nil {
+		return
 	}
-	n.pendingSettings[key] = value
 	if n.notice == n.text("native_setting_save_failed") {
 		n.notice = ""
 	}
-	session, epoch := n.session, n.history.State().PrivacyEpoch
+	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, timeout)
 		defer cancel()
-		err := write(ctx, epoch)
+		err := write(ctx, scope.Epoch)
 		n.updateIfChanged(session, func() bool {
 			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
-			delete(n.pendingSettings, key)
+			if !n.preferenceController.FinishWrite(ticket, preferenceScope(n.history.State())) {
+				n.readViewSettings()
+				return n.preferenceVisible(key) || resetWasDisabled != (n.showSettings && n.settingsResetUnavailable())
+			}
 			if err == nil {
 				n.applySavedSetting(key, value)
 			} else {
@@ -92,16 +94,9 @@ func (n *nativeMain) savePreference(key, value string, timeout time.Duration, wr
 }
 
 func (n *nativeMain) applySavedSetting(key, value string) {
-	if saved, ok := n.preferences[key]; ok && saved == value {
-		return
+	if settings := n.preferenceController.Saved(n.preferences, key, value); settings != nil {
+		n.applyViewSettings(settings)
 	}
-	settings := maps.Clone(n.preferences)
-	if settings == nil {
-		settings = make(map[string]string, 1)
-	}
-	settings[key] = value
-	n.viewSettingsRevision++
-	n.applyViewSettings(settings)
 }
 
 func (n *nativeMain) togglePin() {
@@ -123,35 +118,32 @@ func (n *nativeMain) refreshViewSettings() {
 	if n.session == nil || n.history.State().ServiceInstanceId == "" {
 		return
 	}
-	n.viewSettingsRevision++
-	n.viewSettingsDirty = true
+	n.preferenceController.Invalidate()
 	n.readViewSettings()
 }
 
 func (n *nativeMain) readViewSettings() {
-	if !n.viewSettingsDirty || n.readingViewSettings || len(n.pendingSettings) != 0 ||
-		n.appearanceBusy || n.winV.changing || n.session == nil || n.history.State().ServiceInstanceId == "" {
+	if n.session == nil {
 		return
 	}
-	n.viewSettingsDirty = false
-	n.readingViewSettings = true
-	session, state, revision := n.session, n.history.State(), n.viewSettingsRevision
+	session, state := n.session, n.history.State()
+	ticket := n.preferenceController.BeginRead(preferenceScope(state), n.appearanceBusy || n.winV.changing)
+	if ticket == nil {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		settings, err := n.library.reader().PreferenceValues(ctx, state)
 		n.updateIfChanged(session, func() bool {
-			n.readingViewSettings = false
-			if revision != n.viewSettingsRevision || len(n.pendingSettings) != 0 {
-				n.viewSettingsDirty = true
+			switch n.preferenceController.FinishRead(ticket, preferenceScope(n.history.State()),
+				n.appearanceBusy || n.winV.changing, err == nil && settings != nil) {
+			case preferences.RetryRead:
 				n.readViewSettings()
-				return false
+			case preferences.ApplyRead:
+				return n.applyViewSettings(settings)
 			}
-			if n.appearanceBusy || n.winV.changing || err != nil || settings == nil {
-				n.viewSettingsDirty = true
-				return false
-			}
-			return n.applyViewSettings(settings)
+			return false
 		})
 	}()
 }

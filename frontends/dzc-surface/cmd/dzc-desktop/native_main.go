@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastequeue"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
@@ -84,10 +85,7 @@ type nativeMain struct {
 	clearHistoryOpen      bool
 	menu                  uikit.ContextMenu
 	menuTransformsLoading bool
-	readingViewSettings   bool
-	viewSettingsDirty     bool
-	viewSettingsRevision  uint64
-	pendingSettings       map[string]string
+	preferenceController  preferences.Controller
 	resetOpen             bool
 	privacyKindsOpen      bool
 	privacyCustomOpen     bool
@@ -177,11 +175,8 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.profile.Retire()
 	n.resetOpen = false
 	n.clearHistoryOpen = false
-	n.menuTransformsLoading, n.readingViewSettings = false, false
-	n.viewSettingsDirty = false
-	if !keepView {
-		n.pendingSettings = nil
-	}
+	n.menuTransformsLoading = false
+	n.preferenceController.Retire(keepView)
 	n.appearanceBusy = false
 	if keepView {
 		// Settings are still mounted. The backdrop and other snapshots are
@@ -284,7 +279,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				// A policy write can publish its new epoch before it sends
 				// the acknowledgement. Resolve pending controls directly
 				// from the newly authorized preferences.
-				n.pendingSettings = nil
+				n.preferenceController.Retire(false)
 				if n.preferences == nil {
 					n.configured(settings)
 				} else {

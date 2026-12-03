@@ -2,6 +2,7 @@ package main
 
 import (
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -115,10 +116,7 @@ func (n *nativeMain) view(c *ui.Context) {
 		}
 		main.Children(func() {
 			queryComposing := false
-			displayPinned := n.pinned
-			if pending, ok := n.pendingSettings["app.window_pinned"]; ok {
-				displayPinned = pending == "true"
-			}
+			displayPinned := n.preferenceController.Displayed(nil, "app.window_pinned", strconv.FormatBool(n.pinned)) == "true"
 			pinIcon := "pin"
 			if displayPinned {
 				pinIcon = "unpin"

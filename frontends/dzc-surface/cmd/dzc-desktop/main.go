@@ -264,7 +264,7 @@ func run() error {
 			return native.updater.View().StartingInstall || native.winV.changing || native.restartingAdmin
 		}
 		shell.idleCloseDelay = func() (time.Duration, bool) {
-			if native.mutating || native.readingViewSettings || native.history.State().ServiceInstanceId == "" {
+			if native.mutating || native.preferenceController.Reading() || native.history.State().ServiceInstanceId == "" {
 				return 0, false
 			}
 			return idleDestroyDelay(native.preferences["app.idle_destroy_enabled"], native.preferences["app.idle_destroy_seconds"]), true

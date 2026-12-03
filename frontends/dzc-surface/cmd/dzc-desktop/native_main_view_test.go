@@ -885,12 +885,13 @@ func TestNativeUpdateChannelHelpFollowsTheSelectedChannel(t *testing.T) {
 	if err := view.Click(label); err != nil || !view.HasText(window.text("updater_preview_hint")) {
 		t.Fatalf("preview channel help did not open: %v, visible %v", err, view.Texts())
 	}
-	window.pendingSettings = map[string]string{protocol.SettingUpdateChannel: "stable"}
+	scope := preferenceScope(protocol.RuntimeState{ServiceInstanceId: "host"})
+	write := window.preferenceController.BeginWrite(scope, protocol.SettingUpdateChannel, "stable")
 	view.Frame()
 	if !view.HasText(window.text("updater_stable_hint")) || view.HasText(window.text("updater_preview_hint")) {
 		t.Fatalf("pending channel did not update the existing help: %v", view.Texts())
 	}
-	window.pendingSettings = nil
+	window.preferenceController.FinishWrite(write, scope)
 	window.applySavedSetting(protocol.SettingUpdateChannel, "stable")
 	view.Frame()
 	if !view.HasText(window.text("updater_stable_hint")) || view.HasText(window.text("updater_preview_hint")) {

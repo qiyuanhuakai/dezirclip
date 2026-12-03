@@ -32,7 +32,8 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			if !haveFull || !haveAction || action.Y < full.Y || !view.HasText("MyGo Native") || !view.HasText(status) {
 				t.Fatalf("capture settings are incomplete or out of order: %v", view.Texts())
 			}
-			n.pendingSettings = map[string]string{nativeQuickPasteLayout.Key: "ring"}
+			scope := preferenceScope(protocol.RuntimeState{ServiceInstanceId: "host"})
+			n.preferenceController.BeginWrite(scope, nativeQuickPasteLayout.Key, "ring")
 			view.Frame()
 			if !view.HasText(n.text("quick_paste_full_sectors")) || !view.HasText(n.text("quick_paste_half_sectors")) {
 				t.Fatal("sector settings did not appear while the selected layout was saving")
@@ -45,12 +46,15 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 				}
 				t.Setenv("XDG_SESSION_TYPE", "x11")
 			}
-			n.pendingSettings = map[string]string{"app.screenshot_enabled": "false", "app.quick_paste_enabled": "false"}
+			n.preferenceController.Retire(false)
+			screenshot := n.preferenceController.BeginWrite(scope, "app.screenshot_enabled", "false")
+			quickPaste := n.preferenceController.BeginWrite(scope, "app.quick_paste_enabled", "false")
 			view.Frame()
 			if view.HasText(n.text("capture_region_now")) || view.HasText("MyGo Native") {
 				t.Fatal("panel details did not follow the pending switch values")
 			}
-			n.pendingSettings = nil
+			n.preferenceController.FinishWrite(screenshot, scope)
+			n.preferenceController.FinishWrite(quickPaste, scope)
 			n.applySavedSetting("app.screenshot_enabled", "false")
 			n.applySavedSetting("app.quick_paste_enabled", "false")
 			n.ocrEngineFailed = true
