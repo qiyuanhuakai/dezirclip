@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
 import { CharacterPanel, CharacterSearch, EmojiGrid, EmojiTabs, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
-import { captureFavoriteAccess, captureResourceAccess, desktopResources, type FavoriteResourceAccess } from "../../../shared/desktop/resources";
+import { captureFavoriteAccess, desktopResources, type FavoriteResourceAccess } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
+import { subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
+import { createCharacterSend } from "../controller/characterSend";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
 import { nativeFileDragActive } from "../../../shared/lib/nativeFileDrag";
 import { invoke } from "../../../shared/lib/desktopInvoke";
@@ -235,30 +237,28 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
   };
 
   const { report, foregroundClipboard } = usePlatformCapabilities();
-  const [sendNotice, setSendNotice] = useState("");
-  const handleSend = async (content: string, contentType: string) => {
-    setSendNotice("");
-    const manualCopy = report?.native_wayland === true;
-    try {
-      if (foregroundClipboard && import.meta.env.MODE !== "mygo") {
-        const access = captureResourceAccess();
-        await invoke("copy_foreground_emoji", { content, contentType, expectedPrivacyEpoch: access.epoch });
-      } else {
-        await copyHistorySelection({
-          content,
-          contentType,
-          paste: !manualCopy,
-          id: 0,
-          deleteAfterUse: false,
-          pasteWithFormat: false,
-          pasteImageAsBase64: false
-        }, t, "send_emoji");
-      }
-      if (manualCopy) setSendNotice(t("wayland_manual_copy_done"));
-    } catch {
-      setSendNotice(t("native_emoji_send_failed"));
-    }
-  };
+  const [characterSend] = useState(createCharacterSend);
+  const sendNotice = useSyncExternalStore(characterSend.subscribe, characterSend.getSnapshot);
+  useEffect(() => {
+    const unsubscribe = subscribePrivacyInvalidation(scope => { if (scope === "all") characterSend.retire(); });
+    return () => {
+      unsubscribe();
+      characterSend.retire();
+    };
+  }, [characterSend]);
+  const handleSend = (content: string, contentType: string) => characterSend.send({ content, contentType }, {
+    manualCopy: report?.native_wayland === true,
+    foregroundClipboard: foregroundClipboard && import.meta.env.MODE !== "mygo",
+  }, {
+    capture: captureFavoriteAccess,
+    foregroundCopy: (character, access) => invoke<void>("copy_foreground_emoji", {
+      ...character, expectedPrivacyEpoch: access.epoch, expectedHostInstanceId: access.hostInstanceId,
+    }),
+    transfer: (character, access, paste) => copyHistorySelection({
+      ...character, paste, id: 0, deleteAfterUse: false, pasteWithFormat: false, pasteImageAsBase64: false,
+      expectedPrivacyEpoch: access.epoch, expectedHostInstanceId: access.hostInstanceId,
+    }, t, "send_emoji"),
+  });
 
   const handleTabChange = (tab: EmojiTab) => {
     setLimit(characterPageSize);
@@ -386,7 +386,7 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     <CharacterPanel>
       <EmojiTabs active={activeTab} labels={{ emoji: t("emoji_tab"), symbols: t("emoji_symbols_tab"), favorites: t("emoji_favorites") }}
         onChange={handleTabChange} />
-      {sendNotice && <div role="status">{sendNotice}</div>}
+      {sendNotice !== "idle" && <div role="status">{t(sendNotice)}</div>}
       {activeTab !== "favorites" && <>
         <CharacterSearch value={query} label={t("emoji_search")}
           onChange={value => { setQuery(value); setLimit(characterPageSize); }} />

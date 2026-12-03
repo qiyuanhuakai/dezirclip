@@ -126,7 +126,11 @@ func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyPara
 func (h *History) SendEmoji(ctx context.Context, kind, content string, epoch uint64, paste bool) (string, error) {
 	params := protocol.WindowEmojiParams{ServiceInstanceId: h.actions.Hello().State.ServiceInstanceId,
 		ExpectedEpoch: epoch, Kind: kind, Content: content, Paste: paste}
-	if paste {
+	return h.sendEmojiOwned(ctx, params)
+}
+
+func (h *History) sendEmojiOwned(ctx context.Context, params protocol.WindowEmojiParams) (string, error) {
+	if params.Paste {
 		claimed, err := h.target.PasteEmoji(ctx, params)
 		if !claimed {
 			return "target_required", nil

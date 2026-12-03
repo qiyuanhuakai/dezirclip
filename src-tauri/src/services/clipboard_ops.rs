@@ -203,11 +203,15 @@ pub async fn paste_wayland_history_clipboard(
 
 #[tauri::command]
 pub async fn copy_foreground_emoji(
-    window: tauri::WebviewWindow, content_type: String, content: String, expected_privacy_epoch: u64,
+    window: tauri::WebviewWindow,
+    content_type: String,
+    content: String,
+    expected_host_instance_id: String,
+    expected_privacy_epoch: u64,
 ) -> Result<(), String> {
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = (window, content_type, content, expected_privacy_epoch);
+        let _ = (window, content_type, content, expected_host_instance_id, expected_privacy_epoch);
         Err("ClipboardForegroundUnavailable".into())
     }
     #[cfg(target_os = "linux")]
@@ -218,13 +222,16 @@ pub async fn copy_foreground_emoji(
             return Err("ClipboardForegroundUnavailable".into());
         }
         let bridge = window.state::<crate::app::ipc_host::DesktopHost>().inner().clone();
-        let (instance, _) = bridge.queue_state()?;
         let request = WindowEmojiParams {
-            service_instance_id: instance.clone(), expected_epoch: expected_privacy_epoch,
+            service_instance_id: expected_host_instance_id.clone(), expected_epoch: expected_privacy_epoch,
             kind: content_type, content, paste: false,
         };
-        let offer = bridge.foreground_clipboard_offer(Method::DesktopWindowEmojiOffer, request, &instance, expected_privacy_epoch).await?;
-        deliver_foreground_offer(window, bridge, instance, expected_privacy_epoch, offer).await
+        let offer = bridge
+            .foreground_clipboard_offer(
+                Method::DesktopWindowEmojiOffer, request, &expected_host_instance_id, expected_privacy_epoch,
+            )
+            .await?;
+        deliver_foreground_offer(window, bridge, expected_host_instance_id, expected_privacy_epoch, offer).await
     }
 }
 

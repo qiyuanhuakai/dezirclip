@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/charactersend"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
@@ -69,6 +70,7 @@ type nativeMain struct {
 	importedTheme         *nativeTheme
 	backgroundFileBusy    bool
 	themeFiles            themefiles.Controller
+	characterSend         charactersend.Controller
 	appearanceMotionUntil time.Time
 	appearanceRevision    uint64
 	historyLayoutRevision uint64
@@ -180,6 +182,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.clipboardImporter.Retire()
 	n.backgroundFileBusy = false
 	n.themeFiles.Retire()
+	n.characterSend.Retire()
 	if keepView {
 		// Settings are still mounted. The backdrop and other snapshots are
 		// bound to the previous privacy epoch, but the slider draft is local.

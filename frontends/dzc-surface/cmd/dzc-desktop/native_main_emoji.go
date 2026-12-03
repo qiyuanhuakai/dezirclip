@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/charactersend"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -274,53 +275,59 @@ func (n *nativeMain) emojiGroupName(name string) string {
 }
 
 func (n *nativeMain) sendEmoji(kind, value string) {
-	if n.session == nil || n.mutating || n.history.State().ServiceInstanceId == "" {
+	if n.session == nil || n.mutating {
+		return
+	}
+	scope := n.characterSendScope()
+	request := n.characterSend.Begin(scope, kind, value, platform.NativeWayland())
+	if request == nil {
 		return
 	}
 	n.mutating, n.notice = true, ""
-	n.actions.diagnostics.record("emoji-send-requested", 0, nil)
-	session, state := n.session, n.history.State()
+	session, actions := n.session, n.actions
+	actions.diagnostics.record("emoji-send-requested", 0, nil)
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
-		outcome := ""
-		var err error
-		paste := false
-		if !platform.NativeWayland() {
-			paste, err = n.canAutoPaste(ctx)
+		result := request.Apply(ctx, charactersend.Effects{
+			CanAutoPaste: n.canAutoPaste,
+			Send:         actions.sendEmojiOwned,
+			ForegroundCopy: func(ctx context.Context, previous error, params protocol.WindowEmojiParams) error {
+				return n.copyForegroundFallback(ctx, previous, protocol.MethodDesktopWindowEmojiOffer, params,
+					params.ServiceInstanceId, params.ExpectedEpoch)
+			},
+		})
+		if result.TargetMissing {
+			actions.diagnostics.record("emoji-paste-target-unavailable", 0, nil)
 		}
-		if err == nil {
-			outcome, err = n.actions.SendEmoji(ctx, kind, value, state.PrivacyEpoch, paste)
-		}
-		if err != nil && !paste {
-			request := protocol.WindowEmojiParams{ServiceInstanceId: state.ServiceInstanceId,
-				ExpectedEpoch: state.PrivacyEpoch, Kind: kind, Content: value}
-			err = n.copyForegroundFallback(ctx, err, protocol.MethodDesktopWindowEmojiOffer, request,
-				request.ServiceInstanceId, request.ExpectedEpoch)
-			if err == nil {
-				outcome = "completed"
-			}
-		}
-		if err == nil && paste && outcome == "target_required" {
-			n.actions.diagnostics.record("emoji-paste-target-unavailable", 0, nil)
-			paste = false
-			outcome, err = n.actions.SendEmoji(ctx, kind, value, state.PrivacyEpoch, false)
-		}
-		stage := "emoji-paste-completed"
-		if err != nil || outcome != "completed" {
-			stage = "emoji-send-failed"
-		} else if !paste {
+		stage := "emoji-send-failed"
+		switch result.Outcome {
+		case charactersend.Pasted:
+			stage = "emoji-paste-completed"
+		case charactersend.Copied:
 			stage = "emoji-copy-completed"
 		}
-		n.actions.diagnostics.record(stage, 0, err)
+		actions.diagnostics.record(stage, 0, result.Err)
 		n.update(session, func() {
+			finished, current := n.characterSend.Finish(request, n.characterSendScope())
+			if !finished {
+				return
+			}
 			n.mutating = false
-			switch {
-			case err != nil || outcome != "completed":
+			if !current {
+				return
+			}
+			switch result.Outcome {
+			case charactersend.Failed:
 				n.notice = n.text("native_emoji_send_failed")
-			case !paste:
+			case charactersend.Copied:
 				n.notice = n.text("screenshot_captured")
 			}
 		})
 	}()
+}
+
+func (n *nativeMain) characterSendScope() charactersend.Scope {
+	state := n.history.State()
+	return charactersend.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 }
