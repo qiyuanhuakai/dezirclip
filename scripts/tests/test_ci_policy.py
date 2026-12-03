@@ -100,7 +100,7 @@ class ModeTests(unittest.TestCase):
     def test_web_build_is_required_for_embedded_frontend_consumers(self):
         for mode, expected in {
             "full": ["linux-x86_64", "windows-x86_64"],
-            "source-acceptance": ["windows-x86_64"],
+            "source-acceptance": ["linux-x86_64", "windows-x86_64"],
             "mygo-package": ["windows-x86_64"],
             "linux-release-inputs": ["linux-x86_64"],
         }.items():
@@ -220,17 +220,32 @@ class AcceptanceTests(unittest.TestCase):
                     self.assertIn((f"{name} / {step}", "required", conclusion, False), report)
         self.assertNotIn(step, ci_policy.job_requirements("development", False)[name])
 
-    def test_full_linux_desktop_ci_requires_native_wayland_interaction(self):
+    def test_linux_desktop_ci_requires_native_wayland_interaction_and_evidence(self):
         name = "Tauri backend (linux-x86_64)"
-        step = "Verify Tauri and MyGo Native on an isolated Wayland desktop"
-        jobs = finished("full", legacy_installer=True)
-        job = next(row for row in jobs if row["name"] == name)
-        recorded = next(row for row in job["steps"] if row["name"] == step)
-        recorded["conclusion"] = "skipped"
-        report = ci_policy.evaluate("full", True, jobs, SHA, RUN, ATTEMPT)
-        self.assertIn((f"{name} / {step}", "required", "skipped", False), report)
-        for mode in ("source-acceptance", "linux-release-inputs"):
-            self.assertNotIn(step, ci_policy.job_requirements(mode, False)[name])
+        steps = ("Build the private Wayland virtual pointer fixture",
+                 "Verify Tauri and MyGo Native on an isolated Wayland desktop",
+                 "Preserve Wayland desktop acceptance evidence")
+        for mode in ci_policy.ALL_MODES:
+            required = mode in ("full", "source-acceptance")
+            with self.subTest(mode=mode):
+                selected = [row["name"] for row in ci_policy.desktop_targets(mode) if row["wayland_desktop"]]
+                self.assertEqual(selected, ["linux-x86_64"] if required else [])
+            if not required:
+                self.assertTrue(set(steps).isdisjoint(ci_policy.job_requirements(mode, False).get(name, ())))
+                continue
+            legacy = mode == "full"
+            for step in steps:
+                for conclusion in ("missing", "skipped"):
+                    with self.subTest(mode=mode, step=step, conclusion=conclusion):
+                        jobs = finished(mode, legacy_installer=legacy)
+                        job = next(row for row in jobs if row["name"] == name)
+                        recorded = next(row for row in job["steps"] if row["name"] == step)
+                        if conclusion == "missing":
+                            job["steps"].remove(recorded)
+                        else:
+                            recorded["conclusion"] = conclusion
+                        report = ci_policy.evaluate(mode, legacy, jobs, SHA, RUN, ATTEMPT)
+                        self.assertIn((f"{name} / {step}", "required", conclusion, False), report)
 
     def test_manual_source_acceptance_binds_both_release_and_direct_ci(self):
         mode = "source-acceptance"

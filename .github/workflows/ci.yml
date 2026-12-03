@@ -545,7 +545,7 @@ jobs:
     runs-on: ${{ matrix.platform }}
     env:
       DZC_COMPANION_TARGET: ${{ matrix.rust_target }}
-      DZC_CI_WAYLAND_DESKTOP: ${{ needs.ci-desktop-plan.outputs.mode == 'full' && matrix.name == 'linux-x86_64' }}
+      DZC_CI_WAYLAND_DESKTOP: ${{ matrix.wayland_desktop }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.ci-desktop-plan.outputs.matrix) }}
@@ -804,7 +804,7 @@ jobs:
           subprocess.run(command, check=True)
 
       - name: Build Tauri crate
-        if: "!matrix.can_test || (runner.os == 'Linux' && needs.ci-desktop-plan.outputs.mode != 'source-acceptance' && env.DZC_CI_WAYLAND_DESKTOP != 'true')"
+        if: "!matrix.can_test || (runner.os == 'Linux' && env.DZC_CI_WAYLAND_DESKTOP != 'true')"
         run: python -B scripts/ci_desktop_binaries.py protect cargo build --locked --manifest-path src-tauri/Cargo.toml ${{ matrix.cargo_args }}
 
       - name: Verify optional local service without native capture

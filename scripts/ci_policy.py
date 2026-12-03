@@ -266,14 +266,18 @@ def desktop_targets(mode):
         "mygo-package": {"windows-x86_64"},
         "linux-release-inputs": {"linux-x86_64"},
     }.get(mode, set())
-    return [
-        dict(name=name, platform=platform, rust_target=triple, msvc_arch=arch,
-             can_test=not triple, cargo_args=f"--target {triple}" if triple else "",
-             build_web=(name == "windows-x86_64" or mode == "linux-release-inputs"
-                        or (mode == "full" and name == "linux-x86_64")))
-        for name, platform, triple, arch in TARGETS
-        if mode == "full" or name in names
-    ]
+    targets = []
+    for name, platform, triple, arch in TARGETS:
+        if mode != "full" and name not in names:
+            continue
+        wayland_desktop = name == "linux-x86_64" and mode in ("full", "source-acceptance")
+        targets.append(dict(
+            name=name, platform=platform, rust_target=triple, msvc_arch=arch,
+            can_test=not triple, cargo_args=f"--target {triple}" if triple else "",
+            build_web=wayland_desktop or name == "windows-x86_64" or mode == "linux-release-inputs",
+            wayland_desktop=wayland_desktop,
+        ))
+    return targets
 
 
 def requires_legacy_installer(mode, event, base):
@@ -343,8 +347,10 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                           "Verify real Service-mode paste target binding on disposable Windows")
         if name == "windows-x86_64" and mode in ("full", "mygo-package"):
             steps += CURRENT_MYGO_STEPS
-        if name == "linux-x86_64" and mode == "full":
-            steps += ("Verify Tauri and MyGo Native on an isolated Wayland desktop",)
+        if item["wayland_desktop"]:
+            steps += ("Build the private Wayland virtual pointer fixture",
+                      "Verify Tauri and MyGo Native on an isolated Wayland desktop",
+                      "Preserve Wayland desktop acceptance evidence")
         if mode == "linux-release-inputs":
             steps += ("Supply optional Linux x64 release inputs",
                       "Preserve optional Linux x64 release inputs and original build failures")

@@ -13,7 +13,7 @@
 | `master` push / 任意 PR | 前端、Rust 与 Go 开发检查，特定路径变更时增加历史 MyGo 安装验收 | 开发检查随正常 PR 和 push 自动执行 |
 | 手动 `mode=development` | 开发检查及历史 MyGo 安装验收 | 手动触发缺少可靠 diff 基线，历史安装器按需执行规则要求运行 |
 | 手动 `mode=full`（未指定专项时的默认模式） | 开发检查、历史 MyGo 安装验收、四目标桌面和当前 Windows x64 MyGo 安装验收、四目标 standalone、六场景 NSIS、两个 Flatpak | Windows ARM64 的桌面和 standalone 任务是交叉构建 |
-| `mode=source-acceptance` 或 Release 复用调用 | 前端、Rust 与 Go 开发检查，Linux / Windows x64 的源码、真实客户端和桌面验收，写出绑定候选提交和 attempt 的凭据 | 正常 tag 的独立打包和最终包验收按下文执行 |
+| `mode=source-acceptance` 或 Release 复用调用 | 前端、Rust 与 Go 开发检查，Linux / Windows x64 的源码、真实客户端和桌面验收，写出绑定候选提交和 attempt 的凭据 | Linux x64 包含隔离 Sway 下的两端原生界面操作。正常 tag 的独立打包和最终包验收按下文执行 |
 | 手动触发 Release 的 `mode=verify-source-candidate` | 指定分支提交走正式 tag 使用的同一源码验收 | 仅有读取源码和 Actions 的权限，输出验收记录和准入凭据 |
 | 手动触发 Release 的 `mode=verify-standalone-candidate` | 指定分支提交走正式 tag 使用的四目标 CLI 归档构建和解包验收 | 上传四份 CI 归档及校验文件，使用源码已声明的版本 |
 | 手动触发 Release 的 `mode=verify-release-builds` | 正式 Release 的四目标双桌面、兼容 CLI 构建及包内容检查 | 各桌面作业使用独立临时签名密钥，按本轮固定 artifact ID 核对 40 项归档、签名和校验文件 |
@@ -84,7 +84,7 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 | 真实 CLI / TUI | 日常 Windows `core-tests` 将工作区测试生成的普通 `dzc.exe` 交给 ConPTY。full 的 standalone integrations 使用隔离 ABI 产物 | 核对 Cargo 产物的入口、目标、`native-screen` feature 和文件 SHA-256。ConPTY 零用例或跳过会失败；Windows ARM64 按 static-only 验证 |
 | 桌面配套 CLI 与 SQLite | `tauri` 可执行目标使用本次构建的 CLI 执行 `scripts.ci_contracts cli` | CLI 和链接组件版本均匹配 checkout，BuildInfo 提交匹配本次指定 SHA。版本与 BuildInfo、Schema 24 跨连接读写，以及 Schema 24 和旧库的造数用例共四项，每项须实际通过一次。源码验收汇总检查这一步 |
 | 真实 Host 客户端 | `tauri` 可执行目标在本次 CLI/Service 构建后运行 `test-local-host.py` 和 `test-local-clients.py` | 单独保存 CLI/MCP 报告，覆盖授权、撤销、显式持久化确认和 Host 停止后拒绝回退 |
-| 桌面与原生 OS | full/对应专项的 `tauri`：Linux x64/ARM64、Windows x64 的真实 harness；Windows clipboard、Explorer、private lease 等显式用例 | Linux MyGo 使用隔离 X11；Windows ARM64 `can_test=false`，不能称为四目标均已原生执行 |
+| 桌面与原生 OS | full/源码验收/对应专项的 `tauri` 按矩阵运行真实 harness。Linux x64 的 full 与源码验收同时覆盖 X11 和隔离 Wayland | Wayland 步骤核对测试产出的 Tauri 程序摘要，并保存两端的窗口、拖动、粘贴、截图、备份与数据迁移结果。Windows ARM64 为交叉构建 |
 | 安装与升级 | `native-windows-upgrade` 六场景；历史 `mygo-installer`；当前 MyGo installer 的专项步骤 | 来源与构建形态见下文，不能互换成正式候选证据 |
 | standalone 最终 archive | [standalone-cli.yml](../.github/workflows/standalone-cli.yml)：隔离构建、依赖/架构检查、解包及适用平台运行 | Linux 还在 AlmaLinux 8、Ubuntu 22.04、Debian 12 运行；Windows ARM64 只做 static-only |
 | Flatpak 最终环境 | [flatpak.yml](../.github/workflows/flatpak.yml)：Linux x64/ARM64，构建并经 `verify-flatpak.py` 验证后导出 | 在 org.gnome.Platform runtime 验证 OCR/paste；是 full 的验收 artifact，当前 tag 不发布 |
