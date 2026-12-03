@@ -39,7 +39,8 @@ func (n *nativeMain) openSettings() {
 }
 
 func (n *nativeMain) closeSettings() {
-	if !n.profile.moving && !n.profile.restartPending {
+	if !n.profile.Locked() {
+		n.profile.CancelSelection()
 		n.showSettings = false
 		n.focusPrivacyRules = false
 		n.privacyRules.Retire()
@@ -66,6 +67,9 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 	defer func() {
 		if !n.settingsPaneVisible("privacy") && n.privacyRules.View().Started {
 			n.privacyRules.Retire()
+		}
+		if !n.settingsPaneVisible("data") {
+			n.profile.CancelSelection()
 		}
 	}()
 	const horizontalInset, splitGap = 8, 12

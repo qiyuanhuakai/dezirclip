@@ -5,9 +5,52 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"testing"
 	"time"
 )
+
+func TestProfileMoveSendsTheConfirmedHostToTheResident(t *testing.T) {
+	child, resident := net.Pipe()
+	defer child.Close()
+	defer resident.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	deadline, _ := ctx.Deadline()
+	if err := resident.SetReadDeadline(deadline); err != nil {
+		t.Fatal(err)
+	}
+	shell := DesktopShell{resident: residentBridge{output: child}}
+	type result struct {
+		reconnect bool
+		err       error
+	}
+	done := make(chan result, 1)
+	go func() {
+		reconnect, err := shell.MoveProfile(ctx, "/confirmed-directory", "original-host", 7)
+		done <- result{reconnect, err}
+	}()
+
+	var request residentRequest
+	if err := json.NewDecoder(resident).Decode(&request); err != nil {
+		t.Fatal(err)
+	}
+	if request.Operation != "move-profile" || request.Instance != "original-host" ||
+		request.Epoch != 7 || request.Directory != "/confirmed-directory" {
+		t.Fatalf("move did not carry the original confirmation: %+v", request)
+	}
+	if _, err := shell.MoveProfile(ctx, "/other-directory", "different-host", 7); err == nil {
+		t.Fatal("concurrent move was accepted")
+	}
+	reply, err := json.Marshal(residentReply{ID: request.ID, Success: true, Reconnect: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell.resident.accept(string(reply))
+	if result := <-done; result.err != nil || !result.reconnect {
+		t.Fatalf("committed move lost its restart receipt: %+v", result)
+	}
+}
 
 // A late response after cancellation must not complete the next settings action.
 func TestCaptureReplyBelongsToRequest(t *testing.T) {

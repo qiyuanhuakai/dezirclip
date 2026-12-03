@@ -637,7 +637,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 								case "move-profile":
 									migrating = true
 									go func() {
-										receipt, err := client.MoveActiveProfile(context.Background(), request.Directory, owner.Hello().State.ServiceInstanceId, request.Epoch)
+										receipt, err := client.MoveActiveProfile(context.Background(), request.Directory, request.Instance, request.Epoch)
 										mygo.RunOnMain(func() {
 											migrating = false
 											pending = receipt

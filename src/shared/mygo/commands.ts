@@ -199,7 +199,7 @@ export async function invokeMyGo<T>(command: string, args: Arguments = {}): Prom
   if (command === "check_for_update") return shellCall<T>("CheckForUpdate", args.channel);
   if (command === "get_pending_data_move") return pendingDataMove as T;
   if (command === "set_data_path") {
-    const reconnect = await shellCall<boolean>("MoveProfile", args.newPath, args.expectedEpoch ?? currentEpoch());
+    const reconnect = await shellCall<boolean>("MoveProfile", args.newPath, args.expectedHostInstanceId, args.expectedEpoch ?? currentEpoch());
     pendingDataMove = { path: String(args.newPath), reconnect };
     return pendingDataMove as T;
   }

@@ -8,44 +8,38 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
 )
 
-type nativeProfileSettings struct {
-	directory              string
-	schema                 uint32
-	failed, reading        bool
-	moving, restartPending bool
-}
-
 func (n *nativeMain) profileSettings(c *ui.Context) {
-	profile := &n.profile
+	profile := n.profile.View()
 	ready := n.session != nil && n.history.State().ServiceInstanceId != ""
-	if ready && profile.directory == "" && !profile.reading && !profile.failed {
+	if ready && profile.Directory == "" && !profile.Reading && !profile.ReadFailed {
 		n.loadProfileSettings()
+		profile = n.profile.View()
 	}
-	path := profileDisplayPath(profile.directory)
-	if profile.reading {
+	path := profileDisplayPath(profile.Directory)
+	if profile.Reading {
 		path = n.text("common_loading")
-	} else if profile.failed {
+	} else if profile.ReadFailed {
 		path = n.text("native_profile_read_failed")
 	}
 	kit := n.mainKit()
 	kit.SettingsDataPath(c, n.text("data_path"), path, func() {
-		if profile.restartPending {
-			if kit.SettingsDataAction(c, n.text("common_retry"), "", profile.moving).Clicked() {
-				profile.moving = true
+		if profile.RestartPending {
+			if kit.SettingsDataAction(c, n.text("common_retry"), "", profile.Busy).Clicked() && n.profile.BeginRestart() {
 				n.notice = n.text("processing")
 				window, language := n.window, n.language()
 				go n.restartProfile(window, language)
 			}
 			return
 		}
-		if profile.failed {
+		if profile.ReadFailed {
 			if kit.SettingsDataAction(c, n.text("common_retry"), "", !ready || n.mutating).Clicked() {
 				n.loadProfileSettings()
 			}
 		}
-		disabled := !ready || n.mutating || profile.directory == ""
+		disabled := !ready || n.mutating || profile.Directory == ""
 		if kit.SettingsDataAction(c, n.text("change_app"), "", disabled || n.private).Clicked() {
 			n.chooseProfileDirectory()
 		}
@@ -66,20 +60,21 @@ func profileDisplayPath(path string) string {
 }
 
 func (n *nativeMain) loadProfileSettings() {
-	if n.session == nil || n.profile.reading {
+	if n.session == nil {
 		return
 	}
-	n.profile.reading, n.profile.failed = true, false
+	request := n.profile.BeginRead()
+	if request == nil {
+		return
+	}
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
 		known, err := n.library.ProfileInfo(ctx)
 		n.updateIfChanged(session, func() bool {
-			n.profile.reading = false
-			n.profile.schema = known.DatabaseSchemaVersion
-			n.profile.directory, n.profile.failed = known.DataDirectory, err != nil || known.DataDirectory == ""
-			return n.settingsPaneVisible("data") || n.settingsPaneVisible("about")
+			return n.profile.FinishRead(request, known.DataDirectory, known.DatabaseSchemaVersion, err) &&
+				(n.settingsPaneVisible("data") || n.settingsPaneVisible("about"))
 		})
 	}()
 }
@@ -104,12 +99,16 @@ func (n *nativeMain) openProfileDirectory() {
 }
 
 func (n *nativeMain) chooseProfileDirectory() {
-	if n.session == nil || n.mutating || n.private || n.window == nil || n.history.State().ServiceInstanceId == "" {
+	if n.session == nil || n.mutating || n.private || n.window == nil {
+		return
+	}
+	state := n.history.State()
+	selection := n.profile.BeginSelection(profilemove.Authority{Instance: state.ServiceInstanceId, Epoch: state.PrivacyEpoch})
+	if selection == nil {
 		return
 	}
 	n.mutating, n.notice = true, ""
-	session, window, language, current := n.session, n.window, n.language(), n.profile.directory
-	state := n.history.State()
+	session, window, language := n.session, n.window, n.language()
 	n.shell.dock.dialogs.Add(1)
 	go func() {
 		title := language.text("change_data_path")
@@ -117,7 +116,7 @@ func (n *nativeMain) chooseProfileDirectory() {
 			Parent: window, Title: title, Directory: true,
 		})
 		var directory string
-		if err == nil && len(paths) != 0 && session.Err() == nil && !sameProfileDirectory(current, paths[0]) {
+		if err == nil && len(paths) != 0 && session.Err() == nil && !sameProfileDirectory(selection.CurrentDirectory, paths[0]) {
 			message := strings.ReplaceAll(language.text("data_move_confirm"), "{path}", profileDisplayPath(paths[0]))
 			result, confirmError := mygo.Dialog.Message(mygo.MessageOptions{
 				Parent: window, Title: title, Message: message, Type: mygo.MessageWarning,
@@ -132,18 +131,21 @@ func (n *nativeMain) chooseProfileDirectory() {
 		n.shell.dock.dialogs.Add(-1)
 		n.update(session, func() {
 			n.mutating = false
+			var authority profilemove.Authority
+			if !n.private && n.settingsPaneVisible("data") {
+				state := n.history.State()
+				authority = profilemove.Authority{Instance: state.ServiceInstanceId, Epoch: state.PrivacyEpoch}
+			}
+			move := n.profile.FinishSelection(selection, directory, authority)
 			if err != nil {
 				n.notice = n.text("native_profile_picker_failed")
+			}
+			if move == nil {
 				return
 			}
-			if directory == "" || n.private || n.history.State().ServiceInstanceId != state.ServiceInstanceId ||
-				n.history.State().PrivacyEpoch != state.PrivacyEpoch {
-				return
-			}
-			n.profile.moving = true
 			n.stopSession()
 			n.notice = n.text("processing")
-			go n.moveProfile(window, language, directory, state.PrivacyEpoch)
+			go n.moveProfile(window, language, move)
 		})
 	}()
 }
@@ -154,16 +156,17 @@ func sameProfileDirectory(current, selected string) bool {
 	return fromErr == nil && toErr == nil && os.SameFile(from, to)
 }
 
-func (n *nativeMain) moveProfile(window *mygo.Window, language nativeLanguage, directory string, epoch uint64) {
+func (n *nativeMain) moveProfile(window *mygo.Window, language nativeLanguage, move *profilemove.Move) {
 	// The move stops the old Service. Keep the resident request alive across that cutover.
-	reconnect, err := n.shell.MoveProfile(context.Background(), directory, epoch)
+	reconnect, err := n.shell.MoveProfile(context.Background(), move.Directory, move.Authority.Instance, move.Authority.Epoch)
 	if err != nil {
 		message := strings.ReplaceAll(language.text("data_move_failed"), "{e}", err.Error())
 		n.profileMessage(window, language, message, mygo.MessageError)
 		window.Update(func() {
-			n.profile.moving = false
-			n.prepare(n.resume)
-			n.notice = message
+			if n.profile.FinishMove(move, err) {
+				n.prepare(n.resume)
+				n.notice = message
+			}
 		})
 		return
 	}
@@ -171,9 +174,15 @@ func (n *nativeMain) moveProfile(window *mygo.Window, language nativeLanguage, d
 	if reconnect {
 		message = language.text("data_move_reconnect")
 	}
-	window.Update(func() { n.profile.directory, n.notice = directory, message })
-	n.profileMessage(window, language, message, mygo.MessageInfo)
-	n.restartProfile(window, language)
+	window.Update(func() {
+		if n.profile.FinishMove(move, nil) && n.profile.BeginRestart() {
+			n.notice = message
+			go func() {
+				n.profileMessage(window, language, message, mygo.MessageInfo)
+				n.restartProfile(window, language)
+			}()
+		}
+	})
 }
 
 func (n *nativeMain) restartProfile(window *mygo.Window, language nativeLanguage) {
@@ -181,7 +190,7 @@ func (n *nativeMain) restartProfile(window *mygo.Window, language nativeLanguage
 		message := language.text("data_move_retry") + "\n" + err.Error()
 		n.profileMessage(window, language, message, mygo.MessageWarning)
 		window.Update(func() {
-			n.profile.moving, n.profile.restartPending = false, true
+			n.profile.RestartFailed()
 			n.notice = message
 		})
 	}

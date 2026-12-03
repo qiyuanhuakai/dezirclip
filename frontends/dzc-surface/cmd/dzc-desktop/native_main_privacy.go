@@ -168,7 +168,7 @@ func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *p
 
 func (n *nativeMain) savePrivacyTexts(closing bool) {
 	instance := n.history.State().ServiceInstanceId
-	if n.library == nil || n.window == nil || n.profile.moving || n.profile.restartPending ||
+	if n.library == nil || n.window == nil || n.profile.Locked() ||
 		!closing && (n.session == nil || instance == "" || n.mutating) {
 		return
 	}

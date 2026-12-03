@@ -319,10 +319,11 @@ func (n *nativeMain) aboutBuildDetails(c *ui.Context) {
 	} {
 		n.aboutValue(c, pair[0], pair[1])
 	}
+	profile := n.profile.View()
 	switch {
-	case n.profile.schema != 0:
-		n.aboutValue(c, n.text("build_database_schema"), strconv.FormatUint(uint64(n.profile.schema), 10))
-	case n.profile.failed:
+	case profile.Schema != 0:
+		n.aboutValue(c, n.text("build_database_schema"), strconv.FormatUint(uint64(profile.Schema), 10))
+	case profile.ReadFailed:
 		ui.Text(c, n.text("build_info_unavailable")).Wrap()
 		if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("build_info_retry"), Disabled: n.session == nil}).Clicked() {
 			n.loadProfileSettings()

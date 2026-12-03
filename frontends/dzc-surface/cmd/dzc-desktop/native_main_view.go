@@ -138,7 +138,7 @@ func (n *nativeMain) view(c *ui.Context) {
 				header.Title = n.text("settings")
 				close.Run = n.closeSettings
 				close.Label = n.text("common_close")
-				close.Disabled = n.profile.moving || n.profile.restartPending
+				close.Disabled = n.profile.Locked()
 				header.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"),
 					Disabled: close.Disabled, Run: n.closeSettings}
 			} else if n.showEmoji {

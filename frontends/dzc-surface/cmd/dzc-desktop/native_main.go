@@ -18,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastequeue"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -105,7 +106,7 @@ type nativeMain struct {
 	waylandPlatform       *application.PlatformReport
 	waylandPlatformReady  bool
 	applications          nativeApplicationCatalog
-	profile               nativeProfileSettings
+	profile               profilemove.Controller
 	buildDetailsOpen      bool
 	updater               nativeUpdater
 	backup                *native.BackupDialog
@@ -160,7 +161,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.ocrEngine, n.ocrEngineFailed = nil, false
 	}
 	n.cardTagColors, n.readingTagColors = nil, false
-	n.mutating = n.profile.moving || n.profile.restartPending || n.winV.changing || n.restartingAdmin
+	n.mutating = n.profile.Locked() || n.winV.changing || n.restartingAdmin
 	n.keyboard, n.focusList = false, false
 	if !keepView {
 		n.private, n.privateUntil = false, nil
@@ -170,7 +171,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.searchWheel, n.towardsTop = 0, time.Time{}
 	n.capturing, n.captureError = false, ""
 	n.screenshotCapability = nativeScreenshotUnchecked
-	n.profile.reading = false
+	n.profile.Retire()
 	n.resetOpen = false
 	n.clearHistoryOpen = false
 	n.menuTransformsLoading, n.readingViewSettings = false, false
@@ -249,7 +250,7 @@ func (n *nativeMain) refreshPrivacyPresentation(next protocol.RuntimeState) {
 }
 
 func (n *nativeMain) startPresentation(request uint64, keepView bool) {
-	if n.profile.moving || n.profile.restartPending {
+	if n.profile.Locked() {
 		return
 	}
 	n.retireSession(keepView)
@@ -290,6 +291,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				n.clipboardImport, n.importingClipboard = canImport, false
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.Reset(status.State, n.historyFilter())
+				n.profile.Bind(status.State.ServiceInstanceId)
 				if n.private || !n.cardThumbnails.matches(status.State) {
 					n.cardThumbnails = nativeCardThumbnails{}
 				}

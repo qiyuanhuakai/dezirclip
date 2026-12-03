@@ -1,6 +1,8 @@
 import { createBackupRestore } from "../../controller/backupRestore";
+import { createProfileMoveController } from "../../controller/profileMove";
+import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { displayPath } from "../../utils/displayPath";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { open, save, ask, message } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
@@ -36,11 +38,6 @@ interface BackupInspection {
     encrypted: boolean;
     source_sha256?: string;
     entries: Array<{ content: string }>;
-}
-
-interface ProfileMoveReceipt {
-    path: string;
-    reconnect: boolean;
 }
 
 const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
@@ -296,14 +293,26 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
 const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGroupProps) => {
     const [backupDialog, setBackupDialog] = useState<"export" | "import" | null>(null);
     const [completed, setCompleted] = useState<"export" | BackupImportReceipt | null>(null);
-    const [movedProfile, setMovedProfile] = useState<ProfileMoveReceipt | null>(null);
-    const [checkingProfile, setCheckingProfile] = useState(true);
-    const [profileBusy, setProfileBusy] = useState(false);
-    const [profileError, setProfileError] = useState("");
+    const [profile] = useState(() => createProfileMoveController({
+        pending: () => invoke("get_pending_data_move"),
+        move: (newPath, { expectedHostInstanceId, expectedEpoch }) =>
+            invoke("set_data_path", { newPath, expectedHostInstanceId, expectedEpoch }),
+        restart: () => invoke("relaunch"),
+        openFolder: desktopProfile.openDataFolder,
+    }));
+    const { checking, busy, receipt, error } = useSyncExternalStore(profile.subscribe, profile.getSnapshot);
+    const visible = useContext(SettingsVisibility) && !collapsed;
     const privacy = usePrivacySession();
     const privateSession = privacy.snapshot?.session.active === true;
-    const profileLocked = checkingProfile || profileBusy || movedProfile !== null;
+    const profileLocked = checking || busy || receipt !== null;
     const backupDisabled = privacy.phase !== "ready" || privateSession || profileLocked;
+    let profileError = "";
+    switch (error?.kind) {
+        case "picker": profileError = t("native_profile_picker_failed"); break;
+        case "move": profileError = t("data_move_failed").replace("{e}", error.detail); break;
+        case "restart": profileError = t("data_move_retry") + " " + error.detail; break;
+        case "open": profileError = t("native_profile_open_failed"); break;
+    }
     let completionText = "";
     if (completed === "export") completionText = t("data.export.success");
     else if (completed) {
@@ -311,15 +320,11 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
             ? t("data.import.result").replace("{imported}", String(completed.imported)).replace("{skipped}", String(completed.skipped))
             : t("data.import.success");
     }
-    useEffect(() => {
-        let current = true;
-        invoke<ProfileMoveReceipt | null>("get_pending_data_move").then(receipt => {
-            if (current && receipt) setMovedProfile(receipt);
-        }).catch(() => undefined).finally(() => {
-            if (current) setCheckingProfile(false);
-        });
-        return () => { current = false; };
-    }, []);
+    useEffect(profile.loadPending, [profile]);
+    useLayoutEffect(() => {
+        if (!visible) return;
+        return profile.cancelSelection;
+    }, [profile, visible]);
     useEffect(() => {
         if (privateSession) setBackupDialog(null);
     }, [privateSession]);
@@ -329,48 +334,29 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
         setBackupDialog(mode);
     };
 
-    const restartProfile = async () => {
-        setProfileError("");
-        try {
-            await invoke("relaunch");
-        } catch (error) {
-            setProfileError(t("data_move_retry") + " " + String(error));
-        }
-    };
-
-    const changeDirectory = async () => {
+    const changeDirectory = () => {
         const access = beginPrivacyAccess("list");
         const stamp = getMainPageStamp();
-        if (!access || !stamp || stamp.sessionActive || stamp.epoch !== access.epoch) return;
-        setProfileBusy(true);
-        setProfileError("");
-        try {
-            let newPath: string;
-            try {
-                const selected = await open({ directory: true, multiple: false, title: t("change_data_path"), defaultPath: dataPath });
-                if (!selected || displayPath(selected) === displayPath(dataPath) || !access.isCurrent()) return;
-                newPath = selected;
-                const confirmed = await ask(t("data_move_confirm").replace("{path}", displayPath(newPath)), {
-                    title: t("change_data_path"), kind: "warning", okLabel: t("confirm"), cancelLabel: t("cancel"),
-                });
-                if (!confirmed || !access.isCurrent() || getMainPageStamp()?.instanceId !== stamp.instanceId) return;
-            } catch {
-                setProfileError(t("native_profile_picker_failed"));
-                return;
-            }
-            const receipt = await invoke<ProfileMoveReceipt | null>("set_data_path", {
-                newPath, expectedEpoch: access.epoch, expectedHostInstanceId: stamp.instanceId,
-            });
-            if (!receipt) return;
-            setMovedProfile(receipt);
-            await message(t(receipt.reconnect ? "data_move_reconnect" : "data_move_success"),
-                { title: t("notice"), kind: "info" }).catch(() => undefined);
-            await restartProfile();
-        } catch (error) {
-            setProfileError(t("data_move_failed").replace("{e}", String(error)));
-        } finally {
-            setProfileBusy(false);
-        }
+        if (!visible || backupDialog || !access || !stamp || stamp.sessionActive || stamp.epoch !== access.epoch) return;
+        const title = t("change_data_path");
+        void profile.change(dataPath, {
+            expectedHostInstanceId: stamp.instanceId,
+            expectedEpoch: access.epoch,
+            isCurrent: () => {
+                const current = getMainPageStamp();
+                return access.isCurrent() && current?.instanceId === stamp.instanceId &&
+                    current.epoch === access.epoch && !current.sessionActive;
+            },
+        }, {
+            select: defaultPath => open({ directory: true, multiple: false, title, defaultPath }),
+            confirm: path => ask(t("data_move_confirm").replace("{path}", displayPath(path)), {
+                title, kind: "warning", okLabel: t("confirm"), cancelLabel: t("cancel"),
+            }),
+            moved: async ({ reconnect }) => {
+                await message(t(reconnect ? "data_move_reconnect" : "data_move_success"),
+                    { title: t("notice"), kind: "info" });
+            },
+        });
     };
 
     return (
@@ -381,13 +367,9 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
             </div>
             {!collapsed && (
                 <div className="group-content">
-                    <SettingsDataPath label={t("data_path")} path={displayPath(movedProfile?.path ?? dataPath)}>
-                        {movedProfile ? (
-                            <SettingsDataAction disabled={profileBusy} onClick={async () => {
-                                setProfileBusy(true);
-                                await restartProfile();
-                                setProfileBusy(false);
-                            }}>
+                    <SettingsDataPath label={t("data_path")} path={displayPath(receipt?.path ?? dataPath)}>
+                        {receipt ? (
+                            <SettingsDataAction disabled={busy} onClick={profile.retryRestart}>
                                 {t("common_retry")}
                             </SettingsDataAction>
                         ) : <>
@@ -395,16 +377,13 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
                                 onClick={changeDirectory}>
                                 {t("change_app")}
                             </SettingsDataAction>
-                            <SettingsDataAction disabled={!dataPath || checkingProfile || profileBusy} onClick={() => {
-                                setProfileError("");
-                                void desktopProfile.openDataFolder().catch(() => setProfileError(t("native_profile_open_failed")));
-                            }}>
+                            <SettingsDataAction disabled={!dataPath || checking || busy} onClick={profile.openFolder}>
                                 {t("open_folder")}
                             </SettingsDataAction>
                         </>}
                     </SettingsDataPath>
-                    {profileBusy && <p className="settings-value" role="status">{t("processing")}</p>}
-                    {movedProfile && !profileBusy && !profileError &&
+                    {busy && <p className="settings-value" role="status">{t("processing")}</p>}
+                    {receipt && !busy && !profileError &&
                         <p className="settings-value" role="status">{t("data_move_retry")}</p>}
                     {profileError && <p className="data-error" role="alert">{profileError}</p>}
 

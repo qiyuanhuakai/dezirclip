@@ -50,8 +50,8 @@ type residentBridge struct {
 
 var errReconnect = errors.New("ProfileReconnectRequired")
 
-func (s *DesktopShell) MoveProfile(ctx context.Context, directory string, epoch uint64) (bool, error) {
-	err := s.resident.send(ctx, residentRequest{Operation: "move-profile", Directory: directory, Epoch: epoch}, 15*time.Minute)
+func (s *DesktopShell) MoveProfile(ctx context.Context, directory, instance string, epoch uint64) (bool, error) {
+	err := s.resident.send(ctx, residentRequest{Operation: "move-profile", Directory: directory, Instance: instance, Epoch: epoch}, 15*time.Minute)
 	if errors.Is(err, errReconnect) {
 		return true, nil
 	}
