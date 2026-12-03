@@ -80,6 +80,8 @@ Wayland 的主窗口固定按钮可以让窗口在失焦后保持可见，便于
 
 全屏和区域截图从设置发起时调用 [Screenshot Portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html)，全屏截图直接复制系统批准的图像。支持 Layer Shell 时，全屏截图会在合成器选定的输出上显示缩略图，从中央缩向右下角后消失。浮层不接受鼠标或键盘输入。缺少 Layer Shell 或隐私会话正在运行时，使用不带图像的桌面通知。区域截图将批准的画面按原比例放进选择器，拖选后只复制选区，取消保留剪贴板原值。在禁用 XWayland 的 Sway 1.9、PipeWire 和 xdg-desktop-portal-wlr 0.7.1 中，两端通过了 1280×720 全屏截图、缩略图反馈、输入焦点保留和通知回退，以及 360×190 区域重复截图和取消测试。
 
+截图门户可用时，也可以在系统自定义快捷键中绑定 `dezirclip --screenshot` 或 `dezirclip-mygo --screenshot` 进行全屏截图，将参数换为 `--screenshot-region` 可打开区域选择器。没有 GlobalShortcuts 门户时，「设置 → 工具」显示这两条命令。命令会等剪贴板 Host 就绪，唤起截图时保持历史窗口原有的可见状态。关闭截图设置后，Host 会在请求门户授权前拒绝捕获。
+
 在缺少后台剪贴板写入的 GNOME 46 中，通过门户授权的截图按配置保存到会话历史或磁盘历史，完成后显示「截图已保存到历史」通知。两端实测保存了 1280×800 全屏图像与 300×190 选区，剪贴板没有收到截图。开启隐私会话时，这条仅保存路径会在请求门户授权前停止。
 
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中接入渲染设备并禁用 XWayland。两端通过 KDE 门户完成授权，将 1280×800 全屏截图写入剪贴板。原生协议记录确认浮层持续绘制、使用空鼠标输入区域、没有获取键盘焦点，并在动画结束后销毁。KDE 门户还会在系统图片目录生成截图文件。隐私会话只控制 DezirClip 的历史记录与反馈展示。 [KDE 截图门户实现](https://github.com/KDE/xdg-desktop-portal-kde/blob/master/src/screenshot.cpp)

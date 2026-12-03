@@ -188,6 +188,7 @@ export const en = {
         wayland_sequential_paste_launcher: "Bind {command} in your desktop’s custom shortcuts to paste the next text item.",
         wayland_portal_scope: "Full-screen and region capture use the desktop Screenshot portal. Start capture in Settings and follow the system prompt.",
         wayland_screenshot_unavailable: "Screen capture is unavailable on this Wayland desktop.",
+        wayland_screenshot_launchers: "Bind {full} and {region} in your desktop’s custom shortcuts for full-screen and region capture.",
         wayland_manual_copy_done: "Copied. Paste manually in the destination app.",
         paste_target_missing: "Choose a paste destination",
         paste_target_copy_prompt: "There is no confirmed destination window. Copy this entry to paste it manually?",

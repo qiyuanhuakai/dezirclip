@@ -192,6 +192,7 @@ export const zh = {
         wayland_sequential_paste_launcher: "在系统自定义快捷键中绑定 {command}，即可粘贴下一条文字。",
         wayland_portal_scope: "全屏和区域截图使用系统截图门户，可从设置发起并按系统提示授权。",
         wayland_screenshot_unavailable: "当前 Wayland 桌面未提供可用的截图门户。",
+        wayland_screenshot_launchers: "在系统自定义快捷键中绑定 {full} 和 {region}，分别进行全屏和区域截图。",
         wayland_manual_copy_done: "已复制，请在目标程序手动粘贴。",
         paste_target_missing: "请选择粘贴目标",
         paste_target_copy_prompt: "当前没有已确认的目标窗口。要先复制这条记录，再到目标窗口手动粘贴吗？",

@@ -24,6 +24,34 @@ pub(crate) enum Action {
 }
 
 impl Action {
+    pub(crate) fn from_launcher(args: &[String]) -> Option<Self> {
+        let [_, command] = args else { return None };
+        if !dzc_platform::runtime::is_native_wayland() {
+            return None;
+        }
+        match command.as_str() {
+            "--search" => Some(Self::Search),
+            "--paste-next" => Some(Self::SequentialPaste),
+            "--screenshot" => Some(Self::Screenshot),
+            "--screenshot-region" => Some(Self::RegionScreenshot),
+            "--quick-paste" => Some(Self::QuickPaste),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn keep_main_hidden(self) -> bool {
+        !matches!(self, Self::Main | Self::Search)
+    }
+
+    pub(crate) fn launch(self, app: AppHandle) {
+        if self == Self::QuickPaste {
+            let ui = app.clone();
+            let _ = app.run_on_main_thread(move || super::queue_quick_paste_toggle(ui));
+        } else {
+            self.invoke(app, None);
+        }
+    }
+
     fn description(self) -> &'static str {
         match self {
             Self::Main => "Show or hide DezirClip",

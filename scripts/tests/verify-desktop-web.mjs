@@ -246,6 +246,7 @@ try {
           return { operating_system: os === "windows" ? "windows" : "linux", native_wayland: wayland,
             read: supported, write: supported, monitor: supported, auto_paste: autoPaste,
             global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported,
+            window_interactions: wayland ? { screenshot: supported } : undefined,
             wayland: os === "wayland-portal" ? { portals: [{ interface: "org.freedesktop.portal.GlobalShortcuts", status: "interface_present" }] } : undefined };
         }
         if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
@@ -400,6 +401,9 @@ try {
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   const quickPasteLauncher = page.getByText("Bind dezirclip --quick-paste in your desktop’s custom shortcuts to open Quick Paste.", { exact: true });
   await quickPasteLauncher.waitFor({ timeout: 5000 });
+  const screenLaunchers = page.getByText("Bind dezirclip --screenshot and dezirclip --screenshot-region in your desktop’s custom shortcuts for full-screen and region capture.", { exact: true });
+  await screenLaunchers.waitFor({ timeout: 5000 });
+  assert.equal(await page.getByText("Screenshot Hotkey", { exact: true }).count(), 0);
   url.searchParams.set("os", "wayland-portal");
   await page.goto(url.href);
   await settings.click({ timeout: 5000 });
@@ -408,6 +412,9 @@ try {
   assert.equal(await searchLaunchers.count(), 0);
   assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  await page.getByText("Screenshot Hotkey", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await screenLaunchers.count(), 0);
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   const keyboardPreview = page.getByRole("checkbox", { name: "Preview with arrow keys" });
   await keyboardPreview.waitFor({ state: "attached", timeout: 5000 });

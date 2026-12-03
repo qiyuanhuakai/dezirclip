@@ -204,15 +204,23 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 			t.Fatal("Wayland without a portal did not replace the unavailable shortcut recorders")
 		}
 		n.settingsSection = "tools"
+		n.screenshotCapability = nativeScreenshotAvailable
 		view.Frame()
 		const quickLauncher = "Bind dezirclip-mygo --quick-paste in your desktop’s custom shortcuts to open Quick Paste."
+		const screenshotLaunchers = "Bind dezirclip-mygo --screenshot and dezirclip-mygo --screenshot-region in your desktop’s custom shortcuts for full-screen and region capture."
 		if !view.HasText(quickLauncher) || view.HasText(n.text("quick_paste_hotkey_label")) {
 			t.Fatal("Wayland without a portal did not expose the Quick Paste launcher")
+		}
+		if !view.HasText(screenshotLaunchers) || view.HasText(n.text("screenshot_hotkey")) {
+			t.Fatal("Wayland without a shortcut portal did not expose the screenshot launchers")
 		}
 		n.waylandShortcutPortal = true
 		view.Frame()
 		if view.HasText(quickLauncher) || !view.HasText(n.text("quick_paste_hotkey_label")) {
 			t.Fatal("Wayland with a portal did not restore the Quick Paste recorder")
+		}
+		if view.HasText(screenshotLaunchers) || !view.HasText(n.text("screenshot_hotkey")) {
+			t.Fatal("Wayland with a shortcut portal did not restore the screenshot recorder")
 		}
 		n.settingsSection = "clipboard"
 		view.Frame()

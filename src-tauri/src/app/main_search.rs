@@ -1,5 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri::{AppHandle, Emitter, WebviewWindow};
+#[cfg(target_os = "linux")]
+use tauri::Manager;
 
 static PENDING: AtomicBool = AtomicBool::new(false);
 
@@ -13,6 +15,7 @@ pub fn take_main_search_request(window: WebviewWindow) -> bool {
     window.label() == "main" && PENDING.swap(false, Ordering::AcqRel)
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn present(app: AppHandle, activation: Option<String>) {
     let ui = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -20,18 +23,13 @@ pub(crate) fn present(app: AppHandle, activation: Option<String>) {
             return;
         }
         if let Some(window) = ui.get_webview_window("main") {
-            #[cfg(target_os = "linux")]
-            {
-                if !window.is_visible().unwrap_or(false) {
-                    super::wayland_paste::remember(&ui, super::wayland_paste::Presenter::Main);
-                }
-                if let (Some(token), Ok(widget)) = (activation, window.gtk_window()) {
-                    use gtk::prelude::GtkWindowExt;
-                    widget.set_startup_id(&token);
-                }
+            if !window.is_visible().unwrap_or(false) {
+                super::wayland_paste::remember(&ui, super::wayland_paste::Presenter::Main);
             }
-            #[cfg(not(target_os = "linux"))]
-            let _ = (&window, activation);
+            if let (Some(token), Ok(widget)) = (activation, window.gtk_window()) {
+                use gtk::prelude::GtkWindowExt;
+                widget.set_startup_id(&token);
+            }
             match super::window_manager::focus_clipboard_window(ui.clone()) {
                 Ok(()) => request(&ui),
                 Err(error) => {

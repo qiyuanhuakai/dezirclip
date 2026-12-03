@@ -467,6 +467,12 @@ func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
 	if n.displayedToggle("app.screenshot_enabled", true) {
 		n.shortcutSetting(c, "app.screenshot_hotkey", n.text("screenshot_hotkey"), "Ctrl+Shift+A")
 		n.shortcutSetting(c, "app.screenshot_full_hotkey", n.text("screenshot_full_hotkey"), "Ctrl+Shift+F")
+		if platform.NativeWayland() && !n.shortcutRecorderSupported() {
+			hint := strings.NewReplacer("{full}", "dezirclip-mygo --"+screenshotActivation,
+				"{region}", "dezirclip-mygo --"+regionScreenshotActivation).
+				Replace(n.text("wayland_screenshot_launchers"))
+			ui.Text(c.Key("screenshot-launchers"), hint).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
+		}
 		ui.Column(c.Key("capture-now")).ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
 			kit.CaptureSettingsActions(c, uikit.CaptureSettingsActionsOptions{
 				Label: n.text("capture_now"), Region: n.text("capture_region_now"), Full: n.text("capture_full_now"),

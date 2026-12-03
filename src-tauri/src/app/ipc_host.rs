@@ -647,6 +647,7 @@ impl DesktopHost {
     }
 
     pub(crate) async fn screen_client(&self, require_crop: bool) -> Result<Option<(Client, ScreenDelivery)>, String> {
+        self.wait_for_startup().await?;
         let mut client = self.desktop_client().await?;
         let report: CapabilityReport = client.call(Method::Capabilities, serde_json::json!({}), "CapabilityReport").await.map_err(remote_error)?;
         let has = |method: &str| report.methods.iter().any(|name| name == method);

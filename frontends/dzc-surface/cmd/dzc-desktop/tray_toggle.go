@@ -6,7 +6,8 @@ func recoveredActivation(command string) string {
 	if command == "" {
 		return "minimized"
 	}
-	if command == "settings" || command == "search" || command == quickPasteActivation {
+	switch command {
+	case "settings", "search", quickPasteActivation, screenshotActivation, regionScreenshotActivation:
 		return command
 	}
 	return "show"

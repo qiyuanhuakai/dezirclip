@@ -109,6 +109,10 @@ impl Host {
             if native_wayland != (request.portal == Some(true)) {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
+            let (enabled, _, _) = self.history.screen_preferences().map_err(|_| WireErrorCode::Unavailable)?;
+            if !enabled {
+                return Err(WireErrorCode::UnsupportedCapability);
+            }
             return self.begin_screen(session, epoch, || {
                 #[cfg(target_os = "linux")]
                 if native_wayland {

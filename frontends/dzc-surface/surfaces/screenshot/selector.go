@@ -158,7 +158,7 @@ func (s *Selector) Refresh() error {
 		if key != "" {
 			if err := mygo.GlobalShortcut.Register(key, func() {
 				if s.record == nil || !s.record(key) {
-					s.begin(full)
+					s.TriggerShortcut(full)
 				}
 			}); err != nil {
 				log.Printf("Screenshot shortcut unavailable: %v", err)
@@ -178,7 +178,11 @@ func (s *Selector) Refresh() error {
 	return registrationErrors
 }
 
-func (s *Selector) begin(full bool) {
+// TriggerShortcut uses the resident's capture path for both portal bindings and system launchers.
+func (s *Selector) TriggerShortcut(full bool) {
+	if !s.supported || s.stopping {
+		return
+	}
 	if s.session != nil {
 		if s.session.full && !full {
 			s.pendingRegion = true
@@ -445,7 +449,7 @@ func (s *Selector) complete(shot *selection, err error) {
 	next := s.pendingRegion && err == nil && !s.stopping
 	s.clear()
 	if next {
-		s.begin(false)
+		s.TriggerShortcut(false)
 	}
 }
 

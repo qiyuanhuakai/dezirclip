@@ -359,9 +359,14 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				reconnect(nil)
 				return
 			}
-			if command == quickPasteActivation {
+			switch command {
+			case quickPasteActivation:
 				activationStarted = time.Time{}
 				panel.ShowDesktop()
+				return
+			case screenshotActivation, regionScreenshotActivation:
+				activationStarted = time.Time{}
+				selector.TriggerShortcut(command == screenshotActivation)
 				return
 			}
 			if commands != nil {

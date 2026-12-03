@@ -242,14 +242,12 @@ fn main() {
 
     if !cfg!(debug_assertions) || dzc_platform::runtime::is_native_wayland() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            if setup::is_wayland_shortcut_launch(&args, "--quick-paste") {
-                let activation_app = app.clone();
-                let _ = app.run_on_main_thread(move || setup::queue_quick_paste_toggle(activation_app));
-            } else if setup::is_wayland_shortcut_launch(&args, "--paste-next") {
-                services::paste_queue::start_step(app.clone(), false);
-            } else if setup::is_wayland_shortcut_launch(&args, "--search") {
-                app::main_search::present(app.clone(), None);
-            } else if dzc_platform::runtime::is_native_wayland() && !setup::is_background_launch(&args) {
+            #[cfg(target_os = "linux")]
+            if let Some(launcher) = setup::WaylandLaunch::from_launcher(&args) {
+                launcher.launch(app.clone());
+                return;
+            }
+            if dzc_platform::runtime::is_native_wayland() && !setup::is_background_launch(&args) {
                 let activation_app = app.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Err(error) = app::window_manager::focus_clipboard_window(activation_app) {

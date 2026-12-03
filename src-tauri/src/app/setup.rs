@@ -27,16 +27,14 @@ use tray::{register_open_settings_panel_events, setup_tray};
 use window::{apply_initial_theme, setup_main_window};
 
 pub(crate) use shortcuts::dispatch_global_shortcut;
+#[cfg(target_os = "linux")]
 pub(crate) use shortcuts::queue_quick_paste_toggle;
 pub use shortcuts::handle_global_shortcut;
 pub(super) use window::restore_recreated_appearance;
 pub use window::handle_window_event;
 pub(crate) use window::is_background_launch;
-
-pub(crate) fn is_wayland_shortcut_launch(args: &[String], shortcut: &str) -> bool {
-    matches!(args, [_, command] if command == shortcut)
-        && dzc_platform::runtime::is_native_wayland()
-}
+#[cfg(target_os = "linux")]
+pub(crate) use wayland_shortcuts::Action as WaylandLaunch;
 
 #[cfg(target_os = "linux")]
 fn linux_service_disabled(service: &str) -> bool {
@@ -100,11 +98,12 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     // 6. Window Initialization (Pinned/Focus)
     let args: Vec<String> = std::env::args().collect();
-    let quick_paste_launch = is_wayland_shortcut_launch(&args, "--quick-paste");
-    let sequential_paste_launch = is_wayland_shortcut_launch(&args, "--paste-next");
-    setup_main_window(
-        app, &settings, is_background_launch(&args) || quick_paste_launch || sequential_paste_launch,
-    );
+    let background = is_background_launch(&args);
+    #[cfg(target_os = "linux")]
+    let launcher = WaylandLaunch::from_launcher(&args);
+    #[cfg(target_os = "linux")]
+    let background = background || launcher.is_some_and(WaylandLaunch::keep_main_hidden);
+    setup_main_window(app, &settings, background);
 
     // 6.1 External Drag-Drop (Web Images)
     #[cfg(windows)]
@@ -137,12 +136,9 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "windows")]
     setup_taskbar_listener(app);
 
-    if quick_paste_launch {
-        queue_quick_paste_toggle(app_handle);
-    } else if sequential_paste_launch {
-        crate::services::paste_queue::start_step(app_handle, false);
-    } else if is_wayland_shortcut_launch(&args, "--search") {
-        crate::app::main_search::present(app_handle, None);
+    #[cfg(target_os = "linux")]
+    if let Some(launcher) = launcher {
+        launcher.launch(app_handle);
     }
 
     Ok(())

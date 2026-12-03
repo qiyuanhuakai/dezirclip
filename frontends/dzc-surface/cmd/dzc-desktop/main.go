@@ -164,8 +164,11 @@ func run() error {
 	mainWindow := len(os.Args) == 3 && os.Args[1] == "--main-window"
 	minimized := len(os.Args) == 2 && os.Args[1] == "--minimized"
 	activation := desktopActivation(os.Args[1:])
-	if (activation == quickPasteActivation || activation == sequentialPasteActivation) && !platform.NativeWayland() {
-		return fmt.Errorf("--%s requires a native Wayland session", activation)
+	if !platform.NativeWayland() {
+		switch activation {
+		case quickPasteActivation, sequentialPasteActivation, screenshotActivation, regionScreenshotActivation:
+			return fmt.Errorf("--%s requires a native Wayland session", activation)
+		}
 	}
 	if len(os.Args) != 1 && !mainWindow && !minimized && activation == "" {
 		return fmt.Errorf("unexpected desktop arguments")
