@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { invoke } from '../../../shared/lib/desktopInvoke';
 import { desktopHistory } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
@@ -6,7 +6,7 @@ import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
 import type { ClipboardEntry, Locale } from '../../../shared/types';
 import { errorMessage } from '../../../shared/lib/errorMessage';
-import { beginPrivacyAccess, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
+import { beginPrivacyAccess, getMainSettingsInstance, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
 import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
@@ -15,7 +15,8 @@ import { TagConfirmation, TagDialog } from "@deziro/ui-react/components/TagDialo
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
 import { emptyTagSelection, MAX_TAG_BATCH_IDS, pruneTagSelection, selectAllTagEntries, tagEntrySelected, tagSelectionCount, toggleTagEntry } from '../utils/tagBatchSelection';
-import { prepareTagBatchConfirmation, type TagBatchConfirmation } from '../controller/tagBatchConfirmation';
+import { prepareTagBatchConfirmation } from '../controller/tagBatchConfirmation';
+import { createTagDialogs, protectedTag, type TagDialog as TagDialogIntent } from '../controller/tagDialogs';
 import { matchesTagName } from '../../../shared/lib/tagQuery';
 import { hideCompactPreviewGlobal } from '../../clipboard/components/ClipboardItem';
 import { clearRichTextSnapshots } from '../../../shared/lib/richTextSnapshot';
@@ -39,14 +40,16 @@ interface TagManagerProps {
     richTextSnapshotPreview?: boolean;
     onCompactModeChange?: (compact: boolean) => void;
 }
-type Dialog = { kind: 'createTag' }
-    | { kind: 'renameTag'; tag: string }
-    | { kind: 'removeTag'; tag: string }
-    | { kind: 'createItem'; tag: string; expectedPrivacyEpoch?: number }
-    | TagBatchConfirmation
-    | { kind: 'deleteItem'; item: ClipboardEntry };
-
-function protectedTag(name: string): boolean { return isSensitiveEntry({ tags: [name] }); }
+function captureTagAuthority(reveal: boolean) {
+    const access = beginPrivacyAccess(reveal ? 'reveal' : 'list');
+    const expectedHostInstanceId = getMainSettingsInstance();
+    if (!access || !expectedHostInstanceId) return null;
+    return {
+        expectedHostInstanceId,
+        expectedPrivacyEpoch: access.epoch,
+        isCurrent: () => access.isCurrent() && getMainSettingsInstance() === expectedHostInstanceId,
+    };
+}
 
 export default function TagManager({ t, theme, language = 'zh', compactMode = false, isWindowPinned = false,
     privacyProtection = true, tagColors, richTextSnapshotPreview = false, onCompactModeChange }: TagManagerProps) {
@@ -70,6 +73,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const selectionContext = JSON.stringify([selectedTag, library.query]);
     const selectionScope = JSON.stringify([selectionContext, library.sortBy, library.contentRevision, privacy.generation]);
     const confirmationScope = JSON.stringify([selectionScope, library.total]);
+    const dialogScope = JSON.stringify([selectedTag, library.query, library.sortBy]);
     const [entrySelection, setEntrySelection] = useState(() => ({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() }));
     const selection = entrySelection.scope === selectionScope
         ? pruneTagSelection(entrySelection.selection, library.deletions)
@@ -79,15 +83,13 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const [batchFeedback, setBatchFeedback] = useState<{ message: string; error: boolean } | null>(null);
     const [menuOpen, setMenuOpen] = useState(false);
     const [selectedId, setSelectedId] = useState<number | null>(null);
-    const [dialog, setDialog] = useState<Dialog | null>(null);
+    const [tagDialogs] = useState(() => createTagDialogs(desktopHistory, captureTagAuthority));
+    const { dialog, value, busy, issue, confirmPersistence } = useSyncExternalStore(tagDialogs.subscribe, tagDialogs.getSnapshot);
+    const dialogError = issue ? (errorMessage(issue.detail) || t(issue.key)) : null;
     const [entryToEdit, setEntryToEdit] = useState<EntryEditTarget | null>(null);
     const closeEntryEditor = useCallback(() => setEntryToEdit(null), []);
     const [qrEntry, setQrEntry] = useState<QrTarget | null>(null);
     const closeQr = useCallback(() => setQrEntry(null), []);
-    const [value, setValue] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [dialogError, setDialogError] = useState<string | null>(null);
-    const [confirmPersistence, setConfirmPersistence] = useState(false);
     const [actionError, setActionError] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const menu = useRef<HTMLDivElement>(null);
@@ -120,17 +122,18 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     useEffect(() => subscribePrivacyInvalidation(scope => {
         setQrEntry(entry => scope === 'all' || entry?.protected ? null : entry);
         setRevealedScope(null);
-        if (scope === 'reveal' && !(dialog?.kind === 'deleteItem' && isSensitiveEntry(dialog.item))) return;
-        setDialog(null);
-        setValue('');
-        setConfirmPersistence(false);
-        setMenuOpen(false);
-    }), [dialog]);
+        tagDialogs.invalidate(scope);
+        if (scope === 'all') setMenuOpen(false);
+    }), [tagDialogs]);
 
     useEffect(() => {
         mounted.current = true;
-        return () => { mounted.current = false; focusSequence.current += 1; };
-    }, []);
+        return () => {
+            mounted.current = false;
+            focusSequence.current += 1;
+            tagDialogs.invalidate('all');
+        };
+    }, [tagDialogs]);
     useEffect(() => { setEntryToEdit(null); setActionError(false); setSelectedId(null); setMenuOpen(false); }, [selectedTag, library.query, library.sortBy]);
     useEffect(() => { setRevealedScope(null); }, [selectedTag, library.query, library.sortBy, privacy.generation]);
     useEffect(() => {
@@ -141,9 +144,9 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         }
         setEntrySelection({ context: selectionContext, scope: selectionScope, selection: emptyTagSelection() });
     }, [selectionScope]);
-    useEffect(() => {
-        setDialog(current => current?.kind === 'deleteSelection' && current.scope !== confirmationScope && !busy ? null : current);
-    }, [confirmationScope, busy]);
+    useLayoutEffect(() => {
+        tagDialogs.followScope({ view: dialogScope, batch: confirmationScope });
+    }, [tagDialogs, dialogScope, confirmationScope, busy]);
     useEffect(() => {
         if (!actionError) return;
         const timer = setTimeout(() => setActionError(false), 4000);
@@ -188,14 +191,12 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         setManagementMode(current => !current); clearSelection(); setBatchFeedback(null); setMenuOpen(false); setPickerOpen(false);
     };
 
-    const openDialog = useCallback((next: Dialog) => {
-        const access = beginPrivacyAccess();
-        if (next.kind === 'createItem' && !access) { notifyError(); return; }
-        setMenuOpen(false); setPickerOpen(false); setDialogError(null);
-        setValue(next.kind === 'renameTag' ? next.tag : next.kind === 'createTag' ? tagSearch.trim() : '');
-        setConfirmPersistence(false);
-        setDialog(next.kind === 'createItem' ? { ...next, expectedPrivacyEpoch: access?.epoch } : next);
-    }, [tagSearch, notifyError]);
+    const openDialog = useCallback((next: TagDialogIntent) => {
+        if (!tagDialogs.open(next, dialogScope, tagSearch)) { notifyError(); return; }
+        setMenuOpen(false);
+        setPickerOpen(false);
+    }, [tagDialogs, dialogScope, tagSearch, notifyError]);
+
     const openBatchDelete = () => {
         if (!selectedTag) return;
         const confirmation = prepareTagBatchConfirmation(selectedTag, selection, selectedCount, confirmationScope,
@@ -209,11 +210,13 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         if (!target) { notifyError(); return; }
         setEntryToEdit(target);
     }, [notifyError]);
-    const deleteItem = useCallback((item: ClipboardEntry) => openDialog({ kind: 'deleteItem', item }), [openDialog]);
+    const deleteItem = useCallback((item: ClipboardEntry) => openDialog({
+        kind: 'deleteItem', id: item.id, hostInstanceId: item.host_instance_id, sensitive: isSensitiveEntry(item),
+    }), [openDialog]);
     const closeDialog = () => {
         if (busy) return;
         if (dialog?.kind === 'createTag' && !split) requestAnimationFrame(() => pickerButton.current?.focus());
-        setDialog(null);
+        tagDialogs.close();
     };
 
     const focusVirtualItem = (selector: string, scroll: () => void) => {
@@ -231,66 +234,38 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     };
 
     const saveDialog = async () => {
-        if (!dialog || busy) return;
-        const current = dialog;
-        if (current.kind === 'deleteSelection' && (current.scope !== confirmationScope || !current.isCurrent())) {
-            setDialog(null); clearSelection();
-            setBatchFeedback({ message: t('tag_selection_changed'), error: false });
+        const outcome = await tagDialogs.submit({
+            view: dialogScope, batch: confirmationScope,
+            tags: library.tags, items: library.items, privacyActive, protectSensitive: privacyProtection,
+        });
+        if (!outcome) return;
+        if (outcome.kind === 'retired-write' || (outcome.kind === 'saved' && !mounted.current)) {
+            // Refresh the live view without projecting deletions from a retired Host or selection.
+            void emit('clipboard-changed', undefined).catch(console.error);
             return;
         }
-        const trimmed = value.trim();
-        if (['createTag', 'renameTag', 'createItem'].includes(current.kind) && !trimmed) return;
-        if (current.kind === 'renameTag' && protectedTag(trimmed)) { setDialogError(t('tag_sensitive_target')); return; }
-        if (current.kind === 'removeTag' && protectedTag(current.tag) && privacyProtection) { setDialogError(t('tag_sensitive_delete_locked')); return; }
-        if (current.kind === 'createItem' && (privacy.phase !== 'ready'
-            || current.expectedPrivacyEpoch !== beginPrivacyAccess()?.epoch
-            || (privacyActive && !confirmPersistence))) { setDialogError(t('privacy_action_failed')); return; }
-        setBusy(true); setDialogError(null);
-        try {
-            let deletedCount: number | null = null;
-            if (current.kind === 'createTag') {
-                const existing = library.tags.find(tag => tag.name.toLocaleLowerCase() === trimmed.toLocaleLowerCase());
-                if (!existing) await desktopHistory.createTag(trimmed);
-                selectTag(existing?.name ?? trimmed); setTagSearch('');
-            } else if (current.kind === 'renameTag') {
-                await desktopHistory.renameTag(current.tag, trimmed);
-                if (selectedTag === current.tag) selectTag(trimmed);
-            } else if (current.kind === 'removeTag') {
-                if (protectedTag(current.tag)) await desktopHistory.deleteTagWithContents(current.tag);
-                else await desktopHistory.removeTag(current.tag);
-                if (selectedTag === current.tag) selectTag(null);
-            } else if (current.kind === 'createItem') {
-                await desktopHistory.addManual({ content: value, contentType: 'text', tags: [current.tag],
-                    expectedPrivacyEpoch: current.expectedPrivacyEpoch, confirmPersistence: privacyActive && confirmPersistence });
-            } else if (current.kind === 'deleteSelection') {
-                deletedCount = await desktopHistory.deleteTagEntries(current.tag, current.selection, current.authority);
-            } else await desktopHistory.remove({ id: current.item.id, expectedHostInstanceId: current.item.host_instance_id });
-            if (!mounted.current) return;
-            setDialog(null);
-            let removedIds: number[] | undefined;
-            if (current.kind === 'deleteItem') {
-                removedIds = [current.item.id];
-                library.removeItems(new Set(removedIds));
+        if (!mounted.current) return;
+        if (outcome.kind === 'selection-changed') {
+            clearSelection();
+            setBatchFeedback({ message: t('tag_selection_changed'), error: false });
+        } else if (outcome.kind === 'batch-failed') {
+            clearSelection();
+            changed();
+            setBatchFeedback({ message: errorMessage(outcome.error) || t('tag_action_failed'), error: true });
+        } else if (outcome.kind === 'saved') {
+            if (outcome.selectTag !== undefined) selectTag(outcome.selectTag);
+            if (outcome.createdTag) {
+                setTagSearch('');
+                if (!split) requestAnimationFrame(() => pickerButton.current?.focus());
             }
-            else if (current.kind === 'deleteSelection') {
-                removedIds = library.items.filter(item => tagEntrySelected(current.selection, item.id)).map(item => item.id);
-                library.removeItems(new Set(removedIds), deletedCount ?? undefined);
-            } else changed();
-            if (deletedCount !== null) {
-                clearSelection(); setBatchFeedback({ message: t('tag_batch_deleted').replace('{count}', String(deletedCount)), error: false });
+            if (outcome.removedIds) library.removeItems(new Set(outcome.removedIds), outcome.deletedCount);
+            else changed();
+            if (outcome.deletedCount !== undefined) {
+                clearSelection();
+                setBatchFeedback({ message: t('tag_batch_deleted').replace('{count}', String(outcome.deletedCount)), error: false });
             }
-            if (current.kind === 'createTag' && !split) requestAnimationFrame(() => pickerButton.current?.focus());
-            void emit('clipboard-changed', removedIds ? { removedIds } : undefined).catch(console.error);
-        } catch (reason) {
-            if (mounted.current) {
-                if (current.kind === 'deleteSelection') {
-                    setDialog(null); clearSelection(); changed();
-                    setBatchFeedback({ message: errorMessage(reason) || t('tag_action_failed'), error: true });
-                } else setDialogError(current.kind === 'removeTag' && protectedTag(current.tag)
-                    ? errorMessage(reason) || t('tag_action_failed') : t('tag_action_failed'));
-            }
+            void emit('clipboard-changed', outcome.removedIds ? { removedIds: outcome.removedIds } : undefined).catch(console.error);
         }
-        finally { if (mounted.current) setBusy(false); }
     };
 
     const handleKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -493,12 +468,12 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             : <TagDialog title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}
             wide={isTextDialog} initialFocus={isNameDialog ? tagNameInput : isTextDialog ? tagTextInput : undefined}>
             <form onSubmit={event => { event.preventDefault(); void saveDialog(); }}>
-                {isNameDialog && <label className="tag-manager-field"><span>{t('tag_name')}</span><input ref={tagNameInput} className="search-input" value={value} maxLength={80} readOnly={busy} onChange={event => setValue(event.target.value)} /></label>}
+                {isNameDialog && <label className="tag-manager-field"><span>{t('tag_name')}</span><input ref={tagNameInput} className="search-input" value={value} maxLength={80} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} /></label>}
                 {isTextDialog && <label className="tag-manager-field" data-privacy-protected={protectedDialog ? 'true' : undefined}
-                    onDragStart={event => { if (protectedDialog) event.preventDefault(); }}><span>{t('input_content_placeholder')}</span><textarea ref={tagTextInput} className="modal-textarea" value={value} readOnly={busy} onChange={event => setValue(event.target.value)} spellCheck={false} /></label>}
+                    onDragStart={event => { if (protectedDialog) event.preventDefault(); }}><span>{t('input_content_placeholder')}</span><textarea ref={tagTextInput} className="modal-textarea" value={value} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} spellCheck={false} /></label>}
                 {isTextDialog && privacyActive && <>
                     <label className="privacy-manual-confirm"><input type="checkbox" checked={confirmPersistence} disabled={busy}
-                        onChange={event => setConfirmPersistence(event.target.checked)} /><span>{t('privacy_manual_confirm')}</span></label>
+                        onChange={event => tagDialogs.confirmPersistence(event.target.checked)} /><span>{t('privacy_manual_confirm')}</span></label>
                     <p className="privacy-manual-hint">{t('privacy_manual_hint')}</p>
                 </>}
                 {dialog.kind === 'removeTag' && <p className="confirm-dialog-message">{t(destructiveTag ? 'tag_sensitive_delete_hint' : 'tag_remove_hint')}</p>}

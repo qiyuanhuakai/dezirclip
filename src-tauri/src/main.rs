@@ -329,7 +329,6 @@ fn main() {
             app::commands::export_custom_theme,
             app::commands::get_all_tags_info,
             app::commands::rename_tag_globally,
-            app::commands::delete_tag_from_all,
             app::commands::delete_sensitive_tag_with_contents,
             app::commands::delete_tag_entries,
             app::commands::create_new_tag,

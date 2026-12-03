@@ -1491,6 +1491,20 @@ pub(crate) mod tests {
         host.session.lock().unwrap().extend([row(-1,&["keep"]),row(-2,&[])]);
         let mut rename = create.clone();
         rename["new_name"] = "retained".into();
+        for (method, input) in [
+            (Method::DesktopTagsCreate, &create),
+            (Method::DesktopTagsRename, &rename),
+            (Method::DesktopTagsRemove, &create),
+            (Method::DesktopTagsDeleteContents, &create),
+        ] {
+            let mut wrong_host = input.clone();
+            wrong_host["service_instance_id"] = "retired-host".into();
+            assert_eq!(dispatch(&host, &desktop, method, wrong_host).error.unwrap().code, WireErrorCode::PrivacyBlocked);
+            let mut stale_epoch = input.clone();
+            stale_epoch["expected_epoch"] = (state.privacy_epoch + 1).into();
+            assert_eq!(dispatch(&host, &desktop, method, stale_epoch).error.unwrap().code, WireErrorCode::PrivacyEpochChanged);
+        }
+        assert_eq!(host.history.get_entries_by_tag("keep").unwrap()[0].id, persistent);
         assert!(dispatch(&host, &desktop, Method::DesktopTagsRename, rename).error.is_none());
         let mut stale = params.clone();
         stale["expected_epoch"] = (state.privacy_epoch + 1).into();

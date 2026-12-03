@@ -38,6 +38,7 @@ type ManualHistoryEntry = {
   content: string;
   contentType: string;
   tags: string[];
+  expectedHostInstanceId?: string;
   expectedPrivacyEpoch?: number;
   confirmPersistence?: boolean;
 };
@@ -117,25 +118,26 @@ export const desktopHistory = {
     const epoch = requirePrivacyViewEpoch();
     if (request.expectedPrivacyEpoch !== epoch) throw new Error("PrivacyEpochChanged");
     return window.mygo.call("Library.AddManual", request.content, {
+      ...(request.expectedHostInstanceId ? { service_instance_id: request.expectedHostInstanceId } : {}),
       expected_epoch: epoch, content_type: request.contentType, tags: request.tags,
       confirm_persistence: request.confirmPersistence ?? false,
-    } satisfies Omit<ManualEntryParams, "service_instance_id">);
+    } satisfies Omit<ManualEntryParams, "service_instance_id"> & { service_instance_id?: string });
   },
-  async createTag(tagName: string): Promise<void> {
-    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "create", tagName, "", requirePrivacyViewEpoch());
-    else await tauriInvoke("create_new_tag", { tagName });
+  async createTag(tagName: string, authority: TagBatchAuthority): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "create", tagName, "", resolveMyGoEpoch(authority.expectedPrivacyEpoch));
+    else await tauriInvoke("create_new_tag", { tagName, ...authority });
   },
-  async renameTag(oldName: string, newName: string): Promise<void> {
-    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "rename", oldName, newName, requirePrivacyViewEpoch());
-    else await tauriInvoke("rename_tag_globally", { oldName, newName });
+  async renameTag(oldName: string, newName: string, authority: TagBatchAuthority): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "rename", oldName, newName, resolveMyGoEpoch(authority.expectedPrivacyEpoch));
+    else await tauriInvoke("rename_tag_globally", { oldName, newName, ...authority });
   },
-  async removeTag(tagName: string): Promise<void> {
-    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "remove", tagName, "", requirePrivacyViewEpoch());
-    else await tauriInvoke("remove_tag_from_all", { tagName });
+  async removeTag(tagName: string, authority: TagBatchAuthority): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.EditTag", "remove", tagName, "", resolveMyGoEpoch(authority.expectedPrivacyEpoch));
+    else await tauriInvoke("remove_tag_from_all", { tagName, ...authority });
   },
-  async deleteTagWithContents(tagName: string): Promise<void> {
-    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.DeleteTagWithContents", tagName, requirePrivacyViewEpoch());
-    else await tauriInvoke("delete_sensitive_tag_with_contents", { tagName });
+  async deleteTagWithContents(tagName: string, authority: TagBatchAuthority): Promise<void> {
+    if (import.meta.env.MODE === "mygo") await window.mygo.call("Library.DeleteTagWithContents", tagName, resolveMyGoEpoch(authority.expectedPrivacyEpoch));
+    else await tauriInvoke("delete_sensitive_tag_with_contents", { tagName, ...authority });
   },
   async deleteTagEntries(tagName: string, selection: TagBatchSelection, authority: TagBatchAuthority): Promise<number> {
     if (import.meta.env.MODE !== "mygo") {

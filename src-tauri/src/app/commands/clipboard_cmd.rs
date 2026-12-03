@@ -33,11 +33,13 @@ pub async fn add_manual_item(
     content: String,
     content_type: String,
     tags: Vec<String>,
+    expected_host_instance_id: Option<String>,
     expected_privacy_epoch: Option<u64>,
     confirm_persistence: Option<bool>,
 ) -> AppResult<i64> {
     let host = app_handle.state::<crate::app::ipc_host::DesktopHost>();
-    let new_id = host.add_manual(content, content_type, tags, expected_privacy_epoch, confirm_persistence.unwrap_or(false)).await.map_err(AppError::Validation)?;
+    let new_id = host.add_manual(content, content_type, tags, expected_host_instance_id.as_deref(), expected_privacy_epoch,
+        confirm_persistence.unwrap_or(false)).await.map_err(AppError::Validation)?;
     let _ = app_handle.emit("clipboard-changed", ());
     Ok(new_id)
 }

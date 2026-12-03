@@ -128,26 +128,25 @@ describe("desktop history row actions", () => {
 describe("desktop tag operations", () => {
   const selected = { mode: "selected" as const, ids: [3, 8] };
   const query = { mode: "all" as const, query: "clip query", excludedIds: [4] };
-  const manual = { content: "ordinary text", contentType: "text", tags: ["work"],
-    expectedPrivacyEpoch: 0, confirmPersistence: true };
-
   const batchAuthority = { expectedHostInstanceId: "original-host", expectedPrivacyEpoch: 0 };
+  const manual = { content: "ordinary text", contentType: "text", tags: ["work"],
+    ...batchAuthority, confirmPersistence: true };
 
   it("preserves Tauri command arguments and returns the deleted count", async () => {
     vi.stubEnv("MODE", "production");
     vi.mocked(invoke).mockResolvedValue({ deletedCount: 3 });
-    await desktopHistory.createTag("first");
-    await desktopHistory.renameTag("first", "work");
-    await desktopHistory.removeTag("ordinary");
-    await desktopHistory.deleteTagWithContents("protected");
+    await desktopHistory.createTag("first", batchAuthority);
+    await desktopHistory.renameTag("first", "work", batchAuthority);
+    await desktopHistory.removeTag("ordinary", batchAuthority);
+    await desktopHistory.deleteTagWithContents("protected", batchAuthority);
     await desktopHistory.addManual(manual);
     expect(await desktopHistory.deleteTagEntries("work", query, batchAuthority)).toBe(3);
     await desktopHistory.tagColors();
     expect(vi.mocked(invoke).mock.calls).toEqual([
-      ["create_new_tag", { tagName: "first" }],
-      ["rename_tag_globally", { oldName: "first", newName: "work" }],
-      ["remove_tag_from_all", { tagName: "ordinary" }],
-      ["delete_sensitive_tag_with_contents", { tagName: "protected" }],
+      ["create_new_tag", { tagName: "first", ...batchAuthority }],
+      ["rename_tag_globally", { oldName: "first", newName: "work", ...batchAuthority }],
+      ["remove_tag_from_all", { tagName: "ordinary", ...batchAuthority }],
+      ["delete_sensitive_tag_with_contents", { tagName: "protected", ...batchAuthority }],
       ["add_manual_item", manual],
       ["delete_tag_entries", { tagName: "work", selection: query, ...batchAuthority }],
       ["get_tag_colors"],
@@ -160,10 +159,10 @@ describe("desktop tag operations", () => {
     vi.stubGlobal("mygo", { call });
     setPrivacyViewState({ phase: "ready", pending: false, generation: 1,
       snapshot: { privacy_epoch: 0, history_revision: 1, session: { active: false, expires_at_ms: null } } });
-    await desktopHistory.createTag("first");
-    await desktopHistory.renameTag("first", "work");
-    await desktopHistory.removeTag("ordinary");
-    await desktopHistory.deleteTagWithContents("protected");
+    await desktopHistory.createTag("first", batchAuthority);
+    await desktopHistory.renameTag("first", "work", batchAuthority);
+    await desktopHistory.removeTag("ordinary", batchAuthority);
+    await desktopHistory.deleteTagWithContents("protected", batchAuthority);
     await desktopHistory.addManual(manual);
     expect(await desktopHistory.deleteTagEntries("work", selected, batchAuthority)).toBe(2);
     expect(await desktopHistory.deleteTagEntries("work", query, batchAuthority)).toBe(2);
@@ -173,7 +172,7 @@ describe("desktop tag operations", () => {
       ["Library.EditTag", "rename", "first", "work", 0],
       ["Library.EditTag", "remove", "ordinary", "", 0],
       ["Library.DeleteTagWithContents", "protected", 0],
-      ["Library.AddManual", manual.content, { expected_epoch: 0, content_type: "text", tags: ["work"], confirm_persistence: true }],
+      ["Library.AddManual", manual.content, { service_instance_id: "original-host", expected_epoch: 0, content_type: "text", tags: ["work"], confirm_persistence: true }],
       ["Library.DeleteTagEntries", { name: "work", service_instance_id: "original-host", expected_epoch: 0, scope: "selected", ids: [3, 8] }],
       ["Library.DeleteTagEntries", { name: "work", service_instance_id: "original-host", expected_epoch: 0, scope: "all", ids: [4], query: "clip query" }],
       ["Library.TagColors", 0],

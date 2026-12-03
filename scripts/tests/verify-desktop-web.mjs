@@ -32,8 +32,10 @@ try {
     window.__dezirclipSearchRequestsTaken = 0;
     let epoch = 0;
     let privacyActive = false;
+    let hostInstance = "web-smoke";
+    let personalTag = "personal";
     const privacyStatus = () => ({
-      state: { service_instance_id: "web-smoke", history_revision: 0, privacy_epoch: epoch },
+      state: { service_instance_id: hostInstance, history_revision: 0, privacy_epoch: epoch },
       privacy: { privacy_epoch: epoch, active: privacyActive, expires_at_ms: null },
     });
     const image = id => ({
@@ -66,6 +68,11 @@ try {
     let listenerId = 0;
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+    };
+    window.__dezirclipSmokeTagWrites = [];
+    window.__dezirclipSmokeReplaceTagHost = () => {
+      hostInstance = "replacement-host";
+      emitNative("privacy-state-changed");
     };
     const updateSupport = { installation: "deb", canInstall: true, reason: "system_package_install",
       releasesUrl: "https://github.com/qiyuanhuakai/dezirclip/releases" };
@@ -229,7 +236,7 @@ try {
         }
         if (command === "get_privacy_status") {
           return {
-            history_revision: 0, privacy_epoch: epoch, host_instance_id: "web-smoke",
+            history_revision: 0, privacy_epoch: epoch, host_instance_id: hostInstance,
             session: { active: privacyActive, expires_at_ms: null },
           };
         }
@@ -250,10 +257,10 @@ try {
         if (command === "get_clipboard_history") return thumbnails
           ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
           : [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
-        if (command === "get_all_tags_info" && tagLibrary) return { work: 4, personal: 2 };
+        if (command === "get_all_tags_info" && tagLibrary) return { work: 4, [personalTag]: 2 };
         if (command === "get_tag_colors" && tagLibrary) return {};
         if (command === "get_tag_items_page" && tagLibrary) {
-          const tagged = (id, text) => ({ ...row(id, text, false), tags: [args.tag] });
+          const tagged = (id, text) => ({ ...row(id, text, false), tags: [args.tag], host_instance_id: hostInstance });
           const response = item => ({ items: [item], total: 1, has_more: false, next_offset: null });
           if (args.tag === "work" && args.query === "delayed") {
             return new Promise(resolve => {
@@ -261,6 +268,15 @@ try {
             });
           }
           return response(args.tag === "work" ? tagged(210, "Work tag result") : tagged(211, "Personal tag result"));
+        }
+        if (command === "rename_tag_globally" && tagLibrary) {
+          window.__dezirclipSmokeTagWrites.push(args);
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch || args.oldName !== personalTag) {
+            throw new Error("Stale tag mutation");
+          }
+          personalTag = args.newName;
+          emitNative("clipboard-changed");
+          return null;
         }
         if (command === "get_history_resource_preview" && thumbnails) {
           window.__dezirclipSmokeThumbnailReads.push({ id: args.id, epoch: args.expectedEpoch });
@@ -652,6 +668,24 @@ try {
   });
   assert.equal(await tags.getByText("Retired tag search result", { exact: true }).count(), 0);
   assert.equal(await tags.getByText("Personal tag result", { exact: true }).first().isVisible(), true);
+  const tagActions = tags.getByRole("button", { name: "Tag actions", exact: true });
+  const renameTag = tags.getByRole("menuitem", { name: "Rename tag", exact: true });
+  const rename = page.getByRole("dialog", { name: "Rename tag", exact: true });
+  await tagActions.click();
+  await renameTag.click();
+  await rename.getByLabel("Tag name").fill("Retired draft");
+  await page.evaluate(() => window.__dezirclipSmokeReplaceTagHost());
+  await rename.waitFor({ state: "hidden", timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), []);
+  await tags.getByText("Personal tag result", { exact: true }).first().waitFor({ timeout: 5000 });
+  await tagActions.click();
+  await renameTag.click();
+  await rename.getByLabel("Tag name").fill("new name");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await tags.getByRole("region", { name: "new name", exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), [
+    { oldName: "personal", newName: "new name", expectedHostInstanceId: "replacement-host", expectedPrivacyEpoch: 0 },
+  ]);
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing, update confirmation and tag selection.");
 } catch (error) {

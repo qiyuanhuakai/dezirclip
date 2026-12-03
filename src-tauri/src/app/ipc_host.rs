@@ -841,8 +841,7 @@ impl DesktopHost {
         Ok(result.capture_id.map(|id|GeneratedUpload{client,id,windows_paste_bound}))
     }
     pub async fn mutation(&self,request:DesktopMutationParams,expected:Option<&str>)->Result<i64,String> {
-        if (request.id < 0 && expected != Some(request.service_instance_id.as_str()))
-            || self.instance()? != request.service_instance_id {
+        if self.entry_instance(request.id, expected)? != request.service_instance_id {
             return Err("ClipboardHostInstanceChanged".into());
         }
         if let Some(host)=self.embedded()? {return host.mutate_owned(request).map(|result|result.id).map_err(public_code);}
@@ -850,10 +849,12 @@ impl DesktopHost {
         Ok(result.id)
     }
 
-    pub async fn add_manual(&self, content: String, content_type: String, tags: Vec<String>, epoch: Option<u64>, confirmed: bool) -> Result<i64, String> {
+    pub async fn add_manual(
+        &self, content: String, content_type: String, tags: Vec<String>, expected_instance: Option<&str>, epoch: Option<u64>, confirmed: bool,
+    ) -> Result<i64, String> {
         if confirmed && epoch.is_none() { return Err("PrivacyEpochRequired".into()); }
         let request = ManualEntryParams {
-            service_instance_id: self.instance()?, expected_epoch: match epoch {
+            service_instance_id: self.entry_instance(0, expected_instance)?, expected_epoch: match epoch {
                 Some(epoch) => epoch, None => self.0.history.runtime_snapshot(now()).map_err(remote_error)?.privacy_epoch,
             }, content_type, tags, confirm_persistence: confirmed,
         };
@@ -1075,6 +1076,25 @@ impl crate::domain::update_host::UpdateHost for DesktopUpdateHost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn manual_add_and_persistent_delete_validate_the_callers_host() {
+        let history = HistoryService::open_desktop(std::path::Path::new(":memory:")).unwrap();
+        let host = DesktopHost::synthetic_fixture(history, Arc::new(dzc_core::api::SessionHistoryStore::default()));
+        let (instance, epoch) = host.queue_state().unwrap();
+        let add = |expected| host.add_manual(
+            "Tag draft".into(), "text".into(), vec!["work".into()], Some(expected), Some(epoch), false,
+        );
+        assert_eq!(add("previous-host").await.unwrap_err(), "ClipboardHostInstanceChanged");
+        assert_eq!(host.0.history.get_count().unwrap(), 0);
+        let id = add(instance.as_str()).await.unwrap();
+        assert!(id > 0);
+        let request = || host.mutation_request(id, "delete", Some(epoch)).unwrap();
+        assert_eq!(host.mutation(request(), Some("previous-host")).await.unwrap_err(), "ClipboardHostInstanceChanged");
+        assert_eq!(host.0.history.get_count().unwrap(), 1);
+        host.mutation(request(), Some(&instance)).await.unwrap();
+        assert_eq!(host.0.history.get_count().unwrap(), 0);
+    }
 
     #[tokio::test]
     async fn policy_feedback_checks_the_original_host_for_persistent_ids() {

@@ -112,10 +112,11 @@ pub async fn get_tag_items_page(
 }
 
 #[tauri::command]
-pub async fn remove_tag_from_all(app: AppHandle, tag_name: String) -> AppResult<()> {
-    let state = library_state(&app.state::<DesktopHost>()).await?;
+pub async fn remove_tag_from_all(
+    app: AppHandle, tag_name: String, expected_host_instance_id: String, expected_privacy_epoch: u64,
+) -> AppResult<()> {
     edit_library(&app, Method::DesktopTagsRemove, LibraryTagParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, name: tag_name,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch, name: tag_name,
     }).await
 }
 
@@ -127,10 +128,11 @@ pub async fn get_all_tags_info(host: State<'_, DesktopHost>) -> AppResult<std::c
 }
 
 #[tauri::command]
-pub async fn rename_tag_globally(app: AppHandle, old_name: String, new_name: String) -> AppResult<()> {
-    let state = library_state(&app.state::<DesktopHost>()).await?;
+pub async fn rename_tag_globally(
+    app: AppHandle, old_name: String, new_name: String, expected_host_instance_id: String, expected_privacy_epoch: u64,
+) -> AppResult<()> {
     edit_library(&app, Method::DesktopTagsRename, LibraryRenameParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, name: old_name, new_name,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch, name: old_name, new_name,
     }).await
 }
 
@@ -145,16 +147,12 @@ async fn delete_library_entries(app: &AppHandle, method: Method, params: impl se
 }
 
 #[tauri::command]
-pub async fn delete_sensitive_tag_with_contents(app: AppHandle, tag_name: String) -> AppResult<()> {
-    let state = library_state(&app.state::<DesktopHost>()).await?;
+pub async fn delete_sensitive_tag_with_contents(
+    app: AppHandle, tag_name: String, expected_host_instance_id: String, expected_privacy_epoch: u64,
+) -> AppResult<()> {
     delete_library_entries(&app, Method::DesktopTagsDeleteContents, LibraryTagParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, name: tag_name,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch, name: tag_name,
     }).await.map(|_| ())
-}
-
-#[tauri::command]
-pub async fn delete_tag_from_all(app: AppHandle, tag_name: String) -> AppResult<()> {
-    delete_sensitive_tag_with_contents(app, tag_name).await
 }
 
 #[derive(serde::Serialize)]
@@ -183,10 +181,11 @@ pub async fn delete_tag_entries(
 }
 
 #[tauri::command]
-pub async fn create_new_tag(app: AppHandle, tag_name: String) -> AppResult<()> {
-    let state = library_state(&app.state::<DesktopHost>()).await?;
+pub async fn create_new_tag(
+    app: AppHandle, tag_name: String, expected_host_instance_id: String, expected_privacy_epoch: u64,
+) -> AppResult<()> {
     edit_library(&app, Method::DesktopTagsCreate, LibraryTagParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, name: tag_name,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch, name: tag_name,
     }).await
 }
 
