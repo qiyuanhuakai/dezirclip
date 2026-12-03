@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { finished } from 'node:stream/promises';
-import { mainWebviewTargets } from './release-windows-upgrade.mjs';
+import { mainWebviewTargets } from './release-windows-desktop.mjs';
 
 assert.equal(process.platform, 'win32');
 assert.equal(process.env.GITHUB_ACTIONS, 'true');

@@ -68,7 +68,7 @@ jobs:
         run: node scripts/set-release-version.mjs --check "$GITHUB_REF_NAME"
 
       - name: Verify updater release logic
-        run: node --test scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-upgrade.node.mjs
+        run: node --test scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs
 
       - name: Create or reuse release
         id: release

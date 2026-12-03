@@ -33,7 +33,7 @@ The signed updater is the permitted networking exception. Future macOS/Swift wor
 | `clients/go` / `frontends/dzc-surface` | Host client SDK and MyGo Native desktop. React compatibility code has a separate Web build |
 | Versioned Deziro UI dependencies | Shared React/Native components and generated presets. DezirClip integrates them under `src` and `frontends/dzc-surface`. Retain license boundaries |
 | `scripts` / `integrations` | Build, package, release, native acceptance, performance and compatibility tools |
-| `.github/workflows` | Six current CI/release workflows; actual triggers and evidence are documented in `docs/ci.md` |
+| `.github/workflows` | CI and release workflows with triggers and evidence documented in `docs/ci.md` |
 | `docs/specs` | Current behavior contracts and the staged architecture cleanup specification |
 
 Generated files, inline tests and historical evidence are counted separately from handwritten product behavior. Do not use total physical lines as a deletion target. `clients/swift` contains the pre-SwiftUI handshake and transport package and the signed Darwin helper acceptance client.
@@ -100,7 +100,7 @@ Generated build output and session artifacts remain ignored. The tracked `AGENTS
 
 9. **NO ESLint / Prettier / rustfmt config.** Project relies on `tsc --strict` + `cargo clippy` (not configured either) + code review. Adding these is a deliberate decision, not an oversight.
 
-10. **NO new general-purpose CI workflows.** Work within the existing CI/release entry points; the two historical identities/upgrade workflows remain until current consumers and supported upgrades are accounted for. Follow `docs/ci.md` for actual execution and DZC-ARCH-001 C0–C7 for proposed changes. Do not describe source-acceptance, candidate sealing or recovery targets as already implemented. Normal local frontend builds use pnpm scripts.
+10. **NO new general-purpose CI workflows.** Work within the existing CI/release entry points. The historical identity workflow remains while its shared utilities have current consumers. The retired Windows upgrade workflow has a pinned offline review entry in `docs/release-windows-upgrade.md`. Follow `docs/ci.md` for actual execution and DZC-ARCH-001 C0–C7 for proposed changes. Normal local frontend builds use pnpm scripts.
 
 11. **NO npm commands for project management.** `package.json` pins `packageManager: pnpm@11.0.9`; use `pnpm install`, `pnpm run ...`, and `pnpm exec ...` for all frontend/Tauri package tasks. Do not use `npm install`, `npm run ...`, or `npx` in project instructions or local verification commands.
 

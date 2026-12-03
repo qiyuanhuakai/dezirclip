@@ -412,11 +412,7 @@ jobs:
         if: needs.ci-desktop-plan.outputs.development == 'true'
         run: |
           bash -n scripts/bundle-archlinux.sh
-          node --test scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-upgrade.node.mjs scripts/tests/release-upgrade-artifact.node.mjs
-
-      - name: Check final Windows upgrade source boundary
-        if: needs.ci-desktop-plan.outputs.development == 'true'
-        run: python -I -B scripts/tests/release-windows-upgrade-ps.py
+          node --test scripts/tests/set-release-version.node.mjs scripts/tests/updater-release.node.mjs scripts/tests/release-windows-desktop.node.mjs scripts/tests/release-upgrade-artifact.node.mjs
 
       - name: Check theme CSS contracts
         if: needs.ci-desktop-plan.outputs.development == 'true'

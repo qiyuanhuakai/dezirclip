@@ -184,7 +184,7 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 - 发布 verifier 以 job 显示名称作精确匹配：当前 `dualReleaseJobs`、以及历史 `fullSourceJobs`、`nativeReleaseJobs`、`releaseGateJobs`、`optionalReleaseJobs` 均在 `updater-release.mjs`。改名、复用前缀、skip 规则或新增后置 job 时要同步该消费者及 [updater-release.node.mjs](../scripts/tests/updater-release.node.mjs)、[packaging-sidecars.node.mjs](../scripts/tests/packaging-sidecars.node.mjs) 等连接契约，不能把所有 skipped 一概视为通过。
 - `ci.yml` 的复用验收 artifact 使用 `acceptance-cli-*`、`acceptance-flatpak-*`；正常 Release 的 standalone 使用 `release-cli-<attempt>-<target>`，通过固定 ID 下载。当前正常 tag 没有 `release-flatpak-*` 生产者。
-- Release 菜单已退役 alpha.2 草稿恢复和 alpha.9 MyGo 安装器补传。两项资产已经公开，草稿恢复和同名补传各自会拒绝该状态。当前双桌面恢复仍绑定原 tag、run ID 和 attempt。两个历史 reusable workflow 及其回归脚本保留，供公共 helper 迁移和离线复核。 [alpha.2](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0-alpha.2) [alpha.9](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0-alpha.9)
+- Release 菜单已退役 alpha.2 草稿恢复和 alpha.9 MyGo 安装器补传。当前双桌面恢复绑定原 tag、run ID 和 attempt。旧 Windows 升级工作流及其专用测试已从当前分支退出，保留固定提交供离线复核。当前签名 NSIS 验收继续在 Release 中验证两种桌面由已发布前版升级。旧发布同步入口仍按原成功任务与附件身份核对历史升级凭据。历史身份工作流及共享工具仍在。 [历史 Windows 升级复核](release-windows-upgrade.md) [alpha.2](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0-alpha.2) [alpha.9](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.2.0-alpha.9)
 - 2026-11-28 UTC 读取仓库 API，`master` 没有经典分支保护或适用规则集。仓库规则集列表包含父级规则集时仍为空。Actions 已启用，仓库默认 workflow token 为只读，禁止 workflow 自动批准 PR。仓库没有配置 deployment environment。统一的计划与实际结果汇总由 [CI policy](../scripts/ci_policy.py) 实施。组织 runner 配额及未来设置变化需单独核对。
 
 ## 耗时与验证记录

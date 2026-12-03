@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Bridge, completedCommand, mainBridgeReady, validateCiContext, validateDesktopIdentity } from './native-windows-surface-common.mjs';
-import { mainWebviewTargets } from '../release-windows-upgrade.mjs';
+import { mainWebviewTargets } from '../release-windows-desktop.mjs';
 import { trackManagedChild, within, finalizeManagedChild, stopManagedChild, exitFailedController } from './native-windows-lifecycle.mjs';
 import { desktopExitVerdict } from './native-windows-crash-events.mjs';
 

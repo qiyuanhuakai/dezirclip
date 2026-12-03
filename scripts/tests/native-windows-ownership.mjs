@@ -32,7 +32,7 @@ assert.equal(path.dirname(input).toLowerCase(), fixtureRoot.toLowerCase(), "Inpu
 assert.match(path.basename(fixtureRoot), /^dezirclip-upgrade-[a-f0-9]{32}$/);
 const configuration = JSON.parse((await readFile(input, "utf8")).replace(/^\uFEFF/, ""));
 assert.equal(fixturePath(configuration.profileDirectory).toLowerCase(), path.join(fixtureRoot, "profile").toLowerCase());
-const { validateNativeGuiVersion } = await import('../release-windows-upgrade.mjs');
+const { validateNativeGuiVersion } = await import('../release-windows-desktop.mjs');
 validateNativeGuiVersion(configuration.expectedVersion, configuration.expectedBuildInfo);
 assert.match(configuration.marker, /^nativeupgradefixturemarker[a-f0-9]{32}$/);
 assert.equal(typeof configuration.acquireOwnership, "boolean");

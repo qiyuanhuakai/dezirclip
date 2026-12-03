@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, realpathSync, re
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { mainWebviewTargets } from '../release-windows-upgrade.mjs';
+import { mainWebviewTargets } from '../release-windows-desktop.mjs';
 import { collectOwnedCrashEvents, desktopExitVerdict } from './native-windows-crash-events.mjs';
 import { within, finalizeManagedChild, stopManagedChild, exitFailedController } from './native-windows-lifecycle.mjs';
 import {
