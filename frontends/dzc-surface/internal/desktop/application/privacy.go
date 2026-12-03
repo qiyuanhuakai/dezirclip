@@ -8,7 +8,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/hosterrors"
 )
 
 func PrivacyStatus(ctx context.Context, owner *client.Client, observe func(error)) (protocol.ServiceStatus, error) {
@@ -45,7 +45,7 @@ func retryablePrivacyStatus(err error) bool {
 	if errors.As(err, &remote) {
 		return remote.Code == protocol.WireErrorCodeBusy
 	}
-	return desktopruntime.EventTransportFailure(err)
+	return hosterrors.TransportFailure(err)
 }
 
 // ServiceStatus rejects a snapshot if history changes while it is assembled.
@@ -69,7 +69,7 @@ func readPrivacyStatus(ctx context.Context, read func() error) error {
 			return err
 		}
 		if attempt == 3 {
-			return fmt.Errorf("PrivacyStatusRetryable: %s", desktopruntime.DiagnosticError(err))
+			return fmt.Errorf("PrivacyStatusRetryable: %s", hosterrors.DiagnosticCategory(err))
 		}
 	}
 	return nil

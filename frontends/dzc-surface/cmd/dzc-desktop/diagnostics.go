@@ -9,7 +9,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
-	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/hosterrors"
 )
 
 type desktopDiagnostics struct {
@@ -67,7 +67,7 @@ func (d *desktopDiagnostics) write(event string, exitCode int, err error, childP
 		Error    string `json:"error,omitempty"`
 		Version  string `json:"version"`
 		Revision string `json:"revision"`
-	}{time.Now().UnixMilli(), os.Getpid(), childPID, d.role, event, exitCode, desktopruntime.DiagnosticError(err), buildinfo.Version, buildinfo.SourceRevision})
+	}{time.Now().UnixMilli(), os.Getpid(), childPID, d.role, event, exitCode, hosterrors.DiagnosticCategory(err), buildinfo.Version, buildinfo.SourceRevision})
 }
 
 func (d *desktopDiagnostics) eventRead(err error) {

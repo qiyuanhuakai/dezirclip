@@ -157,6 +157,10 @@ func TestMainHotkeysReleaseRemovedClaimsOnlyAfterSaving(t *testing.T) {
 	}
 }
 func TestNativeShortcutRecordingStaysWithItsSetting(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
+
 	for _, cancelBy := range []string{"Escape", "Switch section"} {
 		t.Run(cancelBy, func(t *testing.T) {
 			cancelled := false
@@ -195,6 +199,10 @@ func TestNativeShortcutRecordingStaysWithItsSetting(t *testing.T) {
 }
 
 func TestNativeShortcutKeepsCapturedChordDuringFocusTransition(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
+
 	cancelled := false
 	form := &nativeShortcutForm{
 		key: "app.hotkey", open: true, received: true, focused: true,
