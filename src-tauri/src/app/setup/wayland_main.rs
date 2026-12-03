@@ -177,7 +177,8 @@ pub(crate) fn start_drag(window: &WebviewWindow, x: f64, y: f64) -> Option<u32> 
         !panel.widget().is_mapped() || !primary_pointer_held(panel.widget()) {
         return None;
     }
-    RELATIVE_POINTER.with_borrow_mut(|pointer| pointer.as_mut()?.start())?;
+    let surface = panel.widget().window()?;
+    RELATIVE_POINTER.with_borrow_mut(|pointer| pointer.as_mut()?.start(&surface, (x, y)))?;
     let geometry = DragGeometry::new((x, y), (output.width(), output.height()), bounds);
     let ticket = DOCK.with_borrow_mut(|dock| {
         dock.motion = dock.motion.wrapping_add(1);

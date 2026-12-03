@@ -610,17 +610,22 @@ def history_origin(trace, *, committed=False):
     return int(left), int(top)
 
 
-def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reopen=None, check_release_motion=False):
+def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reopen=None, check_batched_motion=False):
     destroys = re.compile(r"zwp_relative_pointer_v1[@#]\d+\.destroy\(\)")
     attaches = re.compile(r"\.get_relative_pointer\(new id (zwp_relative_pointer_v1[@#]\d+),")
 
     def stopped():
         return len(destroys.findall(trace.read_text(errors="replace")))
 
-    def grab(x, y):
+    def grab(x, y, *, initial_motion=False):
         point_at(pointer, x + 45, y + 24)
         offset = trace.stat().st_size
-        change_left_button(pointer, True)
+        if initial_motion:
+            pointer.stdin.write(b"relative-press 24 0\n")
+            pointer.stdin.flush()
+            pointer_reply(pointer, b"fixture-pointer-pressed-with-motion")
+        else:
+            change_left_button(pointer, True)
 
         def relative_motion_ready():
             with trace.open("rb") as log:
@@ -656,7 +661,7 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reop
     width, height = map(int, sizes[-1])
     held = (x + 46, 8)
     released = (x + 46, 0) if docking_edge else held
-    if check_release_motion:
+    if check_batched_motion:
         released = (held[0] + 18, held[1])
     tab_size, tab_point = ("76", "16"), (released[0] + width // 2, 8)
     if docking_edge in ("left", "right"):
@@ -666,8 +671,11 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reop
         tab_size, tab_point = ("16", "76"), (8 if docking_edge == "left" else 1272, 96 + height // 2)
     before_release = stopped()
     try:
-        grab(x, y)
-        move_relative(pointer, 68, 0)
+        grab(x, y, initial_motion=check_batched_motion)
+        if check_batched_motion:
+            wait(resident, lambda: history_origin(trace, committed=True) == (x + 24, y),
+                 "The held Wayland window dropped motion sent with the initial button press")
+        move_relative(pointer, 44 if check_batched_motion else 68, 0)
         wait(resident, lambda: history_origin(trace, committed=True) == (x + 68, y),
              "The held Wayland window did not follow the first pointer movement")
         move_relative(pointer, -22, 0)
@@ -677,7 +685,7 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reop
         wait(resident, lambda: history_origin(trace, committed=True) == held,
              "The Wayland window snapped before the mouse button was released")
     finally:
-        if check_release_motion:
+        if check_batched_motion:
             # Put the last drag movement, release and unrelated motion on a single
             # compositor round trip. The final position must use only the drag.
             pointer.stdin.write(b"relative-release 18 0 29 0\n")
@@ -720,6 +728,8 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reop
     wait(resident, lambda: stopped() > before_release and history_origin(trace, committed=True) == (x, y),
          "The Wayland window moved again after the button was released")
     result = {"initial": [x, y], "held": list(held), "released": list(released)}
+    if check_batched_motion:
+        result["first_motion"] = [x + 24, y]
     if tab is not None:
         result["reopened_from_tab"] = True
     return result
@@ -1319,7 +1329,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                       "tray_host_fixture": tray_items is not None}
             if reopened["surface_role"] == "layer-shell":
                 result["live_history_drag"] = check_live_history_drag(
-                    resident, trace, pointer, check_release_motion=True)
+                    resident, trace, pointer, check_batched_motion=True)
                 set_docking_setting(resident, executable, database, True, trace, pointer)
                 if executable == "dezirclip":
                     def search_from_edge():

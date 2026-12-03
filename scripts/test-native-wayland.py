@@ -211,7 +211,8 @@ def inside():
             if config["require_layer_shell"]:
                 for edition in ("dezirclip", "dzc-desktop"):
                     desktop = report["desktop_startup"][edition]
-                    if (desktop["surface_role"] != "layer-shell" or not desktop.get("live_history_drag")
+                    drag = desktop.get("live_history_drag", {})
+                    if (desktop["surface_role"] != "layer-shell" or not drag.get("first_motion") or not drag.get("released")
                             or set(desktop.get("layer_shell_docking", {})) != {"top", "left", "right"}):
                         raise RuntimeError(f"{edition} must exercise Layer Shell dragging and all three docking edges")
                     rings = desktop.get("quick_ring_docking", {})

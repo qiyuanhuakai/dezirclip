@@ -256,7 +256,7 @@ func (w *window) moveLayer(event ptr) bool {
 	m, now := w.layerMove, w.layerBounds()
 	dx := now.X - m.start.X + int(math.Round(field[float64](event, 64)-w.press.rootX))
 	dy := now.Y - m.start.Y + int(math.Round(field[float64](event, 72)-w.press.rootY))`, `\tstart platform.Rect // the bounds as the button pressed
-	relative, observer, device ptr
+	relative, observer, device, pressSurface ptr
 	tick uint32
 	dx, dy float64
 	lastX, lastY int

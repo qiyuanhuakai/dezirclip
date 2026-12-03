@@ -81,6 +81,20 @@ fn move_private_wayland_pointer() {
             io::stdout().flush().unwrap();
             continue;
         }
+        if let Some(delta) = line.strip_prefix("relative-press ") {
+            let values: Vec<i32> = delta.split_whitespace().map(|value| value.parse().unwrap()).collect();
+            let [dx, dy] = values[..] else {
+                panic!("expected dx dy");
+            };
+            pointer.button(time, 0x110, wl_pointer::ButtonState::Pressed);
+            pointer.frame();
+            pointer.motion(time, f64::from(dx), f64::from(dy));
+            pointer.frame();
+            queue.roundtrip(&mut PointerFixture).unwrap();
+            println!("fixture-pointer-pressed-with-motion");
+            io::stdout().flush().unwrap();
+            continue;
+        }
         if let Some(delta) = line.strip_prefix("relative-release ") {
             let values: Vec<i32> = delta.split_whitespace().map(|value| value.parse().unwrap()).collect();
             let [dx, dy, after_dx, after_dy] = values[..] else {

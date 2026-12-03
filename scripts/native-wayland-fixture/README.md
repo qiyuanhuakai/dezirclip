@@ -57,7 +57,7 @@ The check uses the private compositor and a private D-Bus session. It seeds synt
 
 The file-drop check starts a separate GTK drag source and drags a PNG with spaces and non-ASCII characters in its name. Dropping in emoji favorites must save a favorite and preserve the clipboard text. Dropping the same file in history must make its file URI available to a separate clipboard reader.
 
-The main-window drag check batches motion before and after button release in one compositor round trip. Both windows must settle at the position reached when the button is released.
+The main-window drag check sends motion with the button press in one compositor round trip. Both windows must move before the button is released. Another round trip batches motion before and after release. Both windows must settle at the position reached when the button is released.
 
 The search launcher checks start each desktop with the search field disabled in its profile. They verify focus after a cold `--search` launch and after forwarding the command to a hidden resident. The Tauri docking check also restores a parked window using this command. With the test shortcut portal enabled, it delivers the registered search shortcut to each hidden resident and checks focus again.
 
