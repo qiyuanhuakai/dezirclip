@@ -53,6 +53,8 @@ The check uses the private compositor and a private D-Bus session. It seeds synt
 
 The file-drop check starts a separate GTK drag source and drags a PNG with spaces and non-ASCII characters in its name. Dropping in emoji favorites must save a favorite and preserve the clipboard text. Dropping the same file in history must make its file URI available to a separate clipboard reader.
 
+The search launcher checks start each desktop with the search field disabled in its profile. They verify focus after a cold `--search` launch and after forwarding the command to a hidden resident. The Tauri docking check also restores a parked window using this command. With the test shortcut portal enabled, it delivers the registered search shortcut to each hidden resident and checks focus again.
+
 To run the sequential-paste cases, also pass `--keyboard-fixture /usr/bin/wtype` with `--desktop-dir`. The runner hashes the supplied helper and uses it only to attach a keyboard to private Sway. Its test portal dispatches the registered shortcut, and a separate GTK editor checks text order, UTF-8, and the clipboard contents after the two deliveries.
 
 ## ext and wlr coverage

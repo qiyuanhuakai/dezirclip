@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -483,6 +484,10 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 	if n.displayedToggle("app.quick_paste_enabled", true) {
 		n.shortcutSetting(c, "app.quick_paste_hotkey", n.text("quick_paste_hotkey_label"), "Ctrl+Shift+V")
 		if platform.NativeWayland() {
+			if !n.shortcutRecorderSupported() {
+				hint := strings.ReplaceAll(n.text("wayland_quick_paste_launcher"), "{command}", "dezirclip-mygo --"+quickPasteActivation)
+				ui.Text(c.Key("quick-paste-launcher"), hint).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
+			}
 			kit.SettingsDataActions(c.Key("open-quick-paste"), func() {
 				kit.SettingsDataAction(c, n.text("open_quick_paste"), "", n.preferenceUnavailable("app.quick_paste_enabled")).
 					OnClick(func() {

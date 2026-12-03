@@ -469,18 +469,34 @@ const App = () => {
   }, [settingsLoaded, appSettings]);
 
   useEffect(() => {
-    if (import.meta.env.MODE === "mygo" && !settingsLoaded) return;
-    const unlisten = listen("focus-search-input", () => {
+    if (!settingsLoaded) return;
+    let disposed = false;
+    const focusSearch = () => {
+      if (disposed) return;
       setShowSettings(false);
       setShowTagManager(false);
       setShowEmojiPanel(false);
       setShowSearchBox(true);
       setSearchIsFocused(true);
       setSearchFocusRequested(true);
+    };
+    const takeSearch = () => {
+      void invoke<boolean>("take_main_search_request").then(pending => {
+        if (pending) focusSearch();
+      }).catch(console.error);
+    };
+    const mygo = import.meta.env.MODE === "mygo";
+    const unlisten = listen("focus-search-input", mygo ? focusSearch : takeSearch).then(off => {
+      if (!disposed && !mygo) takeSearch();
+      return off;
+    }).catch(error => {
+      if (!disposed) console.error(error);
+      return undefined;
     });
 
     return () => {
-      unlisten.then((off) => off());
+      disposed = true;
+      void unlisten.then(off => off?.());
     };
   }, [
     settingsLoaded,
@@ -488,8 +504,7 @@ const App = () => {
     setShowTagManager,
     setShowEmojiPanel,
     setShowSearchBox,
-    setSearchIsFocused,
-    searchInputRef
+    setSearchIsFocused
   ]);
 
   useEffect(() => {

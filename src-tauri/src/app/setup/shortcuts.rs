@@ -1,7 +1,7 @@
 use crate::app::window_manager::toggle_window;
 use crate::app_state::SettingsState;
 use std::sync::atomic::Ordering;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 pub fn handle_global_shortcut(app: &AppHandle, shortcut: &tauri_plugin_global_shortcut::Shortcut) {
     use crate::app::commands::hotkey_cmd::desktop_shortcut;
@@ -33,7 +33,7 @@ pub(crate) fn dispatch_global_shortcut(app: &AppHandle, matches: impl Fn(&str) -
 
     if setting_matches(&settings.search_hotkey) {
         toggle_window(app);
-        let _ = app.emit("focus-search-input", ());
+        crate::app::main_search::request(app);
     }
 
     if settings.screenshot_enabled.load(Ordering::Relaxed) {

@@ -26,6 +26,9 @@ try {
     const params = new URLSearchParams(location.search);
     const thumbnails = params.has("thumbnails");
     const quickPaste = params.get("window") === "quick-paste";
+    let searchRequested = params.has("main-search-launch");
+    const initiallyHideSearch = searchRequested;
+    window.__dezirclipSearchRequestsTaken = 0;
     let epoch = 0;
     let privacyActive = false;
     const privacyStatus = () => ({
@@ -64,6 +67,10 @@ try {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
     };
     window.__dezirclipSmokeDropFiles = paths => emitNative("tauri://drag-drop", { paths });
+    window.__dezirclipSmokeShowSearch = () => {
+      searchRequested = true;
+      emitNative("focus-search-input");
+    };
     window.__dezirclipSmokeShowQuickPaste = (layout, revision) => {
       emitNative("quick-paste-placement", { layout, revision, locale: "en", dock: null, entry_slots: 5,
         copy_only: true, manual_paste: true });
@@ -116,6 +123,7 @@ try {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
+            ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             "app.sequential_mode": String(sequentialMode), ...privacyText,
           };
         }
@@ -126,6 +134,12 @@ try {
           return true;
         }
         if (command === "get_clipboard_host_status") return privacyStatus();
+        if (command === "take_main_search_request") {
+          const pending = searchRequested;
+          searchRequested = false;
+          if (pending) window.__dezirclipSearchRequestsTaken++;
+          return pending;
+        }
         if (command === "copy_dropped_files") {
           if (args.expectedHostInstanceId !== "web-smoke" || args.expectedPrivacyEpoch !== epoch) throw new Error("Stale file drop");
           fileDrops.history.push(args.paths);
@@ -357,6 +371,9 @@ try {
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByText("Copy from DezirClip, then paste in the destination app.", { exact: true }).waitFor({ timeout: 5000 });
+  const searchLaunchers = page.getByText("In your desktop’s custom shortcuts, bind dezirclip --show to open clipboard history or dezirclip --search to focus search.", { exact: true });
+  await searchLaunchers.waitFor({ timeout: 5000 });
+  assert.equal(await page.locator(".native-feature-boundary").count(), 0, "Wayland clipboard settings should omit unsupported recorders");
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
   const droppedPath = "/fixture/收藏 sample.PNG";
@@ -380,11 +397,15 @@ try {
   await page.getByText("Bind dezirclip --paste-next in your desktop’s custom shortcuts to paste the next text item.",
                        { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByText("Sequential Paste Hotkey", { exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  const quickPasteLauncher = page.getByText("Bind dezirclip --quick-paste in your desktop’s custom shortcuts to open Quick Paste.", { exact: true });
+  await quickPasteLauncher.waitFor({ timeout: 5000 });
   url.searchParams.set("os", "wayland-portal");
   await page.goto(url.href);
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByRole("checkbox", { name: "Sequential Paste Mode" }).waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await searchLaunchers.count(), 0);
   assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
@@ -417,6 +438,17 @@ try {
       expectedHostInstanceId: "web-smoke", expectedEpoch: 2 },
   ]);
 
+  url.searchParams.set("main-search-launch", "1");
+  await page.goto(url.href);
+  const searchFocused = () => document.activeElement?.getAttribute("placeholder") === "Search clipboard...";
+  await page.waitForFunction(searchFocused, undefined, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__dezirclipSearchRequestsTaken), 1);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Privacy", exact: true }).waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeShowSearch());
+  await page.waitForFunction(searchFocused, undefined, { timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__dezirclipSearchRequestsTaken), 2);
+  url.searchParams.delete("main-search-launch");
   url.searchParams.delete("os");
   url.searchParams.set("drag", "1");
   await page.goto(url.href);

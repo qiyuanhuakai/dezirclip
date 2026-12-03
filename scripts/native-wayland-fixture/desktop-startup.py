@@ -497,18 +497,33 @@ def history_origin(trace, *, committed=False):
     return int(left), int(top)
 
 
-def check_live_history_drag(resident, trace, pointer, *, docking_edge=None):
+def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reopen=None):
     destroys = re.compile(r"zwp_relative_pointer_v1[@#]\d+\.destroy\(\)")
+    attaches = re.compile(r"\.get_relative_pointer\(new id (zwp_relative_pointer_v1[@#]\d+),")
 
     def stopped():
         return len(destroys.findall(trace.read_text(errors="replace")))
 
     def grab(x, y):
         point_at(pointer, x + 45, y + 24)
-        existing = trace.read_text(errors="replace").count(".get_relative_pointer(")
+        offset = trace.stat().st_size
         change_left_button(pointer, True)
-        wait(resident, lambda: trace.read_text(errors="replace").count(".get_relative_pointer(") > existing,
-             "The desktop did not attach the active Wayland drag pointer")
+
+        def relative_motion_ready():
+            with trace.open("rb") as log:
+                log.seek(offset)
+                events = log.read().decode(errors="replace")
+            attached = attaches.search(events)
+            if attached is None:
+                return False
+            if attached[1] + ".relative_motion(" in events[attached.end():]:
+                return True
+            # The bind and virtual pointer use separate compositor connections.
+            # Wait for an actual relative event without changing the drag origin.
+            move_relative(pointer, 0, 0)
+            return False
+
+        wait(resident, relative_motion_ready, "The desktop did not receive relative input for the active drag")
 
     def parked_tab():
         layers = mapped_layer_roles(trace)
@@ -559,8 +574,13 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None):
             raise RuntimeError("The edge window hid under the pointer")
         point_at(pointer, 1279, 719)
         tab = wait(resident, parked_tab, f"The desktop did not park into the {docking_edge} edge tab")
-        point_at(pointer, *tab_point)
-        wait(resident, lambda: history_surface(trace), f"Hovering the {docking_edge} edge tab did not restore the history")
+        if reopen is None:
+            point_at(pointer, *tab_point)
+        else:
+            reopen()
+        wait(resident, lambda: history_surface(trace), f"The {docking_edge} edge tab did not restore the history")
+        if reopen is not None:
+            wait(resident, history_search_focused, "Search launcher did not focus the restored history")
         if history_origin(trace, committed=True) != released:
             raise RuntimeError("Restoring from the edge tab changed the window position")
     else:
@@ -949,7 +969,8 @@ button.connect("drag-begin", lambda *_: print("drag started", flush=True))
 def log_pointer(event):
     print(event, flush=True)
     return False
-button.connect("enter-notify-event", lambda *_: log_pointer("drag source entered"))
+button.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+button.connect("motion-notify-event", lambda *_: log_pointer("drag source pointer over"))
 button.connect("button-press-event", lambda *_: log_pointer("drag source pressed"))
 window.add(button)
 window.show_all()
@@ -983,13 +1004,21 @@ Gtk.main()
                 print(f"{executable} file drag from {(sx, sy)} to {(x + 125, y + 175)}", flush=True)
                 def source_count(event):
                     return source_log.read_text(errors="replace").count(event)
-                entered = source_count("drag source entered")
+                over = source_count("drag source pointer over")
                 pressed = source_count("drag source pressed")
                 previous = source_count("drag started")
                 log_start = trace.stat().st_size
-                point_at(pointer, sx, sy)
-                wait(source, lambda: source_count("drag source entered") > entered,
-                     "Pointer did not enter the GTK drag source")
+                offset = 0
+
+                def pointer_over_source():
+                    nonlocal offset
+                    if source_count("drag source pointer over") > over:
+                        return True
+                    offset = 1 - offset
+                    point_at(pointer, sx + offset, sy)
+                    return False
+
+                wait(source, pointer_over_source, "Pointer did not reach the GTK drag source")
                 change_left_button(pointer, True)
                 try:
                     wait(source, lambda: source_count("drag source pressed") > pressed,
@@ -1041,8 +1070,21 @@ Gtk.main()
             source.wait(timeout=5)
 
 
-def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only=False):
-    identity = executable + ("-sequence" if sequence_only else "")
+def history_search_focused():
+    for node in descendants(Atspi.get_desktop(0)):
+        try:
+            if node.get_name() not in ("Search clipboard...", "Search clipboard…"):
+                continue
+            state = node.get_state_set()
+            if state.contains(Atspi.StateType.FOCUSED) and state.contains(Atspi.StateType.SHOWING):
+                return True
+        except GLib.Error:
+            continue
+    return False
+
+
+def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None):
+    identity = executable + (f"-{scenario}" if scenario else "")
     profile = FIXTURE / ("profile-" + identity)
     data = profile / "data"
     database = data / "io.github.qiyuanhuakai.dezirclip" / "clipboard.db"
@@ -1068,36 +1110,61 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only
             ("app.update_auto_check", "false"), ("app.edge_docking", "false"),
             ("app.emoji_panel_enabled", "true"),
         ])
-        if sequence_only:
+        if scenario == "sequence":
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.sequential_mode','true')")
+        if scenario == "search":
+            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.show_search_box','false')")
+            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.search_hotkey','Alt+F')")
 
     if tagged_text:
         subprocess.run(["/fixture/dzc", "tag", "add", str(tagged_id), "Acceptance tag"], env=env, check=True,
                        stdout=subprocess.DEVNULL, timeout=8)
 
-    if sequence_only:
+    if scenario == "sequence":
         subprocess.run(["/fixture/dzc", "clipboard", "write", "", "--mime", "text/plain"],
                        env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
     trace = FIXTURE / (identity + "-startup.log")
+    launch = [binary, "--search"] if scenario == "search" else [binary]
     with trace.open("wb") as log:
-        resident = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT)
+        resident = subprocess.Popen(launch, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
+            def hide_main():
+                hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
+                if not Atspi.Action.do_action(hide, 0):
+                    raise RuntimeError(f"{executable} did not accept the Hide action")
+                wait(resident, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
+                     f"{executable} window stayed mapped after Hide")
+
             if tray_items is not None:
                 wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
             original = wait(resident, lambda: history_surface(trace), f"{executable} did not render history on a native Wayland surface")
-            if sequence_only:
+            if scenario == "sequence":
                 return check_sequential_paste(resident, executable, env, portal, database)
-            hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
-            if not Atspi.Action.do_action(hide, 0):
-                raise RuntimeError(f"{executable} did not accept the Hide action")
-            wait(resident, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
-                 f"{executable} window stayed mapped after Hide")
+            if scenario == "search":
+                wait(resident, history_search_focused, f"{executable} cold --search did not focus the search field")
+            hide_main()
 
-            subprocess.run([binary], env=env, stdout=log, stderr=subprocess.STDOUT,
+            subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=8)
             reopened = wait(resident, lambda: history_surface(trace), f"{executable} repeat launch did not reveal its history")
             if reopened != original:
                 raise RuntimeError(f"{executable} repeat launch did not reuse the original renderer")
+            if scenario == "search":
+                wait(resident, history_search_focused, f"{executable} repeat --search did not focus the search field")
+                search_result = {"cold_search": "passed", "resident_search": "passed", "preference_preserved": True}
+                if portal is not None:
+                    binding = wait(resident, lambda: portal.binding("alt+f", resident.pid),
+                                   f"{executable} did not bind the search shortcut")
+                    hide_main()
+                    portal.activate(binding)
+                    wait(resident, history_search_focused, f"{executable} portal shortcut did not focus the search field")
+                    if history_surface(trace) != original:
+                        raise RuntimeError(f"{executable} portal search did not reuse the original renderer")
+                    search_result["portal_search"] = "passed"
+                with sqlite3.connect(database) as db:
+                    if db.execute("SELECT value FROM settings WHERE key='app.show_search_box'").fetchone() != ("false",):
+                        raise RuntimeError(f"{executable} changed the saved search visibility preference")
+                return search_result
             result = {"resident_pid": resident.pid, "renderer_pid": reopened["pid"],
                       "native_app_id": reopened["app_id"], "surface_role": reopened["surface_role"],
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
@@ -1105,6 +1172,12 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, sequence_only
             if reopened["surface_role"] == "layer-shell":
                 result["live_history_drag"] = check_live_history_drag(resident, trace, pointer)
                 set_docking_setting(resident, executable, database, True, trace, pointer)
+                if executable == "dezirclip":
+                    def search_from_edge():
+                        subprocess.run([binary, "--search"], env=env, stdout=log, stderr=subprocess.STDOUT,
+                                       check=True, timeout=8)
+                    result["search_from_edge"] = check_live_history_drag(
+                        resident, trace, pointer, docking_edge="left", reopen=search_from_edge)
                 result["layer_shell_docking"] = {
                     edge: check_live_history_drag(resident, trace, pointer, docking_edge=edge)
                     for edge in ("top", "left", "right")
@@ -1170,12 +1243,15 @@ if __name__ == "__main__":
         try:
             pointer_reply(pointer, b"fixture-pointer-ready")
             results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
+            results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
             tray_bus, tray_items = register_tray_host()
             try:
                 results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, portal, tray_items)
+                results["dzc-desktop"]["system_search_launcher"] = check_desktop(
+                    "dzc-desktop", pointer, portal, tray_items, scenario="search")
                 if portal is not None:
                     results["dzc-desktop"]["sequential_paste_into_focused_editor"] = check_desktop(
-                        "dzc-desktop", pointer, portal, sequence_only=True)
+                        "dzc-desktop", pointer, portal, scenario="sequence")
                     print("dzc-desktop sequential paste into focused editor passed", flush=True)
             finally:
                 tray_bus.close_sync(None)

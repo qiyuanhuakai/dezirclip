@@ -812,6 +812,11 @@ pub fn focus_clipboard_window(app_handle: AppHandle) -> Result<(), String> {
     if let Some(window) = app_handle.get_webview_window("main") {
         webview_memory::restore_window_memory(&window, "focus-show");
         let _ = window.set_focusable(true);
+        #[cfg(target_os = "linux")]
+        if IS_HIDDEN.load(Ordering::Acquire) && dzc_platform::runtime::is_native_wayland() {
+            idle_destroyer::show_main_window_from_edge(&app_handle, None, false, "wayland-edge-dock-focus");
+            return Ok(());
+        }
         // Same gate as the hotkey path: this command can be the one that ran
         // straight after a rebuild, and focusing a window that has not drawn
         // flashes it just the same.

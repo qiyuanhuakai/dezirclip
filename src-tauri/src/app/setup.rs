@@ -141,6 +141,8 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         queue_quick_paste_toggle(app_handle);
     } else if sequential_paste_launch {
         crate::services::paste_queue::start_step(app_handle, false);
+    } else if is_wayland_shortcut_launch(&args, "--search") {
+        crate::app::main_search::present(app_handle, None);
     }
 
     Ok(())

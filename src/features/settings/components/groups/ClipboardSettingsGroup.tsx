@@ -1,6 +1,5 @@
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsToggle, SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
-import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
@@ -84,7 +83,8 @@ interface ClipboardSettingsGroupProps {
 }
 
 const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
-    const { report, portalShortcuts } = usePlatformCapabilities();
+    const { report, desktopInteractions, portalShortcuts, pending, failed } = usePlatformCapabilities();
+    const shortcutRecorderSupported = desktopInteractions || portalShortcuts;
     const windows = report?.operating_system === "windows";
     const automaticPaste = report?.auto_paste?.availability.status === "available";
     const waylandQueue = report?.native_wayland === true;
@@ -366,11 +366,9 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     )}
 
 
-                    <NativeFeatureBoundary t={props.t} available={portalShortcuts}>
-                    <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
+                    {shortcutRecorderSupported && <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
                         recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
-                        onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />
-                    </NativeFeatureBoundary>
+                        onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />}
                     {report?.native_wayland && !automaticPaste &&
                         <p className="settings-description">{props.t("wayland_manual_paste_hint")}</p>}
                     {automaticPaste && <>
@@ -437,7 +435,13 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     )}
 
                     </>}
-                    <NativeFeatureBoundary t={props.t} available={portalShortcuts}>
+                    {report?.native_wayland && !portalShortcuts && <p className="settings-description">
+                        {props.t("wayland_main_shortcut_launchers").replace("{show}", "dezirclip --show").replace("{search}", "dezirclip --search")}
+                    </p>}
+                    {(pending || failed) && <p className="settings-description">
+                        {props.t(pending ? "platform_capabilities_checking" : "platform_capabilities_unavailable")}
+                    </p>}
+                    {shortcutRecorderSupported && <>
                     <HotkeyListEditor t={props.t} labelKey="global_hotkey" hotkeys={props.mainHotkeys}
                         recording={props.isRecording} setRecording={props.setIsRecording}
                         onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
@@ -549,7 +553,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                         setRegistryWinVChanging(false);
                                     }
                                 }} />}
-                    </NativeFeatureBoundary>
+                    </>}
                 </div>
             )}
         </div>

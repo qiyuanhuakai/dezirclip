@@ -31,8 +31,12 @@ type nativeShortcutForm struct {
 }
 
 func (n *nativeMain) shortcutAvailable() bool {
-	return n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating &&
+	return n.shortcutRecorderSupported() && n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating &&
 		n.shortcut == nil && !n.savingShortcut && n.privacyDialog == nil && n.backup == nil && !n.winV.changing
+}
+
+func (n *nativeMain) shortcutRecorderSupported() bool {
+	return !platform.NativeWayland() || n.waylandShortcutPortal
 }
 
 func (n *nativeMain) shortcutValue(key, fallback string) string {
@@ -43,6 +47,12 @@ func (n *nativeMain) shortcutValue(key, fallback string) string {
 }
 
 func (n *nativeMain) globalShortcutSettings(c *ui.Context) {
+	if !n.shortcutRecorderSupported() {
+		hint := strings.NewReplacer("{show}", "dezirclip-mygo --show", "{search}", "dezirclip-mygo --search").
+			Replace(n.text("wayland_main_shortcut_launchers"))
+		ui.Text(c.Key("system-shortcuts"), hint).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
+		return
+	}
 	label := n.text("global_hotkey")
 	kit := n.mainKit()
 	bindings := nativeMainChords(n.shortcutValue(mainShortcutSetting, ""))
@@ -79,6 +89,9 @@ func (n *nativeMain) shortcutSetting(c *ui.Context, key, label, fallback string)
 }
 
 func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallback string, options uikit.HotkeyRowOptions) {
+	if !n.shortcutRecorderSupported() {
+		return
+	}
 	value := n.shortcutValue(key, fallback)
 	options.Disabled = !n.shortcutAvailable()
 	options.Error = n.shortcutFeedback(key)

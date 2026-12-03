@@ -1,6 +1,6 @@
 use futures_util::StreamExt;
 use std::{collections::HashMap, sync::OnceLock, time::Duration};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tokio::sync::watch;
 use zbus::{
     zvariant::{OwnedObjectPath, Value},
@@ -40,7 +40,11 @@ impl Action {
             crate::services::paste_queue::start_step(app, false);
             return;
         }
-        if matches!(self, Self::Main | Self::Search) {
+        if self == Self::Search {
+            crate::app::main_search::present(app, activation);
+            return;
+        }
+        if self == Self::Main {
             let ui = app.clone();
             let _ = app.run_on_main_thread(move || {
                 if !crate::app::idle_destroyer::ensure_main_window(&ui) {
@@ -50,15 +54,6 @@ impl Action {
                     if let (Some(token), Ok(widget)) = (activation, window.gtk_window()) {
                         use gtk::prelude::GtkWindowExt;
                         widget.set_startup_id(&token);
-                    }
-                    if self == Self::Search {
-                        if !window.is_visible().unwrap_or(false) {
-                            crate::app::window_manager::toggle_window(&ui);
-                        } else {
-                            let _ = window.set_focus();
-                        }
-                        let _ = ui.emit("focus-search-input", ());
-                        return;
                     }
                 }
                 crate::app::window_manager::toggle_window(&ui);

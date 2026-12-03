@@ -187,6 +187,9 @@ const ToolsCaptureSection = ({
                 <SettingsToggle aria-label={t("quick_paste_enabled")} checked={quickPasteEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("quick_paste_enabled", e.target.checked, setQuickPasteEnabled); }} />
             </div>
             {quickPasteEnabled && (desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value, setQuickPasteHotkey); }} />}
+            {quickPasteEnabled && quickCopy && !portalShortcuts && <p className="settings-description">
+                {t("wayland_quick_paste_launcher").replace("{command}", "dezirclip --quick-paste")}
+            </p>}
             {hotkeyError && <p role="alert" className="hotkey-recording-error">{hotkeyError}</p>}
             {quickPasteEnabled && quickCopy && <SettingsField className="settings-capture-actions" detail>
                 <button type="button" className="btn-icon settings-action" disabled={openingQuickPaste} onClick={() => void openQuickPaste()}>

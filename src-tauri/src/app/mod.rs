@@ -4,6 +4,7 @@ pub mod commands;
 pub mod gpu_switcher;
 pub mod hooks;
 pub mod idle_destroyer;
+pub(crate) mod main_search;
 pub mod setup;
 #[cfg(target_os = "linux")]
 pub(crate) mod wayland_paste;

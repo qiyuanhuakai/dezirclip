@@ -199,6 +199,26 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 		if !view.HasText("Bind dezirclip-mygo --paste-next in your desktop’s custom shortcuts to paste the next text item.") {
 			t.Fatal("Wayland without a portal did not explain the system shortcut command")
 		}
+		const systemShortcuts = "In your desktop’s custom shortcuts, bind dezirclip-mygo --show to open clipboard history or dezirclip-mygo --search to focus search."
+		if !view.HasText(systemShortcuts) || view.HasText(n.text("global_hotkey")) || view.HasText(n.text("search_hotkey_label")) {
+			t.Fatal("Wayland without a portal did not replace the unavailable shortcut recorders")
+		}
+		n.settingsSection = "tools"
+		view.Frame()
+		const quickLauncher = "Bind dezirclip-mygo --quick-paste in your desktop’s custom shortcuts to open Quick Paste."
+		if !view.HasText(quickLauncher) || view.HasText(n.text("quick_paste_hotkey_label")) {
+			t.Fatal("Wayland without a portal did not expose the Quick Paste launcher")
+		}
+		n.waylandShortcutPortal = true
+		view.Frame()
+		if view.HasText(quickLauncher) || !view.HasText(n.text("quick_paste_hotkey_label")) {
+			t.Fatal("Wayland with a portal did not restore the Quick Paste recorder")
+		}
+		n.settingsSection = "clipboard"
+		view.Frame()
+		if view.HasText(systemShortcuts) || !view.HasText(n.text("global_hotkey")) || !view.HasText(n.text("search_hotkey_label")) || !view.HasText(shortcut) {
+			t.Fatal("Wayland with a portal did not restore the clipboard shortcut recorders")
+		}
 	}
 }
 
