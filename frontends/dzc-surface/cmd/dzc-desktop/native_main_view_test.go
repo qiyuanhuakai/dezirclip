@@ -29,7 +29,8 @@ func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 		{Id: 1, Timestamp: 1, SourceApp: "Fixture", ContentType: "files", Preview: "Test attachment group", Tags: []string{}},
 	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
-	window.cardMedia.finish(nativeCardKey{1, 1}, nativeCardMedia{attachments: []uikit.PreviewAttachment{
+	load := window.cardMedia.Begin(t.Context(), nativeCardKey{1, 1})
+	window.cardMedia.Complete(load, nativeCardMedia{attachments: []uikit.PreviewAttachment{
 		{Name: "First.png", Bitmap: bitmap}, {Name: "Second.png", Bitmap: bitmap},
 		{Name: "Notes.pdf"}, {Name: "Archive.zip"}, {Name: "Planning.xlsx"},
 	}})
@@ -322,7 +323,7 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 		Preview: "Short clipboard summary", Tags: []string{}}
 	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
 	key := nativeCardKey{row.Id, row.Timestamp}
-	window.cardMedia.finish(key, nativeCardMedia{rich: uikit.ParseHistoryRichText(richText)})
+	window.cardMedia.Complete(window.cardMedia.Begin(t.Context(), key), nativeCardMedia{rich: uikit.ParseHistoryRichText(richText)})
 	view := ui.NewTester(window.view, 400, 350)
 	if !view.HasText("Details from the original entry") {
 		t.Fatalf("card did not draw its cached formatting: %v", view.Texts())
@@ -606,7 +607,8 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 		{Id: 1, Timestamp: 1, ContentType: "files", Preview: "Example attachment", Tags: []string{"Work"}},
 	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
-	n.cardMedia.finish(nativeCardKey{1, 1}, nativeCardMedia{attachments: []uikit.PreviewAttachment{
+	load := n.cardMedia.Begin(t.Context(), nativeCardKey{1, 1})
+	n.cardMedia.Complete(load, nativeCardMedia{attachments: []uikit.PreviewAttachment{
 		{Name: "Picture.png", Bitmap: bitmap}, {Name: "Notes.pdf"},
 	}})
 	for _, width := range []int{360, 740} {

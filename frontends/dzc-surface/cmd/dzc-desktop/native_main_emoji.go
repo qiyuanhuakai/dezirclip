@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -17,7 +18,7 @@ import (
 type nativeEmojiPanel struct {
 	favoriteModel  emojifavorites.Controller
 	favorites      ui.ListState
-	thumbnails     nativeVisibleCache[string, ui.ImageSource]
+	thumbnails     preview.Cache[string, ui.ImageSource]
 	query, nextTab string
 	visibleTab     string
 	searching      bool
@@ -92,7 +93,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 	kit.CharacterPanel(c.Key("character-panel"), width, func(contentWidth float32) {
 		panel := n.emojiPanel()
 		if panel.favoriteModel.Sync(n.emojiFavoriteScope()) {
-			panel.thumbnails = nativeVisibleCache[string, ui.ImageSource]{}
+			panel.thumbnails.Invalidate(nil)
 		}
 		selected := n.emojiTab()
 		kit.CharacterTabs(c.Key("character-tabs"), []uikit.CharacterTab{

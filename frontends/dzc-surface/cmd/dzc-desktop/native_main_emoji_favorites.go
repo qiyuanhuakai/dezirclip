@@ -63,7 +63,7 @@ func (n *nativeMain) emojiFavoritesView(c *ui.Context, contentWidth float32, pen
 
 func (n *nativeMain) emojiFavoriteCard(c *ui.Context, kit uikit.Kit, panel *nativeEmojiPanel, path string, width float32, pending bool) {
 	name := filepath.Base(path)
-	preview, loaded := panel.thumbnails.lookup(path)
+	preview, loaded := panel.thumbnails.Lookup(path)
 	if !loaded && !pending {
 		n.loadEmojiThumbnail(panel, path)
 	}
@@ -133,30 +133,34 @@ func (n *nativeMain) loadEmojiFavorites(panel *nativeEmojiPanel) {
 }
 
 func (n *nativeMain) loadEmojiThumbnail(panel *nativeEmojiPanel, path string) {
-	if n.session == nil || !panel.thumbnails.begin(path) {
+	if n.session == nil {
 		return
 	}
 	session, scope, library := n.session, n.emojiFavoriteScope(), n.library
+	load := panel.thumbnails.Begin(session, path)
+	if load == nil {
+		return
+	}
 	go func() {
-		ctx, cancel := context.WithTimeout(session, 5*time.Second)
+		ctx, cancel := context.WithTimeout(load.Context(), 5*time.Second)
 		defer cancel()
 		result, err := library.FavoriteRequest(ctx, protocol.EmojiFavoritesParams{
 			ServiceInstanceId: scope.Instance, ExpectedEpoch: scope.Epoch, Path: &path,
 		})
 		var preview ui.ImageSource
-		if err == nil && result.Preview != nil {
+		if err == nil && ctx.Err() == nil && result.Preview != nil {
 			preview = previewSourceImage(*result.Preview)
 		}
 		n.updateIfChanged(session, func() bool {
-			if n.emoji != panel || n.emojiFavoriteScope() != scope {
+			if n.emoji != panel {
+				panel.thumbnails.Discard(load)
 				return false
 			}
-			if !panel.favoriteModel.Contains(path) {
-				delete(panel.thumbnails.pending, path)
-				return false
+			visible := n.showEmoji && panel.visibleTab == "favorites"
+			if n.emojiFavoriteScope() != scope || !panel.favoriteModel.Contains(path) {
+				return panel.thumbnails.Discard(load) && visible
 			}
-			panel.thumbnails.finish(path, preview)
-			return n.showEmoji && panel.visibleTab == "favorites"
+			return panel.thumbnails.Complete(load, preview) && visible
 		})
 	}()
 }

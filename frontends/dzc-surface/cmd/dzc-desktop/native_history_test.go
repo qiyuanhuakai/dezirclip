@@ -19,7 +19,7 @@ func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 	n := nativeMain{}
 	n.history.Reset(state, history.Filter{})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 384, 384)))
-	for id := int64(1); id <= 6; id++ {
+	for _, id := range []int64{1, 2, 3, -1, 4, 5, 6} {
 		row := protocol.DesktopEntry{Id: id, Timestamp: 10, ContentType: "image", Tags: []string{}}
 		switch id {
 		case 1:
@@ -28,7 +28,8 @@ func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 			row.IsExternal = true
 		}
 		setHistoryRows(&n.history, append(historyFixtureRows(&n.history), row))
-		n.cardMedia.finish(nativeCardKey{row.Id, row.Timestamp}, nativeCardMedia{image: bitmap})
+		load := n.cardMedia.Begin(t.Context(), nativeCardKey{row.Id, row.Timestamp})
+		n.cardMedia.Complete(load, nativeCardMedia{image: bitmap})
 	}
 	rows := append([]protocol.DesktopEntry(nil), historyFixtureRows(&n.history)...)
 	n.retainCardThumbnails()
@@ -77,15 +78,15 @@ func TestNativePreviewRecoversReadableTextAndKeepsProtectedRowsHidden(t *testing
 	n.session, n.library = context.Background(), &Library{}
 	setHistoryInstance(&n.history, "preview-fixture")
 	key := nativeCardKey{row.Id, row.Timestamp}
-	n.cardMedia.begin(key)
+	load := n.cardMedia.Begin(t.Context(), key)
 	if _, placeholder := n.cardPresentation(row, nil); placeholder != n.text("clipboard_preview_loading") {
 		t.Fatalf("pending card: %q", placeholder)
 	}
-	n.cardMedia.finish(key, nativeCardMedia{failed: true})
+	n.cardMedia.Complete(load, nativeCardMedia{failed: true})
 	if _, placeholder := n.cardPresentation(row, nil); placeholder != n.text("clipboard_preview_unavailable") {
 		t.Fatalf("failed card: %q", placeholder)
 	}
-	n.cardMedia.finish(key, nativeCardMedia{summary: body})
+	n.cardMedia.Complete(n.cardMedia.Begin(t.Context(), key), nativeCardMedia{summary: body})
 	if summary, placeholder := n.cardPresentation(row, nil); summary != body || placeholder != "" {
 		t.Fatalf("hydrated card: %q, %q", summary, placeholder)
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"math"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -138,11 +137,11 @@ func (n *nativeMain) retainCardThumbnails() {
 		previous := n.cardThumbnails
 		for i := 0; i < min(n.history.Count(), history.PageSize); i++ {
 			row := n.history.Row(i)
-			if row.ContentType != "image" || row.IsExternal || nativeConcealed(row) {
+			if row.Id <= 0 || row.ContentType != "image" || row.IsExternal || nativeConcealed(row) {
 				continue
 			}
 			key := nativeCardKey{row.Id, row.Timestamp}
-			media, _ := n.cardMedia.lookup(key)
+			media, _ := n.cardMedia.Lookup(key)
 			bitmap, _ := media.image.(*ui.Bitmap)
 			if bitmap == nil && previous.matches(state) {
 				bitmap = previous.images[key]
@@ -246,48 +245,47 @@ func (n *nativeMain) invalidateCardMedia(affected map[int64]struct{}) {
 	if affected != nil && len(affected) == 0 {
 		return
 	}
-	n.cardMediaRevision++
-	n.cardMedia.pending = nil
 	if affected == nil {
-		n.cardMedia.values, n.cardMedia.recent = nil, nil
+		n.cardMedia.Invalidate(nil)
 		return
 	}
-	n.cardMedia.recent = slices.DeleteFunc(n.cardMedia.recent, func(key nativeCardKey) bool {
-		if _, changed := affected[key.id]; !changed {
-			return false
-		}
-		delete(n.cardMedia.values, key)
-		return true
+	n.cardMedia.Invalidate(func(key nativeCardKey) bool {
+		_, changed := affected[key.id]
+		return changed
 	})
 }
 
 func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, bool) {
 	key := nativeCardKey{row.Id, row.Timestamp}
-	preview, loaded := n.cardMedia.lookup(key)
-	if !loaded && row.ContentType == "image" && !row.IsExternal && !nativeConcealed(row) &&
+	preview, loaded := n.cardMedia.Lookup(key)
+	if !loaded && row.Id > 0 && row.ContentType == "image" && !row.IsExternal && !nativeConcealed(row) &&
 		!n.private && n.cardThumbnails.matches(n.history.State()) {
 		if bitmap := n.cardThumbnails.images[key]; bitmap != nil {
 			return nativeCardMedia{image: bitmap}, true
 		}
 	}
-	if loaded || !n.canLoadCardPreview(row) || !n.cardMedia.begin(key) {
+	if loaded || !n.canLoadCardPreview(row) {
 		return preview, loaded
 	}
-	session, state, language, revision := n.session, n.history.State(), n.language(), n.cardMediaRevision
+	session, state, language, library := n.session, n.history.State(), n.language(), n.library
+	load := n.cardMedia.Begin(session, key)
+	if load == nil {
+		return nativeCardMedia{}, false
+	}
 	go func() {
-		ctx, cancel := context.WithTimeout(session, 4*time.Second)
+		ctx, cancel := context.WithTimeout(load.Context(), 4*time.Second)
 		defer cancel()
 		size := uint32(historyRichImageDimension)
 		if row.ContentType == "image" {
 			size = historyImageDimension
 		}
 		omitText := true
-		result, _, err := n.library.reader().Entry(ctx, protocol.DesktopEntryParams{
+		result, _, err := library.reader().Entry(ctx, protocol.DesktopEntryParams{
 			Id: key.id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 			ThumbnailDimension: &size, OmitOcrText: &omitText,
 		})
 		preview := nativeCardMedia{failed: true}
-		if err == nil && result.Id == key.id && result.Timestamp == key.timestamp &&
+		if err == nil && ctx.Err() == nil && result.Id == key.id && result.Timestamp == key.timestamp &&
 			result.ContentType == row.ContentType && !nativeConcealed(result) {
 			preview.failed = false
 			if nativeTextPreviewKind(row.ContentType) {
@@ -304,11 +302,7 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 			}
 		}
 		n.updateIfChanged(session, func() bool {
-			if revision != n.cardMediaRevision {
-				return false
-			}
-			n.cardMedia.finish(key, preview)
-			return !n.historyCovered()
+			return n.cardMedia.Complete(load, preview) && !n.historyCovered()
 		})
 	}()
 	return nativeCardMedia{}, false

@@ -16,6 +16,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastequeue"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
@@ -42,7 +43,7 @@ type nativeMain struct {
 	stop                  context.CancelFunc
 	resume                uint64
 	history               history.Controller
-	cardMedia             nativeVisibleCache[nativeCardKey, nativeCardMedia]
+	cardMedia             preview.Cache[nativeCardKey, nativeCardMedia]
 	cardThumbnails        nativeCardThumbnails
 	ocr                   ocr.Controller
 	ocrEngine             *protocol.OcrEngineInfo
@@ -87,7 +88,6 @@ type nativeMain struct {
 	viewSettingsDirty     bool
 	viewSettingsRevision  uint64
 	pendingSettings       map[string]string
-	cardMediaRevision     uint64
 	resetOpen             bool
 	privacyKindsOpen      bool
 	privacyCustomOpen     bool
@@ -156,7 +156,8 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.session = nil
 	n.privacySession.Retire()
 	n.history.Retire()
-	n.cardMedia = nativeVisibleCache[nativeCardKey, nativeCardMedia]{}
+	n.cardMedia.Invalidate(nil)
+	n.cardMedia = preview.Cache[nativeCardKey, nativeCardMedia]{}
 	n.ocr.Reset()
 	n.ocrEngineLoading = false
 	if !keepView {
