@@ -30,7 +30,7 @@ type nativeShortcutForm struct {
 
 func (n *nativeMain) shortcutAvailable() bool {
 	return n.shortcutRecorderSupported() && n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating &&
-		n.shortcut == nil && !n.savingShortcut && n.privacyDialog == nil && n.backup == nil && !n.winV.changing
+		n.shortcut == nil && !n.savingShortcut && n.privacyDialog == nil && n.backup == nil && !n.winV.Changing()
 }
 
 func (n *nativeMain) shortcutRecorderSupported() bool {

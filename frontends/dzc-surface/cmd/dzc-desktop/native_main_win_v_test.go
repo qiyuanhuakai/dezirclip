@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 )
 
 type winVFixture struct {
@@ -69,7 +70,19 @@ func TestWinVSwitchPreservesOtherBindingsAndRollsBack(t *testing.T) {
 			system := &winVFixture{changed: test.changed, failAt: test.failAt, failed: failure}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			err := changeNativeWinV(ctx, system, test.enable, test.oldKeys, strconv.FormatBool(!test.enable),
+			scope := winv.Scope{ServiceInstanceId: "winv-fixture", ExpectedEpoch: 3}
+			var controller winv.Controller
+			status := controller.BeginStatus(scope)
+			if !controller.FinishStatus(status, scope, !test.enable, nil) {
+				t.Fatal("failed to record the original Win+V setting")
+			}
+			controller.RequestChange(scope, test.enable, test.oldKeys, !test.enable,
+				func(binding string) bool { return mainShortcutName(binding) == winv.Binding })
+			request := controller.BeginChange(scope)
+			if request == nil {
+				t.Fatal("no confirmed Win+V change")
+			}
+			err := request.Apply(ctx, system,
 				func(ctx context.Context, value string) error {
 					err := system.step(ctx, "hotkeys="+value)
 					if err != nil {

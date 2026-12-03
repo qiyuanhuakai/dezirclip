@@ -148,6 +148,10 @@ func (l *Library) SetSetting(ctx context.Context, key, value string, epoch uint6
 	return application.SetSetting(ctx, l.owner, key, value, epoch)
 }
 
+func (l *Library) setSettingOwned(ctx context.Context, key, value string, scope protocol.LibraryStateParams) error {
+	return application.SetSettingOwned(ctx, l.owner, key, value, scope)
+}
+
 func (l *Library) SavePrivacyText(ctx context.Context, params protocol.CaptureSettingParams) error {
 	if params.ExpectedValue == nil {
 		return client.ErrProtocol

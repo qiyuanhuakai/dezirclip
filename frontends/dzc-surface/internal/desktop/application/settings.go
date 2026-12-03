@@ -10,7 +10,13 @@ import (
 )
 
 func SetSetting(ctx context.Context, host *client.Client, key, value string, epoch uint64) error {
-	instance := host.Hello().State.ServiceInstanceId
+	return SetSettingOwned(ctx, host, key, value, protocol.LibraryStateParams{
+		ServiceInstanceId: host.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch,
+	})
+}
+
+func SetSettingOwned(ctx context.Context, host *client.Client, key, value string, scope protocol.LibraryStateParams) error {
+	instance, epoch := scope.ServiceInstanceId, scope.ExpectedEpoch
 	method := protocol.DesktopSettingMethod(key)
 	var params any
 	switch method {

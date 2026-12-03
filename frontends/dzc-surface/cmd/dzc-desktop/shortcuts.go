@@ -16,7 +16,13 @@ const mainShortcutSetting = "app.hotkey"
 const maxMainHotkeyBytes = 2064
 
 func (s *DesktopShell) SetMainHotkeys(ctx context.Context, hotkeys string, epoch uint64) error {
-	return s.resident.send(ctx, residentRequest{Operation: "main-hotkeys", Hotkey: hotkeys, Epoch: epoch}, 10*time.Second)
+	return s.setMainHotkeysOwned(ctx, hotkeys, protocol.LibraryStateParams{ExpectedEpoch: epoch})
+}
+
+func (s *DesktopShell) setMainHotkeysOwned(ctx context.Context, hotkeys string, scope protocol.LibraryStateParams) error {
+	return s.resident.send(ctx, residentRequest{
+		Operation: "main-hotkeys", Hotkey: hotkeys, Instance: scope.ServiceInstanceId, Epoch: scope.ExpectedEpoch,
+	}, 10*time.Second)
 }
 
 func (s *DesktopShell) ResetSettings(ctx context.Context, epoch uint64) error {
@@ -138,7 +144,7 @@ func changeMainHotkeys(registered map[string]bool, raw string, register func(str
 	return nil
 }
 
-func persistMainHotkeys(owner *client.Client, hotkeys string, epoch uint64) error {
+func persistMainHotkeys(owner *client.Client, hotkeys string, scope protocol.LibraryStateParams) error {
 	keys := strings.FieldsFunc(hotkeys, func(r rune) bool { return r == '\r' || r == '\n' })
 	for i := range keys {
 		keys[i] = mainShortcutName(keys[i])
@@ -148,7 +154,7 @@ func persistMainHotkeys(owner *client.Client, hotkeys string, epoch uint64) erro
 	defer cancel()
 	var result protocol.OperationResult
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopHotkeyMainSet, protocol.MainHotkeyParams{
-		ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Hotkeys: hotkeys,
+		ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Hotkeys: hotkeys,
 	}, "OperationResult", &result)
 	if err == nil && !result.Performed {
 		return client.ErrProtocol

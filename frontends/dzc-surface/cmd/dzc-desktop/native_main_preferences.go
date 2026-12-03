@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 )
 
 func (n *nativeMain) saveSetting(key, value string) {
@@ -127,7 +128,7 @@ func (n *nativeMain) readViewSettings() {
 		return
 	}
 	session, state := n.session, n.history.State()
-	ticket := n.preferenceController.BeginRead(preferenceScope(state), n.appearanceBusy || n.winV.changing)
+	ticket := n.preferenceController.BeginRead(preferenceScope(state), n.appearanceBusy || n.winV.Changing())
 	if ticket == nil {
 		return
 	}
@@ -137,7 +138,7 @@ func (n *nativeMain) readViewSettings() {
 		settings, err := n.library.reader().PreferenceValues(ctx, state)
 		n.updateIfChanged(session, func() bool {
 			switch n.preferenceController.FinishRead(ticket, preferenceScope(n.history.State()),
-				n.appearanceBusy || n.winV.changing, err == nil && settings != nil) {
+				n.appearanceBusy || n.winV.Changing(), err == nil && settings != nil) {
 			case preferences.RetryRead:
 				n.readViewSettings()
 			case preferences.ApplyRead:
@@ -243,7 +244,7 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return !n.historyCovered() || n.settingsPaneVisible("general")
 	case "app.hide_tray_icon", "app.follow_mouse", "app.silent_start",
 		"app.idle_destroy_enabled", "app.sound_enabled", "app.edge_docking",
-		protocol.SettingArrowKeySelection, "app.preview_keyboard_enabled", mainShortcutSetting, winVSetting:
+		protocol.SettingArrowKeySelection, "app.preview_keyboard_enabled", mainShortcutSetting, winv.Setting:
 		return n.settingsPaneVisible("general")
 	case "app.idle_destroy_seconds":
 		return n.settingsPaneVisible("general") && n.displayedToggle("app.idle_destroy_enabled", false)

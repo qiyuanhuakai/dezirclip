@@ -23,6 +23,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -34,7 +35,7 @@ import (
 // goroutines and carry a presentation context and a snapshot ticket.
 type nativeMain struct {
 	system  *application.SystemSettings
-	winV    nativeWinVState
+	winV    winv.Controller
 	window  *mygo.Window
 	shell   *DesktopShell
 	library *Library
@@ -161,7 +162,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.ocrEngine, n.ocrEngineFailed = nil, false
 	}
 	n.cardTagColors, n.readingTagColors = nil, false
-	n.mutating = n.profile.Locked() || n.winV.changing || n.restartingAdmin
+	n.mutating = n.profile.Locked() || n.winV.Changing() || n.restartingAdmin
 	n.keyboard, n.focusList = false, false
 	if !keepView {
 		n.private, n.privateUntil = false, nil
@@ -194,9 +195,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.cancelShortcut()
 	n.savingShortcut = false
 	n.shortcutErrKey, n.shortcutErrText = "", ""
-	if !n.winV.changing {
-		n.winV = nativeWinVState{}
-	}
+	n.winV.RetirePresentation()
 	n.queueCount = pastequeue.Controller{}
 	n.privacyRules.Retire()
 	if !keepView {

@@ -665,6 +665,12 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										reply(fmt.Errorf("InvalidShortcut"))
 										break
 									}
+									instance := owner.Hello().State.ServiceInstanceId
+									if request.Instance != "" && request.Instance != instance {
+										reply(fmt.Errorf("MainShortcutHostChanged"))
+										break
+									}
+									scope := protocol.LibraryStateParams{ServiceInstanceId: instance, ExpectedEpoch: request.Epoch}
 									claims := mainHotkeyClaims(request.Hotkey, platform.NativeWayland())
 									reply(changeMainHotkeys(registered, strings.Join(claims, "\n"), func(key string) error {
 										return registerMainShortcut(key, func() {
@@ -672,7 +678,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 												toggle()
 											}
 										})
-									}, unregisterMainShortcut, func() error { return persistMainHotkeys(owner, request.Hotkey, request.Epoch) }))
+									}, unregisterMainShortcut, func() error { return persistMainHotkeys(owner, request.Hotkey, scope) }))
 								case "test-hotkey":
 									err := testNativeHotkey(request.Hotkey)
 									if err != nil {

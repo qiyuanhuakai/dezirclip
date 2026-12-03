@@ -261,7 +261,7 @@ func run() error {
 		}
 		shell.nativePrepare = native.prepare
 		shell.keepMainAlive = func() bool {
-			return native.updater.View().StartingInstall || native.winV.changing || native.restartingAdmin
+			return native.updater.View().StartingInstall || native.winV.Changing() || native.restartingAdmin
 		}
 		shell.idleCloseDelay = func() (time.Duration, bool) {
 			if native.mutating || native.preferenceController.Reading() || native.history.State().ServiceInstanceId == "" {
@@ -360,7 +360,7 @@ func run() error {
 			}
 		})
 		win.OnClose(func(event *mygo.CloseEvent) {
-			if native.winV.changing || native.updater.View().StartingInstall {
+			if native.winV.Changing() || native.updater.View().StartingInstall {
 				event.PreventDefault()
 				shell.hideMain(win)
 				return

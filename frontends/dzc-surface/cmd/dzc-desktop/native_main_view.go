@@ -274,9 +274,15 @@ func (n *nativeMain) view(c *ui.Context) {
 			n.preferenceController.CancelReset(reset)
 		}
 	}
-	if n.showSettings && n.winV.confirm {
-		kit.ConfirmDialog(c, &n.winV.confirm, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),
+	if n.showSettings && n.winV.View(n.winVScope()).Confirming {
+		open := true
+		kit.ConfirmDialog(c, &open, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),
 			n.text("common_cancel"), n.text("common_confirm"), n.confirmWinV)
+		if !open {
+			n.winV.CancelConfirmation()
+		}
+	} else if !n.showSettings {
+		n.winV.CancelConfirmation()
 	}
 	if candidate, confirming := n.updater.Confirmation(); n.settingsPaneVisible("about") && confirming {
 		open := true
