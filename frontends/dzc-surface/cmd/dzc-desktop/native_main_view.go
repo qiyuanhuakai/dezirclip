@@ -272,9 +272,13 @@ func (n *nativeMain) view(c *ui.Context) {
 		kit.ConfirmDialog(c, &n.winV.confirm, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),
 			n.text("common_cancel"), n.text("common_confirm"), n.confirmWinV)
 	}
-	if available := n.updater.result.Available; n.showSettings && n.updater.confirm && available != nil {
-		kit.ConfirmDialog(c, &n.updater.confirm, n.text("updater_confirm_title")+" v"+available.Version, n.text("updater_confirm_message"),
-			n.text("updater_cancel"), n.text("updater_confirm_install"), n.installUpdate)
+	if candidate, confirming := n.updater.Confirmation(); n.settingsPaneVisible("about") && confirming {
+		open := true
+		kit.ConfirmDialog(c, &open, n.text("updater_confirm_title")+" v"+candidate.Version, n.text("updater_confirm_message"),
+			n.text("updater_cancel"), n.text("updater_confirm_install"), func() { n.installUpdate(candidate) })
+		if !open {
+			n.updater.CancelConfirmation()
+		}
 	}
 }
 

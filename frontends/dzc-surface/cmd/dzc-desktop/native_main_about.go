@@ -16,68 +16,24 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-type nativeUpdater struct {
-	channel              string
-	automatic, notesOpen bool
-	confirm              bool
-	startingInstall      bool
-	checking             bool
-	generation           uint64
-	result               nativeUpdateResult
-	err, installErr      error
-	checked              time.Time
-	install              nativeInstallProgress
-}
-
-type nativeInstallPhase uint8
+type nativeInstallProgress = updates.Progress
+type residentUpdateStatus = updates.InstallStatus
+type nativeUpdateResult = updates.Result
+type nativeUpdateCheck = updates.Check
 
 const (
-	updateNotInstalling nativeInstallPhase = iota
-	updateDownloading
-	updateVerified
-	updateInstalling
+	nativeUpdateInterval = updates.CheckInterval
+	updateNotInstalling  = updates.NotInstalling
+	updateDownloading    = updates.Downloading
+	updateVerified       = updates.Verified
+	updateInstalling     = updates.Installing
 )
-
-type nativeInstallProgress struct {
-	Phase             nativeInstallPhase
-	Downloaded, Total int64
-}
-
-type residentUpdateStatus struct {
-	Progress nativeInstallProgress
-	Failure  string
-}
-
-type nativeUpdateResult struct {
-	Channel, CurrentVersion, ChannelVersion, Status string
-	Available                                       *struct {
-		Version, Notes, ReleaseURL string
-		Artifact                   *mygoArtifact
-	}
-	UnpublishedChannels           []string
-	installTarget, installSupport string
-}
-
-type nativeUpdateCheck struct {
-	Result  nativeUpdateResult
-	Checked time.Time
-	Failure string
-}
-
-const nativeUpdateInterval = 24 * time.Hour
-
-func (u *nativeUpdater) keepWindow() bool {
-	return u.startingInstall
-}
-
-func (u *nativeUpdater) installing() bool {
-	return u.startingInstall || u.install.Phase != updateNotInstalling
-}
 
 var (
 	preReleaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*(?:\+[0-9A-Za-z.-]+)?$`)
@@ -96,14 +52,10 @@ func nativeUpdateChannel(version, saved string) string {
 }
 
 func (n *nativeMain) configureUpdater(saved string, automatic bool) {
-	u := &n.updater
 	channel := nativeUpdateChannel(buildinfo.Version, saved)
-	u.automatic = automatic
-	if channel != u.channel {
-		n.stopUpdater()
-		u.result, u.err, u.checked, u.notesOpen = nativeUpdateResult{}, nil, time.Time{}, false
-		u.result.installTarget, u.result.installSupport = mygoUpdateTarget()
-		u.channel = channel
+	if n.updater.Configure(channel, automatic) {
+		n.updateNotesOpen = false
+		n.updater.SetSupport(mygoUpdateTarget())
 		n.restoreUpdateCheck(channel)
 	}
 }
@@ -118,127 +70,55 @@ func (n *nativeMain) restoreUpdateCheck(channel string) {
 	}()
 }
 
-func (check *nativeUpdateCheck) validFor(channel, version string, now time.Time) bool {
-	return check != nil && check.Result.Channel == channel && check.Result.CurrentVersion == version &&
-		!check.Checked.After(now) && now.Sub(check.Checked) < nativeUpdateInterval
-}
-
-func (n *nativeMain) stopUpdater() {
-	u := &n.updater
-	u.generation++
-	u.confirm = false
-	u.checking = false
-}
-
-func (u *nativeUpdater) applyCheck(check *nativeUpdateCheck) bool {
-	if check.Result.Channel != u.channel || !check.Checked.After(u.checked) {
-		return false
-	}
-	result := check.Result
-	if u.confirm {
-		previous, candidate := u.result.Available, result.Available
-		u.confirm = previous != nil && candidate != nil && previous.Version == candidate.Version &&
-			previous.Artifact != nil && candidate.Artifact != nil && *previous.Artifact == *candidate.Artifact
-	}
-	result.installTarget, result.installSupport = u.result.installTarget, u.result.installSupport
-	u.result, u.err, u.checked, u.notesOpen = result, nil, check.Checked, false
-	if check.Failure != "" {
-		u.err = errors.New(check.Failure)
-	}
-	return true
-}
-
 func (n *nativeMain) checkForUpdates() {
-	u := &n.updater
-	if u.channel == "" || u.checking || u.installing() {
+	check, started := n.updater.BeginCheck()
+	if !started {
 		return
 	}
-	n.stopUpdater()
-	u.checking, u.installErr = true, nil
-	request := residentRequest{Operation: "update-check", UpdateChannel: u.channel, UpdateNow: true}
-	generation := u.generation
+	request := residentRequest{Operation: "update-check", UpdateChannel: check.Channel, UpdateNow: true}
 	go func() {
 		err := n.shell.resident.send(context.Background(), request, 5*time.Second)
 		if err == nil {
 			return
 		}
 		mygo.RunOnMain(func() {
-			if n.window.IsDestroyed() || n.updater.generation != generation {
-				return
-			}
-			u.checking, u.err = false, err
-			if n.settingsPaneVisible("about") {
+			if !n.window.IsDestroyed() && n.updater.CheckFailed(check, err) && n.settingsPaneVisible("about") {
 				n.window.Invalidate()
 			}
 		})
 	}()
 }
 
-func (u *nativeUpdater) applyCheckEvent(reply residentReply) bool {
-	if reply.UpdateChannel != u.channel || u.installing() {
-		return false
-	}
-	changed := u.checking != reply.UpdateChecking
-	u.checking = reply.UpdateChecking
-	if reply.UpdateCheck != nil && u.applyCheck(reply.UpdateCheck) {
-		switch u.result.installSupport {
+func (n *nativeMain) applyUpdateCheck(reply residentReply) bool {
+	changed, completed := n.updater.ApplyCheck(reply.UpdateChannel, reply.UpdateChecking, reply.UpdateCheck)
+	if completed {
+		n.updateNotesOpen = false
+		switch n.updater.View().Support {
 		case updateDeb, updateRPM, "updater_support_package_tools_missing":
-			u.result.installTarget, u.result.installSupport = mygoUpdateTarget()
+			n.updater.SetSupport(mygoUpdateTarget())
 		}
-		changed = true
 	}
 	return changed
 }
 
-func (n *nativeMain) installUpdate() {
-	u := &n.updater
-	available := u.result.Available
-	if u.checking || u.installing() || available == nil || available.Artifact == nil || u.result.installTarget == "" {
+func (n *nativeMain) installUpdate(candidate updates.Confirmation) {
+	attempt, started := n.updater.BeginInstall(candidate)
+	if !started {
 		return
 	}
-	u.startingInstall, u.installErr, u.err = true, nil, nil
-	request := residentRequest{Operation: "install-update", UpdateChannel: u.channel, UpdateVersion: available.Version}
+	request := residentRequest{
+		Operation: "install-update", UpdateChannel: candidate.Channel, UpdateVersion: candidate.Version,
+		UpdateArtifact: &candidate.Artifact,
+	}
 	go func() {
 		err := n.shell.resident.send(context.Background(), request, 5*time.Second)
 		n.window.Update(func() {
-			if n.window.IsDestroyed() {
-				return
-			}
-			u.startingInstall = false
-			if err != nil && !u.installing() {
-				u.installErr = err
+			if !n.window.IsDestroyed() {
+				n.updater.FinishInstallRequest(attempt, err)
 			}
 		})
 	}()
 }
-
-func (u *nativeUpdater) applyInstallStatus(status residentUpdateStatus) bool {
-	var previousFailure string
-	if u.installErr != nil {
-		previousFailure = u.installErr.Error()
-	}
-	changed := u.startingInstall || u.install != status.Progress || previousFailure != status.Failure
-	u.startingInstall = false
-	u.install = status.Progress
-	if status.Failure == "" {
-		u.installErr = nil
-		return changed
-	}
-	if previousFailure != status.Failure {
-		u.installErr = errors.New(status.Failure)
-	}
-	changed = changed || u.confirm
-	u.confirm = false
-	if candidate := u.result.Available; candidate != nil && candidate.Artifact != nil {
-		available := *candidate
-		available.Artifact = nil
-		u.result.Available = &available
-		changed = true
-	}
-	return changed
-}
-
-// Record external requests before they run so a restarted desktop preserves the interval.
 func recordNativeUpdateAttempt(database, channel string, automatic bool, now time.Time) (bool, error) {
 	if (channel != "stable" && channel != "preview") || !filepath.IsAbs(database) {
 		return false, client.ErrProtocol
@@ -385,27 +265,27 @@ func (n *nativeMain) aboutValue(c *ui.Context, label, value string) {
 }
 
 func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
-	u := &n.updater
-	busy := u.checking || u.installing()
-	updateErr := u.err
-	if u.installErr != nil {
-		updateErr = u.installErr
+	u := n.updater.View()
+	busy := u.Checking || u.Installing()
+	updateErr := u.CheckError
+	if u.InstallError != nil {
+		updateErr = u.InstallError
 	}
-	disabled := u.channel == "" || busy || n.mutating || n.session == nil || n.history.State().ServiceInstanceId == ""
+	disabled := u.Channel == "" || busy || n.mutating || n.session == nil || n.history.State().ServiceInstanceId == ""
 	title := n.text("updater_title")
-	support := n.updaterSupportDescription(u.result.installSupport)
-	if !busy && u.result.Status == "" && updateErr == nil {
+	support := n.updaterSupportDescription(u.Support)
+	if !busy && u.Result.Status == "" && updateErr == nil {
 		support += "\n" + n.text("updater_not_checked")
 	}
 	kit.SettingsFieldLabel(c.Key("updater-heading"), title, n.settingsHelpLabel(title), support)
-	auto := n.displayedToggle(protocol.SettingUpdateAutoCheck, u.automatic)
+	auto := n.displayedToggle(protocol.SettingUpdateAutoCheck, u.Automatic)
 	autoLabel := n.text(protocol.SettingUpdateAutoCheckLabel)
 	if kit.SettingsToggleField(c.Key(protocol.SettingUpdateAutoCheck), &auto, autoLabel, n.settingsHelpLabel(autoLabel), n.text("updater_auto_hint"),
 		disabled || n.preferenceBusy(protocol.SettingUpdateAutoCheck)) {
 		n.saveSetting(protocol.SettingUpdateAutoCheck, strconv.FormatBool(auto))
 	}
 	channelLabel := n.text(protocol.SettingUpdateChannelLabel)
-	displayedChannel := n.displayedSetting(protocol.SettingUpdateChannel, u.channel)
+	displayedChannel := n.displayedSetting(protocol.SettingUpdateChannel, u.Channel)
 	channelHint := n.text("updater_stable_hint")
 	if displayedChannel == "preview" {
 		channelHint = n.text("updater_preview_hint")
@@ -422,13 +302,13 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		})
 	})
 	current := buildinfo.Version
-	if u.result.CurrentVersion != "" {
-		current = u.result.CurrentVersion
+	if u.Result.CurrentVersion != "" {
+		current = u.Result.CurrentVersion
 	}
 	kit.UpdateVersionRow(c.Key("updater-current-version"), n.text("updater_current_version"), current)
-	channelVersion := u.result.ChannelVersion
-	if channelVersion == "" && u.result.Available != nil {
-		channelVersion = u.result.Available.Version
+	channelVersion := u.Result.ChannelVersion
+	if channelVersion == "" && u.Result.Available != nil {
+		channelVersion = u.Result.Available.Version
 	}
 	if channelVersion != "" {
 		ui.Column(c.Key("updater-channel-version")).FillWidth().Transition(nativeSettingReveal).Children(func() {
@@ -436,7 +316,7 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		})
 	}
 	check := n.text("updater_check_now")
-	if u.checking {
+	if u.Checking {
 		check = n.text("updater_checking")
 	}
 	kit.UpdateActions(c.Key("updater-actions"), func() {
@@ -444,54 +324,50 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 			n.checkForUpdates()
 		}
 		label, target := n.text("updater_all_releases"), desktopReleasesURL
-		if available := u.result.Available; available != nil {
+		if available := u.Result.Available; available != nil {
 			label, target = n.text("updater_open_release"), available.ReleaseURL
-			if available.Artifact != nil && u.result.installTarget != "" {
+			if u.CanInstall() {
 				install := kit.UpdateAction(c.Key("updater-install"), uikit.UpdateInstall, n.text("updater_install"), disabled)
 				install.Transition(nativeSettingReveal)
 				if install.Clicked() {
-					u.confirm = true
+					n.updater.RequestConfirmation()
 				}
 			}
 		}
 		if kit.UpdateAction(c.Key("updater-releases"), uikit.UpdateReleases, label, false).Clicked() {
-			if err := n.shell.OpenURL(target); err != nil {
-				u.err = errUpdateLink
-			} else if errors.Is(u.err, errUpdateLink) {
-				u.err = nil
-			}
+			n.updater.SetLinkResult(n.shell.OpenURL(target), errUpdateLink)
 		}
 	})
 	n.drawUpdateProgress(c, kit)
 	status := ""
-	switch u.result.Status {
+	switch u.Result.Status {
 	case "current":
 		status = n.text("updater_current")
 	case "ahead":
 		status = n.text("updater_ahead")
 	case "available":
 		status = n.text("updater_found")
-		switch u.result.installSupport {
+		switch u.Support {
 		case "updater_support_package_tools_missing":
 			status += "\n" + n.text("updater_support_package_tools_missing")
 		case updateDeb, updateRPM:
-			if u.result.Available != nil && u.result.Available.Artifact == nil {
+			if u.Result.Available != nil && u.Result.Available.Artifact == nil {
 				status += "\n" + n.text("updater_support_package_signature_missing")
 			}
 		}
 	case "unpublished":
 		status = n.text("updater_unpublished")
 	}
-	previewMissing := u.channel == "preview" && u.result.Status != "unpublished" && slices.Contains(u.result.UnpublishedChannels, "preview")
-	if !busy && (status != "" || updateErr != nil) || !u.checked.IsZero() || previewMissing {
+	previewMissing := u.Channel == "preview" && u.Result.Status != "unpublished" && slices.Contains(u.Result.UnpublishedChannels, "preview")
+	if !busy && (status != "" || updateErr != nil) || !u.Checked.IsZero() || previewMissing {
 		details := nativeSettingReveal
 		details.Height = true
 		ui.Column(c.Key("updater-result")).FillWidth().Gap(4).Clip().Transition(details).Children(func() {
 			if !busy && status != "" {
 				ui.Text(c.Key("updater-status"), status).Wrap()
 			}
-			if !u.checked.IsZero() {
-				ui.Text(c.Key("updater-checked"), n.text("updater_checked_at")+" "+u.checked.Format("15:04:05")).Wrap()
+			if !u.Checked.IsZero() {
+				ui.Text(c.Key("updater-checked"), n.text("updater_checked_at")+" "+u.Checked.Format("15:04:05")).Wrap()
 			}
 			if !busy && updateErr != nil {
 				ui.Text(c.Key("updater-error"), n.updateError(updateErr)).TextColor(c.Theme().Danger).Wrap()
@@ -501,9 +377,9 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 			}
 		})
 	}
-	if available := u.result.Available; available != nil {
+	if available := u.Result.Available; available != nil {
 		ui.Column(c.Key("updater-release-notes")).FillWidth().Transition(nativeSettingReveal).Children(func() {
-			kit.SettingsDisclosure(c, n.text("updater_release_notes"), &u.notesOpen, func() {
+			kit.SettingsDisclosure(c, n.text("updater_release_notes"), &n.updateNotesOpen, func() {
 				notes := available.Notes
 				if notes == "" {
 					notes = n.text("updater_no_notes")
@@ -536,7 +412,7 @@ func (n *nativeMain) updaterSupportDescription(reason string) string {
 }
 
 func (n *nativeMain) drawUpdateProgress(c *ui.Context, kit uikit.Kit) {
-	progress := n.updater.install
+	progress := n.updater.View().Progress
 	options := uikit.UpdateProgressOptions{Amount: "100%", Fraction: 1, Label: n.text("updater_download_progress")}
 	switch progress.Phase {
 	case updateDownloading:
@@ -563,17 +439,17 @@ func (n *nativeMain) drawUpdateProgress(c *ui.Context, kit uikit.Kit) {
 }
 
 func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, kit uikit.Kit) {
-	u := &n.updater
-	if u.install.Phase == updateNotInstalling && u.installErr == nil {
+	u := n.updater.View()
+	if u.Progress.Phase == updateNotInstalling && u.InstallError == nil {
 		return
 	}
 	ui.Column(c.Key("background-update")).FillWidth().Padding(4, 8).Transition(nativeSettingReveal).Children(func() {
 		n.drawUpdateProgress(c, kit)
-		if u.installErr != nil {
+		if u.InstallError != nil {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Role(ui.RoleStatus).Children(func() {
-				ui.Text(c, n.updateError(u.installErr)).Grow(1).Wrap().TextColor(c.Theme().Danger)
+				ui.Text(c, n.updateError(u.InstallError)).Grow(1).Wrap().TextColor(c.Theme().Danger)
 				if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_close")}).Clicked() {
-					u.installErr = nil
+					n.updater.DismissInstallError()
 				}
 			})
 		}

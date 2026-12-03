@@ -22,7 +22,7 @@ type indexResponse struct {
 	body   string
 }
 
-func TestResidentInstallRequiresTheCheckedVersionAndChannel(t *testing.T) {
+func TestResidentInstallRequiresTheConfirmedVersionChannelAndArtifact(t *testing.T) {
 	result, err := parseNativeUpdate(json.RawMessage(`{
 		"channel":"preview","currentVersion":"old","status":"available",
 		"available":{"version":"2.0.0","releaseURL":"release","artifact":{"url":"package","signature":"signature"}}
@@ -32,45 +32,62 @@ func TestResidentInstallRequiresTheCheckedVersionAndChannel(t *testing.T) {
 	}
 	result.CurrentVersion = buildinfo.Version
 	check := &nativeUpdateCheck{Result: result, Checked: time.Now()}
-	artifact, err := residentUpdateArtifact(check, "preview", "2.0.0")
+	expected := mygoArtifact{URL: "package", Signature: "signature"}
+	artifact, err := residentUpdateArtifact(check, "preview", "2.0.0", &expected)
 	if err != nil || artifact.URL != "package" {
 		t.Fatalf("accepted release was lost: %v", err)
 	}
-	if _, err := residentUpdateArtifact(check, "stable", "2.0.0"); err == nil {
+	if _, err := residentUpdateArtifact(check, "stable", "2.0.0", &expected); err == nil {
 		t.Fatal("a different channel was allowed to install")
 	}
-	if _, err := residentUpdateArtifact(check, "preview", "3.0.0"); err == nil {
+	if _, err := residentUpdateArtifact(check, "preview", "3.0.0", &expected); err == nil {
 		t.Fatal("a different version was allowed to install")
 	}
+	for _, replacement := range []*mygoArtifact{
+		nil, {URL: "package", Signature: "changed"}, {URL: "other-package", Signature: "signature"},
+	} {
+		if _, err := residentUpdateArtifact(check, "preview", "2.0.0", replacement); err == nil {
+			t.Fatalf("an unconfirmed artifact was allowed to install: %+v", replacement)
+		}
+	}
 	check.Checked = check.Checked.Add(-nativeUpdateInterval)
-	if _, err := residentUpdateArtifact(check, "preview", "2.0.0"); err == nil {
+	if _, err := residentUpdateArtifact(check, "preview", "2.0.0", &expected); err == nil {
 		t.Fatal("an expired release check was allowed to install")
 	}
 }
 
 func TestResidentCheckEventsKeepTheSelectedChannelAndNewestResult(t *testing.T) {
-	u := nativeUpdater{channel: "preview", checking: true}
-	u.result.installSupport = "updater_support_nsis"
+	var window nativeMain
+	u := &window.updater
+	u.Configure("preview", false)
+	u.SetSupport("installer", "updater_support_nsis")
+	u.BeginCheck()
 	now := time.Now()
 	preview := &nativeUpdateCheck{
 		Result:  nativeUpdateResult{Channel: "preview", ChannelVersion: "2.0.0-beta.1"},
 		Checked: now,
 	}
-	if u.applyCheckEvent(residentReply{UpdateChannel: "stable", Error: "update_check_failed"}) || !u.checking || u.err != nil {
+	if window.applyUpdateCheck(residentReply{UpdateChannel: "stable", Error: "update_check_failed"}) {
+		t.Fatal("an inactive channel invalidated the update view")
+	}
+	if state := u.View(); !state.Checking || state.CheckError != nil {
 		t.Fatal("a different channel interrupted the pending check")
 	}
 	reply := residentReply{UpdateChannel: "preview", UpdateCheck: preview}
-	if !u.applyCheckEvent(reply) || u.checking || u.result.ChannelVersion != "2.0.0-beta.1" || u.result.installSupport != "updater_support_nsis" {
-		t.Fatalf("unexpected resident update result: %+v", u.result)
+	if !window.applyUpdateCheck(reply) {
+		t.Fatal("the completed check did not update the view")
 	}
-	if u.applyCheckEvent(reply) {
+	if state := u.View(); state.Checking || state.Result.ChannelVersion != "2.0.0-beta.1" || state.Support != "updater_support_nsis" {
+		t.Fatalf("unexpected resident update result: %+v", state)
+	}
+	if window.applyUpdateCheck(reply) {
 		t.Fatal("an identical resident update requested another redraw")
 	}
 	older := *preview
 	older.Result.ChannelVersion = "1.9.0"
 	older.Checked = now.Add(-time.Minute)
-	u.applyCheck(&older)
-	if u.result.ChannelVersion != "2.0.0-beta.1" {
+	u.ApplyCheck("preview", false, &older)
+	if u.View().Result.ChannelVersion != "2.0.0-beta.1" {
 		t.Fatal("an older result returned by the status request replaced a newer event")
 	}
 }
@@ -78,9 +95,10 @@ func TestResidentCheckEventsKeepTheSelectedChannelAndNewestResult(t *testing.T) 
 func TestReopenedUpdaterRecoversAnActiveCheckAndItsFailure(t *testing.T) {
 	now := time.Now()
 	failed := failedResidentUpdateCheck("preview", buildinfo.Version, errUpdateVerification, now)
-	reopened := nativeUpdater{channel: "preview"}
-	reopened.applyCheckEvent(residentReply{ID: 8, Success: true, UpdateChannel: "preview", UpdateChecking: true})
-	if !reopened.checking {
+	var reopened nativeMain
+	reopened.updater.Configure("preview", false)
+	reopened.applyUpdateCheck(residentReply{ID: 8, Success: true, UpdateChannel: "preview", UpdateChecking: true})
+	if !reopened.updater.View().Checking {
 		t.Fatal("the reopened window lost the active check")
 	}
 	payload, err := json.Marshal(residentReply{ID: 9, Success: true, UpdateChannel: "preview", UpdateCheck: failed})
@@ -88,40 +106,46 @@ func TestReopenedUpdaterRecoversAnActiveCheckAndItsFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	bridge := residentBridge{}
-	reopened.applyCheckEvent(bridge.accept(string(payload)))
-	if reopened.checking || reopened.err == nil || reopened.err.Error() != errUpdateVerification.Error() || !reopened.checked.Equal(now) {
-		t.Fatalf("the check failure did not survive reopening: %+v", reopened)
+	reopened.applyUpdateCheck(bridge.accept(string(payload)))
+	if state := reopened.updater.View(); state.Checking || state.CheckError == nil || state.CheckError.Error() != errUpdateVerification.Error() || !state.Checked.Equal(now) {
+		t.Fatalf("the check failure did not survive reopening: %+v", state)
 	}
-	if !failed.validFor("preview", buildinfo.Version, now) {
+	if !failed.ValidFor("preview", buildinfo.Version, now) {
 		t.Fatal("the failure was not retained as a fresh check result")
 	}
-	if _, err := residentUpdateArtifact(failed, "preview", "2.0.0"); err == nil {
+	if _, err := residentUpdateArtifact(failed, "preview", "2.0.0", &mygoArtifact{URL: "package", Signature: "signature"}); err == nil {
 		t.Fatal("a failed check allowed installation")
 	}
-	reopened.applyCheck(&nativeUpdateCheck{
+	reopened.updater.ApplyCheck("preview", false, &nativeUpdateCheck{
 		Result: nativeUpdateResult{Channel: "preview", Status: "current"}, Checked: now.Add(-time.Second),
 	})
-	if reopened.err == nil {
+	if reopened.updater.View().CheckError == nil {
 		t.Fatal("an older successful result cleared the recent check error")
 	}
-	reopened.applyCheckEvent(residentReply{UpdateChannel: "preview", UpdateCheck: &nativeUpdateCheck{
+	reopened.applyUpdateCheck(residentReply{UpdateChannel: "preview", UpdateCheck: &nativeUpdateCheck{
 		Result: nativeUpdateResult{Channel: "preview", Status: "current"}, Checked: now.Add(time.Second),
 	}})
-	if reopened.err != nil || reopened.result.Status != "current" {
+	if state := reopened.updater.View(); state.CheckError != nil || state.Result.Status != "current" {
 		t.Fatal("a newer completed check did not clear the error")
 	}
 }
 
 func TestFailedNativeInstallDiscardsTheCandidateWithoutLosingReleaseNotes(t *testing.T) {
-	u := nativeUpdater{channel: "preview"}
-	if err := json.Unmarshal([]byte(`{"available":{"version":"2.0.0","notes":"Release notes","artifact":{"url":"package","signature":"signature"}}}`), &u.result); err != nil {
+	var window nativeMain
+	u := &window.updater
+	u.Configure("preview", false)
+	u.SetSupport("installer", "updater_support_nsis")
+	check := nativeUpdateCheck{Result: nativeUpdateResult{Channel: "preview", Status: "available"}, Checked: time.Now()}
+	if err := json.Unmarshal([]byte(`{"available":{"version":"2.0.0","notes":"Release notes","artifact":{"url":"package","signature":"signature"}}}`), &check.Result); err != nil {
 		t.Fatal(err)
 	}
-	u.confirm = true
-	u.applyInstallStatus(residentUpdateStatus{Failure: "update_install_failed"})
-	u.installErr = nil
-	if u.confirm || u.result.Available == nil || u.result.Available.Artifact != nil || u.result.Available.Notes != "Release notes" {
-		t.Fatalf("the failed install left an actionable candidate or lost its notes: %+v", u.result.Available)
+	u.ApplyCheck("preview", false, &check)
+	u.RequestConfirmation()
+	u.ApplyInstallStatus(residentUpdateStatus{Failure: "update_install_failed"})
+	u.DismissInstallError()
+	available := u.View().Result.Available
+	if _, confirming := u.Confirmation(); confirming || available == nil || available.Artifact != nil || available.Notes != "Release notes" {
+		t.Fatalf("the failed install left an actionable candidate or lost its notes: %+v", available)
 	}
 }
 
@@ -137,17 +161,23 @@ func TestUpdateConfirmationKeepsOnlyTheSelectedCandidate(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			now := time.Now()
-			u := nativeUpdater{channel: "preview", confirm: true, checked: now}
-			if err := json.Unmarshal([]byte(`{"available":{"version":"2.0.0","artifact":{"url":"package","signature":"first"}}}`), &u.result); err != nil {
+			var window nativeMain
+			u := &window.updater
+			u.Configure("preview", false)
+			u.SetSupport("installer", "updater_support_nsis")
+			original := nativeUpdateResult{Channel: "preview", Status: "available"}
+			if err := json.Unmarshal([]byte(`{"available":{"version":"2.0.0","artifact":{"url":"package","signature":"first"}}}`), &original); err != nil {
 				t.Fatal(err)
 			}
-			result := nativeUpdateResult{Channel: "preview"}
+			u.ApplyCheck("preview", false, &nativeUpdateCheck{Checked: now, Result: original})
+			u.RequestConfirmation()
+			result := nativeUpdateResult{Channel: "preview", Status: "available"}
 			if err := json.Unmarshal([]byte(`{"available":`+test.candidate+`}`), &result); err != nil {
 				t.Fatal(err)
 			}
-			u.applyCheck(&nativeUpdateCheck{Checked: now.Add(time.Second), Result: result})
-			if u.confirm != test.keep {
-				t.Fatalf("confirmation is %t, want %t", u.confirm, test.keep)
+			u.ApplyCheck("preview", false, &nativeUpdateCheck{Checked: now.Add(time.Second), Result: result})
+			if _, confirming := u.Confirmation(); confirming != test.keep {
+				t.Fatalf("confirmation is %t, want %t", confirming, test.keep)
 			}
 		})
 	}

@@ -44,7 +44,7 @@ func (n *nativeMain) closeSettings() {
 		n.showSettings = false
 		n.focusPrivacyRules = false
 		n.privacyRules.Retire()
-		n.updater.confirm = false
+		n.updater.CancelConfirmation()
 		n.resetOpacityPreviews()
 		if n.history.Deferred() {
 			n.loadPage()
@@ -70,6 +70,9 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 		}
 		if !n.settingsPaneVisible("data") {
 			n.profile.CancelSelection()
+		}
+		if !n.settingsPaneVisible("about") {
+			n.updater.CancelConfirmation()
 		}
 	}()
 	const horizontalInset, splitGap = 8, 12

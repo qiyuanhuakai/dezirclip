@@ -260,7 +260,9 @@ func run() error {
 			}()
 		}
 		shell.nativePrepare = native.prepare
-		shell.keepMainAlive = func() bool { return native.updater.keepWindow() || native.winV.changing || native.restartingAdmin }
+		shell.keepMainAlive = func() bool {
+			return native.updater.View().StartingInstall || native.winV.changing || native.restartingAdmin
+		}
 		shell.idleCloseDelay = func() (time.Duration, bool) {
 			if native.mutating || native.readingViewSettings || native.history.State().ServiceInstanceId == "" {
 				return 0, false
@@ -356,7 +358,7 @@ func run() error {
 			}
 		})
 		win.OnClose(func(event *mygo.CloseEvent) {
-			if native.winV.changing || native.updater.startingInstall {
+			if native.winV.changing || native.updater.View().StartingInstall {
 				event.PreventDefault()
 				shell.hideMain(win)
 				return
@@ -368,7 +370,7 @@ func run() error {
 			native.savePrivacyTexts(true)
 			native.waitForPrivacyTexts()
 			native.stopSession()
-			native.stopUpdater()
+			native.updater.Stop()
 			shell.lifecycle.CancelResume()
 			shell.lifecycle.CancelIdle()
 			dock.hidden = false
@@ -441,8 +443,8 @@ func run() error {
 							if win.IsDestroyed() {
 								return
 							}
-							changed := reply.UpdateStatus != nil && native.updater.applyInstallStatus(*reply.UpdateStatus)
-							if reply.UpdateChannel != "" && native.updater.applyCheckEvent(reply) && native.settingsPaneVisible("about") {
+							changed := reply.UpdateStatus != nil && native.updater.ApplyInstallStatus(*reply.UpdateStatus)
+							if reply.UpdateChannel != "" && native.applyUpdateCheck(reply) && native.settingsPaneVisible("about") {
 								changed = true
 							}
 							if changed {

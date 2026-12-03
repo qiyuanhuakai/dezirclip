@@ -26,9 +26,10 @@ type residentRequest struct {
 	Full       bool               `json:"full,omitempty"`
 	Visible    bool               `json:"visible,omitempty"`
 
-	UpdateNow     bool   `json:"update_now,omitempty"`
-	UpdateChannel string `json:"update_channel,omitempty"`
-	UpdateVersion string `json:"update_version,omitempty"`
+	UpdateNow      bool          `json:"update_now,omitempty"`
+	UpdateChannel  string        `json:"update_channel,omitempty"`
+	UpdateVersion  string        `json:"update_version,omitempty"`
+	UpdateArtifact *mygoArtifact `json:"update_artifact,omitempty"`
 }
 type residentReply struct {
 	ID          uint64 `json:"request_id"`

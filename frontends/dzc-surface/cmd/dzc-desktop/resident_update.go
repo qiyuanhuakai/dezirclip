@@ -83,10 +83,10 @@ func failedResidentUpdateCheck(channel, version string, err error, checked time.
 	}
 }
 
-func residentUpdateArtifact(check *nativeUpdateCheck, channel, version string) (mygoArtifact, error) {
-	if !check.validFor(channel, buildinfo.Version, time.Now()) || check.Result.Status != "available" ||
+func residentUpdateArtifact(check *nativeUpdateCheck, channel, version string, expected *mygoArtifact) (mygoArtifact, error) {
+	if !check.ValidFor(channel, buildinfo.Version, time.Now()) || check.Result.Status != "available" ||
 		check.Result.Available == nil || check.Result.Available.Version != version ||
-		check.Result.Available.Artifact == nil {
+		check.Result.Available.Artifact == nil || expected == nil || *expected != *check.Result.Available.Artifact {
 		return mygoArtifact{}, errors.New("update_invalid_manifest")
 	}
 	return *check.Result.Available.Artifact, nil

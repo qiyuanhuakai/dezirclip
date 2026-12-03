@@ -463,7 +463,7 @@ const App = () => {
     if (!settingsLoaded) return;
     let active = true;
     void import("./features/settings/utils/updaterClient").then(client => {
-      if (active) void client.initializeUpdates(appSettings);
+      if (active) void client.updater.initialize(appSettings);
     });
     return () => { active = false; };
   }, [settingsLoaded, appSettings]);

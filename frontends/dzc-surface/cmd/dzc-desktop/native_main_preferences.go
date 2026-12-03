@@ -288,7 +288,8 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 	case "app.preview_opacity":
 		return n.settingsPaneVisible("appearance")
 	case protocol.SettingUpdateChannel, protocol.SettingUpdateAutoCheck:
-		return n.settingsPaneVisible("about") || n.updater.confirm
+		_, confirming := n.updater.Confirmation()
+		return n.settingsPaneVisible("about") || confirming
 	default:
 		return true
 	}

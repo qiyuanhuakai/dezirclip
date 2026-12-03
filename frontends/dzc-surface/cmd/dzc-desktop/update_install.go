@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
 	"golang.org/x/crypto/blake2b"
 )
 
@@ -28,9 +29,7 @@ var errUpdateInstall = errors.New("update_install_failed")
 
 const mygoUpdateWindowMarker = "dezirclip-mygo-window-visible\n"
 
-type mygoArtifact struct {
-	URL, Signature string
-}
+type mygoArtifact = updates.Artifact
 
 const updateDeb = "updater_support_deb"
 const updateRPM = "updater_support_rpm"

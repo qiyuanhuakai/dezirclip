@@ -463,7 +463,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										break
 									}
 									check := updateChecks[channel]
-									if !check.validFor(channel, buildinfo.Version, time.Now()) {
+									if !check.ValidFor(channel, buildinfo.Version, time.Now()) {
 										check = nil
 									}
 									response := residentReply{ID: request.ID, Success: true, UpdateChannel: channel,
@@ -480,7 +480,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										break
 									}
 									version := request.UpdateVersion
-									artifact, err := residentUpdateArtifact(updateChecks[request.UpdateChannel], request.UpdateChannel, version)
+									artifact, err := residentUpdateArtifact(updateChecks[request.UpdateChannel], request.UpdateChannel, version, request.UpdateArtifact)
 									if err != nil {
 										reply(err)
 										break

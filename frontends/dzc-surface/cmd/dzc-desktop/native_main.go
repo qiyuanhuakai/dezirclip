@@ -19,6 +19,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
+	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -108,7 +109,8 @@ type nativeMain struct {
 	applications          nativeApplicationCatalog
 	profile               profilemove.Controller
 	buildDetailsOpen      bool
-	updater               nativeUpdater
+	updater               updates.Controller
+	updateNotesOpen       bool
 	backup                *native.BackupDialog
 	surfaceOpacityDraft   *int
 	fontChoices           *nativeFontChoices

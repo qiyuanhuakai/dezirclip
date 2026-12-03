@@ -266,7 +266,7 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	n.applySavedSetting(protocol.SettingUpdateAutoCheck, "true")
 	n.applySavedSetting("app.sound_enabled", "true")
 	n.applySavedSetting("app.window_pinned", "true")
-	if n.updater.channel != "preview" || !n.updater.automatic || !n.pinned || !n.settingEnabled("app.sound_enabled", false) {
+	if state := n.updater.View(); state.Channel != "preview" || !state.Automatic || !n.pinned || !n.settingEnabled("app.sound_enabled", false) {
 		t.Fatalf("saved choices did not reach the live controls: %+v", n.preferences)
 	}
 	n.applySavedSetting("app.window_pinned", "false")

@@ -1,11 +1,12 @@
 import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { SettingHelp, SettingsLabel } from "../SettingHelp";
 import SettingsDisclosure from "@deziro/ui-react/components/SettingsDisclosure";
 import { UpdateAction, UpdateActions, UpdateProgress, UpdateVersionRow } from "@deziro/ui-react/components/SettingsUpdate";
-import { checkForUpdate, getUpdaterSnapshot, installAvailableUpdate, openUpdateRelease, saveUpdatePreference, subscribeUpdater } from "../../utils/updaterClient";
+import { updater } from "../../utils/updaterClient";
+import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { updateAutoCheckSetting, updateChannelSetting } from "../../../../shared/protocol/settings";
 
 const supportKey = (reason: string | undefined): string => {
@@ -23,21 +24,24 @@ const supportKey = (reason: string | undefined): string => {
 };
 
 const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
-    const state = useSyncExternalStore(subscribeUpdater, getUpdaterSnapshot);
-    const [confirmationId, setConfirmationId] = useState<string | null>(null);
+    const state = useSyncExternalStore(updater.subscribe, updater.getSnapshot);
+    const visible = useContext(SettingsVisibility);
     const busy = ["checking", "downloading", "verified", "installing"].includes(state.phase);
     const disabled = !state.ready || busy || state.saving;
     const available = state.available;
     const channelVersion = state.channelVersion ?? available?.version;
-    const confirming = confirmationId !== null && confirmationId === available?.id;
     const percent = state.total && state.total > 0 ? Math.min(100, Math.floor(state.downloaded / state.total * 100)) : null;
     const installPhase = ["downloading", "verified", "installing"].includes(state.phase);
     const dialog = useRef<HTMLDialogElement>(null);
-    const showConfirmation = confirming && !disabled;
+    const confirmation = state.confirmation;
+    const showConfirmation = visible && confirmation !== null && !disabled;
+    useLayoutEffect(() => {
+        if (visible) return updater.cancelConfirmation;
+    }, [visible]);
     useEffect(() => {
         const element = dialog.current;
-        if (showConfirmation) element?.showModal();
-        else element?.close();
+        if (showConfirmation && element && !element.open) element.showModal();
+        else if (!showConfirmation) element?.close();
     }, [showConfirmation]);
 
     return (
@@ -50,27 +54,27 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
             </h4>
             <SettingsToggleField label={t(updateAutoCheckSetting.labelKey)} helpLabel={t("settings_help")}
                 description={t("updater_auto_hint")} checked={state.autoCheck} disabled={disabled}
-                onChange={event => void saveUpdatePreference("autoCheck", event.target.checked)} />
+                onChange={event => void updater.savePreference({ key: "autoCheck", value: event.target.checked })} />
             <SettingsField className="update-channel-row">
                 <SettingsLabel label={t(updateChannelSetting.labelKey)} hintKey={updateChannelSetting.labelKey}
                     hint={t(state.channel === "stable" ? "updater_stable_hint" : "updater_preview_hint")} />
                 <SettingsChoices segmented label={t(updateChannelSetting.labelKey)} value={state.channel} disabled={disabled}
                     options={updateChannelSetting.values.map(value => ({ value, label: t(updateChannelSetting.optionLabelKeys[value]) }))}
-                    onChange={channel => { setConfirmationId(null); void saveUpdatePreference("channel", channel); }} />
+                    onChange={channel => void updater.savePreference({ key: "channel", value: channel })} />
             </SettingsField>
             <UpdateVersionRow label={t("updater_current_version")} version={state.currentVersion} />
             {channelVersion && <UpdateVersionRow label={t("updater_channel_version")} version={channelVersion} />}
             <UpdateActions>
                 <UpdateAction action="check" disabled={disabled}
-                    onClick={() => { setConfirmationId(null); void checkForUpdate(); }}>
+                    onClick={() => void updater.check()}>
                     {t(state.phase === "checking" ? "updater_checking" : "updater_check_now")}
                 </UpdateAction>
                 {available && state.support?.canInstall && (
-                    <UpdateAction action="install" disabled={disabled} onClick={() => setConfirmationId(available.id)}>
+                    <UpdateAction action="install" disabled={disabled} onClick={updater.requestConfirmation}>
                         {t("updater_install")}
                     </UpdateAction>
                 )}
-                <UpdateAction action="releases" onClick={() => void openUpdateRelease()}>
+                <UpdateAction action="releases" onClick={() => void updater.openRelease()}>
                     {t(available ? "updater_open_release" : "updater_all_releases")}
                 </UpdateAction>
             </UpdateActions>
@@ -93,15 +97,13 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
             </div>
             {state.errorKey && <p className="update-error" role="alert">{t(state.errorKey)}</p>}
             <dialog ref={dialog} className="settings-update-dialog modal-content confirm-dialog" aria-labelledby="update-confirm-title"
-                onCancel={() => setConfirmationId(null)} onClose={() => setConfirmationId(null)}>
+                onCancel={updater.cancelConfirmation}>
                 <h4 id="update-confirm-title">{t("updater_confirm_title")} v{available?.version}</h4>
                 <p>{t("updater_confirm_message")}</p>
                 <div className="setting-btn-group">
-                    <button type="button" className="btn-icon settings-action" autoFocus onClick={() => setConfirmationId(null)}>{t("updater_cancel")}</button>
+                    <button type="button" className="btn-icon settings-action" autoFocus onClick={updater.cancelConfirmation}>{t("updater_cancel")}</button>
                     <button type="button" className="btn-icon settings-action" onClick={() => {
-                        const id = confirmationId;
-                        setConfirmationId(null);
-                        if (id && !disabled && id === available?.id) void installAvailableUpdate(id);
+                        if (visible && confirmation) void updater.confirmInstall(confirmation);
                     }}>{t("updater_confirm_install")}</button>
                 </div>
             </dialog>

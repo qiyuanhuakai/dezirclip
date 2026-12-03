@@ -66,6 +66,17 @@ try {
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
     };
+    const updateSupport = { installation: "deb", canInstall: true, reason: "system_package_install",
+      releasesUrl: "https://github.com/qiyuanhuakai/dezirclip/releases" };
+    const updateResult = (id, channel = "stable") => ({
+      currentVersion: "1.0.0", channel, channelVersion: "2.0.0", status: "available",
+      support: updateSupport, unpublishedChannels: [],
+      available: { id, version: "2.0.0", notes: "Release notes", releaseUrl: updateSupport.releasesUrl },
+    });
+    window.__dezirclipSmokeInstallRequests = [];
+    window.__dezirclipSmokeReplaceUpdate = () => emitNative("update-check-completed", {
+      channel: "stable", checkedAt: Date.now() + 1, result: { Ok: updateResult("replacement-update") },
+    });
     window.__dezirclipSmokeDropFiles = paths => emitNative("tauri://drag-drop", { paths });
     window.__dezirclipSmokeShowSearch = () => {
       searchRequested = true;
@@ -128,6 +139,13 @@ try {
           };
         }
         if (command === "list_system_fonts") return [];
+        if (command === "plugin:app|version") return "1.0.0";
+        if (command === "get_update_support") return updateSupport;
+        if (command === "check_for_update") return updateResult("first-update", args.channel);
+        if (command === "install_update") {
+          window.__dezirclipSmokeInstallRequests.push(args.updateId);
+          throw new Error("update_install_failed");
+        }
         if (command === "main_uses_layer_shell") return new URLSearchParams(location.search).get("os") === "wayland";
         if (command === "move_wayland_main") {
           window.__dezirclipSmokeLayerDrops.push({ dx: args.dx, dy: args.dy });
@@ -587,8 +605,23 @@ try {
   ]) {
     await waylandDetails.getByText(text, { exact: true }).waitFor({ timeout: 5000 });
   }
+  await page.getByRole("button", { name: "Check now", exact: true }).click({ timeout: 5000 });
+  const installUpdate = page.getByRole("button", { name: "Install update…", exact: true });
+  const updateConfirmation = page.getByRole("dialog", { name: "Install update v2.0.0" });
+  await installUpdate.click({ timeout: 5000 });
+  await updateConfirmation.waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeReplaceUpdate());
+  await updateConfirmation.waitFor({ state: "hidden", timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeInstallRequests), []);
+  await installUpdate.click();
+  await updateConfirmation.getByRole("button", { name: "Download, install and restart" }).click({ timeout: 5000 });
+  await page.getByText("Update installation failed. Check again, or update manually from the release page.", { exact: true })
+    .waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeInstallRequests), ["replacement-update"],
+    "only a newly confirmed release may be sent to the installer");
+  assert.equal(await installUpdate.count(), 0, "an installation failure must require another check");
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search and exclusive file drop routing.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing and update confirmation.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;

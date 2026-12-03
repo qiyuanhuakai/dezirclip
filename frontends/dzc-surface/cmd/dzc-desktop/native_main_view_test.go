@@ -1163,11 +1163,14 @@ func TestNativeAboutShowsTheUpdateCandidateInConfirmation(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "about", session: context.Background(),
 		preferences: map[string]string{"app.language": "en"}}
 	setHistoryInstance(&window.history, "fixture")
-	window.updater.channel = "preview"
-	if err := json.Unmarshal([]byte(`{"channel":"preview","status":"available","available":{"version":"2.0.0","artifact":{"url":"package","signature":"signature"}}}`), &window.updater.result); err != nil {
+	window.updater.Configure("preview", false)
+	now := time.Now()
+	check := nativeUpdateCheck{Checked: now}
+	if err := json.Unmarshal([]byte(`{"channel":"preview","status":"available","available":{"version":"2.0.0","artifact":{"url":"package","signature":"signature"}}}`), &check.Result); err != nil {
 		t.Fatal(err)
 	}
-	window.updater.result.installTarget, window.updater.result.installSupport = "fixture-installer", "updater_support_nsis"
+	window.updater.SetSupport("fixture-installer", "updater_support_nsis")
+	window.updater.ApplyCheck("preview", false, &check)
 	view := ui.NewTester(window.view, 760, 690)
 	support := window.text("updater_support_nsis")
 	if view.HasText(support) {
@@ -1180,17 +1183,17 @@ func TestNativeAboutShowsTheUpdateCandidateInConfirmation(t *testing.T) {
 	if err := view.Click(window.text("updater_install")); err != nil || !view.HasText(title) {
 		t.Fatalf("install confirmation should name the chosen release: %v", err)
 	}
-	window.updater.applyCheck(&nativeUpdateCheck{Result: nativeUpdateResult{Channel: "preview", Status: "current"}, Checked: time.Now()})
+	window.updater.ApplyCheck("preview", false, &nativeUpdateCheck{Result: nativeUpdateResult{Channel: "preview", Status: "current"}, Checked: now.Add(time.Second)})
 	view.Frame()
-	if window.updater.confirm || view.HasText(title) {
+	if _, confirming := window.updater.Confirmation(); confirming || view.HasText(title) {
 		t.Fatal("confirmation stayed open after the release became unavailable")
 	}
 }
 
 func TestNativeUpdateProgressSurvivesClosingSettings(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "about", preferences: map[string]string{"app.language": "en"}}
-	window.updater.channel = "preview"
-	window.updater.applyInstallStatus(residentUpdateStatus{
+	window.updater.Configure("preview", false)
+	window.updater.ApplyInstallStatus(residentUpdateStatus{
 		Progress: nativeInstallProgress{Phase: updateDownloading, Downloaded: 42, Total: 100},
 	})
 	tester := ui.NewTester(window.view, 640, 540)
@@ -1200,16 +1203,16 @@ func TestNativeUpdateProgressSurvivesClosingSettings(t *testing.T) {
 	if err := tester.Click(window.text("common_close")); err != nil {
 		t.Fatal(err)
 	}
-	if window.showSettings || !window.updater.installing() || window.updater.keepWindow() || !tester.HasText("42%") {
+	if state := window.updater.View(); window.showSettings || !state.Installing() || state.StartingInstall || !tester.HasText("42%") {
 		t.Fatal("closing settings hid or cancelled the download")
 	}
-	window.updater.applyInstallStatus(residentUpdateStatus{Progress: nativeInstallProgress{Phase: updateInstalling}})
+	window.updater.ApplyInstallStatus(residentUpdateStatus{Progress: nativeInstallProgress{Phase: updateInstalling}})
 	tester.Frame()
 	if !tester.HasText(window.text("updater_installing")) || !tester.HasText(window.text("updater_verified")) {
 		t.Fatal("install handoff is missing from the main view")
 	}
-	window.updater.applyInstallStatus(residentUpdateStatus{Failure: errUpdateVerification.Error()})
-	window.updater.applyCheck(&nativeUpdateCheck{Result: nativeUpdateResult{Channel: "preview", Status: "available"}, Checked: time.Now()})
+	window.updater.ApplyInstallStatus(residentUpdateStatus{Failure: errUpdateVerification.Error()})
+	window.updater.ApplyCheck("preview", false, &nativeUpdateCheck{Result: nativeUpdateResult{Channel: "preview", Status: "available"}, Checked: time.Now()})
 	tester.Frame()
 	if !tester.HasText(window.text("updater_error_download_verify")) {
 		t.Fatal("the failure was hidden after settings were closed")

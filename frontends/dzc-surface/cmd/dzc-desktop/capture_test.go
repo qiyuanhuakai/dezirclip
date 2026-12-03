@@ -183,25 +183,27 @@ func TestResidentUpdateReplyRestoresCachedResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reopened := nativeUpdater{channel: "preview"}
+	reopened := nativeMain{}
+	reopened.updater.Configure("preview", false)
 	status := bridge.accept(string(payload)).UpdateStatus
 	if status == nil {
 		t.Fatal("a reopened main window did not receive the resident install status")
 	}
-	reopened.applyInstallStatus(*status)
-	if !reopened.installing() || reopened.install.Downloaded != 42 || reopened.install.Total != 100 {
+	reopened.updater.ApplyInstallStatus(*status)
+	state := reopened.updater.View()
+	if !state.Installing() || state.Progress.Downloaded != 42 || state.Progress.Total != 100 {
 		t.Fatal("resident installation progress was not restored")
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	got := response.UpdateCheck
-	if !got.validFor("preview", "1.0.1-beta.1", now) || got.Result.ChannelVersion != "1.0.1" {
+	if !got.ValidFor("preview", "1.0.1-beta.1", now) || got.Result.ChannelVersion != "1.0.1" {
 		t.Fatalf("valid update result did not survive the bridge: %+v", got)
 	}
-	if got.validFor("stable", "1.0.1-beta.1", now) || got.validFor("preview", "1.0.1", now) ||
-		got.validFor("preview", "1.0.1-beta.1", now.Add(nativeUpdateInterval)) ||
-		got.validFor("preview", "1.0.1-beta.1", now.Add(-time.Second)) {
+	if got.ValidFor("stable", "1.0.1-beta.1", now) || got.ValidFor("preview", "1.0.1", now) ||
+		got.ValidFor("preview", "1.0.1-beta.1", now.Add(nativeUpdateInterval)) ||
+		got.ValidFor("preview", "1.0.1-beta.1", now.Add(-time.Second)) {
 		t.Fatal("restored a check outside its version, channel or time window")
 	}
 	event, err := json.Marshal(residentReply{UpdateStatus: &residentUpdateStatus{Failure: "update_install_failed"}})
@@ -211,12 +213,13 @@ func TestResidentUpdateReplyRestoresCachedResult(t *testing.T) {
 	if status = bridge.accept(string(event)).UpdateStatus; status == nil {
 		t.Fatal("the resident lost a failure after the original request disconnected")
 	}
-	reopened.applyInstallStatus(*status)
+	reopened.updater.ApplyInstallStatus(*status)
 	// Both messages are scheduled on the main window when it reopens.
 	// The cached version check can arrive after the failed install.
-	reopened.applyCheck(got)
-	if reopened.result.ChannelVersion != "1.0.1" || reopened.installing() ||
-		reopened.installErr == nil || reopened.installErr.Error() != "update_install_failed" {
+	reopened.updater.ApplyCheck("preview", false, got)
+	state = reopened.updater.View()
+	if state.Result.ChannelVersion != "1.0.1" || state.Installing() ||
+		state.InstallError == nil || state.InstallError.Error() != "update_install_failed" {
 		t.Fatal("the reopened window did not clear progress and report the failure")
 	}
 }
