@@ -372,7 +372,7 @@ const GeneralSettingsGroup = ({
                 )}
 
 
-                <div className="setting-item">
+                {desktopInteractions && <div className="setting-item">
                     <LabelWithHint
                         label={t('silent_start')}
                         hintKey="silent_start"
@@ -394,7 +394,7 @@ const GeneralSettingsGroup = ({
                                 }
                             }} />
                     {silentError && <span role="alert">{silentError}</span>}
-                </div>
+                </div>}
                 <div className="setting-item">
                     <LabelWithHint
                         label={t('show_search_box')}
@@ -459,8 +459,7 @@ const GeneralSettingsGroup = ({
 
                 <KeyboardPreviewSetting t={t} arrowKeySelection={arrowKeySelection} />
 
-                {/* Restart as Admin button */}
-                <div className="setting-item">
+                {report?.operating_system === "windows" && <div className="setting-item">
                     <LabelWithHint
                         label={t('restart_as_admin') || "Restart as Admin"}
                         hintKey="restart_as_admin"
@@ -475,7 +474,7 @@ const GeneralSettingsGroup = ({
                     >
                         {t('restart') || "Restart"}
                     </button>
-                </div>
+                </div>}
     </SettingsSectionCard>
     );
 };

@@ -39,14 +39,14 @@ pub(super) fn register_open_settings_panel_events(app: &AppHandle) {
     });
 }
 
-fn show_settings_from_tray(app: &AppHandle) {
+pub(super) fn show_settings(app: &AppHandle) {
     OPEN_SETTINGS_PANEL_PENDING.store(true, Ordering::SeqCst);
     if !crate::app::idle_destroyer::ensure_main_window(app) {
         OPEN_SETTINGS_PANEL_PENDING.store(false, Ordering::SeqCst);
         return;
     }
     if let Some(window) = app.get_webview_window("main") {
-        crate::app::webview_memory::restore_window_memory(&window, "tray-menu-settings");
+        crate::app::webview_memory::restore_window_memory(&window, "open-settings");
         let _ = window.set_focusable(true);
         // The tray can be what reopens a window the idle destroyer tore down, so
         // this is the same "rebuilt, nothing drawn yet" case as the hotkey. The
@@ -181,7 +181,7 @@ fn setup_native_tray(app: &App, hide_tray: bool, privacy_active: bool) {
         .on_menu_event(|app, event| {
             match event.id.as_ref() {
                 "show_hide" => toggle_window(app),
-                "settings" => show_settings_from_tray(app),
+                "settings" => show_settings(app),
                 "quit" => {
                     crate::app::app_exit::request_app_exit();
                     app.exit(0);
@@ -254,7 +254,7 @@ fn setup_linux_tray(app: &App, hide_tray: bool, privacy_active: bool) {
                 }
             }),
             on_show_hide: Box::new(move || toggle_window(&app_for_show)),
-            on_settings: Box::new(move || show_settings_from_tray(&app_for_settings)),
+            on_settings: Box::new(move || show_settings(&app_for_settings)),
             on_quit: Box::new(move || {
                 crate::app::app_exit::request_app_exit();
                 app_for_quit.exit(0);

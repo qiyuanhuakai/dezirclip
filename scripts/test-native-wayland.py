@@ -211,6 +211,8 @@ def inside():
             if config["require_layer_shell"]:
                 for edition in ("dezirclip", "dzc-desktop"):
                     desktop = report["desktop_startup"][edition]
+                    if desktop.get("system_settings_launcher") != {"cold_settings": True, "resident_settings": True, "same_renderer": True}:
+                        raise RuntimeError(f"{edition} must verify cold and resident settings launches")
                     drag = desktop.get("live_history_drag", {})
                     if (desktop["surface_role"] != "layer-shell" or not drag.get("first_motion") or not drag.get("released")
                             or set(desktop.get("layer_shell_docking", {})) != {"top", "left", "right"}):

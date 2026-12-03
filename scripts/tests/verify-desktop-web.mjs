@@ -294,6 +294,12 @@ try {
   await page.getByText("Settings", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(".settings-view .settings-layout").waitFor({ state: "attached", timeout: 5000 });
   await page.locator("html.theme-liquid-glass.dark-mode").waitFor({ state: "attached", timeout: 5000 });
+  const general = page.getByRole("button", { name: "General Settings", exact: true });
+  const silentStart = page.getByRole("checkbox", { name: "Silent Start", exact: true });
+  const restartAsAdmin = page.getByText("Restart as Admin", { exact: true });
+  await general.click({ timeout: 5000 });
+  await silentStart.waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await restartAsAdmin.count(), 0, "X11 must not expose the Windows elevation action");
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
   await page.getByRole("option", { name: "Ctrl+V", exact: true }).waitFor({ timeout: 5000 });
@@ -346,6 +352,8 @@ try {
   await queueStatus.waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   await queueStatus.waitFor({ state: "hidden", timeout: 5000 });
+  await silentStart.waitFor({ state: "attached", timeout: 5000 });
+  await restartAsAdmin.waitFor({ state: "attached", timeout: 5000 });
   const hiddenReads = await page.evaluate(() => {
     const before = window.__dezirclipSmokeQueueCalls.reads;
     window.__dezirclipSmokeQueueChange();
@@ -427,6 +435,8 @@ try {
   const keyboardPreview = page.getByRole("checkbox", { name: "Preview with arrow keys" });
   await keyboardPreview.waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await keyboardPreview.isEnabled(), true);
+  assert.equal(await silentStart.count(), 0, "Wayland must omit the inactive silent startup preference");
+  assert.equal(await restartAsAdmin.count(), 0, "Wayland must not expose the Windows elevation action");
   await page.getByRole("button", { name: "Appearance", exact: true }).click({ timeout: 5000 });
   const opacity = page.getByRole("slider", { name: "Preview opacity" });
   await opacity.waitFor({ timeout: 5000 });

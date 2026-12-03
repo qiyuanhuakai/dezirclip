@@ -16,6 +16,7 @@ type Options<'a> = HashMap<&'a str, Value<'a>>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Action {
     Main,
+    Settings,
     Search,
     SequentialPaste,
     Screenshot,
@@ -30,6 +31,7 @@ impl Action {
             return None;
         }
         match command.as_str() {
+            "--settings" => Some(Self::Settings),
             "--search" => Some(Self::Search),
             "--paste-next" => Some(Self::SequentialPaste),
             "--screenshot" => Some(Self::Screenshot),
@@ -44,17 +46,23 @@ impl Action {
     }
 
     pub(crate) fn launch(self, app: AppHandle) {
-        if self == Self::QuickPaste {
-            let ui = app.clone();
-            let _ = app.run_on_main_thread(move || super::queue_quick_paste_toggle(ui));
-        } else {
-            self.invoke(app, None);
+        match self {
+            Self::QuickPaste => {
+                let ui = app.clone();
+                let _ = app.run_on_main_thread(move || super::queue_quick_paste_toggle(ui));
+            }
+            Self::Settings => {
+                let ui = app.clone();
+                let _ = app.run_on_main_thread(move || super::tray::show_settings(&ui));
+            }
+            _ => self.invoke(app, None),
         }
     }
 
     fn description(self) -> &'static str {
         match self {
             Self::Main => "Show or hide DezirClip",
+            Self::Settings => "Open DezirClip settings",
             Self::Search => "Search clipboard history",
             Self::SequentialPaste => "Paste the next queued text",
             Self::Screenshot => "Capture the full screen",

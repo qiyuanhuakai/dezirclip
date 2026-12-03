@@ -307,8 +307,9 @@ def set_docking_setting(resident, executable, database, enabled, trace, pointer)
             time.sleep(.05)
             change_left_button(pointer, False)
         wait(resident, lambda: saved(value), f"{executable} did not save edge docking as {value}")
-    if visible_control("Follow Mouse Position", include_offscreen=True):
-        raise RuntimeError(f"{executable} exposed follow-mouse positioning in native Wayland")
+    for label in ("Follow Mouse Position", "Silent Start", "Restart as Admin"):
+        if visible_control(label, exact=True, include_offscreen=True):
+            raise RuntimeError(f"{executable} exposed {label} in native Wayland")
     activate("Close" if executable == "dezirclip" else "Back")
     wait(resident, lambda: visible_control(MARKER), f"{executable} did not return to the history from Settings")
 
@@ -1276,7 +1277,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         subprocess.run(["/fixture/dzc", "clipboard", "write", "", "--mime", "text/plain"],
                        env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
     trace = FIXTURE / (identity + "-startup.log")
-    flag = {"search": "--search", "ring": "--quick-paste"}.get(scenario)
+    flag = {"settings": "--settings", "search": "--search", "ring": "--quick-paste"}.get(scenario)
     launch = [binary, flag] if flag else [binary]
     if scenario == "ring":
         point_at(pointer, 640, 360)
@@ -1292,6 +1293,25 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                     raise RuntimeError(f"{executable} did not accept the Hide action")
                 wait(resident, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
                      f"{executable} window stayed mapped after Hide")
+
+            if scenario == "settings":
+                general = "General Settings" if executable == "dezirclip" else "General"
+                close = "Close" if executable == "dezirclip" else "Back"
+
+                def dismiss_settings(stage):
+                    wait(resident, lambda: visible_control(general, exact=True),
+                         f"{executable} {stage} --settings did not open Settings")
+                    if not activate_row(close):
+                        raise RuntimeError(f"{executable} could not return from Settings")
+                    return wait(resident, lambda: history_surface(trace),
+                                f"{executable} did not return to its history window")
+
+                original = dismiss_settings("cold")
+                hide_main()
+                subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
+                if dismiss_settings("resident") != original:
+                    raise RuntimeError(f"{executable} resident --settings replaced the original renderer")
+                return {"cold_settings": True, "resident_settings": True, "same_renderer": True}
 
             if tray_items is not None:
                 wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
@@ -1534,6 +1554,8 @@ def desktop_startup_results(pointer):
     results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
     results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
     if require_layer_shell:
+        results["dezirclip"]["system_settings_launcher"] = check_desktop(
+            "dezirclip", pointer, portal, scenario="settings")
         results["dezirclip"]["quick_ring_docking"] = check_desktop(
             "dezirclip", pointer, portal, scenario="ring")
     tray_bus, tray_items = register_tray_host()
@@ -1542,6 +1564,8 @@ def desktop_startup_results(pointer):
         results["dzc-desktop"]["system_search_launcher"] = check_desktop(
             "dzc-desktop", pointer, portal, tray_items, scenario="search")
         if require_layer_shell:
+            results["dzc-desktop"]["system_settings_launcher"] = check_desktop(
+                "dzc-desktop", pointer, portal, scenario="settings")
             results["dzc-desktop"]["quick_ring_docking"] = check_desktop(
                 "dzc-desktop", pointer, portal, tray_items, scenario="ring")
         if portal is not None:
