@@ -342,7 +342,7 @@ func run() error {
 			if platform.NativeWayland() {
 				dock.shown = time.Now()
 			}
-			if native.hover.row.Id != 0 || preview.entryID != 0 {
+			if native.hover.row.Id != 0 || preview.flyout.EntryID() != 0 {
 				native.hover.reset()
 				preview.clear()
 			}

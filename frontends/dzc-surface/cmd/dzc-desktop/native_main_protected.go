@@ -44,7 +44,7 @@ func (n *nativeMain) forgetProtectedRow(key nativeCardKey) {
 		if source, open := n.ocr.PreviewSource(); open && source.Protected && source.ID == key.id && source.Timestamp == key.timestamp {
 			n.ocr.ClosePreview()
 		}
-		if n.preview != nil && n.preview.entryID == key.id {
+		if n.preview != nil && n.preview.flyout.EntryID() == key.id {
 			n.closePreview()
 		}
 	}

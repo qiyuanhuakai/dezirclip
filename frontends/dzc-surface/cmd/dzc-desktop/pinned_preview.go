@@ -169,11 +169,6 @@ func (p *pinnedPreview) refresh(retry bool) {
 		if err != nil {
 			return
 		}
-		var latest protocol.RuntimeState
-		if host.Call(loadCtx, protocol.MethodHealth, struct{}{}, "RuntimeState", &latest) != nil || state.PrivacyEpoch != latest.PrivacyEpoch ||
-			state.HistoryRevision != latest.HistoryRevision || state.ServiceInstanceId != latest.ServiceInstanceId {
-			return
-		}
 		stop()
 		p.window.Update(func() {
 			if ctx.Err() != nil {

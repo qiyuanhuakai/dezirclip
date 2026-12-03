@@ -223,11 +223,13 @@ func TestNativePreviewOpacityPreservesLivePresentation(t *testing.T) {
 	next := map[string]string{"app.theme": "macos", "app.preview_opacity": "24"}
 	session := context.Background()
 	control := &previewOpacityControl{value: 65, committed: 65, slider: 65}
-	n := nativeMain{session: session, preferences: current, preview: &Preview{entryID: 7, opacity: control}}
+	n := nativeMain{session: session, preferences: current, preview: &Preview{opacity: control}}
+	n.preview.flyout.Replace(1, protocol.DesktopEntryParams{Id: 7}, true)
+	defer n.preview.flyout.Clear()
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7, Preview: "Still visible"}})
 	generation := n.history.Generation()
 	n.applyViewSettings(next)
-	if n.session != session || n.history.Generation() != generation || n.history.Count() != 1 || n.preview.entryID != 7 {
+	if n.session != session || n.history.Generation() != generation || n.history.Count() != 1 || n.preview.flyout.EntryID() != 7 {
 		t.Fatal("preview opacity restarted the live presentation")
 	}
 	if control.value != 24 || control.committed != 24 || current["app.preview_opacity"] != "65" {

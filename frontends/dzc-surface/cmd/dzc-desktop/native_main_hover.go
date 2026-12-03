@@ -29,7 +29,7 @@ func (h *nativeHoverPreview) reset() {
 }
 
 func (h *nativeHoverPreview) owns(p *Preview) bool {
-	return p != nil && p.entryID != 0 && h.preview == p.generation
+	return p != nil && p.flyout.EntryID() != 0 && h.preview == p.flyout.Sequence()
 }
 
 func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) {
@@ -41,11 +41,11 @@ func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, 
 		return
 	}
 	active := h.owns(n.preview)
-	if active && n.preview.entryID != row.Id {
+	if active && n.preview.flyout.EntryID() != row.Id {
 		if n.preview.window != nil {
 			// Moving toward a flyout can cross other cards, especially
 			// when the monitor edge puts it above or below its source.
-			firstExit := h.row.Id == n.preview.entryID
+			firstExit := h.row.Id == n.preview.flyout.EntryID()
 			h.row, h.bounds, h.history = row, bounds, generation
 			h.entered = time.Now()
 			if firstExit || h.timer == nil {
@@ -68,7 +68,7 @@ func (n *nativeMain) hoverPreview(row protocol.DesktopEntry, generation uint64, 
 
 func (n *nativeMain) scheduleHoveredRow() {
 	h := &n.hover
-	if h.row.Id == 0 || h.bounds.W <= 0 || h.bounds.H <= 0 || n.preview.entryID != 0 {
+	if h.row.Id == 0 || h.bounds.W <= 0 || h.bounds.H <= 0 || n.preview.flyout.EntryID() != 0 {
 		return
 	}
 	delay := nativePreviewHoverDelay - time.Since(h.entered)
@@ -96,7 +96,7 @@ func (n *nativeMain) canHoverPreview() bool {
 func (n *nativeMain) showHoveredRow() {
 	h := &n.hover
 	row := h.row
-	if !n.canHoverPreview() || n.preview.entryID != 0 || row.Id == 0 || h.bounds.W <= 0 || h.bounds.H <= 0 ||
+	if !n.canHoverPreview() || n.preview.flyout.EntryID() != 0 || row.Id == 0 || h.bounds.W <= 0 || h.bounds.H <= 0 ||
 		!n.window.IsVisible() || n.history.Generation() != h.history {
 		return
 	}
@@ -104,8 +104,8 @@ func (n *nativeMain) showHoveredRow() {
 		return
 	}
 	n.showPreview(row, h.history, h.bounds)
-	if n.preview.entryID == row.Id {
-		h.preview = n.preview.generation
+	if n.preview.flyout.EntryID() == row.Id {
+		h.preview = n.preview.flyout.Sequence()
 	}
 }
 

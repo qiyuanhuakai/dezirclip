@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	surfaceTheme "github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
@@ -22,15 +23,12 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
-// The WebView supplies only a row ID. The preview reads its own privacy-bound
-// snapshot and never sends full content or image bytes through JavaScript.
+// Preview adapts a privacy-bound presentation to a native flyout.
 type Preview struct {
 	owner        *client.Client
 	resident     *residentBridge
 	main, window *mygo.Window
-	generation   uint64
-	entryID      int64
-	cancel       context.CancelFunc
+	flyout       preview.Flyout
 	opacity      *previewOpacityControl
 }
 
@@ -111,12 +109,12 @@ func (*Preview) Layout(ctx context.Context) (previewLayout, error) {
 }
 
 func (p *Preview) clear() {
-	p.entryID = 0
+	p.flyout.Clear()
+	p.destroyWindow()
+}
+
+func (p *Preview) destroyWindow() {
 	p.opacity = nil
-	if p.cancel != nil {
-		p.cancel()
-		p.cancel = nil
-	}
 	if p.window != nil {
 		p.window.Destroy()
 		p.window = nil
@@ -226,17 +224,18 @@ func (p *Preview) selectEntry(ctx context.Context, sequence uint64, id int64, st
 
 // present is also used by the native main window. The caller is on the UI thread.
 func (p *Preview) present(main *mygo.Window, sequence uint64, id int64, state protocol.RuntimeState, reveal bool, placement *previewPlacement, appearance previewAppearance) {
-	if main != p.main || sequence <= p.generation {
+	if main != p.main {
 		return
 	}
-	p.generation = sequence
-	p.clear()
-	if id == 0 || !main.IsVisible() || main.IsMinimized() || reveal && !main.IsFocused() {
-		return
+	params := protocol.DesktopEntryParams{Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal}
+	visible := id != 0 && main.IsVisible() && !main.IsMinimized() && (!reveal || main.IsFocused())
+	request, accepted := p.flyout.Replace(sequence, params, visible)
+	if accepted {
+		p.destroyWindow()
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	p.cancel, p.entryID = cancel, id
-	go p.load(ctx, main, sequence, id, state, reveal, placement, appearance)
+	if request != nil {
+		go p.load(main, request, placement, appearance)
+	}
 }
 
 type previewBody struct {
@@ -249,31 +248,10 @@ type previewBody struct {
 	timestamp    int64
 }
 
-func readPreview(ctx context.Context, host *client.Client, params protocol.DesktopEntryParams, full bool) (*previewBody, protocol.RuntimeState, error) {
-	includeVideo := true
-	omitOCR := true
-	params.IncludeVideoFrame = &includeVideo
-	params.OmitOcrText = &omitOCR
-	size := uint32(560)
-	if !full {
-		params.ThumbnailDimension = &size
-	}
-	var snapshot protocol.BodySnapshot
-	if err := host.Call(ctx, protocol.MethodDesktopHistoryGet, params, "BodySnapshot", &snapshot); err != nil {
-		return nil, snapshot.State, err
-	}
-	if snapshot.State.ServiceInstanceId != params.ServiceInstanceId || snapshot.State.PrivacyEpoch != params.ExpectedEpoch {
-		return nil, snapshot.State, client.ErrProtocol
-	}
-	var row protocol.DesktopEntry
-	if err := host.ReadSnapshot(ctx, snapshot, "DesktopEntry", &row); err != nil {
-		return nil, snapshot.State, err
-	}
-	if row.Id != params.Id {
-		return nil, snapshot.State, client.ErrProtocol
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, snapshot.State, err
+func readPreview(ctx context.Context, host preview.SnapshotHost, params protocol.DesktopEntryParams, full bool) (*previewBody, protocol.RuntimeState, error) {
+	row, state, err := preview.ReadContent(ctx, host, params, full)
+	if err != nil {
+		return nil, state, err
 	}
 	var bitmap *ui.Bitmap
 	var formatted *richtext.Document
@@ -282,25 +260,25 @@ func readPreview(ctx context.Context, host *client.Client, params protocol.Deskt
 	if row.ContentType == "image" {
 		header, encoded, ok := strings.Cut(text, ",")
 		if !ok || !strings.HasPrefix(header, "data:image/") || !strings.HasSuffix(header, ";base64") {
-			return nil, snapshot.State, client.ErrProtocol
+			return nil, state, client.ErrProtocol
 		}
 		raw, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil {
-			return nil, snapshot.State, client.ErrProtocol
+			return nil, state, client.ErrProtocol
 		}
 		config, _, err := image.DecodeConfig(bytes.NewReader(raw))
 		if err != nil || config.Height <= 0 || config.Width <= 0 || config.Width > 64*1024*1024/config.Height {
 			clear(raw)
-			return nil, snapshot.State, client.ErrProtocol
+			return nil, state, client.ErrProtocol
 		}
 		if err := ctx.Err(); err != nil {
 			clear(raw)
-			return nil, snapshot.State, err
+			return nil, state, err
 		}
 		bitmap, err = ui.DecodeBitmap(raw)
 		clear(raw)
 		if err != nil {
-			return nil, snapshot.State, client.ErrProtocol
+			return nil, state, client.ErrProtocol
 		}
 		text = ""
 	} else if row.ContentType == "file" || row.ContentType == "files" || row.ContentType == "video" {
@@ -329,29 +307,16 @@ func readPreview(ctx context.Context, host *client.Client, params protocol.Deskt
 		formatted = previewDocument(richtext.NewText(text))
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, snapshot.State, err
+		return nil, state, err
 	}
 	var sourceIcon ui.ImageSource
-	if !params.Reveal && row.SourceApp != "" {
-		iconParams := params
-		iconParams.ThumbnailDimension = nil
-		iconParams.IncludeVideoFrame = nil
-		var iconSnapshot protocol.BodySnapshot
-		if host.Call(ctx, protocol.MethodDesktopHistorySourceIcon, iconParams, "BodySnapshot", &iconSnapshot) == nil {
-			var icon protocol.SourceAppIcon
-			if host.ReadSnapshot(ctx, iconSnapshot, "SourceAppIcon", &icon) == nil && ctx.Err() == nil && icon.Src != nil {
-				sourceIcon = previewSourceImage(*icon.Src)
-			}
-		}
+	if full && row.SourceApp != "" {
+		sourceIcon = previewSourceImage(preview.ReadSourceIcon(ctx, host, params))
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, snapshot.State, err
+	if err := preview.VerifyCurrent(ctx, host, state, full); err != nil {
+		return nil, state, err
 	}
-	var latest protocol.RuntimeState
-	if host.Call(ctx, protocol.MethodHealth, struct{}{}, "RuntimeState", &latest) != nil || latest.PrivacyEpoch != snapshot.State.PrivacyEpoch || latest.ServiceInstanceId != snapshot.State.ServiceInstanceId {
-		return nil, snapshot.State, client.ErrProtocol
-	}
-	return &previewBody{attachments: attachments, sourceIcon: sourceIcon, source: row.SourceApp, text: text, bitmap: bitmap, formatted: formatted, kind: row.ContentType, timestamp: row.Timestamp}, snapshot.State, nil
+	return &previewBody{attachments: attachments, sourceIcon: sourceIcon, source: row.SourceApp, text: text, bitmap: bitmap, formatted: formatted, kind: row.ContentType, timestamp: row.Timestamp}, state, nil
 }
 
 func (body *previewBody) metadata(c *ui.Context, language string) {
@@ -398,7 +363,7 @@ func (p *Preview) PointerInside(ctx context.Context, sequence uint64) bool {
 	main := mygo.CallerWindow(ctx)
 	inside := false
 	mygo.RunOnMain(func() {
-		if p.main != main || p.generation != sequence || p.window == nil {
+		if p.main != main || p.flyout.Sequence() != sequence || p.window == nil {
 			return
 		}
 		inside = previewPointerInside(p.window)
@@ -417,21 +382,36 @@ func (p *Preview) IsAlwaysOnTop(ctx context.Context) bool {
 	return onTop
 }
 
-func (p *Preview) load(lifetime context.Context, main *mygo.Window, sequence uint64, id int64, state protocol.RuntimeState, reveal bool, placement *previewPlacement, appearance previewAppearance) {
-	ctx, cancel := context.WithTimeout(lifetime, 5*time.Second)
+func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placement *previewPlacement, appearance previewAppearance) {
+	ctx, cancel := context.WithTimeout(request.Context(), 5*time.Second)
 	defer cancel()
+	params := request.Params()
+	bodyReady := false
+	defer func() {
+		if !bodyReady && request.Context().Err() == nil {
+			main.Update(func() {
+				if p.main == main && p.flyout.Current(request) {
+					p.clear()
+				}
+			})
+		}
+	}()
 	host, err := p.owner.DesktopConnection(ctx)
 	if err != nil {
 		return
 	}
 	defer host.Close()
-	params := protocol.DesktopEntryParams{Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal}
 	body, _, err := readPreview(ctx, host, params, false)
 	if err != nil {
 		return
 	}
+	bodyReady = true
 	main.Update(func() {
-		if lifetime.Err() != nil || main != p.main || p.generation != sequence || p.cancel == nil || !main.IsVisible() || main.IsMinimized() || reveal && !main.IsFocused() {
+		if main != p.main || !p.flyout.Current(request) {
+			return
+		}
+		if !main.IsVisible() || main.IsMinimized() || (params.Reveal && !main.IsFocused()) {
+			p.clear()
 			return
 		}
 		bounds := main.ContentBounds()
@@ -456,6 +436,7 @@ func (p *Preview) load(lifetime context.Context, main *mygo.Window, sequence uin
 			frame = previewSizedBounds(area, source, preferred, frame.Width, height)
 		}
 		if frame.Width == 0 {
+			p.clear()
 			return
 		}
 		anchor := mygo.Rectangle{X: frame.X - bounds.X, Y: frame.Y - bounds.Y}
@@ -479,19 +460,22 @@ func (p *Preview) load(lifetime context.Context, main *mygo.Window, sequence uin
 				options.OnClose = func() {
 					if !pinning {
 						main.Update(func() {
-							if p.generation == sequence {
+							if p.flyout.Current(request) {
 								p.clear()
 							}
 						})
 					}
 				}
 				options.OnPin = func() {
+					if pinning || !p.flyout.Current(request) || p.window == nil {
+						return
+					}
 					pinning = true
 					ticket := pinPreviewRequest{Params: params, Appearance: appearance, Bounds: p.window.Bounds()}
 					go func() {
 						err := p.resident.send(context.Background(), residentRequest{Operation: "pin-preview", Preview: &ticket}, 10*time.Second)
 						main.Update(func() {
-							if p.generation == sequence && p.window != nil {
+							if p.flyout.Current(request) && p.window != nil {
 								if err == nil {
 									p.clear()
 								} else {
@@ -518,6 +502,18 @@ func (p *Preview) load(lifetime context.Context, main *mygo.Window, sequence uin
 		p.window.SetTitle("DezirClip 悬浮预览")
 		p.window.ShowInactive()
 	})
+	// Draw the preview with its generic metadata icon while the original app's icon loads.
+	if body.source != "" {
+		icon := previewSourceImage(preview.ReadSourceIcon(ctx, host, params))
+		if icon != nil && ctx.Err() == nil {
+			main.Update(func() {
+				if p.main == main && p.flyout.Current(request) && p.window != nil && !p.window.IsDestroyed() {
+					body.sourceIcon = icon
+					p.window.Invalidate()
+				}
+			})
+		}
+	}
 }
 
 func previewDocument(contents richtext.Text) *richtext.Document {

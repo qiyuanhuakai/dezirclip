@@ -120,7 +120,7 @@ func (n *nativeMain) historyWheel(event ui.InputEvent) bool {
 }
 
 func (n *nativeMain) closePreview() bool {
-	if n.preview == nil || n.preview.entryID == 0 {
+	if n.preview == nil || n.preview.flyout.EntryID() == 0 {
 		return false
 	}
 	n.preview.clear()
@@ -131,7 +131,7 @@ func (n *nativeMain) showPreview(row protocol.DesktopEntry, generation uint64, b
 	if n.preview == nil || n.window == nil || n.session == nil || n.history.Generation() != generation || n.history.Failed() || n.showSettings {
 		return
 	}
-	if n.preview.entryID == row.Id {
+	if n.preview.flyout.EntryID() == row.Id {
 		return
 	}
 	reveal := nativeConcealed(row)
@@ -146,7 +146,7 @@ func (n *nativeMain) showPreview(row protocol.DesktopEntry, generation uint64, b
 		}
 	}
 	a := n.previewAppearance()
-	n.preview.present(n.window, n.preview.generation+1, row.Id, n.history.State(), reveal, placement, a)
+	n.preview.present(n.window, n.preview.flyout.Sequence()+1, row.Id, n.history.State(), reveal, placement, a)
 }
 
 func (n *nativeMain) previewKeyboardRow(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) {
