@@ -500,3 +500,15 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - Bash、Zsh、Fish、PowerShell 和 Nushell 直接加载的五个文件由 Rust CLI 同时用于生成初始化代码。直接加载从 `PATH` 找到 `dzc` 并默认选择 `fzf`。生成脚本绑定原可执行文件并默认打开内置 TUI。两种入口继续接受 `DZC_BIN`、`DZC_PICKER`。Python 兼容入口与 Rofi script mode 回调仍有出货路径。
 - Linux x64 实际独立包使用 AlmaLinux 8 的 glibc 2.28 构建。解压后的包在 AlmaLinux 8、Ubuntu 22.04、Debian 12 通过验证。Windows x64 实际独立 CLI ZIP 通过静态 C 运行库、包内容及解压运行验收。Linux 的 APT 验收脚本固定使用 LF，Windows 检出交给容器后可以直接执行。
 - Linux 的集成套件执行 73 项并按平台跳过 15 项。Windows 的 Shell 套件执行 11 项并跳过 POSIX 专用项。实际 PowerShell 和 Nushell 输入行验证了字面插入、失败保留原输入及内置 TUI 交接。独立 CLI 的 ARM64 构建和整套桌面打包留待托管预演。
+
+## 71. 四目标打包与安装预演
+
+- 提交 `845235aa` 的第 1 次打包预演用时 16 分 12 秒。Windows x64 和 ARM64 各有 Tauri、MyGo 的 NSIS 安装器。Linux x64 和 ARM64 各有两端的 DEB、RPM 和 AppImage，Linux x64 另有两端的 Arch 包和 AUR 源归档。Windows 的两个 ZIP 均为独立 `dzc` CLI。清单无桌面便携 ZIP 和 Flatpak。汇总作业核对了包内程序的提交、架构、校验值及测试签名。 [打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47143424047)
+- 从同一轮的固定 artifact ID 重取原归档，独立运行时验收的第 1 次运行用时 4 分 19 秒。Windows x64 两种安装器通过升级、启动、重装和卸载，Linux x64 和 ARM64 通过实际桌面启动及包管理器事务。Windows ARM64 的证据覆盖归档与程序身份。 [安装与运行预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47146831280)
+- Windows ARM64 是当次最慢的打包作业，交叉编译的 Cargo 调用用时 10 分 55 秒。分开触发的预演耗时用于定位开销，正式发布的首跑时长、发布读回和通道同步仍需正式发行测量。
+
+## 72. Wayland 截图设置与能力探测
+
+- 两端工具设置与构建详情区分桌面缺少截图门户、当前构建缺少截图适配器，以及无法交付截图的会话。在 MyGo 中，有明确的门户缺失原因时不再额外询问 Host 的截图方法，门户可用时继续检查当前 Host 是否具备交付路径。只支持固定渲染器的 Wayland 快贴省略渲染器行。
+- 共享运行期用同一次 Wayland 协商生成读、写、监听、隐私提示和连接详情。独立 Sway 1.9 中，以合成器日志交替检查两个 CLI 各 12 次。每次能力查询的 registry 请求由 5 次降到 1 次，命令耗时中位数从 18.260 ms 降到 15.632 ms。
+- 生产 WebView、MyGo 设置场景、Linux Go 全量及 Platform、Host、CLI 单元测试通过。使用匹配身份的四个本地二进制，禁用 XWayland 的 Sway 1.9 双端完整验收通过，覆盖截图命令的全屏、区域和禁用三种状态。
