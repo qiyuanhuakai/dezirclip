@@ -199,23 +199,26 @@ fn advance_drag(window: &WebviewWindow, ticket: u32) -> bool {
     if !DOCK.with_borrow(|dock| dock.drag.as_ref().is_some_and(|drag| drag.ticket == ticket)) {
         return false;
     }
-    // GTK processes button releases before WebKit returns the end command.
-    // Motion that arrives in that interval belongs to the next pointer action.
-    if !primary_pointer_held(panel.widget()) {
+    let Some(motion) = RELATIVE_POINTER.with_borrow_mut(|pointer| pointer.as_mut()?.take_motion()) else {
+        return false;
+    };
+    // If the observation pointer lost its release, GTK's button state still
+    // prevents an unbounded drag. Only a witnessed release validates its batch.
+    if !motion.released && !primary_pointer_held(panel.widget()) {
         stop_relative_pointer();
         return false;
     }
-    let Some((dx, dy)) = RELATIVE_POINTER.with_borrow_mut(|pointer| pointer.as_mut()?.take_motion()) else {
-        return false;
-    };
     let next = DOCK.with_borrow_mut(|dock| {
         let drag = dock.drag.as_mut()?;
-        let (x, y) = drag.geometry.motion(dx, dy)?;
+        let (x, y) = drag.geometry.motion(motion.dx, motion.dy)?;
         dock.placement = Some(Placement { monitor: drag.monitor.clone(), x, y, edge: None });
         Some((x, y))
     });
     if let Some((x, y)) = next { panel.move_anchored(x, y); }
-    true
+    if motion.released {
+        stop_relative_pointer();
+    }
+    !motion.released
 }
 
 pub(crate) fn finish_drag(window: &WebviewWindow, ticket: u32, cancelled: bool) -> bool {

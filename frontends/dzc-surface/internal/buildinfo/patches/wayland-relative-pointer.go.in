@@ -36,12 +36,13 @@ var (
 
 	relativeOnce                                    sync.Once
 	relativeDisplay, relativeQueue, relativeManager ptr
+	relativeSeatPointerInterface, relativeObserver  ptr
 	relativeRegistryListener                        [2]ptr
 	relativePointerListener                         [1]ptr
 	relativeTick, relativeRelease, relativeUnmap    ptr
 
 	relativeGetDisplay      func(ptr) ptr
-	relativeGetPointer      func(ptr) ptr
+	relativeGetSeat         func(ptr) ptr
 	relativeCreateQueue     func(ptr) ptr
 	relativeDestroyQueue    func(ptr)
 	relativeRoundtrip       func(ptr, ptr) int32
@@ -54,24 +55,28 @@ var (
 	relativeDestroyProxy    func(ptr)
 	relativeMarshal         func(proxy ptr, opcode uint32, iface ptr, version, flags uint32, args *ptr) ptr
 	relativeListen          func(proxy ptr, callbacks *ptr, data ptr) int32
+	relativeAddDispatcher   func(proxy, dispatcher, implementation, data ptr) int32
 	relativeRemoveTick      func(ptr, uint32)
 )
 
-// GTK retains ownership of the connection and wl_pointer. Only the optional
-// relative-pointer protocol objects go on our queue. Dispatching it during a
-// drag never reads the display socket or dispatches GTK callbacks.
+// GTK retains ownership of its connection and seat. A drag-only pointer and
+// its relative motion share a queue. Draining it never dispatches GTK callbacks.
 func initRelativeLayerInput() {
 	relativeOnce.Do(func() {
 		relativeRelease = purego.NewCallback(func(widget, event, id ptr) bool {
 			w := theBackend.window(id)
 			if w != nil && field[uint32](event, 52) == 1 {
 				w.press.hasPressed = false
-				if m := w.layerMove; m != nil && m.relative == 0 {
-					// Without relative motion, the surface stays put until
-					// release so its local coordinates stay comparable.
-					dx := field[float64](event, 64) - w.press.rootX
-					dy := field[float64](event, 72) - w.press.rootY
-					w.applyLayerDelta(dx, dy)
+				if m := w.layerMove; m != nil {
+					if m.relative == 0 {
+						// With a stationary surface, the release coordinates
+						// use the same origin as the press.
+						dx := field[float64](event, 64) - w.press.rootX
+						dy := field[float64](event, 72) - w.press.rootY
+						w.applyLayerDelta(dx, dy)
+					} else if relativeDispatchPending(relativeDisplay, relativeQueue) >= 0 && m.released {
+						w.applyLayerDelta(m.dx, m.dy)
+					}
 				}
 				w.completeLayerMove()
 			}
@@ -92,7 +97,7 @@ func initRelativeLayerInput() {
 func openRelativeLayerInput() {
 	lib, err := open("libwayland-client.so.0")
 	if err != nil || !bind(libGDK, &relativeGetDisplay, "gdk_wayland_display_get_wl_display") ||
-		!bind(libGDK, &relativeGetPointer, "gdk_wayland_device_get_wl_pointer") ||
+		!bind(libGDK, &relativeGetSeat, "gdk_wayland_device_get_wl_seat") ||
 		!bind(libGTK, &relativeRemoveTick, "gtk_widget_remove_tick_callback") ||
 		!bind(lib, &relativeCreateQueue, "wl_display_create_queue") ||
 		!bind(lib, &relativeDestroyQueue, "wl_event_queue_destroy") ||
@@ -105,16 +110,17 @@ func openRelativeLayerInput() {
 		!bind(lib, &relativeGetVersion, "wl_proxy_get_version") ||
 		!bind(lib, &relativeDestroyProxy, "wl_proxy_destroy") ||
 		!bind(lib, &relativeMarshal, "wl_proxy_marshal_array_flags") ||
-		!bind(lib, &relativeListen, "wl_proxy_add_listener") {
+		!bind(lib, &relativeListen, "wl_proxy_add_listener") ||
+		!bind(lib, &relativeAddDispatcher, "wl_proxy_add_dispatcher") {
 		return
 	}
 	registryInterface, _ := purego.Dlsym(lib, "wl_registry_interface")
-	pointerInterface, _ := purego.Dlsym(lib, "wl_pointer_interface")
+	relativeSeatPointerInterface, _ = purego.Dlsym(lib, "wl_pointer_interface")
 	relativeDisplay = relativeGetDisplay(gdkDisplayGetDefault())
-	if registryInterface == 0 || pointerInterface == 0 || relativeDisplay == 0 {
+	if registryInterface == 0 || relativeSeatPointerInterface == 0 || relativeDisplay == 0 {
 		return
 	}
-	managerTypes := [2]ptr{ptr(unsafe.Pointer(&relativePointerInterface)), pointerInterface}
+	managerTypes := [2]ptr{ptr(unsafe.Pointer(&relativePointerInterface)), relativeSeatPointerInterface}
 	managerMethods := [2]relativeMessage{relativeDestroy, {cs("get_relative_pointer"), cs("no"), &managerTypes[0]}}
 	relativeManagerInterface = relativeInterface{cs("zwp_relative_pointer_manager_v1"), 1, 2, &managerMethods[0], 0, nil}
 
@@ -156,8 +162,20 @@ func openRelativeLayerInput() {
 		return
 	}
 	relativeQueue = queue
+	relativeObserver = purego.NewCallback(func(id, proxy ptr, opcode uint32, _, args ptr) int32 {
+		const buttonEvent, leftButton, released = 3, 0x110, 0
+		const argumentSize = unsafe.Sizeof(ptr(0))
+		if opcode == buttonEvent && field[uint32](args, 2*argumentSize) == leftButton &&
+			field[uint32](args, 3*argumentSize) == released {
+			if w := theBackend.window(id); w != nil && w.layerMove != nil && w.layerMove.observer == proxy {
+				w.layerMove.released = true
+			}
+		}
+		return 0
+	})
 	relativePointerListener[0] = purego.NewCallback(func(id, proxy ptr, _, _ uint32, dx, dy, _, _ int32) {
-		if w := theBackend.window(id); w != nil && w.layerMove != nil && w.layerMove.relative == proxy {
+		if w := theBackend.window(id); w != nil && w.layerMove != nil &&
+			w.layerMove.relative == proxy && !w.layerMove.released {
 			// wl_fixed_t is a 24.8 number. Keep fractions until placement.
 			w.layerMove.dx += float64(dx) / 256
 			w.layerMove.dy += float64(dy) / 256
@@ -169,18 +187,22 @@ func openRelativeLayerInput() {
 			return false
 		}
 		m := w.layerMove
-		var mask uint32
-		// GTK can have read both release and later motion in the same batch.
-		// Check its native button state before applying the relative queue.
-		gdkWindowGetDevicePosition(gtkWidgetGetWindow(w.win), m.device, nil, nil, &mask)
-		if mask&(1<<8) == 0 {
+		if relativeDispatchPending(relativeDisplay, relativeQueue) < 0 {
+			m.tick = 0
+			w.cancelLayerMove()
+			return false
+		}
+		if m.released {
+			w.applyLayerDelta(m.dx, m.dy)
 			m.tick = 0
 			w.completeLayerMove()
 			return false
 		}
-		if relativeDispatchPending(relativeDisplay, relativeQueue) < 0 {
+		var mask uint32
+		gdkWindowGetDevicePosition(gtkWidgetGetWindow(w.win), m.device, nil, nil, &mask)
+		if mask&(1<<8) == 0 {
 			m.tick = 0
-			w.cancelLayerMove()
+			w.completeLayerMove()
 			return false
 		}
 		w.applyLayerDelta(m.dx, m.dy)
@@ -207,27 +229,47 @@ func (w *window) beginLayerMove(edge int32) {
 	if m.device == 0 {
 		return
 	}
-	pointer := relativeGetPointer(m.device)
-	if pointer == 0 {
+	nativeSeat := relativeGetSeat(m.device)
+	if nativeSeat == 0 || relativeGetVersion(nativeSeat) < 3 { // wl_pointer.release
 		return
 	}
-	args := [2]ptr{0, pointer}
+	wrapper := relativeWrap(nativeSeat)
+	if wrapper == 0 {
+		return
+	}
+	relativeSetQueue(wrapper, relativeQueue)
+	pointerArgs := [1]ptr{0}
+	const getPointer = 0 // wl_seat.get_pointer
+	m.observer = relativeMarshal(wrapper, getPointer, relativeSeatPointerInterface, relativeGetVersion(wrapper), 0, &pointerArgs[0])
+	relativeDestroyWrapper(wrapper)
+	if m.observer == 0 {
+		return
+	}
+	if relativeAddDispatcher(m.observer, relativeObserver, ptr(w.id), 0) != 0 {
+		stopRelativeLayerInput(m)
+		return
+	}
+	args := [2]ptr{0, m.observer}
 	m.relative = relativeMarshal(relativeManager, 1, ptr(unsafe.Pointer(&relativePointerInterface)), 1, 0, &args[0])
-	if m.relative == 0 {
-		return
-	}
-	if relativeListen(m.relative, &relativePointerListener[0], ptr(w.id)) != 0 {
-		stopRelativeLayerInput(m.relative)
-		m.relative = 0
+	if m.relative == 0 || relativeListen(m.relative, &relativePointerListener[0], ptr(w.id)) != 0 {
+		stopRelativeLayerInput(m)
 		return
 	}
 	relativeFlush(relativeDisplay)
 	m.tick = gtkWidgetAddTickCallback(w.win, relativeTick, ptr(w.id), 0)
 }
 
-func stopRelativeLayerInput(pointer ptr) {
+func stopRelativeLayerInput(move *layerMove) {
 	const destroyProxy = 1 // WL_MARSHAL_FLAG_DESTROY
-	relativeMarshal(pointer, 0, 0, 1, destroyProxy, nil)
+	if move.relative != 0 {
+		relativeMarshal(move.relative, 0, 0, 1, destroyProxy, nil)
+		move.relative = 0
+	}
+	if move.observer != 0 {
+		const releasePointer = 1 // wl_pointer.release
+		relativeMarshal(move.observer, releasePointer, 0, relativeGetVersion(move.observer), destroyProxy, nil)
+		move.observer = 0
+	}
 	relativeFlush(relativeDisplay)
 }
 
@@ -248,7 +290,7 @@ func (w *window) cancelLayerMove() {
 	if m.tick != 0 {
 		relativeRemoveTick(w.win, m.tick)
 	}
-	stopRelativeLayerInput(m.relative)
+	stopRelativeLayerInput(m)
 }
 
 func (w *window) SetLayerMoveEnded(fn func()) bool {

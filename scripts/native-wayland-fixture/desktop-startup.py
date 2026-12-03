@@ -610,7 +610,7 @@ def history_origin(trace, *, committed=False):
     return int(left), int(top)
 
 
-def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reopen=None):
+def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reopen=None, check_release_motion=False):
     destroys = re.compile(r"zwp_relative_pointer_v1[@#]\d+\.destroy\(\)")
     attaches = re.compile(r"\.get_relative_pointer\(new id (zwp_relative_pointer_v1[@#]\d+),")
 
@@ -656,6 +656,8 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reop
     width, height = map(int, sizes[-1])
     held = (x + 46, 8)
     released = (x + 46, 0) if docking_edge else held
+    if check_release_motion:
+        released = (held[0] + 18, held[1])
     tab_size, tab_point = ("76", "16"), (released[0] + width // 2, 8)
     if docking_edge in ("left", "right"):
         side = 0 if docking_edge == "left" else 1280 - width
@@ -675,7 +677,14 @@ def check_live_history_drag(resident, trace, pointer, *, docking_edge=None, reop
         wait(resident, lambda: history_origin(trace, committed=True) == held,
              "The Wayland window snapped before the mouse button was released")
     finally:
-        change_left_button(pointer, False)
+        if check_release_motion:
+            # Put the last drag movement, release and unrelated motion on a single
+            # compositor round trip. The final position must use only the drag.
+            pointer.stdin.write(b"relative-release 18 0 29 0\n")
+            pointer.stdin.flush()
+            pointer_reply(pointer, b"fixture-pointer-released-with-motion")
+        else:
+            change_left_button(pointer, False)
     if not docking_edge:
         point_at(pointer, 1279, 719)
     wait(resident, lambda: stopped() > before_release
@@ -1309,7 +1318,8 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
             if reopened["surface_role"] == "layer-shell":
-                result["live_history_drag"] = check_live_history_drag(resident, trace, pointer)
+                result["live_history_drag"] = check_live_history_drag(
+                    resident, trace, pointer, check_release_motion=True)
                 set_docking_setting(resident, executable, database, True, trace, pointer)
                 if executable == "dezirclip":
                     def search_from_edge():

@@ -81,6 +81,22 @@ fn move_private_wayland_pointer() {
             io::stdout().flush().unwrap();
             continue;
         }
+        if let Some(delta) = line.strip_prefix("relative-release ") {
+            let values: Vec<i32> = delta.split_whitespace().map(|value| value.parse().unwrap()).collect();
+            let [dx, dy, after_dx, after_dy] = values[..] else {
+                panic!("expected dx dy after_dx after_dy");
+            };
+            pointer.motion(time, f64::from(dx), f64::from(dy));
+            pointer.frame();
+            pointer.button(time, 0x110, wl_pointer::ButtonState::Released);
+            pointer.frame();
+            pointer.motion(time, f64::from(after_dx), f64::from(after_dy));
+            pointer.frame();
+            queue.roundtrip(&mut PointerFixture).unwrap();
+            println!("fixture-pointer-released-with-motion");
+            io::stdout().flush().unwrap();
+            continue;
+        }
         if let Some(delta) = line.strip_prefix("relative ") {
             let values: Vec<i32> = delta.split_whitespace().map(|value| value.parse().unwrap()).collect();
             let [dx, dy] = values[..] else {
