@@ -60,9 +60,11 @@ class RealCliTests(unittest.TestCase):
         for extra, reason in (({}, "no_graphical_session"), ({"WAYLAND_DISPLAY": "synthetic-wayland"}, "connection_unavailable"), ({"DISPLAY": ":65530"}, "connection_unavailable")):
             result = subprocess.run([os.environ["DZC_TEST_BIN"], "capabilities", "--json"], env={**environment, **extra}, capture_output=True, check=True, timeout=10)
             report = json.loads(result.stdout)
-            for name in ("read", "write", "resolve_source", "auto_paste"):
-                actual_reason = "adapter_unavailable" if "WAYLAND_DISPLAY" in extra and name in ("resolve_source", "auto_paste") else reason
-                self.assertEqual(report[name]["availability"], {"status": "unsupported", "reason": actual_reason})
+            expected_reasons = dict.fromkeys(("read", "write", "resolve_source", "auto_paste"), reason)
+            if "WAYLAND_DISPLAY" in extra:
+                expected_reasons.update(resolve_source="protocol_limit", auto_paste="adapter_unavailable")
+            for name, expected_reason in expected_reasons.items():
+                self.assertEqual(report[name]["availability"], {"status": "unsupported", "reason": expected_reason})
                 self.assertFalse(report[name]["active"])
             self.assertFalse(report["monitor"]["active"])
             self.assertFalse(self.database.exists())
