@@ -290,6 +290,12 @@ impl Host {
     }
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub fn initialize_privacy_shortcut(&self) -> Result<(), WireErrorCode> {
+        #[cfg(target_os = "linux")]
+        if dzc_platform::runtime::is_native_wayland() {
+            // The Host's grab belongs to Win32 or X11. Preserve the saved chord
+            // for a later X11 session, even when Wayland capture is available.
+            return Ok(());
+        }
         let configured = self.history.privacy().hotkey().map_err(privacy_error)?;
         if configured.is_empty() { return Ok(()); }
         self.hotkey.lock().map_err(unavailable)?.as_mut().ok_or(WireErrorCode::Unavailable)?.set(&configured)?;

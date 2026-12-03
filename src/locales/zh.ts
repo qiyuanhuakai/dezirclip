@@ -128,6 +128,7 @@ export const zh = {
         privacy_session_hotkey: "切换隐私会话快捷键",
         privacy_session_hotkey_clear: "清除快捷键",
         privacy_session_hotkey_hint: "可尝试 Ctrl+Alt+P；留空表示不注册。保存前会检查冲突与当前系统能力。",
+        wayland_privacy_session_launcher: "在系统自定义快捷键中绑定 {command}，无需打开窗口即可切换隐私会话。",
         privacy_action_failed: "操作未能确认。请重新读取状态后重试。",
         privacy_manual_confirm: "隐私会话仍在进行，我确认将此条目保存到历史。",
         privacy_manual_hint: "此操作只保存当前手动新增的记录，自动捕获继续暂停。",

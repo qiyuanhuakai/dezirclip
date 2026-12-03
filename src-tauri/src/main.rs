@@ -189,11 +189,11 @@ mod startup_probe_tests {
 
 fn main() {
     let mut arguments = std::env::args_os().skip(1);
-    if arguments.next().is_some_and(|argument| argument == "--paste-next")
-        && (arguments.next().is_some() || !dzc_platform::runtime::is_native_wayland())
-    {
-        eprintln!("--paste-next takes no arguments and requires a native Wayland session");
-        std::process::exit(2);
+    if let Some(command) = arguments.next().filter(|argument| argument == "--paste-next" || argument == "--toggle-privacy") {
+        if arguments.next().is_some() || !dzc_platform::runtime::is_native_wayland() {
+            eprintln!("{} takes no arguments and requires a native Wayland session", command.to_string_lossy());
+            std::process::exit(2);
+        }
     }
     if !app::app_exit::accept_relaunch() {
         return;

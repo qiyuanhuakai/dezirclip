@@ -166,7 +166,7 @@ func run() error {
 	activation := desktopActivation(os.Args[1:])
 	if !platform.NativeWayland() {
 		switch activation {
-		case quickPasteActivation, sequentialPasteActivation, screenshotActivation, regionScreenshotActivation:
+		case quickPasteActivation, sequentialPasteActivation, togglePrivacyActivation, screenshotActivation, regionScreenshotActivation:
 			return fmt.Errorf("--%s requires a native Wayland session", activation)
 		}
 	}

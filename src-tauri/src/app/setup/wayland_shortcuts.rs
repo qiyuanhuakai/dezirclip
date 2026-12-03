@@ -18,6 +18,7 @@ pub(crate) enum Action {
     Main,
     Settings,
     Search,
+    TogglePrivacy,
     SequentialPaste,
     Screenshot,
     RegionScreenshot,
@@ -33,6 +34,7 @@ impl Action {
         match command.as_str() {
             "--settings" => Some(Self::Settings),
             "--search" => Some(Self::Search),
+            "--toggle-privacy" => Some(Self::TogglePrivacy),
             "--paste-next" => Some(Self::SequentialPaste),
             "--screenshot" => Some(Self::Screenshot),
             "--screenshot-region" => Some(Self::RegionScreenshot),
@@ -64,6 +66,7 @@ impl Action {
             Self::Main => "Show or hide DezirClip",
             Self::Settings => "Open DezirClip settings",
             Self::Search => "Search clipboard history",
+            Self::TogglePrivacy => "Toggle the privacy session",
             Self::SequentialPaste => "Paste the next queued text",
             Self::Screenshot => "Capture the full screen",
             Self::RegionScreenshot => "Capture a selected region",
@@ -102,6 +105,13 @@ impl Action {
                     crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await
                 }
                 Self::RegionScreenshot => crate::app::commands::screenshot_cmd::show_region_selector(app, None, None).await,
+                Self::TogglePrivacy => match app.try_state::<crate::app::ipc_host::DesktopHost>() {
+                    Some(host) => match host.wait_for_startup().await {
+                        Ok(()) => crate::app::commands::toggle_privacy_session(app.clone()).await.map(|_| ()),
+                        Err(error) => Err(error),
+                    },
+                    None => Err("ClipboardHostUnavailable".into()),
+                },
                 Self::Screenshot => crate::app::commands::screenshot_cmd::capture_full_screen(app, None, None)
                     .await
                     .map(|_| ()),

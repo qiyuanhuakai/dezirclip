@@ -223,6 +223,9 @@ def inside():
                     shortcuts = desktop.get("system_search_launcher", {})
                     if any(shortcuts.get(key) != "passed" for key in ("portal_search", "portal_history_with_legacy_mouse")):
                         raise RuntimeError(f"{edition} must verify keypad and context menu portal shortcuts")
+                    if desktop.get("system_privacy_launcher") != {"cold_start": True, "resident_toggle": True,
+                            "kept_window_hidden": True, "saved_x11_chord_preserved": True}:
+                        raise RuntimeError(f"{edition} must verify the hidden privacy launcher with an existing X11 shortcut")
                     if desktop.get("system_settings_launcher") != {"cold_settings": True, "resident_settings": True, "same_renderer": True}:
                         raise RuntimeError(f"{edition} must verify cold and resident settings launches")
                     if (desktop.get("follow_mouse") or {}).get("disabled_preserved") is not True:

@@ -7,7 +7,7 @@ func recoveredActivation(command string) string {
 		return "minimized"
 	}
 	switch command {
-	case "settings", "search", quickPasteActivation, screenshotActivation, regionScreenshotActivation:
+	case "settings", "search", quickPasteActivation, togglePrivacyActivation, screenshotActivation, regionScreenshotActivation:
 		return command
 	}
 	return "show"

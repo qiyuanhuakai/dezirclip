@@ -341,6 +341,13 @@ def check_tauri_tag_copy(resident, env, text):
          "Tauri did not retain the tag and show the manual paste confirmation")
 
 
+def privacy_session_state(database):
+    with sqlite3.connect(database) as connection:
+        return connection.execute(
+            "SELECT session_enabled, privacy_epoch FROM privacy_runtime_state WHERE singleton=1"
+        ).fetchone()
+
+
 def check_privacy_session(resident, executable, database, trace, pointer):
     def control(label, *, role=None, include_offscreen=False):
         return wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen, role=role),
@@ -350,21 +357,18 @@ def check_privacy_session(resident, executable, database, trace, pointer):
         if not Atspi.Action.do_action(control(label, include_offscreen=include_offscreen), 0):
             raise RuntimeError(f"{executable} did not activate {label}")
 
-    def state():
-        with sqlite3.connect(database) as connection:
-            return connection.execute(
-                "SELECT session_enabled, privacy_epoch FROM privacy_runtime_state WHERE singleton=1"
-            ).fetchone()
-
     def transitioned(active, after):
-        enabled, epoch = state()
+        enabled, epoch = privacy_session_state(database)
         return epoch if enabled == active and epoch > after else None
 
-    active, before = state()
+    active, before = privacy_session_state(database)
     if active:
         raise RuntimeError(f"{executable} started the test with privacy enabled")
     press("Settings")
     press("Privacy", include_offscreen=True)
+    command = "dezirclip" if executable == "dezirclip" else "dezirclip-mygo"
+    wait(resident, lambda: visible_control(f"{command} --toggle-privacy", include_offscreen=True),
+         f"{executable} did not expose the desktop shortcut command in Privacy")
     def privacy_switch():
         toggle = visible_control("Privacy session", exact=True, role=Atspi.Role.CHECK_BOX)
         if toggle is not None and toggle.get_state_set().contains(Atspi.StateType.SENSITIVE):
@@ -1315,6 +1319,16 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             ])
         if scenario == "ring":
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.quick_paste_layout','ring')")
+        if scenario == "privacy":
+            db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES ('app.privacy_session_hotkey','Ctrl+Alt+P')")
+            # Startup can advance the privacy epoch when applying policy. Count changes of the session itself.
+            db.executescript("""
+                CREATE TABLE fixture_privacy_transitions (session_enabled INTEGER NOT NULL);
+                CREATE TRIGGER fixture_record_privacy_toggle AFTER UPDATE OF session_enabled ON privacy_runtime_state
+                WHEN NEW.session_enabled != OLD.session_enabled BEGIN
+                    INSERT INTO fixture_privacy_transitions VALUES (NEW.session_enabled);
+                END;
+            """)
 
     if tagged_text:
         subprocess.run(["/fixture/dzc", "tag", "add", str(tagged_id), "Acceptance tag"], env=env, check=True,
@@ -1324,8 +1338,11 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         subprocess.run(["/fixture/dzc", "clipboard", "write", "", "--mime", "text/plain"],
                        env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
     trace = FIXTURE / (identity + "-startup.log")
-    flag = {"settings": "--settings", "search": "--search", "ring": "--quick-paste"}.get(scenario)
+    flag = {"settings": "--settings", "search": "--search", "ring": "--quick-paste", "privacy": "--toggle-privacy"}.get(scenario)
     launch = [binary, flag] if flag else [binary]
+    if scenario == "privacy":
+        enabled, _ = privacy_session_state(database)
+        assert not enabled, "The test must begin without a privacy session"
     if scenario is None:
         point_at(pointer, 325, 110)
     if scenario == "ring":
@@ -1335,6 +1352,24 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         try:
             if scenario == "ring":
                 return check_quick_ring(resident, executable, trace, pointer, env, quick_text)
+            if scenario == "privacy":
+                def toggles():
+                    with sqlite3.connect(database) as db:
+                        return tuple(value for (value,) in db.execute(
+                            "SELECT session_enabled FROM fixture_privacy_transitions ORDER BY rowid"))
+
+                wait(resident, lambda: toggles() == (1,),
+                     f"{executable} did not start privacy from a cold launcher")
+                assert privacy_session_state(database)[0] == 1
+                assert main_window() is None and not mapped_layers(trace)
+                subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
+                wait(resident, lambda: toggles() == (1, 0),
+                     f"{executable} did not end privacy in the resident process")
+                assert privacy_session_state(database)[0] == 0
+                assert main_window() is None and not mapped_layers(trace)
+                with sqlite3.connect(database) as db:
+                    assert db.execute("SELECT value FROM settings WHERE key='app.privacy_session_hotkey'").fetchone() == ("Ctrl+Alt+P",)
+                return {"cold_start": True, "resident_toggle": True, "kept_window_hidden": True, "saved_x11_chord_preserved": True}
 
             def hide_main():
                 hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
@@ -1794,6 +1829,8 @@ def desktop_startup_results(pointer):
     results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
     results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
     if require_layer_shell:
+        results["dezirclip"]["system_privacy_launcher"] = check_desktop(
+            "dezirclip", pointer, portal, scenario="privacy")
         results["dezirclip"]["system_settings_launcher"] = check_desktop(
             "dezirclip", pointer, portal, scenario="settings")
         results["dezirclip"]["quick_ring_docking"] = check_desktop(
@@ -1804,6 +1841,8 @@ def desktop_startup_results(pointer):
         results["dzc-desktop"]["system_search_launcher"] = check_desktop(
             "dzc-desktop", pointer, portal, tray_items, scenario="search")
         if require_layer_shell:
+            results["dzc-desktop"]["system_privacy_launcher"] = check_desktop(
+                "dzc-desktop", pointer, portal, tray_items, scenario="privacy")
             results["dzc-desktop"]["system_settings_launcher"] = check_desktop(
                 "dzc-desktop", pointer, portal, scenario="settings")
             results["dzc-desktop"]["quick_ring_docking"] = check_desktop(

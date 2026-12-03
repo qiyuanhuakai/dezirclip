@@ -518,6 +518,8 @@ try {
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
+  await page.getByText("Bind dezirclip --toggle-privacy in your desktop’s custom shortcuts to toggle the privacy session without opening a window.", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("button", { name: "Toggle privacy session shortcut", exact: true }).count(), 0);
   await page.getByRole("checkbox", { name: "Privacy session", exact: true }).click({ timeout: 5000 });
   await page.getByRole("button", { name: "End privacy session", exact: true }).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });

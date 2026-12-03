@@ -72,6 +72,8 @@ The desktop check also verifies that both editions open Settings on a cold `--se
 
 The search launcher checks start each desktop with the search field disabled in its profile. They verify focus after a cold `--search` launch and after forwarding the command to a hidden resident. The Tauri docking check also restores a parked window using this command. The test portal checks the keypad Enter and context menu triggers sent by both desktops. It activates them to open search and then history in the same renderer. The profile keeps the legacy middle-click binding next to the keyboard shortcut.
 
+The privacy launcher starts each desktop with a saved X11 privacy shortcut. The cold `--toggle-privacy` start and the second invocation must change the same profile exactly once each. The test verifies that both launches keep the history window hidden and preserve the saved X11 shortcut.
+
 To run the sequential-paste cases, also pass `--keyboard-fixture /usr/bin/wtype` with `--desktop-dir`. The runner hashes the supplied helper and uses it only to attach a keyboard to private Sway. Its test portal dispatches the registered shortcut, and a separate GTK editor checks text order, UTF-8, and the clipboard contents after the two deliveries.
 
 ## ext and wlr coverage

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { emit } from "@tauri-apps/api/event";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
+import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { refreshPrivacyState, setPrivacySession } from "../../../../shared/lib/privacySession";
 import "@deziro/ui-react/styles/components/privacy.css";
 import HotkeyRecorder from "../HotkeyRecorder";
@@ -12,6 +13,7 @@ export function PrivacySessionSection({ t, appSettings }: {
   t: (key: string) => string; appSettings: Record<string, string>;
 }) {
   const state = usePrivacySession();
+  const { report, desktopInteractions } = usePlatformCapabilities();
   const [error, setError] = useState<string | null>(null);
   const [savingHotkey, setSavingHotkey] = useState(false);
   const [hotkey, setHotkey] = useState(appSettings["app.privacy_session_hotkey"] || "");
@@ -66,10 +68,13 @@ export function PrivacySessionSection({ t, appSettings }: {
       <button type="button" className="btn-icon settings-action" disabled={state.phase === "loading"}
         onClick={() => { void refreshPrivacyState(); }}>{t("privacy_retry")}</button>
     </div>}
-    <HotkeyRecorder t={t} labelKey="privacy_session_hotkey" hotkey={hotkey}
+    {desktopInteractions && <HotkeyRecorder t={t} labelKey="privacy_session_hotkey" hotkey={hotkey}
       recording={recording} setRecording={setRecording} disabled={disabled}
       description={t("privacy_session_hotkey_hint")} clearLabel={t("privacy_session_hotkey_clear")}
-      onHotkeyChange={value => { void saveHotkey(value); }} onClear={() => { void saveHotkey(""); }} />
+      onHotkeyChange={value => { void saveHotkey(value); }} onClear={() => { void saveHotkey(""); }} />}
+    {report?.native_wayland && <p className="settings-description">
+      {t("wayland_privacy_session_launcher").replace("{command}", "dezirclip --toggle-privacy")}
+    </p>}
 
     {error && <p role="alert" className="privacy-action-error">{error}</p>}
   </section>;

@@ -361,6 +361,17 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				activationStarted = time.Time{}
 				panel.ShowDesktop()
 				return
+			case togglePrivacyActivation:
+				activationStarted = time.Time{}
+				go func() {
+					ctx, cancel := context.WithTimeout(activationContext, 5*time.Second)
+					defer cancel()
+					var state protocol.PrivacyState
+					if err := owner.DesktopCall(ctx, protocol.MethodPrivacyToggle, protocol.EmptyParams{}, "PrivacyState", &state); err != nil {
+						log.Printf("Could not toggle the privacy session: %v", err)
+					}
+				}()
+				return
 			case screenshotActivation, regionScreenshotActivation:
 				activationStarted = time.Time{}
 				selector.TriggerShortcut(command == screenshotActivation)

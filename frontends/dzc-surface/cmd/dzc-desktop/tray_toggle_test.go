@@ -5,8 +5,9 @@ import "testing"
 func TestHostReplacementPreservesCancelledAndSupersedingActivation(t *testing.T) {
 	for command, want := range map[string]string{
 		"": "minimized", "tray-show:2": "show", "settings": "settings", "search": "search",
-		quickPasteActivation: quickPasteActivation,
-		screenshotActivation: screenshotActivation, regionScreenshotActivation: regionScreenshotActivation,
+		quickPasteActivation:    quickPasteActivation,
+		togglePrivacyActivation: togglePrivacyActivation,
+		screenshotActivation:    screenshotActivation, regionScreenshotActivation: regionScreenshotActivation,
 	} {
 		if got := recoveredActivation(command); got != want {
 			t.Fatalf("recovered %q as %q, want %q", command, got, want)

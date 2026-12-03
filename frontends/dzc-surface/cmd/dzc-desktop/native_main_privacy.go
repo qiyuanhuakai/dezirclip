@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -32,6 +33,11 @@ func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 			until := time.UnixMilli(*n.privateUntil).Local().Format(layout)
 			ui.Text(c.Key("privacy-session-expiry"), n.text("privacy_session_until")+" "+until).
 				TextColor(c.Theme().TextMuted).Wrap().Transition(nativeSettingReveal)
+		}
+		if platform.NativeWayland() {
+			hint := strings.Replace(n.text("wayland_privacy_session_launcher"), "{command}", "dezirclip-mygo --"+togglePrivacyActivation, 1)
+			ui.Text(c.Key("privacy-session-command"), hint).TextColor(c.Theme().TextMuted).Wrap()
+			return
 		}
 		const key = "app.privacy_session_hotkey"
 		shortcut := n.text("privacy_session_hotkey")
