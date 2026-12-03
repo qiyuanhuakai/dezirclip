@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
@@ -162,24 +163,36 @@ func (d fileDialog) nativeFilters() []mygo.FileFilter {
 	return filters
 }
 
-func (s *DesktopShell) Open(ctx context.Context, options fileDialog) ([]string, error) {
+func (s *DesktopShell) beginNativeDialog(window *mygo.Window) func() {
 	s.dock.dialogs.Add(1)
-	defer s.dock.dialogs.Add(-1)
-	return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: mygo.CallerWindow(ctx), Title: options.Title,
+	mygo.RunOnMain(func() { platform.SetHistoryBehindDialog(window, true) })
+	return func() {
+		mygo.RunOnMain(func() { platform.SetHistoryBehindDialog(window, false) })
+		s.dock.dialogs.Add(-1)
+	}
+}
+
+func (s *DesktopShell) Open(ctx context.Context, options fileDialog) ([]string, error) {
+	window := mygo.CallerWindow(ctx)
+	endDialog := s.beginNativeDialog(window)
+	defer endDialog()
+	return mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: window, Title: options.Title,
 		DefaultPath: options.DefaultPath, Directory: options.Directory, Multiple: options.Multiple, Filters: options.nativeFilters()})
 }
 
 func (s *DesktopShell) Save(ctx context.Context, options fileDialog) (string, error) {
-	s.dock.dialogs.Add(1)
-	defer s.dock.dialogs.Add(-1)
-	return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: mygo.CallerWindow(ctx), Title: options.Title,
+	window := mygo.CallerWindow(ctx)
+	endDialog := s.beginNativeDialog(window)
+	defer endDialog()
+	return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: window, Title: options.Title,
 		DefaultPath: options.DefaultPath, Filters: options.nativeFilters()})
 }
 
 func (s *DesktopShell) Message(ctx context.Context, text, title string, kind mygo.MessageType, labels []string, cancel int) (int, error) {
-	s.dock.dialogs.Add(1)
-	defer s.dock.dialogs.Add(-1)
-	result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: mygo.CallerWindow(ctx), Title: title, Message: text,
+	window := mygo.CallerWindow(ctx)
+	endDialog := s.beginNativeDialog(window)
+	defer endDialog()
+	result, err := mygo.Dialog.Message(mygo.MessageOptions{Parent: window, Title: title, Message: text,
 		Type: kind, Buttons: labels, CancelButton: cancel})
 	return result.Button, err
 }

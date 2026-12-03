@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import type { Dispatch, MouseEvent, SetStateAction } from "react";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "../desktop/dialog";
 import { createMainHistoryActions } from "../../features/clipboard/controller/mainHistoryActions";
 import { desktopHistory } from "../desktop/history";
 import { copyHistorySelection, transferWaylandHistorySelection } from "../lib/copyHistorySelection";

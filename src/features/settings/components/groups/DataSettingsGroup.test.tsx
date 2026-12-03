@@ -5,14 +5,8 @@ import DataSettingsGroup from "./DataSettingsGroup";
 const mockInvoke = vi.fn();
 const mockPendingMove = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: (command: string, ...args: unknown[]) => {
-    if (command === "get_pending_data_move") return mockPendingMove();
-    if (command === "pick_profile_directory") return mockOpen(...args);
-    if (command === "profile_move_dialog") {
-      return (args[0] as { buttons?: string[] }).buttons ? mockAsk(...args) : Promise.resolve(true);
-    }
-    return mockInvoke(command, ...args);
-  },
+  invoke: (command: string, ...args: unknown[]) =>
+    command === "get_pending_data_move" ? mockPendingMove() : mockInvoke(command, ...args),
 }));
 
 const mockSave = vi.fn();

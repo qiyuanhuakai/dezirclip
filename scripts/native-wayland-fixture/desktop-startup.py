@@ -1479,26 +1479,29 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                         (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
 
 
-def directory_bookmark_position(trace, label):
-    dialog = compositor_window("Change Data Path")
-    item = visible_control(label, role=Atspi.Role.LABEL)
-    if dialog is None or item is None:
+def native_dialog_position(trace, title, label, role):
+    dialog = compositor_window(title)
+    chooser = visible_control(title, role=Atspi.Role.FILE_CHOOSER)
+    if dialog is None or chooser is None:
+        return None
+    item = visible_control(label, role=role, root=chooser, exact=role == Atspi.Role.PUSH_BUTTON)
+    if item is None:
         return None
     box = Atspi.Component.get_extents(item, Atspi.CoordType.WINDOW)
     if box.width <= 0 or box.height <= 0:
         return None
     protocol = trace.read_text(errors="replace")
-    title = list(re.finditer(r'(xdg_toplevel[@#]\d+)\.set_title\("Change Data Path"\)', protocol))
-    if not title:
+    titles = list(re.finditer(rf'(xdg_toplevel[@#]\d+)\.set_title\("{re.escape(title)}"\)', protocol))
+    if not titles:
         return None
-    toplevel = re.escape(title[-1][1])
+    toplevel = re.escape(titles[-1][1])
     surfaces = re.findall(rf"(xdg_surface[@#]\d+)\.get_toplevel\(new id {toplevel}\)",
-                          protocol[:title[-1].start()])
+                          protocol[:titles[-1].start()])
     if not surfaces:
         return None
     surface = re.escape(surfaces[-1])
     geometry = re.findall(rf"{surface}\.set_window_geometry\((-?\d+), (-?\d+), \d+, \d+\)",
-                          protocol[title[-1].end():])
+                          protocol[titles[-1].end():])
     if not geometry:
         return None
     offset_x, offset_y = map(int, geometry[-1])
@@ -1555,6 +1558,20 @@ def check_profile_migration(executable, pointer):
             if not Atspi.Action.do_action(button, 0):
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
+        def click_native(title, label, role):
+            position = wait(resident, lambda: native_dialog_position(trace, title, label, role),
+                            f"{executable} did not map {label} in the native {title} dialog")
+            point_at(pointer, *position)
+            change_left_button(pointer, True)
+            change_left_button(pointer, False)
+            return position
+
+        def layer_restored(offset):
+            with trace.open("rb") as file:
+                file.seek(offset)
+                changes = re.findall(rb"zwlr_layer_surface_v1[@#]\d+\.set_layer\(([13])\)", file.read())
+            return len(changes) >= 2 and changes[0] == b"1" and changes[-1] == b"3"
+
         try:
             wait(resident, lambda: visible_control(source_marker), f"{executable} did not open the source profile")
             click("Settings")
@@ -1565,12 +1582,16 @@ def check_profile_migration(executable, pointer):
                 raise RuntimeError(f"{executable} did not open Data Management")
             wait(resident, lambda: visible_control(str(source), include_offscreen=True),
                  f"{executable} did not display its original data directory")
+            backup = "Import Clipboard History"
+            click(backup, backup.upper(), include_offscreen=True)
+            offset = trace.stat().st_size
+            click("Browse File...", "BROWSE FILE...", include_offscreen=True)
+            click_native(backup, "Cancel", Atspi.Role.PUSH_BUTTON)
+            wait(resident, lambda: compositor_window(backup) is None and layer_restored(offset),
+                 f"{executable} did not restore the history layer after cancelling the backup picker")
+            click("Cancel", "CANCEL")
             click("Change", "CHANGE", include_offscreen=True)
-            position = wait(resident, lambda: directory_bookmark_position(trace, bookmark),
-                            f"{executable} did not map its native directory bookmark")
-            point_at(pointer, *position)
-            change_left_button(pointer, True)
-            change_left_button(pointer, False)
+            position = click_native("Change Data Path", bookmark, Atspi.Role.LABEL)
             wait(resident, lambda: visible_control(destination.name, role=Atspi.Role.TOGGLE_BUTTON),
                  f"{executable} did not navigate to the bookmarked directory at {position}")
             chooser = wait(resident, lambda: visible_control("Change Data Path", role=Atspi.Role.FILE_CHOOSER),
@@ -1592,7 +1613,7 @@ def check_profile_migration(executable, pointer):
                 raise RuntimeError(f"{executable} could not exit for restart")
             wait(None, lambda: visible_control(source_marker), f"{executable} did not recover its original history")
             wait(None, lambda: visible_control(destination_marker), f"{executable} did not start on the destination profile")
-            return "passed"
+            return {"backup_picker_cancel": True, "profile_restart": True}
         finally:
             try:
                 os.killpg(resident.pid, signal.SIGTERM)

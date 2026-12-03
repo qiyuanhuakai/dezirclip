@@ -61,10 +61,10 @@ func (n *nativeMain) changeThemeFile(action nativeThemeAction, selected protocol
 	n.appearanceBusy, n.notice = true, ""
 	session, epoch, window := n.session, n.history.State().PrivacyEpoch, n.window
 	language := n.language()
-	n.shell.dock.dialogs.Add(1)
+	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
 		path, confirmed, err := pickThemeFile(window, language, action, selected)
-		n.shell.dock.dialogs.Add(-1)
+		endDialog()
 		var notice string
 		refresh := false
 		if err != nil {

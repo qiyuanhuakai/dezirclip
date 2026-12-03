@@ -63,6 +63,18 @@ pub(crate) struct LayerPanel {
     window: gtk::Window,
 }
 
+#[derive(Default)]
+struct LayerObstructions {
+    selector_depth: usize,
+    dialogs: std::collections::HashSet<u32>,
+}
+
+impl LayerObstructions {
+    fn is_empty(&self) -> bool {
+        self.selector_depth == 0 && self.dialogs.is_empty()
+    }
+}
+
 impl LayerPanel {
     pub(crate) fn supported() -> bool {
         LayerApi::get().is_some_and(|api| unsafe { (api.supported)() != 0 })
@@ -186,32 +198,61 @@ impl LayerPanel {
 
     fn set_history_behind_selector(app: &tauri::AppHandle, behind: bool) {
         use tauri::Manager;
-        let Some(main) = app.get_webview_window("main") else {
+        let Some(main) = app.get_webview_window("main").and_then(|window| Self::existing(&window)) else {
             return;
         };
-        Self::set_behind_dialog(&main, behind);
+        main.update_obstructions(|state| {
+            if behind {
+                state.selector_depth += 1;
+            } else {
+                state.selector_depth = state.selector_depth.saturating_sub(1);
+            }
+        });
     }
 
-    pub(crate) fn set_behind_dialog(webview: &tauri::WebviewWindow, behind: bool) {
-        const BOTTOM_LAYER: c_int = 1;
-        const DEPTH_KEY: &str = "dezirclip-layer-dialog-depth";
-        let Some(main) = Self::existing(webview) else {
-            return;
-        };
-        // The count belongs to this GtkWindow. The selector and a native dialog can
-        // overlap, and either can close while the other is still mapped.
-        let (old, new) = unsafe {
-            let old = main.window.steal_data::<usize>(DEPTH_KEY).unwrap_or_default();
-            let new = if behind { old + 1 } else { old.saturating_sub(1) };
-            main.window.set_data(DEPTH_KEY, new);
-            (old, new)
-        };
-        if (old == 0) == (new == 0) {
-            return;
+    pub(crate) fn begin_dialog(webview: &tauri::WebviewWindow) -> Option<u32> {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        let panel = Self::existing(webview)?;
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        panel.update_obstructions(|state| {
+            state.dialogs.insert(id);
+        });
+        Some(id)
+    }
+
+    pub(crate) fn end_dialog(webview: &tauri::WebviewWindow, id: u32) {
+        if let Some(panel) = Self::existing(webview) {
+            panel.update_obstructions(|state| {
+                state.dialogs.remove(&id);
+            });
         }
-        let layer = if new == 0 { OVERLAY } else { BOTTOM_LAYER };
-        unsafe { (main.api.layer)(main.pointer(), layer); }
-        main.window.queue_draw();
+    }
+
+    pub(crate) fn reset_dialogs(webview: &tauri::WebviewWindow) {
+        if let Some(panel) = Self::existing(webview) {
+            panel.update_obstructions(|state| state.dialogs.clear());
+        }
+    }
+
+    fn update_obstructions(&self, change: impl FnOnce(&mut LayerObstructions)) {
+        const BOTTOM_LAYER: c_int = 1;
+        const OBSTRUCTIONS: &str = "dezirclip-layer-obstructions";
+        // GtkWindow owns this data. All of its access runs on the GTK main thread.
+        let mut state = unsafe {
+            self.window.steal_data::<LayerObstructions>(OBSTRUCTIONS).unwrap_or_default()
+        };
+        let was_clear = state.is_empty();
+        change(&mut state);
+        let clear = state.is_empty();
+        if !clear {
+            unsafe { self.window.set_data(OBSTRUCTIONS, state); }
+        }
+        if clear != was_clear {
+            let layer = if clear { OVERLAY } else { BOTTOM_LAYER };
+            unsafe { (self.api.layer)(self.pointer(), layer); }
+            self.window.queue_draw();
+        }
     }
 
     pub(crate) fn cover_output_without_input(webview: &tauri::WebviewWindow) -> Option<Self> {

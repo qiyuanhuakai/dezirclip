@@ -264,12 +264,15 @@ func (n *nativeMain) chooseBackground(label string) {
 	n.appearanceBusy, n.notice = true, ""
 	window, session, language := n.window, n.session, n.language()
 	wasVisible, visibility := window.IsVisible(), n.shell.lifecycle.VisibilityRevision()
+	// Keep docking suspended until the picker returns focus to this window.
 	n.shell.dock.dialogs.Add(1)
+	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent: window, Title: label,
 			Filters: []mygo.FileFilter{{Name: language.text("native_background_file_filter"), Extensions: []string{"png", "jpg", "jpeg", "webp", "gif"}}},
 		})
+		endDialog()
 		var notice string
 		var savedPath string
 		if err != nil {

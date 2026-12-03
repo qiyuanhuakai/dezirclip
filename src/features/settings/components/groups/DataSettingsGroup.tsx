@@ -3,7 +3,7 @@ import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { displayPath } from "../../utils/displayPath";
 import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -188,7 +188,8 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
         const request = restore.beginPicker();
         setPicking(true);
         try {
-            const path = await open({ multiple: false, filters: [{ name: "Backup", extensions: ["json", "dzc", "tiez"] }] });
+            const path = await open({ title: t("data.import.title"), multiple: false,
+                filters: [{ name: "Backup", extensions: ["json", "dzc", "tiez"] }] });
             if (!path) return;
             const source = restore.select(request, path, authority);
             if (!source) return;
@@ -348,15 +349,13 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
                     current.epoch === access.epoch && !current.sessionActive;
             },
         }, {
-            select: directory => invoke("pick_profile_directory", { title, directory }),
-            confirm: path => invoke("profile_move_dialog", {
-                title, text: t("data_move_confirm").replace("{path}", displayPath(path)),
-                buttons: [t("confirm"), t("cancel")],
+            select: defaultPath => open({ directory: true, multiple: false, title, defaultPath }),
+            confirm: path => ask(t("data_move_confirm").replace("{path}", displayPath(path)), {
+                title, kind: "warning", okLabel: t("confirm"), cancelLabel: t("cancel"),
             }),
             moved: async ({ reconnect }) => {
-                await invoke("profile_move_dialog", {
-                    title: t("notice"), text: t(reconnect ? "data_move_reconnect" : "data_move_success"),
-                });
+                await message(t(reconnect ? "data_move_reconnect" : "data_move_success"),
+                    { title: t("notice"), kind: "info" });
             },
         });
     };

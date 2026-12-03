@@ -241,8 +241,9 @@ def inside():
                 report["screenshot_launchers"] = screenshots
                 run("profile-migration", [*desktop_command, "--profile-migration"], env, timeout=55)
                 profile_migration = json.loads((root / "profile-migration.json").read_text())
-                if profile_migration != {"dezirclip": "passed", "dzc-desktop": "passed"}:
-                    raise RuntimeError("Both desktops must select a data directory, migrate and restart on the new profile")
+                expected_profile = {"backup_picker_cancel": True, "profile_restart": True}
+                if profile_migration != {"dezirclip": expected_profile, "dzc-desktop": expected_profile}:
+                    raise RuntimeError("Both desktops must cancel the native backup picker and restart on a migrated profile")
                 report["profile_migration"] = profile_migration
         if config["desktop_only"]:
             report["status"] = "passed"

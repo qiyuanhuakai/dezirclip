@@ -227,6 +227,18 @@ fn main() {
                 .build(),
         );
 
+    #[cfg(target_os = "linux")]
+    {
+        builder = builder.on_page_load(|webview, payload| {
+            use tauri::{webview::PageLoadEvent, Manager};
+            if payload.event() == PageLoadEvent::Started {
+                if let Some(window) = webview.get_webview_window(webview.label()) {
+                    app::commands::native_dialog_cmd::reset_native_dialogs(window);
+                }
+            }
+        });
+    }
+
     if !dzc_platform::runtime::is_native_wayland() {
         builder = builder.plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -357,8 +369,8 @@ fn main() {
             app::commands::open_data_folder,
             app::commands::set_data_path,
             app::commands::get_pending_data_move,
-            app::commands::pick_profile_directory,
-            app::commands::profile_move_dialog,
+            app::commands::native_dialog_cmd::begin_native_dialog,
+            app::commands::native_dialog_cmd::end_native_dialog,
             app::commands::toggle_autostart,
             app::commands::is_autostart_enabled,
             app::commands::set_windows_clipboard_history,

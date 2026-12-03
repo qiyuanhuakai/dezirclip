@@ -194,10 +194,12 @@ func (n *nativeMain) changeEmojiFavorites(action string, paths []string, choose 
 		var err error
 		var order []string
 		if choose {
+			endDialog := n.shell.beginNativeDialog(window)
 			paths, err = mygo.Dialog.Open(mygo.OpenDialogOptions{
 				Parent: window, Title: language.text("emoji_add_files", "Add favorite images"), Multiple: true,
 				Filters: []mygo.FileFilter{{Name: language.text("native_images"), Extensions: []string{"png", "jpg", "jpeg", "webp", "gif"}}},
 			})
+			endDialog()
 		}
 		if err == nil && len(paths) > 0 {
 			ctx, cancel := context.WithTimeout(session, 30*time.Second)

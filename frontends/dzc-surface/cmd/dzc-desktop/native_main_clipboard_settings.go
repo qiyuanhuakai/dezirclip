@@ -76,14 +76,15 @@ func (n *nativeMain) saveGameMode(session context.Context, state protocol.Runtim
 		return false, err
 	}
 	if !admin {
-		n.shell.dock.dialogs.Add(1)
+		window := n.window
+		endDialog := n.shell.beginNativeDialog(window)
 		result, err := mygo.Dialog.Message(mygo.MessageOptions{
-			Parent: n.window, Title: language.text("admin_required"),
+			Parent: window, Title: language.text("admin_required"),
 			Message: language.text("game_mode_admin_required"), Type: mygo.MessageWarning,
 			Buttons:       []string{language.text("common_confirm"), language.text("common_cancel")},
 			DefaultButton: 1, CancelButton: 1,
 		})
-		n.shell.dock.dialogs.Add(-1)
+		endDialog()
 		if err != nil || result.Button != 0 {
 			return false, err
 		}

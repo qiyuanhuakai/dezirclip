@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 func (n *nativeMain) profileSettings(c *ui.Context) {
@@ -110,7 +109,7 @@ func (n *nativeMain) chooseProfileDirectory() {
 	}
 	n.mutating, n.notice = true, ""
 	session, window, language := n.session, n.window, n.language()
-	endDialog := n.beginProfileDialog(window)
+	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
 		title := language.text("change_data_path")
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
@@ -201,19 +200,10 @@ func (n *nativeMain) profileMessage(window *mygo.Window, language nativeLanguage
 	if window.IsDestroyed() || !window.IsVisible() {
 		return
 	}
-	endDialog := n.beginProfileDialog(window)
+	endDialog := n.shell.beginNativeDialog(window)
 	defer endDialog()
 	_, _ = mygo.Dialog.Message(mygo.MessageOptions{
 		Parent: window, Title: language.text("notice"), Message: message, Type: kind,
 		Buttons: []string{language.text("common_confirm", "OK")},
 	})
-}
-
-func (n *nativeMain) beginProfileDialog(window *mygo.Window) func() {
-	n.shell.dock.dialogs.Add(1)
-	mygo.RunOnMain(func() { platform.SetHistoryBehindDialog(window, true) })
-	return func() {
-		mygo.RunOnMain(func() { platform.SetHistoryBehindDialog(window, false) })
-		n.shell.dock.dialogs.Add(-1)
-	}
 }

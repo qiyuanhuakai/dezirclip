@@ -10,7 +10,7 @@ import { concealSensitiveEntry, isSensitiveEntry } from '../../../shared/lib/pri
 import { clearRichTextSnapshots } from '../../../shared/lib/richTextSnapshot';
 import type { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { schedulePreview } from '../../../shared/lib/previewQueue';
-import { ask } from '@tauri-apps/plugin-dialog';
+import { ask } from '../../../shared/desktop/dialog';
 import { capturePrivacyMetadataIntent, needsMetadataPersistenceConfirmation, privacyMetadataWriteArgs } from '../../../shared/lib/privacyMetadataIntent';
 import type { PrivacyMetadataIntent } from '../../../shared/lib/privacyMetadataIntent';
 import { matchesEntryIdentity } from '../../../shared/lib/historyIdentity';

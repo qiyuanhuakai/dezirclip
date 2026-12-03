@@ -8,7 +8,7 @@ import { invoke } from "../../../shared/lib/desktopInvoke";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import type { FavoriteFileDrop } from "../../app/hooks/useNativeFileDrop";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../../../shared/desktop/dialog";
 import { EmojiAddTile, EmojiFavoritesPanel, EmojiFavoriteTile } from "@deziro/ui-react/components/EmojiFavoriteTiles";
 import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";

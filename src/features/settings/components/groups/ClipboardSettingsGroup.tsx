@@ -8,7 +8,7 @@ import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
-import { ask, message } from "@tauri-apps/plugin-dialog";
+import { ask, message } from "../../../../shared/desktop/dialog";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import ThemedSelect from "../ThemedSelect";
 import { resolveRichTextSnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshotCache";

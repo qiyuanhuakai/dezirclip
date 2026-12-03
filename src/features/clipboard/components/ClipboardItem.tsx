@@ -41,7 +41,7 @@ import { resolveContextMenuPoint } from "./contextMenuPosition";
 import { beginPrivacyAccess, capturePrivacyFeedbackAccess, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, submitPrivacyFeedback, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createPrivacyFeedback } from "../../../shared/lib/privacyFeedback";
 import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "../../../shared/desktop/dialog";
 import { capturePrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
 import type { PrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
 

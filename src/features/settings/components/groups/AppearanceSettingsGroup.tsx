@@ -7,7 +7,7 @@ import { SettingHelp } from "../SettingHelp";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
-import { open, message } from "@tauri-apps/plugin-dialog";
+import { open, message } from "../../../../shared/desktop/dialog";
 import { SettingsGroupHeader } from "@deziro/ui-react/components/SettingsSectionCard";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import type { Locale } from "../../../../shared/types";

@@ -59,10 +59,10 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 	session, window, language := n.session, n.window, n.language()
 	restoring, encrypted := form.BeginSelection()
 	authority := n.backupAuthority()
-	n.shell.dock.dialogs.Add(1)
+	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
 		path, err := native.PickBackupFile(window, title, language.text, restoring, encrypted)
-		n.shell.dock.dialogs.Add(-1)
+		endDialog()
 		n.update(session, func() {
 			n.mutating = false
 			if n.backup != form {

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { SettingsThemeManager } from "@deziro/ui-react/components/SettingsAppearance";
 import { invoke } from "../../../shared/lib/desktopInvoke";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ask, open, save } from "../../../shared/desktop/dialog";
 import { getCustomTheme, getCustomThemes, replaceCustomThemes, subscribeCustomThemes } from "../../../shared/lib/themeCatalog";
 import { MAX_CUSTOM_THEMES, parseThemePackage } from "../../../shared/lib/themePackage";
 import { themes as builtinThemes } from "../../../../design/themes.json";
