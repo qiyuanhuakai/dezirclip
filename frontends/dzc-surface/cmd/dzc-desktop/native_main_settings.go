@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -39,6 +40,7 @@ func (n *nativeMain) openSettings() {
 }
 
 func (n *nativeMain) closeSettings() {
+	n.preferenceController.CancelReset(n.preferenceController.ResetConfirmation())
 	if !n.profile.Locked() {
 		n.profile.CancelSelection()
 		n.showSettings = false
@@ -183,8 +185,12 @@ func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) 
 		Reset: n.text("reset_defaults"), Compact: compact,
 		ResetDisabled: n.settingsResetUnavailable(),
 		OnFeedback:    func() { open(desktopProjectURL + "/issues") },
-		OnReset:       func() { n.resetOpen = true },
-		OnWebsite:     func() { open(desktopProjectURL) },
+		OnReset: func() {
+			if !n.settingsResetUnavailable() {
+				n.preferenceController.RequestReset(preferenceScope(n.history.State()))
+			}
+		},
+		OnWebsite: func() { open(desktopProjectURL) },
 	})
 }
 
@@ -194,9 +200,9 @@ func (n *nativeMain) settingsResetUnavailable() bool {
 		n.capturing || n.savingShortcut || n.appearanceBusy || n.queueCount.View().Clearing
 }
 
-func (n *nativeMain) confirmSettingsReset() {
-	state := n.history.State()
-	if n.settingsResetUnavailable() {
+func (n *nativeMain) confirmSettingsReset(reset *preferences.Reset) {
+	scope := preferenceScope(n.history.State())
+	if !n.preferenceController.ConfirmReset(reset, scope, !n.showSettings || n.settingsResetUnavailable()) {
 		return
 	}
 	n.mutating, n.notice = true, ""
@@ -204,9 +210,9 @@ func (n *nativeMain) confirmSettingsReset() {
 	go func() {
 		// The reset event can renew the presentation before the resident
 		// acknowledges the completed request. Keep its bounded reply read alive.
-		err := n.shell.ResetSettings(context.WithoutCancel(session), state.PrivacyEpoch)
+		err := n.shell.ResetSettings(context.WithoutCancel(session), scope.Epoch)
 		n.update(session, func() {
-			if err != nil {
+			if err != nil && n.preferenceController.ResetFailed(reset, preferenceScope(n.history.State())) {
 				n.mutating = false
 				n.notice = n.text("reset_failed") + err.Error()
 			}

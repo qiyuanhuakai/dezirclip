@@ -87,7 +87,6 @@ type nativeMain struct {
 	menu                  uikit.ContextMenu
 	menuTransformsLoading bool
 	preferenceController  preferences.Controller
-	resetOpen             bool
 	privacyKindsOpen      bool
 	privacyCustomOpen     bool
 	focusPrivacyRules     bool
@@ -174,7 +173,6 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.capturing, n.captureError = false, ""
 	n.screenshotCapability = nativeScreenshotUnchecked
 	n.profile.Retire()
-	n.resetOpen = false
 	n.clearHistoryOpen = false
 	n.menuTransformsLoading = false
 	n.preferenceController.Retire(keepView)
@@ -523,7 +521,8 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 	}
 	if reset {
 		n.sourceExclusions, n.customPrivacyRules = privacytexts.Draft{}, privacytexts.Draft{}
-		n.mutating, n.resetOpen = false, false
+		n.mutating = false
+		n.preferenceController.ResetApplied()
 		n.resetOpacityPreviews()
 	}
 	historyUpdate := n.history.ApplyEvents(events)

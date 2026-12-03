@@ -22,6 +22,10 @@ type Read struct {
 	revision uint64
 }
 
+type Reset struct {
+	scope Scope
+}
+
 type ReadResult uint8
 
 const (
@@ -31,10 +35,12 @@ const (
 )
 
 type Controller struct {
-	writes   map[string]*Write
-	read     *Read
-	revision uint64
-	dirty    bool
+	writes            map[string]*Write
+	read              *Read
+	revision          uint64
+	dirty             bool
+	resetConfirmation *Reset
+	resetting         *Reset
 }
 
 func (c *Controller) Pending(key string) bool {
@@ -52,6 +58,7 @@ func (c *Controller) Reading() bool {
 func (c *Controller) Retire(keepOptimisticValues bool) {
 	c.read = nil
 	c.dirty = false
+	c.ResetApplied()
 	if !keepOptimisticValues {
 		c.writes = nil
 		return
@@ -59,6 +66,46 @@ func (c *Controller) Retire(keepOptimisticValues bool) {
 	for _, write := range c.writes {
 		write.retired = true
 	}
+}
+
+func (c *Controller) RequestReset(scope Scope) {
+	if scope.Host != "" && c.resetConfirmation == nil && c.resetting == nil && !c.HasWrites() {
+		c.resetConfirmation = &Reset{scope: scope}
+	}
+}
+
+func (c *Controller) ResetConfirmation() *Reset { return c.resetConfirmation }
+
+func (c *Controller) CancelReset(reset *Reset) {
+	if c.resetConfirmation == reset {
+		c.resetConfirmation = nil
+	}
+}
+
+func (c *Controller) ConfirmReset(reset *Reset, scope Scope, blocked bool) bool {
+	if reset == nil || c.resetConfirmation != reset {
+		return false
+	}
+	c.resetConfirmation = nil
+	if blocked || reset.scope != scope || c.HasWrites() {
+		return false
+	}
+	c.resetting = reset
+	return true
+}
+
+// A successful acknowledgement still waits for the Host's settings-reset event.
+func (c *Controller) ResetFailed(reset *Reset, scope Scope) bool {
+	if reset == nil || c.resetting != reset {
+		return false
+	}
+	c.resetting = nil
+	return reset.scope == scope
+}
+
+func (c *Controller) ResetApplied() {
+	c.resetConfirmation = nil
+	c.resetting = nil
 }
 
 func (c *Controller) Displayed(saved map[string]string, key, fallback string) string {

@@ -262,9 +262,13 @@ func (n *nativeMain) view(c *ui.Context) {
 		}
 		form.focused = form.focusInRow
 	}
-	if n.showSettings && n.resetOpen {
-		kit.ConfirmDialog(c, &n.resetOpen, n.text("reset_defaults"), n.text("reset_confirm"),
-			n.text("common_cancel"), n.text("common_confirm"), n.confirmSettingsReset)
+	if reset := n.preferenceController.ResetConfirmation(); n.showSettings && reset != nil {
+		open := true
+		kit.ConfirmDialog(c, &open, n.text("reset_defaults"), n.text("reset_confirm"),
+			n.text("common_cancel"), n.text("common_confirm"), func() { n.confirmSettingsReset(reset) })
+		if !open {
+			n.preferenceController.CancelReset(reset)
+		}
 	}
 	if n.showSettings && n.winV.confirm {
 		kit.ConfirmDialog(c, &n.winV.confirm, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),

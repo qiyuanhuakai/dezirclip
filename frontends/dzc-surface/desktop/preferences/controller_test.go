@@ -59,3 +59,28 @@ func TestRenewingPresentationKeepsDisplayWithoutAcceptingOldWrite(t *testing.T) 
 		t.Fatal("the new presentation should display its newly loaded settings")
 	}
 }
+
+func TestResetConfirmationAndReceiptBelongToTheirPresentation(t *testing.T) {
+	var c Controller
+	original := Scope{Host: "first", Epoch: 2}
+	current := Scope{Host: "second", Epoch: 2}
+	c.RequestReset(original)
+	old := c.ResetConfirmation()
+	if old == nil || c.ConfirmReset(old, current, false) {
+		t.Fatal("a replacement Host cannot accept the old confirmation")
+	}
+	c.RequestReset(current)
+	reset := c.ResetConfirmation()
+	c.CancelReset(old)
+	if reset == nil || !c.ConfirmReset(reset, current, false) {
+		t.Fatal("a late cancel should leave the current confirmation available")
+	}
+	c.RequestReset(current)
+	if c.ResetConfirmation() != nil {
+		t.Fatal("a second reset confirmation opened before the first completed")
+	}
+	c.ResetApplied()
+	if c.ResetFailed(reset, current) {
+		t.Fatal("a failure reported after the reset event should not change the live result")
+	}
+}
