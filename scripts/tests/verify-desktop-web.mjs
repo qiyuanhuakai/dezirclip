@@ -685,19 +685,29 @@ try {
   await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("ring", "93", "left"));
   const ringText = page.getByRole("button", { name: "Quick paste text", exact: true });
   const ringLink = page.getByRole("button", { name: "Link", exact: true });
+  const ringEdge = page.getByRole("button", { name: "Collapse Quick Paste", exact: true });
   await ringText.waitFor({ timeout: 5000 });
-  await page.getByRole("button", { name: "Collapse Quick Paste", exact: true }).evaluate(button => button.click());
+  await ringEdge.evaluate(button => button.click());
   await page.getByRole("button", { name: "Expand Quick Paste", exact: true }).waitFor({ timeout: 5000 });
   await page.setViewportSize({ width: 24, height: 76 });
   await page.mouse.move(12, 38);
   await ringLink.waitFor({ timeout: 5000 });
   await page.setViewportSize({ width: 224, height: 440 });
+  // The native window expands around the edge handle. The browser only resizes its viewport.
+  await ringEdge.hover({ timeout: 5000 });
   await ringLink.dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
   assert.equal(await ringLink.getAttribute("aria-pressed"), "false", "layout-only pointer entry must keep the selected category");
   await ringText.waitFor({ timeout: 5000 });
-  const linkLabel = await ringLink.locator(".quick-paste-ring__label").boundingBox();
-  assert.ok(linkLabel);
-  await page.mouse.move(linkLabel.x + linkLabel.width / 2, linkLabel.y + linkLabel.height / 2);
+  const linkPoint = await ringLink.evaluate(sector => {
+    const label = sector.querySelector(".quick-paste-ring__label")?.getBoundingClientRect();
+    if (!label) throw new Error("Quick Paste link sector has no label");
+    const bounds = sector.getBoundingClientRect();
+    return {
+      x: label.left + label.width / 2 - bounds.left - sector.clientLeft,
+      y: label.top + label.height / 2 - bounds.top - sector.clientTop,
+    };
+  });
+  await ringLink.hover({ position: linkPoint, timeout: 5000 });
   await page.getByRole("button", { name: "Quick paste link", exact: true }).waitFor({ timeout: 5000 });
   await page.setViewportSize(fullViewport);
   const diagnosticURL = new URL(page.url());
