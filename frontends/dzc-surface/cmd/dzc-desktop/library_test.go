@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"image"
 	"image/png"
 	"maps"
@@ -1154,9 +1155,27 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.Entry(ctx, stale); err == nil {
 		t.Fatal("accepted another Host instance")
 	}
-	if err := library.EditTag(ctx, "create", "extra", "", epoch); err != nil {
-		t.Fatal(err)
+	tagAuthority := protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}
+	tagScope := protocol.LibraryStateParams{ServiceInstanceId: instance, ExpectedEpoch: epoch}
+	otherTagScope := tagScope
+	otherTagScope.ServiceInstanceId = "other-instance"
+	if err := library.EditTag(ctx, "create", "wrong-profile", "", otherTagScope); !errors.Is(err, client.ErrProtocol) {
+		t.Fatalf("tag creation through a replacement Host: %v", err)
 	}
+	applyCatalog := func(action tagedit.Action, selected, value string) {
+		t.Helper()
+		form := tagedit.NewCatalogForm(tagAuthority, action, selected)
+		form.Value = value
+		request, _ := form.Begin(tagAuthority, selected, nil)
+		if request == nil {
+			t.Fatalf("tag form rejected %s", action)
+		}
+		err := library.EditTag(ctx, string(request.Action), request.Name, request.NewName, request.Scope)
+		if !form.Finish(request, tagAuthority, selected, err) {
+			t.Fatalf("tag write %s: %v", action, err)
+		}
+	}
+	applyCatalog(tagedit.Create, "", "extra")
 	pinned := true
 	mutation := protocol.DesktopMutationParams{Id: params.Id, ServiceInstanceId: instance, ExpectedEpoch: epoch, Action: "pin", Pinned: &pinned}
 	if id, err := library.MutateEntry(ctx, mutation); err != nil || id != params.Id {
@@ -1165,14 +1184,25 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err := library.ReorderPins(ctx, [][2]int64{{params.Id, 6}}, epoch); err != nil {
 		t.Fatal(err)
 	}
-	newTags := []string{"extra"}
-	mutation.Action, mutation.Pinned, mutation.Tags = "tags", nil, &newTags
-	if _, err := library.MutateEntry(ctx, mutation); err != nil {
+	tagReader := library.reader()
+	rowBeforeTags, _, err := tagReader.Summary(ctx, params)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := library.EditTag(ctx, "rename", "extra", "renamed", epoch); err != nil {
-		t.Fatal(err)
+	entryTags := tagedit.NewEntryForm(tagAuthority, rowBeforeTags)
+	for _, name := range rowBeforeTags.Tags {
+		entryTags.Remove(name)
 	}
+	entryTags.Name = "extra"
+	entryChange, _ := entryTags.Begin(tagAuthority)
+	if entryChange == nil {
+		t.Fatal("entry tag form rejected the real summary")
+	}
+	err = entryChange.Apply(ctx, tagReader.Summary, library.MutateEntry)
+	if !entryTags.Finish(entryChange, tagAuthority, err) {
+		t.Fatalf("edit tags on the real entry: %v", err)
+	}
+	applyCatalog(tagedit.Rename, "extra", "renamed")
 	entry, err = library.Entry(ctx, params)
 	if err != nil || !entry.IsPinned || entry.PinnedOrder != 6 || len(entry.Tags) != 1 || entry.Tags[0] != "renamed" {
 		t.Fatalf("stored row metadata: %+v %v", entry, err)
@@ -1204,6 +1234,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if rows, err := library.Page(ctx, search, epoch); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatalf("deleted row remained searchable: %+v %v", rows, err)
 	}
+	applyCatalog(tagedit.Remove, "renamed", "")
 	manual := protocol.ManualEntryParams{ContentType: "text", Tags: []string{"manual"}, ExpectedEpoch: epoch, ServiceInstanceId: instance}
 	body := strings.Repeat("文字🎋 ", 24000)
 	id, err := library.AddManual(ctx, body, manual)
@@ -1267,7 +1298,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.Page(ctx, search, epoch); err == nil {
 		t.Fatal("accepted stale search")
 	}
-	if err := library.EditTag(ctx, "create", "stale", "", epoch); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodePrivacyEpochChanged {
+	if err := library.EditTag(ctx, "create", "stale", "", tagScope); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodePrivacyEpochChanged {
 		t.Fatalf("stale metadata edit: %v", err)
 	}
 	var saved protocol.DesktopMutationResult

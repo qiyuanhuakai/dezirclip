@@ -6,7 +6,35 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 )
+
+func TestNativeTagFormsCloseAfterHostReplacementAtTheSameEpoch(t *testing.T) {
+	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4}
+	other := protocol.RuntimeState{ServiceInstanceId: "host-b", PrivacyEpoch: 4}
+	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
+	n := nativeMain{tagLibrary: tags, session: context.Background()}
+	n.history.Reset(state, n.historyFilter())
+	n.startTagDialog(tags, tagedit.Rename)
+	dialog := tags.dialog
+	if dialog == nil {
+		t.Fatal("the original tag form did not open")
+	}
+	dialog.form.Value = "Notes"
+	n.history.Reset(other, n.historyFilter())
+	n.commitTagDialog(tags, dialog)
+	if tags.dialog != nil || n.mutating {
+		t.Fatal("the old catalog form was not dismissed before dispatch")
+	}
+
+	editor := &nativeTagEditor{form: tagedit.NewEntryForm(state, protocol.DesktopEntry{Id: 7}), open: true}
+	editor.form.Name = "Notes"
+	n.tags = editor
+	n.saveTags(editor)
+	if n.tags != nil || n.mutating {
+		t.Fatal("the old entry form was not dismissed before dispatch")
+	}
+}
 
 func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 	removed, retained := nativeCardKey{id: 7}, nativeCardKey{id: 9}

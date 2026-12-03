@@ -91,6 +91,11 @@ GO_CONTROLLER_CASES = {
         "TestPrivacyDraftRetainsOriginalValueAndScope",
     ),
     "desktop/tagbatch": ("TestConfirmationBindsSelectedQueryAndCurrentOwner",),
+    "desktop/tagedit": (
+        "TestCatalogFormKeepsOriginalHostAndSelection",
+        "TestCatalogFormSelectsDuplicateWithoutWriting",
+        "TestEntryTagFormRejectsConflictsAndWritesOnlyTheBoundEntry",
+    ),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
         "TestQRControllerDropsPreviewAfterClose",
@@ -118,6 +123,7 @@ GO_CONTROLLER_CASES = {
         "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/settings",
         "TestNativeCoveredHistoryDefersReadsUntilPanelCloses/emoji",
         "TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions",
+        "TestNativeTagFormsCloseAfterHostReplacementAtTheSameEpoch",
         "TestNativeBackupFormatsAndReplaceConfirmation",
         "TestNativeEmojiSwitchKeepsPanelAndHistory",
         "TestNativePrivacyRuleConfirmationStaysInItsCard",

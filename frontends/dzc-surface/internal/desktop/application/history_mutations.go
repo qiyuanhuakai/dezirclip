@@ -140,10 +140,12 @@ func ShareEntry(ctx context.Context, owner *client.Client, params protocol.Share
 	return result.Performed, err
 }
 
-func EditTag(ctx context.Context, owner *client.Client, action string, name string, newName string, epoch uint64) error {
-	instance := owner.Hello().State.ServiceInstanceId
+func EditTag(ctx context.Context, owner *client.Client, action, name, newName string, scope protocol.LibraryStateParams) error {
+	if scope.ServiceInstanceId == "" || scope.ServiceInstanceId != owner.Hello().State.ServiceInstanceId {
+		return client.ErrProtocol
+	}
 	var method protocol.Method
-	var params any = protocol.LibraryTagParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Name: name}
+	var params any = protocol.LibraryTagParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Name: name}
 	switch action {
 	case "create":
 		method = protocol.MethodDesktopTagsCreate
@@ -151,7 +153,7 @@ func EditTag(ctx context.Context, owner *client.Client, action string, name stri
 		method = protocol.MethodDesktopTagsRemove
 	case "rename":
 		method = protocol.MethodDesktopTagsRename
-		params = protocol.LibraryRenameParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Name: name, NewName: newName}
+		params = protocol.LibraryRenameParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Name: name, NewName: newName}
 	default:
 		return client.ErrProtocol
 	}

@@ -89,8 +89,8 @@ func (l *Library) TagColors(ctx context.Context, epoch uint64) (json.RawMessage,
 	return l.reader().TagColors(ctx, epoch)
 }
 
-func (l *Library) EditTag(ctx context.Context, action string, name string, newName string, epoch uint64) error {
-	return application.EditTag(ctx, l.owner, action, name, newName, epoch)
+func (l *Library) EditTag(ctx context.Context, action, name, newName string, scope protocol.LibraryStateParams) error {
+	return application.EditTag(ctx, l.owner, action, name, newName, scope)
 }
 
 func (l *Library) edit(ctx context.Context, method protocol.Method, params any) error {

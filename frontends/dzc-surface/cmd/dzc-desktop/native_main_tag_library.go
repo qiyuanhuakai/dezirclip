@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -49,8 +49,8 @@ func (rail *nativeTagRail) names(query string, catalog *nativeTagCatalog) []stri
 }
 
 type nativeTagDialog struct {
-	action, tag, value, message string
-	open, focus                 bool
+	form        *tagedit.CatalogForm
+	open, focus bool
 }
 
 type nativeTagEntryDeletion struct {
@@ -251,7 +251,7 @@ func (n *nativeMain) tagRailChoices(c *ui.Context, kit uikit.Kit, tags *nativeTa
 
 func (n *nativeMain) tagRailAdd(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	if kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "add", Label: n.text("tag_create"), Disabled: n.mutating}).Clicked() {
-		n.startTagDialog(tags, "create")
+		n.startTagDialog(tags, tagedit.Create)
 	}
 }
 
@@ -293,7 +293,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 		}
 		var create func()
 		if !n.mutating {
-			create = func() { n.startTagDialog(tags, "create") }
+			create = func() { n.startTagDialog(tags, tagedit.Create) }
 		}
 		_, pickerOpen := kit.TagNavigation(c, uikit.TagNavigationOptions{
 			Label: n.text("tags"), SearchLabel: n.text("tag_search_label"), CreateLabel: n.text("tag_create"),
@@ -336,11 +336,11 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 				if tags.sort == "count" {
 					sort, sortLabel = "time", n.text("sort_time")
 				}
-				edit := !nativeProtectedTag(tags.selected)
+				edit := !tagedit.IsReserved(tags.selected)
 				return []uikit.MenuAction{
 					{Label: sortLabel, Run: func() { tags.sort = sort; n.editQuery(false) }},
-					{Label: n.text("tag_rename"), Disabled: !edit, Run: func() { n.startTagDialog(tags, "rename") }},
-					{Label: n.text("tag_remove"), Disabled: !edit, Run: func() { n.startTagDialog(tags, "remove") }},
+					{Label: n.text("tag_rename"), Disabled: !edit, Run: func() { n.startTagDialog(tags, tagedit.Rename) }},
+					{Label: n.text("tag_remove"), Disabled: !edit, Run: func() { n.startTagDialog(tags, tagedit.Remove) }},
 				}
 			})
 		}
@@ -398,48 +398,47 @@ func (n *nativeMain) confirmTagEntryDelete(tags *nativeTagLibrary, dialog *nativ
 	n.startRowAction(dialog.ref, history.Delete, false, true)
 }
 
-func (n *nativeMain) startTagDialog(tags *nativeTagLibrary, action string) {
-	n.resetPreviewSelection()
-	tags.dialog = &nativeTagDialog{action: action, tag: tags.selected, open: true, focus: true}
-	if action == "rename" {
-		tags.dialog.value = tags.selected
+func (n *nativeMain) startTagDialog(tags *nativeTagLibrary, action tagedit.Action) {
+	if n.tagLibrary != tags || !n.canOpenHistoryDialog() {
+		return
 	}
-}
-
-func nativeProtectedTag(name string) bool {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "sensitive", "password", "密码":
-		return true
+	if form := tagedit.NewCatalogForm(n.history.State(), action, tags.selected); form != nil {
+		n.resetPreviewSelection()
+		tags.dialog = &nativeTagDialog{form: form, open: true, focus: true}
 	}
-	return false
 }
 
 func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	dialog := tags.dialog
+	form := dialog.form
+	if !form.BoundTo(n.history.State(), tags.selected) {
+		tags.dialog = nil
+		return
+	}
 	title, confirm := n.text("tag_create"), n.text("native_create")
-	switch dialog.action {
-	case "rename":
+	switch form.Action() {
+	case tagedit.Rename:
 		title, confirm = n.text("tag_rename"), n.text("common_save")
-	case "remove":
+	case tagedit.Remove:
 		title, confirm = n.text("tag_remove"), n.text("tag_remove", "Remove")
 	}
 	kit.Dialog(c, &dialog.open, title, n.text("common_close"), n.mutating, func() {
-		switch dialog.action {
-		case "remove":
+		switch form.Action() {
+		case tagedit.Remove:
 			message := n.text("native_remove_tag_message")
-			ui.Text(c, strings.ReplaceAll(message, "{tag}", dialog.tag)).Wrap()
+			ui.Text(c, strings.ReplaceAll(message, "{tag}", form.Original())).Wrap()
 		default:
-			input := kit.TagNameField(c, &dialog.value, n.text("tag_name"), n.mutating)
+			input := kit.TagNameField(c, &form.Value, n.text("tag_name"), n.mutating)
 			if dialog.focus {
 				input.Focus()
 			}
 		}
 		dialog.focus = false
-		if dialog.message != "" {
-			ui.Text(c, dialog.message).TextColor(c.Theme().Danger).Wrap()
+		if message := n.tagEditMessage(form.Feedback()); message != "" {
+			ui.Text(c, message).TextColor(c.Theme().Danger).Wrap()
 		}
 		ui.Row(c).Justify(ui.End).Children(func() {
-			disabled := n.mutating || dialog.action != "remove" && strings.TrimSpace(dialog.value) == ""
+			disabled := n.mutating || !form.CanSubmit()
 			if n.mainKit().Button(c, uikit.ButtonOptions{Label: confirm, Disabled: disabled}).Clicked() {
 				n.commitTagDialog(tags, dialog)
 			}
@@ -451,58 +450,40 @@ func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *native
 }
 
 func (n *nativeMain) commitTagDialog(tags *nativeTagLibrary, dialog *nativeTagDialog) {
-	if n.session == nil || n.mutating || n.tagLibrary != tags {
+	if n.session == nil || n.mutating || n.tagLibrary != tags || tags.dialog != dialog || !dialog.open {
 		return
 	}
-	name := strings.TrimSpace(dialog.value)
-	if name == "" && dialog.action != "remove" {
+	form := dialog.form
+	if !form.BoundTo(n.history.State(), tags.selected) {
+		tags.dialog = nil
 		return
 	}
-	if dialog.action == "create" || dialog.action == "rename" {
-		if utf8.RuneCountInString(name) > 80 {
-			dialog.message = n.text("native_tag_length")
-			return
-		}
-		if dialog.action == "rename" && nativeProtectedTag(name) {
-			dialog.message = n.text("tag_protected", "Choose a name outside the reserved sensitive tags.")
-			return
-		}
-		if dialog.action == "create" {
-			for _, existing := range n.tagCatalog.names {
-				if strings.EqualFold(name, existing) {
-					tags.selected, tags.nameQuery, tags.dialog = existing, "", nil
-					n.editQuery(false)
-					return
-				}
-			}
-		}
+	change, existing := form.Begin(n.history.State(), tags.selected, n.tagCatalog.names)
+	if existing != "" {
+		tags.selected, tags.nameQuery, tags.dialog = existing, "", nil
+		n.editQuery(false)
 	}
-	session, state := n.session, n.history.State()
-	action, oldName := dialog.action, dialog.tag
-	n.mutating, dialog.message = true, ""
+	if change == nil {
+		return
+	}
+	session, library := n.session, n.library
+	n.mutating = true
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
-		var err error
-		switch action {
-		case "create":
-			err = n.library.EditTag(ctx, action, name, "", state.PrivacyEpoch)
-		default:
-			err = n.library.EditTag(ctx, action, oldName, name, state.PrivacyEpoch)
-		}
+		err := library.EditTag(ctx, string(change.Action), change.Name, change.NewName, change.Scope)
 		n.update(session, func() {
 			n.mutating = false
-			if n.tagLibrary != tags || tags.dialog != dialog {
+			if n.tagLibrary != tags || tags.dialog != dialog || !dialog.open ||
+				!form.Finish(change, n.history.State(), tags.selected, err) {
 				return
 			}
-			if err != nil {
-				dialog.message = n.text("tag_action_failed", "Could not apply the tag change.")
-				return
-			}
-			switch action {
-			case "create", "rename":
-				tags.selected, tags.nameQuery = name, ""
-			case "remove":
+			switch change.Action {
+			case tagedit.Create:
+				tags.selected, tags.nameQuery = change.Name, ""
+			case tagedit.Rename:
+				tags.selected, tags.nameQuery = change.NewName, ""
+			case tagedit.Remove:
 				tags.selected, tags.query = "", ""
 			}
 			tags.dialog = nil

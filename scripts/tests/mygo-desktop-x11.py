@@ -596,6 +596,29 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         saved = find_item(note, text=True)
         bounds = atspi.Component.get_extents(saved, atspi.CoordType.SCREEN)
         assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
+        edit_tags = wait_for(lambda: find_item('编辑标签'), 'Missing edit-tags action on the saved entry')
+        assert atspi.Action.do_action(edit_tags, 0)
+        field = wait_for(lambda: next((item for item, name, interfaces, _ in mygo_nodes(atspi, executable)
+                                       if name == '标签名称' and 'Text' in interfaces), None),
+                         'The native tag name field did not open')
+        assert atspi.Component.grab_focus(field)
+        extra = 'tag' + secrets.token_hex(5)
+        for char in extra:
+            shortcut((ord(char),))
+        save = wait_for(lambda: find_item('保存'), 'Missing save action in the entry tag editor')
+        assert atspi.Action.do_action(save, 0)
+
+        def entry_has_both_tags():
+            with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+                tags = db.execute('SELECT tag FROM entry_tags JOIN clipboard_history ON clipboard_history.id = entry_tags.entry_id '
+                                  'WHERE clipboard_history.content=? ORDER BY tag', (note,)).fetchall()
+            return tags == [(extra,), ('test-tag',)] and find_item('保存') is None
+
+        wait_for(entry_has_both_tags, 'The tag editor did not save the new tag alongside the original tag')
+        print('Verified saving entry tags through the native editor and the real Service')
+        saved = wait_for(lambda: find_item(note, text=True), 'The saved entry did not return after its tag update')
+        bounds = atspi.Component.get_extents(saved, atspi.CoordType.SCREEN)
+        assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
         qr = wait_for(lambda: find_item('二维码'), 'Missing QR action on the saved entry')
         assert atspi.Action.do_action(qr, 0)
         wait_for(lambda: any(name == '二维码' and item.get_role() == atspi.Role.IMAGE

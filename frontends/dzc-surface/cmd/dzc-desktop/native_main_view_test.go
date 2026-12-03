@@ -1450,7 +1450,7 @@ func TestNativeCompactHistoryToolbarOpensTagsFromTheHoveredCard(t *testing.T) {
 		t.Fatalf("moving into the floating part changed the active toolbar: %+v, found=%t", after, ok)
 	}
 	view.ClickAt(x, y)
-	if n.tags == nil || n.tags.entry != 2 || !n.tags.open {
+	if n.tags == nil || n.tags.form.ID() != 2 || !n.tags.open {
 		t.Fatalf("the attachment toolbar did not open its tag editor: %+v", n.tags)
 	}
 }

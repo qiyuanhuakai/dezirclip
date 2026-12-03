@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -25,7 +26,7 @@ func nativeConcealed(row protocol.DesktopEntry) bool {
 		return true
 	}
 	for _, label := range row.Tags {
-		if nativeProtectedTag(label) {
+		if tagedit.IsReserved(label) {
 			return true
 		}
 	}
