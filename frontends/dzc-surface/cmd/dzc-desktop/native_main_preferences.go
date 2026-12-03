@@ -270,11 +270,11 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 	case "app.quick_paste_enabled", "app.screenshot_enabled", "app.ocr_enabled":
 		return n.settingsPaneVisible("tools")
 	case protocol.SettingQuickPasteLayout, "app.quick_paste_hotkey":
-		return n.settingsPaneVisible("tools") && n.displayedToggle("app.quick_paste_enabled", true)
+		return n.settingsPaneVisible("tools") && n.nativePanelDetailsVisible("app.quick_paste_enabled")
 	case "app.quick_paste_full_sectors", "app.quick_paste_half_sectors":
 		return n.preferenceVisible(protocol.SettingQuickPasteLayout) && n.displayedSetting(protocol.SettingQuickPasteLayout, "list") == "ring"
 	case "app.screenshot_hotkey", "app.screenshot_full_hotkey":
-		return n.settingsPaneVisible("tools") && n.displayedToggle("app.screenshot_enabled", true)
+		return n.settingsPaneVisible("tools") && n.nativePanelDetailsVisible("app.screenshot_enabled")
 	case "app.compact_mode", "app.clipboard_item_font_size", "app.clipboard_tag_font_size":
 		return !n.historyCovered() || n.settingsPaneVisible("appearance")
 	case "app.preview_opacity":

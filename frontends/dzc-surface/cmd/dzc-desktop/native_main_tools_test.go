@@ -63,6 +63,20 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 				view.HasText(status) || !view.HasText(n.text("ocr_engine_check_failed")) || !view.HasText(n.text("common_retry")) {
 				t.Fatalf("capture settings did not follow current state: %v", view.Texts())
 			}
+			screenshot = n.preferenceController.BeginWrite(scope, "app.screenshot_enabled", "true")
+			quickPaste = n.preferenceController.BeginWrite(scope, "app.quick_paste_enabled", "true")
+			view.Frame()
+			if view.HasText(n.text("screenshot_full_hotkey")) || view.HasText(n.text("quick_paste_hotkey_label")) {
+				t.Fatal("shortcut details appeared before the resident acknowledged enabling the panels")
+			}
+			n.preferenceController.FinishWrite(screenshot, scope)
+			n.preferenceController.FinishWrite(quickPaste, scope)
+			n.applySavedSetting("app.screenshot_enabled", "true")
+			n.applySavedSetting("app.quick_paste_enabled", "true")
+			view.Frame()
+			if !view.HasText(n.text("screenshot_full_hotkey")) || !view.HasText(n.text("quick_paste_hotkey_label")) {
+				t.Fatal("shortcut details were missing after the resident acknowledged enabling the panels")
+			}
 		})
 	}
 }

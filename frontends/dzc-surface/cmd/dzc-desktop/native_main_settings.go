@@ -496,7 +496,7 @@ func (n *nativeMain) probeWaylandScreenshot() {
 func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
 	n.panelCheckbox(c.Key("screenshot-enabled"), kit, "screenshot", "app.screenshot_enabled",
 		n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"))
-	if n.displayedToggle("app.screenshot_enabled", true) {
+	if n.nativePanelDetailsVisible("app.screenshot_enabled") {
 		n.shortcutSetting(c, "app.screenshot_hotkey", n.text("screenshot_hotkey"), "Ctrl+Shift+A")
 		n.shortcutSetting(c, "app.screenshot_full_hotkey", n.text("screenshot_full_hotkey"), "Ctrl+Shift+F")
 		if platform.NativeWayland() && !n.shortcutRecorderSupported() {
@@ -519,7 +519,7 @@ func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
 func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 	n.panelCheckbox(c.Key("quick-paste-enabled"), kit, "quick-paste", "app.quick_paste_enabled",
 		n.text("quick_paste_enabled"), n.text("quick_paste_enabled_hint"))
-	if n.displayedToggle("app.quick_paste_enabled", true) {
+	if n.nativePanelDetailsVisible("app.quick_paste_enabled") {
 		n.shortcutSetting(c, "app.quick_paste_hotkey", n.text("quick_paste_hotkey_label"), "Ctrl+Shift+V")
 		if platform.NativeWayland() {
 			if !n.shortcutRecorderSupported() {
@@ -561,6 +561,11 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 			})
 		}
 	}
+}
+
+func (n *nativeMain) nativePanelDetailsVisible(key string) bool {
+	// The resident acknowledges enabling the panel after registering its shortcuts.
+	return n.settingEnabled(key, true) && n.displayedToggle(key, true)
 }
 
 func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, key, label, hint string) {
