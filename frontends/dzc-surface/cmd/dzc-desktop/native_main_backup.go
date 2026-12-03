@@ -32,11 +32,11 @@ func (n *nativeMain) dataSettings(c *ui.Context) {
 	kit := n.mainKit()
 	kit.SettingsDataActions(c, func() {
 		if kit.SettingsDataAction(c, n.text("data.export.title"), "export", !ready || n.private).Clicked() {
-			n.backup = native.NewBackupDialog(false)
+			n.backup = native.NewBackupExportDialog(n.backupAuthority())
 			n.notice = ""
 		}
 		if kit.SettingsDataAction(c, n.text("data.import.title"), "import", !ready || n.private).Clicked() {
-			n.backup = native.NewBackupDialog(true)
+			n.backup = native.NewBackupRestoreDialog()
 			n.notice = ""
 		}
 	})
@@ -55,13 +55,16 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 	if n.session == nil || n.backup != form || n.mutating || n.private {
 		return
 	}
+	authority := n.backupAuthority()
+	selection, ready := form.BeginSelection(authority)
+	if !ready {
+		return
+	}
 	n.mutating = true
 	session, window, language := n.session, n.window, n.language()
-	restoring, encrypted := form.BeginSelection()
-	authority := n.backupAuthority()
 	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
-		path, err := native.PickBackupFile(window, title, language.text, restoring, encrypted)
+		path, err := native.PickBackupFile(window, title, language.text, selection.Restoring, selection.Encrypted)
 		endDialog()
 		n.update(session, func() {
 			n.mutating = false
@@ -71,10 +74,11 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 			if window.IsVisible() && !window.IsMinimized() && !window.IsFocused() {
 				window.Focus()
 			}
-			if restoring && n.backupAuthority() != authority {
+			current := n.backupAuthority()
+			if selection.Restoring && current != authority {
 				return
 			}
-			if form.SelectFile(path, authority, err, n.text) {
+			if form.FinishSelection(selection, path, current, err, n.text) {
 				n.inspectFocusedBackup()
 			}
 		})
@@ -140,24 +144,35 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 		return
 	}
 	n.mutating = true
-	session, epoch, restoring, library := n.session, n.history.State().PrivacyEpoch, form.Restoring(), n.library
+	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 2*time.Minute)
 		defer cancel()
 		var err error
 		var receipt protocol.BackupImportResult
-		if restoring {
+		if request.Export != nil {
+			_, err = library.ExportBackupOwned(ctx, request.Export.Params())
+		} else {
 			receipt, err = library.ImportBackup(ctx, protocol.BackupImportParams{
 				Path: request.Path, Mode: request.Mode, Passphrase: request.Passphrase,
 				ServiceInstanceId: request.Authority.HostInstanceID, ExpectedEpoch: request.Authority.Epoch,
 				ExpectedSourceSha256: request.ExpectedSourceSha256,
 			})
-		} else {
-			_, err = library.ExportBackup(ctx, epoch, request.Path, request.Format, request.Passphrase)
 		}
 		n.update(session, func() {
 			n.mutating = false
-			if n.backup != form || (restoring && n.backupAuthority() != request.Authority) {
+			if n.backup != form {
+				return
+			}
+			current := n.backupAuthority()
+			if request.Export != nil {
+				if form.FinishExport(request.Export, current, err) {
+					n.closeBackup()
+					n.notice = n.text("data.export.success")
+				}
+				return
+			}
+			if current != request.Authority {
 				return
 			}
 			if err != nil {
@@ -165,15 +180,12 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 				return
 			}
 			n.closeBackup()
-			n.notice = n.text("data.export.success")
-			if restoring {
-				n.notice = n.text("data.import.success")
-				if receipt.Skipped != 0 {
-					n.notice = strings.NewReplacer(
-						"{imported}", strconv.FormatUint(receipt.Imported, 10),
-						"{skipped}", strconv.FormatUint(receipt.Skipped, 10),
-					).Replace(n.text("data.import.result"))
-				}
+			n.notice = n.text("data.import.success")
+			if receipt.Skipped != 0 {
+				n.notice = strings.NewReplacer(
+					"{imported}", strconv.FormatUint(receipt.Imported, 10),
+					"{skipped}", strconv.FormatUint(receipt.Skipped, 10),
+				).Replace(n.text("data.import.result"))
 			}
 		})
 	}()

@@ -55,8 +55,12 @@ func ImportBackup(ctx context.Context, owner *client.Client, params protocol.Bac
 }
 
 func ExportBackup(ctx context.Context, owner *client.Client, epoch uint64, path, format string, passphrase *string) (protocol.BackupExportResult, error) {
-	var result protocol.BackupExportResult
 	params := protocol.BackupExportParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch, Path: path, Format: format, Passphrase: passphrase}
+	return ExportBackupOwned(ctx, owner, params)
+}
+
+func ExportBackupOwned(ctx context.Context, owner *client.Client, params protocol.BackupExportParams) (protocol.BackupExportResult, error) {
+	var result protocol.BackupExportResult
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopBackupExport, params, "BackupExportResult", &result)
 	return result, err
 }

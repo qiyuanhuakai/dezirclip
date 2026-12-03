@@ -1102,7 +1102,7 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 	sourceSHA256 := strings.Repeat("a", 64)
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
-	window.backup = native.NewBackupDialog(true)
+	window.backup = native.NewBackupRestoreDialog()
 	entries := make([]protocol.BackupPreviewRow, 10)
 	for i := range entries {
 		entries[i].Content = "This is an ordinary entry from the selected clipboard backup."
@@ -1128,8 +1128,15 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	sourceSHA256 := strings.Repeat("a", 64)
 	window := nativeMain{showSettings: true, settingsSection: "data", preferences: map[string]string{"app.language": "en"}}
-	export := native.NewBackupDialog(false)
-	export.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
+	export := native.NewBackupExportDialog(backupTestAuthority)
+	selection, ok := export.BeginSelection(backupTestAuthority)
+	if !ok {
+		t.Fatal("backup fixture did not start destination selection")
+	}
+	export.FinishSelection(selection, "fixture.json", backupTestAuthority, nil, window.text)
+	if !export.CanSubmit() {
+		t.Fatal("backup fixture did not accept the selected destination")
+	}
 	window.backup = export
 	tester := ui.NewTester(window.view, 560, 420)
 	if err := tester.Click("Encrypted backup"); err != nil {
@@ -1141,7 +1148,7 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	if err := tester.Click("Cancel"); err != nil || window.backup != nil {
 		t.Fatalf("cancel did not close the backup dialog: %v", err)
 	}
-	restore := native.NewBackupDialog(true)
+	restore := native.NewBackupRestoreDialog()
 	restore.SelectFile("fixture.dzc", backupTestAuthority, nil, window.text)
 	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
 		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)

@@ -1,3 +1,4 @@
+import { createBackupExport } from "../../controller/backupExport";
 import { createBackupRestore } from "../../controller/backupRestore";
 import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
@@ -10,7 +11,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { SettingsDataPath, SettingsDataAction } from "@deziro/ui-react/components/SettingsData";
 import { BackupActions, BackupChoices, BackupDialog, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
 
-import { beginPrivacyAccess, getMainPageStamp, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
+import { beginPrivacyAccess, getMainPageStamp, getPrivacyHostInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
 
 interface DataSettingsGroupProps {
@@ -41,106 +42,58 @@ interface BackupInspection {
 }
 
 const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
-    const [format, setFormat] = useState<"json" | "encrypted">("json");
-    const [passphrase, setPassphrase] = useState("");
-    const [passphraseConfirm, setPassphraseConfirm] = useState("");
-    const [filePath, setFilePath] = useState("");
-    const [passphraseError, setPassphraseError] = useState("");
-    const [passphraseMismatchError, setPassphraseMismatchError] = useState("");
-    const [exporting, setExporting] = useState(false);
-    const [picking, setPicking] = useState(false);
-    const [failure, setFailure] = useState("");
-
-    const handleBrowse = async () => {
-        setPicking(true);
-        setFailure("");
-        try {
-            const path = await save({
-                defaultPath: format === "json" ? "clipboard-export.json" : "clipboard-export.dzc",
-                filters: format === "json"
-                    ? [{ name: "JSON", extensions: ["json"] }]
-                    : [{ name: "Encrypted Backup", extensions: ["dzc"] }],
-            });
-            if (path) setFilePath(path);
-        } catch {
-            setFailure(t("native_backup_picker_failed"));
-        } finally {
-            setPicking(false);
-        }
-    };
-
-    const validate = (): boolean => {
-        let valid = true;
-        setPassphraseError("");
-        setPassphraseMismatchError("");
-
-        if (format === "encrypted") {
-            if (Array.from(passphrase).length < 12) {
-                setPassphraseError(t("data.export.passphrase_too_short"));
-                valid = false;
-            }
-            if (passphrase !== passphraseConfirm) {
-                setPassphraseMismatchError(t("data.export.passphrase_mismatch"));
-                valid = false;
-            }
-        }
-        return valid;
-    };
-
-    const handleExport = async () => {
-        if (!validate() || !filePath) return;
+    const [exporter] = useState(() => {
         const access = beginPrivacyAccess("list");
-        if (!access) {
-            setFailure(t("native_backup_export_failed"));
-            return;
-        }
-        setExporting(true);
-        setFailure("");
-        try {
-            await invoke("export_to_file", {
-                path: filePath,
-                format,
-                passphrase: format === "encrypted" ? passphrase : undefined,
-                expectedEpoch: access.epoch,
-            });
-            if (access.isCurrent()) {
-                onComplete();
-                onClose();
-            }
-        } catch {
-            setFailure(t("native_backup_export_failed"));
-        } finally {
-            setExporting(false);
+        const hostInstanceId = getPrivacyHostInstance();
+        return createBackupExport(access && hostInstanceId ? {
+            hostInstanceId,
+            epoch: access.epoch,
+            isCurrent: () => getPrivacyHostInstance() === hostInstanceId && access.isCurrent(),
+        } : null);
+    });
+    const view = useSyncExternalStore(exporter.subscribe, exporter.getSnapshot);
+    useEffect(() => {
+        const unsubscribe = subscribePrivacyInvalidation(scope => {
+            if (scope === "all") exporter.retire();
+        });
+        return () => {
+            unsubscribe();
+            exporter.retire();
+        };
+    }, [exporter]);
+
+    const handleBrowse = () => exporter.choose(format => save({
+        defaultPath: format === "json" ? "clipboard-export.json" : "clipboard-export.dzc",
+        filters: format === "json"
+            ? [{ name: "JSON", extensions: ["json"] }]
+            : [{ name: "Encrypted Backup", extensions: ["dzc"] }],
+    }));
+    const handleExport = async () => {
+        if (await exporter.submit(request => invoke<void>("export_to_file", request))) {
+            onComplete();
+            onClose();
         }
     };
 
-    const busy = exporting || picking;
+    const busy = view.status !== "idle";
     const close = () => { if (!busy) onClose(); };
     return <BackupDialog title={t("data.export.title")} busy={busy} onClose={close}
         footer={<BackupActions cancel={t("cancel")} submit={t(busy ? "processing" : "data.export.title")}
-            busy={busy} disabled={!filePath} onCancel={close} onSubmit={handleExport} />}>
-        <BackupChoices label={t("data.export.choose_format")} value={format}
+            busy={busy} disabled={!view.filePath} onCancel={close} onSubmit={handleExport} />}>
+        <BackupChoices label={t("data.export.choose_format")} value={view.format}
             options={[{ value: "json", label: t("data.export.json") }, { value: "encrypted", label: t("data.export.encrypted") }]}
-            disabled={busy} onChange={next => {
-                setFormat(next);
-                setFilePath("");
-                setPassphrase("");
-                setPassphraseConfirm("");
-                setPassphraseError("");
-                setPassphraseMismatchError("");
-                setFailure("");
-            }} />
-        {format === "encrypted" && <>
-            <BackupField label={t("data.export.passphrase_prompt")} type="password" value={passphrase}
-                onChange={e => setPassphrase(e.target.value)} placeholder="••••••••••••" autoComplete="new-password"
-                disabled={busy} error={passphraseError} />
-            <BackupField label={t("data.export.confirm_passphrase")} type="password" value={passphraseConfirm}
-                onChange={e => setPassphraseConfirm(e.target.value)} placeholder="••••••••••••" autoComplete="new-password"
-                disabled={busy} error={passphraseMismatchError} />
+            disabled={busy} onChange={exporter.setFormat} />
+        {view.format === "encrypted" && <>
+            <BackupField label={t("data.export.passphrase_prompt")} type="password" value={view.passphrase}
+                onChange={e => exporter.setPassphrase(e.target.value)} placeholder="••••••••••••" autoComplete="new-password"
+                disabled={busy} error={view.passphraseError ? t("data.export.passphrase_too_short") : ""} />
+            <BackupField label={t("data.export.confirm_passphrase")} type="password" value={view.confirmation}
+                onChange={e => exporter.setConfirmation(e.target.value)} placeholder="••••••••••••" autoComplete="new-password"
+                disabled={busy} error={view.confirmationError ? t("data.export.passphrase_mismatch") : ""} />
         </>}
-        <BackupField label={t("data_path")} value={filePath} readOnly title={filePath}
+        <BackupField label={t("data_path")} value={view.filePath} readOnly title={view.filePath}
             browse={t("browse_file")} onBrowse={handleBrowse} disabled={busy} />
-        {failure && <p className="data-error" role="alert">{failure}</p>}
+        {view.failure && <p className="data-error" role="alert">{t(view.failure)}</p>}
     </BackupDialog>;
 };
 

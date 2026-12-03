@@ -39,6 +39,10 @@ func (l *Library) ExportBackup(ctx context.Context, epoch uint64, path, format s
 	return application.ExportBackup(ctx, l.owner, epoch, path, format, passphrase)
 }
 
+func (l *Library) ExportBackupOwned(ctx context.Context, params protocol.BackupExportParams) (protocol.BackupExportResult, error) {
+	return application.ExportBackupOwned(ctx, l.owner, params)
+}
+
 func (l *Library) ToolCatalog(ctx context.Context) (protocol.ToolCatalog, error) {
 	return application.ToolCatalog(ctx, l.owner)
 }

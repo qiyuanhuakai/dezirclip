@@ -132,7 +132,8 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   import_from_file: args => library("ImportBackup", { path: args.path, mode: args.mode,
     passphrase: args.passphrase, service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
     expected_source_sha256: args.expectedSourceSha256 }),
-  export_to_file: args => library("ExportBackup", args.expectedEpoch ?? currentEpoch(), args.path, args.format, args.passphrase ?? null),
+  export_to_file: args => library("ExportBackupOwned", { path: args.path, format: args.format, passphrase: args.passphrase ?? null,
+    service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch }),
   clear_clipboard_history: args => library("ClearHistory", args.expectedPrivacyEpoch ?? currentEpoch()),
   update_pinned_order: args => library("ReorderPins", args.orders, currentEpoch()),
   get_custom_themes: async () => {

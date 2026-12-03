@@ -11,7 +11,7 @@ import (
 func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 	sourceSHA256 := strings.Repeat("a", 64)
 	text := func(key string, _ ...string) string { return key }
-	form := NewBackupDialog(true)
+	form := NewBackupRestoreDialog()
 	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
 	form.restore.SetMode("replace")
 	form.SelectFile("first.json", authority, nil, text)
@@ -48,7 +48,7 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	sourceSHA256 := strings.Repeat("a", 64)
 	text := func(key string, _ ...string) string { return key }
-	form := NewBackupDialog(true)
+	form := NewBackupRestoreDialog()
 	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
 	if !form.SelectFile("selected.json", authority, nil, text) {
 		t.Fatal("selection did not stage an inspection")

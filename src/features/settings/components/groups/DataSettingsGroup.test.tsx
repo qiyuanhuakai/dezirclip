@@ -26,6 +26,7 @@ vi.mock("../../../../shared/hooks/usePrivacySession", () => ({
 vi.mock("../../../../shared/lib/privacySession", () => ({
   beginPrivacyAccess: () => ({ epoch: 3, isCurrent: () => !privateSession }),
   getMainPageStamp: () => ({ epoch: 3, instanceId: "current-host", sessionActive: privateSession }),
+  getPrivacyHostInstance: () => "current-host",
   subscribePrivacyInvalidation: () => () => undefined,
 }));
 

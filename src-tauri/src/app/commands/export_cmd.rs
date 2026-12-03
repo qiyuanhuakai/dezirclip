@@ -1,18 +1,28 @@
 use crate::app::ipc_host::DesktopHost;
-use dzc_host::wire::{BackupExportParams, BackupExportResult as ExportSummary, Method, RuntimeState};
+use dzc_host::wire::{BackupExportParams, BackupExportResult as ExportSummary, Method};
 use tauri::State;
 
 #[tauri::command]
-pub async fn export_to_file(host: State<'_, DesktopHost>, path: String, format: String, passphrase: Option<String>, expected_epoch: Option<u64>) -> Result<ExportSummary, String> {
-    let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await?;
-    host.blocking_call(Method::DesktopBackupExport, BackupExportParams { service_instance_id: state.service_instance_id,
-        expected_epoch: expected_epoch.unwrap_or(state.privacy_epoch), path, format, passphrase }, "BackupExportResult").await
+pub async fn export_to_file(
+    host: State<'_, DesktopHost>,
+    path: String,
+    format: String,
+    passphrase: Option<String>,
+    expected_host_instance_id: String,
+    expected_epoch: u64,
+) -> Result<ExportSummary, String> {
+    host.blocking_call(
+        Method::DesktopBackupExport,
+        BackupExportParams { service_instance_id: expected_host_instance_id, expected_epoch, path, format, passphrase },
+        "BackupExportResult",
+    ).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use dzc_core::api::{ClipboardEntry, HistoryService, SessionHistoryStore};
+    use dzc_host::wire::RuntimeState;
     use std::collections::VecDeque;
     use std::path::Path;
     use std::sync::Arc;
