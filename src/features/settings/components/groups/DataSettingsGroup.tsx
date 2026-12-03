@@ -3,7 +3,7 @@ import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { displayPath } from "../../utils/displayPath";
 import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { open, save, ask, message } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
 import { ChevronDown, ChevronRight } from "lucide-react";
@@ -348,13 +348,15 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
                     current.epoch === access.epoch && !current.sessionActive;
             },
         }, {
-            select: defaultPath => open({ directory: true, multiple: false, title, defaultPath }),
-            confirm: path => ask(t("data_move_confirm").replace("{path}", displayPath(path)), {
-                title, kind: "warning", okLabel: t("confirm"), cancelLabel: t("cancel"),
+            select: directory => invoke("pick_profile_directory", { title, directory }),
+            confirm: path => invoke("profile_move_dialog", {
+                title, text: t("data_move_confirm").replace("{path}", displayPath(path)),
+                buttons: [t("confirm"), t("cancel")],
             }),
             moved: async ({ reconnect }) => {
-                await message(t(reconnect ? "data_move_reconnect" : "data_move_success"),
-                    { title: t("notice"), kind: "info" });
+                await invoke("profile_move_dialog", {
+                    title: t("notice"), text: t(reconnect ? "data_move_reconnect" : "data_move_success"),
+                });
             },
         });
     };

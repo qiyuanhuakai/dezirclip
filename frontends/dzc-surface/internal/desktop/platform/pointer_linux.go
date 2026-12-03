@@ -264,13 +264,51 @@ func RestoreLayerKeyboardFocus(window *mygo.Window) {
 
 // SetHistoryBehindSelector changes stacking without remapping the main window.
 func SetHistoryBehindSelector(window *mygo.Window, behind bool) {
+	state := historyLayerWindows[window]
+	state.selector = behind
+	updateHistoryLayer(window, state)
+}
+
+// SetHistoryBehindDialog yields to an ordinary Wayland toplevel. Call on the UI thread.
+func SetHistoryBehindDialog(window *mygo.Window, behind bool) {
+	state := historyLayerWindows[window]
+	if behind {
+		state.dialogs++
+	} else if state.dialogs > 0 {
+		state.dialogs--
+	}
+	updateHistoryLayer(window, state)
+}
+
+type historyLayerState struct {
+	selector bool
+	dialogs  int
+}
+
+var historyLayerWindows = make(map[*mygo.Window]historyLayerState)
+
+func updateHistoryLayer(window *mygo.Window, state historyLayerState) {
+	if window == nil || window.IsDestroyed() {
+		delete(historyLayerWindows, window)
+		return
+	}
 	set := layerShell().layer
 	if set == nil || !IsLayerShell(window) {
 		return
 	}
-	const top, overlay = 2, 3
-	layer := int32(overlay)
-	if behind {
+	if state == historyLayerWindows[window] {
+		return
+	}
+	if state == (historyLayerState{}) {
+		delete(historyLayerWindows, window)
+	} else {
+		historyLayerWindows[window] = state
+	}
+	const bottom, top, overlay int32 = 1, 2, 3
+	layer := overlay
+	if state.dialogs > 0 {
+		layer = bottom
+	} else if state.selector {
 		layer = top
 	}
 	set(window.NativeHandle(), layer)

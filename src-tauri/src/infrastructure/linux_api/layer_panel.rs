@@ -186,11 +186,30 @@ impl LayerPanel {
 
     fn set_history_behind_selector(app: &tauri::AppHandle, behind: bool) {
         use tauri::Manager;
-        const BOTTOM_LAYER: c_int = 1;
-        let Some(main) = app.get_webview_window("main").and_then(|main| Self::existing(&main)) else {
+        let Some(main) = app.get_webview_window("main") else {
             return;
         };
-        let layer = if behind { BOTTOM_LAYER } else { OVERLAY };
+        Self::set_behind_dialog(&main, behind);
+    }
+
+    pub(crate) fn set_behind_dialog(webview: &tauri::WebviewWindow, behind: bool) {
+        const BOTTOM_LAYER: c_int = 1;
+        const DEPTH_KEY: &str = "dezirclip-layer-dialog-depth";
+        let Some(main) = Self::existing(webview) else {
+            return;
+        };
+        // The count belongs to this GtkWindow. The selector and a native dialog can
+        // overlap, and either can close while the other is still mapped.
+        let (old, new) = unsafe {
+            let old = main.window.steal_data::<usize>(DEPTH_KEY).unwrap_or_default();
+            let new = if behind { old + 1 } else { old.saturating_sub(1) };
+            main.window.set_data(DEPTH_KEY, new);
+            (old, new)
+        };
+        if (old == 0) == (new == 0) {
+            return;
+        }
+        let layer = if new == 0 { OVERLAY } else { BOTTOM_LAYER };
         unsafe { (main.api.layer)(main.pointer(), layer); }
         main.window.queue_draw();
     }

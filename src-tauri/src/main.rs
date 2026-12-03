@@ -357,6 +357,8 @@ fn main() {
             app::commands::open_data_folder,
             app::commands::set_data_path,
             app::commands::get_pending_data_move,
+            app::commands::pick_profile_directory,
+            app::commands::profile_move_dialog,
             app::commands::toggle_autostart,
             app::commands::is_autostart_enabled,
             app::commands::set_windows_clipboard_history,

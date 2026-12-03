@@ -24,3 +24,4 @@ func SupportsLayerPointerProbe() bool                               { return fal
 func ShowLayerOutput(*mygo.Window, bool) bool                       { return false }
 
 func SetHistoryBehindSelector(*mygo.Window, bool) {}
+func SetHistoryBehindDialog(*mygo.Window, bool)   {}

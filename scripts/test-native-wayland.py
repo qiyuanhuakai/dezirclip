@@ -239,6 +239,11 @@ def inside():
                 if screenshots != {"dezirclip": expected, "dzc-desktop": expected}:
                     raise RuntimeError("Both desktops must verify cold, resident and disabled screenshot launchers")
                 report["screenshot_launchers"] = screenshots
+                run("profile-migration", [*desktop_command, "--profile-migration"], env, timeout=55)
+                profile_migration = json.loads((root / "profile-migration.json").read_text())
+                if profile_migration != {"dezirclip": "passed", "dzc-desktop": "passed"}:
+                    raise RuntimeError("Both desktops must select a data directory, migrate and restart on the new profile")
+                report["profile_migration"] = profile_migration
         if config["desktop_only"]:
             report["status"] = "passed"
             return

@@ -254,6 +254,62 @@ pub async fn get_pending_data_move(state: State<'_, ProfileMoveState>) -> AppRes
     Ok(state.0.lock().await.as_ref().map(PendingProfileMove::receipt))
 }
 
+async fn run_profile_dialog<T: Send + 'static>(
+    window: tauri::WebviewWindow,
+    show: impl FnOnce(&tauri::WebviewWindow, Box<dyn FnOnce(T) + Send>) + Send + 'static,
+) -> AppResult<T> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let parent = window.clone();
+    window.run_on_main_thread(move || {
+        #[cfg(target_os = "linux")]
+        use crate::infrastructure::linux_api::layer_panel::LayerPanel;
+
+        #[cfg(target_os = "linux")]
+        let callback = {
+            LayerPanel::set_behind_dialog(&parent, true);
+            let owner = parent.clone();
+            Box::new(move |result| {
+                let window = owner.clone();
+                let _ = owner.run_on_main_thread(move || {
+                    LayerPanel::set_behind_dialog(&window, false);
+                    let _ = send.send(result);
+                });
+            })
+        };
+        #[cfg(not(target_os = "linux"))]
+        let callback = Box::new(move |result| {
+            let _ = send.send(result);
+        });
+        show(&parent, callback);
+    })?;
+    receive.await.map_err(|error| AppError::Internal(error.to_string()))
+}
+
+#[tauri::command]
+pub async fn pick_profile_directory(
+    window: tauri::WebviewWindow, title: String, directory: String,
+) -> AppResult<Option<tauri_plugin_dialog::FilePath>> {
+    use tauri_plugin_dialog::DialogExt;
+    run_profile_dialog(window, move |parent, done| {
+        parent.dialog().file().set_title(title).set_directory(directory).set_parent(parent).pick_folder(done);
+    }).await
+}
+
+#[tauri::command]
+pub async fn profile_move_dialog(
+    window: tauri::WebviewWindow, title: String, text: String, buttons: Option<[String; 2]>,
+) -> AppResult<bool> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    run_profile_dialog(window, move |parent, done| {
+        let mut dialog = parent.dialog().message(text).title(title).parent(parent);
+        if let Some([confirm, cancel]) = buttons {
+            dialog = dialog.kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(confirm, cancel));
+        }
+        dialog.show(done);
+    }).await
+}
+
 #[tauri::command]
 pub async fn set_data_path(app_handle: AppHandle, move_state: State<'_, ProfileMoveState>,
     new_path: String, expected_epoch: u64, expected_host_instance_id: String) -> AppResult<Option<ProfileMoveReceipt>> {

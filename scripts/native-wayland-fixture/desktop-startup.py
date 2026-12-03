@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import select
+import signal
 import sqlite3
 import struct
 import subprocess
@@ -39,8 +40,8 @@ def descendants(node):
         return
 
 
-def visible_control(label, *, exact=False, include_offscreen=False, role=None):
-    for node in descendants(Atspi.get_desktop(0)):
+def visible_control(label, *, exact=False, include_offscreen=False, role=None, root=None):
+    for node in descendants(root if root is not None else Atspi.get_desktop(0)):
         try:
             if not include_offscreen and not node.get_state_set().contains(Atspi.StateType.SHOWING):
                 continue
@@ -123,7 +124,7 @@ def wait(process, condition, description):
     while time.monotonic() < deadline:
         while context.pending():
             context.iteration(False)
-        if process.poll() is not None:
+        if process is not None and process.poll() is not None:
             raise RuntimeError(f"{description}: desktop exited with {process.returncode}")
         result = condition()
         if result:
@@ -1478,6 +1479,134 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                         (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
 
 
+def directory_bookmark_position(trace, label):
+    dialog = compositor_window("Change Data Path")
+    item = visible_control(label, role=Atspi.Role.LABEL)
+    if dialog is None or item is None:
+        return None
+    box = Atspi.Component.get_extents(item, Atspi.CoordType.WINDOW)
+    if box.width <= 0 or box.height <= 0:
+        return None
+    protocol = trace.read_text(errors="replace")
+    title = list(re.finditer(r'(xdg_toplevel[@#]\d+)\.set_title\("Change Data Path"\)', protocol))
+    if not title:
+        return None
+    toplevel = re.escape(title[-1][1])
+    surfaces = re.findall(rf"(xdg_surface[@#]\d+)\.get_toplevel\(new id {toplevel}\)",
+                          protocol[:title[-1].start()])
+    if not surfaces:
+        return None
+    surface = re.escape(surfaces[-1])
+    geometry = re.findall(rf"{surface}\.set_window_geometry\((-?\d+), (-?\d+), \d+, \d+\)",
+                          protocol[title[-1].end():])
+    if not geometry:
+        return None
+    offset_x, offset_y = map(int, geometry[-1])
+    rect, window = dialog["rect"], dialog["window_rect"]
+    # AT-SPI coordinates include GTK's client-side decoration extents,
+    # whereas the compositor positions the xdg window geometry.
+    return (rect["x"] + window["x"] + box.x + box.width // 2 - offset_x,
+            rect["y"] + window["y"] + box.y + box.height // 2 - offset_y)
+
+
+def check_profile_migration(executable, pointer):
+    profile = FIXTURE / ("profile-migration-" + executable)
+    data = profile / "data"
+    source = data / "io.github.qiyuanhuakai.dezirclip"
+    destination = profile / "Moved clipboard data"
+    destination.mkdir(parents=True)
+    bookmark = "Migration destination"
+    bookmarks = profile / "config/gtk-3.0/bookmarks"
+    bookmarks.parent.mkdir(parents=True)
+    bookmarks.write_text(f"{destination.as_uri()} {bookmark}\n")
+    env = dict(os.environ, HOME=str(profile), XDG_DATA_HOME=str(data),
+               XDG_CONFIG_HOME=str(profile / "config"), XDG_CACHE_HOME=str(profile / "cache"),
+               GTK_MODULES="gail:atk-bridge", GTK_A11Y="atspi", GTK_USE_PORTAL="0", WAYLAND_DEBUG="client")
+    for override in ("DEZIRCLIP_DB_PATH", "TIEZ_DB_PATH"):
+        env.pop(override, None)
+    source_marker = f"Original profile history for {executable}"
+    destination_marker = f"Destination-only history for {executable}"
+    binary = str(FIXTURE / executable)
+    cli = str(FIXTURE / "dzc")
+
+    trace = FIXTURE / (executable + "-profile-migration.log")
+    with trace.open("wb") as log:
+        def run(*args):
+            subprocess.run(args, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=10, check=True)
+
+        run(cli, "add", source_marker)
+        with sqlite3.connect(source / "clipboard.db") as db:
+            db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
+                ("app.language", "en"), ("app.silent_start", "false"), ("app.window_pinned", "true"),
+                ("app.update_auto_check", "false"), ("app.window_width", "740"), ("app.window_height", "690"),
+            ])
+        resident = subprocess.Popen([binary], env=env, stdout=log, stderr=subprocess.STDOUT,
+                                    start_new_session=True)
+
+        def click(*labels, include_offscreen=False, root=None):
+            def sensitive_button():
+                for label in labels:
+                    button = visible_control(label, exact=True, include_offscreen=include_offscreen,
+                                             role=Atspi.Role.PUSH_BUTTON, root=root)
+                    if button and button.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                        return button
+
+            button = wait(resident, sensitive_button, f"{executable} did not expose {labels}")
+            if not Atspi.Action.do_action(button, 0):
+                raise RuntimeError(f"{executable} did not activate {labels}")
+
+        try:
+            wait(resident, lambda: visible_control(source_marker), f"{executable} did not open the source profile")
+            click("Settings")
+            heading = wait(resident, lambda: visible_control("Data Management", exact=True, include_offscreen=True),
+                           f"{executable} did not expose Data Management")
+            Atspi.Component.scroll_to(heading, Atspi.ScrollType.ANYWHERE)
+            if not Atspi.Action.do_action(heading, 0):
+                raise RuntimeError(f"{executable} did not open Data Management")
+            wait(resident, lambda: visible_control(str(source), include_offscreen=True),
+                 f"{executable} did not display its original data directory")
+            click("Change", "CHANGE", include_offscreen=True)
+            position = wait(resident, lambda: directory_bookmark_position(trace, bookmark),
+                            f"{executable} did not map its native directory bookmark")
+            point_at(pointer, *position)
+            change_left_button(pointer, True)
+            change_left_button(pointer, False)
+            wait(resident, lambda: visible_control(destination.name, role=Atspi.Role.TOGGLE_BUTTON),
+                 f"{executable} did not navigate to the bookmarked directory at {position}")
+            chooser = wait(resident, lambda: visible_control("Change Data Path", role=Atspi.Role.FILE_CHOOSER),
+                           f"{executable} could not locate the native directory selector")
+            click("Open", root=chooser)
+            wait(resident, lambda: visible_control(f"move the data to {destination}"),
+                 f"{executable} did not confirm the selected directory")
+            redirect = source / "datapath.txt"
+            assert not redirect.exists() and not (destination / "clipboard.db").exists()
+            click("Confirm")
+            wait(resident, lambda: visible_control("Data moved successfully.")
+                 or visible_control("Data moved. Reconnect to the new Service to continue."),
+                 f"{executable} did not complete the migration")
+            assert Path(redirect.read_text().strip()) == destination
+            assert (destination / "clipboard.db").is_file()
+            run(cli, "add", destination_marker)
+            click("OK", "Ok", "Confirm")
+            if resident.wait(timeout=15) != 0:
+                raise RuntimeError(f"{executable} could not exit for restart")
+            wait(None, lambda: visible_control(source_marker), f"{executable} did not recover its original history")
+            wait(None, lambda: visible_control(destination_marker), f"{executable} did not start on the destination profile")
+            return "passed"
+        finally:
+            try:
+                os.killpg(resident.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                resident.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                resident.kill()
+                resident.wait(timeout=5)
+            if executable == "dzc-desktop":
+                stop_fixture_service(cli, env, log)
+
+
 class ScreenshotPortal:
     path = "/org/freedesktop/portal/desktop"
     interface = "org.freedesktop.portal.Screenshot"
@@ -1621,6 +1750,10 @@ def screenshot_launcher_results(pointer):
             for edition in ("dezirclip", "dzc-desktop")}
 
 
+def profile_migration_results(pointer):
+    return {edition: check_profile_migration(edition, pointer) for edition in ("dezirclip", "dzc-desktop")}
+
+
 def desktop_startup_results(pointer):
     require_layer_shell = json.loads((FIXTURE / "plan.json").read_text())["require_layer_shell"]
     portal = start_portal(ShortcutPortal) if (FIXTURE / "wtype").is_file() else None
@@ -1656,7 +1789,9 @@ if __name__ == "__main__":
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
     Atspi.init()
-    if sys.argv[1:] == ["--screenshot-launchers"]:
+    if sys.argv[1:] == ["--profile-migration"]:
+        scenario, exercise, pointer_log = "profile-migration", profile_migration_results, "profile-pointer.stderr.log"
+    elif sys.argv[1:] == ["--screenshot-launchers"]:
         scenario, exercise, pointer_log = "screenshot-launchers", screenshot_launcher_results, "screenshot-pointer.stderr.log"
     elif not sys.argv[1:]:
         scenario, exercise, pointer_log = "desktop-startup", desktop_startup_results, "pointer.stderr.log"
