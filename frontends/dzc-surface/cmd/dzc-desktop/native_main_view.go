@@ -291,7 +291,7 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width float32) {
 	}
 	if n.clipboardImport && !n.private {
 		ui.Row(c.Key("foreground-clipboard-action")).FillWidth().Padding(4, 8).Children(func() {
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("wayland_import_clipboard"), Disabled: n.importingClipboard || n.session == nil}).
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("wayland_import_clipboard"), Disabled: n.clipboardImporter.Pending() || n.session == nil}).
 				OnClick(n.importForegroundClipboard)
 		})
 	}

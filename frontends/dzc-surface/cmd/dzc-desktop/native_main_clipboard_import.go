@@ -6,16 +6,21 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
+func (n *nativeMain) canImportClipboard() bool {
+	return n.clipboardImport && !n.private && n.session != nil && !n.historyCovered()
+}
+
 func (n *nativeMain) importForegroundClipboard() {
-	if n.session == nil || n.private || n.importingClipboard || !n.clipboardImport {
+	session, window, state := n.session, n.window, n.history.State()
+	request := n.clipboardImporter.Begin(state, n.canImportClipboard())
+	if request == nil {
 		return
 	}
-	n.importingClipboard = true
-	session, window, state := n.session, n.window, n.history.State()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
@@ -23,22 +28,22 @@ func (n *nativeMain) importForegroundClipboard() {
 			var formats []protocol.ClipboardRepresentation
 			var readErr error
 			mygo.RunOnMain(func() {
-				if ctx.Err() == nil && n.session == session && !n.private {
+				if ctx.Err() == nil && n.session == session &&
+					n.clipboardImporter.Current(request, n.history.State(), n.canImportClipboard()) {
 					formats, readErr = platform.ReadForegroundClipboard(window)
 				}
 			})
 			return formats, readErr
 		})
 		n.update(session, func() {
-			n.importingClipboard = false
-			switch {
-			case err != nil && err.Error() == "SensitiveAccessDenied":
+			switch n.clipboardImporter.Finish(request, n.history.State(), n.canImportClipboard(), stored, err) {
+			case clipboardimport.Protected:
 				n.notice = n.text("wayland_import_clipboard_protected")
-			case err != nil:
+			case clipboardimport.Failed:
 				n.notice = n.text("wayland_import_clipboard_failed")
-			case stored:
+			case clipboardimport.Saved:
 				n.notice = n.text("wayland_import_clipboard_saved")
-			default:
+			case clipboardimport.Empty:
 				n.notice = n.text("wayland_import_clipboard_empty")
 			}
 		})

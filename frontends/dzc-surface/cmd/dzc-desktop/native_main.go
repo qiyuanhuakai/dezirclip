@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
@@ -116,7 +117,7 @@ type nativeMain struct {
 	readingFonts          bool
 	capturing             bool
 	clipboardImport       bool
-	importingClipboard    bool
+	clipboardImporter     clipboardimport.Controller
 	captureError          string
 	screenshotCapability  nativeScreenshotCapability
 	cli                   nativeCLISettings
@@ -177,6 +178,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.clearHistoryOpen = false
 	n.menuTransformsLoading = false
 	n.preferenceController.Retire(keepView)
+	n.clipboardImporter.Retire()
 	n.appearanceBusy = false
 	if keepView {
 		// Settings are still mounted. The backdrop and other snapshots are
@@ -286,7 +288,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 					n.applyViewSettings(settings)
 				}
 				n.private = status.Privacy.Active
-				n.clipboardImport, n.importingClipboard = canImport, false
+				n.clipboardImport = canImport
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.Reset(status.State, n.historyFilter())
 				n.profile.Bind(status.State.ServiceInstanceId)
