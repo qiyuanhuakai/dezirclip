@@ -11,8 +11,9 @@ pub struct Setting {
     pub seed_default: Option<&'static str>,
 }
 
+pub const UPDATE_AUTO_CHECK_KEY: &str = "app.update_auto_check";
 pub const UPDATE_AUTO_CHECK: Setting = Setting {
-    key: "app.update_auto_check",
+    key: UPDATE_AUTO_CHECK_KEY,
     group: "updatePreferences",
     kind: "boolean",
     values: &[],
@@ -22,8 +23,9 @@ pub const UPDATE_AUTO_CHECK: Setting = Setting {
     seed_default: None,
 };
 
+pub const UPDATE_CHANNEL_KEY: &str = "app.update_channel";
 pub const UPDATE_CHANNEL: Setting = Setting {
-    key: "app.update_channel",
+    key: UPDATE_CHANNEL_KEY,
     group: "updatePreferences",
     kind: "enum",
     values: &["stable", "preview"],
@@ -33,8 +35,9 @@ pub const UPDATE_CHANNEL: Setting = Setting {
     seed_default: None,
 };
 
+pub const QUICK_PASTE_LAYOUT_KEY: &str = "app.quick_paste_layout";
 pub const QUICK_PASTE_LAYOUT: Setting = Setting {
-    key: "app.quick_paste_layout",
+    key: QUICK_PASTE_LAYOUT_KEY,
     group: "quickPastePresentation",
     kind: "enum",
     values: &["list", "ring"],
@@ -44,8 +47,9 @@ pub const QUICK_PASTE_LAYOUT: Setting = Setting {
     seed_default: None,
 };
 
+pub const CAPTURE_FILES_KEY: &str = "app.capture_files";
 pub const CAPTURE_FILES: Setting = Setting {
-    key: "app.capture_files",
+    key: CAPTURE_FILES_KEY,
     group: "capturePreferences",
     kind: "boolean",
     values: &[],
@@ -55,8 +59,9 @@ pub const CAPTURE_FILES: Setting = Setting {
     seed_default: Some("false"),
 };
 
+pub const PERSISTENT_LIMIT_ENABLED_KEY: &str = "app.persistent_limit_enabled";
 pub const PERSISTENT_LIMIT_ENABLED: Setting = Setting {
-    key: "app.persistent_limit_enabled",
+    key: PERSISTENT_LIMIT_ENABLED_KEY,
     group: "capturePreferences",
     kind: "boolean",
     values: &[],
@@ -66,8 +71,10 @@ pub const PERSISTENT_LIMIT_ENABLED: Setting = Setting {
     seed_default: Some("true"),
 };
 
+pub const PERSISTENT_LIMIT_KEY: &str = "app.persistent_limit";
+pub const PERSISTENT_LIMIT_RANGE: std::ops::RangeInclusive<i32> = 50..=99999;
 pub const PERSISTENT_LIMIT: Setting = Setting {
-    key: "app.persistent_limit",
+    key: PERSISTENT_LIMIT_KEY,
     group: "capturePreferences",
     kind: "integer",
     values: &[],
@@ -77,8 +84,9 @@ pub const PERSISTENT_LIMIT: Setting = Setting {
     seed_default: Some("500"),
 };
 
+pub const ARROW_KEY_SELECTION_KEY: &str = "app.arrow_key_selection";
 pub const ARROW_KEY_SELECTION: Setting = Setting {
-    key: "app.arrow_key_selection",
+    key: ARROW_KEY_SELECTION_KEY,
     group: "viewPreferences",
     kind: "boolean",
     values: &[],
@@ -88,8 +96,9 @@ pub const ARROW_KEY_SELECTION: Setting = Setting {
     seed_default: Some("false"),
 };
 
+pub const FONT_MAIN_KEY: &str = "app.font_main";
 pub const FONT_MAIN: Setting = Setting {
-    key: "app.font_main",
+    key: FONT_MAIN_KEY,
     group: "viewPreferences",
     kind: "string",
     values: &[],
@@ -99,8 +108,9 @@ pub const FONT_MAIN: Setting = Setting {
     seed_default: Some(""),
 };
 
+pub const FONT_MONO_KEY: &str = "app.font_mono";
 pub const FONT_MONO: Setting = Setting {
-    key: "app.font_mono",
+    key: FONT_MONO_KEY,
     group: "viewPreferences",
     kind: "string",
     values: &[],

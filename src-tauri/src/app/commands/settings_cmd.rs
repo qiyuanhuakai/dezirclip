@@ -2,6 +2,7 @@ use crate::app::commands::hotkey_cmd::sync_hotkeys_from_settings;
 use crate::app_state::SettingsState;
 use dzc_core::api::HistoryService;
 use crate::error::{AppError, AppResult};
+use dzc_core::protocol::settings::{ARROW_KEY_SELECTION_KEY, CAPTURE_FILES_KEY, FONT_MAIN_KEY, FONT_MONO_KEY, QUICK_PASTE_LAYOUT};
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -16,7 +17,7 @@ fn apply_setting_state_update(
     value: &str,
 ) {
     match key {
-        "app.arrow_key_selection" => {
+        ARROW_KEY_SELECTION_KEY => {
             settings_state
                 .arrow_key_selection
                 .store(value == "true", Ordering::Relaxed);
@@ -39,7 +40,7 @@ fn apply_setting_state_update(
                 .persistent
                 .store(value != "false", Ordering::Relaxed);
         }
-        "app.capture_files" => {
+        CAPTURE_FILES_KEY => {
             settings_state
                 .capture_files
                 .store(value != "false", Ordering::Relaxed);
@@ -252,8 +253,7 @@ pub async fn set_deduplication(host: State<'_, crate::app::ipc_host::DesktopHost
 fn is_appearance_override_key(key: &str) -> bool {
     matches!(
         key,
-        "app.font_main"
-            | "app.font_mono"
+        FONT_MAIN_KEY | FONT_MONO_KEY
             | "app.surface_opacity"
             | "app.clipboard_item_font_size"
             | "app.clipboard_tag_font_size"
@@ -276,7 +276,9 @@ pub async fn save_setting(
     key: String,
     value: String,
 ) -> AppResult<()> {
-    if key=="app.quick_paste_layout" && !matches!(value.as_str(),"list"|"ring") {return Err(AppError::Validation("InvalidQuickPasteLayout".into()));}
+    if key == QUICK_PASTE_LAYOUT.key && !QUICK_PASTE_LAYOUT.values.contains(&value.as_str()) {
+        return Err(AppError::Validation("InvalidQuickPasteLayout".into()));
+    }
     if matches!(key.as_str(), "app.quick_paste_full_sectors" | "app.quick_paste_half_sectors") {
         let limit = dzc_core::api::HistoryService::quick_paste_sector_limit(key == "app.quick_paste_half_sectors");
         if !value.parse::<u8>().is_ok_and(|count| (3..=limit).contains(&count)) {
@@ -375,7 +377,7 @@ pub async fn set_persistence(host: State<'_, crate::app::ipc_host::DesktopHost>,
 
 #[tauri::command]
 pub async fn set_capture_files(host: State<'_, crate::app::ipc_host::DesktopHost>, state: State<'_, SettingsState>, enabled: bool) -> AppResult<()> {
-    host.save_view_or_capture_preference("app.capture_files", enabled.to_string()).await?;
+    host.save_view_or_capture_preference(CAPTURE_FILES_KEY, enabled.to_string()).await?;
     state.capture_files.store(enabled, Ordering::Relaxed);
     Ok(())
 }

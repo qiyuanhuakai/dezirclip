@@ -1,3 +1,4 @@
+import { fontMainSetting, fontMonoSetting } from "../../../shared/protocol/settings";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { useCallback, useState, type SetStateAction } from "react";
 import { updateRecordingTarget, type RecordingTarget } from "../../../shared/lib/recordingTarget";
@@ -74,8 +75,8 @@ export const useAppState = (): AppState => {
   const [compactMode, setCompactMode] = useState(false);
   const [clipboardItemFontSize, setClipboardItemFontSize] = useState(13);
   const [clipboardTagFontSize, setClipboardTagFontSize] = useState(10);
-  const [fontMain, setFontMain] = useState<string>("");
-  const [fontMono, setFontMono] = useState<string>("");
+  const [fontMain, setFontMain] = useState<string>(fontMainSetting.seedDefault);
+  const [fontMono, setFontMono] = useState<string>(fontMonoSetting.seedDefault);
   const [emojiPanelEnabled, setEmojiPanelEnabled] = useState(false);
   const [emojiPanelTab, setEmojiPanelTab] = useState<EmojiTab>("emoji");
   const [language, setLanguage] = useState<Locale>("zh");

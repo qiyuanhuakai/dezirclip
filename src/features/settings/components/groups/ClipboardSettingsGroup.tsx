@@ -1,3 +1,4 @@
+import { captureFilesSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../../../../shared/protocol/settings";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsToggle, SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
@@ -229,12 +230,12 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
 
     const [limitSaving, setLimitSaving] = useState(false);
     const [limitError, setLimitError] = useState("");
-    const saveLimit = async (key: "persistent_limit" | "persistent_limit_enabled", value: string) => {
+    const saveLimit = async (key: typeof persistentLimitSetting.key | typeof persistentLimitEnabledSetting.key, value: string) => {
         setLimitSaving(true);
         setLimitError("");
         try {
-            await desktopSettings.save({ key: "app." + key, value }, captureSettingsAccess());
-            if (key === "persistent_limit_enabled") props.setPersistentLimitEnabled(value === "true");
+            await desktopSettings.save({ key, value }, captureSettingsAccess());
+            if (key === persistentLimitEnabledSetting.key) props.setPersistentLimitEnabled(value === "true");
             else {
                 props.setPersistentLimit(Number(value));
                 setPersistentLimitDraft(value);
@@ -252,9 +253,9 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
             setPersistentLimitDraft(String(props.persistentLimit));
             return;
         }
-        const value = Math.max(50, Math.min(99999, parsed));
+        const value = Math.max(persistentLimitSetting.minimum, Math.min(persistentLimitSetting.maximum, parsed));
         if (value === props.persistentLimit) setPersistentLimitDraft(String(value));
-        else void saveLimit("persistent_limit", String(value));
+        else void saveLimit(persistentLimitSetting.key, String(value));
     };
 
     return (
@@ -270,19 +271,19 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         onChange={(e) => props.setPersistent(e.target.checked)} />
                     {props.persistent && (
                         <>
-                            <SettingsToggleField label={props.t("persistent_limit_enabled")} helpLabel={helpLabel}
+                            <SettingsToggleField label={props.t(persistentLimitEnabledSetting.labelKey)} helpLabel={helpLabel}
                                 description={props.t("persistent_limit_enabled_hint")} checked={props.persistentLimitEnabled}
                                 disabled={limitSaving}
-                                onChange={(e) => void saveLimit("persistent_limit_enabled", String(e.target.checked))} />
+                                onChange={(e) => void saveLimit(persistentLimitEnabledSetting.key, String(e.target.checked))} />
                             {limitError && <span role="alert">{props.t("common_error")} · {limitError}</span>}
                             {props.persistentLimitEnabled && (
                                 <SettingsField>
                                     <props.LabelWithHint
-                                        label={props.t('persistent_limit')}
-                                        hintKey="persistent_limit"
+                                        label={props.t(persistentLimitSetting.labelKey)}
+                                        hintKey={persistentLimitSetting.labelKey}
                                     />
                                     <NumberField
-                                        aria-label={props.t('persistent_limit')}
+                                        aria-label={props.t(persistentLimitSetting.labelKey)}
                                         disabled={limitSaving}
                                         value={persistentLimitDraft}
                                         onFocus={(e) => {
@@ -316,7 +317,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         onChange={(e) => props.setDeduplicate(e.target.checked)} />
                     <div className="setting-item">
                         <div className="item-label-group">
-                            <span className="item-label">{props.t('capture_files')}</span>
+                            <span className="item-label">{props.t(captureFilesSetting.labelKey)}</span>
                         </div>
                         <SettingsToggle checked={props.captureFiles}
                                 onChange={(e) => props.setCaptureFiles(e.target.checked)} />

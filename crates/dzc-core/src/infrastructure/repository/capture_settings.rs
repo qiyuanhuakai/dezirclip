@@ -1,7 +1,7 @@
 use super::clipboard_repo::SqliteClipboardRepository;
 use crate::{api::{AutomaticUpdatePreference, CoreError, CoreResult, QuickPastePresentation, SurfaceAppearancePreferences, UpdateAttemptChannel}, capture::CaptureSettings};
 use super::settings_repo::SqliteSettingsRepository;
-use dzc_protocol::settings::{DESKTOP_PREFERENCE_KEYS, QUICK_PASTE_LAYOUT, UPDATE_AUTO_CHECK, UPDATE_CHANNEL};
+use dzc_protocol::settings::{CAPTURE_FILES, DESKTOP_PREFERENCE_KEYS, QUICK_PASTE_LAYOUT, UPDATE_AUTO_CHECK, UPDATE_CHANNEL};
 use std::{collections::HashMap, sync::LazyLock};
 
 static DESKTOP_PREFERENCE_SQL: LazyLock<String> = LazyLock::new(|| {
@@ -236,8 +236,8 @@ impl SqliteClipboardRepository {
     }
     pub(crate) fn capture_settings_snapshot(&self) -> CoreResult<CaptureSettings> {
         let connection = self.conn.lock().map_err(|_| CoreError::from("CaptureSettingsUnavailable".to_owned()))?;
-        let mut query = connection.prepare("SELECT key,value FROM settings WHERE key IN ('app.persistent','app.deduplicate','app.capture_files','app.capture_rich_text','app.sequential_mode','app.privacy_protection','app.privacy_protection_kinds','app.privacy_protection_custom_rules','app.excluded_source_apps','app.ocr_enabled')").map_err(|error| CoreError::from(error.to_string()))?;
-        let rows = query.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))).map_err(|error| CoreError::from(error.to_string()))?;
+        let mut query = connection.prepare("SELECT key,value FROM settings WHERE key IN ('app.persistent','app.deduplicate',?1,'app.capture_rich_text','app.sequential_mode','app.privacy_protection','app.privacy_protection_kinds','app.privacy_protection_custom_rules','app.excluded_source_apps','app.ocr_enabled')").map_err(|error| CoreError::from(error.to_string()))?;
+        let rows = query.query_map([CAPTURE_FILES.key], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))).map_err(|error| CoreError::from(error.to_string()))?;
         let values: HashMap<String, String> = rows.collect::<Result<_, _>>().map_err(|error| CoreError::from(error.to_string()))?;
         if values.values().any(|value| value.len() > 64 * 1024) { return Err(CoreError::validation("CaptureSettingsTooLarge")); }
         let boolean = |key: &str, default| -> CoreResult<bool> {
@@ -249,7 +249,7 @@ impl SqliteClipboardRepository {
         let value = |key: &str, default: &str| values.get(key).cloned().unwrap_or_else(|| default.to_owned());
         Ok(CaptureSettings {
             persistent: boolean("app.persistent", false)?, deduplicate: boolean("app.deduplicate", true)?,
-            capture_files: boolean("app.capture_files", false)?, capture_rich_text: boolean("app.capture_rich_text", false)?,
+            capture_files: boolean(CAPTURE_FILES.key, CAPTURE_FILES.seed_default == Some("true"))?, capture_rich_text: boolean("app.capture_rich_text", false)?,
             sequential_mode: boolean("app.sequential_mode", false)?,
             privacy_protection: boolean("app.privacy_protection", true)?, ocr_enabled: boolean("app.ocr_enabled", true)?,
             privacy_kinds: value("app.privacy_protection_kinds", "phone,idcard,email,secret,password").split(',').map(str::trim).filter(|item| !item.is_empty()).map(str::to_owned).collect(),

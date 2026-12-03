@@ -1,3 +1,4 @@
+import { fontMainSetting, fontMonoSetting } from "../protocol/settings";
 import { useEffect } from "react";
 import { invoke } from "../lib/desktopInvoke";
 import { desktopSettings } from "../desktop/settings";
@@ -52,7 +53,7 @@ const platformClasses = (info: PlatformInfo | null): Record<string, boolean> => 
  * the theme / colour mode so the caller can resolve the system mode.
  */
 const applyTokens = (settings: Record<string, string>): { theme: string; colorMode: ThemeColorMode } => {
-  applyFontOverrides(settings["app.font_main"] ?? "", settings["app.font_mono"] ?? "");
+  applyFontOverrides(settings[fontMainSetting.key] ?? fontMainSetting.seedDefault, settings[fontMonoSetting.key] ?? fontMonoSetting.seedDefault);
   applySurfaceOpacity(parseNumber(settings["app.surface_opacity"], 65));
   applyClipboardFontSizes(
     parseNumber(settings["app.clipboard_item_font_size"], 13),

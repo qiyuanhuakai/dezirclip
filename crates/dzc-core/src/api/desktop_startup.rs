@@ -65,8 +65,24 @@ mod tests {
             let initial = history.desktop_startup_preferences();
             assert_eq!(initial.theme, crate::domain::theme::DEFAULT_BUILTIN_THEME);
             assert!(!initial.persistent);
+            assert!(!initial.capture_files);
+            assert!(!initial.arrow_key_selection);
             assert_eq!(initial.window_size, None);
             let shared = history.clone();
+            let seeded = shared.desktop_preferences().unwrap();
+            for (key, value) in [
+                ("app.capture_files", "false"),
+                ("app.arrow_key_selection", "false"),
+                ("app.persistent_limit_enabled", "true"),
+                ("app.persistent_limit", "500"),
+                ("app.font_main", ""),
+                ("app.font_mono", ""),
+            ] {
+                assert_eq!(seeded[key], value);
+            }
+            assert!(!seeded.contains_key("app.update_channel"));
+            assert!(!seeded.contains_key("app.update_auto_check"));
+            assert!(!seeded.contains_key("app.quick_paste_layout"));
             history.set_desktop_setting("app.font_main", "Example Font").unwrap();
             assert_eq!(shared.desktop_preferences().unwrap()["app.font_main"], "Example Font");
             assert_eq!(shared.desktop_setting("missing").unwrap(), None);
@@ -83,14 +99,25 @@ mod tests {
                     .unwrap(),
                 1
             );
-            table.execute_batch("DELETE FROM settings WHERE key='app.theme';
+            table.execute_batch("DELETE FROM settings
+                WHERE key IN ('app.theme', 'app.capture_files', 'app.arrow_key_selection');").unwrap();
+            let missing = history.desktop_startup_preferences();
+            assert!(missing.capture_files);
+            assert!(!missing.arrow_key_selection);
+            assert!(!history.capture_settings_snapshot().unwrap().capture_files);
+            table.execute_batch("
                 INSERT OR REPLACE INTO settings VALUES ('app.capture_files', 'invalid'), ('app.search_hotkey', ''),
                 ('app.paste_method', 'game_mode'), ('app.window_pinned', 'true'),
-                ('app.window_width', '800'), ('app.window_height', '480'), ('app.idle_destroy_seconds', '-2');").unwrap();
+                ('app.window_width', '800'), ('app.window_height', '480'), ('app.idle_destroy_seconds', '-2'),
+                ('app.arrow_key_selection', 'true');").unwrap();
             drop(table);
             let saved = history.desktop_startup_preferences();
             assert_eq!(saved.theme, "retro");
             assert!(!saved.capture_files);
+            assert!(saved.arrow_key_selection);
+            assert!(history.capture_settings_snapshot().is_err());
+            history.set_desktop_setting("app.capture_files", "true").unwrap();
+            assert!(history.capture_settings_snapshot().unwrap().capture_files);
             assert_eq!(saved.search_hotkey, "");
             assert_eq!(saved.window_size, Some((800, 480)));
             assert_eq!(saved.idle_destroy_seconds, None);

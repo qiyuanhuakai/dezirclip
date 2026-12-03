@@ -5,6 +5,7 @@ use crate::database::{
 use crate::domain::models::ClipboardEntry;
 use crate::infrastructure::encryption::{self, EncryptedPayload, EncryptionError};
 use crate::infrastructure::repository::settings_repo::SqliteSettingsRepository;
+use dzc_protocol::settings::{PERSISTENT_LIMIT_ENABLED_KEY, PERSISTENT_LIMIT_KEY};
 use rusqlite::params;
 use rusqlite::{Connection, OptionalExtension, ToSql};
 use std::borrow::Cow;
@@ -1315,7 +1316,7 @@ impl SqliteClipboardRepository {
     ) -> Result<Vec<i64>, String> {
         // Check if storage limit is enabled
         if let Ok(Some(limit_enabled_str)) =
-            SqliteSettingsRepository::get_raw(conn, "app.persistent_limit_enabled")
+            SqliteSettingsRepository::get_raw(conn, PERSISTENT_LIMIT_ENABLED_KEY)
         {
             if limit_enabled_str == "false" {
                 return Ok(Vec::new());
@@ -1323,7 +1324,7 @@ impl SqliteClipboardRepository {
         }
 
         // Get the storage limit
-        if let Ok(Some(limit_str)) = SqliteSettingsRepository::get_raw(conn, "app.persistent_limit")
+        if let Ok(Some(limit_str)) = SqliteSettingsRepository::get_raw(conn, PERSISTENT_LIMIT_KEY)
         {
             if let Ok(limit) = limit_str.parse::<i32>() {
                 // `INDEXED BY` is not decoration. Left to itself the planner

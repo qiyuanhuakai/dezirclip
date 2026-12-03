@@ -1,3 +1,4 @@
+import { arrowKeySelectionSetting } from "../../../../shared/protocol/settings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
@@ -446,14 +447,14 @@ const GeneralSettingsGroup = ({
                 </div>
                 <div className="setting-item">
                     <LabelWithHint
-                        label={t('arrow_key_selection')}
-                        hintKey="arrow_key_selection"
+                        label={t(arrowKeySelectionSetting.labelKey)}
+                        hintKey={arrowKeySelectionSetting.labelKey}
                     />
                     <SettingsToggle checked={arrowKeySelection}
                             onChange={(e) => {
                                 const enabled = e.target.checked;
                                 setArrowKeySelection(enabled);
-                                saveAppSetting('arrow_key_selection', String(enabled));
+                                saveAppSetting(arrowKeySelectionSetting.key.slice("app.".length), String(enabled));
                             }} />
                 </div>
 

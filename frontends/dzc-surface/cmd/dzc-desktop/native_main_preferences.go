@@ -202,7 +202,7 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 		(previous["app.compact_mode"] == "true") != (settings["app.compact_mode"] == "true") ||
 		nativeItemSize.value(previous) != nativeItemSize.value(settings) ||
 		nativeTagSize.value(previous) != nativeTagSize.value(settings) ||
-		previous["app.font_mono"] != settings["app.font_mono"] {
+		previous[protocol.SettingFontMono] != settings[protocol.SettingFontMono] {
 		n.historyLayoutRevision++
 	}
 	if panel := n.emoji; panel != nil && panel.favoriteModel.Ready() && previous["app.emoji_favorites"] != settings["app.emoji_favorites"] {
@@ -251,20 +251,20 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return !n.historyCovered() || n.settingsPaneVisible("general")
 	case "app.hide_tray_icon", "app.follow_mouse", "app.silent_start",
 		"app.idle_destroy_enabled", "app.sound_enabled", "app.edge_docking",
-		"app.arrow_key_selection", "app.preview_keyboard_enabled", mainShortcutSetting, winVSetting:
+		protocol.SettingArrowKeySelection, "app.preview_keyboard_enabled", mainShortcutSetting, winVSetting:
 		return n.settingsPaneVisible("general")
 	case "app.idle_destroy_seconds":
 		return n.settingsPaneVisible("general") && n.displayedToggle("app.idle_destroy_enabled", false)
 	case "app.sound_volume", "app.sound_paste_enabled":
 		return n.settingsPaneVisible("general") && n.displayedToggle("app.sound_enabled", false)
-	case "app.capture_files", "app.capture_rich_text", "app.deduplicate", "app.delete_after_paste",
+	case protocol.SettingCaptureFiles, "app.capture_rich_text", "app.deduplicate", "app.delete_after_paste",
 		"app.move_to_top_after_paste", nativePasteMethodKey, "app.persistent", "app.sequential_mode",
 		"app.rich_paste_hotkey", "app.search_hotkey":
 		return n.settingsPaneVisible("clipboard")
-	case "app.persistent_limit_enabled":
+	case protocol.SettingPersistentLimitEnabled:
 		return n.settingsPaneVisible("clipboard") && n.displayedToggle("app.persistent", false)
-	case "app.persistent_limit":
-		return n.preferenceVisible("app.persistent_limit_enabled") && n.displayedToggle("app.persistent_limit_enabled", true)
+	case protocol.SettingPersistentLimit:
+		return n.preferenceVisible(protocol.SettingPersistentLimitEnabled) && n.displayedToggle(protocol.SettingPersistentLimitEnabled, protocol.SettingPersistentLimitEnabledSeedDefault)
 	case "app.sequential_hotkey":
 		return n.settingsPaneVisible("clipboard") && n.displayedToggle("app.sequential_mode", false)
 	case sourceExclusionsSetting, "app.privacy_protection", "app.privacy_session_hotkey":
@@ -277,10 +277,10 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return n.settingsPaneVisible("applications")
 	case "app.quick_paste_enabled", "app.screenshot_enabled", "app.ocr_enabled":
 		return n.settingsPaneVisible("tools")
-	case "app.quick_paste_layout", "app.quick_paste_hotkey":
+	case protocol.SettingQuickPasteLayout, "app.quick_paste_hotkey":
 		return n.settingsPaneVisible("tools") && n.displayedToggle("app.quick_paste_enabled", true)
 	case "app.quick_paste_full_sectors", "app.quick_paste_half_sectors":
-		return n.preferenceVisible("app.quick_paste_layout") && n.displayedSetting("app.quick_paste_layout", "list") == "ring"
+		return n.preferenceVisible(protocol.SettingQuickPasteLayout) && n.displayedSetting(protocol.SettingQuickPasteLayout, "list") == "ring"
 	case "app.screenshot_hotkey", "app.screenshot_full_hotkey":
 		return n.settingsPaneVisible("tools") && n.displayedToggle("app.screenshot_enabled", true)
 	case "app.compact_mode", "app.clipboard_item_font_size", "app.clipboard_tag_font_size":

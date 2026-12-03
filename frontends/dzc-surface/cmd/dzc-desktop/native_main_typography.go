@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -55,8 +56,10 @@ func (n *nativeMain) typographySettings(c *ui.Context) {
 				ColumnSpan(-1).Transition(nativeSettingReveal)
 		}
 	}
-	n.fontSetting(c, "app.font_main", n.text("font_main", "Interface font"), n.text("font_main_hint"), fonts.main)
-	n.fontSetting(c, "app.font_mono", n.text("font_mono", "Monospace font"), n.text("font_mono_hint"), fonts.mono)
+	n.fontSetting(c, protocol.SettingFontMain, n.text(protocol.SettingFontMainLabel, "Interface font"),
+		n.text("font_main_hint"), protocol.SettingFontMainSeedDefault, fonts.main)
+	n.fontSetting(c, protocol.SettingFontMono, n.text(protocol.SettingFontMonoLabel, "Monospace font"),
+		n.text("font_mono_hint"), protocol.SettingFontMonoSeedDefault, fonts.mono)
 }
 
 func (n *nativeMain) findFonts() {
@@ -93,12 +96,12 @@ func (n *nativeMain) findFonts() {
 	}()
 }
 
-func (n *nativeMain) fontSetting(c *ui.Context, key, label, hint string, choices []string) {
+func (n *nativeMain) fontSetting(c *ui.Context, key, label, hint, fallback string, choices []string) {
 	kit := n.mainKit()
 	system := n.text("font_default_option")
 	options := make([]uikit.SelectOption, 1, len(choices)+2)
 	options[0] = uikit.SelectOption{Label: system}
-	selected := n.displayedSetting(key, "")
+	selected := n.displayedSetting(key, fallback)
 	found := selected == ""
 	for _, family := range choices {
 		options = append(options, uikit.SelectOption{Value: family, Label: family, FontFamily: family})

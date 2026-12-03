@@ -56,7 +56,7 @@ func (n *nativeMain) searchKey(key ui.TextKey) bool {
 		}
 		return true
 	case ui.KeyUp, ui.KeyDown:
-		if n.preferences["app.arrow_key_selection"] != "true" {
+		if n.preferences[protocol.SettingArrowKeySelection] != "true" {
 			return false
 		}
 		if key.Text() == n.historyQuery() {
@@ -206,7 +206,7 @@ func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
 		return
 	}
 	batch := n.activeTagBatch() != nil
-	if batch || n.preferences["app.arrow_key_selection"] == "true" {
+	if batch || n.preferences[protocol.SettingArrowKeySelection] == "true" {
 		navigate := func(delta int) {
 			n.navigateHistory(delta)
 			if batch {

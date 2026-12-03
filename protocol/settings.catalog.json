@@ -51,7 +51,9 @@
       "kind": "integer",
       "labelKey": "persistent_limit",
       "requiresRestart": false,
-      "seedDefault": "500"
+      "seedDefault": "500",
+      "minimum": 50,
+      "maximum": 99999
     }
   ],
   "viewPreferences": [

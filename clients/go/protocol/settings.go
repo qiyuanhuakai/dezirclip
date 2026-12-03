@@ -62,6 +62,7 @@ func QuickPasteLayoutSetting() Setting {
 
 const SettingCaptureFiles = "app.capture_files"
 const SettingCaptureFilesLabel = "capture_files"
+const SettingCaptureFilesSeedDefault = false
 
 func CaptureFilesSetting() Setting {
 	seed := "false"
@@ -79,6 +80,7 @@ func CaptureFilesSetting() Setting {
 
 const SettingPersistentLimitEnabled = "app.persistent_limit_enabled"
 const SettingPersistentLimitEnabledLabel = "persistent_limit_enabled"
+const SettingPersistentLimitEnabledSeedDefault = true
 
 func PersistentLimitEnabledSetting() Setting {
 	seed := "true"
@@ -96,6 +98,9 @@ func PersistentLimitEnabledSetting() Setting {
 
 const SettingPersistentLimit = "app.persistent_limit"
 const SettingPersistentLimitLabel = "persistent_limit"
+const SettingPersistentLimitSeedDefault = 500
+const SettingPersistentLimitMinimum = 50
+const SettingPersistentLimitMaximum = 99999
 
 func PersistentLimitSetting() Setting {
 	seed := "500"
@@ -113,6 +118,7 @@ func PersistentLimitSetting() Setting {
 
 const SettingArrowKeySelection = "app.arrow_key_selection"
 const SettingArrowKeySelectionLabel = "arrow_key_selection"
+const SettingArrowKeySelectionSeedDefault = false
 
 func ArrowKeySelectionSetting() Setting {
 	seed := "false"
@@ -130,9 +136,10 @@ func ArrowKeySelectionSetting() Setting {
 
 const SettingFontMain = "app.font_main"
 const SettingFontMainLabel = "font_main"
+const SettingFontMainSeedDefault = ""
 
 func FontMainSetting() Setting {
-	seed := ""
+	seed := SettingFontMainSeedDefault
 	return Setting{
 		Key:             SettingFontMain,
 		Group:           "viewPreferences",
@@ -147,9 +154,10 @@ func FontMainSetting() Setting {
 
 const SettingFontMono = "app.font_mono"
 const SettingFontMonoLabel = "font_mono"
+const SettingFontMonoSeedDefault = ""
 
 func FontMonoSetting() Setting {
-	seed := ""
+	seed := SettingFontMonoSeedDefault
 	return Setting{
 		Key:             SettingFontMono,
 		Group:           "viewPreferences",

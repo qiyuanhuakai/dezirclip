@@ -1,6 +1,7 @@
 use super::clipboard_repo::SqliteClipboardRepository;
 use super::settings_repo::{SettingsRepository, SqliteSettingsRepository};
 use crate::api::{CoreError, CoreResult, DesktopStartupPreferences};
+use dzc_protocol::settings::{ARROW_KEY_SELECTION, CAPTURE_FILES_KEY};
 
 impl SqliteClipboardRepository {
     pub(crate) fn desktop_settings_repository(&self) -> SqliteSettingsRepository {
@@ -21,7 +22,7 @@ impl SqliteClipboardRepository {
         DesktopStartupPreferences {
             theme: value("app.theme", "retro"),
             persistent: boolean("app.persistent", true),
-            capture_files: boolean("app.capture_files", true),
+            capture_files: boolean(CAPTURE_FILES_KEY, true),
             capture_rich_text: boolean("app.capture_rich_text", false),
             deduplicate: boolean("app.deduplicate", true),
             silent_start: boolean("app.silent_start", true),
@@ -49,7 +50,7 @@ impl SqliteClipboardRepository {
             follow_mouse: boolean("app.follow_mouse", true),
             window_pinned: boolean("app.window_pinned", false),
             main_hotkey: value("app.hotkey", "Win+V"),
-            arrow_key_selection: boolean("app.arrow_key_selection", false),
+            arrow_key_selection: boolean(ARROW_KEY_SELECTION.key, ARROW_KEY_SELECTION.seed_default == Some("true")),
             idle_destroy_enabled: boolean("app.idle_destroy_enabled", false),
             window_size: connection.as_deref().and_then(|conn| {
                 SqliteSettingsRepository::read_window_size(conn)

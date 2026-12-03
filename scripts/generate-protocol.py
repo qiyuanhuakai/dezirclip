@@ -334,6 +334,8 @@ def settings_outputs(groups, definitions, snapshot_extras):
             option_labels = entry.get("optionLabelKeys", {})
             restart = entry["requiresRestart"]
             seed = entry.get("seedDefault")
+            minimum = entry.get("minimum")
+            maximum = entry.get("maximum")
             if key in seen or not re.fullmatch(r"app\.[a-z][a-z0-9_]*", key):
                 raise ValueError(f"invalid or duplicate setting key: {key}")
             if not re.fullmatch(r"[a-z][a-z0-9_]*", label) or type(restart) is not bool:
@@ -354,6 +356,12 @@ def settings_outputs(groups, definitions, snapshot_extras):
                 raise ValueError(f"invalid logical type or choices: {key}")
             if allowed and seed is not None and seed not in allowed:
                 raise ValueError(f"invalid persisted default: {key}")
+            if "minimum" in entry or "maximum" in entry:
+                if (kind != "integer" or type(minimum) is not int or type(maximum) is not int
+                        or not -(2**31) <= minimum <= maximum < 2**31):
+                    raise ValueError(f"invalid integer range: {key}")
+                if seed is not None and not minimum <= int(seed) <= maximum:
+                    raise ValueError(f"persisted default outside integer range: {key}")
             if option_labels and (kind != "enum" or set(option_labels) != set(values)
                                   or not all(re.fullmatch(r"[a-z][a-z0-9_]*", label) for label in option_labels.values())):
                 raise ValueError(f"invalid option labels: {key}")
@@ -366,9 +374,12 @@ def settings_outputs(groups, definitions, snapshot_extras):
             rust_label_pairs = ", ".join(f"({json.dumps(value)}, {json.dumps(label)})" for value, label in option_labels.items())
             go_label_pairs = ", ".join(f"{json.dumps(value)}: {json.dumps(label)}" for value, label in option_labels.items())
             rust_seed = "None" if seed is None else f"Some({json.dumps(seed)})"
+            rust.append(f"pub const {rust_name}_KEY: &str = {json.dumps(key)};")
+            if minimum is not None:
+                rust.append(f"pub const {rust_name}_RANGE: std::ops::RangeInclusive<i32> = {minimum}..={maximum};")
             rust += [
                 f"pub const {rust_name}: Setting = Setting {{",
-                f"    key: {json.dumps(key)},",
+                f"    key: {rust_name}_KEY,",
                 f"    group: {json.dumps(group)},",
                 f"    kind: {json.dumps(kind)},",
                 f"    values: &[{value_literals}],",
@@ -380,11 +391,17 @@ def settings_outputs(groups, definitions, snapshot_extras):
             ]
             go += [
                 f"const Setting{go_name} = {json.dumps(key)}",
-                f"const Setting{go_name}Label = {json.dumps(label)}", "",
-                f"func {go_name}Setting() Setting {{",
+                f"const Setting{go_name}Label = {json.dumps(label)}",
             ]
             if seed is not None:
-                go.append(f"\tseed := {json.dumps(seed)}")
+                go_seed_literal = seed if kind in ("boolean", "integer") else json.dumps(seed)
+                go.append(f"const Setting{go_name}SeedDefault = {go_seed_literal}")
+            if minimum is not None:
+                go += [f"const Setting{go_name}Minimum = {minimum}", f"const Setting{go_name}Maximum = {maximum}"]
+            go += ["", f"func {go_name}Setting() Setting {{"]
+            if seed is not None:
+                seed_expression = f"Setting{go_name}SeedDefault" if kind in ("string", "enum") else json.dumps(seed)
+                go.append(f"\tseed := {seed_expression}")
             go += [
                 "\treturn Setting{",
                 f"\t\tKey:             Setting{go_name},",

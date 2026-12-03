@@ -218,12 +218,13 @@ func (n *nativeMain) retentionSettings(c *ui.Context) {
 		return
 	}
 	ui.Column(c.Key("persistent-limit-toggle")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
-		n.booleanSettingWithHelp(c, "app.persistent_limit_enabled", n.text("persistent_limit_enabled", "Limit stored clipboard entries"), n.text("persistent_limit_enabled_hint"), true)
+		n.booleanSettingWithHelp(c, protocol.SettingPersistentLimitEnabled, n.text(protocol.SettingPersistentLimitEnabledLabel, "Limit stored clipboard entries"), n.text("persistent_limit_enabled_hint"), protocol.SettingPersistentLimitEnabledSeedDefault)
 	})
-	if !n.displayedToggle("app.persistent_limit_enabled", true) {
+	if !n.displayedToggle(protocol.SettingPersistentLimitEnabled, protocol.SettingPersistentLimitEnabledSeedDefault) {
 		return
 	}
-	n.numberSetting(c, "app.persistent_limit", n.text("persistent_limit"), n.text("persistent_limit_hint"), 500, 50, 99999)
+	n.numberSetting(c, protocol.SettingPersistentLimit, n.text(protocol.SettingPersistentLimitLabel), n.text("persistent_limit_hint"),
+		protocol.SettingPersistentLimitSeedDefault, protocol.SettingPersistentLimitMinimum, protocol.SettingPersistentLimitMaximum)
 }
 
 func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallback, minimum, maximum int) {

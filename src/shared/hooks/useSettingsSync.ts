@@ -1,3 +1,4 @@
+import { arrowKeySelectionSetting, captureFilesSetting } from "../protocol/settings";
 import { useEffect, useRef } from "react";
 
 interface UseSettingsSyncOptions {
@@ -40,11 +41,11 @@ export const useSettingsSync = ({
     // every settings listener while a freshly opened window is restoring history.
     if (!last) return;
     if (last.deduplicate !== deduplicate) saveAppSetting("deduplicate", String(deduplicate));
-    if (last.captureFiles !== captureFiles) saveSetting("app.capture_files", String(captureFiles));
+    if (last.captureFiles !== captureFiles) saveSetting(captureFilesSetting.key, String(captureFiles));
     if (last.captureRichText !== captureRichText) saveSetting("app.capture_rich_text", String(captureRichText));
     if (last.persistent !== persistent) saveSetting("app.persistent", String(persistent));
     if (last.soundVolume !== soundVolume) saveAppSetting("sound_volume", String(soundVolume));
-    if (last.arrowKeySelection !== arrowKeySelection) saveSetting("app.arrow_key_selection", String(arrowKeySelection));
+    if (last.arrowKeySelection !== arrowKeySelection) saveSetting(arrowKeySelectionSetting.key, String(arrowKeySelection));
   }, [settingsLoaded, deduplicate, captureFiles, captureRichText, persistent, soundVolume, arrowKeySelection, saveAppSetting, saveSetting]);
 
   useEffect(() => {

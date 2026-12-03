@@ -1,7 +1,8 @@
 use super::{CoreResult, HistoryService};
 use crate::capture::CaptureSettings;
 use dzc_protocol::settings::{
-    APPLICATION_SETTING_KEYS, CAPTURE_SETTING_KEYS, QUICK_PASTE_LAYOUT, UPDATE_AUTO_CHECK,
+    APPLICATION_SETTING_KEYS, CAPTURE_SETTING_KEYS, FONT_MAIN_KEY, FONT_MONO_KEY,
+    PERSISTENT_LIMIT_KEY, PERSISTENT_LIMIT_RANGE, QUICK_PASTE_LAYOUT, UPDATE_AUTO_CHECK,
     UPDATE_CHANNEL, VIEW_SETTING_KEYS,
 };
 
@@ -202,7 +203,7 @@ impl HistoryService {
         use crate::domain::theme::{valid_theme_id, BUILTIN_THEMES};
         let valid = match key {
             "app.theme" => BUILTIN_THEMES.contains(&value) || value.strip_prefix("custom:").is_some_and(valid_theme_id),
-            "app.font_main" | "app.font_mono" => value.chars().count() <= 256 && !value.chars().any(char::is_control),
+            FONT_MAIN_KEY | FONT_MONO_KEY => value.chars().count() <= 256 && !value.chars().any(char::is_control),
             "app.color_mode" => matches!(value, "light" | "dark" | "system"),
             key if key == QUICK_PASTE_LAYOUT.key => QUICK_PASTE_LAYOUT.values.contains(&value),
             "app.quick_paste_full_sectors" | "app.quick_paste_half_sectors" => {
@@ -250,8 +251,8 @@ impl HistoryService {
             return Err(CoreError::validation("CaptureSettingsInvalid"));
         }
         let valid = match key {
-            "app.persistent_limit" => value.bytes().all(|c| c.is_ascii_digit())
-                && value.parse::<u32>().is_ok_and(|n| (50..=99999).contains(&n)),
+            PERSISTENT_LIMIT_KEY => value.bytes().all(|c| c.is_ascii_digit())
+                && value.parse::<i32>().is_ok_and(|n| PERSISTENT_LIMIT_RANGE.contains(&n)),
             "app.privacy_protection_kinds" | "app.privacy_protection_custom_rules" | "app.excluded_source_apps" => true,
             _ => matches!(value, "true" | "false"),
         };

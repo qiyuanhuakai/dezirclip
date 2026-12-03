@@ -1,3 +1,4 @@
+import { fontMainSetting, fontMonoSetting } from "../../../../shared/protocol/settings";
 import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
@@ -270,38 +271,38 @@ const AppearanceSettingsGroup = ({
 
                 <SettingsField stacked>
                     <LabelWithHint
-                        label={t('font_main') || '界面字体'}
-                        hintKey="font_main"
+                        label={t(fontMainSetting.labelKey) || '界面字体'}
+                        hintKey={fontMainSetting.labelKey}
                     />
                     <ThemedSelect
                         options={fontMainOptions}
-                        ariaLabel={t('font_main')}
+                        ariaLabel={t(fontMainSetting.labelKey)}
                         value={fontMain}
                         width="100%"
                         searchable
                         noOptionsMessage={t('no_matching_fonts') || '无匹配字体'}
                         onChange={(val) => {
                             setFontMain(val);
-                            saveAppSetting('font_main', val);
+                            saveAppSetting(fontMainSetting.key.slice("app.".length), val);
                         }}
                     />
                 </SettingsField>
 
                 <SettingsField stacked>
                     <LabelWithHint
-                        label={t('font_mono') || '等宽字体'}
-                        hintKey="font_mono"
+                        label={t(fontMonoSetting.labelKey) || '等宽字体'}
+                        hintKey={fontMonoSetting.labelKey}
                     />
                     <ThemedSelect
                         options={fontMonoOptions}
-                        ariaLabel={t('font_mono')}
+                        ariaLabel={t(fontMonoSetting.labelKey)}
                         value={fontMono}
                         width="100%"
                         searchable
                         noOptionsMessage={t('no_matching_fonts') || '无匹配字体'}
                         onChange={(val) => {
                             setFontMono(val);
-                            saveAppSetting('font_mono', val);
+                            saveAppSetting(fontMonoSetting.key.slice("app.".length), val);
                         }}
                     />
                 </SettingsField>

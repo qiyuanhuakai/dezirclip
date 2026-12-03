@@ -58,6 +58,8 @@ export const persistentLimitSetting = {
     "labelKey": "persistent_limit",
     "requiresRestart": false,
     "seedDefault": "500",
+    "minimum": 50,
+    "maximum": 99999,
     "group": "capturePreferences"
 } as const;
 export const arrowKeySelectionSetting = {

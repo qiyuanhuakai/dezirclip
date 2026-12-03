@@ -267,13 +267,12 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	n.booleanSettingWithHelp(c, "app.show_scroll_top_button", n.text("scroll_top_button"), n.text("scroll_top_button_hint"), true)
 	n.booleanSettingWithHelp(c, "app.emoji_panel_enabled", n.text("emoji_panel_enabled"), n.text("emoji_panel_enabled_hint"), false)
 	n.booleanSettingWithHelp(c, "app.tag_manager_enabled", n.text("tag_manager_enabled"), n.text("tag_manager_enabled_hint"), true)
-	const arrowKeySelection = "app.arrow_key_selection"
-	n.booleanSettingWithHelp(c, arrowKeySelection, n.text("arrow_key_selection"), n.text("arrow_key_selection_hint"), false)
+	n.booleanSettingWithHelp(c, protocol.SettingArrowKeySelection, n.text(protocol.SettingArrowKeySelectionLabel), n.text("arrow_key_selection_hint"), protocol.SettingArrowKeySelectionSeedDefault)
 	const previewKey = "app.preview_keyboard_enabled"
 	preview := n.displayedToggle(previewKey, false)
 	label := n.text("preview_keyboard_enabled")
 	if kit.SettingsDetailToggle(c.Key(previewKey), &preview, label, n.settingsHelpLabel(label), n.text("preview_keyboard_enabled_hint"),
-		n.preferenceBusy(previewKey) || !n.displayedToggle(arrowKeySelection, false)) {
+		n.preferenceBusy(previewKey) || !n.displayedToggle(protocol.SettingArrowKeySelection, protocol.SettingArrowKeySelectionSeedDefault)) {
 		n.saveSetting(previewKey, strconv.FormatBool(preview))
 	}
 	if runtime.GOOS == "windows" {
@@ -327,7 +326,7 @@ func (n *nativeMain) soundSettings(c *ui.Context) {
 func (n *nativeMain) clipboardSettings(c *ui.Context, kit uikit.Kit) {
 	n.retentionSettings(c)
 	n.booleanSettingWithHelp(c, "app.deduplicate", n.text("merge_duplicates", "Merge duplicate entries"), n.text("merge_duplicates_hint"), true)
-	n.booleanSettings(c, nativeBooleanSetting{"app.capture_files", n.text("capture_files", "Capture copied files"), false})
+	n.booleanSettings(c, nativeBooleanSetting{protocol.SettingCaptureFiles, n.text(protocol.SettingCaptureFilesLabel, "Capture copied files"), protocol.SettingCaptureFilesSeedDefault})
 	n.booleanSettingWithHelp(c, "app.capture_rich_text", n.text("capture_rich_text"), n.text("capture_rich_text_hint"), false)
 	n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
 	if platform.NativeWayland() {

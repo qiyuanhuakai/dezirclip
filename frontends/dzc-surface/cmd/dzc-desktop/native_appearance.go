@@ -26,7 +26,7 @@ type appearanceCache struct {
 }
 
 var appearanceSettingKeys = [...]string{
-	"app.theme", "app.color_mode", "app.custom_themes", "app.font_main",
+	"app.theme", "app.color_mode", "app.custom_themes", protocol.SettingFontMain,
 	"app.clipboard_item_font_size", "app.surface_opacity", "app.language",
 }
 
@@ -50,7 +50,7 @@ func nativeAppearancePath(owner *client.Client) string {
 }
 
 func nativeInterfaceFont(settings map[string]string) string {
-	font := strings.TrimSpace(settings["app.font_main"])
+	font := strings.TrimSpace(settings[protocol.SettingFontMain])
 	if len(font) > 256 {
 		return ""
 	}
