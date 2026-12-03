@@ -147,6 +147,14 @@ def run_disconnect(root, runtime, command, compositor, env, cases, timeout=15, r
                 err.flush()
                 save(root / "disconnect.result.json", record)
                 cases.append(record)
+def require_focused_editor_results(desktops):
+    for edition in ("dezirclip", "dzc-desktop"):
+        result = desktops.get(edition, {})
+        for case in ("sequential_paste_into_focused_editor", "history_paste_into_focused_editor"):
+            if result.get(case) != "passed":
+                raise RuntimeError(f"{edition} must pass {case}")
+
+
 def inside():
     root = Path("/fixture")
     runtime = root / "runtime"
@@ -209,6 +217,7 @@ def inside():
             run("desktop-startup", desktop_command, env, timeout=desktop_timeout)
             report["desktop_startup"] = json.loads((root / "desktop-startup.json").read_text())
             if config["require_layer_shell"]:
+                require_focused_editor_results(report["desktop_startup"])
                 for edition in ("dezirclip", "dzc-desktop"):
                     desktop = report["desktop_startup"][edition]
                     if desktop.get("system_settings_launcher") != {"cold_settings": True, "resident_settings": True, "same_renderer": True}:

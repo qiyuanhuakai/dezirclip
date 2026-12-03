@@ -80,9 +80,9 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 |---|---|---|
 | 前端、生成一致性和工具纯逻辑 | `frontend`：i18n、版本、Surface tokens、协议生成、CSS、Node/Python fixture 与发布逻辑检查；`pnpm run test:unit`、前端 build | Vitest 发现 `src` 下的测试。原有生产 WebView 检查通过模拟桌面事件核对键盘选择、显示顺序及快贴布局写入顺序。实际窗口另有原生验收 |
 | Rust 业务与客户端 | `rust-development`：Linux/Windows 各跑 `core-tests` 和 `desktop-check` | 前者使用 workspace/all-targets 和 CLI/Service 的 `native-screen` feature，后者执行桌面 `cargo check` |
-| Go 客户端和 UI 逻辑 | `go-development`：Linux/Windows 分别在 `clients/go` 和 `frontends/dzc-surface` 跑 `go test ./...`，并从同轮结果确认 48 个必需控制器用例实际通过 | Deziro UI Native 和 presets 使用独立仓库的固定版本。PNG 是渲染诊断 |
+| Go 客户端和 UI 逻辑 | `go-development`：Linux/Windows 分别在 `clients/go` 和 `frontends/dzc-surface` 跑 `go test ./...`，并从同轮结果确认 53 个必需控制器用例实际通过 | 包括数据目录迁移、更新确认及驻留请求的最近回归。Deziro UI Native 和 presets 使用独立仓库的固定版本。PNG 是渲染诊断 |
 | 真实 CLI / TUI | 日常 Windows `core-tests` 将工作区测试生成的普通 `dzc.exe` 交给 ConPTY。full 的 standalone integrations 使用隔离 ABI 产物 | 核对 Cargo 产物的入口、目标、`native-screen` feature 和文件 SHA-256。ConPTY 零用例或跳过会失败；Windows ARM64 按 static-only 验证 |
-| 桌面配套 CLI 与 SQLite | `tauri` 可执行目标使用本次构建的 CLI 执行 `scripts.ci_contracts cli` | 版本、BuildInfo、Schema 24 跨连接读写，以及 Schema 24 和旧库的造数用例共四项，每项须实际通过一次。源码验收汇总检查这一步 |
+| 桌面配套 CLI 与 SQLite | `tauri` 可执行目标使用本次构建的 CLI 执行 `scripts.ci_contracts cli` | CLI 和链接组件版本均匹配 checkout，BuildInfo 提交匹配本次指定 SHA。版本与 BuildInfo、Schema 24 跨连接读写，以及 Schema 24 和旧库的造数用例共四项，每项须实际通过一次。源码验收汇总检查这一步 |
 | 真实 Host 客户端 | `tauri` 可执行目标在本次 CLI/Service 构建后运行 `test-local-host.py` 和 `test-local-clients.py` | 单独保存 CLI/MCP 报告，覆盖授权、撤销、显式持久化确认和 Host 停止后拒绝回退 |
 | 桌面与原生 OS | full/对应专项的 `tauri`：Linux x64/ARM64、Windows x64 的真实 harness；Windows clipboard、Explorer、private lease 等显式用例 | Linux MyGo 使用隔离 X11；Windows ARM64 `can_test=false`，不能称为四目标均已原生执行 |
 | 安装与升级 | `native-windows-upgrade` 六场景；历史 `mygo-installer`；当前 MyGo installer 的专项步骤 | 来源与构建形态见下文，不能互换成正式候选证据 |

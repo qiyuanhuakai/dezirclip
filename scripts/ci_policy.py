@@ -63,6 +63,11 @@ GO_CONTROLLER_CASES = {
         "TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview",
     ),
     "desktop/backuprestore": ("TestRestoreKeepsOriginalFileAndAuthority",),
+    "desktop/profilemove": (
+        "TestRejectsReadAndConfirmationFromPreviousHostAtSameEpoch",
+        "TestCommittedMoveSurvivesSessionRetirementAndRetriesOnlyRestart",
+    ),
+    "desktop/updater": ("TestConsentMustBelongToTheCurrentPromptAndCandidate",),
     "desktop/emojifavorites": (
         "TestMutationRetiresAnOlderReadAndPreservesImportOrder",
         "TestFavoritesRejectResultsAfterHostSwitchAtTheSameEpoch",
@@ -121,6 +126,8 @@ GO_CONTROLLER_CASES = {
         "TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy",
         "TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft",
         "TestCaptureReplyBelongsToRequest",
+        "TestProfileMoveSendsTheConfirmedHostToTheResident",
+        "TestResidentInstallRequiresTheConfirmedVersionChannelAndArtifact",
         "TestNativeClipboardSettingsKeepSequentialControlsTogether",
     ),
 }

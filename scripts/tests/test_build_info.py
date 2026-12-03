@@ -136,7 +136,13 @@ class CliBuildInfoTests(unittest.TestCase):
             self.assertEqual(info["component"], "cli")
             self.assertEqual(info["component_version"], version)
             self.assertEqual(info["protocol_version"], {"major": 1, "minor": 0})
-            self.assertEqual({row["component"] for row in info["linked_components"]}, {"dzc-core", "dzc-platform", "dzc-protocol", "dzc-host"})
+            linked = info["linked_components"]
+            self.assertCountEqual(
+                [(row["component"], row["version"]) for row in linked],
+                [(component, version) for component in ("dzc-core", "dzc-platform", "dzc-protocol", "dzc-host")],
+            )
+            if expected_revision := os.environ.get("DZC_BUILD_REVISION"):
+                self.assertEqual(info["source_revision"], expected_revision.lower(), "CLI belongs to a different source commit")
             if info["source_revision"] is None:
                 self.assertIsNone(info["build_id"])
                 self.assertEqual(info["source_state"], "unknown")

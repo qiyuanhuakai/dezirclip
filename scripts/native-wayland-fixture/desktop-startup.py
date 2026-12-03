@@ -1088,7 +1088,10 @@ Gtk.main()
         change_left_button(pointer, False)
         wait(resident, lambda: focused_editor() and Atspi.Text.get_text(entry, 0, -1) == expected + selected,
              f"{executable} did not paste the selected history item into the editor that originally had focus")
-        return "passed"
+        return {
+            "sequential_paste_into_focused_editor": "passed",
+            "history_paste_into_focused_editor": "passed",
+        }
     finally:
         editor.terminate()
         keyboard.terminate()
@@ -1455,9 +1458,8 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             result["exclusive_file_drop_destinations"] = check_file_drop_destinations(
                 resident, executable, trace, pointer, database, env)
             if portal is not None and executable == "dezirclip":
-                result["sequential_paste_into_focused_editor"] = check_sequential_paste(
-                    resident, executable, env, portal, database, trace, pointer)
-                print(f"{executable} sequential paste into focused editor passed", flush=True)
+                result.update(check_sequential_paste(resident, executable, env, portal, database, trace, pointer))
+                print(f"{executable} sequential and history paste into focused editor passed", flush=True)
             return result
         finally:
             if resident.poll() is None:
@@ -1640,9 +1642,8 @@ def desktop_startup_results(pointer):
             results["dzc-desktop"]["quick_ring_docking"] = check_desktop(
                 "dzc-desktop", pointer, portal, tray_items, scenario="ring")
         if portal is not None:
-            results["dzc-desktop"]["sequential_paste_into_focused_editor"] = check_desktop(
-                "dzc-desktop", pointer, portal, scenario="sequence")
-            print("dzc-desktop sequential paste into focused editor passed", flush=True)
+            results["dzc-desktop"].update(check_desktop("dzc-desktop", pointer, portal, scenario="sequence"))
+            print("dzc-desktop sequential and history paste into focused editor passed", flush=True)
     finally:
         tray_bus.close_sync(None)
     return results

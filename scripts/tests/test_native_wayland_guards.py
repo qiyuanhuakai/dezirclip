@@ -15,6 +15,21 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeWaylandGuards(unittest.TestCase):
+    def test_focused_editor_proof_requires_both_actions_from_each_desktop(self):
+        editions = ("dezirclip", "dzc-desktop")
+        cases = ("sequential_paste_into_focused_editor", "history_paste_into_focused_editor")
+        MODULE.require_focused_editor_results({edition: dict.fromkeys(cases, "passed") for edition in editions})
+        for edition in editions:
+            for case in cases:
+                with self.subTest(edition=edition, case=case):
+                    report = {key: dict.fromkeys(cases, "passed") for key in editions}
+                    del report[edition][case]
+                    with self.assertRaisesRegex(RuntimeError, f"{edition} must pass {case}"):
+                        MODULE.require_focused_editor_results(report)
+                    report[edition][case] = "skipped"
+                    with self.assertRaisesRegex(RuntimeError, f"{edition} must pass {case}"):
+                        MODULE.require_focused_editor_results(report)
+
     def private_prefix(self, parent):
         prefix = parent / "dezirclip-private-runtime"
         prefix.mkdir()
