@@ -7,10 +7,22 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 )
 
+func seedTagCatalog(t *testing.T, catalog *taglibrary.Catalog, counts map[string]uint64) {
+	t.Helper()
+	state := protocol.RuntimeState{ServiceInstanceId: "fixture"}
+	catalog.Invalidate()
+	_, read := catalog.Begin(context.Background(), state)
+	if read == nil || !catalog.Complete(read, state, taglibrary.NewSnapshot(counts), nil) {
+		t.Fatal("could not seed the tag catalog")
+	}
+}
+
 func TestTagSuggestionsPreserveSelectionAcrossCatalogRefresh(t *testing.T) {
-	catalog := nativeTagCatalog{revision: 1, names: []string{"misc", "work", "Work Notes", "Workspace"}}
+	var catalog taglibrary.Catalog
+	seedTagCatalog(t, &catalog, map[string]uint64{"misc": 1, "work": 1, "Work Notes": 1, "Workspace": 1})
 	var picker nativeTagSuggestions
 	picker.refresh("  TAG: work ", &catalog)
 	if !slices.Equal(picker.matches, []string{"work", "Work Notes", "Workspace"}) || picker.active != -1 {
@@ -19,8 +31,7 @@ func TestTagSuggestionsPreserveSelectionAcrossCatalogRefresh(t *testing.T) {
 	if !picker.move(ui.KeyDown) || !picker.move(ui.KeyDown) || picker.active != 1 {
 		t.Fatal("Arrow Down did not select the second matching tag")
 	}
-	catalog.revision++
-	catalog.names = []string{"Work Notes", "Workspace"}
+	seedTagCatalog(t, &catalog, map[string]uint64{"Work Notes": 1, "Workspace": 1})
 	picker.refresh("  TAG: work ", &catalog)
 	if picker.active != 0 || picker.matches[picker.active] != "Work Notes" {
 		t.Fatal("refresh changed the highlighted tag")
@@ -36,8 +47,8 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 		session:     context.Background(),
 		query:       "tag:wor",
 		preferences: map[string]string{"app.language": "en"},
-		tagCatalog:  nativeTagCatalog{revision: 1, fresh: true, names: []string{"other", "Work Notes", "Workspace"}},
 	}
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"other": 1, "Work Notes": 1, "Workspace": 1})
 	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
 	tester := ui.NewTester(func(c *ui.Context) {
 		input := ui.TextInput(c, &n.query).Width(240).Label("Search clipboard").OnTextKey(n.searchKey)

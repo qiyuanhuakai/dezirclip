@@ -7,12 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 )
 
 func TestNativeTagFormsCloseAfterHostReplacementAtTheSameEpoch(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4}
 	other := protocol.RuntimeState{ServiceInstanceId: "host-b", PrivacyEpoch: 4}
-	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 	n := nativeMain{tagLibrary: tags, session: context.Background()}
 	n.history.Reset(state, n.historyFilter())
 	n.startTagDialog(tags, tagedit.Rename)
@@ -39,7 +40,7 @@ func TestNativeTagFormsCloseAfterHostReplacementAtTheSameEpoch(t *testing.T) {
 func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 	removed, retained := nativeCardKey{id: 7}, nativeCardKey{id: 9}
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}
-	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 	n := nativeMain{tagLibrary: tags}
 	n.history.Reset(state, n.historyFilter())
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
@@ -67,7 +68,7 @@ func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 func TestNativeTagDeletionWithTagAssociationsKeepsRevealOnFullRefresh(t *testing.T) {
 	deleted, excluded := nativeCardKey{id: 7}, nativeCardKey{id: 9}
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}
-	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 	n := nativeMain{tagLibrary: tags}
 	n.history.Reset(state, n.historyFilter())
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
@@ -89,12 +90,12 @@ func TestNativeTagDeletionWithTagAssociationsKeepsRevealOnFullRefresh(t *testing
 }
 
 func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.T) {
-	tags := &nativeTagLibrary{selected: "Work", query: "needle", sort: "time"}
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Query: "needle", Sort: "time"}}
 	n := nativeMain{
 		session: context.Background(), tagLibrary: tags,
 		preferences: map[string]string{"app.language": "en", "app.arrow_key_selection": "true"},
 	}
-	n.tagCatalog.names, n.tagCatalog.counts, n.tagCatalog.fresh = []string{"Work"}, map[string]uint64{"Work": 185}, true
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 185})
 	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}, n.historyFilter())
 	setHistoryRows(&n.history, []protocol.DesktopEntry{
 		{Id: 9, Preview: "A tagged row", ContentType: "text", Tags: []string{"Work"}},
@@ -168,12 +169,12 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 }
 
 func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
-	tags := &nativeTagLibrary{selected: "Work", sort: "time"}
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 	n := nativeMain{
 		session: context.Background(), tagLibrary: tags,
 		preferences: map[string]string{"app.language": "en", "app.arrow_key_selection": "true"},
 	}
-	n.tagCatalog.fresh = true
+	seedTagCatalog(t, &n.tagCatalog, nil)
 	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture", PrivacyEpoch: 1}, n.historyFilter())
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: "Tagged fixture", Tags: []string{"Work"}}})
 	setHistoryRows(&n.history, historyFixtureRows(&n.history), 1)
@@ -215,17 +216,17 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 
 func TestNativeHiddenTagLibraryKeepsNavigationButDismissesActions(t *testing.T) {
 	tags := &nativeTagLibrary{
-		selected: "Work", sort: "count", query: "meeting", nameQuery: "work",
+		Navigation: taglibrary.Navigation{Selected: "Work", Sort: "count", Query: "meeting"}, nameQuery: "work",
 		railCollapsed: true,
-		entryDelete: &nativeTagEntryDeletion{open: true},
-		reveal:      map[nativeCardKey]bool{{id: 7}: true},
+		entryDelete:   &nativeTagEntryDeletion{open: true},
+		reveal:        map[nativeCardKey]bool{{id: 7}: true},
 	}
 	tags.batch.model.SetEnabled(true, 0)
 	n := nativeMain{tagLibrary: tags}
 	n.stopSession()
 	restored := n.tagLibrary
-	if restored == nil || restored.selected != "Work" || restored.sort != "count" ||
-		restored.query != "meeting" || restored.nameQuery != "work" || !restored.railCollapsed {
+	if restored == nil || restored.Selected != "Work" || restored.Sort != "count" ||
+		restored.Query != "meeting" || restored.nameQuery != "work" || !restored.railCollapsed {
 		t.Fatalf("tag navigation was lost when retiring the visible session: %+v", restored)
 	}
 	if restored.batch.model.Enabled() || restored.entryDelete != nil || restored.reveal != nil {

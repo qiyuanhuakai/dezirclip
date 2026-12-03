@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -20,6 +19,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
@@ -133,7 +133,7 @@ type nativeMain struct {
 	previewSelection      int64
 	hover                 nativeHoverPreview
 	tags                  *nativeTagEditor
-	tagCatalog            nativeTagCatalog
+	tagCatalog            taglibrary.Catalog
 	tagSuggestions        nativeTagSuggestions
 	fileGesture           nativeFileGesture
 	pinFocus              nativePinSource
@@ -213,11 +213,11 @@ func (n *nativeMain) retireSession(keepView bool) {
 		// Navigation outlives a hidden window, while confirmations, selection
 		// and revealed contents are bound to the retired session.
 		n.tagLibrary = &nativeTagLibrary{
-			selected: tags.selected, query: tags.query, sort: tags.sort, nameQuery: tags.nameQuery, selectInitial: tags.selectInitial,
+			Navigation: tags.Navigation, nameQuery: tags.nameQuery,
 			railCollapsed: tags.railCollapsed,
 		}
 	}
-	n.tagCatalog = nativeTagCatalog{}
+	n.tagCatalog.Retire()
 	n.tagSuggestions = nativeTagSuggestions{}
 	n.fileGesture = nativeFileGesture{}
 	n.pinFocus = nativePinSource{}
@@ -597,7 +597,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			n.list.Reset()
 		}
 		n.invalidateCardMedia(historyUpdate.Affected)
-		n.tagCatalog.invalidate()
+		n.tagCatalog.Invalidate()
 		covered := n.historyCovered()
 		changed = changed || !covered
 		if n.history.RefreshAfterEvent(covered) {
@@ -627,23 +627,13 @@ func (n *nativeMain) editQuery(composing bool) {
 
 func (n *nativeMain) historyFilter() history.Filter {
 	if tags := n.tagLibrary; tags != nil {
-		query := strings.TrimSpace(tags.query)
-		// The Host limits a tag-content search to 256 characters.
-		if utf8.RuneCountInString(query) > 256 {
-			query = string([]rune(query)[:256])
-		}
-		return history.Filter{Query: query, Tag: tags.selected, Sort: tags.sort}
+		return tags.Filter()
 	}
 	query := strings.TrimSpace(n.query)
-	if tag, ok := searchTagName(query); ok {
+	if tag, ok := taglibrary.ParseTagQuery(query); ok {
 		return history.Filter{Tag: tag, Kind: n.kind, Sort: "pinned"}
 	}
 	return history.Filter{Query: query, Kind: n.kind}
-}
-
-func searchTagName(query string) (string, bool) {
-	prefix, tag, found := strings.Cut(strings.TrimSpace(query), ":")
-	return strings.TrimSpace(tag), found && strings.EqualFold(prefix, "tag")
 }
 
 func (n *nativeMain) resetPreviewSelection() {

@@ -220,6 +220,8 @@ def inside():
                 require_focused_editor_results(report["desktop_startup"])
                 for edition in ("dezirclip", "dzc-desktop"):
                     desktop = report["desktop_startup"][edition]
+                    if desktop.get("tag_copy_without_target") != "passed":
+                        raise RuntimeError(f"{edition} must open the first tag and copy the selected tagged row")
                     shortcuts = desktop.get("system_search_launcher", {})
                     if any(shortcuts.get(key) != "passed" for key in ("portal_search", "portal_history_with_legacy_mouse")):
                         raise RuntimeError(f"{edition} must verify keypad and context menu portal shortcuts")

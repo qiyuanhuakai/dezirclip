@@ -73,10 +73,6 @@ func (l *Library) Summary(ctx context.Context, params protocol.DesktopEntryParam
 	return l.bridgeHistory().Summary(ctx, params)
 }
 
-func (l *Library) TagCounts(ctx context.Context, epoch uint64) (json.RawMessage, error) {
-	return l.reader().TagCounts(ctx, epoch)
-}
-
 func (l *Library) MutateEntry(ctx context.Context, params protocol.DesktopMutationParams) (int64, error) {
 	return application.MutateEntry(ctx, l.owner, params)
 }

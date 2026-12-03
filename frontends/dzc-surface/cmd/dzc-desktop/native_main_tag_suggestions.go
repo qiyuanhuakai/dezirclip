@@ -1,67 +1,35 @@
 package main
 
 import (
-	"context"
-	"encoding/json"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-// Both tag surfaces use the same catalog within a main-window presentation.
-type nativeTagCatalog struct {
-	counts                 map[string]uint64
-	names                  []string
-	invalidation, revision uint64
-	fresh, loading, failed bool
-}
-
-func (catalog *nativeTagCatalog) invalidate() {
-	catalog.invalidation++
-	catalog.fresh, catalog.failed = false, false
-}
-
 func (n *nativeMain) loadTagCatalog() {
-	catalog, state := &n.tagCatalog, n.history.State()
-	if n.session == nil || state.ServiceInstanceId == "" || catalog.loading || catalog.fresh {
+	if n.library == nil {
 		return
 	}
-	catalog.loading, catalog.failed = true, false
-	session, stamp := n.session, catalog.invalidation
+	session := n.session
+	ctx, read := n.tagCatalog.Begin(session, n.history.State())
+	if read == nil {
+		return
+	}
+	reader := n.library.reader()
 	go func() {
-		ctx, cancel := context.WithTimeout(session, 4*time.Second)
-		defer cancel()
-		raw, err := n.library.TagCounts(ctx, state.PrivacyEpoch)
-		var counts map[string]uint64
-		if err == nil {
-			err = json.Unmarshal(raw, &counts)
-		}
-		names := make([]string, 0, len(counts))
-		for name := range counts {
-			names = append(names, name)
-		}
-		slices.SortFunc(names, func(left, right string) int {
-			if order := strings.Compare(strings.ToLower(left), strings.ToLower(right)); order != 0 {
-				return order
+		counts, err := reader.TagCounts(ctx, read.Scope())
+		snapshot := taglibrary.NewSnapshot(counts)
+		n.updateIfChanged(session, func() bool {
+			if !n.tagCatalog.Complete(read, n.history.State(), snapshot, err) {
+				return false
 			}
-			return strings.Compare(left, right)
-		})
-		n.update(session, func() {
-			catalog.loading = false
-			if stamp != catalog.invalidation {
-				return
+			if n.selectInitialTag() {
+				n.editQuery(false)
 			}
-			catalog.fresh, catalog.failed = err == nil, err != nil
-			if err == nil {
-				catalog.counts, catalog.names = counts, names
-				catalog.revision++
-				if n.selectInitialTag() {
-					n.editQuery(false)
-				}
-			}
+			return true
 		})
 	}()
 }
@@ -80,9 +48,9 @@ func (picker *nativeTagSuggestions) dismiss() {
 	picker.active = -1
 }
 
-func (picker *nativeTagSuggestions) refresh(query string, catalog *nativeTagCatalog) {
+func (picker *nativeTagSuggestions) refresh(query string, catalog *taglibrary.Catalog) {
 	picker.query = query
-	if picker.matchesQuery == query && picker.revision == catalog.revision {
+	if picker.matchesQuery == query && picker.revision == catalog.Revision() {
 		return
 	}
 	changed := picker.matchesQuery != query
@@ -90,14 +58,14 @@ func (picker *nativeTagSuggestions) refresh(query string, catalog *nativeTagCata
 	if !changed && picker.active >= 0 && picker.active < len(picker.matches) {
 		selected = picker.matches[picker.active]
 	}
-	picker.matchesQuery, picker.revision = query, catalog.revision
+	picker.matchesQuery, picker.revision = query, catalog.Revision()
 	needle := strings.TrimSpace(query)
-	if tag, ok := searchTagName(query); ok {
+	if tag, ok := taglibrary.ParseTagQuery(query); ok {
 		needle = tag
 	}
 	needle = strings.ToLower(needle)
 	picker.matches = picker.matches[:0]
-	for _, name := range catalog.names {
+	for name := range catalog.Snapshot().Names() {
 		if strings.Contains(strings.ToLower(name), needle) {
 			picker.matches = append(picker.matches, name)
 		}
@@ -159,13 +127,13 @@ func (n *nativeMain) tagSuggestionsView(c *ui.Context, input ui.Element) {
 	if !picker.open {
 		return
 	}
-	if !catalog.fresh && !catalog.failed {
+	if !catalog.Fresh() && !catalog.Failed() {
 		n.loadTagCatalog()
 	}
-	_, explicitTag := searchTagName(picker.query)
+	_, explicitTag := taglibrary.ParseTagQuery(picker.query)
 	// A plain search can use Arrow keys for clipboard results once there are no
 	// matching tags. A tag query retains the empty or loading message.
-	if len(picker.matches) == 0 && !explicitTag && strings.TrimSpace(picker.query) != "" && !catalog.failed {
+	if len(picker.matches) == 0 && !explicitTag && strings.TrimSpace(picker.query) != "" && !catalog.Failed() {
 		return
 	}
 	picker.visible = true
@@ -173,13 +141,13 @@ func (n *nativeMain) tagSuggestionsView(c *ui.Context, input ui.Element) {
 		Label: n.text("tags"), Names: picker.matches, List: &picker.list, Active: &picker.active,
 		Color: n.cardTagColor, OnSelect: n.selectSuggestedTag,
 	}
-	if catalog.failed {
+	if catalog.Failed() {
 		options.Retry = n.text("tag_load_failed") + " · " + n.text("common_retry")
 		options.OnRetry = func() { n.loadTagCatalog(); n.focusSearch = true }
 	}
 	if len(picker.matches) == 0 {
 		options.Status = n.text("tag_no_matching_tags")
-		if catalog.loading && !catalog.failed {
+		if catalog.Loading() {
 			options.Status = n.text("common_loading")
 		}
 	} else if n.library != nil && n.cardTagColors == nil && !n.readingTagColors {

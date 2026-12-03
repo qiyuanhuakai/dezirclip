@@ -63,13 +63,19 @@ func (r LibraryReader) readEntry(ctx context.Context, method protocol.Method, pa
 	return entry, state, nil
 }
 
-func (r LibraryReader) TagCounts(ctx context.Context, epoch uint64) (json.RawMessage, error) {
-	params := protocol.LibraryStateParams{ServiceInstanceId: r.owner.Hello().State.ServiceInstanceId, ExpectedEpoch: epoch}
+func (r LibraryReader) TagCounts(ctx context.Context, params protocol.LibraryStateParams) (map[string]uint64, error) {
+	if params.ServiceInstanceId != r.owner.Hello().State.ServiceInstanceId {
+		return nil, errors.New("ClipboardHostInstanceChanged")
+	}
 	var counts protocol.LibraryCounts
-	if _, err := r.ReadSnapshot(ctx, protocol.MethodDesktopTagsCounts, params, "LibraryCounts", &counts, epoch); err != nil {
+	if _, err := r.ReadSnapshot(ctx, protocol.MethodDesktopTagsCounts, params, "LibraryCounts", &counts, params.ExpectedEpoch); err != nil {
 		return nil, err
 	}
-	return counts.Values, nil
+	var tags map[string]uint64
+	if err := json.Unmarshal(counts.Values, &tags); err != nil {
+		return nil, err
+	}
+	return tags, nil
 }
 
 func (r LibraryReader) TagColors(ctx context.Context, epoch uint64) (json.RawMessage, error) {

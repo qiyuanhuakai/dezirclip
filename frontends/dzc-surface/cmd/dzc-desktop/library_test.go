@@ -34,6 +34,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 )
 
 //go:embed testdata/ocr-clipboard.png
@@ -1129,10 +1130,18 @@ func TestReactLibraryWithService(t *testing.T) {
 	if !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeNotFound {
 		t.Fatalf("paste without this connection's foreground target: %v", err)
 	}
-	counts, err := library.TagCounts(ctx, epoch)
-	var tags map[string]int
-	if err != nil || json.Unmarshal(counts, &tags) != nil || tags["fixture"] != 1 {
-		t.Fatalf("tag counts: %s %v", counts, err)
+	tagCatalog := new(taglibrary.Catalog)
+	catalogState := protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}
+	tagContext, tagRead := tagCatalog.Begin(ctx, catalogState)
+	counts, err := library.reader().TagCounts(tagContext, tagRead.Scope())
+	if err != nil || !tagCatalog.Complete(tagRead, catalogState, taglibrary.NewSnapshot(counts), err) ||
+		tagCatalog.Snapshot().Count("fixture") != 1 {
+		t.Fatalf("tag counts: %v %v", counts, err)
+	}
+	staleCatalog := tagRead.Scope()
+	staleCatalog.ServiceInstanceId = "retired-tag-host"
+	if _, err := library.reader().TagCounts(ctx, staleCatalog); err == nil {
+		t.Fatal("the tag directory accepted a retired Host")
 	}
 	summary, err := library.Summary(ctx, params)
 	if err != nil || summary.Id != rows[0].Id || summary.Instance != instance {

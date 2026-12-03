@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 )
 
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
@@ -171,7 +172,7 @@ func TestNativeMainHistoryFilterMatchesTagSearch(t *testing.T) {
 	if got := window.historyFilter(); got != (history.Filter{Query: "note", Kind: "text"}) {
 		t.Fatalf("text search: %+v", got)
 	}
-	window.tagLibrary = &nativeTagLibrary{selected: "Work notes", query: strings.Repeat("測", 280), sort: "count"}
+	window.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work notes", Query: strings.Repeat("測", 280), Sort: "count"}}
 	if got := window.historyFilter(); got != (history.Filter{Tag: "Work notes", Query: strings.Repeat("測", 256), Sort: "count"}) {
 		t.Fatalf("tag-content search: %+v", got)
 	}

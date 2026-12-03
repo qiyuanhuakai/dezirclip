@@ -96,6 +96,7 @@ GO_CONTROLLER_CASES = {
         "TestCatalogFormSelectsDuplicateWithoutWriting",
         "TestEntryTagFormRejectsConflictsAndWritesOnlyTheBoundEntry",
     ),
+    "desktop/taglibrary": ("TestTagCatalogRejectsRetiredReadsAndPreservesUnchangedSnapshot",),
     "desktop/qrpreview": (
         "TestQRControllerBindsCopyAndRequiresReopenAfterChange",
         "TestQRControllerDropsPreviewAfterClose",

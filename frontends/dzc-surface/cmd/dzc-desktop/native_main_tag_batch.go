@@ -194,7 +194,7 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 			n.history.Reset(n.history.State(), n.history.Filter())
 			n.list.Reset()
 			n.loadPage()
-			n.tagCatalog.invalidate()
+			n.tagCatalog.Invalidate()
 			n.loadTagCatalog()
 		})
 	}()

@@ -319,15 +319,26 @@ def set_docking_setting(resident, executable, database, enabled, trace, pointer)
     set_general_toggle(resident, executable, database, "app.edge_docking", "Edge Docking", enabled, trace, pointer)
 
 
-def check_tauri_tag_copy(resident, env, text):
-    toolbar = wait(resident, lambda: visible_control("Tag Manager", exact=True),
-                   "Tauri has no tag library command")
+def check_tag_copy(resident, executable, trace, pointer, env, text):
+    tauri = executable == "dezirclip"
+    toolbar = wait(resident, lambda: visible_control("Tag Manager" if tauri else "Tags", exact=True,
+                                                     role=Atspi.Role.PUSH_BUTTON),
+                   f"{executable} has no tag library command")
     if not Atspi.Action.do_action(toolbar, 0):
-        raise RuntimeError("Tauri did not accept the tag library action")
-    wait(resident, lambda: visible_control("Search this tag's contents"), "Tauri did not open the tag library")
-    wait(resident, lambda: visible_control(text), "Tauri did not show the tagged history")
-    if not activate_row(text):
-        raise RuntimeError("Tauri did not accept the tagged row action")
+        raise RuntimeError(f"{executable} did not accept the tag library action")
+    search_label = "Search this tag's contents" if tauri else "Search tagged entries"
+    wait(resident, lambda: visible_control(search_label), f"{executable} did not open the tag library")
+    row = wait(resident, lambda: not visible_control(MARKER) and history_row(text),
+               f"{executable} did not select the first tag and show its history")
+    if tauri:
+        if not activate_row(text):
+            raise RuntimeError(f"{executable} did not accept the tagged row action")
+    else:
+        rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
+        x, y = history_origin(trace, committed=True)
+        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+        change_left_button(pointer, True)
+        change_left_button(pointer, False)
 
     def copied():
         result = subprocess.run(
@@ -336,9 +347,10 @@ def check_tauri_tag_copy(resident, env, text):
         )
         return result.returncode == 0 and result.stdout.decode() == text
 
-    wait(resident, copied, "Tauri did not copy the tag row into the native Wayland clipboard")
-    wait(resident, lambda: visible_control(text) and visible_control("Copied. Paste manually in the destination app."),
-         "Tauri did not retain the tag and show the manual paste confirmation")
+    wait(resident, copied, f"{executable} did not copy the tag row into the native Wayland clipboard")
+    notice = "Copied. Paste manually in the destination app." if tauri else "Copied to clipboard"
+    wait(resident, lambda: visible_control(text) and visible_control(notice),
+         f"{executable} did not retain the tag and show the copy confirmation")
 
 
 def privacy_session_state(database):
@@ -957,7 +969,7 @@ def check_qr_copy(resident, trace, pointer, database, env, original):
     point_at(pointer, 1279, 719)
 
 
-def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
+def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     text = "Synthetic OCR clipboard proof 0842"
     seeded = subprocess.run(
         ["/fixture/platform-tests", "--ignored", "--exact",
@@ -972,6 +984,9 @@ def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
     if control.get_name() == "Close":
         if not Atspi.Action.do_action(control, 0):
             raise RuntimeError("Could not return from Quick Paste settings to the history")
+    point_at(pointer, 1279, 719)
+    wait(resident, lambda: visible_control("Pin this preview", exact=True) is None,
+         "A hover preview is still open before the OCR row check")
     toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR result toggle")
     if visible_control(text) is not None:
         raise RuntimeError("OCR starts expanded")
@@ -985,7 +1000,7 @@ def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
 
     toggle = visible_control("Show/Hide OCR Text", exact=True)
     bounds = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
-    x, y = origin
+    x, y = history_origin(trace, committed=True)
     point_at(pointer, x + bounds.x + bounds.width // 2, y + bounds.y - 8)
     right_click(pointer)
     copy = wait(resident, lambda: visible_control("Copy OCR text", exact=True), "Missing copy action on collapsed OCR")
@@ -1295,7 +1310,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                DEZIRCLIP_DB_PATH=str(database), GTK_MODULES="gail:atk-bridge", GTK_A11Y="atspi",
                WAYLAND_DEBUG="client")
     binary = str(FIXTURE / executable)
-    tagged_text = "Private Tauri tagged Wayland history" if executable == "dezirclip" else None
+    tagged_text = f"Private {executable} tagged Wayland history" if scenario is None else None
     quick_text = f"Private {executable} Wayland Quick Paste sample"
     for text in (MARKER, quick_text):
         subprocess.run(["/fixture/dzc", "add", text], env=env, check=True,
@@ -1568,22 +1583,20 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             print(f"{executable} privacy switch and end passed: {result['privacy_session_switch_and_end']}", flush=True)
             result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
             if tagged_text:
-                check_tauri_tag_copy(resident, env, tagged_text)
+                check_tag_copy(resident, executable, trace, pointer, env, tagged_text)
                 result["tag_copy_without_target"] = "passed"
-                close = wait(resident, lambda: visible_control("Close", exact=True),
-                             "Tauri tag library has no Close action")
+                close = wait(resident, lambda: visible_control("Close" if executable == "dezirclip" else "Back", exact=True),
+                             f"{executable} tag library has no back action")
                 if not Atspi.Action.do_action(close, 0):
-                    raise RuntimeError("Tauri did not close the tag library")
-                wait(resident, lambda: visible_control(MARKER), "Tauri did not return to the main history")
+                    raise RuntimeError(f"{executable} did not close the tag library")
+                wait(resident, lambda: visible_control(MARKER), f"{executable} did not return to the main history")
             check_edit_conflict(resident, executable, trace, pointer, database, env)
             result["entry_edit_conflict_and_reopen"] = "passed"
             check_qr_copy(resident, trace, pointer, database, env, quick_text)
             result["qr_content_binding_and_copy"] = "passed"
-            # Quick Paste may use another Wayland connection with overlapping object IDs.
-            origin = history_origin(trace)
             check_quick_copy(resident, executable, env, quick_text)
             result["quick_copy_without_target"] = "passed"
-            check_ocr_preview_and_copy(resident, binary, origin, pointer, env)
+            check_ocr_preview_and_copy(resident, binary, trace, pointer, env)
             result["ocr_preview_and_copy"] = "passed"
             result["exclusive_file_drop_destinations"] = check_file_drop_destinations(
                 resident, executable, trace, pointer, database, env)

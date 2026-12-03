@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -490,10 +491,10 @@ func TestNativeSettingChangesRetainFocusAndAnimateDependentRows(t *testing.T) {
 }
 
 func TestNativeWideTagLibraryKeepsNavigationBesideHistory(t *testing.T) {
-	n := nativeMain{tagLibrary: &nativeTagLibrary{sort: "time"}, preferences: map[string]string{"app.language": "en"}}
-	n.tagCatalog.names, n.tagCatalog.counts, n.tagCatalog.fresh = []string{"Work"}, map[string]uint64{"Work": 3}, true
+	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 3})
 	view := ui.NewTester(n.view, 740, 360)
-	if err := view.Click("Work"); err != nil || n.tagLibrary.selected != "Work" {
+	if err := view.Click("Work"); err != nil || n.tagLibrary.Selected != "Work" {
 		t.Fatalf("wide tag navigation did not select the tag: %v", err)
 	}
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "Tagged entry fixture", ContentType: "text", Tags: []string{"Work"}}})
@@ -515,35 +516,34 @@ func TestNativeWideTagLibraryKeepsNavigationBesideHistory(t *testing.T) {
 		t.Fatalf("rail collapsed=%t, search query=%q, visible labels %v", n.tagLibrary.railCollapsed, n.tagLibrary.nameQuery, view.Texts())
 	}
 	view.SetSize(360, 420)
-	if _, ok := view.Find(n.text("tags") + ": Work"); !ok || n.tagLibrary.selected != "Work" {
+	if _, ok := view.Find(n.text("tags") + ": Work"); !ok || n.tagLibrary.Selected != "Work" {
 		t.Fatal("switching to the narrow tag picker lost the current tag")
 	}
 }
 
 func TestNativeTagLibrarySelectsFirstCatalogChoiceOnEntry(t *testing.T) {
-	tags := &nativeTagLibrary{selectInitial: true}
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{SelectInitial: true}}
 	n := nativeMain{tagLibrary: tags}
-	n.tagCatalog.names = []string{"Personal", "Work"}
-	if n.selectInitialTag() || tags.selected != "" {
+	if n.selectInitialTag() || tags.Selected != "" {
 		t.Fatal("the initial choice used an unconfirmed catalog")
 	}
-	n.tagCatalog.fresh = true
-	if !n.selectInitialTag() || tags.selected != "Personal" {
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Personal": 1, "Work": 1})
+	if !n.selectInitialTag() || tags.Selected != "Personal" {
 		t.Fatal("entering the library did not select its first tag")
 	}
-	tags.selected = "Work"
-	if n.selectInitialTag() || tags.selected != "Work" {
+	tags.Selected = "Work"
+	if n.selectInitialTag() || tags.Selected != "Work" {
 		t.Fatal("a catalog refresh replaced the user's choice")
 	}
-	n.tagLibrary = &nativeTagLibrary{selected: "Work", selectInitial: true}
-	if n.selectInitialTag() || n.tagLibrary.selected != "Work" {
+	n.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", SelectInitial: true}}
+	if n.selectInitialTag() || n.tagLibrary.Selected != "Work" {
 		t.Fatal("the initial choice replaced a selection made while loading")
 	}
 }
 
 func TestNativeNarrowTagPickerFiltersChoices(t *testing.T) {
-	n := nativeMain{tagLibrary: &nativeTagLibrary{sort: "time"}, preferences: map[string]string{"app.language": "en"}}
-	n.tagCatalog.names, n.tagCatalog.counts, n.tagCatalog.fresh = []string{"Personal", "Work"}, map[string]uint64{"Personal": 1, "Work": 3}, true
+	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Personal": 1, "Work": 3})
 	view := ui.NewTester(n.view, 360, 420)
 	if err := view.Click(n.text("tags") + ": " + n.text("tags")); err != nil {
 		t.Fatal(err)
@@ -559,19 +559,19 @@ func TestNativeNarrowTagPickerFiltersChoices(t *testing.T) {
 		t.Fatal("the filtered tag was not offered")
 	}
 	view.Key(0, ui.KeyEnter)
-	if n.tagLibrary.selected != "Work" {
+	if n.tagLibrary.Selected != "Work" {
 		t.Fatal("Enter did not choose the filtered tag")
 	}
-	n.tagLibrary.query = "fixture"
+	n.tagLibrary.Query = "fixture"
 	view.Frame()
-	if err := view.Click(n.text("tag_clear_search")); err != nil || n.tagLibrary.query != "" {
+	if err := view.Click(n.text("tag_clear_search")); err != nil || n.tagLibrary.Query != "" {
 		t.Fatalf("the clear button did not clear the tagged-entry search: %v", err)
 	}
 }
 
 func TestNativeTagActionAvailabilityFollowsTheSelectedTag(t *testing.T) {
-	n := nativeMain{tagLibrary: &nativeTagLibrary{sort: "time"}, preferences: map[string]string{"app.language": "en"}}
-	n.tagCatalog.names, n.tagCatalog.fresh = []string{"Work"}, true
+	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 1})
 	view := ui.NewTester(n.view, 740, 360)
 	actions := n.text("tag_actions")
 	click := func(label string) {
@@ -590,7 +590,7 @@ func TestNativeTagActionAvailabilityFollowsTheSelectedTag(t *testing.T) {
 		t.Fatal("selected tag did not enable its action menu")
 	}
 	click(n.text("sort_usage"))
-	if n.menu.Active() || n.tagLibrary.sort != "count" {
+	if n.menu.Active() || n.tagLibrary.Sort != "count" {
 		t.Fatal("sort action did not update the selected tag and close the menu")
 	}
 	click(n.text("tag_manage"))
@@ -601,8 +601,8 @@ func TestNativeTagActionAvailabilityFollowsTheSelectedTag(t *testing.T) {
 }
 
 func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
-	n := nativeMain{tagLibrary: &nativeTagLibrary{selected: "Work", sort: "time"}, preferences: map[string]string{"app.language": "en"}}
-	n.tagCatalog.names, n.tagCatalog.fresh = []string{"Work"}, true
+	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 1})
 	setHistoryRows(&n.history, []protocol.DesktopEntry{
 		{Id: 1, Timestamp: 1, ContentType: "files", Preview: "Example attachment", Tags: []string{"Work"}},
 	})
@@ -634,9 +634,9 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 	for _, revealFirst := range []bool{false, true} {
 		t.Run("revealFirst="+strconv.FormatBool(revealFirst), func(t *testing.T) {
-			tags := &nativeTagLibrary{selected: "Work", sort: "time"}
+			tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 			n := nativeMain{tagLibrary: tags, session: context.Background(), preferences: map[string]string{"app.language": "en"}}
-			n.tagCatalog.names, n.tagCatalog.fresh = []string{"Work"}, true
+			seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 1})
 			n.cardTagColors = map[string]string{}
 			n.history.Reset(n.history.State(), n.historyFilter())
 			setHistoryRows(&n.history, historyFixtureRows(&n.history), 1)

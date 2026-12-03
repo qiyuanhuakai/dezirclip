@@ -11,19 +11,20 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeTagLibrary struct {
-	selected, query, sort, nameQuery string
-	railCollapsed, focusRailSearch   bool
-	selectInitial                    bool
-	rail                             nativeTagRail
-	dialog                           *nativeTagDialog
-	entryDelete                      *nativeTagEntryDeletion
-	batch                            nativeTagBatch
-	reveal                           map[nativeCardKey]bool
-	revealGeneration                 uint64
+	taglibrary.Navigation
+	nameQuery                      string
+	railCollapsed, focusRailSearch bool
+	rail                           nativeTagRail
+	dialog                         *nativeTagDialog
+	entryDelete                    *nativeTagEntryDeletion
+	batch                          nativeTagBatch
+	reveal                         map[nativeCardKey]bool
+	revealGeneration               uint64
 }
 
 type nativeTagRail struct {
@@ -34,14 +35,10 @@ type nativeTagRail struct {
 	matches  []string
 }
 
-func (rail *nativeTagRail) names(query string, catalog *nativeTagCatalog) []string {
-	if query == "" {
-		rail.query = ""
-		return catalog.names
-	}
-	if rail.query != query || rail.revision != catalog.revision {
-		rail.query, rail.revision = query, catalog.revision
-		rail.matches = slices.DeleteFunc(append(rail.matches[:0], catalog.names...), func(name string) bool {
+func (rail *nativeTagRail) names(query string, catalog *taglibrary.Catalog) []string {
+	if rail.query != query || rail.revision != catalog.Revision() {
+		rail.query, rail.revision = query, catalog.Revision()
+		rail.matches = slices.DeleteFunc(slices.AppendSeq(rail.matches[:0], catalog.Snapshot().Names()), func(name string) bool {
 			return !uikit.MatchesTagName(name, query)
 		})
 	}
@@ -60,7 +57,7 @@ type nativeTagEntryDeletion struct {
 
 func (n *nativeMain) historyQuery() string {
 	if n.tagLibrary != nil {
-		return n.tagLibrary.query
+		return n.tagLibrary.Query
 	}
 	return n.query
 }
@@ -74,7 +71,7 @@ func (n *nativeMain) openTagLibrary() {
 	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating {
 		return
 	}
-	n.tagLibrary = &nativeTagLibrary{sort: "time", selectInitial: true}
+	n.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Open()}
 	n.tagSuggestions.dismiss()
 	if n.selectInitialTag() {
 		n.editQuery(false)
@@ -85,16 +82,7 @@ func (n *nativeMain) openTagLibrary() {
 }
 
 func (n *nativeMain) selectInitialTag() bool {
-	tags, catalog := n.tagLibrary, &n.tagCatalog
-	if tags == nil || !tags.selectInitial || !catalog.fresh {
-		return false
-	}
-	tags.selectInitial = false
-	if tags.selected != "" || len(catalog.names) == 0 {
-		return false
-	}
-	tags.selected = catalog.names[0]
-	return true
+	return n.tagLibrary != nil && n.tagLibrary.ChooseInitial(&n.tagCatalog)
 }
 
 // Reflow retires reads even when deletion only shrinks the current tag query.
@@ -135,10 +123,10 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, queryFocused *
 	contents := func() {
 		n.tagLibraryControls(c, kit, tags, queryFocused)
 		field := kit.TagSearch(c, uikit.TagSearchOptions{
-			Variant: uikit.TagContentsSearch, Query: &tags.query, Label: n.text("tag_content_search", "Search tagged entries…"),
-			ClearLabel: n.text("tag_clear_search", "Clear search"), OnKey: n.searchKey, Disabled: tags.selected == "",
+			Variant: uikit.TagContentsSearch, Query: &tags.Query, Label: n.text("tag_content_search", "Search tagged entries…"),
+			ClearLabel: n.text("tag_clear_search", "Clear search"), OnKey: n.searchKey, Disabled: tags.Selected == "",
 		})
-		if tags.selected == "" {
+		if tags.Selected == "" {
 			return
 		}
 		if n.focusSearch {
@@ -216,14 +204,14 @@ func (n *nativeMain) tagRailChoices(c *ui.Context, kit uikit.Kit, tags *nativeTa
 	}
 	names := rail.names(query, &n.tagCatalog)
 	if rail.list.Selected == nil {
-		rail.index = slices.Index(names, tags.selected)
+		rail.index = slices.Index(names, tags.Selected)
 		rail.list.Selected = &rail.index
 	}
 	rail.list.Key = func(index int) any { return names[index] }
 	rail.list.Label = func(index int) string { return names[index] }
 	selectTag := func(index int) {
-		if index >= 0 && index < len(names) && tags.selected != names[index] {
-			tags.selected = names[index]
+		if index >= 0 && index < len(names) && tags.Selected != names[index] {
+			tags.Selected = names[index]
 			n.editQuery(false)
 		}
 	}
@@ -236,8 +224,8 @@ func (n *nativeMain) tagRailChoices(c *ui.Context, kit uikit.Kit, tags *nativeTa
 	list.Rows(func(row ui.ListRow) {
 		row.Context.SetTheme(appearance)
 		name := names[row.Index]
-		choice := uikit.TagChoice{ID: name, Label: name, Count: n.tagCatalog.counts[name]}
-		if kit.TagRailChoice(row.Context, choice, tags.selected == name, tags.railCollapsed).Clicked() {
+		choice := uikit.TagChoice{ID: name, Label: name, Count: n.tagCatalog.Snapshot().Count(name)}
+		if kit.TagRailChoice(row.Context, choice, tags.Selected == name, tags.railCollapsed).Clicked() {
 			rail.list.Choose(row.Index)
 			selectTag(row.Index)
 		}
@@ -257,11 +245,11 @@ func (n *nativeMain) tagRailAdd(c *ui.Context, kit uikit.Kit, tags *nativeTagLib
 
 func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary, queryFocused *bool) {
 	catalog := &n.tagCatalog
-	if !catalog.fresh && !catalog.failed {
+	if !catalog.Fresh() && !catalog.Failed() {
 		n.loadTagCatalog()
 	}
 	width, _ := c.Size()
-	selected := tags.selected != ""
+	selected := tags.Selected != ""
 	if tags.reveal != nil && tags.revealGeneration != n.history.Generation() {
 		n.clearProtectedRows()
 	}
@@ -280,16 +268,17 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 	}
 	kit.TagToolbar(c, func() {
 		if width >= nativeSplitWidth {
-			label := tags.selected
+			label := tags.Selected
 			if label == "" {
 				label = n.text("tags")
 			}
 			kit.TagToolbarTitle(c, label)
 			return
 		}
-		options := make([]uikit.TagChoice, 0, len(catalog.names))
-		for _, name := range catalog.names {
-			options = append(options, uikit.TagChoice{ID: name, Label: name, Count: catalog.counts[name]})
+		snapshot := catalog.Snapshot()
+		options := make([]uikit.TagChoice, 0, snapshot.Len())
+		for name := range snapshot.Names() {
+			options = append(options, uikit.TagChoice{ID: name, Label: name, Count: snapshot.Count(name)})
 		}
 		var create func()
 		if !n.mutating {
@@ -297,9 +286,9 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 		}
 		_, pickerOpen := kit.TagNavigation(c, uikit.TagNavigationOptions{
 			Label: n.text("tags"), SearchLabel: n.text("tag_search_label"), CreateLabel: n.text("tag_create"),
-			EmptyLabel: n.text("tag_no_matching_tags"), Selected: tags.selected, Choices: options, OnCreate: create,
+			EmptyLabel: n.text("tag_no_matching_tags"), Selected: tags.Selected, Choices: options, OnCreate: create,
 			OnChoose: func(name string) {
-				tags.selected = name
+				tags.Selected = name
 				n.editQuery(false)
 			},
 		})
@@ -326,34 +315,34 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 			n.resetPreviewInteraction()
 		}},
 		{Icon: "add", Label: n.text("add_item", "Add entry"), Disabled: !selected || n.mutating || tags.batch.model.Enabled(),
-			Run: func() { n.addHistoryEntry(tags.selected) }},
+			Run: func() { n.addHistoryEntry(tags.Selected) }},
 	}, func() {
 		more := kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "more", Label: n.text("tag_actions", "Tag actions"),
 			Disabled: !selected || tags.batch.model.Enabled() || n.mutating})
 		if more.Clicked() {
 			n.menu.Open(more, func() []uikit.MenuAction {
 				sort, sortLabel := "count", n.text("sort_usage")
-				if tags.sort == "count" {
+				if tags.Sort == "count" {
 					sort, sortLabel = "time", n.text("sort_time")
 				}
-				edit := !tagedit.IsReserved(tags.selected)
+				edit := !tagedit.IsReserved(tags.Selected)
 				return []uikit.MenuAction{
-					{Label: sortLabel, Run: func() { tags.sort = sort; n.editQuery(false) }},
+					{Label: sortLabel, Run: func() { tags.Sort = sort; n.editQuery(false) }},
 					{Label: n.text("tag_rename"), Disabled: !edit, Run: func() { n.startTagDialog(tags, tagedit.Rename) }},
 					{Label: n.text("tag_remove"), Disabled: !edit, Run: func() { n.startTagDialog(tags, tagedit.Remove) }},
 				}
 			})
 		}
 	})
-	if catalog.failed {
+	if catalog.Failed() {
 		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry", "Retry loading tags")}).Clicked() {
 			n.loadTagCatalog()
 		}
 	} else if !selected {
 		label := n.text("tag_library_empty", "No tags")
-		if catalog.loading {
+		if catalog.Loading() {
 			label = n.text("common_loading", "Loading tags…")
-		} else if len(catalog.names) > 0 {
+		} else if catalog.Snapshot().Len() > 0 {
 			label = n.text("tag_select_hint", "Select a tag to see its items")
 		}
 		ui.Text(c, label).TextColor(c.Theme().TextMuted).Padding(8)
@@ -402,7 +391,7 @@ func (n *nativeMain) startTagDialog(tags *nativeTagLibrary, action tagedit.Actio
 	if n.tagLibrary != tags || !n.canOpenHistoryDialog() {
 		return
 	}
-	if form := tagedit.NewCatalogForm(n.history.State(), action, tags.selected); form != nil {
+	if form := tagedit.NewCatalogForm(n.history.State(), action, tags.Selected); form != nil {
 		n.resetPreviewSelection()
 		tags.dialog = &nativeTagDialog{form: form, open: true, focus: true}
 	}
@@ -411,7 +400,7 @@ func (n *nativeMain) startTagDialog(tags *nativeTagLibrary, action tagedit.Actio
 func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	dialog := tags.dialog
 	form := dialog.form
-	if !form.BoundTo(n.history.State(), tags.selected) {
+	if !form.BoundTo(n.history.State(), tags.Selected) {
 		tags.dialog = nil
 		return
 	}
@@ -454,13 +443,13 @@ func (n *nativeMain) commitTagDialog(tags *nativeTagLibrary, dialog *nativeTagDi
 		return
 	}
 	form := dialog.form
-	if !form.BoundTo(n.history.State(), tags.selected) {
+	if !form.BoundTo(n.history.State(), tags.Selected) {
 		tags.dialog = nil
 		return
 	}
-	change, existing := form.Begin(n.history.State(), tags.selected, n.tagCatalog.names)
+	change, existing := form.Begin(n.history.State(), tags.Selected, slices.Collect(n.tagCatalog.Snapshot().Names()))
 	if existing != "" {
-		tags.selected, tags.nameQuery, tags.dialog = existing, "", nil
+		tags.Selected, tags.nameQuery, tags.dialog = existing, "", nil
 		n.editQuery(false)
 	}
 	if change == nil {
@@ -475,20 +464,20 @@ func (n *nativeMain) commitTagDialog(tags *nativeTagLibrary, dialog *nativeTagDi
 		n.update(session, func() {
 			n.mutating = false
 			if n.tagLibrary != tags || tags.dialog != dialog || !dialog.open ||
-				!form.Finish(change, n.history.State(), tags.selected, err) {
+				!form.Finish(change, n.history.State(), tags.Selected, err) {
 				return
 			}
 			switch change.Action {
 			case tagedit.Create:
-				tags.selected, tags.nameQuery = change.Name, ""
+				tags.Selected, tags.nameQuery = change.Name, ""
 			case tagedit.Rename:
-				tags.selected, tags.nameQuery = change.NewName, ""
+				tags.Selected, tags.nameQuery = change.NewName, ""
 			case tagedit.Remove:
-				tags.selected, tags.query = "", ""
+				tags.Selected, tags.Query = "", ""
 			}
 			tags.dialog = nil
 			n.editQuery(false)
-			n.tagCatalog.invalidate()
+			n.tagCatalog.Invalidate()
 			n.loadTagCatalog()
 		})
 	}()
