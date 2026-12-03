@@ -4,7 +4,7 @@ import { shellCall } from "../mygo/bridge";
 
 type Settings = Record<string, string>;
 type Change = { key: string; value: string };
-type SettingsAccess = { readonly epoch: number; isCurrent(): boolean };
+export type SettingsAccess = { readonly epoch: number; isCurrent(): boolean };
 
 export function captureSettingsAccess(): SettingsAccess | null {
   const { phase, pending, snapshot, generation } = getPrivacyViewState();
@@ -64,9 +64,10 @@ export const desktopSettings = {
         return window.mygo.call<void>("Library.SetSetting", key, value, epoch);
     }
   },
-  async reset(access: SettingsAccess | null): Promise<void> {
+  async reset(access: SettingsAccess | null, hostInstanceId: string): Promise<void> {
+    const epoch = authorizedEpoch(access);
     return import.meta.env.MODE === "mygo"
-      ? shellCall<void>("ResetSettings", authorizedEpoch(access))
-      : tauriInvoke<void>("reset_settings");
+      ? shellCall<void>("ResetSettings", epoch)
+      : tauriInvoke<void>("reset_settings", { expectedHostInstanceId: hostInstanceId, expectedPrivacyEpoch: epoch });
   },
 };

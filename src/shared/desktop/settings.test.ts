@@ -30,9 +30,10 @@ describe("desktop settings", () => {
     vi.mocked(invoke).mockResolvedValueOnce(values);
     expect(await desktopSettings.read()).toBe(values);
     await desktopSettings.save(change, null);
-    await desktopSettings.reset(null);
+    await desktopSettings.reset({ epoch: 4, isCurrent: () => true }, "active-host");
     expect(vi.mocked(invoke).mock.calls).toEqual([
-      ["get_settings"], ["save_setting", change], ["reset_settings"],
+      ["get_settings"], ["save_setting", change],
+      ["reset_settings", { expectedHostInstanceId: "active-host", expectedPrivacyEpoch: 4 }],
     ]);
   });
 
@@ -60,7 +61,7 @@ describe("desktop settings", () => {
     ] as const;
 
     for (const [key, value] of operations) await desktopSettings.save({ key, value }, access);
-    await desktopSettings.reset(access);
+    await desktopSettings.reset(access, "active-host");
     expect(call.mock.calls).toEqual([
       ["Library.Preferences"], ...operations.map(([, , expected]) => expected), ["DesktopShell.ResetSettings", 0],
     ]);
@@ -78,7 +79,7 @@ describe("desktop settings", () => {
     const access = captureSettingsAccess();
     ready(2);
     await expect(desktopSettings.save(change, access)).rejects.toThrow("PrivacyEpochChanged");
-    await expect(desktopSettings.reset(access)).rejects.toThrow("PrivacyEpochChanged");
+    await expect(desktopSettings.reset(access, "active-host")).rejects.toThrow("PrivacyEpochChanged");
     const current = captureSettingsAccess();
     ready(2, true);
     await expect(desktopSettings.save(change, current)).rejects.toThrow("PrivacyEpochChanged");

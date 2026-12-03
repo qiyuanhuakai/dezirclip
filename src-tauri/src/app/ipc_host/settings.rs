@@ -74,8 +74,7 @@ impl DesktopHost {
         confirm_setting(result, "SettingsWriteUnconfirmed")
     }
 
-    pub(crate) async fn reset_preferences(&self) -> AppResult<()> {
-        let access = self.settings_access().await?;
+    pub(crate) async fn reset_preferences(&self, access: LibraryStateParams) -> AppResult<()> {
         let result: OperationResult = self
             .blocking_call(Method::DesktopSettingsReset, access, "OperationResult")
             .await

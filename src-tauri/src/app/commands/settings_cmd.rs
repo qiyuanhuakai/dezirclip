@@ -488,6 +488,8 @@ pub async fn reset_settings(
     host: State<'_, crate::app::ipc_host::DesktopHost>,
     history: State<'_, HistoryService>,
     settings: State<'_, SettingsState>,
+    expected_host_instance_id: String,
+    expected_privacy_epoch: u64,
 ) -> AppResult<()> {
     #[cfg(target_os = "linux")]
     let _privacy_edit = if dzc_platform::runtime::is_native_wayland() {
@@ -495,7 +497,10 @@ pub async fn reset_settings(
     } else {
         None
     };
-    host.reset_preferences().await?;
+    host.reset_preferences(dzc_host::wire::LibraryStateParams {
+        service_instance_id: expected_host_instance_id,
+        expected_epoch: expected_privacy_epoch,
+    }).await?;
 
     let preferences = history.desktop_startup_preferences();
     settings.apply_preferences(&preferences);
@@ -629,7 +634,19 @@ mod tests {
         assert!(state.sound_enabled.load(Ordering::Relaxed));
         assert!(state.hide_tray_icon.load(Ordering::Relaxed));
 
-        host.reset_preferences().await.unwrap();
+        let runtime: dzc_host::wire::RuntimeState = host
+            .call(dzc_host::wire::Method::Health, serde_json::json!({}), "RuntimeState")
+            .await
+            .unwrap();
+        let expired = dzc_host::wire::LibraryStateParams {
+            service_instance_id: runtime.service_instance_id.clone(),
+            expected_epoch: runtime.privacy_epoch.wrapping_add(1),
+        };
+        assert!(host.reset_preferences(expired).await.is_err());
+        host.reset_preferences(dzc_host::wire::LibraryStateParams {
+            service_instance_id: runtime.service_instance_id,
+            expected_epoch: runtime.privacy_epoch,
+        }).await.unwrap();
         state.apply_preferences(&history.desktop_startup_preferences());
         assert!(!state.sound_enabled.load(Ordering::Relaxed));
         assert!(!state.hide_tray_icon.load(Ordering::Relaxed));

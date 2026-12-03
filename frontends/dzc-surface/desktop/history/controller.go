@@ -31,6 +31,7 @@ const (
 type Controller struct {
 	Model
 	action                    *atomic.Bool
+	clearConfirmation         *ClearConfirmation
 	cancelRead                context.CancelFunc
 	searchTimer               *time.Timer
 	searchSequence            uint64
@@ -57,11 +58,15 @@ func (h *Controller) Clear() {
 
 func (h *Controller) Reset(state protocol.RuntimeState, filter Filter) {
 	h.invalidateAction()
+	h.clearConfirmation = nil
 	h.Model.Reset(state, filter)
 }
 
 func (h *Controller) ApplyEvents(events protocol.EventsResult) EventUpdate {
 	update := h.Model.ApplyEvents(events)
+	if update.SessionChanged {
+		h.clearConfirmation = nil
+	}
 	if update.SessionChanged || update.HistoryChanged {
 		h.invalidateAction()
 	}

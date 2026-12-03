@@ -20,25 +20,25 @@ func (n *nativeMain) hideWindow() {
 }
 
 func (n *nativeMain) openClearHistory() {
-	if n.session != nil && !n.mutating && !n.history.Failed() && n.history.State().ServiceInstanceId != "" {
+	if n.session != nil && !n.mutating && n.history.RequestClear() {
 		n.resetPreviewSelection()
-		n.clearHistoryOpen = true
 	}
 }
 
-func (n *nativeMain) clearHistory() {
-	if n.session == nil || n.mutating || n.history.State().ServiceInstanceId == "" {
+func (n *nativeMain) clearHistory(confirmation *history.ClearConfirmation) {
+	authority, confirmed := n.history.ConfirmClear(confirmation)
+	if !confirmed || n.session == nil || n.mutating {
 		return
 	}
 	n.mutating, n.notice = true, ""
-	session, state := n.session, n.history.State()
+	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
-		err := n.library.ClearHistory(ctx, state.PrivacyEpoch)
+		err := n.library.edit(ctx, protocol.MethodDesktopHistoryClear, authority)
 		n.update(session, func() {
 			n.mutating = false
-			if err != nil {
+			if err != nil && n.history.ClearAuthorityCurrent(authority) {
 				n.notice = n.text("native_setting_save_failed")
 			}
 		})

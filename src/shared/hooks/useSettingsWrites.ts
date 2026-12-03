@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { createSettingsWrites } from "../../features/settings/controller/settingsWrites";
-import { captureSettingsAccess, desktopSettings } from "../desktop/settings";
+import { captureSettingsAccess, desktopSettings, type SettingsAccess } from "../desktop/settings";
 import { getMainSettingsInstance } from "../lib/privacySession";
 
 const confirmedKeys = new Set([
@@ -84,9 +84,8 @@ export function useSettingsWrites({ settings, setSettings, setCustomBackground, 
     void save(key, value, false);
   }, [save]);
 
-  const resetSettings = useCallback(() => {
-    const { access, isCurrent } = captureWriteScope();
-    return controller.reset(isCurrent, () => desktopSettings.reset(access));
+  const resetSettings = useCallback((access: SettingsAccess, hostInstanceId: string) => {
+    return controller.reset(access.isCurrent, () => desktopSettings.reset(access, hostInstanceId));
   }, [controller]);
 
   return { saveAppSetting, saveSetting, resetSettings };

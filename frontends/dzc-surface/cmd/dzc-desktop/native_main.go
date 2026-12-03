@@ -83,7 +83,6 @@ type nativeMain struct {
 	settingsOpen          map[string]*bool
 	settingsScroll        ui.ScrollState
 	settingsStackScroll   ui.ScrollState
-	clearHistoryOpen      bool
 	menu                  uikit.ContextMenu
 	menuTransformsLoading bool
 	preferenceController  preferences.Controller
@@ -173,7 +172,6 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.capturing, n.captureError = false, ""
 	n.screenshotCapability = nativeScreenshotUnchecked
 	n.profile.Retire()
-	n.clearHistoryOpen = false
 	n.menuTransformsLoading = false
 	n.preferenceController.Retire(keepView)
 	n.clipboardImporter.Retire()

@@ -26,6 +26,7 @@ const listFence = createPrivacyFence();
 let mainPageStamp: PageStamp | null = null;
 export const getMainPageStamp = () => mainPageStamp;
 let privacyHostStamp: PageStamp | null = null;
+export const getPrivacyHostInstance = () => privacyHostStamp?.instanceId ?? null;
 let mainSettingsInstance: string | null = null;
 export const getMainSettingsInstance = () => mainSettingsInstance;
 const reveals = new WeakMap<ClipboardEntry, ReturnType<typeof fence.capture>>();

@@ -201,7 +201,11 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     await invoke('set_delete_after_paste', { enabled: false });
     for (const [key, value] of [['app.quick_paste_hotkey', 'Ctrl+Alt+Shift+F10'], ['app.quick_paste_enabled', 'true'],
       ['app.language', 'en'], ['app.quick_paste_renderer', renderer]]) await invoke('save_setting', { key, value });
-    await invoke('clear_clipboard_history');
+    const { state } = await invoke('get_clipboard_host_status');
+    await invoke('clear_clipboard_history', {
+      expectedHostInstanceId: state.service_instance_id,
+      expectedPrivacyEpoch: state.privacy_epoch,
+    });
     for (const row of rows) await invoke('add_manual_item', { content: row.content, contentType: 'text', tags: [], expectedPrivacyEpoch: null, confirmPersistence: false });
     report.history_before = await invoke('get_clipboard_history', { limit: 150, offset: 0, contentType: null });
     const originalIds = validateRows(report.history_before, rows);

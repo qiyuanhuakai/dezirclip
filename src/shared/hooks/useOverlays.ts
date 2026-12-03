@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { ConfirmDialogState, ToastItem } from "../types";
 
 const emptyConfirm: ConfirmDialogState = {
@@ -11,6 +11,7 @@ const emptyConfirm: ConfirmDialogState = {
 export const useOverlays = () => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(emptyConfirm);
+  const cancelConfirmation = useRef<(() => void) | null>(null);
 
   const pushToast = useCallback((msg: string, duration = 3000) => {
     const id = Date.now();
@@ -24,7 +25,9 @@ export const useOverlays = () => {
   }, []);
 
   const openConfirm = useCallback(
-    (opts: { title: string; message: string; onConfirm: () => void }) => {
+    (opts: { title: string; message: string; onConfirm: () => void; onCancel?: () => void }) => {
+      cancelConfirmation.current?.();
+      cancelConfirmation.current = opts.onCancel ?? null;
       setConfirmDialog({
         show: true,
         title: opts.title,
@@ -36,6 +39,9 @@ export const useOverlays = () => {
   );
 
   const closeConfirm = useCallback(() => {
+    const cancel = cancelConfirmation.current;
+    cancelConfirmation.current = null;
+    cancel?.();
     setConfirmDialog((prev) => ({ ...prev, show: false }));
   }, []);
 

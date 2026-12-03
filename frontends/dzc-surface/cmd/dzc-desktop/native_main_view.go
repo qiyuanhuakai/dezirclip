@@ -224,9 +224,13 @@ func (n *nativeMain) view(c *ui.Context) {
 	} else {
 		n.historyShortcuts(c, queryFocused)
 	}
-	if n.clearHistoryOpen {
-		kit.ConfirmDialog(c, &n.clearHistoryOpen, n.text("clear_confirm_title"), n.text("clear_confirm_message"),
-			n.text("common_cancel"), n.text("common_confirm"), n.clearHistory)
+	if confirmation := n.history.ClearConfirmation(); confirmation != nil {
+		open := true
+		kit.ConfirmDialog(c, &open, n.text("clear_confirm_title"), n.text("clear_confirm_message"),
+			n.text("common_cancel"), n.text("common_confirm"), func() { n.clearHistory(confirmation) })
+		if !open {
+			n.history.CancelClear(confirmation)
+		}
 	}
 	if n.tags != nil {
 		n.tagEditorView(c, kit, n.tags)

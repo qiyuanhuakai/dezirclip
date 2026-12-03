@@ -87,10 +87,11 @@ pub async fn delete_clipboard_entry(
 }
 
 #[tauri::command]
-pub async fn clear_clipboard_history(app: AppHandle) -> AppResult<()> {
-    let state = library_state(&app.state::<DesktopHost>()).await?;
+pub async fn clear_clipboard_history(
+    app: AppHandle, expected_host_instance_id: String, expected_privacy_epoch: u64,
+) -> AppResult<()> {
     edit_library(&app, Method::DesktopHistoryClear, LibraryStateParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch,
     }).await
 }
 

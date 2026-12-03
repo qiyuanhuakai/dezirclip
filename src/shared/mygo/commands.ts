@@ -133,7 +133,7 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
     passphrase: args.passphrase, service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch,
     expected_source_sha256: args.expectedSourceSha256 }),
   export_to_file: args => library("ExportBackup", args.expectedEpoch ?? currentEpoch(), args.path, args.format, args.passphrase ?? null),
-  clear_clipboard_history: () => library("ClearHistory", currentEpoch()),
+  clear_clipboard_history: args => library("ClearHistory", args.expectedPrivacyEpoch ?? currentEpoch()),
   update_pinned_order: args => library("ReorderPins", args.orders, currentEpoch()),
   get_custom_themes: async () => {
     const preferences = await library<Record<string, string>>("Preferences");
