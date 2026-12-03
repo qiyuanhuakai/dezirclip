@@ -69,6 +69,15 @@ pub enum DataControlProtocol {
     Wlr,
 }
 
+impl DataControlProtocol {
+    pub(crate) fn backend_name(&self) -> &'static str {
+        match self {
+            Self::Ext => "wayland-ext-data-control-v1",
+            Self::Wlr => "wayland-wlr-data-control",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct WaylandStatus {
     pub experimental: bool,

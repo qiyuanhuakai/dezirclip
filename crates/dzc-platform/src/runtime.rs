@@ -417,6 +417,10 @@ impl PrivacyHintProvider for NativePrivacyHintProvider {
 
 /// Reports this client's attached adapters. A successful probe never implies an active worker.
 pub fn standalone_capabilities() -> PlatformCapabilities {
+    #[cfg(target_os = "linux")]
+    if is_native_wayland() {
+        return wayland_capabilities(&crate::wayland::WaylandClipboardBackend::probe());
+    }
     let monitor = NativeClipboardMonitor::default();
     PlatformPorts {
         reader: Some(&NativeClipboard),
@@ -428,6 +432,27 @@ pub fn standalone_capabilities() -> PlatformCapabilities {
         ..Default::default()
     }
     .capabilities()
+}
+
+#[cfg(target_os = "linux")]
+fn wayland_capabilities(
+    probe: &Result<crate::wayland::WaylandStatus, crate::wayland::WaylandError>,
+) -> PlatformCapabilities {
+    let mut report = PlatformPorts {
+        source: Some(&NativeSourceResolver),
+        paste: Some(&NativePasteController),
+        ..Default::default()
+    }
+    .capabilities();
+    let clipboard = linux::wayland_clipboard_capability(probe);
+    report.read = clipboard.clone();
+    report.write = clipboard.clone();
+    report.read_privacy_hints = clipboard;
+    report.monitor = monitor::monitor_capability(
+        crate::capture::probe_wayland_monitor(|| probe.clone()),
+        crate::wayland::WaylandClipboardBackend::monitor_active(),
+    );
+    report
 }
 
 #[cfg(test)]

@@ -7,6 +7,24 @@ use std::sync::{
 pub struct NativeClipboardMonitor {
     active: AtomicBool,
 }
+
+pub(super) fn monitor_capability(probe: Result<&str, String>, active: bool) -> CapabilityState {
+    let mut state = match probe {
+        Ok(backend) => CapabilityState::available(backend, active).with_probe("native_monitor_setup"),
+        Err(error) => {
+            let reason = if error == "ClipboardMonitorDisabled" {
+                UnsupportedReason::DisabledByConfiguration
+            } else {
+                UnsupportedReason::BackendUnavailable
+            };
+            CapabilityState::unsupported("native-clipboard-monitor", reason)
+                .with_probe("native_monitor_setup")
+        }
+    };
+    state.active = active;
+    state
+}
+
 impl ClipboardMonitor for NativeClipboardMonitor {
     fn capability(&self) -> CapabilityState {
         let active = self.active.load(Ordering::Acquire);
@@ -16,20 +34,7 @@ impl ClipboardMonitor for NativeClipboardMonitor {
         } else {
             active
         };
-        let mut state = match crate::capture::probe_clipboard_monitor() {
-            Ok(backend) => {
-                CapabilityState::available(backend, active).with_probe("native_monitor_setup")
-            }
-            Err(error) => {
-                let reason = if error == "ClipboardMonitorDisabled" {
-                    UnsupportedReason::DisabledByConfiguration
-                } else {
-                    UnsupportedReason::BackendUnavailable
-                };
-                CapabilityState::unsupported("native-clipboard-monitor", reason)
-                    .with_probe("native_monitor_setup")
-            }
-        };
+        let mut state = monitor_capability(crate::capture::probe_clipboard_monitor(), active);
         #[cfg(target_os = "linux")]
         if !crate::wayland::requested() {
             if let Err(error) = crate::runtime_display::validate_x11_display() {

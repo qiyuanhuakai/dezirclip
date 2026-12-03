@@ -24,17 +24,7 @@ pub fn probe_clipboard_monitor() -> Result<&'static str, String> {
     #[cfg(target_os = "linux")]
     {
         if crate::wayland::requested() {
-            if crate::wayland::service_disabled("clipboard_listener")
-                || crate::wayland::service_disabled("wayland_clipboard")
-            {
-                return Err("ClipboardMonitorDisabled".into());
-            }
-            return crate::wayland::WaylandClipboardBackend::probe()
-                .map(|status| match status.protocol {
-                    crate::wayland::DataControlProtocol::Ext => "wayland-ext-data-control-v1",
-                    crate::wayland::DataControlProtocol::Wlr => "wayland-wlr-data-control",
-                })
-                .map_err(|error| error.to_string());
+            return probe_wayland_monitor(crate::wayland::WaylandClipboardBackend::probe);
         }
         super::x11_listener::probe_clipboard_monitor()
     }
@@ -48,6 +38,20 @@ pub fn probe_clipboard_monitor() -> Result<&'static str, String> {
         let _ = DestroyWindow(window);
         result.map(|_| "win32-message-window")
     }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn probe_wayland_monitor(
+    probe: impl FnOnce() -> Result<crate::wayland::WaylandStatus, crate::wayland::WaylandError>,
+) -> Result<&'static str, String> {
+    if crate::wayland::service_disabled("clipboard_listener")
+        || crate::wayland::service_disabled("wayland_clipboard")
+    {
+        return Err("ClipboardMonitorDisabled".into());
+    }
+    probe()
+        .map(|status| status.protocol.backend_name())
+        .map_err(|error| error.to_string())
 }
 
 /// Keep the existing one-worker desktop lifecycle; embedded callers may run directly.

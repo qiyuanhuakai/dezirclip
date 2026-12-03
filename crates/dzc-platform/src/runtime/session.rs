@@ -62,6 +62,13 @@ pub fn is_native_wayland() -> bool {
 /// No remote network, clipboard body or permission prompt is used by this query.
 pub fn session_capabilities() -> SessionCapabilityReport {
     let native_wayland = is_native_wayland();
+    #[cfg(target_os = "linux")]
+    let clipboard_probe = native_wayland.then(crate::wayland::WaylandClipboardBackend::probe);
+    #[cfg(target_os = "linux")]
+    let platform = clipboard_probe
+        .as_ref()
+        .map_or_else(super::standalone_capabilities, super::wayland_capabilities);
+    #[cfg(not(target_os = "linux"))]
     let platform = super::standalone_capabilities();
     #[cfg(all(target_os = "linux", feature = "native-screen"))]
     let (screenshot_portal, screenshot_requestable) = if native_wayland {
@@ -99,8 +106,7 @@ pub fn session_capabilities() -> SessionCapabilityReport {
         }
     });
     #[cfg(target_os = "linux")]
-    let wayland = native_wayland.then(|| {
-        let result = crate::wayland::WaylandClipboardBackend::probe();
+    let wayland = clipboard_probe.map(|result| {
         let (connection, failure) = match result {
             Ok(status) => (Some(status), None),
             Err(error) => (None, Some(error)),

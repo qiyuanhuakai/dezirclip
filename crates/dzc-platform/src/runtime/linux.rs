@@ -1,27 +1,28 @@
 use super::*;
+use crate::wayland::{WaylandError, WaylandStatus};
 
 pub fn clipboard_probe() -> CapabilityState {
     if !crate::wayland::requested() {
         return super::x11::clipboard_probe();
     }
-    match crate::wayland::WaylandClipboardBackend::probe() {
-        Ok(status) => CapabilityState::available(
-            match status.protocol {
-                crate::wayland::DataControlProtocol::Ext => "wayland-ext-data-control-v1",
-                crate::wayland::DataControlProtocol::Wlr => "wayland-wlr-data-control",
-            },
-            false,
-        ),
+    wayland_clipboard_capability(&crate::wayland::WaylandClipboardBackend::probe())
+}
+
+pub(super) fn wayland_clipboard_capability(
+    probe: &Result<WaylandStatus, WaylandError>,
+) -> CapabilityState {
+    match probe {
+        Ok(status) => CapabilityState::available(status.protocol.backend_name(), false),
         Err(error) => CapabilityState::unsupported(
             "native-wayland",
             match error {
-                crate::wayland::WaylandError::PermissionDenied => {
+                WaylandError::PermissionDenied => {
                     UnsupportedReason::PermissionDenied
                 }
-                crate::wayland::WaylandError::DataControlUnavailable => {
+                WaylandError::DataControlUnavailable => {
                     UnsupportedReason::ExtensionUnavailable
                 }
-                crate::wayland::WaylandError::DisabledByConfiguration => {
+                WaylandError::DisabledByConfiguration => {
                     UnsupportedReason::DisabledByConfiguration
                 }
                 _ => UnsupportedReason::ConnectionUnavailable,

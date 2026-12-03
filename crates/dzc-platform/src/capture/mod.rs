@@ -26,6 +26,8 @@ mod x11_listener;
 pub use html::parse_cf_html;
 pub use echo::{clipboard_echo, ClipboardEcho};
 pub use listener::{listen_clipboard, probe_clipboard_monitor, run_clipboard_monitor};
+#[cfg(target_os = "linux")]
+pub(crate) use listener::probe_wayland_monitor;
 pub use reader::NativeCaptureReader;
 #[cfg(target_os = "linux")]
 pub use reader::decode_foreground_clipboard;
