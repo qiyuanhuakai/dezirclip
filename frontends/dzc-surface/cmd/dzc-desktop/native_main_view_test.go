@@ -1107,9 +1107,9 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 	for i := range entries {
 		entries[i].Content = "This is an ordinary entry from the selected clipboard backup."
 	}
-	window.backup.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
+	stageBackupRestore(t, window.backup, "fixture.json")
 	if inspection, ok := window.backup.BeginInspection(backupTestAuthority); ok {
-		window.backup.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: entries}, nil, window.text)
+		window.backup.FinishInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: entries}, nil)
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}
@@ -1133,7 +1133,7 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	if !ok {
 		t.Fatal("backup fixture did not start destination selection")
 	}
-	export.FinishSelection(selection, "fixture.json", backupTestAuthority, nil, window.text)
+	export.FinishSelection(selection, "fixture.json", backupTestAuthority, nil)
 	if !export.CanSubmit() {
 		t.Fatal("backup fixture did not accept the selected destination")
 	}
@@ -1149,9 +1149,9 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 		t.Fatalf("cancel did not close the backup dialog: %v", err)
 	}
 	restore := native.NewBackupRestoreDialog()
-	restore.SelectFile("fixture.dzc", backupTestAuthority, nil, window.text)
+	stageBackupRestore(t, restore, "fixture.dzc")
 	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
-		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil, window.text)
+		restore.FinishInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "Sample backup entry"}}}, nil)
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}
@@ -1161,13 +1161,13 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 	if tester.HasText(password) || !tester.HasText("Sample backup entry") || !restore.CanSubmit() {
 		t.Fatalf("the detected JSON backup should show its preview at an encrypted filename: %v", tester.Texts())
 	}
-	restore.SelectFile("fixture.json", backupTestAuthority, nil, window.text)
+	stageBackupRestore(t, restore, "fixture.json")
 	tester.Frame()
 	if restore.CanSubmit() {
 		t.Fatal("import was enabled before the new selection was inspected")
 	}
 	if inspection, ok := restore.BeginInspection(backupTestAuthority); ok {
-		restore.ApplyInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil, window.text)
+		restore.FinishInspection(inspection, backupTestAuthority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil)
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}
@@ -1480,5 +1480,13 @@ func TestNativeCompactHistoryToolbarOpensTagsFromTheHoveredCard(t *testing.T) {
 	view.ClickAt(x, y)
 	if n.tags == nil || n.tags.form.ID() != 2 || !n.tags.open {
 		t.Fatalf("the attachment toolbar did not open its tag editor: %+v", n.tags)
+	}
+}
+
+func stageBackupRestore(t *testing.T, form *native.BackupDialog, path string) {
+	t.Helper()
+	selection, ok := form.BeginSelection(backupTestAuthority)
+	if !ok || !form.FinishSelection(selection, path, backupTestAuthority, nil) {
+		t.Fatalf("could not stage backup fixture %s", path)
 	}
 }

@@ -1,6 +1,7 @@
 package native
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -8,38 +9,49 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 )
 
+func chooseRestoreFile(t *testing.T, form *BackupDialog, authority backuprestore.Authority, path string) bool {
+	t.Helper()
+	selection, ok := form.BeginSelection(authority)
+	return ok && form.FinishSelection(selection, path, authority, nil)
+}
+
 func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 	sourceSHA256 := strings.Repeat("a", 64)
-	text := func(key string, _ ...string) string { return key }
 	form := NewBackupRestoreDialog()
 	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
 	form.restore.SetMode("replace")
-	form.SelectFile("first.json", authority, nil, text)
+	if !chooseRestoreFile(t, form, authority, "first.json") {
+		t.Fatal("could not choose the first backup")
+	}
 	request, ok := form.BeginInspection(authority)
 	if !ok || request.Target().Path != "first.json" {
 		t.Fatal("the selected import did not start inspection")
 	}
 	form.ClearPreview()
-	form.ApplyInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil, text)
-	if len(form.preview) != 0 || form.CanSubmit() {
+	form.FinishInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil)
+	if len(form.restore.Preview()) != 0 || form.CanSubmit() {
 		t.Fatal("a late inspection restored the preview or bypassed replacement confirmation")
 	}
 	form.restore.SetConfirmed(true)
-	if request, ready := form.Submission(authority, text); !ready || request.Path != "first.json" || request.Mode != "replace" {
+	submission, ready := form.Submission(authority)
+	if !ready || submission.Import.Params().Path != "first.json" || submission.Import.Params().Mode != "replace" {
 		t.Fatal("confirmed replacement did not apply to the selected file")
 	}
-	form.SelectFile("second.json", authority, nil, text)
+	form.FinishImport(submission.Import, authority, errors.New("fixture write failure"))
+	if !chooseRestoreFile(t, form, authority, "second.json") {
+		t.Fatal("could not choose a second backup after the failed write")
+	}
 	request, ok = form.BeginInspection(authority)
 	if !ok {
 		t.Fatal("the replacement file did not start inspection")
 	}
-	form.ApplyInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil, text)
+	form.FinishInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil)
 	if form.CanSubmit() || !form.Encrypted() {
 		t.Fatal("a new file inherited the previous file's confirmation or format")
 	}
-	form.passphrase = "fixture secret"
+	form.restore.SetPassphrase("fixture secret")
 	form.Close()
-	if form.passphrase != "" || form.CanSubmit() {
+	if form.restore.Passphrase() != "" || form.CanSubmit() {
 		t.Fatal("closed backup dialog retained a passphrase or could still submit")
 	}
 }
@@ -50,7 +62,7 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	text := func(key string, _ ...string) string { return key }
 	form := NewBackupRestoreDialog()
 	authority := backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
-	if !form.SelectFile("selected.json", authority, nil, text) {
+	if !chooseRestoreFile(t, form, authority, "selected.json") {
 		t.Fatal("selection did not stage an inspection")
 	}
 	form.ClearPreview()
@@ -62,8 +74,8 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 		t.Fatal("repeated focus started a second inspection")
 	}
 	form.ClearPreview()
-	form.ApplyInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil, text)
-	if len(form.preview) != 0 {
+	form.FinishInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}}}, nil)
+	if len(form.restore.Preview()) != 0 {
 		t.Fatal("inspection restored a preview after the window lost focus")
 	}
 	otherHost := backuprestore.Authority{HostInstanceID: "replacement", Epoch: authority.Epoch}
@@ -74,16 +86,16 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	if !ok || resumed.Target() != request.Target() {
 		t.Fatal("refocusing did not reread the original selection")
 	}
-	form.ApplyInspection(request, authority, protocol.BackupInspection{
+	form.FinishInspection(request, authority, protocol.BackupInspection{
 		SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "late result"}},
-	}, nil, text)
-	if len(form.preview) != 0 {
+	}, nil)
+	if len(form.restore.Preview()) != 0 {
 		t.Fatal("a retired receipt altered the resumed preview")
 	}
-	form.ApplyInspection(resumed, authority, protocol.BackupInspection{
+	form.FinishInspection(resumed, authority, protocol.BackupInspection{
 		SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}},
-	}, nil, text)
-	if len(form.preview) != 1 || form.preview[0].Content != "backup fixture" {
+	}, nil)
+	if len(form.restore.Preview()) != 1 || form.restore.Preview()[0] != "backup fixture" {
 		t.Fatal("refocusing did not restore the matching preview")
 	}
 	if _, ok := form.BeginInspection(authority); ok {
@@ -95,10 +107,10 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 		t.Fatal("second focus transition did not resume the preview")
 	}
 	changedSHA256 := strings.Repeat("b", 64)
-	form.ApplyInspection(resumed, authority, protocol.BackupInspection{
+	form.FinishInspection(resumed, authority, protocol.BackupInspection{
 		SourceSha256: &changedSHA256, Entries: []protocol.BackupPreviewRow{{Content: "changed backup"}},
-	}, nil, text)
-	if form.CanSubmit() || len(form.preview) != 0 || form.message != "native_backup_source_changed" {
+	}, nil)
+	if form.CanSubmit() || len(form.restore.Preview()) != 0 || form.importMessage(text) != "native_backup_source_changed" {
 		t.Fatal("refocusing accepted a backup that changed after inspection")
 	}
 }

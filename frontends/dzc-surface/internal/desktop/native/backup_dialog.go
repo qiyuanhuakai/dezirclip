@@ -1,11 +1,8 @@
 package native
 
 import (
-	"errors"
-
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backupexport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
@@ -17,24 +14,16 @@ type BackupDialog struct {
 	open, restoring bool
 	export          backupexport.Controller
 	restore         backuprestore.Controller
-	passphrase      string
-	passphraseError string
-	message         string
-	preview         []protocol.BackupPreviewRow
-	previewAllowed  bool
-	resumePreview   bool
 }
 
 type BackupSubmission struct {
-	Path, Mode           string
-	Passphrase           *string
-	Authority            backuprestore.Authority
-	ExpectedSourceSha256 *string
-	Export               *backupexport.Submission
+	Import *backuprestore.Submission
+	Export *backupexport.Submission
 }
 
 type BackupFileSelection struct {
 	Restoring, Encrypted bool
+	restore              *backuprestore.Selection
 	export               *backupexport.Selection
 }
 
@@ -50,19 +39,12 @@ func NewBackupExportDialog(authority backuprestore.Authority) *BackupDialog {
 	return &BackupDialog{open: true, export: backupexport.New(exportAuthority(authority))}
 }
 
-func (b *BackupDialog) ClearPreview() bool {
-	hadPreview := len(b.preview) != 0
-	b.resumePreview = b.resumePreview || hadPreview || b.previewAllowed
-	b.preview, b.previewAllowed = nil, false
-	return hadPreview
-}
+func (b *BackupDialog) ClearPreview() bool { return b.restore.HidePreview() }
 
 func (b *BackupDialog) Close() {
-	b.ClearPreview()
-	b.open, b.passphrase = false, ""
-	b.resumePreview = false
+	b.open = false
 	b.export.Retire()
-	b.restore = backuprestore.Controller{}
+	b.restore.Retire()
 }
 
 func (b *BackupDialog) Encrypted() bool {
@@ -71,6 +53,7 @@ func (b *BackupDialog) Encrypted() bool {
 	}
 	return b.export.View().Format == "encrypted"
 }
+
 func (b *BackupDialog) CanSubmit() bool {
 	if b.restoring {
 		return b.open && b.restore.CanSubmit()
@@ -80,8 +63,8 @@ func (b *BackupDialog) CanSubmit() bool {
 
 func (b *BackupDialog) BeginSelection(authority backuprestore.Authority) (BackupFileSelection, bool) {
 	if b.restoring {
-		b.message = ""
-		return BackupFileSelection{Restoring: true}, true
+		selection := b.restore.BeginSelection(authority)
+		return BackupFileSelection{Restoring: true, restore: selection}, selection != nil
 	}
 	selection := b.export.BeginSelection(exportAuthority(authority))
 	if selection == nil {
@@ -90,127 +73,44 @@ func (b *BackupDialog) BeginSelection(authority backuprestore.Authority) (Backup
 	return BackupFileSelection{Encrypted: selection.Encrypted(), export: selection}, true
 }
 
-func (b *BackupDialog) FinishSelection(selection BackupFileSelection, path string, authority backuprestore.Authority, err error, text func(string, ...string) string) bool {
+func (b *BackupDialog) FinishSelection(selection BackupFileSelection, path string, authority backuprestore.Authority, err error) bool {
 	if selection.Restoring {
-		return b.SelectFile(path, authority, err, text)
+		return b.restore.FinishSelection(selection.restore, authority, path, err)
 	}
 	b.export.FinishSelection(selection.export, exportAuthority(authority), path, err)
 	return false
+}
+
+func (b *BackupDialog) BeginInspection(authority backuprestore.Authority) (backuprestore.Inspection, bool) {
+	return b.restore.BeginInspection(authority)
+}
+
+func (b *BackupDialog) FinishInspection(request backuprestore.Inspection, authority backuprestore.Authority, result protocol.BackupInspection, err error) {
+	b.restore.FinishInspection(request, authority, result, err)
+}
+
+func (b *BackupDialog) Submission(authority backuprestore.Authority) (BackupSubmission, bool) {
+	if !b.open {
+		return BackupSubmission{}, false
+	}
+	if b.restoring {
+		restore := b.restore.BeginImport(authority)
+		return BackupSubmission{Import: restore}, restore != nil
+	}
+	export := b.export.BeginExport(exportAuthority(authority))
+	return BackupSubmission{Export: export}, export != nil
+}
+
+func (b *BackupDialog) FinishImport(request *backuprestore.Submission, authority backuprestore.Authority, err error) bool {
+	return b.restore.FinishImport(request, authority, err)
 }
 
 func (b *BackupDialog) FinishExport(request *backupexport.Submission, authority backuprestore.Authority, err error) bool {
 	return b.export.FinishExport(request, exportAuthority(authority), err)
 }
 
-// SelectFile reports whether the selected file needs to be inspected.
-func (b *BackupDialog) SelectFile(path string, authority backuprestore.Authority, err error, text func(string, ...string) string) bool {
-	if err != nil {
-		b.message = text("native_backup_picker_failed")
-		return false
-	}
-	if !b.restoring || path == "" {
-		return false
-	}
-	b.ClearPreview()
-	b.resumePreview = false
-	b.restore.Select(backuprestore.Target{Path: path, Authority: authority})
-	b.passphrase, b.passphraseError = "", ""
-	return true
-}
-
-func (b *BackupDialog) BeginInspection(authority backuprestore.Authority) (backuprestore.Inspection, bool) {
-	request, ok := b.restore.BeginInspection(authority)
-	if !ok && b.resumePreview {
-		request, ok = b.restore.BeginPreview(authority)
-	}
-	if ok {
-		b.previewAllowed = true
-		b.resumePreview = false
-	}
-	return request, ok
-}
-
-func (b *BackupDialog) ApplyInspection(request backuprestore.Inspection, authority backuprestore.Authority, inspection protocol.BackupInspection, err error, text func(string, ...string) string) {
-	sourceSHA256 := ""
-	if inspection.SourceSha256 != nil {
-		sourceSHA256 = *inspection.SourceSha256
-	}
-	switch b.restore.ResolveInspection(request, authority, inspection.Encrypted, err == nil, sourceSHA256) {
-	case backuprestore.InspectionRetired:
-		return
-	case backuprestore.InspectionSourceChanged:
-		b.applyChangedSource(text)
-		return
-	}
-	allowPreview := b.previewAllowed
-	b.previewAllowed = false
-	if err != nil {
-		b.resumePreview = false
-		b.message = text("native_backup_preview_failed")
-		return
-	}
-	if len(inspection.Entries) == 0 {
-		b.resumePreview = false
-	}
-	if allowPreview {
-		b.preview = inspection.Entries
-	}
-}
-
-func (b *BackupDialog) applyChangedSource(text func(string, ...string) string) {
-	b.restore.Invalidate()
-	b.ClearPreview()
-	b.resumePreview = false
-	b.passphrase, b.passphraseError = "", ""
-	b.message = text("native_backup_source_changed")
-}
-
-func (b *BackupDialog) Submission(authority backuprestore.Authority, text func(string, ...string) string) (BackupSubmission, bool) {
-	if !b.CanSubmit() {
-		return BackupSubmission{}, false
-	}
-	if !b.restoring {
-		export := b.export.BeginExport(exportAuthority(authority))
-		return BackupSubmission{Export: export}, export != nil
-	}
-	b.passphraseError, b.message = "", ""
-	selection, ok := b.restore.Submission(authority)
-	if !ok {
-		b.message = text("native_backup_preview_failed")
-		return BackupSubmission{}, false
-	}
-	request := BackupSubmission{Path: selection.Path, Mode: selection.Mode, Authority: selection.Authority}
-	if selection.SourceSHA256 != "" {
-		request.ExpectedSourceSha256 = &selection.SourceSHA256
-	}
-	if b.restore.Encrypted() {
-		if b.passphrase == "" {
-			b.passphraseError = text("native_backup_password_required")
-			return BackupSubmission{}, false
-		}
-		value := b.passphrase
-		request.Passphrase = &value
-	}
-	return request, true
-}
-
-func (b *BackupDialog) ApplyFailure(err error, text func(string, ...string) string) {
-	var remote *client.RemoteError
-	if errors.As(err, &remote) {
-		switch remote.Code {
-		case protocol.WireErrorCodeBackupSourceChanged:
-			b.applyChangedSource(text)
-			return
-		case protocol.WireErrorCodePrivacySessionActive:
-			b.message = text("native_backup_private")
-			return
-		}
-	}
-	b.message = text("native_backup_import_failed")
-}
-
 func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, busy bool, browse func(string), submit func()) bool {
-	busy = busy || b.export.Busy()
+	busy = busy || b.export.Busy() || b.restore.Busy()
 	title := text("data.export.title")
 	if b.restoring {
 		title = text("data.import.title")
@@ -229,19 +129,21 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 			Label: text("data_path"), Value: &path, BrowseLabel: text("browse_file"),
 			ReadOnly: true, Disabled: busy, OnBrowse: func() { browse(title) },
 		})
-		if b.restoring && b.Encrypted() {
-			backupPassword(c, kit, &b.passphrase, text("data.import.passphrase_prompt"), b.passphraseError, busy)
-		}
-		if len(b.preview) != 0 {
-			entries := make([]string, len(b.preview))
-			for i, row := range b.preview {
-				entries[i] = row.Content
+		message := b.exportMessage(text)
+		if b.restoring {
+			if b.restore.Encrypted() {
+				passphrase := b.restore.Passphrase()
+				var passphraseError string
+				if b.restore.PassphraseMissing() {
+					passphraseError = text("native_backup_password_required")
+				}
+				backupPassword(c, kit, &passphrase, text("data.import.passphrase_prompt"), passphraseError, busy)
+				b.restore.SetPassphrase(passphrase)
 			}
-			kit.BackupPreview(c, text("data.import.preview"), entries)
-		}
-		message := b.message
-		if !b.restoring {
-			message = b.exportMessage(text)
+			if preview := b.restore.Preview(); len(preview) != 0 {
+				kit.BackupPreview(c, text("data.import.preview"), preview)
+			}
+			message = b.importMessage(text)
 		}
 		if message != "" {
 			kit.BackupError(c, message)
@@ -263,9 +165,6 @@ func (b *BackupDialog) importFields(c *ui.Context, kit uikit.Kit, text func(stri
 		{Value: "replace", Label: text("data.import.replace")},
 	}, busy) {
 		b.restore.SetMode(mode)
-		if b.restore.Ready() {
-			b.message = ""
-		}
 	}
 	if mode == "replace" {
 		confirmed := b.restore.Confirmed()
@@ -297,6 +196,23 @@ func (b *BackupDialog) exportFields(c *ui.Context, kit uikit.Kit, text func(stri
 		backupPassword(c, kit, &view.Passphrase, text("data.export.passphrase_prompt"), passphraseError, busy)
 		backupPassword(c, kit, &view.Confirmation, text("data.export.confirm_passphrase"), confirmationError, busy)
 		b.export.SetPassphrases(view.Passphrase, view.Confirmation)
+	}
+}
+
+func (b *BackupDialog) importMessage(text func(string, ...string) string) string {
+	switch b.restore.Failure() {
+	case backuprestore.PickerFailed:
+		return text("native_backup_picker_failed")
+	case backuprestore.PreviewFailed:
+		return text("native_backup_preview_failed")
+	case backuprestore.ImportFailed:
+		return text("native_backup_import_failed")
+	case backuprestore.SourceChanged:
+		return text("native_backup_source_changed")
+	case backuprestore.PrivateSession:
+		return text("native_backup_private")
+	default:
+		return ""
 	}
 }
 

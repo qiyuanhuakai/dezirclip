@@ -74,11 +74,7 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 			if window.IsVisible() && !window.IsMinimized() && !window.IsFocused() {
 				window.Focus()
 			}
-			current := n.backupAuthority()
-			if selection.Restoring && current != authority {
-				return
-			}
-			if form.FinishSelection(selection, path, current, err, n.text) {
+			if form.FinishSelection(selection, path, n.backupAuthority(), err) {
 				n.inspectFocusedBackup()
 			}
 		})
@@ -128,7 +124,7 @@ func (n *nativeMain) inspectFocusedBackup() {
 				if !platform.WindowFocused(window) {
 					form.ClearPreview()
 				}
-				form.ApplyInspection(inspection, n.backupAuthority(), result, err, n.text)
+				form.FinishInspection(inspection, n.backupAuthority(), result, err)
 				n.inspectFocusedBackup()
 			}
 		})
@@ -139,7 +135,7 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 	if n.session == nil || n.backup != form || n.mutating || n.private {
 		return
 	}
-	request, valid := form.Submission(n.backupAuthority(), n.text)
+	request, valid := form.Submission(n.backupAuthority())
 	if !valid {
 		return
 	}
@@ -153,11 +149,7 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 		if request.Export != nil {
 			_, err = library.ExportBackupOwned(ctx, request.Export.Params())
 		} else {
-			receipt, err = library.ImportBackup(ctx, protocol.BackupImportParams{
-				Path: request.Path, Mode: request.Mode, Passphrase: request.Passphrase,
-				ServiceInstanceId: request.Authority.HostInstanceID, ExpectedEpoch: request.Authority.Epoch,
-				ExpectedSourceSha256: request.ExpectedSourceSha256,
-			})
+			receipt, err = library.ImportBackup(ctx, request.Import.Params())
 		}
 		n.update(session, func() {
 			n.mutating = false
@@ -172,11 +164,7 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 				}
 				return
 			}
-			if current != request.Authority {
-				return
-			}
-			if err != nil {
-				form.ApplyFailure(err, n.text)
+			if !form.FinishImport(request.Import, current, err) {
 				return
 			}
 			n.closeBackup()
