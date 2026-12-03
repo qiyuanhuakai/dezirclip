@@ -149,10 +149,18 @@ def pe_info(data):
             "delay_imports": sorted(set(imports(13, True)))}
 
 
+PLATFORM_MACHINES = {
+    "windows-x86_64": 0x8664,
+    "windows-aarch64": 0xAA64,
+    "linux-x86_64": 0x3E,
+    "linux-aarch64": 0xB7,
+}
+
+
 def read_machine(file, platform):
-    expected = {"windows-x86_64": 0x8664, "windows-aarch64": 0xAA64,
-                "linux-x86_64": 0x3E, "linux-aarch64": 0xB7}
     head = file.read(64)
+    if len(head) != 64:
+        raise ValueError("truncated executable header")
     if platform.startswith("windows-"):
         if head[:2] != b"MZ":
             raise ValueError("expected a PE executable")
@@ -161,14 +169,16 @@ def read_machine(file, platform):
             raise ValueError("invalid PE header offset")
         file.seek(offset)
         pe = file.read(26)
-        if pe[:4] != b"PE\0\0" or unpack(pe, "<H", 24)[0] != 0x20B:
+        if len(pe) != 26 or pe[:4] != b"PE\0\0" or unpack(pe, "<H", 24)[0] != 0x20B:
             raise ValueError("expected a PE32+ executable")
         machine = unpack(pe, "<H", 4)[0]
     else:
         if head[:7] != b"\x7fELF\x02\x01\x01":
             raise ValueError("expected a little-endian ELF64 executable")
-        machine = unpack(head, "<H", 18)[0]
-    if machine != expected[platform]:
+        executable_type, machine = unpack(head, "<HH", 16)
+        if executable_type not in (2, 3):
+            raise ValueError("ELF input is not an executable or position-independent executable")
+    if machine != PLATFORM_MACHINES[platform]:
         raise ValueError(f"wrong executable architecture for {platform}: 0x{machine:x}")
     return machine
 

@@ -26,6 +26,7 @@ def load(name, filename):
 package = load("dzc_package", "package-dzc.py")
 verify = load("dzc_package_verify", "verify-dzc-package.py")
 mygo = load("mygo_package", "stage-mygo-windows.py")
+from dzc_compat import inspect_machine
 
 
 class MyGoArchiveTests(unittest.TestCase):
@@ -142,6 +143,40 @@ class PackageTests(unittest.TestCase):
             package.validate_binary(self.binary("linux-aarch64"), "linux-x86_64")
         with self.assertRaises(ValueError):
             package.validate_binary(self.binary("windows-aarch64"), "windows-x86_64")
+
+    def test_shared_executable_check_keeps_elf_type_and_truncated_pe_guards(self):
+        for kind in (2, 3):
+            data = executable_header("linux-x86_64")
+            struct.pack_into("<H", data, 16, kind)
+            binary = self.root / f"executable-elf-{kind}"
+            binary.write_bytes(data)
+            self.assertEqual(inspect_machine(binary, "linux-x86_64"), 0x3E)
+        struct.pack_into("<H", data, 16, 1)
+        binary.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "not an executable"):
+            inspect_machine(binary, "linux-x86_64")
+        with self.assertRaisesRegex(ValueError, "not an executable"):
+            package.package("linux-x86_64", binary, "1.2.3", self.root / "archives", repository=self.repo)
+
+        truncated = self.root / "truncated.exe"
+        truncated.write_bytes(executable_header("windows-x86_64")[:0x99])
+        with self.assertRaisesRegex(ValueError, "expected a PE32\\+ executable"):
+            inspect_machine(truncated, "windows-x86_64")
+        with self.assertRaisesRegex(ValueError, "expected a PE32\\+ executable"):
+            package.package("windows-x86_64", truncated, "1.2.3", self.root / "archives", repository=self.repo)
+        self.assertFalse((self.root / "archives").exists())
+
+    def test_packager_rejects_a_symlink_before_reading_its_target(self):
+        binary = self.binary("linux-x86_64")
+        link = self.root / "linked-dzc"
+        try:
+            link.symlink_to(binary)
+        except OSError as error:
+            self.skipTest(f"Symlink creation is unavailable: {error}")
+        with patch.object(package, "inspect_binary") as inspect:
+            with self.assertRaisesRegex(ValueError, "missing or empty executable"):
+                package.package("linux-x86_64", link, "1.2.3", self.root / "archives", repository=self.repo)
+            inspect.assert_not_called()
 
     def test_version_must_match_cargo_including_tag_prefix(self):
         self.assertEqual(package.requested_version("v1.2.3", "1.2.3"), "1.2.3")

@@ -15,15 +15,9 @@ import tomllib
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from dzc_compat import enforce, inspect_binary, sha256_file
+from dzc_compat import PLATFORM_MACHINES as PLATFORMS, enforce, inspect_binary, sha256_file
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORMS = {
-    "windows-x86_64": 0x8664,
-    "windows-aarch64": 0xAA64,
-    "linux-x86_64": 0x3E,
-    "linux-aarch64": 0xB7,
-}
 EXCLUDED = {"tests", "__pycache__", "venv", "node_modules", "target"}
 
 
@@ -43,29 +37,9 @@ def default_binary(platform, target=None):
 
 
 def validate_binary(path, platform):
-    if not path.is_file() or path.is_symlink() or path.stat().st_size < 64:
+    if path.is_symlink() or not path.is_file():
         raise ValueError(f"missing or empty executable: {path}")
-    with path.open("rb") as binary:
-        header = binary.read(64)
-        if platform.startswith("windows-"):
-            if header[:2] != b"MZ":
-                raise ValueError("Windows dzc must be a PE executable, not a placeholder or script")
-            offset = struct.unpack_from("<I", header, 0x3C)[0]
-            if offset < 64 or offset + 26 > path.stat().st_size:
-                raise ValueError("invalid PE header location")
-            binary.seek(offset)
-            pe = binary.read(26)
-            if pe[:4] != b"PE\0\0" or struct.unpack_from("<H", pe, 24)[0] != 0x20B:
-                raise ValueError("dzc must be a 64-bit PE executable")
-            machine = struct.unpack_from("<H", pe, 4)[0]
-        else:
-            if header[:7] != b"\x7fELF\x02\x01\x01":
-                raise ValueError("Linux dzc must be a little-endian ELF64 executable")
-            executable_type, machine = struct.unpack_from("<HH", header, 16)
-            if executable_type not in (2, 3):
-                raise ValueError("ELF input is not an executable or position-independent executable")
-        if machine != PLATFORMS[platform]:
-            raise ValueError(f"wrong executable architecture for {platform}: 0x{machine:x}")
+    return enforce(inspect_binary(path, platform))
 
 
 def visible_file(path, base):
@@ -120,9 +94,8 @@ def archive_files(binary, platform, repository):
 
 
 def package(platform, binary, version, output_directory, repository=ROOT):
-    binary = Path(binary).resolve()
-    validate_binary(binary, platform)
-    compatibility = json.dumps(enforce(inspect_binary(binary, platform)), indent=2).encode("utf-8") + b"\n"
+    binary = Path(binary).absolute()
+    compatibility = json.dumps(validate_binary(binary, platform), indent=2).encode("utf-8") + b"\n"
     files = archive_files(binary, platform, Path(repository))
     output_directory = Path(output_directory).resolve()
     output_directory.mkdir(parents=True, exist_ok=True)
