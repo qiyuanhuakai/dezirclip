@@ -1749,7 +1749,10 @@ def check_profile_migration(executable, pointer):
             click(backup, backup.upper(), include_offscreen=True)
             offset = trace.stat().st_size
             click("Browse File...", "BROWSE FILE...", include_offscreen=True)
-            click_native(backup, "Cancel", Atspi.Role.PUSH_BUTTON)
+            chooser = wait(resident, lambda: compositor_window(backup) is not None
+                           and visible_control(backup, role=Atspi.Role.FILE_CHOOSER),
+                           f"{executable} did not map its native backup picker")
+            click("Cancel", root=chooser)
             wait(resident, lambda: compositor_window(backup) is None and layer_restored(offset),
                  f"{executable} did not restore the history layer after cancelling the backup picker")
             click("Cancel", "CANCEL")
