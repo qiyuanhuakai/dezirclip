@@ -25,6 +25,7 @@ try {
     });
     const params = new URLSearchParams(location.search);
     const thumbnails = params.has("thumbnails");
+    const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
     let searchRequested = params.has("main-search-launch");
     const initiallyHideSearch = searchRequested;
@@ -134,6 +135,7 @@ try {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
+            ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             "app.sequential_mode": String(sequentialMode), ...privacyText,
           };
@@ -248,6 +250,18 @@ try {
         if (command === "get_clipboard_history") return thumbnails
           ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
           : [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
+        if (command === "get_all_tags_info" && tagLibrary) return { work: 4, personal: 2 };
+        if (command === "get_tag_colors" && tagLibrary) return {};
+        if (command === "get_tag_items_page" && tagLibrary) {
+          const tagged = (id, text) => ({ ...row(id, text, false), tags: [args.tag] });
+          const response = item => ({ items: [item], total: 1, has_more: false, next_offset: null });
+          if (args.tag === "work" && args.query === "delayed") {
+            return new Promise(resolve => {
+              window.__dezirclipSmokeReleaseTagSearch = () => resolve(response(tagged(212, "Retired tag search result")));
+            });
+          }
+          return response(args.tag === "work" ? tagged(210, "Work tag result") : tagged(211, "Personal tag result"));
+        }
         if (command === "get_history_resource_preview" && thumbnails) {
           window.__dezirclipSmokeThumbnailReads.push({ id: args.id, epoch: args.expectedEpoch });
           return {
@@ -620,8 +634,26 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeInstallRequests), ["replacement-update"],
     "only a newly confirmed release may be sent to the installer");
   assert.equal(await installUpdate.count(), 0, "an installation failure must require another check");
+  const tagsURL = new URL(page.url());
+  tagsURL.search = "?tag-library";
+  await page.goto(tagsURL.href);
+  await page.getByRole("button", { name: "Tag Manager", exact: true }).click({ timeout: 5000 });
+  const tags = page.locator(".tag-manager");
+  await tags.getByText("Work tag result", { exact: true }).first().waitFor({ timeout: 5000 });
+  await tags.locator(".tag-manager-content input").fill("delayed", { timeout: 5000 });
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeReleaseTagSearch === "function", undefined, { timeout: 5000 });
+  const picker = tags.getByRole("button", { name: "Tags: work", exact: true });
+  if (await picker.count()) await picker.click();
+  await tags.getByLabel("personal · 2", { exact: true }).click({ timeout: 5000 });
+  await tags.getByText("Personal tag result", { exact: true }).first().waitFor({ timeout: 5000 });
+  await page.evaluate(async () => {
+    window.__dezirclipSmokeReleaseTagSearch();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  assert.equal(await tags.getByText("Retired tag search result", { exact: true }).count(), 0);
+  assert.equal(await tags.getByText("Personal tag result", { exact: true }).first().isVisible(), true);
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing and update confirmation.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing, update confirmation and tag selection.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;
