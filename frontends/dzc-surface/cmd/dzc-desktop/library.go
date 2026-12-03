@@ -19,7 +19,7 @@ func (l *Library) Status(ctx context.Context) (protocol.ServiceStatus, error) {
 	return application.PrivacyStatus(ctx, l.owner, nil)
 }
 
-func (l *Library) Platform(ctx context.Context) (json.RawMessage, error) {
+func (l *Library) Platform(ctx context.Context) (application.PlatformReport, error) {
 	return application.Platform(ctx, l.owner)
 }
 

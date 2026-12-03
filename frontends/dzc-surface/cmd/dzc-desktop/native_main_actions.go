@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -230,23 +229,15 @@ func (n *nativeMain) copyForegroundFallback(
 }
 
 func (n *nativeMain) canAutoPaste(ctx context.Context) (bool, error) {
-	raw, err := n.library.Platform(ctx)
+	report, err := n.library.Platform(ctx)
 	if err != nil {
 		return false, err
 	}
-	type capability struct {
-		Availability struct{ Status string }
-	}
-	var platform struct {
-		NativeWayland bool `json:"native_wayland"`
-		Write         capability
-		AutoPaste     capability `json:"auto_paste"`
-	}
-	if json.Unmarshal(raw, &platform) != nil || platform.Write.Availability.Status != "available" {
+	if !report.Write.Available() {
 		return false, errors.New("clipboard write unavailable")
 	}
-	if platform.AutoPaste.Availability.Status == "" {
+	if report.AutoPaste.Availability.Status == "" {
 		return false, errors.New("automatic paste capability unavailable")
 	}
-	return !platform.NativeWayland && platform.AutoPaste.Availability.Status == "available", nil
+	return !report.NativeWayland && report.AutoPaste.Available(), nil
 }

@@ -251,11 +251,8 @@ func TestReactLibraryWithService(t *testing.T) {
 		t.Fatalf("wrong profile directory: %q %v", info.DataDirectory, err)
 	}
 	report, err := library.Platform(ctx)
-	var platform struct {
-		NativeWayland *bool `json:"native_wayland"`
-	}
-	if err != nil || json.Unmarshal(report, &platform) != nil || platform.NativeWayland == nil {
-		t.Fatalf("platform probe: %s %v", report, err)
+	if err != nil || report.Read.Availability.Status == "" || report.AutoPaste.Availability.Status == "" {
+		t.Fatalf("platform probe: %+v %v", report, err)
 	}
 	status, err := library.Status(ctx)
 	if err != nil || status.CaptureOwner || status.Mode != protocol.HostModeService {

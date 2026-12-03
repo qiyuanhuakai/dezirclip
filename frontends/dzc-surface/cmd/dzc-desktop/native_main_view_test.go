@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -214,7 +215,21 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 		if !view.HasText(screenshotLaunchers) || view.HasText(n.text("screenshot_hotkey")) {
 			t.Fatal("Wayland without a shortcut portal did not expose the screenshot launchers")
 		}
-		n.waylandShortcutPortal = true
+		n.waylandPlatform = new(application.PlatformReport)
+		if err := json.Unmarshal([]byte(`{
+			"native_wayland": true,
+			"read": {"availability": {"status": "unsupported", "reason": "extension_unavailable"}},
+			"write": {"availability": {"status": "unsupported", "reason": "extension_unavailable"}},
+			"auto_paste": {"availability": {"status": "unsupported", "reason": "adapter_unavailable"}},
+			"resolve_source": {"availability": {"status": "unsupported", "reason": "protocol_limit"}},
+			"wayland": {
+				"failure": "data_control_unavailable",
+				"portals": [{"interface": "org.freedesktop.portal.GlobalShortcuts", "status": "interface_present"}]
+			},
+			"window_interactions": {"screenshot_requestable": true}
+		}`), n.waylandPlatform); err != nil {
+			t.Fatal(err)
+		}
 		view.Frame()
 		if view.HasText(quickLauncher) || !view.HasText(n.text("quick_paste_hotkey_label")) {
 			t.Fatal("Wayland with a portal did not restore the Quick Paste recorder")
@@ -226,6 +241,19 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 		view.Frame()
 		if view.HasText(systemShortcuts) || !view.HasText(n.text("global_hotkey")) || !view.HasText(n.text("search_hotkey_label")) || !view.HasText(shortcut) {
 			t.Fatal("Wayland with a portal did not restore the clipboard shortcut recorders")
+		}
+		details := ui.NewTester(n.aboutWayland, 460, 600)
+		details.Frame()
+		for _, text := range []string{
+			"Copy and save from the focused window",
+			"The desktop does not provide the Data Control extension.",
+			"Data Control does not identify the application that set the clipboard.",
+			"DezirClip has not integrated RemoteDesktop input. Automatic paste can still work in editors with accessibility support.",
+			n.text("wayland_portal_scope"),
+		} {
+			if !details.HasText(text) {
+				t.Fatalf("Wayland build details omitted %q", text)
+			}
 		}
 	}
 }

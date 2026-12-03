@@ -238,18 +238,28 @@ try {
           };
         }
         if (command === "plugin:window|is_visible" || command === "plugin:window|is_focused") return true;
+        if (command === "get_build_info") {
+          return { component_version: "fixture", target: "fixture", source_state: "verified_checkout",
+            protocol_version: { major: 1, minor: 0 }, database_schema_version: 1, linked_components: [] };
+        }
         if (command === "get_platform_capabilities") {
           const supported = { availability: { status: "available" }, backend: "fixture", active: true };
+          const unsupported = reason => ({ availability: { status: "unsupported", reason }, backend: "fixture", active: false });
           const params = new URLSearchParams(location.search);
           const os = params.get("os");
           const wayland = os?.startsWith("wayland") ?? false;
-          const autoPaste = wayland ? { availability: { status: "unsupported" }, backend: "fixture", active: false } : supported;
+          const autoPaste = wayland ? unsupported("adapter_unavailable") : supported;
+          const missingDataControl = os === "wayland-no-data-control";
+          const clipboard = missingDataControl ? unsupported("extension_unavailable") : supported;
+          const waylandReport = missingDataControl ? { failure: "data_control_unavailable", portals: [] }
+            : os === "wayland-portal" ? { portals: [{ interface: "org.freedesktop.portal.GlobalShortcuts", status: "interface_present" }] }
+              : undefined;
           return { operating_system: os === "windows" ? "windows" : "linux", native_wayland: wayland,
-            read: supported, write: supported, monitor: supported, auto_paste: autoPaste,
-            global_shortcut: supported, resolve_source: supported, read_privacy_hints: supported,
+            read: clipboard, write: clipboard, monitor: clipboard, auto_paste: autoPaste,
+            global_shortcut: supported, resolve_source: wayland ? unsupported("protocol_limit") : supported, read_privacy_hints: supported,
             quick_paste_edge_docking: !wayland || params.has("layer-shell"),
             window_interactions: wayland ? { screenshot: supported } : undefined,
-            wayland: os === "wayland-portal" ? { portals: [{ interface: "org.freedesktop.portal.GlobalShortcuts", status: "interface_present" }] } : undefined };
+            wayland: waylandReport };
         }
         if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
         if (command === "search_clipboard_history") {
@@ -554,6 +564,23 @@ try {
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "91" },
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "92" },
   ], "list and ring selections must carry their original Host and presentation");
+  const diagnosticURL = new URL(page.url());
+  diagnosticURL.search = "?os=wayland-no-data-control";
+  await page.goto(diagnosticURL.href);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "About", exact: true }).click({ timeout: 5000 });
+  const diagnostics = page.getByText("Native Wayland support", { exact: true });
+  assert.equal(await diagnostics.isVisible(), false, "protocol diagnostics should stay inside build details");
+  await page.getByRole("button", { name: "View build details", exact: true }).click({ timeout: 5000 });
+  const waylandDetails = page.locator(".wayland-capabilities");
+  for (const text of [
+    "Copy and save from the focused window",
+    "The desktop does not provide the Data Control extension.",
+    "Data Control does not identify the application that set the clipboard.",
+    "DezirClip has not integrated RemoteDesktop input. Automatic paste can still work in editors with accessibility support.",
+  ]) {
+    await waylandDetails.getByText(text, { exact: true }).waitFor({ timeout: 5000 });
+  }
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search and exclusive file drop routing.");
 } catch (error) {

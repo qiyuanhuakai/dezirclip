@@ -17,6 +17,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -329,6 +330,51 @@ func (n *nativeMain) aboutBuildDetails(c *ui.Context) {
 	default:
 		ui.Text(c, n.text("build_info_loading")).Wrap()
 		n.loadProfileSettings()
+	}
+	if platform.NativeWayland() {
+		ui.Column(c.Key("wayland-capabilities")).Gap(4).FillWidth().Children(func() {
+			n.aboutWayland(c)
+		})
+	}
+}
+
+func (n *nativeMain) aboutWayland(c *ui.Context) {
+	ui.Text(c, n.text("wayland_support_title")).FontWeight(600).Wrap()
+	report := n.waylandPlatform
+	if report == nil || report.Wayland == nil {
+		message := n.text("platform_capabilities_checking")
+		if n.waylandPlatformReady {
+			message = n.text("platform_capabilities_unavailable")
+		}
+		ui.Text(c, message).Wrap()
+		return
+	}
+	if connection := report.Wayland.Connection; connection != nil {
+		n.aboutValue(c, n.text("wayland_clipboard_backend"), fmt.Sprintf("%s v%d", connection.Protocol, connection.BoundVersion))
+	}
+	access := n.text("wayland_unavailable")
+	if report.Read.Available() && report.Write.Available() {
+		access = n.text("wayland_data_control_access")
+	} else if report.Wayland.Failure == "data_control_unavailable" {
+		access = n.text("wayland_foreground_access")
+	}
+	n.aboutValue(c, n.text("wayland_read_write"), access)
+	switch report.Read.Availability.Reason {
+	case "extension_unavailable":
+		ui.Text(c, n.text("wayland_data_control_missing")).Wrap()
+	case "permission_denied":
+		ui.Text(c, n.text("wayland_data_control_denied")).Wrap()
+	case "disabled_by_configuration":
+		ui.Text(c, n.text("wayland_data_control_disabled")).Wrap()
+	}
+	if report.ResolveSource.Availability.Reason == "protocol_limit" {
+		n.aboutValue(c, n.text("wayland_source_identity"), n.text("wayland_source_unavailable"))
+	}
+	if report.AutoPaste.Availability.Reason == "adapter_unavailable" {
+		ui.Text(c, n.text("wayland_remote_desktop_not_integrated")).Wrap()
+	}
+	if report.WindowInteractions.Screenshot.Available() || report.WindowInteractions.ScreenshotRequestable {
+		ui.Text(c, n.text("wayland_portal_scope")).Wrap()
 	}
 }
 

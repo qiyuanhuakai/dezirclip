@@ -175,8 +175,8 @@ def inside():
         capabilities = json.loads(run("cli-capabilities", ["/fixture/dzc", "capabilities", "--json"], env))
         assert capabilities["native_wayland"] and capabilities["read"]["availability"]["status"] == "available"
         assert capabilities["wayland"]["connection"]["protocol"] == config["expected_protocol"]
-        assert capabilities["auto_paste"]["availability"]["status"] == "unsupported"
-        assert capabilities["resolve_source"]["availability"]["status"] == "unsupported"
+        assert capabilities["auto_paste"]["availability"] == {"status": "unsupported", "reason": "adapter_unavailable"}
+        assert capabilities["resolve_source"]["availability"] == {"status": "unsupported", "reason": "protocol_limit"}
         report["capabilities"] = capabilities
 
     try:

@@ -36,7 +36,7 @@ func (n *nativeMain) shortcutAvailable() bool {
 }
 
 func (n *nativeMain) shortcutRecorderSupported() bool {
-	return !platform.NativeWayland() || n.waylandShortcutPortal
+	return !platform.NativeWayland() || n.waylandPlatform.HasWaylandShortcutPortal()
 }
 
 func (n *nativeMain) shortcutValue(key, fallback string) string {

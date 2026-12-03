@@ -36,7 +36,7 @@ pub fn source_probe() -> CapabilityState {
     }
     CapabilityState::unsupported(
         "wayland-data-control-no-source-identity",
-        UnsupportedReason::AdapterUnavailable,
+        UnsupportedReason::ProtocolLimit,
     )
     .with_probe("data_control_protocol_contract")
 }
@@ -46,7 +46,7 @@ pub fn source() -> PlatformResult<SourceIdentity> {
     }
     Err(PlatformError::unsupported(
         Capability::ResolveSource,
-        UnsupportedReason::AdapterUnavailable,
+        UnsupportedReason::ProtocolLimit,
     ))
 }
 pub fn paste_probe() -> CapabilityState {

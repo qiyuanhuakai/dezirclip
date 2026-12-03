@@ -245,16 +245,18 @@ func run() error {
 				probe, cancel := context.WithTimeout(ctx, 4*time.Second)
 				defer cancel()
 				report, err := library.Platform(probe)
-				if err == nil && application.WaylandShortcutPortal(report) {
-					mygo.RunOnMain(func() {
-						if ctx.Err() == nil {
-							native.waylandShortcutPortal = true
-							if native.showSettings {
-								win.Invalidate()
-							}
-						}
-					})
-				}
+				mygo.RunOnMain(func() {
+					if ctx.Err() != nil {
+						return
+					}
+					native.waylandPlatformReady = true
+					if err == nil && report.NativeWayland {
+						native.waylandPlatform = &report
+					}
+					if native.showSettings && (native.buildDetailsOpen || native.waylandPlatform.HasWaylandShortcutPortal()) {
+						win.Invalidate()
+					}
+				})
 			}()
 		}
 		shell.nativePrepare = native.prepare

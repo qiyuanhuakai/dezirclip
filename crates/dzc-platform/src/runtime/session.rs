@@ -85,6 +85,12 @@ pub fn session_capabilities() -> SessionCapabilityReport {
             screenshot: if screenshot_portal {
                 CapabilityState::available("xdg-desktop-portal-screenshot", false)
                     .with_probe("user_authorization_required")
+            } else if screenshot_requestable {
+                CapabilityState::unsupported("xdg-desktop-portal-screenshot", UnsupportedReason::BackendUnavailable)
+                    .with_probe("portal_startable")
+            } else if cfg!(all(target_os = "linux", feature = "native-screen")) {
+                CapabilityState::unsupported("xdg-desktop-portal-screenshot", UnsupportedReason::ExtensionUnavailable)
+                    .with_probe("screenshot_portal_unavailable")
             } else {
                 missing("wayland-authorized-screenshot")
             },

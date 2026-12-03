@@ -102,7 +102,8 @@ type nativeMain struct {
 	shortcutErrText       string
 	queueCount            pastequeue.Controller
 	queueCountVisible     bool
-	waylandShortcutPortal bool
+	waylandPlatform       *application.PlatformReport
+	waylandPlatformReady  bool
 	applications          nativeApplicationCatalog
 	profile               nativeProfileSettings
 	buildDetailsOpen      bool

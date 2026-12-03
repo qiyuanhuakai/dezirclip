@@ -67,8 +67,10 @@ def verify_portal(dzc):
             )
             report = json.loads(output)
             evidence = report["window_interactions"]
+            reason = "backend_unavailable" if installed else "extension_unavailable"
             if (not report["native_wayland"] or evidence["screenshot_requestable"] != installed
-                    or evidence["screenshot"]["availability"]["status"] != "unsupported" or marker.exists()):
+                    or evidence["screenshot"]["availability"] != {"status": "unsupported", "reason": reason}
+                    or marker.exists()):
                 raise RuntimeError(f"Screenshot probe incorrectly reported or started the private portal: {evidence}")
             print(f"Wayland portal metadata stayed passive with portal {'startable' if installed else 'absent'}")
 

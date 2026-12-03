@@ -1335,9 +1335,10 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                                    f"{executable} did not bind the search shortcut")
                     hide_main()
                     portal.activate(binding)
-                    wait(resident, history_search_focused, f"{executable} portal shortcut did not focus the search field")
-                    if history_surface(trace) != original:
-                        raise RuntimeError(f"{executable} portal search did not reuse the original renderer")
+                    reopened = wait(resident, lambda: history_surface(trace) if history_search_focused() else None,
+                                    f"{executable} portal shortcut did not map and focus the history search")
+                    if reopened != original:
+                        raise RuntimeError(f"{executable} portal search replaced {original} with {reopened}")
                     search_result["portal_search"] = "passed"
                 with sqlite3.connect(database) as db:
                     if db.execute("SELECT value FROM settings WHERE key='app.show_search_box'").fetchone() != ("false",):
@@ -1403,6 +1404,9 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             if executable == "dzc-desktop":
                 subprocess.run(["/fixture/dzc", "service", "stop"], env=env,
                                stdout=log, stderr=subprocess.STDOUT, timeout=8)
+                lifecycle = database.with_name("service-lifecycle.log")
+                if lifecycle.is_file():
+                    (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
 
 
 class ScreenshotPortal:

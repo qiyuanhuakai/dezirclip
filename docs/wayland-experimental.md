@@ -15,6 +15,8 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 | 全屏和区域截图 | 取决于系统 Screenshot 门户及用户授权。Wayland 另有图像捕获扩展，DezirClip 当前未直接接入这些扩展。 | 两端已接入系统截图门户。缺少后台剪贴板写入时，可以按历史保留设置保存已授权的截图。 [Screenshot 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html) |
 | 静默启动与管理员重启 | 属于应用启动策略及操作系统集成。 | 两端在 Wayland 主动启动时显示主窗口。登录自启动或显式后台启动仍可用。「以管理员身份重启」是 Windows 操作。 |
 
+两端的「关于 → 构建详情」展示当前会话的剪贴板访问方式。缺少 Data Control、桌面拒绝访问和应用配置禁用会分别提示。来源身份的协议限制与未接入 RemoteDesktop 输入的说明各自显示。命令 `dzc capabilities --json` 对这两项分别返回 `protocol_limit` 和 `adapter_unavailable`。
+
 ## 后端与所有权
 
 `dzc_platform::wayland::WaylandClipboardBackend` 首先连接实际会话、枚举 registry，再优先绑定 `ext_data_control_manager_v1` v1；只有缺少该接口时才绑定 `zwlr_data_control_manager_v1`（最高 v2，CLIPBOARD 也支持 v1）。不使用需要 Surface 焦点的 `wl_data_device` 作为后台降级。

@@ -183,7 +183,7 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 		ui.Text(c.Key("sequential-queue-clear-error"), n.text("sequential_paste_queue_clear_failed")).
 			TextColor(c.Theme().Danger).Wrap().ColumnSpan(-1).Transition(nativeSettingReveal)
 	}
-	if platform.NativeWayland() && !n.waylandShortcutPortal {
+	if platform.NativeWayland() && !n.shortcutRecorderSupported() {
 		command := "dezirclip-mygo --" + sequentialPasteActivation
 		hint := strings.ReplaceAll(n.text("wayland_sequential_paste_launcher"), "{command}", command)
 		ui.Text(c.Key("sequential-paste-launcher"), hint).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
