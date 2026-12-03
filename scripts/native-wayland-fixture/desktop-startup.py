@@ -276,7 +276,7 @@ def activate_row(label):
     return False
 
 
-def set_docking_setting(resident, executable, database, enabled, trace, pointer):
+def set_general_toggle(resident, executable, database, key, label, enabled, trace, pointer):
     def activate(label, *, include_offscreen=False):
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen),
                        f"{executable} did not show {label}")
@@ -285,20 +285,20 @@ def set_docking_setting(resident, executable, database, enabled, trace, pointer)
 
     def saved(expected):
         with sqlite3.connect(database) as db:
-            return db.execute("SELECT value FROM settings WHERE key='app.edge_docking'").fetchone() == (expected,)
+            return db.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone() == (expected,)
 
     activate("Settings")
-    if not visible_control("Edge Docking", exact=True, include_offscreen=True):
+    if not visible_control(label, exact=True, include_offscreen=True):
         activate("General Settings" if executable == "dezirclip" else "General")
-    wait(resident, lambda: visible_control("Edge Docking", exact=True, include_offscreen=True),
-         f"{executable} did not expose the supported Edge Docking setting")
+    wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True),
+         f"{executable} did not expose the supported {label} setting")
     value = str(enabled).lower()
     if not saved(value):
         if executable == "dezirclip":
-            activate("Edge Docking", include_offscreen=True)
+            activate(label, include_offscreen=True)
         else:
-            toggle = wait(resident, lambda: visible_control("Edge Docking", exact=True, role=Atspi.Role.CHECK_BOX),
-                          "MyGo Edge Docking switch is outside the visible settings")
+            toggle = wait(resident, lambda: visible_control(label, exact=True, role=Atspi.Role.CHECK_BOX),
+                          f"MyGo {label} switch is outside the visible settings")
             rect = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
             x, y = history_origin(trace)
             point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
@@ -306,12 +306,16 @@ def set_docking_setting(resident, executable, database, enabled, trace, pointer)
             change_left_button(pointer, True)
             time.sleep(.05)
             change_left_button(pointer, False)
-        wait(resident, lambda: saved(value), f"{executable} did not save edge docking as {value}")
-    for label in ("Follow Mouse Position", "Silent Start", "Restart as Admin"):
+        wait(resident, lambda: saved(value), f"{executable} did not save {label} as {value}")
+    for label in ("Silent Start", "Restart as Admin"):
         if visible_control(label, exact=True, include_offscreen=True):
             raise RuntimeError(f"{executable} exposed {label} in native Wayland")
     activate("Close" if executable == "dezirclip" else "Back")
     wait(resident, lambda: visible_control(MARKER), f"{executable} did not return to the history from Settings")
+
+
+def set_docking_setting(resident, executable, database, enabled, trace, pointer):
+    set_general_toggle(resident, executable, database, "app.edge_docking", "Edge Docking", enabled, trace, pointer)
 
 
 def check_tauri_tag_copy(resident, env, text):
@@ -1234,6 +1238,24 @@ def history_search_focused():
     return False
 
 
+def stop_fixture_service(cli, env, log):
+    deadline = time.monotonic() + 10
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("The private Service was still busy during cleanup")
+        result = subprocess.run([cli, "service", "stop"], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=remaining)
+        log.write(result.stdout)
+        log.flush()
+        message = result.stdout.strip()
+        if result.returncode == 0 or message == b"error: No such file or directory (os error 2)":
+            return
+        if message != b'error: "busy"':
+            raise RuntimeError(f"The private Service could not stop: {message.decode(errors='replace')}")
+        time.sleep(min(.1, max(0, deadline - time.monotonic())))
+
+
 def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None):
     identity = executable + (f"-{scenario}" if scenario else "")
     profile = FIXTURE / ("profile-" + identity)
@@ -1259,6 +1281,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
         db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [
             ("app.language", "en"), ("app.window_pinned", "true"),
             ("app.update_auto_check", "false"), ("app.edge_docking", "false"),
+            ("app.follow_mouse", "true" if scenario is None else "false"),
             ("app.emoji_panel_enabled", "true"),
         ])
         if scenario == "sequence":
@@ -1279,6 +1302,8 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
     trace = FIXTURE / (identity + "-startup.log")
     flag = {"settings": "--settings", "search": "--search", "ring": "--quick-paste"}.get(scenario)
     launch = [binary, flag] if flag else [binary]
+    if scenario is None:
+        point_at(pointer, 325, 110)
     if scenario == "ring":
         point_at(pointer, 640, 360)
     with trace.open("wb") as log:
@@ -1316,17 +1341,40 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             if tray_items is not None:
                 wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
             original = wait(resident, lambda: history_surface(trace), f"{executable} did not render history on a native Wayland surface")
+            follow_mouse = None
+            if scenario is None and original["surface_role"] == "layer-shell":
+                role, _ = mapped_layer_roles(trace)[0]
+                dimensions = re.findall(re.escape(role) + r"\.configure\(\d+, (\d+), (\d+)\)", trace.read_text(errors="replace"))
+                width, height = map(int, dimensions[-1])
+                cold_position = (325 - width // 2, 122)
+                wait(resident, lambda: history_origin(trace, committed=True) == cold_position,
+                     f"{executable} cold launch did not follow the pointer")
             if scenario == "sequence":
                 return check_sequential_paste(resident, executable, env, portal, database)
             if scenario == "search":
                 wait(resident, history_search_focused, f"{executable} cold --search did not focus the search field")
             hide_main()
+            if scenario is None and original["surface_role"] == "layer-shell":
+                point_at(pointer, 850, 620)
 
             subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=8)
             reopened = wait(resident, lambda: history_surface(trace), f"{executable} repeat launch did not reveal its history")
             if reopened != original:
                 raise RuntimeError(f"{executable} repeat launch did not reuse the original renderer")
+            if scenario is None and original["surface_role"] == "layer-shell":
+                resident_position = (850 - width // 2, 620 - height - 12)
+                wait(resident, lambda: history_origin(trace, committed=True) == resident_position,
+                     f"{executable} did not reopen above the pointer near the bottom of the output")
+                set_general_toggle(resident, executable, database, "app.follow_mouse", "Follow Mouse Position",
+                                   False, trace, pointer)
+                hide_main()
+                point_at(pointer, 325, 110)
+                subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
+                wait(resident, lambda: history_surface(trace), f"{executable} did not reopen with follow disabled")
+                if history_origin(trace, committed=True) != resident_position:
+                    raise RuntimeError(f"{executable} changed position with follow disabled")
+                follow_mouse = {"cold": list(cold_position), "resident": list(resident_position), "disabled_preserved": True}
             if scenario == "search":
                 wait(resident, history_search_focused, f"{executable} repeat --search did not focus the search field")
                 search_result = {"cold_search": "passed", "resident_search": "passed", "preference_preserved": True}
@@ -1349,6 +1397,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                       "layer_namespace": reopened.get("layer_namespace"), "cold_and_repeat_launch": "passed",
                       "tray_host_fixture": tray_items is not None}
             if reopened["surface_role"] == "layer-shell":
+                result["follow_mouse"] = follow_mouse
                 result["live_history_drag"] = check_live_history_drag(
                     resident, trace, pointer, check_batched_motion=True)
                 set_docking_setting(resident, executable, database, True, trace, pointer)
@@ -1402,11 +1451,12 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                     resident.kill()
                     resident.wait(timeout=5)
             if executable == "dzc-desktop":
-                subprocess.run(["/fixture/dzc", "service", "stop"], env=env,
-                               stdout=log, stderr=subprocess.STDOUT, timeout=8)
-                lifecycle = database.with_name("service-lifecycle.log")
-                if lifecycle.is_file():
-                    (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
+                try:
+                    stop_fixture_service("/fixture/dzc", env, log)
+                finally:
+                    lifecycle = database.with_name("service-lifecycle.log")
+                    if lifecycle.is_file():
+                        (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
 
 
 class ScreenshotPortal:
@@ -1535,7 +1585,7 @@ def check_screenshot_launchers(executable, portal, pointer):
                 resident.terminate()
                 resident.wait(timeout=5)
             if executable == "dzc-desktop":
-                subprocess.run([cli, "service", "stop"], env=env, stdout=log, stderr=subprocess.STDOUT, timeout=8)
+                stop_fixture_service(cli, env, log)
 
 
 def screenshot_launcher_results(pointer):

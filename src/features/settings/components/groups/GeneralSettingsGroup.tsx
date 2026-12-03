@@ -230,7 +230,7 @@ const GeneralSettingsGroup = ({
                     {dockError && <span role="alert">{dockError}</span>}
                 </div>}
 
-                {desktopInteractions && <div className="setting-item">
+                {(desktopInteractions || report?.main_follow_mouse === true) && <div className="setting-item">
                     <div className="item-label-group">
                         <span className="item-label">{t('follow_mouse')}</span>
                     </div>

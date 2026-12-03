@@ -18,17 +18,18 @@ import (
 )
 
 type DesktopShell struct {
-	diagnostics     *desktopDiagnostics
-	lifecycle       desktopruntime.WindowLifecycle
-	resumeStarted   time.Time // UI-thread timing only.
-	refreshMemory   func()
-	nativePrepare   func(uint64)
-	keepMainAlive   func() bool
-	idleCloseDelay  func() (time.Duration, bool)
-	dock            edgeDock
-	resident        residentBridge
-	settingsPending atomic.Bool
-	searchPending   atomic.Bool
+	diagnostics        *desktopDiagnostics
+	lifecycle          desktopruntime.WindowLifecycle
+	resumeStarted      time.Time // UI-thread timing only.
+	pointerPositioning uint64    // The pending probe belongs to this reveal request.
+	refreshMemory      func()
+	nativePrepare      func(uint64)
+	keepMainAlive      func() bool
+	idleCloseDelay     func() (time.Duration, bool)
+	dock               edgeDock
+	resident           residentBridge
+	settingsPending    atomic.Bool
+	searchPending      atomic.Bool
 }
 
 var settingsRequested = mygo.NewEvent[bool]("settings-requested")

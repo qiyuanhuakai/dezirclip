@@ -159,6 +159,27 @@ pub(crate) fn uses_layer_shell(window: &WebviewWindow) -> bool {
     window.label() == "main" && LayerPanel::existing(window).is_some()
 }
 
+pub(crate) fn place_near_pointer(window: &WebviewWindow, monitor: gtk::gdk::Monitor, x: f64, y: f64) {
+    let Some(panel) = LayerPanel::existing(window) else { return; };
+    if !monitor_connected(&monitor) || panel.widget().is_mapped() {
+        return;
+    }
+    let output = monitor.geometry();
+    let (width, height) = panel.widget().size();
+    let (free_x, free_y) = free_space((output.width(), output.height()), (width, height));
+    let (inset_x, inset_y) = (16.min(free_x / 2), 16.min(free_y / 2));
+    let x = (x.round() as i32 - width / 2).clamp(inset_x, free_x - inset_x);
+    let pointer_y = y.round() as i32;
+    let below = pointer_y + 12;
+    let above = pointer_y - height - 12;
+    let y = if below <= free_y { below } else if above >= 0 { above } else { free_y };
+    let y = y.clamp(inset_y, free_y - inset_y);
+    panel.move_on_output(&monitor, x, y);
+    DOCK.with_borrow_mut(|dock| {
+        dock.placement = Some(Placement { monitor, x, y, edge: None });
+    });
+}
+
 pub(crate) fn supports_edge_docking(window: &WebviewWindow) -> bool {
     uses_layer_shell(window) && !super::linux_service_disabled("edge_docking")
 }

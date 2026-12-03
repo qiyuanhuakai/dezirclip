@@ -20,6 +20,7 @@ func ProbeLayerPointer(func(mygo.Point, mygo.Rectangle, bool)) bool { return fal
 func RemapLayerTab(*mygo.Window, mygo.Rectangle)                    {}
 func RestoreLayerKeyboardFocus(*mygo.Window)                        {}
 func SupportsLayerOutput() bool                                     { return false }
+func SupportsLayerPointerProbe() bool                               { return false }
 func ShowLayerOutput(*mygo.Window, bool) bool                       { return false }
 
 func SetHistoryBehindSelector(*mygo.Window, bool) {}

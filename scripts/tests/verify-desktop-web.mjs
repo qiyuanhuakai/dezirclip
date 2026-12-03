@@ -258,6 +258,7 @@ try {
             read: clipboard, write: clipboard, monitor: clipboard, auto_paste: autoPaste,
             global_shortcut: supported, resolve_source: wayland ? unsupported("protocol_limit") : supported, read_privacy_hints: supported,
             quick_paste_edge_docking: !wayland || params.has("layer-shell"),
+            main_follow_mouse: !wayland || params.has("layer-shell"),
             window_interactions: wayland ? { screenshot: supported } : undefined,
             wayland: waylandReport };
         }
@@ -444,6 +445,8 @@ try {
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   const keyboardPreview = page.getByRole("checkbox", { name: "Preview with arrow keys" });
   await keyboardPreview.waitFor({ state: "attached", timeout: 5000 });
+  const followMouse = page.getByRole("checkbox", { name: "Follow Mouse Position", exact: true });
+  await followMouse.waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await keyboardPreview.isEnabled(), true);
   assert.equal(await silentStart.count(), 0, "Wayland must omit the inactive silent startup preference");
   assert.equal(await restartAsAdmin.count(), 0, "Wayland must not expose the Windows elevation action");
@@ -568,6 +571,9 @@ try {
   diagnosticURL.search = "?os=wayland-no-data-control";
   await page.goto(diagnosticURL.href);
   await settings.click({ timeout: 5000 });
+  await general.click({ timeout: 5000 });
+  await page.getByRole("checkbox", { name: "Silent Start", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await followMouse.count(), 0, "ordinary Wayland windows cannot follow the global pointer");
   await page.getByRole("button", { name: "About", exact: true }).click({ timeout: 5000 });
   const diagnostics = page.getByText("Native Wayland support", { exact: true });
   assert.equal(await diagnostics.isVisible(), false, "protocol diagnostics should stay inside build details");

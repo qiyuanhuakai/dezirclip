@@ -91,6 +91,16 @@ pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences, backgr
             #[cfg(target_os = "linux")]
             crate::app::wayland_paste::remember(app.handle(), crate::app::wayland_paste::Presenter::Main);
             crate::app::webview_memory::restore_window_memory(&window, "startup-show");
+            #[cfg(target_os = "linux")]
+            if native_wayland && s.follow_mouse {
+                let handle = app.handle().clone();
+                let request = crate::app::idle_destroyer::begin_show_request();
+                crate::app::idle_destroyer::complete_main_show(app.handle(), request, move || {
+                    let _ = window.show();
+                    crate::app::idle_destroyer::notify_main_window_shown(&handle);
+                });
+                return;
+            }
             let _ = window.show();
             crate::app::idle_destroyer::notify_main_window_shown(app.handle());
         }

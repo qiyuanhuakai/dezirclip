@@ -394,7 +394,7 @@ func run() error {
 		history.target.Capture(ctx)
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
-		shell.requestShow(win, false, false)
+		shell.requestShow(win, platform.NativeWayland(), false)
 		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()
 			size := platform.ScaledSize(width, height, mainWindowScale(win))

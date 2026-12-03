@@ -293,7 +293,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				if n.private || !n.cardThumbnails.matches(status.State) {
 					n.cardThumbnails = nativeCardThumbnails{}
 				}
-				if n.resume != 0 && n.shell.lifecycle.TakeReposition(n.resume) {
+				if !platform.NativeWayland() && n.resume != 0 && n.shell.lifecycle.TakeReposition(n.resume) {
 					if settings["app.follow_mouse"] != "false" {
 						placeWindowAtCursor(n.window)
 					}
@@ -483,10 +483,10 @@ func (n *nativeMain) retryPending(session context.Context, request history.Reque
 	})
 }
 
-func (n *nativeMain) reveal(session context.Context, request uint64, state protocol.RuntimeState) {
+func (n *nativeMain) reveal(session context.Context, request uint64, state protocol.RuntimeState, followPointer bool) {
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
 	defer cancel()
-	ok, _ := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch)
+	ok, _ := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch, followPointer)
 	n.update(session, func() {
 		if ok && n.resume == request {
 			n.resume = 0
@@ -496,7 +496,7 @@ func (n *nativeMain) reveal(session context.Context, request uint64, state proto
 
 func (n *nativeMain) revealWhenReady() {
 	if n.resume != 0 && !n.history.Reading() && !n.history.Failed() && n.background.pending == nil {
-		go n.reveal(n.session, n.resume, n.history.State())
+		go n.reveal(n.session, n.resume, n.history.State(), n.settingEnabled("app.follow_mouse", true))
 	}
 }
 

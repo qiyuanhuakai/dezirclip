@@ -11,7 +11,7 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 | 快捷键在其他应用前台时生效 | 取决于桌面的 GlobalShortcuts 门户及实际批准的绑定。 | 两端已接入该门户。桌面没有开放或授权绑定时，可以用对应的启动命令绑定系统快捷键。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
 | 点击历史后自动粘贴及顺序粘贴 | 普通 Wayland 客户端无法直接向其他窗口注入按键或强制恢复焦点。RemoteDesktop 门户另能按授权提供输入控制，DezirClip 尚未接入。 | 两端已接入 AT-SPI。匹配到重新获得焦点的可编辑控件时可请求粘贴，顺序模式可插入纯文本。目标不支持时保留手动粘贴。 [RemoteDesktop 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) |
 | 贴边收起和浮层置顶 | 普通 xdg-shell 顶层窗口由合成器布局。浮层需要 Layer Shell 扩展及可用的 GTK 接入。 | 两端已接入 Layer Shell。缺少它时，普通窗口仍可打开，主窗口和双环的贴边收起不可用。窗口「固定」仍可控制应用是否在失焦后隐藏。 [xdg-shell](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/stable/xdg-shell/xdg-shell.xml) |
-| 历史主窗口跟随鼠标位置呼出 | 普通窗口拿不到窗口外的全局指针坐标。有 Layer Shell 时，可以用合成器选择输出及浮层内指针事件实现定位。 | 双环快贴已接入浮层定位。主历史尚未接入同一能力，因此两端在 Wayland 隐藏开关。 [核心指针协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_pointer) |
+| 历史主窗口跟随鼠标位置呼出 | 普通窗口拿不到窗口外的全局指针坐标。有 Layer Shell 时，可以让合成器选择输出，并读取临时浮层内的指针坐标。 | Tauri 和 MyGo 的历史主窗口已接入这条路径。缺少 Layer Shell 时隐藏开关。 [核心指针协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_pointer) |
 | 全屏和区域截图 | 取决于系统 Screenshot 门户及用户授权。Wayland 另有图像捕获扩展，DezirClip 当前未直接接入这些扩展。 | 两端已接入系统截图门户。缺少后台剪贴板写入时，可以按历史保留设置保存已授权的截图。 [Screenshot 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html) |
 | 静默启动与管理员重启 | 属于应用启动策略及操作系统集成。 | 两端在 Wayland 主动启动时显示主窗口。登录自启动或显式后台启动仍可用。「以管理员身份重启」是 Windows 操作。 |
 
@@ -65,7 +65,9 @@ GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 �
 
 两端在 Wayland 的常规设置中显示「开机自启动」，隐藏仅在 Windows 与 X11 普通启动时适用的「静默启动」。
 
-在支持 Layer Shell 的 Wayland 桌面，两端的主窗口以无原生标题栏的浮层打开，从任务切换列表隐藏，并由合成器置于普通窗口之上。启用贴边隐藏后，可将主窗口拖到顶部、左侧或右侧，移开鼠标收为把手，悬浮把手即可唤回。缺少 Layer Shell 时使用无边框的普通 Wayland 窗口，窗口层级和任务栏入口遵循合成器行为。 支持贴边收纳时，两端在「常规设置」中显示该开关。原生 Wayland 隐藏无法使用的「跟随鼠标位置呼出」。隔离 Sway 已核对两端的设置显示，并验证 Tauri 启用和关闭贴边收纳后均能保存。
+在支持 Layer Shell 的 Wayland 桌面，两端的主窗口以无原生标题栏的浮层打开，从任务切换列表隐藏，并由合成器置于普通窗口之上。启用贴边隐藏后，可将主窗口拖到顶部、左侧或右侧，移开鼠标收为把手，悬浮把手即可唤回。缺少 Layer Shell 时使用无边框的普通 Wayland 窗口，窗口层级和任务栏入口遵循合成器行为。支持贴边收纳时，两端在「常规设置」中显示该开关。
+
+支持 Layer Shell 指针定位时，常规设置中的「跟随鼠标位置呼出」沿用原有偏好。打开隐藏的历史窗口时，窗口会出现在指针下方，屏幕下方空间不足时出现在指针上方。探针未读到指针时保留原位置。唤回贴边窗口或聚焦已显示的窗口时保留窗口位置。
 
 MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再次从桌面入口启动可唤回主窗口，`--show`、`--settings` 和 `--search` 交给已运行的实例处理，重复传入 `--minimized` 保持现有窗口状态。在 CachyOS 的 KWin 6.8.3 虚拟桌面中验证了这些入口，并确认唤回前后驻留和渲染进程的 PID 一致。原实例退出后可以正常启动新实例。
 

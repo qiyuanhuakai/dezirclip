@@ -726,6 +726,58 @@ pub fn cancel_pending_show() {
     EDGE_SHOW_PENDING.store(false, Ordering::Release);
 }
 
+fn main_show_is_current(request: u64) -> bool {
+    SHOW_REQUEST_ID.load(Ordering::Acquire) == request && show_is_pending()
+}
+
+fn commit_main_show_request(request: u64, show: impl FnOnce()) {
+    if main_show_is_current(request) {
+        SHOW_PENDING.store(false, Ordering::Release);
+        show();
+    }
+}
+
+pub(crate) fn complete_main_show(app: &AppHandle, request: u64, show: impl FnOnce() + Send + 'static) {
+    let present = move || commit_main_show_request(request, show);
+    #[cfg(target_os = "linux")]
+    let hidden_wayland_main = (dzc_platform::runtime::is_native_wayland()
+        && !IS_HIDDEN.load(Ordering::Acquire)
+        && app.state::<SettingsState>().follow_mouse.load(Ordering::Relaxed))
+        .then(|| app.get_webview_window("main"))
+        .flatten()
+        .filter(|window| window.is_visible().is_ok_and(|visible| !visible));
+    #[cfg(target_os = "linux")]
+    if let Some(window) = hidden_wayland_main {
+        let _ = app.run_on_main_thread(move || {
+            // GTK must be able to paint the probe before its read timeout,
+            // including when this request arrives during application setup.
+            gtk::glib::idle_add_local_once(move || {
+                if !main_show_is_current(request) {
+                    return;
+                }
+                if !crate::app::setup::wayland_main::uses_layer_shell(&window) {
+                    present();
+                    return;
+                }
+                crate::infrastructure::linux_api::layer_panel::LayerPanel::probe_pointer(move |position| {
+                    if main_show_is_current(request) {
+                        if let Some((monitor, x, y)) = position.filter(|_| {
+                            window.state::<SettingsState>().follow_mouse.load(Ordering::Relaxed)
+                        }) {
+                            crate::app::setup::wayland_main::place_near_pointer(&window, monitor, x, y);
+                        }
+                        present();
+                    }
+                });
+            });
+        });
+        return;
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = app;
+    present();
+}
+
 /// What a waiting watcher should do on one poll.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WatcherAction {
@@ -797,8 +849,7 @@ where
         now_ms(),
         SHOW_DEADLINE_MS.load(Ordering::SeqCst),
     ) {
-        SHOW_PENDING.store(false, Ordering::SeqCst);
-        show();
+        complete_main_show(app, request, show);
         return;
     }
 
@@ -841,20 +892,8 @@ where
                          {FIRST_PAINT_TIMEOUT_MS}ms."
                     );
                 }
-                let _ = handle.run_on_main_thread(move || {
-                    if SHOW_REQUEST_ID.load(Ordering::SeqCst) != request {
-                        crate::info!(
-                            "[idle-destroyer] A pending show was cancelled between the paint and the \
-                             show; leaving the window hidden."
-                        );
-                        return;
-                    }
-                    // Cleared here rather than on the watcher thread: a toggle that
-                    // lands in the gap above has to still see the window as being on
-                    // its way up, or it reads as a fresh request to show.
-                    SHOW_PENDING.store(false, Ordering::SeqCst);
-                    show();
-                });
+                let app = handle.clone();
+                let _ = handle.run_on_main_thread(move || complete_main_show(&app, request, show));
                 return;
             }
         }
@@ -1519,11 +1558,23 @@ mod tests {
 
     #[test]
     fn the_show_is_committed_where_a_cancel_cannot_slip_between_check_and_act() {
-        // Checking the generation and putting the window on screen are one act.
-        // Split across two threads there is a window where the watcher is
-        // descheduled between them, the user closes the window, and the stale
-        // show lands anyway — which is precisely what the first version allowed,
-        // and precisely what a pure-function test cannot see.
+        let _serialised = serialise_show_state();
+        cancel_pending_show();
+        let cancelled = begin_show_request();
+        cancel_pending_show();
+        commit_main_show_request(cancelled, || panic!("cancelled reveal was shown"));
+
+        let replaced = begin_show_request();
+        let latest = begin_show_request();
+        commit_main_show_request(replaced, || panic!("replaced reveal was shown"));
+        let mut visible = false;
+        commit_main_show_request(latest, || {
+            assert!(!show_is_pending());
+            visible = true;
+        });
+        assert!(visible);
+        commit_main_show_request(latest, || panic!("a reveal committed twice"));
+
         let source = include_str!("idle_destroyer.rs");
         let body = source
             .split_once("pub fn show_main_window_when_ready")
@@ -1533,46 +1584,11 @@ mod tests {
             .expect("a top-level function body ends with `}` in column zero")
             .0;
 
-        let commit = body
-            .rfind("run_on_main_thread(move || {")
-            .expect("the show must be committed to the thread cancel and hide also run on, \
-                     or there is a gap between checking the generation and acting on it");
-        // Scoped to the closure, not to the rest of the function. An ordering
-        // check over the whole body also passes when the act posts the commit
-        // and then shows on the watcher thread afterwards -- the very defect the
-        // commit was added for -- because the show is still "after" the re-check.
-        let committed = body[commit..]
-            .split_once("run_on_main_thread(move || {")
-            .expect("the commit marker is inside the function")
-            .1
-            .split_once("\n                });")
-            .expect("the committed act is a closure closed at the statement's own indent")
-            .0;
-
-        let recheck = committed
-            .find("SHOW_REQUEST_ID.load")
-            .expect("the generation is re-read where the show happens");
-        let bail = committed[recheck..]
-            .find("return;")
-            .expect("a re-check that does not bail out is not a re-check");
-        let clear = committed
-            .find("SHOW_PENDING.store(false")
-            .expect("the pending flag is cleared as part of the same act");
-        let acts = committed
-            .find("show();")
-            .expect("the committed act shows the window");
         assert!(
-            recheck < bail && bail < clear && clear < acts,
-            "inside the committed act the order has to be: re-read the generation, bail out if it \
-             moved, clear the pending flag, and only then show"
+            body.contains("run_on_main_thread(move || complete_main_show(&app, request, show))"),
+            "the watcher must hand off presentation to the thread that also handles cancellation"
         );
-        // Stated rather than implied: a text assertion proves the guard is
-        // written, not that it gates. What the compiler already removes from
-        // that class is `if false &&`, rejected outright as an `if` in a
-        // condition expression; what it does not remove is a guard whose
-        // condition is wrong in some way no reader can see from the text.
-        // Ordering two real threads against a barrier is what would close the
-        // remainder, and that needs a live app either way.
+        cancel_pending_show();
     }
 
     #[test]

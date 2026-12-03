@@ -248,7 +248,7 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	if dockingAvailable() {
 		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
 	}
-	if !platform.NativeWayland() {
+	if !platform.NativeWayland() || (platform.IsLayerShell(n.window) && platform.SupportsLayerPointerProbe()) {
 		n.booleanSettingWithHelp(c, "app.follow_mouse", n.text("follow_mouse"), "", true)
 	}
 	n.idleSettings(c)

@@ -156,6 +156,11 @@ func SupportsLayerOutput() bool {
 		api.show != nil && api.supported != nil && api.supported() != 0
 }
 
+func SupportsLayerPointerProbe() bool {
+	api := layerShell()
+	return SupportsLayerOutput() && api.layer != nil && api.zone != nil && pointerOnWaylandSurface() != nil
+}
+
 // CenterQuickPaste makes a hidden layer panel open on the compositor's
 // active output. Setting its size may previously have pinned a monitor.
 func CenterQuickPaste(window *mygo.Window) {
@@ -168,10 +173,10 @@ func CenterQuickPaste(window *mygo.Window) {
 // ProbeLayerPointer reads the pointer only while it belongs to an overlay
 // selected by the compositor. The overlay never requests keyboard focus.
 func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
-	api, pointer := layerShell(), pointerOnWaylandSurface()
-	if !SupportsLayerOutput() || api.layer == nil || api.zone == nil || pointer == nil {
+	if !SupportsLayerPointerProbe() {
 		return false
 	}
+	api, pointer := layerShell(), pointerOnWaylandSurface()
 	probe := mygo.NewWindow(mygo.WindowOptions{
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
 		Content: ui.View(func(*ui.Context) {}),

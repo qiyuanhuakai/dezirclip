@@ -11,6 +11,7 @@ export interface SessionCapabilities {
   operating_system?: string;
   native_wayland: boolean;
   quick_paste_edge_docking?: boolean;
+  main_follow_mouse?: boolean;
   read: RuntimeCapability;
   write: RuntimeCapability;
   monitor: RuntimeCapability;
