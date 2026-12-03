@@ -89,7 +89,8 @@ function assertReleaseSourceRouting(workflow) {
   }
   assert.equal([...review.matchAll(/RELEASE_RUN: \$\{\{ inputs\.release-run-id \}\}/g)].length, 2);
   assert.equal([...review.matchAll(/RELEASE_ATTEMPT: \$\{\{ inputs\.release-run-attempt \}\}/g)].length, 2);
-  assert.match(review, /updater-release\.mjs seal-recovery-plan/);
+  assert.match(review, /updater-release\.mjs seal-recovery-plan[^\n]+"\$RELEASE_MODE"/);
+  assert.match(review, /RELEASE_MODE: \$\{\{ inputs\.mode \}\}/);
   assert.match(review, /updater-release\.mjs review-interrupted-seal/);
   assert.match(review, /run-id: \$\{\{ inputs\.release-run-id \}\}\n\s+artifact-ids: \$\{\{ steps\.plan\.outputs\.report_ids \}\}/);
   assert.match(recover, /needs: review-dual-seal/);

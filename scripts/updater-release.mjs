@@ -527,6 +527,9 @@ function candidateArtifacts(source, runId, names, transport) {
   const selected = names.map(requested => {
     const matches = artifacts.filter(artifact => artifact.name === requested);
     const [artifact] = matches;
+    if (matches.length === 1 && artifact.expired === true) {
+      throw new Error(`Producer artifact expired: ${requested}`);
+    }
     if (matches.length !== 1 || !Number.isSafeInteger(artifact.id) || artifact.id <= 0 || artifact.expired !== false ||
         artifact.workflow_run?.id !== Number(runId) || artifact.workflow_run.head_sha !== source ||
         artifact.workflow_run.head_repository_id !== artifact.workflow_run.repository_id ||
@@ -1120,9 +1123,9 @@ function verifiedProducts(release, tag, run, dual) {
   return verifiedReleaseAssets({ ...release, assets }, tag, run.asset_cutoff, dual, run.arch_packages);
 }
 
-function sealArtifacts(source, run, transport) {
+function sealArtifactDeclarations(run) {
   const attempt = run.run_attempt;
-  const declarations = [
+  return [
     { name: 'source-acceptance-' + attempt, job: 'Source acceptance / Bind candidate source', report: true },
     { name: 'verified-desktop-assets-' + attempt, job: desktopUploadJob, report: true },
     { name: 'verified-standalone-assets-' + attempt, job: 'Publish verified standalone archives', report: true },
@@ -1138,11 +1141,19 @@ function sealArtifacts(source, run, transport) {
         job: 'Build compatible standalone CLI / Standalone (' + target + ')', report: false },
     ]),
   ];
+}
+
+function resolveOriginalArtifacts(source, run, declarations, transport) {
   const artifacts = candidateArtifacts(source, String(run.run_id), declarations.map(entry => entry.name), transport);
   return declarations.map(({ job, report }, index) => {
     const producer = run.jobs.find(entry => entry.name === job);
-    return { ...originalArtifact(artifacts[index], producer), report };
+    const artifact = artifacts[index];
+    return { evidence: { ...originalArtifact(artifact, producer), report }, expiresAt: artifact.expires_at };
   });
+}
+
+function sealArtifacts(source, run, transport) {
+  return resolveOriginalArtifacts(source, run, sealArtifactDeclarations(run), transport).map(input => input.evidence);
 }
 
 function originalArtifact(artifact, producer) {
@@ -1168,10 +1179,15 @@ export function releaseSealReceiptId(tag, runId, runAttempt, transport = gh) {
 function originalSealReceiptId(source, run, transport) {
   if (run.status !== 'completed') throw new Error('The original Release attempt is still running');
   if (!run.seal) return null;
-  const name = 'release-seal-attempt-' + run.run_attempt;
-  const [artifact] = candidateArtifacts(source, String(run.run_id), [name], transport);
-  const producer = run.jobs.find(job => job.name === candidateSealJob);
-  const evidence = originalArtifact(artifact, producer);
+  const [{ evidence }] = resolveOriginalArtifacts(source, run, [originalSealReceiptDeclaration(run)], transport);
+  return boundedSealReceiptId(evidence);
+}
+
+function originalSealReceiptDeclaration(run) {
+  return { name: 'release-seal-attempt-' + run.run_attempt, job: candidateSealJob, report: false };
+}
+
+function boundedSealReceiptId(evidence) {
   if (evidence.size_in_bytes > 8192) throw new Error('Original release seal receipt exceeds its artifact budget');
   return evidence.artifact_id;
 }
@@ -1189,17 +1205,49 @@ function releaseReviewReadOnly(transport) {
   };
 }
 
-export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh) {
+function validateRecoveryState(mode, release, run) {
+  if (mode === 'sync-published' && (release.draft !== false || run.status !== 'completed')) {
+    throw new Error('Published-channel synchronization requires a public release and completed eligible original run');
+  }
+  if (mode === 'resume-verified-draft' && (release.draft !== true || run.status !== 'completed'
+      || (!['failure', 'cancelled'].includes(run.conclusion) && !run.seal?.skipped))) {
+    throw new Error('Draft recovery requires an unpublished release and an eligible completed original run');
+  }
+}
+
+export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh, mode) {
+  if (mode !== undefined && !['resume-dual-draft', 'sync-dual-channel'].includes(mode)) {
+    throw new Error('Unknown dual-desktop recovery mode');
+  }
   transport = releaseReviewReadOnly(transport);
   const client = githubClient(transport, true);
   const source = client.releaseCommit(tag);
   const run = verifiedReleaseRun(transport, tag, source, runId, runAttempt,
     { repair: true, dual: true, reviewInterruptedSeal: true });
-  if (!run.seal?.interrupted && !run.seal?.skipped) return { original_receipt_id: originalSealReceiptId(source, run, transport) };
+  if (run.status !== 'completed') throw new Error('The original Release attempt is still running');
+  if (!run.seal && mode === undefined) return { original_receipt_id: null };
   const release = client.releaseByTag(tag);
+  if (mode !== undefined) validateRecoveryState(dualActions[mode], release, run);
+  if (!run.seal) return { original_receipt_id: null };
   verifiedProducts(release, tag, run, true);
-  const reportIds = sealArtifacts(source, run, transport).filter(input => input.report).map(input => input.artifact_id);
-  return { release_id: String(release.id), report_ids: reportIds.join(',') };
+  const needsReview = run.seal.interrupted || run.seal.skipped;
+  const declarations = sealArtifactDeclarations(run);
+  if (!needsReview) declarations.push(originalSealReceiptDeclaration(run));
+  const inputs = resolveOriginalArtifacts(source, run, declarations, transport);
+  const now = Date.now();
+  let deadline = Infinity;
+  for (const { evidence, expiresAt } of inputs) {
+    const expires = Date.parse(expiresAt);
+    if (typeof expiresAt !== 'string' || !Number.isFinite(expires) || expires <= Date.parse(evidence.created_at)) {
+      throw new Error(`Invalid artifact expiration for the original attempt: ${evidence.name}`);
+    }
+    if (expires <= now) throw new Error(`Producer artifact expired: ${evidence.name}`);
+    deadline = Math.min(deadline, expires);
+  }
+  const plan = { recovery_expires_at: new Date(deadline).toISOString(), evidence_count: inputs.length };
+  if (!needsReview) return { ...plan, original_receipt_id: boundedSealReceiptId(inputs.at(-1).evidence) };
+  const reportIds = inputs.filter(input => input.evidence.report).map(input => input.evidence.artifact_id);
+  return { ...plan, release_id: String(release.id), report_ids: reportIds.join(',') };
 }
 
 function sameManifest(value, expected) {
@@ -1417,12 +1465,7 @@ function publication(mode, version, config, log, transport, bundle) {
   const releaseAssets = synchronize ? verifiedProducts(release, parsed.value, run, dual) : null;
   if (bundle?.readbacks) verifyUploadReadbacks(release, tag, commit, run, bundle.readbacks, transport);
   if (synchronize && typeof release.draft !== 'boolean') throw new Error('Release draft state is missing');
-  if (mode === 'sync-published' && (release.draft !== false || run.status !== 'completed')) {
-    throw new Error('Published-channel synchronization requires a public release and completed eligible original run');
-  }
-  if (resumeDraft && (release.draft !== true || run.status !== 'completed' || (!['failure', 'cancelled'].includes(run.conclusion) && !run.seal?.skipped))) {
-    throw new Error('Draft recovery requires an unpublished release and an eligible completed original run');
-  }
+  if (repair) validateRecoveryState(mode, release, run);
   if (mode === 'promote' && release.draft) throw new Error('Promotion requires an already published release');
   const signedAssets = [];
   const manifest = makeManifest(parsed.value, release.assets, name => {
@@ -1769,8 +1812,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else if (mode === 'publish-sealed-dual' && process.env.GITHUB_EVENT_NAME === 'push' && remaining.length === 2) {
     const sealIdentity = { id: Number(remaining[0]), sha256: remaining[1], releaseId: Number(upgradePath) };
     publishDualCommand('publish-dual', version, config, acceptancePath, runAttempt, sealIdentity);
-  } else if (mode === 'seal-recovery-plan' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
-    console.log(JSON.stringify(releaseSealRecoveryPlan(version, acceptancePath, runAttempt)));
+  } else if (mode === 'seal-recovery-plan' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 0) {
+    console.log(JSON.stringify(releaseSealRecoveryPlan(version, acceptancePath, runAttempt, gh, upgradePath)));
   } else if (mode === 'review-interrupted-seal' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 2) {
     const readbacks = readSealReadbacks(upgradePath, remaining[0]);
     const review = { runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, source: process.env.GITHUB_SHA };

@@ -688,6 +688,8 @@ test('a current workflow publishes only the asset identities read back from its 
   }
 });
 
+const recoveryExpiry = '2099-01-01T00:00:00.000Z';
+
 function sealFixture(options, version = '0.2.1-beta.1') {
   const tag = 'v' + version, source = 'a'.repeat(40);
   const fixture = currentDualFixture(version, true, true, options);
@@ -716,7 +718,7 @@ function sealFixture(options, version = '0.2.1-beta.1') {
     ...state.artifacts[0], id: 1000 + index, name,
   })));
   for (const artifact of state.artifacts) {
-    Object.assign(artifact, { created_at: '2026-10-21T00:20:00Z', size_in_bytes: 1000 });
+    Object.assign(artifact, { created_at: '2026-10-21T00:20:00Z', expires_at: recoveryExpiry, size_in_bytes: 1000 });
   }
   const windowsId = state.artifacts.find(artifact => artifact.name === others[0]).id;
   for (const report of readbacks.windows) report.producer_artifact_id = String(windowsId);
@@ -745,7 +747,7 @@ function sealFixture(options, version = '0.2.1-beta.1') {
       Object.assign(seal, { status: 'completed', conclusion: 'cancelled', completed_at: '2026-10-21T01:10:00Z' });
       Object.assign(publisher, { status: 'completed', conclusion: 'skipped' });
     },
-    recoveryPlan: () => releaseSealRecoveryPlan(tag, 7001, 1, transport),
+    recoveryPlan: mode => releaseSealRecoveryPlan(tag, 7001, 1, transport, mode),
     reviewSeal: (ids = reportIds) => reviewInterruptedReleaseSeal(tag, 7001, 1, readbacks, ids.join(','), publishTransport,
       { runId: String(reviewRunId), attempt: '1', source: reviewSource }),
     reviewIdentity: receipt => ({ runId: String(reviewRunId), attempt: '1', source: reviewSource,
@@ -808,10 +810,12 @@ test('a successful seal permits publisher-only cancellation recovery', () => {
   Object.assign(fixture.state.run, { status: 'completed', conclusion: 'cancelled' });
   fixture.state.latestRun = { ...fixture.state.run, run_attempt: 2, conclusion: 'failure' };
   assert.equal(fixture.recoveryId(), 1788);
-  assert.deepEqual(fixture.recoveryPlan(), { original_receipt_id: 1788 });
+  assert.deepEqual(fixture.recoveryPlan('resume-dual-draft'), { original_receipt_id: 1788, recovery_expires_at: recoveryExpiry, evidence_count: 16 });
   assert.throws(() => fixture.publish('resume-dual-draft'), /original frozen candidate receipt/);
   assert.throws(() => fixture.publish('resume-dual-draft', { ...original, id: original.id + 1 }), /seal job outputs/);
   assert.equal(fixture.publish('resume-dual-draft', original).sealed_candidate.id, original.id);
+  assert.equal(fixture.recoveryPlan('sync-dual-channel').original_receipt_id, 1788);
+  assert.throws(() => fixture.recoveryPlan('resume-dual-draft'), /requires an unpublished release/);
   assert.equal(fixture.publish('sync-dual-channel', original).sealed_candidate.id, original.id);
 });
 
@@ -836,7 +840,8 @@ test('a cancelled seal can publish only through a new successful review of the o
   fixture.cancelSeal();
   assert.throws(() => fixture.recoveryId(), /gates/);
   assert.throws(() => fixture.publish('resume-dual-draft'), /gates/);
-  assert.deepEqual(fixture.recoveryPlan(), { release_id: '10', report_ids: fixture.reportIds.join(',') });
+  assert.deepEqual(fixture.recoveryPlan(), { release_id: '10', report_ids: fixture.reportIds.join(','),
+    recovery_expires_at: recoveryExpiry, evidence_count: 15 });
   const approval = fixture.reviewSeal();
   assert.deepEqual(fixture.reviewSeal(), approval);
   assert.equal(approval.id, saved.id);
@@ -871,7 +876,8 @@ test('an independent job can seal an eligible draft when GitHub skipped both pub
   const fixture = sealFixture({ loseResponseAfter: 'upload:candidate' });
   skipOriginalSeal(fixture);
   assert.throws(() => fixture.publish('resume-dual-draft'), /gates/);
-  assert.deepEqual(fixture.recoveryPlan(), { release_id: '10', report_ids: fixture.reportIds.join(',') });
+  assert.deepEqual(fixture.recoveryPlan(), { release_id: '10', report_ids: fixture.reportIds.join(','),
+    recovery_expires_at: recoveryExpiry, evidence_count: 15 });
   const approval = fixture.reviewSeal();
   assert.deepEqual(fixture.reviewSeal(), approval);
   assert.deepEqual(fixture.state.mutations, ['upload:candidate']);
@@ -893,6 +899,52 @@ test('a skipped seal cannot substitute for any missing original validation', () 
   assert.throws(() => fixture.reviewSeal(), /gates/);
   assert.deepEqual(fixture.state.mutations, []);
 });
+
+test('a published-channel request cannot send an unpublished release to seal review', () => {
+  const fixture = sealFixture();
+  skipOriginalSeal(fixture);
+  assert.throws(() => fixture.recoveryPlan('sync-dual-channel'), /requires a public release/);
+  assert.equal(fixture.recoveryPlan('resume-dual-draft').report_ids, fixture.reportIds.join(','));
+  assert.deepEqual(fixture.state.mutations, []);
+});
+
+test('recovery uses the earliest expiry of the original archives, reports and receipt', () => {
+  const fixture = sealFixture();
+  const frozen = fixture.attach();
+  fixture.sealSucceeded();
+  Object.assign(fixture.state.run, { status: 'completed', conclusion: 'cancelled' });
+  Object.assign(fixture.publisher, { status: 'completed', conclusion: 'cancelled' });
+  const archive = fixture.state.artifacts.find(artifact => artifact.name === 'release-cli-1-linux-x86_64');
+  const receipt = fixture.state.artifacts.find(artifact => artifact.id === 1788);
+  archive.expires_at = '2098-12-26T00:00:00Z';
+  assert.equal(fixture.recoveryPlan().recovery_expires_at, '2098-12-26T00:00:00.000Z');
+  receipt.expires_at = '2098-12-25T00:00:00Z';
+  assert.equal(fixture.recoveryPlan().recovery_expires_at, '2098-12-25T00:00:00.000Z');
+  assert.deepEqual(fixture.state.mutations, ['upload:candidate']);
+  const result = fixture.publish('resume-dual-draft', frozen);
+  assert.equal(result.sealed_candidate.id, frozen.id);
+  assert.equal(result.sealed_candidate.sha256, frozen.sha256);
+});
+
+for (const [name, change, error] of [
+  ['only a replacement report from a later attempt', report => { report.name = 'windows-candidate-tauri-2'; }, /does not identify the candidate/],
+  ['an expired report', report => { report.expired = true; }, /Producer artifact expired/],
+  ['a passed expiry date even if the expired flag is stale', report => { report.expires_at = '2026-10-23T00:00:00Z'; }, /Producer artifact expired/],
+  ['an invalid expiry date', report => { report.expires_at = null; }, /Invalid artifact expiration/],
+  ['an artifact outside its own successful job', report => { report.created_at = '2026-10-21T01:15:00Z'; }, /outside its successful producer job/],
+]) {
+  test(`recovery refuses ${name} before downloading the seal receipt`, t => {
+    t.mock.method(Date, 'now', () => Date.parse('2026-10-24T00:00:00Z'));
+    const fixture = sealFixture();
+    fixture.attach();
+    fixture.sealSucceeded();
+    Object.assign(fixture.state.run, { status: 'completed', conclusion: 'cancelled' });
+    Object.assign(fixture.publisher, { status: 'completed', conclusion: 'cancelled' });
+    change(fixture.state.artifacts.find(artifact => artifact.name === 'windows-candidate-tauri-1'));
+    assert.throws(() => fixture.recoveryPlan(), error);
+    assert.deepEqual(fixture.state.mutations, ['upload:candidate']);
+  });
+}
 
 test('a valid review can recover a seal cancelled before a publisher job was scheduled', () => {
   const fixture = sealFixture();
@@ -1016,8 +1068,9 @@ test('desktop download resolves only unique artifacts from the exact candidate a
   assert.throws(() => desktopArtifactIds(candidate, transport(remaining)), /missing/);
   assert.throws(() => desktopArtifactIds(candidate, transport([...artifacts, first])), /does not identify/);
   assert.throws(() => desktopArtifactIds(candidate, transport([{ ...first, id: remaining[0].id }, ...remaining])), /not unique/);
+  assert.throws(() => desktopArtifactIds(candidate, transport([{ ...first, expired: true }, ...remaining])), /Producer artifact expired/);
   for (const other of [
-    { expired: true }, { digest: null },
+    { digest: null },
     { workflow_run: { ...first.workflow_run, head_sha: 'c'.repeat(40) } },
     { workflow_run: { ...first.workflow_run, id: 7002 } },
     { workflow_run: { ...first.workflow_run, head_repository_id: 11 } },

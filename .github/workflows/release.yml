@@ -880,13 +880,16 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_MODE: ${{ inputs.mode }}
           RELEASE_TAG: ${{ inputs.tag }}
           RELEASE_RUN: ${{ inputs.release-run-id }}
           RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}
         run: |
           set -euo pipefail
-          result="$(node scripts/updater-release.mjs seal-recovery-plan "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT")"
+          result="$(node scripts/updater-release.mjs seal-recovery-plan "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" "$RELEASE_MODE")"
           jq -r 'to_entries[] | select(.value != null) | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
+          jq -r 'select(.recovery_expires_at) | "Checked \(.evidence_count) original artifacts. The first expires at \(.recovery_expires_at)."' \
+            <<< "$result" >> "$GITHUB_STEP_SUMMARY"
       - name: Download the original successful validation reports by ID
         if: steps.plan.outputs.report_ids != ''
         uses: actions/download-artifact@v4

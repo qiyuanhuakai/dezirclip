@@ -145,6 +145,14 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存被取消但附件已上传，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
 
+### 恢复时的证据有效期
+
+恢复预检先确认操作与 Release 状态匹配。已公开的版本可以同步通道，仍为草稿的版本可以核对原前置后恢复发布。预检只读取远端资料，并在下载前检查原 attempt 的八份构建归档、七份验收报告以及成功封存时的原回执。各份材料都要属于成功的原任务。发布任务仍会复核封存附件的 ID、内容和产品资产。
+
+恢复期限是预检时 GitHub 返回的 `expires_at` 中最早的时间。GitHub 如果提前删除了任一份必需材料，会立即停止恢复。`v0.3.0-alpha.4` 的 16 份材料在只读核对时均可用，记录的到期时间为 2027-02-28 14:41:45 UTC。这是该次运行的时间，后续运行使用各自的保留策略。 [GitHub Actions 产物 API](https://docs.github.com/en/rest/actions/artifacts)
+
+普通开发 CI 可以部分重跑。发布恢复只使用原完成 attempt 的固定材料。原 attempt 有失败或缺失的前置时，后续 attempt 单独重跑某个任务的结果不能补进旧封存。已有完整证据的旧 attempt 仍可按原 ID 恢复。
+
 ### 当前发布验证级别
 
 | 对象 | 当前正常 tag 路径的证据 | 尚不能据此声称 |
