@@ -737,37 +737,47 @@ fn commit_main_show_request(request: u64, show: impl FnOnce()) {
     }
 }
 
-pub(crate) fn complete_main_show(app: &AppHandle, request: u64, show: impl FnOnce() + Send + 'static) {
+pub(super) fn complete_main_show(
+    app: &AppHandle,
+    request: u64,
+    show: impl FnOnce() + Send + 'static,
+    #[cfg(target_os = "linux")] target: Option<crate::app::wayland_paste::MainTargetProbe>,
+) {
     let present = move || commit_main_show_request(request, show);
     #[cfg(target_os = "linux")]
-    let hidden_wayland_main = (dzc_platform::runtime::is_native_wayland()
-        && !IS_HIDDEN.load(Ordering::Acquire)
-        && app.state::<SettingsState>().follow_mouse.load(Ordering::Relaxed))
-        .then(|| app.get_webview_window("main"))
-        .flatten()
-        .filter(|window| window.is_visible().is_ok_and(|visible| !visible));
-    #[cfg(target_os = "linux")]
-    if let Some(window) = hidden_wayland_main {
+    if let Some(target) = target {
+        let window = app.get_webview_window("main");
         let _ = app.run_on_main_thread(move || {
-            // GTK must be able to paint the probe before its read timeout,
-            // including when this request arrives during application setup.
+            // On cold launch the probe must wait for GTK's first idle turn.
             gtk::glib::idle_add_local_once(move || {
                 if !main_show_is_current(request) {
                     return;
                 }
-                if !crate::app::setup::wayland_main::uses_layer_shell(&window) {
-                    present();
-                    return;
-                }
-                crate::infrastructure::linux_api::layer_panel::LayerPanel::probe_pointer(move |position| {
-                    if main_show_is_current(request) {
-                        if let Some((monitor, x, y)) = position.filter(|_| {
-                            window.state::<SettingsState>().follow_mouse.load(Ordering::Relaxed)
-                        }) {
+                gtk::glib::MainContext::default().spawn_local(async move {
+                    let position = if window.as_ref().is_some_and(|window| {
+                        !IS_HIDDEN.load(Ordering::Acquire)
+                            && window.state::<SettingsState>().follow_mouse.load(Ordering::Relaxed)
+                            && window.is_visible().is_ok_and(|visible| !visible)
+                            && crate::app::setup::wayland_main::uses_layer_shell(window)
+                    }) {
+                        let (send, receive) = tokio::sync::oneshot::channel();
+                        crate::infrastructure::linux_api::layer_panel::LayerPanel::probe_pointer(move |position| {
+                            let _ = send.send(position);
+                        });
+                        receive.await.ok().flatten()
+                    } else {
+                        None
+                    };
+                    target.save_if_current(|| main_show_is_current(request)).await;
+                    if !main_show_is_current(request) {
+                        return;
+                    }
+                    if let (Some(window), Some((monitor, x, y))) = (window, position) {
+                        if window.state::<SettingsState>().follow_mouse.load(Ordering::Relaxed) {
                             crate::app::setup::wayland_main::place_near_pointer(&window, monitor, x, y);
                         }
-                        present();
                     }
+                    present();
                 });
             });
         });
@@ -832,9 +842,9 @@ where
     let request = begin_show_request();
     let needs_resume = app.get_webview_window("main")
         .is_some_and(|window| main_view_needs_resume(window.is_visible().unwrap_or(false), IS_HIDDEN.load(Ordering::Acquire)));
+    #[cfg(target_os = "linux")]
+    let target = needs_resume.then(|| crate::app::wayland_paste::MainTargetProbe::start(app)).flatten();
     if needs_resume {
-        #[cfg(target_os = "linux")]
-        crate::app::wayland_paste::remember(app, crate::app::wayland_paste::Presenter::Main);
         arm_main_window_resume(request);
         if let Some(window) = app.get_webview_window("main") {
             if !window.is_visible().unwrap_or(true) {
@@ -849,7 +859,7 @@ where
         now_ms(),
         SHOW_DEADLINE_MS.load(Ordering::SeqCst),
     ) {
-        complete_main_show(app, request, show);
+        complete_main_show(app, request, show, #[cfg(target_os = "linux")] target);
         return;
     }
 
@@ -893,7 +903,9 @@ where
                     );
                 }
                 let app = handle.clone();
-                let _ = handle.run_on_main_thread(move || complete_main_show(&app, request, show));
+                let _ = handle.run_on_main_thread(move || complete_main_show(
+                    &app, request, show, #[cfg(target_os = "linux")] target,
+                ));
                 return;
             }
         }
@@ -1585,7 +1597,7 @@ mod tests {
             .0;
 
         assert!(
-            body.contains("run_on_main_thread(move || complete_main_show(&app, request, show))"),
+            body.contains("run_on_main_thread(move || complete_main_show("),
             "the watcher must hand off presentation to the thread that also handles cancellation"
         );
         cancel_pending_show();

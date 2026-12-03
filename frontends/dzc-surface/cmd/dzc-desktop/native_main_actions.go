@@ -177,23 +177,19 @@ func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.Deskt
 
 func (n *nativeMain) pasteHistoryClipboard(ctx context.Context, scope protocol.LibraryStateParams) (bool, error) {
 	return n.actions.target.PasteCurrent(ctx, scope, func() bool {
-		hidden := make(chan bool, 1)
+		handedOff := false
 		mygo.RunOnMain(func() {
 			state := n.history.State()
 			if ctx.Err() != nil || !n.window.IsVisible() || state.PrivacyEpoch != scope.ExpectedEpoch ||
 				state.ServiceInstanceId != scope.ServiceInstanceId {
-				hidden <- false
 				return
 			}
+			// Hiding ends the visible session synchronously. The claimed
+			// target completes the paste using its own bounded context.
 			n.shell.hideMain(n.window)
-			hidden <- true
+			handedOff = true
 		})
-		select {
-		case ready := <-hidden:
-			return ready
-		case <-ctx.Done():
-			return false
-		}
+		return handedOff
 	})
 }
 

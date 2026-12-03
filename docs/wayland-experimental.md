@@ -9,7 +9,7 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 | 后台监听与读写剪贴板 | 核心 Wayland 剪贴板接口受窗口焦点限制。后台访问依赖合成器提供并允许 Data Control。 | 两端已接入 ext 和 wlr Data Control。没有扩展时，可在获得焦点的主窗口保存当前剪贴板，也可从窗口复制。 [核心剪贴板协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) |
 | 自动识别剪贴板来源及应用图标 | 当前使用的 Data Control 协议提供 MIME 及内容，未公开所有者的应用身份。前台窗口身份也不能代表剪贴板所有者。 | 两端对原生 Wayland 捕获不猜测来源。无法据此自动补应用图标或执行按来源应用匹配的规则。 [ext Data Control](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/staging/ext-data-control/ext-data-control-v1.xml) |
 | 快捷键在其他应用前台时生效 | 取决于桌面的 GlobalShortcuts 门户及实际批准的绑定。 | 两端已接入该门户。桌面没有开放或授权绑定时，可以用对应的启动命令绑定系统快捷键。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
-| 点击历史后自动粘贴及顺序粘贴 | 普通 Wayland 客户端无法直接向其他窗口注入按键或强制恢复焦点。RemoteDesktop 门户另能按授权提供输入控制，DezirClip 尚未接入。 | 两端已接入 AT-SPI。匹配到重新获得焦点的可编辑控件时可请求粘贴，顺序模式可插入纯文本。目标不支持时保留手动粘贴。 [RemoteDesktop 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) |
+| 点击历史后自动粘贴及顺序粘贴 | 普通 Wayland 客户端无法直接向其他窗口注入按键或强制恢复焦点。RemoteDesktop 门户能按授权向桌面会话发送按键，目标窗口和控件仍须由应用单独确认。DezirClip 尚未接入该输入适配器。 | 两端已接入 AT-SPI。匹配到重新获得焦点的可编辑控件时可请求粘贴，顺序模式可插入纯文本。目标不支持时保留手动粘贴。 [RemoteDesktop 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.RemoteDesktop.html) |
 | 贴边收起和浮层置顶 | 普通 xdg-shell 顶层窗口由合成器布局。浮层需要 Layer Shell 扩展及可用的 GTK 接入。 | 两端已接入 Layer Shell。缺少它时，普通窗口仍可打开，主窗口和双环的贴边收起不可用。窗口「固定」仍可控制应用是否在失焦后隐藏。 [xdg-shell](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/stable/xdg-shell/xdg-shell.xml) |
 | 历史主窗口跟随鼠标位置呼出 | 普通窗口拿不到窗口外的全局指针坐标。有 Layer Shell 时，可以让合成器选择输出，并读取临时浮层内的指针坐标。 | Tauri 和 MyGo 的历史主窗口已接入这条路径。缺少 Layer Shell 时隐藏开关。 [核心指针协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_pointer) |
 | 全屏和区域截图 | 取决于系统 Screenshot 门户及用户授权。Wayland 另有图像捕获扩展，DezirClip 当前未直接接入这些扩展。 | 两端已接入系统截图门户。缺少后台剪贴板写入时，可以按历史保留设置保存已授权的截图。 [Screenshot 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html) |
@@ -58,6 +58,8 @@ CLI、直接链接的 Core 客户端和 GUI 根据运行时会话选择同一原
 GUI 普通与受保护 Wayland 复制使用同一个长期 owner；Windows/X11 既有多格式写入在替换前只关闭本 GUI 之前的私有 selection。Linux 文件导出直接归实际 Wayland/X11 selection worker 所有，外部原生客户端替换、自然取消或断线退出时，先关闭该 scoped export 再通知 worker 完成，不需要后续显式 stop、epoch 变化或等待五分钟期限。关闭失败仍保留原 owner/export 及 ACTIVE 跟踪，显式停止可重试；不关闭其他 writer 或外部编辑器的导出。隔离 wlr、ext 和 Xvfb 回归均覆盖私有文件 A 被普通内容替换后旧 URI 无法新打开，及独立原生客户端替换后相同边界；既有 reader 已持有的句柄不在撤回承诺内。
 
 捕获读取器在正文前读取同一 offer 的 KDE hint，交给 Core 隐私预检；明确 secret 直接跳过。Windows/X11 使用各自受限预检，X11 缺少足够 selection 跟踪证据时不会把空结果当作完整检查。Wayland 上点击历史卡片仍保留当前搜索和记录。能确认原输入控件时，窗口交还焦点后尝试粘贴，其他情况下可使用系统剪贴板。
+
+两端发现 AT-SPI 的活动窗口后立即检查其中的可编辑控件。查询阶段共用 160 毫秒预算，D-Bus 调用使用剩余时限。Tauri 唤起主窗口时在后台探测目标，同时准备历史列表和指针定位。探测超时仍会显示窗口，之后可以手动粘贴。取消唤起或提交了更新的请求时，旧探测结果会丢弃。
 
 ## 原生桌面入口
 

@@ -23,9 +23,6 @@ pub(crate) fn present(app: AppHandle, activation: Option<String>) {
             return;
         }
         if let Some(window) = ui.get_webview_window("main") {
-            if !window.is_visible().unwrap_or(false) {
-                super::wayland_paste::remember(&ui, super::wayland_paste::Presenter::Main);
-            }
             if let (Some(token), Ok(widget)) = (activation, window.gtk_window()) {
                 use gtk::prelude::GtkWindowExt;
                 widget.set_startup_id(&token);

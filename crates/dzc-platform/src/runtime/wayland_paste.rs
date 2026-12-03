@@ -1,7 +1,7 @@
 //! Focus-bound clipboard paste for Wayland applications exposing AT-SPI text editing.
 use super::{Capability, PlatformError, PlatformResult};
-use dbus::blocking::{Proxy, SyncConnection, stdintf::org_freedesktop_dbus::Properties};
-use std::collections::{HashSet, VecDeque};
+use dbus::blocking::{stdintf::org_freedesktop_dbus::Properties, Proxy, SyncConnection};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 const DBUS: &str = "org.freedesktop.DBus";
@@ -50,53 +50,20 @@ impl WaylandPasteTarget {
             "org.a11y.atspi.Registry".to_owned(),
             dbus::Path::from("/org/a11y/atspi/accessible/root"),
         );
-        let deadline = Instant::now() + DISCOVERY_LIMIT;
-        let mut pending = VecDeque::new();
-        let mut seen = HashSet::new();
-        for app in children(&bus, &root).into_iter().take(128) {
-            if Instant::now() >= deadline {
-                return None;
-            }
-            if !app.0.starts_with(':') || is_presenter(&bus, &app.0, exclude_pid) {
-                continue;
-            }
-            pending.extend(
-                children(&bus, &app)
-                    .into_iter()
-                    .take(64)
-                    .filter(|frame| state(&bus, frame).is_some_and(|state| state & ACTIVE != 0))
-                    .map(|frame| (frame.clone(), frame)),
-            );
-        }
-        while let Some((frame, node)) = pending.pop_front() {
-            if Instant::now() >= deadline || seen.len() >= MAX_NODES {
-                break;
-            }
-            if !seen.insert(node.clone()) {
-                continue;
-            }
-            if ready(&bus, &node)
-                && proxy(&bus, &node)
-                    .method_call::<(Vec<String>,), _, _, _>(ACCESSIBLE, "GetInterfaces", ())
-                    .is_ok_and(|(interfaces,)| interfaces.iter().any(|item| item == EDITABLE_TEXT))
-            {
-                // Embedded accessibility trees can have a different owner than their root.
-                if node.0.starts_with(':') && !is_presenter(&bus, &node.0, exclude_pid) {
-                    return Some(Self {
-                        bus,
-                        frame,
-                        control: node,
-                    });
-                }
-            }
-            pending.extend(
-                children(&bus, &node)
-                    .into_iter()
-                    .take(MAX_NODES.saturating_sub(pending.len()))
-                    .map(|child| (frame.clone(), child)),
-            );
-        }
-        None
+        let (frame, control) = discover_target(
+            &mut BusFocusTree {
+                bus: &bus,
+                deadline: Instant::now() + DISCOVERY_LIMIT,
+                exclude_pid,
+                owners: HashMap::new(),
+            },
+            &root,
+        )?;
+        Some(Self {
+            bus,
+            frame,
+            control,
+        })
     }
 
     /// Wait for the compositor to return focus to this exact input after the
@@ -124,7 +91,9 @@ impl WaylandPasteTarget {
 
     /// Insert into the captured editor without changing the system clipboard.
     pub fn insert_text(&self, text: &str, current: impl Fn() -> bool) -> TextDelivery {
-        let Ok(length) = i32::try_from(text.len()) else { return TextDelivery::Rejected };
+        let Ok(length) = i32::try_from(text.len()) else {
+            return TextDelivery::Rejected;
+        };
         if text.is_empty() || text.contains('\0') || !current() || !self.focused() {
             return TextDelivery::Rejected;
         }
@@ -135,13 +104,26 @@ impl WaylandPasteTarget {
         if position < 0 || !self.focused() || !current() {
             return TextDelivery::Rejected;
         }
-        match input.method_call::<(bool,), _, _, _>(EDITABLE_TEXT, "InsertText", (position, text, length)) {
+        match input.method_call::<(bool,), _, _, _>(
+            EDITABLE_TEXT,
+            "InsertText",
+            (position, text, length),
+        ) {
             Ok((false,)) => TextDelivery::Rejected,
             Err(_) => TextDelivery::Unconfirmed,
             Ok((true,)) => {
-                if let Some(end) = i32::try_from(text.chars().count()).ok().and_then(|count| position.checked_add(count)) {
-                    if input.get::<i32>(TEXT, "CaretOffset").is_ok_and(|caret| caret == position) && self.focused() && current() {
-                        let _: Result<(bool,), _> = input.method_call(TEXT, "SetCaretOffset", (end,));
+                if let Some(end) = i32::try_from(text.chars().count())
+                    .ok()
+                    .and_then(|count| position.checked_add(count))
+                {
+                    if input
+                        .get::<i32>(TEXT, "CaretOffset")
+                        .is_ok_and(|caret| caret == position)
+                        && self.focused()
+                        && current()
+                    {
+                        let _: Result<(bool,), _> =
+                            input.method_call(TEXT, "SetCaretOffset", (end,));
                     }
                 }
                 TextDelivery::Inserted
@@ -155,30 +137,160 @@ impl WaylandPasteTarget {
     }
 }
 
+trait FocusTree {
+    fn expired(&self) -> bool;
+    fn children(&self, node: &Accessible) -> Vec<Accessible>;
+    fn state(&self, node: &Accessible) -> Option<u32>;
+    fn editable_text(&self, node: &Accessible) -> bool;
+    fn external_owner(&mut self, node: &Accessible) -> bool;
+}
+
+fn discover_target(
+    tree: &mut impl FocusTree,
+    root: &Accessible,
+) -> Option<(Accessible, Accessible)> {
+    let mut visited = 0;
+    for app in tree.children(root).into_iter().take(128) {
+        if tree.expired() {
+            return None;
+        }
+        if !app.0.starts_with(':') {
+            continue;
+        }
+        for frame in tree.children(&app).into_iter().take(64) {
+            if tree.expired() || visited >= MAX_NODES {
+                return None;
+            }
+            visited += 1;
+            let Some(frame_state) = tree.state(&frame).filter(|flags| flags & ACTIVE != 0) else {
+                continue;
+            };
+            if !tree.external_owner(&app) || !tree.external_owner(&frame) {
+                continue;
+            }
+            // Inspect an active window as soon as it is found. Unrelated
+            // applications can fail or time out without consuming this search.
+            let mut pending = VecDeque::from([(frame.clone(), Some(frame_state))]);
+            let mut seen = HashSet::new();
+            while let Some((node, known_state)) = pending.pop_front() {
+                if tree.expired() {
+                    return None;
+                }
+                if !seen.insert(node.clone()) {
+                    continue;
+                }
+                let state = if known_state.is_some() {
+                    known_state
+                } else {
+                    if visited >= MAX_NODES {
+                        return None;
+                    }
+                    visited += 1;
+                    tree.state(&node)
+                };
+                if state.is_some_and(is_editable_and_focused)
+                    && tree.editable_text(&node)
+                    && tree.external_owner(&node)
+                {
+                    return Some((frame, node));
+                }
+                let room = MAX_NODES.saturating_sub(visited + pending.len());
+                if room != 0 {
+                    pending.extend(
+                        tree.children(&node)
+                            .into_iter()
+                            .take(room)
+                            .map(|child| (child, None)),
+                    );
+                }
+            }
+        }
+    }
+    None
+}
+
+struct BusFocusTree<'a> {
+    bus: &'a SyncConnection,
+    deadline: Instant,
+    exclude_pid: u32,
+    owners: HashMap<String, bool>,
+}
+
+impl BusFocusTree<'_> {
+    fn proxy(&self, node: &Accessible) -> Option<Proxy<'_, &SyncConnection>> {
+        let timeout = probe_timeout(self.deadline)?;
+        Some(self.bus.with_proxy(node.0.clone(), node.1.clone(), timeout))
+    }
+}
+
+impl FocusTree for BusFocusTree<'_> {
+    fn expired(&self) -> bool {
+        probe_timeout(self.deadline).is_none()
+    }
+
+    fn children(&self, node: &Accessible) -> Vec<Accessible> {
+        self.proxy(node)
+            .and_then(|proxy| proxy.method_call(ACCESSIBLE, "GetChildren", ()).ok())
+            .map(|(children,)| children)
+            .unwrap_or_default()
+    }
+
+    fn state(&self, node: &Accessible) -> Option<u32> {
+        read_state(self.proxy(node)?)
+    }
+
+    fn editable_text(&self, node: &Accessible) -> bool {
+        self.proxy(node).is_some_and(|proxy| {
+            proxy
+                .method_call::<(Vec<String>,), _, _, _>(ACCESSIBLE, "GetInterfaces", ())
+                .is_ok_and(|(interfaces,)| interfaces.iter().any(|item| item == EDITABLE_TEXT))
+        })
+    }
+
+    fn external_owner(&mut self, node: &Accessible) -> bool {
+        if !node.0.starts_with(':') {
+            return false;
+        }
+        let Some(timeout) = probe_timeout(self.deadline) else {
+            return false;
+        };
+        *self
+            .owners
+            .entry(node.0.clone())
+            .or_insert_with(|| !is_presenter(self.bus, &node.0, self.exclude_pid, timeout))
+    }
+}
+
+fn probe_timeout(deadline: Instant) -> Option<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|duration| !duration.is_zero())
+        .map(|duration| duration.min(RPC_LIMIT))
+}
+
 fn proxy<'a>(bus: &'a SyncConnection, node: &'a Accessible) -> Proxy<'a, &'a SyncConnection> {
     bus.with_proxy(node.0.as_str(), node.1.clone(), RPC_LIMIT)
 }
 
-fn children(bus: &SyncConnection, node: &Accessible) -> Vec<Accessible> {
-    proxy(bus, node)
-        .method_call(ACCESSIBLE, "GetChildren", ())
-        .map(|(children,)| children)
-        .unwrap_or_default()
+fn state(bus: &SyncConnection, node: &Accessible) -> Option<u32> {
+    read_state(proxy(bus, node))
 }
 
-fn state(bus: &SyncConnection, node: &Accessible) -> Option<u32> {
-    let (words,): (Vec<u32>,) = proxy(bus, node)
-        .method_call(ACCESSIBLE, "GetState", ())
-        .ok()?;
+fn read_state(proxy: Proxy<'_, &SyncConnection>) -> Option<u32> {
+    let (words,): (Vec<u32>,) = proxy.method_call(ACCESSIBLE, "GetState", ()).ok()?;
     words.first().copied()
 }
 
 fn ready(bus: &SyncConnection, node: &Accessible) -> bool {
-    state(bus, node).is_some_and(|state| state & (EDITABLE | FOCUSED) == EDITABLE | FOCUSED)
+    state(bus, node).is_some_and(is_editable_and_focused)
 }
 
-fn is_presenter(bus: &SyncConnection, name: &str, presenter: u32) -> bool {
-    let daemon = bus.with_proxy(DBUS, "/org/freedesktop/DBus", RPC_LIMIT);
+fn is_editable_and_focused(flags: u32) -> bool {
+    flags & (EDITABLE | FOCUSED) == EDITABLE | FOCUSED
+}
+
+fn is_presenter(bus: &SyncConnection, name: &str, presenter: u32, timeout: Duration) -> bool {
+    let daemon = bus.with_proxy(DBUS, "/org/freedesktop/DBus", timeout);
     let Ok((mut pid,)) =
         daemon.method_call::<(u32,), _, _, _>(DBUS, "GetConnectionUnixProcessID", (name,))
     else {
@@ -204,4 +316,105 @@ fn is_presenter(bus: &SyncConnection, name: &str, presenter: u32) -> bool {
         pid = parent;
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    fn accessible(bus: &str, path: &'static str) -> Accessible {
+        (bus.to_owned(), dbus::Path::from(path))
+    }
+
+    #[derive(Default)]
+    struct Fixture {
+        consumed: Cell<bool>,
+        children_read: RefCell<Vec<String>>,
+        include_editor: bool,
+    }
+
+    impl FocusTree for Fixture {
+        fn expired(&self) -> bool {
+            self.consumed.get()
+        }
+
+        fn children(&self, node: &Accessible) -> Vec<Accessible> {
+            self.children_read.borrow_mut().push(node.1.to_string());
+            match &*node.1 {
+                "/root" => vec![
+                    accessible(":1.1", "/presenter"),
+                    accessible(":1.2", "/app"),
+                    accessible(":1.4", "/slow"),
+                ],
+                "/presenter" => vec![accessible(":1.1", "/presenter_frame")],
+                "/app" => vec![
+                    accessible(":1.2", "/frame"),
+                    accessible(":1.2", "/background_frame"),
+                ],
+                "/frame" if self.include_editor => vec![
+                    accessible(":1.1", "/presenter_editable"),
+                    accessible(":1.3", "/external_editable"),
+                ],
+                "/slow" => {
+                    self.consumed.set(true);
+                    vec![accessible(":1.4", "/late_frame")]
+                }
+                _ => vec![],
+            }
+        }
+
+        fn state(&self, node: &Accessible) -> Option<u32> {
+            match &*node.1 {
+                "/presenter_frame" | "/frame" => Some(ACTIVE),
+                "/late_frame" => panic!("queried a window after the deadline"),
+                "/presenter_editable" | "/external_editable" => Some(EDITABLE | FOCUSED),
+                _ => None,
+            }
+        }
+
+        fn editable_text(&self, node: &Accessible) -> bool {
+            node.1.ends_with("_editable")
+        }
+
+        fn external_owner(&mut self, node: &Accessible) -> bool {
+            node.0 != ":1.1"
+        }
+    }
+
+    #[test]
+    fn active_editor_does_not_wait_for_unrelated_applications() {
+        let mut tree = Fixture {
+            include_editor: true,
+            ..Fixture::default()
+        };
+        assert_eq!(
+            discover_target(&mut tree, &accessible("registry", "/root")),
+            Some((
+                accessible(":1.2", "/frame"),
+                accessible(":1.3", "/external_editable")
+            )),
+        );
+        assert!(!tree.consumed.get());
+        assert!(!tree
+            .children_read
+            .borrow()
+            .iter()
+            .any(|path| path == "/presenter_frame" || path == "/slow"));
+    }
+
+    #[test]
+    fn expired_discovery_does_not_inspect_the_returned_windows() {
+        let mut tree = Fixture::default();
+        assert!(discover_target(&mut tree, &accessible("registry", "/root")).is_none());
+        assert!(tree.consumed.get());
+        assert!(!tree
+            .children_read
+            .borrow()
+            .iter()
+            .any(|path| path == "/late_frame"));
+        assert!(probe_timeout(Instant::now() - Duration::from_secs(1)).is_none());
+        assert!(probe_timeout(Instant::now() + Duration::from_secs(1))
+            .is_some_and(|timeout| timeout <= RPC_LIMIT));
+    }
 }

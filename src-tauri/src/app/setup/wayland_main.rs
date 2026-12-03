@@ -418,10 +418,6 @@ fn park(app: &AppHandle) {
         if IS_HIDDEN.load(Ordering::Acquire) {
             let handle = app_from_tab.clone();
             std::thread::spawn(move || {
-                crate::app::wayland_paste::remember(
-                    &handle,
-                    crate::app::wayland_paste::Presenter::Main,
-                );
                 idle_destroyer::show_main_window_from_edge(
                     &handle,
                     None,

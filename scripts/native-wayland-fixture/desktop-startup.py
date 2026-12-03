@@ -994,7 +994,7 @@ def check_ocr_preview_and_copy(resident, binary, origin, pointer, env):
     wait(resident, copied, "OCR copy did not reach Wayland CLIPBOARD")
 
 
-def check_sequential_paste(resident, executable, env, portal, database):
+def check_sequential_paste(resident, executable, env, portal, database, trace, pointer):
     def press(label):
         condition = lambda: visible_control(label, exact=True, include_offscreen=True)
         control = wait(resident, condition, f"{executable} did not expose {label}")
@@ -1071,6 +1071,23 @@ Gtk.main()
         clipboard = subprocess.check_output(["/fixture/dzc", "clipboard", "read", "--mime", "text/plain;charset=utf-8"],
                                             env=env, timeout=5).decode()
         assert clipboard == samples[-1], f"{executable} changed the system clipboard during sequential paste"
+
+        selected = samples[-1]
+        subprocess.run([str(FIXTURE / executable), "--show"], env=env, check=True, capture_output=True, timeout=8)
+        row = wait(resident, lambda: history_row(selected),
+                   f"{executable} did not reveal the selected history item over the editor")
+        rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
+        assert rect.width > 0 and rect.height > 0, (executable, rect)
+        if mapped_layer_roles(trace):
+            x, y = wait(resident, lambda: history_origin(trace, committed=True), f"{executable} history has no origin")
+        else:
+            bounds = wait(resident, lambda: compositor_window("DezirClip"), "Sway did not place the history window")["rect"]
+            x, y = bounds["x"], bounds["y"]
+        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+        change_left_button(pointer, True)
+        change_left_button(pointer, False)
+        wait(resident, lambda: focused_editor() and Atspi.Text.get_text(entry, 0, -1) == expected + selected,
+             f"{executable} did not paste the selected history item into the editor that originally had focus")
         return "passed"
     finally:
         editor.terminate()
@@ -1350,7 +1367,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 wait(resident, lambda: history_origin(trace, committed=True) == cold_position,
                      f"{executable} cold launch did not follow the pointer")
             if scenario == "sequence":
-                return check_sequential_paste(resident, executable, env, portal, database)
+                return check_sequential_paste(resident, executable, env, portal, database, trace, pointer)
             if scenario == "search":
                 wait(resident, history_search_focused, f"{executable} cold --search did not focus the search field")
             hide_main()
@@ -1439,7 +1456,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 resident, executable, trace, pointer, database, env)
             if portal is not None and executable == "dezirclip":
                 result["sequential_paste_into_focused_editor"] = check_sequential_paste(
-                    resident, executable, env, portal, database)
+                    resident, executable, env, portal, database, trace, pointer)
                 print(f"{executable} sequential paste into focused editor passed", flush=True)
             return result
         finally:

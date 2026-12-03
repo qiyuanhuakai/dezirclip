@@ -158,7 +158,7 @@ async fn show_surface(app:&AppHandle,toggle:bool)->Result<Option<crate::app::sur
 
 fn show_quick_paste_window(app: &AppHandle, window: &tauri::WebviewWindow,ticket:&crate::app::surface_supervisor::SurfaceFallback) -> Result<(), String> {
     #[cfg(target_os = "linux")]
-    crate::app::wayland_paste::remember(app, crate::app::wayland_paste::Presenter::Quick);
+    crate::app::wayland_paste::remember_quick(app);
     let (send, receive) = tokio::sync::oneshot::channel();
     let handle = app.clone();
     let shown_window = window.clone();

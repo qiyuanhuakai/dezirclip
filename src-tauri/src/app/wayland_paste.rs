@@ -1,7 +1,9 @@
 use crate::app::ipc_host::DesktopHost;
 use dzc_platform::runtime::WaylandPasteTarget;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
+use tokio::sync::oneshot;
 
 #[derive(Clone, Copy)]
 pub(crate) enum Presenter {
@@ -17,35 +19,77 @@ struct Destination {
 
 static TARGETS: Mutex<[Option<Arc<Destination>>; 2]> = Mutex::new([None, None]);
 
+fn detect(app: &AppHandle) -> Option<Arc<Destination>> {
+    let (instance, epoch) = app.try_state::<DesktopHost>()?.queue_state().ok()?;
+    WaylandPasteTarget::capture(std::process::id()).map(|target| {
+        Arc::new(Destination {
+            target,
+            instance,
+            epoch,
+        })
+    })
+}
+
+pub(super) struct MainTargetProbe {
+    result: oneshot::Receiver<Option<Arc<Destination>>>,
+    deadline: Instant,
+}
+
+impl MainTargetProbe {
+    pub(super) fn start(app: &AppHandle) -> Option<Self> {
+        if !dzc_platform::runtime::is_native_wayland() {
+            return None;
+        }
+        let (send, result) = oneshot::channel();
+        let app = app.clone();
+        let deadline = Instant::now() + Duration::from_millis(200);
+        tauri::async_runtime::spawn_blocking(move || {
+            if !send.is_closed() && Instant::now() < deadline {
+                let destination = detect(&app);
+                if Instant::now() < deadline {
+                    let _ = send.send(destination);
+                }
+            }
+        });
+        Some(Self { result, deadline })
+    }
+
+    pub(super) async fn save_if_current(self, current: impl FnOnce() -> bool) {
+        let timeout =
+            gtk::glib::timeout_future(self.deadline.saturating_duration_since(Instant::now()));
+        let destination = tokio::select! {
+            biased;
+            result = self.result => result.ok().flatten(),
+            _ = timeout => None,
+        };
+        if current() {
+            if let Ok(mut targets) = TARGETS.lock() {
+                targets[Presenter::Main as usize] = destination;
+            }
+        }
+    }
+}
+
 pub(crate) fn has_target(presenter: Presenter) -> bool {
     TARGETS
         .lock()
         .is_ok_and(|targets| targets[presenter as usize].is_some())
 }
 
-pub(crate) fn remember(app: &AppHandle, presenter: Presenter) {
+pub(crate) fn remember_quick(app: &AppHandle) {
     if !dzc_platform::runtime::is_native_wayland() {
         return;
     }
-    let detected = app
-        .try_state::<DesktopHost>()
-        .and_then(|bridge| bridge.queue_state().ok())
-        .and_then(|(instance, epoch)| {
-            WaylandPasteTarget::capture(std::process::id()).map(|target| {
-                Arc::new(Destination {
-                    target,
-                    instance,
-                    epoch,
-                })
-            })
-        });
+    let detected = detect(app);
     if let Ok(mut targets) = TARGETS.lock() {
-        let from_main = matches!(presenter, Presenter::Quick)
-            && app
-                .get_webview_window("main")
-                .is_some_and(|window| window.is_focused().unwrap_or(false));
-        targets[presenter as usize] =
-            detected.or_else(|| from_main.then(|| targets[0].clone()).flatten());
+        let from_main = app
+            .get_webview_window("main")
+            .is_some_and(|window| window.is_focused().unwrap_or(false));
+        targets[Presenter::Quick as usize] = detected.or_else(|| {
+            from_main
+                .then(|| targets[Presenter::Main as usize].clone())
+                .flatten()
+        });
     }
 }
 
