@@ -33,6 +33,7 @@ import { createFrameThrottle } from "../../../shared/lib/frameThrottle";
 import { sameListById } from "../../../shared/lib/sameListById";
 import { ItemContextMenu } from "./ItemContextMenu";
 import type { TransformKindDto } from "./ItemContextMenu";
+import { claimHistoryContextMenu } from "./historyContextMenuSession";
 import type { CompactPreviewRect } from "./compactPreviewPosition";
 import { COMPACT_PREVIEW_LABEL, hideCompactPreviewGlobal, leaveCompactPreview, showCompactPreview as requestCompactPreview,
     holdNativeDialogBlur, setIgnoreBlurSafe, ownsCompactPreview, previewScrollIdle, subscribePreviewScroll, type CompactPreviewAnchor } from "./compactPreviewController";
@@ -45,7 +46,6 @@ import { ask } from "../../../shared/desktop/dialog";
 import { capturePrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
 import type { PrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
 
-const CONTEXT_MENU_OPEN_EVENT = "dezirclip:context-menu-open";
 import { compactPreviewLog, richPreviewFailureLog } from "../../../shared/lib/compactPreviewLog";
 
 const toCompactPreviewRect = (rect: DOMRect): CompactPreviewRect => ({
@@ -164,12 +164,28 @@ const ClipboardItem = ({
     const [richImageFallbackFailed, setRichImageFallbackFailed] = useState(false);
     const [richTextSnapshotSrc, setRichTextSnapshotSrc] = useState<string | null>(null);
     const [sourceAppIcon, setSourceAppIcon] = useState<string | null>(() => peekSourceAppIcon(item.source_app_path) ?? null);
-    type MenuPoint = { x: number; y: number };
-    const [contextMenuState, setMenuPoint] = useState<MenuPoint | null>(null);
-    const currentMenu = useRef<MenuPoint | null>(null);
-    const setContextMenuState = useCallback((point: MenuPoint | null) => {
-        currentMenu.current = point;
-        setMenuPoint(point);
+    type MenuRequest = { anchor: HTMLDivElement; point?: { x: number; y: number } };
+    const [contextMenuState, setMenuRequest] = useState<MenuRequest | null>(null);
+    const currentMenu = useRef<MenuRequest | null>(null);
+    const releaseMenu = useRef<(() => void) | null>(null);
+    const closeContextMenu = useCallback(() => {
+        currentMenu.current = null;
+        setMenuRequest(null);
+        releaseMenu.current?.();
+        releaseMenu.current = null;
+    }, []);
+    const openContextMenu = (request: MenuRequest) => {
+        if (!currentMenu.current) releaseMenu.current = claimHistoryContextMenu(closeContextMenu);
+        currentMenu.current = request;
+        setMenuRequest(request);
+    };
+    useEffect(() => {
+        if (currentMenu.current) closeContextMenu();
+    }, [closeContextMenu, item.id, item.host_instance_id]);
+    useEffect(() => () => {
+        currentMenu.current = null;
+        releaseMenu.current?.();
+        releaseMenu.current = null;
     }, []);
     const [privacyFeedbackPending, setPrivacyFeedbackPending] = useState(false);
     const [privacyFeedback] = useState(createPrivacyFeedback);
@@ -210,8 +226,8 @@ const ClipboardItem = ({
         if (scope === "reveal" && !sensitiveContent) return;
         contentIdentity.current.generation += 1;
         setRichTextSnapshotSrc(null);
-        setContextMenuState(null);
-    }), [sensitiveContent]);
+        closeContextMenu();
+    }), [closeContextMenu, sensitiveContent]);
     const imagePreview = useImagePreview(
         item,
         item.content_type === "image" && !isSensitiveHidden && !(item.is_external && item.file_preview_exists === false)
@@ -680,34 +696,31 @@ const ClipboardItem = ({
         });
     }, [item.id, item.host_instance_id, privacyFeedback, onTransformItemError, onTransformItemSuccess, t]);
 
+    const menuOpen = contextMenuState !== null;
     useEffect(() => {
-        if (!contextMenuState && !privacyFeedbackPending && !metadataActionPending) return;
+        if (!menuOpen && !privacyFeedbackPending && !metadataActionPending) return;
         setIgnoreBlurSafe(true);
-        const handleClick = () => setContextMenuState(null);
-        document.addEventListener("click", handleClick);
-        return () => {
-            document.removeEventListener("click", handleClick);
-            setIgnoreBlurSafe(false);
-        };
-    }, [contextMenuState, privacyFeedbackPending, metadataActionPending]);
-
+        return () => setIgnoreBlurSafe(false);
+    }, [menuOpen, privacyFeedbackPending, metadataActionPending]);
     useEffect(() => {
-        const handleOtherMenuOpen = (e: Event) => {
-            const customEvent = e as CustomEvent<{ id: string }>;
-            if (customEvent.detail?.id !== String(item.id) && contextMenuState) {
-                setContextMenuState(null);
-            }
-        };
-        window.addEventListener(CONTEXT_MENU_OPEN_EVENT, handleOtherMenuOpen);
-        return () => window.removeEventListener(CONTEXT_MENU_OPEN_EVENT, handleOtherMenuOpen);
-    }, [contextMenuState, item.id]);
-
-
+        if (menuOpen && !document.hasFocus() && import.meta.env.MODE !== "mygo") {
+            void invoke("activate_window_focus").catch(() => undefined);
+        }
+    }, [menuOpen]);
 
     return (
         <HistoryCard
             ref={itemRootRef}
             id={id}
+            tabIndex={-1}
+            onKeyDown={event => {
+                if (event.target !== event.currentTarget || event.defaultPrevented) return;
+                if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+                event.preventDefault();
+                event.stopPropagation();
+                void hideCompactPreviewGlobal();
+                openContextMenu({ anchor: event.currentTarget });
+            }}
             draggable={!isSensitiveHidden && ["image", "file", "files", "video"].includes(item.content_type)}
             onDragStartCapture={event => {
                 if (!["image", "file", "files", "video"].includes(item.content_type)) return;
@@ -771,7 +784,6 @@ const ClipboardItem = ({
                 void hideCompactPreviewGlobal();
                 e.preventDefault();
                 e.stopPropagation();
-                window.dispatchEvent(new CustomEvent(CONTEXT_MENU_OPEN_EVENT, { detail: { id: item.id } }));
                 const anchorRect = toCompactPreviewRect(e.currentTarget.getBoundingClientRect());
                 const viewport = {
                     width: window.innerWidth,
@@ -780,11 +792,11 @@ const ClipboardItem = ({
                 };
                 const input = { clientX: e.clientX, clientY: e.clientY, anchorRect, viewport,
                     currentWindowLabel: windowLabelRef.current };
-                const initial = resolveContextMenuPoint({ ...input, isCompactPreviewOnTop: false });
-                setContextMenuState(initial);
+                const initial = { anchor: e.currentTarget, point: resolveContextMenuPoint({ ...input, isCompactPreviewOnTop: false }) };
+                openContextMenu(initial);
                 void invoke<boolean>("is_window_topmost", { label: COMPACT_PREVIEW_LABEL }).then(onTop => {
                     if (onTop && currentMenu.current === initial) {
-                        setContextMenuState(resolveContextMenuPoint({ ...input, isCompactPreviewOnTop: true }));
+                        openContextMenu({ anchor: initial.anchor, point: resolveContextMenuPoint({ ...input, isCompactPreviewOnTop: true }) });
                     }
                 }).catch(() => undefined);
             }}
@@ -1044,11 +1056,10 @@ const ClipboardItem = ({
             )}
             {contextMenuState && (
                 <ItemContextMenu
-                    x={contextMenuState.x}
-                    y={contextMenuState.y}
+                    anchor={contextMenuState.anchor}
+                    point={contextMenuState.point}
                     entry={item}
-                    onSelect={() => setContextMenuState(null)}
-                    onClose={() => setContextMenuState(null)}
+                    onClose={closeContextMenu}
                     onCopy={(withFormat) => onCopy(!!withFormat, false)}
                     onEdit={isSensitiveHidden ? undefined : onEdit}
                     editLabel={t('common_edit')}

@@ -1,13 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, screen, waitFor } from "@testing-library/react";
-import { ItemContextMenu } from "./ItemContextMenu";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { ItemContextMenu, type ItemContextMenuProps } from "./ItemContextMenu";
 import type { ClipboardEntry } from "../../../shared/types";
 
-vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(),
-}));
-
-const MOCK_TRANSFORM_KINDS = [
+const transformKinds = [
   { id: "to_uppercase", label_zh: "转大写", label_en: "To Uppercase" },
   { id: "to_lowercase", label_zh: "转小写", label_en: "To Lowercase" },
   { id: "title_case", label_zh: "首字母大写", label_en: "Title Case" },
@@ -27,306 +23,159 @@ const MOCK_TRANSFORM_KINDS = [
   { id: "base64_decode", label_zh: "Base64 解码", label_en: "Base64 Decode" },
 ];
 
-function makeEntry(content: string, isPinned = false, contentType = "text"): ClipboardEntry {
+function entry(contentType = "text", pinned = false): ClipboardEntry {
   return {
-    id: 1,
-    content_type: contentType,
-    content,
-    source_app: "test",
-    timestamp: Date.now(),
-    preview: content,
-    is_pinned: isPinned,
-    tags: [],
+    id: 1, content_type: contentType, content: "sample", source_app: "test",
+    timestamp: 1, preview: "sample", is_pinned: pinned, tags: [],
   };
 }
 
+let anchor: HTMLButtonElement | undefined;
+const showPopover = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "showPopover");
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, "showPopover", {
+    configurable: true,
+    value(this: HTMLElement) { this.style.display = "block"; },
+  });
+});
+afterAll(() => {
+  if (showPopover) Object.defineProperty(HTMLElement.prototype, "showPopover", showPopover);
+  else Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+});
+afterEach(() => {
+  anchor?.remove();
+  anchor = undefined;
+});
+
+function renderMenu(
+  props: Partial<ItemContextMenuProps> = {},
+  listeners?: { onWheel?: () => void; onClick?: () => void },
+) {
+  anchor = document.createElement("button");
+  document.body.append(anchor);
+  render(<div {...listeners}><ItemContextMenu anchor={anchor} point={{ x: 100, y: 100 }}
+    onClose={vi.fn()} {...props} /></div>);
+  return anchor;
+}
+
+function item(name: string) {
+  return screen.getByRole("menuitem", { name });
+}
+
+function press(key: string) {
+  fireEvent.keyDown(document.activeElement ?? document.body, { key });
+}
+
+function transformMenu() {
+  return screen.getByRole("menu", { name: "文本转换" });
+}
+
 describe("ItemContextMenu", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it("renders the clipboard actions in order", () => {
+    renderMenu();
+    const names = ["复制", "编辑标签", "二维码", "删除", "固定", "分享", "文本转换"];
+    expect(screen.getAllByRole("menuitem")).toEqual(names.map(item));
   });
 
-  it("renders seven menu items", () => {
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <ItemContextMenu x={100} y={100} onSelect={onSelect} onClose={onClose} />
-    );
-
-    const items = screen.getAllByRole("menuitem");
-    expect(items).toHaveLength(7);
-    expect(items[0]).toHaveTextContent("复制");
-    expect(items[1]).toHaveTextContent("编辑标签");
-    expect(items[2]).toHaveTextContent("二维码");
-    expect(items[3]).toHaveTextContent("删除");
-    expect(items[4]).toHaveTextContent("固定");
-    expect(items[5]).toHaveTextContent("分享");
-    expect(items[6]).toHaveTextContent("文本转换 →");
+  it("moves keyboard focus through the visible actions", () => {
+    renderMenu();
+    expect(item("复制")).toHaveFocus();
+    press("ArrowDown");
+    expect(item("编辑标签")).toHaveFocus();
+    press("ArrowUp");
+    expect(item("复制")).toHaveFocus();
   });
 
-  it("keyboard nav ArrowDown increments activeIndex", () => {
-    const onSelect = vi.fn();
+  it("dismisses on Escape and returns focus to the card", () => {
     const onClose = vi.fn();
-    render(
-      <ItemContextMenu x={100} y={100} onSelect={onSelect} onClose={onClose} />
-    );
-
-    const menu = screen.getByRole("menu");
-    fireEvent.keyDown(menu, { key: "ArrowDown" });
-
-    const items = screen.getAllByRole("menuitem");
-    expect(items[0].className).not.toContain("item-context-menu__item--active");
-    expect(items[1].className).toContain("item-context-menu__item--active");
-  });
-
-  it("keyboard nav Enter calls onSelect with active index", () => {
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <ItemContextMenu x={100} y={100} onSelect={onSelect} onClose={onClose} />
-    );
-
-    const menu = screen.getByRole("menu");
-    fireEvent.keyDown(menu, { key: "ArrowDown" });
-    fireEvent.keyDown(menu, { key: "ArrowDown" });
-    fireEvent.keyDown(menu, { key: "Enter" });
-
-    expect(onSelect).toHaveBeenCalledWith("qrCode");
-  });
-
-  it("keyboard nav Escape calls onClose", () => {
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <ItemContextMenu x={100} y={100} onSelect={onSelect} onClose={onClose} />
-    );
-
-    const menu = screen.getByRole("menu");
-    fireEvent.keyDown(menu, { key: "Escape" });
-
+    const card = renderMenu({ onClose });
+    press("Escape");
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(card).toHaveFocus();
   });
 
-  it("click copy invokes onCopy callback", () => {
+  it("copies from the main menu without clicking the underlying card", () => {
     const onCopy = vi.fn();
     const onClose = vi.fn();
-    const onSelect = vi.fn();
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        onSelect={onSelect}
-        onClose={onClose}
-        onCopy={onCopy}
-      />
-    );
-
-    const items = screen.getAllByRole("menuitem");
-    fireEvent.click(items[0]);
-    expect(onCopy).toHaveBeenCalledTimes(1);
+    const parentClick = vi.fn();
+    renderMenu({ onCopy, onClose }, { onClick: parentClick });
+    fireEvent.click(item("复制"));
+    expect(onCopy).toHaveBeenCalledExactlyOnceWith(false);
     expect(onClose).toHaveBeenCalledTimes(1);
+    expect(parentClick).not.toHaveBeenCalled();
   });
 
-  it("click 二维码 invokes onQRCode callback", () => {
+  it("runs the focused QR action", () => {
     const onQRCode = vi.fn();
     const onClose = vi.fn();
-    const onSelect = vi.fn();
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        onSelect={onSelect}
-        onClose={onClose}
-        onQRCode={onQRCode}
-      />
-    );
-
-    const items = screen.getAllByRole("menuitem");
-    fireEvent.click(items[2]);
+    renderMenu({ onQRCode, onClose });
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(item("二维码")).toHaveFocus();
+    fireEvent.click(item("二维码"));
     expect(onQRCode).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("hover transforms opens submenu with 17 transform kinds", async () => {
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        onSelect={onSelect}
-        onClose={onClose}
-        transformKinds={MOCK_TRANSFORM_KINDS}
-      />
-    );
-
-    const menu = screen.getByRole("menu");
-    for (let i = 0; i < 6; i++) {
-      fireEvent.keyDown(menu, { key: "ArrowDown" });
-    }
-    fireEvent.keyDown(menu, { key: "ArrowRight" });
-
-    await waitFor(() => {
-      const submenu = screen.getByTestId("transform-submenu");
-      expect(submenu.className).toContain("item-context-menu__submenu--open");
-    });
-
-    const transformItems = screen.getAllByTestId("transform-item");
-    expect(transformItems).toHaveLength(17);
-    expect(transformItems[0]).toHaveTextContent("转大写");
-    expect(transformItems[1]).toHaveTextContent("转小写");
+  it("opens the transform submenu from the keyboard and exposes all actions", () => {
+    renderMenu({ transformKinds });
+    press("End");
+    press("ArrowRight");
+    const actions = within(transformMenu()).getAllByRole("menuitem");
+    expect(actions).toHaveLength(transformKinds.length);
+    expect(actions[0]).toHaveAccessibleName("转大写");
+    expect(actions[1]).toHaveAccessibleName("转小写");
+    expect(actions[0]).toHaveFocus();
   });
 
-  it("click transform item invokes onTransform with correct kind", async () => {
+  it("dispatches the chosen transform ID and dismisses the menu", () => {
     const onTransform = vi.fn();
     const onClose = vi.fn();
-    const onSelect = vi.fn();
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        onSelect={onSelect}
-        onClose={onClose}
-        onTransform={onTransform}
-        transformKinds={MOCK_TRANSFORM_KINDS}
-      />
-    );
-
-    const menu = screen.getByRole("menu");
-    for (let i = 0; i < 6; i++) {
-      fireEvent.keyDown(menu, { key: "ArrowDown" });
-    }
-    fireEvent.keyDown(menu, { key: "ArrowRight" });
-
-    await waitFor(() => {
-      const submenu = screen.getByTestId("transform-submenu");
-      expect(submenu.className).toContain("item-context-menu__submenu--open");
-    });
-
-    const firstTransform = screen.getAllByTestId("transform-item")[0];
-    fireEvent.click(firstTransform);
-
-    expect(onTransform).toHaveBeenCalledWith("to_uppercase");
+    renderMenu({ transformKinds, onTransform, onClose });
+    press("End");
+    press("ArrowRight");
+    fireEvent.click(within(transformMenu()).getByRole("menuitem", { name: "转大写" }));
+    expect(onTransform).toHaveBeenCalledExactlyOnceWith("to_uppercase");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("shows unpin label when entry is pinned", () => {
-    const onSelect = vi.fn();
-    const onClose = vi.fn();
-    const entry = makeEntry("test", true);
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        entry={entry}
-        onSelect={onSelect}
-        onClose={onClose}
-      />
-    );
-
-    const items = screen.getAllByRole("menuitem");
-    expect(items[4]).toHaveTextContent("取消固定");
+  it("shows the unpin action for a pinned item", () => {
+    renderMenu({ entry: entry("text", true) });
+    expect(item("取消固定")).toBeVisible();
   });
 
-  it("shows rich text paste action for rich text entries", () => {
+  it("pastes rich text with formatting", () => {
     const onCopy = vi.fn();
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        entry={makeEntry("formatted", false, "rich_text")}
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-        onCopy={onCopy}
-      />
-    );
-
-    fireEvent.click(screen.getByText("以富文本格式粘贴"));
+    renderMenu({ entry: entry("rich_text"), onCopy });
+    fireEvent.click(item("以富文本格式粘贴"));
     expect(onCopy).toHaveBeenCalledWith(true);
   });
 
-  it("keeps transform parent active while pointer is inside the portal submenu", async () => {
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-        transformKinds={MOCK_TRANSFORM_KINDS}
-      />
-    );
-
-    fireEvent.mouseEnter(screen.getByText("文本转换 →"));
-    const submenu = await screen.findByTestId("transform-submenu");
-    fireEvent.mouseEnter(submenu);
-
-    expect(screen.getByText("文本转换 →").closest("[role='menuitem']")?.className).toContain(
-      "item-context-menu__item--active"
-    );
+  it("keeps the transform branch active as the pointer reaches an action", () => {
+    renderMenu({ transformKinds });
+    const branch = item("文本转换");
+    fireEvent.pointerMove(branch);
+    fireEvent.pointerMove(within(transformMenu()).getByRole("menuitem", { name: "转大写" }));
+    expect(branch).toHaveAttribute("aria-expanded", "true");
+    expect(branch).toHaveClass("item-context-menu__item--active");
   });
 
-  it("stops transform submenu wheel events from scrolling the clipboard list behind it", async () => {
-    const outerWheel = vi.fn();
-    render(
-      <div onWheel={outerWheel}>
-        <ItemContextMenu
-          x={100}
-          y={100}
-          onSelect={vi.fn()}
-          onClose={vi.fn()}
-          transformKinds={MOCK_TRANSFORM_KINDS}
-        />
-      </div>
-    );
-
-    fireEvent.mouseEnter(screen.getByText("文本转换 →"));
-    const submenu = await screen.findByTestId("transform-submenu");
-    fireEvent.wheel(submenu, { deltaY: 120 });
-
-    expect(outerWheel).not.toHaveBeenCalled();
+  it("consumes transform submenu wheel events", () => {
+    const onWheel = vi.fn();
+    renderMenu({ transformKinds }, { onWheel });
+    fireEvent.pointerMove(item("文本转换"));
+    fireEvent.wheel(transformMenu(), { deltaY: 120 });
+    expect(onWheel).not.toHaveBeenCalled();
   });
 
-  it("renders main menu and open submenu as siblings under document.body via a single portal", async () => {
-    render(
-      <ItemContextMenu
-        x={100}
-        y={100}
-        onSelect={vi.fn()}
-        onClose={vi.fn()}
-        transformKinds={MOCK_TRANSFORM_KINDS}
-      />
-    );
-
-    fireEvent.mouseEnter(screen.getByText("文本转换 →"));
-    const submenu = await screen.findByTestId("transform-submenu");
-    const menu = screen.getByRole("menu");
-
-    expect(menu.parentElement).toBe(document.body);
-    expect(submenu.parentElement).toBe(document.body);
-    expect(menu.parentElement).toBe(submenu.parentElement);
-  });
-
-  it("stops click propagation from first-level menu items", () => {
-    const onCopy = vi.fn();
+  it("returns from the submenu to its parent before dismissing the whole menu", () => {
     const onClose = vi.fn();
-    const onSelect = vi.fn();
-    const parentClick = vi.fn();
-
-    render(
-      <div onClick={parentClick}>
-        <ItemContextMenu
-          x={100}
-          y={100}
-          onSelect={onSelect}
-          onClose={onClose}
-          onCopy={onCopy}
-        />
-      </div>
-    );
-
-    const items = screen.getAllByRole("menuitem");
-    fireEvent.click(items[0]);
-
-    expect(onCopy).toHaveBeenCalledTimes(1);
-    expect(parentClick).not.toHaveBeenCalled();
+    renderMenu({ transformKinds, onClose });
+    press("End");
+    press("ArrowRight");
+    press("Escape");
+    expect(screen.queryByRole("menu", { name: "文本转换" })).toBeNull();
+    expect(item("文本转换")).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

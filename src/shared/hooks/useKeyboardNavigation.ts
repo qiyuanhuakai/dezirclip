@@ -9,6 +9,7 @@ import { useWindowVisibility } from "./useWindowVisibility";
 import { arrowSelectionStep } from "../lib/arrowSelection";
 import type { ArrowKey } from "../lib/arrowSelection";
 import type { ClipboardEntry } from "../types";
+import { historyContextMenuOpen } from "../../features/clipboard/components/historyContextMenuSession";
 
 interface UseKeyboardNavigationOptions {
   filteredHistory: ClipboardEntry[];
@@ -88,7 +89,7 @@ export const useKeyboardNavigation = ({
     let isPastingLocal = false;
 
     const handleKeyDown = async (e: KeyboardEvent) => {
-      if (!isWindowVisibleRef.current) return;
+      if (!isWindowVisibleRef.current || historyContextMenuOpen()) return;
       if (e.target instanceof Element && e.target.closest("dialog[open]")) return;
       if (searchTagPickerOpenRef.current) return;
       if (isPastingLocal) {
@@ -200,7 +201,7 @@ export const useKeyboardNavigation = ({
     };
 
     const handleInteraction = () => {
-      setIsKeyboardMode(false);
+      if (!historyContextMenuOpen()) setIsKeyboardMode(false);
     };
 
     window.addEventListener("keydown", handleKeyDown, true);
@@ -222,7 +223,7 @@ export const useKeyboardNavigation = ({
         console.warn("Failed to check window visibility:", err);
       }
 
-      if (showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null ||
+      if (historyContextMenuOpen() || showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null ||
           document.activeElement?.closest("dialog[open]")) return;
 
       const action = event.payload;

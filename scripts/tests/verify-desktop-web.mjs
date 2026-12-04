@@ -369,8 +369,19 @@ try {
   assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"]],
     "Keyboard paste must use the same pinned-first history order as the visible list");
   await page.getByText("Pinned row for keyboard check", { exact: true }).first().click({ button: "right", timeout: 5000 });
-  await page.getByText("Privacy management", { exact: true }).click({ timeout: 5000 });
-  const feedbackMenu = page.getByTestId("privacy-submenu");
+  const historyMenu = page.getByRole("menu", { name: "Clipboard history", exact: true });
+  const privacyMenuItem = historyMenu.getByRole("menuitem", { name: "Privacy management", exact: true });
+  await privacyMenuItem.focus({ timeout: 5000 });
+  await page.keyboard.press("ArrowRight");
+  const feedbackMenu = page.getByRole("menu", { name: "Privacy management", exact: true });
+  await feedbackMenu.waitFor({ timeout: 5000 });
+  const [parent, child] = await Promise.all([historyMenu.boundingBox(), feedbackMenu.boundingBox()]);
+  assert.ok(parent && child && (child.x >= parent.x + parent.width || child.x + child.width <= parent.x),
+    "Privacy submenu must open beside the history menu");
+  await page.keyboard.press("Escape");
+  await feedbackMenu.waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await privacyMenuItem.evaluate(item => item === document.activeElement), true);
+  await page.keyboard.press("ArrowRight");
   await feedbackMenu.getByText("Ignore future same-name sources…", { exact: true }).click({ timeout: 5000 });
   await page.waitForFunction(() => window.__dezirclipSmokePrivacyFeedback.length === 1, undefined, { timeout: 5000 });
   assert.match(await page.evaluate(() => window.__dezirclipSmokePrivacyPrompt), /Host-reported editor/);

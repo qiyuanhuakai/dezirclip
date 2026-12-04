@@ -638,7 +638,7 @@ const App = () => {
 
   const searchTagPickerOpen = showTagFilter && searchIsFocused;
   const dialogOpen = !!entryToEdit || !!qrEntry || confirmDialog.show;
-  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen });
+  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen, isKeyboardMode });
 
   const { copyToClipboard, openContent, deleteEntry, togglePin, handleUpdateTags } =
     useClipboardActions({
