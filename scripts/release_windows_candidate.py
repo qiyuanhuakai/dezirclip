@@ -8,12 +8,11 @@ import subprocess
 import sys
 import uuid
 
-from release_identities import ROOT, json_output, native_target, require, run, safe_member, sha
+from release_identities import ROOT, TARGETS, WINDOWS_REPLAY_VERSIONS, json_output, native_target, require, run, safe_member, sha
 from release_identity_packages import desktop_package_files, require_rehearsal_runtime, unpack, windows_environment
 from release_identity_windows_paths import assert_disposable_windows, owned
 
 
-TARGET = 'windows-x86_64'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\DezirClip'
 WINDOW_CHECK = r"""
 $ErrorActionPreference = 'Stop'
@@ -57,14 +56,14 @@ def install_location(product):
         return None
 
 
-def role_info(root, release, logs, stage, env):
+def role_info(root, release, logs, stage, env, target):
     for role, arguments in (('cli', ['build-info', '--json']), ('service', ['--build-info'])):
         name = 'dzc.exe' if role == 'cli' else 'dzc-service.exe'
         raw = run([root / name, *arguments], logs, f'{stage}-{role}', env, timeout=20)
         info = json_output(raw)
         require(info.get('component') == role and info.get('component_version') == release['tag'][1:]
                 and info.get('source_revision') == release['source_revision']
-                and info.get('target') == 'x86_64-pc-windows-msvc', f'{stage} installed {role} identity differs')
+                and info.get('target') == TARGETS[target], f'{stage} installed {role} identity differs')
 
 
 def launch(root, receipt, logs, env):
@@ -77,7 +76,7 @@ def launch(root, receipt, logs, env):
         info = json_output(run(arguments, logs, 'desktop-info', env, timeout=170))
         require(info.get('component') == 'desktop' and info.get('component_version') == receipt['tag'][1:]
                 and info.get('source_revision') == receipt['source_revision']
-                and info.get('target') == 'x86_64-pc-windows-msvc', 'Installed Tauri window identity differs')
+                and info.get('target') == TARGETS[receipt['target']], 'Installed Tauri window identity differs')
         return
     desktop = root / ('dzc-desktop.exe' if mygo else 'dezirclip.exe')
     with (logs / 'desktop.stdout.log').open('xb') as stdout, (logs / 'desktop.stderr.log').open('xb') as stderr:
@@ -126,15 +125,17 @@ def check_mygo_locked_payload(installer, installed, install_directory, logs):
         kernel.CloseHandle(handle)
 
 
-def verify(directory, output):
+def verify(directory, output, target='windows-x86_64'):
     assert_disposable_windows(sys.platform, os.environ)
-    native_target(TARGET)
+    native_target(target)
     fixture = owned(directory, os.environ)
     receipt = json.loads((fixture / 'windows-candidate-inputs.json').read_text(encoding='utf-8'))
-    require(receipt.get('schema_version') == 1 and receipt.get('target') == TARGET
+    require(receipt.get('schema_version') == 1 and receipt.get('target') == target
             and receipt.get('variant') in ('tauri', 'mygo')
             and receipt.get('run_id') == int(os.environ['GITHUB_RUN_ID'])
             and receipt.get('run_attempt') == int(os.environ['GITHUB_RUN_ATTEMPT']), 'Invalid Windows candidate inputs')
+    require(target == 'windows-x86_64' or receipt.get('origin') == 'published-replay',
+            'Windows ARM64 acceptance is limited to the published replay')
     if receipt.get('origin') == 'release-producer':
         require(os.environ.get('GITHUB_EVENT_NAME') == 'push'
                 and os.environ.get('GITHUB_REF') == 'refs/tags/' + receipt['tag']
@@ -142,8 +143,10 @@ def verify(directory, output):
     elif receipt.get('origin') == 'rehearsal-producer':
         require_rehearsal_runtime(receipt, os.environ)
     else:
+        previous, current = WINDOWS_REPLAY_VERSIONS[target]
         require(receipt.get('origin') == 'published-replay' and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
-                and receipt['tag'] == 'v0.2.0', 'Invalid read-only replay inputs')
+                and receipt.get('tag') == current and receipt['current'].get('tag') == current
+                and receipt['previous'].get('tag') == previous, 'Invalid read-only replay inputs')
     mygo = receipt['variant'] == 'mygo'
     archives = {}
     members = {}
@@ -158,7 +161,7 @@ def verify(directory, output):
         extraction = logs / 'payload'
         logs.mkdir()
         unpack(archive, extraction, logs)
-        members[phase] = desktop_package_files(extraction, TARGET, mygo, identity['source_revision'])
+        members[phase] = desktop_package_files(extraction, target, mygo, identity['source_revision'])
 
     product_key = UNINSTALL + ('-MyGo' if mygo else '')
     installed = (Path(os.environ['LOCALAPPDATA']) / 'Programs' / 'DezirClip-MyGo' if mygo else fixture / '已安装-Ω').resolve()
@@ -177,7 +180,7 @@ def verify(directory, output):
 
     run([archives['previous'], '/S', *install_directory], logs, 'install-previous', timeout=120)
     check_files('previous')
-    role_info(installed, receipt['previous'], logs, 'previous', env)
+    role_info(installed, receipt['previous'], logs, 'previous', env, target)
     marker = 'releaseupgradewindows' + uuid.uuid4().hex
     run([installed / 'dzc.exe', 'add', marker], logs, 'seed-history', env, timeout=20)
     with sqlite3.connect(database) as connection:
@@ -192,7 +195,7 @@ def verify(directory, output):
     upgrade_options = [] if mygo else ['/UPDATE']
     run([archives['current'], '/S', *upgrade_options, *install_directory], logs, 'upgrade', timeout=120)
     check_files('current')
-    role_info(installed, receipt['current'], logs, 'upgraded', env)
+    role_info(installed, receipt['current'], logs, 'upgraded', env, target)
     read_profile(database, marker)
     launch(installed, receipt, logs, env)
     checks = ['unicode-profile', 'install', 'upgrade', 'launch', 'reinstall', 'uninstall', 'profile-preserved']
@@ -231,5 +234,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--target', choices=WINDOWS_REPLAY_VERSIONS, default='windows-x86_64')
     args = parser.parse_args()
-    verify(args.directory, args.output)
+    verify(args.directory, args.output, args.target)

@@ -739,6 +739,19 @@ Tauri 和 MyGo 通过安装、从 `v0.2.0-rc5` 升级、启动、重装、卸载
 - C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
 - Windows 策略与目录诊断的三项源码形状断言已替换为入口行为测试。发布、NSIS 和 KnownFolder 入口现在在模拟系统边界上核对未授权调用会在加载原生 API 前失败。成功路径核对实际进程令牌字段、句柄关闭、目录读取参数以及原生缓冲区释放。测试使用合成路径和替身 API。
 
+### G5 WebView 顶栏
+
+组件库 `e0fb909f` 从 `patterns` 导出通用 `Header`。独立项目用它显示项目标题、返回键和
+归档操作，打包测试通过实际 Tab、空格和 Enter 检查了按钮顺序和状态。旧 `AppHeader`
+仍可调用，共用同一布局。Windows 和 Linux 的组件库验收均首次通过。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47411700948)
+
+DezirClip `aec4813c` 接入新顶栏。页面互斥、返回优先级、搜索恢复、原生拖动和置顶仍由
+产品管理。迁移前后用同一套生产 WebView 检查顶栏动作顺序、打开及关闭标签页、保留搜索
+输入和 Wayland 拖动事件。候选开发 CI 首次通过，用时 4 分 19 秒。搜索组件自身的标签查询
+适配仍是独立迁移项。
+[产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47412687698)
+
 ### G5 产品弹窗对照
 
 使用同一份 DezirClip 源码 `f8810500` 构建两份嵌入前端的 Linux Tauri 桌面。

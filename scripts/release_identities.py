@@ -12,6 +12,8 @@ from dzc_compat import inspect_machine
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {'linux-x86_64': 'x86_64-unknown-linux-gnu', 'linux-aarch64': 'aarch64-unknown-linux-gnu',
            'windows-x86_64': 'x86_64-pc-windows-msvc', 'windows-aarch64': 'aarch64-pc-windows-msvc'}
+WINDOWS_REPLAY_VERSIONS = {'windows-x86_64': ('v0.2.0-rc5', 'v0.2.0'),
+                           'windows-aarch64': ('v0.2.0', 'v0.3.0-alpha.6')}
 ROLES = {'desktop': 'dezirclip', 'cli': 'dzc', 'service': 'dzc-service'}
 FIELDS = {'metadata_version', 'component', 'component_version', 'build_id', 'source_revision', 'source_state',
           'revision_origin', 'target', 'protocol_version', 'database_schema_version', 'linked_components'}

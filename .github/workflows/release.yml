@@ -11,7 +11,7 @@ on:
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
@@ -550,9 +550,9 @@ jobs:
 
   verify-windows-candidate:
     name: Verify final Windows installer (${{ matrix.variant }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || needs.plan-rehearsed-runtime.result == 'success') }}
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-windows-arm64' || needs.plan-rehearsed-runtime.result == 'success') }}
     needs: [publish-desktop-windows-x64, plan-rehearsed-runtime]
-    runs-on: windows-latest
+    runs-on: ${{ inputs.mode == 'replay-windows-arm64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 12
     permissions:
       actions: read
@@ -563,6 +563,7 @@ jobs:
         variant: [tauri, mygo]
     env:
       VARIANT: ${{ matrix.variant }}
+      WINDOWS_RUNTIME_TARGET: ${{ inputs.mode == 'replay-windows-arm64' && 'windows-aarch64' || 'windows-x86_64' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -573,7 +574,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13.15'
-          architecture: x64
+          architecture: ${{ inputs.mode == 'replay-windows-arm64' && 'arm64' || 'x64' }}
       - name: Resolve the exact Windows x64 producer artifact
         if: github.event_name == 'push'
         id: producer
@@ -616,14 +617,14 @@ jobs:
               (Join-Path $inputs "desktop-rehearsal-windows-x86_64-$env:REHEARSAL_ATTEMPT") `
               (Join-Path $inputs "release-build-rehearsal-$env:REHEARSAL_ATTEMPT/release-build-rehearsal.json") $fixture "$env:VARIANT"
           } else {
-            node scripts/updater-release.mjs replay-windows-candidate "$env:VARIANT" $fixture
+            node scripts/updater-release.mjs "$env:RELEASE_MODE" "$env:VARIANT" $fixture
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upgrade, launch, reinstall and uninstall the signed Windows package
         shell: pwsh
         run: |
           python scripts/release_windows_candidate.py (Join-Path $env:RUNNER_TEMP "windows-candidate-inputs") `
-            (Join-Path $env:RUNNER_TEMP "windows-candidate-$env:VARIANT.json")
+            (Join-Path $env:RUNNER_TEMP "windows-candidate-$env:VARIANT.json") --target "$env:WINDOWS_RUNTIME_TARGET"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:

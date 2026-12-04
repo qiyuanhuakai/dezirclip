@@ -592,6 +592,7 @@ export function rehearsalRuntimePlan(runId, attempt, branch, transport = gh) {
 }
 
 const windowsX64 = 'windows-x86_64';
+const windowsArm64 = 'windows-aarch64';
 const windowsVariants = ['tauri', 'mygo'];
 const windowsCandidateJob = variant => `Verify final Windows installer (${variant})`;
 const publishedDesktopBaselines = {
@@ -603,15 +604,25 @@ const publishedDesktopBaselines = {
     mygo: [799245492, 799245493, '1ca4ee2050edf7afd858d1194d2f30e1e12d657d6faf01b97423e03c04dd93fd'] },
 };
 
-function windowsInstaller(tag, variant) {
+const publishedArmWindowsBaselines = {
+  'v0.2.0': { source: 'ba0ad71f7b9d8caddac45d0bc5588254a8273482', releaseId: 460242002,
+    tauri: [799325380, 799325384, '917c968e72e2186e932830bcf0304236728777f18a4adc51e2a4d88e7f607ca1'],
+    mygo: [799325386, 799325381, 'cbb8bf75ee83679e7dfc20b92517af912f0633c52155b9798a252c2ff0b4a2f5'] },
+  'v0.3.0-alpha.6': { source: '51f1ae404dfdf28bfb5da0e119e343d90b662299', releaseId: 468623968,
+    tauri: [830203898, 830203929, '9598daf96b29552e100d794fa0dfffd429bc6d1b42f0dfedbf931e6f3d250459'],
+    mygo: [830203928, 830203956, 'dde82a874808516a6a4548dabc3e7e050df25e381426dac518cdcaa52015a22b'] },
+};
+
+function windowsInstaller(tag, variant, target = windowsX64) {
   const { value } = parseVersion(tag);
-  return variant === 'mygo' ? mygoAsset(value, windowsX64) : `DezirClip_${value}_x64-setup.exe`;
+  const arch = target === windowsArm64 ? 'arm64' : 'x64';
+  return variant === 'mygo' ? mygoAsset(value, target) : `DezirClip_${value}_${arch}-setup.exe`;
 }
 
-function publishedWindowsInstaller(tag, variant, publicKey, transport) {
-  const pinned = publishedDesktopBaselines[tag];
+function publishedWindowsInstaller(tag, variant, publicKey, transport, target) {
+  const pinned = (target === windowsArm64 ? publishedArmWindowsBaselines : publishedDesktopBaselines)[tag];
   const [id, signatureId, sha256] = pinned[variant];
-  const name = windowsInstaller(tag, variant);
+  const name = windowsInstaller(tag, variant, target);
   const client = githubClient(transport, true);
   const release = client.releaseByTag(tag);
   if (release.draft || release.id !== pinned.releaseId || client.releaseCommit(tag) !== pinned.source) {
@@ -629,13 +640,15 @@ function publishedWindowsInstaller(tag, variant, publicKey, transport) {
   return { name, tag, source_revision: pinned.source, sha256, bytes };
 }
 
-export function stageWindowsCandidate({ tag, source, runId, attempt, directory, artifactId, variant, destination, publicKey, replay, rehearsal },
+export function stageWindowsCandidate({ tag, source, runId, attempt, directory, artifactId, variant, destination, publicKey, replay, rehearsal,
+  target = windowsX64 },
   transport = gh) {
   if (!windowsVariants.includes(variant)) throw new Error('Invalid Windows desktop variant');
+  if (target !== windowsX64 && !(replay && target === windowsArm64)) throw new Error('Invalid Windows acceptance target');
   let current;
   if (replay) {
-    tag = 'v0.2.0';
-    current = publishedWindowsInstaller(tag, variant, publicKey, transport);
+    tag = target === windowsArm64 ? 'v0.3.0-alpha.6' : 'v0.2.0';
+    current = publishedWindowsInstaller(tag, variant, publicKey, transport, target);
     source = current.source_revision;
     artifactId = null;
   } else {
@@ -657,7 +670,8 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
       rehearsal ? installer.rehearsalPublicKey : publicKey, tag, name);
     current = { name, tag, source_revision: source, sha256: installer.sha256, bytes };
   }
-  const previous = publishedWindowsInstaller(replay || rehearsal ? 'v0.2.0-rc5' : 'v0.2.0', variant, publicKey, transport);
+  const previousTag = target === windowsX64 && (replay || rehearsal) ? 'v0.2.0-rc5' : 'v0.2.0';
+  const previous = publishedWindowsInstaller(previousTag, variant, publicKey, transport, target);
   mkdirSync(destination);
   const write = ({ bytes, ...identity }) => {
     writeFileSync(join(destination, identity.name), bytes, { flag: 'wx' });
@@ -665,7 +679,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
   };
   writeFileSync(join(destination, 'windows-candidate-inputs.json'), JSON.stringify({
     schema_version: 1, origin: rehearsal ? 'rehearsal-producer' : replay ? 'published-replay' : 'release-producer',
-    target: windowsX64, variant,
+    target, variant,
     source_revision: source, tag, run_id: Number(runId), run_attempt: Number(attempt), producer_artifact_id: artifactId,
     current: write(current), previous: write(previous),
     ...(rehearsal ? { rehearsal: rehearsal.provenance } : {}),
@@ -1788,8 +1802,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     stageWindowsCandidate({ tag: version, source: acceptancePath, variant: runAttempt, directory: upgradePath,
       destination: remaining[0], artifactId: remaining[1], publicKey: config.plugins.updater.pubkey,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
-  } else if (mode === 'replay-windows-candidate' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+  } else if ((mode === 'replay-windows-candidate' || mode === 'replay-windows-arm64') && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
     stageWindowsCandidate({ replay: true, variant: version, destination: acceptancePath,
+      target: mode === 'replay-windows-arm64' ? windowsArm64 : windowsX64,
       publicKey: config.plugins.updater.pubkey, runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
   } else if (mode === 'replay-linux-runtime' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
     stageLinuxRuntime({ target: version, destination: acceptancePath, publicKey: config.plugins.updater.pubkey,

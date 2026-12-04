@@ -8,6 +8,7 @@ from pathlib import Path
 import stat
 import sys
 
+from release_identities import WINDOWS_REPLAY_VERSIONS, native_target
 from release_recovery import authority
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -411,12 +412,14 @@ def main():
                 and receipt_path == root / 'windows-candidate-inputs.json',
                 'Published replay requires the isolated Windows release workflow')
         receipt, receipt_sha = read_json(receipt_path)
+        target = receipt.get('target')
         require(receipt.get('schema_version') == 1 and receipt.get('origin') == 'published-replay'
-                and receipt.get('variant') == 'tauri' and receipt.get('target') == 'windows-x86_64'
-                and receipt.get('tag') == 'v0.2.0' and receipt.get('source_revision') == args.source
+                and receipt.get('variant') == 'tauri' and target in WINDOWS_REPLAY_VERSIONS
+                and receipt.get('tag') == WINDOWS_REPLAY_VERSIONS[target][1] and receipt.get('source_revision') == args.source
                 and receipt.get('run_id') == int(os.environ['GITHUB_RUN_ID'])
                 and receipt.get('run_attempt') == int(os.environ['GITHUB_RUN_ATTEMPT'])
                 and receipt.get('producer_artifact_id') is None, 'Invalid published replay installer receipt')
+        native_target(target)
         context = {'mode': 'published-replay', 'source_revision': args.source,
                    'workflow_source_revision': os.environ['GITHUB_SHA'], 'receipt_sha256': receipt_sha}
     state = owned(args.state, root)
