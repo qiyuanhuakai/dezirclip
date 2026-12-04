@@ -12,7 +12,7 @@ import { exitFailedController, finalizeManagedChild, stopManagedChild, within } 
 import { desktopExitVerdict } from '../native-windows-crash-events.mjs';
 
 const baseline = '02d378d1e397ce996bf544791ff2a05d9b1da912';
-const candidate = 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a';
+const candidate = '216a827117a41f1baa9a02e9e1a019b42696bf59';
 const rows = 160, firstPage = 120;
 const marker = number => 'R8Entry' + String(number).padStart(4, '0');
 const corpus = Array.from({ length: rows }, (_, index) => marker(index + 1) + ' synthetic desktop performance record');

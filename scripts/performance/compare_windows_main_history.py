@@ -9,7 +9,7 @@ from compare_mygo_history_x11 import timings
 
 
 BASELINE = '02d378d1e397ce996bf544791ff2a05d9b1da912'
-CANDIDATE = 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a'
+CANDIDATE = '216a827117a41f1baa9a02e9e1a019b42696bf59'
 ORDER = (BASELINE, CANDIDATE, CANDIDATE, BASELINE)
 PHASES = ('visible_resources', 'hidden_initial_resources', 'hidden_resources', 'reopened_resources')
 ROWS, PAGE = 160, 120
