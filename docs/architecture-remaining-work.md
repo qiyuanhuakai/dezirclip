@@ -1027,7 +1027,9 @@ MyGo 使用 UI Automation、真实键盘与滚轮输入，观察 112 条记录�
 
 Tauri 首轮已构建两个固定提交，基线的初始 WebView 仍隐藏，记录已保留，该轮没有有效时延样本。
 测量脚本随后补上实际二进制与数据目录校验，并显式请求唤出原主窗口后观察搜索框和首条记录。
+MyGo 首轮在构建基线前发现主题生成器依赖未安装，复验从相应源码的锁文件安装依赖后再构建。
 两端 Windows 时延与资源数据仍待实际运行证据。
 [Tauri 首轮原始记录](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47349528382)
 [Tauri 复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47352961660)
-[MyGo 对照](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47352590504)
+[MyGo 首轮原始记录](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47352590504)
+[MyGo 复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47354052857)
