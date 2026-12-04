@@ -12,7 +12,7 @@ interface ActionAccess {
 }
 
 interface MainHistoryActionPorts extends Pick<typeof desktopHistory, "open" | "remove" | "pin" | "updateTags"> {
-  copy(request: CopyRequest): Promise<"completed" | "copied">;
+  copy(request: CopyRequest, isCurrent: () => boolean): Promise<"completed" | "copied">;
   transferWayland(request: CopyRequest, access: ActionAccess): Promise<"completed" | "copied" | "superseded">;
   beginAccess(scope: "list" | "reveal"): ActionAccess | null;
   privacy(): PrivacyViewState;
@@ -38,7 +38,25 @@ interface HistoryCopyPolicy {
   useWayland: boolean;
 }
 
-export function createMainHistoryActions(ports: MainHistoryActionPorts, effects: MainHistoryActionEffects, policy: HistoryCopyPolicy) {
+export function createMainHistoryActionOwner() {
+  let presentation = {};
+  let copyPending = false;
+  return {
+    invalidate() { presentation = {}; },
+    beginCopy() {
+      if (copyPending) return null;
+      copyPending = true;
+      const original = presentation;
+      return {
+        isCurrent: () => presentation === original,
+        finish() { copyPending = false; },
+      };
+    },
+  };
+}
+
+export function createMainHistoryActions(ports: MainHistoryActionPorts, effects: MainHistoryActionEffects,
+  policy: HistoryCopyPolicy, owner = createMainHistoryActionOwner()) {
   function currentAccess(): ActionAccess {
     const access = ports.beginAccess("list");
     if (!access?.isCurrent()) throw new Error("PrivacyStateUnavailable");
@@ -69,22 +87,30 @@ export function createMainHistoryActions(ports: MainHistoryActionPorts, effects:
         effects.notify("wayland_unavailable");
         return;
       }
+      const operation = owner.beginCopy();
+      if (!operation) return;
+      let isCurrent = operation.isCurrent;
       try {
+        const access = ports.beginAccess(expectedPrivacyEpoch === undefined ? "list" : "reveal");
+        if (!access || (expectedPrivacyEpoch !== undefined && expectedPrivacyEpoch !== access.epoch)) return;
+        isCurrent = () => operation.isCurrent() && access.isCurrent();
+        if (!isCurrent()) return;
         effects.releaseInput();
+        if (!isCurrent()) return;
         const request = {
           id, content, contentType, pasteWithFormat, pasteImageAsBase64, expectedPrivacyEpoch, derivedFromId, foreground,
           paste: !policy.useWayland, deleteAfterUse: !policy.useWayland && policy.deleteAfterPaste,
           ...entryInstanceArgs(hostInstanceId),
         };
         if (policy.useWayland) {
-          const access = ports.beginAccess(expectedPrivacyEpoch === undefined ? "list" : "reveal");
-          if (!access || (expectedPrivacyEpoch !== undefined && expectedPrivacyEpoch !== access.epoch)) return;
-          const outcome = await ports.transferWayland(request, access);
+          const outcome = await ports.transferWayland(request, { epoch: access.epoch, isCurrent });
+          if (!isCurrent()) return;
           if (outcome === "completed") effects.clearSearch();
           if (outcome === "copied") effects.notify("wayland_manual_copy_done");
           return;
         }
-        const outcome = await ports.copy(request);
+        const outcome = await ports.copy(request, isCurrent);
+        if (!isCurrent()) return;
         if (outcome === "copied") {
           effects.notify("wayland_manual_copy_done");
           return;
@@ -92,7 +118,9 @@ export function createMainHistoryActions(ports: MainHistoryActionPorts, effects:
         effects.clearSearch();
         await effects.afterPaste();
       } catch (error) {
-        effects.notify("copy_failed", error);
+        if (isCurrent()) effects.notify("copy_failed", error);
+      } finally {
+        operation.finish();
       }
     },
 

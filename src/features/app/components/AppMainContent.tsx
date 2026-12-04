@@ -57,6 +57,7 @@ interface AppMainContentProps {
   handlePinnedReorder: (newOrderIds: number[]) => void;
   renderItemContent: RenderItem;
   loadMoreHistory: () => void;
+  appendFailed?: boolean;
   handleListScroll: (offset: number) => void;
   handleListScrollFrame: (offset: number) => void;
   hasMore: boolean;
@@ -135,6 +136,7 @@ const AppMainContent = ({
   handlePinnedReorder,
   renderItemContent,
   loadMoreHistory,
+  appendFailed = false,
   handleListScroll,
   handleListScrollFrame,
   hasMore,
@@ -306,12 +308,18 @@ const AppMainContent = ({
               selectedIndex={selectedIndex}
               isKeyboardMode={isKeyboardMode && !isDraggingPinned}
               renderItem={renderRow}
-              onLoadMore={loadMoreHistory}
+              onLoadMore={appendFailed ? undefined : loadMoreHistory}
               onScroll={handleListScroll}
               onScrollFrame={handleListScrollFrame}
-              hasMore={hasMore}
+              hasMore={hasMore && !appendFailed}
               isLoading={isLoadingMore}
             />
+            {appendFailed && (
+              <div className="history-pagination-error">
+                <span role="status">{t("history_append_failed")}</span>
+                <button type="button" className="btn-secondary" onClick={loadMoreHistory}>{t("common_retry")}</button>
+              </div>
+            )}
             {showScrollTop && <ScrollToTopButton label={t("scroll_to_top")} onClick={onScrollTop} />}
           </div>
         )}

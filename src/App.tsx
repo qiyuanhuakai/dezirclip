@@ -248,7 +248,7 @@ const App = () => {
   const [qrEntry, setQrEntry] = useState<QrTarget | null>(null);
   const closeQr = useCallback(() => setQrEntry(null), []);
   const PAGE_SIZE = HISTORY_PAGE_SIZE;
-  const { fetchHistory, loadMoreHistory, appliedSearch } = useHistoryFetch({
+  const { fetchHistory, loadMoreHistory, appliedSearch, appendFailed } = useHistoryFetch({
     debouncedSearch,
     typeFilter,
     persistentLimitEnabled,
@@ -679,6 +679,9 @@ const App = () => {
       isWindowPinned,
       pushToast,
       deleteAfterPaste,
+      search,
+      typeFilter,
+      historyViewActive,
       setSearch,
       setHistory
     });
@@ -867,6 +870,7 @@ const App = () => {
     handlePinnedReorder,
     renderItemContent,
     loadMoreHistory,
+    appendFailed,
     handleListScroll,
     handleListScrollFrame,
     hasMore: effectiveHasMore,

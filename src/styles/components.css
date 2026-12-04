@@ -168,3 +168,20 @@ html body.quick-paste #root:has(.quick-paste-window--rings)::after,
 .quick-paste-edge-toggle--tucked span {
   transform: rotate(calc(var(--edge-angle) + 180deg));
 }
+
+.history-pagination-error {
+  position: absolute;
+  z-index: 4;
+  inset: auto 52px 10px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--dc-border, ButtonBorder);
+  border-radius: var(--dc-radius-md, 8px);
+  color: var(--dc-text-primary, CanvasText);
+  background: var(--dc-bg-primary, Canvas);
+  font: 12px var(--dc-font-ui);
+}

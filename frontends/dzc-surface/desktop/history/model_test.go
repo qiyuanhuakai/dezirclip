@@ -97,6 +97,35 @@ func TestPinUpdatesVisibleRowsWithoutDiscardingTheLoadedRange(t *testing.T) {
 	}
 }
 
+func TestHistoryIgnoresLateRevisionAfterAnIndependentPage(t *testing.T) {
+	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 7, HistoryRevision: 10, EventSequence: 40}
+	var h Model
+	h.Reset(state, Filter{})
+	page := Page{State: state, Rows: []protocol.DesktopEntry{{Id: 7}}}
+	page.State.HistoryRevision, page.State.EventSequence = 11, 41
+	if !h.Apply(h.Request(), page) {
+		t.Fatal("the independent page should advance the initial revision")
+	}
+	h.SelectID(7)
+	generation := h.Generation()
+
+	stale := h.ApplyEvents(protocol.EventsResult{State: state})
+	if stale.HistoryChanged || stale.SessionChanged || h.State() != page.State ||
+		h.Count() != 1 || h.SelectedID() != 7 || h.Generation() != generation {
+		t.Fatalf("late event changed the accepted presentation: update=%+v, model=%+v", stale, h)
+	}
+
+	resync := h.ApplyEvents(protocol.EventsResult{State: state, ResyncRequired: true})
+	if !resync.HistoryChanged || resync.RetainedRange || h.State() != page.State ||
+		h.Count() != 0 || h.Generation() == generation {
+		t.Fatalf("resync did not retire the range at its latest revision: update=%+v, model=%+v", resync, h)
+	}
+	state.PrivacyEpoch++
+	if update := h.ApplyEvents(protocol.EventsResult{State: state}); !update.SessionChanged {
+		t.Fatalf("a new privacy session was suppressed by the history revision fence: %+v", update)
+	}
+}
+
 func TestHistoryRequestBelongsToOneModel(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 2}
 	var first, second Model

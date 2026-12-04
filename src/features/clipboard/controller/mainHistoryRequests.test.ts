@@ -67,6 +67,29 @@ describe("main history requests", () => {
     expect(ports.accept.mock.calls.map(([result]) => result.items)).toEqual([[row(1), row(2)], [row(4), row(5)], [row(6)]]);
   });
 
+  it("retains the applied first page after append failure and retries the same offset", async () => {
+    const controller = createMainHistoryRequests();
+    const selected = query();
+    const output = fixture();
+    const error = new Error("read timed out");
+    const page = vi.fn<() => Promise<ClipboardEntry[]>>()
+      .mockResolvedValueOnce([row(1), row(2), row(3)])
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce([row(3)]);
+    const ports = { ...output, page };
+    controller.select(selected);
+    expect(await controller.read(selected, true, 0, ports)).toBe(true);
+    await controller.loadMore(selected, 2, ports);
+    expect(controller.getAppendFailed()).toBe(true);
+    expect(output.accept).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ hasMore: true }), "");
+    expect(output.failed).toHaveBeenCalledExactlyOnceWith(error, false);
+    await controller.loadMore(selected, 2, ports);
+    expect(page).toHaveBeenCalledTimes(3);
+    expect(page).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 2 }));
+    expect(controller.getAppendFailed()).toBe(false);
+    expect(output.accept).toHaveBeenLastCalledWith(expect.objectContaining({ items: [row(3)], hasMore: false }), "");
+  });
+
   it("reuses an authorized resume page and invalidates it when the view loses the grant", async () => {
     const controller = createMainHistoryRequests();
     const selected = query();

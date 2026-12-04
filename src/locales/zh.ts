@@ -639,6 +639,7 @@ export const zh = {
         common_error: "错误",
         common_success: "成功",
         common_loading: "加载中...",
+        history_append_failed: "无法加载更多历史记录",
         common_retry: "重试",
         common_delete: "删除",
         common_edit: "编辑",

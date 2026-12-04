@@ -21,7 +21,16 @@ func (h *Model) ApplyEvents(events protocol.EventsResult) EventUpdate {
 	if current.ServiceInstanceId != next.ServiceInstanceId || current.PrivacyEpoch != next.PrivacyEpoch {
 		return EventUpdate{SessionChanged: true}
 	}
-	if current.HistoryRevision == next.HistoryRevision {
+	if events.ResyncRequired {
+		// An independent page read may already have reached a newer revision.
+		// Retire the range without moving its revision or event cursor backward.
+		next.HistoryRevision = max(current.HistoryRevision, next.HistoryRevision)
+		next.EventSequence = max(current.EventSequence, next.EventSequence)
+		update := EventUpdate{HistoryChanged: true, PreviousGeneration: h.generation}
+		h.Reset(next, h.filter)
+		return update
+	}
+	if next.HistoryRevision <= current.HistoryRevision {
 		return EventUpdate{}
 	}
 	affected, canReflow := refreshEntries(current, events)

@@ -16,7 +16,9 @@ export interface CopyRequest {
   foreground?: boolean;
 }
 
-export async function copyHistorySelection(request: CopyRequest, _t: (key: string) => string, mygoCommand: "copy_to_clipboard" | "send_emoji" = "copy_to_clipboard") {
+export async function copyHistorySelection(request: CopyRequest, _t: (key: string) => string,
+  mygoCommand: "copy_to_clipboard" | "send_emoji" = "copy_to_clipboard", isCurrent?: () => boolean) {
+  if (isCurrent && !isCurrent()) throw new Error("HistoryCopySuperseded");
   if (import.meta.env.MODE !== "mygo") {
     await invoke(request.foreground ? "copy_foreground_clipboard_entry" : "copy_to_clipboard", { ...request });
     return "completed";
@@ -28,6 +30,7 @@ export async function copyHistorySelection(request: CopyRequest, _t: (key: strin
   if (outcome === "completed") return "completed";
   if (outcome !== "target_required" || !request.paste) throw new Error("UnexpectedCopyResult");
   await refreshPrivacyAfterConfirmation(request.expectedPrivacyEpoch ?? args.viewEpoch);
+  if (isCurrent && !isCurrent()) throw new Error("HistoryCopySuperseded");
   const copied = await invoke<string>(mygoCommand, { ...args, paste: false, deleteAfterUse: false, moveToTop: false });
   if (copied !== "completed") throw new Error("UnexpectedCopyResult");
   return "copied";

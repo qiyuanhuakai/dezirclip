@@ -636,6 +636,7 @@ export const en = {
         common_error: "Error",
         common_success: "Success",
         common_loading: "Loading...",
+        history_append_failed: "Could not load more history",
         common_retry: "Retry",
         common_delete: "Delete",
         common_edit: "Edit",

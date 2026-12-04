@@ -635,6 +635,7 @@ export const tw = {
         common_error: "錯誤",
         common_success: "成功",
         common_loading: "載入中...",
+        history_append_failed: "無法載入更多歷史記錄",
         common_retry: "重試",
         common_delete: "刪除",
         common_edit: "編輯",

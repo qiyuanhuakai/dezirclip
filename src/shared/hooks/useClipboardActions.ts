@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import type { Dispatch, MouseEvent, SetStateAction } from "react";
 import { ask } from "../desktop/dialog";
-import { createMainHistoryActions } from "../../features/clipboard/controller/mainHistoryActions";
+import { createMainHistoryActions, createMainHistoryActionOwner } from "../../features/clipboard/controller/mainHistoryActions";
 import { desktopHistory } from "../desktop/history";
 import { copyHistorySelection, transferWaylandHistorySelection } from "../lib/copyHistorySelection";
 import { invoke } from "../lib/desktopInvoke";
@@ -15,13 +15,18 @@ interface UseClipboardActionsOptions {
   pushToast: (msg: string, duration?: number) => number;
   deleteAfterPaste: boolean;
   isWindowPinned: boolean;
+  search: string;
+  typeFilter: string | null;
+  historyViewActive: boolean;
   setSearch: (val: string) => void;
   setHistory: Dispatch<SetStateAction<ClipboardEntry[]>>;
 }
 
 export const useClipboardActions = ({
-  t, pushToast, deleteAfterPaste, isWindowPinned, setSearch, setHistory,
+  t, pushToast, deleteAfterPaste, isWindowPinned, search, typeFilter, historyViewActive, setSearch, setHistory,
 }: UseClipboardActionsOptions) => {
+  const [owner] = useState(createMainHistoryActionOwner);
+  useLayoutEffect(() => () => owner.invalidate(), [owner, search, typeFilter, historyViewActive]);
   const { report, pending, failed, foregroundClipboard } = usePlatformCapabilities();
   const canWrite = report?.write.availability.status === "available";
   const useWayland = report?.native_wayland === true;
@@ -30,7 +35,7 @@ export const useClipboardActions = ({
     remove: desktopHistory.remove,
     pin: desktopHistory.pin,
     updateTags: desktopHistory.updateTags,
-    copy: request => copyHistorySelection(request, t),
+    copy: (request, isCurrent) => copyHistorySelection(request, t, "copy_to_clipboard", isCurrent),
     transferWayland: (request, access) => transferWaylandHistorySelection(request, t, access.epoch, access.isCurrent),
     beginAccess: beginPrivacyAccess,
     privacy: getPrivacyViewState,
@@ -55,7 +60,7 @@ export const useClipboardActions = ({
     },
   }, {
     deleteAfterPaste, canWrite, canWriteForeground: foregroundClipboard, useWayland, capabilitiesPending: pending || failed,
-  }), [canWrite, deleteAfterPaste, failed, foregroundClipboard, isWindowPinned, pending, pushToast, setHistory, setSearch, t, useWayland]);
+  }, owner), [canWrite, deleteAfterPaste, failed, foregroundClipboard, isWindowPinned, owner, pending, pushToast, setHistory, setSearch, t, useWayland]);
 
   const deleteEntry = useCallback((event: MouseEvent, id: number, hostInstanceId?: string) => {
     event.stopPropagation();

@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { describe, expect, it, vi } from "vitest";
-import { createMainHistoryActions } from "./mainHistoryActions";
+import { createMainHistoryActions, createMainHistoryActionOwner } from "./mainHistoryActions";
 import type { ClipboardEntry } from "../../../shared/types";
 import type { PrivacyViewState } from "../../../shared/lib/privacyViewState";
 
@@ -37,11 +37,12 @@ function fixture(initial: ClipboardEntry[] = [entry(1)], wayland = false) {
     notify: vi.fn(),
     updateRows: vi.fn((update: (values: ClipboardEntry[]) => ClipboardEntry[]) => { rows = update(rows); }),
   };
-  const actions = createMainHistoryActions(ports, effects, {
+  const owner = createMainHistoryActionOwner();
+  const bind = () => createMainHistoryActions(ports, effects, {
     deleteAfterPaste: true, canWrite: true, canWriteForeground: wayland, useWayland: wayland, capabilitiesPending: false,
-  });
+  }, owner);
 
-  return { actions, ports, effects, rows: () => rows, revoke: () => {
+  return { actions: bind(), bind, owner, ports, effects, rows: () => rows, revoke: () => {
     generation++;
     state = { ...state, snapshot: { ...state.snapshot!, privacy_epoch: 42 } };
   } };
@@ -103,6 +104,37 @@ describe("main history actions", () => {
     expect(fx.effects.afterPaste).not.toHaveBeenCalled();
     expect(fx.effects.clearSearch).not.toHaveBeenCalled();
     expect(fx.effects.notify).toHaveBeenCalledWith("wayland_manual_copy_done");
+  });
+
+  it("keeps one native copy in flight across adapter changes and ignores its obsolete receipt", async () => {
+    const fx = fixture();
+    let complete!: (outcome: "completed") => void;
+    fx.ports.copy.mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    const first = fx.actions.copyToClipboard(1, "first", "text");
+    fx.revoke();
+    fx.owner.invalidate();
+    await fx.bind().copyToClipboard(2, "second", "text");
+    expect(fx.ports.copy).toHaveBeenCalledTimes(1);
+    expect(fx.ports.beginAccess).toHaveBeenCalledExactlyOnceWith("list");
+    complete("completed");
+    await first;
+    expect(fx.effects.clearSearch).not.toHaveBeenCalled();
+    expect(fx.effects.afterPaste).not.toHaveBeenCalled();
+    expect(fx.effects.notify).not.toHaveBeenCalled();
+    await fx.bind().copyToClipboard(2, "second", "text");
+    expect(fx.ports.copy).toHaveBeenCalledTimes(2);
+    expect(fx.effects.clearSearch).toHaveBeenCalledOnce();
+    expect(fx.effects.afterPaste).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a late Wayland result after the query changes even with the same privacy epoch", async () => {
+    const fx = fixture(undefined, true);
+    fx.ports.transferWayland.mockImplementationOnce(async () => {
+      fx.owner.invalidate();
+      return "copied";
+    });
+    await fx.actions.copyToClipboard(1, "sample", "text");
+    expect(fx.effects.notify).not.toHaveBeenCalled();
   });
 
   it("reports an unconfirmed delivery without retrying it", async () => {

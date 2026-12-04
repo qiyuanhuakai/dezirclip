@@ -14,7 +14,7 @@ interface MainHistoryPorts extends HistoryReadPort {
   stamp(): PageStamp | null;
   accept(page: MainHistoryPage, search: string): void;
   pendingSearch(): void;
-  failed(error: unknown): void;
+  failed(error: unknown, reset: boolean): void;
   appending(loading: boolean): void;
 }
 
@@ -25,12 +25,20 @@ export function createMainHistoryRequests() {
   let queryKey = "";
   let lastAppendOffset: number | null = null;
   let appendOwner: object | null = null;
+  let appendFailed = false;
+  const listeners = new Set<() => void>();
+  function setAppendFailed(value: boolean) {
+    if (appendFailed === value) return;
+    appendFailed = value;
+    listeners.forEach(listener => listener());
+  }
 
   function invalidate(keepResumePage: boolean) {
     if (!keepResumePage) resumePage.clear();
     requests.invalidate();
     lastAppendOffset = null;
     appendOwner = null;
+    setAppendFailed(false);
   }
 
   async function read(
@@ -48,6 +56,7 @@ export function createMainHistoryRequests() {
     try {
       if (reset) {
         lastAppendOffset = null;
+        setAppendFailed(false);
         if (appendOwner) {
           appendOwner = null;
           ports.appending(false);
@@ -73,7 +82,10 @@ export function createMainHistoryRequests() {
       success = true;
       return true;
     } catch (error) {
-      if (request.isCurrent(queryKey)) ports.failed(error);
+      if (request.isCurrent(queryKey)) {
+        if (!reset) setAppendFailed(true);
+        ports.failed(error, reset);
+      }
       return false;
     } finally {
       request.finish(success, queryKey);
@@ -81,6 +93,11 @@ export function createMainHistoryRequests() {
   }
 
   return {
+    getAppendFailed: () => appendFailed,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     select(query: MainHistoryQuery) {
       if (query === current) return;
       invalidate(true);
@@ -94,10 +111,10 @@ export function createMainHistoryRequests() {
       if (query.search.trim() && parseTagFilter(query.search) === null) return;
       const owner = {};
       appendOwner = owner;
-      lastAppendOffset = offset;
+      setAppendFailed(false);
       ports.appending(true);
       try {
-        await read(query, false, offset, ports);
+        if (await read(query, false, offset, ports) && appendOwner === owner) lastAppendOffset = offset;
       } finally {
         if (appendOwner === owner) {
           appendOwner = null;

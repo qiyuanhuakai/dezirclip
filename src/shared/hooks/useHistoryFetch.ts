@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { beginPrivacyAccess, getMainPageStamp, subscribePrivacyInvalidation } from "../lib/privacySession";
 import type { PageStamp } from "../lib/resumePage";
 import type { Dispatch, SetStateAction } from "react";
@@ -37,6 +37,7 @@ export const useHistoryFetch = ({
   setIsLoadingMore
 }: UseHistoryFetchOptions) => {
   const [controller] = useState(createMainHistoryRequests);
+  const appendFailed = useSyncExternalStore(controller.subscribe, controller.getAppendFailed);
   const query = useMemo(() => ({ search: debouncedSearch, kind: typeFilter || undefined, pageSize }),
     [debouncedSearch, typeFilter, pageSize]);
   const offset = useRef(Math.min(currentOffset, historyLength));
@@ -82,9 +83,9 @@ export const useHistoryFetch = ({
       setHasMore(result.hasMore);
       setAppliedSearch(search);
     },
-    failed: (error: unknown) => {
+    failed: (error: unknown, reset: boolean) => {
       console.error("无法获取历史记录", error);
-      setHasMore(false);
+      if (reset) setHasMore(false);
     },
   }), [setCurrentOffset, setHasMore, setHistory, setIsLoadingMore]);
 
@@ -96,5 +97,5 @@ export const useHistoryFetch = ({
     await controller.loadMore(query, offset.current, ports);
   }, [appliedSearch, controller, debouncedSearch, hasMore, isLoadingMore, ports, query]);
 
-  return { fetchHistory, loadMoreHistory, appliedSearch };
+  return { fetchHistory, loadMoreHistory, appliedSearch, appendFailed };
 };
