@@ -657,6 +657,8 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 
 托管恢复任务使用原始 run `47254537861` 的 attempt 1 和原有封存凭据，复验了公开发布及 Preview 索引。任务返回 `already_synchronized`，Preview 和 Stable 的资产 ID 和 SHA-256 均与运行前一致。这个结果覆盖同版本的通道恢复入口。中断封存的托管演练仍待完成。[恢复任务](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47273305077)
 
+还用真实的 `v0.3.0-alpha.5` 未发布草稿复验了封存前失败的保护。第 1 次尝试虽然留下了 44 个资产、通过了 Windows 安装和 Linux 运行验收，但 `Bind candidate source` 失败，封存和同步均跳过。第 2 次尝试的多个桌面生产任务在取消前没有完成。当前恢复预检拒绝了第 1 次尝试，理由是原始工作流的必需门禁未全部成功。预检只读，目标草稿仍未发布。该记录覆盖真实的拒绝路径，成功恢复仍需一次在验收齐备后的托管中断。[原始工作流](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47251561662/attempts/1)
+
 ### 控制器和测试
 
 - React 主历史由可独立导入的 TypeScript 模块管理分页、选择、事件失效、搜索投影和置顶顺序。完整前端套件通过 629 项测试，生产 WebView 验收通过。
