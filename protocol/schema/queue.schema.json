@@ -12,7 +12,7 @@
           "type": "integer",
           "minimum": 2,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "wayland": {
           "type": "string",
@@ -70,7 +70,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "x-rust-type": "i64",
+            "x-wire-integer": "int64",
             "not": {
               "const": 0
             }
@@ -96,7 +96,7 @@
     "QueueStatus": {
       "type": "object",
       "properties": {
-        "count": { "type": "integer", "minimum": 0, "maximum": 32768, "x-rust-type": "u32" },
+        "count": { "type": "integer", "minimum": 0, "maximum": 32768, "x-wire-integer": "uint32" },
         "revision": { "type": "string", "minLength": 36, "maxLength": 36 },
         "preferences": {
           "$ref": "https://dezirclip.local/protocol/v1/queue.schema.json#/$defs/QueuePreferences"
@@ -117,7 +117,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expected_revision": {
           "type": "string",
@@ -130,7 +130,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "x-rust-type": "i64",
+            "x-wire-integer": "int64",
             "not": {
               "const": 0
             }
@@ -157,7 +157,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expected_revision": {
           "type": "string",
@@ -193,13 +193,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "id": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64",
+          "x-wire-integer": "int64",
           "not": {
             "const": 0
           }
@@ -223,7 +223,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",

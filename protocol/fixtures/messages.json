@@ -732,5 +732,270 @@
       }
     },
     "valid": false
+  },
+  {
+    "name": "SourceAppIcon.src-explicit-null",
+    "schema": "SourceAppIcon",
+    "valid": true,
+    "value": {
+      "src": null
+    },
+    "expected": {
+      "src": null
+    }
+  },
+  {
+    "name": "SourceAppIcon.src-value",
+    "schema": "SourceAppIcon",
+    "valid": true,
+    "value": {
+      "src": "data:image/png;base64,AA=="
+    },
+    "expected": {
+      "src": "data:image/png;base64,AA=="
+    }
+  },
+  {
+    "name": "SourceAppIcon.src-missing",
+    "schema": "SourceAppIcon",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "name": "PrivacyState.expires_at_ms-explicit-null",
+    "schema": "PrivacyState",
+    "valid": true,
+    "value": {
+      "active": true,
+      "privacy_epoch": 2,
+      "expires_at_ms": null
+    },
+    "expected": {
+      "active": true,
+      "privacy_epoch": 2,
+      "expires_at_ms": null
+    }
+  },
+  {
+    "name": "PrivacyState.expires_at_ms-value",
+    "schema": "PrivacyState",
+    "valid": true,
+    "value": {
+      "active": true,
+      "privacy_epoch": 2,
+      "expires_at_ms": 9007199254740991
+    },
+    "expected": {
+      "active": true,
+      "privacy_epoch": 2,
+      "expires_at_ms": 9007199254740991
+    }
+  },
+  {
+    "name": "PrivacyState.expires_at_ms-missing",
+    "schema": "PrivacyState",
+    "valid": false,
+    "value": {
+      "active": true,
+      "privacy_epoch": 2
+    }
+  },
+  {
+    "name": "SurfacePasteResult.error_code-explicit-null",
+    "schema": "SurfacePasteResult",
+    "valid": true,
+    "value": {
+      "surface_session_id": "surface-1",
+      "display_request_id": "display-2",
+      "action_id": "action-3",
+      "performed": false,
+      "error_code": null
+    },
+    "expected": {
+      "surface_session_id": "surface-1",
+      "display_request_id": "display-2",
+      "action_id": "action-3",
+      "performed": false,
+      "error_code": null
+    }
+  },
+  {
+    "name": "SurfacePasteResult.error_code-value",
+    "schema": "SurfacePasteResult",
+    "valid": true,
+    "value": {
+      "surface_session_id": "surface-1",
+      "display_request_id": "display-2",
+      "action_id": "action-3",
+      "performed": false,
+      "error_code": "not_available"
+    },
+    "expected": {
+      "surface_session_id": "surface-1",
+      "display_request_id": "display-2",
+      "action_id": "action-3",
+      "performed": false,
+      "error_code": "not_available"
+    }
+  },
+  {
+    "name": "SurfacePasteResult.error_code-missing",
+    "schema": "SurfacePasteResult",
+    "valid": false,
+    "value": {
+      "surface_session_id": "surface-1",
+      "display_request_id": "display-2",
+      "action_id": "action-3",
+      "performed": false
+    }
+  },
+  {
+    "name": "PolicyRuleValue.source_app-explicit-null",
+    "schema": "PolicyRuleValue",
+    "valid": true,
+    "value": {
+      "id": "fixture-1",
+      "kind": "ignore_source",
+      "created_at_ms": 11,
+      "source_app": null
+    },
+    "expected": {
+      "id": "fixture-1",
+      "kind": "ignore_source",
+      "created_at_ms": 11,
+      "source_app": null
+    }
+  },
+  {
+    "name": "PolicyRuleValue.source_app-value",
+    "schema": "PolicyRuleValue",
+    "valid": true,
+    "value": {
+      "id": "fixture-1",
+      "kind": "ignore_source",
+      "created_at_ms": 11,
+      "source_app": "Editor"
+    },
+    "expected": {
+      "id": "fixture-1",
+      "kind": "ignore_source",
+      "created_at_ms": 11,
+      "source_app": "Editor"
+    }
+  },
+  {
+    "name": "PolicyRuleValue.source_app-missing",
+    "schema": "PolicyRuleValue",
+    "valid": false,
+    "value": {
+      "id": "fixture-1",
+      "kind": "ignore_source",
+      "created_at_ms": 11
+    }
+  },
+  {
+    "name": "profile-version-1",
+    "schema": "DesktopProfileInfo",
+    "valid": true,
+    "value": {
+      "data_directory": "/profile",
+      "database_schema_version": 1
+    },
+    "expected": {
+      "data_directory": "/profile",
+      "database_schema_version": 1
+    }
+  },
+  {
+    "name": "profile-version-4294967295",
+    "schema": "DesktopProfileInfo",
+    "valid": true,
+    "value": {
+      "data_directory": "/profile",
+      "database_schema_version": 4294967295
+    },
+    "expected": {
+      "data_directory": "/profile",
+      "database_schema_version": 4294967295
+    }
+  },
+  {
+    "name": "profile-version-4294967296",
+    "schema": "DesktopProfileInfo",
+    "valid": true,
+    "value": {
+      "data_directory": "/profile",
+      "database_schema_version": 4294967296
+    },
+    "typed_valid": false
+  },
+  {
+    "name": "profile-version-9007199254740991",
+    "schema": "DesktopProfileInfo",
+    "valid": true,
+    "value": {
+      "data_directory": "/profile",
+      "database_schema_version": 9007199254740991
+    },
+    "typed_valid": false
+  },
+  {
+    "name": "library-count-9007199254740991",
+    "schema": "LibraryCounts",
+    "valid": true,
+    "value": {
+      "values": {
+        "work": 9007199254740991
+      }
+    },
+    "counts_u64_valid": true,
+    "expected": {
+      "values": {
+        "work": 9007199254740991
+      }
+    }
+  },
+  {
+    "name": "library-count-9007199254740993",
+    "schema": "LibraryCounts",
+    "valid": true,
+    "value": {
+      "values": {
+        "work": 9007199254740993
+      }
+    },
+    "counts_u64_valid": true,
+    "expected": {
+      "values": {
+        "work": 9007199254740993
+      }
+    }
+  },
+  {
+    "name": "library-count-18446744073709551615",
+    "schema": "LibraryCounts",
+    "valid": true,
+    "value": {
+      "values": {
+        "work": 18446744073709551615
+      }
+    },
+    "counts_u64_valid": true,
+    "expected": {
+      "values": {
+        "work": 18446744073709551615
+      }
+    }
+  },
+  {
+    "name": "library-count-18446744073709551616",
+    "schema": "LibraryCounts",
+    "valid": true,
+    "value": {
+      "values": {
+        "work": 18446744073709551616
+      }
+    },
+    "counts_u64_valid": false
   }
 ]

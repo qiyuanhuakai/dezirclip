@@ -114,6 +114,18 @@ mod tests {
                 continue;
             }
             assert_eq!(validate(name, &fixture["value"]).is_ok(), fixture["valid"].as_bool().unwrap(), "{}", fixture["name"]);
+            if let Some(typed_valid) = fixture["typed_valid"].as_bool() {
+                assert_eq!(name, "DesktopProfileInfo");
+                let bytes = serde_json::to_vec(&fixture["value"]).unwrap();
+                assert_eq!(decode::<DesktopProfileInfo>(name, &bytes).is_ok(), typed_valid, "{}", fixture["name"]);
+            }
+            if let Some(typed_valid) = fixture["counts_u64_valid"].as_bool() {
+                assert_eq!(name, "LibraryCounts");
+                let bytes = serde_json::to_vec(&fixture["value"]).unwrap();
+                let counts: LibraryCounts = decode(name, &bytes).unwrap();
+                let exact = serde_json::from_value::<HashMap<String, u64>>(counts.values);
+                assert_eq!(exact.is_ok(), typed_valid, "{}", fixture["name"]);
+            }
             if let Some(expected) = fixture.get("expected") {
                 let bytes = serde_json::to_vec(&fixture["value"]).unwrap();
                 let actual = match name {
@@ -121,6 +133,12 @@ mod tests {
                     "HelloParams" => serde_json::to_value(decode::<HelloParams>(name, &bytes).unwrap()).unwrap(),
                     "WireError" => serde_json::to_value(decode::<WireError>(name, &bytes).unwrap()).unwrap(),
                     "HistoryResult" => serde_json::to_value(decode::<HistoryResult>(name, &bytes).unwrap()).unwrap(),
+                    "SourceAppIcon" => serde_json::to_value(decode::<SourceAppIcon>(name, &bytes).unwrap()).unwrap(),
+                    "PrivacyState" => serde_json::to_value(decode::<PrivacyState>(name, &bytes).unwrap()).unwrap(),
+                    "SurfacePasteResult" => serde_json::to_value(decode::<SurfacePasteResult>(name, &bytes).unwrap()).unwrap(),
+                    "PolicyRuleValue" => serde_json::to_value(decode::<PolicyRuleValue>(name, &bytes).unwrap()).unwrap(),
+                    "DesktopProfileInfo" => serde_json::to_value(decode::<DesktopProfileInfo>(name, &bytes).unwrap()).unwrap(),
+                    "LibraryCounts" => serde_json::to_value(decode::<LibraryCounts>(name, &bytes).unwrap()).unwrap(),
                     _ => panic!("unsupported typed fixture"),
                 };
                 assert_eq!(&actual, expected, "{}", fixture["name"]);

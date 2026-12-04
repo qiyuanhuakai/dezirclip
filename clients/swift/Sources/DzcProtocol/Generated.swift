@@ -1192,3 +1192,143 @@ public struct PrivacyState: Codable, Equatable, Sendable {
         }
     }
 }
+
+public struct DesktopProfileInfo: Codable, Equatable, Sendable {
+    public let dataDirectory: String
+    public let databaseSchemaVersion: UInt32
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case dataDirectory = "data_directory"
+        case databaseSchemaVersion = "database_schema_version"
+    }
+
+    public init(
+        dataDirectory: String,
+        databaseSchemaVersion: UInt32
+    ) throws {
+        self.dataDirectory = dataDirectory
+        self.databaseSchemaVersion = databaseSchemaVersion
+        try validate()
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: WireCodingKey.self)
+        let allowed = Set(CodingKeys.allCases.map(\.stringValue))
+        if let unknown = fields.allKeys.first(where: { !allowed.contains($0.stringValue) }) {
+            throw InvalidWireField(field: "DesktopProfileInfo." + unknown.stringValue)
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            dataDirectory: container.decode(String.self, forKey: .dataDirectory),
+            databaseSchemaVersion: container.decode(UInt32.self, forKey: .databaseSchemaVersion)
+        )
+    }
+
+    private func validate() throws {
+        guard dataDirectory.unicodeScalars.count >= 1 else { throw InvalidWireField(field: "DesktopProfileInfo.data_directory") }
+        guard databaseSchemaVersion >= 1 else { throw InvalidWireField(field: "DesktopProfileInfo.database_schema_version") }
+    }
+}
+
+public struct SourceAppIcon: Codable, Equatable, Sendable {
+    public let src: String?
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case src = "src"
+    }
+
+    public init(
+        src: String?
+    ) throws {
+        self.src = src
+        try validate()
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: WireCodingKey.self)
+        let allowed = Set(CodingKeys.allCases.map(\.stringValue))
+        if let unknown = fields.allKeys.first(where: { !allowed.contains($0.stringValue) }) {
+            throw InvalidWireField(field: "SourceAppIcon." + unknown.stringValue)
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            src: container.decode(Optional<String>.self, forKey: .src)
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(src, forKey: .src)
+    }
+
+    private func validate() throws {
+        if let src {
+            guard src.unicodeScalars.count <= 349600 else { throw InvalidWireField(field: "SourceAppIcon.src") }
+        }
+    }
+}
+
+public struct SurfacePasteResult: Codable, Equatable, Sendable {
+    public let surfaceSessionId: String
+    public let displayRequestId: String
+    public let actionId: String
+    public let performed: Bool
+    public let errorCode: String?
+
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case surfaceSessionId = "surface_session_id"
+        case displayRequestId = "display_request_id"
+        case actionId = "action_id"
+        case performed = "performed"
+        case errorCode = "error_code"
+    }
+
+    public init(
+        surfaceSessionId: String,
+        displayRequestId: String,
+        actionId: String,
+        performed: Bool,
+        errorCode: String?
+    ) throws {
+        self.surfaceSessionId = surfaceSessionId
+        self.displayRequestId = displayRequestId
+        self.actionId = actionId
+        self.performed = performed
+        self.errorCode = errorCode
+        try validate()
+    }
+
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: WireCodingKey.self)
+        let allowed = Set(CodingKeys.allCases.map(\.stringValue))
+        if let unknown = fields.allKeys.first(where: { !allowed.contains($0.stringValue) }) {
+            throw InvalidWireField(field: "SurfacePasteResult." + unknown.stringValue)
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            surfaceSessionId: container.decode(String.self, forKey: .surfaceSessionId),
+            displayRequestId: container.decode(String.self, forKey: .displayRequestId),
+            actionId: container.decode(String.self, forKey: .actionId),
+            performed: container.decode(Bool.self, forKey: .performed),
+            errorCode: container.decode(Optional<String>.self, forKey: .errorCode)
+        )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(surfaceSessionId, forKey: .surfaceSessionId)
+        try container.encode(displayRequestId, forKey: .displayRequestId)
+        try container.encode(actionId, forKey: .actionId)
+        try container.encode(performed, forKey: .performed)
+        try container.encode(errorCode, forKey: .errorCode)
+    }
+
+    private func validate() throws {
+        guard surfaceSessionId.unicodeScalars.count >= 1, surfaceSessionId.unicodeScalars.count <= 128, surfaceSessionId.range(of: "^[A-Za-z0-9_.:-]+$", options: .regularExpression) == (surfaceSessionId.startIndex..<surfaceSessionId.endIndex) else { throw InvalidWireField(field: "SurfacePasteResult.surface_session_id") }
+        guard displayRequestId.unicodeScalars.count >= 1, displayRequestId.unicodeScalars.count <= 128, displayRequestId.range(of: "^[A-Za-z0-9_.:-]+$", options: .regularExpression) == (displayRequestId.startIndex..<displayRequestId.endIndex) else { throw InvalidWireField(field: "SurfacePasteResult.display_request_id") }
+        guard actionId.unicodeScalars.count >= 1, actionId.unicodeScalars.count <= 128, actionId.range(of: "^[A-Za-z0-9_.:-]+$", options: .regularExpression) == (actionId.startIndex..<actionId.endIndex) else { throw InvalidWireField(field: "SurfacePasteResult.action_id") }
+        if let errorCode {
+            guard errorCode.unicodeScalars.count <= 128 else { throw InvalidWireField(field: "SurfacePasteResult.error_code") }
+        }
+    }
+}

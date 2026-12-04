@@ -25,19 +25,19 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "privacy_epoch": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "event_sequence": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -58,7 +58,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "status": {
           "type": "string",
@@ -95,13 +95,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "wait_ms": {
           "type": "integer",
           "minimum": 0,
           "maximum": 60000,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "settings_only": {
           "type": "boolean"

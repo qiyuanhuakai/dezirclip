@@ -15,7 +15,7 @@ SWIFT_TYPES = (
     "WireErrorCode", "WireError", "EventKind", "EventData", "Event", "SubscribeParams", "EventsResult",
     "DesktopPageParams", "DesktopEntryParams", "DesktopEntry", "DesktopEntries",
     "BodySnapshot", "SnapshotReadParams", "SnapshotChunk", "WindowsPasteTarget", "DesktopCopyParams",
-    "OperationResult", "PrivacySetParams", "PrivacyState",
+    "OperationResult", "PrivacySetParams", "PrivacyState", "DesktopProfileInfo", "SourceAppIcon", "SurfacePasteResult",
 )
 
 
@@ -23,11 +23,32 @@ def pascal(value):
     return "".join(part[:1].upper() + part[1:] for part in re.split(r"[._-]", value))
 
 
+# The schema's wire width is independent of the consumer's public API.
+# Go historically exposes uint8 and int32 fields as int64, with schema checks.
+WIRE_INTEGERS = {
+    "uint8": ("u8", "int64", "UInt8", 0, 2**8 - 1),
+    "uint16": ("u16", "uint16", "UInt16", 0, 2**16 - 1),
+    "uint32": ("u32", "uint32", "UInt32", 0, 2**32 - 1),
+    "uint64": ("u64", "uint64", "UInt64", 0, 2**64 - 1),
+    "int32": ("i32", "int64", "Int32", -2**31, 2**31 - 1),
+    "int64": ("i64", "int64", "Int64", -2**63, 2**63 - 1),
+}
+
+
+def wire_integer(schema):
+    width = schema.get("x-wire-integer")
+    if width not in WIRE_INTEGERS:
+        raise ValueError(f"typed integer has no supported wire width: {schema}")
+    types = WIRE_INTEGERS[width]
+    minimum, maximum = types[3:]
+    if (schema.get("minimum", minimum) < minimum or schema.get("maximum", maximum) > maximum):
+        raise ValueError(f"schema range exceeds its wire width: {schema}")
+    return types
+
+
 def type_of(schema, language):
     if "$ref" in schema:
         return schema["$ref"].rsplit("/", 1)[1]
-    if language == "rust" and "x-rust-type" in schema:
-        return schema["x-rust-type"]
     kind = schema.get("type")
     if isinstance(kind, list):
         inner = type_of({**schema, "type": next(x for x in kind if x != "null")}, language)
@@ -36,8 +57,8 @@ def type_of(schema, language):
         inner = type_of(schema["items"], language)
         return "Vec<" + inner + ">" if language == "rust" else "[]" + inner
     if kind == "integer":
-        native = schema.get("x-rust-type", "i64")
-        return {"u16": "uint16", "u32": "uint32", "u64": "uint64", "i64": "int64"}.get(native, "int64")
+        rust, go, *_ = wire_integer(schema)
+        return rust if language == "rust" else go
     return ({"string": "String", "boolean": "bool", "number": "f64"}.get(kind, "serde_json::Value")
             if language == "rust" else {"string": "string", "boolean": "bool", "number": "float64"}.get(kind, "json.RawMessage"))
 
@@ -88,7 +109,7 @@ def swift_type(schema):
     if kind == "array":
         return f"[{swift_type(schema['items'])}]"
     if kind == "integer":
-        return {"u16": "UInt16", "u32": "UInt32", "u64": "UInt64", "i64": "Int64"}[schema["x-rust-type"]]
+        return wire_integer(schema)[2]
     return {"string": "String", "boolean": "Bool"}[kind]
 
 
@@ -101,22 +122,19 @@ def swift_constraint(schema, value):
     kind = schema["type"]
     allowed = {
         "string": {"minLength", "maxLength", "pattern"},
-        "integer": {"minimum", "maximum", "not", "x-rust-type"},
+        "integer": {"minimum", "maximum", "not", "x-wire-integer"},
         "array": {"items", "maxItems"},
         "boolean": set(),
     }[kind]
     if not set(schema) <= (allowed | {"type"}):
         raise ValueError(f"unsupported Swift field constraints: {schema}")
-    integer = schema.get("x-rust-type")
-    native = {
-        "u16": (0, 2**16 - 1), "u32": (0, 2**32 - 1),
-        "u64": (0, 2**64 - 1), "i64": (-2**63, 2**63 - 1),
-    }.get(integer)
     checks = []
-    if "minimum" in schema and schema["minimum"] > native[0]:
-        checks.append(f"{value} >= {schema['minimum']}")
-    if "maximum" in schema and schema["maximum"] < native[1]:
-        checks.append(f"{value} <= {schema['maximum']}")
+    if kind == "integer":
+        minimum, maximum = wire_integer(schema)[3:]
+        if "minimum" in schema and schema["minimum"] > minimum:
+            checks.append(f"{value} >= {schema['minimum']}")
+        if "maximum" in schema and schema["maximum"] < maximum:
+            checks.append(f"{value} <= {schema['maximum']}")
     if "not" in schema:
         excluded = schema["not"]
         if set(excluded) != {"const"} or type(excluded["const"]) is not int:
@@ -182,8 +200,6 @@ def swift_values(definitions, envelope):
                 if not required or len(kind) != 2:
                     raise ValueError(f"unsupported Swift nullable field: {name}.{wire}")
                 prop = {**prop, "type": next(value for value in kind if value != "null")}
-                if "x-rust-type" in prop:
-                    prop["x-rust-type"] = prop["x-rust-type"].removeprefix("Option<").removesuffix(">")
             fields.append((wire, swift_name(wire), swift_type(prop), required, nullable, prop))
         validation = [(wire, field, required and not nullable, swift_constraint(prop, field))
                       for wire, field, _, required, nullable, prop in fields]

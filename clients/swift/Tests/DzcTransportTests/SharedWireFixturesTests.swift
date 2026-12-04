@@ -23,13 +23,16 @@ private func roundTrip<T: Codable>(_ type: T.Type, bytes: Data) throws -> Data {
         "EventData": { try roundTrip(EventData.self, bytes: $0) },
         "PrivacyState": { try roundTrip(PrivacyState.self, bytes: $0) },
         "PrivacySetParams": { try roundTrip(PrivacySetParams.self, bytes: $0) },
+        "DesktopProfileInfo": { try roundTrip(DesktopProfileInfo.self, bytes: $0) },
+        "SourceAppIcon": { try roundTrip(SourceAppIcon.self, bytes: $0) },
+        "SurfacePasteResult": { try roundTrip(SurfacePasteResult.self, bytes: $0) },
     ]
     var exercised = Set<String>()
     for fixture in fixtures {
         let schema = try #require(fixture["schema"] as? String)
         guard let codec = codecs[schema] else { continue }
         let name = try #require(fixture["name"] as? String)
-        let valid = try #require(fixture["valid"] as? Bool)
+        let valid = try #require((fixture["typed_valid"] ?? fixture["valid"]) as? Bool)
         let value = try #require(fixture["value"])
         let data = try JSONSerialization.data(withJSONObject: value)
         exercised.insert(schema)

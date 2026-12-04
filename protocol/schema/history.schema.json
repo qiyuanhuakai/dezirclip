@@ -9,13 +9,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "kind": {
           "type": "string",
@@ -75,7 +75,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -117,7 +117,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "kind": {
           "type": "string",
@@ -142,7 +142,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "source_app": {
           "type": "string",

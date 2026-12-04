@@ -12,7 +12,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -37,7 +37,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -78,7 +78,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -164,13 +164,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "skipped": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "mode": {
           "type": "string",
@@ -194,7 +194,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "format": {
           "type": "string",
@@ -332,7 +332,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -386,7 +386,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -437,7 +437,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",
@@ -468,7 +468,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",
@@ -499,7 +499,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "hotkeys": {
           "type": "string",
@@ -525,7 +525,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "enabled": {
           "type": "boolean"
@@ -584,13 +584,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "id": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "reveal": {
           "type": "boolean"
@@ -616,13 +616,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "id": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "reveal": {
           "type": "boolean"
@@ -648,7 +648,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",
@@ -686,7 +686,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expected_path": {
           "type": "string",
@@ -737,7 +737,7 @@
         "database_schema_version": {
           "type": "integer",
           "minimum": 1,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -753,13 +753,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 150,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "kind": {
           "type": "string",
@@ -805,13 +805,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "service_instance_id": {
           "type": "string",
@@ -822,7 +822,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -850,7 +850,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "has_more": {
           "type": "boolean"
@@ -859,7 +859,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -879,7 +879,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -889,7 +889,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "reveal": {
           "type": "boolean"
@@ -898,7 +898,7 @@
           "type": "integer",
           "minimum": 64,
           "maximum": 1024,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "include_video_frame": {
           "type": "boolean"
@@ -922,7 +922,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "content_type": {
           "type": "string",
@@ -944,7 +944,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "preview": {
           "type": "string",
@@ -965,7 +965,7 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "is_external": {
           "type": "boolean"
@@ -974,7 +974,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "file_preview_exists": {
           "type": "boolean"
@@ -1040,7 +1040,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 33554432,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "state": {
           "$ref": "#/$defs/RuntimeState"
@@ -1069,13 +1069,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 33554432,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "expected_epoch": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "service_instance_id": {
           "type": "string",
@@ -1102,13 +1102,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 33554432,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "next_offset": {
           "type": "integer",
           "minimum": 0,
           "maximum": 33554432,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "finished": {
           "type": "boolean"
@@ -1150,7 +1150,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "copy_to_clipboard": {
           "type": "boolean"
@@ -1192,7 +1192,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 33554432,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "data_base64": {
           "type": "string",
@@ -1244,7 +1244,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -1295,7 +1295,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "kind": {
           "type": "string",
@@ -1358,7 +1358,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -1369,7 +1369,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "reveal": {
           "type": "boolean"
@@ -1431,7 +1431,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "content_type": {
           "type": "string",
@@ -1483,7 +1483,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "performed": {
           "type": "boolean"
@@ -1505,7 +1505,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -1516,7 +1516,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "reveal": {
           "type": "boolean"
@@ -1570,7 +1570,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -1581,7 +1581,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "reveal": {
           "type": "boolean"
@@ -1643,7 +1643,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -1654,7 +1654,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "reveal": {
           "type": "boolean"
@@ -1708,13 +1708,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "thread_id": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "creation_time_100ns": {
           "type": "string",
@@ -1738,13 +1738,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "minor": {
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         }
       },
       "required": [
@@ -2017,7 +2017,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1048576,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -4533,7 +4533,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 86400000,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "role": {
           "$ref": "#/$defs/ClientRole"
@@ -4557,7 +4557,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         }
       },
       "required": [
@@ -4602,19 +4602,19 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "privacy_epoch": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "event_sequence": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -4635,7 +4635,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "status": {
           "type": "string",
@@ -4672,13 +4672,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "wait_ms": {
           "type": "integer",
           "minimum": 0,
           "maximum": 60000,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "settings_only": {
           "type": "boolean"
@@ -4726,7 +4726,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "paths": {
           "type": "array",
@@ -4758,13 +4758,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "id": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "reveal": {
           "type": "boolean"
@@ -4803,13 +4803,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "kind": {
           "type": "string",
@@ -4869,7 +4869,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "service_instance_id": {
           "type": "string",
@@ -4911,7 +4911,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "kind": {
           "type": "string",
@@ -4936,7 +4936,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "source_app": {
           "type": "string",
@@ -5009,7 +5009,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -5030,7 +5030,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "name": {
           "type": "string",
@@ -5057,7 +5057,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "name": {
           "type": "string",
@@ -5085,13 +5085,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "order": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         }
       },
       "required": [
@@ -5107,13 +5107,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "anchor_id": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "before": {
           "type": "boolean"
@@ -5138,7 +5138,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "orders": {
           "type": "array",
@@ -5170,7 +5170,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "name": {
           "type": "string",
@@ -5201,7 +5201,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "name": {
           "type": "string",
@@ -5222,7 +5222,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9007199254740991,
-            "x-rust-type": "i64"
+            "x-wire-integer": "int64"
           }
         },
         "query": {
@@ -5246,7 +5246,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "cleanup_failed": {
           "type": "boolean"
@@ -5265,7 +5265,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -5314,13 +5314,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "id": {
           "type": "integer",
           "minimum": 1,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "reveal": {
           "type": "boolean"
@@ -5329,7 +5329,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 65536,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -5385,7 +5385,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "id": {
           "type": "integer",
@@ -5394,7 +5394,7 @@
           "not": {
             "const": 0
           },
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "action": {
           "type": "string",
@@ -5445,7 +5445,7 @@
         },
         "created_at_ms": {
           "type": "integer",
-          "x-rust-type": "i64",
+          "x-wire-integer": "int64",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         }
@@ -5537,13 +5537,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "total_bytes": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "source_app": {
           "type": "string",
@@ -5590,7 +5590,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expires_at_ms": {
           "type": [
@@ -5599,7 +5599,7 @@
           ],
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "Option<i64>"
+          "x-wire-integer": "int64"
         }
       },
       "required": [
@@ -5619,7 +5619,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 86400000,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -5639,7 +5639,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "active": {
           "type": "boolean"
@@ -5648,7 +5648,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 86400000,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -5668,7 +5668,7 @@
           "type": "integer",
           "minimum": 2,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "wayland": {
           "type": "string",
@@ -5726,7 +5726,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "x-rust-type": "i64",
+            "x-wire-integer": "int64",
             "not": {
               "const": 0
             }
@@ -5756,7 +5756,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "revision": {
           "type": "string",
@@ -5786,7 +5786,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expected_revision": {
           "type": "string",
@@ -5799,7 +5799,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "x-rust-type": "i64",
+            "x-wire-integer": "int64",
             "not": {
               "const": 0
             }
@@ -5826,7 +5826,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expected_revision": {
           "type": "string",
@@ -5862,13 +5862,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "id": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64",
+          "x-wire-integer": "int64",
           "not": {
             "const": 0
           }
@@ -5892,7 +5892,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",
@@ -5949,7 +5949,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -5980,7 +5980,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -5991,7 +5991,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64",
+          "x-wire-integer": "int64",
           "not": {
             "const": 0
           }
@@ -6000,7 +6000,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -6033,13 +6033,13 @@
           "type": "integer",
           "minimum": 3,
           "maximum": 12,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         },
         "half_sectors": {
           "type": "integer",
           "minimum": 3,
           "maximum": 8,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         }
       },
       "required": [
@@ -6055,13 +6055,13 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         }
       },
       "required": [
@@ -6082,7 +6082,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "cursor": {
           "$ref": "#/$defs/ScreenPoint"
@@ -6109,31 +6109,31 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "width": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "height": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "png_bytes": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -6158,7 +6158,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -6188,7 +6188,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -6199,7 +6199,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -6222,7 +6222,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -6233,25 +6233,25 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "width": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "height": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -6276,7 +6276,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "finished": {
           "type": "boolean"
@@ -6391,7 +6391,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",
@@ -6529,19 +6529,19 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "width": {
           "type": "integer",
           "minimum": 200,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "height": {
           "type": "integer",
           "minimum": 200,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -6564,7 +6564,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "pinned": {
           "type": "boolean"
@@ -6589,7 +6589,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "key": {
           "type": "string",
@@ -6756,25 +6756,25 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "width": {
           "type": "integer",
           "minimum": 1,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "height": {
           "type": "integer",
           "minimum": 1,
           "maximum": 32768,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -6792,13 +6792,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "max_page_size": {
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "build": {
           "$ref": "#/$defs/SurfaceBuildIdentity"
@@ -6823,25 +6823,25 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "expected_history_revision": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "limit": {
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
-          "x-rust-type": "u16"
+          "x-wire-integer": "uint16"
         },
         "offset": {
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "query": {
           "type": "string",
@@ -6894,7 +6894,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 2147483647,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -7030,19 +7030,19 @@
           "type": "integer",
           "minimum": 3,
           "maximum": 12,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         },
         "full_entry_slots": {
           "type": "integer",
           "minimum": 3,
           "maximum": 12,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         },
         "half_entry_slots": {
           "type": "integer",
           "minimum": 3,
           "maximum": 8,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         }
       },
       "required": [
@@ -7163,7 +7163,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64",
+          "x-wire-integer": "int64",
           "not": {
             "const": 0
           }
@@ -7592,7 +7592,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64"
+          "x-wire-integer": "int64"
         },
         "state": {
           "$ref": "#/$defs/RuntimeState"
@@ -7616,7 +7616,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "id": {
           "type": "string",
@@ -7644,7 +7644,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -7671,7 +7671,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -7737,7 +7737,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "format": {
           "type": "string",
@@ -7866,7 +7866,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [

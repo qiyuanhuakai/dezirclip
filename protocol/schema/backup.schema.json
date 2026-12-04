@@ -13,7 +13,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -38,7 +38,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -79,7 +79,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "path": {
           "type": "string",
@@ -162,13 +162,13 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "skipped": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "mode": {
           "type": "string",
@@ -192,7 +192,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "format": {
           "type": "string",

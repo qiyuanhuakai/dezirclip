@@ -44,8 +44,12 @@ original privacy capture ticket and the profile's history policy. The returned
 `OperationResult.performed` reports whether the frame was saved.
 
 `schema/*.schema.json` is the wire contract. `scripts/generate-protocol.py`
-generates Rust/Go DTOs and their offline schema bundle, plus the Swift
-handshake types and frame limits. Swift checks the generated handshake
+generates Rust and Go DTOs and their offline schema bundle, plus Swift and
+TypeScript values for supported consumers. Typed integers declare their signedness
+and storage width with `x-wire-integer`. Schema bounds are still applied separately.
+Opaque fields such as `LibraryCounts.values` preserve their existing wire schema.
+The Go tag catalog checks that each value fits an unsigned 64-bit count, and the
+Tauri WebView command checks that each value fits its existing signed 32-bit count. Swift checks the generated handshake
 constraints when decoding or constructing those types. Run the generator
 with `--check` to detect drift. Shared accepted/rejected messages live in
 `fixtures/messages.json`; Rust and Go validate these against

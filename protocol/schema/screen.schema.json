@@ -9,13 +9,13 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         }
       },
       "required": [
@@ -36,7 +36,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "cursor": {
           "$ref": "https://dezirclip.local/protocol/v1/screen.schema.json#/$defs/ScreenPoint"
@@ -63,31 +63,31 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "width": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "height": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "png_bytes": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -112,7 +112,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -142,7 +142,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -153,7 +153,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -176,7 +176,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -187,25 +187,25 @@
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "y": {
           "type": "integer",
           "minimum": -2147483648,
           "maximum": 2147483647,
-          "x-rust-type": "i32"
+          "x-wire-integer": "int32"
         },
         "width": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "height": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         }
       },
       "required": [
@@ -230,7 +230,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
-          "x-rust-type": "u32"
+          "x-wire-integer": "uint32"
         },
         "finished": {
           "type": "boolean"

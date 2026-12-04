@@ -35,7 +35,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -66,7 +66,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         },
         "token": {
           "type": "string",
@@ -77,7 +77,7 @@
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991,
-          "x-rust-type": "i64",
+          "x-wire-integer": "int64",
           "not": {
             "const": 0
           }
@@ -86,7 +86,7 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991,
-          "x-rust-type": "u64"
+          "x-wire-integer": "uint64"
         }
       },
       "required": [
@@ -119,13 +119,13 @@
           "type": "integer",
           "minimum": 3,
           "maximum": 12,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         },
         "half_sectors": {
           "type": "integer",
           "minimum": 3,
           "maximum": 8,
-          "x-rust-type": "u8"
+          "x-wire-integer": "uint8"
         }
       },
       "required": [
