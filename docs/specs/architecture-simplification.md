@@ -282,7 +282,9 @@ R3 收敛路径算法，同时显式保存调用上下文的策略。不能声�
 
 ### 4.4 跨语言契约
 
-`protocol/schema/*.schema.json` 继续是 wire 源。当前生成器只有 Rust/Go DTO 与 schema 镜像，没有 TS/Swift 后端。R5b 扩展实际消费者所需的 TS DTO；Swift 生成器在 M2 实施，不把未来完整 SDK 作为当前前端清理前置。[S03]
+`protocol/schema/*.schema.json` 继续是 wire 源。规范基线的生成器覆盖 Rust/Go DTO 与
+schema 镜像。当前生成器还为实际消费者生成 Swift 与 TypeScript 类型，使用中立的
+`x-wire-integer` 声明有符号性和存储位宽。Swift 的完整平台验收仍属 M2。[S03]
 
 生成规则须满足：
 
@@ -300,7 +302,11 @@ R3 收敛路径算法，同时显式保存调用上下文的策略。不能声�
 
 #### 4.4.1 首个 codec 切片与整数决策
 
-当前 150 个显式 integer schema 节点中，148 个已限定在 JS 安全整数范围；主要例外是 `DesktopProfileInfo.database_schema_version`（仅 minimum 和 `x-rust-type=u32`）与 `LibraryCounts.values`（无界 integer 字典）。前者现有 typed decoder 仍受 u32 范围约束，后者保留为原始 JSON。[V06] [V07]
+规范基线记录了 150 个显式 integer schema 节点，其中 148 个限定在 JS 安全整数范围。
+审计候选 `216a8271` 的对应数量是 158 和 156。`DesktopProfileInfo.database_schema_version`
+使用 `x-wire-integer: uint32`，typed decoder 保留 u32 边界。`LibraryCounts.values`
+仍是无界 integer 字典，wire DTO 保留原始 JSON，由各消费者在转换时核对自身整数范围。
+[V06] [V07]
 
 因此：
 

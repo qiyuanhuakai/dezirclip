@@ -12,7 +12,7 @@
 
 | 范围 | 已核验 | 仍待核验 |
 | --- | --- | --- |
-| Alpha.6 发布 | 首轮发布与 Preview 索引读回。公开 Windows ARM64 包和审计候选 `97872ba3` 均已有原生 ARM64 安装、升级、启动证据。 | 最终发行候选的同口径复验。 |
+| Alpha.6 发布 | 首轮发布与 Preview 索引读回。公开 Windows ARM64 包和含新搜索的候选 `216a8271` 均已有原生 ARM64 安装、升级、启动证据。 | 该审计候选日后进入正式 tag 时的发布与通道回执。 |
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。 | 所有产品页面的 owner 迁移、最后一轮完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。托管只读任务从七份原始报告重算并逐字节核对了公开 Alpha.6 的候选附件。 | 在前置验收齐备后实际中断封存并从同一次运行恢复。 |
 | R8 桌面性能 | 两种前端在 Linux X11 和 Windows x64 有固定基线及候选对照。Windows 两端各有 20 次独立启动、240 次搜索、20 次翻页和 60 次隐藏唤出。 | 完整操作集与最终发行候选的同口径对照。 |
@@ -43,7 +43,7 @@
 | R2a | 九项 catalog 设置的生产消费者已切换，保留各自上下文的回退 | 设置控件、持久化和校验读取生成定义，运行期策略仍在各自控制器 |
 | R2b | 主题能力由统一目录提供，字符资产继续使用中立源 | 两端从目录取得背景图片能力，视图与素材各自保留原有入口 |
 | R5a | application 不再依赖窗口 runtime。活跃预览和窗口职责仍需收口 | 应用层与事件运行期共用独立的 Host 错误分类 |
-| R5b | 已覆盖 typed ports 的旧入口退出，补整数/codec 边界 | TS 新控制器复用 ports；不另建 Host transport，也不为统一 UI 改 wire |
+| R5b | 已覆盖的 typed ports 旧入口已退出。中立整数声明、Go／Rust 编解码边界通过复核 | TS 控制器复用已有 ports，沿用 Host transport 和 wire |
 | R5c | 组件样式与产品 body/#root/window shell 分离 | 可与 Go 控制器并行；呈现层干净不能替代产品控制器独立 |
 | R7a | 合并剩余 PE/ELF 等重复检查，保持较强负控 | 复用既有测试/运行 helper，不建另一套控制器工具链 |
 | R7b | 随独立包出货的五个 Shell 入口已切换。继续核对显式 Python 入口和 Rofi script mode 的现有消费者 | 与 R5d 首片可并行 |
@@ -784,6 +784,24 @@ ARM64 的 6 个包均通过实际启动、历史渲染和 Service 校验。包�
 保存在 `r8-candidate-97872ba3-package-audit.zip`，SHA-256 为
 `28e3d822f8eb7d07c25d3168145fde1be4ee01435dc3a34902b68259f7a61426`。
 
+#### 包含新搜索的 `216a8271` 候选
+
+`216a827117a41f1baa9a02e9e1a019b42696bf59` 的源码准入、打包与全平台运行验收均首次通过。
+三项工作流墙钟耗时依次为 9 分 46 秒、10 分 33 秒和 3 分 57 秒，前两项并行运行。这批包
+包含 44 项资产和 20 个桌面归档，Windows 两份 ZIP 均为 CLI，Flatpak 和桌面便携 ZIP 均为 0。
+[源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47421955157) ·
+[候选打包](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47421955580)
+
+Windows x64 和 ARM64 的两种桌面包通过安装、升级、启动、重装、卸载和数据保留，MyGo
+另通过锁定文件保护和安装恢复。Linux 两种架构的 14 个桌面包通过真实启动、历史渲染和
+Service 身份校验。包管理器实际执行 4 组 DEB、4 组 RPM 和 2 组 Arch 安装事务。
+六份运行报告按下载来源、原 attempt、包哈希及内含程序核对到同一个打包凭据 `15889736636`。
+[全平台运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47423895167)
+
+源码和打包凭据、六份运行报告、完整工作流记录及可独立执行的复核脚本均收录在
+`r8-candidate-216a8271-package-audit.zip`，SHA-256 为
+`6d8615fb961f8756cc8e6a2ad199d4a670741e227f5714b4d105c1835ec67299`。
+
 ### 控制器和测试
 
 - React 主历史由可独立导入的 TypeScript 模块管理分页、选择、事件失效、搜索投影和置顶顺序。完整前端套件通过 629 项测试，生产 WebView 验收通过。
@@ -791,7 +809,7 @@ ARM64 的 6 个包均通过实际启动、历史渲染和 Service 校验。包�
 - Native 快捷键设置由独立控制器保留在途写入身份并选择注册入口。设置页转发输入并呈现结果。Host、隐私代次或窗口展示会话改变后，旧回执不能写回当前设置。Windows 和 Linux 的开发 CI 均通过。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47293116593)
 - Native 快捷键录制控制器按顺序等待开始和停止确认。开始确认丢失或窗口关闭时仍请求清理，停止失败时不提交捕获的键位。Windows 和 Linux 的 Go 验收已通过。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47298075573)
 - 原发布的 Go 门禁实际核对 58 个必跑用例。新的审计候选 `0eb4ee9a` 核对 63 个，首次通过双平台源码验收。该次运行实际通过 Explorer 和 Windows 私有剪贴板租约检查。Standalone 入口在实际 `dzc` 二进制上分别核对了 Linux 的 22 项和 Windows 的 31 项必跑用例。[源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47272494004)
-- R5b 已用 Go 和 Rust 核对 required-null 编码、u32 和计数超界。Swift 的生成结果和共享用例已更新，本轮的验证证据来自 Go、Rust 和生成一致性检查。
+- R5b 的整数声明已统一为 `x-wire-integer`。Windows 本地复验了生成一致性、Go 协议包及带 `wire` 功能的 Rust 协议库。共享文件有 69 个用例，包含 23 个带预期值的编解码往返，并覆盖必填可空字段、u32 超界和计数边界。Swift 生成结果随协议更新，实际平台运行留待 SwiftUI 阶段。
 - C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
 - Windows 策略与目录诊断的三项源码形状断言已替换为入口行为测试。发布、NSIS 和 KnownFolder 入口现在在模拟系统边界上核对未授权调用会在加载原生 API 前失败。成功路径核对实际进程令牌字段、句柄关闭、目录读取参数以及原生缓冲区释放。测试使用合成路径和替身 API。
 
