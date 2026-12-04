@@ -66,3 +66,75 @@ function Assert-FixtureWebViewSucceeded([System.Management.Automation.ErrorRecor
     if ($CleanupErrors.Count) { throw ($CleanupErrors -join '; ') }
     if (-not $PolicyRestored) { throw 'Successful GUI acceptance requires confirmed original WebView policy restoration.' }
 }
+
+function Assert-FixtureWebViewEnvironmentRestoration([string]$FixtureRoot) {
+    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT' -or -not $env:RUNNER_TEMP) { throw 'Environment restoration acceptance requires a disposable GitHub-hosted Windows runner.' }
+    Test-FixtureWebViewEnvironmentRestoration $FixtureRoot
+}
+
+function Test-FixtureWebViewEnvironmentRestoration([string]$FixtureRoot) {
+    $paths = @{ WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = 'Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'; WEBVIEW2_USER_DATA_FOLDER = 'Env:WEBVIEW2_USER_DATA_FOLDER' }
+    $original = @{}
+    foreach ($name in $paths.Keys) {
+        $original[$name] = Get-FixtureWebViewEnvironmentEntry $name
+    }
+    $receipt = [ordered]@{ policy = 'webview-env-provider-restoration-v2'; powershellVersion = $PSVersionTable.PSVersion.ToString(); status = 'running'; cases = @(); originalEnvironmentRestored = $false; scope = 'Only the two known Env-provider entries. The synthetic exception is not an actual Start-Process failure.' }
+    $firstError = $null
+    $restoreFailed = $false
+    $environmentTouched = $false
+    try {
+        if ($PSVersionTable.PSVersion -lt [version]'7.5') { throw 'Environment restoration acceptance requires PowerShell 7.5 or later for present empty-string support.' }
+        $states = @(@{ label = 'absent'; existed = $false; value = $null }, @{ label = 'empty'; existed = $true; value = '' }, @{ label = 'text'; existed = $true; value = 'synthetic-original-webview-value' })
+        $environmentTouched = $true
+        foreach ($name in $paths.Keys) {
+            foreach ($state in $states) {
+                foreach ($mode in @('normal', 'synthetic-exception')) {
+                    $case = [ordered]@{ key = $name; testPriorState = $state.label; mode = $mode; syntheticExceptionObserved = $false; status = 'running'; originalEnvironmentRestored = $false }
+                    $caseError = $null
+                    $synthetic = [System.InvalidOperationException]::new('Synthetic fixture launch-path exception')
+                    try {
+                        Restore-FixtureWebViewEnvironmentEntry $name $state
+                        try {
+                            Restore-FixtureWebViewEnvironmentEntry $name @{ existed = $true; value = 'synthetic-webview-override' }
+                            if ($mode -eq 'synthetic-exception') { throw $synthetic }
+                        } catch {
+                            if ($mode -eq 'synthetic-exception' -and $_.Exception -eq $synthetic) { $case.syntheticExceptionObserved = $true }
+                            else { $caseError = $_ }
+                        } finally {
+                            try { Restore-FixtureWebViewEnvironmentEntry $name $state }
+                            catch { if (-not $caseError) { $caseError = $_ } }
+                        }
+                        if ($mode -eq 'synthetic-exception' -and -not $case.syntheticExceptionObserved -and -not $caseError) { throw 'The synthetic exception did not enter the restoration path.' }
+                    } catch { if (-not $caseError) { $caseError = $_ } }
+                    finally {
+                        $caseRestored = $true
+                        foreach ($restoreName in $paths.Keys) {
+                            try { Restore-FixtureWebViewEnvironmentEntry $restoreName $original[$restoreName] }
+                            catch { $caseRestored = $false; $restoreFailed = $true; if (-not $caseError) { $caseError = $_ } }
+                        }
+                        $case.originalEnvironmentRestored = $caseRestored
+                    }
+                    $case.status = $(if ($caseError) { 'failed' } else { 'passed' })
+                    $receipt.cases += [pscustomobject]$case
+                    if ($caseError) { throw $caseError }
+                }
+            }
+        }
+        if ($receipt.cases.Count -ne 12) { throw 'All twelve environment-restoration cases are required.' }
+    } catch { $firstError = $_ }
+    finally {
+        $finalRestored = $true
+        if ($environmentTouched) {
+            foreach ($name in $paths.Keys) {
+                try { Restore-FixtureWebViewEnvironmentEntry $name $original[$name] }
+                catch { $finalRestored = $false; $restoreFailed = $true; if (-not $firstError) { $firstError = $_ } }
+            }
+        }
+        $receipt.originalEnvironmentRestored = $finalRestored
+        $receipt.status = $(if ($firstError -or $restoreFailed) { 'failed' } else { 'passed' })
+        try { $receipt | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $fixtureRoot 'webview-environment-restoration.json') -Encoding utf8 }
+        catch { if (-not $firstError) { $firstError = $_ } }
+    }
+    if ($firstError) { throw $firstError }
+    if ($restoreFailed) { throw 'An environment-restoration operation failed.' }
+}
