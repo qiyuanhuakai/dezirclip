@@ -764,7 +764,7 @@ jobs:
         env:
           DZC_TEST_RESTART_EXPLORER: '1'
         run: |
-          cargo test --locked -p dzc-platform --lib system_settings::explorer_restart_on_disposable_runner -- --ignored --exact
+          python -B scripts/check-ci-executions.py explorer
 
       - name: Verify native Rust and Go protocol compatibility
         if: matrix.can_test
@@ -1038,7 +1038,7 @@ jobs:
           DZC_PRIVATE_LEASE_DIAGNOSTICS: '1'
           DZC_PRIVATE_OWNER_FIXTURE_EXE: ${{ github.workspace }}/target/debug/dzc.exe
           RUST_BACKTRACE: '1'
-        run: cargo test -p dzc-platform --features ipc native_clipboard::private_windows::tests::disposable_native_ -- --ignored --nocapture --test-threads=1
+        run: python -B scripts/check-ci-executions.py clipboard-leases
 
       - name: Check cross-built Tauri targets preserving standalone companions
         if: '!matrix.can_test'

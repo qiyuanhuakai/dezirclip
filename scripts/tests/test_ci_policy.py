@@ -1,7 +1,9 @@
 from pathlib import Path
+import io
 import json
 import os
 import re
+import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -11,6 +13,42 @@ from scripts import ci_policy
 SHA = "1" * 40
 RUN = 217
 ATTEMPT = 2
+
+
+class ExecutionContractTests(unittest.TestCase):
+    driver = runpy.run_path(str(Path(__file__).resolve().parents[1] / "check-ci-executions.py"))
+
+    def test_rust_receipts_reject_empty_skipped_duplicate_and_diagnostic_output(self):
+        check = self.driver["require_rust_successes"]
+        required = self.driver["LEASES"]
+        results = [f"test {case} ... ok" for case in required]
+        check(required, "running 2 tests\n" + "\n".join(results) + "\nsuccesses:\n")
+        for output in (
+            "running 0 tests",
+            results[0] + f"\ntest {required[1]} ... ignored",
+            "\n".join([*results, results[0]]),
+            results[0] + "\nsuccesses:\n" + results[1],
+        ):
+            with self.subTest(output=output), self.assertRaisesRegex(RuntimeError, "one successful execution"):
+                check(required, output)
+
+    def test_unittest_receipts_count_executed_passes_and_reject_successful_skips(self):
+        class Fixture(unittest.TestCase):
+            def test_runs(self):
+                pass
+
+            @unittest.skip("the command reports success even if this case never ran")
+            def test_skips(self):
+                self.fail("the runner should skip this test")
+
+        tests = unittest.defaultTestLoader.loadTestsFromTestCase(Fixture)
+        result = unittest.TextTestRunner(stream=io.StringIO(), resultclass=self.driver["RecordedResult"]).run(tests)
+        self.assertTrue(result.wasSuccessful())
+        ran, skipped = Fixture("test_runs").id(), Fixture("test_skips").id()
+        check = self.driver["require_named_successes"]
+        check((ran,), result.passed)
+        with self.assertRaisesRegex(RuntimeError, "test_skips"):
+            check((ran, skipped), result.passed)
 
 
 class GoDesktopCaseTests(unittest.TestCase):
