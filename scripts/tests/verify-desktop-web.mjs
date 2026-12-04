@@ -276,6 +276,7 @@ try {
           return [
             row(90, "Quick paste text", false),
             { ...row(91, "Quick paste link", false), content: "https://example.invalid/needle", content_type: "url" },
+            row(92, "Quick paste sample", false),
           ];
         }
         if (command === "get_clipboard_history" && pagedHistory) {
@@ -750,8 +751,13 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeQuickReady === true, undefined, { timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("list", "91"));
   const quickSearch = page.getByTestId("quick-paste-search");
-  await quickSearch.fill("needle");
   const quickRows = page.getByTestId("quick-paste-item");
+  await quickRows.nth(2).waitFor({ timeout: 5000 });
+  assert.equal(await quickRows.first().getAttribute("aria-current"), "true");
+  await quickSearch.press("ArrowDown");
+  assert.equal(await quickRows.nth(1).getAttribute("aria-current"), "true", "One key press must move exactly one result");
+  assert.equal(await quickSearch.evaluate(input => input === input.ownerDocument.activeElement), true);
+  await quickSearch.fill("needle");
   await quickRows.filter({ hasText: "Quick paste link" }).waitFor({ timeout: 5000 });
   assert.equal(await quickRows.count(), 1);
   await quickSearch.press("Enter");

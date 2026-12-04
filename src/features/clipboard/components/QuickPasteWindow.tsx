@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, forwardRef, type PointerEvent } from "react";
+import { useState, useEffect, useRef, useCallback, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -9,14 +9,11 @@ import { useQuickPasteController, type QuickPastePlacement } from "../hooks/useQ
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { PrivacyStatusBanner } from "../../../shared/components/PrivacyStatusBanner";
 import { translations } from "../../../locales";
-import { QuickPastePanel, QuickPasteSearch, QuickPasteRow } from "@deziro/ui-react";
-import { RadialMenu, type RadialDock } from "@deziro/ui-react/patterns";
+import { RadialMenu, SearchablePicker, type RadialDock } from "@deziro/ui-react/patterns";
+import "@deziro/ui-react/styles/components/QuickPasteWindow.css";
 import "@deziro/ui-react/styles/components/quick-paste-rings.css";
 
-const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
-  _props,
-  ref
-) {
+export default function QuickPasteWindow() {
   const [locale, setLocale] = useState<Locale>("zh");
   const messages: Readonly<Record<string, string>> = translations[locale];
   const t = (key: string) => messages[key] ?? key;
@@ -31,8 +28,6 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const ringLeaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const layerRevision = useRef<string | null>(null);
   const layerDrag = useRef<{ pointerId: number; x: number; y: number; revision: string } | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
   const applyPlacement = useCallback((placement: QuickPastePlacement) => {
     clearTimeout(ringLeaveTimer.current);
     placementRevision.current = placement.revision;
@@ -61,8 +56,8 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
 
   useEffect(() => {
     document.body.classList.add("quick-paste");
-    if (!ring) inputRef.current?.focus();
-  }, [ring]);
+    return () => document.body.classList.remove("quick-paste");
+  }, []);
 
   const tuckRing = useCallback(async (next: boolean) => {
     clearTimeout(ringLeaveTimer.current);
@@ -100,24 +95,16 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     };
   }, [queueRingTuck]);
 
-  // Merge forwarded ref with internal listRef
-  const setListRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      listRef.current = node;
-      if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
-        (ref as React.MutableRefObject<HTMLDivElement | null>).current = node;
-      }
-    },
-    [ref]
-  );
-
   // Global keyboard handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
-      if (tucked && e.key !== "Escape") return;
+      if (e.isComposing || e.defaultPrevented) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        void invoke("hide_quick_paste");
+        return;
+      }
+      if (tucked) return;
       if (ring && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
         const index = QUICK_PASTE_CATEGORIES.findIndex(([kind]) => kind === activeCategory);
@@ -130,15 +117,12 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         e.preventDefault();
         controller.move(view, -1);
       } else if (e.key === "Enter") {
-        if (e.repeat || (ring && e.target instanceof HTMLButtonElement)) return;
+        if (e.repeat || e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
         const target = filtered[activeIndex];
         if (target) {
           void controller.paste(view, target);
         }
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        invoke("hide_quick_paste");
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -172,20 +156,10 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     };
   }, [controller, copyOnly, dock, ring]);
 
-  // Scroll active item into view
-  useEffect(() => {
-    const node = listRef.current;
-    if (!node) return;
-    const activeItem = node.children[activeIndex] as HTMLElement | undefined;
-    if (activeItem && typeof activeItem.scrollIntoView === "function") {
-      activeItem.scrollIntoView({ block: "nearest" });
-    }
-  }, [activeIndex]);
-
   useAuxiliaryWindowReady(ready);
 
   return (
-    <QuickPastePanel className={ring ? "quick-paste-window--rings" : undefined}
+    <div className={ring ? "quick-paste-window quick-paste-window--rings" : "quick-paste-window"}
       onPointerEnter={event => {
         if (event.pointerType !== "mouse") return;
         ringPointerOver.current = true;
@@ -196,18 +170,6 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
         ringPointerOver.current = false;
         queueRingTuck();
       }}>
-      {!ring && <>
-      <PrivacyStatusBanner t={t} />
-      {manualPaste && <div role="status" className="quick-paste-window__hint">{t("quick_paste_copy_only")}</div>}
-      <QuickPasteSearch
-        ref={inputRef}
-        aria-label={t("search_placeholder")}
-        value={searchQuery}
-        onChange={(e) => controller.setQuery(e.target.value)}
-        placeholder={t("search_placeholder")}
-        data-testid="quick-paste-search"
-      />
-      </>}
       {ring && tucked ? (
         <button type="button" className="quick-paste-edge-toggle quick-paste-edge-toggle--tucked" data-dock={dock}
           aria-label={t("quick_paste_expand")} title={t("quick_paste_expand")}
@@ -278,45 +240,38 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
             empty: "quick-paste-ring__empty-sector",
           }} />
       </>
-      : <div
-        ref={setListRef}
-        className="quick-paste-window__list"
-        data-testid="quick-paste-list"
-      >
-        {filtered.length === 0 ? (
-          <div
-            className="quick-paste-window__empty"
-            data-testid="quick-paste-empty"
-          >
-            {t(searchQuery.trim() ? "no_records" : "quick_paste_empty")}
-          </div>
-        ) : (
-          filtered.map((entry, i) => (
-            <QuickPasteRow
-              key={entry.id}
-              role="button"
-              aria-label={previewLabel(entry)}
-              aria-description={entry.source_app}
-              tabIndex={0}
-              aria-current={i === activeIndex}
-              onFocus={() => controller.highlight(view, entry)}
-              onKeyDown={event => {
-                if (event.key !== " " || event.nativeEvent.isComposing) return;
-                event.preventDefault();
-                void controller.paste(view, entry);
-              }}
-              active={i === activeIndex}
-              preview={previewLabel(entry)}
-              source={entry.source_app}
-              onMouseEnter={() => controller.highlight(view, entry)}
-              onClick={() => void controller.paste(view, entry)}
-              data-testid="quick-paste-item"
-            />
-          ))
-        )}
-      </div>}
-    </QuickPastePanel>
+      : <SearchablePicker
+          label={t("search_placeholder")}
+          query={searchQuery}
+          items={filtered.map(entry => ({
+            id: entry.id, label: previewLabel(entry), detail: entry.source_app, entry,
+          }))}
+          activeIndex={activeIndex}
+          autoFocus
+          beforeQuery={<>
+            <PrivacyStatusBanner t={t} />
+            {manualPaste && <div role="status" className="quick-paste-window__hint">{t("quick_paste_copy_only")}</div>}
+          </>}
+          empty={t(searchQuery.trim() ? "no_records" : "quick_paste_empty")}
+          onQueryChange={query => controller.setQuery(query)}
+          onMove={delta => controller.move(view, delta)}
+          onHighlight={item => controller.highlight(view, item.entry)}
+          onActivate={item => { void controller.paste(view, item.entry); }}
+          classNames={{
+            root: "quick-paste-window__picker",
+            input: "quick-paste-window__search-input",
+            list: "quick-paste-window__list",
+            row: "quick-paste-window__item",
+            active: "quick-paste-window__item--active",
+            label: "quick-paste-window__item-preview",
+            detail: "quick-paste-window__item-meta",
+            empty: "quick-paste-window__empty",
+          }}
+          inputAttributes={{ "data-testid": "quick-paste-search" }}
+          listAttributes={{ "data-testid": "quick-paste-list" }}
+          rowAttributes={{ "data-testid": "quick-paste-item" }}
+          emptyAttributes={{ "data-testid": "quick-paste-empty" }}
+        />}
+    </div>
   );
-});
-
-export default QuickPasteWindow;
+}

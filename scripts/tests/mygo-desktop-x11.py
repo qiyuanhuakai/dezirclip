@@ -1859,6 +1859,101 @@ def check_reset_settings(desktop, *, native_main=False):
             resident.wait(timeout=20)
 
 
+def check_quick_paste_picker(desktop):
+    import gi
+    gi.require_version('Gtk', '3.0')
+    gi.require_version('Gdk', '3.0')
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi, Gdk, Gtk
+
+    cli = desktop.with_name('dzc')
+    query = 'picker' + secrets.token_hex(5)
+    matching = {f'{query} Orchard map', f'{query} Orchard budget'}
+    decoy = 'Unmatched picker fixture'
+    for value in (*sorted(matching), decoy):
+        subprocess.run([cli, 'add', value], check=True, stdout=subprocess.DEVNULL)
+    with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+        db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
+            ('app.silent_start', 'true'), ('app.quick_paste_enabled', 'true'),
+            ('app.quick_paste_hotkey', 'Ctrl+Shift+V'), ('app.quick_paste_layout', 'list'),
+            ('app.hotkey', 'Ctrl+Shift+F8'), ('app.update_auto_check', 'false'),
+        ])
+    subprocess.run([cli, 'service', 'start', '--no-capture', '--json'], check=True, stdout=subprocess.DEVNULL)
+    resident = subprocess.Popen([desktop, '--minimized'], stdout=subprocess.DEVNULL)
+    window = Gtk.Window(title='Independent picker target')
+    editor = Gtk.Entry()
+    window.add(editor)
+    window.show_all()
+
+    def wait(check, message):
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            assert resident.poll() is None, 'Native resident exited'
+            result = check()
+            if result:
+                return result
+            time.sleep(.04)
+        raise AssertionError(message)
+
+    def shortcut(*keys):
+        send_x11_shortcut(Atspi, Gdk, keys)
+
+    def matching_rows():
+        rows = {}
+        for item, name, _, _ in mygo_nodes(Atspi, desktop):
+            if name in matching | {decoy} and item.get_role() == Atspi.Role.PUSH_BUTTON:
+                if item.get_state_set().contains(Atspi.StateType.SHOWING):
+                    rows[name] = Atspi.Component.get_extents(item, Atspi.CoordType.SCREEN)
+        return rows
+
+    def focused_query(value):
+        return any('EditableText' in interfaces and text == value
+                   and item.get_state_set().contains(Atspi.StateType.FOCUSED)
+                   for item, _, interfaces, text in mygo_nodes(Atspi, desktop))
+
+    def filter_files():
+        window.present()
+        editor.grab_focus()
+        wait(window.is_active, 'The original editor did not regain focus')
+        shortcut(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v)
+        wait(lambda: focused_query(''), 'The picker did not focus its empty query')
+        wait(lambda: decoy in matching_rows(), 'The unfiltered picker was not ready')
+        for char in query:
+            shortcut(ord(char))
+        wait(lambda: focused_query(query), 'The picker query did not receive real X11 input')
+        def filtered_rows():
+            rows = matching_rows()
+            return rows if rows.keys() == matching else None
+
+        return wait(filtered_rows, 'The matching rows did not replace the full result list')
+
+    try:
+        wait(lambda: tray_item(resident.pid, '退出', activate=False), 'The resident did not register its shortcuts')
+        keyboard_rows = filter_files()
+        expected = max(keyboard_rows, key=lambda label: keyboard_rows[label].y)
+        shortcut(Gdk.KEY_Down)
+        assert focused_query(query), 'Moving the selection took focus from the query'
+        shortcut(Gdk.KEY_Return)
+        wait(lambda: editor.get_text() == expected and window.is_active(), 'Keyboard activation did not paste into the original editor')
+        editor.set_text('')
+        mouse_rows = filter_files()
+        target = next(label for label in mouse_rows if label != expected)
+        row = mouse_rows[target]
+        assert row.width > 0 and row.height > 0
+        assert Atspi.generate_mouse_event(row.x + row.width // 2, row.y + row.height // 2, 'b1c')
+        wait(lambda: editor.get_text() == target and window.is_active(), 'Pointer selection did not paste into the original editor')
+        assert not visible_main_window(resident.pid, desktop), 'Quick Paste opened the main window'
+        print('Verified native Quick Paste search, keyboard selection and pointer click in the original GTK editor', flush=True)
+    finally:
+        window.destroy()
+        with observed_service_cleanup(cli):
+            if resident.poll() is None:
+                resident.terminate()
+            resident.wait(timeout=20)
+
+
 def check_paste_hotkeys(desktop, middle=False):
     import gi
     gi.require_version('Gtk', '3.0')
@@ -2468,6 +2563,8 @@ with open(sys.argv[1], 'r+') as document:
                     desktop, globals(), native_main=native_main)
             elif '--reset-settings' in sys.argv[3:]:
                 check_reset_settings(desktop, native_main=native_main)
+            elif '--quick-paste-picker' in sys.argv[3:]:
+                check_quick_paste_picker(desktop)
             elif '--paste-hotkeys' in sys.argv[3:] or '--middle-paste-hotkeys' in sys.argv[3:]:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:

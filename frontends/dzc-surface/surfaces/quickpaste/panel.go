@@ -22,6 +22,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -655,6 +656,11 @@ func (p *Panel) applyMaterial() {
 	}
 }
 
+func pickerTint(background ui.Color) ui.Color {
+	background.A = uint8(0.82*255 + 0.18*float32(background.A) + 0.5)
+	return background
+}
+
 func (p *Panel) view(c *ui.Context) {
 	tokens := theme.Select(p.mode)
 	kit := uikit.Kit{Mode: p.mode}
@@ -673,7 +679,7 @@ func (p *Panel) view(c *ui.Context) {
 	t.Background = background.Alpha(0)
 	c.SetTheme(t)
 	if p.local != nil && p.local.unavailable {
-		kit.QuickPastePanel(c, background).Padding(float32(tokens.Padding)).Gap(12).Center().Children(func() {
+		kit.FloatingPanel(c, pickerTint(background), 12, 8).Padding(float32(tokens.Padding)).Gap(12).Center().Children(func() {
 			ui.Text(c, p.word("unavailable")).Wrap()
 			if kit.Button(c, uikit.ButtonOptions{Label: p.word("close")}).Clicked() {
 				p.dismiss("cancel")
@@ -715,12 +721,13 @@ func (p *Panel) view(c *ui.Context) {
 		return
 	}
 	var rows *quickpaste.View
-	panel := kit.QuickPastePanel(c.Key("display-"+display), background)
+	panel := kit.FloatingPanel(c.Key("display-"+display), pickerTint(background), 12, 8)
 	x, y, over := panel.PointerPosition()
 	pointerMoved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
 	p.pointerKnown, p.pointerX, p.pointerY = over, x, y
 	panel.Children(func() {
-		input := kit.QuickPasteSearch(c.Key("query-"+display), &p.search, p.word("search")).AutoFocus()
+		style := kit.PickerStyle()
+		input := patterns.PickerQuery(c.Key("query-"+display), &p.search, p.word("search"), style).AutoFocus()
 		input.OnTextKey(func(key ui.TextKey) bool {
 			if key.Key == ui.KeyEnter {
 				p.diagnosticRecord(map[string]any{"stage": "enter_gate", "visible": p.model.Visible,
@@ -779,28 +786,21 @@ func (p *Panel) view(c *ui.Context) {
 				p.dismiss("cancel")
 			}
 		})
-		p.list.Selected = &p.model.Selected
-		p.list.Key = func(i int) any {
-			if row, current := rows.Row(&p.model, i); current {
-				return row.ID
-			}
-			return struct{ Index int }{i}
-		}
-		p.list.Label = func(i int) string {
-			row, _ := rows.Row(&p.model, i)
-			return row.Text
-		}
-		listTheme := *t
-		listTheme.Accent, listTheme.AccentText, listTheme.SurfaceHover = ui.Color{}, t.Text, ui.Color{}
-		c.SetTheme(&listTheme)
-		clickedRow := -1
-		list := ui.List(c.Key("entries-"+display), p.list, rows.Len(&p.model), func(i int) {
-			row, current := rows.Row(&p.model, i)
-			if !current {
-				return
-			}
-			label := row.Text
-			if strings.HasPrefix(label, "[") && strings.HasSuffix(label, "]") {
+		patterns.PickerResults(c.Key("entries-"+display), p.list, patterns.PickerResultsOptions{
+			Style: style, Count: rows.Len(&p.model), Selected: &p.model.Selected,
+			Disabled: p.model.Loading || p.model.PendingAction != "",
+			Key: func(i int) any {
+				if row, current := rows.Row(&p.model, i); current {
+					return row.ID
+				}
+				return struct{ Index int }{i}
+			},
+			Item: func(i int) (patterns.PickerItem, bool) {
+				row, current := rows.Row(&p.model, i)
+				if !current {
+					return patterns.PickerItem{}, false
+				}
+				label := row.Text
 				switch label {
 				case "[image]":
 					label = p.word("image")
@@ -809,35 +809,26 @@ func (p *Panel) view(c *ui.Context) {
 				case "[url]", "[link]":
 					label = p.word("link")
 				}
-			}
-			cell := kit.QuickPasteRow(c, label, row.SourceApp, p.model.Selected == i).Role(ui.RoleButton).Label(label).Description(row.SourceApp)
-			if _, _, over := cell.PointerPosition(); over {
+				return patterns.PickerItem{Label: label, Detail: row.SourceApp}, true
+			},
+			OnHighlight: func(i int) {
 				if p.model.CanSelect() && pointerMoved && p.model.Selected != i {
 					p.model.Selected = i
 					c.Invalidate()
 				}
-			}
-			if cell.Clicked() && cell.ClickModifiers() == 0 {
-				clickedRow = i
-			}
-		}).Grow(1).Disabled(p.model.Loading || p.model.PendingAction != "").Children(func() {
-			if rows.Len(&p.model) == 0 {
+			},
+			OnActivate: func(i int) {
+				p.model.Selected = i
+				p.paste(rows)
+			},
+			Empty: func() {
 				label := p.word("empty")
 				if p.model.Loading {
 					label = p.word("loading")
 				}
 				ui.Text(c, label).TextColor(t.TextMuted).Padding(12)
-			}
+			},
 		})
-		c.SetTheme(t)
-		// Commit after all rows build: paste revokes this frame's metadata.
-		// A click on the already selected row also submits, exactly once on release.
-		if clickedRow >= 0 {
-			p.model.Selected = clickedRow
-			p.paste(rows)
-		} else if list.Submitted() {
-			p.paste(rows)
-		}
 		if p.model.Error != "" {
 			ui.Text(c, p.model.Error).TextColor(t.Danger)
 			if kit.Button(c, uikit.ButtonOptions{Label: p.word("retry")}).Clicked() {

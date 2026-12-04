@@ -185,3 +185,7 @@ html body.quick-paste #root:has(.quick-paste-window--rings)::after,
   background: var(--dc-bg-primary, Canvas);
   font: 12px var(--dc-font-ui);
 }
+
+.quick-paste-window__picker {
+  display: contents;
+}
