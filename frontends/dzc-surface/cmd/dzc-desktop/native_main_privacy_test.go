@@ -251,7 +251,8 @@ func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testi
 	if slices.ContainsFunc(protected, transform) {
 		t.Fatal("the menu exposed text processing before revealing the protected entry")
 	}
-	n.protectedRows = map[nativeCardKey]*nativeProtectedRow{{id: entry.Id}: {body: &nativeProtectedBody{}}}
+	setHistoryInstance(&n.history, "reveal-fixture")
+	seedProtectedBody(t, &n, entry, &nativeProtectedBody{})
 	revealed := n.entryMenuActions(entry, 0, ui.Rect{})
 	index := slices.IndexFunc(revealed, transform)
 	if index < 0 || !revealed[index].Disabled || len(revealed[index].Children) == 0 {

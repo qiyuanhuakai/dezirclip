@@ -7,13 +7,14 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
-	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || !nativeTextToolEntry(row.ContentType) {
+	if !n.canOpenHistoryDialog() || generation != n.history.Generation() || !texttransform.TextEntry(row.ContentType) {
 		return
 	}
 	reveal := nativeConcealed(row)

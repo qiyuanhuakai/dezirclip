@@ -3,19 +3,13 @@ package main
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
-
-type nativeProtectedRow struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	body   *nativeProtectedBody
-}
 
 type nativeProtectedBody struct {
 	summary     string
@@ -25,114 +19,97 @@ type nativeProtectedBody struct {
 	ocrStatus   string
 }
 
+func protectedRowKey(row protocol.DesktopEntry) disclosure.Key {
+	return disclosure.Key{ID: row.Id, Timestamp: row.Timestamp}
+}
+
+func (n *nativeMain) protectionScope(generation uint64) disclosure.Scope {
+	state := n.history.State()
+	return disclosure.Scope{Host: state.ServiceInstanceId, Epoch: state.PrivacyEpoch, Generation: generation}
+}
+
 func (n *nativeMain) protectedBody(row protocol.DesktopEntry) *nativeProtectedBody {
-	request := n.protectedRows[nativeCardKey{row.Id, row.Timestamp}]
-	if request == nil {
-		return nil
-	}
-	return request.body
+	body, _, _ := n.disclosure.Lookup(protectedRowKey(row), n.protectionScope(n.history.Generation()))
+	return body
+}
+
+func (n *nativeMain) protectedContext(row protocol.DesktopEntry) context.Context {
+	_, lifetime, _ := n.disclosure.Lookup(protectedRowKey(row), n.protectionScope(n.history.Generation()))
+	return lifetime
 }
 
 func (n *nativeMain) canUseProtectedRow(row protocol.DesktopEntry) bool {
-	return n.protectedBody(row) != nil && n.window != nil && platform.WindowFocused(n.window)
+	return n.protectedContext(row) != nil && n.window != nil && platform.WindowFocused(n.window)
 }
 
-func (n *nativeMain) forgetProtectedRow(key nativeCardKey) {
-	if request := n.protectedRows[key]; request != nil {
-		request.cancel()
-		delete(n.protectedRows, key)
-		if source, open := n.ocr.PreviewSource(); open && source.Protected && source.ID == key.id && source.Timestamp == key.timestamp {
-			n.ocr.ClosePreview()
-		}
-		if n.preview != nil && n.preview.flyout.EntryID() == key.id {
-			n.closePreview()
-		}
+func (n *nativeMain) closeProtectedMedia(key disclosure.Key) {
+	if source, open := n.ocr.PreviewSource(); open && source.Protected && source.ID == key.ID && source.Timestamp == key.Timestamp {
+		n.ocr.ClosePreview()
+	}
+	if n.preview != nil && n.preview.flyout.EntryID() == key.ID {
+		n.closePreview()
 	}
 }
 
 func (n *nativeMain) clearProtectedRows() bool {
-	if n.tagLibrary != nil {
-		n.tagLibrary.reveal = nil
+	bulk := n.disclosure.HasBatch()
+	retired := n.disclosure.Clear()
+	for _, key := range retired {
+		n.closeProtectedMedia(key)
 	}
-	hadRows := len(n.protectedRows) != 0
-	for key := range n.protectedRows {
-		n.forgetProtectedRow(key)
-	}
-	return hadRows
+	return bulk || len(retired) != 0
 }
 
 func (n *nativeMain) pruneProtectedRows(first, last int) {
+	if !n.disclosure.HasRows() {
+		return
+	}
 	first, last = max(0, first), min(last, n.history.Count()-1)
-	for key := range n.protectedRows {
-		visible := false
-		for index := first; index <= last; index++ {
-			row := n.history.Row(index)
-			if row.Id == key.id && row.Timestamp == key.timestamp {
-				visible = true
-				break
-			}
-		}
-		if !visible {
-			n.forgetProtectedRow(key)
-		}
+	visible := make(map[disclosure.Key]struct{}, max(0, last-first+1))
+	for index := first; index <= last; index++ {
+		visible[protectedRowKey(n.history.Row(index))] = struct{}{}
+	}
+	for _, key := range n.disclosure.Prune(visible) {
+		n.closeProtectedMedia(key)
 	}
 }
 
 func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation uint64) uikit.HeaderAction {
-	key := nativeCardKey{row.Id, row.Timestamp}
 	icon, label := "reveal", n.text("native_reveal_sensitive")
-	if n.protectedRows[key] != nil {
+	if n.disclosure.Active(protectedRowKey(row), n.protectionScope(generation)) {
 		icon, label = "conceal", n.text("native_hide_sensitive")
 	}
 	return uikit.HeaderAction{
 		Icon: icon, Label: label, Active: icon == "conceal", Disabled: n.mutating || n.history.Failed(),
-		Run: func() {
-			if tags := n.tagLibrary; tags != nil && tags.reveal != nil {
-				tags.reveal[key] = n.protectedRows[key] != nil
-			}
-			n.toggleProtectedRow(row, generation, key)
-		},
+		Run: func() { n.revealRow(row, generation, true) },
 	}
 }
 
 func (n *nativeMain) revealTaggedRow(row protocol.DesktopEntry, generation uint64) {
-	tags := n.tagLibrary
-	if tags == nil || tags.reveal == nil || tags.revealGeneration != generation || n.mutating || n.history.Failed() {
-		return
+	if n.tagLibrary != nil && n.disclosure.HasBatch() {
+		n.revealRow(row, generation, false)
 	}
-	key := nativeCardKey{row.Id, row.Timestamp}
-	if tags.reveal[key] || n.protectedRows[key] != nil {
-		return
-	}
-	n.toggleProtectedRow(row, generation, key)
 }
 
-func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation uint64, key nativeCardKey) {
+func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, manual bool) {
 	if n.session == nil || generation != n.history.Generation() || n.history.Failed() || n.mutating || !nativeConcealed(row) {
 		return
 	}
-	if n.protectedRows[key] != nil {
-		n.forgetProtectedRow(key)
-		return
+	key := protectedRowKey(row)
+	focused := n.window != nil && platform.WindowFocused(n.window)
+	request, outcome := n.disclosure.Begin(n.session, key, n.protectionScope(generation), focused, manual)
+	if outcome == disclosure.Concealed {
+		n.closeProtectedMedia(key)
 	}
-	state := n.history.State()
-	if n.window == nil || !platform.WindowFocused(n.window) || state.ServiceInstanceId == "" {
+	if request == nil {
 		return
 	}
 	session, language := n.session, n.language()
-	lifetime, cancel := context.WithCancel(session)
-	request := &nativeProtectedRow{ctx: lifetime, cancel: cancel}
-	if n.protectedRows == nil {
-		n.protectedRows = make(map[nativeCardKey]*nativeProtectedRow)
-	}
-	n.protectedRows[key] = request
 	n.notice = ""
 	go func() {
-		ctx, cancel := context.WithTimeout(lifetime, 4*time.Second)
+		ctx, cancel := request.ReadContext()
 		defer cancel()
-		params := protocol.DesktopEntryParams{
-			Id: key.id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: true,
-		}
+		params := request.Parameters()
 		if row.ContentType == "image" {
 			size := uint32(historyImageDimension)
 			omitText := true
@@ -143,28 +120,20 @@ func (n *nativeMain) toggleProtectedRow(row protocol.DesktopEntry, generation ui
 			size := uint32(historyRichImageDimension)
 			params.ThumbnailDimension = &size
 		}
-		result, _, err := n.library.reader().Entry(ctx, params)
+		result, state, err := n.library.reader().Entry(ctx, params)
 		var body *nativeProtectedBody
-		if err == nil && ctx.Err() == nil && result.Timestamp == key.timestamp {
+		if err == nil && ctx.Err() == nil && request.Matches(result, state) {
 			body = newProtectedBody(result, language)
 		}
 		n.update(session, func() {
-			if n.protectedRows[key] != request {
-				return
-			}
-			if !platform.WindowFocused(n.window) || n.history.Generation() != generation {
-				n.forgetProtectedRow(key)
-				return
-			}
-			if body == nil {
-				n.forgetProtectedRow(key)
-				if tags := n.tagLibrary; tags != nil && tags.reveal != nil && tags.revealGeneration == generation {
-					tags.reveal[key] = true
-				}
+			focused := n.window != nil && platform.WindowFocused(n.window)
+			switch n.disclosure.Complete(request, n.protectionScope(n.history.Generation()), focused, body, body != nil) {
+			case disclosure.Failed:
+				n.closeProtectedMedia(key)
 				n.notice = n.text("privacy_action_failed", "Could not reveal the sensitive entry")
-				return
+			case disclosure.Concealed:
+				n.closeProtectedMedia(key)
 			}
-			request.body = body
 		})
 	}()
 }

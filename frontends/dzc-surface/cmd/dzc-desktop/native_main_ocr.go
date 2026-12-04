@@ -33,7 +33,7 @@ func (n *nativeMain) ocrSource(row protocol.DesktopEntry) ocr.Source {
 
 func (n *nativeMain) ocrContext(row protocol.DesktopEntry) context.Context {
 	if nativeConcealed(row) {
-		return n.protectedRows[nativeCardKey{row.Id, row.Timestamp}].ctx
+		return n.protectedContext(row)
 	}
 	return n.session
 }

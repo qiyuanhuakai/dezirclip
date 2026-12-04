@@ -5,16 +5,9 @@ import (
 	"time"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
-
-func nativeTextToolEntry(kind string) bool {
-	switch kind {
-	case "", "image", "video", "file", "files":
-		return false
-	default:
-		return true
-	}
-}
 
 func (n *nativeMain) loadMenuTransforms() {
 	if n.session == nil || n.menuTransformsLoading || len(n.transformKinds) > 0 {
@@ -37,26 +30,32 @@ func (n *nativeMain) loadMenuTransforms() {
 
 func (n *nativeMain) copyMenuTransform(row protocol.DesktopEntry, generation uint64, kind string) {
 	protected := nativeConcealed(row)
-	if !n.canOpenHistoryDialog() || n.history.Generation() != generation || !nativeTextToolEntry(row.ContentType) ||
-		protected && !n.canUseProtectedRow(row) {
+	if !n.canOpenHistoryDialog() || n.history.Generation() != generation || protected && !n.canUseProtectedRow(row) {
 		return
 	}
-	n.mutating, n.notice = true, ""
-	session, state := n.session, n.history.State()
+	request, ok := texttransform.PrepareCopy(n.history.State(), row, generation, kind, protected)
+	if !ok {
+		return
+	}
+	session := n.session
 	lifetime := session
 	if protected {
-		lifetime = n.protectedRows[nativeCardKey{row.Id, row.Timestamp}].ctx
+		lifetime = n.protectedContext(row)
 	}
-	params := protocol.DesktopTransformCopyParams{Id: row.Id, ServiceInstanceId: state.ServiceInstanceId,
-		ExpectedEpoch: state.PrivacyEpoch, Kind: kind, Reveal: protected}
+	n.mutating, n.notice = true, ""
+	ports := texttransform.CopyPorts{Write: n.library.CopyTransformed}
+	if platform.NativeWayland() {
+		ports.ForegroundOffer = func(ctx context.Context, params protocol.DesktopTransformCopyParams) error {
+			return n.copyForeground(ctx, protocol.MethodDesktopClipboardTransformOffer, params, params.ServiceInstanceId, params.ExpectedEpoch, func() bool {
+				return request.Current(n.history.State(), n.history.Generation())
+			})
+		}
+	}
 	go func() {
-		ctx, cancel := context.WithTimeout(lifetime, 5*time.Second)
-		defer cancel()
-		err := n.copyForegroundFallback(ctx, n.library.CopyTransformed(ctx, params), protocol.MethodDesktopClipboardTransformOffer,
-			params, params.ServiceInstanceId, params.ExpectedEpoch)
+		err := request.Run(lifetime, ports)
 		n.update(session, func() {
 			n.mutating = false
-			if lifetime.Err() != nil {
+			if lifetime.Err() != nil || !request.Current(n.history.State(), n.history.Generation()) {
 				return
 			}
 			if err != nil {

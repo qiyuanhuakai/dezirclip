@@ -23,8 +23,6 @@ type nativeTagLibrary struct {
 	dialog                         *nativeTagDialog
 	entryDelete                    *nativeTagEntryDeletion
 	batch                          nativeTagBatch
-	reveal                         map[nativeCardKey]bool
-	revealGeneration               uint64
 }
 
 type nativeTagRail struct {
@@ -91,20 +89,11 @@ func (n *nativeMain) retainTagViewAfterDeletion(previous uint64, removed map[int
 	if tags == nil {
 		return
 	}
-	for key := range n.protectedRows {
-		if _, deleted := removed[key.id]; deleted {
-			n.forgetProtectedRow(key)
-		}
+	current := n.history.Generation()
+	for _, key := range n.disclosure.RetainAfterDeletion(n.protectionScope(previous), n.protectionScope(current), removed) {
+		n.closeProtectedMedia(key)
 	}
-	if tags.reveal != nil && tags.revealGeneration == previous {
-		for key := range tags.reveal {
-			if _, deleted := removed[key.id]; deleted {
-				delete(tags.reveal, key)
-			}
-		}
-		tags.revealGeneration = n.history.Generation()
-	}
-	tags.batch.model.RemoveKnown(previous, n.history.Generation(), removed)
+	tags.batch.model.RemoveKnown(previous, current, removed)
 }
 
 func (n *nativeMain) closeTagLibrary() {
@@ -250,7 +239,8 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 	}
 	width, _ := c.Size()
 	selected := tags.Selected != ""
-	if tags.reveal != nil && tags.revealGeneration != n.history.Generation() {
+	scope := n.protectionScope(n.history.Generation())
+	if n.disclosure.HasBatch() && n.disclosure.BatchAt(scope) == nil {
 		n.clearProtectedRows()
 	}
 	compact := n.preferences["app.compact_mode"] == "true"
@@ -263,7 +253,8 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 		manageIcon, manageLabel = "done", n.text("tag_manage_done")
 	}
 	revealIcon, revealLabel := "reveal", n.text("tag_reveal_all")
-	if tags.reveal != nil {
+	revealing := n.disclosure.BatchAt(scope) != nil
+	if revealing {
 		revealIcon, revealLabel = "conceal", n.text("tag_hide_all")
 	}
 	kit.TagToolbar(c, func() {
@@ -297,16 +288,16 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 		{Icon: layoutIcon, Label: layoutLabel, Active: compact, Disabled: n.mutating, Run: func() {
 			n.saveSetting("app.compact_mode", fmt.Sprint(!compact))
 		}},
-		{Icon: revealIcon, Label: revealLabel, Active: tags.reveal != nil,
+		{Icon: revealIcon, Label: revealLabel, Active: revealing,
 			Disabled: !selected || n.mutating || n.history.Reading() || n.history.Failed() || n.history.Count() == 0,
 			Run: func() {
 				n.clearProtectedRows()
-				if revealIcon == "reveal" {
-					tags.reveal, tags.revealGeneration = make(map[nativeCardKey]bool), n.history.Generation()
+				if !revealing {
+					n.disclosure.StartBatch(n.protectionScope(n.history.Generation()))
 				}
 			}},
 		{Icon: manageIcon, Label: manageLabel, Active: tags.batch.model.Enabled(), Disabled: !selected || n.mutating, Run: func() {
-			if tags.reveal == nil {
+			if !revealing {
 				n.clearProtectedRows()
 			}
 			enabled := !tags.batch.model.Enabled()

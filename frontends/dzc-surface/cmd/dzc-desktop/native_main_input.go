@@ -10,6 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -251,7 +252,7 @@ func (n *nativeMain) entryMenu(card ui.Element, row protocol.DesktopEntry, gener
 	n.hover.reset()
 	n.closePreview()
 	bounds := card.Bounds()
-	if nativeTextToolEntry(row.ContentType) && (!nativeConcealed(row) || n.canUseProtectedRow(row)) {
+	if texttransform.TextEntry(row.ContentType) && (!nativeConcealed(row) || n.canUseProtectedRow(row)) {
 		n.loadMenuTransforms()
 	}
 	n.menu.Open(card, func() []uikit.MenuAction { return n.entryMenuActions(row, generation, bounds) })
@@ -275,7 +276,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	if row.ContentType == "rich_text" {
 		actions = append(actions, action(n.text("native_paste_formatted"), contentDisabled, history.PasteFormatted))
 	}
-	textTools := nativeTextToolEntry(row.ContentType)
+	textTools := texttransform.TextEntry(row.ContentType)
 	if textTools {
 		actions = append(actions, uikit.MenuAction{Label: n.text("native_qr_code"), Disabled: contentDisabled,
 			Run: func() { n.openQR(row, generation) }})

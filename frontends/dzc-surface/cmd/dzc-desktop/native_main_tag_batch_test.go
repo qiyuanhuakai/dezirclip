@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 )
@@ -38,14 +39,13 @@ func TestNativeTagFormsCloseAfterHostReplacementAtTheSameEpoch(t *testing.T) {
 }
 
 func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
-	removed, retained := nativeCardKey{id: 7}, nativeCardKey{id: 9}
+	removed, retained := disclosure.Key{ID: 7}, disclosure.Key{ID: 9}
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}
 	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 	n := nativeMain{tagLibrary: tags}
 	n.history.Reset(state, n.historyFilter())
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
-	tags.revealGeneration = n.history.Generation()
-	tags.reveal = map[nativeCardKey]bool{removed: true, retained: true}
+	seedDisclosureExclusions(t, &n, removed, retained)
 	tags.batch.model.SetEnabled(true, n.history.Generation())
 	tags.batch.model.Toggle(7)
 	tags.batch.model.Toggle(9)
@@ -59,21 +59,20 @@ func TestNativeTagDeletionKeepsBulkRevealAndSelection(t *testing.T) {
 		Data:  protocol.EventData{EntryId: &id},
 	}}})
 	if n.history.Count() != 1 || n.history.Row(0).Id != 9 ||
-		tags.revealGeneration != n.history.Generation() || !tags.reveal[retained] || tags.reveal[removed] ||
+		!tagDisclosureExclusionsMatch(t, &n, retained, removed) ||
 		tags.batch.model.Generation() != n.history.Generation() || !tags.batch.model.Includes(9) || tags.batch.model.Includes(7) {
-		t.Fatalf("deletion reset live tag state: rows=%v, reveal=%v, batch=%+v", historyFixtureRows(&n.history), tags.reveal, tags.batch)
+		t.Fatalf("deletion reset live tag state: rows=%v, batch=%+v", historyFixtureRows(&n.history), tags.batch)
 	}
 }
 
 func TestNativeTagDeletionWithTagAssociationsKeepsRevealOnFullRefresh(t *testing.T) {
-	deleted, excluded := nativeCardKey{id: 7}, nativeCardKey{id: 9}
+	deleted, excluded := disclosure.Key{ID: 7}, disclosure.Key{ID: 9}
 	state := protocol.RuntimeState{ServiceInstanceId: "host-a", PrivacyEpoch: 4, HistoryRevision: 6}
 	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work", Sort: "time"}}
 	n := nativeMain{tagLibrary: tags}
 	n.history.Reset(state, n.historyFilter())
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 7}, {Id: 9}})
-	tags.revealGeneration = n.history.Generation()
-	tags.reveal = map[nativeCardKey]bool{deleted: true, excluded: true}
+	seedDisclosureExclusions(t, &n, deleted, excluded)
 	next := state
 	next.HistoryRevision += 2
 	next.EventSequence++
@@ -83,9 +82,8 @@ func TestNativeTagDeletionWithTagAssociationsKeepsRevealOnFullRefresh(t *testing
 		State: next,
 		Data:  protocol.EventData{EntryId: &id},
 	}}})
-	if n.history.Count() != 0 || tags.revealGeneration != n.history.Generation() ||
-		!tags.reveal[excluded] || tags.reveal[deleted] {
-		t.Fatalf("tag reveal choice was lost in the full refresh: rows=%v, reveal=%v", historyFixtureRows(&n.history), tags.reveal)
+	if n.history.Count() != 0 || !tagDisclosureExclusionsMatch(t, &n, excluded, deleted) {
+		t.Fatalf("tag reveal choice was lost in the full refresh: rows=%v", historyFixtureRows(&n.history))
 	}
 }
 
@@ -179,9 +177,7 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: "Tagged fixture", Tags: []string{"Work"}}})
 	setHistoryRows(&n.history, historyFixtureRows(&n.history), 1)
 	n.cardTagColors = map[string]string{}
-	revealed := nativeCardKey{id: 9}
-	tags.revealGeneration = n.history.Generation()
-	tags.reveal = map[nativeCardKey]bool{revealed: true}
+	n.disclosure.StartBatch(n.protectionScope(n.history.Generation()))
 
 	view := ui.NewTester(n.view, 740, 400)
 	view.Key(0, ui.KeyDown)
@@ -189,7 +185,7 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 	if tags.entryDelete == nil || tags.entryDelete.ref.ID() != 9 || n.mutating {
 		t.Fatal("Delete did not request confirmation for the selected row")
 	}
-	if !tags.reveal[revealed] {
+	if n.disclosure.BatchAt(n.protectionScope(n.history.Generation())) == nil {
 		t.Fatal("Opening the confirmation turned off Reveal All")
 	}
 	view.Frame()
@@ -200,7 +196,7 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 	if err := view.Click(n.text("common_cancel")); err != nil || tags.entryDelete != nil || n.mutating {
 		t.Fatalf("Cancel did not dismiss the delete request without mutating history: %v", err)
 	}
-	if !tags.reveal[revealed] {
+	if n.disclosure.BatchAt(n.protectionScope(n.history.Generation())) == nil {
 		t.Fatal("Cancelling the confirmation turned off Reveal All")
 	}
 
@@ -219,17 +215,43 @@ func TestNativeHiddenTagLibraryKeepsNavigationButDismissesActions(t *testing.T) 
 		Navigation: taglibrary.Navigation{Selected: "Work", Sort: "count", Query: "meeting"}, nameQuery: "work",
 		railCollapsed: true,
 		entryDelete:   &nativeTagEntryDeletion{open: true},
-		reveal:        map[nativeCardKey]bool{{id: 7}: true},
 	}
 	tags.batch.model.SetEnabled(true, 0)
 	n := nativeMain{tagLibrary: tags}
+	n.disclosure.StartBatch(n.protectionScope(n.history.Generation()))
 	n.stopSession()
 	restored := n.tagLibrary
 	if restored == nil || restored.Selected != "Work" || restored.Sort != "count" ||
 		restored.Query != "meeting" || restored.nameQuery != "work" || !restored.railCollapsed {
 		t.Fatalf("tag navigation was lost when retiring the visible session: %+v", restored)
 	}
-	if restored.batch.model.Enabled() || restored.entryDelete != nil || restored.reveal != nil {
+	if restored.batch.model.Enabled() || restored.entryDelete != nil || n.disclosure.HasBatch() {
 		t.Fatal("an action or reveal survived beyond its presentation session")
 	}
+}
+
+func seedDisclosureExclusions(t *testing.T, n *nativeMain, keys ...disclosure.Key) {
+	t.Helper()
+	scope := n.protectionScope(n.history.Generation())
+	n.disclosure.StartBatch(scope)
+	for _, key := range keys {
+		if request, _ := n.disclosure.Begin(t.Context(), key, scope, true, true); request == nil {
+			t.Fatal("could not begin the manual reveal fixture")
+		}
+		if _, outcome := n.disclosure.Begin(t.Context(), key, scope, true, true); outcome != disclosure.Concealed {
+			t.Fatal("manual conceal did not exclude the row from bulk reveal")
+		}
+	}
+}
+
+func tagDisclosureExclusionsMatch(t *testing.T, n *nativeMain, excluded, deleted disclosure.Key) bool {
+	t.Helper()
+	scope := n.protectionScope(n.history.Generation())
+	if n.disclosure.BatchAt(scope) == nil {
+		return false
+	}
+	kept, _ := n.disclosure.Begin(t.Context(), excluded, scope, true, false)
+	removed, _ := n.disclosure.Begin(t.Context(), deleted, scope, true, false)
+	n.disclosure.Forget(deleted)
+	return kept == nil && removed != nil
 }

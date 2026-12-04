@@ -354,7 +354,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				n.revealTaggedRow(row, generation)
 			}
 			protected := n.protectedBody(row)
-			if batch != nil && (n.tagLibrary.reveal == nil || n.tagLibrary.revealGeneration != generation) {
+			if batch != nil && n.disclosure.BatchAt(n.protectionScope(generation)) == nil {
 				protected = nil
 			}
 			summary, placeholder := n.cardPresentation(row, protected)

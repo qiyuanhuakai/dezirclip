@@ -358,9 +358,8 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 	authorized := row
 	markup := "<p>Details from the authorized reveal</p>"
 	authorized.HtmlContent = &markup
-	window.protectedRows = map[nativeCardKey]*nativeProtectedRow{
-		key: {cancel: func() {}, body: newProtectedBody(authorized, window.language())},
-	}
+	setHistoryInstance(&window.history, "reveal-fixture")
+	seedProtectedBody(t, &window, authorized, newProtectedBody(authorized, window.language()))
 	view.Frame()
 	if !view.HasText("Details from the authorized reveal") || view.HasText("Details from the original entry") {
 		t.Fatalf("revealed card did not use its authorized body: %v", view.Texts())
@@ -658,7 +657,7 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 			n := nativeMain{tagLibrary: tags, session: context.Background(), preferences: map[string]string{"app.language": "en"}}
 			seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 1})
 			n.cardTagColors = map[string]string{}
-			n.history.Reset(n.history.State(), n.historyFilter())
+			n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "reveal-fixture"}, n.historyFilter())
 			setHistoryRows(&n.history, historyFixtureRows(&n.history), 1)
 			setHistoryRows(&n.history, []protocol.DesktopEntry{
 				{Id: 7, Timestamp: 10, ContentType: "text", Preview: "••••••", Tags: []string{"Work", "sensitive"}},
@@ -677,20 +676,18 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 				click("tag_manage")
 				click("tag_reveal_all")
 			}
-			if !tags.batch.model.Enabled() || tags.reveal == nil {
+			if !tags.batch.model.Enabled() || !n.disclosure.HasBatch() {
 				t.Fatal("batch selection and bulk reveal did not stay active together")
 			}
 			// Supply the body that an authorized reveal read would return.
-			n.protectedRows = map[nativeCardKey]*nativeProtectedRow{{id: 7, timestamp: 10}: {
-				cancel: func() {}, body: &nativeProtectedBody{summary: "Revealed Work entry"},
-			}}
+			seedProtectedBody(t, &n, n.history.Row(0), &nativeProtectedBody{summary: "Revealed Work entry"})
 			view.Frame()
 			if _, ok := view.Find("Revealed Work entry"); !ok {
 				t.Fatal("bulk-revealed content was hidden in batch mode")
 			}
 			click("tag_select_all")
 			click("tag_hide_all")
-			if !tags.batch.model.Enabled() || !tags.batch.model.Includes(7) || tags.reveal != nil {
+			if !tags.batch.model.Enabled() || !tags.batch.model.Includes(7) || n.disclosure.HasBatch() {
 				t.Fatal("hiding protected content changed the batch selection")
 			}
 			if _, ok := view.Find("Revealed Work entry"); ok {

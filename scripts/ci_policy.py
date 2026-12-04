@@ -106,7 +106,14 @@ GO_CONTROLLER_CASES = {
         "TestEntryEditorConflictKeepsConfirmedDraft",
         "TestEntryEditorAdditionPreservesOriginalTagAndIgnoresLateSave",
     ),
+    "desktop/disclosure": (
+        "TestRevealRejectsLateRequestAndReplacementAuthority",
+        "TestBatchKeepsOnlyCurrentReadyBodiesAfterDeletion",
+    ),
+    "desktop/filetransfer": ("TestDropKeepsOriginalPathsAndNeverRepeatsUnknownDelivery",),
+    "desktop/texttransform": ("TestTransformCopyKeepsRevealAuthorityUntilTheOffer",),
     "desktop/history": (
+        "TestHistoryIgnoresLateRevisionAfterAnIndependentPage",
         "TestHistoryFencesRowsAcrossPresentationAndPrivacyChanges",
         "TestHistoryRangeDoesNotMixRevisions",
         "TestHistoryKeepsNoRowsAcrossUnknownRevisions",

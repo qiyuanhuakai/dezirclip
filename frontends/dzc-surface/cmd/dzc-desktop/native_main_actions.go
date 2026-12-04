@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/filetransfer"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
@@ -135,32 +136,29 @@ func (n *nativeMain) verifyHistoryDeletion(ctx context.Context, ref history.Entr
 }
 
 func (n *nativeMain) dropFiles(paths []string) {
-	state := n.history.State()
-	if n.session == nil || n.history.Failed() || state.ServiceInstanceId == "" || len(paths) == 0 || len(paths) > 256 {
+	if n.session == nil || n.history.Failed() {
 		return
 	}
-	unique := make(map[string]struct{}, len(paths))
-	files := make([]string, 0, len(paths))
-	for _, path := range paths {
-		if _, ok := unique[path]; !ok {
-			unique[path] = struct{}{}
-			files = append(files, path)
-		}
-	}
-	params := protocol.FileDropParams{
-		Paths: files, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+	request, ok := filetransfer.PrepareDrop(n.history.State(), paths)
+	if !ok {
+		return
 	}
 	session := n.session
 	go func() {
-		ctx, cancel := context.WithTimeout(session, 4*time.Second)
-		defer cancel()
-		saved, err := n.library.dropFiles(ctx, params)
-		switch {
-		case err != nil:
-			n.update(session, func() { n.notice = n.text("native_drop_failed") })
-		case saved:
-			n.update(session, func() { n.notice = n.text("native_drop_saved") })
+		saved, err := request.Run(session, n.library.dropFiles)
+		if err == nil && !saved {
+			return
 		}
+		n.update(session, func() {
+			if !request.Current(n.history.State()) {
+				return
+			}
+			if err != nil {
+				n.notice = n.text("native_drop_failed")
+			} else {
+				n.notice = n.text("native_drop_saved")
+			}
+		})
 	}()
 }
 
@@ -200,6 +198,10 @@ func (n *nativeMain) copyForegroundFallback(
 	if !platform.NativeWayland() || !errors.As(previous, &remote) || remote.Code != protocol.WireErrorCodeUnsupportedCapability {
 		return previous
 	}
+	return n.copyForeground(ctx, method, params, instance, epoch, nil)
+}
+
+func (n *nativeMain) copyForeground(ctx context.Context, method protocol.Method, params any, instance string, epoch uint64, current func() bool) error {
 	owner, err := n.library.owner.DesktopConnection(ctx)
 	if err != nil {
 		return err
@@ -216,7 +218,8 @@ func (n *nativeMain) copyForegroundFallback(
 	err = errors.New("clipboard requires the focused window")
 	mygo.RunOnMain(func() {
 		if ctx.Err() != nil || n.window == nil || !n.window.IsFocused() || !n.window.IsVisible() ||
-			n.history.State().ServiceInstanceId != instance || n.history.State().PrivacyEpoch != epoch {
+			n.history.State().ServiceInstanceId != instance || n.history.State().PrivacyEpoch != epoch ||
+			current != nil && !current() {
 			return
 		}
 		err = mygo.Clipboard.Write(data)

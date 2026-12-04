@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
@@ -103,16 +104,12 @@ func TestNativeProtectedRowsExpireOutsideTheirVisibleVersion(t *testing.T) {
 	offscreen := protocol.DesktopEntry{Id: 5, Timestamp: 42}
 	n := nativeMain{}
 	setHistoryRows(&n.history, []protocol.DesktopEntry{visible, changed, offscreen})
-	n.protectedRows = make(map[nativeCardKey]*nativeProtectedRow)
-	add := func(key nativeCardKey) context.Context {
-		ctx, cancel := context.WithCancel(context.Background())
-		t.Cleanup(cancel)
-		n.protectedRows[key] = &nativeProtectedRow{cancel: cancel, body: &nativeProtectedBody{}}
-		return ctx
-	}
-	shown := add(nativeCardKey{visible.Id, visible.Timestamp})
-	previous := add(nativeCardKey{changed.Id, changed.Timestamp - 1})
-	hidden := add(nativeCardKey{offscreen.Id, offscreen.Timestamp})
+	setHistoryInstance(&n.history, "reveal-fixture")
+	shown := seedProtectedBody(t, &n, visible, &nativeProtectedBody{})
+	previousRow := changed
+	previousRow.Timestamp--
+	previous := seedProtectedBody(t, &n, previousRow, &nativeProtectedBody{})
+	hidden := seedProtectedBody(t, &n, offscreen, &nativeProtectedBody{})
 
 	n.pruneProtectedRows(0, 1)
 	if shown.Err() != nil || n.protectedBody(visible) == nil {
@@ -498,4 +495,14 @@ func setHistoryRowTags(model *history.Controller, index int, tags []string) {
 	rows := historyFixtureRows(model)
 	rows[index].Tags = tags
 	setHistoryRows(model, rows)
+}
+
+func seedProtectedBody(t *testing.T, n *nativeMain, row protocol.DesktopEntry, body *nativeProtectedBody) context.Context {
+	t.Helper()
+	scope := n.protectionScope(n.history.Generation())
+	request, _ := n.disclosure.Begin(t.Context(), protectedRowKey(row), scope, true, true)
+	if request == nil || n.disclosure.Complete(request, scope, true, body, true) != disclosure.Revealed {
+		t.Fatal("failed to complete the reveal fixture")
+	}
+	return n.protectedContext(row)
 }

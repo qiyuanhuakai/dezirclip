@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo"
-	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/filetransfer"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
@@ -22,17 +22,15 @@ func (l *Library) DropFiles(ctx context.Context, params protocol.FileDropParams)
 	return err
 }
 
-func (l *Library) dropFiles(ctx context.Context, params protocol.FileDropParams) (savedToHistory bool, err error) {
-	if fileDragPending.Load() {
-		return false, nil
-	}
-	err = application.DropFiles(ctx, l.owner, params)
-	var remote *client.RemoteError
-	if platform.NativeWayland() && errors.As(err, &remote) && remote.Code == protocol.WireErrorCodeUnsupportedCapability {
-		err = application.ImportDroppedFiles(ctx, l.owner, params)
-		return err == nil, err
-	}
-	return false, err
+func (l *Library) dropFiles(ctx context.Context, params protocol.FileDropParams) (bool, error) {
+	return filetransfer.DispatchDrop(ctx, params, platform.NativeWayland(), fileDragPending.Load(),
+		func(ctx context.Context, params protocol.FileDropParams) error {
+			return application.DropFiles(ctx, l.owner, params)
+		},
+		func(ctx context.Context, params protocol.FileDropParams) error {
+			return application.ImportDroppedFiles(ctx, l.owner, params)
+		},
+	)
 }
 
 func (l *Library) DragFiles(ctx context.Context, params protocol.FileDragParams) error {

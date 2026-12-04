@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/charactersend"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
@@ -55,7 +56,7 @@ type nativeMain struct {
 	ocrEngine             *protocol.OcrEngineInfo
 	ocrEngineLoading      bool
 	ocrEngineFailed       bool
-	protectedRows         map[nativeCardKey]*nativeProtectedRow
+	disclosure            disclosure.Controller[*nativeProtectedBody]
 	cardTagColors         map[string]string
 	readingTagColors      bool
 	tagColorRevision      uint64
@@ -583,21 +584,12 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			n.resetPreviewInteraction()
 			n.retainTagViewAfterDeletion(historyUpdate.PreviousGeneration, historyUpdate.Affected)
 		} else {
-			var tagReveal map[nativeCardKey]bool
-			if tags := n.tagLibrary; deletionOnly && tags != nil && tags.revealGeneration == historyUpdate.PreviousGeneration {
-				tagReveal = tags.reveal
+			var batch *disclosure.Batch
+			if deletionOnly && n.tagLibrary != nil {
+				batch = n.disclosure.BatchAt(n.protectionScope(historyUpdate.PreviousGeneration))
 			}
 			n.resetPreviewSelection()
-			if tagReveal != nil {
-				// Fetch the remaining rows and authorize their details again
-				// against the current epoch, keeping the user's tag view choice.
-				for key := range tagReveal {
-					if _, deleted := historyUpdate.Removed[key.id]; deleted {
-						delete(tagReveal, key)
-					}
-				}
-				n.tagLibrary.reveal, n.tagLibrary.revealGeneration = tagReveal, n.history.Generation()
-			}
+			n.disclosure.ContinueBatch(batch, n.protectionScope(n.history.Generation()), historyUpdate.Removed)
 		}
 		if !historyUpdate.RetainedRange && n.historyScroll.Y <= 0 {
 			n.list.Reset()
