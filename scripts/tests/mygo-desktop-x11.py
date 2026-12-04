@@ -2384,6 +2384,9 @@ with open(sys.argv[1], 'r+') as document:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:
                 check_idle(desktop)
+            elif '--history-performance' in sys.argv[3:]:
+                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure'](
+                    desktop, home, globals())
             elif '--move-profile' in sys.argv[3:]:
                 check_profile_move(desktop, home, native_main=native_main)
             else:
