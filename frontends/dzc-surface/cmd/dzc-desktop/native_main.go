@@ -24,6 +24,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/themefiles"
 	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
@@ -103,7 +104,7 @@ type nativeMain struct {
 	privacyRules          nativePrivacyRules
 	privacyDialog         *nativePrivacyDialog
 	shortcut              *nativeShortcutForm
-	savingShortcut        bool
+	shortcutSave          shortcutsettings.Controller
 	shortcutErrKey        string
 	shortcutErrText       string
 	queueCount            pastequeue.Controller
@@ -201,7 +202,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.closeBackup()
 	n.closePrivacyDialog()
 	n.cancelShortcut()
-	n.savingShortcut = false
+	n.shortcutSave.Retire()
 	n.shortcutErrKey, n.shortcutErrText = "", ""
 	n.winV.RetirePresentation()
 	n.queueCount = pastequeue.Controller{}

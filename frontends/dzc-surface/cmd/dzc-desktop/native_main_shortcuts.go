@@ -30,7 +30,7 @@ type nativeShortcutForm struct {
 
 func (n *nativeMain) shortcutAvailable() bool {
 	return n.shortcutRecorderSupported() && n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating &&
-		n.shortcut == nil && !n.savingShortcut && n.privacyDialog == nil && n.backup == nil && !n.winV.Changing()
+		n.shortcut == nil && !n.shortcutSave.Pending() && n.privacyDialog == nil && n.backup == nil && !n.winV.Changing()
 }
 
 func (n *nativeMain) shortcutRecorderSupported() bool {
@@ -400,33 +400,32 @@ func (n *nativeMain) shortcutError(err error) string {
 	return n.text("hotkey_unavailable")
 }
 
+type nativeShortcutPorts struct {
+	*DesktopShell
+	*Library
+}
+
 func (n *nativeMain) saveNativeShortcut(key, value string) {
 	if !n.shortcutAvailable() {
 		return
 	}
-	session, state := n.session, n.history.State()
-	n.savingShortcut = true
+	session := n.session
+	write := n.shortcutSave.Begin(preferenceScope(n.history.State()), key, value)
+	if write == nil {
+		return
+	}
+	ports := nativeShortcutPorts{DesktopShell: n.shell, Library: n.library}
 	n.shortcutErrKey, n.shortcutErrText = "", ""
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 15*time.Second)
 		defer cancel()
-		var err error
-		saved := value
-		switch key {
-		case mainShortcutSetting:
-			err = n.shell.SetMainHotkeys(ctx, value, state.PrivacyEpoch)
-		case "app.search_hotkey":
-			err = n.shell.SetSearchHotkey(ctx, value, state.PrivacyEpoch)
-		case "app.sequential_hotkey", "app.rich_paste_hotkey":
-			err = n.shell.SetPasteHotkey(ctx, key, value, state.PrivacyEpoch)
-		case "app.privacy_session_hotkey":
-			saved, err = n.library.SetPrivacyHotkey(ctx, value)
-		default:
-			err = n.shell.SetPanelHotkey(ctx, key, value, state.PrivacyEpoch)
-		}
+		saved, err := write.Save(ctx, ports)
 		n.updateIfChanged(session, func() bool {
+			wasPending := n.shortcutSave.Pending()
 			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
-			n.savingShortcut = false
+			if !n.shortcutSave.Finish(write, preferenceScope(n.history.State())) {
+				return n.showSettings && wasPending && !n.shortcutSave.Pending()
+			}
 			if err != nil {
 				n.reportShortcutError(key, n.shortcutError(err))
 			} else {

@@ -10,9 +10,10 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
 )
 
-const mainShortcutSetting = "app.hotkey"
+const mainShortcutSetting = shortcutsettings.MainKey
 const maxMainHotkeyBytes = 2064
 
 func (s *DesktopShell) SetMainHotkeys(ctx context.Context, hotkeys string, epoch uint64) error {

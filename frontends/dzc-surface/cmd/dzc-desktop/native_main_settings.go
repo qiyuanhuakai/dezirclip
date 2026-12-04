@@ -197,7 +197,7 @@ func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) 
 func (n *nativeMain) settingsResetUnavailable() bool {
 	return n.preferenceUnavailable("") || n.preferenceController.HasWrites() ||
 		n.sourceExclusions.Pending() || n.customPrivacyRules.Pending() ||
-		n.capturing || n.savingShortcut || n.appearanceChanging() || n.queueCount.View().Clearing
+		n.capturing || n.shortcutSave.Pending() || n.appearanceChanging() || n.queueCount.View().Clearing
 }
 
 func (n *nativeMain) confirmSettingsReset(reset *preferences.Reset) {
