@@ -1548,6 +1548,7 @@ jobs:
           $baseline = '02d378d1e397ce996bf544791ff2a05d9b1da912'
           $candidate = 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a'
           $order = @($baseline, $candidate, $candidate, $baseline)
+          $missedPages = 0
           for ($index = 0; $index -lt $order.Count; $index++) {
             $directory = Join-Path $builds $order[$index]
             $desktop = Join-Path $directory 'dzc-desktop.exe'
@@ -1561,11 +1562,13 @@ jobs:
             $file = Join-Path $reports ('{0:00}-{1}.json' -f ($index + 1), $order[$index])
             powershell -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ./scripts/tests/mygo-desktop-windows.ps1 -Desktop $desktop -HistoryPerformanceReport $file
             $report = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
-            if ($report.status -ne 'passed' -or $report.component_sha256 -cne $proof.sha256 -or
+            if ($report.status -notin @('passed', 'partial') -or $report.component_sha256 -cne $proof.sha256 -or
                 $report.searches.Count -ne 12 -or $report.reopens.Count -ne 3) {
               throw 'Incomplete native history comparison arm'
             }
+            if ($report.pagination.status -ne 'passed') { $missedPages++ }
           }
+          if ($missedPages) { throw "Pagination was not observed in $missedPages arms; preserve all observations for diagnosis" }
       - name: Preserve MyGo main history evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -1578,6 +1581,7 @@ jobs:
             scripts/performance/compare_windows_mygo_main_history.py
             ${{ runner.temp }}/dezirclip-mygo-history-builds/*/*.json
             ${{ runner.temp }}/dezirclip-mygo-history-reports/*.json
+            ${{ runner.temp }}/dezirclip-mygo-history-reports/*.png
           if-no-files-found: error
 
 

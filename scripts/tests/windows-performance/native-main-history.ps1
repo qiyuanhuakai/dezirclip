@@ -95,6 +95,23 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             }
         }
     }
+    $recordFrame = {
+        param([string]$Name)
+        & $foreground
+        $bounds = [MyGoInput+Rect]::new()
+        if (![MyGoInput]::GetWindowRect($originalHandle, [ref]$bounds)) { throw 'Original window bounds are unavailable' }
+        $width = $bounds.right - $bounds.left
+        $height = $bounds.bottom - $bounds.top
+        if ($width -le 0 -or $height -le 0 -or $width -gt 1920 -or $height -gt 1200) {
+            throw 'Unexpected synthetic window frame dimensions'
+        }
+        $frame = [Drawing.Bitmap]::new($width, $height)
+        $graphics = [Drawing.Graphics]::FromImage($frame)
+        try {
+            $graphics.CopyFromScreen($bounds.left, $bounds.top, 0, 0, $frame.Size)
+            $frame.Save([IO.Path]::ChangeExtension($Path, $Name + '.png'), [Drawing.Imaging.ImageFormat]::Png)
+        } finally { $graphics.Dispose(); $frame.Dispose() }
+    }
     $search = {
         param([int]$Number)
         $field = Wait-Until $editor 'Expected editable native search field'
@@ -144,6 +161,7 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             @($report.pending_pagination.initial_ids | Where-Object { $_ -le 72 }).Count) {
             throw 'Native history was not on the first loaded page before navigation'
         }
+        & $recordFrame 'before-page'
         $watch = [Diagnostics.Stopwatch]::StartNew()
         for ($issued = 1; $issued -le 80; $issued++) {
             & $foreground
@@ -157,11 +175,20 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             }
             $report.pending_pagination.keypresses = $issued
             if ($ids | Where-Object { $_ -le 72 }) {
-                $report.pagination = [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; keypresses = $issued; visible_ids = $ids }
+                $report.pagination = [ordered]@{
+                    status = 'passed'; ms = $watch.Elapsed.TotalMilliseconds; keypresses = $issued; visible_ids = $ids
+                }
                 break
             }
         }
-        if (!$report.pagination) { throw 'Native keyboard navigation never reached the next page' }
+        if (!$report.pagination) {
+            $report.pagination = [ordered]@{
+                status = 'not_observed'; keypresses = $report.pending_pagination.keypresses
+                visible_ids = $report.pending_pagination.last_ids
+                lowest_visible_id = $report.pending_pagination.lowest_visible_id
+            }
+        }
+        & $recordFrame 'after-page'
         $report.Remove('pending_pagination')
         $null = & $search 9
         $null = & $search 0
@@ -180,7 +207,7 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             $report.reopens += $watch.Elapsed.TotalMilliseconds
         }
         $report.reopened_resources = @(& $snapshot)
-        $report.status = 'passed'
+        $report.status = if ($report.pagination.status -eq 'passed') { 'passed' } else { 'partial' }
     } catch {
         $report.error = $_.Exception.Message
         throw
