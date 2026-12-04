@@ -15,6 +15,7 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
         component_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
         rows = 112
         initial_page = 40
+        wheel_input = 'original-window-mouse-wheel-message'
         observation_delay_ms = 20
         stale_accessibility_reads = 0
         searches = @()
@@ -132,8 +133,17 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             $report.searches += & $search $number
         }
         $null = & $search 0
-        $firstRow = Wait-Until { @(& $visibleRows) | Select-Object -First 1 } 'Expected the original native first row' 5 20
-        $point = $firstRow.bounds
+        $historyName = [Windows.Automation.PropertyCondition]::new(
+            [Windows.Automation.AutomationElement]::NameProperty, 'Clipboard history')
+        $point = Wait-Until {
+            & $readUI {
+                param($tree)
+                $history = $tree.FindFirst($scope, $historyName)
+                if ($history -and !$history.Current.IsOffscreen -and !$history.Current.BoundingRectangle.IsEmpty) {
+                    $history.Current.BoundingRectangle
+                }
+            }
+        } 'Expected the original native history viewport' 5 20
         $cursorPoint = [MyGoInput+Point]::new()
         $cursorPoint.x = [int]($point.Left + $point.Width/2)
         $cursorPoint.y = [int]($point.Top + $point.Height/2)
@@ -141,18 +151,35 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             throw 'Native history viewport is obscured before wheel input'
         }
         & $foreground
-        $null = [MyGoInput]::SetCursorPos($cursorPoint.x, $cursorPoint.y)
+        $report.pending_pagination = [ordered]@{
+            x = $cursorPoint.x; y = $cursorPoint.y
+            initial_ids = @((& $visibleRows).id | Where-Object { $null -ne $_ })
+            last_ids = @()
+            lowest_visible_id = 112
+            wheel_events = 0
+        }
+        if ($report.pending_pagination.initial_ids -notcontains 112 -or
+            @($report.pending_pagination.initial_ids | Where-Object { $_ -le 72 }).Count) {
+            throw 'Native history was not on the first loaded page before wheel input'
+        }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         for ($issued = 1; $issued -le 120; $issued++) {
-            [MyGoInput]::mouse_event(0x800, 0, 0, ([uint32]::MaxValue - 119), [UIntPtr]::Zero)
+            [MyGoInput]::SendHistoryWheel($originalHandle, $cursorPoint)
             Start-Sleep -Milliseconds 20
             $ids = @((& $visibleRows).id | Where-Object { $null -ne $_ })
+            if ($ids.Count) {
+                $report.pending_pagination.last_ids = $ids
+                $report.pending_pagination.lowest_visible_id = [Math]::Min(
+                    $report.pending_pagination.lowest_visible_id, ($ids | Measure-Object -Minimum).Minimum)
+            }
+            $report.pending_pagination.wheel_events = $issued
             if ($ids | Where-Object { $_ -le 72 }) {
                 $report.pagination = [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; wheel_events = $issued; visible_ids = $ids }
                 break
             }
         }
         if (!$report.pagination) { throw 'Native wheel input never reached the next page' }
+        $report.Remove('pending_pagination')
         $null = & $search 9
         $null = & $search 0
         $report.visible_resources = @(& $snapshot)

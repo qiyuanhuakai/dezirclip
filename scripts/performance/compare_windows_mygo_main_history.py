@@ -44,6 +44,7 @@ def summarize(builds, reports):
         arm = load(path)
         require(arm['status'] == 'passed' and arm['kind'] == 'windows_mygo_main_history_arm'
                 and arm['workflow_revision'] in identity and arm['rows'] == 112 and arm['initial_page'] == 40
+                and arm['wheel_input'] == 'original-window-mouse-wheel-message'
                 and arm['component_sha256'] == build['executable_sha256']['dzc-desktop.exe'],
                 'The original Native acceptance, source identity or input scope does not qualify')
         sessions.add((arm['run_id'], arm['run_attempt']))
