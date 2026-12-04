@@ -2478,6 +2478,9 @@ with open(sys.argv[1], 'r+') as document:
             elif {'--history-actions-performance', '--tauri-history-actions-performance'}.intersection(sys.argv[3:]):
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_actions'](
                     desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:])
+            elif '--hover-preview-performance' in sys.argv[3:]:
+                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_hover_preview'](
+                    desktop, home, globals())
             elif '--move-profile' in sys.argv[3:]:
                 check_profile_move(desktop, home, native_main=native_main)
             else:

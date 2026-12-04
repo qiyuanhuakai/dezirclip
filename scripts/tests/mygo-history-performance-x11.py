@@ -252,6 +252,129 @@ def measure(desktop, home, fixture, *, tauri=False):
     print('history_performance ' + json.dumps(result, separators=(',', ':')), flush=True)
 
 
+def measure_hover_preview(desktop, home, fixture):
+    import gi
+    gi.require_version('Atspi', '2.0')
+    gi.require_version('Gdk', '3.0')
+    from gi.repository import Atspi, Gdk, GdkX11
+    from PIL import Image
+
+    cli = desktop.with_name('dzc')
+    source = home / 'hover-preview.png'
+    with Image.new('RGB', (1600, 1000), (255, 0, 255)) as image:
+        image.paste((0, 255, 0), (800, 0, 1600, 1000))
+        image.save(source)
+    subprocess.run([cli, 'add', '@' + str(source), '--type', 'image'],
+                   stdout=subprocess.DEVNULL, check=True, timeout=10)
+    with sqlite3.connect(home / 'data/clipboard.db') as db:
+        db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", [
+            ('app.language', 'en'), ('app.theme', 'macos'), ('app.color_mode', 'light'),
+            ('app.compact_mode', 'false'), ('app.idle_destroy_enabled', 'false'),
+            ('app.update_auto_check', 'false'), ('app.edge_docking', 'false'),
+            ('app.hotkey', 'Ctrl+Shift+F8'), ('app.preview_opacity', '100'),
+        ])
+    report = {
+        'schema_version': 1, 'scope': 'native-x11-hover-image-preview',
+        'renderer': binary_identity(desktop, ['--build-info']),
+        'cli': binary_identity(cli, ['build-info', '--json']),
+        'service': binary_identity(desktop.with_name('dzc-service'), ['--build-info']),
+        'fixture_sha256': binary_identity(source)['sha256'], 'poll_ms': POLL_SECONDS * 1000,
+        'hidden_wait_ms': 120, 'samples': [],
+    }
+    screen = Gdk.Screen.get_default()
+    display = screen.get_display()
+    pointer = display.get_default_seat().get_pointer()
+
+    def move(x, y):
+        pointer.warp(screen, x, y)
+        display.sync()
+
+    def card_bounds():
+        for node, label, interfaces, _ in fixture['mygo_nodes'](Atspi, desktop):
+            if label == 'Clipboard image thumbnail' and node.get_role() == Atspi.Role.IMAGE:
+                bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+                if bounds.width > 0 and bounds.height > 0:
+                    return bounds
+
+    def preview_window():
+        windows = subprocess.check_output(['xwininfo', '-root', '-tree'], text=True)
+        return next((int(line.strip().split()[0], 16) for line in windows.splitlines()
+                     if '"DezirClip 悬浮预览"' in line), None)
+
+    def mapped(xid):
+        return xid and 'Map State: IsViewable' in subprocess.run(
+            ['xwininfo', '-id', str(xid)], text=True, capture_output=True).stdout
+
+    def frame_contains_image(xid):
+        if not mapped(xid):
+            return False
+        frame = GdkX11.X11Window.foreign_new_for_display(display, xid)
+        if not frame:
+            return False
+        pixels = Gdk.pixbuf_get_from_window(frame, 0, 0, frame.get_width(), frame.get_height())
+        if not pixels:
+            return False
+        data, stride, channels = pixels.get_pixels(), pixels.get_rowstride(), pixels.get_n_channels()
+        colors = [0, 0]
+        for y in range(8, pixels.get_height() - 8, 12):
+            for x in range(8, pixels.get_width() - 8, 12):
+                offset = y * stride + x * channels
+                red, green, blue = data[offset:offset + 3]
+                if red >= 230 and green <= 24 and blue >= 230:
+                    colors[0] += 1
+                if red <= 24 and green >= 230 and blue <= 24:
+                    colors[1] += 1
+        return min(colors) >= 12
+
+    move(2, 2)
+    subprocess.run([cli, 'service', 'start', '--no-capture', '--json'],
+                   stdout=subprocess.DEVNULL, check=True, timeout=10)
+    with fixture['observed_service_cleanup'](cli):
+        peer = json.loads(subprocess.check_output([cli, 'service', 'desktop-endpoint'], timeout=5))
+        process = subprocess.Popen([desktop, '--show'], stdout=subprocess.DEVNULL)
+        try:
+            def main_window():
+                return fixture['visible_main_window'](process.pid, desktop)
+
+            main = observe(main_window, 'visible native main', timeout=15)
+            owner = subprocess.check_output(['xprop', '-id', str(main), '_NET_WM_PID'], text=True)
+            processes = [(process.pid, 'resident'), (int(owner.split()[-1]), 'renderer'), (peer['pid'], 'service')]
+            report['original'] = resource_snapshot(processes)
+            report['window'] = main
+            for cycle in range(6):
+                try:
+                    rect = observe(card_bounds, 'accessible history thumbnail')
+                except AssertionError:
+                    print([(label, node.get_role().value_nick) for node, label, _, _ in
+                           fixture['mygo_nodes'](Atspi, desktop) if label], flush=True)
+                    raise
+                assert not mapped(preview_window()), 'A preview was visible before the hover'
+                start = time.monotonic()
+                move(rect.x + rect.width // 2, rect.y + rect.height // 2)
+                xid = observe(lambda: (window := preview_window()) and mapped(window) and window, 'mapped hover preview')
+                mapped_ms = (time.monotonic() - start) * 1000
+                observe(lambda: frame_contains_image(xid), 'rendered hover preview image')
+                report['samples'].append({'cycle': cycle, 'mapped_ms': mapped_ms,
+                                          'image_ms': (time.monotonic() - start) * 1000})
+                if cycle == 5:
+                    break
+                move(2, 2)
+                for visible in (False, True):
+                    fixture['send_x11_shortcut'](Atspi, Gdk, (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8))
+                    observe(lambda: bool(main_window()) is visible, 'native main visibility')
+                    if not visible:
+                        observe(lambda: not mapped(xid), 'closed hover preview')
+                        time.sleep(.12)
+                assert main_window() == main, 'Reopen replaced the measured main window'
+            report['after'] = resource_snapshot(processes)
+            assert [p['start_ticks'] for p in report['original']] == [p['start_ticks'] for p in report['after']]
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=15)
+    print('hover_preview_performance ' + json.dumps(report, separators=(',', ':')), flush=True)
+
+
 def measure_actions(desktop, home, fixture, *, tauri=False):
     import gi
     gi.require_version('Atspi', '2.0')

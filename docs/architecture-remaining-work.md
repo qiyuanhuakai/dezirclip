@@ -829,6 +829,20 @@ DezirClip `756457dd` 固定两端组件库到该提交。旧 WebView 构建复�
 Windows UIA、系统读屏和真实原生 IME 仍需单独验收。
 [产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47381954561)
 
+### G3 设置滑块
+
+组件库 `51fd991` 的 Web 公共滑块和设置滑块共用范围输入与进度样式，Native 的公共和
+设置滑块共用绘制实现。两端的填充从当前布局方向的起点开始。独立 Web 消费者通过真实
+键盘事件检查了 RTL 下的方向键、Home、End、值的单位和禁用态，Native 测试比对了两种
+方向的实绘像素。Windows 和 Linux 的独立包消费验收通过。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47405376813)
+
+DezirClip `e9035190` 固定两端组件库到同一提交。生产 WebView 和真实 X11 MyGo 窗口
+均用键盘将透明度改为 100%、99% 和 0%，并核对设置保存。WebView 读取到带单位的
+可访问值，MyGo 通过 AT-SPI 定位滑块并确认操作后保留原窗口。候选的 Windows 和
+Linux 源码验收首次运行通过，工作流用时 13 分 38 秒。
+[产品源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47406481523)
+
 ### G3 标签页与展开控件
 
 WebView 设置的捕获文件复制、搜索框、回到顶部、表情、方向键选项、隐私保护和 OCR
@@ -1220,3 +1234,27 @@ p50 / p95 为基线 393.31 / 434.25 ms、候选 408.05 / 441.83 ms。每版仅�
 `r8-windows-mygo-thumbnail-47399362527.zip`，SHA-256 为
 `2e9061fb8d873b4d79cb09e546659ba4a44e8d1087329402c8e483f5d1ddae79`。
 [复算脚本](https://github.com/qiyuanhuakai/dezirclip/blob/4f3563af09505c8a81ed945ad17250bbd94305ec/scripts/performance/compare_windows_mygo_thumbnails.py)
+
+### Linux X11 MyGo 悬浮图片预览
+
+基线 `02d378d1` 和候选 `e9035190` 在同一 WSL2 x86_64 主机上使用 Xvfb、Openbox 与
+软件绘制，固定 CLI／Service 为 `33e57cbb`。两版各启动十次，按五组「基线、候选、
+候选、基线」顺序运行。每次使用相同的 1600 × 1000 合成 PNG、FlatWhite 浅色和非紧凑
+布局。首次悬浮后，连续五次隐藏原主窗口 120 ms 再唤出。全程核对主窗口以及驻留、
+渲染和 Service 进程身份。120 次均在预览窗口中观察到两块测试色。
+
+| 从指针移入缩略图起计 | 每版样本 | 基线 p50 / p95，ms | 候选 p50 / p95，ms |
+| --- | ---: | ---: | ---: |
+| 首次悬浮预览窗口可见 | 10 | 611.10 / 707.24 | 635.55 / 694.69 |
+| 首次悬浮预览图片可见 | 10 | 653.94 / 752.36 | 669.67 / 736.59 |
+| 唤出后悬浮预览窗口可见 | 50 | 643.98 / 703.76 | 647.75 / 697.04 |
+| 唤出后悬浮预览图片可见 | 50 | 654.97 / 716.30 | 659.62 / 715.77 |
+
+计时包含应用的悬浮等待，按 20 ms 间隔加探测开销观察，从主窗口已唤出后的悬浮开始。
+唤出后完整图片的中位数相差 4.65 ms，p95 相差 0.53 ms，均小于观察间隔。首次悬浮的
+p95 为十次中的最大值。这个场景的结果适用于虚拟显示器中的单张图片预览，低性能实体机
+上的拖动和缩略图加载仍需分别测量。
+
+20 份原始报告和日志、测量入口、环境记录与复算结果保存在
+`r8-x11-mygo-hover-preview.zip`，SHA-256 为
+`7f64a0ca980aedcb12f8013f6abd79c55d23eaf3d741a7152c3b72cc1b13c64a`。
