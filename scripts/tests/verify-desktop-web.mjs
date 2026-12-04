@@ -225,6 +225,9 @@ try {
           window.__dezirclipSmokePrivacyPrompt = args.message;
           return "Yes";
         }
+        if (command === "plugin:dialog|save" && args.options.defaultPath === "clipboard-export.dzc") {
+          return "/fixture/clipboard-export.dzc";
+        }
         if (command === "privacy_feedback") {
           window.__dezirclipSmokePrivacyFeedback.push(args);
           epoch++;
@@ -441,6 +444,19 @@ try {
     shell: getComputedStyle(document.body).fontFamily,
   }));
   assert.equal(fonts.field, fonts.shell, "the backup field should use the settings interface font");
+  await backup.getByRole("radio", { name: "Encrypted backup" }).check();
+  const path = backup.getByRole("textbox", { name: "DB Path", exact: true });
+  assert.equal(await path.evaluate(input => input.readOnly), true);
+  await backup.getByRole("button", { name: "Browse File..." }).click();
+  await page.waitForFunction(() => document.querySelector(".data-input-path")?.value === "/fixture/clipboard-export.dzc");
+  const passphrase = backup.getByLabel("Encryption passphrase", { exact: true });
+  assert.equal(await passphrase.getAttribute("type"), "password");
+  await passphrase.fill("short");
+  await backup.getByRole("button", { name: "Export Clipboard History", exact: true }).click();
+  assert.equal(await passphrase.getAttribute("aria-invalid"), "true");
+  assert.equal(await passphrase.evaluate(input =>
+    document.getElementById(input.getAttribute("aria-errormessage"))?.textContent),
+    "Passphrase must be at least 12 characters");
   await page.keyboard.press("Escape");
   await backup.waitFor({ state: "detached", timeout: 5000 });
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
@@ -879,7 +895,7 @@ try {
   await page.getByText("Retry appended a new row", { exact: true }).waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset, expectedOffset]);
   assert.deepEqual(errors, []);
-  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
+  console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {
   if (errors.length) console.error(errors.join("\n"));
   throw error;
