@@ -73,15 +73,36 @@ func restoreMainPosition(w *mygo.Window, docked bool) {
 	moveWindow.Call(w.NativeHandle(), 0, uintptr(point.X), uintptr(point.Y), 0, 0, 0x0001|0x0004|0x0010)
 }
 
+func showDockedMain(w *mygo.Window, bounds mygo.Rectangle) {
+	// The saved Win32 frame uses physical pixels. Move it without resizing.
+	moveWindow.Call(w.NativeHandle(), 0, uintptr(bounds.X), uintptr(bounds.Y), 0, 0, 0x0001|0x0004|0x0010)
+	restoreMainPosition(w, true)
+	w.Show()
+}
+
+func readDockPointer() (mygo.Point, bool, bool) {
+	var point struct{ x, y int32 }
+	if ok, _, _ := cursorPosition.Call(uintptr(unsafe.Pointer(&point))); ok == 0 {
+		return mygo.Point{}, false, false
+	}
+	for _, button := range []uintptr{1, 2, 4} {
+		state, _, _ := mouseButtonState.Call(button)
+		if state&0x8000 != 0 {
+			return mygo.Point{X: int(point.x), Y: int(point.y)}, true, true
+		}
+	}
+	return mygo.Point{X: int(point.x), Y: int(point.y)}, false, true
+}
+
 func readDockSample(w *mygo.Window) (dockSample, bool) {
 	// Keep all three rectangles/points in physical pixels even across mixed-DPI displays.
 	type rect struct{ left, top, right, bottom int32 }
 	var bounds rect
-	var point struct{ x, y int32 }
 	if ok, _, _ := windowRect.Call(w.NativeHandle(), uintptr(unsafe.Pointer(&bounds))); ok == 0 {
 		return dockSample{}, false
 	}
-	if ok, _, _ := cursorPosition.Call(uintptr(unsafe.Pointer(&point))); ok == 0 {
+	point, pressed, ok := readDockPointer()
+	if !ok {
 		return dockSample{}, false
 	}
 	monitor, _, _ := cursorMonitor.Call(uintptr(unsafe.Pointer(&bounds)), 2)
@@ -97,15 +118,7 @@ func readDockSample(w *mygo.Window) (dockSample, bool) {
 	rectOf := func(r rect) mygo.Rectangle {
 		return mygo.Rectangle{X: int(r.left), Y: int(r.top), Width: int(r.right - r.left), Height: int(r.bottom - r.top)}
 	}
-	sample := dockSample{window: rectOf(bounds), monitor: rectOf(info.bounds), cursor: mygo.Point{X: int(point.x), Y: int(point.y)}}
-	for _, button := range []uintptr{1, 2, 4} {
-		state, _, _ := mouseButtonState.Call(button)
-		if state&0x8000 != 0 {
-			sample.pressed = true
-			break
-		}
-	}
-	return sample, true
+	return dockSample{window: rectOf(bounds), monitor: rectOf(info.bounds), cursor: point, pressed: pressed}, true
 }
 
 func mainWindowScale(w *mygo.Window) float64 {

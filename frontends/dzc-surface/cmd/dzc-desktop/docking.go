@@ -58,7 +58,7 @@ type edgeDock struct {
 	autoPinned       bool
 	observeLayerMove bool
 	layerSnapped     bool
-	strip, monitor   mygo.Rectangle
+	strip            mygo.Rectangle
 	parked           mygo.Rectangle
 	tab              *mygo.Window
 	shown            time.Time
@@ -151,13 +151,7 @@ func (d *edgeDock) reveal() {
 	if !d.hidden {
 		return
 	}
-	d.hidden = false
-	if d.parked.Width > 0 && d.parked.Height > 0 {
-		d.window.SetBounds(d.parked)
-	}
-	d.history.target.Capture(context.Background())
 	d.show()
-	d.shown = time.Now()
 }
 
 func (d *edgeDock) tick() {
@@ -173,14 +167,15 @@ func (d *edgeDock) tick() {
 		d.preview.window != nil || time.Since(d.shown) < parkDelay) {
 		return
 	}
-	sample, ok := readDockSample(w)
-	if !ok || sample.pressed {
-		return
-	}
 	if d.hidden {
-		if sample.monitor != d.monitor || containsPoint(d.strip, sample.cursor) {
+		cursor, pressed, ok := readDockPointer()
+		if ok && !pressed && containsPoint(d.strip, cursor) {
 			d.reveal()
 		}
+		return
+	}
+	sample, ok := readDockSample(w)
+	if !ok || sample.pressed {
 		return
 	}
 	strip := sample.strip()
@@ -195,7 +190,7 @@ func (d *edgeDock) tick() {
 		d.autoPinned = true
 		dockPinned.Emit(w, true)
 	}
-	d.strip, d.monitor, d.hidden = strip, sample.monitor, true
+	d.strip, d.hidden = strip, true
 	d.parked = sample.window
 	w.Hide()
 }

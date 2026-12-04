@@ -85,9 +85,6 @@ pub fn show_main_window_from_edge(app: &AppHandle, position: Option<tauri::Physi
             crate::app::webview_memory::restore_window_memory(&window, reason);
             if let Some(position) = position { let _ = window.set_position(position); }
             if force_topmost { let _ = window.set_always_on_top(true); }
-            IS_HIDDEN.store(false, Ordering::Relaxed);
-            CURRENT_DOCK.store(0, Ordering::Relaxed);
-            LAST_SHOW_TIMESTAMP.store(now_ms(), Ordering::Relaxed);
             show_main_window_now(&handle);
         }
         EDGE_SHOW_PENDING.store(false, Ordering::Release);
@@ -691,10 +688,33 @@ pub fn mark_main_window_painted() {
 }
 
 fn show_main_window_now(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        notify_main_window_shown(app);
+    let Some(window) = app.get_webview_window("main") else { return; };
+    let docked = IS_HIDDEN.load(Ordering::Acquire);
+    #[cfg(target_os = "linux")]
+    let x11_position = docked.then(crate::app::setup::x11_docked_position).flatten()
+        .filter(|_| !crate::app::setup::wayland_main::uses_layer_shell(&window));
+    #[cfg(target_os = "linux")]
+    if let Some(position) = x11_position {
+        use gtk::prelude::GtkWindowExt;
+        if let Ok(native) = window.gtk_window() {
+            native.set_position(gtk::WindowPosition::None);
+        }
+        let _ = window.set_position(position);
     }
+    if window.show().is_err() {
+        return;
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(position) = x11_position {
+        // A window manager can place the frame while mapping a recreated window.
+        let _ = window.set_position(position);
+    }
+    if docked {
+        IS_HIDDEN.store(false, Ordering::Release);
+        CURRENT_DOCK.store(0, Ordering::Relaxed);
+        LAST_SHOW_TIMESTAMP.store(now_ms(), Ordering::Relaxed);
+    }
+    notify_main_window_shown(app);
 }
 
 /// Open a show request, superseding any that is still waiting.

@@ -38,6 +38,30 @@ func RootPointer() (mygo.Point, uint32, bool) {
 	return mygo.Point{}, 0, false
 }
 
+var moveX11Window = sync.OnceValue(func() func(uintptr, int32, int32) {
+	lib, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
+	if err != nil {
+		return nil
+	}
+	var position func(uintptr, int32)
+	var move func(uintptr, int32, int32)
+	purego.RegisterLibFunc(&position, lib, "gtk_window_set_position")
+	purego.RegisterLibFunc(&move, lib, "gtk_window_move")
+	return func(handle uintptr, x, y int32) {
+		position(handle, 0) // GTK_WIN_POS_NONE
+		move(handle, x, y)
+	}
+})
+
+// MoveX11Window replaces the initial centering hint without queuing a resize.
+func MoveX11Window(window *mygo.Window, point mygo.Point) {
+	if move := moveX11Window(); move != nil && window.NativeHandle() != 0 {
+		move(window.NativeHandle(), int32(point.X), int32(point.Y))
+		return
+	}
+	window.SetPosition(point.X, point.Y)
+}
+
 func PrimaryPointerDown() bool {
 	_, mask, _ := RootPointer()
 	return mask&(1<<8) != 0
