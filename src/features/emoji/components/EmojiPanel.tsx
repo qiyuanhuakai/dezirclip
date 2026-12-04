@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
-import { CharacterPanel, CharacterSearch, EmojiGrid, EmojiTabs, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
+import { CharacterPanel, CharacterSearch, CharacterTabs, EmojiGrid, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { captureFavoriteAccess, desktopResources, type FavoriteResourceAccess } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -381,10 +381,8 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     };
   }, [isDragging]);
 
-  return (
-    <CharacterPanel>
-      <EmojiTabs active={activeTab} labels={{ emoji: t("emoji_tab"), symbols: t("emoji_symbols_tab"), favorites: t("emoji_favorites") }}
-        onChange={handleTabChange} />
+  const activePanel = (
+    <>
       {sendNotice !== "idle" && <div role="status">{t(sendNotice)}</div>}
       {activeTab !== "favorites" && <>
         <CharacterSearch value={query} label={t("emoji_search")}
@@ -447,6 +445,15 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
             })}
         </EmojiFavoritesPanel>
       )}
+    </>
+  );
+  const labels = { emoji: t("emoji_tab"), symbols: t("emoji_symbols_tab"), favorites: t("emoji_favorites") };
+  return (
+    <CharacterPanel>
+      <CharacterTabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange}
+        tabs={(["emoji", "symbols", "favorites"] as const).map(id => ({
+          id, label: labels[id], panel: id === activeTab ? activePanel : null,
+        }))} />
     </CharacterPanel>
   );
 };

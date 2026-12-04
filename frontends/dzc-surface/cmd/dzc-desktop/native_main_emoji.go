@@ -97,7 +97,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 			panel.thumbnails.Invalidate(nil)
 		}
 		selected := n.emojiTab()
-		kit.CharacterTabs(c.Key("character-tabs"), []uikit.CharacterTab{
+		trigger := kit.CharacterTabStrip(c.Key("character-tabs"), n.text("emoji_panel"), []uikit.CharacterTab{
 			{ID: "emoji", Label: n.text("emoji_tab")},
 			{ID: "symbols", Label: n.text("emoji_symbols_tab")},
 			{ID: "favorites", Label: n.text("emoji_favorites")},
@@ -107,7 +107,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 				n.saveEmojiTab(panel)
 			}
 		})
-		tab := n.emojiTab()
+		tab := selected
 		if tab == "favorites" {
 			n.ensureEmojiFavorites(panel)
 		}
@@ -149,7 +149,10 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 			}
 		}
 		panel.visibleTab = visible
-		ui.Column(c.Key("character-tab-content")).FillWidth().Grow(1).Shrink(1).MinHeight(0).Clip().Children(func() {
+		content := ui.Column(c.Key("character-tab-content")).Role(ui.RoleTabPanel).LabelledBy(trigger).
+			Busy(visible != tab).FillWidth().Grow(1).Shrink(1).MinHeight(0).Clip()
+		trigger.Controls(content)
+		content.Children(func() {
 			ui.Column(c.Key(visible)).Fill().Shrink(1).MinHeight(0).Transition(nativeEmojiTabEnter).Children(func() {
 				switch {
 				case visible == "favorites":

@@ -91,6 +91,7 @@ export const useKeyboardNavigation = ({
     const handleKeyDown = async (e: KeyboardEvent) => {
       if (!isWindowVisibleRef.current || historyContextMenuOpen()) return;
       if (e.target instanceof Element && e.target.closest("dialog[open]")) return;
+      if (e.key !== "Escape" && e.target instanceof Element && e.target.closest('[role="tablist"], [role="tabpanel"]')) return;
       if (searchTagPickerOpenRef.current) return;
       if (isPastingLocal) {
         e.preventDefault();
@@ -224,7 +225,7 @@ export const useKeyboardNavigation = ({
       }
 
       if (historyContextMenuOpen() || showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null ||
-          document.activeElement?.closest("dialog[open]")) return;
+          document.activeElement?.closest('dialog[open], [role="tablist"], [role="tabpanel"]')) return;
 
       const action = event.payload;
       if (action !== "escape" && !searchResultsReadyRef.current) return;
