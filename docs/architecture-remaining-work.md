@@ -804,6 +804,13 @@ Native 与 Tauri 的输入和分页大小各自按同渲染器的基线匹配。
 BenchmarkNativeHistorySnapshot`。实验覆盖已加载历史的 Native 行读取。
 WebView 快照分配和 Windows 主历史的拆分前后对测仍待补测。
 
+Windows amd64 使用 Go 1.27.3 和固定逻辑核复测同一基准，按同一顺序
+运行五组。每种规模的两版也均为 2048 B 和 80 次分配每视口。40、400、
+4000 行的基线中位数依次为 1.57、1.71、1.89 µs，候选为 1.26、1.66、
+1.87 µs。原始日志和构建身份保存在本地
+`r8-windows-native-snapshot-2026-12-04.zip`，SHA-256 为
+`5c1347d6b83c5a572452dd5451eb8ac12ef5aca3528c3320af487c8b7dafbac7`。
+
 Linux Tauri 的 40 份会话收据、构建日志及 Native 快照的 20 份测试日志
 已归档在本地 `r8-tauri-and-native-snapshot-2026-12-04.zip`，SHA-256 为
 `fdcb474dffdaf9b82e99735e9262b238f7fa67b49af77f99d5a40ab16e28054c`。
