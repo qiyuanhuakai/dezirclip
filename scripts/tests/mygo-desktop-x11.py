@@ -1755,8 +1755,13 @@ def check_reset_settings(desktop, *, native_main=False):
                 assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('About'), 'About rail item unavailable'))
                 def build_details_expanded(expanded):
-                    details = enabled('View build details')
-                    return details if details and details.get_state_set().contains(Atspi.StateType.EXPANDED) == expanded else None
+                    for node, name, interfaces, _ in mygo_nodes(Atspi, desktop):
+                        if name != 'View build details' or node.get_role() != Atspi.Role.TOGGLE_BUTTON or 'Action' not in interfaces:
+                            continue
+                        states = node.get_state_set()
+                        if (states.contains(Atspi.StateType.ENABLED) and states.contains(Atspi.StateType.EXPANDABLE)
+                                and states.contains(Atspi.StateType.EXPANDED) == expanded):
+                            return node
 
                 click(wait(lambda: build_details_expanded(False), 'Build details did not start collapsed'))
                 click(wait(lambda: build_details_expanded(True), 'Build details did not report expansion'))
