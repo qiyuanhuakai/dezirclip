@@ -1,10 +1,12 @@
 """Pure private-path contracts; no Windows KnownFolder API or product executes."""
-import ast
+import ctypes
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release_identity_packages as packages
@@ -85,17 +87,47 @@ class WindowsPrivatePathTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paths.owned(self.root.parent / 'outside-synthetic-fixture', self.environment)
 
-    def test_ctypes_query_is_only_statically_inspected_and_uses_flags_zero(self):
-        source = Path(paths.__file__).read_text(encoding='utf-8')
-        tree = ast.parse(source)
-        query = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'query_known_folder')
-        self.assertIsInstance(query.body[0], ast.Expr)
-        self.assertEqual(query.body[0].value.func.id, 'assert_disposable_windows')
-        calls = [node for node in ast.walk(query) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == 'get_folder']
-        self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0].args[1].value, 0)
-        self.assertNotIn('SHSetKnownFolderPath', source)
-        self.assertNotIn('winreg', source)
+    def test_known_folder_query_rejects_unauthorized_context_before_loading_native_api(self):
+        identifier, _ = paths.FOLDERS['roaming']
+        with patch.object(ctypes, 'WinDLL', create=True) as load:
+            for platform, changed in (
+                ('linux', {}), ('win32', {'GITHUB_ACTIONS': 'false'}),
+                ('win32', {'RUNNER_ENVIRONMENT': 'self-hosted'}),
+                ('win32', {'GITHUB_REPOSITORY': 'other/repository'}),
+            ):
+                with (self.subTest(platform=platform, changed=changed), patch.object(sys, 'platform', platform),
+                      patch.dict(os.environ, self.environment | changed, clear=True),
+                      self.assertRaisesRegex(ValueError, 'actual disposable Windows runner')):
+                    paths.query_known_folder(identifier)
+            load.assert_not_called()
+
+    def test_known_folder_query_reads_exact_guid_without_creation_and_frees_native_buffer(self):
+        identifier, _ = paths.FOLDERS['roaming']
+        expected = str(self.root / 'synthetic-roaming')
+        buffer = ctypes.create_unicode_buffer(expected)
+        address = ctypes.addressof(buffer)
+        for hresult, reported_path in ((0, expected), (-2147024894, None)):
+            shell, ole = Mock(), Mock()
+
+            def get_folder(guid, flags, token, output):
+                self.assertEqual(bytes(guid._obj), UUID(identifier).bytes_le)
+                self.assertEqual(flags, 0)
+                self.assertIsNone(token)
+                output._obj.value = address
+                return hresult
+
+            shell.SHGetKnownFolderPath.side_effect = get_folder
+            with (self.subTest(hresult=hresult), patch.object(sys, 'platform', 'win32'),
+                  patch.dict(os.environ, self.environment, clear=True),
+                  patch.dict(sys.modules, {'winreg': None}),
+                  patch.object(ctypes, 'WinDLL', side_effect=[shell, ole], create=True) as load):
+                actual = paths.query_known_folder(identifier)
+                self.assertEqual(actual, {'hresult': hresult, 'hresult_hex': f'0x{hresult & 0xffffffff:08x}',
+                                          'flags': 0, 'runtime_path': reported_path})
+                self.assertEqual([record.args[0] for record in load.call_args_list], ['shell32', 'ole32'])
+                self.assertEqual([record[0] for record in shell.mock_calls], ['SHGetKnownFolderPath'])
+                self.assertEqual([record[0] for record in ole.mock_calls], ['CoTaskMemFree'])
+                self.assertEqual(ole.CoTaskMemFree.call_args.args[0].value, address)
 
 
 if __name__ == '__main__':
