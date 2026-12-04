@@ -148,6 +148,11 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 
 手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存上传附件后被取消或失败，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。该路径要求原源码、产品及运行验收全部成功。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
 
+手动 `verify-published-seal` 接收已公开版本的 `tag`、原 `release-run-id` 和
+`release-run-attempt`。只读任务按原始 artifact ID 下载七份报告及封存回执，以同一封存代码
+重算候选附件，核对公开资产的字节、摘要、ID 和上传时间。通过后保留 `verified-published-seal` 回执。
+[Alpha.6 托管复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47423118049)
+
 ### 恢复时的证据有效期
 
 恢复预检先确认操作与 Release 状态匹配。已公开的版本可以同步通道，仍为草稿的版本可以核对原前置后恢复发布。预检只读取远端资料，并在下载前检查原 attempt 的八份构建归档、七份验收报告以及成功封存时的原回执。各份材料都要属于成功的原任务。发布任务仍会复核封存附件的 ID、内容和产品资产。
