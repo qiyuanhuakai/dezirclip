@@ -16,6 +16,22 @@ import { nativeWriterTimeoutMs, waitForNativeProcess } from "./native-process-de
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
+test("a Git-sourced Deziro UI dependency retains its workspace path in the lockfile", () => {
+  const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const dependency = manifest.dependencies["@deziro/ui-react"];
+  if (!dependency.startsWith("git+") && !dependency.startsWith("github:")) return;
+
+  const [, ref] = dependency.split("#", 2);
+  const [source, ...options] = (ref ?? "").split("&");
+  assert.match(source, /^[0-9a-f]{40}$/, "The library source must identify an exact commit");
+  assert.ok(options.includes("path:packages/ui-react"), "The Git dependency must select the React package");
+  const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
+  const tarball = "https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/" + source;
+  const resolution = lock.split(/\r?\n/).find(line => line.startsWith("    resolution:") && line.includes("tarball: " + tarball));
+  assert.match(resolution ?? "", /(?:^|[,{]\s*)path: packages\/ui-react(?=\s*[,}])/,
+    "A fresh pnpm store needs the package path inside the codeload archive");
+});
+
 test("standalone acceptance and release artifacts have disjoint namespaces", () => {
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const release = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");

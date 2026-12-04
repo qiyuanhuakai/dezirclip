@@ -9,7 +9,7 @@ importers:
   .:
     dependencies:
       '@deziro/ui-react':
-        specifier: github:qiyuanhuakai/deziro-ui#d8e54c96373c9eefe0137fa3ec66e9e33b569058&path:packages/ui-react
+        specifier: git+https://github.com/qiyuanhuakai/deziro-ui.git#d8e54c96373c9eefe0137fa3ec66e9e33b569058&path:packages/ui-react
         version: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/d8e54c96373c9eefe0137fa3ec66e9e33b569058#path:packages/ui-react(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@tauri-apps/api':
         specifier: ^2.12.4
@@ -233,7 +233,7 @@ packages:
     engines: {node: '>=20.19.0'}
 
   '@deziro/ui-react@https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/d8e54c96373c9eefe0137fa3ec66e9e33b569058#path:packages/ui-react':
-    resolution: {gitHosted: true, integrity: sha512-05b7nV8qkyZs1jQTA62qbnmescUaaFlmBHugxdXLDRFd/6nW3WidRdxgpktgY7bEIDbWK15KIahig2PMGP3GkA==, tarball: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/d8e54c96373c9eefe0137fa3ec66e9e33b569058}
+    resolution: {gitHosted: true, integrity: sha512-05b7nV8qkyZs1jQTA62qbnmescUaaFlmBHugxdXLDRFd/6nW3WidRdxgpktgY7bEIDbWK15KIahig2PMGP3GkA==, path: packages/ui-react, tarball: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/d8e54c96373c9eefe0137fa3ec66e9e33b569058}
     version: 0.4.1
     peerDependencies:
       react: ^19.0.0
