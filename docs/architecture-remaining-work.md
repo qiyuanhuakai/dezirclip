@@ -12,7 +12,7 @@
 
 | 范围 | 已核验 | 仍待核验 |
 | --- | --- | --- |
-| Alpha.6 发布 | 首轮发布、44 项产品与校验资产、1 项封存凭据及 Preview 索引读回。已发布的 Windows ARM64 两种安装包均通过托管 ARM64 环境的安装、升级和启动验收。 | 当前审计候选的 Windows ARM64 安装运行及最终候选的全平台复验。 |
+| Alpha.6 发布 | 首轮发布与 Preview 索引读回。公开 Windows ARM64 包和审计候选 `97872ba3` 均已有原生 ARM64 安装、升级、启动证据。 | 最终发行候选的同口径复验。 |
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。 | 所有产品页面的 owner 迁移、最后一轮完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。只读预检再次核对原发布的 16 份有效恢复材料。 | 在前置验收齐备后实际中断封存并从同一次运行恢复。 |
 | R8 桌面性能 | 两种前端在 Linux X11 和 Windows x64 有固定基线及候选对照。Windows 两端各有 20 次独立启动、240 次搜索、20 次翻页和 60 次隐藏唤出。 | 完整操作集与最终发行候选的同口径对照。 |
@@ -711,10 +711,10 @@ Tauri 回执 artifact `15885105484` 的 JSON SHA-256 为
 同一提交也首次通过原有 Windows x64 的 `v0.2.0-rc5` 到 `v0.2.0` 重放。
 四份原始回执和工作流记录保存在 `alpha6-windows-installer-replays.zip`，SHA-256 为
 `e4772b5b95bd947c9e3cee748ae83f3d92e5a0f720db971e48d1e39f4aceefc3`。
-该次证据适用于这两组公开版本。当前审计候选的 ARM64 安装包仍需实测。
+该次证据绑定到这两组公开版本。审计候选的 ARM64 安装另见下方打包演练。
 [x64 重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47414431013)
 
-#### 当前审计候选的安装包
+#### `756457dd` 审计候选的安装包
 
 候选 `756457dd8842e3165dcef8d574c90c78d14d48dd` 的打包演练首轮耗时
 15 分 50 秒，核对了 44 项资产和 20 个桌面归档。Windows x64 和 ARM64
@@ -748,6 +748,28 @@ Tauri 和 MyGo 通过安装、从 `v0.2.0-rc5` 升级、启动、重装、卸载
 不能归因于单项代码变化。
 [公开 Alpha.6](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.0-alpha.6)
 
+#### `97872ba3` 审计候选的全平台安装包
+
+候选 `97872ba3166bae3d8caa8cb96354674f4677367f` 的打包演练首次运行通过，耗时
+9 分 46 秒。44 项资产和 20 个桌面归档通过摘要、测试签名和包内程序校验。Windows x64
+和 ARM64 均有两套 NSIS，Linux x64 和 ARM64 均有两套 DEB、RPM、AppImage，Linux x64
+另有两套 Arch 包和 AUR 配方。两份 Windows ZIP 都是独立命令行工具，桌面便携 ZIP 和
+Flatpak 数量均为 0。打包凭据 artifact `15884597670` 的 JSON SHA-256 为
+`8d5fe0b08f6a7e200483db5c8c213577a01588ac2833024882617de29b040857`。
+[候选打包](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47416465437)
+
+独立的运行验收在 5 分 04 秒内首次通过，六份报告均绑定同一打包凭据。Windows x64
+和原生 ARM64 的 Tauri、MyGo 都通过安装、升级、实际窗口启动、重装、卸载和旧数据保留。
+Windows ARM64 的升级起点为 `v0.2.0`，x64 为 `v0.2.0-rc5`。两种架构的 MyGo 另通过
+Service 文件被占用时的安装和卸载保护，以及中断后的恢复。Linux x64 的 8 个桌面包和
+ARM64 的 6 个包均通过实际启动、历史渲染和 Service 校验。包管理器事务覆盖 4 组 DEB、
+4 组 RPM 及 2 组 Arch。运行报告中的归档和安装程序哈希全部与打包凭据对应。
+[全平台运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47418278540)
+
+打包与运行工作流使用一次性签名和隔离环境。两段耗时分别计算。原始凭据、报告和复核汇总
+保存在 `r8-candidate-97872ba3-package-audit.zip`，SHA-256 为
+`28e3d822f8eb7d07c25d3168145fde1be4ee01435dc3a34902b68259f7a61426`。
+
 ### 控制器和测试
 
 - React 主历史由可独立导入的 TypeScript 模块管理分页、选择、事件失效、搜索投影和置顶顺序。完整前端套件通过 629 项测试，生产 WebView 验收通过。
@@ -768,9 +790,33 @@ Tauri 和 MyGo 通过安装、从 `v0.2.0-rc5` 升级、启动、重装、卸载
 
 DezirClip `aec4813c` 接入新顶栏。页面互斥、返回优先级、搜索恢复、原生拖动和置顶仍由
 产品管理。迁移前后用同一套生产 WebView 检查顶栏动作顺序、打开及关闭标签页、保留搜索
-输入和 Wayland 拖动事件。候选开发 CI 首次通过，用时 4 分 19 秒。搜索组件自身的标签查询
-适配仍是独立迁移项。
+输入和 Wayland 拖动事件。候选开发 CI 首次通过，用时 4 分 19 秒。
 [产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47412687698)
+
+### G5 WebView 主历史搜索
+
+Deziro UI `0cdd073b` 提供通用 `SearchField` 和 `FilterGroup`。搜索框共用现有表单主题，
+建议列表接收键盘入口和可访问 ID，筛选按钮返回选项 ID。独立文档搜索示例验证了建议列表
+的显示、键盘选择、Escape 关闭、筛选互斥和取消选择。打包消费者另核对主题变换后的圆角，
+Windows 和 Linux 均通过。旧 `ClipboardSearch` 用同一套输入和筛选实现承接兼容调用。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47418643291)
+
+DezirClip `6e8ead8f` 负责生成 `tag:` 查询、管理标签选择状态并提供七种类型。生产 WebView
+检查了键盘选中建议时的可访问状态、Enter 提交 `tag:work`，以及类型按钮用空格选中与取消。
+WebView 保持单一搜索框和下方类型按钮。当前证据覆盖主历史入口。
+[前端验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47419047757/job/145342578486)
+
+### 手动开发与历史安装验收
+
+`6e8ead8f` 的首轮开发 CI 通过前端检查。固定的 MyGo `v0.2.0-alpha.9` 安装样件在自动
+粘贴时写入了预期剪贴板内容，测试编辑器未收到文本，历史验收因此失败。
+[首次 CI 记录](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47419047757/job/145342578548)
+
+`0e3d6457` 分开手动开发验证与历史安装器重放，PR 和推送仍按安装器相关路径决定是否运行
+历史验收，全量模式仍要求它通过。普通安装路径和非 ANSI 路径都纳入历史任务的必需步骤。
+开发和历史两种独立调用均在首次运行通过，分别用时 4 分 47 秒和 2 分 48 秒。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47420688918) ·
+[历史安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47420689580)
 
 ### G5 产品弹窗对照
 
@@ -967,6 +1013,27 @@ Tauri 使用 160 条。Tauri 首次候选样本用时 27.80 秒。同机以直�
   本轮组件库表单切片 `0be0511..acef3c3` 单独增加 94 行、删除 38 行运行代码，
   并增加 92 行、删除 5 行验证代码。
 - 下方桌面性能表沿用早期固定候选 `b1d0b1e3`，表头标明源码身份。
+
+#### `0e3d6457` 同口径维护量复算
+
+按相同的基线 `02d378d1` 和路径分类复算。先核对上一张表的九行均可复现，再将终点改为
+`0e3d6457`。
+
+| 类别 | 文件数 | 新增行 | 删除行 |
+| --- | ---: | ---: | ---: |
+| React 运行代码和界面资源 | 37 | 882 | 966 |
+| MyGo Native 运行代码 | 26 | 774 | 247 |
+| Rust wire 校验 | 1 | 18 | 0 |
+| 协议 schema 作者输入 | 18 | 158 | 158 |
+| 生成镜像与锁文件 | 6 | 481 | 321 |
+| CI、工具和依赖声明 | 16 | 509 | 223 |
+| 性能测量工具 | 3 | 516 | 0 |
+| 测试及合成语料 | 31 | 2,996 | 519 |
+| 文档 | 4 | 676 | 9 |
+
+React 顶栏和主历史搜索的导航、标签查询及动作定义归属产品。组件库的搜索切片
+`e0fb909f..0cdd073b` 维护通用控件和旧入口，另增加 179 行、删除 97 行运行代码和样式，
+这些行数独立于产品表。上述统计按 Git 差异计数，移动会同时计入新增和删除。
 
 ### MyGo Native 主历史 X11 对照
 
