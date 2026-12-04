@@ -836,7 +836,21 @@ try {
   const tagsURL = new URL(page.url());
   tagsURL.search = "?tag-library";
   await page.goto(tagsURL.href);
-  await page.getByRole("button", { name: "Tag Manager", exact: true }).click({ timeout: 5000 });
+  const header = page.locator("header").filter({ has: page.getByRole("button", { name: "Hide", exact: true }) });
+  const tagManagerButton = header.getByRole("button", { name: "Tag Manager", exact: true });
+  await tagManagerButton.waitFor({ timeout: 5000 });
+  const titleActions = header.locator(".header-top button[title]");
+  assert.deepEqual(await titleActions.evaluateAll(buttons => buttons.slice(1).map(button => button.title)),
+    ["Clear History", "Tag Manager", "Stickers", "Settings", "Hide"]);
+  const searchBeforeTagPage = header.getByPlaceholder("Search clipboard...");
+  await searchBeforeTagPage.fill("keep this query");
+  await tagManagerButton.click({ timeout: 5000 });
+  await searchBeforeTagPage.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await header.locator(".header-title").textContent(), "Tag Manager");
+  assert.equal(await titleActions.count(), 2, "Pin and Hide remain available on the tag page");
+  await header.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await searchBeforeTagPage.inputValue(), "keep this query");
+  await tagManagerButton.click({ timeout: 5000 });
   const tags = page.locator(".tag-manager");
   const workTagResult = tags.getByText("Work tag result", { exact: true }).first();
   await workTagResult.click({ button: "right", timeout: 5000 });
