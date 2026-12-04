@@ -1785,8 +1785,14 @@ def check_reset_settings(desktop, *, native_main=False):
                 click(wait(lambda: enabled('Close'), 'Close settings control unavailable'))
                 click(wait(lambda: enabled('Emoji'), 'Emoji panel unavailable'))
                 for label, tab in [('Symbols', 'symbols'), ('Favorites', 'favorites'), ('Emoji', 'emoji')]:
-                    click(wait(lambda: enabled(label), f'{label} tab unavailable'))
+                    item = wait(lambda: enabled(label), f'{label} tab unavailable')
+                    assert item.get_role() == Atspi.Role.PAGE_TAB, f'{label} is missing its tab role'
+                    click(item)
                     wait(lambda: setting_is('app.emoji_panel_tab', tab), f'{label} tab was not saved')
+                    def selected():
+                        item = enabled(label)
+                        return item and item.get_state_set().contains(Atspi.StateType.SELECTED)
+                    wait(selected, f'{label} did not expose the selected state')
                     if tab == 'favorites':
                         wait(lambda: enabled('Add emoji'), 'Favorites content unavailable')
                     assert visible_main_window(resident.pid, desktop) == original
