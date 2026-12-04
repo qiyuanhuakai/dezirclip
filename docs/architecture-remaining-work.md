@@ -1014,5 +1014,20 @@ MyGo、MyGo、Tauri。每轮有 5 次预热和 30 次采样，120 次正式粘�
 表中每个区间是该渲染器两轮结果的范围。两个模式均保留同一主窗口，
 统计包括观察到的 Desktop 进程树。窗口焦点延迟只覆盖窗口可见和激活，
 首次可交互帧尚无测量。该实验在同一提交上比较两种快速粘贴渲染器。
-Windows 的拆分前后主历史对测仍待完成。原始 `comparison.json` 的
-SHA-256 为 `aa1921ac836c51ee6c471d8abacbd9274835367957e495fd99a1e033760d6a4a`。
+快速粘贴原始 `comparison.json` 的 SHA-256 为
+`aa1921ac836c51ee6c471d8abacbd9274835367957e495fd99a1e033760d6a4a`。
+
+### Windows x64 主历史拆分对照
+
+对照沿用 X11 的基线 `02d378d1` 和候选 `b1d0b1e3`。两个 Windows 实验分支各自
+在同一托管 runner 上交替使用两份真实构建，启用专用合成历史与独立数据目录。
+Tauri 通过实际 WebView2 输入观察 160 条记录中的搜索、滚轮翻页及原窗口隐藏和唤出。
+MyGo 使用 UI Automation、真实键盘与滚轮输入，观察 112 条记录中的同类操作，
+两版使用同一份 `33e57cbb` 的 CLI 和 Service。
+
+Tauri 首轮已构建两个固定提交，基线的初始 WebView 仍隐藏，记录已保留，该轮没有有效时延样本。
+测量脚本随后补上实际二进制与数据目录校验，并显式请求唤出原主窗口后观察搜索框和首条记录。
+两端 Windows 时延与资源数据仍待实际运行证据。
+[Tauri 首轮原始记录](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47349528382)
+[Tauri 复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47352961660)
+[MyGo 对照](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47352590504)
