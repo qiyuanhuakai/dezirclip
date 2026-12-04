@@ -387,9 +387,9 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
     if mode == "windows-service-startup":
         jobs["Diagnose Windows Service startup"] = ("Diagnose Windows Service startup crashes with local symbols",)
     if mode == "windows-performance":
-        jobs["Windows MyGo main history comparison"] = (
-            "Build exact Windows MyGo sources and fixed Service", "Measure original MyGo main windows in ABBA order",
-            "Preserve MyGo main history evidence")
+        jobs["Windows MyGo history thumbnail comparison"] = (
+            "Build exact Windows MyGo sources and fixed Service", "Measure rendered MyGo thumbnails in ABBA order",
+            "Preserve MyGo thumbnail evidence")
     if mode == "windows-surface-crash":
         build_step = ("Build the exact debug Desktop and retain its symbol receipt" if crash_profile == "debug"
                       else "Build the actual release Desktop with embedded frontend")
