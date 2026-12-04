@@ -201,13 +201,13 @@ func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, row protocol.Desktop
 		if protected != nil {
 			files = protected.attachments
 		} else if row.HtmlContent != nil && *row.HtmlContent != "" {
-			files = uikit.ParsePreviewAttachments(*row.HtmlContent, visibleCardSummary(row, n.language()))
+			files = parsePreviewAttachments(*row.HtmlContent, visibleCardSummary(row, n.language()))
 		} else {
 			preview, _ := n.mediaForCard(row)
 			files = preview.attachments
 		}
 		if len(files) == 0 {
-			files = uikit.ParsePreviewAttachments("", visibleCardSummary(row, n.language()))
+			files = parsePreviewAttachments("", visibleCardSummary(row, n.language()))
 		}
 		if len(files) == 0 {
 			return
@@ -299,7 +299,7 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 			case row.ContentType == "rich_text":
 				preview.rich = uikit.ParseHistoryRichText(*result.HtmlContent)
 			default:
-				preview.attachments = uikit.ParsePreviewAttachments(*result.HtmlContent, result.Preview)
+				preview.attachments = parsePreviewAttachments(*result.HtmlContent, result.Preview)
 			}
 		}
 		n.updateIfChanged(session, func() bool {

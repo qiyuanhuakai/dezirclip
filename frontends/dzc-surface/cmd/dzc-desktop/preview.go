@@ -23,6 +23,17 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
+func parsePreviewAttachments(markup, names string) []uikit.PreviewAttachment {
+	return preview.ParseAttachments(markup, names, func(name string, thumbnail []byte) uikit.PreviewAttachment {
+		row := uikit.PreviewAttachment{Name: name}
+		if len(thumbnail) != 0 {
+			// Keep the rendered pixels without retaining the parser's buffer.
+			row.Bitmap, _ = ui.DecodeBitmapScaled(thumbnail, 0)
+		}
+		return row
+	})
+}
+
 // Preview adapts a privacy-bound presentation to a native flyout.
 type Preview struct {
 	owner        *client.Client
@@ -286,7 +297,7 @@ func readPreview(ctx context.Context, host preview.SnapshotHost, params protocol
 		if row.HtmlContent != nil {
 			markup = *row.HtmlContent
 		}
-		attachments = uikit.ParsePreviewAttachments(markup, row.Preview)
+		attachments = parsePreviewAttachments(markup, row.Preview)
 	} else if row.ContentType == "rich_text" && row.HtmlContent != nil && len(*row.HtmlContent) <= 2*1024*1024 {
 		formatted = previewDocument(richtext.ParseHTML(*row.HtmlContent))
 	} else {

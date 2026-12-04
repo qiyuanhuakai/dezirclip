@@ -158,7 +158,7 @@ func newProtectedBody(row protocol.DesktopEntry, language nativeLanguage) *nativ
 		if row.HtmlContent != nil {
 			markup = *row.HtmlContent
 		}
-		body.attachments = uikit.ParsePreviewAttachments(markup, row.Preview)
+		body.attachments = parsePreviewAttachments(markup, row.Preview)
 	case "rich_text":
 		if row.HtmlContent != nil {
 			body.rich = uikit.ParseHistoryRichText(*row.HtmlContent)
