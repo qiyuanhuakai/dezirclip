@@ -1,11 +1,13 @@
+import { createToolSettings } from "../../controller/toolSettings";
+import { captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { CaptureEngineStatus, CaptureSettingsActions, CaptureSettingsHeading } from "@deziro/ui-react/components/SettingsCapture";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
-import { useCallback, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ComponentType, type ReactNode, useSyncExternalStore } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
-import { getMainPageStamp } from "../../../../shared/lib/privacySession";
+import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
 import { quickPasteLayoutSetting } from "../../../../shared/protocol/settings";
 import HotkeyRecorder from "../HotkeyRecorder";
@@ -82,17 +84,24 @@ const ToolsCaptureSection = ({
     setOcrEnabled,
     saveAppSetting,
 }: ToolsCaptureSectionProps) => {
-    const [screenshotHotkey, setScreenshotHotkey] = useState(initialScreenshotHotkey);
-    const [screenshotFullHotkey, setScreenshotFullHotkey] = useState(initialScreenshotFullHotkey);
-    const [quickPasteHotkey, setQuickPasteHotkey] = useState(initialQuickPasteHotkey);
+
+    const [controller] = useState(() => createToolSettings<OcrEngineInfo>({
+        screenshot_hotkey: initialScreenshotHotkey,
+        screenshot_full_hotkey: initialScreenshotFullHotkey,
+        quick_paste_hotkey: initialQuickPasteHotkey,
+    }));
+    const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+    const screenshotHotkey = state.hotkeys.screenshot_hotkey;
+    const screenshotFullHotkey = state.hotkeys.screenshot_full_hotkey;
+    const quickPasteHotkey = state.hotkeys.quick_paste_hotkey;
     const [isRecordingScreenshot, setIsRecordingScreenshot] = useState(false);
     const [isRecordingScreenshotFull, setIsRecordingScreenshotFull] = useState(false);
     const [isRecordingQuickPaste, setIsRecordingQuickPaste] = useState(false);
-    const [ocrEngineInfo, setOcrEngineInfo] = useState<OcrEngineInfo | null>(null);
-    const [ocrLoading, setOcrLoading] = useState(false);
-    const [ocrLoadFailed, setOcrLoadFailed] = useState(false);
-    const [panelSaving, setPanelSaving] = useState(false);
-    const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+    const ocrEngineInfo = state.ocr.info;
+    const ocrLoading = state.ocr.loading;
+    const ocrLoadFailed = state.ocr.failed;
+    const panelSaving = state.panelSaving;
+    const hotkeyError = state.hotkeyFailed ? t("hotkey_unavailable") : null;
     const { report, desktopInteractions, portalShortcuts, foregroundClipboard } = usePlatformCapabilities();
     const quickCopy = Boolean(report?.native_wayland && (report.write.availability.status === "available" || foregroundClipboard));
     const screenshotHint = report?.native_wayland
@@ -101,68 +110,68 @@ const ToolsCaptureSection = ({
     const portalScreenshot = report?.native_wayland === true && screenshotHint === null;
     const screenshotAvailable = desktopInteractions || portalScreenshot;
     const quickPasteEdgeDocking = desktopInteractions || report?.quick_paste_edge_docking === true;
-    const [captureError, setCaptureError] = useState<string | null>(null);
-    const [capturing, setCapturing] = useState(false);
-    const [openingQuickPaste, setOpeningQuickPaste] = useState(false);
-    const [quickPasteError, setQuickPasteError] = useState(false);
-    const captureNow = async (command: "show_region_selector" | "capture_full_screen") => {
-        setCapturing(true);
-        setCaptureError(null);
-        try {
-            const stamp = getMainPageStamp();
-            if (!stamp) throw new Error("PrivacyStateUnavailable");
-            await invoke(command, { expectedHostInstanceId: stamp.instanceId, expectedEpoch: stamp.epoch });
-        } catch (error) {
-            setCaptureError(`${t("screenshot_failed")}: ${String(error)}`);
-        } finally {
-            setCapturing(false);
-        }
+    const captureError = state.capture.error === null ? null : t("screenshot_failed") + ": " + state.capture.error;
+    const capturing = state.capture.busy;
+    const openingQuickPaste = state.quickPaste.busy;
+    const quickPasteError = state.quickPaste.error !== null;
+
+    const captureNow = (command: "show_region_selector" | "capture_full_screen") => {
+        const stamp = getMainPageStamp();
+        const host = getMainSettingsInstance();
+        void controller.launch(command === "show_region_selector" ? "region" : "screen", {
+            isCurrent() {
+                if (getMainSettingsInstance() !== host) return false;
+                const current = getMainPageStamp();
+                return !stamp || (current?.instanceId === stamp.instanceId && current.epoch === stamp.epoch);
+            },
+            async start() {
+                if (!stamp) throw new Error("PrivacyStateUnavailable");
+                await invoke(command, { expectedHostInstanceId: stamp.instanceId, expectedEpoch: stamp.epoch });
+            },
+        });
     };
-    const openQuickPaste = async () => {
-        setOpeningQuickPaste(true);
-        setQuickPasteError(false);
-        try {
-            await invoke("show_quick_paste");
-        } catch {
-            setQuickPasteError(true);
-        } finally {
-            setOpeningQuickPaste(false);
-        }
+    const openQuickPaste = () => {
+        const host = getMainSettingsInstance();
+        void controller.launch("quickPaste", {
+            isCurrent: () => getMainSettingsInstance() === host,
+            start: () => invoke("show_quick_paste"),
+        });
     };
-    const savePanelEnabled = async (key: string, enabled: boolean, apply: (value: boolean) => void) => {
-        setPanelSaving(true);
-        try {
-            if (await saveAppSetting(key, String(enabled)) !== false) apply(enabled);
-        } finally { setPanelSaving(false); }
+    const panelPorts = (): Parameters<typeof controller.changeEnabled>[2] | null => {
+        const host = getMainSettingsInstance();
+        const access = captureSettingsAccess();
+        if (!host || !access) return null;
+        return {
+            isCurrent: () => getMainSettingsInstance() === host && access.isCurrent(),
+            save: saveAppSetting,
+            publishEnabled(key, enabled) {
+                if (key === "screenshot_enabled") setScreenshotEnabled(enabled);
+                else setQuickPasteEnabled(enabled);
+            },
+            report: error => console.error("Failed to change tool settings:", error),
+        };
+    };
+    const savePanelEnabled = (key: Parameters<typeof controller.changeEnabled>[0], enabled: boolean) => {
+        const ports = panelPorts();
+        if (ports) void controller.changeEnabled(key, enabled, ports);
+    };
+    const savePanelHotkey = (key: Parameters<typeof controller.changeHotkey>[0], hotkey: string) => {
+        const ports = panelPorts();
+        if (ports) void controller.changeHotkey(key, hotkey, ports);
     };
 
     const refreshOcrEngineInfo = useCallback((forceRefresh = false) => {
-        setOcrLoading(true);
-        setOcrLoadFailed(false);
-        loadOcrEngineInfo(forceRefresh)
-            .then(setOcrEngineInfo)
-            .catch((err) => {
-                setOcrLoadFailed(true);
-                console.error("Failed to query OCR engine availability:", err);
-            })
-            .finally(() => setOcrLoading(false));
-    }, []);
+        void controller.refreshOcr(() => loadOcrEngineInfo(forceRefresh),
+            error => console.error("Failed to query OCR engine availability:", error));
+    }, [controller]);
 
     useEffect(() => {
         refreshOcrEngineInfo();
-    }, [refreshOcrEngineInfo]);
-    useEffect(() => setScreenshotHotkey(initialScreenshotHotkey), [initialScreenshotHotkey]);
-    useEffect(() => setScreenshotFullHotkey(initialScreenshotFullHotkey), [initialScreenshotFullHotkey]);
-    useEffect(() => setQuickPasteHotkey(initialQuickPasteHotkey), [initialQuickPasteHotkey]);
-
-    const savePanelHotkey = useCallback(async (key: string, value: string, apply: (value: string) => void) => {
-        setPanelSaving(true);
-        setHotkeyError(null);
-        try {
-            if (await saveAppSetting(key, value) !== false) apply(value);
-            else setHotkeyError(t("hotkey_unavailable"));
-        } finally { setPanelSaving(false); }
-    }, [saveAppSetting, t]);
+        return () => controller.retire();
+    }, [controller, refreshOcrEngineInfo]);
+    useEffect(() => controller.syncHotkey("screenshot_hotkey", initialScreenshotHotkey), [controller, initialScreenshotHotkey]);
+    useEffect(() => controller.syncHotkey("screenshot_full_hotkey", initialScreenshotFullHotkey), [controller, initialScreenshotFullHotkey]);
+    useEffect(() => controller.syncHotkey("quick_paste_hotkey", initialQuickPasteHotkey), [controller, initialQuickPasteHotkey]);
 
     return (
         <>
@@ -171,12 +180,12 @@ const ToolsCaptureSection = ({
             {screenshotAvailable && <>
             <div className="setting-item">
                 <LabelWithHint label={t("screenshot_enabled")} hintKey="screenshot_enabled" />
-                <SettingsToggle aria-label={t("screenshot_enabled")} checked={screenshotEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("screenshot_enabled", e.target.checked, setScreenshotEnabled); }} />
+                <SettingsToggle aria-label={t("screenshot_enabled")} checked={screenshotEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("screenshot_enabled", e.target.checked); }} />
             </div>
             {screenshotEnabled && <>
                 {(desktopInteractions || portalShortcuts) && <>
-                    <HotkeyRecorder t={t} labelKey="screenshot_hotkey" hotkey={screenshotHotkey} recording={isRecordingScreenshot} setRecording={setIsRecordingScreenshot} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_hotkey", value, setScreenshotHotkey); }} />
-                    <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey} recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value, setScreenshotFullHotkey); }} />
+                    <HotkeyRecorder t={t} labelKey="screenshot_hotkey" hotkey={screenshotHotkey} recording={isRecordingScreenshot} setRecording={setIsRecordingScreenshot} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_hotkey", value); }} />
+                    <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey} recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value); }} />
                 </>}
                 {portalScreenshot && !portalShortcuts && <p className="settings-description">
                     {t("wayland_screenshot_launchers").replace("{full}", "dezirclip --screenshot").replace("{region}", "dezirclip --screenshot-region")}
@@ -189,9 +198,9 @@ const ToolsCaptureSection = ({
             <NativeFeatureBoundary t={t} available={quickCopy}>
             <div className="setting-item">
                 <LabelWithHint label={t("quick_paste_enabled")} hintKey="quick_paste_enabled" />
-                <SettingsToggle aria-label={t("quick_paste_enabled")} checked={quickPasteEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("quick_paste_enabled", e.target.checked, setQuickPasteEnabled); }} />
+                <SettingsToggle aria-label={t("quick_paste_enabled")} checked={quickPasteEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("quick_paste_enabled", e.target.checked); }} />
             </div>
-            {quickPasteEnabled && (desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value, setQuickPasteHotkey); }} />}
+            {quickPasteEnabled && (desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value); }} />}
             {quickPasteEnabled && quickCopy && !portalShortcuts && <p className="settings-description">
                 {t("wayland_quick_paste_launcher").replace("{command}", "dezirclip --quick-paste")}
             </p>}

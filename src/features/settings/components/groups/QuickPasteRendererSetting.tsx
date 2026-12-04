@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { FixedCaptureRenderer } from "@deziro/ui-react/components/SettingsCapture";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { emit } from "@tauri-apps/api/event";
 import ThemedSelect from "../ThemedSelect";
-
-type Availability = "checking" | "installed" | "missing" | "failed";
+import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
+import { createQuickPasteRenderer } from "../../controller/quickPasteRenderer";
 
 interface RendererProps {
     t: (key: string) => string;
@@ -19,59 +19,28 @@ export default function QuickPasteRendererSetting(props: RendererProps) {
     return <SelectableRenderer {...props} />;
 }
 
-function SelectableRenderer({ t, renderer }: RendererProps) {
-    const [value, setValue] = useState(renderer === "mygo" ? "mygo" : "tauri");
-    const [saving, setSaving] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const [availability, setAvailability] = useState<Availability>("checking");
-    const inFlight = useRef(false);
-    const mounted = useRef(false);
-    useEffect(() => {
-        mounted.current = true;
-        return () => { mounted.current = false; };
-    }, []);
-    useEffect(() => { setValue(renderer === "mygo" ? "mygo" : "tauri"); }, [renderer]);
-    useEffect(() => {
-        let cancelled = false;
-        setAvailability("checking");
-        void invoke<boolean>("is_quick_paste_surface_helper_installed")
-            .then((installed) => {
-                if (!cancelled) setAvailability(installed === true ? "installed" : installed === false ? "missing" : "failed");
-            })
-            .catch(() => { if (!cancelled) setAvailability("failed"); });
-        return () => { cancelled = true; };
-    }, [renderer]);
+const checkHelper = () => invoke<boolean>("is_quick_paste_surface_helper_installed");
 
-    const changeRenderer = async (next: string) => {
-        if (inFlight.current || next === value || !["tauri", "mygo"].includes(next)
-            || next === "mygo" && availability !== "installed") return;
-        inFlight.current = true;
-        setSaving(true);
-        setFailed(false);
-        try {
-            if (next === "mygo") {
-                let installed: boolean;
-                try {
-                    installed = await invoke<boolean>("is_quick_paste_surface_helper_installed");
-                } catch {
-                    if (mounted.current) setAvailability("failed");
-                    return;
-                }
-                if (!mounted.current) return;
-                if (installed !== true) {
-                    setAvailability(installed === false ? "missing" : "failed");
-                    return;
-                }
-            }
-            await desktopSettings.save({ key: "app.quick_paste_renderer", value: next }, captureSettingsAccess());
-            if (mounted.current) setValue(next);
-            void emit("settings-changed").catch(console.error);
-        } catch {
-            if (mounted.current) setFailed(true);
-        } finally {
-            inFlight.current = false;
-            if (mounted.current) setSaving(false);
-        }
+function SelectableRenderer({ t, renderer }: RendererProps) {
+    const [controller] = useState(() => createQuickPasteRenderer(renderer));
+    const { value, availability, saving, failed } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+    useEffect(() => {
+        void controller.refresh(renderer, checkHelper);
+    }, [controller, renderer]);
+    useEffect(() => () => controller.retire(), [controller]);
+
+    const changeRenderer = (next: string) => {
+        const host = getMainSettingsInstance();
+        const access = captureSettingsAccess();
+        if (!host || !access) return;
+        const isOriginalHost = () => getMainSettingsInstance() === host;
+        void controller.change(next, {
+            isCurrent: () => access.isCurrent() && isOriginalHost(),
+            isOriginalHost,
+            checkHelper,
+            save: value => desktopSettings.save({ key: "app.quick_paste_renderer", value }, access),
+            changed: () => { void emit("settings-changed").catch(console.error); },
+        });
     };
 
     const notice = availability === "checking" ? "quick_paste_renderer_component_checking"
