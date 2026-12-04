@@ -707,7 +707,29 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 本地证据为 `g5-native-history-menus-x11-2026-12-04.zip`，SHA-256 为
 `5adecf29392816666809deeec1c0c926776809559cc74eb25149dfcde99310b9`。
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
-实测结论覆盖 Native 卡片菜单。WebView 产品入口和 Windows 实机菜单仍待验收。
+实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
+
+### G5 WebView 历史卡片右键菜单
+
+主历史和标签页卡片现在用 Deziro UI 的共用菜单引擎处理键盘、子菜单和焦点，
+并沿用现有主题 CSS。隐私确认与动作授权仍由 DezirClip 管理。生产 WebView
+浏览器验收验证主历史的隐私授权参数，以及标签卡片退出菜单后的焦点恢复。
+
+DezirClip `1dbb9416` 固定到 Deziro UI `196d9f5` 的 React 包子目录。
+空白 Linux 缓存使用原有冻结安装入口成功构建。pnpm 11.0.9 重新生成此
+GitHub 源码依赖的锁文件时需核对子目录仍在解析记录中，前端构建会检查实际导出。
+
+私有 X11 会话用实际 Tauri 程序在 350 × 500 窗口中右击合成历史条目。
+隐私和文本转换子菜单都在主菜单侧边展开，Escape 先返回父菜单项，再返回卡片。
+鼠标执行二维码动作后读取到生成图像。液态玻璃浅色菜单的背景、圆角、阴影和
+模糊与 v0.4.1 的实际程序对照一致。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47334247666) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47331698589)
+
+复验入口为 `scripts/tests/tauri-modal-x11.py --history-menus`。本地证据
+`g5-webview-history-menus-x11-2026-12-04.zip` 的 SHA-256 为
+`455587d0036deb9247ddc73f4a3f680f17dcc056763f0cc3c4afe2cf2cdfb96b`。
+Windows WebView2 实机菜单和其他主题的同口径对照仍待补齐。
 
 ### Windows Go 构建对照
 
