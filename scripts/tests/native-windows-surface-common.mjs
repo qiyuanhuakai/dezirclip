@@ -99,8 +99,10 @@ export function verifyMainDestroyed(observation, desktopPid, originalHwnd) {
     'The original main HWND must be destroyed and no replacement main may exist');
 }
 
-export function mainBridgeReady(snapshot) {
-  return snapshot?.invoke_type === 'function' && ['interactive', 'complete'].includes(snapshot.ready_state)
+export function mainBridgeReady(snapshot, { allowDocumentLoading = false } = {}) {
+  const documentReady = ['interactive', 'complete'].includes(snapshot?.ready_state)
+    || allowDocumentLoading && snapshot?.ready_state === 'loading';
+  return snapshot?.invoke_type === 'function' && documentReady
     && typeof snapshot.href === 'string' && mainWebviewTargets([
       { type: 'page', url: snapshot.href, webSocketDebuggerUrl: 'observed-main-context' },
     ]).length === 1;
@@ -320,7 +322,7 @@ class NativeChannel extends LoggedProcess {
 }
 
 export class Bridge {
-  async connect(port, observations) {
+  async connect(port, observations, readinessOptions) {
     const started = performance.now(), deadline = started + 45000;
     const target = await poll('Actual main WebView', async () => {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) });
@@ -361,7 +363,7 @@ export class Bridge {
         const snapshot = result.result?.value;
         observation.snapshot = snapshot;
         observations.push(observation);
-        return mainBridgeReady(snapshot) ? snapshot : null;
+        return mainBridgeReady(snapshot, readinessOptions) ? snapshot : null;
       } catch (error) {
         observation.error = String(error.message ?? error).slice(0, 2048);
         observations.push(observation);

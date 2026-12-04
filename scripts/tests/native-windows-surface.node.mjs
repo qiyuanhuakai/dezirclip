@@ -118,6 +118,10 @@ test('a discovered main URL is not ready before the real Tauri IPC function and 
     assert.equal(mainBridgeReady({ ...loaded, ...patch }), false);
   }
   assert.equal(mainBridgeReady(undefined), false);
+  const early = { allowDocumentLoading: true };
+  assert.equal(mainBridgeReady({ ...loaded, ready_state: 'loading' }, early), true);
+  assert.equal(mainBridgeReady({ ...loaded, href: 'about:blank', ready_state: 'loading' }, early), false);
+  assert.equal(mainBridgeReady({ ...loaded, invoke_type: 'undefined', ready_state: 'loading' }, early), false);
 });
 
 test('the observed initial navigation sequence waits for IPC rather than accepting its first main target', () => {

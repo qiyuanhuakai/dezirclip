@@ -128,7 +128,9 @@ async function runArm(root, input, db, python, index) {
     });
     report.native_ownership = await native.request('bind', { pid: desktop.child.pid });
     bridge = new Bridge();
-    await bridge.connect(port, report.cdp_connect);
+    // A focus loss can suspend the first navigation before its document is ready.
+    // The injected main-window IPC can already bring this owned window forward.
+    await bridge.connect(port, report.cdp_connect, { allowDocumentLoading: true });
     const view = async (select = false) => {
       const reply = await bridge.command('Runtime.evaluate', {
         expression: '(' + historyPresentation.toString() + ')(' + select + ')', returnByValue: true,
@@ -139,12 +141,7 @@ async function runArm(root, input, db, python, index) {
     const windows = () => native.request('observe');
     const visibleMain = snapshot => snapshot.windows.find(window => window.pid === desktop.child.pid
       && window.title === 'DezirClip' && window.visible);
-    const info = await bridge.invoke('get_build_info');
-    validateDesktopIdentity(info, { component_version: '0.3.0-alpha.6', source_revision: input.revision,
-      source_state: 'verified_checkout', build_id: '0.3.0-alpha.6@' + input.revision, target: 'x86_64-pc-windows-msvc' });
-    report.identity = info;
-    assert.equal(normalized(await bridge.invoke('get_data_path')), normalized(path.dirname(dbPath)));
-    report.startup_before_explicit_show = { native: await windows(), presentation: await view() };
+    report.startup_before_explicit_show = report.cdp_connect.at(-1)?.snapshot;
     const show = performance.now();
     await bridge.invoke('focus_clipboard_window');
     await observe('editable history after the explicit main-window show', () => view(), ready, 20000);
@@ -153,6 +150,11 @@ async function runArm(root, input, db, python, index) {
     assert(ready(opened) && opened.focused, 'The real search field was not interactive after startup');
     report.initial = { spawn_to_observed_ready_ms: elapsed(start), show_to_observed_ready_ms: elapsed(show),
       presentation: opened, main };
+    const info = await bridge.invoke('get_build_info');
+    validateDesktopIdentity(info, { component_version: '0.3.0-alpha.6', source_revision: input.revision,
+      source_state: 'verified_checkout', build_id: '0.3.0-alpha.6@' + input.revision, target: 'x86_64-pc-windows-msvc' });
+    report.identity = info;
+    assert.equal(normalized(await bridge.invoke('get_data_path')), normalized(path.dirname(dbPath)));
     assert.equal((await bridge.invoke('get_clipboard_history', { limit: 150, offset: 0, contentType: null }))
       .filter(item => corpus.includes(item.content)).length, 150);
 
