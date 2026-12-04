@@ -1547,7 +1547,7 @@ jobs:
           New-Item -ItemType Directory -Path $reports | Out-Null
           $baseline = '02d378d1e397ce996bf544791ff2a05d9b1da912'
           $candidate = 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a'
-          $order = @($baseline, $candidate, $candidate, $baseline)
+          $order = @($baseline, $candidate, $candidate, $baseline) * 5
           $missedPages = 0
           for ($index = 0; $index -lt $order.Count; $index++) {
             $directory = Join-Path $builds $order[$index]

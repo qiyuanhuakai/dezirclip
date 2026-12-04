@@ -150,6 +150,25 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             $report.searches += & $search $number
         }
         $null = & $search 0
+        $tagList = [Windows.Automation.AndCondition]::new(
+            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, 'Tags'),
+            [Windows.Automation.PropertyCondition]::new(
+                [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::List))
+        $tagSuggestionsVisible = {
+            & $readUI {
+                param($tree)
+                $panel = $tree.FindFirst($scope, $tagList)
+                return [bool]($panel -and !$panel.Current.IsOffscreen)
+            }
+        }
+        $null = Wait-Until $tagSuggestionsVisible 'Expected tag suggestions after clearing the native search' 5 20
+        & $foreground
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
+        $null = Wait-Until {
+            $visible = & $tagSuggestionsVisible
+            ($null -ne $visible -and !$visible) -and (& $editor).focused
+        } 'Native tag suggestions did not release keyboard navigation back to the search field' 5 20
+        $report.tag_suggestions_dismissed_before_pagination = $true
         & $foreground
         $report.pending_pagination = [ordered]@{
             initial_ids = @((& $visibleRows).id | Where-Object { $null -ne $_ })

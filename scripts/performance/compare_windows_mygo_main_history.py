@@ -31,7 +31,7 @@ def summarize(builds, reports):
     require(len(identity) == 1, 'Mixed workflow source revisions')
     sidecars = builds[SIDECARS]['executable_sha256']
     paths = sorted(reports.glob('*.json'))
-    require(paths and len(paths) % len(ORDER) == 0, 'Expected complete ABBA waves')
+    require(len(paths) == len(ORDER) * 5, 'Expected all five ABBA waves')
     arms = {BASELINE: [], CANDIDATE: []}
     process_keys, sessions = set(), set()
     for index, path in enumerate(paths, 1):
@@ -45,6 +45,7 @@ def summarize(builds, reports):
         require(arm['status'] in ('passed', 'partial') and arm['kind'] == 'windows_mygo_main_history_arm'
                 and arm['workflow_revision'] in identity and arm['rows'] == 112 and arm['initial_page'] == 40
                 and arm['pagination_input'] == 'original-window-arrow-down'
+                and arm['tag_suggestions_dismissed_before_pagination'] is True
                 and arm['component_sha256'] == build['executable_sha256']['dzc-desktop.exe'],
                 'The original Native acceptance, source identity or input scope does not qualify')
         sessions.add((arm['run_id'], arm['run_attempt']))
