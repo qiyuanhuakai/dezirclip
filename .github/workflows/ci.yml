@@ -1464,6 +1464,7 @@ jobs:
     timeout-minutes: 50
     env:
       DZC_WINDOWS_PERFORMANCE_ENABLED: 'true'
+      DZC_WINDOWS_MAIN_HISTORY_WAVES: '5'
       CARGO_PROFILE_RELEASE_LTO: thin
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
     steps:
@@ -1509,8 +1510,10 @@ jobs:
               cargo @command
               $build = Join-Path $inputRoot $revision
               New-Item -ItemType Directory -Path $build | Out-Null
+              $outputHashes = @{}
               foreach ($name in @('dezirclip.exe','dzc.exe')) {
                 Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR ('release/' + $name)) -Destination $build
+                $outputHashes[$name] = (Get-FileHash -LiteralPath (Join-Path $build $name)).Hash.ToLowerInvariant()
               }
               [ordered]@{
                 workflow_sha = $workflowRevision
@@ -1522,6 +1525,7 @@ jobs:
                 node = (node --version)
                 pnpm = (pnpm --version)
                 runner_image = $env:ImageVersion
+                output_sha256 = $outputHashes
                 entry_sha256 = (Get-FileHash -LiteralPath 'dist/web/index.html').Hash.ToLowerInvariant()
                 finished_at = [DateTime]::UtcNow.ToString('o')
               } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $build 'build.json') -Encoding utf8
@@ -1545,6 +1549,7 @@ jobs:
           retention-days: 14
           path: |
             scripts/tests/windows-performance/main-history.mjs
+            scripts/performance/compare_windows_main_history.py
             ${{ runner.temp }}/dezirclip-history-builds/*/build.json
             ${{ runner.temp }}/dezirclip-history-comparison/comparison.json
             ${{ runner.temp }}/dezirclip-history-comparison/dezirclip-surface-*/*.json
@@ -1960,6 +1965,7 @@ jobs:
       - native-file-drag
       - windows-service-startup
       - windows-surface-performance
+      - windows-main-history-comparison
       - standalone-cli
       - native-nsis-fixtures
       - native-windows-upgrade

@@ -136,8 +136,10 @@ async function runArm(root, input, db, python, index) {
     const windows = () => native.request('observe');
     const visibleMain = snapshot => snapshot.windows.find(window => window.pid === desktop.child.pid
       && window.title === 'DezirClip' && window.visible);
-    const opened = await observe('initial editable history', () => view(), ready);
+    await observe('initial editable history', () => view(), ready);
     const main = visibleMain(await observe('first visible original main window', windows, visibleMain));
+    const opened = await view(true);
+    assert(ready(opened) && opened.focused, 'The real search field was not interactive after startup');
     report.initial = { spawn_to_observed_ready_ms: elapsed(start), presentation: opened, main };
     const info = await bridge.invoke('get_build_info');
     validateDesktopIdentity(info, { component_version: '0.3.0-alpha.6', source_revision: input.revision,
@@ -258,6 +260,8 @@ async function main() {
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
   assert.equal(env.RUNNER_ARCH, 'X64');
   assert.equal(env.DZC_WINDOWS_PERFORMANCE_ENABLED, 'true');
+  const waves = Number(env.DZC_WINDOWS_MAIN_HISTORY_WAVES);
+  assert(Number.isSafeInteger(waves) && waves >= 1 && waves <= 10);
   const temporary = realpathSync(env.RUNNER_TEMP);
   const inputs = owned(inputRoot, temporary, true), output = owned(outputRoot, temporary);
   assert(!existsSync(output));
@@ -268,14 +272,19 @@ async function main() {
   for (const build of Object.values(builds)) {
     build.desktop_hash = regular(build.desktop).sha256;
     build.cli_hash = regular(build.cli).sha256;
+    const receipt = json(path.join(inputs, build.revision, 'build.json'));
+    assert.equal(receipt.workflow_sha, env.GITHUB_SHA);
+    assert.equal(receipt.source_revision, build.revision);
+    assert.equal(receipt.output_sha256['dezirclip.exe'], build.desktop_hash);
+    assert.equal(receipt.output_sha256['dzc.exe'], build.cli_hash);
     build.cli_info = JSON.parse(exec(build.cli, ['build-info', '--json']));
     assert.equal(build.cli_info.source_revision, build.revision);
   }
   const database = seed(path.join(output, 'seed'), builds[baseline].cli, python);
   const manifest = { kind: 'windows_tauri_main_history_abba', source_revision: env.GITHUB_SHA,
     run_id: env.GITHUB_RUN_ID, run_attempt: env.GITHUB_RUN_ATTEMPT, builds, rows, firstPage,
-    corpus_sha256: sha(corpus.join('\n')), seed_sha256: regular(database).sha256, pollMs, arms: [] };
-  const order = [baseline, candidate, candidate, baseline];
+    corpus_sha256: sha(corpus.join('\n')), seed_sha256: regular(database).sha256, pollMs, planned_waves: waves, arms: [] };
+  const order = Array.from({ length: waves }, () => [baseline, candidate, candidate, baseline]).flat();
   try {
     for (const [index, revision] of order.entries()) {
       const result = await runArm(path.join(output, 'dezirclip-surface-' + randomUUID().replaceAll('-', '')),
