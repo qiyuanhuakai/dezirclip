@@ -237,7 +237,7 @@ const App = () => {
   const PAGE_SIZE = HISTORY_PAGE_SIZE;
   const {
     view: mainHistory, history, setHistory, selectedIndex, setSelectedIndex,
-    hasMore, isLoadingMore, fetchHistory, loadMoreHistory, appliedSearch, appendFailed,
+    hasMore, isLoadingMore, fetchHistory, loadMoreHistory, appliedSearch, appendFailed, pageKey,
   } = useHistoryFetch({ debouncedSearch, typeFilter, pageSize: PAGE_SIZE });
   // Local matching must use the same settled query as the backend request.
   const filteredHistory = useFilteredHistory({ history, debouncedSearch, search: debouncedSearch, typeFilter });
@@ -662,7 +662,6 @@ const App = () => {
     resetSettings,
   });
 
-  const effectiveHasMore = hasMore && filteredHistory.length >= PAGE_SIZE;
 
   const { pinnedItems, unpinnedItems, orderedHistory, handlePinnedReorder } = usePinnedSort({
     filteredHistory, view: mainHistory, refresh: fetchHistory,
@@ -837,10 +836,11 @@ const App = () => {
     handlePinnedReorder,
     renderItemContent,
     loadMoreHistory,
+    historyPageKey: historyViewActive && searchResultsReady ? pageKey : undefined,
     appendFailed,
     handleListScroll,
     handleListScrollFrame,
-    hasMore: effectiveHasMore,
+    hasMore,
     isLoadingMore,
     showScrollTop: showScrollTopVisible,
     onScrollTop: handleScrollTop

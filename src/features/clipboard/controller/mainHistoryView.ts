@@ -10,6 +10,7 @@ type SelectionInput = { rows: ClipboardEntry[]; search: string; kind: string | n
 type View = {
   rows: ClipboardEntry[];
   offset: number;
+  pageRevision: number;
   hasMore: boolean;
   appending: boolean;
   appliedSearch: string | null;
@@ -17,7 +18,7 @@ type View = {
 };
 
 export function createMainHistoryView() {
-  let view: View = { rows: [], offset: 0, hasMore: true, appending: false, appliedSearch: null, selectedIndex: 0 };
+  let view: View = { rows: [], offset: 0, pageRevision: 0, hasMore: true, appending: false, appliedSearch: null, selectedIndex: 0 };
   let selection: SelectionInput | null = null;
   let deferredRefresh = false;
   let observedQuery: { search: string; kind: string | null } | null = null;
@@ -63,6 +64,7 @@ export function createMainHistoryView() {
       publish({
         rows: mergeMainHistoryPage(view.rows, page),
         offset: page.merge === "history" ? view.offset + page.offset : page.offset,
+        pageRevision: page.merge === "replace" ? view.pageRevision + 1 : view.pageRevision,
         hasMore: page.hasMore,
         appliedSearch: search,
       });

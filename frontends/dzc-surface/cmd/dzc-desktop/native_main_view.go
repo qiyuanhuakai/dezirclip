@@ -10,6 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -339,7 +340,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 	initialSelection := n.history.SelectedIndex()
 	n.listSelection = initialSelection
 	n.list.List.Selected = &n.listSelection
-	list := kit.HistoryList(c, &n.list, uikit.HistoryListOptions{
+	list := kit.HistoryListWithPageKey(c, &n.list, uikit.HistoryListOptions{
 		Count: n.history.Count(), Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
 		LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"), Loading: n.history.Reading(), HasMore: n.history.HasMore() && !n.history.Failed(),
 		Compact:    compact,
@@ -454,7 +455,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				n.previewKeyboardRow(row, generation, card.Bounds())
 			}
 		},
-	})
+	}, patterns.PageKey{Revision: generation, Position: uint64(n.history.Count())})
 	if n.history.Count() != 0 {
 		// A setting may change the layout while this list is behind Settings.
 		animateNativeChange(list, "history-layout", n.historyLayoutRevision, &n.shownHistoryLayout)

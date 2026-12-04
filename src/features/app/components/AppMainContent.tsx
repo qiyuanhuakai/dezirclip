@@ -9,6 +9,7 @@ import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton
 import { sameIdOrder } from "../../../shared/lib/idOrder";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import { VirtualClipboardList } from "@deziro/ui-react/components/VirtualClipboardList";
+import type { VirtualListPage } from "@deziro/ui-react/patterns";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import type { VirtualClipboardListHandle } from "../../clipboard/types";
 
@@ -57,6 +58,7 @@ interface AppMainContentProps {
   handlePinnedReorder: (newOrderIds: number[]) => void;
   renderItemContent: RenderItem;
   loadMoreHistory: () => void;
+  historyPageKey?: string;
   appendFailed?: boolean;
   handleListScroll: (offset: number) => void;
   handleListScrollFrame: (offset: number) => void;
@@ -136,6 +138,7 @@ const AppMainContent = ({
   handlePinnedReorder,
   renderItemContent,
   loadMoreHistory,
+  historyPageKey,
   appendFailed = false,
   handleListScroll,
   handleListScrollFrame,
@@ -149,6 +152,11 @@ const AppMainContent = ({
   const pinnedOrderRef = useRef<number[]>([]);
   const savedPinnedIds = useMemo(() => pinnedItems.map(item => item.id), [pinnedItems]);
   const [isDraggingPinned, setIsDraggingPinned] = useState(false);
+  const page = useMemo<VirtualListPage | undefined>(() => {
+    if (historyPageKey === undefined || (!hasMore && !isLoadingMore && !appendFailed)) return undefined;
+    return { key: historyPageKey, phase: isLoadingMore ? "loading" : appendFailed ? "failed" : "ready",
+      onRequest: loadMoreHistory };
+  }, [appendFailed, hasMore, historyPageKey, isLoadingMore, loadMoreHistory]);
 
   useEffect(() => {
     if (showSettings) setSettingsMounted(true);
@@ -308,7 +316,7 @@ const AppMainContent = ({
               selectedIndex={selectedIndex}
               isKeyboardMode={isKeyboardMode && !isDraggingPinned}
               renderItem={renderRow}
-              onLoadMore={appendFailed ? undefined : loadMoreHistory}
+              page={page}
               onScroll={handleListScroll}
               onScrollFrame={handleListScrollFrame}
               hasMore={hasMore && !appendFailed}

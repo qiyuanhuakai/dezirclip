@@ -70,5 +70,6 @@ export const useHistoryFetch = ({ debouncedSearch, typeFilter, pageSize }: UseHi
     view, history: snapshot.rows, setHistory: view.updateRows, appliedSearch: snapshot.appliedSearch,
     hasMore: snapshot.hasMore, isLoadingMore: snapshot.appending, selectedIndex: snapshot.selectedIndex,
     setSelectedIndex: view.setSelectedIndex, fetchHistory, loadMoreHistory, appendFailed,
+    pageKey: `${snapshot.pageRevision}:${view.offset()}`,
   };
 };

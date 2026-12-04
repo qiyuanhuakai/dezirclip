@@ -25,6 +25,7 @@ try {
     });
     const params = new URLSearchParams(location.search);
     const thumbnails = params.has("thumbnails");
+    const pagedHistory = params.has("paged-history");
     const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
     let searchRequested = params.has("main-search-launch");
@@ -45,6 +46,7 @@ try {
     window.__dezirclipSmokeThumbnailReads = [];
     window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
+    window.__dezirclipSmokeAppendOffsets = [];
     window.__dezirclipSmokeQuickPastes = [];
     window.__dezirclipSmokePrivacyChanges = [];
     window.__dezirclipSmokePrivacyShortcuts = [];
@@ -264,6 +266,19 @@ try {
             row(90, "Quick paste text", false),
             { ...row(91, "Quick paste link", false), content: "https://example.invalid/needle", content_type: "url" },
           ];
+        }
+        if (command === "get_clipboard_history" && pagedHistory) {
+          if (!args.offset) {
+            window.__dezirclipSmokeFirstPageLimit = args.limit;
+            return Array.from({ length: args.limit }, (_, index) => row(index + 1, `Paging row ${index}`, false));
+          }
+          const offsets = window.__dezirclipSmokeAppendOffsets;
+          offsets.push(args.offset);
+          if (offsets.length === 1) {
+            await new Promise(resolve => { window.__dezirclipSmokeRejectAppend = resolve; });
+            throw new Error("Synthetic append failure");
+          }
+          return [row(args.offset + 1, "Retry appended a new row", false)];
         }
         if (command === "get_clipboard_history") return thumbnails
           ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
@@ -824,6 +839,27 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), [
     { oldName: "personal", newName: "new name", expectedHostInstanceId: "replacement-host", expectedPrivacyEpoch: 0 },
   ]);
+  const pagingURL = new URL(page.url());
+  pagingURL.search = "?paged-history";
+  await page.goto(pagingURL.href);
+  await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
+  const viewport = page.getByTestId("virtuoso-scroller");
+  const reachEnd = () => viewport.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  await reachEnd();
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeRejectAppend === "function", undefined, { timeout: 5000 });
+  await viewport.evaluate(element => { element.scrollTop = 0; });
+  await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
+  await reachEnd();
+  const expectedOffset = await page.evaluate(() => window.__dezirclipSmokeFirstPageLimit - 1);
+  await page.evaluate(() => window.__dezirclipSmokeRejectAppend());
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await retry.waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset]);
+  await page.getByText(`Paging row ${expectedOffset - 1}`, { exact: true }).waitFor({ timeout: 5000 });
+  await retry.click();
+  await reachEnd();
+  await page.getByText("Retry appended a new row", { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset, expectedOffset]);
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {
