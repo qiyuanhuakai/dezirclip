@@ -644,7 +644,9 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
   target = windowsX64 },
   transport = gh) {
   if (!windowsVariants.includes(variant)) throw new Error('Invalid Windows desktop variant');
-  if (target !== windowsX64 && !(replay && target === windowsArm64)) throw new Error('Invalid Windows acceptance target');
+  if (target !== windowsX64 && !((replay || rehearsal) && target === windowsArm64)) {
+    throw new Error('Invalid Windows acceptance target');
+  }
   let current;
   if (replay) {
     tag = target === windowsArm64 ? 'v0.3.0-alpha.6' : 'v0.2.0';
@@ -662,7 +664,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
       }
       assets = readDesktopCandidate({ tag, source, runId, attempt, target: windowsX64, directory });
     }
-    const name = windowsInstaller(tag, variant);
+    const name = windowsInstaller(tag, variant, target);
     const installer = assets.find(asset => asset.name === name);
     const bytes = readFileSync(installer.path);
     if (digest(bytes) !== installer.sha256) throw new Error('Candidate installer changed during staging');
@@ -1028,8 +1030,8 @@ function stageRehearsedRuntime({ producerRun, producerAttempt, target, variant, 
   };
   const candidate = { tag, source, artifactId, directory, destination, publicKey,
     runId: environment.GITHUB_RUN_ID, attempt: environment.GITHUB_RUN_ATTEMPT, rehearsal: { assets, provenance } };
-  if (target === windowsX64) {
-    stageWindowsCandidate({ ...candidate, variant }, transport);
+  if (target === windowsX64 || target === windowsArm64) {
+    stageWindowsCandidate({ ...candidate, target, variant }, transport);
   } else {
     stageLinuxRuntime({ ...candidate, target }, transport);
   }
@@ -1778,7 +1780,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   } else if (mode === 'rehearsal-runtime-plan' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
     console.log(JSON.stringify(rehearsalRuntimePlan(version, acceptancePath, process.env.GITHUB_REF_NAME)));
   } else if (mode === 'stage-rehearsed-runtime' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-      (runAttempt === windowsX64 && remaining.length === 3 || linuxTargets.includes(runAttempt) && remaining.length === 2)) {
+      ((runAttempt === windowsX64 || runAttempt === windowsArm64) && remaining.length === 3 ||
+       linuxTargets.includes(runAttempt) && remaining.length === 2)) {
     stageRehearsedRuntime({ producerRun: version, producerAttempt: acceptancePath, target: runAttempt,
       directory: upgradePath, receiptPath: remaining[0], destination: remaining[1], variant: remaining[2],
       publicKey: config.plugins.updater.pubkey, environment: process.env });

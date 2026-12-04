@@ -134,14 +134,16 @@ def verify(directory, output, target='windows-x86_64'):
             and receipt.get('variant') in ('tauri', 'mygo')
             and receipt.get('run_id') == int(os.environ['GITHUB_RUN_ID'])
             and receipt.get('run_attempt') == int(os.environ['GITHUB_RUN_ATTEMPT']), 'Invalid Windows candidate inputs')
-    require(target == 'windows-x86_64' or receipt.get('origin') == 'published-replay',
-            'Windows ARM64 acceptance is limited to the published replay')
     if receipt.get('origin') == 'release-producer':
-        require(os.environ.get('GITHUB_EVENT_NAME') == 'push'
+        require(target == 'windows-x86_64' and os.environ.get('GITHUB_EVENT_NAME') == 'push'
                 and os.environ.get('GITHUB_REF') == 'refs/tags/' + receipt['tag']
                 and os.environ.get('GITHUB_SHA') == receipt['source_revision'], 'Invalid release candidate source')
     elif receipt.get('origin') == 'rehearsal-producer':
         require_rehearsal_runtime(receipt, os.environ)
+        previous = 'v0.2.0' if target == 'windows-aarch64' else 'v0.2.0-rc5'
+        require(receipt['previous'].get('tag') == previous and receipt['current'].get('tag') == receipt['tag']
+                and receipt['current'].get('source_revision') == receipt['source_revision'],
+                'Windows native rehearsal package identities differ')
     else:
         previous, current = WINDOWS_REPLAY_VERSIONS[target]
         require(receipt.get('origin') == 'published-replay' and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'

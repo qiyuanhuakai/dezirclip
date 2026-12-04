@@ -549,10 +549,10 @@ jobs:
           if-no-files-found: error
 
   verify-windows-candidate:
-    name: Verify final Windows installer (${{ matrix.variant }})
+    name: Verify final Windows installer (${{ matrix.variant }}${{ matrix.target == 'windows-aarch64' && ' ARM64' || '' }})
     if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-windows-arm64' || needs.plan-rehearsed-runtime.result == 'success') }}
     needs: [publish-desktop-windows-x64, plan-rehearsed-runtime]
-    runs-on: ${{ inputs.mode == 'replay-windows-arm64' && 'windows-11-arm' || 'windows-latest' }}
+    runs-on: ${{ matrix.target == 'windows-aarch64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 12
     permissions:
       actions: read
@@ -561,9 +561,10 @@ jobs:
       fail-fast: false
       matrix:
         variant: [tauri, mygo]
+        target: ${{ fromJSON(inputs.mode == 'verify-rehearsed-runtime' && '["windows-x86_64","windows-aarch64"]' || inputs.mode == 'replay-windows-arm64' && '["windows-aarch64"]' || '["windows-x86_64"]') }}
     env:
       VARIANT: ${{ matrix.variant }}
-      WINDOWS_RUNTIME_TARGET: ${{ inputs.mode == 'replay-windows-arm64' && 'windows-aarch64' || 'windows-x86_64' }}
+      WINDOWS_RUNTIME_TARGET: ${{ matrix.target }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -574,7 +575,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13.15'
-          architecture: ${{ inputs.mode == 'replay-windows-arm64' && 'arm64' || 'x64' }}
+          architecture: ${{ matrix.target == 'windows-aarch64' && 'arm64' || 'x64' }}
       - name: Resolve the exact Windows x64 producer artifact
         if: github.event_name == 'push'
         id: producer
@@ -596,7 +597,7 @@ jobs:
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs.windows }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
+          artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs[matrix.target == 'windows-aarch64' && 'windows_arm64' || 'windows'] }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
           path: ${{ runner.temp }}/rehearsal-inputs
       - name: Authenticate the installer and its published predecessor
         shell: pwsh
@@ -613,8 +614,8 @@ jobs:
               (Join-Path $env:RUNNER_TEMP "windows-producer") $fixture "$env:PRODUCER_ID"
           } elseif ($env:RELEASE_MODE -eq 'verify-rehearsed-runtime') {
             $inputs = Join-Path $env:RUNNER_TEMP 'rehearsal-inputs'
-            node scripts/updater-release.mjs stage-rehearsed-runtime "$env:REHEARSAL_RUN" "$env:REHEARSAL_ATTEMPT" windows-x86_64 `
-              (Join-Path $inputs "desktop-rehearsal-windows-x86_64-$env:REHEARSAL_ATTEMPT") `
+            node scripts/updater-release.mjs stage-rehearsed-runtime "$env:REHEARSAL_RUN" "$env:REHEARSAL_ATTEMPT" "$env:WINDOWS_RUNTIME_TARGET" `
+              (Join-Path $inputs "desktop-rehearsal-$env:WINDOWS_RUNTIME_TARGET-$env:REHEARSAL_ATTEMPT") `
               (Join-Path $inputs "release-build-rehearsal-$env:REHEARSAL_ATTEMPT/release-build-rehearsal.json") $fixture "$env:VARIANT"
           } else {
             node scripts/updater-release.mjs "$env:RELEASE_MODE" "$env:VARIANT" $fixture
@@ -628,13 +629,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-candidate-${{ matrix.variant }}-${{ github.run_attempt }}
+          name: windows-candidate-${{ matrix.target == 'windows-aarch64' && 'arm64-' || '' }}${{ matrix.variant }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-candidate-${{ matrix.variant }}.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: windows-candidate-diagnostics-${{ matrix.variant }}-${{ github.run_attempt }}
+          name: windows-candidate-diagnostics-${{ matrix.target == 'windows-aarch64' && 'arm64-' || '' }}${{ matrix.variant }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/windows-candidate-inputs/**/*.log
 
   verify-linux-runtime:
@@ -746,6 +747,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       windows: ${{ steps.plan.outputs.windows }}
+      windows_arm64: ${{ steps.plan.outputs.windows_arm64 }}
       linux_x64: ${{ steps.plan.outputs.linux_x64 }}
       linux_arm64: ${{ steps.plan.outputs.linux_arm64 }}
       receipt: ${{ steps.plan.outputs.receipt }}
@@ -765,7 +767,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/updater-release.mjs rehearsal-runtime-plan "$REHEARSAL_RUN" "$REHEARSAL_ATTEMPT" |
-            jq -r '"windows=\(.producers["windows-x86_64"])\nlinux_x64=\(.producers["linux-x86_64"])\nlinux_arm64=\(.producers["linux-aarch64"])\nreceipt=\(.receipt)"' >> "$GITHUB_OUTPUT"
+            jq -r '"windows=\(.producers["windows-x86_64"])\nwindows_arm64=\(.producers["windows-aarch64"])\nlinux_x64=\(.producers["linux-x86_64"])\nlinux_arm64=\(.producers["linux-aarch64"])\nreceipt=\(.receipt)"' >> "$GITHUB_OUTPUT"
 
   seal-candidate:
     name: Seal verified release candidate
