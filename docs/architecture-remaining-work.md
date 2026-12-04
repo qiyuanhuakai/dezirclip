@@ -12,7 +12,7 @@
 
 | 范围 | 已核验 | 仍待核验 |
 | --- | --- | --- |
-| Alpha.6 发布 | 首轮发布、44 项产品与校验资产、1 项封存凭据及 Preview 索引读回。 | Windows ARM64 的 GUI 与安装升级实机。 |
+| Alpha.6 发布 | 首轮发布、44 项产品与校验资产、1 项封存凭据及 Preview 索引读回。已发布的 Windows ARM64 两种安装包均通过托管 ARM64 环境的安装、升级和启动验收。 | 当前审计候选的 Windows ARM64 安装运行及最终候选的全平台复验。 |
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。 | 所有产品页面的 owner 迁移、最后一轮完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。只读预检再次核对原发布的 16 份有效恢复材料。 | 在前置验收齐备后实际中断封存并从同一次运行恢复。 |
 | R8 桌面性能 | 两种前端在 Linux X11 和 Windows x64 有固定基线及候选对照。Windows 两端各有 20 次独立启动、240 次搜索、20 次翻页和 60 次隐藏唤出。 | 完整操作集与最终发行候选的同口径对照。 |
@@ -664,7 +664,7 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 
 ### 发布和恢复
 
-`v0.3.0-alpha.6` 的首次发布在 18 分 03 秒内完成 Preview 索引读回。发布包含 44 项产品、签名和校验资产，以及 1 项封存凭据。Linux x64 和 ARM64 均通过桌面渲染与包管理器事务。Windows x64 两种安装包通过安装、升级、重装和卸载。Windows ARM64 的证据覆盖交叉构建和静态校验。[首次发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47254537861)
+`v0.3.0-alpha.6` 的首次发布在 18 分 03 秒内完成 Preview 索引读回。发布包含 44 项产品、签名和校验资产，以及 1 项封存凭据。Linux x64 和 ARM64 均通过桌面渲染与包管理器事务。Windows x64 两种安装包通过安装、升级、重装和卸载。该次发布中的 Windows ARM64 证据覆盖交叉构建和静态校验，后续的安装与启动见下方独立重放记录。[首次发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47254537861)
 
 | 当前源码的固定事实 | 证据 |
 | --- | --- |
@@ -693,6 +693,26 @@ artifact `15873891683` 内 JSON 的 SHA-256 为
 `b9bb49c5b781387a16d069267fe3332a4ad42792936b66a691f89024ea28153c`。
 这份证据说明当前 GitHub Actions 只读令牌无法独立读取草稿。
 [托管权限实验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47397024965)
+
+#### 公开 Windows ARM64 安装包重放
+
+审计提交 `384ecd69` 在现有 Release 工作流加入可手动运行的 `replay-windows-arm64`。
+它将公开 `v0.2.0` 和 `v0.3.0-alpha.6` 的两种 ARM64 安装包分别绑定到固定的 Release、
+提交、资产 ID 和签名，再用托管 Windows ARM64 与原生 ARM64 Python 运行验收。
+首次运行用时 5 分 10 秒。Tauri 和 MyGo 均通过安装、升级、启动、重装、卸载，
+保留原历史、偏好和用户文件。MyGo 另通过占用 Service 文件时的安装和卸载保护、
+中断后的安装恢复。两端核对了 CLI、Service 以及桌面程序的原始签名归档与安装后文件。
+[原生 ARM64 重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47414362732)
+
+MyGo 回执 artifact `15884150882` 的 JSON SHA-256 为
+`6c24dc1f55b796085e062cf381ea46ed32449a6b5d63eeaba32d4e50bf7883d6`。
+Tauri 回执 artifact `15885105484` 的 JSON SHA-256 为
+`3b9da233f15cb37145596b65a9311937ebd0ffee82fa2e861276de401c4d5261`。
+同一提交也首次通过原有 Windows x64 的 `v0.2.0-rc5` 到 `v0.2.0` 重放。
+四份原始回执和工作流记录保存在 `alpha6-windows-installer-replays.zip`，SHA-256 为
+`e4772b5b95bd947c9e3cee748ae83f3d92e5a0f720db971e48d1e39f4aceefc3`。
+该次证据适用于这两组公开版本。当前审计候选的 ARM64 安装包仍需实测。
+[x64 重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47414431013)
 
 #### 当前审计候选的安装包
 

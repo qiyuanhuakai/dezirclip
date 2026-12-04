@@ -167,7 +167,9 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | MyGo Windows ARM64 | 交叉编译及 proof/static 检查 | 实际安装、GUI 或输入已验证 |
 | 两桌面的 updater 资产 | 四目标 updater 文件的签名、版本/文件名及下载读回 | 每个非 updater 出货资产已有同等内容与构建 hash 绑定 |
 
-`package-only=true` 仍会构建、验包并运行适用的 CLI/runtime；不应描述为“只打包完全不测”。Windows ARM64 当前没有对应原生 runner 验收；静态 CRT 契约属于 standalone CLI，桌面/helper 按各自既有依赖契约检查。
+`package-only=true` 仍会构建、验包并运行适用的 CLI/runtime。Windows ARM64 的 standalone
+打包仍使用交叉构建和静态校验。静态 CRT 契约属于 standalone CLI，桌面/helper 按各自的
+依赖契约检查。
 
 发布 desktop job 将 release profile 覆盖为 thin LTO、codegen-units=8；根 Cargo 默认是 full LTO、codegen-units=1。比较性能、缓存或产物身份时须记录生效配置，同 SHA 不等于同字节。
 
@@ -180,7 +182,12 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
 | 当前候选和中断恢复 | alpha.4 的正常 tag 已发布并同步通道。当前拆分候选需复验托管完整链路与首次耗时，实际取消封存后的托管恢复也待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
 
-源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 和 RPM 签名的产品目录包含 44 项。Windows ARM64 产物按现有交叉构建级别验收。
+源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 和 RPM 签名的产品目录包含 44 项。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
+
+手动 `replay-windows-arm64` 使用托管 ARM64 Windows 重放两套公开签名安装包从
+`v0.2.0` 到 `v0.3.0-alpha.6` 的安装、升级、启动、重装和卸载，并核对旧数据。
+它运行在独立的只读工作流调用中，正常 tag 的任务保持原样。
+[Alpha.6 安装包重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47414362732)
 
 ## 名称消费者、产物命名与仓库外设置
 
