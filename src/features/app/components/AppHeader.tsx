@@ -1,21 +1,17 @@
-import { lazy, startTransition, useEffect, useRef, useState } from "react";
-import { ClipboardSearch, type ClipboardSearchProps } from "@deziro/ui-react/components/ClipboardSearch";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { Header } from "@deziro/ui-react/patterns";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, Pin, PinOff, Settings as SettingsIcon, Smile, Tag, Trash2, X } from "lucide-react";
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import { invoke } from "../../../shared/lib/desktopInvoke";
-import { getClipboardTypeName } from "../../../shared/lib/clipboardTypeName";
 import { isDragHandleTarget } from "../../../shared/lib/dragDegradation";
+import HistorySearch, { type HistorySearchProps } from "../../clipboard/components/HistorySearch";
 
-const TagFilterPicker = lazy(() => import("../../tag/components/TagFilterPicker"));
-const contentTypeIds = ["text", "image", "file", "url", "code", "video", "rich_text"];
 const dragAttributes = { "data-tauri-drag-region": "deep" };
 const managedDragAttributes = { "data-wayland-main-drag": true };
-const activate = () => { void invoke("activate_window_focus").catch(console.error); };
 const hide = () => { void invoke("hide_window_cmd").catch(console.error); };
 
-type AppHeaderProps = Omit<ClipboardSearchProps, "onActivate" | "contentTypes" | "renderTagFilter"> & {
+type AppHeaderProps = HistorySearchProps & {
   showSettings: boolean;
   setShowSettings: (visible: boolean) => void;
   showTagManager: boolean;
@@ -28,15 +24,12 @@ type AppHeaderProps = Omit<ClipboardSearchProps, "onActivate" | "contentTypes" |
   setIsWindowPinned: (pinned: boolean) => void;
   clearHistory: () => void;
   showSearchBox: boolean;
-  allTags: string[];
-  tagColors?: Record<string, string>;
-  theme: string;
 };
 
 export default function AppHeader({
   showSettings, setShowSettings, showTagManager, setShowTagManager, tagManagerEnabled,
   showEmojiPanel, setShowEmojiPanel, emojiPanelEnabled, isWindowPinned, setIsWindowPinned,
-  clearHistory, showSearchBox, allTags, tagColors = {}, theme, ...searchProps
+  clearHistory, showSearchBox, ...searchProps
 }: AppHeaderProps) {
   const { report, desktopInteractions, pending, failed } = usePlatformCapabilities();
   const nativeWayland = report?.native_wayland === true;
@@ -193,10 +186,7 @@ export default function AppHeader({
               transition={{ duration: 0.2, ease: "circOut" }}
               style={{ flexShrink: 0 }}
             >
-              <ClipboardSearch {...searchProps}
-                onActivate={activate}
-                contentTypes={contentTypeIds.map(id => ({ id, label: getClipboardTypeName(id, t) }))}
-                renderTagFilter={picker => <TagFilterPicker {...picker} tags={allTags} colors={tagColors} theme={theme} t={t} />} />
+              <HistorySearch {...searchProps} />
             </motion.div>
           )}
         </AnimatePresence>
