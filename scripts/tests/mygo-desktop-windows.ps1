@@ -87,17 +87,6 @@ public static class MyGoInput {
         if (SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(HistoryInput))) != keys.Length)
             throw new System.ComponentModel.Win32Exception();
     }
-    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", SetLastError=true)]
-    static extern IntPtr SendMessageTimeout(IntPtr window, uint message, UIntPtr wParam, UIntPtr lParam,
-        uint flags, uint timeout, out UIntPtr result);
-    public static void SendHistoryWheel(IntPtr window, Point point) {
-        if (GetForegroundWindow() != window || GetAncestor(WindowFromPoint(point), 2) != window)
-            throw new InvalidOperationException("The history viewport has lost its original input target.");
-        uint position = (uint)(ushort)checked((short)point.x) | ((uint)(ushort)checked((short)point.y) << 16);
-        UIntPtr result;
-        if (SendMessageTimeout(window, 0x020A, (UIntPtr)0xff880000U, (UIntPtr)position, 2, 1500, out result) == IntPtr.Zero)
-            throw new System.ComponentModel.Win32Exception();
-    }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
@@ -1029,7 +1018,8 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
     db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
                    [('app.compact_mode','true'), ('app.theme','macos'), ('app.color_mode','light'),
                     ('app.idle_destroy_enabled','false'), ('app.show_search_box','true'),
-                    ('app.update_auto_check','false'), ('app.edge_docking','false')])
+                    ('app.update_auto_check','false'), ('app.edge_docking','false'),
+                    ('app.arrow_key_selection','true'), ('app.preview_keyboard_enabled','false')])
 '@ | python -
         if ($LASTEXITCODE) { throw 'Could not seed native comparison settings' }
     }

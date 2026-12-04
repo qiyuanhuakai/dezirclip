@@ -44,7 +44,7 @@ def summarize(builds, reports):
         arm = load(path)
         require(arm['status'] == 'passed' and arm['kind'] == 'windows_mygo_main_history_arm'
                 and arm['workflow_revision'] in identity and arm['rows'] == 112 and arm['initial_page'] == 40
-                and arm['wheel_input'] == 'original-window-mouse-wheel-message'
+                and arm['pagination_input'] == 'original-window-arrow-down'
                 and arm['component_sha256'] == build['executable_sha256']['dzc-desktop.exe'],
                 'The original Native acceptance, source identity or input scope does not qualify')
         sessions.add((arm['run_id'], arm['run_attempt']))
@@ -52,7 +52,7 @@ def summarize(builds, reports):
                 and all(trial['visible_ids'] == [number] for trial, number in zip(arm['searches'], TARGETS)),
                 'Incomplete or incorrect native search results')
         page = arm['pagination']
-        require(1 <= page['wheel_events'] <= 120 and any(1 <= value <= 72 for value in page['visible_ids']),
+        require(1 <= page['keypresses'] <= 80 and any(1 <= value <= 72 for value in page['visible_ids']),
                 'The original native history never reached the next page')
         require(len(arm['reopens']) == 3, 'Expected three warm reopens on the original HWND')
         phase_ids = []
@@ -70,7 +70,7 @@ def summarize(builds, reports):
             'cold_editable_history': timings([case['first_observed_editable_ms'] for case in cases]),
             'search': timings([trial['ms'] for case in cases for trial in case['searches']]),
             'pagination': timings([case['pagination']['ms'] for case in cases]),
-            'pagination_wheel_events': [case['pagination']['wheel_events'] for case in cases],
+            'pagination_keypresses': [case['pagination']['keypresses'] for case in cases],
             'warm_reopen': timings([value for case in cases for value in case['reopens']]),
             'process_memory_medians_mib': {
                 phase: {
