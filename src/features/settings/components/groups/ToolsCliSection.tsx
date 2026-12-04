@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { CLISettings } from "@deziro/ui-react/components/CLISettings";
+import { FolderOpen } from "lucide-react";
+import { SettingsField } from "@deziro/ui-react/components/SettingsField";
+import { StatusActions } from "@deziro/ui-react/patterns";
+import { SettingsLabel } from "../SettingHelp";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { displayPath } from "../../utils/displayPath";
 
@@ -89,22 +92,55 @@ export default function ToolsCliSection({ t }: { readonly t: (key: string) => st
         ? { label: t("common_retry"), run: () => void refreshCliInfo(true) }
         : needsPath ? { label: t(pathUpdating ? "processing" : "add_to_path"), disabled: pathUpdating || loading, run: () => void addToPath() }
         : undefined;
-    const fields = [];
-    if (cliInfo?.cli_path) fields.push({ label: t("cli_path"), value: displayPath(cliInfo.cli_path), path: true });
-    if (cliInfo?.cli_version) fields.push({ label: t("cli_version"), value: cliInfo.cli_version });
-    const conflict = [];
-    if (cliInfo?.cli_path_conflict && cliInfo.path_cli_path) {
-        conflict.push({ label: t("cli_path_active_path"), value: displayPath(cliInfo.path_cli_path), path: true });
-        if (cliInfo.path_cli_version) conflict.push({ label: t("cli_path_active_version"), value: cliInfo.path_cli_version });
-    }
-    return <CLISettings title={t("dzc_cli")} description={t("dzc_cli_hint")} helpLabel={t("settings_help")}
-        fields={fields} conflict={conflict} notice={notice}
-        status={{ label: t("cli_path_status"), value: t(statusKey), action, available: !loadFailed && Boolean(cliInfo?.cli_on_path && !cliInfo.cli_path_conflict) }}
-        guidesTitle={t("agent_skill")} guidesDescription={t("agent_skill_hint")} guideOpenLabel={t("open_skill_folder")}
-        guides={[
-            { id: "dzc-cli", label: "skill_cli", path: cliInfo?.skill_path },
-            { id: "dezirclip-theme", label: "skill_theme", path: cliInfo?.theme_skill_path },
-        ].map(guide => ({ label: t(guide.label), path: displayPath(guide.path ?? ""), fallback: guide.id,
-            disabled: pathUpdating, onOpen: () => void openGuide(guide.id) }))}
-    />;
+    const guides = [
+        { id: "dzc-cli", label: t("skill_cli"), path: cliInfo?.skill_path },
+        { id: "dezirclip-theme", label: t("skill_theme"), path: cliInfo?.theme_skill_path },
+    ];
+    return <>
+        <SettingsField className="settings-section-title">
+            <SettingsLabel label={t("dzc_cli")} hintKey="dzc_cli" />
+        </SettingsField>
+        {cliInfo?.cli_path && <ToolValue label={t("cli_path")} value={displayPath(cliInfo.cli_path)} path />}
+        {cliInfo?.cli_version && <ToolValue label={t("cli_version")} value={cliInfo.cli_version} />}
+        <SettingsField detail className="tools-action-row">
+            <div className="item-label-group"><span className="item-label">{t("cli_path_status")}</span></div>
+            <StatusActions className="tools-path-status-actions" status={t(statusKey)}
+                positive={!loadFailed && Boolean(cliInfo?.cli_on_path && !cliInfo.cli_path_conflict)}>
+                {action && <button type="button" className="btn-icon settings-action settings-action--compact"
+                    disabled={action.disabled} onClick={action.run}>{action.label}</button>}
+            </StatusActions>
+        </SettingsField>
+        {cliInfo?.cli_path_conflict && cliInfo.path_cli_path && <>
+            <ToolValue label={t("cli_path_active_path")} value={displayPath(cliInfo.path_cli_path)} path />
+            {cliInfo.path_cli_version && <ToolValue label={t("cli_path_active_version")} value={cliInfo.path_cli_version} />}
+        </>}
+        {notice && <SettingsField detail className="tools-note-item">
+            <span className="tools-note" role="status">{notice}</span>
+        </SettingsField>}
+        <SettingsField className="settings-section-title">
+            <SettingsLabel label={t("agent_skill")} hintKey="agent_skill" />
+        </SettingsField>
+        {guides.map(guide => {
+            const path = displayPath(guide.path ?? "");
+            const openLabel = t("open_skill_folder");
+            return <SettingsField key={guide.id} detail className="tools-action-row">
+                <div className="item-label-group">
+                    <span className="item-label">{guide.label}</span>
+                    <span className="tools-path-text" title={path || undefined}>{path || guide.id}</span>
+                </div>
+                <button type="button" className="btn-icon settings-action settings-action--compact"
+                    disabled={!path || pathUpdating} onClick={() => void openGuide(guide.id)}
+                    title={openLabel} aria-label={`${openLabel}: ${guide.label}`}>
+                    <FolderOpen size={14} aria-hidden="true" />
+                </button>
+            </SettingsField>;
+        })}
+    </>;
+}
+
+function ToolValue({ label, value, path }: { label: string; value: string; path?: boolean }) {
+    return <SettingsField detail>
+        <div className="item-label-group"><span className="item-label">{label}</span></div>
+        <span className={path ? "tools-path-text" : "tools-note"} title={path ? value : undefined}>{value}</span>
+    </SettingsField>;
 }

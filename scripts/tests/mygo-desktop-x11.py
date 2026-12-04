@@ -1337,29 +1337,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, 
         print('Verified selecting, visibly painting and clearing a custom background in the shared MyGo WebView')
         assert tray_item(resident, '设置')
         full = open_settings_group('Tools', 'Full Screen Capture')
-        cli_path = executable.with_name('dzc')
-        wait_for(lambda: any(str(cli_path) in text for _, _, _, text in mygo_nodes(atspi, executable)),
-                 'Tools did not report the bundled Rust CLI')
-        if not shutil.which('dzc'):
-            add_path = wait_for(lambda: action('Add to PATH'), 'Tools did not offer to link the bundled CLI')
-            assert atspi.Action.do_action(add_path, 0)
-            link = Path(os.environ['HOME'])/'.local/bin/dzc'
-            wait_for(lambda: link.is_symlink() and link.resolve() == cli_path,
-                     'Tools did not link the bundled CLI in the isolated home')
-            wait_for(lambda: not action('Add to PATH') and any('dzc (configured for this user)' in text
-                     for _, _, _, text in mygo_nodes(atspi, executable)),
-                     'Tools did not distinguish the saved user link from the current PATH')
-            print('Verified Add to PATH links the actual sibling CLI in the isolated home')
-        opened = Path(os.environ['HOME'])/'opened-guide'
-        for guide, label in [('dzc-cli', 'CLI workflows'), ('dezirclip-theme', 'Theme authoring')]:
-            button = wait_for(lambda: action(f'Open Skill folder: {label}'), f'{label} folder button unavailable')
-            assert atspi.Action.do_action(button, 0)
-            expected = executable.parent/'skills'/guide
-            wait_for(lambda: opened.is_file() and opened.read_text().strip() == str(expected),
-                     f'{label} button did not open the matching packaged guide')
-        print('Verified both guide buttons passed the packaged folders to the desktop opener')
-        wait_for(lambda: any('MyGo Native' in text for _, _, _, text in mygo_nodes(atspi, executable)),
-                 'Tools did not identify the resident Quick Paste renderer')
+        check_packaged_cli_tools(executable, atspi, wait_for, action)
         print('Verified the real tray Settings action in both a new and an existing MyGo WebView')
         def saved_panel(key):
             connection = sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH'])
@@ -1856,6 +1834,74 @@ def check_reset_settings(desktop, *, native_main=False):
     finally:
         with observed_service_cleanup(cli):
             if resident.poll() is None: resident.terminate()
+            resident.wait(timeout=20)
+
+
+def check_packaged_cli_tools(desktop, atspi, wait, action):
+    def contains(value):
+        return any(value in name or value in text for _, name, _, text in mygo_nodes(atspi, desktop))
+
+    cli = desktop.with_name('dzc')
+    wait(lambda: contains(str(cli)), 'Tools did not report the bundled Rust CLI')
+    if not shutil.which('dzc'):
+        add = wait(lambda: action('Add to PATH'), 'Tools did not offer to link the bundled CLI')
+        assert atspi.Action.do_action(add, 0)
+        link = Path.home()/'.local/bin/dzc'
+        wait(lambda: link.is_symlink() and link.resolve() == cli, 'Tools did not link the bundled CLI')
+        wait(lambda: not action('Add to PATH') and contains('dzc (configured for this user)'),
+             'Tools did not distinguish the saved user link from the current PATH')
+        print('Verified Add to PATH links the actual sibling CLI in the isolated home', flush=True)
+    opened = Path.home()/'opened-guide'
+    for guide, label in [('dzc-cli', 'CLI workflows'), ('dezirclip-theme', 'Theme authoring')]:
+        button = wait(lambda: action(f'Open Skill folder: {label}'), f'{label} folder button unavailable')
+        assert atspi.Action.do_action(button, 0)
+        expected = desktop.parent/'skills'/guide
+        wait(lambda: opened.is_file() and opened.read_text().strip() == str(expected),
+             f'{label} button did not open the matching packaged guide')
+    print('Verified both guide buttons passed the packaged folders to the desktop opener', flush=True)
+    wait(lambda: contains('MyGo Native'), 'Tools did not identify the resident Quick Paste renderer')
+    print('Verified the fixed Quick Paste renderer in Tools', flush=True)
+
+
+def check_cli_tools(desktop):
+    import gi
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi
+
+    cli = desktop.with_name('dzc')
+    assert not shutil.which('dzc'), 'The clean package scenario requires a PATH without dzc'
+    subprocess.run([cli, 'add', 'CLI settings seed'], check=True, stdout=subprocess.DEVNULL)
+    with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+        db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
+            ('app.language', 'en'), ('app.theme', 'macos'), ('app.silent_start', 'false'),
+            ('app.update_auto_check', 'false'), ('app.quick_paste_enabled', 'true'),
+            ('app.window_width', '720'), ('app.window_height', '650')])
+    subprocess.run([cli, 'service', 'start', '--no-capture', '--json'], check=True, stdout=subprocess.DEVNULL)
+    resident = subprocess.Popen([desktop, '--show'], stdout=subprocess.DEVNULL)
+
+    def wait(check, message):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            assert resident.poll() is None, 'Native resident exited'
+            result = check()
+            if result:
+                return result
+            time.sleep(.05)
+        raise AssertionError((message, [(name, text[:80]) for _, name, _, text in mygo_nodes(Atspi, desktop) if name or text]))
+
+    def action(label):
+        return next((node for node, name, interfaces, _ in mygo_nodes(Atspi, desktop)
+                     if name == label and 'Action' in interfaces), None)
+
+    try:
+        wait(lambda: visible_main_window(resident.pid, desktop), 'Main window did not open')
+        for label in ('Settings', 'Tools'):
+            assert Atspi.Action.do_action(wait(lambda: action(label), f'{label} unavailable'), 0)
+        check_packaged_cli_tools(desktop, Atspi, wait, action)
+    finally:
+        with observed_service_cleanup(cli):
+            if resident.poll() is None:
+                resident.terminate()
             resident.wait(timeout=20)
 
 
@@ -2510,6 +2556,7 @@ with open(sys.argv[1], 'r+') as document:
                     (applications/(name + '.desktop')).write_text(
                         f'[Desktop Entry]\nType=Application\nName={label}\nExec={program} %f\nMimeType=text/plain;\n')
                 (home/'config/mimeapps.list').write_text('[Default Applications]\ntext/plain=dzc-system-fixture.desktop;\n')
+            if {'--pinned', '--history-context-menus', '--cli-tools'}.intersection(flags):
                 package = home/'MyGo test package'
                 package.mkdir()
                 for binary in (desktop, desktop.with_name('dzc'), desktop.with_name('dzc-service')):
@@ -2565,6 +2612,8 @@ with open(sys.argv[1], 'r+') as document:
                 check_reset_settings(desktop, native_main=native_main)
             elif '--quick-paste-picker' in sys.argv[3:]:
                 check_quick_paste_picker(desktop)
+            elif '--cli-tools' in sys.argv[3:]:
+                check_cli_tools(desktop)
             elif '--paste-hotkeys' in sys.argv[3:] or '--middle-paste-hotkeys' in sys.argv[3:]:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:

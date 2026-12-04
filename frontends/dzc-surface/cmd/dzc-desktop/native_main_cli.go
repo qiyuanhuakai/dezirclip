@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -44,36 +45,92 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 	if state.info != nil {
 		info = *state.info
 	}
-	status := n.cliStatus(info)
-	options := uikit.CLISettingsOptions{
-		Title: n.text("dzc_cli"), Description: n.text("dzc_cli_hint"), HelpLabel: n.text("settings_help"),
-		Status: status, Notice: state.notice,
-		GuidesTitle: n.text("agent_skill"), GuidesDescription: n.text("agent_skill_hint"), GuideOpenLabel: n.text("open_skill_folder"),
-		Guides: []uikit.CLISettingGuide{
-			{Label: n.text("skill_cli"), Path: profileDisplayPath(info.CLIGuide), Fallback: "dzc-cli", Disabled: state.pending != "",
-				Open: func() { n.runCLITool("open-cli-guide") }},
-			{Label: n.text("skill_theme"), Path: profileDisplayPath(info.ThemeGuide), Fallback: "dezirclip-theme", Disabled: state.pending != "",
-				Open: func() { n.runCLITool("open-theme-guide") }},
-		},
-	}
+	n.cliHeading(c, kit, "dzc_cli", "dzc_cli_hint")
 	if info.Path != "" {
-		options.Fields = append(options.Fields, uikit.CLISettingField{Label: n.text("cli_path"), Value: profileDisplayPath(info.Path), Path: true})
+		n.cliValue(c, kit, "cli_path", profileDisplayPath(info.Path), true)
 	}
 	if info.Version != "" {
-		options.Fields = append(options.Fields, uikit.CLISettingField{Label: n.text("cli_version"), Value: info.Version})
+		n.cliValue(c, kit, "cli_version", info.Version, false)
 	}
+	status := n.cliStatus(info)
+	kit.SettingsField(c.Key("cli-status"), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
+		kit.SettingsDetailLabel(c, n.text("cli_path_status"))
+		patterns.StatusActions(c, status.Value, status.Available, func() {
+			if status.Action != "" && kit.CompactSettingsAction(c, status.Action, state.pending != "").Clicked() {
+				status.Run()
+			}
+		})
+	})
 	if info.PathConflict && info.PathCLI != "" {
-		options.Conflict = append(options.Conflict, uikit.CLISettingField{Label: n.text("cli_path_active_path"), Value: profileDisplayPath(info.PathCLI), Path: true})
+		n.cliValue(c, kit, "cli_path_active_path", profileDisplayPath(info.PathCLI), true)
 		if info.PathVersion != "" {
-			options.Conflict = append(options.Conflict, uikit.CLISettingField{Label: n.text("cli_path_active_version"), Value: info.PathVersion})
+			n.cliValue(c, kit, "cli_path_active_version", info.PathVersion, false)
 		}
 	}
-	kit.CLISettings(c, options)
+	if state.notice != "" {
+		kit.SettingsField(c.Key("cli-notice"), uikit.SettingsFieldOptions{Detail: true, Last: true}).ColumnSpan(-1).Children(func() {
+			cliDetailText(c, state.notice).Role(ui.RoleStatus)
+		})
+	}
+	n.cliHeading(c, kit, "agent_skill", "agent_skill_hint")
+	n.cliGuide(c, kit, "skill_cli", "dzc-cli", profileDisplayPath(info.CLIGuide), "open-cli-guide")
+	n.cliGuide(c, kit, "skill_theme", "dezirclip-theme", profileDisplayPath(info.ThemeGuide), "open-theme-guide")
 }
 
-func (n *nativeMain) cliStatus(info nativeCLIInfo) uikit.CLISettingsStatus {
+func (n *nativeMain) cliHeading(c *ui.Context, kit uikit.Kit, key, helpKey string) {
+	title := n.text(key)
+	kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{}).MinHeight(34).ColumnSpan(-1).Children(func() {
+		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), n.text(helpKey)).Grow(1)
+	})
+}
+
+func (n *nativeMain) cliValue(c *ui.Context, kit uikit.Kit, key, value string, path bool) {
+	row := kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34)
+	if path {
+		row.ColumnSpan(-1)
+	}
+	row.Children(func() {
+		kit.SettingsDetailLabel(c, n.text(key))
+		if path {
+			ui.Column(c).Width(180).MaxWidthPercent(100).Grow(1.17).Shrink(0).Children(func() {
+				cliDetailText(c, value).FillWidth().Tooltip(value).Selectable()
+			})
+			return
+		}
+		cliDetailText(c, value)
+	})
+}
+
+func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, key, fallback, path, action string) {
+	label, open := n.text(key), n.text("open_skill_folder")
+	kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
+		ui.Column(c).MinWidth(0).Grow(1).Children(func() {
+			kit.SettingsLabel(c, label).Wrap()
+			if path == "" {
+				cliDetailText(c, fallback)
+				return
+			}
+			cliDetailText(c, path).Tooltip(path).Selectable()
+		})
+		if kit.SettingsFolderAction(c, open+": "+label, open, path == "" || n.cli.pending != "").Clicked() {
+			n.runCLITool(action)
+		}
+	})
+}
+
+func cliDetailText(c *ui.Context, value string) ui.Element {
+	return ui.Text(c, value).FontSize(12).LineHeight(1.35).TextColor(c.Theme().TextMuted).Wrap()
+}
+
+type nativeCLIStatus struct {
+	Value, Action string
+	Available     bool
+	Run           func()
+}
+
+func (n *nativeMain) cliStatus(info nativeCLIInfo) nativeCLIStatus {
 	state := &n.cli
-	status := uikit.CLISettingsStatus{Label: n.text("cli_path_status"), Disabled: state.pending != ""}
+	var status nativeCLIStatus
 	switch {
 	case state.pending == "info":
 		status.Value = n.text("processing")

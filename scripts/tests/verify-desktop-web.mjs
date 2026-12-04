@@ -28,6 +28,10 @@ try {
     const pagedHistory = params.has("paged-history");
     const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
+    const cliConflict = params.has("cli-path-conflict");
+    let cliReady = false;
+    const cliCalls = { registrations: 0, guides: [] };
+    window.__dezirclipSmokeCliCalls = cliCalls;
     let searchRequested = params.has("main-search-launch");
     const initiallyHideSearch = searchRequested;
     window.__dezirclipSearchRequestsTaken = 0;
@@ -163,6 +167,21 @@ try {
           };
         }
         if (command === "list_system_fonts") return [];
+        if (command === "get_cli_info") return {
+          cli_path: "/fixture/current/dzc", cli_version: "1.0.0", skill_path: "/fixture/skills/dzc-cli",
+          theme_skill_path: null, cli_on_path: cliReady || cliConflict, cli_registered_for_user: cliReady,
+          cli_path_conflict: cliConflict, path_cli_path: cliConflict ? "/fixture/other/dzc" : null,
+          path_cli_version: cliConflict ? "0.9.0" : null,
+        };
+        if (command === "add_cli_to_path") {
+          cliCalls.registrations++;
+          cliReady = true;
+          return { path_entry: "/fixture/current", already_linked: false, requires_new_terminal: false };
+        }
+        if (command === "open_agent_skill_folder") {
+          cliCalls.guides.push(args.skill);
+          return null;
+        }
         if (command === "plugin:app|version") return "1.0.0";
         if (command === "get_update_support") return updateSupport;
         if (command === "check_for_update") return updateResult("first-update", args.channel);
@@ -435,6 +454,14 @@ try {
   assert.equal(await page.getByText("Use Win+V Shortcut", { exact: true }).count(), 0);
   await page.getByRole("combobox", { name: "Paste Scheme" }).press("Tab");
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  const cliStatus = page.getByRole("status").filter({ hasText: /^dzc \(/ });
+  await cliStatus.getByText("dzc (not on PATH)", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Add to PATH", exact: true }).press("Enter");
+  await cliStatus.getByText("dzc (available)", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("button", { name: "Add to PATH", exact: true }).count(), 0);
+  await page.getByRole("button", { name: /Open Skill folder: CLI workflows/i }).click();
+  assert.equal(await page.getByRole("button", { name: /Open Skill folder:.*theme/i }).isDisabled(), true);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCliCalls), { registrations: 1, guides: ["dzc-cli"] });
   const layout = page.getByRole("group", { name: "Quick Paste layout" });
   await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
   await page.waitForFunction(() => typeof window.__dezirclipSmokeFinishLayout === "function", undefined, { timeout: 5000 });
@@ -532,6 +559,7 @@ try {
   await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
   await page.getByRole("option", { name: "Game Mode", exact: true }).waitFor({ timeout: 5000 });
   url.searchParams.set("os", "wayland");
+  url.searchParams.set("cli-path-conflict", "1");
   await page.goto(url.href);
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
@@ -569,6 +597,11 @@ try {
                        { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByText("Sequential Paste Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  await cliStatus.getByText("dzc (another PATH copy)", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText("/fixture/other/dzc", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("button", { name: "Add to PATH", exact: true }).count(), 0);
+  url.searchParams.delete("cli-path-conflict");
+  console.log("Verified CLI PATH registration, conflict details and packaged guide actions in Tools");
   const quickPasteLauncher = page.getByText("Bind dezirclip --quick-paste in your desktop’s custom shortcuts to open Quick Paste.", { exact: true });
   await quickPasteLauncher.waitFor({ timeout: 5000 });
   const screenLaunchers = page.getByText("Bind dezirclip --screenshot and dezirclip --screenshot-region in your desktop’s custom shortcuts for full-screen and region capture.", { exact: true });

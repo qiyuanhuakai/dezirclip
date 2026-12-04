@@ -557,7 +557,10 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 		}
 		if !platform.NativeWayland() {
 			ui.Column(c.Key("quick-paste-renderer")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
-				kit.FixedCaptureRenderer(c, n.text("quick_paste_renderer"), "MyGo Native")
+				kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Children(func() {
+					kit.SettingsDetailLabel(c, n.text("quick_paste_renderer"))
+					ui.Text(c, "MyGo Native").FontSize(12).TextColor(c.Theme().TextMuted).Wrap()
+				})
 			})
 		}
 	}
