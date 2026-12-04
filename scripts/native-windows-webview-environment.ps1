@@ -7,7 +7,7 @@ function Get-FixtureWebViewEnvironmentPath([string]$Name) {
     switch -Exact -CaseSensitive ($Name) {
         'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS' { 'Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS' }
         'WEBVIEW2_USER_DATA_FOLDER' { 'Env:WEBVIEW2_USER_DATA_FOLDER' }
-        default { throw 'Only the two fixture WebView environment entries are supported.' }
+        default { throw 'Only the two fixture WebView environment entries may be restored.' }
     }
 }
 
