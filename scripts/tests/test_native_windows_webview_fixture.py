@@ -1,4 +1,4 @@
-"""Behavior and remaining integration checks for the disposable NSIS WebView fixture."""
+"""Behavior checks for the disposable NSIS WebView fixture."""
 import base64
 import os
 from pathlib import Path
@@ -7,7 +7,6 @@ import subprocess
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-UPGRADE = ROOT / "scripts/test-native-windows-upgrade.ps1"
 ENVIRONMENT = ROOT / "scripts/native-windows-webview-environment.ps1"
 
 
@@ -179,24 +178,158 @@ try {
 """)
 
 
-class WebViewFixtureSourceTests(unittest.TestCase):
-    def test_policy_lifecycle_is_single_launch_and_failure_preserving(self):
-        source = UPGRADE.read_text(encoding="utf-8")
-        launch = source[source.index("function Invoke-ActualGui("):source.index("function Assert-Uninstalled {")]
-        self.assertLess(launch.index("$policyAdapter fresh"), launch.index("$policyConfigureAttempted = $true"))
-        self.assertLess(launch.index("$policyAdapter configure"), launch.index("$launchAttempted = $true"))
-        self.assertLess(launch.index("$policyAdapter inspect"), launch.index("& node"))
-        self.assertIn("$application.StartTime.ToFileTimeUtc()", launch)
-        self.assertIn("if (-not $launchAttempted -or $originalClosed)", launch)
-        self.assertIn("$policyRestoreWithheld = $true", launch)
-        self.assertIn("} elseif ($policyConfigured) {", launch)
-        self.assertIn("snapshot disappeared; restoration is unconfirmed.", launch)
-        self.assertIn("'--require-complete'", launch)
-        self.assertIn("Assert-FixtureWebViewSucceeded $primaryError $cleanupErrors $policyRestored", launch)
-        self.assertEqual(launch.count("Start-Process -FilePath"), 1)
-        self.assertIn("if ($primaryError) { throw $primaryError }", launch)
+    def test_policy_launch_is_ordered_and_never_retries_a_start(self):
+        self.check_powershell(r"""
+$stages = @('fresh', 'configure', 'environment', 'launch')
+foreach ($failure in @($stages) + @('none')) {
+    $calls = [Collections.Generic.List[string]]::new()
+    $state = @{ configureAttempted = $false; configured = $false; launchAttempted = $false }
+    $fresh = { $calls.Add('fresh'); if ($failure -eq 'fresh') { throw $failure } }
+    $configure = { $calls.Add('configure'); if ($failure -eq 'configure') { throw $failure } }
+    $environment = { $calls.Add('environment'); if ($failure -eq 'environment') { throw $failure } }
+    $launch = {
+        $calls.Add('launch')
+        if ($failure -eq 'launch') { throw $failure }
+        [Diagnostics.Process]::GetCurrentProcess()
+    }
+    $process = $null
+    $reported = $null
+    try { $process = Start-FixtureWebViewApplication $state $fresh $configure $environment $launch }
+    catch { $reported = $_.Exception.Message }
+    $last = if ($failure -eq 'none') { 3 } else { [array]::IndexOf($stages, $failure) }
+    if (($calls -join ',') -cne ($stages[0..$last] -join ',') -or
+        $state.configureAttempted -ne ($last -ge 1) -or
+        $state.configured -ne ($last -ge 2) -or
+        $state.launchAttempted -ne ($last -eq 3)) {
+        throw "Invalid policy stage order or state for $failure"
+    }
+    if ($failure -eq 'none') {
+        if ($reported -or $process.Id -ne $PID) { throw 'The original Process was not returned' }
+        $process.Dispose()
+    } elseif ($reported -cne $failure -or $process) { throw "Incorrect launch failure for $failure" }
+    if ($state.configureAttempted) {
+        $reported = $null
+        try { Start-FixtureWebViewApplication $state $fresh $configure $environment $launch | Out-Null }
+        catch { $reported = $_.Exception.Message }
+        if ($reported -notlike '*already attempted*' -or $calls.Count -ne ($last + 1)) {
+            throw "Repeated launch or configuration was permitted after $failure"
+        }
+    }
+}
+""")
 
+    def test_browser_discovery_requires_the_original_process_token(self):
+        self.check_powershell(r"""
+$original = [Diagnostics.Process]::GetCurrentProcess()
+$calls = [Collections.Generic.List[string]]::new()
+$verify = { $calls.Add('verify-gui') }
+$inspect = {
+    param($processId, $created)
+    $calls.Add('inspect-token')
+    $time = $original.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)
+    if ($processId -cne [string]$original.Id -or $created -cne $time) {
+        throw 'Inspection was not bound to the original process instance'
+    }
+}
+try {
+    Invoke-FixtureWebViewInspection $original @{ verified = $true } $inspect $verify
+    if (($calls -join ',') -cne 'inspect-token,verify-gui') { throw 'GUI discovery ran before token inspection' }
+    $calls.Clear()
+    $reason = $null
+    try { Invoke-FixtureWebViewInspection $original @{ verified = $false; reason = 'wrong-image' } $inspect $verify }
+    catch { $reason = $_.Exception.Message }
+    if ($calls.Count -or $reason -notlike '*wrong-image*') { throw 'Wrong image entered GUI discovery' }
+    $reason = $null
+    try { Invoke-FixtureWebViewInspection $original @{ verified = $true } { throw 'wrong token' } $verify }
+    catch { $reason = $_.Exception.Message }
+    if ($calls.Count -or $reason -cne 'wrong token') { throw 'Token rejection did not stop GUI discovery' }
+} finally { $original.Dispose() }
 
+$runtime = [Diagnostics.ProcessStartInfo]::new((Join-Path $PSHOME $(if ($IsWindows) { 'pwsh.exe' } else { 'pwsh' })))
+$runtime.UseShellExecute = $false
+$runtime.CreateNoWindow = $true
+$runtime.RedirectStandardInput = $true
+foreach ($arg in @('-NoProfile', '-NonInteractive', '-Command', '$null = [Console]::ReadLine()')) {
+    $runtime.ArgumentList.Add($arg)
+}
+$child = [Diagnostics.Process]::Start($runtime)
+try {
+    $reason = $null
+    try {
+        Invoke-FixtureWebViewInspection $child @{ verified = $true } {
+            $child.StandardInput.Close()
+            if (-not $child.WaitForExit(8000)) { throw 'The synthetic test child did not exit' }
+        } $verify
+    } catch { $reason = $_.Exception.Message }
+    if ($calls.Count -or $reason -notlike '*exited during token inspection*') {
+        throw 'The original process exit during inspection did not stop GUI discovery'
+    }
+    $reason = $null
+    try { Invoke-FixtureWebViewInspection $child @{ verified = $true } { $calls.Add('inspect-token') } $verify }
+    catch { $reason = $_.Exception.Message }
+    if ($calls.Count -or $reason -notlike '*exited before its token was inspected*') {
+        throw 'The already exited original process reached token inspection'
+    }
+} finally {
+    if (-not $child.HasExited) { $child.Kill(); $child.WaitForExit() }
+    $child.Dispose()
+}
+""")
+
+    def test_policy_cleanup_requires_original_exit_and_preserves_incomplete_evidence(self):
+        self.check_powershell(r"""
+$snapshot = [IO.Path]::GetTempFileName()
+$calls = [Collections.Generic.List[string]]::new()
+$restore = { $calls.Add('restore') }
+$preserve = { param([bool]$complete) $calls.Add("preserve:$complete") }
+$policy = @{ configureAttempted = $true; configured = $true; launchAttempted = $true }
+try {
+    $report = Complete-FixtureWebViewPolicy $policy $snapshot $true $null @() $restore $preserve
+    if (-not $report.restored -or $report.withheld -or $report.errors.Count -or
+        ($calls -join ',') -cne 'restore,preserve:True') { throw 'Verified exit did not enable full restoration' }
+
+    $calls.Clear()
+    $report = Complete-FixtureWebViewPolicy $policy $snapshot $false $null @() $restore $preserve
+    if ($report.restored -or -not $report.withheld -or $report.errors.Count -ne 1 -or
+        ($calls -join ',') -cne 'preserve:False') { throw 'An uncertain launch was restored or marked complete' }
+
+    $first = $null
+    try { throw 'original GUI failure' } catch { $first = $_ }
+    $calls.Clear()
+    $report = Complete-FixtureWebViewPolicy $policy $snapshot $true $first @() {
+        throw 'restore failure'
+    } $preserve
+    $observed = $null
+    try { Assert-FixtureWebViewSucceeded $first $report.errors $report.restored }
+    catch { $observed = $_.Exception.Message }
+    if ($report.restored -or $report.errors[0] -notlike '*restore failure*' -or
+        ($calls -join ',') -cne 'preserve:False' -or $observed -cne 'original GUI failure') {
+        throw 'Cleanup lost the original failure or marked partial evidence complete'
+    }
+
+    $calls.Clear()
+    $policy.launchAttempted = $false
+    $report = Complete-FixtureWebViewPolicy $policy $snapshot $false $first @() $restore $preserve
+    if (-not $report.restored -or ($calls -join ',') -cne 'restore,preserve:False') {
+        throw 'Policy was not restored after failure before any launch'
+    }
+    Remove-Item -LiteralPath $snapshot
+    $calls.Clear()
+    $report = Complete-FixtureWebViewPolicy $policy $snapshot $true $null @() $restore $preserve
+    if ($report.restored -or $report.errors[0] -notlike '*snapshot disappeared*' -or
+        ($calls -join ',') -cne 'preserve:False') { throw 'A lost snapshot was treated as success' }
+
+    $calls.Clear()
+    $policy.configureAttempted = $false
+    $policy.configured = $false
+    $report = Complete-FixtureWebViewPolicy $policy $snapshot $false $first @('earlier cleanup') $restore $preserve
+    if ($report.restored -or $report.errors.Count -ne 1 -or $calls.Count) {
+        throw 'Cleanup touched policy before any configure attempt'
+    }
+} finally {
+    if (Test-Path -LiteralPath $snapshot) { Remove-Item -LiteralPath $snapshot }
+}
+""")
 
 if __name__ == "__main__":
     unittest.main()

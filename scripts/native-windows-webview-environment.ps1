@@ -61,6 +61,62 @@ function Test-FixtureOriginalWebViewClosed([bool]$ApplicationPresent, [bool]$Wai
     return $ApplicationPresent -and $WaitConfirmed -and $Final.hasExited -eq $true -and $PortFree
 }
 
+function Start-FixtureWebViewApplication(
+    [hashtable]$Policy, [scriptblock]$RequireFresh, [scriptblock]$Configure,
+    [scriptblock]$SetEnvironment, [scriptblock]$Launch
+) {
+    if ($Policy.configureAttempted) { throw 'The current fixture already attempted WebView policy configuration.' }
+    & $RequireFresh
+    $Policy.configureAttempted = $true
+    & $Configure
+    $Policy.configured = $true
+    & $SetEnvironment
+    $Policy.launchAttempted = $true
+    & $Launch
+}
+
+function Invoke-FixtureWebViewInspection(
+    [System.Diagnostics.Process]$Application, $Identity, [scriptblock]$Inspect, [scriptblock]$VerifyGui
+) {
+    if (-not $Identity.verified) { throw "Launched GUI process identity was not verified: $($Identity.reason)." }
+    $Application.Refresh()
+    if ($Application.HasExited) { throw 'The original GUI exited before its token was inspected.' }
+    $creationTime = $Application.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)
+    $processId = $Application.Id.ToString([Globalization.CultureInfo]::InvariantCulture)
+    & $Inspect $processId $creationTime
+    $Application.Refresh()
+    if ($Application.HasExited) { throw 'The original GUI exited during token inspection.' }
+    & $VerifyGui
+}
+
+function Complete-FixtureWebViewPolicy(
+    [hashtable]$Policy, [string]$Snapshot, [bool]$OriginalClosed,
+    [System.Management.Automation.ErrorRecord]$PrimaryError, [string[]]$CleanupErrors,
+    [scriptblock]$Restore, [scriptblock]$Preserve
+) {
+    $result = @{ restored = $false; withheld = $false; errors = @($CleanupErrors) }
+    if (-not $Policy.configureAttempted) { return $result }
+
+    if (Test-Path -LiteralPath $Snapshot -PathType Leaf) {
+        if (-not $Policy.launchAttempted -or $OriginalClosed) {
+            try {
+                & $Restore
+                $result.restored = $true
+            } catch { $result.errors += 'WebView policy restoration: ' + $_.Exception.Message }
+        } else {
+            $result.withheld = $true
+            $result.errors += 'WebView policy preserved because the original GUI launch or its exit/port release is unconfirmed.'
+        }
+    } elseif ($Policy.configured) {
+        $result.errors += 'The configured original WebView policy snapshot disappeared; restoration is unconfirmed.'
+    }
+    try {
+        $requireComplete = -not $PrimaryError -and $result.errors.Count -eq 0 -and $result.restored
+        & $Preserve $requireComplete
+    } catch { $result.errors += 'WebView policy receipt preservation: ' + $_.Exception.Message }
+    return $result
+}
+
 function Assert-FixtureWebViewSucceeded([System.Management.Automation.ErrorRecord]$PrimaryError, [string[]]$CleanupErrors, [bool]$PolicyRestored) {
     if ($PrimaryError) { throw $PrimaryError }
     if ($CleanupErrors.Count) { throw ($CleanupErrors -join '; ') }

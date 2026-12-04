@@ -452,11 +452,7 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
     $waitConfirmed = $false
     $portFree = $false
     $final = $null
-    $policyConfigureAttempted = $false
-    $policyConfigured = $false
-    $launchAttempted = $false
-    $policyRestored = $false
-    $policyRestoreWithheld = $false
+    $policy = @{ configureAttempted = $false; configured = $false; launchAttempted = $false }
     $script:webviewReuseReady = $false
     $application = $null
     $previousEnvironment = @{}
@@ -465,15 +461,17 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
     }
     try {
         try {
-            & python -B $policyAdapter fresh @policyArguments
-            if ($LASTEXITCODE -ne 0) { throw 'This Label already has WebView policy receipts; configure was not attempted.' }
-            $policyConfigureAttempted = $true
-            & python -B $policyAdapter configure @policyArguments
-            if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $policyState -PathType Leaf)) { throw 'The original per-app WebView policy was not configured.' }
-            $policyConfigured = $true
-            foreach ($key in $overrides.Keys) { [Environment]::SetEnvironmentVariable($key, $overrides[$key], 'Process') }
-            $launchAttempted = $true
-            $application = Start-Process -FilePath $expectedApplication -WorkingDirectory $installDirectory -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $application = Start-FixtureWebViewApplication $policy {
+                & python -B $policyAdapter fresh @policyArguments | Out-Host
+                if ($LASTEXITCODE -ne 0) { throw 'This Label already has WebView policy receipts; configure was not attempted.' }
+            } {
+                & python -B $policyAdapter configure @policyArguments | Out-Host
+                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $policyState -PathType Leaf)) { throw 'The original per-app WebView policy was not configured.' }
+            } {
+                foreach ($key in $overrides.Keys) { [Environment]::SetEnvironmentVariable($key, $overrides[$key], 'Process') }
+            } {
+                Start-Process -FilePath $expectedApplication -WorkingDirectory $installDirectory -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            }
         } catch { $primaryError = $_ }
         finally {
             foreach ($key in $overrides.Keys) {
@@ -487,19 +485,16 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
         if ($cleanupErrors.Count) { throw 'Fixture runtime environment was not restored.' }
         $identity = Wait-ActualProcessImage -ExpectedPath $expectedApplication -ReadProcess { Get-ActualProcessImageSnapshot $application }
         $identity | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $fixtureRoot ($Label + '-process-identity.json'))
-        if (-not $identity.verified) { throw "Launched GUI process identity was not verified: $($identity.reason)." }
-        $application.Refresh()
-        if ($application.HasExited) { throw 'The original GUI exited before its token was inspected.' }
-        $originalCreationTime = $application.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)
-        $originalProcessId = $application.Id.ToString([Globalization.CultureInfo]::InvariantCulture)
-        & python -B $policyAdapter inspect @policyArguments --pid $originalProcessId --created $originalCreationTime
-        if ($LASTEXITCODE -ne 0) { throw 'The actual original GUI token did not match the configured WebView policy.' }
-        $application.Refresh()
-        if ($application.HasExited) { throw 'The original GUI exited during token inspection.' }
-        Get-OriginalGuiHint $application 'before-cdp-discovery' $identity | ConvertTo-Json -Depth 7 |
-            Set-Content -LiteralPath (Join-Path $fixtureRoot ($Label + '-process-before-discovery.json'))
-        & node (Join-Path $PSScriptRoot 'tests/native-windows-ownership.mjs') $port $evidence $configuration
-        if ($LASTEXITCODE -ne 0) { throw 'Actual GUI profile, version, ownership or native capture acceptance failed.' }
+        Invoke-FixtureWebViewInspection $application $identity {
+            param($OriginalProcessId, $OriginalCreationTime)
+            & python -B $policyAdapter inspect @policyArguments --pid $OriginalProcessId --created $OriginalCreationTime
+            if ($LASTEXITCODE -ne 0) { throw 'The actual original GUI token did not match the configured WebView policy.' }
+        } {
+            Get-OriginalGuiHint $application 'before-cdp-discovery' $identity | ConvertTo-Json -Depth 7 |
+                Set-Content -LiteralPath (Join-Path $fixtureRoot ($Label + '-process-before-discovery.json'))
+            & node (Join-Path $PSScriptRoot 'tests/native-windows-ownership.mjs') $port $evidence $configuration
+            if ($LASTEXITCODE -ne 0) { throw 'Actual GUI profile, version, ownership or native capture acceptance failed.' }
+        }
         $observed = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
         Assert-CliHistory $marker $observed.gui.oldMarkerId ($Label + '-retained')
         if ($VerifyCapture) {
@@ -538,39 +533,28 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
         catch { $cleanupErrors += 'Final original process observation: ' + $_.Exception.Message }
         }
         $originalClosed = Test-FixtureOriginalWebViewClosed ($null -ne $application) $waitConfirmed $final $portFree
-        if ($policyConfigureAttempted) {
-            if (Test-Path -LiteralPath $policyState -PathType Leaf) {
-                if (-not $launchAttempted -or $originalClosed) {
-                    try {
-                        & python -B $policyAdapter restore @policyArguments
-                        if ($LASTEXITCODE -ne 0) { throw 'The original WebView policy was not restored.' }
-                        $policyRestored = $true
-                    } catch { $cleanupErrors += 'WebView policy restoration: ' + $_.Exception.Message }
-                } else {
-                    $policyRestoreWithheld = $true
-                    $cleanupErrors += 'WebView policy preserved because the original GUI launch or its exit/port release is unconfirmed.'
-                }
-            } elseif ($policyConfigured) {
-                $cleanupErrors += 'The configured original WebView policy snapshot disappeared; restoration is unconfirmed.'
-            }
-            try {
-                $preserveArguments = @($policyArguments)
-                if (-not $primaryError -and $cleanupErrors.Count -eq 0 -and $policyRestored) { $preserveArguments += '--require-complete' }
-                & python -B $policyAdapter preserve @preserveArguments
-                if ($LASTEXITCODE -ne 0) { throw 'Original WebView policy receipts were not preserved.' }
-            } catch { $cleanupErrors += 'WebView policy receipt preservation: ' + $_.Exception.Message }
+        $completedPolicy = Complete-FixtureWebViewPolicy $policy $policyState $originalClosed $primaryError $cleanupErrors {
+            & python -B $policyAdapter restore @policyArguments | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'The original WebView policy was not restored.' }
+        } {
+            param([bool]$RequireComplete)
+            $preserveArguments = @($policyArguments)
+            if ($RequireComplete) { $preserveArguments += '--require-complete' }
+            & python -B $policyAdapter preserve @preserveArguments | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw 'Original WebView policy receipts were not preserved.' }
         }
+        $cleanupErrors = $completedPolicy.errors
         if ($application) {
             try { $application.Dispose() } catch { $cleanupErrors += 'Original process object disposal: ' + $_.Exception.Message }
         }
-        $script:webviewReuseReady = $originalClosed -and $policyRestored -and $cleanupErrors.Count -eq 0
+        $script:webviewReuseReady = $originalClosed -and $completedPolicy.restored -and $cleanupErrors.Count -eq 0
         try {
-            @{ original = $final; terminationRequested = $terminationRequested; waitConfirmed = $waitConfirmed; portFree = $portFree; userDataReusable = $script:webviewReuseReady; policyConfigureAttempted = $policyConfigureAttempted; policyConfigured = $policyConfigured; launchAttempted = $launchAttempted; policyRestored = $policyRestored; policyRestoreWithheld = $policyRestoreWithheld; primaryFailure = $(if ($primaryError) { $primaryError.Exception.Message } else { $null }); cleanupErrors = $cleanupErrors } |
+            @{ original = $final; terminationRequested = $terminationRequested; waitConfirmed = $waitConfirmed; portFree = $portFree; userDataReusable = $script:webviewReuseReady; policyConfigureAttempted = $policy.configureAttempted; policyConfigured = $policy.configured; launchAttempted = $policy.launchAttempted; policyRestored = $completedPolicy.restored; policyRestoreWithheld = $completedPolicy.withheld; primaryFailure = $(if ($primaryError) { $primaryError.Exception.Message } else { $null }); cleanupErrors = $cleanupErrors } |
                 ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fixtureRoot ($Label + '-process-final.json')) -Encoding utf8
         } catch { $cleanupErrors += 'Final process receipt: ' + $_.Exception.Message }
         if ($cleanupErrors.Count) { $script:webviewReuseReady = $false }
     }
-    Assert-FixtureWebViewSucceeded $primaryError $cleanupErrors $policyRestored
+    Assert-FixtureWebViewSucceeded $primaryError $cleanupErrors $completedPolicy.restored
 }
 function Assert-Uninstalled {
     foreach ($name in @('dezirclip.exe', 'dzc.exe', 'dzc-service.exe')) {
