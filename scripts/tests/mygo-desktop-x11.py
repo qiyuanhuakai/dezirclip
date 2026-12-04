@@ -1793,6 +1793,23 @@ def check_reset_settings(desktop, *, native_main=False):
                     wait(lambda: enabled(label), f'{label} did not remain in the Appearance pane')
                     assert visible_main_window(resident.pid, desktop) == original
 
+                def preview_opacity():
+                    return next((node for node, label, interfaces, _ in mygo_nodes(Atspi, desktop)
+                                 if label == 'Preview opacity' and node.get_role() == Atspi.Role.SLIDER
+                                 and 'Value' in interfaces and node.get_state_set().contains(Atspi.StateType.ENABLED)), None)
+
+                for key, value in [(Gdk.KEY_End, 100), (Gdk.KEY_Left, 99), (Gdk.KEY_Home, 0)]:
+                    slider = wait(preview_opacity, 'Preview opacity slider unavailable')
+                    Atspi.Component.scroll_to(slider, Atspi.ScrollType.ANYWHERE)
+                    assert Atspi.Component.grab_focus(slider)
+                    wait(lambda: (node := preview_opacity()) and node.get_state_set().contains(Atspi.StateType.FOCUSED),
+                         'Preview opacity slider did not take keyboard focus')
+                    send_x11_shortcut(Atspi, Gdk, (key,))
+                    wait(lambda: setting_is('app.preview_opacity', str(value)) and (node := preview_opacity())
+                         and Atspi.Value.get_current_value(node) == value, f'Preview opacity did not reach {value}')
+                    assert visible_main_window(resident.pid, desktop) == original
+
+                print('Verified keyboard endpoints and step on the native Preview opacity slider', flush=True)
                 print('Verified in-place pin, sound, updater channel, privacy, quick-paste layout and appearance', flush=True)
                 click(wait(lambda: enabled('Close'), 'Close settings control unavailable'))
                 click(wait(lambda: enabled('Emoji'), 'Emoji panel unavailable'))

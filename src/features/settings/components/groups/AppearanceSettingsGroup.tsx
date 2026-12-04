@@ -254,6 +254,7 @@ const AppearanceSettingsGroup = ({
                     </div>
                     <SettingsSlider
                         aria-label={t('clipboard_item_font_size')}
+                        aria-valuetext={`${clipboardItemFontSize}px`}
                         min={11}
                         max={18}
                         step="1"
@@ -278,6 +279,7 @@ const AppearanceSettingsGroup = ({
                     </div>
                     <SettingsSlider
                         aria-label={t('clipboard_tag_font_size')}
+                        aria-valuetext={`${clipboardTagFontSize}px`}
                         min={8}
                         max={14}
                         step="1"
@@ -338,6 +340,7 @@ const AppearanceSettingsGroup = ({
                     </div>
                     <SettingsSlider id="preview-opacity" min={0} max={100}
                         aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
+                        aria-valuetext={`${draftPreviewOpacity ?? previewPreferences.opacity}%`}
                         disabled={!previewReady}
                         onChange={event => savePreviewOpacity(Number(event.target.value))} />
                 </SettingsField>
@@ -358,6 +361,7 @@ const AppearanceSettingsGroup = ({
                                     </div>
                                     <SettingsSlider
                                         aria-label={t('background_opacity')}
+                                        aria-valuetext={`${customBackgroundOpacity}%`}
                                         min={0}
                                         max={100}
                                         value={customBackgroundOpacity}
@@ -379,6 +383,7 @@ const AppearanceSettingsGroup = ({
                             </div>
                             <SettingsSlider
                                 aria-label={t('surface_opacity')}
+                                aria-valuetext={`${surfaceOpacity}%`}
                                 min={0}
                                 max={100}
                                 value={surfaceOpacity}

@@ -151,6 +151,7 @@ func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, lab
 			Step(1).FillWidth().Disabled(disabled)
 		edit.dirty = edit.dirty || slider.Changed()
 		value := int(edit.value)
+		slider.Value(strconv.Itoa(value) + setting.unit)
 		// Keep dragging local and save once the pointer is released.
 		if edit.dirty && !slider.Pressed() && !disabled {
 			edit.dirty = false

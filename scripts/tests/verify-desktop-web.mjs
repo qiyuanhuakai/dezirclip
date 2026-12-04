@@ -69,6 +69,8 @@ try {
     const layouts = [];
     let savedLayout = "list";
     window.__dezirclipSmokeLayouts = layouts;
+    let savedOpacity = "65";
+    window.__dezirclipSmokeOpacityWrites = [];
     const callbacks = new Map(), nativeEvents = new Map();
     let listenerId = 0;
     const emitNative = (event, payload) => {
@@ -142,11 +144,17 @@ try {
           savedLayout = args.value;
           return null;
         }
+        if (command === "save_setting" && args.key === "app.preview_opacity") {
+          savedOpacity = args.value;
+          window.__dezirclipSmokeOpacityWrites.push(args.value);
+          return null;
+        }
         if (command === "get_settings") {
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
+            "app.preview_opacity": savedOpacity,
             "app.privacy_session_hotkey": privacyShortcut,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
@@ -613,6 +621,20 @@ try {
   const opacity = page.getByRole("slider", { name: "Preview opacity" });
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
+  const originalOpacity = await opacity.inputValue();
+  assert.equal(await opacity.getAttribute("aria-valuetext"), originalOpacity + "%");
+  await opacity.press("End");
+  await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "100");
+  assert.equal(await opacity.getAttribute("aria-valuetext"), "100%");
+  await opacity.evaluate(input => { input.dir = "rtl"; });
+  assert.equal(await opacity.evaluate(input => getComputedStyle(input).getPropertyValue("--settings-range-start").trim()), "right");
+  await opacity.press("ArrowRight");
+  await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "99");
+  assert.equal(await opacity.getAttribute("aria-valuetext"), "99%");
+  await opacity.press("Home");
+  await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "0");
+  assert.equal(await opacity.getAttribute("aria-valuetext"), "0%");
+  await opacity.evaluate(input => input.removeAttribute("dir"));
   const fontSelect = page.getByRole("combobox", { name: "UI Font" });
   await fontSelect.press("ArrowDown", { timeout: 5000 });
   const fontOptions = page.locator(".settings-view").getByRole("listbox");

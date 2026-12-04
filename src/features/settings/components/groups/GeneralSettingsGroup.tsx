@@ -261,6 +261,7 @@ const GeneralSettingsGroup = ({
                             max={100}
                             step="1"
                             aria-label={t("sound_volume")}
+                            aria-valuetext={`${soundVolume}%`}
                             value={soundVolume}
                             onChange={(e) => {
                                 const volume = Number(e.target.value);
