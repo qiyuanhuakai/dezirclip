@@ -664,6 +664,7 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - React 主历史由可独立导入的 TypeScript 模块管理分页、选择、事件失效、搜索投影和置顶顺序。完整前端套件通过 629 项测试，生产 WebView 验收通过。
 - Native 的敏感正文、文件拖入和转换复制已由独立 Go 模块接管授权绑定。回归覆盖迟到回执、离屏撤销、Host 换代、原始文件路径和不确定的写入结果。
 - Native 快捷键设置由独立控制器保留在途写入身份并选择注册入口。设置页转发输入并呈现结果。Host、隐私代次或窗口展示会话改变后，旧回执不能写回当前设置。Windows 和 Linux 的开发 CI 均通过。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47293116593)
+- Native 快捷键录制控制器按顺序等待开始和停止确认。开始确认丢失或窗口关闭时仍请求清理，停止失败时不提交捕获的键位。Windows 和 Linux 的 Go 验收已通过。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47298075573)
 - 原发布的 Go 门禁实际核对 58 个必跑用例。新的审计候选 `0eb4ee9a` 核对 63 个，首次通过双平台源码验收。该次运行实际通过 Explorer 和 Windows 私有剪贴板租约检查。Standalone 入口在实际 `dzc` 二进制上分别核对了 Linux 的 22 项和 Windows 的 31 项必跑用例。[源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47272494004)
 - R5b 已用 Go 和 Rust 核对 required-null 编码、u32 和计数超界。Swift 的生成结果和共享用例已更新，本轮的验证证据来自 Go、Rust 和生成一致性检查。
 - C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
@@ -776,6 +777,14 @@ PSS 为 118.07 MiB，文件 PSS 为 49.83 MiB。其余三轮文件 PSS 也约为
 增长形成。候选在正式对照中更常进入高值组的原因仍待查。四轮的脚本和原始
 收据在本地 `r8-tauri-memory-diagnostics-2026-12-04.zip`，SHA-256 为
 `00703940a35c47be128a4871481ca6a0ca0c3288284c16c2cbba82a7bdc8675b`。
+
+另外将连续翻页和 12 次查询拆为独立刺激，每版每种操作各两轮。只翻页时，
+隐藏 3 秒的 PSS 为 113.99–137.03 MiB，匿名 PSS 比首次可交互时高
+4.56–25.75 MiB。只搜索时，隐藏 PSS 为 147.64–150.68 MiB，其中约
+77 MiB 为文件页，匿名 PSS 较首次可交互高 7.20–12.00 MiB。这八轮
+没有重现组合操作中匿名 PSS 达 118.07 MiB 的样本。结果保存在
+`r8-tauri-memory-stimulus-2026-12-04.zip`，SHA-256 为
+`469bc0867f7fba70b5e92a69f1ac38c5942af4b96f1b9e496539c59ff1c98000`。
 
 在 `scripts/tests/mygo-desktop-x11.py <桌面程序> --tauri-history-performance`
 下采集，使用 `scripts/performance/compare_mygo_history_x11.py <原始收据目录>
