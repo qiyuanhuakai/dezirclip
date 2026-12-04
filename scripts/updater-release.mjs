@@ -280,10 +280,12 @@ const desktopUploadJob = 'Upload verified desktop assets';
 const desktopRehearsalJob = 'Verify rehearsed release archives';
 const rehearsalRuntimePlanJob = 'Resolve completed rehearsal artifacts';
 const sealReviewJob = 'Review interrupted release seal';
+const publishedSealVerificationJob = 'Verify published candidate seal';
 const optionalReleaseJobs = [
   'Synchronize an already published update channel', 'Supplement published MyGo installer',
   'Resume verified publication or synchronize update channel', 'Publish the fixed historical recovery',
-  'Resume dual-desktop publication or synchronize its channel', sealReviewJob, desktopRehearsalJob, rehearsalRuntimePlanJob,
+  'Resume dual-desktop publication or synchronize its channel', sealReviewJob, publishedSealVerificationJob,
+  desktopRehearsalJob, rehearsalRuntimePlanJob,
   'Collect actual final package identities', 'Verify actual signed Windows upgrades',
   'Full source acceptance / Published Windows memory comparison', 'Full source acceptance / native-file-drag',
   'Full source acceptance / Optional Windows Surface comparison or crash diagnostics',
@@ -1235,7 +1237,8 @@ function validateRecoveryState(mode, release, run) {
 }
 
 export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh, mode) {
-  if (mode !== undefined && !['resume-dual-draft', 'sync-dual-channel'].includes(mode)) {
+  const verifyPublished = mode === 'verify-published-seal';
+  if (mode !== undefined && !verifyPublished && !['resume-dual-draft', 'sync-dual-channel'].includes(mode)) {
     throw new Error('Unknown dual-desktop recovery mode');
   }
   transport = releaseReviewReadOnly(transport);
@@ -1246,7 +1249,8 @@ export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh, 
   if (run.status !== 'completed') throw new Error('The original Release attempt is still running');
   if (!run.seal && mode === undefined) return { original_receipt_id: null };
   const release = client.releaseByTag(tag);
-  if (mode !== undefined) validateRecoveryState(dualActions[mode], release, run);
+  if (verifyPublished) verifyPublishedSealState(release, run);
+  else if (mode !== undefined) validateRecoveryState(dualActions[mode], release, run);
   if (!run.seal) return { original_receipt_id: null };
   verifiedProducts(release, tag, run, true);
   const needsReview = run.seal.interrupted || run.seal.skipped;
@@ -1264,9 +1268,20 @@ export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh, 
     deadline = Math.min(deadline, expires);
   }
   const plan = { recovery_expires_at: new Date(deadline).toISOString(), evidence_count: inputs.length };
-  if (!needsReview) return { ...plan, original_receipt_id: boundedSealReceiptId(inputs.at(-1).evidence) };
   const reportIds = inputs.filter(input => input.evidence.report).map(input => input.evidence.artifact_id);
+  if (!needsReview) {
+    const receiptId = boundedSealReceiptId(inputs.at(-1).evidence);
+    return { ...plan, original_receipt_id: receiptId,
+      ...(verifyPublished ? { release_id: String(release.id), report_ids: reportIds.join(',') } : {}) };
+  }
   return { ...plan, release_id: String(release.id), report_ids: reportIds.join(',') };
+}
+
+function verifyPublishedSealState(release, run) {
+  if (release.draft !== false || run.status !== 'completed' || run.conclusion !== 'success'
+      || !run.seal || run.seal.interrupted || run.seal.skipped) {
+    throw new Error('Published seal verification requires the original successful seal of a public release');
+  }
 }
 
 function sameManifest(value, expected) {
@@ -1360,15 +1375,18 @@ export function releaseSealInputIds(tag, source, runId, runAttempt, transport = 
   return sealArtifacts(source, run, transport).filter(input => input.report).map(input => input.artifact_id);
 }
 
-function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, transport, review = false) {
+function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, transport, mode = 'sealing') {
   const version = parseVersion(tag);
   const client = githubClient(transport, true);
   const release = client.releaseByTag(tag);
   const source = client.releaseCommit(tag);
-  const run = verifiedReleaseRun(transport, tag, source, runId, runAttempt, review
-    ? { repair: true, dual: true, reviewInterruptedSeal: true } : { dual: true, sealing: true });
-  if (review && !run.seal?.interrupted && !run.seal?.skipped) throw new Error('No interrupted or skipped original seal to review');
-  if (((!review || run.seal?.skipped) && release.draft !== true) || typeof release.draft !== 'boolean') {
+  const run = verifiedReleaseRun(transport, tag, source, runId, runAttempt, mode === 'sealing'
+    ? { dual: true, sealing: true } : { repair: true, dual: true, reviewInterruptedSeal: mode === 'review' });
+  if (mode === 'published') verifyPublishedSealState(release, run);
+  if (mode === 'review' && !run.seal?.interrupted && !run.seal?.skipped) {
+    throw new Error('No interrupted or skipped original seal to review');
+  }
+  if (((mode === 'sealing' || run.seal?.skipped) && release.draft !== true) || typeof release.draft !== 'boolean') {
     throw new Error('Invalid draft state during candidate sealing');
   }
   const products = verifiedProducts(release, tag, run, true);
@@ -1416,12 +1434,22 @@ export function sealReleaseCandidate(tag, runId, runAttempt, readbacks, readback
 
 export function reviewInterruptedReleaseSeal(tag, runId, runAttempt, readbacks, readbackIds, transport = gh, review) {
   const { bytes, interval, readRelease, download, origin, run } =
-    candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, releaseReviewReadOnly(transport), true);
+    candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, releaseReviewReadOnly(transport), 'review');
   const identity = interval.skipped
     ? attachCandidate({ tag, repository, bytes, interval: sealReviewProducer(review, run, transport, 'in_progress'),
       readDraft: readRelease, download, transport })
     : requireCandidateAsset(readRelease(), bytes, interval, download);
   return { ...identity, ...origin, tag, original_seal_job_id: interval.id };
+}
+
+export function verifyPublishedReleaseSeal(tag, runId, runAttempt, readbacks, readbackIds, receipt, transport = gh) {
+  const { bytes, interval, readRelease, download, origin } = candidateSealEvidence(tag, runId, runAttempt,
+    readbacks, readbackIds, releaseReviewReadOnly(transport), 'published');
+  const identity = { ...requireCandidateAsset(readRelease(), bytes, interval, download), ...origin };
+  if (!receipt || Object.entries(identity).some(([key, value]) => receipt[key] !== value)) {
+    throw new Error('Reconstructed candidate differs from the original successful seal receipt');
+  }
+  return { ...identity, tag, original_seal_job_id: interval.id };
 }
 
 function sealReviewProducer(review, run, transport, status) {
@@ -1839,6 +1867,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const readbacks = readSealReadbacks(upgradePath, remaining[0]);
     const review = { runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, source: process.env.GITHUB_SHA };
     console.log(JSON.stringify(reviewInterruptedReleaseSeal(version, acceptancePath, runAttempt, readbacks, remaining[1], gh, review)));
+  } else if (mode === 'verify-published-seal' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 2) {
+    const readbacks = readSealReadbacks(upgradePath, remaining[0]);
+    const receipt = readEvidenceJson(join(upgradePath, 'release-seal.json')).value;
+    console.log(JSON.stringify(verifyPublishedReleaseSeal(version, acceptancePath, runAttempt, readbacks, remaining[1], receipt)));
   } else if (mode === 'publish-only') publishOnly(version, config);
   else if (mode !== 'publish-dual' && Object.hasOwn(dualActions, mode) && acceptancePath && runAttempt
       && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length <= 1) {

@@ -11,7 +11,7 @@ on:
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
@@ -883,6 +883,55 @@ jobs:
               `### Release timing\nFirst attempt: **${minutes} minutes** from workflow start to channel publication. Target: **15–20 minutes**.\n`);
           }
           JS
+
+  verify-published-seal:
+    name: Verify published candidate seal
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-published-seal'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_RUN: ${{ inputs.release-run-id }}
+      RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Resolve the original seal and its reports
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          result="$(node scripts/updater-release.mjs seal-recovery-plan "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" verify-published-seal)"
+          jq -r '"inputs=\(.report_ids),\(.original_receipt_id)\nreport_ids=\(.report_ids)\nrelease_id=\(.release_id)"' <<< "$result" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release-run-id }}
+          artifact-ids: ${{ steps.plan.outputs.inputs }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/published-seal-inputs
+      - name: Reconstruct and verify the published candidate bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ steps.plan.outputs.release_id }}
+          REPORT_IDS: ${{ steps.plan.outputs.report_ids }}
+        run: |
+          set -euo pipefail
+          node scripts/updater-release.mjs verify-published-seal "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" \
+            "$RUNNER_TEMP/published-seal-inputs" "$RELEASE_ID" "$REPORT_IDS" > "$RUNNER_TEMP/verified-published-seal.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-published-seal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-published-seal.json
+          if-no-files-found: error
 
   review-dual-seal:
     name: Review interrupted release seal

@@ -7,7 +7,7 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
 import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
-import { rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate } from '../updater-release.mjs';
+import { rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
 
@@ -756,6 +756,7 @@ function sealFixture(options, version = '0.2.1-beta.1') {
     recoveryId: () => releaseSealReceiptId(tag, 7001, 1, transport),
     reportIds,
     attach: (ids = reportIds) => sealReleaseCandidate(tag, 7001, 1, readbacks, ids.join(','), transport),
+    verifyPublished: receipt => verifyPublishedReleaseSeal(tag, 7001, 1, readbacks, reportIds.join(','), receipt, transport),
     sealSucceeded() {
       Object.assign(seal, { status: 'completed', conclusion: 'success', completed_at: '2026-10-21T01:10:00Z' });
       publisher.status = 'in_progress';
@@ -800,6 +801,27 @@ test('new releases seal and publish the four RPM signatures with the other verif
   const result = fixture.publish('publish-dual', identity);
   assert.equal(result.status, 'synchronized');
   assert.equal(result.sealed_candidate.id, identity.id);
+});
+
+test('published seal verification reconstructs the original bytes and requires the original receipt without writing', () => {
+  const fixture = sealFixture(undefined, '0.3.0-alpha.4');
+  const receipt = fixture.attach();
+  fixture.sealSucceeded();
+  fixture.publish('publish-dual', receipt);
+  Object.assign(fixture.state.run, { status: 'completed', conclusion: 'success' });
+  Object.assign(fixture.publisher, { status: 'completed', conclusion: 'success' });
+  const mutations = [...fixture.state.mutations];
+  const plan = fixture.recoveryPlan('verify-published-seal');
+  assert.equal(plan.release_id, String(receipt.release_id));
+  assert.equal(plan.report_ids, fixture.reportIds.join(','));
+  assert.equal(plan.original_receipt_id, 1788);
+  assert.equal(fixture.verifyPublished(receipt).sha256, receipt.sha256);
+  assert.throws(() => fixture.verifyPublished({ ...receipt, id: receipt.id + 1 }), /original successful seal receipt/);
+  fixture.state.product.body += ' changed';
+  assert.throws(() => fixture.verifyPublished(receipt), /Frozen candidate content/);
+  fixture.state.product.draft = true;
+  assert.throws(() => fixture.recoveryPlan('verify-published-seal'), /successful seal of a public release/);
+  assert.deepEqual(fixture.state.mutations, mutations);
 });
 
 test('a successful seal permits publisher-only cancellation recovery', () => {
