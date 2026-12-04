@@ -1,9 +1,11 @@
 """Pure file/fake-policy adapter checks; no Windows API or registry execution."""
-import ast
+from contextlib import redirect_stdout
 import copy
+from io import StringIO
 import json
 import os
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
@@ -248,17 +250,62 @@ class NsisWebViewPolicy(unittest.TestCase):
             self.session.restore(api)
         self.assertEqual(api.values[index], concurrent)
 
-    def test_main_guards_precede_native_api_construction(self):
-        source = Path(adapter.__file__).read_text(encoding='utf-8')
-        tree = ast.parse(source)
-        main = next(item for item in tree.body if isinstance(item, ast.FunctionDef) and item.name == 'main')
-        text = ast.unparse(main)
-        self.assertLess(text.index("sys.platform == 'win32'"), text.index('policy.NativeWindows()'))
-        self.assertLess(text.index('ci_context('), text.index('policy.NativeWindows()'))
-        self.assertLess(text.index('Session('), text.index('policy.NativeWindows()'))
-        self.assertNotIn('policy.authority(', text)
-        self.assertNotIn('WinDLL(', source)
-        self.assertNotIn('winreg', source)
+    def test_nsis_entry_gates_native_access_and_keeps_read_only_commands_native_free(self):
+        environment = self.environment | {'RUNNER_TEMP': str(self.root)}
+        argv = [adapter.__file__, 'configure', '--source', self.source,
+                '--fixture-root', str(self.session.fixture_root), '--policy-root', str(self.session.root),
+                '--scenario', 'OwnedUpgrade', '--label', 'initial', '--port', '9222']
+        api = RegistryFixture(elevated=False)
+        with (patch.dict(os.environ, environment, clear=True), patch.object(sys, 'argv', argv),
+              patch.object(adapter.policy, 'NativeWindows', return_value=api) as native,
+              patch.object(adapter.subprocess, 'check_output', return_value=self.source + '\n') as git,
+              redirect_stdout(StringIO()) as output):
+            with patch.object(sys, 'platform', 'linux'), self.assertRaisesRegex(ValueError, 'disposable Windows CI'):
+                adapter.main()
+            git.assert_not_called()
+            with patch.object(sys, 'platform', 'win32'):
+                for name, value, reason in (
+                    ('RUNNER_ENVIRONMENT', 'self-hosted', 'disposable Windows CI'),
+                    ('GITHUB_REPOSITORY', 'other/repository', 'same repository'),
+                    ('GITHUB_SHA', 'b' * 40, 'immutable CI checkout'),
+                    ('GITHUB_RUN_ATTEMPT', '0', 'original CI event, run and attempt'),
+                ):
+                    with (self.subTest(name=name), patch.dict(os.environ, {name: value}),
+                          self.assertRaisesRegex(ValueError, reason)):
+                        adapter.main()
+                git.return_value = 'b' * 40
+                with self.assertRaisesRegex(ValueError, 'immutable CI checkout'):
+                    adapter.main()
+                git.return_value = self.source
+                argv[-1] = '9223'
+                with self.assertRaisesRegex(ValueError, 'fixed CDP port'):
+                    adapter.main()
+                argv[-1] = '9222'
+                self.session.state.write_bytes(b'Existing evidence')
+                with self.assertRaisesRegex(ValueError, 'must be absent'):
+                    adapter.main()
+                self.assertEqual(self.session.state.read_bytes(), b'Existing evidence')
+                self.session.state.unlink()
+                self.assertEqual(list(self.session.root.iterdir()), [])
+                for mode in ('fresh', 'preserve'):
+                    argv[1] = mode
+                    adapter.main()
+                native.assert_not_called()
+                argv[1] = 'configure'
+                adapter.main()
+                native.assert_called_once_with()
+        fresh, preserved, configured = map(json.loads, output.getvalue().splitlines())
+        self.assertEqual(fresh, {'status': 'fresh_label_receipts'})
+        self.assertEqual(preserved['copied'], [])
+        self.assertEqual(len(preserved['not_created']), len(adapter.RECEIPT_SUFFIXES))
+        self.assertEqual(configured, {'status': 'configured', 'mode': 'unchanged_environment'})
+        self.assertEqual(self.session.document()['source_authority'], self.session.context)
+        self.assertEqual(api.token_reads, [os.getpid()])
+        self.assertEqual(api.writes, [])
+
+    def test_adapter_loads_without_platform_modules(self):
+        with patch.dict(sys.modules, {'ctypes': None, 'winreg': None}):
+            self.assertTrue(callable(runpy.run_path(adapter.__file__)['main']))
 
 
 if __name__ == '__main__':

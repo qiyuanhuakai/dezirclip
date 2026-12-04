@@ -1,14 +1,19 @@
-"""Pure mock policy transactions and AST checks; never call Windows APIs."""
-import ast
+"""Exercise the policy entry point with synthetic registry and process ports."""
 import copy
+import ctypes
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
+import runpy
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import release_recovery
 import release_windows_webview as qa
 
 
@@ -210,21 +215,89 @@ class ReleaseWebViewPolicy(unittest.TestCase):
         self.assertEqual(result['status'], 'failed')
         self.assertIn('synthetic token query failure', result['error'])
 
-    def test_actual_windows_api_is_constructed_only_after_real_authority(self):
-        source = Path(qa.__file__).read_text(encoding='utf-8')
-        tree = ast.parse(source)
-        main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'main')
-        text = ast.unparse(main)
-        self.assertLess(text.index('context = authority(args.source)'), text.index('api = NativeWindows()'))
-        self.assertIn("os.environ.get('GITHUB_ACTIONS') == 'true'", text)
-        self.assertIn("os.environ.get('RUNNER_ENVIRONMENT') == 'github-hosted'", text)
-        self.assertIn("sys.platform == 'win32'", text)
-        self.assertNotIn('args.source == SOURCE', text)
-        self.assertFalse(any(isinstance(node, ast.ImportFrom) and node.module == 'release_recovery'
-                             and any(alias.name == 'SOURCE' for alias in node.names) for node in tree.body))
-        self.assertIn('GetTokenInformation', source)
-        self.assertNotIn('IsInRole', source)
-        self.assertFalse(any(isinstance(node, ast.Import) and any(alias.name in ('winreg', 'ctypes') for alias in node.names) for node in tree.body))
+    def test_release_entry_requires_hosted_windows_and_current_tag_checkout(self):
+        temporary = self.root.resolve()
+        root = temporary / 'release-qa'
+        root.mkdir()
+        source = 'f' * 40
+        self.assertNotEqual(source, release_recovery.SOURCE)
+        tag = 'v' + release_recovery.release_version(qa.ROOT)
+        environment = {'RUNNER_TEMP': str(temporary), 'GITHUB_ACTIONS': 'true',
+                       'RUNNER_ENVIRONMENT': 'github-hosted', 'GITHUB_REPOSITORY': release_recovery.REPOSITORY,
+                       'GITHUB_SHA': source, 'GITHUB_REF': 'refs/tags/' + tag,
+                       'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '1'}
+        state, profile = root / 'policy.json', root / 'private-browser'
+        argv = [qa.__file__, 'configure', '--source', source, '--root', str(root),
+                '--state', str(state), '--profile', str(profile), '--port', '31415']
+        api = RegistryFixture(elevated=False)
+        with (patch.object(sys, 'argv', argv), patch.object(qa, 'NativeWindows', return_value=api) as native,
+              patch.object(release_recovery, '_git', side_effect=lambda directory, command, *args:
+                           source if command == 'rev-parse' else ''), redirect_stdout(StringIO()) as output):
+            for platform, changed, reason in (
+                ('linux', {}, 'disposable Windows release job'),
+                ('win32', {'GITHUB_ACTIONS': 'false'}, 'disposable Windows release job'),
+                ('win32', {'RUNNER_ENVIRONMENT': 'self-hosted'}, 'disposable Windows release job'),
+                ('win32', {'GITHUB_REPOSITORY': 'other/repository'}, 'same repository'),
+                ('win32', {'GITHUB_REF': 'refs/heads/master'}, 'checkout release tag'),
+                ('win32', {'GITHUB_SHA': 'b' * 40}, 'Actual workflow source'),
+            ):
+                with (self.subTest(platform=platform, changed=changed), patch.object(sys, 'platform', platform),
+                      patch.dict(os.environ, environment | changed, clear=True)):
+                    with self.assertRaisesRegex(ValueError, reason):
+                        qa.main()
+                    native.assert_not_called()
+                    self.assertEqual(list(root.iterdir()), [])
+            with patch.object(sys, 'platform', 'win32'), patch.dict(os.environ, environment, clear=True):
+                qa.main()
+            native.assert_called_once_with()
+        receipt = json.loads(state.read_text(encoding='utf-8'))
+        self.assertEqual(receipt['source_authority']['source_revision'], source)
+        self.assertEqual(receipt['source_authority']['tag'], tag)
+        self.assertEqual(json.loads(output.getvalue())['mode'], 'unchanged_environment')
+        self.assertEqual(api.token_reads, [os.getpid()])
+        self.assertEqual(api.writes, [])
+
+    def test_module_can_load_without_native_platform_modules(self):
+        with patch.dict(sys.modules, {'ctypes': None, 'winreg': None}):
+            self.assertTrue(callable(runpy.run_path(qa.__file__)['main']))
+
+    def test_native_inspection_reads_the_actual_process_token_and_closes_handles(self):
+        kernel, security = Mock(), Mock()
+        kernel.OpenProcess.return_value = 41
+        security.OpenProcessToken.side_effect = lambda process, access, handle: setattr(handle._obj, 'value', 42) or 1
+        image = str(self.root / 'fixture.exe')
+
+        def token_information(handle, kind, result, size, written):
+            result._obj.value = {20: 0, 18: 3}[kind]
+            written._obj.value = size
+            return 1
+
+        def process_image(handle, flags, buffer, length):
+            buffer.value = image
+            return 1
+
+        def process_times(handle, created, exited, kernel_time, user_time):
+            created._obj.dwHighDateTime = 1
+            created._obj.dwLowDateTime = 23
+            return 1
+
+        security.GetTokenInformation.side_effect = token_information
+        kernel.QueryFullProcessImageNameW.side_effect = process_image
+        kernel.GetProcessTimes.side_effect = process_times
+        registry = Mock()
+        with (patch.dict(sys.modules, {'winreg': registry}),
+              patch.object(ctypes, 'WinDLL', side_effect=[kernel, security], create=True)):
+            native = qa.NativeWindows()
+            result = native.token(12345)
+        self.assertEqual(result, {'pid': 12345, 'token_is_elevated': 0, 'token_elevation_type': 3,
+                                  'executable': image, 'creation_time_100ns': (1 << 32) + 23})
+        kernel.OpenProcess.assert_called_once_with(0x1000, False, 12345)
+        self.assertEqual(security.OpenProcessToken.call_args.args[:2], (41, 0x0008))
+        self.assertEqual([record.args[1] for record in security.GetTokenInformation.call_args_list], [20, 18])
+        token_close, process_close = kernel.CloseHandle.call_args_list
+        self.assertEqual(token_close.args[0].value, 42)
+        self.assertEqual(process_close, call(41))
+        self.assertEqual(registry.mock_calls, [])
 
 
 if __name__ == '__main__':
