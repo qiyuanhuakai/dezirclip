@@ -351,8 +351,10 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   const windowsCandidateGate = dual && (seal !== undefined || jobs.some(job => windowsJobs.includes(job.name)));
   const linuxRuntimeGate = dual && (seal !== undefined || jobs.some(job => linuxJobs.includes(job.name)));
   const cancelledPublisher = repair && seal && run.conclusion === 'cancelled';
-  const interruptedSeal = reviewInterruptedSeal && cancelledPublisher && run.status === 'completed'
-    && seal.status === 'completed' && seal.conclusion === 'cancelled';
+  const failedSeal = run.conclusion === 'failure' && seal?.conclusion === 'failure';
+  const interruptedSeal = reviewInterruptedSeal && repair && run.status === 'completed'
+    && seal?.status === 'completed'
+    && ((cancelledPublisher && seal.conclusion === 'cancelled') || failedSeal);
   if (interruptedSeal && !(Date.parse(seal.completed_at) >= Date.parse(seal.started_at))) {
     throw new Error('The interrupted seal has no bounded original job interval');
   }
@@ -380,11 +382,12 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
       && !((sealing || interruptedSeal || skippedSeal) && job === seal)
       && !(sealing && job === publisher && ['queued', 'waiting', 'requested', 'pending'].includes(job.status))
       && !(repair && job === publisher && job.status === 'completed' && job.conclusion === 'failure')
-      && !(skippedSeal && job === publisher)
+      && !((skippedSeal || interruptedSeal) && job === publisher && job.status === 'completed' && job.conclusion === 'skipped')
       && !(cancelledPublisher && job === publisher && job.status === 'completed' && ['cancelled', 'skipped'].includes(job.conclusion))
       && !(job === publisher && job.status === 'in_progress' && job.conclusion === null))
       || (run.status === 'completed' && publisher && publisher.status !== 'completed')
-      || (run.conclusion === 'failure' && publisher?.conclusion !== 'failure')
+      || (run.conclusion === 'failure' && (interruptedSeal
+        ? publisher && publisher.conclusion !== 'skipped' : publisher?.conclusion !== 'failure'))
       || (cancelledPublisher && publisher && !['cancelled', 'skipped'].includes(publisher.conclusion))
       || (run.conclusion === 'success' && !skippedSeal && publisher?.conclusion !== 'success')
       || requiredJobs.some(name => !jobs.some(job => job.name === name && job.status === 'completed' && job.conclusion === 'success'))) {

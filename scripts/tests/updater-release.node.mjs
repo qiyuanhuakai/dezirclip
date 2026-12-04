@@ -872,6 +872,41 @@ function skipOriginalSeal(fixture) {
   fixture.state.candidateUploadAt = '2026-10-21T03:03:00Z';
 }
 
+test('an unsuccessful seal step can be independently reviewed after it uploaded the original attachment', () => {
+  const fixture = sealFixture({ stopAfter: 'upload:candidate' });
+  assert.throws(() => fixture.attach(), /Synthetic publisher interruption/);
+  fixture.state.interrupted = false;
+  const saved = fixture.state.product.assets.at(-1);
+  fixture.cancelSeal();
+  fixture.state.run.conclusion = fixture.seal.conclusion = 'failure';
+  assert.throws(() => fixture.publish('resume-dual-draft'), /gates/);
+  assert.deepEqual(fixture.recoveryPlan('resume-dual-draft'), { release_id: '10', report_ids: fixture.reportIds.join(','),
+    recovery_expires_at: recoveryExpiry, evidence_count: 15 });
+  const approval = fixture.reviewSeal();
+  assert.equal(approval.id, saved.id);
+  assert.equal('sha256:' + approval.sha256, saved.digest);
+  assert.deepEqual(fixture.state.mutations, ['upload:candidate']);
+  const result = fixture.publish('resume-dual-draft', undefined, undefined, fixture.reviewIdentity(approval));
+  assert.equal(result.status, 'synchronized');
+  assert.equal(result.sealed_candidate.id, saved.id);
+  assert.equal(fixture.state.mutations.filter(mutation => mutation === 'upload:candidate').length, 1);
+});
+
+test('a seal step failure grants no authority to review missing bytes or failed original jobs', () => {
+  const fixture = sealFixture();
+  fixture.cancelSeal();
+  fixture.state.run.conclusion = fixture.seal.conclusion = 'failure';
+  assert.throws(() => fixture.reviewSeal(), /missing frozen candidate/);
+  const prerequisite = fixture.state.jobs.find(job => job.name === 'Source acceptance / Bind candidate source');
+  prerequisite.conclusion = 'failure';
+  assert.throws(() => fixture.recoveryPlan('resume-dual-draft'), /gates/);
+  assert.throws(() => fixture.reviewSeal(), /gates/);
+  prerequisite.conclusion = 'success';
+  fixture.publisher.conclusion = 'failure';
+  assert.throws(() => fixture.recoveryPlan('resume-dual-draft'), /gates/);
+  assert.deepEqual(fixture.state.mutations, []);
+});
+
 test('an independent job can seal an eligible draft when GitHub skipped both publication jobs', () => {
   const fixture = sealFixture({ loseResponseAfter: 'upload:candidate' });
   skipOriginalSeal(fixture);
