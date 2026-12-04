@@ -2,7 +2,6 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
     $originalHandle = $Main.MainWindowHandle
     $null = $Main.Handle
     $null = $Resident.Handle
-    $tree = [Windows.Automation.AutomationElement]::FromHandle($originalHandle)
     $searchType = [Windows.Automation.PropertyCondition]::new(
         [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
     $corpusPrefix = 'R8NativeEntry'
@@ -17,36 +16,65 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
         rows = 112
         initial_page = 40
         observation_delay_ms = 20
+        stale_accessibility_reads = 0
         searches = @()
         reopens = @()
         status = 'failed'
     }
 
-    $visibleRows = {
-        $elements = $tree.FindAll($scope, [Windows.Automation.Condition]::TrueCondition)
-        foreach ($element in $elements) {
-            $item = $element.Current
-            if ($rowName.IsMatch($item.Name) -and !$item.IsOffscreen -and !$item.BoundingRectangle.IsEmpty) {
-                $element
+    $readUI = {
+        param([scriptblock]$Read)
+        if ($Main.HasExited) { throw 'The original native window process exited during UI observation' }
+        try {
+            $tree = [Windows.Automation.AutomationElement]::FromHandle($originalHandle)
+            if ($tree.Current.ProcessId -ne $Main.Id) { throw 'Native accessibility root is owned by another process' }
+            return & $Read $tree
+        } catch {
+            if ($_.FullyQualifiedErrorId -ne 'ElementNotAvailableException' -and
+                $_.Exception.GetBaseException() -isnot [Windows.Automation.ElementNotAvailableException]) {
+                throw
             }
+            $report.stale_accessibility_reads++
+            return $null
+        }
+    }
+    $visibleRows = {
+        & $readUI {
+            param($tree)
+            $elements = $tree.FindAll($scope, [Windows.Automation.Condition]::TrueCondition)
+            $seen = [Collections.Generic.HashSet[int]]::new()
+            $snapshot = @(
+                foreach ($element in $elements) {
+                    $item = $element.Current
+                    $match = $rowName.Match([string]$item.Name)
+                    if ($match.Success -and !$item.IsOffscreen) {
+                        $id = [int]$match.Groups[1].Value
+                        $bounds = $item.BoundingRectangle
+                        if (!$bounds.IsEmpty -and $seen.Add($id)) { @{ id = $id; bounds = $bounds } }
+                    }
+                }
+            )
+            $snapshot
         }
     }
     $editor = {
-        $tree.FindAll($scope, $searchType) | Where-Object {
-            $_.Current.Name -like 'Search clipboard*' -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen
-        } | Select-Object -First 1
-    }
-    $visibleId = {
-        param($Seen)
-        $seenIds = [Collections.Generic.HashSet[int]]::new()
-        foreach ($element in $Seen) {
-            $number = [int]$rowName.Match($element.Current.Name).Groups[1].Value
-            if ($seenIds.Add($number)) { $number }
+        & $readUI {
+            param($tree)
+            foreach ($field in $tree.FindAll($scope, $searchType)) {
+                $item = $field.Current
+                if ($item.Name -like 'Search clipboard*' -and $item.IsEnabled -and !$item.IsOffscreen) {
+                    $pattern = $null
+                    $value = if ($field.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+                        $pattern.Current.Value
+                    }
+                    return @{ bounds = $item.BoundingRectangle; focused = $item.HasKeyboardFocus; value = $value }
+                }
+            }
         }
     }
     $ready = {
         [MyGoInput]::IsWindowVisible($originalHandle) -and (& $editor) -and
-            ((& $visibleId @(& $visibleRows)) -contains 112)
+            ((& $visibleRows).id -contains 112)
     }
     $foreground = {
         if ([MyGoInput]::GetForegroundWindow() -ne $originalHandle) {
@@ -69,10 +97,10 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
     $search = {
         param([int]$Number)
         $field = Wait-Until $editor 'Expected editable native search field'
-        $bounds = $field.Current.BoundingRectangle
+        $bounds = $field.bounds
         Click-WindowPoint $originalHandle ([Drawing.Point]::new([int]($bounds.Left + $bounds.Width/2), [int]($bounds.Top + $bounds.Height/2)))
         & $foreground
-        $null = Wait-Until { (& $editor).Current.HasKeyboardFocus } 'Expected focus in the original native search field' 5 20
+        $null = Wait-Until { (& $editor).focused } 'Expected focus in the original native search field' 5 20
         $report.pending_search = [ordered]@{ number = $Number; visible_ids = @(); input_value = $null }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         [Windows.Forms.SendKeys]::SendWait('^a')
@@ -83,13 +111,10 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
         }
         $observed = Wait-Until {
-            $ids = @(& $visibleId @(& $visibleRows))
+            $ids = @((& $visibleRows).id | Where-Object { $null -ne $_ })
             $report.pending_search.visible_ids = $ids
             $field = & $editor
-            $pattern = $null
-            if ($field -and $field.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
-                $report.pending_search.input_value = $pattern.Current.Value
-            }
+            if ($field) { $report.pending_search.input_value = $field.value }
             if (($Number -eq 0 -and $ids -contains 112) -or ($ids.Count -eq 1 -and $ids[0] -eq $Number)) {
                 return [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; number = $Number; visible_ids = $ids }
             }
@@ -107,8 +132,8 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
             $report.searches += & $search $number
         }
         $null = & $search 0
-        $firstRow = @(& $visibleRows) | Select-Object -First 1
-        $point = $firstRow.Current.BoundingRectangle
+        $firstRow = Wait-Until { @(& $visibleRows) | Select-Object -First 1 } 'Expected the original native first row' 5 20
+        $point = $firstRow.bounds
         $cursorPoint = [MyGoInput+Point]::new()
         $cursorPoint.x = [int]($point.Left + $point.Width/2)
         $cursorPoint.y = [int]($point.Top + $point.Height/2)
@@ -121,7 +146,7 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
         for ($issued = 1; $issued -le 120; $issued++) {
             [MyGoInput]::mouse_event(0x800, 0, 0, ([uint32]::MaxValue - 119), [UIntPtr]::Zero)
             Start-Sleep -Milliseconds 20
-            $ids = @(& $visibleId @(& $visibleRows))
+            $ids = @((& $visibleRows).id | Where-Object { $null -ne $_ })
             if ($ids | Where-Object { $_ -le 72 }) {
                 $report.pagination = [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; wheel_events = $issued; visible_ids = $ids }
                 break
