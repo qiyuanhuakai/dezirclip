@@ -89,6 +89,7 @@ export const useKeyboardNavigation = ({
 
     const handleKeyDown = async (e: KeyboardEvent) => {
       if (!isWindowVisibleRef.current) return;
+      if (e.target instanceof Element && e.target.closest("dialog[open]")) return;
       if (searchTagPickerOpenRef.current) return;
       if (isPastingLocal) {
         e.preventDefault();
@@ -221,7 +222,8 @@ export const useKeyboardNavigation = ({
         console.warn("Failed to check window visibility:", err);
       }
 
-      if (showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null) return;
+      if (showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null ||
+          document.activeElement?.closest("dialog[open]")) return;
 
       const action = event.payload;
       if (action !== "escape" && !searchResultsReadyRef.current) return;
