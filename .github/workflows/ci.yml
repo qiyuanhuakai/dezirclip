@@ -1238,7 +1238,7 @@ jobs:
   windows-surface-performance:
     name: Windows Surface comparison or crash diagnostics
     needs: ci-desktop-plan
-    if: needs.ci-desktop-plan.outputs.mode == 'windows-performance' || needs.ci-desktop-plan.outputs.mode == 'windows-surface-crash'
+    if: needs.ci-desktop-plan.outputs.mode == 'windows-surface-crash'
     runs-on: windows-latest
     timeout-minutes: 150
     env:
@@ -1455,6 +1455,103 @@ jobs:
             ${{ runner.temp }}/dezirclip-performance-*/dezirclip-surface-*/*.jsonl
             ${{ runner.temp }}/dezirclip-performance-*/dezirclip-surface-*/*.log
           if-no-files-found: warn
+
+  windows-main-history-comparison:
+    name: Windows main history comparison
+    needs: ci-desktop-plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/alpha6-windows-history-ab' && needs.ci-desktop-plan.outputs.mode == 'windows-performance'
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      DZC_WINDOWS_PERFORMANCE_ENABLED: 'true'
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '8'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.15'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+          key: windows-main-history-release
+      - name: Build both exact release Desktop sources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $inputRoot = Join-Path $env:RUNNER_TEMP 'dezirclip-history-builds'
+          New-Item -ItemType Directory -Path $inputRoot | Out-Null
+          $workflowRevision = $env:GITHUB_SHA
+          $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'target'
+          $revisions = @('02d378d1e397ce996bf544791ff2a05d9b1da912', 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a')
+          foreach ($revision in $revisions) {
+            $checkout = Join-Path $env:RUNNER_TEMP ('history-source-' + $revision.Substring(0,8))
+            git worktree add --detach $checkout $revision
+            Push-Location -LiteralPath $checkout
+            try {
+              if ((git rev-parse HEAD) -ne $revision) { throw 'The detached checkout differs from the requested source' }
+              pnpm install --frozen-lockfile
+              pnpm run build
+              if (-not (Test-Path -LiteralPath 'dist/web/index.html')) { throw 'Expected built frontend entry' }
+              if (git status --porcelain --untracked-files=no) { throw 'Build inputs unexpectedly modified the tracked checkout' }
+              $env:DZC_BUILD_REVISION = $revision
+              $env:GITHUB_SHA = $revision
+              $command = @('build', '--release', '--locked', '-p', 'dezirclip', '-p', 'dzc-cli', '--features', 'tauri/custom-protocol', '--bin', 'dezirclip', '--bin', 'dzc')
+              cargo @command
+              $build = Join-Path $inputRoot $revision
+              New-Item -ItemType Directory -Path $build | Out-Null
+              foreach ($name in @('dezirclip.exe','dzc.exe')) {
+                Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR ('release/' + $name)) -Destination $build
+              }
+              [ordered]@{
+                workflow_sha = $workflowRevision
+                source_revision = $revision
+                source_tree = (git rev-parse 'HEAD^{tree}')
+                command = $command
+                profile = @{ lto = $env:CARGO_PROFILE_RELEASE_LTO; codegen_units = $env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS }
+                rustc = @(rustc -Vv)
+                node = (node --version)
+                pnpm = (pnpm --version)
+                runner_image = $env:ImageVersion
+                entry_sha256 = (Get-FileHash -LiteralPath 'dist/web/index.html').Hash.ToLowerInvariant()
+                finished_at = [DateTime]::UtcNow.ToString('o')
+              } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $build 'build.json') -Encoding utf8
+            } finally {
+              $env:GITHUB_SHA = $workflowRevision
+              Pop-Location
+            }
+          }
+      - name: Measure the main history with sequential ABBA inputs
+        shell: pwsh
+        run: |
+          $inputRoot = Join-Path $env:RUNNER_TEMP 'dezirclip-history-builds'
+          $outputRoot = Join-Path $env:RUNNER_TEMP 'dezirclip-history-comparison'
+          node scripts/tests/windows-performance/main-history.mjs $inputRoot $outputRoot (Get-Command python).Source
+          exit $LASTEXITCODE
+      - name: Preserve original build and measurement receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tauri-main-history-${{ github.run_attempt }}
+          retention-days: 14
+          path: |
+            scripts/tests/windows-performance/main-history.mjs
+            ${{ runner.temp }}/dezirclip-history-builds/*/build.json
+            ${{ runner.temp }}/dezirclip-history-comparison/comparison.json
+            ${{ runner.temp }}/dezirclip-history-comparison/dezirclip-surface-*/*.json
+            ${{ runner.temp }}/dezirclip-history-comparison/dezirclip-surface-*/*.jsonl
+            ${{ runner.temp }}/dezirclip-history-comparison/dezirclip-surface-*/*.log
+          if-no-files-found: error
+
 
   standalone-cli:
     needs: ci-desktop-plan

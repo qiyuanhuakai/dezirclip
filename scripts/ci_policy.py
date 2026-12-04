@@ -387,9 +387,9 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
     if mode == "windows-service-startup":
         jobs["Diagnose Windows Service startup"] = ("Diagnose Windows Service startup crashes with local symbols",)
     if mode == "windows-performance":
-        jobs["Windows Surface comparison or crash diagnostics"] = (
-            "Build the actual release Desktop with embedded frontend",
-            "Verify these release bytes before the sequential ABBA comparison", "Run the complete sequential release ABBA comparison")
+        jobs["Windows main history comparison"] = (
+            "Build both exact release Desktop sources", "Measure the main history with sequential ABBA inputs",
+            "Preserve original build and measurement receipts")
     if mode == "windows-surface-crash":
         build_step = ("Build the exact debug Desktop and retain its symbol receipt" if crash_profile == "debug"
                       else "Build the actual release Desktop with embedded frontend")
