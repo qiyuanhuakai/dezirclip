@@ -4,15 +4,15 @@ import argparse
 import json
 import math
 from pathlib import Path
+import re
 from statistics import median
 
 from native_capture import percentile
 
 
 ORDER = ('baseline', 'candidate', 'candidate', 'baseline')
-ROLES = ('resident', 'renderer', 'service')
 PHASES = ('visible_resources', 'hidden_initial_resources', 'hidden_resources', 'reopened_resources')
-SHARED = ('scope', 'schema_version', 'service', 'cli', 'rows', 'initial_page_size', 'corpus_sha256', 'poll_ms')
+SHARED = ('scope', 'schema_version', 'cli', 'rows', 'initial_page_size', 'corpus_sha256', 'poll_ms')
 
 
 def same(values, label):
@@ -34,19 +34,24 @@ def timings(samples):
     }
 
 
-def read_wave_directory(directory, waves):
+def read_wave_directory(directory, waves, tauri_builds=None):
     groups = {'baseline': [], 'candidate': []}
+    scope = 'tauri-x11-with-embedded-host' if tauri_builds else 'native-x11-with-running-service'
     for position, name in enumerate(ORDER * waves, 1):
         path = directory / f'{position:02d}-{name}.json'
         with path.open(encoding='utf-8') as file:
             case = json.load(file)
-        if case['scope'] != 'native-x11-with-running-service' or case['schema_version'] != 1:
+        if case['scope'] != scope or case['schema_version'] != 1:
             raise ValueError(f'Unexpected scope or schema in {path.name}')
         if len(case['pagination']) != 1 or len(case['search_ms']) != 12:
             raise ValueError(f'Incomplete history actions in {path.name}')
-        renderer = case['renderer']['build_info']
-        if renderer['component'] != 'mygo-desktop' or renderer['source_state'] != 'verified_checkout':
-            raise ValueError(f'Unexpected renderer in {path.name}')
+        if tauri_builds:
+            if case['renderer']['sha256'] != tauri_builds[name]['sha256']:
+                raise ValueError(f'Unexpected Tauri binary in {path.name}')
+        else:
+            renderer = case['renderer']['build_info']
+            if renderer['component'] != 'mygo-desktop' or renderer['source_state'] != 'verified_checkout':
+                raise ValueError(f'Unexpected renderer in {path.name}')
         groups[name].append(case)
     return groups
 
@@ -61,14 +66,14 @@ def timed_metrics(cases):
     }
 
 
-def resource_metrics(cases):
+def resource_metrics(cases, roles):
     samples = []
     for case in cases:
         phases = {phase: {entry['role']: entry for entry in case[phase]} for phase in PHASES}
         for phase in PHASES:
-            if len(case[phase]) != len(ROLES) or set(phases[phase]) != set(ROLES):
+            if len(case[phase]) != len(roles) or set(phases[phase]) != set(roles):
                 raise ValueError(f'Unexpected process membership in {phase}')
-        for role in ROLES:
+        for role in roles:
             same([(phases[p][role]['pid'], phases[p][role]['start_ticks']) for p in PHASES], f'{role} process identity')
         samples.append(phases)
 
@@ -86,12 +91,21 @@ def resource_metrics(cases):
                 for key in ('cpu_ticks', 'minor_faults', 'major_faults')
             },
         }
-        for role in ROLES
+        for role in roles
     }
 
 
-def compare(directory, waves):
-    groups = read_wave_directory(directory, waves)
+def compare(directory, waves, tauri_builds=None):
+    if tauri_builds is not None:
+        if set(tauri_builds) != set(ORDER) or any(
+            not re.fullmatch(r'[0-9a-f]{40}', build['source_revision'])
+            or not re.fullmatch(r'[0-9a-f]{64}', build['sha256'])
+            for build in tauri_builds.values()
+        ):
+            raise ValueError('Expected verified source revisions and SHA-256 of both release builds')
+        if tauri_builds['baseline']['source_revision'] == tauri_builds['candidate']['source_revision']:
+            raise ValueError('Expected distinct Tauri source revisions')
+    groups = read_wave_directory(directory, waves, tauri_builds)
     all_cases = [case for cases in groups.values() for case in cases]
     resident_runs = {
         (entry['pid'], entry['start_ticks'])
@@ -102,8 +116,13 @@ def compare(directory, waves):
     if len(resident_runs) != len(all_cases):
         raise ValueError('Each timed case must come from its own resident process')
     matching = {key: same([case[key] for case in all_cases], key) for key in SHARED}
-    for key in ('toolkit_patch_id', 'target', 'protocol_version'):
-        same([case['renderer']['build_info'][key] for case in all_cases], key)
+    if tauri_builds:
+        roles = ('resident', 'renderer', 'network')
+    else:
+        roles = ('resident', 'renderer', 'service')
+        matching['service'] = same([case['service'] for case in all_cases], 'service')
+        for key in ('toolkit_patch_id', 'target', 'protocol_version'):
+            same([case['renderer']['build_info'][key] for case in all_cases], key)
     identities = {name: same([case['renderer'] for case in cases], name) for name, cases in groups.items()}
     if identities['baseline']['sha256'] == identities['candidate']['sha256']:
         raise ValueError('The same renderer was used for both versions')
@@ -118,10 +137,10 @@ def compare(directory, waves):
     return {
         'waves': waves,
         'fixture': matching,
-        'renderers': identities,
+        'renderers': tauri_builds if tauri_builds else identities,
         'latency': latency,
         'p95_checks': checks,
-        'resources': {name: resource_metrics(cases) for name, cases in groups.items()},
+        'resources': {name: resource_metrics(cases, roles) for name, cases in groups.items()},
     }
 
 
@@ -129,7 +148,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('receipts', type=Path)
     parser.add_argument('--waves', type=int, default=10)
+    parser.add_argument('--tauri-builds', type=Path, help='JSON with both Tauri release SHA-256 and source revisions')
     arguments = parser.parse_args()
     if not 1 <= arguments.waves <= 25:
         parser.error('expected 1 to 25 complete waves')
-    print(json.dumps(compare(arguments.receipts, arguments.waves), indent=2))
+    tauri_builds = json.loads(arguments.tauri_builds.read_text(encoding='utf-8')) if arguments.tauri_builds else None
+    print(json.dumps(compare(arguments.receipts, arguments.waves, tauri_builds), indent=2))

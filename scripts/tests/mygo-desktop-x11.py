@@ -474,11 +474,14 @@ def mygo_nodes(atspi, executable):
         try:
             name = item.get_name() or ''
             interfaces = item.get_interfaces()
-            text = atspi.Text.get_text(item, 0, -1) if 'Text' in interfaces else ''
             pending.extend(item.get_child_at_index(i) for i in range(item.get_child_count()))
         except GLib.Error:
             # The next scan starts with live application roots and the same deadline.
             continue
+        text = ''
+        if 'Text' in interfaces:
+            with contextlib.suppress(GLib.Error):
+                text = atspi.Text.get_text(item, 0, -1) or ''
         yield item, name, interfaces, text
 
 
@@ -2294,6 +2297,13 @@ if __name__ == '__main__':
             else:
                 env.pop('DZC_MYGO_NATIVE_MAIN', None)
                 env['MYGO_GPU'] = '0'
+            if '--tauri-history-performance' in flags:
+                locator = home / 'data/io.github.qiyuanhuakai.dezirclip/datapath.txt'
+                locator.parent.mkdir()
+                locator.write_text(str(home / 'data'))
+                temp = home / 'tmp'
+                temp.mkdir(mode=0o700)
+                env.update(TMPDIR=str(temp), LIBGL_ALWAYS_SOFTWARE='1')
             if '--screenshots' in flags:
                 env.update(WAYLAND_DISPLAY='', WAYLAND_SOCKET='', XDG_CURRENT_DESKTOP='X-Cinnamon')
             if '--pinned' in flags:
@@ -2384,9 +2394,9 @@ with open(sys.argv[1], 'r+') as document:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:
                 check_idle(desktop)
-            elif '--history-performance' in sys.argv[3:]:
+            elif {'--history-performance', '--tauri-history-performance'}.intersection(sys.argv[3:]):
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure'](
-                    desktop, home, globals())
+                    desktop, home, globals(), tauri='--tauri-history-performance' in sys.argv[3:])
             elif '--move-profile' in sys.argv[3:]:
                 check_profile_move(desktop, home, native_main=native_main)
             else:
