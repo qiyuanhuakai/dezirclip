@@ -1,0 +1,141 @@
+function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [string]$Executable, [string]$Path) {
+    $originalHandle = $Main.MainWindowHandle
+    $null = $Main.Handle
+    $null = $Resident.Handle
+    $tree = [Windows.Automation.AutomationElement]::FromHandle($originalHandle)
+    $searchType = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Edit)
+    $corpusPrefix = 'R8NativeEntry'
+    $rowName = [regex]::new('^R8NativeEntry(\d{4}) synthetic native history record$')
+    $scope = [Windows.Automation.TreeScope]::Descendants
+    $report = [ordered]@{
+        kind = 'windows_mygo_main_history_arm'
+        workflow_revision = $env:GITHUB_SHA
+        run_id = $env:GITHUB_RUN_ID
+        run_attempt = $env:GITHUB_RUN_ATTEMPT
+        component_sha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
+        rows = 112
+        initial_page = 40
+        observation_delay_ms = 20
+        searches = @()
+        reopens = @()
+        status = 'failed'
+    }
+
+    $visibleRows = {
+        $elements = $tree.FindAll($scope, [Windows.Automation.Condition]::TrueCondition)
+        foreach ($element in $elements) {
+            $item = $element.Current
+            if ($rowName.IsMatch($item.Name) -and !$item.IsOffscreen -and !$item.BoundingRectangle.IsEmpty) {
+                $element
+            }
+        }
+    }
+    $editor = {
+        $tree.FindAll($scope, $searchType) | Where-Object {
+            $_.Current.Name -like 'Search clipboard*' -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen
+        } | Select-Object -First 1
+    }
+    $visibleId = {
+        param($Seen)
+        foreach ($element in $Seen) { [int]$rowName.Match($element.Current.Name).Groups[1].Value }
+    }
+    $ready = {
+        [MyGoInput]::IsWindowVisible($originalHandle) -and (& $editor) -and
+            ((& $visibleId @(& $visibleRows)) -contains 112)
+    }
+    $foreground = {
+        if ([MyGoInput]::GetForegroundWindow() -ne $originalHandle) {
+            throw 'The original native main window lost foreground before the synthetic input'
+        }
+    }
+    $snapshot = {
+        foreach ($member in @(@{Process=$Resident; Role='resident'}, @{Process=$Main; Role='renderer'}, @{Process=$Service; Role='service'})) {
+            $process = $member.Process
+            $process.Refresh()
+            if ($process.HasExited) { throw "Original $($member.Role) exited during resource measurement" }
+            [ordered]@{
+                role = $member.Role; pid = $process.Id; image = $process.Path
+                created_at_utc = $process.StartTime.ToUniversalTime().ToString('o')
+                working_set_bytes = $process.WorkingSet64; private_commit_bytes = $process.PrivateMemorySize64
+                cpu_ms = $process.TotalProcessorTime.TotalMilliseconds
+            }
+        }
+    }
+    $search = {
+        param([int]$Number)
+        $field = Wait-Until $editor 'Expected editable native search field'
+        $bounds = $field.Current.BoundingRectangle
+        Click-WindowPoint $originalHandle ([Drawing.Point]::new([int]($bounds.Left + $bounds.Width/2), [int]($bounds.Top + $bounds.Height/2)))
+        & $foreground
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        [Windows.Forms.SendKeys]::SendWait('^a')
+        if ($Number -gt 0) {
+            [Windows.Forms.SendKeys]::SendWait(('{0}{1:0000}' -f $corpusPrefix, $Number))
+        } else {
+            [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
+        }
+        $observed = Wait-Until {
+            $ids = @(& $visibleId @(& $visibleRows))
+            if (($Number -eq 0 -and $ids -contains 112) -or ($ids.Count -eq 1 -and $ids[0] -eq $Number)) {
+                return [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; number = $Number; visible_ids = $ids }
+            }
+        } "Native history search did not show the expected result $Number" 12 20
+        return $observed
+    }
+
+    try {
+        $null = Wait-Until $ready 'The first original native history did not become editable' 20 20
+        $report.first_observed_editable_ms = $LaunchClock.Elapsed.TotalMilliseconds
+        $report.window_handle = $originalHandle.ToInt64()
+        $report.visible_resources = @(& $snapshot)
+        foreach ($number in @(9,65,14,98,21,57,33,75,3,69,18,82)) {
+            $report.searches += & $search $number
+        }
+        $null = & $search 0
+        $firstRow = @(& $visibleRows) | Select-Object -First 1
+        $point = $firstRow.Current.BoundingRectangle
+        $cursorPoint = [MyGoInput+Point]::new()
+        $cursorPoint.x = [int]($point.Left + $point.Width/2)
+        $cursorPoint.y = [int]($point.Top + $point.Height/2)
+        if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($cursorPoint), 2) -ne $originalHandle) {
+            throw 'Native history viewport is obscured before wheel input'
+        }
+        & $foreground
+        $null = [MyGoInput]::SetCursorPos($cursorPoint.x, $cursorPoint.y)
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        for ($issued = 1; $issued -le 120; $issued++) {
+            [MyGoInput]::mouse_event(0x800, 0, 0, ([uint32]::MaxValue - 119), [UIntPtr]::Zero)
+            Start-Sleep -Milliseconds 20
+            $ids = @(& $visibleId @(& $visibleRows))
+            if ($ids | Where-Object { $_ -le 72 }) {
+                $report.pagination = [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; wheel_events = $issued; visible_ids = $ids }
+                break
+            }
+        }
+        if (!$report.pagination) { throw 'Native wheel input never reached the next page' }
+        $null = & $search 9
+        $null = & $search 0
+        $report.visible_resources = @(& $snapshot)
+        for ($attempt = 0; $attempt -lt 3; $attempt++) {
+            & $foreground
+            [Windows.Forms.SendKeys]::SendWait('^+{F8}')
+            $null = Wait-Until { ![MyGoInput]::IsWindowVisible($originalHandle) } 'Original native main did not hide' 12 20
+            if ($attempt -eq 0) { $report.hidden_initial_resources = @(& $snapshot) }
+            Start-Sleep -Seconds 3
+            if ($attempt -eq 0) { $report.hidden_resources = @(& $snapshot) }
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            [Windows.Forms.SendKeys]::SendWait('^+{F8}')
+            $null = Wait-Until $ready 'Original native main did not reopen with its history' 12 20
+            if ($Main.MainWindowHandle -ne $originalHandle) { throw 'Reopen replaced the measured native HWND' }
+            $report.reopens += $watch.Elapsed.TotalMilliseconds
+        }
+        $report.reopened_resources = @(& $snapshot)
+        $report.status = 'passed'
+    } catch {
+        $report.error = $_.Exception.Message
+        throw
+    } finally {
+        [IO.File]::WriteAllText($Path, ($report | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+    }
+}

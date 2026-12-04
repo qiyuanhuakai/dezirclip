@@ -1,9 +1,22 @@
-param([Parameter(Mandatory)][string]$Desktop, [string]$UpdateInstaller, [switch]$NativeMain, [switch]$Emoji, [switch]$Capture, [switch]$PinPreview, [switch]$Elevation, [switch]$InstalledElevation, [switch]$MiddleShortcut, [switch]$RichPaste, [switch]$DisabledPanels, [switch]$Quit, [switch]$RecoverService, [switch]$QuickPasteInput, [switch]$QuickPasteFollowPointer, [switch]$FileDrag, [switch]$Lifecycle, [switch]$WakeTiming, [switch]$WakeBackground, [switch]$TrayPaste, [switch]$LegacyCloseAfterPaste, [ValidateSet(5, 16)][int]$ExpectedPointerMargin = 16)
+param([Parameter(Mandatory)][string]$Desktop, [string]$UpdateInstaller, [switch]$NativeMain, [switch]$Emoji, [switch]$Capture, [switch]$PinPreview, [switch]$Elevation, [switch]$InstalledElevation, [switch]$MiddleShortcut, [switch]$RichPaste, [switch]$DisabledPanels, [switch]$Quit, [switch]$RecoverService, [switch]$QuickPasteInput, [switch]$QuickPasteFollowPointer, [switch]$FileDrag, [switch]$Lifecycle, [switch]$WakeTiming, [switch]$WakeBackground, [switch]$TrayPaste, [switch]$LegacyCloseAfterPaste, [ValidateSet(5, 16)][int]$ExpectedPointerMargin = 16, [string]$HistoryPerformanceReport)
 
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'The clipboard and foreground-window test requires a disposable GitHub-hosted Windows STA session'
+}
+if ($HistoryPerformanceReport) {
+    if ($env:RUNNER_ARCH -ne 'X64' -or $env:GITHUB_REPOSITORY -cne 'qiyuanhuakai/dezirclip' -or
+        $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:DZC_WINDOWS_MYGO_HISTORY -ne 'true') {
+        throw 'Native history timing requires an explicit disposable Windows x64 audit'
+    }
+    $HistoryPerformanceReport = [IO.Path]::GetFullPath($HistoryPerformanceReport)
+    $reportBase = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\') + '\'
+    if (!$HistoryPerformanceReport.StartsWith($reportBase, [StringComparison]::OrdinalIgnoreCase) -or
+        (Test-Path -LiteralPath $HistoryPerformanceReport)) {
+        throw 'An unused native history report path inside RUNNER_TEMP is required'
+    }
+    . (Join-Path $PSScriptRoot 'windows-performance/native-main-history.ps1')
 }
 . (Join-Path $PSScriptRoot 'service-process-receipt.ps1')
 Add-Type -AssemblyName System.Windows.Forms, UIAutomationClient, UIAutomationTypes
@@ -230,13 +243,13 @@ public static class MyGoInput {
 '@
 $null = [MyGoInput]::SetProcessDPIAware()
 
-function Wait-Until([scriptblock]$Check, [string]$Failure, [int]$Seconds = 30) {
+function Wait-Until([scriptblock]$Check, [string]$Failure, [int]$Seconds = 30, [int]$PollMs = 80) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     while ($clock.Elapsed.TotalSeconds -lt $Seconds) {
         [Windows.Forms.Application]::DoEvents()
         $result = & $Check
         if ($result) { return $result }
-        Start-Sleep -Milliseconds 80
+        Start-Sleep -Milliseconds $PollMs
     }
     throw $Failure
 }
@@ -950,8 +963,15 @@ $startedServiceProcess = $null
 $serviceCrashReceipt = $null
 $quitVerified = $false
 try {
-    & $cli add $marker | Out-Null
-    if ($LASTEXITCODE) { throw 'Could not seed isolated clipboard history' }
+    if ($HistoryPerformanceReport) {
+        foreach ($index in 1..112) {
+            & $cli add ('R8NativeEntry{0:0000} synthetic native history record' -f $index) | Out-Null
+            if ($LASTEXITCODE) { throw 'Could not seed isolated native history record' }
+        }
+    } else {
+        & $cli add $marker | Out-Null
+        if ($LASTEXITCODE) { throw 'Could not seed isolated clipboard history' }
+    }
     @'
 import os, sqlite3
 with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
@@ -959,6 +979,17 @@ with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
                    [("app.hotkey", "Ctrl+Shift+F8"), ("app.silent_start", "false"), ("app.emoji_panel_enabled", "true"), ("app.language","en"), ("app.theme", "acrylic"), ("app.color_mode", "dark"), ("app.show_app_border", "false"), ("app.window_width","670"), ("app.window_height","608"), ("app.idle_destroy_enabled","true"), ("app.idle_destroy_seconds","5")])
 '@ | python -
     if ($LASTEXITCODE) { throw 'Could not seed isolated window appearance' }
+    if ($HistoryPerformanceReport) {
+        @'
+import os, sqlite3
+with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+    db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
+                   [('app.compact_mode','true'), ('app.theme','macos'), ('app.color_mode','light'),
+                    ('app.idle_destroy_enabled','false'), ('app.show_search_box','true'),
+                    ('app.update_auto_check','false'), ('app.edge_docking','false')])
+'@ | python -
+        if ($LASTEXITCODE) { throw 'Could not seed native comparison settings' }
+    }
     if ($FileDrag) {
         'import os, sqlite3; db=sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]); db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)", [("app.window_pinned","true"),("app.capture_files","true")]); db.commit()' | python -
         if ($LASTEXITCODE) { throw 'Could not pin native drag fixture' }
@@ -1084,7 +1115,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Remove-Item Env:TIEZ_DB_PATH -ErrorAction SilentlyContinue
     }
     if ($Capture) { [Windows.Forms.Clipboard]::SetText('Before ' + $marker) }
-    if ($Emoji -or $Elevation -or $Capture -or $FileDrag) {
+    if ($Emoji -or $Elevation -or $Capture -or $FileDrag -or $HistoryPerformanceReport) {
         if ($Capture -or ($env:DZC_SERVICE_CRASH_ROOT -and $env:DZC_SERVICE_CRASH_LAUNCH -ne 'cli')) {
             if ($Capture) {
                 $startedServiceProcess = Start-Process -FilePath (Join-Path (Split-Path $exe) 'dzc-service.exe') -ArgumentList ('--database "' + $fixtureDatabase + '"') -WindowStyle Hidden -RedirectStandardError (Join-Path $dir.FullName 'service.log') -PassThru
@@ -1107,10 +1138,14 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
                     if ($status.capture_owner -and $status.state.service_instance_id) { return $status }
                 }
             } 'Recorded Service did not become ready'
+        } elseif ($HistoryPerformanceReport) {
+            $startedService = & $cli service start --no-capture --json | ConvertFrom-Json
         } else {
             $startedService = & $cli service start --json | ConvertFrom-Json
         }
-        if ($LASTEXITCODE -or $startedService.mode -ne 'service' -or !$startedService.capture_owner -or !$startedService.state.service_instance_id) {
+        $expectCapture = !$HistoryPerformanceReport
+        if ($LASTEXITCODE -or $startedService.mode -ne 'service' -or
+            [bool]$startedService.capture_owner -ne $expectCapture -or !$startedService.state.service_instance_id) {
             throw 'Could not start the independent capture Service before MyGo'
         }
         $serviceEndpoint = & $cli service desktop-endpoint | ConvertFrom-Json
@@ -1138,7 +1173,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             } | ConvertTo-Json | Set-Content -LiteralPath $serviceCrashReceipt -Encoding UTF8
         }
     }
-    if (!$Capture) { [Windows.Forms.Clipboard]::SetText('Before ' + $marker) }
+    if (!$Capture -and !$HistoryPerformanceReport) { [Windows.Forms.Clipboard]::SetText('Before ' + $marker) }
     $form.Show()
     $form.Activate()
     $null = $edit.Focus()
@@ -1156,7 +1191,8 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             }) -join ';'
         }
         $launchOptions = @{}
-        if ($Capture) { $launchOptions.ArgumentList = '--show' }
+        if ($Capture -or $HistoryPerformanceReport) { $launchOptions.ArgumentList = '--show' }
+        if ($HistoryPerformanceReport) { $historyLaunch = [Diagnostics.Stopwatch]::StartNew() }
         $resident = Start-Process -FilePath $exe @launchOptions -RedirectStandardError (Join-Path $dir.FullName 'desktop.log') -PassThru
     } finally {
         $env:Path = $launchPath
@@ -1167,7 +1203,11 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Get-Process -Name dzc-desktop -ErrorAction SilentlyContinue | Where-Object {
             $_.Id -ne $resident.Id -and $_.Path -eq $exe -and $_.MainWindowTitle -eq 'DezirClip'
         } | Select-Object -First 1
-    } 'Packaged MyGo main window did not appear'
+    } 'Packaged MyGo main window did not appear' 30 $(if ($HistoryPerformanceReport) { 20 } else { 80 })
+    if ($HistoryPerformanceReport) {
+        Measure-NativeMainHistory $main $resident $startedServiceProcess $historyLaunch $exe $HistoryPerformanceReport
+        return
+    }
     $null = Wait-Until {
         $frame = [MyGoInput+Rect]::new()
         if (![MyGoInput]::GetWindowRect($main.MainWindowHandle, [ref]$frame)) { return $false }
@@ -1880,6 +1920,9 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
     if ($resident -and !$resident.HasExited) { $resident.Kill(); $resident.WaitForExit() }
     if ($main -and !$main.HasExited) { $main.Kill(); $main.WaitForExit() }
     if (!$quitVerified) { & $cli service stop | Out-Null }
+    if ($HistoryPerformanceReport -and $startedServiceProcess -and !$startedServiceProcess.WaitForExit(15000)) {
+        throw 'The original native comparison Service did not exit after the isolated stop'
+    }
     if ($installedRedirect) {
         if ($null -ne $redirectBackup) { [IO.File]::WriteAllBytes($installedRedirect, $redirectBackup) }
         else { Remove-Item -LiteralPath $installedRedirect -ErrorAction SilentlyContinue }
