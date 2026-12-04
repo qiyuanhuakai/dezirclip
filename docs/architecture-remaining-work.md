@@ -815,6 +815,21 @@ Linux Tauri 的 40 份会话收据、构建日志及 Native 快照的 20 份测�
 已归档在本地 `r8-tauri-and-native-snapshot-2026-12-04.zip`，SHA-256 为
 `fdcb474dffdaf9b82e99735e9262b238f7fa67b49af77f99d5a40ab16e28054c`。
 
+### Linux Tauri 的 WebKit 堆采样试测
+
+两版相同 release 二进制分别在私有 X11 会话内启动，归档中实测的
+SHA-256 与构建记录一致。WebKitGTK 2.52.6 的 Inspector 仅在试测进程的
+回环地址启用。确认实际主窗口的 Tauri bridge 和合成历史条目可用后，
+对主页面 target 获取完整 JavaScript 堆图。两版均取得节点和引用关系。
+堆图包含整页对象，此试测尚未归属到历史快照或测量短命分配，不能用于
+判定快照分配是否回归。
+[WebKit Heap 协议](https://raw.githubusercontent.com/WebKit/WebKit/main/Source/JavaScriptCore/inspector/protocol/Heap.json) ·
+[WebKit Target 协议](https://raw.githubusercontent.com/WebKit/WebKit/main/Source/JavaScriptCore/inspector/protocol/Target.json)
+
+两份原始堆图、构建身份、执行脚本和输出归档为
+`r8-webkit-heap-pilot-2026-12-04.zip`，SHA-256 为
+`1a6e9f12d0b0db14cc0adfa53ab49eb209945c510898fdb8f80456919f0646b0`。
+
 ### Linux X11 主历史写入、粘贴与事件刷新
 
 同一隔离 X11 环境使用 `02d378d1` 和 `b1d0b1e3` 的 release 桌面。
