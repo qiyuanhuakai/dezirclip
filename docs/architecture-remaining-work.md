@@ -1054,4 +1054,8 @@ WebView2 为 `158.0.4370.45`，应用内视口为 352 × 380。每轮校验实�
 `r8-windows-tauri-47352961660.zip`，SHA-256 为
 `72fc4d4e051bd58cf8af0cca8dabac9d3b2f251fbb08cf96804daa30e31b1969`。
 
-MyGo 的时延与资源数据待实际运行核对。[MyGo 复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47354052857)
+MyGo 第二轮已构建两版程序与固定 Service，并观察到基线原生窗口进入就绪状态。
+该轮停在首笔搜索，没有得到完整对照样本。后续夹具先核对输入焦点，用 Unicode 键盘事件提交
+合成查询，并按记录编号归并辅助功能树里的重复节点。搜索验证失败时会保留输入值和可见编号。
+MyGo 的时延与资源对照仍待实测。[MyGo 第二轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47354052857)
+[MyGo 输入复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47357913430)
