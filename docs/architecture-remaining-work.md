@@ -839,6 +839,44 @@ DezirClip `6e8ead8f` 负责生成 `tag:` 查询、管理标签选择状态并提
 WebView 保持单一搜索框和下方类型按钮。当前证据覆盖主历史入口。
 [前端验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47419047757/job/145342578486)
 
+### G5 两端快速粘贴双环
+
+DezirClip `2d2a0ec6` 在 WebView 和 Native 接入组件库 `d8e54c9` 的通用双环。
+组件库负责完整环形和左、右、顶部半环的几何、按钮命中与空槽绘制。快贴窗口提供
+类别、显示文案、条目动作和受控选中状态。环上的指针事件直接关联条目标识，产品
+继续管理悬浮切换、贴边收放及粘贴授权。旧组件入口调用相同几何。
+
+独立文件操作消费者通过两端的四种布局测试。Native 空槽以环和槽位置组合标识，修复了
+两个环同一位置均为空时的键冲突。生产 Native 用同一测试对照前后版本，旧版本在四种
+布局中均无法用静止指针点击类别，候选通过并在选定类别内只发出一次实际动作。
+生产 WebView 的浏览器测试验证了全环点击、左半环收放、顶部半环真实指针选择和
+Host／展示版本绑定。
+
+固定同一台 Windows 机器、浏览器和 Native gallery。组件库 `3f23fde` 和
+`d8e54c9` 各渲染平白与液态玻璃的浅色、深色及四种环形。在 Web 和 Native 内分别
+比较改动前后，32 对截图像素完全一致。样本来自 gallery。
+组件库 Windows 与 Ubuntu Verify 均通过。Ubuntu 验证留存的 tgz 在独立的
+DezirClip 检出中通过生产构建和浏览器验收。
+[组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47439464635)
+
+快贴列表和查询字段仍使用原有专用入口。后续按独立的可搜索选择器切片迁移。
+
+#### 开发 CI 的两项纠正
+
+首轮 `47440090540` 的发布合同测试按全文件中首次出现的输入名修改了另一个作业。
+`f6d8307b` 改为分别定位公开复核、草稿复核和恢复作业，并验证三处原运行轮次输入。
+该改动限于测试。第二轮 `47440895629` 通过合同测试，随后从 Linux 空缓存安装时
+将组件库 Git 归档落在了仓库根目录。确认 pnpm 更新依赖时遗漏锁文件 `resolution.path`。
+`98644a18` 恢复原有 Git 子目录格式，加入随 Git SHA 校验的锁文件测试。独立 Linux
+空缓存对照重现旧锁文件的模块找不到错误，修正后主题令牌检查和生产构建通过。
+本地 Windows 与 Linux 的 116 组 628 项前端测试均通过。最终 `98644a18`
+的托管 Development CI 全部九个执行作业通过，包含真实浏览器验收。
+原始图像、运行回执及症状复现归档 `g5-radial-menu-evidence.zip` 的 SHA-256 为
+`9e60a6f67157e40571a940bbda866f7c8235a9ff963a5fab729cf1327432f749`。
+[首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47440090540) ·
+[第二轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47440895629) ·
+[最新开发验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47441996937)
+
 ### 组件库 G6 发行包验证
 
 组件库 `7bf585a` 的 Windows 和 Ubuntu 验证分别保留了独立浏览器消费者实际安装的
