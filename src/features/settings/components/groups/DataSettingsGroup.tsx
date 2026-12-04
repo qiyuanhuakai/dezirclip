@@ -192,6 +192,9 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
     useEffect(() => {
         if (privateSession) setBackupDialog(null);
     }, [privateSession]);
+    useEffect(() => {
+        if (backupDialog && !document.hasFocus()) void invoke("activate_window_focus").catch(console.error);
+    }, [backupDialog]);
 
     const openBackup = (mode: "export" | "import") => {
         setCompleted(null);

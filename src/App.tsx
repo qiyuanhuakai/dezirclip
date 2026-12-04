@@ -637,7 +637,8 @@ const App = () => {
     });
 
   const searchTagPickerOpen = showTagFilter && searchIsFocused;
-  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen: !!entryToEdit || !!qrEntry });
+  const dialogOpen = !!entryToEdit || !!qrEntry || confirmDialog.show;
+  useNavigationSync({ showSettings, showTagManager: effectiveShowTagManager, showEmojiPanel: effectiveShowEmojiPanel, searchTagPickerOpen, dialogOpen });
 
   const { copyToClipboard, openContent, deleteEntry, togglePin, handleUpdateTags } =
     useClipboardActions({
@@ -694,7 +695,7 @@ const App = () => {
     setIsKeyboardMode,
     showSettings,
     showTagManager: effectiveShowTagManager || effectiveShowEmojiPanel,
-    dialogOpen: !!entryToEdit || !!qrEntry,
+    dialogOpen,
     searchTagPickerOpen,
     searchResultsReady,
     editingTagsId,
