@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -120,27 +121,17 @@ func (n *nativeMain) openShortcut(key string) {
 }
 
 func (n *nativeMain) recordNativeShortcut(session, lifetime context.Context, state protocol.RuntimeState, form *nativeShortcutForm) {
-	if lifetime.Err() != nil {
-		n.finishNativeShortcut(session, lifetime, form, "", nil)
-		return
-	}
-	// Complete both resident requests in order even if the window hides while
-	// the first acknowledgement is in flight.
-	err := n.shell.changeRecordingMode(context.Background(), true, state.PrivacyEpoch)
-	var chord string
-	if err == nil {
+	chord, err := shortcutsettings.Record(lifetime, func(enabled bool) error {
+		return n.shell.changeRecordingMode(context.Background(), enabled, state.PrivacyEpoch)
+	}, func(ctx context.Context) string {
 		n.update(session, func() {
 			if n.shortcut == form && form.open && lifetime.Err() == nil {
 				form.listening = true
 				n.installShortcutInput()
 			}
 		})
-		chord = n.waitForNativeShortcut(lifetime, form.captured)
-	}
-	stopErr := n.shell.changeRecordingMode(context.Background(), false, state.PrivacyEpoch)
-	if err == nil {
-		err = stopErr
-	}
+		return n.waitForNativeShortcut(ctx, form.captured)
+	})
 	n.finishNativeShortcut(session, lifetime, form, chord, err)
 }
 
