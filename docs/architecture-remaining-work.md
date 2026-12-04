@@ -672,6 +672,23 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - R5b 已用 Go 和 Rust 核对 required-null 编码、u32 和计数超界。Swift 的生成结果和共享用例已更新，本轮的验证证据来自 Go、Rust 和生成一致性检查。
 - C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
 
+### G5 产品弹窗对照
+
+使用同一份 DezirClip 源码 `f8810500` 构建两份嵌入前端的 Linux Tauri 桌面。
+一份使用已发布的 `@deziro/ui-react@0.4.1`，另一份使用 Deziro UI
+`1644fe3` 的候选包。测试在私有 X11 会话中使用 Liquid Glass 浅色和合成历史，
+以真实鼠标和 Escape 验证确认清空、加密导出和覆盖导入。
+
+- 候选版确认清空默认聚焦取消键，Escape 关闭后还原至清空按钮。两个备份弹窗均从标题开始聚焦，Escape 关闭后还原至各自的按钮。关闭过程保留主窗口和合成历史。
+- 两个备份弹窗的面板宽高、背景色、圆角和模糊值分别一致。确认清空高度为 171 px，候选面板宽 390 px，已发布组件的面板宽 388 px。其余已记录的外观属性一致。
+- Windows 完整前端套件通过 116 组 630 项。候选 Native 组件也已链接到产品，并通过 Linux `cmd/dzc-desktop` 和 `desktop/preview` 测试。组件包的独立 Windows 和 Linux 验收已通过。[组件包验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47314063593)
+
+`scripts/tests/tauri-modal-x11.py` 可复验两份桌面程序。构建身份和原始记录
+保存在本地 `tauri-modal-x11-comparison-2026-12-04.zip`，SHA-256 为
+`dde4e87cd396e160372fcd71f5fd276ede930209c4b277cc1af0e708c07e8662`。
+这次采样覆盖实测的三种弹窗和单一主题。Windows 产品弹窗的同口径比较、
+完整产品窗口的局部主题以及候选包发布仍待验证。
+
 ### Windows Go 构建对照
 
 使用同一 Windows x64 机器、Go 1.27.3 和 MyGo v0.11.1 构建桌面程序。基线 `02d378d1` 的文件树与已集成运行库的主线 `dcc82c31` 一致。候选为 `18891478`。交替顺序为基线、候选、候选、基线，每组先用新的 Go 编译缓存构建，再使用同一缓存构建。依赖下载缓存已预热。单次耗时包括生产构建脚本的检查和补丁验证。
