@@ -119,6 +119,7 @@ def summarize(directory):
             hidden_cpu.append(100 * cpu / 1e7 / seconds)
         report['variants'][revision] = {
             'first_observed_editable_history': timings([x['initial']['spawn_to_observed_ready_ms'] for x in reports]),
+            'startup_explicit_show': timings([x['initial']['show_to_observed_ready_ms'] for x in reports]),
             'search': timings([trial['ms'] for x in reports for trial in x['searches']]),
             'pagination': timings([x['page_loads'][0]['ms'] for x in reports]),
             'pagination_wheel_events': [x['page_loads'][0]['wheel_events'] for x in reports],

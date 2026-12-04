@@ -1484,6 +1484,7 @@ jobs:
         with:
           workspaces: . -> target
           key: windows-main-history-release
+          cache-on-failure: true
       - name: Build both exact release Desktop sources
         shell: pwsh
         run: |

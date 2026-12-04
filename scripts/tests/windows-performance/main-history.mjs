@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -77,6 +77,7 @@ function historyPresentation(select = false) {
   }) : [];
   return {
     document_visible: document.visibilityState === 'visible',
+    app_root_has_children: Boolean(document.getElementById('root')?.childElementCount),
     value: input?.value ?? null,
     focused: input !== null && document.activeElement === input,
     records,
@@ -122,7 +123,9 @@ async function runArm(root, input, db, python, index) {
     const env = { ...environment(root), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port,
       WEBVIEW2_USER_DATA_FOLDER: path.join(root, 'webview'), DEZIRCLIP_DB_PATH: dbPath };
     const start = performance.now();
-    desktop = new LoggedProcess(desktopPath, [], root, 'desktop', env);
+    desktop = new LoggedProcess(desktopPath, [], root, 'desktop', env, false, {
+      launch: (exe, argv, options) => spawn(exe, argv, { ...options, windowsHide: false }),
+    });
     report.native_ownership = await native.request('bind', { pid: desktop.child.pid });
     bridge = new Bridge();
     await bridge.connect(port, report.cdp_connect);
@@ -136,16 +139,20 @@ async function runArm(root, input, db, python, index) {
     const windows = () => native.request('observe');
     const visibleMain = snapshot => snapshot.windows.find(window => window.pid === desktop.child.pid
       && window.title === 'DezirClip' && window.visible);
-    await observe('initial editable history', () => view(), ready);
-    const main = visibleMain(await observe('first visible original main window', windows, visibleMain));
-    const opened = await view(true);
-    assert(ready(opened) && opened.focused, 'The real search field was not interactive after startup');
-    report.initial = { spawn_to_observed_ready_ms: elapsed(start), presentation: opened, main };
     const info = await bridge.invoke('get_build_info');
     validateDesktopIdentity(info, { component_version: '0.3.0-alpha.6', source_revision: input.revision,
       source_state: 'verified_checkout', build_id: '0.3.0-alpha.6@' + input.revision, target: 'x86_64-pc-windows-msvc' });
     report.identity = info;
     assert.equal(normalized(await bridge.invoke('get_data_path')), normalized(path.dirname(dbPath)));
+    report.startup_before_explicit_show = { native: await windows(), presentation: await view() };
+    const show = performance.now();
+    await bridge.invoke('focus_clipboard_window');
+    await observe('editable history after the explicit main-window show', () => view(), ready, 20000);
+    const main = visibleMain(await observe('first visible original main window', windows, visibleMain));
+    const opened = await view(true);
+    assert(ready(opened) && opened.focused, 'The real search field was not interactive after startup');
+    report.initial = { spawn_to_observed_ready_ms: elapsed(start), show_to_observed_ready_ms: elapsed(show),
+      presentation: opened, main };
     assert.equal((await bridge.invoke('get_clipboard_history', { limit: 150, offset: 0, contentType: null }))
       .filter(item => corpus.includes(item.content)).length, 150);
 
