@@ -1620,9 +1620,9 @@ def check(desktop, pinned, audio, pin_preview=False, history_menus_only=False):
             if filter_stage == 3 and row and has_marker:
                 if pinned:
                     check_pinned(row, Atspi, Gtk, marker, target, editor, desktop, process.pid, history_menus_only)
-                    quit_resident()
                     if history_menus_only:
                         return
+                    quit_resident()
                     # Launch normally from the same profile after changing the setting in the real UI.
                     process = subprocess.Popen([desktop], stdout=subprocess.DEVNULL)
                     deadline = time.monotonic() + 15

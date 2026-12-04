@@ -689,6 +689,26 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 这次采样覆盖实测的三种弹窗和单一主题。Windows 产品弹窗的同口径比较、
 完整产品窗口的局部主题以及候选包发布仍待验证。
 
+### G5 MyGo 历史卡片右键菜单
+
+主历史和标签页的卡片现在将各自的动作交给 Deziro UI 的共用原生菜单。
+产品继续判断条目的版本、可见性、隐私授权和可用动作。关闭、失焦和换页时
+会撤销原卡片的菜单。组件库从现有主题取材质、圆角及文字样式。长标签在
+菜单内部换行，使 Escape 交给当前菜单层。
+
+DezirClip `48e44f02` 的桌面、CLI 和 Service 使用同一源码构建，
+Native 组件和预设固定到 Deziro UI `c09c139`。在私有 Linux X11 会话中，
+`--history-context-menus` 使用真实键盘和鼠标验证标签页卡片的隐私与文本转换
+子菜单、父菜单的可达性、Escape 逐层关闭和焦点恢复。编辑标签实际写入
+Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时回收。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47328330366) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47328084015)
+
+本地证据为 `g5-native-history-menus-x11-2026-12-04.zip`，SHA-256 为
+`5adecf29392816666809deeec1c0c926776809559cc74eb25149dfcde99310b9`。
+完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
+实测结论覆盖 Native 卡片菜单。WebView 产品入口和 Windows 实机菜单仍待验收。
+
 ### Windows Go 构建对照
 
 使用同一 Windows x64 机器、Go 1.27.3 和 MyGo v0.11.1 构建桌面程序。基线 `02d378d1` 的文件树与已集成运行库的主线 `dcc82c31` 一致。候选为 `18891478`。交替顺序为基线、候选、候选、基线，每组先用新的 Go 编译缓存构建，再使用同一缓存构建。依赖下载缓存已预热。单次耗时包括生产构建脚本的检查和补丁验证。
