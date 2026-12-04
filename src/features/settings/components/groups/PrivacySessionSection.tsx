@@ -1,11 +1,13 @@
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingHelp } from "../SettingHelp";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { emit } from "@tauri-apps/api/event";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
-import { refreshPrivacyState, setPrivacySession } from "../../../../shared/lib/privacySession";
+import { getMainSettingsInstance, refreshPrivacyState, setPrivacySession } from "../../../../shared/lib/privacySession";
+import { captureSettingsAccess } from "../../../../shared/desktop/settings";
+import { createPrivacySessionShortcut } from "../../controller/privacySessionShortcut";
 import "@deziro/ui-react/styles/components/privacy.css";
 import HotkeyRecorder from "../HotkeyRecorder";
 
@@ -14,41 +16,42 @@ export function PrivacySessionSection({ t, appSettings }: {
 }) {
   const state = usePrivacySession();
   const { report, desktopInteractions, portalShortcuts } = usePlatformCapabilities();
-  const [error, setError] = useState<string | null>(null);
-  const [savingHotkey, setSavingHotkey] = useState(false);
-  const [hotkey, setHotkey] = useState(appSettings["app.privacy_session_hotkey"] || "");
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const savedHotkey = appSettings["app.privacy_session_hotkey"] || "";
+  const [shortcut] = useState(() => createPrivacySessionShortcut(savedHotkey));
+  const { hotkey, saving, failure } = useSyncExternalStore(shortcut.subscribe, shortcut.getSnapshot);
   const [recording, setRecording] = useState(false);
   const ready = state.phase === "ready";
-  const disabled = !ready || state.pending || savingHotkey;
+  const disabled = !ready || state.pending || saving;
   const active = state.snapshot?.session.active === true && ready;
+  const failureReason = failure === "PrivacyHotkeyBusy" ? t("privacy_hotkey_busy")
+    : failure === "PrivacyHotkeyUnavailable" ? t("hotkey_unavailable") : failure;
+  const error = failureReason === null ? sessionError : t("hotkey_register_failed") + failureReason;
 
-  useEffect(() => { setHotkey(appSettings["app.privacy_session_hotkey"] || ""); }, [appSettings["app.privacy_session_hotkey"]]);
+  useEffect(() => shortcut.sync(savedHotkey), [savedHotkey, shortcut]);
+  useEffect(() => () => shortcut.retire(), [shortcut]);
 
 
   const changeSession = async (enabled: boolean) => {
     if (disabled) return;
-    setError(null);
+    setSessionError(null);
+    shortcut.clearFailure();
     try { await setPrivacySession(enabled, null); }
-    catch { setError(t("privacy_action_failed")); }
+    catch { setSessionError(t("privacy_action_failed")); }
   };
   const saveHotkey = async (value: string): Promise<boolean> => {
     if (disabled) return false;
-    setError(null);
-    setSavingHotkey(true);
-    try {
-      const persisted = await invoke<string>("set_privacy_session_hotkey", { hotkey: value });
-      setHotkey(persisted);
-      void emit("settings-changed").catch(console.error);
-      return true;
-    }
-    catch (failure) {
-      const detail = failure instanceof Error ? failure.message : String(failure ?? t("hotkey_unavailable"));
-      const reason = detail === "PrivacyHotkeyBusy" ? t("privacy_hotkey_busy")
-        : detail === "PrivacyHotkeyUnavailable" ? t("hotkey_unavailable") : detail;
-      setError(t("hotkey_register_failed") + reason);
-      return false;
-    }
-    finally { setSavingHotkey(false); }
+    const host = getMainSettingsInstance();
+    const access = captureSettingsAccess();
+    if (!host || !access) return false;
+    setSessionError(null);
+    const isOriginalHost = () => getMainSettingsInstance() === host;
+    return shortcut.save(value, {
+      isCurrent: () => isOriginalHost() && access.isCurrent(),
+      isOriginalHost,
+      write: hotkey => invoke<string>("set_privacy_session_hotkey", { hotkey }),
+      changed: () => { void emit("settings-changed").catch(console.error); },
+    });
   };
 
 

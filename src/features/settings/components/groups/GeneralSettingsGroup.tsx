@@ -1,9 +1,11 @@
+import { createGeneralPreferences } from "../../controller/generalPreferences";
+import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { arrowKeySelectionSetting } from "../../../../shared/protocol/settings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { NumberField } from "@deziro/ui-react/components/TextField";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
@@ -98,65 +100,50 @@ const GeneralSettingsGroup = ({
 }: GeneralSettingsGroupProps) => {
     const { report, desktopInteractions } = usePlatformCapabilities();
     const canDock = desktopInteractions || report?.window_interactions?.edge_docking?.availability.status === "available";
-    const [loginSaving, setLoginSaving] = useState(false);
-    const [loginError, setLoginError] = useState("");
-    const [traySaving, setTraySaving] = useState(false);
-    const [trayError, setTrayError] = useState("");
-    const [dockSaving, setDockSaving] = useState(false);
-    const [idleSaving, setIdleSaving] = useState(false);
-    const [idleError, setIdleError] = useState("");
-    const [dockError, setDockError] = useState("");
-    const [gpuSaving, setGpuSaving] = useState(false);
-    const [gpuError, setGpuError] = useState("");
-    const [soundSaving, setSoundSaving] = useState(false);
-    const [soundError, setSoundError] = useState("");
-    const commitSound = async (enabled: boolean, pasteOnly: boolean) => {
-        setSoundSaving(true);
-        setSoundError("");
-        try {
-            if (pasteOnly) {
-                await desktopSettings.save({ key: "app.sound_paste_enabled", value: String(enabled) }, captureSettingsAccess());
-                setPasteSoundEnabled(enabled);
-            } else {
-                await invoke("set_sound_enabled", { enabled });
-                setSoundEnabled(enabled);
-            }
-        } catch (error) {
-            setSoundError(String(error));
-        } finally {
-            setSoundSaving(false);
-        }
+    const [preferences] = useState(() => createGeneralPreferences(idleDestroySeconds));
+    const { activity, idleDraft: idleDestroyDraft } = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot);
+    const { login, tray, dock, idle, gpu, sound, follow, silent } = activity;
+    useEffect(() => preferences.syncIdle(idleDestroySeconds), [preferences, idleDestroySeconds]);
+    useEffect(() => () => preferences.retire(), [preferences]);
+
+    const currentSettingsScope = () => {
+        const host = getMainSettingsInstance();
+        const access = captureSettingsAccess();
+        return {
+            access,
+            isCurrent: () => getMainSettingsInstance() === host && (!access || access.isCurrent()),
+        };
     };
-    const [followSaving, setFollowSaving] = useState(false);
-    const [followError, setFollowError] = useState("");
-    const [silentSaving, setSilentSaving] = useState(false);
-    const [silentError, setSilentError] = useState("");
-    const [idleDestroyDraft, setIdleDestroyDraft] = useState(idleDestroySeconds.toString());
-    useEffect(() => {
-        setIdleDestroyDraft(idleDestroySeconds.toString());
-    }, [idleDestroySeconds]);
-    const commitIdleDestroy = async (rawValue?: string) => {
-        const source = rawValue ?? idleDestroyDraft;
-        if (!/^\d+$/.test(source)) {
-            setIdleDestroyDraft(idleDestroySeconds.toString());
-            return;
-        }
-        const parsed = parseInt(source, 10);
-        const clamped = Math.max(5, Math.min(3600, parsed));
-        setIdleDestroyDraft(clamped.toString());
-        if (clamped !== idleDestroySeconds) {
-            setIdleSaving(true);
-            setIdleError("");
-            try {
-                await invoke("set_idle_destroy_seconds", { seconds: clamped });
-                setIdleDestroySeconds(clamped);
-            } catch (error) {
-                setIdleDestroyDraft(String(idleDestroySeconds));
-                setIdleError(String(error));
-            } finally {
-                setIdleSaving(false);
-            }
-        }
+    const changeGeneral = (key: Parameters<typeof preferences.toggle>[0], enabled: boolean, apply: (value: boolean) => void) => {
+        const scope = currentSettingsScope();
+        const commands = {
+            autoStart: (value: boolean) => invoke<void>("toggle_autostart", { enabled: value }),
+            hideTrayIcon: (value: boolean) => invoke<void>("set_tray_visible", { visible: !value }),
+            edgeDocking: (value: boolean) => invoke<void>("set_edge_docking", { enabled: value }),
+            followMouse: (value: boolean) => invoke<void>("set_follow_mouse", { enabled: value }),
+            disableWebviewGpu: (value: boolean) => desktopSettings.save({ key: "app.disable_webview_gpu", value: String(value) }, scope.access),
+            idleDestroyEnabled: (value: boolean) => invoke<void>("set_idle_destroy_enabled", { enabled: value }),
+            soundEnabled: (value: boolean) => invoke<void>("set_sound_enabled", { enabled: value }),
+            pasteSoundEnabled: (value: boolean) => desktopSettings.save({ key: "app.sound_paste_enabled", value: String(value) }, scope.access),
+            silentStart: (value: boolean) => invoke<void>("set_silent_start", { enabled: value }),
+        };
+        void preferences.toggle(key, enabled, {
+            isCurrent: scope.isCurrent,
+            write: (setting, value) => commands[setting](value),
+            readAutoStart: () => invoke<boolean>("is_autostart_enabled"),
+            publish: (_, value) => apply(value),
+        });
+    };
+    const commitSound = (enabled: boolean, pasteOnly: boolean) => {
+        changeGeneral(pasteOnly ? "pasteSoundEnabled" : "soundEnabled", enabled,
+            pasteOnly ? setPasteSoundEnabled : setSoundEnabled);
+    };
+    const commitIdleDestroy = (rawValue?: string) => {
+        void preferences.commitIdle(rawValue ?? idleDestroyDraft, {
+            isCurrent: currentSettingsScope().isCurrent,
+            write: seconds => invoke<void>("set_idle_destroy_seconds", { seconds }),
+            publish: setIdleDestroySeconds,
+        });
     };
 
     return (
@@ -167,21 +154,9 @@ const GeneralSettingsGroup = ({
                     </div>
                     <SettingsToggle aria-label={t("autostart")}
                             checked={autoStart}
-                            disabled={loginSaving}
-                            onChange={async (e) => {
-                                const enabled = e.target.checked;
-                                setLoginSaving(true);
-                                setLoginError("");
-                                try {
-                                    await invoke("toggle_autostart", { enabled });
-                                    setAutoStart(await invoke<boolean>("is_autostart_enabled"));
-                                } catch (error) {
-                                    setLoginError(String(error));
-                                } finally {
-                                    setLoginSaving(false);
-                                }
-                            }} />
-                    {loginError && <span role="alert">{t("common_error")} · {loginError}</span>}
+                            disabled={login.saving}
+                            onChange={(e) => changeGeneral("autoStart", e.target.checked, setAutoStart)} />
+                    {login.error && <span role="alert">{t("common_error")} · {login.error}</span>}
                 </div>
 
                 <div className="setting-item">
@@ -190,21 +165,9 @@ const GeneralSettingsGroup = ({
                     </div>
                     <SettingsToggle checked={hideTrayIcon}
                             aria-label={t('hide_tray_icon')}
-                            disabled={traySaving}
-                            onChange={async (e) => {
-                                const val = e.target.checked;
-                                setTraySaving(true);
-                                setTrayError("");
-                                try {
-                                    await invoke("set_tray_visible", { visible: !val });
-                                    setHideTrayIcon(val);
-                                } catch (error) {
-                                    setTrayError(String(error));
-                                } finally {
-                                    setTraySaving(false);
-                                }
-                            }} />
-                    {trayError && <span role="alert">{trayError}</span>}
+                            disabled={tray.saving}
+                            onChange={(e) => changeGeneral("hideTrayIcon", e.target.checked, setHideTrayIcon)} />
+                    {tray.error && <span role="alert">{tray.error}</span>}
                 </div>
 
                 {canDock && <div className="setting-item">
@@ -214,21 +177,9 @@ const GeneralSettingsGroup = ({
                     />
                     <SettingsToggle checked={edgeDocking}
                             aria-label={t('edge_docking')}
-                            disabled={dockSaving}
-                            onChange={async (e) => {
-                                const enabled = e.target.checked;
-                                setDockSaving(true);
-                                setDockError("");
-                                try {
-                                    await invoke("set_edge_docking", { enabled });
-                                    setEdgeDocking(enabled);
-                                } catch (error) {
-                                    setDockError(String(error));
-                                } finally {
-                                    setDockSaving(false);
-                                }
-                            }} />
-                    {dockError && <span role="alert">{dockError}</span>}
+                            disabled={dock.saving}
+                            onChange={(e) => changeGeneral("edgeDocking", e.target.checked, setEdgeDocking)} />
+                    {dock.error && <span role="alert">{dock.error}</span>}
                 </div>}
 
                 {(desktopInteractions || report?.main_follow_mouse === true) && <div className="setting-item">
@@ -237,21 +188,9 @@ const GeneralSettingsGroup = ({
                     </div>
                     <SettingsToggle checked={followMouse}
                             aria-label={t('follow_mouse')}
-                            disabled={followSaving}
-                            onChange={async (e) => {
-                                const enabled = e.target.checked;
-                                setFollowSaving(true);
-                                setFollowError("");
-                                try {
-                                    await invoke("set_follow_mouse", { enabled });
-                                    setFollowMouse(enabled);
-                                } catch (error) {
-                                    setFollowError(String(error));
-                                } finally {
-                                    setFollowSaving(false);
-                                }
-                            }} />
-                    {followError && <span role="alert">{t("common_error")} · {followError}</span>}
+                            disabled={follow.saving}
+                            onChange={(e) => changeGeneral("followMouse", e.target.checked, setFollowMouse)} />
+                    {follow.error && <span role="alert">{t("common_error")} · {follow.error}</span>}
                 </div>}
                 <div className="setting-item">
                     <LabelWithHint
@@ -260,21 +199,9 @@ const GeneralSettingsGroup = ({
                     />
                     <SettingsToggle checked={disableWebviewGpu}
                             aria-label={t('disable_webview_gpu')}
-                            disabled={gpuSaving}
-                            onChange={async (e) => {
-                                const enabled = e.target.checked;
-                                setGpuSaving(true);
-                                setGpuError("");
-                                try {
-                                    await desktopSettings.save({ key: "app.disable_webview_gpu", value: String(enabled) }, captureSettingsAccess());
-                                    setDisableWebviewGpu(enabled);
-                                } catch (error) {
-                                    setGpuError(String(error));
-                                } finally {
-                                    setGpuSaving(false);
-                                }
-                            }} />
-                    {gpuError && <span role="alert">{t("common_error")} · {gpuError}</span>}
+                            disabled={gpu.saving}
+                            onChange={(e) => changeGeneral("disableWebviewGpu", e.target.checked, setDisableWebviewGpu)} />
+                    {gpu.error && <span role="alert">{t("common_error")} · {gpu.error}</span>}
                 </div>
 
                 <div className="setting-item">
@@ -284,22 +211,10 @@ const GeneralSettingsGroup = ({
                     />
                     <SettingsToggle aria-label={t('idle_destroy_enabled')}
                             checked={idleDestroyEnabled}
-                            disabled={idleSaving}
-                            onChange={async (e) => {
-                                const enabled = e.target.checked;
-                                setIdleSaving(true);
-                                setIdleError("");
-                                try {
-                                    await invoke("set_idle_destroy_enabled", { enabled });
-                                    setIdleDestroyEnabled(enabled);
-                                } catch (error) {
-                                    setIdleError(String(error));
-                                } finally {
-                                    setIdleSaving(false);
-                                }
-                            }} />
+                            disabled={idle.saving}
+                            onChange={(e) => changeGeneral("idleDestroyEnabled", e.target.checked, setIdleDestroyEnabled)} />
                 </div>
-                {idleError && <span role="alert">{t("common_error")} · {idleError}</span>}
+                {idle.error && <span role="alert">{t("common_error")} · {idle.error}</span>}
                 {idleDestroyEnabled && (
                     <SettingsField detail>
                         <LabelWithHint
@@ -308,18 +223,13 @@ const GeneralSettingsGroup = ({
                         />
                         <NumberField
                             aria-label={t('idle_destroy_seconds')}
-                            disabled={idleSaving}
+                            disabled={idle.saving}
                             value={idleDestroyDraft}
                             onFocus={(e) => {
                                 e.target.select();
                                 invoke("focus_clipboard_window").catch(console.error);
                             }}
-                            onChange={(e) => {
-                                const next = e.target.value;
-                                if (next === "" || /^\d+$/.test(next)) {
-                                    setIdleDestroyDraft(next);
-                                }
-                            }}
+                            onChange={(e) => preferences.editIdle(e.target.value)}
                             onBlur={(e) => commitIdleDestroy(e.target.value)}
                             onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
@@ -336,9 +246,9 @@ const GeneralSettingsGroup = ({
                     </div>
                     <SettingsToggle checked={soundEnabled}
                             aria-label={t('sound_effects')}
-                            disabled={soundSaving}
+                            disabled={sound.saving}
                             onChange={(e) => void commitSound(e.target.checked, false)} />
-                    {soundError && <span role="alert">{t("common_error")} · {soundError}</span>}
+                    {sound.error && <span role="alert">{t("common_error")} · {sound.error}</span>}
                 </div>
                 {soundEnabled && (
                     <div className="setting-item setting-item--detail">
@@ -367,7 +277,7 @@ const GeneralSettingsGroup = ({
                         </div>
                         <SettingsToggle checked={pasteSoundEnabled}
                                 aria-label={t('paste_sound')}
-                                disabled={soundSaving}
+                                disabled={sound.saving}
                                 onChange={(e) => void commitSound(e.target.checked, true)} />
                     </div>
                 )}
@@ -380,21 +290,9 @@ const GeneralSettingsGroup = ({
                     />
                     <SettingsToggle checked={silentStart}
                             aria-label={t('silent_start')}
-                            disabled={silentSaving}
-                            onChange={async (e) => {
-                                const enabled = e.target.checked;
-                                setSilentSaving(true);
-                                setSilentError("");
-                                try {
-                                    await invoke("set_silent_start", { enabled });
-                                    setSilentStart(enabled);
-                                } catch (error) {
-                                    setSilentError(String(error));
-                                } finally {
-                                    setSilentSaving(false);
-                                }
-                            }} />
-                    {silentError && <span role="alert">{silentError}</span>}
+                            disabled={silent.saving}
+                            onChange={(e) => changeGeneral("silentStart", e.target.checked, setSilentStart)} />
+                    {silent.error && <span role="alert">{silent.error}</span>}
                 </div>}
                 <div className="setting-item">
                     <LabelWithHint
@@ -468,8 +366,12 @@ const GeneralSettingsGroup = ({
                     <button
                         className="btn-icon settings-action"
                         onClick={() => {
-                            invoke("restart_as_admin").catch((err) => {
-                                console.error("Failed to restart as admin:", err);
+                            void preferences.restart({
+                                isCurrent: currentSettingsScope().isCurrent,
+                                launch: () => invoke<void>("restart_as_admin"),
+                                onError: err => {
+                                    console.error("Failed to restart as admin:", err);
+                                },
                             });
                         }}
                     >
