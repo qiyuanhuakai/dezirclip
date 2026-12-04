@@ -544,7 +544,7 @@ def visible_main_window(resident_pid, executable):
     return False
 
 
-def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
+def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, history_menus_only=False):
     def wait_for(check, message, timeout=8):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
@@ -669,6 +669,11 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         shortcut((Gdk.KEY_Escape,))
         wait_for(lambda: focused_menu_item('文本转换') and find_menu_item('转大写') is None,
                  'Escape did not return focus to the text conversion parent')
+        shortcut((Gdk.KEY_Escape,))
+        wait_for(lambda: not find_menu_item('文本转换') and main_active(),
+                 'Escape did not dismiss just the root menu')
+        assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
+        wait_for(lambda: find_menu_item('编辑标签'), 'The root menu could not be reopened')
         shortcut((Gdk.KEY_Home,))
         print('Verified the native history menu keeps both submenus beside the root and restores keyboard focus')
         edit_tags = wait_for(lambda: find_menu_item('编辑标签'), 'Missing edit-tags action on the saved entry')
@@ -706,6 +711,8 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         close = wait_for(lambda: find_item('关闭'), 'Missing QR dialog close action')
         assert atspi.Action.do_action(close, 0)
         print('Verified QR preview and SVG copy from the shared tag row without pasting into either editor')
+        if history_menus_only:
+            return
         alternate.present()
         wait_for(alternate.is_active, 'Second editor did not regain focus')
         shortcut()
@@ -1463,7 +1470,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         alternate.destroy()
 
 
-def check(desktop, pinned, audio, pin_preview=False):
+def check(desktop, pinned, audio, pin_preview=False, history_menus_only=False):
     import gi
     gi.require_version('Atspi', '2.0')
     gi.require_version('Gtk', '3.0')
@@ -1612,8 +1619,10 @@ def check(desktop, pinned, audio, pin_preview=False):
                 filter_stage = 3
             if filter_stage == 3 and row and has_marker:
                 if pinned:
-                    check_pinned(row, Atspi, Gtk, marker, target, editor, desktop, process.pid)
+                    check_pinned(row, Atspi, Gtk, marker, target, editor, desktop, process.pid, history_menus_only)
                     quit_resident()
+                    if history_menus_only:
+                        return
                     # Launch normally from the same profile after changing the setting in the real UI.
                     process = subprocess.Popen([desktop], stdout=subprocess.DEVNULL)
                     deadline = time.monotonic() + 15
@@ -2336,7 +2345,7 @@ if __name__ == '__main__':
                 env.update(TMPDIR=str(temp), LIBGL_ALWAYS_SOFTWARE='1')
             if '--screenshots' in flags:
                 env.update(WAYLAND_DISPLAY='', WAYLAND_SOCKET='', XDG_CURRENT_DESKTOP='X-Cinnamon')
-            if '--pinned' in flags:
+            if {'--pinned', '--history-context-menus'}.intersection(flags):
                 env.update(HTTPS_PROXY='http://127.0.0.1:0', NO_PROXY='', no_proxy='')
                 applications = home/'data/applications'
                 applications.mkdir()
@@ -2410,7 +2419,8 @@ with open(sys.argv[1], 'r+') as document:
                     ['xprop', '-root', '_NET_SUPPORTING_WM_CHECK'], text=True):
                 assert wm.poll() is None and time.monotonic() < deadline, 'Window manager failed to start'
                 time.sleep(.05)
-            pinned = '--pinned' in sys.argv[3:]
+            history_menus_only = '--history-context-menus' in sys.argv[3:]
+            pinned = history_menus_only or '--pinned' in sys.argv[3:]
             native_main = '--webview-main' not in sys.argv[3:]
             if '--file-drag' in sys.argv[3:]:
                 runpy.run_path(str(Path(__file__).with_name('mygo-file-drag-x11.py')))['check'](
@@ -2434,7 +2444,7 @@ with open(sys.argv[1], 'r+') as document:
                 check_profile_move(desktop, home, native_main=native_main)
             else:
                 with (contextlib.nullcontext() if pinned or '--pin-preview' in sys.argv else private_audio(home)) as audio:
-                    check(desktop, pinned, audio, '--pin-preview' in sys.argv)
+                    check(desktop, pinned, audio, '--pin-preview' in sys.argv, history_menus_only)
         finally:
             wm.terminate()
             wm.wait(timeout=5)
