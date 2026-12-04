@@ -55,6 +55,38 @@ public sealed class MyGoPasteTargetTextBox : System.Windows.Forms.TextBox {
     public string InputDiagnostics() { return String.Join(Environment.NewLine, messages.ToArray()); }
 }
 public static class MyGoInput {
+    [StructLayout(LayoutKind.Sequential)] struct HistoryKey {
+        public ushort VirtualKey, Scan;
+        public uint Flags, Time;
+        public UIntPtr Extra;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct HistoryMouse {
+        public int X, Y;
+        public uint Data, Flags, Time;
+        public UIntPtr Extra;
+    }
+    [StructLayout(LayoutKind.Explicit)] struct HistoryInputData {
+        [FieldOffset(0)] public HistoryKey Key;
+        [FieldOffset(0)] public HistoryMouse Mouse;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct HistoryInput {
+        public uint Kind;
+        public HistoryInputData Data;
+    }
+    [DllImport("user32.dll", SetLastError=true)]
+    static extern uint SendInput(uint count, HistoryInput[] input, int size);
+    public static void SendHistorySearchText(string text) {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(text, @"\AR8NativeEntry[0-9]{4}\z"))
+            throw new ArgumentException("Only synthetic history search text is accepted.");
+        HistoryInput[] keys = new HistoryInput[text.Length * 2];
+        for (int i = 0; i < keys.Length; i++) {
+            keys[i].Kind = 1;
+            keys[i].Data.Key.Scan = text[i/2];
+            keys[i].Data.Key.Flags = i % 2 == 0 ? 4U : 6U;
+        }
+        if (SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(HistoryInput))) != keys.Length)
+            throw new System.ComponentModel.Win32Exception();
+    }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr window);
     [DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")] public static extern IntPtr GetWindowLongPtr(IntPtr window, int index);

@@ -38,7 +38,11 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
     }
     $visibleId = {
         param($Seen)
-        foreach ($element in $Seen) { [int]$rowName.Match($element.Current.Name).Groups[1].Value }
+        $seenIds = [Collections.Generic.HashSet[int]]::new()
+        foreach ($element in $Seen) {
+            $number = [int]$rowName.Match($element.Current.Name).Groups[1].Value
+            if ($seenIds.Add($number)) { $number }
+        }
     }
     $ready = {
         [MyGoInput]::IsWindowVisible($originalHandle) -and (& $editor) -and
@@ -68,19 +72,29 @@ function Measure-NativeMainHistory($Main, $Resident, $Service, $LaunchClock, [st
         $bounds = $field.Current.BoundingRectangle
         Click-WindowPoint $originalHandle ([Drawing.Point]::new([int]($bounds.Left + $bounds.Width/2), [int]($bounds.Top + $bounds.Height/2)))
         & $foreground
+        $null = Wait-Until { (& $editor).Current.HasKeyboardFocus } 'Expected focus in the original native search field' 5 20
+        $report.pending_search = [ordered]@{ number = $Number; visible_ids = @(); input_value = $null }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         [Windows.Forms.SendKeys]::SendWait('^a')
         if ($Number -gt 0) {
-            [Windows.Forms.SendKeys]::SendWait(('{0}{1:0000}' -f $corpusPrefix, $Number))
+            & $foreground
+            [MyGoInput]::SendHistorySearchText(('{0}{1:0000}' -f $corpusPrefix, $Number))
         } else {
             [Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
         }
         $observed = Wait-Until {
             $ids = @(& $visibleId @(& $visibleRows))
+            $report.pending_search.visible_ids = $ids
+            $field = & $editor
+            $pattern = $null
+            if ($field -and $field.TryGetCurrentPattern([Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
+                $report.pending_search.input_value = $pattern.Current.Value
+            }
             if (($Number -eq 0 -and $ids -contains 112) -or ($ids.Count -eq 1 -and $ids[0] -eq $Number)) {
                 return [ordered]@{ ms = $watch.Elapsed.TotalMilliseconds; number = $Number; visible_ids = $ids }
             }
         } "Native history search did not show the expected result $Number" 12 20
+        $report.Remove('pending_search')
         return $observed
     }
 
