@@ -28,7 +28,7 @@ LEGACY_MODES = {
     "windows_service_crash_stacks": "windows-service-startup",
     "windows_surface_crash_diagnostics": "windows-surface-crash",
 }
-NAMED_MODES = ({"development", "full", "windows-crash"} | set(LEGACY_MODES.values())) - {
+NAMED_MODES = ({"development", "full", "windows-crash", "legacy-mygo-installer"} | set(LEGACY_MODES.values())) - {
     "windows-service-startup", "windows-surface-crash",
 }
 DEVELOPMENT_MODES = {"development", "full", "source-acceptance"}
@@ -296,7 +296,9 @@ def desktop_targets(mode):
 
 def requires_legacy_installer(mode, event, base):
     if mode != "development":
-        return mode == "full"
+        return mode in ("full", "legacy-mygo-installer")
+    if event == "workflow_dispatch":
+        return False
     if event not in ("pull_request", "push") or not re.fullmatch(r"[0-9a-f]{40}", base) or base == "0" * 40:
         return True
     if subprocess.run(["git", "cat-file", "-e", f"{base}^{{commit}}"], stderr=subprocess.DEVNULL).returncode:
@@ -326,8 +328,11 @@ def job_requirements(mode, legacy_installer, crash_profile="release"):
                     core += ("Verify native Wayland clipboard against an isolated compositor",)
             jobs[f"Rust development ({runner}, core-tests)"] = core
             jobs[f"Rust development ({runner}, desktop-check)"] = ("Check all desktop targets without linking another application",)
-    if mode == "full" or (mode == "development" and legacy_installer):
-        jobs["MyGo installer acceptance"] = ("Verify installation, installed desktop, upgrade, locked files and uninstall",)
+    if mode in ("full", "legacy-mygo-installer") or (mode == "development" and legacy_installer):
+        jobs["MyGo installer acceptance"] = (
+            "Verify installation, installed desktop, upgrade, locked files and uninstall",
+            "Verify the same installer source with a non-ANSI installation path",
+        )
     if mode == "full":
         jobs["Build shared native NSIS fixtures"] = ()
         for scenario in NSIS_SCENARIOS:

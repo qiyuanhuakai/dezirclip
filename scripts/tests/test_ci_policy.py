@@ -165,6 +165,18 @@ class ModeTests(unittest.TestCase):
             git.return_value.returncode = 128
             self.assertTrue(ci_policy.requires_legacy_installer("development", "pull_request", SHA))
 
+    def test_manual_development_and_historical_installer_can_run_independently(self):
+        event = "workflow_dispatch"
+        for name, expected in (("development", False), ("legacy-mygo-installer", True), ("full", True)):
+            with self.subTest(mode=name):
+                mode, _ = ci_policy.resolve_mode(event, {"mode": name})
+                installer = ci_policy.requires_legacy_installer(mode, event, "")
+                self.assertEqual(installer, expected)
+                requirements = ci_policy.job_requirements(mode, installer)
+                self.assertEqual("MyGo installer acceptance" in requirements, expected)
+                if name == "legacy-mygo-installer":
+                    self.assertEqual(set(requirements), {"Select desktop acceptance targets", "MyGo installer acceptance"})
+
 
 class AcceptanceTests(unittest.TestCase):
     def test_every_required_step_is_declared_in_a_workflow(self):

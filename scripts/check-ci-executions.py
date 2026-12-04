@@ -80,7 +80,7 @@ def require_named_successes(cases, observed):
 
 def require_rust_successes(cases, stdout):
     # --show-output keeps diagnostic output separate from the libtest records.
-    records_section = re.split(r"^successes:|^failures:", stdout, 1, re.MULTILINE)[0]
+    records_section = re.split(r"^successes:|^failures:", stdout, maxsplit=1, flags=re.MULTILINE)[0]
     records = re.findall(r"^test ([A-Za-z0-9_:]+) \.\.\. ok[ \t]*$", records_section, re.MULTILINE)
     require_named_successes(cases, records)
 

@@ -22,13 +22,14 @@
 
 桌面专项同时运行轻量的前端工具契约步骤。生成检查、前端安装、单测和构建仍随开发、全量和源码准入模式执行。
 
-日常的历史 MyGo 安装验收使用 **alpha.9 已发布 payload + 当前 checkout 的安装器源码**，实际检查该版本的 WebView 主窗口、原生面板、粘贴和安装周期。范围比较 CI/Release workflow、MyGo 安装器、打包、测试夹具、进程凭据和图标等路径。缺少可靠基线时也执行。实际来源见 [历史 payload 准备器](../scripts/package-published-mygo.py)。
+历史 MyGo 安装验收使用 **alpha.9 已发布 payload + 当前 checkout 的安装器源码**，实际检查该版本的 WebView 主窗口、原生面板、粘贴和安装周期。PR 和推送会比较 CI/Release workflow、MyGo 安装器、打包、测试夹具、进程凭据和图标等路径，缺少可靠基线时也执行。手动 `development` 检查当前源码。可用 `legacy-mygo-installer` 单独重放历史安装验收，`full` 仍包含该项。[历史 payload 准备器](../scripts/package-published-mygo.py)
 
 | 专项模式 | 当前执行范围 |
 |---|---|
 | `darwin-native` | macOS ARM64 文件、IPC、签名对端、持久化 profile、Swift 会话及可供最低版本复验的签名探针 |
 | `native-file-drag` | Linux x64 和 Windows x64 原生文件拖放、目标互动及现有截图验收 |
 | `historical-windows-memory` | 固定 alpha.8 / alpha.9 的 Windows 内存比较 |
+| `legacy-mygo-installer` | 用当前安装器处理已发布的 MyGo alpha.9 组件，实际验证旧版窗口、粘贴和安装周期 |
 | `mygo-package` | Windows x64 当前 MyGo 候选安装、运行验收和安装包归档 |
 | `linux-release-inputs` | Linux x64 桌面检查后生成绑定源码和产物身份的构建输入 |
 | `windows-performance` | 构建 Windows 比较用产物，对同一份产物执行功能验收和 ABBA 采样 |
@@ -186,8 +187,12 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 
 手动 `replay-windows-arm64` 使用托管 ARM64 Windows 重放两套公开签名安装包从
 `v0.2.0` 到 `v0.3.0-alpha.6` 的安装、升级、启动、重装和卸载，并核对旧数据。
-它运行在独立的只读工作流调用中，正常 tag 的任务保持原样。
+这项重放使用独立的只读工作流调用。手动 `verify-rehearsed-runtime` 还会在 Windows x64、
+Windows ARM64 和两种 Linux 架构上，验收 `verify-release-builds` 同一 run 和 attempt
+的候选归档。传入 `release-run-id` 和 `release-run-attempt` 即可关联对应凭据。
+Windows ARM64 使用原生 runner，升级起点为 `v0.2.0`。
 [Alpha.6 安装包重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47414362732)
+· [候选归档运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47418278540)
 
 ## 名称消费者、产物命名与仓库外设置
 

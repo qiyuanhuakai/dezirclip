@@ -38,6 +38,7 @@ on:
           - darwin-native
           - native-file-drag
           - historical-windows-memory
+          - legacy-mygo-installer
           - mygo-package
           - linux-release-inputs
           - windows-performance
@@ -112,6 +113,7 @@ concurrency:
     ci-${{ (inputs.source_acceptance || inputs.mode == 'source-acceptance') && 'source-acceptance'
     || (inputs.macos_native_probe || inputs.mode == 'darwin-native') && 'darwin-native'
     || (inputs.windows_surface_performance || inputs.mode == 'windows-performance') && 'windows-performance'
+    || inputs.mode == 'legacy-mygo-installer' && 'legacy-mygo-installer'
     || (inputs.mode == 'development' || github.event_name == 'pull_request' || github.event_name == 'push') && 'development'
     || github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ !inputs.source_acceptance && inputs.mode != 'source-acceptance' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) }}
