@@ -2297,7 +2297,7 @@ if __name__ == '__main__':
             else:
                 env.pop('DZC_MYGO_NATIVE_MAIN', None)
                 env['MYGO_GPU'] = '0'
-            if '--tauri-history-performance' in flags:
+            if {'--tauri-history-performance', '--tauri-history-actions-performance'}.intersection(flags):
                 locator = home / 'data/io.github.qiyuanhuakai.dezirclip/datapath.txt'
                 locator.parent.mkdir()
                 locator.write_text(str(home / 'data'))
@@ -2397,6 +2397,9 @@ with open(sys.argv[1], 'r+') as document:
             elif {'--history-performance', '--tauri-history-performance'}.intersection(sys.argv[3:]):
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure'](
                     desktop, home, globals(), tauri='--tauri-history-performance' in sys.argv[3:])
+            elif {'--history-actions-performance', '--tauri-history-actions-performance'}.intersection(sys.argv[3:]):
+                runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_actions'](
+                    desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:])
             elif '--move-profile' in sys.argv[3:]:
                 check_profile_move(desktop, home, native_main=native_main)
             else:

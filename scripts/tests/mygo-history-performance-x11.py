@@ -250,3 +250,136 @@ def measure(desktop, home, fixture, *, tauri=False):
                 process.terminate()
                 process.wait(timeout=15)
     print('history_performance ' + json.dumps(result, separators=(',', ':')), flush=True)
+
+
+def measure_actions(desktop, home, fixture, *, tauri=False):
+    import gi
+    gi.require_version('Atspi', '2.0')
+    gi.require_version('Gdk', '3.0')
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import Atspi, Gdk, Gtk
+
+    cli = desktop.with_name('dzc')
+    corpus = [f'R8Action{index:03d} synthetic clipboard payload' for index in range(9)]
+    subprocess.run([cli, 'add', corpus[0]], check=True, stdout=subprocess.DEVNULL, timeout=8)
+    with sqlite3.connect(home / 'data/clipboard.db') as db:
+        db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
+            ('app.language', 'en'),
+            ('app.compact_mode', 'true'),
+            ('app.silent_start', 'false'),
+            ('app.hotkey', 'Ctrl+Shift+F8'),
+            ('app.idle_destroy_enabled', 'false'),
+            ('app.delete_after_paste', 'false'),
+            ('app.disable_webview_gpu', 'true'),
+        ])
+
+    result = {
+        'schema_version': 1,
+        'scope': 'tauri-x11-history-actions' if tauri else 'native-x11-history-actions',
+        'activation': 'history-row-primary-click',
+        'renderer': binary_identity(desktop, None if tauri else ['--build-info']),
+        'cli': binary_identity(cli, ['build-info', '--json']),
+        'corpus_sha256': hashlib.sha256('\n'.join(corpus).encode()).hexdigest(),
+        'poll_ms': POLL_SECONDS * 1000,
+        'warmup_count': 2,
+        'samples': [],
+    }
+    if not tauri:
+        result['service'] = binary_identity(desktop.with_name('dzc-service'), ['--build-info'])
+        subprocess.run([cli, 'service', 'start', '--json'], check=True, stdout=subprocess.DEVNULL, timeout=10)
+
+    clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+    target = Gtk.Window(title='Independent history paste target')
+    entry = Gtk.Entry()
+    target.add(entry)
+    target.show_all()
+    target.present()
+    entry.grab_focus()
+
+    def wait(probe, description):
+        def pump():
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            return probe()
+        return observe(pump, description)
+
+    def nodes():
+        return list(fixture['mygo_nodes'](Atspi, desktop))
+
+    def row(marker):
+        return next((item for item, label, interfaces, content in nodes()
+                     if 'Component' in interfaces and marker in (label, content.strip())), None)
+
+    def click(item):
+        bounds = Atspi.Component.get_extents(item, Atspi.CoordType.SCREEN)
+        assert bounds.width > 0 and bounds.height > 0
+        assert Atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b1c')
+
+    last_toggle = 0
+    def toggle():
+        nonlocal last_toggle
+        # The application's hotkey debounce belongs to setup, outside the timed action.
+        time.sleep(max(0, last_toggle + .55 - time.monotonic()))
+        fixture['send_x11_shortcut'](Atspi, Gdk, (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8))
+        last_toggle = time.monotonic()
+
+    def elapsed(started):
+        return round((time.monotonic() - started) * 1000, 2)
+
+    with nullcontext() if tauri else fixture['observed_service_cleanup'](cli):
+        wait(target.is_active, 'independent X11 editor before launch')
+        process = subprocess.Popen([desktop] if tauri else [desktop, '--show'], stdout=subprocess.DEVNULL)
+        try:
+            def visible():
+                if tauri:
+                    return visible_tauri_window(process.pid)
+                return fixture['visible_main_window'](process.pid, desktop)
+
+            wait(lambda: visible() and row(corpus[0]), 'main window with seeded history')
+            result['resident'] = resource_snapshot([(process.pid, 'resident')])[0]
+            toggle()
+            wait(lambda: not visible() and target.is_active(), 'returned to independent edit target')
+            toggle()
+            wait(lambda: visible() and row(corpus[0]), 'opened main history from the independent edit target')
+
+            for index, (previous, captured) in enumerate(zip(corpus, corpus[1:])):
+                assert not row(captured), 'New clipboard content already exists in the visible history'
+                start = time.monotonic()
+                clipboard.set_text(captured, -1)
+                wait(lambda: row(captured), 'new clipboard event refreshed visible main history')
+                refresh_ms = elapsed(start)
+
+                paste_row = wait(lambda: row(previous), 'previous history row to paste')
+                assert clipboard.wait_for_text() == captured, 'Copy receipt needs distinct previous clipboard contents'
+                assert not entry.get_text(), 'Paste receipt needs an empty independent input'
+                copy_ms = paste_ms = None
+
+                def delivered():
+                    nonlocal copy_ms, paste_ms
+                    if copy_ms is None and clipboard.wait_for_text() == previous:
+                        copy_ms = elapsed(start)
+                    if paste_ms is None and target.is_active() and entry.get_text() == previous:
+                        paste_ms = elapsed(start)
+                    return copy_ms is not None and paste_ms is not None
+
+                start = time.monotonic()
+                click(paste_row)
+                try:
+                    wait(delivered, 'clipboard publication and exact paste in independent input')
+                except AssertionError:
+                    print(f'Paste state: copied={copy_ms is not None}, target_active={target.is_active()}, '
+                          f'target_length={len(entry.get_text())}, main_visible={bool(visible())}', flush=True)
+                    raise
+                if index >= result['warmup_count']:
+                    result['samples'].append({'event_refresh_ms': refresh_ms, 'copy_ms': copy_ms, 'paste_ms': paste_ms})
+
+                wait(lambda: not visible() and target.is_active(), 'restored target after paste')
+                entry.set_text('')
+                toggle()
+                wait(lambda: visible() and row(captured), 'reopen main history after paste')
+        finally:
+            target.destroy()
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=15)
+    print('history_actions_performance ' + json.dumps(result, separators=(',', ':')), flush=True)

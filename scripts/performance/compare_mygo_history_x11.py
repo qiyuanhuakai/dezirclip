@@ -13,6 +13,8 @@ from native_capture import percentile
 ORDER = ('baseline', 'candidate', 'candidate', 'baseline')
 PHASES = ('visible_resources', 'hidden_initial_resources', 'hidden_resources', 'reopened_resources')
 SHARED = ('scope', 'schema_version', 'cli', 'rows', 'initial_page_size', 'corpus_sha256', 'poll_ms')
+ACTION_METRICS = ('event_refresh_ms', 'copy_ms', 'paste_ms')
+ACTION_SHARED = ('scope', 'schema_version', 'activation', 'cli', 'corpus_sha256', 'poll_ms', 'warmup_count')
 
 
 def same(values, label):
@@ -34,16 +36,24 @@ def timings(samples):
     }
 
 
-def read_wave_directory(directory, waves, tauri_builds=None):
+def read_wave_directory(directory, waves, tauri_builds=None, *, actions=False):
     groups = {'baseline': [], 'candidate': []}
-    scope = 'tauri-x11-with-embedded-host' if tauri_builds else 'native-x11-with-running-service'
+    if actions:
+        scope = 'tauri-x11-history-actions' if tauri_builds else 'native-x11-history-actions'
+    else:
+        scope = 'tauri-x11-with-embedded-host' if tauri_builds else 'native-x11-with-running-service'
     for position, name in enumerate(ORDER * waves, 1):
         path = directory / f'{position:02d}-{name}.json'
         with path.open(encoding='utf-8') as file:
             case = json.load(file)
         if case['scope'] != scope or case['schema_version'] != 1:
             raise ValueError(f'Unexpected scope or schema in {path.name}')
-        if len(case['pagination']) != 1 or len(case['search_ms']) != 12:
+        if actions:
+            if case['activation'] != 'history-row-primary-click' or case['warmup_count'] != 2 or len(case['samples']) != 6 or any(
+                set(sample) != set(ACTION_METRICS) for sample in case['samples']
+            ):
+                raise ValueError(f'Incomplete action receipts in {path.name}')
+        elif len(case['pagination']) != 1 or len(case['search_ms']) != 12:
             raise ValueError(f'Incomplete history actions in {path.name}')
         if tauri_builds:
             if case['renderer']['sha256'] != tauri_builds[name]['sha256']:
@@ -95,7 +105,7 @@ def resource_metrics(cases, roles):
     }
 
 
-def compare(directory, waves, tauri_builds=None):
+def compare(directory, waves, tauri_builds=None, *, actions=False):
     if tauri_builds is not None:
         if set(tauri_builds) != set(ORDER) or any(
             not re.fullmatch(r'[0-9a-f]{40}', build['source_revision'])
@@ -105,17 +115,18 @@ def compare(directory, waves, tauri_builds=None):
             raise ValueError('Expected verified source revisions and SHA-256 of both release builds')
         if tauri_builds['baseline']['source_revision'] == tauri_builds['candidate']['source_revision']:
             raise ValueError('Expected distinct Tauri source revisions')
-    groups = read_wave_directory(directory, waves, tauri_builds)
+    groups = read_wave_directory(directory, waves, tauri_builds, actions=actions)
     all_cases = [case for cases in groups.values() for case in cases]
     resident_runs = {
         (entry['pid'], entry['start_ticks'])
         for case in all_cases
-        for entry in case['visible_resources']
+        for entry in ([case['resident']] if actions else case['visible_resources'])
         if entry['role'] == 'resident'
     }
     if len(resident_runs) != len(all_cases):
         raise ValueError('Each timed case must come from its own resident process')
-    matching = {key: same([case[key] for case in all_cases], key) for key in SHARED}
+    shared = ACTION_SHARED if actions else SHARED
+    matching = {key: same([case[key] for case in all_cases], key) for key in shared}
     if tauri_builds:
         roles = ('resident', 'renderer', 'network')
     else:
@@ -127,30 +138,40 @@ def compare(directory, waves, tauri_builds=None):
     if identities['baseline']['sha256'] == identities['candidate']['sha256']:
         raise ValueError('The same renderer was used for both versions')
 
-    latency = {name: timed_metrics(cases) for name, cases in groups.items()}
+    if actions:
+        latency = {
+            name: {key: timings([sample[key] for case in cases for sample in case['samples']])
+                   for key in ACTION_METRICS}
+            for name, cases in groups.items()
+        }
+    else:
+        latency = {name: timed_metrics(cases) for name, cases in groups.items()}
     checks = {}
-    for key in ('search', 'scroll_to_next_page'):
+    for key in ACTION_METRICS if actions else ('search', 'scroll_to_next_page'):
         base = latency['baseline'][key]['p95_ms']
         value = latency['candidate'][key]['p95_ms']
         threshold = base + max(base * .1, 20)
         checks[key] = {'allowed_p95_ms': round(threshold, 2), 'within_bound': value <= threshold}
-    return {
+    result = {
         'waves': waves,
         'fixture': matching,
         'renderers': tauri_builds if tauri_builds else identities,
         'latency': latency,
         'p95_checks': checks,
-        'resources': {name: resource_metrics(cases, roles) for name, cases in groups.items()},
     }
+    if not actions:
+        result['resources'] = {name: resource_metrics(cases, roles) for name, cases in groups.items()}
+    return result
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('receipts', type=Path)
     parser.add_argument('--waves', type=int, default=10)
+    parser.add_argument('--actions', action='store_true', help='compare copy, paste and event refresh receipts')
     parser.add_argument('--tauri-builds', type=Path, help='JSON with both Tauri release SHA-256 and source revisions')
     arguments = parser.parse_args()
     if not 1 <= arguments.waves <= 25:
         parser.error('expected 1 to 25 complete waves')
     tauri_builds = json.loads(arguments.tauri_builds.read_text(encoding='utf-8')) if arguments.tauri_builds else None
-    print(json.dumps(compare(arguments.receipts, arguments.waves, tauri_builds), indent=2))
+    print(json.dumps(compare(arguments.receipts, arguments.waves, tauri_builds, actions=arguments.actions), indent=2))

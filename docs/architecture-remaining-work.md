@@ -802,11 +802,37 @@ Native 与 Tauri 的输入和分页大小各自按同渲染器的基线匹配。
 测量文件为 `scripts/performance/history-snapshot_test.go`。在对应源码的
 `frontends/dzc-surface` Go module 中以该文件执行 `go test -benchmem -bench
 BenchmarkNativeHistorySnapshot`。实验覆盖已加载历史的 Native 行读取。
-WebView 快照分配、Windows 主历史、主历史复制粘贴和事件刷新仍待补测。
+WebView 快照分配和 Windows 主历史的拆分前后对测仍待补测。
 
 Linux Tauri 的 40 份会话收据、构建日志及 Native 快照的 20 份测试日志
 已归档在本地 `r8-tauri-and-native-snapshot-2026-12-04.zip`，SHA-256 为
 `fdcb474dffdaf9b82e99735e9262b238f7fa67b49af77f99d5a40ab16e28054c`。
+
+### Linux X11 主历史写入、粘贴与事件刷新
+
+同一隔离 X11 环境使用 `02d378d1` 和 `b1d0b1e3` 的 release 桌面。
+每种渲染器以基线、候选、候选、基线顺序交替运行五组，每版十个独立进程。
+每个进程先预热两次，再采集六次，共 240 次正式操作。外部 GTK 应用
+写入新系统剪贴板内容，以主历史出现完整对应条目为刷新完成。随后单击
+旧条目，分别记录该次自动粘贴的系统剪贴板写入和原目标输入框收到完整文本。
+采样频率为 20 ms，转移焦点和重新呼出均在计时之外。
+
+| 渲染器与操作 | 基线 p50 / p95，ms | 候选 p50 / p95，ms | p95 回归上限 |
+| --- | ---: | ---: | ---: |
+| Native 历史刷新 | 167.45 / 193.00 | 167.38 / 202.97 | 213.00 |
+| Native 剪贴板写入 | 44.71 / 66.66 | 44.78 / 66.56 | 86.66 |
+| Native 目标收到粘贴 | 44.86 / 66.67 | 44.80 / 66.92 | 86.67 |
+| Tauri 历史刷新 | 227.66 / 269.16 | 220.07 / 254.36 | 296.08 |
+| Tauri 剪贴板写入 | 43.69 / 65.23 | 43.50 / 64.86 | 85.23 |
+| Tauri 目标收到粘贴 | 126.84 / 147.65 | 126.59 / 147.56 | 167.65 |
+
+所有正式操作均通过内容一致性检查，六项 p95 都在上限内。
+测量入口为 `scripts/tests/mygo-desktop-x11.py` 的
+`--history-actions-performance` 和 `--tauri-history-actions-performance`。
+同一对照工具以 `--actions --waves 5` 核对每端进程身份和样本数。
+40 份原始收据、日志、构建身份和精确测试脚本保存在本地
+`r8-x11-history-actions-2026-12-04.zip`，SHA-256 为
+`d022ef2e385ffd5ff82e096fcf97a11c72464598a3647aa5761348df85c7cb9f`。
 
 ### Windows x64 快速粘贴
 
