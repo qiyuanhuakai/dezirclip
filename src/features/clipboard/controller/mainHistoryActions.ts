@@ -1,4 +1,5 @@
 import type { ClipboardEntry } from "../../../shared/types";
+import { compareForList } from "../../../shared/lib/searchPlan";
 import { entryIdentityArgs, entryInstanceArgs, matchesEntryIdentity } from "../../../shared/lib/historyIdentity";
 import { capturePrivacyMetadataIntent, needsMetadataPersistenceConfirmation, privacyMetadataWriteArgs } from "../../../shared/lib/privacyMetadataIntent";
 import type { PrivacyMetadataIntent } from "../../../shared/lib/privacyMetadataIntent";
@@ -163,7 +164,7 @@ export function createMainHistoryActions(ports: MainHistoryActionPorts, effects:
           if (index < 0 || rows[index].is_pinned === isPinned) return rows;
           const next = rows.slice();
           next[index] = { ...next[index], is_pinned: isPinned };
-          next.sort((a, b) => a.is_pinned === b.is_pinned ? b.timestamp - a.timestamp : a.is_pinned ? -1 : 1);
+          next.sort(compareForList);
           return next;
         });
       } catch (error) {

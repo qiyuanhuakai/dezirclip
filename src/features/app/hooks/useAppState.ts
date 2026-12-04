@@ -2,7 +2,7 @@ import { fontMainSetting, fontMonoSetting } from "../../../shared/protocol/setti
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { useCallback, useState, type SetStateAction } from "react";
 import { updateRecordingTarget, type RecordingTarget } from "../../../shared/lib/recordingTarget";
-import type { ClipboardEntry, Locale } from "../../../shared/types";
+import type { Locale } from "../../../shared/types";
 import { DEFAULT_RICH_TEXT_SNAPSHOT_CACHE } from "../../../shared/lib/richTextSnapshotCache";
 import type { AppState, DefaultAppsMap, InstalledAppOption } from "../types";
 import { createCollapsedSettingsGroups } from "../../settings/utils/settingsLayout";
@@ -12,7 +12,6 @@ export const useAppState = (): AppState => {
   const [showTagManager, setShowTagManager] = useState(false);
   const [tagManagerEnabled, setTagManagerEnabled] = useState(true);
   const [collapsedGroups, setCollapsedGroups] = useState(createCollapsedSettingsGroups);
-  const [history, setHistory] = useState<ClipboardEntry[]>([]);
   const [search, setSearch] = useState("");
   const [isComposing, setIsComposing] = useState(false);
   const [searchIsFocused, setSearchIsFocused] = useState(false);
@@ -95,11 +94,7 @@ export const useAppState = (): AppState => {
   const [customBackground, setCustomBackground] = useState<string>("");
   const [customBackgroundOpacity, setCustomBackgroundOpacity] = useState(45);
   const [surfaceOpacity, setSurfaceOpacity] = useState(65);
-  const [selectedIndex, setSelectedIndex] = useState(0);
   const [isKeyboardMode, setIsKeyboardMode] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [currentOffset, setCurrentOffset] = useState(0);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundVolume, setSoundVolume] = useState(70);
   const [pasteSoundEnabled, setPasteSoundEnabled] = useState(true);
@@ -115,8 +110,6 @@ export const useAppState = (): AppState => {
     setTagManagerEnabled,
     collapsedGroups,
     setCollapsedGroups,
-    history,
-    setHistory,
     search,
     setSearch,
     isComposing,
@@ -241,16 +234,8 @@ export const useAppState = (): AppState => {
     setCustomBackgroundOpacity,
     surfaceOpacity,
     setSurfaceOpacity,
-    selectedIndex,
-    setSelectedIndex,
     isKeyboardMode,
     setIsKeyboardMode,
-    isLoadingMore,
-    setIsLoadingMore,
-    hasMore,
-    setHasMore,
-    currentOffset,
-    setCurrentOffset,
     soundEnabled,
     setSoundEnabled,
     soundVolume,

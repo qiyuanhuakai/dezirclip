@@ -1,6 +1,6 @@
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import type { Dispatch, SetStateAction } from "react";
-import type { ClipboardEntry, Locale } from "../../shared/types";
+import type { Locale } from "../../shared/types";
 
 export type StateSetter<T> = Dispatch<SetStateAction<T>>;
 
@@ -16,8 +16,6 @@ export interface AppState {
   setTagManagerEnabled: StateSetter<boolean>;
   collapsedGroups: Record<string, boolean>;
   setCollapsedGroups: StateSetter<Record<string, boolean>>;
-  history: ClipboardEntry[];
-  setHistory: StateSetter<ClipboardEntry[]>;
   search: string;
   setSearch: StateSetter<string>;
   isComposing: boolean;
@@ -142,16 +140,8 @@ export interface AppState {
   setCustomBackgroundOpacity: StateSetter<number>;
   surfaceOpacity: number;
   setSurfaceOpacity: StateSetter<number>;
-  selectedIndex: number;
-  setSelectedIndex: StateSetter<number>;
   isKeyboardMode: boolean;
   setIsKeyboardMode: StateSetter<boolean>;
-  isLoadingMore: boolean;
-  setIsLoadingMore: StateSetter<boolean>;
-  hasMore: boolean;
-  setHasMore: StateSetter<boolean>;
-  currentOffset: number;
-  setCurrentOffset: StateSetter<number>;
   soundEnabled: boolean;
   setSoundEnabled: StateSetter<boolean>;
   soundVolume: number;

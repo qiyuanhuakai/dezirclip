@@ -1,79 +1,40 @@
 import { useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { createCapturedEntryReader } from "../lib/capturedEntryReader";
+import { createMainHistoryEvents } from "../../features/clipboard/controller/mainHistoryEvents";
 import type { ClipboardEntry } from "../types";
 import { invokePrivacyBound, subscribePrivacyInvalidation } from "../lib/privacySession";
 import { entryInstanceArgs } from "../lib/historyIdentity";
 
-interface UseClipboardEventsOptions {
-  onUpdated: (entry: ClipboardEntry) => void;
-  onRemoved: (id: number) => void;
-  onChanged: () => void;
-}
+type UseClipboardEventsOptions = Omit<Parameters<typeof createMainHistoryEvents>[0], "readSummary">;
+type EntryEvent = { id: number; host_instance_id?: string };
 
-export const useClipboardEvents = ({ onUpdated, onRemoved, onChanged }: UseClipboardEventsOptions) => {
-  const onUpdatedRef = useRef(onUpdated);
-  const onRemovedRef = useRef(onRemoved);
-  const onChangedRef = useRef(onChanged);
-
+export const useClipboardEvents = (options: UseClipboardEventsOptions) => {
+  const callbacks = useRef(options);
+  useEffect(() => { callbacks.current = options; }, [options]);
   useEffect(() => {
-    onUpdatedRef.current = onUpdated;
-  }, [onUpdated]);
-
-  useEffect(() => {
-    onRemovedRef.current = onRemoved;
-  }, [onRemoved]);
-
-  useEffect(() => {
-    onChangedRef.current = onChanged;
-  }, [onChanged]);
-
-  useEffect(() => {
-    let disposed = false;
-    const captured = createCapturedEntryReader(
-      (id, hostInstanceId) => invokePrivacyBound<ClipboardEntry>("get_captured_entry_summary", { id, ...entryInstanceArgs(hostInstanceId) }),
-      (entry) => onUpdatedRef.current(entry),
-      () => onChangedRef.current(),
-    );
-    const unlistenCaptured = listen<{ id: number; host_instance_id?: string }>("clipboard-captured", (event) => {
-      captured.capture(event.payload.id, event.payload.host_instance_id);
+    const events = createMainHistoryEvents({
+      readSummary: (id, hostInstanceId) =>
+        invokePrivacyBound<ClipboardEntry>("get_captured_entry_summary", { id, ...entryInstanceArgs(hostInstanceId) }),
+      onUpdated: entry => callbacks.current.onUpdated(entry),
+      onRemoved: ids => callbacks.current.onRemoved(ids),
+      onChanged: () => callbacks.current.onChanged(),
     });
-    const unlistenUpdate = listen<{ id: number; host_instance_id?: string }>("clipboard-updated", (event) => {
-      if (disposed) return;
-      captured.capture(event.payload.id, event.payload.host_instance_id);
-    });
-    const unlistenRemove = listen<number>("clipboard-removed", (event) => {
-      if (disposed) return;
-      const interrupted = captured.invalidate();
-      onRemovedRef.current(event.payload);
-      if (interrupted) onChangedRef.current();
-    });
-    const unlistenChanged = listen<{ removedIds?: number[] } | undefined>("clipboard-changed", event => {
-      if (disposed) return;
-      const interrupted = captured.invalidate();
-      const removed = event.payload?.removedIds;
-      if (Array.isArray(removed) && removed.length > 0 && removed.every(Number.isSafeInteger)) {
-        removed.forEach(id => onRemovedRef.current(id));
-        if (interrupted) onChangedRef.current();
-        return;
-      }
-      onChangedRef.current();
-    });
-    const stopPrivacy = subscribePrivacyInvalidation(scope => { if (scope === "all") captured.invalidate(); });
-    void Promise.all([unlistenCaptured, unlistenUpdate, unlistenRemove, unlistenChanged])
-      .catch(() => {
-        if (!disposed) onChangedRef.current();
-      });
+    const capture = ({ payload }: { payload: EntryEvent }) => events.capture(payload.id, payload.host_instance_id);
+    const subscriptions = [
+      listen<EntryEvent>("clipboard-captured", capture),
+      listen<EntryEvent>("clipboard-updated", capture),
+      listen<number>("clipboard-removed", event => events.remove(event.payload)),
+      listen<{ removedIds?: number[] } | undefined>("clipboard-changed", event => events.changed(event.payload?.removedIds)),
+    ];
+    const stopPrivacy = subscribePrivacyInvalidation(events.privacyInvalidated);
+    void Promise.all(subscriptions).catch(events.listenerFailed);
 
     return () => {
-      disposed = true;
       stopPrivacy();
-      captured.dispose();
-      for (const unlisten of [unlistenCaptured, unlistenUpdate, unlistenRemove, unlistenChanged]) {
-        void unlisten.then((f) => f(), () => undefined);
+      events.dispose();
+      for (const subscription of subscriptions) {
+        void subscription.then(unlisten => unlisten(), () => undefined);
       }
     };
   }, []);
 };
-
-

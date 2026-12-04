@@ -1,5 +1,5 @@
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
-import { lazy, Suspense, useEffect, useMemo, useRef, useCallback, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
 import { listen } from "@tauri-apps/api/event";
 import ToastContainer from "@deziro/ui-react/components/ToastContainer";
@@ -47,11 +47,8 @@ import { matchesHotkey } from "./shared/hooks/useHotkeyMatching";
 import { usePinnedSort } from "./shared/hooks/usePinnedSort";
 import { useFilteredHistory } from "./shared/hooks/useFilteredHistory";
 import { useKeyboardNavigation } from "./shared/hooks/useKeyboardNavigation";
-import { useMainHistorySelection } from "./shared/hooks/useMainHistorySelection";
-import { useSearchFetchTrigger } from "./shared/hooks/useSearchFetchTrigger";
 import { useClipboardItemRenderer } from "./shared/hooks/useClipboardItemRenderer";
 import { useOverlays } from "./shared/hooks/useOverlays";
-import { applyHistoryUpdate } from "./shared/lib/historyInsert";
 import type { EntryEditTarget } from "./features/clipboard/controller/entryEdit";
 import { createForegroundClipboardImport, idleClipboardImport } from "./features/clipboard/controller/foregroundClipboardImport";
 import type { QrTarget } from "./features/clipboard/controller/qrPreview";
@@ -59,7 +56,7 @@ import QrCodeDialog from "./features/clipboard/components/QrCodeDialog";
 import { usePrivacySession } from "./shared/hooks/usePrivacySession";
 import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/usePreviewPreferences";
 import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscribePrivacyInvalidation } from "./shared/lib/privacySession";
-import { concealSensitiveEntry, isSensitiveEntry } from "./shared/lib/privacyRuntime";
+import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
 import { PrivacyStatusBanner } from "./shared/components/PrivacyStatusBanner";
 import type { ServiceStatus } from "./shared/protocol/wire";
@@ -106,8 +103,6 @@ const App = () => {
     tagManagerEnabled,
     setTagManagerEnabled,
     setCollapsedGroups,
-    history,
-    setHistory,
     search,
     setSearch,
     isComposing,
@@ -214,16 +209,8 @@ const App = () => {
     setCustomBackgroundOpacity,
     surfaceOpacity,
     setSurfaceOpacity,
-    selectedIndex,
-    setSelectedIndex,
     isKeyboardMode,
     setIsKeyboardMode,
-    isLoadingMore,
-    setIsLoadingMore,
-    hasMore,
-    setHasMore,
-    currentOffset,
-    setCurrentOffset,
     setSoundEnabled,
     soundVolume,
     setSoundVolume,
@@ -248,21 +235,10 @@ const App = () => {
   const [qrEntry, setQrEntry] = useState<QrTarget | null>(null);
   const closeQr = useCallback(() => setQrEntry(null), []);
   const PAGE_SIZE = HISTORY_PAGE_SIZE;
-  const { fetchHistory, loadMoreHistory, appliedSearch, appendFailed } = useHistoryFetch({
-    debouncedSearch,
-    typeFilter,
-    persistentLimitEnabled,
-    persistentLimit,
-    pageSize: PAGE_SIZE,
-    currentOffset,
-    historyLength: history.length,
-    setHistory,
-    setCurrentOffset,
-    setHasMore,
-    isLoadingMore,
-    hasMore,
-    setIsLoadingMore
-  });
+  const {
+    view: mainHistory, history, setHistory, selectedIndex, setSelectedIndex,
+    hasMore, isLoadingMore, fetchHistory, loadMoreHistory, appliedSearch, appendFailed,
+  } = useHistoryFetch({ debouncedSearch, typeFilter, pageSize: PAGE_SIZE });
   // Local matching must use the same settled query as the backend request.
   const filteredHistory = useFilteredHistory({ history, debouncedSearch, search: debouncedSearch, typeFilter });
   const searchResultsReady = !isComposing && search === debouncedSearch && search === appliedSearch;
@@ -376,7 +352,6 @@ const App = () => {
 
   const { toasts, pushToast, confirmDialog, openConfirm, closeConfirm } = useOverlays();
   useEffect(() => subscribePrivacyInvalidation((scope) => {
-    setHistory(previous => scope === "all" ? [] : previous.map(item => isSensitiveEntry(item) ? concealSensitiveEntry(item) : item));
     setRevealedIds(new Set());
     setQrEntry(entry => scope === "all" || entry?.protected ? null : entry);
     if (scope === "all" || (editingTagsId !== null && history.some(item => item.id === editingTagsId && isSensitiveEntry(item)))) {
@@ -386,11 +361,10 @@ const App = () => {
     // HTML previews can originate from the separate tag view's reveal grant.
     clearRichTextSnapshots();
     if (scope === "all" || revealedIds.size > 0) closeConfirm();
-  }), [setHistory, setRevealedIds, setEditingTagsId, setTagInput, closeConfirm, editingTagsId, history, revealedIds]);
+  }), [setRevealedIds, setEditingTagsId, setTagInput, closeConfirm, editingTagsId, history, revealedIds]);
   // Search changes have their own trigger; this refresh belongs to privacy/resume transitions.
-  const initialPage = useRef({ fetchHistory, needed: true });
-  const refreshAfterResume = useRef(false);
-  initialPage.current = { fetchHistory, needed: appliedSearch !== debouncedSearch };
+  const initialPage = useRef({ fetchHistory, search: debouncedSearch });
+  initialPage.current = { fetchHistory, search: debouncedSearch };
   const listGeneration = privacyListGeneration();
 
 
@@ -582,25 +556,17 @@ const App = () => {
     return () => cancelAnimationFrame(frame);
   }, [searchFocusRequested, mainResumePending, historyViewActive, showSearchBox, searchInputRef]);
   useEffect(() => {
-    if (historyViewActive && privacyState.phase === "ready" && mainResume.phase === "idle" && (initialPage.current.needed || refreshAfterResume.current)) {
-      refreshAfterResume.current = false;
-      void initialPage.current.fetchHistory(true);
+    const { fetchHistory: refresh, search: query } = initialPage.current;
+    if (mainHistory.refreshOnPresentation(historyViewActive, privacyState.phase === "ready", mainResume.phase !== "idle", query)) {
+      void refresh(true);
     }
-  }, [historyViewActive, privacyState.phase, listGeneration, mainResume.phase]);
+  }, [historyViewActive, privacyState.phase, listGeneration, mainResume.phase, mainHistory]);
 
   useClipboardEvents({
-    onUpdated: (updatedItem) => {
-      setHistory(prev => applyHistoryUpdate(prev, updatedItem).entries);
-    },
-    onRemoved: (id) => {
-      setHistory(prev => prev.filter(item => item.id !== id));
-    },
+    onUpdated: mainHistory.updateEntry,
+    onRemoved: mainHistory.remove,
     onChanged: () => {
-      if (mainResumePending) {
-        refreshAfterResume.current = true;
-        return;
-      }
-      fetchHistory(true);
+      if (mainHistory.handleChange(mainResumePending)) void fetchHistory(true);
     }
   });
 
@@ -698,15 +664,15 @@ const App = () => {
   const effectiveHasMore = hasMore && filteredHistory.length >= PAGE_SIZE;
 
   const { pinnedItems, unpinnedItems, orderedHistory, handlePinnedReorder } = usePinnedSort({
-    filteredHistory,
-    history,
-    setHistory
+    filteredHistory, view: mainHistory, refresh: fetchHistory,
   });
 
-  useMainHistorySelection({
-    rows: orderedHistory, search: debouncedSearch, kind: typeFilter, generation: listGeneration, setSelectedIndex,
-  });
-  useSearchFetchTrigger({ debouncedSearch, isComposing, typeFilter, fetchHistory });
+  useLayoutEffect(() => {
+    mainHistory.presentRows({ rows: orderedHistory, search: debouncedSearch, kind: typeFilter, generation: listGeneration });
+  }, [mainHistory, orderedHistory, debouncedSearch, typeFilter, listGeneration]);
+  useEffect(() => {
+    if (mainHistory.searchChanged(debouncedSearch, typeFilter, isComposing)) void fetchHistory(true);
+  }, [mainHistory, debouncedSearch, typeFilter, isComposing, fetchHistory]);
 
   const copyFromKeyboard = useCallback((entry: ClipboardEntry, pasteWithFormat = false) => {
     if (!searchResultsReady || !orderedHistory.includes(entry)) return Promise.resolve();
