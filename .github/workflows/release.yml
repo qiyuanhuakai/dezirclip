@@ -11,7 +11,7 @@ on:
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, replay-windows-candidate, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft, verify-release-recovery-evidence]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
@@ -40,6 +40,75 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-release-recovery-evidence:
+    name: Read historical release evidence with a restricted token
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-recovery-evidence'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Verify the public candidate and probe draft evidence access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { releaseSealRecoveryPlan } from './scripts/updater-release.mjs';
+
+          const prefix = 'https://api.github.com/repos/qiyuanhuakai/dezirclip/';
+          const get = (route, accept = 'application/vnd.github+json') => fetch(prefix + route, {
+            headers: { Accept: accept, Authorization: 'Bearer ' + process.env.GH_TOKEN },
+          });
+          const plans = releaseSealRecoveryPlan('v0.3.0-alpha.6', '47254537861', '1', undefined, 'sync-dual-channel');
+          assert.equal(plans.evidence_count, 16);
+          assert.equal(plans.original_receipt_id, 15805365153);
+
+          async function asset(id, size, expectedDigest) {
+            const response = await get('releases/assets/' + id, 'application/octet-stream');
+            if (response.status !== 200) return { status: response.status, verified: false };
+            const bytes = Buffer.from(await response.arrayBuffer());
+            const sha256 = createHash('sha256').update(bytes).digest('hex');
+            assert.equal(bytes.length, size);
+            assert.equal(sha256, expectedDigest);
+            return { status: response.status, verified: true, id, size, sha256 };
+          }
+
+          const frozen = await asset(830208519, 17726, '2d6cd8cff8b4dbd300055578249768979d10ccd13ceec78c8daedf381d0d5474');
+          assert.equal(frozen.verified, true);
+          const draft = await get('releases/468605439');
+          assert.ok([200, 403, 404].includes(draft.status));
+          if (draft.ok) {
+            const release = await draft.json();
+            assert.equal(release.draft, true);
+            assert.equal(release.tag_name, 'v0.3.0-alpha.5');
+            assert.ok(release.assets.some(item => item.id === 830134945));
+          }
+          const draftSignature = await asset(830134945, 460, 'a502134f30a2cefecc3b0c47cab043c1edef93a49eb4ca13495f445b810d8836');
+          assert.ok([200, 403, 404].includes(draftSignature.status));
+          assert.throws(() => releaseSealRecoveryPlan('v0.3.0-alpha.5', '47251561662', '1', undefined, 'resume-dual-draft'),
+            /gates or another job have not succeeded/);
+          const receipt = { plans, frozen, draft: { status: draft.status, signature: draftSignature },
+            failedPrerequisite: 'refused' };
+          const json = JSON.stringify(receipt, null, 2) + '\n';
+          writeFileSync(join(process.env.RUNNER_TEMP, 'read-only-release-evidence.json'), json);
+          process.stdout.write(json);
+          JS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: read-only-release-evidence
+          path: ${{ runner.temp }}/read-only-release-evidence.json
+          if-no-files-found: error
+
   create-release:
     name: Create GitHub release
     if: github.event_name == 'push'
