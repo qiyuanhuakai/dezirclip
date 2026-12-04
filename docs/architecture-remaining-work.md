@@ -663,7 +663,7 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - Native 的敏感正文、文件拖入和转换复制已由独立 Go 模块接管授权绑定。回归覆盖迟到回执、离屏撤销、Host 换代、原始文件路径和不确定的写入结果。
 - 原发布的 Go 门禁实际核对 58 个必跑用例。新的审计候选 `0eb4ee9a` 核对 63 个，首次通过双平台源码验收。该次运行实际通过 Explorer 和 Windows 私有剪贴板租约检查。Standalone 入口在实际 `dzc` 二进制上分别核对了 Linux 的 22 项和 Windows 的 31 项必跑用例。[源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47272494004)
 - R5b 已用 Go 和 Rust 核对 required-null 编码、u32 和计数超界。Swift 的生成结果和共享用例已更新，本轮的验证证据来自 Go、Rust 和生成一致性检查。
-- C4 已将五类 Windows WebView 断言改为运行真实助手。实际安装器顺序和云端编排仍有两类源码形状检查待迁。
+- C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
 
 ### Windows Go 构建对照
 
