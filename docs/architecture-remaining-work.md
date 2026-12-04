@@ -16,7 +16,7 @@
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。 | 所有产品页面的 owner 迁移、最后一轮完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。托管只读任务从七份原始报告重算并逐字节核对了公开 Alpha.6 的候选附件。 | 在前置验收齐备后实际中断封存并从同一次运行恢复。 |
 | R8 桌面性能 | 两种前端在 Linux X11 和 Windows x64 有固定基线对照。Tauri 新搜索候选 `216a8271` 在各平台另做了 20 次独立启动、240 次搜索及 20 次翻页。 | 完整操作集与最终发行候选的同口径对照。 |
-| deziro-ui | 审计分支具备通用入口、局部主题、浮层和独立消费者。DezirClip 用托管 CI 留存的 React tgz 通过前端回归。组件库发布入口已完成隔离的中断恢复演练。 | 默认分支正式发布、新版公网包读回和 G7 全项复验。 |
+| deziro-ui | 审计分支具备通用入口、局部主题、浮层和独立消费者。双环和快贴列表已接入两端。DezirClip 用托管 CI 留存的 React tgz 通过前端回归。组件库发布入口已完成隔离的中断恢复演练。 | 默认分支正式发布、新版公网包读回和 G7 全项复验。 |
 | MyGo Native 运行库 | 运行库升级与贴边修复已进入主线 `dcc82c31`。 | 已冻结。 |
 | Darwin 与 SwiftUI | 协议生成和共享测试数据已更新。 | Darwin 实际桌面验收按 SwiftUI 工作另行核对。 |
 
@@ -859,8 +859,6 @@ Host／展示版本绑定。
 DezirClip 检出中通过生产构建和浏览器验收。
 [组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47439464635)
 
-快贴列表和查询字段仍使用原有专用入口。后续按独立的可搜索选择器切片迁移。
-
 #### 开发 CI 的两项纠正
 
 首轮 `47440090540` 的发布合同测试按全文件中首次出现的输入名修改了另一个作业。
@@ -876,6 +874,28 @@ DezirClip 检出中通过生产构建和浏览器验收。
 [首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47440090540) ·
 [第二轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47440895629) ·
 [最新开发验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47441996937)
+
+### G5 两端快贴列表
+
+DezirClip `fc789b69` 接入组件库 `0b4c770` 的通用可搜索选择器。WebView 使用
+`SearchablePicker`，Native 使用 `PickerQuery` 和 `PickerResults`。组件负责可访问
+输入、选中行、滚动与指针激活。应用继续管理快贴授权、查询、分页及粘贴目标。
+
+组件库 Windows 与 Ubuntu 的独立文件列表消费者通过搜索、键盘、鼠标与空结果验收。
+浏览器还检查了输入法组合阶段的 Enter 和选中项滚动。平白和液态玻璃的浅色、深色
+各取三种透明度。两个渲染器的旧 gallery 入口合计 24 对前后截图逐像素相同。
+[组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47444760416)
+
+DezirClip 的 Windows 本地生产前端构建、浏览器回归和 628 项前端单测均通过。托管
+开发 CI 在 4 分 28 秒内首轮完成，9 个本次运行的作业均通过。Linux X11 用
+`fc789b69` 桌面程序和固定的真实 CLI 与 Service `33e57cbb`，在 Xvfb 与 Openbox
+中从 GTK 编辑器唤出快贴。搜索后分别用方向键加 Enter、鼠标点击粘贴目标条目，
+两次均回到原编辑器并核对内容。场景可用 `scripts/tests/mygo-desktop-x11.py`
+的 `--quick-paste-picker` 选项重放。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47445686113)
+
+日志、构建身份与前后截图保存在 `g5-searchable-picker-evidence.zip`，
+SHA-256 为 `6646f51cd8e020b95cebe9de3b8f8dd7f1244135a6db0d65c4fe0e8fbe8df63b`。
 
 ### 组件库 G6 发行包验证
 
