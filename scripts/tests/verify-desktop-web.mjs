@@ -761,7 +761,13 @@ try {
   await page.goto(tagsURL.href);
   await page.getByRole("button", { name: "Tag Manager", exact: true }).click({ timeout: 5000 });
   const tags = page.locator(".tag-manager");
-  await tags.getByText("Work tag result", { exact: true }).first().waitFor({ timeout: 5000 });
+  const workTagResult = tags.getByText("Work tag result", { exact: true }).first();
+  await workTagResult.click({ button: "right", timeout: 5000 });
+  const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
+  await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await historyMenu.waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await tagCard.evaluate(card => card === document.activeElement), true);
   await tags.getByRole("button", { name: "Manage", exact: true }).click();
   await tags.getByRole("button", { name: "Select all", exact: true }).click();
   const selectedTagsCount = tags.getByText("2 selected", { exact: true });

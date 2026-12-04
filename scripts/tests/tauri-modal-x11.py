@@ -1,4 +1,4 @@
-"""Exercise the real Tauri confirmation and backup dialogs in private X11.
+"""Exercise the real Tauri dialogs or history context menu in private X11.
 
 Use a release desktop executable and its sibling dzc CLI. The loopback
 WebKit inspector locates controls in the real page. X11 input opens the
@@ -41,25 +41,28 @@ class X11Input:
         if not self.display:
             raise ValueError("Could not open the private X11 display")
 
-    def click(self, x, y):
+    def click(self, x, y, button=1):
         if not (self.xtest.XTestFakeMotionEvent(self.display, -1, x, y, 0)
-                and self.xtest.XTestFakeButtonEvent(self.display, 1, 1, 0)
-                and self.xtest.XTestFakeButtonEvent(self.display, 1, 0, 0)):
+                and self.xtest.XTestFakeButtonEvent(self.display, button, 1, 0)
+                and self.xtest.XTestFakeButtonEvent(self.display, button, 0, 0)):
             raise ValueError("Could not send an X11 click")
         self.x11.XSync(self.display, False)
 
-    def escape(self):
-        code = self.x11.XKeysymToKeycode(self.display, 0xFF1B)
+    def key(self, keysym):
+        code = self.x11.XKeysymToKeycode(self.display, keysym)
         if not (code and self.xtest.XTestFakeKeyEvent(self.display, code, 1, 0)
                 and self.xtest.XTestFakeKeyEvent(self.display, code, 0, 0)):
-            raise ValueError("Could not send X11 Escape")
+            raise ValueError(f"Could not send X11 key {keysym:#x}")
         self.x11.XSync(self.display, False)
+
+    def escape(self):
+        self.key(0xFF1B)
 
     def close(self):
         self.x11.XCloseDisplay(self.display)
 
 
-def exercise(binary, output, published):
+def exercise(binary, output, published, history_menus):
     env = profile_environment(output / "profile")
     marker = "DezirClip synthetic modal acceptance"
     cli = binary.with_name("dzc")
@@ -69,6 +72,8 @@ def exercise(binary, output, published):
     with sqlite3.connect(database) as db:
         db.execute("UPDATE settings SET value='liquid-glass' WHERE key='app.theme'")
         db.execute("INSERT OR REPLACE INTO settings VALUES ('app.color_mode','light')")
+        if history_menus:
+            db.execute("UPDATE settings SET value='350' WHERE key='app.window_width'")
 
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -81,7 +86,7 @@ def exercise(binary, output, published):
          owned_process([binary], output / "desktop.log", env) as desktop:
         target = wait_for(lambda: target_path(port), "WebKit inspector did not connect", desktop)
         window = wait_for(lambda: visible_window(desktop.pid), "DezirClip window did not appear", desktop)
-        summary = inspect_dialogs(port, target, window, desktop, env, marker, published)
+        summary = inspect_dialogs(port, target, window, desktop, env, marker, published, history_menus)
 
     with sqlite3.connect(database) as db:
         if db.execute("SELECT content FROM clipboard_history").fetchall() != [(marker,)]:
@@ -93,7 +98,7 @@ def exercise(binary, output, published):
     print(json.dumps(summary))
 
 
-def inspect_dialogs(port, target, window, desktop, env, marker, published):
+def inspect_dialogs(port, target, window, desktop, env, marker, published, history_menus):
     url = f"ws://127.0.0.1:{port}{target}"
     with closing(X11Input()) as inputs, \
          closing(websocket.create_connection(url, suppress_origin=True, timeout=15)) as connection:
@@ -102,7 +107,7 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published):
         def run(script, *args):
             return inspector.evaluate("(function () {" + script + "}).apply(null," + json.dumps(args) + ")")
 
-        def click(selector, title=None, text=None, root=None):
+        def click(selector, title=None, text=None, root=None, button=1):
             def locate():
                 return run("""
                     const [selector, title, text, root] = arguments;
@@ -123,7 +128,7 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published):
             x, y = wait_for(locate, f"Could not find {title or text or selector}", desktop)
             frame = subprocess.check_output(["xwininfo", "-id", window], text=True, env=env, timeout=5)
             origin = dict(re.findall(r"Absolute upper-left ([XY]):\s+(-?\d+)", frame))
-            inputs.click(int(origin["X"]) + x, int(origin["Y"]) + y)
+            inputs.click(int(origin["X"]) + x, int(origin["Y"]) + y, button)
 
         def active_is(selector, title=None, text=None):
             return run("""
@@ -132,6 +137,9 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published):
                 return element.matches(selector) && (title === null || element.title === title) &&
                     (text === null || element.textContent.trim() === text);
             """, selector, title, text)
+
+        if history_menus:
+            return inspect_history_menu(run, click, active_is, inputs, desktop, marker, published)
 
         def dismiss(selector):
             wait_for(lambda: run("return document.hasFocus();"),
@@ -232,16 +240,84 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published):
         return summary
 
 
+def inspect_history_menu(run, click, active_is, inputs, desktop, marker, published):
+    card = "[data-test-clipboard-item]"
+    root = ".item-context-menu"
+    menu = root + '[role="menu"]'
+    privacy = '[data-choice="privacy"]'
+    transforms = '[data-choice="transforms"]'
+    submenu = ".item-context-menu__submenu"
+    click(card + " .content-preview", text=marker, button=3)
+    root_paint = wait_for(lambda: run("""
+        const panel = document.querySelector(arguments[0]);
+        if (!panel?.getClientRects().length ||
+            !document.documentElement.matches('.theme-liquid-glass.light-mode:not(.is-dragging)')) return null;
+        const paint = getComputedStyle(panel);
+        return { background: paint.backgroundColor, border: paint.borderRadius, shadow: paint.boxShadow,
+                 blur: paint.backdropFilter, theme: document.documentElement.className };
+    """, root), "The history menu did not open after a physical right-click", desktop)
+    if published:
+        return {"root_paint": root_paint}
+
+    wait_for(lambda: run("return document.hasFocus();"), "The history menu did not gain WebView focus", desktop)
+    wait_for(lambda: active_is(menu + ' [data-choice="copy"]'),
+             "The initial history menu item did not take focus", desktop)
+
+    def open_branch(branch, name):
+        wait_for(lambda: active_is(menu + " " + branch), name + " did not take focus", desktop)
+        inputs.key(0xFF53)  # Right
+        geometry = wait_for(lambda: run("""
+            const parent = document.querySelector(arguments[0]);
+            const child = parent?.querySelector(arguments[1]);
+            if (!child?.matches(':popover-open') || !child.contains(document.activeElement)) return null;
+            const bounds = panel => {
+                const {left, right, top, bottom, width} = panel.getBoundingClientRect();
+                return {left, right, top, bottom, width};
+            };
+            return { parent: bounds(parent), child: bounds(child), viewport: [innerWidth, innerHeight],
+                     first: document.activeElement.dataset.choice };
+        """, menu, submenu), name + " did not open into a focused submenu", desktop)
+        parent, child = geometry["parent"], geometry["child"]
+        width, height = geometry["viewport"]
+        if (child["width"] < min(150, (width - 20) / 2) or
+                (child["left"] < parent["right"] and child["right"] > parent["left"]) or
+                not (0 <= child["left"] < child["right"] <= width and 0 <= child["top"] < child["bottom"] <= height)):
+            raise ValueError(f"{name} did not open adjacent and inside the window: {geometry}")
+        inputs.escape()
+        wait_for(lambda: active_is(menu + " " + branch) and
+                 run("return !document.querySelector(arguments[0]);", submenu),
+                 "Escape did not return focus from " + name, desktop)
+        return geometry
+
+    inputs.key(0xFF57)  # End
+    privacy_result = open_branch(privacy, "Privacy management")
+    inputs.key(0xFF52)  # Up
+    transform_result = open_branch(transforms, "Text transformations")
+    inputs.escape()
+    wait_for(lambda: active_is(card) and run("return !document.querySelector(arguments[0]);", menu),
+             "Escape did not return focus to the card", desktop)
+
+    click(card + " .content-preview", text=marker, button=3)
+    click(menu + ' [data-choice="qrCode"]')
+    wait_for(lambda: run("""
+        const image = document.querySelector('.qr-dialog img');
+        return image?.complete && image.naturalWidth > 0;
+    """), "The physical QR menu action did not render its result", desktop)
+    return {"root_paint": root_paint, "privacy": privacy_result, "transforms": transform_result,
+            "escape_restored_card": True, "qr_rendered": True}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--published-library", action="store_true")
+    parser.add_argument("--history-menus", action="store_true")
     parser.add_argument("--inside-private-x11", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.inside_private_x11:
         args.output.mkdir()
-        exercise(args.binary.resolve(strict=True), args.output.resolve(), args.published_library)
+        exercise(args.binary.resolve(strict=True), args.output.resolve(), args.published_library, args.history_menus)
     else:
         subprocess.run(["dbus-run-session", "--", "xvfb-run", "-a", sys.executable, *sys.argv,
                         "--inside-private-x11"], check=True)

@@ -48,9 +48,9 @@ export function ItemContextMenu({
   const binary = contentType === "image" || contentType === "video" || contentType === "file" || contentType === "files";
   const actions = new Map<string, () => void>();
   const items: MenuOption[] = [];
-  const action = (id: string, label: string, invoke?: () => void, behavior?: Pick<MenuOption, "disabled" | "keepOpen">) => {
+  const action = (id: string, label: string, invoke?: () => void, keepOpen?: boolean) => {
     if (invoke) actions.set(id, invoke);
-    return { id, label, ...behavior };
+    return { id, label, keepOpen };
   };
 
   items.push(action("copy", "复制", () => onCopy?.(false)));
@@ -65,7 +65,7 @@ export function ItemContextMenu({
   if (contentType === "image") {
     if (entry && entry.id > 0) {
       items.push(action("ocr", ocrRunning ? labels.context_ocr_running : labels.native_ocr_recognize,
-        onOcr, { keepOpen: true, disabled: ocrRunning }));
+        onOcr, true));
     }
     if (ocrReady) items.push(action("pasteOcr", labels.native_ocr_copy, onPasteOcr));
     items.push(action("imageBase64", "转为 Base64", onImageBase64));
