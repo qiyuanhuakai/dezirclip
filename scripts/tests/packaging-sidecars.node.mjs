@@ -95,14 +95,20 @@ function assertReleaseSourceRouting(workflow) {
   const desktopUpload = releaseJob(workflow, "upload-desktop");
   assert.match(desktopUpload, /^    if: github\.event_name == 'push'$/m);
   assert.match(desktopUpload, /^    needs: \[create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64\]$/m);
+  const publishedSeal = releaseJob(workflow, "verify-published-seal");
   const review = releaseJob(workflow, "review-dual-seal");
   const recover = releaseJob(workflow, "recover-dual-release");
-  for (const job of [review, recover]) {
+  for (const job of [publishedSeal, review, recover]) {
     assert.match(job, /github.event_name == 'workflow_dispatch'/);
-    assert.match(job, /inputs\.mode == 'resume-dual-draft'/);
-    assert.match(job, /test "\$GITHUB_REF" = refs\/heads\/master/);
     assert.match(job, /RELEASE_RUN: \$\{\{ inputs\.release-run-id \}\}/);
     assert.match(job, /RELEASE_ATTEMPT: \$\{\{ inputs\.release-run-attempt \}\}/);
+  }
+  assert.match(publishedSeal, /inputs\.mode == 'verify-published-seal'/);
+  assert.match(publishedSeal, /permissions:\n      actions: read\n      contents: read\n/);
+  assert.match(publishedSeal, /updater-release\.mjs verify-published-seal "\$RELEASE_TAG" "\$RELEASE_RUN" "\$RELEASE_ATTEMPT"/);
+  for (const job of [review, recover]) {
+    assert.match(job, /inputs\.mode == 'resume-dual-draft'/);
+    assert.match(job, /test "\$GITHUB_REF" = refs\/heads\/master/);
   }
   assert.equal([...review.matchAll(/RELEASE_RUN: \$\{\{ inputs\.release-run-id \}\}/g)].length, 2);
   assert.equal([...review.matchAll(/RELEASE_ATTEMPT: \$\{\{ inputs\.release-run-attempt \}\}/g)].length, 2);
@@ -307,7 +313,13 @@ test("release source routing rejects tag mismatch, lost recovery identity or ret
     ["lost prerequisite source", value => value.replace("RELEASE_SOURCE: ${{ needs.create-release.outputs.source }}", "RELEASE_SOURCE: ${{ github.ref_name }}")],
     ["publishes around seal", value => value.replace("needs: [create-release, seal-candidate]", "needs: [create-release]")],
     ["lost immutable asset identity", value => value.replace("SEAL_ID: ${{ needs.seal-candidate.outputs.asset_id }}", "SEAL_ID: 1")],
-    ["lost original attempt", value => value.replace("RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}", "RELEASE_ATTEMPT: 1")],
+    ...["verify-published-seal", "review-dual-seal", "recover-dual-release"].map(job => [
+      "lost original attempt in " + job,
+      value => {
+        const section = "\n  " + job + ":" + releaseJob(value, job);
+        return value.replace(section, section.replace("RELEASE_ATTEMPT: ${{ inputs.release-run-attempt }}", "RELEASE_ATTEMPT: 1"));
+      },
+    ]),
     ["publication bypasses interrupted seal review", value => value.replace("    needs: review-dual-seal", "")],
     ["Windows installer check waits on ARM64 too", value => value.replace("[publish-desktop-windows-x64, plan-rehearsed-runtime]", "[publish-desktop-windows-x64, publish-desktop-windows-arm64, plan-rehearsed-runtime]")],
     ["loses the Windows ARM64 upload prerequisite", value => value.replace("[create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64]", "[create-release, publish-desktop, publish-desktop-windows-x64]")],
