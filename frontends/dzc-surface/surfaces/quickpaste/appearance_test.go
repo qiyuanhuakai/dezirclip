@@ -224,7 +224,18 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			if !found {
 				t.Fatal("missing Link category")
 			}
-			frame.Move(linkSector.X+linkSector.W/2, linkSector.Y+linkSector.H/2)
+			x, y := linkSector.X+linkSector.W/2, linkSector.Y+linkSector.H/2
+			frame.Move(x, y)
+			frame.Frame()
+			if p.ringKind != "url" {
+				t.Fatal("pointer movement did not highlight the link category")
+			}
+			p.chooseRingKind("text")
+			frame.Frame()
+			if p.ringKind != "text" {
+				t.Fatal("the stationary pointer changed the category")
+			}
+			frame.ClickAt(x, y)
 			frame.Frame()
 			_, linkVisible := frame.Find("Example URL")
 			_, textVisible := frame.Find("Text clip")

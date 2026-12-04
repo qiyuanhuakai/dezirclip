@@ -9,7 +9,9 @@ import { useQuickPasteController, type QuickPastePlacement } from "../hooks/useQ
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { PrivacyStatusBanner } from "../../../shared/components/PrivacyStatusBanner";
 import { translations } from "../../../locales";
-import { QuickPastePanel, QuickPasteSearch, QuickPasteRow, QuickPasteRings, type QuickPasteDock } from "@deziro/ui-react";
+import { QuickPastePanel, QuickPasteSearch, QuickPasteRow } from "@deziro/ui-react";
+import { RadialMenu, type RadialDock } from "@deziro/ui-react/patterns";
+import "@deziro/ui-react/styles/components/quick-paste-rings.css";
 
 const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   _props,
@@ -20,7 +22,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
   const t = (key: string) => messages[key] ?? key;
   const [copyOnly, setCopyOnly] = useState(false);
   const [manualPaste, setManualPaste] = useState(false);
-  const [dock, setDock] = useState<QuickPasteDock>("");
+  const [dock, setDock] = useState<RadialDock>("");
   const [tucked, setTucked] = useState(false);
   const ringDragging = useRef(false);
   const placementRevision = useRef<string | null>(null);
@@ -52,22 +54,10 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
     return entry.preview?.trim() || (label ? t(label) : "—");
   };
 
-  function highlightRingSector(event: PointerEvent<HTMLDivElement>) {
-    if (!ring || tucked || layerDrag.current || ringDragging.current || event.pointerType !== "mouse") return;
-    if (!(event.target instanceof Element)) return;
-    // Resizing the surface can dispatch pointer-enter over a new sector even
-    // while the pointer is stationary on the edge tab. Follow motion instead.
-    const sector = event.target.closest(".quick-paste-ring button");
-    if (!sector?.parentElement) return;
-    const index = Array.from(sector.parentElement.children).indexOf(sector);
-    if (sector.classList.contains("quick-paste-ring__category")) {
-      const category = QUICK_PASTE_CATEGORIES[index];
-      if (category) controller.chooseCategory(view, category[0]);
-    } else {
-      const entry = filtered[index];
-      if (entry) controller.highlight(view, entry);
-    }
-  }
+  // Resizing can place an item under a stationary pointer on the edge tab.
+  // Only motion over a sector changes the highlighted item.
+  const canHighlight = (event: PointerEvent<HTMLButtonElement>) =>
+    !tucked && !layerDrag.current && !ringDragging.current && event.pointerType === "mouse";
 
   useEffect(() => {
     document.body.classList.add("quick-paste");
@@ -166,7 +156,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
       timer = setTimeout(() => {
         if (placementRevision.current !== revision) return;
         ringDragging.current = false;
-        void invoke<[QuickPasteDock | null, number | null] | null>("dock_quick_paste_ring", { currentDock: dock || null })
+        void invoke<[RadialDock | null, number | null] | null>("dock_quick_paste_ring", { currentDock: dock || null })
           .then(placement => {
             if (!stopped && placement && placementRevision.current === revision) {
               setDock(placement[0] ?? "");
@@ -196,7 +186,6 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
 
   return (
     <QuickPastePanel className={ring ? "quick-paste-window--rings" : undefined}
-      onPointerMove={highlightRingSector}
       onPointerEnter={event => {
         if (event.pointerType !== "mouse") return;
         ringPointerOver.current = true;
@@ -247,7 +236,7 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
             layerDrag.current = null;
             const { clientX: x, clientY: y } = event;
             if (Math.hypot(x - drag.x, y - drag.y) < 4) return;
-            void invoke<[QuickPasteDock | null, number | null] | null>("dock_quick_paste_ring", {
+            void invoke<[RadialDock | null, number | null] | null>("dock_quick_paste_ring", {
               dropPoint: { x, y, revision: drag.revision },
             }).then(placement => {
               if (placement && layerRevision.current === drag.revision) {
@@ -262,12 +251,32 @@ const QuickPasteWindow = forwardRef<HTMLDivElement>(function QuickPasteWindow(
           aria-label={t("quick_paste_tuck")} title={t("quick_paste_tuck")} onClick={() => void tuckRing(true)}>
           <span aria-hidden="true" />
         </button>}
-        <QuickPasteRings dock={dock} entrySlots={entrySlots} categoryLabel={t("quick_paste_categories")} entryLabel={t(manualPaste ? "quick_paste_copy_entry" : "quick_paste_entries")}
-        categories={QUICK_PASTE_CATEGORIES.map(([id, labelKey]) => ({ id, label: t(labelKey), compactLabel: id === "rich_text" ? t("quick_paste_rich_short") : t(labelKey), active: activeCategory === id,
-          onSelect: () => controller.chooseCategory(view, id) }))}
-        entries={filtered.map((entry, i) => ({ id: entry.id, label: previewLabel(entry),
-          detail: entry.source_app, active: i === activeIndex,
-          onSelect: () => void controller.paste(view, entry) }))} />
+        <RadialMenu dock={dock}
+          inner={{
+            label: t("quick_paste_categories"),
+            items: QUICK_PASTE_CATEGORIES.map(([id, labelKey]) => ({
+              id, label: t(labelKey), compactLabel: id === "rich_text" ? t("quick_paste_rich_short") : t(labelKey),
+              active: activeCategory === id,
+              onSelect: () => controller.chooseCategory(view, id),
+              onPointerMove: event => { if (canHighlight(event)) controller.chooseCategory(view, id); },
+            })),
+          }}
+          outer={{
+            label: t(manualPaste ? "quick_paste_copy_entry" : "quick_paste_entries"),
+            slots: entrySlots,
+            items: filtered.map((entry, i) => ({
+              id: entry.id, label: previewLabel(entry), detail: entry.source_app, active: i === activeIndex,
+              onSelect: () => void controller.paste(view, entry),
+              onPointerMove: event => { if (canHighlight(event)) controller.highlight(view, entry); },
+            })),
+          }}
+          classNames={{
+            root: "quick-paste-ring" + (dock ? " quick-paste-ring--" + dock : ""),
+            inner: "quick-paste-ring__category",
+            outer: "quick-paste-ring__entry",
+            label: "quick-paste-ring__label",
+            empty: "quick-paste-ring__empty-sector",
+          }} />
       </>
       : <div
         ref={setListRef}

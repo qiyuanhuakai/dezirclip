@@ -786,17 +786,30 @@ try {
   await ringLink.dispatchEvent("pointerover", { pointerType: "mouse", bubbles: true });
   assert.equal(await ringLink.getAttribute("aria-pressed"), "false", "layout-only pointer entry must keep the selected category");
   await ringText.waitFor({ timeout: 5000 });
-  const linkPoint = await ringLink.evaluate(sector => {
-    const label = sector.querySelector(".quick-paste-ring__label")?.getBoundingClientRect();
+  const sectorPoint = sector => sector.evaluate(button => {
+    const label = button.querySelector(".quick-paste-ring__label")?.getBoundingClientRect();
     if (!label) throw new Error("Quick Paste link sector has no label");
-    const bounds = sector.getBoundingClientRect();
+    const bounds = button.getBoundingClientRect();
     return {
-      x: label.left + label.width / 2 - bounds.left - sector.clientLeft,
-      y: label.top + label.height / 2 - bounds.top - sector.clientTop,
+      x: label.left + label.width / 2 - bounds.left - button.clientLeft,
+      y: label.top + label.height / 2 - bounds.top - button.clientTop,
     };
   });
-  await ringLink.hover({ position: linkPoint, timeout: 5000 });
-  await page.getByRole("button", { name: "Quick paste link", exact: true }).waitFor({ timeout: 5000 });
+  await ringLink.hover({ position: await sectorPoint(ringLink), timeout: 5000 });
+  const linkEntry = page.getByRole("button", { name: "Quick paste link", exact: true });
+  await linkEntry.waitFor({ timeout: 5000 });
+
+  await page.setViewportSize({ width: 440, height: 224 });
+  await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("ring", "94", "top"));
+  const topRing = page.locator('[data-radial-dock="top"]');
+  await topRing.waitFor({ timeout: 5000 });
+  await ringText.waitFor({ timeout: 5000 });
+  await ringLink.hover({ position: await sectorPoint(ringLink), timeout: 5000 });
+  await linkEntry.waitFor({ timeout: 5000 });
+  await linkEntry.click({ position: await sectorPoint(linkEntry), timeout: 5000 });
+  await page.waitForFunction(() => window.__dezirclipSmokeQuickPastes.length === 3, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeQuickPastes.at(-1)),
+    { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "94" });
   await page.setViewportSize(fullViewport);
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control";

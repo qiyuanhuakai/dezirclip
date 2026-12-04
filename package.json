@@ -28,7 +28,7 @@
     "build:portable": "tauri build --no-bundle --features portable && pnpm run tauri:prepare-sidecars --portable --release --phase portable && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1"
   },
   "dependencies": {
-    "@deziro/ui-react": "git+https://github.com/qiyuanhuakai/deziro-ui.git#0cdd073b2d91314cd92ddbda1c3a1aea7aa8d2fc&path:packages/ui-react",
+    "@deziro/ui-react": "github:qiyuanhuakai/deziro-ui#d8e54c96373c9eefe0137fa3ec66e9e33b569058&path:packages/ui-react",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",

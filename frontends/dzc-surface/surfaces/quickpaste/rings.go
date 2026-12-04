@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 var ringCategories = []string{"text", "image", "file", "url", "code", "video", "rich_text"}
@@ -379,7 +379,7 @@ func ringSlots(value *int64, dock string) int {
 	return fallback
 }
 
-func (p *Panel) drawRings(c *ui.Context, kit uikit.Kit, tint ui.Color, rows *quickpaste.View, pointerMoved bool) {
+func (p *Panel) drawRings(c *ui.Context, tint ui.Color, rows *quickpaste.View, pointerMoved bool) {
 	if p.ringKind == "" {
 		for i := range rows.Len(&p.model) {
 			row, ok := rows.Row(&p.model, i)
@@ -400,23 +400,29 @@ func (p *Panel) drawRings(c *ui.Context, kit uikit.Kit, tint ui.Color, rows *qui
 			p.model.Selected = indices[0]
 		}
 	}
-	categories := make([]uikit.QuickPasteRingItem, 0, len(ringCategories))
+	categories := make([]patterns.RadialItem, 0, len(ringCategories))
 	for _, kind := range ringCategories {
-		categories = append(categories, uikit.QuickPasteRingItem{
+		selectCategory := func() {
+			if p.ringKind != kind {
+				p.chooseRingKind(kind)
+				c.Invalidate()
+			}
+		}
+		categories = append(categories, patterns.RadialItem{
 			Key: kind, Label: p.word("kind_" + kind), CompactLabel: p.compactRingLabel(kind), Active: activeKind == kind,
+			Select: selectCategory,
 			Hover: func() {
-				if pointerMoved && p.ringKind != kind {
-					p.chooseRingKind(kind)
-					c.Invalidate()
+				if pointerMoved {
+					selectCategory()
 				}
 			},
 		})
 	}
-	entries := make([]uikit.QuickPasteRingItem, 0, len(indices))
+	entries := make([]patterns.RadialItem, 0, len(indices))
 	clicked := -1
 	for _, index := range indices {
 		row, _ := rows.Row(&p.model, index)
-		entries = append(entries, uikit.QuickPasteRingItem{
+		entries = append(entries, patterns.RadialItem{
 			Key: strconv.FormatInt(row.ID, 10), Label: row.Text, Detail: row.SourceApp, Active: p.model.Selected == index,
 			Select: func() {
 				if p.model.CanSelect() {
@@ -431,7 +437,11 @@ func (p *Panel) drawRings(c *ui.Context, kit uikit.Kit, tint ui.Color, rows *qui
 			},
 		})
 	}
-	kit.QuickPasteRings(c, p.ringDock, p.ringSlots, tint, categories, entries)
+	patterns.RadialMenu(c, patterns.RadialMenuOptions{
+		Dock: patterns.RadialDock(p.ringDock), Fill: tint,
+		Inner: patterns.RadialBand{Items: categories, Slots: len(categories)},
+		Outer: patterns.RadialBand{Items: entries, Slots: p.ringSlots},
+	})
 	if clicked >= 0 {
 		p.model.Selected = clicked
 		p.paste(rows)

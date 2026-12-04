@@ -705,7 +705,7 @@ func (p *Panel) view(c *ui.Context) {
 		p.pointerKnown, p.pointerX, p.pointerY = over, x, y
 		background.A = uint8(0.82*255 + 0.18*float64(background.A) + .5)
 		layer.Children(func() {
-			p.drawRings(c, kit, background, rows, moved)
+			p.drawRings(c, background, rows, moved)
 			p.drawRingGrip(c, layer.Bounds(), background)
 			if p.ringDock != "" {
 				p.drawRingEdgeToggle(c, layer.Bounds(), background, false)
