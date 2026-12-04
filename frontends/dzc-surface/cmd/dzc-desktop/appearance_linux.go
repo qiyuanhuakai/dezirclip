@@ -43,6 +43,30 @@ func dockingAvailable() bool {
 	return !nativeWaylandRequested() || platform.SupportsLayerOutput()
 }
 
+func showDockedMain(w *mygo.Window, bounds mygo.Rectangle) {
+	display := mygo.Screen.DisplayMatching(bounds)
+	point := mygo.Point{X: bounds.X, Y: bounds.Y}
+	if nativeWaylandRequested() {
+		point = platform.VisiblePosition(bounds, display.WorkArea, true)
+		w.SetPosition(point.X, point.Y)
+		w.Show()
+		return
+	}
+	screen := display.Bounds
+	if max(bounds.X, screen.X) >= min(bounds.X+bounds.Width, screen.X+screen.Width) ||
+		max(bounds.Y, screen.Y) >= min(bounds.Y+bounds.Height, screen.Y+screen.Height) {
+		point = platform.VisiblePosition(bounds, display.WorkArea, true)
+	}
+	platform.MoveX11Window(w, point)
+	w.Show()
+	platform.MoveX11Window(w, point)
+}
+
+func readDockPointer() (mygo.Point, bool, bool) {
+	point, mask, ok := platform.RootPointer()
+	return point, mask&(7<<8) != 0, ok
+}
+
 func readDockSample(w *mygo.Window) (dockSample, bool) {
 	if nativeWaylandRequested() {
 		if !platform.IsLayerShell(w) {
@@ -54,8 +78,8 @@ func readDockSample(w *mygo.Window) (dockSample, bool) {
 			window: bounds, monitor: mygo.Screen.DisplayMatching(bounds).Bounds, inside: inside, pressed: pressed,
 		}, true
 	}
-	p, mask, ok := platform.RootPointer()
-	if !ok || mask&(7<<8) != 0 {
+	p, pressed, ok := readDockPointer()
+	if !ok || pressed {
 		return dockSample{}, false
 	}
 	bounds := w.Bounds()

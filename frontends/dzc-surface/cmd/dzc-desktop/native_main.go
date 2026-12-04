@@ -492,7 +492,13 @@ func (n *nativeMain) reveal(session context.Context, request uint64, state proto
 	defer cancel()
 	ok, _ := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch, followPointer)
 	n.update(session, func() {
-		if ok && n.resume == request {
+		if n.resume != request {
+			return
+		}
+		if ok {
+			n.resume = 0
+		} else if n.shell.dock.hidden && n.shell.lifecycle.PendingResume() == request {
+			n.shell.lifecycle.CancelResume()
 			n.resume = 0
 		}
 	})

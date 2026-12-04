@@ -45,8 +45,8 @@ test('Surface proof binds actual source/version/target and raw binary hash', () 
   }
   assert.throws(() => validateBuildProof({ ...proof, identity_verification: 'cross_target_not_executed' }, info, expected, proof.sha256));
   assert.throws(() => validateBuildProof({ ...proof, toolkit_patch: { ...proof.toolkit_patch, strategy: 'modified_module_cache' } }, info, expected, proof.sha256));
-  assert.throws(() => validateBuildProof({ ...proof, toolkit_patch: { ...proof.toolkit_patch, upstream_app_sha256: 'd'.repeat(64) } }, info, expected, proof.sha256));
-  assert.throws(() => validateBuildProof({ ...proof, toolkit_patch: { ...proof.toolkit_patch, patched_app_sha256: 'd'.repeat(64) } }, info, expected, proof.sha256));
+  assert.throws(() => validateBuildProof({ ...proof, toolkit_patch: { ...proof.toolkit_patch, source_revision: 'd'.repeat(40) } }, info, expected, proof.sha256));
+  assert.throws(() => validateBuildProof({ ...proof, toolkit_patch: { ...proof.toolkit_patch, module_sum: 'h1:different-module' } }, info, expected, proof.sha256));
   assert.throws(() => validateBuildProof({ ...proof, toolkit_patch: { ...proof.toolkit_patch, changed_files: [] } }, info, expected, proof.sha256));
 });
 

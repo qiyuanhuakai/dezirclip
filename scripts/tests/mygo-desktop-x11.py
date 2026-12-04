@@ -900,6 +900,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             window.move(0,140)
             screen.get_display().sync()
             wait_for(lambda: window.get_frame_extents().x <= 5, 'Test window did not reach left edge')
+            expected_frame = window.get_frame_extents()
             assert atspi.Action.do_action(dock, 0)
             wait_for(lambda: db.execute("SELECT value FROM settings WHERE key='app.edge_docking'").fetchone() == ('true',),
                      'Edge docking preference not committed')
@@ -919,6 +920,21 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
             pointer.warp(screen, 1, 180)
             screen.get_display().sync()
             wait_for(lambda: visible_main_window(resident, executable), 'Hover did not restore the docked window')
+
+            def restored_frame():
+                frame = window.get_frame_extents()
+                return abs(frame.x - expected_frame.x) <= 5 and abs(frame.y - expected_frame.y) <= 5 \
+                    and (frame.width, frame.height) == (expected_frame.width, expected_frame.height)
+
+            wait_for(restored_frame, 'Hover moved or resized the docked window')
+            for _ in range(2):
+                pointer.warp(screen, screen.get_width()-15, 180)
+                screen.get_display().sync()
+                wait_for(lambda: not visible_main_window(resident, executable), 'Repeated docking did not retract')
+                pointer.warp(screen, 1, 180)
+                screen.get_display().sync()
+                wait_for(lambda: visible_main_window(resident, executable) and restored_frame(),
+                         'Repeated docking lost the saved position or size')
             assert atspi.Action.do_action(wait_for(lambda: find_item('Edge Docking'), 'Restored settings missing'), 0)
             wait_for(lambda: db.execute("SELECT value FROM settings WHERE key='app.edge_docking'").fetchone() == ('false',),
                      'Turning off docking did not persist')
