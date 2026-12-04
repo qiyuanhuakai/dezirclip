@@ -45,12 +45,12 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 	if state.info != nil {
 		info = *state.info
 	}
-	n.cliHeading(c, kit, "dzc_cli", "dzc_cli_hint")
+	n.cliHeading(c, kit, n.text("dzc_cli"), n.text("dzc_cli_hint"))
 	if info.Path != "" {
-		n.cliValue(c, kit, "cli_path", profileDisplayPath(info.Path), true)
+		cliValue(c, kit, n.text("cli_path"), profileDisplayPath(info.Path), true)
 	}
 	if info.Version != "" {
-		n.cliValue(c, kit, "cli_version", info.Version, false)
+		cliValue(c, kit, n.text("cli_version"), info.Version, false)
 	}
 	status := n.cliStatus(info)
 	kit.SettingsField(c.Key("cli-status"), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
@@ -62,9 +62,9 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 		})
 	})
 	if info.PathConflict && info.PathCLI != "" {
-		n.cliValue(c, kit, "cli_path_active_path", profileDisplayPath(info.PathCLI), true)
+		cliValue(c, kit, n.text("cli_path_active_path"), profileDisplayPath(info.PathCLI), true)
 		if info.PathVersion != "" {
-			n.cliValue(c, kit, "cli_path_active_version", info.PathVersion, false)
+			cliValue(c, kit, n.text("cli_path_active_version"), info.PathVersion, false)
 		}
 	}
 	if state.notice != "" {
@@ -72,25 +72,24 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 			cliDetailText(c, state.notice).Role(ui.RoleStatus)
 		})
 	}
-	n.cliHeading(c, kit, "agent_skill", "agent_skill_hint")
-	n.cliGuide(c, kit, "skill_cli", "dzc-cli", profileDisplayPath(info.CLIGuide), "open-cli-guide")
-	n.cliGuide(c, kit, "skill_theme", "dezirclip-theme", profileDisplayPath(info.ThemeGuide), "open-theme-guide")
+	n.cliHeading(c, kit, n.text("agent_skill"), n.text("agent_skill_hint"))
+	n.cliGuide(c, kit, n.text("skill_cli"), "dzc-cli", profileDisplayPath(info.CLIGuide), "open-cli-guide")
+	n.cliGuide(c, kit, n.text("skill_theme"), "dezirclip-theme", profileDisplayPath(info.ThemeGuide), "open-theme-guide")
 }
 
-func (n *nativeMain) cliHeading(c *ui.Context, kit uikit.Kit, key, helpKey string) {
-	title := n.text(key)
-	kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{}).MinHeight(34).ColumnSpan(-1).Children(func() {
-		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), n.text(helpKey)).Grow(1)
+func (n *nativeMain) cliHeading(c *ui.Context, kit uikit.Kit, title, description string) {
+	kit.SettingsField(c.Key(title), uikit.SettingsFieldOptions{}).MinHeight(34).ColumnSpan(-1).Children(func() {
+		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), description).Grow(1)
 	})
 }
 
-func (n *nativeMain) cliValue(c *ui.Context, kit uikit.Kit, key, value string, path bool) {
-	row := kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34)
+func cliValue(c *ui.Context, kit uikit.Kit, label, value string, path bool) {
+	row := kit.SettingsField(c.Key(label), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34)
 	if path {
 		row.ColumnSpan(-1)
 	}
 	row.Children(func() {
-		kit.SettingsDetailLabel(c, n.text(key))
+		kit.SettingsDetailLabel(c, label)
 		if path {
 			ui.Column(c).Width(180).MaxWidthPercent(100).Grow(1.17).Shrink(0).Children(func() {
 				cliDetailText(c, value).FillWidth().Tooltip(value).Selectable()
@@ -101,9 +100,9 @@ func (n *nativeMain) cliValue(c *ui.Context, kit uikit.Kit, key, value string, p
 	})
 }
 
-func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, key, fallback, path, action string) {
-	label, open := n.text(key), n.text("open_skill_folder")
-	kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
+func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, label, fallback, path, action string) {
+	open := n.text("open_skill_folder")
+	kit.SettingsField(c.Key(fallback), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
 		ui.Column(c).MinWidth(0).Grow(1).Children(func() {
 			kit.SettingsLabel(c, label).Wrap()
 			if path == "" {
