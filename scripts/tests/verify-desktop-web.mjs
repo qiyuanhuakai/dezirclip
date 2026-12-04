@@ -465,6 +465,10 @@ try {
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   await page.getByText("Use Win+V Shortcut", { exact: true }).waitFor({ timeout: 5000 });
+  const captureFilesToggle = page.getByRole("checkbox", { name: "Capture file copies", exact: true });
+  await page.locator("label.switch").filter({ has: captureFilesToggle }).waitFor({ timeout: 5000 });
+  await captureFilesToggle.focus();
+  assert.equal(await captureFilesToggle.evaluate(input => input.ownerDocument.activeElement === input), true);
   assert.equal(await page.evaluate(() => window.__dezirclipSmokeQueueCalls.reads), 0);
   const sequential = page.locator("label.switch").filter({
     has: page.getByRole("checkbox", { name: "Sequential Paste Mode" }),
@@ -476,6 +480,9 @@ try {
   await queueStatus.waitFor({ state: "hidden", timeout: 5000 });
   await silentStart.waitFor({ state: "attached", timeout: 5000 });
   await restartAsAdmin.waitFor({ state: "attached", timeout: 5000 });
+  for (const name of ["Show Search Box", "Show Back-to-Top Button", "Stickers Toggle", "Arrow Key Selection"]) {
+    await page.getByRole("checkbox", { name, exact: true }).waitFor({ state: "attached", timeout: 5000 });
+  }
   const hiddenReads = await page.evaluate(() => {
     const before = window.__dezirclipSmokeQueueCalls.reads;
     window.__dezirclipSmokeQueueChange();
@@ -511,6 +518,7 @@ try {
   const privacyRecorder = page.getByRole("button", { name: "Toggle privacy session shortcut", exact: true });
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
   await privacyLauncher.waitFor({ timeout: 5000 });
+  await page.getByRole("checkbox", { name: "Privacy Protection", exact: true }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await privacyRecorder.count(), 0);
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
@@ -573,6 +581,7 @@ try {
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   await page.getByText("Screenshot Hotkey", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("checkbox", { name: "OCR Text Recognition", exact: true }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await screenLaunchers.count(), 0);
   await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
   await page.getByRole("group", { name: "Half ring sectors" }).waitFor({ timeout: 5000 });

@@ -237,7 +237,8 @@ const ToolsCaptureSection = ({
             </NativeFeatureBoundary>
             <div className="setting-item">
                 <LabelWithHint label={t("ocr_enabled")} hintKey="ocr_enabled" />
-                <SettingsToggle checked={ocrEnabled} onChange={(e) => { setOcrEnabled(e.target.checked); saveAppSetting("ocr_enabled", String(e.target.checked)); }} />
+                <SettingsToggle aria-label={t("ocr_enabled")} checked={ocrEnabled}
+                    onChange={(e) => { setOcrEnabled(e.target.checked); saveAppSetting("ocr_enabled", String(e.target.checked)); }} />
             </div>
             <CaptureEngineStatus label={t("ocr_status_label")} available={!ocrLoadFailed && Boolean(ocrEngineInfo?.available)}
                 status={ocrLoadFailed ? t("ocr_engine_check_failed") : ocrEngineInfo

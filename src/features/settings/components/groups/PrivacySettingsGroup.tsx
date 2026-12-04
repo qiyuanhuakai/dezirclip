@@ -43,7 +43,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                             label={props.t('privacy_protection')}
                             hintKey="privacy_protection"
                         />
-                        <SettingsToggle checked={props.privacyProtection}
+                        <SettingsToggle aria-label={props.t('privacy_protection')} checked={props.privacyProtection}
                                 onChange={(e) => {
                                     const val = e.target.checked;
                                     props.setPrivacyProtection(val);

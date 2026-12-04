@@ -326,7 +326,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         <div className="item-label-group">
                             <span className="item-label">{props.t(captureFilesSetting.labelKey)}</span>
                         </div>
-                        <SettingsToggle checked={props.captureFiles}
+                        <SettingsToggle aria-label={props.t(captureFilesSetting.labelKey)} checked={props.captureFiles}
                                 onChange={(e) => props.setCaptureFiles(e.target.checked)} />
                     </div>
                     <SettingsToggleField label={props.t("capture_rich_text") || "捕获富文本"} helpLabel={helpLabel}

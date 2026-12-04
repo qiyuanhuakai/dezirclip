@@ -299,7 +299,7 @@ const GeneralSettingsGroup = ({
                         label={t('show_search_box')}
                         hintKey="show_search_box"
                     />
-                    <SettingsToggle checked={showSearchBox}
+                    <SettingsToggle aria-label={t('show_search_box')} checked={showSearchBox}
                             onChange={(e) => {
                                 const enabled = e.target.checked;
                                 setShowSearchBox(enabled);
@@ -311,7 +311,7 @@ const GeneralSettingsGroup = ({
                         label={t('scroll_top_button')}
                         hintKey="scroll_top_button"
                     />
-                    <SettingsToggle checked={scrollTopButtonEnabled}
+                    <SettingsToggle aria-label={t('scroll_top_button')} checked={scrollTopButtonEnabled}
                             onChange={(e) => {
                                 const enabled = e.target.checked;
                                 setScrollTopButtonEnabled(enabled);
@@ -323,7 +323,7 @@ const GeneralSettingsGroup = ({
                         label={t('emoji_panel_enabled') || '表情包开关'}
                         hintKey="emoji_panel_enabled"
                     />
-                    <SettingsToggle checked={emojiPanelEnabled}
+                    <SettingsToggle aria-label={t('emoji_panel_enabled') || '表情包开关'} checked={emojiPanelEnabled}
                             onChange={(e) => {
                                 const enabled = e.target.checked;
                                 setEmojiPanelEnabled(enabled);
@@ -348,7 +348,7 @@ const GeneralSettingsGroup = ({
                         label={t(arrowKeySelectionSetting.labelKey)}
                         hintKey={arrowKeySelectionSetting.labelKey}
                     />
-                    <SettingsToggle checked={arrowKeySelection}
+                    <SettingsToggle aria-label={t(arrowKeySelectionSetting.labelKey)} checked={arrowKeySelection}
                             onChange={(e) => {
                                 const enabled = e.target.checked;
                                 setArrowKeySelection(enabled);
