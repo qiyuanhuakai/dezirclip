@@ -263,10 +263,21 @@ class AcceptanceTests(unittest.TestCase):
                            GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_STEP_SUMMARY=str(path / "summary"),
                            GITHUB_OUTPUT=str(path / "output"),
                            GITHUB_WORKFLOW_REF=f"owner/repo/.github/workflows/{file}@refs/heads/candidate")
+                pending = finished(mode, prefix=prefix)
+                linux = next(job for job in pending if job["name"] == prefix + "Tauri backend (linux-x86_64)")
+                for step in linux["steps"]:
+                    if step["name"] in ("Build standalone CLI and Service for desktop acceptance",
+                                        "Verify MyGo Native history and clipboard on X11"):
+                        step.update(status="pending", conclusion=None)
+                self.assertTrue(any(step["status"] == "pending" for step in linux["steps"]))
+                complete = finished(mode, prefix=prefix)
                 with patch.dict(os.environ, env, clear=True), \
                         patch.object(ci_policy.subprocess, "check_output", return_value=SHA + "\n"), \
-                        patch.object(ci_policy, "workflow_jobs", return_value=finished(mode, prefix=prefix)):
+                        patch.object(ci_policy, "workflow_jobs", side_effect=[pending, complete]) as read_jobs, \
+                        patch.object(ci_policy.time, "sleep") as wait_for_steps:
                     ci_policy.summarize()
+                self.assertEqual(read_jobs.call_count, 2)
+                wait_for_steps.assert_called_once_with(3)
                 receipt = json.loads((path / "source-acceptance.json").read_text(encoding="utf-8"))
                 self.assertEqual((receipt["source_revision"], receipt["run_id"], receipt["run_attempt"]),
                                  (SHA, RUN, ATTEMPT))

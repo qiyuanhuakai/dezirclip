@@ -488,14 +488,17 @@ def summarize():
     run = int(env["GITHUB_RUN_ID"])
     caller_file = env["GITHUB_WORKFLOW_REF"].split("@", 1)[0]
     prefix = "Source acceptance / " if caller_file.endswith("/.github/workflows/release.yml") else ""
-    # GitHub job details can lag behind the scheduler dependency status.
+    # GitHub can still report pending steps after the scheduler has completed their job.
     attempt = int(env["GITHUB_RUN_ATTEMPT"])
-    for check in range(3):
+    transient = {"missing", "queued", "pending", "in_progress"}
+    for delay in (0, 3, 6, 12, 24, 45):
+        if delay:
+            time.sleep(delay)
         jobs = workflow_jobs(env, exact_attempt=mode == "source-acceptance")
         report = evaluate(mode, legacy_installer, jobs, env["CI_REPORTED_SOURCE"], run, attempt, prefix, crash_profile)
-        if check == 2 or all(actual not in ("missing", "queued", "in_progress") for _, _, actual, _ in report):
+        invalid = [actual for _, _, actual, valid in report if not valid]
+        if not invalid or any(actual not in transient for actual in invalid):
             break
-        time.sleep(3)
 
     lines = [f"## CI acceptance · {mode}", "", "| Check | Plan | Result |", "|---|---|---|"]
     lines.extend(f"| {name} | {required} | {actual} |" for name, required, actual, _ in report)
