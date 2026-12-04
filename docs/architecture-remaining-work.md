@@ -731,6 +731,24 @@ GitHub 源码依赖的锁文件时需核对子目录仍在解析记录中，前�
 `455587d0036deb9247ddc73f4a3f680f17dcc056763f0cc3c4afe2cf2cdfb96b`。
 Windows WebView2 实机菜单和其他主题的同口径对照仍待补齐。
 
+### G3 标签页与展开控件
+
+React 和 Native 的共用标签页支持方向键移动焦点、Enter 或空格确认、禁用项
+跳过，以及切换时从隐藏面板恢复焦点。展开控件带展开状态和内容关系。独立
+消费者用实际键盘事件验证这些行为，React 还覆盖 RTL、竖向键盘顺序、长中文
+标签和隐藏面板里的输入值保留。
+
+产品候选 `6702df69` 使用 Deziro UI `d0e9fcf`。生产 WebView 验收经键盘
+进入符号页并搜索，收藏仍从同一字符页进入。私有 X11 的 MyGo 产物通过
+`--reset-settings`，AT-SPI 识别三个字符页签及各自选中状态，成功保存选择并
+保持原窗口，构建详情能展开和收起。验收复用 Rust 源码一致的同版 CLI 与 Service。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47338925537) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47337532661)
+
+本地证据 `g3-native-sections-x11-2026-12-04.zip` 的 SHA-256 为
+`cba393c8e24b5bae388f2e5fb34ffb9f43da094a5341ecd0222029e6c7c9c6ca`。
+系统读屏、Windows UIA 与虚拟列表合同仍有验收工作。
+
 ### Windows Go 构建对照
 
 使用同一 Windows x64 机器、Go 1.27.3 和 MyGo v0.11.1 构建桌面程序。基线 `02d378d1` 的文件树与已集成运行库的主线 `dcc82c31` 一致。候选为 `18891478`。交替顺序为基线、候选、候选、基线，每组先用新的 Go 编译缓存构建，再使用同一缓存构建。依赖下载缓存已预热。单次耗时包括生产构建脚本的检查和补丁验证。

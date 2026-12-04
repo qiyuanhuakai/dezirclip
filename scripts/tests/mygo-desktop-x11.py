@@ -1754,6 +1754,13 @@ def check_reset_settings(desktop, *, native_main=False):
                      'Sound options did not expand in place')
                 assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('About'), 'About rail item unavailable'))
+                def build_details_expanded(expanded):
+                    details = enabled('View build details')
+                    return details if details and details.get_state_set().contains(Atspi.StateType.EXPANDED) == expanded else None
+
+                click(wait(lambda: build_details_expanded(False), 'Build details did not start collapsed'))
+                click(wait(lambda: build_details_expanded(True), 'Build details did not report expansion'))
+                wait(lambda: build_details_expanded(False), 'Build details did not report collapse')
                 for label, channel in [('Preview', 'preview'), ('Stable', 'stable')]:
                     click(wait(lambda: enabled(label), f'{label} channel unavailable'))
                     wait(lambda: setting_is('app.update_channel', channel), f'{label} channel was not saved')
@@ -1784,13 +1791,16 @@ def check_reset_settings(desktop, *, native_main=False):
                 print('Verified in-place pin, sound, updater channel, privacy, quick-paste layout and appearance', flush=True)
                 click(wait(lambda: enabled('Close'), 'Close settings control unavailable'))
                 click(wait(lambda: enabled('Emoji'), 'Emoji panel unavailable'))
+                def character_tab(label):
+                    return next((node for node, name, interfaces, _ in mygo_nodes(Atspi, desktop)
+                                 if name == label and 'Action' in interfaces and node.get_role() == Atspi.Role.PAGE_TAB
+                                 and node.get_state_set().contains(Atspi.StateType.ENABLED)), None)
+
                 for label, tab in [('Symbols', 'symbols'), ('Favorites', 'favorites'), ('Emoji', 'emoji')]:
-                    item = wait(lambda: enabled(label), f'{label} tab unavailable')
-                    assert item.get_role() == Atspi.Role.PAGE_TAB, f'{label} is missing its tab role'
-                    click(item)
+                    click(wait(lambda: character_tab(label), f'{label} tab unavailable'))
                     wait(lambda: setting_is('app.emoji_panel_tab', tab), f'{label} tab was not saved')
                     def selected():
-                        item = enabled(label)
+                        item = character_tab(label)
                         return item and item.get_state_set().contains(Atspi.StateType.SELECTED)
                     wait(selected, f'{label} did not expose the selected state')
                     if tab == 'favorites':
