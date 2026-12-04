@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$Version, [Parameter(Mandatory)][string]$Destination)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'native-windows-webview-environment.ps1')
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT' -or -not $env:RUNNER_TEMP) {
     throw 'Native fixture builds run only in disposable GitHub-hosted Windows jobs.'
 }
@@ -64,7 +65,7 @@ $configuration = Get-Content -LiteralPath src-tauri/tauri.conf.json -Raw | Conve
 $bundleConfiguration = 'src-tauri/tauri.sidecars.json'
 $sidecarConfiguration = Get-Content -LiteralPath $bundleConfiguration -Raw | ConvertFrom-Json
 if ($sidecarConfiguration.build.beforeBundleCommand -ne 'pnpm run tauri:prepare-sidecars --phase bundle') { throw 'Native acceptance requires the production shared beforeBundle sidecar hook.' }
-@{bundle=@{createUpdaterArtifacts=$false};app=@{windows=$configuration.app.windows}} | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $override -Encoding utf8
+(New-FixtureWebViewBuildOverride $configuration) | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $override -Encoding utf8
 $buildStarted = [DateTime]::UtcNow
 $arguments = @('build', '--debug', '--bundles', 'nsis', '--no-sign', '--config', $bundleConfiguration, '--config', $override, '--', '--locked')
 & node node_modules/@tauri-apps/cli/tauri.js @arguments

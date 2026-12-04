@@ -114,15 +114,15 @@ if ($candidate -and $candidate.version -ne '0.2.0-alpha.2') { throw 'Current can
 $previous = if ($Scenario -eq 'OwnedUpgrade') { Read-CandidateManifest $PreviousCandidate } else { $null }
 if ($previous -and $previous.version -ne '0.2.0-alpha.1') { throw 'Previous same-source ownership fixture must be labelled alpha.1; it is not a historical package migration.' }
 $scenarioId = [guid]::NewGuid().ToString('N')
-$fixtureRoot = Join-Path $env:RUNNER_TEMP ('dezirclip-upgrade-' + $scenarioId)
-$fixtureRoot = Resolve-RunnerFixturePath $fixtureRoot
+$fixturePaths = New-FixtureWebViewPaths $env:RUNNER_TEMP $scenarioId
+$fixtureRoot = Resolve-RunnerFixturePath $fixturePaths.report
 New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
 $installDirectory = Join-Path $fixtureRoot 'installed'
-$profileDirectory = Join-Path $fixtureRoot 'profile'
+$profileDirectory = $fixturePaths.profile
 New-Item -ItemType Directory -Path $profileDirectory | Out-Null
-$webviewPolicyRoot = Resolve-RunnerFixturePath (Join-Path $env:RUNNER_TEMP ('dezirclip-nsis-webview-' + $scenarioId))
+$webviewPolicyRoot = Resolve-RunnerFixturePath $fixturePaths.policy
 New-Item -ItemType Directory -Path $webviewPolicyRoot | Out-Null
-$webviewDirectory = Join-Path $webviewPolicyRoot 'browser'
+$webviewDirectory = $fixturePaths.browser
 $webviewReuseReady = $true
 $previousDbOverride = $env:DEZIRCLIP_DB_PATH
 $marker = 'nativeupgradefixturemarker' + [guid]::NewGuid().ToString('N')
@@ -423,27 +423,12 @@ function Wait-ActualProcessImage {
     $result.elapsedMilliseconds = $timer.ElapsedMilliseconds
     return [pscustomobject]$result
 }
-function Get-OriginalGuiHint([System.Diagnostics.Process]$Application, [string]$Stage, $Identity) {
-    $hint = [ordered]@{ stage = $Stage; observedAt = [DateTime]::UtcNow.ToString('o'); processId = $Application.Id; hasExited = $null; exitCode = $null; startTimeUtc = $null; mainWindowHandle = $null; pathFromVerifiedIdentity = $(if ($Identity -and $Identity.verified) { $Identity.expectedPath } else { $null }); errors = @(); scope = 'Same original Process object. A zero main-window handle does not establish whether a WebView was created.' }
-    try {
-        $Application.Refresh(); $hint.hasExited = $Application.HasExited
-        $hint.startTimeUtc = $Application.StartTime.ToUniversalTime().ToString('o')
-        if ($hint.hasExited) { $hint.exitCode = $Application.ExitCode }
-        elseif ($Identity -and $Identity.verified) {
-            $hint.mainWindowHandle = $Application.MainWindowHandle.ToInt64().ToString([Globalization.CultureInfo]::InvariantCulture)
-            $Application.Refresh(); $hint.hasExited = $Application.HasExited
-            if ($hint.hasExited) { $hint.mainWindowHandle = $null; $hint.exitCode = $Application.ExitCode }
-        }
-    } catch { $hint.errors += $_.Exception.GetType().FullName + ': ' + $_.Exception.Message }
-    return [pscustomobject]$hint
-}
 function Assert-FixtureWebViewEnvironmentRestoration {
     if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:OS -ne 'Windows_NT' -or -not $env:RUNNER_TEMP) { throw 'Environment restoration acceptance requires a disposable GitHub-hosted Windows runner.' }
     $paths = @{ WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = 'Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'; WEBVIEW2_USER_DATA_FOLDER = 'Env:WEBVIEW2_USER_DATA_FOLDER' }
     $original = @{}
     foreach ($name in $paths.Keys) {
-        $present = Test-Path -LiteralPath $paths[$name]
-        $original[$name] = @{ existed = $present; value = $(if ($present) { (Get-Item -LiteralPath $paths[$name]).Value } else { $null }) }
+        $original[$name] = Get-FixtureWebViewEnvironmentEntry $name
     }
     $receipt = [ordered]@{ policy = 'webview-env-provider-restoration-v2'; powershellVersion = $PSVersionTable.PSVersion.ToString(); status = 'running'; cases = @(); originalEnvironmentRestored = $false; scope = 'Only the two known Env-provider entries. The synthetic exception is not an actual Start-Process failure.' }
     $firstError = $null
@@ -543,8 +528,7 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
     $application = $null
     $previousEnvironment = @{}
     foreach ($key in $overrides.Keys) {
-        $existed = Test-Path -LiteralPath ("Env:" + $key)
-        $previousEnvironment[$key] = @{ existed = $existed; value = $(if ($existed) { (Get-Item -LiteralPath ("Env:" + $key)).Value } else { $null }) }
+        $previousEnvironment[$key] = Get-FixtureWebViewEnvironmentEntry $key
     }
     try {
         try {
@@ -620,9 +604,10 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
         try { $final = Get-OriginalGuiHint $application 'after-original-cleanup' $identity }
         catch { $cleanupErrors += 'Final original process observation: ' + $_.Exception.Message }
         }
+        $originalClosed = Test-FixtureOriginalWebViewClosed ($null -ne $application) $waitConfirmed $final $portFree
         if ($policyConfigureAttempted) {
             if (Test-Path -LiteralPath $policyState -PathType Leaf) {
-                if (-not $launchAttempted -or ($application -and $waitConfirmed -and $final.hasExited -eq $true -and $portFree)) {
+                if (-not $launchAttempted -or $originalClosed) {
                     try {
                         & python -B $policyAdapter restore @policyArguments
                         if ($LASTEXITCODE -ne 0) { throw 'The original WebView policy was not restored.' }
@@ -645,16 +630,14 @@ function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCaptu
         if ($application) {
             try { $application.Dispose() } catch { $cleanupErrors += 'Original process object disposal: ' + $_.Exception.Message }
         }
-        $script:webviewReuseReady = $application -and $waitConfirmed -and $final.hasExited -eq $true -and $portFree -and $policyRestored -and $cleanupErrors.Count -eq 0
+        $script:webviewReuseReady = $originalClosed -and $policyRestored -and $cleanupErrors.Count -eq 0
         try {
             @{ original = $final; terminationRequested = $terminationRequested; waitConfirmed = $waitConfirmed; portFree = $portFree; userDataReusable = $script:webviewReuseReady; policyConfigureAttempted = $policyConfigureAttempted; policyConfigured = $policyConfigured; launchAttempted = $launchAttempted; policyRestored = $policyRestored; policyRestoreWithheld = $policyRestoreWithheld; primaryFailure = $(if ($primaryError) { $primaryError.Exception.Message } else { $null }); cleanupErrors = $cleanupErrors } |
                 ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $fixtureRoot ($Label + '-process-final.json')) -Encoding utf8
         } catch { $cleanupErrors += 'Final process receipt: ' + $_.Exception.Message }
         if ($cleanupErrors.Count) { $script:webviewReuseReady = $false }
     }
-    if ($primaryError) { throw $primaryError }
-    if ($cleanupErrors.Count) { throw ($cleanupErrors -join '; ') }
-    if (-not $policyRestored) { throw 'Successful GUI acceptance requires confirmed original WebView policy restoration.' }
+    Assert-FixtureWebViewSucceeded $primaryError $cleanupErrors $policyRestored
 }
 function Assert-Uninstalled {
     foreach ($name in @('dezirclip.exe', 'dzc.exe', 'dzc-service.exe')) {
