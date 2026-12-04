@@ -747,7 +747,37 @@ React 和 Native 的共用标签页支持方向键移动焦点、Enter 或空格
 
 本地证据 `g3-native-sections-x11-2026-12-04.zip` 的 SHA-256 为
 `cba393c8e24b5bae388f2e5fb34ffb9f43da094a5341ecd0222029e6c7c9c6ca`。
-系统读屏、Windows UIA 与虚拟列表合同仍有验收工作。
+系统读屏和 Windows UIA 仍待验收。
+
+### G3 历史虚拟列表和分页
+
+DezirClip `a65afac2` 使用 Deziro UI `f799e74` 的虚拟列表入口。WebView 继续
+使用 Virtuoso，Native 继续使用 MyGo List。列表按数据源提供的页身份去重，
+条目、选择、游标和结果接纳由应用控制器管理。旧列表入口共用这套实现。
+
+独立文件列表使用固定视口和两种数据规模。测量覆盖同样的单次滚动，宿主
+建立测试数据的耗时单列。
+
+| 数据行数 | Web 挂载行数 / 行渲染调用 | Native 构建行数 / 键访问 |
+| --- | ---: | ---: |
+| 2,000 | 13 / 13 | 28 / 36 |
+| 100,000 | 13 / 13 | 28 / 36 |
+
+独立消费者验证选择变化不移动视口、失败后可重试、游标变化而行数不变时可
+继续请求。Native 用例额外验证行高改变后仍保留首个阅读条目。WebView 生产
+验收模拟翻页失败，确认只派发一次自动读取、保留原条目，并在手动重试时
+使用相同偏移补入新条目。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47343329111) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47342742511)
+
+X11 产品验收用实际滚轮从首批记录读到下一页，Native 使用 112 条合成记录，
+Tauri 使用 160 条。Tauri 首次候选样本用时 27.80 秒。同机以直接前序
+`455e22fd` 和候选复测，两端均用了 175 次滚轮事件，整段耗时分别为
+18.80 秒和 19.43 秒。该耗时包括逐步滚动和辅助功能树观察，每端在这组对照
+中只有一个样本。
+
+本地原始证据 `g3-virtual-list-x11-2026-12-04.zip` 的 SHA-256 为
+`b4f390c41301f75f38572bc6fd975eda4976e6fcde06a4abdfd2b2a5244b1cf7`。
 
 ### Windows Go 构建对照
 
