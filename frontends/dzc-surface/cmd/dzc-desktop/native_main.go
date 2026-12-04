@@ -92,6 +92,7 @@ type nativeMain struct {
 	settingsScroll        ui.ScrollState
 	settingsStackScroll   ui.ScrollState
 	menu                  uikit.ContextMenu
+	entryContext          *nativeEntryMenu
 	menuTransformsLoading bool
 	preferenceController  preferences.Controller
 	privacyKindsOpen      bool
@@ -641,7 +642,7 @@ func (n *nativeMain) resetPreviewSelection() {
 }
 
 func (n *nativeMain) resetPreviewInteraction() {
-	n.menu.Close()
+	n.closeMenus()
 	n.ocr.ClosePreview()
 	n.keyboard = false
 	n.previewSelection = 0

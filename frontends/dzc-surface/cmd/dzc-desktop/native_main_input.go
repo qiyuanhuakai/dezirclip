@@ -245,17 +245,46 @@ func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
 	})
 }
 
-func (n *nativeMain) entryMenu(card ui.Element, row protocol.DesktopEntry, generation uint64) {
-	if !card.RightClicked() && !card.Shortcut(ui.Shift, ui.KeyF10) {
-		return
+type nativeEntryMenu struct {
+	id         int64
+	generation uint64
+	drawn      bool
+}
+
+func (n *nativeMain) menuActive() bool {
+	return n.entryContext != nil || n.menu.Active()
+}
+
+func (n *nativeMain) closeMenus() bool {
+	active := n.menuActive()
+	n.menu.Close()
+	n.entryContext = nil
+	return active
+}
+
+func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, row protocol.DesktopEntry, generation uint64) {
+	menu := n.entryContext
+	if menu != nil && (menu.id != row.Id || menu.generation != generation) {
+		menu = nil
 	}
-	n.hover.reset()
-	n.closePreview()
-	bounds := card.Bounds()
-	if texttransform.TextEntry(row.ContentType) && (!nativeConcealed(row) || n.canUseProtectedRow(row)) {
-		n.loadMenuTransforms()
+	open := menu != nil
+	kit.AttachContextMenu(c, card, &open, func() []uikit.MenuAction {
+		if menu == nil {
+			n.menu.Close()
+			menu = &nativeEntryMenu{id: row.Id, generation: generation}
+			n.entryContext = menu
+			n.hover.reset()
+			n.closePreview()
+			if texttransform.TextEntry(row.ContentType) && (!nativeConcealed(row) || n.canUseProtectedRow(row)) {
+				n.loadMenuTransforms()
+			}
+		}
+		menu.drawn = true
+		return n.entryMenuActions(row, generation, card.Bounds())
+	})
+	if !open && menu != nil && menu == n.entryContext {
+		n.entryContext = nil
 	}
-	n.menu.Open(card, func() []uikit.MenuAction { return n.entryMenuActions(row, generation, bounds) })
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []uikit.MenuAction {

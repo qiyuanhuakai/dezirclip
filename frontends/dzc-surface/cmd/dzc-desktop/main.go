@@ -286,7 +286,7 @@ func run() error {
 		win.OnBlur(func() {
 			preview.clear()
 			native.hover.reset()
-			native.menu.Close()
+			menuClosed := native.closeMenus()
 			concealed := native.clearProtectedRows()
 			if native.editor != nil && native.editor.Protected() {
 				native.closeEntryEditor()
@@ -301,7 +301,7 @@ func run() error {
 			} else {
 				native.backupFocusChanged()
 			}
-			if concealed {
+			if concealed || menuClosed {
 				win.Invalidate()
 			}
 			focusChanged.Emit(win, false)

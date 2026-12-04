@@ -641,6 +641,36 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident):
         saved = find_item(note, text=True)
         bounds = atspi.Component.get_extents(saved, atspi.CoordType.SCREEN)
         assert atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b3c')
+        wait_for(lambda: find_menu_item('隐私管理'), 'Missing privacy branch on the saved entry')
+
+        def focused_menu_item(label):
+            item = find_menu_item(label)
+            return item if item and item.get_state_set().contains(atspi.StateType.FOCUSED) else None
+
+        def side_by_side(root, leaf):
+            parent = atspi.Component.get_extents(root, atspi.CoordType.SCREEN)
+            child = atspi.Component.get_extents(leaf, atspi.CoordType.SCREEN)
+            return parent.width > 0 and child.width > 0 and (
+                child.x + child.width <= parent.x or child.x >= parent.x + parent.width)
+
+        shortcut((Gdk.KEY_End,))
+        privacy = wait_for(lambda: focused_menu_item('隐私管理'), 'End did not reach the privacy branch')
+        shortcut((Gdk.KEY_Right,))
+        manage = wait_for(lambda: find_menu_item('管理隐私规则…'), 'Privacy submenu did not open')
+        assert side_by_side(privacy, manage), 'Privacy submenu overlapped the root menu'
+        shortcut((Gdk.KEY_Escape,))
+        wait_for(lambda: focused_menu_item('隐私管理') and find_menu_item('管理隐私规则…') is None,
+                 'Escape did not return focus to the privacy parent')
+        shortcut((Gdk.KEY_Up,))
+        transforms = wait_for(lambda: focused_menu_item('文本转换'), 'Up did not reach the text tools')
+        shortcut((Gdk.KEY_Right,))
+        uppercase = wait_for(lambda: find_menu_item('转大写'), 'Text conversion submenu did not load available actions')
+        assert side_by_side(transforms, uppercase), 'Text conversion submenu overlapped the root menu'
+        shortcut((Gdk.KEY_Escape,))
+        wait_for(lambda: focused_menu_item('文本转换') and find_menu_item('转大写') is None,
+                 'Escape did not return focus to the text conversion parent')
+        shortcut((Gdk.KEY_Home,))
+        print('Verified the native history menu keeps both submenus beside the root and restores keyboard focus')
         edit_tags = wait_for(lambda: find_menu_item('编辑标签'), 'Missing edit-tags action on the saved entry')
         assert atspi.Action.do_action(edit_tags, 0)
         field = wait_for(lambda: next((item for item, name, interfaces, _ in mygo_nodes(atspi, executable)

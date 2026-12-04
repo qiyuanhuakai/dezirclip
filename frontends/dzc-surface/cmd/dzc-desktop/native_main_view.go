@@ -56,6 +56,10 @@ func animateNativeChange(element ui.Element, key string, revision uint64, displa
 
 func (n *nativeMain) view(c *ui.Context) {
 	n.queueCountVisible = false
+	hadEntryMenu := n.entryContext != nil
+	if hadEntryMenu {
+		n.entryContext.drawn = false
+	}
 	if n.shortcut != nil {
 		n.shortcut.rendered, n.shortcut.focusInRow = false, false
 	}
@@ -219,9 +223,12 @@ func (n *nativeMain) view(c *ui.Context) {
 			}
 		})
 	})
+	if n.entryContext != nil && !n.entryContext.drawn {
+		n.entryContext = nil
+	}
 	if n.menu.Active() {
 		kit.ContextMenu(c, &n.menu, n.text("common_close"))
-	} else {
+	} else if !hadEntryMenu && n.entryContext == nil {
 		n.historyShortcuts(c, queryFocused)
 	}
 	if confirmation := n.history.ClearConfirmation(); confirmation != nil {
@@ -436,7 +443,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			if reorderPins && row.Id > 0 && row.IsPinned {
 				draggingPin = n.pinDropTarget(cell.Context, card, row, generation) || draggingPin
 			}
-			n.entryMenu(card, row, generation)
+			n.entryMenu(cell.Context, kit, card, row, generation)
 			if nativeFileCard(row) && (!nativeConcealed(row) || protected != nil) {
 				card.HandleInput(func(event ui.InputEvent) bool { return n.fileCardInput(event, row, generation) })
 			}

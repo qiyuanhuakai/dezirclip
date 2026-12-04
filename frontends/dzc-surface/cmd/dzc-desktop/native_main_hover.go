@@ -90,7 +90,7 @@ func (n *nativeMain) scheduleHoveredRow() {
 
 func (n *nativeMain) canHoverPreview() bool {
 	return n.session != nil && n.window != nil && n.preview != nil && !n.keyboard &&
-		!n.history.Failed() && !n.mutating && !n.hasHistoryDialog() && !n.menu.Active()
+		!n.history.Failed() && !n.mutating && !n.hasHistoryDialog() && !n.menuActive()
 }
 
 func (n *nativeMain) showHoveredRow() {
