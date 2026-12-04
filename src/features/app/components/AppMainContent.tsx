@@ -6,6 +6,7 @@ import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
 import { Clipboard } from "lucide-react";
 import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton";
+import { OverlayHost } from "@deziro/ui-react/theme";
 import { sameIdOrder } from "../../../shared/lib/idOrder";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import { VirtualClipboardList } from "@deziro/ui-react/components/VirtualClipboardList";
@@ -269,7 +270,9 @@ const AppMainContent = ({
         <Suspense fallback={<div style={{ minHeight: "240px" }} />}>
           {(showSettings || settingsMounted) && (
             <SettingsVisibility.Provider value={showSettings}>
-              <SettingsPanel {...settingsPanelProps} />
+              <OverlayHost>
+                <SettingsPanel {...settingsPanelProps} />
+              </OverlayHost>
             </SettingsVisibility.Provider>
           )}
         </Suspense>

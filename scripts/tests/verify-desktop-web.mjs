@@ -588,6 +588,15 @@ try {
   const opacity = page.getByRole("slider", { name: "Preview opacity" });
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
+  const fontSelect = page.getByRole("combobox", { name: "UI Font" });
+  await fontSelect.press("ArrowDown", { timeout: 5000 });
+  const fontOptions = page.locator(".settings-view").getByRole("listbox");
+  await fontOptions.waitFor({ timeout: 5000 });
+  assert.equal(await fontOptions.evaluate(element =>
+    Boolean(element.closest("[data-deziro-overlay-host]")?.closest(".settings-view"))), true);
+  await fontSelect.press("Escape");
+  await fontOptions.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await fontSelect.evaluate(input => input.ownerDocument.activeElement === input), true);
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
   await privacyRecorder.waitFor({ timeout: 5000 });
   assert.equal(await privacyLauncher.count(), 0);
