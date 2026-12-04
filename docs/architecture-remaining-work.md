@@ -741,6 +741,7 @@ Windows WebView2 实机菜单和其他主题的同口径对照仍待补齐。
 
 DezirClip 的设置页面使用同一浮层入口。生产 WebView 构建从「界面」打开界面字体下拉框，
 检查菜单位于设置页浮层内，Escape 关闭后焦点仍在字体输入框。
+[产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47367815547)
 
 ### G3 标签页与展开控件
 
@@ -1067,5 +1068,9 @@ WebView2 为 `158.0.4370.45`，应用内视口为 352 × 380。每轮校验实�
 MyGo 第二轮已构建两版程序与固定 Service，并观察到基线原生窗口进入就绪状态。
 该轮停在首笔搜索，没有得到完整对照样本。后续夹具先核对输入焦点，用 Unicode 键盘事件提交
 合成查询，并按记录编号归并辅助功能树里的重复节点。搜索验证失败时会保留输入值和可见编号。
-MyGo 的时延与资源对照仍待实测。[MyGo 第二轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47354052857)
-[MyGo 输入复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47357913430)
+另一次复验记录了输入组装后的 UI Automation 节点失效，夹具改为在同一原窗口上重新取得快照。
+基线随后通过 12 次精确查询。基线的滚轮试验和方向键试验中，观察到的可见记录均停在 112–95。
+下一轮增加导航前后的原窗口截图，并在保留翻页失败的同时采集其余独立指标。目前暂无完整 MyGo 对照。
+[MyGo 搜索与滚轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47363523100)
+[MyGo 方向键翻页](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47366531334)
+[MyGo 现场与独立指标](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47368308679)
