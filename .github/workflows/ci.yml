@@ -1457,9 +1457,9 @@ jobs:
           if-no-files-found: warn
 
   windows-main-history-mygo:
-    name: Windows MyGo main history comparison
+    name: Windows MyGo history thumbnail comparison
     needs: ci-desktop-plan
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/alpha6-windows-mygo-history' && needs.ci-desktop-plan.outputs.mode == 'windows-performance'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/alpha6-windows-mygo-thumbnail' && needs.ci-desktop-plan.outputs.mode == 'windows-performance'
     runs-on: windows-latest
     timeout-minutes: 40
     env:
@@ -1500,7 +1500,7 @@ jobs:
           $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'target'
           $sidecars = '33e57cbbe633a8c9504d50e96e5287b313e83dcf'
           $baseline = '02d378d1e397ce996bf544791ff2a05d9b1da912'
-          $candidate = 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a'
+          $candidate = 'a6afac366a8e6bede43e15d8752000c989759517'
           foreach ($revision in @($sidecars, $baseline, $candidate)) {
             $checkout = Join-Path $env:RUNNER_TEMP ('mygo-history-source-' + $revision.Substring(0, 8))
             git worktree add --detach $checkout $revision
@@ -1537,7 +1537,7 @@ jobs:
               Pop-Location
             }
           }
-      - name: Measure original MyGo main windows in ABBA order
+      - name: Measure rendered MyGo thumbnails in ABBA order
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -1546,9 +1546,9 @@ jobs:
           $reports = Join-Path $env:RUNNER_TEMP 'dezirclip-mygo-history-reports'
           New-Item -ItemType Directory -Path $reports | Out-Null
           $baseline = '02d378d1e397ce996bf544791ff2a05d9b1da912'
-          $candidate = 'b1d0b1e39cf37480d8ad69e4fb9647486b574f4a'
+          $candidate = 'a6afac366a8e6bede43e15d8752000c989759517'
           $order = @($baseline, $candidate, $candidate, $baseline) * 5
-          $missedPages = 0
+          $fixtureHash = $null
           for ($index = 0; $index -lt $order.Count; $index++) {
             $directory = Join-Path $builds $order[$index]
             $desktop = Join-Path $directory 'dzc-desktop.exe'
@@ -1562,23 +1562,22 @@ jobs:
             $file = Join-Path $reports ('{0:00}-{1}.json' -f ($index + 1), $order[$index])
             powershell -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ./scripts/tests/mygo-desktop-windows.ps1 -Desktop $desktop -HistoryPerformanceReport $file
             $report = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
-            if ($report.status -notin @('passed', 'partial') -or $report.component_sha256 -cne $proof.sha256 -or
-                $report.searches.Count -ne 12 -or $report.reopens.Count -ne 3) {
-              throw 'Incomplete native history comparison arm'
+            if (!$fixtureHash) { $fixtureHash = $report.image_sha256 }
+            if ($report.status -ne 'passed' -or $report.component_sha256 -cne $proof.sha256 -or
+                $fixtureHash -notmatch '^[a-f0-9]{64}$' -or $report.image_sha256 -cne $fixtureHash -or
+                $report.first_thumbnail_ms -le 0 -or $report.reopens_ms.Count -ne 5) {
+              throw 'Incomplete native thumbnail comparison arm'
             }
-            if ($report.pagination.status -ne 'passed') { $missedPages++ }
           }
-          if ($missedPages) { throw "Pagination was not observed in $missedPages arms; preserve all observations for diagnosis" }
-      - name: Preserve MyGo main history evidence
+      - name: Preserve MyGo thumbnail evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-mygo-main-history-${{ github.run_attempt }}
+          name: windows-mygo-thumbnail-${{ github.run_attempt }}
           retention-days: 14
           path: |
-            scripts/tests/windows-performance/native-main-history.ps1
+            scripts/tests/windows-performance/native-main-thumbnail.ps1
             scripts/tests/mygo-desktop-windows.ps1
-            scripts/performance/compare_windows_mygo_main_history.py
             ${{ runner.temp }}/dezirclip-mygo-history-builds/*/*.json
             ${{ runner.temp }}/dezirclip-mygo-history-reports/*.json
             ${{ runner.temp }}/dezirclip-mygo-history-reports/*.png

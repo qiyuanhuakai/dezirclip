@@ -16,7 +16,7 @@ if ($HistoryPerformanceReport) {
         (Test-Path -LiteralPath $HistoryPerformanceReport)) {
         throw 'An unused native history report path inside RUNNER_TEMP is required'
     }
-    . (Join-Path $PSScriptRoot 'windows-performance/native-main-history.ps1')
+    . (Join-Path $PSScriptRoot 'windows-performance/native-main-thumbnail.ps1')
 }
 . (Join-Path $PSScriptRoot 'service-process-receipt.ps1')
 Add-Type -AssemblyName System.Windows.Forms, UIAutomationClient, UIAutomationTypes
@@ -996,10 +996,20 @@ $serviceCrashReceipt = $null
 $quitVerified = $false
 try {
     if ($HistoryPerformanceReport) {
-        foreach ($index in 1..112) {
-            & $cli add ('R8NativeEntry{0:0000} synthetic native history record' -f $index) | Out-Null
-            if ($LASTEXITCODE) { throw 'Could not seed isolated native history record' }
+        $picture = Join-Path $dir.FullName 'native-thumbnail-fixture.png'
+        $image = [Drawing.Bitmap]::new(1600, 1000)
+        $graphics = [Drawing.Graphics]::FromImage($image)
+        try {
+            $graphics.Clear([Drawing.Color]::Fuchsia)
+            $graphics.FillRectangle([Drawing.Brushes]::Lime, 800, 0, 800, 1000)
+            $image.Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $graphics.Dispose()
+            $image.Dispose()
         }
+        $fixtureImageSha = (Get-FileHash -LiteralPath $picture -Algorithm SHA256).Hash.ToLowerInvariant()
+        & $cli add ('@' + $picture) --type image | Out-Null
+        if ($LASTEXITCODE) { throw 'Could not seed the native thumbnail fixture' }
     } else {
         & $cli add $marker | Out-Null
         if ($LASTEXITCODE) { throw 'Could not seed isolated clipboard history' }
@@ -1016,7 +1026,7 @@ with sqlite3.connect(os.environ["DEZIRCLIP_DB_PATH"]) as db:
 import os, sqlite3
 with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
     db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)',
-                   [('app.compact_mode','true'), ('app.theme','macos'), ('app.color_mode','light'),
+                   [('app.compact_mode','false'), ('app.theme','macos'), ('app.color_mode','light'),
                     ('app.idle_destroy_enabled','false'), ('app.show_search_box','true'),
                     ('app.update_auto_check','false'), ('app.edge_docking','false'),
                     ('app.arrow_key_selection','true'), ('app.preview_keyboard_enabled','false')])
@@ -1238,7 +1248,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         } | Select-Object -First 1
     } 'Packaged MyGo main window did not appear' 30 $(if ($HistoryPerformanceReport) { 20 } else { 80 })
     if ($HistoryPerformanceReport) {
-        Measure-NativeMainHistory $main $resident $startedServiceProcess $historyLaunch $exe $HistoryPerformanceReport
+        Measure-NativeMainThumbnail $main $resident $startedServiceProcess $historyLaunch $exe $HistoryPerformanceReport $fixtureImageSha
         return
     }
     $null = Wait-Until {
