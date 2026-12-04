@@ -680,6 +680,20 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 
 还用真实的 `v0.3.0-alpha.5` 未发布草稿复验了封存前失败的保护。第 1 次尝试虽然留下了 44 个资产、通过了 Windows 安装和 Linux 运行验收，但 `Bind candidate source` 失败，封存和同步均跳过。第 2 次尝试的多个桌面生产任务在取消前没有完成。当前恢复预检拒绝了第 1 次尝试，理由是原始工作流的必需门禁未全部成功。预检只读，目标草稿仍未发布。该记录覆盖真实的拒绝路径，成功恢复仍需一次在验收齐备后的托管中断。[原始工作流](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47251561662/attempts/1)
 
+`a6afac36` 补上原封存已经上传附件、随后因异常退出而被 GitHub 标记为失败的恢复路径。
+独立复核只能读取原时间窗口内的附件，字节、资产 ID、原前置作业和新复核凭据均须匹配。
+回归用例复现了原先拒绝符合资格的封存。修正后验证了复用同一资产且不重新上传，并拒绝
+缺附件、前置失败和发布器状态冲突。211 项发布测试和开发 CI 均通过。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47396578630)
+
+托管只读实验把令牌限于 `contents: read` 和 `actions: read`。它核验了公开
+Alpha.6 的 16 份恢复证据和封存附件的字节摘要。读取 Alpha.5 草稿及一份固定
+签名资产均收到 HTTP 403，发布恢复也继续拒绝原源码门禁失败的 attempt。凭据
+artifact `15873891683` 内 JSON 的 SHA-256 为
+`b9bb49c5b781387a16d069267fe3332a4ad42792936b66a691f89024ea28153c`。
+这份证据说明当前 GitHub Actions 只读令牌无法独立读取草稿。
+[托管权限实验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47397024965)
+
 #### 当前审计候选的安装包
 
 候选 `756457dd8842e3165dcef8d574c90c78d14d48dd` 的打包演练首轮耗时
