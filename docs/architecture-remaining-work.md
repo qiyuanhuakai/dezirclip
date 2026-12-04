@@ -621,3 +621,22 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - 常规设置控制器跟踪启动项、托盘、贴边、跟随鼠标、WebView GPU、空闲销毁、声音与静默启动的写入。启动项读取系统实际值。空闲时长按原范围限制，保存失败恢复原值。管理员重启状态与原窗口生命周期绑定。
 - 隐私快捷键由控制器串行保存和发布，采用宿主返回的规范键位。过期作用域的回执不能更新当前界面。会话启停沿用已有隐私会话控制器。
 - 本地通过 68 项前端设置测试、生产构建和完整生产 WebView 验收。
+
+
+## 91. G6 生产路径核对
+
+| 功能组 | 生产路径与控制器责任 | 窗口和系统适配职责 |
+|---|---|---|
+| 设置、profile、更新 | WebView 的设置写入、常规设置、主题与背景、剪贴板设置、快捷键注册、默认打开程序、数据目录迁移及更新各有请求归属。MyGo 通过 preferences、profilemove、themefiles、backgroundfiles、winv 和 updater 管理对应流程。 | 原生文件对话框、系统注册、授予重启权限、安装与重建窗口依赖平台会话。 |
+| 预览、条目编辑、OCR／QR | WebView 的 previewContent、previewSettings、rowContent、entryEdit、ocrRow 和 qrPreview 管理当前内容、可见状态、草稿与失效。MyGo 的 preview、entryedit、ocr 和 qrpreview 绑定原预览对象与授权。 | 图片解码、缩放和焦点在窗口。编辑器处理输入法与原生文本选择。 |
+| 截图与区域选择 | WebView 的 toolSettings 与 regionCapture 管理启动和选区会话。MyGo 的 screencapture 保存会话、权限状态、取消与结果身份。 | 屏幕坐标、鼠标手势、门户与截图像素由平台、窗口适配层提供。 |
+| 隐私会话与规则 | 会话按原授权提交和接收结果。WebView 的隐私规则、规则草稿和会话快捷键持有各自的操作。MyGo 的 privacysession、privacyrules 与 privacytexts 保留原 scope。 | 窗口焦点与可见性来自平台。规则实际生效及敏感内容判断由 Core／Host 负责。 |
+| 标签、队列、批量动作、备份 | WebView 标签目录、对话框、批量确认与粘贴队列分别管理选择和版本。标签卡片的标签与固定操作复用同一套元数据确认和授权。MyGo 从标签批量与 pastequeue 进入同类流程。两端的备份导入、覆盖确认、导出与取消各有控制器。 | 分类菜单、选项渲染、原生备份选择器和焦点恢复留在窗口。 |
+| Emoji、收藏、文件流转 | WebView 的 characterSend、favoritePicker 与 emojiFavorites 分别持有发送、选择和导入。foregroundClipboardImport 与 nativeFileDrop 处理目标身份和落点意图。MyGo 通过 charactersend、emojifavorites 与 clipboardimport 接入。 | 系统选择器、文件拖放与图片资源解码由 GUI 和平台适配层提供。 |
+| Quick Paste／Surface | WebView 和 MyGo 的快贴控制器管理原展示请求、条目和粘贴目标。WebView 的渲染器设置在保存前复核本地帮助组件。 | 列表或双环几何、边缘收纳、命中区、绘制、键盘与指针事件属于各自的面板。 |
+
+- WebView 主历史与标签卡片复用条目正文、敏感揭示和资源预览控制器。条目引用、隐私授权、手动与批量揭示的显示归属随请求绑定。旧请求不能恢复已关闭的正文或覆盖新资源。
+- 主快捷键按已确认的键位顺序注册。切换 Host 后，旧探测回执不能开始注册。快捷键列表仍保留中键跳过系统探测的现有行为。
+- 本地通过 47 组 191 项控制器和设置测试、TypeScript 检查及生产 WebView 验收。实测包含历史图像与焦点切换、受保护条目批量揭示、工具设置、快贴、备份、更新和文件落点。
+
+已有 Windows、X11、Wayland 和生产 WebView 验收记录见前文。最终候选仍需以本次源码的实测结果核对七组入口及构建身份，再进入预览发行。

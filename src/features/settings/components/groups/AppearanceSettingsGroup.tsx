@@ -11,7 +11,7 @@ import { open, message } from "../../../../shared/desktop/dialog";
 import { SettingsGroupHeader } from "@deziro/ui-react/components/SettingsSectionCard";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import type { Locale } from "../../../../shared/types";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import ThemedSelect from "../ThemedSelect";
 import { shouldRequestSystemFonts } from "../../utils/systemFontLoading";
 import ThemeManager from "../ThemeManager";
@@ -19,6 +19,7 @@ import { supportsCustomBackground } from "../../../../shared/lib/themeRuntime";
 import { getCustomThemes, subscribeCustomThemes } from "../../../../shared/lib/themeCatalog";
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../../shared/lib/previewPreferenceClient";
+import { createPreviewSettings } from "../../controller/previewSettings";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { createBackgroundFiles } from "../../controller/backgroundFiles";
@@ -123,20 +124,19 @@ const AppearanceSettingsGroup = ({
 }: AppearanceSettingsGroupProps) => {
     useSyncExternalStore(subscribeCustomThemes, getCustomThemes);
     const { preferences: previewPreferences, ready: previewReady, error: previewLoadError, reload: reloadPreviewPreferences } = usePreviewPreferences();
-    const [previewSaveError, setPreviewSaveError] = useState(false);
-    const [draftPreviewOpacity, setDraftPreviewOpacity] = useState<number | null>(null);
-    const previewSaveVersion = useRef(0);
-    const savePreview = async (save: () => Promise<void>) => {
-        const request = ++previewSaveVersion.current;
-        setPreviewSaveError(false);
-        try { await save(); }
-        catch { if (request === previewSaveVersion.current) setPreviewSaveError(true); }
-        finally {
-            await reloadPreviewPreferences();
-            if (request === previewSaveVersion.current) {
-                setDraftPreviewOpacity(null);
-            }
-        }
+    const [previewSettings] = useState(createPreviewSettings);
+    const { opacityDraft: draftPreviewOpacity, failed: previewSaveError } = useSyncExternalStore(
+        previewSettings.subscribe, previewSettings.getSnapshot,
+    );
+    useEffect(() => () => previewSettings.retire(), [previewSettings]);
+    const savePreviewOpacity = (value: number) => {
+        const host = getMainSettingsInstance();
+        const access = captureSettingsAccess();
+        void previewSettings.change({ key: "opacity", value }, {
+            isCurrent: () => getMainSettingsInstance() === host && (!access || access.isCurrent()),
+            write: () => savePreviewPreference("opacity", value),
+            reload: reloadPreviewPreferences,
+        });
     };
     const [systemFonts, setSystemFonts] = useState<SystemFont[]>([]);
     const [systemFontsLoaded, setSystemFontsLoaded] = useState(false);
@@ -339,11 +339,7 @@ const AppearanceSettingsGroup = ({
                     <SettingsSlider id="preview-opacity" min={0} max={100}
                         aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
                         disabled={!previewReady}
-                        onChange={event => {
-                            const value = Number(event.target.value);
-                            setDraftPreviewOpacity(value);
-                            void savePreview(() => savePreviewPreference("opacity", value));
-                        }} />
+                        onChange={event => savePreviewOpacity(Number(event.target.value))} />
                 </SettingsField>
                 {(previewSaveError || previewLoadError) && <p className="hint" role="alert">{t("preview_preferences_failed")}</p>}
 

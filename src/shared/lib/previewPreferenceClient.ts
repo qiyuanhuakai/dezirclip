@@ -1,6 +1,7 @@
 import { desktopSettings, captureSettingsAccess } from "../desktop/settings";
 import { emit, listen } from "@tauri-apps/api/event";
 import { normalizePreviewOpacity, PREVIEW_KEYBOARD_KEY, PREVIEW_OPACITY_KEY, readPreviewPreferences } from "./previewPreferences";
+import { getMainSettingsInstance } from "./privacySession";
 
 const CHANGED_EVENT = "preview-preferences-changed";
 let saveQueue = Promise.resolve();
@@ -18,8 +19,12 @@ export function savePreviewPreference(key: "keyboardEnabled" | "opacity", value:
   }
   const storedValue = key === "opacity" ? String(normalizePreviewOpacity(Number(value))) : String(value);
   const writeAccess = captureSettingsAccess();
+  const host = getMainSettingsInstance();
   const saved = saveQueue.then(async () => {
+    if (getMainSettingsInstance() !== host) throw new Error("ClipboardHostInstanceChanged");
+    if (writeAccess && !writeAccess.isCurrent()) throw new Error("PrivacyEpochChanged");
     await desktopSettings.save({ key: setting, value: storedValue }, writeAccess);
+    if (getMainSettingsInstance() !== host) return;
     await emit(CHANGED_EVENT, { key: setting }).catch(error => {
       console.warn("[preview] Failed to notify other windows", error);
     });

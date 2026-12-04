@@ -82,6 +82,32 @@ export function createEmojiFavorites(port: FavoritesPort, view: FavoritesView) {
     return request;
   };
 
+  const importItems = (items: readonly FavoriteInput[], access: FavoriteAccess) => {
+    const sources = new Set<string>();
+    return mutate(access, async isCurrent => {
+      const imported: string[] = [];
+      let failed = false;
+      for (const item of items) {
+        if (!isCurrent()) return;
+        const key = "path" in item ? item.path.trim() : item.dataUrl.trim();
+        if (!key || sources.has(key)) continue;
+        sources.add(key);
+        try {
+          const saved = "path" in item
+            ? await port.importPath(key, access)
+            : await port.importData(key, access, item.fileName);
+          if (saved) imported.push(saved);
+          else failed = true;
+        } catch {
+          failed = true;
+        }
+      }
+      if (!isCurrent()) return;
+      view.reportFailure(failed);
+      if (imported.length > 0) publish(favoritePaths([...view.order(), ...imported]));
+    });
+  };
+
   return {
     bind(access: FavoriteAccess): FavoriteAccess {
       const owner = generation;
@@ -93,30 +119,10 @@ export function createEmojiFavorites(port: FavoritesPort, view: FavoritesView) {
       cancelRead();
     },
     reconcile,
-    import(items: readonly FavoriteInput[], access: FavoriteAccess) {
-      const sources = new Set<string>();
-      return mutate(access, async isCurrent => {
-        const imported: string[] = [];
-        let failed = false;
-        for (const item of items) {
-          if (!isCurrent()) return;
-          const key = "path" in item ? item.path.trim() : item.dataUrl.trim();
-          if (!key || sources.has(key)) continue;
-          sources.add(key);
-          try {
-            const saved = "path" in item
-              ? await port.importPath(key, access)
-              : await port.importData(key, access, item.fileName);
-            if (saved) imported.push(saved);
-            else failed = true;
-          } catch {
-            failed = true;
-          }
-        }
-        if (!isCurrent()) return;
-        view.reportFailure(failed);
-        if (imported.length > 0) publish(favoritePaths([...view.order(), ...imported]));
-      });
+    import: importItems,
+    importPaths(paths: readonly string[], access: FavoriteAccess) {
+      const items = favoritePaths(paths).map(path => ({ path }));
+      return items.length ? importItems(items, access) : Promise.resolve();
     },
     remove(path: string, access: FavoriteAccess) {
       return mutate(access, async isCurrent => {

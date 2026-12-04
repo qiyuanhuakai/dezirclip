@@ -1,5 +1,8 @@
 import { HotkeyError, HotkeyList, HotkeyListLayout } from "@deziro/ui-react/components/HotkeyBinding";
-import { useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { captureSettingsAccess } from "../../../shared/desktop/settings";
+import { getMainSettingsInstance } from "../../../shared/lib/privacySession";
+import { createHotkeyBindings } from "../controller/hotkeyBindings";
 import HotkeyRecorder from "./HotkeyRecorder";
 
 export default function HotkeyListEditor({ t, labelKey, hotkeys, recording, setRecording, onAdd, onRemove, canRemove, disabled = false, allowMiddleMouse = true }: {
@@ -14,25 +17,28 @@ export default function HotkeyListEditor({ t, labelKey, hotkeys, recording, setR
   readonly disabled?: boolean;
   readonly allowMiddleMouse?: boolean;
 }) {
-  const pending = useRef(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const changeBinding = async (change: () => Promise<boolean>) => {
-    if (disabled || pending.current) return;
-    pending.current = true;
-    setSaving(true);
-    setError(null);
-    try { if (!await change()) setError(t("hotkey_unavailable")); }
-    catch (failure) { setError(t("hotkey_register_failed") + String(failure)); }
-    finally { pending.current = false; setSaving(false); }
+  const [bindings] = useState(createHotkeyBindings);
+  const { saving, failure } = useSyncExternalStore(bindings.subscribe, bindings.getSnapshot);
+  const error = failure?.kind === "unavailable" ? t("hotkey_unavailable")
+    : failure?.kind === "error" ? t("hotkey_register_failed") + failure.detail : null;
+  useEffect(() => () => bindings.retire(), [bindings]);
+  const changeBinding = (kind: "add" | "remove", value: string) => {
+    if (disabled) return;
+    const host = getMainSettingsInstance();
+    const access = captureSettingsAccess();
+    void bindings.change({ kind, value }, {
+      isCurrent: () => getMainSettingsInstance() === host && (!access || access.isCurrent()),
+      add: onAdd,
+      remove: onRemove,
+    });
   };
   return <HotkeyListLayout>
     <HotkeyRecorder t={t} labelKey={labelKey} hotkey="" placeholder={`+ ${t(labelKey)}`}
       recording={recording} setRecording={setRecording} disabled={disabled || saving} allowMiddleMouse={allowMiddleMouse}
-      onHotkeyChange={value => { void changeBinding(() => onAdd(value, { skipAvailabilityCheck: value === "MouseMiddle" })); }} />
+      onHotkeyChange={value => changeBinding("add", value)} />
     <HotkeyList values={hotkeys} emptyLabel={t("not_set")} removeLabel={t("delete")}
       disabled={disabled || saving} canRemove={canRemove}
-      onRemove={value => { void changeBinding(() => onRemove(value)); }} />
+      onRemove={value => changeBinding("remove", value)} />
     <HotkeyError message={error} />
   </HotkeyListLayout>;
 }

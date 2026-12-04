@@ -4,6 +4,7 @@ import { captureFavoriteAccess, desktopResources, type FavoriteResourceAccess } 
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createCharacterSend } from "../controller/characterSend";
+import { createFavoritePicker } from "../controller/favoritePicker";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
 import { nativeFileDragActive } from "../../../shared/lib/nativeFileDrag";
 import { invoke } from "../../../shared/lib/desktopInvoke";
@@ -169,7 +170,8 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
   });
   const [isDragging, setIsDragging] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
-  const [selectingImages, setSelectingImages] = useState(false);
+  const [favoritePicker] = useState(createFavoritePicker);
+  const selectingImages = useSyncExternalStore(favoritePicker.subscribe, favoritePicker.getSnapshot);
   const [favoriteImportFailed, setFavoriteImportFailed] = useState(false);
   const hasFavorites = favorites.length > 0;
 
@@ -198,7 +200,14 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     return access ? favoriteController.bind(access) : null;
   };
 
-  useEffect(() => () => favoriteController.invalidate(), [favoriteController]);
+  useEffect(() => {
+    const unsubscribe = subscribePrivacyInvalidation(scope => { if (scope === "all") favoritePicker.retire(); });
+    return () => {
+      unsubscribe();
+      favoritePicker.retire();
+      favoriteController.invalidate();
+    };
+  }, [favoriteController, favoritePicker]);
   useEffect(() => {
     if (activeTab !== "favorites" || privacy.phase !== "ready") return;
     const access = captureFavoriteAccess();
@@ -206,15 +215,9 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     return () => favoriteController.cancelRead();
   }, [activeTab, favoriteController, privacy.generation, privacy.phase]);
 
-  const addFavoritePaths = (paths: string[], access: FavoriteResourceAccess) => {
-    const filePaths = favoritePaths(paths);
-    if (filePaths.length) return favoriteController.import(filePaths.map(path => ({ path })), access);
-    return Promise.resolve();
-  };
-
   useImperativeHandle(nativeFileDrop, () => ({
     finishHover: () => setIsDragging(false),
-    importPaths: (paths, access) => addFavoritePaths(paths, favoriteController.bind(access)),
+    importPaths: (paths, access) => favoriteController.importPaths(paths, favoriteController.bind(access)),
   }));
 
   const addFavoriteFiles = async (files: File[], access: FavoriteResourceAccess) => {
@@ -266,23 +269,19 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     saveSetting("app.emoji_panel_tab", tab);
   };
 
-  const handleSelectFiles = async () => {
+  const handleSelectFiles = () => {
     const access = captureFavoriteAction();
     if (!access) return;
-    setSelectingImages(true);
-    setFavoriteImportFailed(false);
-    try {
-      const selected = await open({
+    void favoritePicker.choose({
+      isCurrent: () => access.isCurrent(),
+      pick: () => open({
         title: t("emoji_add_files"),
         multiple: true,
         filters: [{ name: t("native_images"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
-      });
-      if (selected) await addFavoritePaths(Array.isArray(selected) ? selected : [selected], access);
-    } catch {
-      if (access.isCurrent()) setFavoriteImportFailed(true);
-    } finally {
-      setSelectingImages(false);
-    }
+      }),
+      importPaths: paths => favoriteController.importPaths(paths, access),
+      reportFailure: setFavoriteImportFailed,
+    });
   };
 
   const getFilesFromDataTransfer = (dt: DataTransfer | null): File[] => {

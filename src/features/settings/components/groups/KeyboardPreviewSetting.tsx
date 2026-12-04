@@ -1,24 +1,26 @@
 import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
-import { useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../../shared/lib/previewPreferenceClient";
+import { captureSettingsAccess } from "../../../../shared/desktop/settings";
+import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
+import { createPreviewSettings } from "../../controller/previewSettings";
 
 export default function KeyboardPreviewSetting({ t, arrowKeySelection }: {
     t: (key: string) => string;
     arrowKeySelection: boolean;
 }) {
     const { preferences, ready, error } = usePreviewPreferences();
-    const [saving, setSaving] = useState(false);
-    const [failed, setFailed] = useState(false);
-    const inFlight = useRef(false);
-    const change = async (enabled: boolean) => {
-        if (inFlight.current) return;
-        inFlight.current = true;
-        setSaving(true);
-        setFailed(false);
-        try { await savePreviewPreference("keyboardEnabled", enabled); }
-        catch { setFailed(true); }
-        finally { inFlight.current = false; setSaving(false); }
+    const [controller] = useState(createPreviewSettings);
+    const { saving, failed } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+    useEffect(() => () => controller.retire(), [controller]);
+    const change = (enabled: boolean) => {
+        const host = getMainSettingsInstance();
+        const access = captureSettingsAccess();
+        void controller.change({ key: "keyboardEnabled", value: enabled }, {
+            isCurrent: () => getMainSettingsInstance() === host && (!access || access.isCurrent()),
+            write: () => savePreviewPreference("keyboardEnabled", enabled),
+        });
     };
     return <>
         <SettingsToggleField detail id="preview-keyboard-enabled" label={t("preview_keyboard_enabled")} helpLabel={t("settings_help")}
