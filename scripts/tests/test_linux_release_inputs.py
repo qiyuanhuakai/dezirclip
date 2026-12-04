@@ -165,7 +165,7 @@ class Inputs(unittest.TestCase):
             lambda p: p.update(toolchain='go version go1.27.3 linux/arm64'),
             lambda p: p['toolkit_patch'].update(id='other'), lambda p: p['build_info'].update(mygo_source_revision='b' * 40),
             lambda p: p['toolkit_patch']['changed_files'].pop(),
-            lambda p: p['toolkit_patch'].update(patched_app_sha256='b' * 64),
+            lambda p: p['toolkit_patch'].update(module_sum='h1:different-module'),
             lambda p: p['build_info'].update(protocol_version={'major': True, 'minor': 0}), lambda p: p.update(inputs=[])]
         for change in changes:
             proof = copy.deepcopy(self.proof); change(proof); self.write_proof(proof)

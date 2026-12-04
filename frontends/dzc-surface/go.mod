@@ -6,7 +6,7 @@ require (
 	fyne.io/systray v1.12.3-0.20261128214818-2e6872d15af8
 	github.com/MoeForge/moego v0.1.0-alpha.4
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/qiyuanhuakai/dezirclip/clients/go v0.0.0
 	github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.1
