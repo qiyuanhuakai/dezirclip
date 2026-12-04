@@ -105,6 +105,7 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - 生产 WebView 构建的预览验证延迟第一条正文，确认切换到第二条后不回填旧正文，关闭后清空。X11 使用 MyGo 原生预览验证固定、主窗口关闭后保留原内容、隐私遮蔽和显式恢复。当前构建另外通过 Sway 的 25 项既有场景。低性能设备上的实际预览耗时仍待验证。
 - Native 的普通历史卡片、授权揭示和固定预览通过 `desktop/preview` 解析剪贴板的文件名和本地缩略图。组件库只接收显示数据。解析保留原有条目、尺寸及字节上限，先核对完整结构，再解码缩略图。Native 将像素交给渲染器，解析器随后清零临时缩略图字节。
 - Windows 和 Linux 均通过预览包及桌面 Go 测试，包含实际缩略图渲染。Windows 上文件列表和带缩略图的预览，各自浅色与深色四张图的 SHA-256 与迁移前 `d46aa237` 完全一致。单独构建预览包时，依赖树没有 UI 工具包。
+- 提交 `4a325afc` 的开发 CI 首次运行通过，覆盖两平台 Go、前端、Rust 检查和 MyGo 安装验收。完整运行耗时 4 分 18 秒。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47310597869)
 
 ## 9. MyGo 与 Service 集成验收
 
@@ -804,7 +805,8 @@ Native 与 Tauri 的输入和分页大小各自按同渲染器的基线匹配。
 测量文件为 `scripts/performance/history-snapshot_test.go`。在对应源码的
 `frontends/dzc-surface` Go module 中以该文件执行 `go test -benchmem -bench
 BenchmarkNativeHistorySnapshot`。实验覆盖已加载历史的 Native 行读取。
-WebView 快照分配和 Windows 主历史的拆分前后对测仍待补测。
+WebView 的保留对象另外测量。读操作中的短时分配量和 Windows 主历史
+窗口的拆分前后对照仍待补测。
 
 Windows amd64 使用 Go 1.27.3 和固定逻辑核复测同一基准，按同一顺序
 运行五组。每种规模的两版也均为 2048 B 和 80 次分配每视口。40、400、
@@ -831,6 +833,32 @@ SHA-256 与构建记录一致。WebKitGTK 2.52.6 的 Inspector 仅在试测进�
 两份原始堆图、构建身份、执行脚本和输出归档为
 `r8-webkit-heap-pilot-2026-12-04.zip`，SHA-256 为
 `1a6e9f12d0b0db14cc0adfa53ab49eb209945c510898fdb8f80456919f0646b0`。
+
+### Linux Tauri 主历史的保留对象
+
+沿用 `02d378d1` 和 `b1d0b1e3` 的 release 二进制及 WebKitGTK 2.52.6。
+每个独立 X11 会话通过实际 CLI 导入相同的 4,080 条合成文本，在真实
+WebView 虚拟列表中逐页加载。以基线、候选、候选、基线顺序运行两组，
+每版四个进程，在 120、1,200、4,080 行各保存一次堆图。每次逐项核对
+排序、条目 ID、渲染入口和堆图中实际的行引用。
+
+| 已加载历史 | 两版各自的行对象 | 两版各自的行对象本身大小 | 候选控制器快照对象 |
+| --- | ---: | ---: | ---: |
+| 120 行 | 120 | 9,120 B | 64 B |
+| 1,200 行 | 1,200 | 91,200 B | 64 B |
+| 4,080 行 | 4,080 | 310,080 B | 64 B |
+
+每版的三个数组共用同一组行对象。呈现层的 `items`、`data` 和
+`filteredHistory` 互为别名。候选的控制器快照直接引用现有历史数组。
+上表是完整 GC 后 JavaScriptCore 报告的对象本身大小，未计算数组存储、
+字符串或标签等引用内容，也不能量化短时对象和整个 WebKit 进程的内存。
+[堆图格式](https://github.com/WebKit/WebKit/blob/main/Source/JavaScriptCore/heap/HeapSnapshotBuilder.cpp)
+
+复验入口为 `scripts/performance/webkit_history_heap.py`。它核对构建清单
+中的可执行文件摘要，创建独立配置并在回环地址读取堆图。正式对照的
+24 份堆图、源码、构建身份与验证收据保存在
+`r8-webkit-history-heap-2026-12-04.zip`，SHA-256 为
+`7117ff6daf7c2853a39dc636c4bd65be500bac1cfe8ebe80c3ba0c2301af0cc1`。
 
 ### Linux X11 主历史写入、粘贴与事件刷新
 
