@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { invoke } from '../../../shared/lib/desktopInvoke';
 import { desktopHistory } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
@@ -11,6 +11,7 @@ import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { useTagLibrary } from '../hooks/useTagLibrary';
+import { AnchoredMenu, type MenuOption } from "@deziro/ui-react/controls";
 import { DialogActions } from "@deziro/ui-react/dialog";
 import { EditorDialog } from "../../../shared/components/EditorDialog";
 import { confirmationActionClasses } from "../../../shared/components/ConfirmDialog";
@@ -27,7 +28,7 @@ import type { QrTarget } from '../../clipboard/controller/qrPreview';
 import EntryEditDialog from '../../clipboard/components/EntryEditDialog';
 import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controller/entryEdit';
 
-import { BatchToolbar } from "@deziro/ui-react/patterns";
+import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
 import { TagPickerTrigger, TagSearchField, TagToolbar, TagToolbarTitle } from "@deziro/ui-react/components/TagToolbar";
 
 const QrCodeDialog = lazy(() => import('../../clipboard/components/QrCodeDialog'));
@@ -77,7 +78,6 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const { split } = useSettingsLayout();
     const [collapsed, setCollapsed] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
-    const [pickerActiveTag, setPickerActiveTag] = useState<string | null>(null);
     const [tagReview] = useState(createTagReview);
     const { managementMode, selection, selectionVersion, selectedCount, allSelected, canReview, revealAccess, notice } =
         useSyncExternalStore(tagReview.subscribe, tagReview.getSnapshot);
@@ -97,12 +97,12 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const closeQr = useCallback(() => setQrEntry(null), []);
     const [actionError, setActionError] = useState(false);
     const root = useRef<HTMLDivElement>(null);
-    const menu = useRef<HTMLDivElement>(null);
     const menuButton = useRef<HTMLButtonElement>(null);
     const manageButton = useRef<HTMLButtonElement>(null);
-    const picker = useRef<HTMLDivElement>(null);
     const pickerButton = useRef<HTMLButtonElement>(null);
     const pickerId = useId();
+    const menuTriggerId = useId();
+    const menuId = menuTriggerId + "-menu";
     const tagListId = useId();
     const searchInput = useRef<HTMLInputElement>(null);
     const tagNameInput = useRef<HTMLInputElement>(null);
@@ -156,25 +156,10 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         const timer = setTimeout(() => setActionError(false), 4000);
         return () => clearTimeout(timer);
     }, [actionError]);
-    useEffect(() => {
-        if (!menuOpen) return;
-        const dismiss = (event: PointerEvent) => {
-            if (event.target instanceof Node && !menu.current?.contains(event.target) && !menuButton.current?.contains(event.target)) setMenuOpen(false);
-        };
-        document.addEventListener('pointerdown', dismiss);
-        menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
-        return () => document.removeEventListener('pointerdown', dismiss);
-    }, [menuOpen]);
     useEffect(() => { setPickerOpen(false); }, [split]);
     useEffect(() => {
-        if (!pickerOpen) return;
-        const dismiss = (event: PointerEvent) => {
-            if (event.target instanceof Node && !picker.current?.contains(event.target) && !pickerButton.current?.contains(event.target)) setPickerOpen(false);
-        };
-        document.addEventListener('pointerdown', dismiss);
-        tagSearchInput.current?.focus();
-        return () => { document.removeEventListener('pointerdown', dismiss); focusSequence.current += 1; };
-    }, [pickerOpen]);
+        if (!split && !pickerOpen) setTagSearchComposing(false);
+    }, [split, pickerOpen]);
 
     const toggleManagement = () => {
         tagReview.toggleManagement();
@@ -258,15 +243,6 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         const target = event.target as HTMLElement;
         if (target.closest('dialog')) return;
-        if (pickerOpen && event.key === 'Escape') {
-            event.preventDefault(); event.stopPropagation(); setPickerOpen(false); pickerButton.current?.focus(); return;
-        }
-        if (pickerOpen && target === tagSearchInput.current && ['ArrowDown', 'ArrowUp'].includes(event.key) && filteredTags.length) {
-            const next = event.key === 'ArrowDown' ? 0 : filteredTags.length - 1;
-            event.preventDefault();
-            focusVirtualItem(`[data-tag-index="${next}"]`, () => tagList.current?.scrollToIndex({ index: next, align: 'start' }));
-            return;
-        }
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
             event.preventDefault(); searchInput.current?.focus(); return;
         }
@@ -309,22 +285,29 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const dialogTitle = dialog?.kind === 'deleteSelection' ? t('tag_batch_delete_title') : dialog?.kind === 'createTag' ? t('tag_create') : dialog?.kind === 'renameTag' ? t('tag_rename')
         : dialog?.kind === 'removeTag' ? destructiveTag ? t('tag_sensitive_delete_title') : t('tag_remove_title').replace('{tag}', dialog.tag)
             : dialog?.kind === 'createItem' ? t('add_item') : t('confirm_delete');
-    const menuItem = (icon: ReactNode, label: string, action: () => void, disabled = false) => <button type="button"
-        className="item-context-menu__item" role="menuitem" disabled={disabled}
-        onClick={() => { setMenuOpen(false); action(); }}><span className="item-context-menu__item-label">{icon}{label}</span></button>;
-    const renderTagList = (dropdown: boolean) => <Virtuoso ref={tagList} id={tagListId} data={filteredTags} fixedItemHeight={38}
-        role={dropdown ? 'listbox' : undefined} aria-label={t('tags')} computeItemKey={(_, tag) => tag.name}
+    const menuOptions: MenuOption[] = selectedTag ? [
+        { id: "sort", label: t(library.sortBy === "time" ? "sort_usage" : "sort_time"), icon: <ArrowDownWideNarrow size={14} /> },
+        { id: "rename", label: t("tag_rename"), icon: <Edit2 size={14} />, disabled: protectedTag(selectedTag) },
+        { id: "remove", label: t(protectedTag(selectedTag) ? "common_delete" : "tag_remove"), icon: <Trash2 size={14} />,
+            disabled: protectedTag(selectedTag) && privacyProtection, separatorBefore: true },
+    ] : [];
+    const pickMenuAction = (id: string) => {
+        if (!selectedTag) return;
+        switch (id) {
+            case "sort": library.setSortBy(library.sortBy === "time" ? "count" : "time"); return;
+            case "rename": openDialog({ kind: "renameTag", tag: selectedTag }); return;
+            case "remove": openDialog({ kind: "removeTag", tag: selectedTag });
+        }
+    };
+    const pickerItems = useMemo(() => filteredTags.map(tag => ({ ...tag, id: tag.name, label: `${tag.name} · ${tag.count}` })), [filteredTags]);
+    const renderTagRail = () => <Virtuoso ref={tagList} id={tagListId} data={filteredTags} fixedItemHeight={38}
+        aria-label={t('tags')} computeItemKey={(_, tag) => tag.name}
         itemContent={(index, tag) => <div className="tag-manager-tag-cell"><button type="button" data-tag-index={index}
-            className={dropdown ? `item-context-menu__item tag-manager-tag${pickerActiveTag === tag.name ? ' item-context-menu__item--active' : ''}`
-                : `settings-rail-item tag-manager-tag${selectedTag === tag.name ? ' is-active' : ''}`}
-            role={dropdown ? 'option' : undefined} aria-selected={dropdown ? selectedTag === tag.name : undefined}
-            onMouseEnter={dropdown ? () => setPickerActiveTag(tag.name) : undefined} onFocus={dropdown ? () => setPickerActiveTag(tag.name) : undefined}
-            onClick={() => {
-                selectTag(tag.name);
-                if (dropdown) { setPickerOpen(false); pickerButton.current?.focus(); }
-            }} aria-label={`${tag.name} · ${tag.count}`} aria-current={!dropdown && selectedTag === tag.name ? 'page' : undefined} title={`${tag.name} · ${tag.count}`}>
-            {collapsed && !dropdown ? <span className="tag-manager-tag-initial" aria-hidden="true">{Array.from(tag.name)[0]}</span>
-                : <><span className={`tag-manager-tag-name${dropdown ? ' item-context-menu__item-label' : ''}`}>{tag.name}</span><small>{tag.count}</small></>}
+            className={`settings-rail-item tag-manager-tag${selectedTag === tag.name ? ' is-active' : ''}`}
+            onClick={() => selectTag(tag.name)} aria-label={`${tag.name} · ${tag.count}`}
+            aria-current={selectedTag === tag.name ? 'page' : undefined} title={`${tag.name} · ${tag.count}`}>
+            {collapsed ? <span className="tag-manager-tag-initial" aria-hidden="true">{Array.from(tag.name)[0]}</span>
+                : <><span className="tag-manager-tag-name">{tag.name}</span><small>{tag.count}</small></>}
         </button></div>} />;
 
     return <div ref={root} className={`tag-manager${split && collapsed ? ' tag-manager--collapsed' : ''}`} onKeyDown={handleKeyboard}
@@ -345,7 +328,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                     onCompositionEnd={event => { setTagSearch(event.currentTarget.value); setTagSearchComposing(false); }}
                     onBlur={() => setTagSearchComposing(false)} placeholder={t('tag_search_label')} aria-label={t('tag_search_label')} />}
             <div className="tag-manager-tag-list" aria-busy={library.metadataLoading}>
-                {renderTagList(false)}
+                {renderTagRail()}
             </div>
             {collapsed && <button type="button" className="btn-icon tag-manager-rail-add" title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></button>}
         </aside>}
@@ -355,26 +338,25 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                     : <TagPickerTrigger ref={pickerButton} current={selectedTag ?? t("tags")}
                         aria-label={`${t('tags')}: ${selectedTag ?? t('tags')}`} title={selectedTag ?? t('tags')}
                         aria-expanded={pickerOpen} aria-controls={pickerOpen ? pickerId : undefined}
-                        onClick={() => { setMenuOpen(false); setPickerActiveTag(selectedTag); setPickerOpen(current => !current); }}
+                        onClick={() => { setMenuOpen(false); setPickerOpen(current => !current); }}
                         onKeyDown={event => {
                             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                            if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setMenuOpen(false); setPickerActiveTag(selectedTag); setPickerOpen(true); }
+                            if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setMenuOpen(false); setPickerOpen(true); }
                         }} />}
-                {!split && pickerOpen && <div ref={picker} id={pickerId} role="dialog" aria-label={t('tag_search_label')}
-                    className="item-context-menu tag-manager-picker" onBlur={event => {
-                        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== pickerButton.current) setPickerOpen(false);
-                    }}>
-                    <div className="tag-manager-picker-tools">
-                        <TagSearchField variant="picker" ref={tagSearchInput} value={tagSearch} onChange={event => { focusSequence.current += 1; setTagSearch(event.target.value); }}
-                                onCompositionStart={() => setTagSearchComposing(true)}
-                                onCompositionEnd={event => { setTagSearch(event.currentTarget.value); setTagSearchComposing(false); }}
-                                onBlur={() => setTagSearchComposing(false)}
-                                placeholder={t('tag_search_label')} aria-label={t('tag_search_label')} role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls={tagListId} />
-                        <button type="button" className="btn-icon" title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></button>
-                    </div>
-                    {filteredTags.length ? <div className={`tag-manager-tag-list tag-manager-picker-size-${Math.min(filteredTags.length, 6)}`} aria-busy={library.metadataLoading}>{renderTagList(true)}</div>
-                        : <div id={tagListId} className="dc-tag-filter-empty" role="listbox" aria-label={t('tags')}><span role="status">{t(library.metadataLoading ? 'common_loading' : library.metadataError ? 'tag_load_failed' : 'tag_no_matching_tags')}</span></div>}
-                </div>}
+                {!split && pickerOpen && <VirtualPicker id={pickerId} label={t('tag_search_label')} listLabel={t('tags')}
+                    trigger={pickerButton} query={tagSearch} items={pickerItems} selected={selectedTag}
+                    rowHeight={38} visibleRows={6} busy={library.metadataLoading}
+                    classNames={{ panel: "item-context-menu tag-manager-picker", tools: "tag-manager-picker-tools",
+                        list: "tag-manager-tag-list", cell: "tag-manager-tag-cell", option: "item-context-menu__item tag-manager-tag",
+                        highlighted: "item-context-menu__item--active", empty: "dc-tag-filter-empty" }}
+                    renderInput={input => <TagSearchField variant="picker" {...input} />}
+                    renderOption={tag => <><span className="tag-manager-tag-name item-context-menu__item-label">{tag.name}</span><small>{tag.count}</small></>}
+                    empty={<span role="status">{t(library.metadataLoading ? 'common_loading' : library.metadataError ? 'tag_load_failed' : 'tag_no_matching_tags')}</span>}
+                    action={<button type="button" className="btn-icon" title={t('tag_create')} aria-label={t('tag_create')}
+                        onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></button>}
+                    onQueryChange={setTagSearch} onCompositionChange={setTagSearchComposing}
+                    onDismiss={() => { setPickerOpen(false); setTagSearchComposing(false); }}
+                    onChoose={tag => selectTag(tag.id)} />}
                 <button type="button" className={`btn-icon${compactMode ? ' active' : ''}`} onClick={() => onCompactModeChange?.(!compactMode)}
                     disabled={!onCompactModeChange} title={t(compactMode ? 'tag_mode_detailed' : 'tag_mode_simple')}
                     aria-label={t(compactMode ? 'tag_mode_detailed' : 'tag_mode_simple')} aria-pressed={compactMode}>
@@ -397,23 +379,18 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 </button>
                 <button type="button" className="btn-icon" disabled={!selectedTag || managementMode || busy} title={t('add_item')} aria-label={t('add_item')}
                     onClick={() => { if (selectedTag) openDialog({ kind: 'createItem', tag: selectedTag }); }}><Plus size={16} /></button>
-                <button ref={menuButton} type="button" className={`btn-icon${menuOpen ? ' active' : ''}`} title={t('tag_actions')} aria-label={t('tag_actions')}
-                    disabled={!selectedTag || managementMode || busy} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(current => !current)}><MoreHorizontal size={17} /></button>
-                {menuOpen && selectedTag && <div ref={menu} className="item-context-menu tag-manager-menu" role="menu" onKeyDown={event => {
-                    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setMenuOpen(false); menuButton.current?.focus(); }
-                    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-                        event.preventDefault();
-                        const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
-                        const index = options.indexOf(document.activeElement as HTMLButtonElement);
-                        const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-                        options[next]?.focus();
-                    }
-                }}>
-                    {menuItem(<ArrowDownWideNarrow size={14} />, t(library.sortBy === 'time' ? 'sort_usage' : 'sort_time'), () => library.setSortBy(library.sortBy === 'time' ? 'count' : 'time'))}
-                    {menuItem(<Edit2 size={14} />, t('tag_rename'), () => openDialog({ kind: 'renameTag', tag: selectedTag }), protectedTag(selectedTag))}
-                    <div className="item-context-menu__separator" />
-                    {menuItem(<Trash2 size={14} />, t(protectedTag(selectedTag) ? 'common_delete' : 'tag_remove'), () => openDialog({ kind: 'removeTag', tag: selectedTag }), protectedTag(selectedTag) && privacyProtection)}
-                </div>}
+                <button id={menuTriggerId} ref={menuButton} type="button" className={`btn-icon${menuOpen ? ' active' : ''}`}
+                    title={t('tag_actions')} aria-label={t('tag_actions')} disabled={!selectedTag || managementMode || busy}
+                    aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined}
+                    onClick={() => { setPickerOpen(false); setMenuOpen(current => !current); }}
+                    onKeyDown={event => {
+                        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                            event.preventDefault(); setPickerOpen(false); setMenuOpen(true);
+                        }
+                    }}><MoreHorizontal size={17} /></button>
+                {menuOpen && selectedTag && menuButton.current && <AnchoredMenu id={menuId} label={t('tag_actions')} anchor={menuButton.current}
+                    options={menuOptions} align="end" appearance="desktop" onDismiss={() => setMenuOpen(false)} onPick={pickMenuAction} />}
             </TagToolbar>
             <TagSearchField variant="contents" ref={searchInput} value={library.query} maxLength={256} disabled={!selectedTag}
                     onChange={event => library.setQuery(event.target.value)} placeholder={t('tag_content_search')} aria-label={t('tag_content_search')}

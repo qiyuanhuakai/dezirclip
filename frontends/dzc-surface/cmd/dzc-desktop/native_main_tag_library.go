@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -268,17 +270,21 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 			return
 		}
 		snapshot := catalog.Snapshot()
-		options := make([]uikit.TagChoice, 0, snapshot.Len())
+		options := make([]patterns.PickerChoice, 0, snapshot.Len())
 		for name := range snapshot.Names() {
-			options = append(options, uikit.TagChoice{ID: name, Label: name, Count: snapshot.Count(name)})
+			options = append(options, patterns.PickerChoice{ID: name,
+				PickerItem: patterns.PickerItem{Label: name, Detail: strconv.FormatUint(snapshot.Count(name), 10)}})
 		}
 		var create func()
 		if !n.mutating {
 			create = func() { n.startTagDialog(tags, tagedit.Create) }
 		}
-		_, pickerOpen := kit.TagNavigation(c, uikit.TagNavigationOptions{
+		_, pickerOpen := kit.LibraryPicker(c, uikit.LibraryPickerOptions{
 			Label: n.text("tags"), SearchLabel: n.text("tag_search_label"), CreateLabel: n.text("tag_create"),
 			EmptyLabel: n.text("tag_no_matching_tags"), Selected: tags.Selected, Choices: options, OnCreate: create,
+			Match: func(choice patterns.PickerChoice, query string) bool {
+				return uikit.MatchesTagName(choice.Label, query)
+			},
 			OnChoose: func(name string) {
 				tags.Selected = name
 				n.editQuery(false)

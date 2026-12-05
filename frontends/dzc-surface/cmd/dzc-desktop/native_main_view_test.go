@@ -577,9 +577,12 @@ func TestNativeNarrowTagPickerFiltersChoices(t *testing.T) {
 	if _, ok := view.Find("Work"); !ok {
 		t.Fatal("the filtered tag was not offered")
 	}
+	if !view.Focused(n.text("tag_search_label")) {
+		t.Fatalf("filtering did not retain input focus: %v", view.Texts())
+	}
 	view.Key(0, ui.KeyEnter)
 	if n.tagLibrary.Selected != "Work" {
-		t.Fatal("Enter did not choose the filtered tag")
+		t.Fatalf("Enter chose %q, want Work, visible texts %v", n.tagLibrary.Selected, view.Texts())
 	}
 	n.tagLibrary.Query = "fixture"
 	view.Frame()
