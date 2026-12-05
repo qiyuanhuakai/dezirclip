@@ -10,6 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -399,7 +400,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				if selectionLabel == "" {
 					selectionLabel = placeholder
 				}
-				kit.TagHistoryEntry(cell.Context, uikit.HistoryCardOptions{
+				kit.SelectableHistoryCard(cell.Context, uikit.HistoryCardOptions{
 					Source: row.SourceApp, Time: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 					Placeholder: placeholder,
 					Pinned:      row.IsPinned, Compact: compact, Concealed: !contentVisible,
@@ -407,9 +408,10 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 					Rich:  n.cardRichText(row, protected),
 					Media: n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
 					Tags:  n.cardTags(row.Tags), TagSize: float32(tagSize),
-				}, &uikit.TagHistorySelection{
-					Label:   n.text("tag_select_entry") + ": " + selectionLabel,
-					Checked: batch.model.Includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
+				}, controls.RowSelection{
+					TargetLabel: selectionLabel,
+					Label:       n.text("tag_select_entry") + ": " + selectionLabel,
+					Checked:     batch.model.Includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
 					Focus: focus, OnToggle: func() { n.toggleTagBatchRow(batch, row.Id, generation) },
 					OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index, key) },
 				})
@@ -445,7 +447,7 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			}
 			var card ui.Element
 			if n.tagLibrary != nil {
-				card = kit.TagHistoryEntry(cell.Context, options, nil)
+				card = kit.InsetHistoryCard(cell.Context, options)
 			} else {
 				card = kit.HistoryCard(cell.Context, options)
 			}

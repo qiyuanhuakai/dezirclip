@@ -11,6 +11,7 @@ import { performance } from "node:perf_hooks";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { prepareSidecars, sidecarOptions } from "../prepare-tauri-sidecars.mjs";
 import { bundleRpm, rpmBundleConfig } from "../bundle-rpm.mjs";
+import { deziroReactRevision, ensureDeziroReactLockPath } from "../update-deziro-react.mjs";
 import { nativeWriterTimeoutMs, waitForNativeProcess } from "./native-process-deadline.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -18,18 +19,26 @@ const hash = (value) => createHash("sha256").update(value).digest("hex");
 
 test("a Git-sourced Deziro UI dependency retains its workspace path in the lockfile", () => {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  const dependency = manifest.dependencies["@deziro/ui-react"];
-  if (!dependency.startsWith("git+") && !dependency.startsWith("github:")) return;
+  const revision = deziroReactRevision(manifest.dependencies["@deziro/ui-react"]);
+  if (revision === null) return;
 
-  const [, ref] = dependency.split("#", 2);
-  const [source, ...options] = (ref ?? "").split("&");
-  assert.match(source, /^[0-9a-f]{40}$/, "The library source must identify an exact commit");
-  assert.ok(options.includes("path:packages/ui-react"), "The Git dependency must select the React package");
   const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
-  const tarball = "https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/" + source;
-  const resolution = lock.split(/\r?\n/).find(line => line.startsWith("    resolution:") && line.includes("tarball: " + tarball));
-  assert.match(resolution ?? "", /(?:^|[,{]\s*)path: packages\/ui-react(?=\s*[,}])/,
-    "A fresh pnpm store needs the package path inside the codeload archive");
+  assert.equal(ensureDeziroReactLockPath(lock, revision), lock);
+});
+
+test("the Deziro React pin normalizes the pnpm Git subpackage resolution", () => {
+  const revision = "a".repeat(40);
+  const tarball = `https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/${revision}`;
+  const before = `packages:
+  '@deziro/ui-react@${tarball}#path:packages/ui-react':
+    resolution: {gitHosted: true, integrity: sha512-test, tarball: ${tarball}}
+`;
+  assert.throws(() => ensureDeziroReactLockPath(before, revision), /fresh pnpm store/);
+  const after = ensureDeziroReactLockPath(before, revision, { repair: true });
+  assert.equal(after, before.replace("tarball: ", "path: packages/ui-react, tarball: "));
+  assert.equal(ensureDeziroReactLockPath(after, revision, { repair: true }), after);
+  assert.throws(() => ensureDeziroReactLockPath(after.replace("path: packages/ui-react", "path: packages/ui-native"),
+    revision, { repair: true }), /fresh pnpm store/);
 });
 
 test("standalone acceptance and release artifacts have disjoint namespaces", () => {

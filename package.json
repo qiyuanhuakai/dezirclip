@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "deps:deziro-react": "node scripts/update-deziro-react.mjs",
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "build": "tsc && vite build",
@@ -28,7 +29,7 @@
     "build:portable": "tauri build --no-bundle --features portable && pnpm run tauri:prepare-sidecars --portable --release --phase portable && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1"
   },
   "dependencies": {
-    "@deziro/ui-react": "git+https://github.com/qiyuanhuakai/deziro-ui.git#c3eb2a5c00337d46afde725552cd1a6300c7abe4&path:packages/ui-react",
+    "@deziro/ui-react": "git+https://github.com/qiyuanhuakai/deziro-ui.git#5e1c40cb6512f24b1bd5fa46d36121e5b43aa16f&path:packages/ui-react",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",

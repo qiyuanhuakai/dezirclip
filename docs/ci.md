@@ -99,6 +99,13 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 提交 `a81310d6` 的 Windows ConPTY 验收首次执行通过全部 11 项用例，核对了工作区测试产出的 CLI 摘要。该步骤用时 84 秒。上一提交 `3b41e951` 首跑中，同一验收步骤用时 105 秒，其中独立 CLI 构建用时 19.83 秒。较早运行的 CI 汇总因历史 alpha.9 编辑器粘贴时剪贴板被占用而失败。新提交的历史安装器和汇总均通过，开发 CI 从触发到汇总结束用时 4 分 24 秒。 [优化前 ConPTY](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46174831115/job/141071146734) [历史安装器失败日志](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46174831115/job/141071146661) [优化后首轮开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46175490062)
 
+### 更新 Deziro UI React 的 Git 依赖
+
+审计分支使用 Git 提交固定 React 组件包。更新时使用
+`pnpm run deps:deziro-react -- <40 位提交 SHA>`。命令在临时目录解析依赖，
+核对并补齐锁文件分辨率中的 `path: packages/ui-react`，成功后才写回依赖声明和锁文件。
+这使全新 pnpm store 能从仓库归档中定位 React 子包。Frontend 现有发布合同会验证同一条规则。
+
 ### 六个 NSIS 场景的实际来源
 
 入口是 [test-native-windows-upgrade.ps1](../scripts/test-native-windows-upgrade.ps1)。同一任务用当前源码各构建一次 alpha.1 和 alpha.2，保留 debug、无 updater 签名和 `createUpdaterArtifacts=false`。各场景使用 producer 输出的 artifact ID 下载产物，核对安装器、NSIS 输入及源码 SHA，再在独立 Windows runner 运行。共享样件与固定历史安装器的六个场景已在 [GitHub Actions](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46011542518) 通过。源代码会由版本设置器临时修改，因此 fixture 的来源标为 `modified_checkout`。 [构建脚本](../scripts/build-native-windows-fixture.ps1)

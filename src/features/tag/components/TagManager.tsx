@@ -27,7 +27,8 @@ import type { QrTarget } from '../../clipboard/controller/qrPreview';
 import EntryEditDialog from '../../clipboard/components/EntryEditDialog';
 import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controller/entryEdit';
 
-import { TagBatchToolbar, TagPickerTrigger, TagSearchField, TagToolbar, TagToolbarTitle } from "@deziro/ui-react/components/TagToolbar";
+import { BatchToolbar } from "@deziro/ui-react/patterns";
+import { TagPickerTrigger, TagSearchField, TagToolbar, TagToolbarTitle } from "@deziro/ui-react/components/TagToolbar";
 
 const QrCodeDialog = lazy(() => import('../../clipboard/components/QrCodeDialog'));
 
@@ -424,14 +425,17 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                         if (event.key === 'Escape' && library.query) { event.stopPropagation(); library.setQuery(''); }
                     }}
                 clearLabel={t('tag_clear_search')} onClear={() => library.setQuery('')} />
-            {managementMode && <TagBatchToolbar
-                selectLabel={t(allSelected ? 'tag_clear_selection' : library.query ? 'tag_select_all_matches' : 'tag_select_all')}
-                countLabel={t('tag_selected_count').replace('{count}', String(selectedCount))}
-                deleteLabel={t('common_delete')} allSelected={allSelected}
-                selectDisabled={busy || !canReview}
-                deleteDisabled={busy || selectedCount === 0 || !selectedTag}
-                onSelect={tagReview.selectAll}
-                onDelete={openBatchDelete} />}
+            {managementMode && <BatchToolbar className="tag-manager-batch-toolbar"
+                count={t('tag_selected_count').replace('{count}', String(selectedCount))}
+                leading={<button type="button" className="btn-icon tag-manager-text-button" aria-pressed={allSelected}
+                    disabled={busy || !canReview} onClick={tagReview.selectAll}>
+                    {t(allSelected ? 'tag_clear_selection' : library.query ? 'tag_select_all_matches' : 'tag_select_all')}
+                </button>}>
+                <button type="button" className="btn-icon tag-manager-text-button tag-manager-batch-delete"
+                    disabled={busy || selectedCount === 0 || !selectedTag} onClick={openBatchDelete}>
+                    {t('common_delete')}
+                </button>
+            </BatchToolbar>}
             <div className="history-list-container tag-manager-results" aria-busy={library.loading}>
                 {library.loading || (library.metadataLoading && library.tags.length === 0) ? <div className="tag-manager-empty" role="status"><LoaderCircle className="tag-manager-spinner" size={22} /></div>
                     : library.items.length ? <div className="virtual-list-wrapper"><Virtuoso ref={list} key={`${selectedTag}:${library.query}:${library.sortBy}`} data={library.items}

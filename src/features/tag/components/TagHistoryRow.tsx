@@ -1,7 +1,7 @@
 import { useHistoryRowContent } from "../../clipboard/hooks/useHistoryRowContent";
 import { createTagRowMetadata } from "../controller/tagRowMetadata";
 import { qrTarget, type QrTarget } from "../../clipboard/controller/qrPreview";
-import { TagHistoryEntry } from "@deziro/ui-react/components/TagToolbar";
+import { SelectableRow } from "@deziro/ui-react/patterns";
 import { useEffect, useRef, useState, type MouseEvent, useSyncExternalStore } from "react";
 import { desktopHistory } from '../../../shared/desktop/history';
 import { copyHistorySelection, transferWaylandHistorySelection } from '../../../shared/lib/copyHistorySelection';
@@ -140,7 +140,9 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
         reveal({ canReveal: () => !managing.current, failed: onError });
     };
 
-    return <TagHistoryEntry data-entry-index={index} data-entry-id={item.id}
+    return <SelectableRow className="tag-history-row" classNames={{
+        selecting: "tag-history-row--managing", checkbox: "tag-history-selection", content: "tag-history-row-content",
+    }} data-entry-index={index} data-entry-id={item.id}
         aria-label={rendered.preview.slice(0, 100)}
         selection={managementMode && isTagEntrySelectable(item.id) ? {
             checked: selectedForDeletion,
@@ -195,5 +197,5 @@ export function TagHistoryRow({ item, index, selected, compactMode, isWindowPinn
                 else onError();
             }}
             onTransformItemError={onError} />
-    </TagHistoryEntry>;
+    </SelectableRow>;
 }

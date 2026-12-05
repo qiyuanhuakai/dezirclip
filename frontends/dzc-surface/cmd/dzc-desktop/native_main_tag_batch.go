@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -112,11 +113,11 @@ func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeT
 		} else if n.history.Filter().Query != "" {
 			allLabel = n.text("tag_select_all_matches")
 		}
-		kit.TagBatchToolbar(c, uikit.TagBatchToolbarOptions{
+		kit.SelectionToolbar(c, controls.BatchToolbarOptions{
 			SelectLabel: allLabel, CountLabel: strings.ReplaceAll(n.text("tag_selected_count"), "{count}", strconv.FormatUint(count, 10)),
-			DeleteLabel: n.text("common_delete"), AllSelected: allSelected,
-			SelectDisabled: !ready || n.history.Total() == 0, DeleteDisabled: !ready || count == 0,
-			OnSelect: func() { n.selectTagBatchMatches(batch) }, OnDelete: func() { n.confirmTagBatch(batch) },
+			ActionLabel: n.text("common_delete"), AllSelected: allSelected,
+			SelectDisabled: !ready || n.history.Total() == 0, ActionDisabled: !ready || count == 0,
+			OnSelect: func() { n.selectTagBatchMatches(batch) }, OnAction: func() { n.confirmTagBatch(batch) },
 		})
 	}
 	if batch.notice != "" {

@@ -1062,6 +1062,11 @@ try {
   await historyMenu.waitFor({ state: "hidden", timeout: 5000 });
   assert.equal(await tagCard.evaluate(card => card === document.activeElement), true);
   await tags.getByRole("button", { name: "Manage", exact: true }).click();
+  const workCheckbox = tags.getByRole("checkbox", { name: "Select entry: Work tag result", exact: true });
+  await workCheckbox.press("Enter");
+  assert.equal(await workCheckbox.isChecked(), true);
+  await workCheckbox.press("Space");
+  assert.equal(await workCheckbox.isChecked(), false);
   await tags.getByRole("button", { name: "Select all", exact: true }).click();
   const selectedTagsCount = tags.getByText("2 selected", { exact: true });
   await selectedTagsCount.waitFor({ timeout: 5000 });
