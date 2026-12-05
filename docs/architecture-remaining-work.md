@@ -986,6 +986,21 @@ DezirClip `af1b5321` 直接使用组件库的 `VirtualList`。应用提供桌面
 恢复耗时 22 秒。这一轮实测了正常命中，超时回退仍待托管实测。
 [调整后的开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47460180445)
 
+### 组件库 A06 虚拟列表阅读位置
+
+deziro-ui 的 `135b6a8` 和 `13d045c` 修复了首个可见行大幅缩短时跳过条目的问题。
+React 在局部主题或调用方的布局标识变化时保留条目和行内相对位置。纯换色保留像素偏移。
+Native 通过调用方更新布局标识保留首个可见条目，缩短后从该条目顶部继续；同一次更新的
+显式 Reset 优先回到列表顶端。两个独立消费者还核对了删除首个可见条目后展示下一条。
+
+托管 Windows 和 Ubuntu 首轮用时 2 分 51 秒。两个包均按各自 SHA-256 读回，
+PR 验收的临时合并提交 `6f8e3da` 与候选 `13d045c` 的源码树一致。
+2,000 与 100,000 条记录仍各只挂载 13 个 React 行、构建 28 个 Native 行。
+归档 `g7-a06-13d045c-evidence.zip` 收录两个实测包及原始记录，SHA-256 为
+`fa1e74b7828f265c2b66f1bd96a5f3e3f482fe0a13d3a0847c525fe4d0933e4a`。这项证据覆盖独立列表。
+DezirClip 产品依赖仍指向 `ce8afe3`，产品窗口的主题切换和实际发行仍待复验。
+[组件库验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47465562342)
+
 ### 组件库 G6 发行包验证
 
 组件库 `7bf585a` 的 Windows 和 Ubuntu 验证分别保留了独立浏览器消费者实际安装的
