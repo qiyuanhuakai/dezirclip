@@ -13,7 +13,7 @@ import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "../../../../shared/desktop/dialog";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import ThemedSelect from "../ThemedSelect";
+import SettingsSelect from "../SettingsSelect";
 import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshot";
 import HotkeyListEditor from "../HotkeyListEditor";
 import HotkeyRecorder from "../HotkeyRecorder";
@@ -144,10 +144,10 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     };
     const helpLabel = props.t("settings_help");
     const pasteMethodOptions = [
-        { value: "shift_insert", label: props.t("paste_method_shift_insert") },
-        { value: "ctrl_v", label: props.t("paste_method_ctrl_v") },
+        { id: "shift_insert", label: props.t("paste_method_shift_insert") },
+        { id: "ctrl_v", label: props.t("paste_method_ctrl_v") },
     ];
-    if (windows) pasteMethodOptions.push({ value: "game_mode", label: props.t("paste_method_game_mode") });
+    if (windows) pasteMethodOptions.push({ id: "game_mode", label: props.t("paste_method_game_mode") });
     const pasteMethod = !windows && props.pasteMethod === "game_mode" ? "shift_insert" : props.pasteMethod;
 
     const pasteToggleSaving = modes.pasteBehavior === "saving";
@@ -389,8 +389,8 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                             label={props.t('paste_method')}
                             hintKey="paste_method"
                         />
-                        <ThemedSelect
-                            ariaLabel={props.t('paste_method')}
+                        <SettingsSelect
+                            label={props.t('paste_method')}
                             options={pasteMethodOptions}
                             value={pasteMethod}
                             width="max(160px, 12em)"

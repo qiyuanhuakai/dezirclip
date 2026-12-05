@@ -3,7 +3,7 @@ import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { emit } from "@tauri-apps/api/event";
-import ThemedSelect from "../ThemedSelect";
+import SettingsSelect from "../SettingsSelect";
 import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { createQuickPasteRenderer } from "../../controller/quickPasteRenderer";
 
@@ -54,10 +54,10 @@ function SelectableRenderer({ t, renderer }: RendererProps) {
 
     return <div className="setting-item setting-item--detail quick-paste-renderer-setting">
         <div className="item-label-group"><label className="item-label" htmlFor="quick-paste-renderer">{t("quick_paste_renderer")}</label></div>
-        <ThemedSelect inputId="quick-paste-renderer" value={value} onChange={changeRenderer} isDisabled={saving}
+        <SettingsSelect id="quick-paste-renderer" label={t("quick_paste_renderer")} value={value} onChange={changeRenderer} disabled={saving}
             options={[
-                { value: "tauri", label: t("quick_paste_renderer_tauri") },
-                { value: "mygo", label: t(availability === "missing" || availability === "failed"
+                { id: "tauri", label: t("quick_paste_renderer_tauri") },
+                { id: "mygo", label: t(availability === "missing" || availability === "failed"
                     ? "quick_paste_renderer_mygo_unavailable" : "quick_paste_renderer_mygo"), disabled: availability !== "installed" },
             ]} />
         {notice && <p role="status" className="settings-description">{t(notice)}</p>}

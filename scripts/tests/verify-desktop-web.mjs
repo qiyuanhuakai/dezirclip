@@ -65,6 +65,9 @@ try {
     window.__dezirclipSmokePrivacyShortcuts = [];
     window.__dezirclipSmokePrivacyFeedback = [];
     window.__dezirclipSmokePrivacyText = [];
+    const selectWrites = [];
+    const selectSettings = { "app.paste_method": "shift_insert", "app.quick_paste_renderer": "tauri" };
+    window.__dezirclipSmokeSelectWrites = selectWrites;
     const fileDrops = { history: [], favorites: [] };
     window.__dezirclipSmokeFileDrops = fileDrops;
     const queueCalls = { reads: 0, clears: [], modes: [] };
@@ -223,6 +226,12 @@ try {
           return null;
         }
         if (command === "set_navigation_mode") window.__dezirclipSmokeNavigationActive = args.active;
+        if (command === "is_quick_paste_surface_helper_installed") return params.get("os") === "windows";
+        if (command === "save_setting" && Object.hasOwn(selectSettings, args.key)) {
+          selectSettings[args.key] = args.value;
+          selectWrites.push(args);
+          return null;
+        }
         if (command === "save_setting" && args.key === "app.quick_paste_layout") {
           layouts.push(args.value);
           if (args.value === "ring") {
@@ -252,7 +261,7 @@ try {
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
-            "app.sequential_mode": String(sequentialMode), ...privacyText,
+            "app.sequential_mode": String(sequentialMode), ...privacyText, ...selectSettings,
           };
         }
         if (command === "list_system_fonts") return [];
@@ -560,12 +569,37 @@ try {
   await silentStart.waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await restartAsAdmin.count(), 0, "X11 must not expose the Windows elevation action");
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
-  await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
+  const pasteScheme = page.getByRole("button", { name: "Paste Scheme", exact: true });
+  const pasteOptions = page.getByRole("listbox", { name: "Paste Scheme", exact: true });
+  await pasteScheme.press("ArrowDown", { timeout: 5000 });
   await page.getByRole("option", { name: "Ctrl+V", exact: true }).waitFor({ timeout: 5000 });
+  assert.ok(await pasteOptions.evaluate(menu => menu.parentElement?.matches(".settings-view [data-deziro-overlay-host]")));
   assert.equal(await page.getByRole("option", { name: "Game Mode", exact: true }).count(), 0);
   assert.equal(await page.getByText("Use Win+V Shortcut", { exact: true }).count(), 0);
-  await page.getByRole("combobox", { name: "Paste Scheme" }).press("Tab");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await pasteScheme.getByText("Ctrl+V", { exact: true }).waitFor({ timeout: 5000 });
+  await pasteOptions.waitFor({ state: "hidden" });
+  assert.equal(await pasteScheme.evaluate(element => element === document.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeSelectWrites), [
+    { key: "app.paste_method", value: "ctrl_v" },
+  ]);
+  await pasteScheme.press("ArrowDown");
+  await pasteOptions.waitFor();
+  await page.keyboard.press("Tab");
+  await pasteOptions.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  const quickRenderer = page.getByRole("button", { name: "Quick Paste Interface", exact: true });
+  const rendererOptions = page.getByRole("listbox", { name: "Quick Paste Interface", exact: true });
+  await quickRenderer.press("ArrowDown", { timeout: 5000 });
+  const unavailableRenderer = rendererOptions.getByRole("option", { name: "MyGo (Experimental, unavailable)", exact: true });
+  await unavailableRenderer.waitFor();
+  assert.equal(await unavailableRenderer.isDisabled(), true);
+  await page.keyboard.press("End");
+  assert.equal(await rendererOptions.getByRole("option", { name: "Tauri (Default)", exact: true })
+    .evaluate(element => element === document.activeElement), true);
+  await page.keyboard.press("Escape");
+  assert.equal(await quickRenderer.evaluate(element => element === document.activeElement), true);
   const cliStatus = page.getByRole("status").filter({ hasText: /^dzc \(/ });
   await cliStatus.getByText("dzc (not on PATH)", { exact: true }).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Add to PATH", exact: true }).press("Enter");
@@ -668,8 +702,16 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeQueueCalls.clears), [
     "56c4e037-eaeb-47cb-ac54-bb78ca3b1761", "4339b9c4-8fc7-4cb5-ad23-6cf4cef628b9",
   ]);
-  await page.getByRole("combobox", { name: "Paste Scheme" }).press("ArrowDown", { timeout: 5000 });
+  await pasteScheme.press("ArrowDown", { timeout: 5000 });
   await page.getByRole("option", { name: "Game Mode", exact: true }).waitFor({ timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  await quickRenderer.press("ArrowDown", { timeout: 5000 });
+  await rendererOptions.getByRole("option", { name: "MyGo (Experimental)", exact: true }).click();
+  await quickRenderer.getByText("MyGo (Experimental)", { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeSelectWrites), [
+    { key: "app.quick_paste_renderer", value: "mygo" },
+  ]);
   url.searchParams.set("os", "wayland");
   url.searchParams.set("cli-path-conflict", "1");
   await page.goto(url.href);
@@ -700,7 +742,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeFileDrops), { history: [[droppedPath]], favorites: [droppedPath] });
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
-  assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
+  assert.equal(await pasteScheme.count(), 0);
   const waylandSequence = page.locator("label.switch").filter({
     has: page.getByRole("checkbox", { name: "Sequential Paste Mode" }),
   });
@@ -748,7 +790,7 @@ try {
   await page.getByRole("checkbox", { name: "Sequential Paste Mode" }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await searchLaunchers.count(), 0);
   await page.getByText("Your middle-click binding is saved.", { exact: false }).waitFor({ timeout: 5000 });
-  assert.equal(await page.getByRole("combobox", { name: "Paste Scheme" }).count(), 0);
+  assert.equal(await pasteScheme.count(), 0);
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   await page.getByText("Screenshot Hotkey", { exact: true }).waitFor({ timeout: 5000 });
