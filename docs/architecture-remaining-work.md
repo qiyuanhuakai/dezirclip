@@ -1188,8 +1188,8 @@ MyGo 还验证了固定渲染器显示。Tauri 用第二份配置复现 PATH 指
 收到新值时零写入、手动操作各发出一次写入以及 OCR 写入拒绝后的恢复。
 Windows x64 实际 WebView2 `158.0.4370.61` 在宽栏和窄窗两种布局调用真实
 Tauri 写入入口，再显式发送应用的设置刷新事件。两次运行均核对了同一控件实例显示新值、
-三个开关实际写入 SQLite，以及三个快捷键中空值和新键位的展示。窄窗的设置卡片标题
-在可访问性检查中仍为不可聚焦的容器。
+三个开关实际写入 SQLite，以及三个快捷键中空值和新键位的展示。该轮发现窄窗
+标题无法聚焦，后续修复见[设置卡片键盘验收](#设置卡片键盘验收)。
 
 开发 CI 首次通过，用时约 4 分 39 秒。原始复现、修复后浏览器日志、实际 WebView2
 运行入口和收据保存在 `u6-windows-webview2-tool-settings-bded2294.zip`，
@@ -1842,6 +1842,31 @@ React 和 Native 的共用标签页支持方向键移动焦点、Enter 或空格
 本地证据 `g3-native-sections-x11-2026-12-04.zip` 的 SHA-256 为
 `cba393c8e24b5bae388f2e5fb34ffb9f43da094a5341ecd0222029e6c7c9c6ca`。
 系统读屏和 Windows UIA 仍待验收。
+
+#### 设置卡片键盘验收
+
+Deziro UI `981dc0ef` 的设置卡片使用共用展开控件。窄窗标题是带
+`aria-expanded` 和 `aria-controls` 的按钮。收起的面板退出焦点序列，
+内容仍按原规则卸载。宽栏保留侧边导航和静态正文标题。打包后的独立文档设置示例在
+200% 缩放下核对了中英文标题、Enter、空格和面板被外部收起时的焦点恢复。
+组件库的 Linux 和 Windows 验收均首次通过。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47541711434)
+
+DezirClip `ebf00eaf` 的八组设置改用该卡片。在 Windows x64 实际 WebView2
+`158.0.4370.61` 和 150% 显示缩放下，Tab 从标题栏依次进入八组设置，
+空格展开，Enter 收起。可访问性树识别八个按钮，各有自己的面板 ID。
+另在六套内建主题的浅色和深色中复验了常规设置的焦点轮廓和展开键。
+宽栏实测「工具」正文标题为静态标题。实际系统读屏及其他平台的辅助技术仍需验收。
+
+产品首次 CI 在打包合同检查发现常规安装重写锁文件时丢掉了组件子目录。
+`53786481` 通过仓库已有的 `deps:deziro-react` 命令恢复该字段，
+Windows 空缓存冻结安装成功，开发 CI 首次运行通过，耗时约 3 分 53 秒。
+[初次产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47542026785) ·
+[修复后产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47542576816)
+
+同一候选的实际 WebView2 收据、窄窗截图、空缓存安装输出和 CI 失败记录保存在
+`g7-windows-settings-cards-53786481.zip`，SHA-256 为
+`84e078640a787b3638021d407c9e68b597fc6e4ff782607c2f2a879fc5bfcbc4`。
 
 ### G4 页签主题
 
