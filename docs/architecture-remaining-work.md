@@ -1830,13 +1830,32 @@ DezirClip `05b43d0c` 将 React、Native 和原生预设固定到同一个 Deziro
 生产构建的浏览器验收确认 Liquid Glass 深色的页签圆角、边框、选中配色、鼠标
 指针、键盘切换和符号搜索。X11 在 Xvfb 和 Openbox 下以同一提交构建的 MyGo、
 CLI 和 Service 验证 FlatWhite 深色的三个页签均可切换并持久化。AT-SPI 得到选中
-状态，收藏内容可达，窗口 ID 全程一致。Windows 的实际产品窗口仍待外观复验。
+状态，收藏内容可达，窗口 ID 全程一致。
 两仓库的托管检查均首轮通过。产品 Development CI 从开始到结束为 3 分 45 秒，
 包含 Windows 和 Linux 的 Go 检查，以及生产 WebView 测试。启动日志、三个
 X11 二进制的身份和托管收据保存在 `g5-character-tabs-05b43d0c.zip`，归档
 SHA-256 为 `396504581a3c3421009fa194b233f1628aaab1e20b04a60442fa55ee04ab3532`。
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47533607581) ·
 [产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47533999055)
+
+#### Windows x64 字符页签实测
+
+在 Windows 11 build 29712 的 150% 缩放下，以隔离配置和合成历史运行
+`071014ad` 的两种桌面前端。MyGo Native 的 Liquid Glass 浅色和深色均从
+系统 UI Automation 读取三个等宽页签、选中状态及选中页签控制的内容面板。
+实际画面读到选中色 `#0a84ff`，选择逐次写回设置。返回主历史后，窗口和原
+合成条目保留。UI Automation 树将页签放在带名称的 TabList 下，当前 MyGo
+提供程序的 `SelectionContainer` 属性仍返回空值。
+
+WebView2 `158.0.4370.61` 的 Liquid Glass 浅色和深色在宽窗口都通过键盘
+切换、模糊符号搜索、收藏和返回主历史，选中状态可从 Chromium 的无障碍树
+读回。原版深色窄窗的 234 CSS 像素视口中，`Symbols` 和 `Favorites` 被截成
+两行，页签高约 46.67 CSS 像素。修复在此类窄窗收紧字号和横向内边距。
+同一窗口尺寸下，三个页签各为一行，高约 31 CSS 像素。回归也加入现有生产
+前端验收。开发 CI 首轮通过，用时 4 分 17 秒。实测收据、构建身份、脚本和
+修复前后的截图记录在 `g7-windows-character-071014ad.zip`，SHA-256 为
+`ad7c9de92c0d5336e7b4d6b70ee458146b6c45ed6abeb87b8e7ac9165eaa40f4`。
+[产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47536306294)
 
 ### G3 历史虚拟列表和分页
 
