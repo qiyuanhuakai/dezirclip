@@ -131,26 +131,23 @@ func (g *gallery) historyImages(c *ui.Context, kit uikit.Kit) {
 func (g *gallery) historyOCR(c *ui.Context, kit uikit.Kit) {
 	const width = 330
 	compact := g.state == "compact-expanded"
-	badge := uikit.HistoryOCRBadgeOptions{Label: "OCR text", Status: "done"}
-	result := &uikit.HistoryOCRResultOptions{Label: "OCR text", ToggleLabel: "Toggle OCR text",
-		Text: "Invoice 0842\nTotal: 86.40", Expanded: g.ocrExpanded,
+	label, tone := "OCR text", uikit.ItemStatusPositive
+	result := uikit.ItemCardTextDetailsOptions{Label: label, TriggerLabel: "Toggle OCR text",
+		Text: "Invoice 0842\nTotal: 86.40", Expanded: g.ocrExpanded, Selectable: true,
 		OnToggle: func() { g.ocrExpanded = !g.ocrExpanded }}
-	if g.state == "processing" {
-		badge = uikit.HistoryOCRBadgeOptions{Label: "Recognizing text…", Status: "processing"}
-		result = nil
-	}
-	if g.state == "failed" {
-		badge = uikit.HistoryOCRBadgeOptions{Label: "OCR failed", Status: "failed"}
-		result = nil
-	}
-	if g.state == "unsupported" {
-		badge = uikit.HistoryOCRBadgeOptions{Label: "OCR unavailable", Status: "unsupported"}
-		result = nil
+	details := func() { kit.ItemCardTextDetails(c, result) }
+	switch g.state {
+	case "processing":
+		label, tone, details = "Recognizing text…", uikit.ItemStatusPending, nil
+	case "failed":
+		label, tone, details = "OCR failed", uikit.ItemStatusNegative, nil
+	case "unsupported":
+		label, tone, details = "OCR unavailable", uikit.ItemStatusNeutral, nil
 	}
 	ui.Column(c).Width(width).AlignItems(ui.Stretch).Children(func() {
 		kit.HistoryCard(c, uikit.HistoryCardOptions{
 			Source: "Editor", Time: "12:30", Summary: "Invoice image", Width: width, Compact: compact,
-			OCRBadge: &badge, OCRResult: result,
+			MetaTrailing: func() { kit.ItemCardStatus(c, label, tone) }, Details: details,
 			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
 			Media: func(contentWidth float32) {
 				kit.HistoryImage(c, uikit.HistoryImageOptions{

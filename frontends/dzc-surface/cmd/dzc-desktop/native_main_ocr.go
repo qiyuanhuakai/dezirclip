@@ -51,32 +51,35 @@ func (n *nativeMain) recognizeOCR(row protocol.DesktopEntry, generation uint64) 
 	}
 }
 
-func (n *nativeMain) cardOCR(row protocol.DesktopEntry, body *nativeProtectedBody, generation uint64) (*uikit.HistoryOCRBadgeOptions, *uikit.HistoryOCRResultOptions) {
-	if row.Id <= 0 || row.ContentType != "image" || nativeConcealed(row) && body == nil {
+func (n *nativeMain) cardOCR(c *ui.Context, kit uikit.Kit, row protocol.DesktopEntry, body *nativeProtectedBody, generation uint64) (statusSlot, detailSlot func()) {
+	protected := nativeConcealed(row)
+	if row.Id <= 0 || row.ContentType != "image" || protected && body == nil {
 		return nil, nil
 	}
 	status := n.ocrStatus(row, body)
 	var label string
+	tone := uikit.ItemStatusNeutral
 	switch status {
 	case "processing":
-		label = n.text("ocr_processing")
+		label, tone = n.text("ocr_processing"), uikit.ItemStatusPending
 	case "failed":
-		label = n.text("ocr_failed_label")
+		label, tone = n.text("ocr_failed_label"), uikit.ItemStatusNegative
 	case "unsupported":
 		label = n.text("ocr_unsupported_label")
 	case "done":
-		label = n.text("ocr_done_label")
+		label, tone = n.text("ocr_done_label"), uikit.ItemStatusPositive
 	default:
 		return nil, nil
 	}
-	badge := &uikit.HistoryOCRBadgeOptions{Status: status, Label: label}
+	drawStatus := func() { kit.ItemCardStatus(c, label, tone) }
 	if status != "done" {
-		return badge, nil
+		return drawStatus, nil
 	}
 	source := n.ocrSource(row)
 	form := n.ocr.Preview(source)
-	result := &uikit.HistoryOCRResultOptions{
-		Label: label, ToggleLabel: n.text("ocr_toggle_label"), Expanded: form.Expanded,
+	result := uikit.ItemCardTextDetailsOptions{
+		Label: label, TriggerLabel: n.text("ocr_toggle_label"), Expanded: form.Expanded,
+		Selectable: !protected,
 		OnToggle: func() {
 			if n.ocr.Preview(source).Expanded {
 				n.ocr.ClosePreview()
@@ -85,10 +88,8 @@ func (n *nativeMain) cardOCR(row protocol.DesktopEntry, body *nativeProtectedBod
 			}
 		},
 	}
-	if !form.Expanded {
-		return badge, result
-	}
 	switch {
+	case !form.Expanded:
 	case form.Loading:
 		result.Message = n.text("common_loading")
 	case form.Failed:
@@ -98,7 +99,7 @@ func (n *nativeMain) cardOCR(row protocol.DesktopEntry, body *nativeProtectedBod
 	default:
 		result.Text = form.Text
 	}
-	return badge, result
+	return drawStatus, func() { kit.ItemCardTextDetails(c, result) }
 }
 
 func (n *nativeMain) openOCRPreview(row protocol.DesktopEntry, generation uint64) {

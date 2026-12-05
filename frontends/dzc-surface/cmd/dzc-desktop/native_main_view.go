@@ -410,22 +410,22 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				}
 				return
 			}
-			ocrBadge, ocrResult := n.cardOCR(row, protected, generation)
+			status, details := n.cardOCR(cell.Context, kit, row, protected, generation)
 			options := uikit.HistoryCardOptions{
 				Source: row.SourceApp, Time: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 				Placeholder: placeholder,
 				Pinned:      row.IsPinned, Selected: cell.Selected(), Compact: compact, First: cell.Index == first,
-				Match:     n.history.Filter().Query,
-				Concealed: !contentVisible,
-				TextSize:  float32(itemSize),
-				TagSize:   float32(tagSize),
-				Tags:      n.cardTags(row.Tags),
-				Width:     width,
-				Rich:      n.cardRichText(row, protected),
-				Media:     n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
-				OCRBadge:  ocrBadge,
-				OCRResult: ocrResult,
-				Reorder:   n.pinReorderGrip(row, cell.Index, generation, reorderPins, func() { draggingPin = true }),
+				Match:        n.history.Filter().Query,
+				Concealed:    !contentVisible,
+				TextSize:     float32(itemSize),
+				TagSize:      float32(tagSize),
+				Tags:         n.cardTags(row.Tags),
+				Width:        width,
+				Rich:         n.cardRichText(row, protected),
+				Media:        n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
+				MetaTrailing: status,
+				Details:      details,
+				Reorder:      n.pinReorderGrip(row, cell.Index, generation, reorderPins, func() { draggingPin = true }),
 				Activate: func() {
 					if n.fileGesture.takeClick(row.Id) {
 						return
