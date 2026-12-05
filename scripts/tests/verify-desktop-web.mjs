@@ -1098,7 +1098,7 @@ try {
   assert.equal(await picker.evaluate(element => element === document.activeElement), true);
   await picker.press("ArrowDown");
   await pickerField.fill("personal");
-  const tagList = tags.getByRole("listbox", { name: "Tags", busy: false });
+  const tagList = tags.getByRole("listbox", { name: "Tags" }).and(tags.locator('[aria-busy="false"]'));
   const personal = tagList.getByRole("option", { name: "personal · 2", exact: true });
   await personal.waitFor({ timeout: 5000 });
   await pickerField.press("ArrowDown");
