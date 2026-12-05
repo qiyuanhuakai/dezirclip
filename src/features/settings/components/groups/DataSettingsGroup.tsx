@@ -100,7 +100,7 @@ const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
                 onChange={e => exporter.setConfirmation(e.target.value)} placeholder="••••••••••••" autoComplete="new-password"
                 disabled={busy} error={view.confirmationError ? t("data.export.passphrase_mismatch") : ""} />
         </>}
-        <BackupField label={t("data_path")} value={view.filePath} readOnly title={view.filePath}
+        <BackupField label={t("data.backup.file")} value={view.filePath} readOnly title={view.filePath}
             browse={t("browse_file")} onBrowse={handleBrowse} disabled={busy} />
         {view.failure && <p className="data-error" role="alert">{t(view.failure)}</p>}
     </BackupDialog>;
@@ -160,7 +160,7 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
             checked={view.replaceConfirmed} disabled={busy || !view.sourceBound} onChange={restore.setConfirmed} />}
         {view.mode === "replace" && view.format && !view.sourceBound &&
             <p className="data-error" role="status">{t("native_backup_source_unverified")}</p>}
-        <BackupField label={t("data_path")} value={view.filePath} readOnly title={view.filePath}
+        <BackupField label={t("data.backup.file")} value={view.filePath} readOnly title={view.filePath}
             browse={t("browse_file")} onBrowse={handleBrowse} disabled={busy} />
         {view.format === "encrypted" && <BackupField label={t("data.import.passphrase_prompt")} type="password"
             value={view.passphrase} onChange={e => restore.setPassphrase(e.target.value)} placeholder="••••••••••••"

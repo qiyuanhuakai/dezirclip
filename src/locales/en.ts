@@ -665,6 +665,7 @@ export const en = {
         filter_chips_disabled_hint: "Classification disabled",
 
         // Settings - Export/Import
+        "data.backup.file": "Backup file",
         "data.export.title": "Export Clipboard History",
         "data.export.json": "JSON (plain text)",
         "data.export.encrypted": "Encrypted backup",

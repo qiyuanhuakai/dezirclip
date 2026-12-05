@@ -668,6 +668,7 @@ export const zh = {
         filter_chips_disabled_hint: "智能分类已关闭",
 
         // Settings - Export/Import
+        "data.backup.file": "备份文件",
         "data.export.title": "导出剪贴板历史",
         "data.export.json": "JSON (纯文本)",
         "data.export.encrypted": "加密备份",

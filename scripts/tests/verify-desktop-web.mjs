@@ -722,7 +722,7 @@ try {
   }));
   assert.equal(fonts.field, fonts.shell, "the backup field should use the settings interface font");
   await backup.getByRole("radio", { name: "Encrypted backup" }).check();
-  const path = backup.getByRole("textbox", { name: "DB Path", exact: true });
+  const path = backup.getByRole("textbox", { name: "Backup file", exact: true });
   assert.equal(await path.evaluate(input => input.readOnly), true);
   await backup.getByRole("button", { name: "Browse File..." }).click();
   await page.waitForFunction(() => document.querySelector(".data-input-path")?.value === "/fixture/clipboard-export.dzc");
@@ -736,6 +736,13 @@ try {
     "Passphrase must be at least 12 characters");
   await page.keyboard.press("Escape");
   await backup.waitFor({ state: "detached", timeout: 5000 });
+  await page.getByRole("button", { name: "Import Clipboard History", exact: true }).click({ timeout: 5000 });
+  const restore = page.getByRole("dialog", { name: "Import Clipboard History" });
+  const restorePath = restore.getByRole("textbox", { name: "Backup file", exact: true });
+  assert.equal(await restorePath.evaluate(input => input.readOnly), true);
+  await page.keyboard.press("Escape");
+  await restore.waitFor({ state: "detached", timeout: 5000 });
+  await page.getByText("DB Path", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   const [catalog] = await Promise.all([
     page.waitForResponse(response => /\/assets\/emoji-[^/]+\.json$/.test(response.url()), { timeout: 5000 }),

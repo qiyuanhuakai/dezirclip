@@ -664,6 +664,7 @@ export const tw = {
         filter_chips_disabled_hint: "智慧分類已關閉",
 
         // Settings - Export/Import
+        "data.backup.file": "備份檔案",
         "data.export.title": "匯出剪貼簿歷史",
         "data.export.json": "JSON (純文字)",
         "data.export.encrypted": "加密備份",

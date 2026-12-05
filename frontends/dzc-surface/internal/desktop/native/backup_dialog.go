@@ -127,7 +127,7 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 			path = b.restore.Path()
 		}
 		kit.BackupField(c, uikit.BackupFieldOptions{
-			Label: text("data_path"), Value: &path, BrowseLabel: text("browse_file"),
+			Label: text("data.backup.file"), Value: &path, BrowseLabel: text("browse_file"),
 			ReadOnly: true, Disabled: busy, OnBrowse: func() { browse(title) },
 		})
 		message := b.exportMessage(text)
