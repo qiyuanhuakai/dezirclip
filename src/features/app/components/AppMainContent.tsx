@@ -1,7 +1,7 @@
 import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { ComponentProps, RefObject, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, RefObject, ReactNode } from "react";
 import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
 import { Clipboard } from "lucide-react";
@@ -12,6 +12,10 @@ import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
 import { HistoryList } from "../../clipboard/components/HistoryList";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import type { ThemeMode } from "../../../shared/lib/themePreference";
+import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
+import "../../../styles/main-history.css";
 
 const SettingsPanel = lazy(() => import("../../settings/components/SettingsPanel"));
 const TagManager = lazy(() => import("../../tag/components/TagManager"));
@@ -30,6 +34,7 @@ type RenderItem = (
 interface AppMainContentProps {
   t: (key: string) => string;
   theme: string;
+  historyMode?: ThemeMode;
   language?: Locale;
   isWindowPinned?: boolean;
   privacyProtection?: boolean;
@@ -110,6 +115,7 @@ const SortableItem = ({
 const AppMainContent = ({
   t,
   theme,
+  historyMode,
   language = "zh",
   isWindowPinned = false,
   privacyProtection = true,
@@ -245,6 +251,11 @@ const AppMainContent = ({
   const emojiVisible = showEmojiPanel && !showSettings;
   const sidePanelVisible = tagManagerVisible || emojiVisible;
   const historyVisible = !showSettings && !sidePanelVisible;
+  const scopedHistory = historyMode !== undefined && isBuiltinTheme(theme);
+  const historyStyle = scopedHistory ? {
+    "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
+    "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
+  } as CSSProperties : undefined;
   const historyLayoutKey = JSON.stringify([theme, compactMode, settingsPanelProps.colorMode,
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
     settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
@@ -302,7 +313,10 @@ const AppMainContent = ({
       </div>
       <div
         className="list-view"
+        data-history-theme={scopedHistory ? theme : undefined}
+        data-history-mode={scopedHistory ? historyMode : undefined}
         style={{
+          ...historyStyle,
           display: historyVisible ? "flex" : "none",
           flexDirection: "column",
           flex: showSettings ? undefined : "1 1 0",
@@ -320,7 +334,7 @@ const AppMainContent = ({
                   style={{
                     fontSize: "15px",
                     fontWeight: "bold",
-                    color: "var(--text-primary)",
+                    color: scopedHistory ? "var(--history-ink)" : "var(--text-primary)",
                     marginBottom: "4px"
                   }}
                 >

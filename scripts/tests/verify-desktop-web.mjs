@@ -371,7 +371,8 @@ try {
             ...(shellCase === "custom" ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
-                "body.theme-custom header { background: rgb(43, 37, 58) !important; }",
+                "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
+                "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
@@ -1574,6 +1575,24 @@ try {
     requestAnimationFrame(observe);
   }), beforeSettings);
   const afterSettings = await readingPosition();
+  const scopedList = page.locator('.list-view[data-history-theme="liquid-glass"][data-history-mode="dark"]');
+  const compactHistoryCard = scopedList.locator("[data-test-clipboard-item]").first();
+  await compactHistoryCard.waitFor({ timeout: 5000 });
+  assert.equal(await compactHistoryCard.getAttribute("data-compact"), "true");
+  const paint = await compactHistoryCard.evaluate(card => {
+    const button = card.querySelector(".item-actions button");
+    const read = () => [getComputedStyle(card).backgroundImage, getComputedStyle(button).backgroundColor];
+    const before = read();
+    const oldProperties = ["--lg-history-bg", "--lg-history-action-btn-bg"];
+    const saved = oldProperties.map(name => document.body.style.getPropertyValue(name));
+    oldProperties.forEach(name => document.body.style.setProperty(name, "rgb(255, 0, 0)"));
+    const after = read();
+    oldProperties.forEach((name, index) => document.body.style.setProperty(name, saved[index]));
+    return { before, after };
+  });
+  assert.match(paint.before[0], /^linear-gradient/);
+  assert.deepEqual(paint.after, paint.before);
+
   assert.ok(restored && afterSettings?.entry === beforeSettings.entry,
     `Compact mode changed the reading position: ${JSON.stringify({ beforeSettings, afterSettings })}`);
   console.log("Verified the production history keeps its reading position after changing compact mode in Settings");
@@ -1964,6 +1983,9 @@ try {
   assert.equal(await page.locator("body[data-dezirclip-shell]").count(), 0);
   assert.equal(await mainRoot.evaluate(root => getComputedStyle(root).borderTopLeftRadius), "18px");
   assert.equal(await page.locator(".dezirclip-header-theme").count(), 0);
+  assert.equal(await page.locator(".list-view[data-history-theme]").count(), 0);
+  const customCard = page.locator("[data-test-clipboard-item]").first();
+  assert.equal(await customCard.evaluate(card => getComputedStyle(card).backgroundColor), "rgb(71, 64, 57)");
   assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
