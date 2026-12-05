@@ -10,6 +10,7 @@ import { DEFAULT_SETTINGS_GROUP, type SettingsGroupId } from "../utils/settingsL
 import { settingsNavigation } from "../../../shared/lib/settingsNavigation";
 import "../../../styles/main-settings.css";
 import "../../../styles/main-settings-choices.css";
+import "../../../styles/main-settings-adjustments.css";
 
 const SettingsPanel = (props: SettingsPanelProps) => {
     const { t, handleResetSettings } = props;

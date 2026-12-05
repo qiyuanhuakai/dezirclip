@@ -1,0 +1,372 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+@layer window-interaction, dezirclip-settings;
+
+@layer dezirclip-settings {
+  .settings-view[data-settings-theme] {
+    --adjustment-paper: #dcdcdc;
+    --adjustment-fill: #f3f3f3;
+    --adjustment-edge: #373737;
+    --switch-quiet-ink: #999;
+  }
+
+  .settings-view[data-settings-theme][data-settings-mode="dark"] {
+    --adjustment-paper: #181818;
+    --adjustment-fill: #2c2c2c;
+    --adjustment-edge: #000;
+    --switch-quiet-ink: #c2c2c2;
+  }
+
+  /* SettingsToggle's rocker and Slider's retro geometry share these paint inputs. */
+  .settings-view[data-settings-theme] :is(.switch, .deziro-slider) {
+    --accent-color: var(--settings-accent);
+    --bg-body: var(--adjustment-paper);
+    --bg-element: var(--adjustment-fill);
+    --border-dark: var(--adjustment-edge);
+    --text-primary: var(--settings-ink);
+    --text-secondary: var(--settings-muted);
+    --text-muted: var(--switch-quiet-ink);
+    --font-main: var(--settings-ui-font);
+  }
+
+  .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) {
+    --switch-width: 44px;
+    --switch-radius: 20px;
+    --switch-fill: rgba(128, 128, 128, .3);
+    --switch-thumb-size: 16px;
+    --switch-thumb-inset: 3px;
+    --switch-travel: 22px;
+    --switch-thumb-motion: transform .2s cubic-bezier(.4, 0, .2, 1);
+    --range-thumb-size: 16px;
+    --range-thumb-offset: -5px;
+    --range-thumb-fill: var(--settings-accent);
+    --range-thumb-edge: 2px solid rgba(255, 255, 255, .7);
+    --range-thumb-shadow: 0 4px 10px rgba(0, 0, 0, .2);
+    --range-track-fill: rgba(255, 255, 255, .35);
+    --range-track-edge: rgba(128, 128, 128, .2);
+    --range-track-shadow: none;
+  }
+
+  .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"])[data-settings-mode="dark"] {
+    --adjustment-fill: rgba(255, 255, 255, .106);
+    --switch-quiet-ink: #c7ccd8;
+    --range-track-fill: rgba(255, 255, 255, .14);
+    --range-track-edge: rgba(255, 255, 255, .1);
+    --range-thumb-edge: 2px solid rgba(255, 255, 255, .5);
+    --range-thumb-shadow: 0 4px 12px rgba(0, 0, 0, .45);
+  }
+
+  .settings-view[data-settings-theme="acrylic"][data-settings-mode="dark"] {
+    --adjustment-fill: rgba(255, 255, 255, .09);
+  }
+
+  .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"]) {
+    --switch-width: 38px;
+    --switch-radius: 999px;
+    --switch-thumb-size: 18px;
+    --switch-thumb-inset: 2px;
+    --switch-travel: 16px;
+    --switch-motion: background-color .2s ease, box-shadow .2s ease;
+    --switch-thumb-motion: transform .2s ease;
+    --range-thumb-size: 18px;
+    --range-thumb-offset: -6px;
+    --range-thumb-fill: #fff;
+  }
+
+  .settings-view[data-settings-theme="macos"] {
+    --adjustment-fill: rgba(255, 255, 255, .8);
+    --switch-fill: rgba(120, 120, 128, .34);
+    --switch-shadow: inset 0 0 0 1px rgba(120, 120, 128, .16);
+    --switch-thumb-shadow: 0 1px 3px rgba(0, 0, 0, .24), 0 0 0 .5px rgba(0, 0, 0, .08);
+    --switch-active-shadow: inset 0 0 0 1px rgba(10, 132, 255, .36);
+    --switch-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .26), inset 0 0 0 1px rgba(10, 132, 255, .3);
+    --range-track-fill: rgba(255, 255, 255, .62);
+    --range-track-edge: rgba(60, 60, 67, .22);
+    --range-track-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+    --range-thumb-edge: 1px solid rgba(60, 60, 67, .28);
+    --range-thumb-shadow: 0 2px 6px rgba(15, 18, 26, .2);
+    --range-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .24), var(--range-thumb-shadow);
+  }
+
+  .settings-view[data-settings-theme="macos"][data-settings-mode="dark"] {
+    --adjustment-fill: rgba(56, 59, 68, .72);
+    --switch-fill: rgba(120, 120, 128, .46);
+    --switch-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08);
+    --switch-thumb-fill: rgba(244, 245, 247, .96);
+    --switch-thumb-shadow: 0 3px 10px rgba(0, 0, 0, .5);
+    --switch-active-shadow: inset 0 0 0 1px rgba(112, 191, 255, .38);
+    --switch-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .24), inset 0 0 0 1px rgba(112, 191, 255, .3);
+    --range-track-fill: rgba(255, 255, 255, .14);
+    --range-track-edge: rgba(255, 255, 255, .12);
+    --range-track-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+    --range-thumb-fill: var(--switch-thumb-fill);
+    --range-thumb-edge: 1px solid rgba(255, 255, 255, .5);
+    --range-thumb-shadow: var(--switch-thumb-shadow);
+  }
+
+  .settings-view[data-settings-theme="liquid-glass"] {
+    --adjustment-fill: rgba(255, 255, 255, calc(.78 * var(--settings-glass-scale)));
+    --switch-fill: rgba(120, 120, 128, .20);
+    --switch-thumb-shadow: 0 1px 3px rgba(0, 0, 0, .15), 0 0 1px rgba(0, 0, 0, .06);
+    --switch-active-shadow: 0 1px 4px rgba(10, 132, 255, .20);
+    --switch-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .24);
+    --range-track-fill: rgba(120, 120, 128, .14);
+    --range-track-edge: rgba(60, 60, 67, .08);
+    --range-track-shadow: inset 0 1px 2px rgba(20, 30, 60, .04);
+    --range-thumb-edge: 1px solid rgba(60, 60, 67, .12);
+    --range-thumb-shadow: 0 1px 4px rgba(20, 30, 60, .12);
+    --range-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .22);
+  }
+
+  .settings-view[data-settings-theme="liquid-glass"][data-settings-mode="dark"] {
+    --adjustment-fill: rgba(30, 33, 42, calc(.88 * var(--settings-glass-scale)));
+    --switch-fill: rgba(120, 120, 128, .24);
+    --switch-thumb-fill: #e0e0e5;
+    --switch-thumb-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 0 1px rgba(0, 0, 0, .12);
+    --switch-active-shadow: 0 1px 4px rgba(10, 132, 255, .24);
+    --switch-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .28);
+    --range-track-fill: rgba(120, 120, 128, .18);
+    --range-track-edge: rgba(255, 255, 255, .06);
+    --range-track-shadow: inset 0 1px 2px rgba(0, 0, 0, .12);
+    --range-thumb-fill: var(--switch-thumb-fill);
+    --range-thumb-edge: 1px solid rgba(255, 255, 255, .10);
+    --range-thumb-shadow: 0 1px 4px rgba(0, 0, 0, .24);
+    --range-focus-shadow: 0 0 0 3px rgba(10, 132, 255, .26);
+  }
+
+  .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"], [data-settings-theme="macos"], [data-settings-theme="liquid-glass"]) {
+    & .switch {
+      width: var(--switch-width) !important;
+      height: 22px !important;
+    }
+
+    & .switch > .toggle {
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: var(--switch-radius) !important;
+      background: var(--switch-fill) !important;
+      box-shadow: var(--switch-shadow, none) !important;
+      transform: none !important;
+      transition: var(--switch-motion, .4s) !important;
+    }
+
+    & .toggle > :is(.left, .right) {
+      display: none !important;
+    }
+
+    & .toggle::before {
+      content: "" !important;
+      position: absolute !important;
+      top: var(--switch-thumb-inset) !important;
+      left: var(--switch-thumb-inset) !important;
+      width: var(--switch-thumb-size) !important;
+      height: var(--switch-thumb-size) !important;
+      border-radius: 50% !important;
+      background: var(--switch-thumb-fill, #fff) !important;
+      box-shadow: var(--switch-thumb-shadow, none) !important;
+      transition: var(--switch-thumb-motion) !important;
+    }
+
+    & .switch input:checked + .toggle {
+      background: var(--settings-accent) !important;
+      box-shadow: var(--switch-active-shadow, none) !important;
+    }
+
+    & .switch input:checked + .toggle::before {
+      transform: translateX(var(--switch-travel)) !important;
+    }
+
+    & .deziro-slider {
+      height: 8px !important;
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    & .deziro-slider::-webkit-slider-runnable-track {
+      height: 8px !important;
+      border-radius: 999px !important;
+      background:
+        linear-gradient(var(--settings-accent), var(--settings-accent)) var(--settings-range-start, left) center / var(--range-progress, 0%) 100% no-repeat,
+        var(--range-track-fill) !important;
+      border: 1px solid var(--range-track-edge) !important;
+      box-shadow: var(--range-track-shadow) !important;
+    }
+
+    & .deziro-slider::-moz-range-track {
+      height: 8px !important;
+      border-radius: 999px !important;
+      background: var(--range-track-fill) !important;
+      border: 1px solid var(--range-track-edge) !important;
+      box-shadow: var(--range-track-shadow) !important;
+    }
+
+    & .deziro-slider::-moz-range-progress {
+      height: 8px !important;
+      border-radius: 999px !important;
+      background: var(--settings-accent) !important;
+    }
+
+    & .deziro-slider::-webkit-slider-thumb {
+      width: var(--range-thumb-size) !important;
+      height: var(--range-thumb-size) !important;
+      margin-top: var(--range-thumb-offset) !important;
+      border-radius: 50% !important;
+      background: var(--range-thumb-fill) !important;
+      border: var(--range-thumb-edge) !important;
+      box-shadow: var(--range-thumb-shadow) !important;
+    }
+
+    & .deziro-slider::-moz-range-thumb {
+      width: var(--range-thumb-size) !important;
+      height: var(--range-thumb-size) !important;
+      border-radius: 50% !important;
+      background: var(--range-thumb-fill) !important;
+      border: var(--range-thumb-edge) !important;
+      box-shadow: var(--range-thumb-shadow) !important;
+    }
+  }
+
+  .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) .toggle::before {
+    z-index: 10 !important;
+  }
+
+  .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"]) {
+    & .switch input:focus-visible + .toggle {
+      box-shadow: var(--switch-focus-shadow) !important;
+    }
+
+    & .switch input:disabled + .toggle {
+      opacity: .56;
+    }
+
+    & .deziro-slider {
+      border-radius: 999px !important;
+    }
+
+    & .deziro-slider:focus-visible {
+      outline: none !important;
+    }
+
+    & .deziro-slider:focus-visible::-webkit-slider-thumb {
+      box-shadow: var(--range-focus-shadow) !important;
+    }
+
+    & .deziro-slider:focus-visible::-moz-range-thumb {
+      box-shadow: var(--range-focus-shadow) !important;
+    }
+  }
+
+  .settings-view[data-settings-theme="scifi"] {
+    --adjustment-paper: #eaf3ff;
+    --adjustment-fill: rgba(235, 246, 255, .96);
+    --adjustment-edge: rgba(45, 233, 184, .4);
+    --adjustment-glow: rgba(128, 255, 219, .36);
+    --switch-panel: rgba(222, 239, 255, .95);
+    --switch-toolbar: #ecf5ff;
+    --switch-shadow-ink: rgba(15, 180, 140, .24);
+    --switch-highlight: #71ffd9;
+    --range-thumb-edge: 1px solid color-mix(in srgb, var(--settings-accent) 60%, white);
+    --range-thumb-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-accent) 20%, transparent),
+      0 4px 10px color-mix(in srgb, var(--settings-accent) 26%, transparent);
+  }
+
+  .settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
+    --adjustment-paper: #050810;
+    --adjustment-fill: rgba(18, 30, 58, .88);
+    --adjustment-edge: rgba(45, 233, 255, .38);
+    --adjustment-glow: rgba(118, 255, 246, .25);
+    --switch-panel: rgba(24, 39, 80, .86);
+    --switch-toolbar: #0d1530;
+    --switch-shadow-ink: rgba(13, 190, 255, .36);
+    --switch-highlight: #74f4ff;
+  }
+
+  .settings-view[data-settings-theme="scifi"] {
+    & .switch {
+      width: 62px !important;
+      height: 30px !important;
+    }
+
+    & .switch > .toggle {
+      border-radius: 999px !important;
+      border: 1px solid color-mix(in srgb, var(--adjustment-edge) 78%, transparent) !important;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--switch-panel) 92%, transparent),
+        color-mix(in srgb, var(--switch-toolbar) 90%, transparent)) !important;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adjustment-glow) 18%, transparent),
+        0 4px 12px color-mix(in srgb, var(--switch-shadow-ink) 22%, transparent) !important;
+      text-transform: none !important;
+    }
+
+    & .toggle > :is(.left, .right) {
+      width: 50% !important;
+      height: 100% !important;
+      border-radius: 999px !important;
+      background: transparent !important;
+      transform: none !important;
+      transform-style: flat !important;
+      font-size: .58em !important;
+      font-weight: 700 !important;
+      letter-spacing: .06em !important;
+    }
+
+    & .toggle > :is(.left, .right)::after { display: none !important; }
+    & .toggle > .left { color: color-mix(in srgb, var(--settings-muted) 90%, transparent) !important; }
+    & .toggle > .left::before { content: "0" !important; }
+    & .toggle > .right { color: color-mix(in srgb, var(--settings-accent) 80%, white) !important; }
+    & .toggle > .right::before { content: "1" !important; }
+
+    & .toggle::before {
+      content: "" !important;
+      position: absolute !important;
+      top: 3px !important;
+      left: 3px !important;
+      width: 22px !important;
+      height: 22px !important;
+      border-radius: 999px !important;
+      background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--switch-highlight) 26%, #dffcff)) !important;
+      border: 1px solid color-mix(in srgb, var(--settings-accent) 38%, white) !important;
+      box-shadow: 0 2px 7px color-mix(in srgb, var(--settings-accent) 28%, transparent) !important;
+      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease !important;
+    }
+
+    & .switch input:checked + .toggle {
+      background: linear-gradient(180deg, color-mix(in srgb, var(--settings-accent) 45%, var(--switch-panel)),
+        color-mix(in srgb, var(--settings-accent) 34%, var(--switch-toolbar))) !important;
+      border-color: color-mix(in srgb, var(--settings-accent) 72%, white) !important;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--settings-accent) 28%, transparent),
+        0 6px 14px color-mix(in srgb, var(--settings-accent) 28%, transparent) !important;
+    }
+
+    & .switch input:checked + .toggle::before {
+      transform: translateX(30px) !important;
+      box-shadow: 0 2px 9px color-mix(in srgb, var(--settings-accent) 42%, transparent) !important;
+      border-color: color-mix(in srgb, var(--settings-accent) 52%, white) !important;
+    }
+
+    & .switch input:focus-visible + .toggle {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-accent) 26%, transparent),
+        inset 0 0 0 1px color-mix(in srgb, var(--settings-accent) 28%, transparent),
+        0 6px 14px color-mix(in srgb, var(--switch-shadow-ink) 24%, transparent) !important;
+    }
+
+    & .switch input:disabled + .toggle {
+      opacity: .56;
+    }
+
+    & .deziro-slider {
+      border: 1px solid color-mix(in srgb, var(--adjustment-edge) 72%, transparent) !important;
+      border-radius: 10px !important;
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adjustment-glow) 20%, transparent) !important;
+    }
+
+    & .deziro-slider::-webkit-slider-thumb {
+      border: var(--range-thumb-edge) !important;
+      box-shadow: var(--range-thumb-shadow) !important;
+    }
+
+    & .deziro-slider::-moz-range-thumb {
+      border: var(--range-thumb-edge) !important;
+      box-shadow: var(--range-thumb-shadow) !important;
+    }
+  }
+}
