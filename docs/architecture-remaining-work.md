@@ -1218,6 +1218,26 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 MyGo Native 的确认、条目编辑与备份对话框
+
+DezirClip `4fce15d0` 固定 Deziro UI Native `75d5178`。普通确认、标签删除确认、
+条目和标签编辑、备份对话框通过通用模态层与确认操作控件渲染。备份的可滚动正文、
+各主题样式及旧入口继续由组件库提供。授权、输入校验和写入仍归产品。
+二维码与隐私反馈也使用同一模态层，保留各自操作布局。
+
+初始焦点在 MyGo 记录打开弹窗的控件后再移入弹窗。独立文件确认示例验证安全按钮
+初始焦点、禁用的确认动作、忙碌时的 Escape 和背景点击，以及关闭后的焦点归还。
+Windows 与 Linux 的组件库验收和产品开发 CI 均首轮通过。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47496089644) ·
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47496227013)
+
+私有 X11 中用实际 MyGo 和 AT-SPI 验证清空历史、标签和条目编辑的焦点归还，
+创建标签后能继续打开条目编辑器。复核加密导出密码框、覆盖导入在无来源时禁用，
+以及所有弹窗操作维持原主窗口。另通过包含取消初始焦点检查的设置重置验收。
+Windows x64 同源码构建通过，实机交互仍待复验。
+原始记录与构建身份见 `g5-native-dialog-4fce15d0.zip`，SHA-256 为
+`30f00ce1ae8af648112ed48ebcca14118725a8721ec7a27359c96d23cbd98b8c`。
+
 ### G5 WebView 的确认、条目编辑与备份对话框
 
 DezirClip `c8807402` 使用 Deziro UI `aae3d53` 的 `DialogView` 和

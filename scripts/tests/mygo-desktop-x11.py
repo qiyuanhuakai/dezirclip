@@ -1811,6 +1811,9 @@ def check_reset_settings(desktop, *, native_main=False):
                 print('Verified in-place Emoji, Symbols and Favorites navigation', flush=True)
 
         click(wait(lambda: control('Reset to Defaults'), 'Reset control unavailable'))
+        if native_main:
+            wait(lambda: (cancel := control('Cancel')) and cancel.get_state_set().contains(Atspi.StateType.FOCUSED),
+                 'Reset confirmation did not focus the cancel action')
         assert Atspi.Action.do_action(wait(lambda: control('Confirm'), 'Reset confirmation unavailable'), 0)
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             def defaults_saved():
