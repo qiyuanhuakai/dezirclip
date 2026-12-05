@@ -153,6 +153,12 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 重算候选附件，核对公开资产的字节、摘要、ID 和上传时间。通过后保留 `verified-published-seal` 回执。
 [Alpha.6 托管复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47423118049)
 
+手动 `replay-release-recovery` 使用同样三个输入，先复核已公开的候选，再把证据用于
+托管 runner 的隔离目录。封存子进程写完候选附件后退出，通道子进程移开旧索引后退出。
+后续进程从磁盘状态恢复，核对原附件和原报告 ID，复用暂存索引并验证另一条通道。
+任务只需要 `actions: read` 和 `contents: read`，回执为
+`release-recovery-rehearsal` artifact。
+
 ### 恢复时的证据有效期
 
 恢复预检先确认操作与 Release 状态匹配。已公开的版本可以同步通道，仍为草稿的版本可以核对原前置后恢复发布。预检只读取远端资料，并在下载前检查原 attempt 的八份构建归档、七份验收报告以及成功封存时的原回执。各份材料都要属于成功的原任务。发布任务仍会复核封存附件的 ID、内容和产品资产。
