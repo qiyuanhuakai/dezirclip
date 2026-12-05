@@ -314,23 +314,25 @@ const AppMainContent = ({
           </div>
         ) : (
           <div className="history-list-container">
-            <HistoryList
-              pinnedIds={orderedPinnedIds}
-              onReorder={handlePinnedIdsReorder}
-              draggingPinned={isDraggingPinned}
-              listRef={virtualListRef}
-              items={rows}
-              compactMode={compactMode}
-              visible={historyVisible}
-              layoutKey={historyLayoutKey}
-              selectedIndex={selectedIndex}
-              isKeyboardMode={isKeyboardMode && !isDraggingPinned}
-              renderItem={renderRow}
-              page={page}
-              onScroll={handleListScroll}
-              onScrollFrame={handleListScrollFrame}
-              footer={isLoadingMore ? t("common_loading") : hasMore && !appendFailed ? t("tag_load_more") : null}
-            />
+            <OverlayHost>
+              <HistoryList
+                pinnedIds={orderedPinnedIds}
+                onReorder={handlePinnedIdsReorder}
+                draggingPinned={isDraggingPinned}
+                listRef={virtualListRef}
+                items={rows}
+                compactMode={compactMode}
+                visible={historyVisible}
+                layoutKey={historyLayoutKey}
+                selectedIndex={selectedIndex}
+                isKeyboardMode={isKeyboardMode && !isDraggingPinned}
+                renderItem={renderRow}
+                page={page}
+                onScroll={handleListScroll}
+                onScrollFrame={handleListScrollFrame}
+                footer={isLoadingMore ? t("common_loading") : hasMore && !appendFailed ? t("tag_load_more") : null}
+              />
+            </OverlayHost>
             {appendFailed && (
               <div className="history-pagination-error">
                 <span role="status">{t("history_append_failed")}</span>

@@ -1,4 +1,4 @@
-import { LegacyContextMenu, type ContextMenuProps, type MenuOption } from "@deziro/ui-react/components/ContextMenu";
+import { ContextMenu, type ContextMenuProps, type MenuOption } from "@deziro/ui-react/controls";
 import { emit } from "@tauri-apps/api/event";
 import type { ClipboardEntry } from "../../../shared/types";
 import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
@@ -93,6 +93,6 @@ export function ItemContextMenu({
       ],
     });
   }
-  return <LegacyContextMenu anchor={anchor} point={point} label={labels.native_clipboard_history}
+  return <ContextMenu anchor={anchor} point={point} label={labels.native_clipboard_history} appearance="desktop"
     options={items} onPick={id => actions.get(id)?.()} onDismiss={onClose} />;
 }

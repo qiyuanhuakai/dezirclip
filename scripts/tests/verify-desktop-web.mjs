@@ -528,6 +528,8 @@ try {
   const historyMenu = page.getByRole("menu", { name: "Clipboard history", exact: true });
   const privacyMenuItem = historyMenu.getByRole("menuitem", { name: "Privacy management", exact: true });
   await privacyMenuItem.focus({ timeout: 5000 });
+  assert.ok(await historyMenu.evaluate(menu => menu.parentElement?.matches(".history-list-container > [data-deziro-overlay-host]")),
+    "The history menu must use the overlay host outside the virtual list");
   await page.keyboard.press("ArrowRight");
   const feedbackMenu = page.getByRole("menu", { name: "Privacy management", exact: true });
   await feedbackMenu.waitFor({ timeout: 5000 });
@@ -1058,6 +1060,10 @@ try {
   await workTagResult.click({ button: "right", timeout: 5000 });
   const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
   await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
+  assert.ok(await historyMenu.evaluate(menu => {
+    const host = menu.parentElement;
+    return host?.matches(".main-panel-view > [data-deziro-overlay-host]") && host.previousElementSibling?.matches(".tag-manager");
+  }), "The tagged card menu must use the tag page's overlay host");
   await page.keyboard.press("Escape");
   await historyMenu.waitFor({ state: "hidden", timeout: 5000 });
   assert.equal(await tagCard.evaluate(card => card === document.activeElement), true);

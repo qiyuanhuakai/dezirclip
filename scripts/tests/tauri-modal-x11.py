@@ -349,6 +349,12 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
     if published:
         return {"root_paint": root_paint}
 
+    if not run("""
+        return document.querySelector(arguments[0])?.parentElement
+            ?.matches('.history-list-container > [data-deziro-overlay-host]') === true;
+    """, menu):
+        raise ValueError("The history menu opened outside the history overlay host")
+
     wait_for(lambda: run("return document.hasFocus();"), "The history menu did not gain WebView focus", desktop)
     wait_for(lambda: active_is(menu + ' [data-choice="copy"]'),
              "The initial history menu item did not take focus", desktop)
@@ -394,7 +400,7 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
         return image?.complete && image.naturalWidth > 0;
     """), "The physical QR menu action did not render its result", desktop)
     return {"root_paint": root_paint, "privacy": privacy_result, "transforms": transform_result,
-            "escape_restored_card": True, "qr_rendered": True}
+            "history_overlay_host": True, "escape_restored_card": True, "qr_rendered": True}
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { OverlayHost } from "@deziro/ui-react/theme";
 import { ItemContextMenu, type ItemContextMenuProps } from "./ItemContextMenu";
 import type { ClipboardEntry } from "../../../shared/types";
 
@@ -53,8 +54,12 @@ function renderMenu(
 ) {
   anchor = document.createElement("button");
   document.body.append(anchor);
-  render(<div {...listeners}><ItemContextMenu anchor={anchor} point={{ x: 100, y: 100 }}
-    onClose={vi.fn()} {...props} /></div>);
+  render(
+    <OverlayHost>
+      <div {...listeners}><ItemContextMenu anchor={anchor} point={{ x: 100, y: 100 }}
+        onClose={vi.fn()} {...props} /></div>
+    </OverlayHost>
+  );
   return anchor;
 }
 
