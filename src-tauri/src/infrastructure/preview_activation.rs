@@ -104,7 +104,7 @@ fn show_wayland(
     // Only the measured card should receive pointer input.
     let bounds = gtk::cairo::RectangleInt::new(0, 0, popup_width, popup_height);
     let region = gtk::cairo::Region::create_rectangle(&bounds);
-    surface.input_shape_combine_region(&region, 0, 0);
+    popup.input_shape_combine_region(Some(&region));
     if mapped { return Ok(()); }
     surface.move_to_rect(&Rectangle::new(x, y, width, height), Gravity::NorthEast, Gravity::NorthWest,
         AnchorHints::FLIP_X | AnchorHints::SLIDE, 0, 0);
@@ -115,13 +115,16 @@ fn show_wayland(
 pub(crate) fn wayland_preview_hovered(window: &WebviewWindow, parent: &WebviewWindow, anchor: [i32; 4]) -> bool {
     use gtk::prelude::*;
 
-    let Some(surface) = window.gtk_window().ok().filter(|popup| popup.is_mapped()).and_then(|popup| popup.window()) else {
-        return false;
-    };
+    let Some(popup) = window.gtk_window().ok().filter(|popup| popup.is_mapped()) else { return false; };
+    let Some(surface) = popup.window() else { return false; };
     let Some(pointer) = surface.display().default_seat().and_then(|seat| seat.pointer()) else { return false; };
     let Some(under_pointer) = pointer.window_at_position().0 else { return false; };
     let top_level = under_pointer.toplevel();
-    if top_level == surface { return true; }
+    if top_level == surface {
+        let (width, height) = popup.default_size();
+        let (_, x, y, _) = surface.device_position(&pointer);
+        return (0..width).contains(&x) && (0..height).contains(&y);
+    }
     let Ok(parent) = parent.gtk_window() else { return false; };
     let Some(parent_surface) = parent.window().filter(|window| *window == top_level) else { return false; };
     let Some([x, y, width, height]) = clip_anchor(anchor, parent.allocated_width(), parent.allocated_height()) else { return false; };

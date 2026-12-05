@@ -420,7 +420,8 @@ def check_privacy_session(resident, executable, database, trace, pointer, portal
 
 def check_quick_copy(resident, executable, env, text):
     def open_action(label):
-        control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True),
+        role = Atspi.Role.PUSH_BUTTON if executable == "dezirclip" else None
+        control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True, role=role),
                        f"{executable} did not expose {label}")
         if not Atspi.Action.do_action(control, 0):
             raise RuntimeError(f"{executable} did not accept {label}")
@@ -826,7 +827,8 @@ def check_hover_preview(resident, trace, pointer, second, *, check_footprint=Fal
                 # Step just outside the card, where an oversized transparent
                 # backing surface would still intercept the pointer.
                 popup_x, popup_y = origin_x + int(left), origin_y + int(top)
-                points = [(popup_x + width + 12, popup_y + height // 2),
+                outward = popup_x - 12 if int(left) < 0 else popup_x + width + 12
+                points = [(outward, popup_y + height // 2),
                           (popup_x + width // 2, popup_y + height + 12),
                           (popup_x + width // 2, popup_y - 12)]
                 outside = next((px, py) for px, py in points if 0 <= px < 1280 and 0 <= py < 720
