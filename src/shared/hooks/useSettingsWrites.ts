@@ -88,5 +88,9 @@ export function useSettingsWrites({ settings, setSettings, setCustomBackground, 
     return controller.reset(access.isCurrent, () => desktopSettings.reset(access, hostInstanceId));
   }, [controller]);
 
-  return { saveAppSetting, saveSetting, resetSettings };
+  const acceptSnapshot = useCallback((saved: Record<string, string>) => {
+    setSettings(controller.projectSnapshot(saved));
+  }, [controller, setSettings]);
+
+  return { saveAppSetting, saveSetting, resetSettings, acceptSnapshot };
 }

@@ -37,9 +37,7 @@ export interface AppState {
   autoStart: boolean;
   setAutoStart: StateSetter<boolean>;
   deduplicate: boolean;
-  setDeduplicate: StateSetter<boolean>;
   persistent: boolean;
-  setPersistent: StateSetter<boolean>;
   persistentLimitEnabled: boolean;
   setPersistentLimitEnabled: StateSetter<boolean>;
   persistentLimit: number;
@@ -79,9 +77,7 @@ export interface AppState {
   privacyProtectionKinds: string[];
   setPrivacyProtectionKinds: StateSetter<string[]>;
   captureFiles: boolean;
-  setCaptureFiles: StateSetter<boolean>;
   captureRichText: boolean;
-  setCaptureRichText: StateSetter<boolean>;
   richTextSnapshotPreview: boolean;
   setRichTextSnapshotPreview: StateSetter<boolean>;
   richTextSnapshotCacheLimit: number;
@@ -121,7 +117,6 @@ export interface AppState {
   scrollTopButtonEnabled: boolean;
   setScrollTopButtonEnabled: StateSetter<boolean>;
   arrowKeySelection: boolean;
-  setArrowKeySelection: StateSetter<boolean>;
   hideTrayIcon: boolean;
   setHideTrayIcon: StateSetter<boolean>;
   edgeDocking: boolean;
@@ -145,7 +140,6 @@ export interface AppState {
   soundEnabled: boolean;
   setSoundEnabled: StateSetter<boolean>;
   soundVolume: number;
-  setSoundVolume: StateSetter<number>;
   pasteSoundEnabled: boolean;
   setPasteSoundEnabled: StateSetter<boolean>;
   pasteMethod: string;

@@ -10,6 +10,7 @@ interface PreferenceWrite {
 
 interface PendingWrite {
   value: string;
+  optimistic: boolean;
   current(): boolean;
   done: Promise<boolean>;
 }
@@ -37,7 +38,7 @@ export function createSettingsWrites() {
     const owner = lane;
     const before = owner.queued?.done;
     const request: PendingWrite = {
-      value, current: port.isCurrent, done: Promise.resolve(false),
+      value, optimistic, current: port.isCurrent, done: Promise.resolve(false),
     };
     const latest = () => lanes.get(key) === owner && owner.queued === request && port.isCurrent();
     owner.queued = request;
@@ -72,6 +73,16 @@ export function createSettingsWrites() {
 
   return {
     save,
+    projectSnapshot(saved: Record<string, string>) {
+      let projected = saved;
+      for (const [key, lane] of lanes) {
+        const draft = lane.queued;
+        if (!draft?.optimistic || !draft.current() || saved[key] === draft.value) continue;
+        if (projected === saved) projected = { ...saved };
+        projected[key] = draft.value;
+      }
+      return projected;
+    },
     async reset(isCurrent: () => boolean, restore: () => Promise<void>) {
       if (resetPending || !isCurrent()) throw new Error("SettingsResetUnavailable");
       resetPending = true;

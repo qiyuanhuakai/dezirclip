@@ -6,6 +6,7 @@ import type { Locale } from "../../../shared/types";
 import { DEFAULT_RICH_TEXT_SNAPSHOT_CACHE } from "../../../shared/lib/richTextSnapshotCache";
 import type { AppState, DefaultAppsMap, InstalledAppOption } from "../types";
 import { createCollapsedSettingsGroups } from "../../settings/utils/settingsLayout";
+import { readMainControlSettings } from "../../settings/controller/mainControlSettings";
 
 export const useAppState = (): AppState => {
   const [showSettings, setShowSettings] = useState(false);
@@ -22,8 +23,6 @@ export const useAppState = (): AppState => {
   const [editingTagsId, setEditingTagsId] = useState<number | null>(null);
   const [revealedIds, setRevealedIds] = useState<Set<number>>(new Set());
   const [autoStart, setAutoStart] = useState(true);
-  const [deduplicate, setDeduplicate] = useState(true);
-  const [persistent, setPersistent] = useState(true);
   const [persistentLimitEnabled, setPersistentLimitEnabled] = useState(true);
   const [persistentLimit, setPersistentLimit] = useState<number>(1000);
   const [appSettings, setAppSettings] = useState<Record<string, string>>({});
@@ -61,8 +60,6 @@ export const useAppState = (): AppState => {
     "email",
     "secret"
   ]);
-  const [captureFiles, setCaptureFiles] = useState(true);
-  const [captureRichText, setCaptureRichText] = useState(false);
   const [richTextSnapshotPreview, setRichTextSnapshotPreview] = useState(false);
   const [richTextSnapshotCacheLimit, setRichTextSnapshotCacheLimit] = useState(
     DEFAULT_RICH_TEXT_SNAPSHOT_CACHE
@@ -84,7 +81,6 @@ export const useAppState = (): AppState => {
   const [registryWinVEnabled, setRegistryWinVEnabled] = useState(false);
   const [showSearchBox, setShowSearchBox] = useState(true);
   const [scrollTopButtonEnabled, setScrollTopButtonEnabled] = useState(true);
-  const [arrowKeySelection, setArrowKeySelection] = useState(true);
   const [hideTrayIcon, setHideTrayIcon] = useState(false);
   const [edgeDocking, setEdgeDocking] = useState(false);
   const [followMouse, setFollowMouse] = useState(true);
@@ -96,7 +92,6 @@ export const useAppState = (): AppState => {
   const [surfaceOpacity, setSurfaceOpacity] = useState(65);
   const [isKeyboardMode, setIsKeyboardMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
-  const [soundVolume, setSoundVolume] = useState(70);
   const [pasteSoundEnabled, setPasteSoundEnabled] = useState(true);
   const [pasteMethod, setPasteMethod] = useState("shift_insert");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
@@ -130,15 +125,12 @@ export const useAppState = (): AppState => {
     setRevealedIds,
     autoStart,
     setAutoStart,
-    deduplicate,
-    setDeduplicate,
-    persistent,
-    setPersistent,
     persistentLimitEnabled,
     setPersistentLimitEnabled,
     persistentLimit,
     setPersistentLimit,
     appSettings,
+    ...readMainControlSettings(appSettings),
     setAppSettings,
     defaultApps,
     setDefaultApps,
@@ -172,10 +164,6 @@ export const useAppState = (): AppState => {
     setPrivacyProtection,
     privacyProtectionKinds,
     setPrivacyProtectionKinds,
-    captureFiles,
-    setCaptureFiles,
-    captureRichText,
-    setCaptureRichText,
     richTextSnapshotPreview,
     setRichTextSnapshotPreview,
     richTextSnapshotCacheLimit,
@@ -214,8 +202,6 @@ export const useAppState = (): AppState => {
     setShowSearchBox,
     scrollTopButtonEnabled,
     setScrollTopButtonEnabled,
-    arrowKeySelection,
-    setArrowKeySelection,
     hideTrayIcon,
     setHideTrayIcon,
     edgeDocking,
@@ -238,8 +224,6 @@ export const useAppState = (): AppState => {
     setIsKeyboardMode,
     soundEnabled,
     setSoundEnabled,
-    soundVolume,
-    setSoundVolume,
     pasteSoundEnabled,
     setPasteSoundEnabled,
     pasteMethod,

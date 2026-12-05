@@ -57,11 +57,9 @@ export interface SettingsPanelProps {
     readonly tagManagerEnabled: boolean;
     readonly setTagManagerEnabled: (val: boolean) => void;
     readonly arrowKeySelection: boolean;
-    readonly setArrowKeySelection: (val: boolean) => void;
     readonly soundEnabled: boolean;
     readonly setSoundEnabled: (val: boolean) => void;
     readonly soundVolume: number;
-    readonly setSoundVolume: (val: number) => void;
     readonly pasteSoundEnabled: boolean;
     readonly setPasteSoundEnabled: (val: boolean) => void;
     readonly pasteMethod: string;
@@ -91,12 +89,8 @@ export interface SettingsPanelProps {
     readonly toggleGroup: (group: string) => void;
     readonly setAutoStart: (val: boolean) => void;
     readonly setSilentStart: (val: boolean) => void;
-    readonly setPersistent: (val: boolean) => void;
     readonly setPersistentLimitEnabled: (val: boolean) => void;
     readonly setPersistentLimit: (val: number) => void;
-    readonly setDeduplicate: (val: boolean) => void;
-    readonly setCaptureFiles: (val: boolean) => void;
-    readonly setCaptureRichText: (val: boolean) => void;
     readonly setRichTextSnapshotPreview: (val: boolean) => void;
     readonly setRichTextSnapshotCacheLimit: (val: number) => void;
     readonly setDeleteAfterPaste: (val: boolean) => void;

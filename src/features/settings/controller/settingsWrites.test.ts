@@ -93,3 +93,18 @@ it("drains existing changes before reset and refuses changes during it", async (
   expect(restored).toBe(true);
   expect(f.calls).toEqual([change("ring")]);
 });
+
+it("preserves only current optimistic writes when the Host refreshes its settings", async () => {
+  const coordinator = createSettingsWrites();
+  const f = fixture();
+  const saved = Object.freeze({ "app.sound_volume": "70", "app.persistent": "true" });
+  const volume = coordinator.save({ key: "app.sound_volume", value: "50" }, "70", true, f.port);
+  const confirmed = coordinator.save({ key: "app.persistent", value: "false" }, "true", false, f.port);
+  await Promise.resolve();
+  expect(coordinator.projectSnapshot(saved)).toEqual({ "app.sound_volume": "50", "app.persistent": "true" });
+  f.retire();
+  expect(coordinator.projectSnapshot(saved)).toBe(saved);
+  f.requests.forEach(request => request.resolve());
+  await expect(volume).resolves.toBe(false);
+  await expect(confirmed).resolves.toBe(false);
+});

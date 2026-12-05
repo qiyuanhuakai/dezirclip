@@ -71,6 +71,17 @@ try {
       "app.font_main": "", "app.font_mono": "", "app.text": "",
     };
     window.__dezirclipSmokeSelectWrites = selectWrites;
+    const mainControls = params.has("main-controls") ? {
+      "app.persistent": "true", "app.deduplicate": "true", "app.capture_files": "true",
+      "app.capture_rich_text": "false", "app.arrow_key_selection": "true",
+      "app.sound_enabled": "true", "app.sound_volume": "70",
+    } : null;
+    window.__dezirclipSmokeControlWrites = [];
+    window.__dezirclipSmokeControlReads = 0;
+    window.__dezirclipSmokePublishControls = values => {
+      Object.assign(mainControls, values);
+      emitNative("settings-changed", null);
+    };
     const fileDrops = { history: [], favorites: [] };
     window.__dezirclipSmokeFileDrops = fileDrops;
     const favoriteDataDrops = [];
@@ -232,6 +243,12 @@ try {
         }
         if (command === "set_navigation_mode") window.__dezirclipSmokeNavigationActive = args.active;
         if (command === "is_quick_paste_surface_helper_installed") return params.get("os") === "windows";
+        if (command === "save_setting" && mainControls && Object.hasOwn(mainControls, args.key)) {
+          window.__dezirclipSmokeControlWrites.push({ key: args.key, value: args.value });
+          if (args.key === "app.sound_volume") await new Promise(resolve => { window.__dezirclipSmokeFinishVolume = resolve; });
+          mainControls[args.key] = args.value;
+          return null;
+        }
         if (command === "save_setting" && Object.hasOwn(selectSettings, args.key)) {
           selectSettings[args.key] = args.value;
           selectWrites.push(args);
@@ -251,6 +268,7 @@ try {
           return null;
         }
         if (command === "get_settings") {
+          if (mainControls) window.__dezirclipSmokeControlReads++;
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
@@ -267,7 +285,7 @@ try {
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
-            "app.sequential_mode": String(sequentialMode), ...privacyText,
+            "app.sequential_mode": String(sequentialMode), ...privacyText, ...mainControls,
           };
         }
         if (command === "list_system_fonts") return [
@@ -1425,6 +1443,47 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeRegion.park.length === 1);
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRegion.crop), []);
   console.log("Verified region selection across six local themes and the custom CSS compatibility route");
+
+  const mainControlsURL = new URL(server.resolvedUrls.local[0]);
+  mainControlsURL.searchParams.set("main-controls", "1");
+  await page.goto(mainControlsURL.href);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click();
+  const controls = [
+    ["Persistent Storage", "app.persistent", "false", true],
+    ["Merge Duplicates", "app.deduplicate", "false", true],
+    ["Capture file copies", "app.capture_files", "false", true],
+    ["Capture formatted text", "app.capture_rich_text", "true", false],
+  ];
+  const clipboardControl = label => page.getByRole("checkbox", { name: label, exact: true });
+  await clipboardControl("Persistent Storage").waitFor({ state: "attached", timeout: 5000 });
+  await page.evaluate(values => window.__dezirclipSmokePublishControls(Object.fromEntries(values)), controls.map(([, key, value]) => [key, value]));
+  for (const [label, , expected] of controls) {
+    const state = expected === "true" ? ":checked" : ":not(:checked)";
+    await clipboardControl(label).and(page.locator(`input${state}`)).waitFor({ state: "attached", timeout: 5000 });
+  }
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeControlWrites), []);
+  const clickControl = label => page.locator("label.switch").filter({ has: clipboardControl(label) }).click({ timeout: 5000 });
+  for (const [label] of controls) await clickControl(label);
+  await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  await settings.click({ timeout: 5000 });
+  await general.click({ timeout: 5000 });
+  await clickControl("Arrow Key Selection");
+  const volume = page.getByRole("slider", { name: "Sound Volume", exact: true });
+  await volume.press("End");
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeFinishVolume === "function");
+  const reads = await page.evaluate(() => window.__dezirclipSmokeControlReads);
+  await page.evaluate(() => window.__dezirclipSmokePublishControls({ "app.sound_volume": "30", "app.deduplicate": "false" }));
+  await page.waitForFunction(count => window.__dezirclipSmokeControlReads > count, reads);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await volume.inputValue(), "100", "A Host refresh must keep the volume draft while it is being saved");
+  await page.evaluate(() => window.__dezirclipSmokeFinishVolume());
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeControlWrites), [
+    ...controls.map(([, key, , value]) => ({ key, value: String(value) })),
+    { key: "app.arrow_key_selection", value: "false" },
+    { key: "app.sound_volume", value: "100" },
+  ]);
+  console.log("Verified Host settings refresh does not write back, explicit controls save once, and a pending volume draft survives a refresh");
 
   for (const pinned of [false, true]) {
     const url = new URL(server.resolvedUrls.local[0]);

@@ -33,18 +33,14 @@ interface ClipboardSettingsGroupProps {
     onToggle: () => void;
     LabelWithHint: ComponentType<LabelWithHintProps>;
     persistent: boolean;
-    setPersistent: (val: boolean) => void;
     persistentLimitEnabled: boolean;
     setPersistentLimitEnabled: (val: boolean) => void;
     persistentLimit: number;
     setPersistentLimit: (val: number) => void;
     saveAppSetting: (key: string, val: string) => void | Promise<boolean | void>;
     deduplicate: boolean;
-    setDeduplicate: (val: boolean) => void;
     captureFiles: boolean;
-    setCaptureFiles: (val: boolean) => void;
     captureRichText: boolean;
-    setCaptureRichText: (val: boolean) => void;
     richTextSnapshotPreview: boolean;
     setRichTextSnapshotPreview: (val: boolean) => void;
     richTextSnapshotCacheLimit: number;
@@ -285,7 +281,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                 <div className="group-content">
                     <SettingsToggleField label={props.t("persistent_storage")} helpLabel={helpLabel}
                         description={props.t("persistent_storage_hint")} checked={props.persistent}
-                        onChange={(e) => props.setPersistent(e.target.checked)} />
+                        onChange={(e) => props.saveAppSetting("persistent", String(e.target.checked))} />
                     {props.persistent && (
                         <>
                             <SettingsToggleField label={props.t(persistentLimitEnabledSetting.labelKey)} helpLabel={helpLabel}
@@ -321,17 +317,17 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     )}
                     <SettingsToggleField label={props.t("merge_duplicates")} helpLabel={helpLabel}
                         description={props.t("merge_duplicates_hint")} checked={props.deduplicate}
-                        onChange={(e) => props.setDeduplicate(e.target.checked)} />
+                        onChange={(e) => props.saveAppSetting("deduplicate", String(e.target.checked))} />
                     <div className="setting-item">
                         <div className="item-label-group">
                             <span className="item-label">{props.t(captureFilesSetting.labelKey)}</span>
                         </div>
                         <SettingsToggle aria-label={props.t(captureFilesSetting.labelKey)} checked={props.captureFiles}
-                                onChange={(e) => props.setCaptureFiles(e.target.checked)} />
+                                onChange={(e) => props.saveAppSetting(captureFilesSetting.key.slice("app.".length), String(e.target.checked))} />
                     </div>
                     <SettingsToggleField label={props.t("capture_rich_text") || "捕获富文本"} helpLabel={helpLabel}
                         description={props.t("capture_rich_text_hint")} checked={props.captureRichText}
-                        onChange={(e) => props.setCaptureRichText(e.target.checked)} />
+                        onChange={(e) => props.saveAppSetting("capture_rich_text", String(e.target.checked))} />
                     <div className="setting-item">
                         <props.LabelWithHint
                             label={props.t('rich_text_snapshot_preview') || '富文本快照预览'}

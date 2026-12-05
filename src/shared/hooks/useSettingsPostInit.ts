@@ -1,4 +1,4 @@
-import { arrowKeySelectionSetting, captureFilesSetting, fontMainSetting, fontMonoSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../protocol/settings";
+import { fontMainSetting, fontMonoSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../protocol/settings";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { useEffect, useRef } from "react";
 import { invoke } from "../lib/desktopInvoke";
@@ -12,12 +12,8 @@ interface UseSettingsPostInitOptions {
   setCustomBackground: (val: string) => void;
   setCustomBackgroundOpacity: (val: number) => void;
   setSurfaceOpacity: (val: number) => void;
-  setPersistent: (val: boolean) => void;
   setPersistentLimitEnabled: (val: boolean) => void;
   setPersistentLimit: (val: number) => void;
-  setDeduplicate: (val: boolean) => void;
-  setCaptureFiles: (val: boolean) => void;
-  setCaptureRichText: (val: boolean) => void;
   setRichTextSnapshotPreview: (val: boolean) => void;
   setRichTextSnapshotCacheLimit: (val: number) => void;
   setPrivacyProtection: (val: boolean) => void;
@@ -33,7 +29,6 @@ interface UseSettingsPostInitOptions {
   setIdleDestroySeconds: (val: number) => void;
   setShowSearchBox: (val: boolean) => void;
   setScrollTopButtonEnabled: (val: boolean) => void;
-  setArrowKeySelection: (val: boolean) => void;
   setDisableWebviewGpu: (val: boolean) => void;
   setRegistryWinVEnabled: (val: boolean) => void;
   setSequentialHotkey: (val: string) => void;
@@ -41,7 +36,6 @@ interface UseSettingsPostInitOptions {
   setSearchHotkey: (val: string) => void;
   setSequentialModeState: (val: boolean) => void;
   setSoundEnabled: (val: boolean) => void;
-  setSoundVolume: (val: number) => void;
   setPasteSoundEnabled: (val: boolean) => void;
   setPasteMethod: (val: string) => void;
   setIsWindowPinned: (val: boolean) => void;
@@ -62,12 +56,8 @@ export const useSettingsPostInit = ({
   setCustomBackground,
   setCustomBackgroundOpacity,
   setSurfaceOpacity,
-  setPersistent,
   setPersistentLimitEnabled,
   setPersistentLimit,
-  setDeduplicate,
-  setCaptureFiles,
-  setCaptureRichText,
   setRichTextSnapshotPreview,
   setRichTextSnapshotCacheLimit,
   setPrivacyProtection,
@@ -83,7 +73,6 @@ export const useSettingsPostInit = ({
   setIdleDestroySeconds,
   setShowSearchBox,
   setScrollTopButtonEnabled,
-  setArrowKeySelection,
   setDisableWebviewGpu,
   setRegistryWinVEnabled,
   setSequentialHotkey,
@@ -91,7 +80,6 @@ export const useSettingsPostInit = ({
   setSearchHotkey,
   setSequentialModeState,
   setSoundEnabled,
-  setSoundVolume,
   setPasteSoundEnabled,
   setPasteMethod,
   setIsWindowPinned,
@@ -151,12 +139,8 @@ export const useSettingsPostInit = ({
       }
     }
 
-    setPersistent(settings["app.persistent"] !== "false");
     setPersistentLimitEnabled(settings[persistentLimitEnabledSetting.key] !== "false");
     if (settings[persistentLimitSetting.key]) setPersistentLimit(parseInt(settings[persistentLimitSetting.key]) || 1000);
-    setDeduplicate(settings["app.deduplicate"] !== "false");
-    setCaptureFiles(settings[captureFilesSetting.key] !== "false");
-    setCaptureRichText(settings["app.capture_rich_text"] === "true");
     setRichTextSnapshotPreview(settings["app.rich_text_snapshot_preview"] === "true");
     // Applied to the live cache as well as React state: the module keeps its
     // own Map and limit, so a fresh settings load that only updated state
@@ -188,7 +172,6 @@ export const useSettingsPostInit = ({
     }
     setShowSearchBox(settings["app.show_search_box"] !== "false");
     setScrollTopButtonEnabled(settings["app.show_scroll_top_button"] !== "false");
-    setArrowKeySelection(settings[arrowKeySelectionSetting.key] !== "false");
     setRegistryWinVEnabled(settings["app.use_win_v_shortcut"] === "true");
 
     if (settings["app.sequential_hotkey"] !== undefined) setSequentialHotkey(settings["app.sequential_hotkey"]);
@@ -196,10 +179,6 @@ export const useSettingsPostInit = ({
     if (settings["app.search_hotkey"] !== undefined) setSearchHotkey(settings["app.search_hotkey"]);
     setSequentialModeState(settings["app.sequential_mode"] === "true");
     setSoundEnabled(settings["app.sound_enabled"] === "true");
-    if (settings["app.sound_volume"]) {
-      const next = parseInt(settings["app.sound_volume"], 10);
-      if (Number.isFinite(next)) setSoundVolume(Math.min(100, Math.max(0, next)));
-    }
     setPasteSoundEnabled(settings["app.sound_paste_enabled"] !== "false");
     if (settings["app.paste_method"]) setPasteMethod(settings["app.paste_method"]);
 
@@ -220,12 +199,8 @@ export const useSettingsPostInit = ({
     setCustomBackground,
     setCustomBackgroundOpacity,
     setSurfaceOpacity,
-    setPersistent,
     setPersistentLimitEnabled,
     setPersistentLimit,
-    setDeduplicate,
-    setCaptureFiles,
-    setCaptureRichText,
     setRichTextSnapshotPreview,
     setPrivacyProtection,
     setPrivacyProtectionKinds,
@@ -240,7 +215,6 @@ export const useSettingsPostInit = ({
     setIdleDestroySeconds,
     setShowSearchBox,
     setScrollTopButtonEnabled,
-    setArrowKeySelection,
     setDisableWebviewGpu,
     setRegistryWinVEnabled,
     setSequentialHotkey,
@@ -248,7 +222,6 @@ export const useSettingsPostInit = ({
     setSearchHotkey,
     setSequentialModeState,
     setSoundEnabled,
-    setSoundVolume,
     setPasteSoundEnabled,
     setPasteMethod,
     setIsWindowPinned,

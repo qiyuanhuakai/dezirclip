@@ -43,7 +43,6 @@ interface GeneralSettingsGroupProps {
     soundEnabled: boolean;
     setSoundEnabled: (val: boolean) => void;
     soundVolume: number;
-    setSoundVolume: (val: number) => void;
     pasteSoundEnabled: boolean;
     setPasteSoundEnabled: (val: boolean) => void;
     showSearchBox: boolean;
@@ -55,7 +54,6 @@ interface GeneralSettingsGroupProps {
     tagManagerEnabled: boolean;
     setTagManagerEnabled: (val: boolean) => void;
     arrowKeySelection: boolean;
-    setArrowKeySelection: (val: boolean) => void;
     saveAppSetting: (key: string, val: string) => void;
 }
 
@@ -83,7 +81,6 @@ const GeneralSettingsGroup = ({
     soundEnabled,
     setSoundEnabled,
     soundVolume,
-    setSoundVolume,
     pasteSoundEnabled,
     setPasteSoundEnabled,
     showSearchBox,
@@ -95,7 +92,6 @@ const GeneralSettingsGroup = ({
     tagManagerEnabled,
     setTagManagerEnabled,
     arrowKeySelection,
-    setArrowKeySelection,
     saveAppSetting
 }: GeneralSettingsGroupProps) => {
     const { report, desktopInteractions } = usePlatformCapabilities();
@@ -265,7 +261,7 @@ const GeneralSettingsGroup = ({
                             value={soundVolume}
                             onChange={(e) => {
                                 const volume = Number(e.target.value);
-                                setSoundVolume(volume);
+                                saveAppSetting("sound_volume", String(volume));
                             }}
                             style={{ width: '140px' }}
                         />
@@ -352,7 +348,6 @@ const GeneralSettingsGroup = ({
                     <SettingsToggle aria-label={t(arrowKeySelectionSetting.labelKey)} checked={arrowKeySelection}
                             onChange={(e) => {
                                 const enabled = e.target.checked;
-                                setArrowKeySelection(enabled);
                                 saveAppSetting(arrowKeySelectionSetting.key.slice("app.".length), String(enabled));
                             }} />
                 </div>

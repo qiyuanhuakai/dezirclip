@@ -116,7 +116,6 @@ const SettingsGroups = ({
                     soundEnabled={settings.soundEnabled}
                     setSoundEnabled={settings.setSoundEnabled}
                     soundVolume={settings.soundVolume}
-                    setSoundVolume={settings.setSoundVolume}
                     pasteSoundEnabled={settings.pasteSoundEnabled}
                     setPasteSoundEnabled={settings.setPasteSoundEnabled}
                     showSearchBox={settings.showSearchBox}
@@ -128,7 +127,6 @@ const SettingsGroups = ({
                     tagManagerEnabled={settings.tagManagerEnabled}
                     setTagManagerEnabled={settings.setTagManagerEnabled}
                     arrowKeySelection={settings.arrowKeySelection}
-                    setArrowKeySelection={settings.setArrowKeySelection}
                     saveAppSetting={saveAppSetting}
                 />
             </div>
@@ -140,18 +138,14 @@ const SettingsGroups = ({
                     onToggle={() => collapse("clipboard")}
                     LabelWithHint={LabelWithHint}
                     persistent={settings.persistent}
-                    setPersistent={settings.setPersistent}
                     persistentLimitEnabled={settings.persistentLimitEnabled}
                     setPersistentLimitEnabled={settings.setPersistentLimitEnabled}
                     persistentLimit={settings.persistentLimit}
                     setPersistentLimit={settings.setPersistentLimit}
                     saveAppSetting={saveAppSetting}
                     deduplicate={settings.deduplicate}
-                    setDeduplicate={settings.setDeduplicate}
                     captureFiles={settings.captureFiles}
-                    setCaptureFiles={settings.setCaptureFiles}
                     captureRichText={settings.captureRichText}
-                    setCaptureRichText={settings.setCaptureRichText}
                     richTextSnapshotPreview={settings.richTextSnapshotPreview}
                     setRichTextSnapshotPreview={settings.setRichTextSnapshotPreview}
                     richTextSnapshotCacheLimit={settings.richTextSnapshotCacheLimit}

@@ -26,7 +26,6 @@ import { useSettingsWrites } from "./shared/hooks/useSettingsWrites";
 import { useMainWindowPaintSignal } from "./shared/hooks/useMainWindowPaintSignal";
 import { useMainWindowResume } from "./shared/hooks/useMainWindowResume";
 import { useSettingsPostInit } from "./shared/hooks/useSettingsPostInit";
-import { useSettingsSync } from "./shared/hooks/useSettingsSync";
 import { useTagColors } from "./shared/hooks/useTagColors";
 import { useClipboardEvents } from "./shared/hooks/useClipboardEvents";
 import { useClipboardActions } from "./shared/hooks/useClipboardActions";
@@ -122,10 +121,6 @@ const App = () => {
     revealedIds,
     setRevealedIds,
     setAutoStart,
-    deduplicate,
-    setDeduplicate,
-    persistent,
-    setPersistent,
     persistentLimitEnabled,
     setPersistentLimitEnabled,
     persistentLimit,
@@ -156,10 +151,6 @@ const App = () => {
     privacyProtection,
     setPrivacyProtection,
     setPrivacyProtectionKinds,
-    captureFiles,
-    setCaptureFiles,
-    captureRichText,
-    setCaptureRichText,
     richTextSnapshotPreview,
     setRichTextSnapshotPreview,
     setRichTextSnapshotCacheLimit,
@@ -196,7 +187,6 @@ const App = () => {
     scrollTopButtonEnabled,
     setScrollTopButtonEnabled,
     arrowKeySelection,
-    setArrowKeySelection,
     setHideTrayIcon,
     setEdgeDocking,
     setFollowMouse,
@@ -212,8 +202,6 @@ const App = () => {
     isKeyboardMode,
     setIsKeyboardMode,
     setSoundEnabled,
-    soundVolume,
-    setSoundVolume,
     setPasteSoundEnabled,
     setPasteMethod,
     typeFilter,
@@ -369,8 +357,12 @@ const App = () => {
 
   const tagManagerSizeRef = useRef<{ width: number; height: number } | null>(null);
 
+  const { saveAppSetting, saveSetting, resetSettings, acceptSnapshot } = useSettingsWrites({
+    settings: appSettings, setSettings: setAppSettings, setCustomBackground, t, pushToast,
+  });
+
   const settings = useSettingsInit({
-    setAppSettings,
+    setAppSettings: acceptSnapshot,
     setHotkey,
     setTheme,
     setColorMode,
@@ -392,12 +384,8 @@ const App = () => {
     setTagManagerEnabled,
     setEmojiPanelTab,
     setEmojiFavorites,
-    setPersistent,
     setPersistentLimitEnabled,
     setPersistentLimit,
-    setDeduplicate,
-    setCaptureFiles,
-    setCaptureRichText,
     setRichTextSnapshotPreview,
     setRichTextSnapshotCacheLimit,
     setPrivacyProtection,
@@ -414,14 +402,12 @@ const App = () => {
     setIdleDestroySeconds,
     setShowSearchBox,
     setScrollTopButtonEnabled,
-    setArrowKeySelection,
     setRegistryWinVEnabled,
     setSequentialHotkey,
     setRichPasteHotkey,
     setSearchHotkey,
     setSequentialModeState,
     setSoundEnabled,
-    setSoundVolume,
     setPasteSoundEnabled,
     setPasteMethod,
     setIsWindowPinned,
@@ -589,23 +575,11 @@ const App = () => {
     fetchHistory
   });
 
-  const { saveAppSetting, saveSetting, resetSettings } = useSettingsWrites({
-    settings: appSettings, setSettings: setAppSettings, setCustomBackground, t, pushToast,
-  });
-
-  useSettingsSync({
-    settingsLoaded,
-    deduplicate,
-    saveAppSetting,
-    saveSetting,
-    captureFiles,
-    captureRichText,
-    persistent,
-    soundVolume,
-    arrowKeySelection,
-    setIsKeyboardMode,
-    setSelectedIndex
-  });
+  useEffect(() => {
+    if (!settingsLoaded || arrowKeySelection) return;
+    setIsKeyboardMode(false);
+    setSelectedIndex(0);
+  }, [arrowKeySelection, settingsLoaded, setIsKeyboardMode, setSelectedIndex]);
 
   const {
     checkHotkeyConflict,
