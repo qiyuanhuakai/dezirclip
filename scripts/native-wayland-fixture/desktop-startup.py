@@ -1281,7 +1281,7 @@ Gtk.main()
 
             emoji_control = "Stickers" if executable == "dezirclip" else "Emoji"
             activate(emoji_control)
-            activate("FAVORITES" if executable == "dezirclip" else "Favorites")
+            activate("Favorites")
             drag_into_main()
 
             def favorite_saved():
