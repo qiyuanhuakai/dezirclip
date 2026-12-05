@@ -107,6 +107,15 @@ func TestNativePrivacyExclusionsStayInlineAndCustomRulesExpand(t *testing.T) {
 	if n.privacyDialog != nil {
 		t.Fatal("opening custom detection patterns should stay in settings")
 	}
+	if err := view.Click(n.text("privacy_protection_kinds")); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := view.AccessByRole(ui.RoleGroup, n.text("privacy_protection_kinds")); !found {
+		t.Fatal("detection switches are missing their group name")
+	}
+	if option, found := view.AccessByRole(ui.RoleSwitch, n.text("privacy_kind_email")); !found || !option.Checked {
+		t.Fatal("email detection should appear as a checked switch")
+	}
 }
 
 func TestNativePrivacySettingsShowHelpAndTimedSession(t *testing.T) {

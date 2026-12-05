@@ -159,7 +159,9 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
 	kit.SettingsField(c.Key(sourceExclusionsSetting), uikit.SettingsFieldOptions{Stacked: true}).
 		ColumnSpan(-1).Children(func() {
 		kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		field := kit.SourceExclusionField(c, &draft.Value, label, n.text("excluded_source_apps_placeholder")).ReadOnly(disabled)
+		field := kit.SettingsResizableTextArea(c, &draft.Value, controls.FieldOptions{
+			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
+		}, uikit.FullWidthTextArea)
 		n.observePrivacyText(draft, field, 0)
 		n.drawPrivacyTextRetry(c, kit, draft, disabled)
 	})
@@ -548,7 +550,8 @@ func (n *nativeMain) removePrivacyRule(id string) {
 
 func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 	n.drawSourceExclusions(c, kit)
-	kit.SettingsDisclosure(c.Key("privacy-detection-kinds"), n.text("privacy_protection_kinds"), &n.privacyKindsOpen, func() {
+	detectionLabel := n.text("privacy_protection_kinds")
+	kit.SettingsDisclosure(c.Key("privacy-detection-kinds"), detectionLabel, &n.privacyKindsOpen, func() {
 		const key = "app.privacy_protection_kinds"
 		raw := n.displayedSetting(key, "phone,idcard,email,secret,password")
 		var selected []string
@@ -564,17 +567,20 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 			{"secret", n.text("privacy_kind_secret")},
 			{"password", n.text("privacy_kind_password")},
 		}
-		options := make([]uikit.PrivacyDetectionOption, 0, len(labels))
+		options := make([]controls.SwitchOption, 0, len(labels))
 		for _, kind := range labels {
-			options = append(options, uikit.PrivacyDetectionOption{Value: kind.id, Label: kind.label, Checked: slices.Contains(selected, kind.id)})
+			options = append(options, controls.SwitchOption{ID: kind.id, Label: kind.label, Checked: slices.Contains(selected, kind.id)})
 		}
 		ui.Column(c.Key("privacy-detection-options")).FillWidth().Transition(nativeSettingReveal).Children(func() {
-			kit.PrivacyDetectionOptions(c, options, n.preferenceUnavailable(key), func(value string, checked bool) {
-				next := slices.DeleteFunc(slices.Clone(selected), func(id string) bool { return id == value })
-				if checked {
-					next = append(next, value)
-				}
-				n.saveSetting(key, strings.Join(next, ","))
+			kit.SettingsSwitchGroup(c, controls.SwitchGroupOptions{
+				Label: detectionLabel, Options: options, Disabled: n.preferenceUnavailable(key),
+				OnChange: func(value string, checked bool) {
+					next := slices.DeleteFunc(slices.Clone(selected), func(id string) bool { return id == value })
+					if checked {
+						next = append(next, value)
+					}
+					n.saveSetting(key, strings.Join(next, ","))
+				},
 			})
 		})
 	})
@@ -590,8 +596,9 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 	row.Children(func() {
 		kit.SettingsDisclosure(c, label, &n.privacyCustomOpen, func() {
 			ui.Column(c.Key("privacy-pattern-editor")).FillWidth().Gap(5).Transition(nativePanelEnter).Children(func() {
-				field := kit.PrivacyPatternsField(c, &draft.Value, label, n.text("privacy_protection_custom_rules_placeholder")).
-					ReadOnly(disabled).Tooltip(n.text("privacy_rules_custom_patterns_hint"))
+				field := kit.SettingsResizableTextArea(c, &draft.Value, controls.FieldOptions{
+					Label: label, Placeholder: n.text("privacy_protection_custom_rules_placeholder"), ReadOnly: disabled,
+				}, uikit.IndentedTextArea).Tooltip(n.text("privacy_rules_custom_patterns_hint"))
 				n.observePrivacyText(draft, field, privacyTextDelay)
 				n.drawPrivacyTextRetry(c, kit, draft, disabled)
 			})
