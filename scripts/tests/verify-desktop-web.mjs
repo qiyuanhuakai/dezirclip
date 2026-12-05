@@ -422,7 +422,14 @@ try {
           window.__dezirclipSmokeLayerDrops.push({ dx: args.dx, dy: args.dy });
           return true;
         }
-        if (command === "get_clipboard_host_status") return privacyStatus();
+        if (command === "get_clipboard_host_status") return {
+          ...privacyStatus(),
+          capture_unavailable_reason: params.get("os") === "wayland-no-data-control" ? "native_listener_unavailable" : null,
+        };
+        if (command === "import_foreground_clipboard") {
+          window.__dezirclipSmokeForegroundImport = args;
+          return true;
+        }
         if (command === "take_main_search_request") {
           const pending = searchRequested;
           searchRequested = false;
@@ -675,6 +682,12 @@ try {
   await page.goto("http://127.0.0.1:" + server.httpServer.address().port);
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   await settings.waitFor({ timeout: 5000 });
+  const loadedSettingsStyles = () => page.evaluate(() => {
+    const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet =>
+      Array.from(sheet.cssRules, rule => rule.selectorText)));
+    return [selectors.has(".settings-view .settings-range-header"), selectors.has(".data-modal-overlay")];
+  });
+  assert.deepEqual(await loadedSettingsStyles(), [false, false]);
   const historySearch = page.getByPlaceholder("Search clipboard...");
   await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
@@ -725,6 +738,7 @@ try {
   await settings.click();
   await page.getByText("Settings", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator(".settings-view .settings-layout").waitFor({ state: "attached", timeout: 5000 });
+  assert.deepEqual(await loadedSettingsStyles(), [true, true]);
   await page.locator("html.theme-liquid-glass.dark-mode").waitFor({ state: "attached", timeout: 5000 });
   const general = page.getByRole("button", { name: "General Settings", exact: true });
   const silentStart = page.getByRole("checkbox", { name: "Silent Start", exact: true });
@@ -1348,6 +1362,13 @@ try {
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control";
   await page.goto(diagnosticURL.href);
+  const importForeground = page.getByRole("button", { name: "Save current clipboard", exact: true });
+  await importForeground.waitFor({ timeout: 5000 });
+  assert.deepEqual(await loadedSettingsStyles(), [false, false]);
+  assert.equal(await importForeground.evaluate(button => getComputedStyle(button).paddingInlineStart), "12px");
+  await importForeground.click();
+  await page.getByText("Clipboard content saved to history", { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeForegroundImport), { expectedPrivacyEpoch: 0 });
   await settings.click({ timeout: 5000 });
   await general.click({ timeout: 5000 });
   await page.getByRole("checkbox", { name: "Silent Start", exact: true }).waitFor({ state: "hidden", timeout: 5000 });

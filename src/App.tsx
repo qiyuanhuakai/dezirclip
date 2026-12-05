@@ -829,7 +829,7 @@ const App = () => {
       <PrivacyStatusBanner t={t} />
       {clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active && (
         <div className="clipboard-import-bar">
-          <button type="button" className="btn-icon settings-action" disabled={clipboardImport.pending || privacyState.pending}
+          <button type="button" className="btn-icon" disabled={clipboardImport.pending || privacyState.pending}
             onClick={importClipboard}>{t("wayland_import_clipboard")}</button>
           <span role="status">{clipboardImport.notice ? t(clipboardImport.notice) : ""}</span>
         </div>
