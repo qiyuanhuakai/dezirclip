@@ -806,7 +806,6 @@ def check_hover_preview(resident, trace, pointer, second, *, check_footprint=Fal
         y = origin_y + rect.y + rect.height // 2
         print(f"Hover {label!r} at {x},{y}", flush=True)
         popup_count = len(popup_configurations(trace))
-        trace_start = trace.stat().st_size
 
         def shown_popup():
             configurations = popup_configurations(trace)
@@ -824,16 +823,19 @@ def check_hover_preview(resident, trace, pointer, second, *, check_footprint=Fal
             if preview_content(label) is None:
                 raise RuntimeError("The popup closed while the pointer was inside it")
             if check_footprint:
-                # A correct xdg_popup.configure does not prove GTK used that input footprint.
-                # Inspect the geometry of this surface after the popup is fully presented.
-                events = trace.read_bytes()[trace_start:].decode(errors="replace")
-                surface = re.search(r"(xdg_surface[@#]\d+)\.get_popup\(new id " + re.escape(popup) + r",", events)
-                sizes = re.findall(re.escape(surface[1]) + r"\.set_window_geometry\(0, 0, (\d+), (\d+)\)", events) if surface else []
-                if not sizes or tuple(map(int, sizes[-1])) != (width, height):
-                    raise RuntimeError(f"Native preview geometry exceeded its content: configured {width}x{height}, geometry {sizes}")
-                shown[-1]["input_footprint"] = [width, height]
-
-    point_at(pointer, 1279, 719)
+                # Step just outside the card, where an oversized transparent
+                # backing surface would still intercept the pointer.
+                popup_x, popup_y = origin_x + int(left), origin_y + int(top)
+                points = [(popup_x + width + 12, popup_y + height // 2),
+                          (popup_x + width // 2, popup_y + height + 12),
+                          (popup_x + width // 2, popup_y - 12)]
+                outside = next((px, py) for px, py in points if 0 <= px < 1280 and 0 <= py < 720
+                    and not (origin_x + rect.x <= px < origin_x + rect.x + rect.width
+                             and origin_y + rect.y <= py < origin_y + rect.y + rect.height))
+                point_at(pointer, *outside)
+                shown[-1]["tested_exit_point"] = list(outside)
+            else:
+                point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None
          and f"{popup}.destroy()" in trace.read_text(errors="replace"),
          "Native preview remained mapped after pointer left the history and popup")
