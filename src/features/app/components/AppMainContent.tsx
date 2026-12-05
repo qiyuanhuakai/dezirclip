@@ -34,7 +34,7 @@ type RenderItem = (
 interface AppMainContentProps {
   t: (key: string) => string;
   theme: string;
-  historyMode?: ThemeMode;
+  appearanceMode?: ThemeMode;
   language?: Locale;
   isWindowPinned?: boolean;
   privacyProtection?: boolean;
@@ -115,7 +115,7 @@ const SortableItem = ({
 const AppMainContent = ({
   t,
   theme,
-  historyMode,
+  appearanceMode,
   language = "zh",
   isWindowPinned = false,
   privacyProtection = true,
@@ -251,7 +251,7 @@ const AppMainContent = ({
   const emojiVisible = showEmojiPanel && !showSettings;
   const sidePanelVisible = tagManagerVisible || emojiVisible;
   const historyVisible = !showSettings && !sidePanelVisible;
-  const scopedHistory = historyMode !== undefined && isBuiltinTheme(theme);
+  const scopedHistory = appearanceMode !== undefined && isBuiltinTheme(theme);
   const historyStyle = scopedHistory ? {
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
@@ -305,7 +305,7 @@ const AppMainContent = ({
           {(showSettings || settingsMounted) && (
             <SettingsVisibility.Provider value={showSettings}>
               <OverlayHost>
-                <SettingsPanel {...settingsPanelProps} />
+                <SettingsPanel {...settingsPanelProps} appearanceMode={appearanceMode} />
               </OverlayHost>
             </SettingsVisibility.Provider>
           )}
@@ -314,7 +314,7 @@ const AppMainContent = ({
       <div
         className="list-view"
         data-history-theme={scopedHistory ? theme : undefined}
-        data-history-mode={scopedHistory ? historyMode : undefined}
+        data-history-mode={scopedHistory ? appearanceMode : undefined}
         style={{
           ...historyStyle,
           display: historyVisible ? "flex" : "none",

@@ -778,7 +778,7 @@ const App = () => {
   const appMainContentProps = {
     t,
     theme,
-    historyMode: appHeaderProps.appearance?.mode,
+    appearanceMode: appHeaderProps.appearance?.mode,
     language,
     isWindowPinned,
     privacyProtection,

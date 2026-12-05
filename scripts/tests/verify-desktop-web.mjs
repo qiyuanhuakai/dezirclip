@@ -372,7 +372,8 @@ try {
               format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
-                "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }",
+                "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
+                "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
@@ -797,6 +798,18 @@ try {
   const passphrase = backup.getByLabel("Encryption passphrase", { exact: true });
   assert.equal(await passphrase.getAttribute("type"), "password");
   await passphrase.fill("short");
+  const backupViewport = page.viewportSize();
+  const openDialog = await backup.elementHandle();
+  assert.ok(openDialog);
+  await page.setViewportSize({ width: 440, height: 720 });
+  await page.locator('.settings-layout--stack[data-settings-theme]').waitFor();
+  assert.equal(await passphrase.inputValue(), "short");
+  assert.equal(await openDialog.evaluate(node => node.open && node.isConnected), true);
+  await page.setViewportSize(backupViewport);
+  await page.locator('.settings-layout--split[data-settings-theme]').waitFor();
+  assert.equal(await passphrase.inputValue(), "short");
+  assert.equal(await openDialog.evaluate(node => node.open && node.isConnected), true);
+  await openDialog.dispose();
   await backup.getByRole("button", { name: "Export Clipboard History", exact: true }).click();
   assert.equal(await passphrase.getAttribute("aria-invalid"), "true");
   assert.equal(await passphrase.evaluate(input =>
@@ -1810,6 +1823,22 @@ try {
   await page.goto(new URL(server.resolvedUrls.local[0]).href);
   await settings.click({ timeout: 5000 });
   const narrowLayout = page.locator(".settings-layout--stack");
+  await narrowLayout.locator('.settings-group-slot .settings-group').first().waitFor();
+  assert.equal(await narrowLayout.getAttribute("data-settings-theme"), "liquid-glass");
+  const navigationPaint = await narrowLayout.evaluate(scope => {
+    const card = scope.querySelector(".settings-group-slot .settings-group");
+    const heading = card.querySelector(".group-header");
+    const paint = () => [getComputedStyle(card).backgroundColor, getComputedStyle(heading).backgroundColor];
+    const before = paint();
+    const oldProperties = ["--lg-settings-bg", "--lg-settings-header-bg"];
+    const saved = oldProperties.map(property => document.body.style.getPropertyValue(property));
+    oldProperties.forEach(property => document.body.style.setProperty(property, "red"));
+    const after = paint();
+    oldProperties.forEach((property, index) => document.body.style.setProperty(property, saved[index]));
+    return { before, after };
+  });
+  assert.deepEqual(navigationPaint.before, ["rgba(30, 33, 42, 0.78)", "rgba(35, 38, 48, 0.5)"]);
+  assert.deepEqual(navigationPaint.after, navigationPaint.before);
   const cardNames = ["General Settings", "Clipboard", "Privacy", "Appearance", "Default Applications", "Data Management", "Tools", "About"];
   const cards = cardNames.map(name => narrowLayout.getByRole("button", { name, exact: true }));
   await cards[0].focus();
@@ -1835,6 +1864,13 @@ try {
   const splitLayout = page.locator(".settings-layout--split");
   await splitLayout.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   const toolHeading = splitLayout.getByRole("heading", { name: "Tools", exact: true });
+  const railWidth = await splitLayout.locator(".settings-rail").evaluate(rail => {
+    rail.style.setProperty("--settings-rail-width", "100px");
+    const width = getComputedStyle(rail).width;
+    rail.style.removeProperty("--settings-rail-width");
+    return width;
+  });
+  assert.equal(railWidth, "160px");
   await toolHeading.waitFor({ timeout: 5000 });
   assert.equal(await toolHeading.getByRole("button").count(), 0);
   assert.equal(await splitLayout.locator(".group-header button").count(), 0);
@@ -1987,6 +2023,11 @@ try {
   const customCard = page.locator("[data-test-clipboard-item]").first();
   assert.equal(await customCard.evaluate(card => getComputedStyle(card).backgroundColor), "rgb(71, 64, 57)");
   assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
+  await settings.click({ timeout: 5000 });
+  const customSettings = page.locator(".settings-layout");
+  assert.equal(await customSettings.getAttribute("data-settings-theme"), null);
+  assert.equal(await customSettings.locator(".settings-group-slot .settings-group").first()
+    .evaluate(card => getComputedStyle(card).backgroundColor), "rgb(41, 52, 63)");
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
