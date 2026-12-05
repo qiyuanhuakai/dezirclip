@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
@@ -125,29 +126,42 @@ func TestNativeProtectedRowsExpireOutsideTheirVisibleVersion(t *testing.T) {
 }
 
 func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
+	const recognized = "Invoice 0842"
 	status := "done"
 	row := protocol.DesktopEntry{Id: 3, Timestamp: 22, ContentType: "image", OcrStatus: &status}
-	n := nativeMain{}
+	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
 	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture", PrivacyEpoch: 3}, history.Filter{})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	loaded := make(chan func() bool, 1)
 	n.ocr.Open(ctx, n.ocrSource(row), func(context.Context, protocol.ManualOcrParams) (protocol.ManualOcrText, error) {
-		text := "Invoice 0842"
+		text := recognized
 		return protocol.ManualOcrText{Status: "done", Text: &text}, nil
 	}, func(apply func() bool) { loaded <- apply })
 	if !(<-loaded)() {
 		t.Fatal("fixture did not load OCR")
 	}
-	if badge, result := n.cardOCR(row, nil, 0); badge != nil || result != nil {
+	kit := uikit.Kit{}
+	var body *nativeProtectedBody
+	view := ui.NewTester(func(c *ui.Context) {
+		kit.Apply(c)
+		badge, details := n.cardOCR(c, kit, row, body, n.history.Generation())
+		kit.HistoryCard(c, uikit.HistoryCardOptions{
+			Summary: "Fixture image", Time: "12:30", MetaTrailing: badge, Details: details,
+		})
+	}, 440, 210)
+	toggleLabel, statusLabel := n.text("ocr_toggle_label"), n.text("ocr_done_label")
+	if _, found := view.Find(toggleLabel); found || view.HasText(statusLabel) || view.HasText(recognized) {
 		t.Fatal("a concealed image exposed its recognition status or text")
 	}
-	body := &nativeProtectedBody{ocrStatus: "done"}
-	if badge, result := n.cardOCR(row, body, 0); badge == nil || result == nil || !result.Expanded || result.Text != "Invoice 0842" {
+	body = &nativeProtectedBody{ocrStatus: "done"}
+	view.Frame()
+	if toggle, found := view.AccessByRole(ui.RoleDisclosure, toggleLabel); !found || !toggle.Expanded || !view.HasText(recognized) {
 		t.Fatal("the current revealed image lost its recognition result")
 	}
 	row.Timestamp++
-	if _, result := n.cardOCR(row, body, 0); result == nil || result.Expanded || result.Text != "" {
+	view.Frame()
+	if toggle, found := view.AccessByRole(ui.RoleDisclosure, toggleLabel); !found || toggle.Expanded || view.HasText(recognized) {
 		t.Fatal("an image revision inherited previous recognition text")
 	}
 	n.pruneOCRPreview(0, -1)
