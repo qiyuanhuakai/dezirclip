@@ -1042,6 +1042,19 @@ SHA-256 为 `ebbcdd4a0b7f51ee7b05a5845cc6bf53269e87c1e21aca71a45839f1c33bf8c6`�
 `g5-x11-installed-anchor-7e9babd7.zip` 的 SHA-256 为
 `2e78e14b1009fcd7f43d39d65f60d5f539c9cc512c64b3bc8085c2c7504b52e9`。
 
+### 组件库 A12 窄窗缩放后的表单与浮层
+
+`af89185` 让长标签和按钮文字在窄窗中换行，弹窗正文在自身高度内滚动。下拉选项和
+子菜单按弹窗有效 CSS 缩放换算坐标。WebKitGTK 2.52.6 对照覆盖通过计算样式取得缩放的路径。
+[CSSOM View](https://drafts.csswg.org/cssom-view/#dom-element-currentcsszoom)
+
+Windows 和 Ubuntu 组件库 CI 首轮 2 分 30 秒通过。浏览器独立消费者在 640 像素视口、
+200% 文档缩放、RTL 和中英文长标签下实际选择导出格式并完成操作。Ubuntu 保留的 tgz
+随后在同一已验哈希下由 Chromium 和隔离的 WebKitGTK 消费。原始失败和包读回归档于
+`g7-a12-webview-reflow-af89185.zip`，SHA-256 为
+`e43e99eeb7bea0bf76cedc5761a3cf6454b8b2277ddebdc6671c29821d63f2b4`。原生辅助技术及完整产品窗口仍属 G7 后续验收。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47474905421)
+
 ### 组件库 A13 六套主题的局部控件对比度
 
 组件库 `f47d66f` 修复平白浅色和深色主按钮的文字对比度。旧版白字在默认、悬浮及
