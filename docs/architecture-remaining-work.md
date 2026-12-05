@@ -1469,8 +1469,8 @@ X11 修复前，真实命中测试显示标题按钮盖住了「数据管理」�
   间距、字体和材质一致。生产浏览器验证备份密码草稿在窄屏和横屏间保留，导入主题仍可改设置卡片。
 - Windows WebView2 以 150% 缩放验证八个折叠组的键盘操作，遍历六套主题的深浅色，并验证横屏
   导航与静态标题。X11 在窄屏和横屏均用真实鼠标打开导出，再用 Escape 关闭。
-- 私有 Sway 的设置页场景验证导入 CSS 与平白深色切换。扩展检查曾复现导入主题浮动预览移出后
-  留在屏幕上，整套 Wayland 回归仍需复验。
+- 私有 Sway 的设置页场景验证导入 CSS 与平白深色切换。扩展检查发现的移出预览问题已修复，
+  见 [G5 Wayland 浮动预览的输入边界](#g5-wayland-浮动预览的输入边界)。
 - 655 项单元测试、生产构建、样式审计和独立 React 组件包消费通过。产品开发 CI 首轮 3 分 58 秒，
   组件库 Windows 和 Linux 验证首轮通过。 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47561780719) · [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47561621742)
 
@@ -1527,6 +1527,28 @@ SHA-256 为 a8e64d9c8275ab7b3981ee7d07f84c990747716660fb547b3fd871d9c148e34b。
 
 隔离验证脚本、Wayland 协议记录与原始报告已归档为 g5-wayland-scoped-7ca6b9c9.zip，
 SHA-256 为 bc5138ec1995f7d2dcfed987d6ef4fbe3240f016bad64764dabfa6b998dfba15。
+
+### G5 Wayland 浮动预览的输入边界
+
+在私有 Sway 中，d62e596f 的导入主题实际绘制约 320 × 103 逻辑像素的预览，
+围绕预览的 GTK 窗口随后恢复到 560 × 560。指针移出可见预览后仍留在窗口的输入区域内，
+15 秒内未触发关闭。
+
+产品 e93cd33b 将 WebView 测得的尺寸交给 GTK，并用该尺寸同时限定输入区域和原生悬浮判定。
+GTK 仍可能分配 560 × 104 的缓冲区。预览窗口的实际输入区域保持为可见卡片的大小。
+同一个 WebView 在平白深色与导入 CSS 文档之间切换。两种主题各验证 6 次，
+每次进入卡片均保持显示，移到卡片外 12 逻辑像素后约 0.7–0.9 秒销毁原生弹出层。
+原有 Wayland 验收现也要求先移入可见卡片，再从卡片边缘退出。
+
+生产 WebView 冒烟检查、655 项单元测试和 Windows Tauri 编译检查通过。
+验收源码 162f7701 的开发 CI 首轮 3 分 54 秒通过。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47565149920)
+
+本地组合验收跑完 Tauri 桌面场景后，旧 MyGo 测试产物在 Host 握手阶段退出。
+本次 Wayland 结论限于 Tauri，MyGo Native 运行库事项按已合入的主线提交 dcc82c31 冻结。
+
+私有 Sway 的原始记录、复现脚本和开发 CI 收据已归档为
+`g5-wayland-preview-e93cd33b.zip`，SHA-256 为
+`2ea1f26eb33016c5c6f2ab4e468043b2848542a2d3b7951f40a0a46312435505`。
 
 ### G5 截图选择器局部主题
 
