@@ -544,6 +544,19 @@ try {
   const copies = await page.evaluate(() => window.__dezirclipSmokeCopies);
   assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"]],
     "Keyboard paste must use the same pinned-first history order as the visible list");
+  const pinnedHistoryCard = page.locator(".history-item.pinned[data-test-clipboard-item]").filter({
+    hasText: "Pinned row for keyboard check",
+  }).first();
+  assert.ok(await pinnedHistoryCard.locator(".item-meta .app-info").getByText("Smoke fixture", { exact: true }).isVisible());
+  await pinnedHistoryCard.hover();
+  const historyTagAction = pinnedHistoryCard.locator(".item-actions").getByRole("button", { name: "Tags", exact: true });
+  const historyTagsInput = pinnedHistoryCard.locator(".item-tags-container input");
+  await historyTagAction.click();
+  await historyTagsInput.waitFor({ timeout: 5000 });
+  await historyTagAction.click();
+  await historyTagsInput.waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeCopies.length), copies.length,
+    "A card action must not trigger the card's paste handler");
   await page.getByText("Pinned row for keyboard check", { exact: true }).first().click({ button: "right", timeout: 5000 });
   const historyMenu = page.getByRole("menu", { name: "Clipboard history", exact: true });
   const privacyMenuItem = historyMenu.getByRole("menuitem", { name: "Privacy management", exact: true });
@@ -1291,6 +1304,7 @@ try {
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await retry.waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset]);
+  await reachEnd();
   await page.getByText(`Paging row ${expectedOffset - 1}`, { exact: true }).waitFor({ timeout: 5000 });
   await retry.click();
   await reachEnd();

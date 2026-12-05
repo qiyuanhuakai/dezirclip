@@ -1,7 +1,10 @@
-import { HistoryCard, HistoryCardAction, HistoryCardContent, HistoryCardMeta, HistoryCardTag, HistoryCardTags, HistoryImagePreview, HistoryPreviewPlaceholder, HistoryRichTextPreview } from "@deziro/ui-react/components/HistoryCard";
+import {
+    ItemCard, ItemCardAction, ItemCardBadge, ItemCardBadges, ItemCardContent, ItemCardImage, ItemCardMeta, ItemCardPlaceholder,
+} from "@deziro/ui-react/patterns";
 import { AttachmentPreview } from "@deziro/ui-react/components/AttachmentPreview";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
 import { useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
+import { motion } from "framer-motion";
 import { derivedCopySource, invoke } from "../../../shared/lib/desktopInvoke";
 import { startNativeFileDrag } from "../../../shared/lib/nativeFileDrag";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
@@ -16,7 +19,8 @@ import {
     X,
     Plus,
     GripVertical,
-    Edit2
+    Edit2,
+    FileText
 } from "lucide-react";
 import type { ClipboardItemProps } from "../types";
 import type { ClipboardEntry } from "../../../shared/types";
@@ -92,6 +96,8 @@ const renderSourceAppIcon = (iconSrc: string | null, contentType: string, source
     );
 };
 
+
+const AnimatedItemCard = motion.create(ItemCard);
 
 const ClipboardItem = ({
     item,
@@ -709,7 +715,7 @@ const ClipboardItem = ({
     }, [menuOpen]);
 
     return (
-        <HistoryCard
+        <AnimatedItemCard appearance="desktop" data-test-clipboard-item
             ref={itemRootRef}
             id={id}
             tabIndex={-1}
@@ -742,10 +748,12 @@ const ClipboardItem = ({
             }}
             selected={isSelected}
             compact={compactMode}
-            pinned={item.is_pinned}
-            pinnedLabel={t("pinned")}
-            disableLayout={disableLayout}
-            className={className}
+            layout={!disableLayout}
+            initial={false}
+            animate={disableLayout ? undefined : { marginBottom: 0 }}
+            exit={disableLayout ? undefined : { opacity: 0, scale: 0.95 }}
+            transition={disableLayout ? undefined : { duration: 0.1 }}
+            className={[item.is_pinned && "pinned", className].filter(Boolean).join(" ")}
             onMouseDown={(e) => {
                 fileDragGesture.current = false;
                 if (!windowPinned) return;
@@ -814,8 +822,9 @@ const ClipboardItem = ({
                 leaveCompactPreview(previewOwner.current);
             }}
         >
-            <HistoryCardMeta
-                source={item.source_app}
+            {compactMode && item.is_pinned && <span className="compact-pinned-indicator" title={t("pinned")} aria-hidden="true" />}
+            <ItemCardMeta appearance="desktop"
+                heading={item.source_app}
                 leading={dragControls && (
                         <div
                             className="drag-handle"
@@ -832,48 +841,48 @@ const ClipboardItem = ({
                             <GripVertical size={14} />
                         </div>
                     )}
-                sourceIcon={<>{item.is_pinned && !dragControls && <Pin size={10} style={{ color: 'var(--accent-color)', marginRight: '-2px' }} />}
+                icon={<>{item.is_pinned && !dragControls && <Pin size={10} style={{ color: 'var(--accent-color)', marginRight: '-2px' }} />}
                         {renderSourceAppIcon(sourceAppIcon, item.content_type, item.source_app)}</>}
                 actions={!hideActions && <>{onEdit && !isSensitiveHidden && (item.content_type === "text" || item.content_type === "code") && (
-                            <HistoryCardAction title={t('common_edit')} onClick={(event) => {
+                            <ItemCardAction appearance="desktop" title={t('common_edit')} onClick={(event) => {
                                 event.stopPropagation();
                                 onEdit();
-                            }}><Edit2 size={12} /></HistoryCardAction>
+                            }}><Edit2 size={12} /></ItemCardAction>
                         )}
                         {showSensitiveVisibilityControl && isSensitiveEntry(item) && (
-                            <HistoryCardAction
+                            <ItemCardAction appearance="desktop"
                                 active={isRevealed}
                                 onClick={onToggleReveal}
                                 title={isRevealed ? t('hide') : t('reveal')}
                             >
                                 {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
-                            </HistoryCardAction>
+                            </ItemCardAction>
                         )}
-                        <HistoryCardAction
+                        <ItemCardAction appearance="desktop"
                             onClick={onOpen}
                             aria-label={t('open')}
                             title={t('open')}
                         >
                             <ExternalLink size={12} />
-                        </HistoryCardAction>
-                        <HistoryCardAction
+                        </ItemCardAction>
+                        <ItemCardAction appearance="desktop"
                             active={item.is_pinned}
                             onClick={event => { event.stopPropagation(); void runMetadataAction(intent => onTogglePin(event, intent)); }}
                             disabled={metadataActionPending}
                             title={item.is_pinned ? t('unpin') : t('pin')}
                         >
                             {item.is_pinned ? <PinOff size={12} /> : <Pin size={12} />}
-                        </HistoryCardAction>
-                        <HistoryCardAction
+                        </ItemCardAction>
+                        <ItemCardAction appearance="desktop"
                             active={Boolean(item.tags?.length)}
                             onClick={onToggleTagEditor}
                             title="Tags"
                         >
                             <Tag size={12} />
-                        </HistoryCardAction>
-                        <HistoryCardAction onClick={onDelete} title={t('delete')}>
+                        </ItemCardAction>
+                        <ItemCardAction appearance="desktop" onClick={onDelete} title={t('delete')}>
                             <X size={12} />
-                        </HistoryCardAction></>}
+                        </ItemCardAction></>}
                 status={ocrStatus && ocrStatus !== "pending" && (
                     <span className="ocr-badge" data-testid="ocr-badge"
                         data-status={ocrStatus === "processing" || ocrStatus === "done" || ocrStatus === "failed" ? ocrStatus : "unsupported"}>
@@ -881,16 +890,17 @@ const ClipboardItem = ({
                             : ocrStatus === "failed" ? "ocr_failed_label" : "ocr_unsupported_label")}
                     </span>
                 )}
-                time={getConciseTime(item.timestamp, language)}
+                detail={getConciseTime(item.timestamp, language)}
             />
 
-            <HistoryCardContent rich={item.content_type === "rich_text"} concealed={isSensitiveHidden}
+            <ItemCardContent appearance="desktop" className={[item.content_type === "rich_text" && "rich-text",
+                isSensitiveHidden && "privacy-concealed"].filter(Boolean).join(" ")}
                 data-privacy-protected={isSensitiveEntry(item) ? "true" : undefined}
                 onDragStart={event => { if (isSensitiveEntry(item)) event.preventDefault(); }}>
-                {isSensitiveHidden ? t("privacy_sensitive_hidden")
+                {isSensitiveHidden ? <div className="privacy-hidden-content">{t("privacy_sensitive_hidden")}</div>
                     : ["file", "files", "video"].includes(item.content_type) ? <AttachmentPreview compact={compactMode} fileLabel={t("type_file")} html={displayHtml} names={displayPreview || item.content} video={item.content_type === "video"} />
                     : item.content_type === "image" ? (
-                    <HistoryImagePreview key={imageGeneration} alt={t("image_preview")}
+                    <ItemCardImage appearance="desktop" key={imageGeneration} alt={t("image_preview")}
                         missing={item.is_external && item.file_preview_exists === false ? t("image_deleted") || "Image Deleted" : undefined}
                         pending={imagePreview.pending} source={imageFailed ? null : imagePreview.src}
                         unavailable={t("clipboard_image_preview_unavailable")}
@@ -943,14 +953,14 @@ const ClipboardItem = ({
                             }}
                         />
                     ) : (
-                        <HistoryRichTextPreview compact={compactMode}>
+                        <div className={compactMode ? "history-rich-preview history-rich-preview--compact" : "history-rich-preview"}>
                             <HtmlContent
                                 className="rich-text-preview"
                                 htmlContent={richTextCleanHtml || displayHtml}
                                 fallbackText={hasHistoryPreviewText(displayPreview) ? displayPreview : emptyPreviewLabel}
                                 preview
                             />
-                        </HistoryRichTextPreview>
+                        </div>
                     )
                 ) : (
                     isSensitiveHidden
@@ -964,9 +974,9 @@ const ClipboardItem = ({
                                 </span>}
                             </div>
                         )
-                        : hasHistoryPreviewText(displayPreview) ? displayPreview : <HistoryPreviewPlaceholder label={emptyPreviewLabel} />
+                        : hasHistoryPreviewText(displayPreview) ? displayPreview : <ItemCardPlaceholder appearance="desktop" icon={<FileText size={14} aria-hidden="true" />}>{emptyPreviewLabel}</ItemCardPlaceholder>
                 )}
-            </HistoryCardContent>
+            </ItemCardContent>
 
             {ocrStatus === "done" && (
                 <ClipboardOcrResult label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")}
@@ -976,9 +986,9 @@ const ClipboardItem = ({
             )}
 
             {(item.tags?.length > 0 || isEditingTags) && (
-                <HistoryCardTags>
+                <ItemCardBadges appearance="desktop">
                     {item.tags?.map(tag => (
-                        <HistoryCardTag key={tag} color={tagColors?.[tag] || getTagColor(tag, theme)}>
+                        <ItemCardBadge appearance="desktop" key={tag} color={tagColors?.[tag] || getTagColor(tag, theme)}>
                             {tag}
                             {isEditingTags && (
                                 <button
@@ -991,7 +1001,7 @@ const ClipboardItem = ({
                                     <X size={8} />
                                 </button>
                             )}
-                        </HistoryCardTag>
+                        </ItemCardBadge>
                     ))}
 
                     {isEditingTags && (
@@ -1053,7 +1063,7 @@ const ClipboardItem = ({
                             </button>
                         </div>
                     )}
-                </HistoryCardTags>
+                </ItemCardBadges>
             )}
             {contextMenuState && (
                 <ItemContextMenu
@@ -1080,7 +1090,7 @@ const ClipboardItem = ({
                     ocrReady={ocrStatus === "done" && (ocr.body !== "loaded" || !!ocr.text?.trim())}
                 />
             )}
-        </HistoryCard>
+        </AnimatedItemCard>
     );
 };
 
