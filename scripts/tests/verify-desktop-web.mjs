@@ -66,7 +66,10 @@ try {
     window.__dezirclipSmokePrivacyFeedback = [];
     window.__dezirclipSmokePrivacyText = [];
     const selectWrites = [];
-    const selectSettings = { "app.paste_method": "shift_insert", "app.quick_paste_renderer": "tauri" };
+    const selectSettings = {
+      "app.paste_method": "shift_insert", "app.quick_paste_renderer": "tauri",
+      "app.font_main": "", "app.font_mono": "", "app.text": "",
+    };
     window.__dezirclipSmokeSelectWrites = selectWrites;
     const fileDrops = { history: [], favorites: [] };
     window.__dezirclipSmokeFileDrops = fileDrops;
@@ -251,6 +254,7 @@ try {
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
             "app.preview_opacity": savedOpacity,
+            ...selectSettings,
             ...(region ? { "app.font_mono": "Smoke Mono" } : {}),
             ...(customRegion ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-region", name: "Smoke region", base: "mica",
@@ -261,10 +265,17 @@ try {
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
-            "app.sequential_mode": String(sequentialMode), ...privacyText, ...selectSettings,
+            "app.sequential_mode": String(sequentialMode), ...privacyText,
           };
         }
-        if (command === "list_system_fonts") return [];
+        if (command === "list_system_fonts") return [
+          { family: "Orchard Sans", is_mono: false, path: "" },
+          { family: "Cinder Mono", is_mono: true, path: "" },
+        ];
+        if (command === "scan_installed_apps") return [
+          { name: "果园编辑器", path: "/fixture/orchard-editor" },
+          { name: "Fixture Viewer", path: "/fixture/viewer" },
+        ];
         if (command === "get_cli_info") return {
           cli_path: "/fixture/current/dzc", cli_version: "1.0.0", skill_path: "/fixture/skills/dzc-cli",
           theme_skill_path: null, cli_on_path: cliReady || cliConflict, cli_registered_for_user: cliReady,
@@ -833,6 +844,29 @@ try {
   await fontSelect.press("Escape");
   await fontOptions.waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await fontSelect.evaluate(input => input.ownerDocument.activeElement === input), true);
+  await fontSelect.fill("orchrd");
+  const mainFont = fontOptions.getByRole("option", { name: "Orchard Sans", exact: true });
+  await mainFont.waitFor();
+  assert.match(await mainFont.evaluate(option => getComputedStyle(option).fontFamily), /Orchard Sans/);
+  await fontSelect.press("Enter");
+  const monoSelect = page.getByRole("combobox", { name: "Monospace Font" });
+  await monoSelect.fill("cinder");
+  await fontOptions.getByRole("option", { name: "Cinder Mono", exact: true }).click();
+  await page.waitForFunction(() => window.__dezirclipSmokeSelectWrites.some(write => write.key === "app.font_mono"));
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeSelectWrites.filter(write => write.key.startsWith("app.font_"))), [
+    { key: "app.font_main", value: "Orchard Sans" },
+    { key: "app.font_mono", value: "Cinder Mono" },
+  ]);
+  await page.getByRole("button", { name: "Default Applications", exact: true }).click();
+  const textApplication = page.getByRole("combobox", { name: "Text", exact: true });
+  await textApplication.fill("果园");
+  const matchingApplication = page.locator(".settings-view").getByRole("option", { name: "果园编辑器", exact: true });
+  await matchingApplication.waitFor();
+  await textApplication.press("Enter");
+  await page.waitForFunction(() => window.__dezirclipSmokeSelectWrites.some(write => write.key === "app.text"));
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeSelectWrites.filter(write => write.key === "app.text")), [
+    { key: "app.text", value: "/fixture/orchard-editor" },
+  ]);
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
   await privacyRecorder.waitFor({ timeout: 5000 });
   assert.equal(await privacyLauncher.count(), 0);

@@ -12,7 +12,7 @@ import { SettingsGroupHeader } from "@deziro/ui-react/components/SettingsSection
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import type { Locale } from "../../../../shared/types";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import ThemedSelect from "../ThemedSelect";
+import SettingsComboBox from "../SettingsComboBox";
 import { shouldRequestSystemFonts } from "../../utils/systemFontLoading";
 import ThemeManager from "../ThemeManager";
 import { supportsCustomBackground } from "../../../../shared/lib/themeRuntime";
@@ -297,13 +297,12 @@ const AppearanceSettingsGroup = ({
                         label={t(fontMainSetting.labelKey) || '界面字体'}
                         hintKey={fontMainSetting.labelKey}
                     />
-                    <ThemedSelect
+                    <SettingsComboBox
                         options={fontMainOptions}
-                        ariaLabel={t(fontMainSetting.labelKey)}
+                        label={t(fontMainSetting.labelKey)}
                         value={fontMain}
                         width="100%"
-                        searchable
-                        noOptionsMessage={t('no_matching_fonts') || '无匹配字体'}
+                        emptyMessage={t('no_matching_fonts') || '无匹配字体'}
                         onChange={(val) => {
                             setFontMain(val);
                             saveAppSetting(fontMainSetting.key.slice("app.".length), val);
@@ -316,13 +315,12 @@ const AppearanceSettingsGroup = ({
                         label={t(fontMonoSetting.labelKey) || '等宽字体'}
                         hintKey={fontMonoSetting.labelKey}
                     />
-                    <ThemedSelect
+                    <SettingsComboBox
                         options={fontMonoOptions}
-                        ariaLabel={t(fontMonoSetting.labelKey)}
+                        label={t(fontMonoSetting.labelKey)}
                         value={fontMono}
                         width="100%"
-                        searchable
-                        noOptionsMessage={t('no_matching_fonts') || '无匹配字体'}
+                        emptyMessage={t('no_matching_fonts') || '无匹配字体'}
                         onChange={(val) => {
                             setFontMono(val);
                             saveAppSetting(fontMonoSetting.key.slice("app.".length), val);

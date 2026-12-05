@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
-import ThemedSelect from "../ThemedSelect";
+import SettingsComboBox from "../SettingsComboBox";
 import type { DefaultAppsMap, InstalledAppOption } from "../../../app/types";
 import { getClipboardTypeName } from "../../../../shared/lib/clipboardTypeName";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";
@@ -56,15 +56,14 @@ const DefaultAppsSettingsGroup = ({
                                         {getClipboardTypeName(type, t)}
                                     </span>
                                 </div>
-                                <ThemedSelect
-                                    ariaLabel={getClipboardTypeName(type, t)}
-                                    isDisabled={saving}
+                                <SettingsComboBox
+                                    label={getClipboardTypeName(type, t)}
+                                    disabled={saving}
                                     options={options}
                                     value={value}
                                     width="100%"
                                     placeholder={!systemDefault ? t('not_configured') : undefined}
-                                    searchable
-                                    noOptionsMessage={t('no_matching_apps') || '无匹配应用'}
+                                    emptyMessage={t('no_matching_apps') || '无匹配应用'}
                                     onChange={(val) => changeDefault(type, val)}
                                 />
                                 {savedLabel && (
