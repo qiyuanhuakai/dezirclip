@@ -1218,6 +1218,28 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 双端隐私规则与行内确认
+
+DezirClip `fe324d76` 的 WebView 和 MyGo Native 使用 Deziro UI `cb8b0b3`
+的通用行内确认。产品提供规则类型、来源、提示文案、授权及实际删除。
+规则卡片可填充任意资料和操作。WebView 的检测开关和多行输入也已使用基础控件，
+并保留原主题样式和草稿读写。Native 的检测与多行输入仍沿用兼容样式入口。
+
+组件库独立的文件筛选示例验证取消时归还焦点、确认内容关联和相邻操作可用。
+两平台组件库验收和产品开发 CI 均首轮通过。验收包的 212 项编译输出与产品
+安装依赖逐一比对，仅归一化换行。产品启动验收覆盖取消不调用删除，
+确认发送原 Host、当前隐私代次和正确规则 ID，并保留相邻规则。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47497506293) ·
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47497750695)
+
+两端均在隔离 X11 和专用 Secret Service 中使用真实程序。Native 通过原生菜单创建
+规则，WebView 通过已打包程序的授权接口创建合成规则。两端用真实 Escape 取消，
+确认焦点归还且规则仍存在，再用设置页确认删除。删除后隐私代次推进，
+原历史内容和手动来源排除均保留。Windows x64 Native 构建通过，
+Windows 的实际规则交互仍待复验。脚本、包和记录见
+`g5-privacy-rules-fe324d76.zip`，SHA-256 为
+`06bc18a4eb74b83013663b0fc029f19fec1fb467ac54a757f5a12dd2c8640861`。
+
 ### G5 MyGo Native 的确认、条目编辑与备份对话框
 
 DezirClip `4fce15d0` 固定 Deziro UI Native `75d5178`。普通确认、标签删除确认、
