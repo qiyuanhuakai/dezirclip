@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { emit } from "@tauri-apps/api/event";
 import { createSettingsWrites } from "../../features/settings/controller/settingsWrites";
+import {
+  privacyDetectionKindsKey, privacyProtectionKey, setPrivacyDetectionKind, type PrivacyDetectionKind,
+} from "../../features/settings/controller/privacyProtectionSettings";
 import { captureSettingsAccess, desktopSettings, type SettingsAccess } from "../desktop/settings";
 import { getMainSettingsInstance } from "../lib/privacySession";
 
@@ -16,6 +19,7 @@ function captureWriteScope() {
   const instance = getMainSettingsInstance();
   return {
     access,
+    instance,
     isCurrent: () => import.meta.env.MODE === "mygo"
       ? access?.isCurrent() === true
       : !instance || getMainSettingsInstance() === instance,
@@ -47,10 +51,15 @@ export function useSettingsWrites({ settings, setSettings, setCustomBackground, 
   settingsRef.current = settings;
 
   const save = useCallback((key: string, value: string, optimistic: boolean) => {
-    const { access, isCurrent } = captureWriteScope();
+    const { access, instance, isCurrent } = captureWriteScope();
+    const privacyPolicy = key === privacyProtectionKey || key === privacyDetectionKindsKey;
+    if (privacyPolicy && import.meta.env.MODE !== "mygo" && !instance) {
+      pushToast(t("privacy_action_failed"));
+      return Promise.resolve(false);
+    }
     return controller.save({ key, value }, settingsRef.current[key], optimistic, {
       isCurrent,
-      write: change => desktopSettings.save(change, access),
+      write: change => desktopSettings.save(change, access, instance ?? undefined),
       read: desktopSettings.read,
       publish: (savedKey, next, phase) => {
         setSettings(previous => {
@@ -67,13 +76,22 @@ export function useSettingsWrites({ settings, setSettings, setCustomBackground, 
         }
       },
       failed: error => {
-        if (key === "app.excluded_source_apps") pushToast(t("privacy_action_failed"));
+        if (privacyPolicy || key === "app.excluded_source_apps") pushToast(t("privacy_action_failed"));
         else if (key === "app.custom_background") pushToast(t("custom_background_save_failed"));
         else pushToast(t("native_setting_save_failed"));
         console.error("Preference write failed", key, error);
       },
     });
   }, [controller, pushToast, setCustomBackground, setSettings, t]);
+
+  const savePrivacyProtection = useCallback((enabled: boolean) => {
+    void save(privacyProtectionKey, String(enabled), true);
+  }, [save]);
+
+  const savePrivacyDetectionKind = useCallback((kind: PrivacyDetectionKind, enabled: boolean) => {
+    const latest = controller.projectSnapshot(settingsRef.current)[privacyDetectionKindsKey];
+    void save(privacyDetectionKindsKey, setPrivacyDetectionKind(latest, kind, enabled), true);
+  }, [controller, save]);
 
   const saveAppSetting = useCallback((type: string, value: string) => {
     const key = `app.${type}`;
@@ -92,5 +110,5 @@ export function useSettingsWrites({ settings, setSettings, setCustomBackground, 
     setSettings(controller.projectSnapshot(saved));
   }, [controller, setSettings]);
 
-  return { saveAppSetting, saveSetting, resetSettings, acceptSnapshot };
+  return { saveAppSetting, saveSetting, savePrivacyProtection, savePrivacyDetectionKind, resetSettings, acceptSnapshot };
 }

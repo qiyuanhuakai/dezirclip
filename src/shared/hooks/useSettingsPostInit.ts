@@ -16,8 +16,6 @@ interface UseSettingsPostInitOptions {
   setPersistentLimit: (val: number) => void;
   setRichTextSnapshotPreview: (val: boolean) => void;
   setRichTextSnapshotCacheLimit: (val: number) => void;
-  setPrivacyProtection: (val: boolean) => void;
-  setPrivacyProtectionKinds: (val: string[]) => void;
   setSilentStart: (val: boolean) => void;
   setFollowMouse: (val: boolean) => void;
   setShowAppBorder: (val: boolean) => void;
@@ -60,8 +58,6 @@ export const useSettingsPostInit = ({
   setPersistentLimit,
   setRichTextSnapshotPreview,
   setRichTextSnapshotCacheLimit,
-  setPrivacyProtection,
-  setPrivacyProtectionKinds,
   setSilentStart,
   setFollowMouse,
   setShowAppBorder,
@@ -150,11 +146,6 @@ export const useSettingsPostInit = ({
     );
     setRichTextSnapshotCacheLimit(snapshotCacheLimit);
     setRichTextSnapshotCacheLimitInModule(snapshotCacheLimit);
-    setPrivacyProtection(settings["app.privacy_protection"] !== "false");
-    if (settings["app.privacy_protection_kinds"]) {
-      const list = settings["app.privacy_protection_kinds"].split(",").map((s) => s.trim()).filter(Boolean);
-      if (list.length > 0) setPrivacyProtectionKinds(list);
-    }
     setSilentStart(settings["app.silent_start"] !== "false");
     setFollowMouse(settings["app.follow_mouse"] !== "false");
     setShowAppBorder(settings["app.show_app_border"] !== "false");
@@ -202,8 +193,6 @@ export const useSettingsPostInit = ({
     setPersistentLimitEnabled,
     setPersistentLimit,
     setRichTextSnapshotPreview,
-    setPrivacyProtection,
-    setPrivacyProtectionKinds,
     setSilentStart,
     setFollowMouse,
     setShowAppBorder,

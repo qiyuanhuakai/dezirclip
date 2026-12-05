@@ -7,6 +7,7 @@ import { DEFAULT_RICH_TEXT_SNAPSHOT_CACHE } from "../../../shared/lib/richTextSn
 import type { AppState, DefaultAppsMap, InstalledAppOption } from "../types";
 import { createCollapsedSettingsGroups } from "../../settings/utils/settingsLayout";
 import { readMainControlSettings } from "../../settings/controller/mainControlSettings";
+import { privacyProtectionEnabled } from "../../settings/controller/privacyProtectionSettings";
 
 export const useAppState = (): AppState => {
   const [showSettings, setShowSettings] = useState(false);
@@ -53,13 +54,6 @@ export const useAppState = (): AppState => {
   }, []);
   const [deleteAfterPaste, setDeleteAfterPaste] = useState(false);
   const [moveToTopAfterPaste, setMoveToTopAfterPaste] = useState(true);
-  const [privacyProtection, setPrivacyProtection] = useState(true);
-  const [privacyProtectionKinds, setPrivacyProtectionKinds] = useState<string[]>([
-    "phone",
-    "idcard",
-    "email",
-    "secret"
-  ]);
   const [richTextSnapshotPreview, setRichTextSnapshotPreview] = useState(false);
   const [richTextSnapshotCacheLimit, setRichTextSnapshotCacheLimit] = useState(
     DEFAULT_RICH_TEXT_SNAPSHOT_CACHE
@@ -160,10 +154,7 @@ export const useAppState = (): AppState => {
     setDeleteAfterPaste,
     moveToTopAfterPaste,
     setMoveToTopAfterPaste,
-    privacyProtection,
-    setPrivacyProtection,
-    privacyProtectionKinds,
-    setPrivacyProtectionKinds,
+    privacyProtection: privacyProtectionEnabled(appSettings),
     richTextSnapshotPreview,
     setRichTextSnapshotPreview,
     richTextSnapshotCacheLimit,

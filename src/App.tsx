@@ -149,8 +149,6 @@ const App = () => {
     setDeleteAfterPaste,
     setMoveToTopAfterPaste,
     privacyProtection,
-    setPrivacyProtection,
-    setPrivacyProtectionKinds,
     richTextSnapshotPreview,
     setRichTextSnapshotPreview,
     setRichTextSnapshotCacheLimit,
@@ -357,7 +355,7 @@ const App = () => {
 
   const tagManagerSizeRef = useRef<{ width: number; height: number } | null>(null);
 
-  const { saveAppSetting, saveSetting, resetSettings, acceptSnapshot } = useSettingsWrites({
+  const { saveAppSetting, saveSetting, savePrivacyProtection, savePrivacyDetectionKind, resetSettings, acceptSnapshot } = useSettingsWrites({
     settings: appSettings, setSettings: setAppSettings, setCustomBackground, t, pushToast,
   });
 
@@ -388,8 +386,6 @@ const App = () => {
     setPersistentLimit,
     setRichTextSnapshotPreview,
     setRichTextSnapshotCacheLimit,
-    setPrivacyProtection,
-    setPrivacyProtectionKinds,
     setSilentStart,
     setFollowMouse,
     setShowAppBorder,
@@ -736,6 +732,8 @@ const App = () => {
     updateSearchHotkey,
     saveAppSetting,
     saveSetting,
+    savePrivacyProtection,
+    savePrivacyDetectionKind,
     handleResetSettings,
     toggleGroup,
     state: appState

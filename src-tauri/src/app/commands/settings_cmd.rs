@@ -412,8 +412,11 @@ pub async fn set_privacy_protection(
     app: AppHandle,
     state: State<'_, crate::app_state::SettingsState>,
     enabled: bool,
+    expected_host_instance_id: Option<String>,
 ) -> AppResult<()> {
-    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection", enabled.to_string()).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference_for(
+        "app.privacy_protection", enabled.to_string(), expected_host_instance_id.as_deref(),
+    ).await?;
     state.privacy_protection.store(enabled, Ordering::Relaxed);
     crate::app::ipc_host::notify_privacy_change(&app).await.map_err(AppError::Validation)?;
     let _ = app.emit("clipboard-changed", ());
@@ -425,9 +428,12 @@ pub async fn set_privacy_protection_kinds(
     app:AppHandle,
     state: State<'_, crate::app_state::SettingsState>,
     kinds: Vec<String>,
+    expected_host_instance_id: Option<String>,
 ) -> AppResult<()> {
     let serialized = kinds.join(",");
-    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference("app.privacy_protection_kinds", serialized).await?;
+    app.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference_for(
+        "app.privacy_protection_kinds", serialized, expected_host_instance_id.as_deref(),
+    ).await?;
     *state.privacy_protection_kinds.lock().unwrap()=kinds;
     crate::app::ipc_host::notify_privacy_change(&app).await.map_err(AppError::Validation)?;
     Ok(())

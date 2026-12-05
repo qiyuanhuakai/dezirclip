@@ -73,9 +73,6 @@ export interface AppState {
   moveToTopAfterPaste: boolean;
   setMoveToTopAfterPaste: StateSetter<boolean>;
   privacyProtection: boolean;
-  setPrivacyProtection: StateSetter<boolean>;
-  privacyProtectionKinds: string[];
-  setPrivacyProtectionKinds: StateSetter<string[]>;
   captureFiles: boolean;
   captureRichText: boolean;
   richTextSnapshotPreview: boolean;

@@ -79,6 +79,12 @@ try {
       "app.capture_rich_text": "false", "app.arrow_key_selection": "true",
       "app.sound_enabled": "true", "app.sound_volume": "70",
     } : null;
+    const privacyControls = params.has("privacy-controls") ? {
+      "app.privacy_protection": "false", "app.privacy_protection_kinds": "",
+    } : null;
+    const privacyControlWrites = [];
+    window.__dezirclipSmokePrivacyControlWrites = privacyControlWrites;
+    window.__dezirclipSmokeRefreshPrivacyControls = () => emitNative("settings-changed", null);
     window.__dezirclipSmokeControlWrites = [];
     window.__dezirclipSmokeControlReads = 0;
     window.__dezirclipSmokePublishControls = values => {
@@ -276,6 +282,19 @@ try {
           mainControls[args.key] = args.value;
           return null;
         }
+        if (privacyControls && (command === "set_privacy_protection" || command === "set_privacy_protection_kinds")) {
+          privacyControlWrites.push({ command, ...args });
+          if (command === "set_privacy_protection") {
+            privacyControls["app.privacy_protection"] = String(args.enabled);
+          } else {
+            if (privacyControlWrites.length === 1) {
+              await new Promise(resolve => { window.__dezirclipSmokeReleasePrivacyKinds = resolve; });
+            }
+            privacyControls["app.privacy_protection_kinds"] = args.kinds.join(",");
+          }
+          emitNative("settings-changed", null);
+          return null;
+        }
         if (command === "save_setting" && Object.hasOwn(selectSettings, args.key)) {
           selectSettings[args.key] = args.value;
           selectWrites.push(args);
@@ -312,7 +331,7 @@ try {
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
-            "app.sequential_mode": String(sequentialMode), ...privacyText, ...mainControls, ...floatingAppearance,
+            "app.sequential_mode": String(sequentialMode), ...privacyText, ...mainControls, ...privacyControls, ...floatingAppearance,
           };
         }
         if (command === "list_system_fonts") return [
@@ -1528,6 +1547,39 @@ try {
     { key: "app.sound_volume", value: "100" },
   ]);
   console.log("Verified Host settings refresh does not write back, explicit controls save once, and a pending volume draft survives a refresh");
+
+  const privacyControlsURL = new URL(server.resolvedUrls.local[0]);
+  privacyControlsURL.searchParams.set("privacy-controls", "1");
+  await page.goto(privacyControlsURL.href);
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Privacy", exact: true }).click();
+  const protection = clipboardControl("Privacy Protection");
+  await protection.and(page.locator("input:not(:checked)")).waitFor({ state: "attached", timeout: 5000 });
+  const detectionOptions = page.getByRole("button", { name: "Potentially sensitive categories", exact: true });
+  await detectionOptions.click();
+  const detectionGroup = page.getByRole("group", { name: "Potentially sensitive categories", exact: true });
+  await detectionGroup.getByRole("checkbox").first().waitFor({ state: "attached", timeout: 5000 });
+  const detectionKinds = detectionGroup.locator("input[type=checkbox]");
+  assert.equal(await detectionKinds.count(), 5);
+  assert.equal(await detectionGroup.locator("input:checked").count(), 0, "A saved empty policy should keep all kinds unchecked");
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyControlWrites), []);
+  await detectionGroup.locator("label.switch").nth(0).click();
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeReleasePrivacyKinds === "function");
+  await detectionGroup.locator("label.switch").nth(2).click();
+  await page.evaluate(() => window.__dezirclipSmokeRefreshPrivacyControls());
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await detectionGroup.locator("input:checked").count(), 2);
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokePrivacyControlWrites.length), 1);
+  await page.evaluate(() => window.__dezirclipSmokeReleasePrivacyKinds());
+  await page.waitForFunction(() => window.__dezirclipSmokePrivacyControlWrites.length === 2);
+  await clickControl("Privacy Protection");
+  await page.waitForFunction(() => window.__dezirclipSmokePrivacyControlWrites.length === 3);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyControlWrites), [
+    { command: "set_privacy_protection_kinds", kinds: ["phone"], expectedHostInstanceId: "web-smoke" },
+    { command: "set_privacy_protection_kinds", kinds: ["phone", "email"], expectedHostInstanceId: "web-smoke" },
+    { command: "set_privacy_protection", enabled: true, expectedHostInstanceId: "web-smoke" },
+  ]);
+  console.log("Verified the saved empty privacy policy and ordered writes across a stale snapshot");
 
   for (const pinned of [false, true]) {
     const url = new URL(server.resolvedUrls.local[0]);

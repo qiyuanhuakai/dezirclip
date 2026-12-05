@@ -1,6 +1,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { getPrivacyViewState } from "../lib/privacyViewState";
 import { shellCall } from "../mygo/bridge";
+import { privacyDetectionKindsKey, privacyProtectionKey, readPrivacyDetectionKinds } from "../../features/settings/controller/privacyProtectionSettings";
 
 type Settings = Record<string, string>;
 type Change = { key: string; value: string };
@@ -37,11 +38,20 @@ export const desktopSettings = {
       ? window.mygo.call<Settings>("Library.Preferences")
       : tauriInvoke<Settings>("get_settings");
   },
-  async save(change: Change, access: SettingsAccess | null): Promise<void> {
-    if (import.meta.env.MODE !== "mygo") return tauriInvoke<void>("save_setting", change);
+  async save(change: Change, access: SettingsAccess | null, expectedHostInstanceId?: string): Promise<void> {
+    const { key, value } = change;
+    if (import.meta.env.MODE !== "mygo") {
+      // These commands synchronize Tauri's privacy policy and publish the resulting invalidation.
+      if (key === privacyProtectionKey) {
+        return tauriInvoke<void>("set_privacy_protection", { enabled: booleanSetting(value), expectedHostInstanceId });
+      }
+      if (key === privacyDetectionKindsKey) {
+        return tauriInvoke<void>("set_privacy_protection_kinds", { kinds: readPrivacyDetectionKinds(value), expectedHostInstanceId });
+      }
+      return tauriInvoke<void>("save_setting", change);
+    }
 
     const epoch = authorizedEpoch(access);
-    const { key, value } = change;
     switch (key) {
       case "app.search_hotkey":
         return shellCall<void>("SetSearchHotkey", value, epoch);

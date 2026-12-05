@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Locale } from "../../../shared/types";
 import type { DefaultAppsMap, InstalledAppOption } from "../../app/types";
+import type { PrivacyDetectionKind } from "../controller/privacyProtectionSettings";
 
 export interface LabelWithHintProps {
     readonly label: string;
@@ -42,9 +43,6 @@ export interface SettingsPanelProps {
     readonly isRecordingRich: boolean;
     readonly searchHotkey: string;
     readonly isRecordingSearch: boolean;
-    readonly privacyProtection: boolean;
-    readonly privacyProtectionKinds: string[];
-    readonly setPrivacyProtectionKinds: (val: string[]) => void;
     readonly hotkey: string;
     readonly registryWinVEnabled: boolean;
     readonly setRegistryWinVEnabled: (val: boolean) => void;
@@ -103,7 +101,8 @@ export interface SettingsPanelProps {
     readonly updateRichPasteHotkey: (key: string) => void | Promise<void>;
     readonly setIsRecordingSearch: (val: boolean) => void;
     readonly updateSearchHotkey: (key: string) => void | Promise<void>;
-    readonly setPrivacyProtection: (val: boolean) => void;
+    readonly savePrivacyProtection: (enabled: boolean) => void;
+    readonly savePrivacyDetectionKind: (kind: PrivacyDetectionKind, enabled: boolean) => void;
     readonly setIsRecording: (val: boolean) => void;
     readonly isRecording: boolean;
     readonly mainHotkeys: string[];

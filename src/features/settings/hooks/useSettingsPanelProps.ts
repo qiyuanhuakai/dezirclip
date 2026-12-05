@@ -16,6 +16,8 @@ interface UseSettingsPanelPropsOptions {
   updateRichPasteHotkey: SettingsPanelProps["updateRichPasteHotkey"];
   updateSearchHotkey: SettingsPanelProps["updateSearchHotkey"];
   saveAppSetting: SettingsPanelProps["saveAppSetting"];
+  savePrivacyProtection: SettingsPanelProps["savePrivacyProtection"];
+  savePrivacyDetectionKind: SettingsPanelProps["savePrivacyDetectionKind"];
   saveSetting: (key: string, val: string) => void;
   handleResetSettings: () => void;
   toggleGroup: (group: string) => void;
@@ -83,8 +85,6 @@ const SETTINGS_STATE_KEYS = [
   "persistent",
   "persistentLimit",
   "persistentLimitEnabled",
-  "privacyProtection",
-  "privacyProtectionKinds",
   "registryWinVEnabled",
   "richPasteHotkey",
   "richTextSnapshotPreview",
@@ -125,8 +125,6 @@ const SETTINGS_STATE_KEYS = [
   "setPasteSoundEnabled",
   "setPersistentLimit",
   "setPersistentLimitEnabled",
-  "setPrivacyProtection",
-  "setPrivacyProtectionKinds",
   "setRegistryWinVEnabled",
   "setRichPasteHotkey",
   "setRichTextSnapshotPreview",
@@ -190,6 +188,8 @@ export const useSettingsPanelProps = ({
   updateRichPasteHotkey,
   updateSearchHotkey,
   saveAppSetting,
+  savePrivacyProtection,
+  savePrivacyDetectionKind,
   handleResetSettings,
   toggleGroup,
   state
@@ -214,6 +214,8 @@ export const useSettingsPanelProps = ({
     updateRichPasteHotkey,
     updateSearchHotkey,
     saveAppSetting,
+    savePrivacyProtection,
+    savePrivacyDetectionKind,
     handleResetSettings,
     toggleGroup
   };

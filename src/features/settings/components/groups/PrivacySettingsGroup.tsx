@@ -5,6 +5,9 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { usePrivacyTextDrafts } from "../../hooks/usePrivacyTextDrafts";
 import { sourceExclusionsKey, customPatternsKey } from "../../controller/privacyTextDrafts";
+import {
+    privacyDetectionKinds, privacyDetectionKindsKey, privacyProtectionEnabled, readPrivacyDetectionKinds, type PrivacyDetectionKind,
+} from "../../controller/privacyProtectionSettings";
 import { PrivacySessionSection } from "./PrivacySessionSection";
 import PrivacyRulesManager from "./PrivacyRulesManager";
 import type { LabelWithHintProps } from "../SettingsPanel.types";
@@ -16,10 +19,8 @@ interface PrivacySettingsGroupProps {
     onToggle: () => void;
     LabelWithHint: ComponentType<LabelWithHintProps>;
     appSettings: Record<string, string>;
-    privacyProtection: boolean;
-    setPrivacyProtection: (val: boolean) => void;
-    privacyProtectionKinds: string[];
-    setPrivacyProtectionKinds: (val: string[]) => void;
+    savePrivacyProtection: (enabled: boolean) => void;
+    savePrivacyDetectionKind: (kind: PrivacyDetectionKind, enabled: boolean) => void;
     privacyKindsOpen: boolean;
     setPrivacyKindsOpen: (val: boolean) => void;
     privacyRulesOpen: boolean;
@@ -31,6 +32,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
     const drafts = usePrivacyTextDrafts(props.appSettings, props.visible !== false && !props.collapsed, props.privacyRulesOpen);
     const exclusions = drafts.view(sourceExclusionsKey);
     const rules = drafts.view(customPatternsKey);
+    const enabledKinds = readPrivacyDetectionKinds(props.appSettings[privacyDetectionKindsKey]);
     return <div className={`settings-group ${props.collapsed ? "collapsed" : ""}`}>
         <div className="group-header" onClick={props.onToggle}>
             <h3>{props.t("privacy_settings")}</h3>
@@ -44,12 +46,8 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                             label={props.t('privacy_protection')}
                             hintKey="privacy_protection"
                         />
-                        <SettingsToggle aria-label={props.t('privacy_protection')} checked={props.privacyProtection}
-                                onChange={(e) => {
-                                    const val = e.target.checked;
-                                    props.setPrivacyProtection(val);
-                                    invoke('set_privacy_protection', { enabled: val }).catch(console.error);
-                                }} />
+                        <SettingsToggle aria-label={props.t('privacy_protection')} checked={privacyProtectionEnabled(props.appSettings)}
+                            onChange={event => props.savePrivacyProtection(event.currentTarget.checked)} />
                     </div>
 
                     <div className="setting-item column source-exclusion-setting">
@@ -95,25 +93,14 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                         </div>
                         {props.privacyKindsOpen && (
                             <div className="privacy-detection-options" role="group" aria-label={props.t("privacy_protection_kinds")}>
-                                {[
-                                    { value: 'phone', label: props.t('privacy_kind_phone') },
-                                    { value: 'idcard', label: props.t('privacy_kind_idcard') },
-                                    { value: 'email', label: props.t('privacy_kind_email') },
-                                    { value: 'secret', label: props.t('privacy_kind_secret') },
-                                    { value: 'password', label: props.t('privacy_kind_password') || "Strong Password" },
-                                ].map(option => {
-                                    const id = `${detectionId}-${option.value}`;
-                                    return <div className="privacy-kind-option" key={option.value}>
-                                        <SettingsToggle id={id} aria-label={option.label}
-                                            checked={props.privacyProtectionKinds.includes(option.value)}
-                                            onChange={event => {
-                                                const next = event.currentTarget.checked
-                                                    ? [...props.privacyProtectionKinds, option.value]
-                                                    : props.privacyProtectionKinds.filter(kind => kind !== option.value);
-                                                props.setPrivacyProtectionKinds(next);
-                                                invoke('set_privacy_protection_kinds', { kinds: next }).catch(console.error);
-                                            }} />
-                                        <label htmlFor={id} className="privacy-kind-label">{option.label}</label>
+                                {privacyDetectionKinds.map(kind => {
+                                    const label = props.t(`privacy_kind_${kind}`);
+                                    const id = `${detectionId}-${kind}`;
+                                    return <div className="privacy-kind-option" key={kind}>
+                                        <SettingsToggle id={id} aria-label={label}
+                                            checked={enabledKinds.includes(kind)}
+                                            onChange={event => props.savePrivacyDetectionKind(kind, event.currentTarget.checked)} />
+                                        <label htmlFor={id} className="privacy-kind-label">{label}</label>
                                     </div>;
                                 })}
                             </div>

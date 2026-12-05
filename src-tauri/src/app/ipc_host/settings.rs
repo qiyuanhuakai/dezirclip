@@ -23,7 +23,19 @@ impl DesktopHost {
         key: &str,
         value: String,
     ) -> AppResult<()> {
+        self.save_view_or_capture_preference_for(key, value, None).await
+    }
+
+    pub(crate) async fn save_view_or_capture_preference_for(
+        &self,
+        key: &str,
+        value: String,
+        expected_host_instance_id: Option<&str>,
+    ) -> AppResult<()> {
         let access = self.settings_access().await?;
+        if expected_host_instance_id.is_some_and(|expected| expected != access.service_instance_id.as_str()) {
+            return Err(AppError::Validation("HostInstanceChanged".into()));
+        }
         let result: OperationResult = if HistoryService::is_view_setting(key) {
             self.call(
                 Method::DesktopSettingsViewSet,
@@ -51,7 +63,11 @@ impl DesktopHost {
             .await
         }
         .map_err(AppError::Validation)?;
-        confirm_setting(result, "SettingsWriteUnconfirmed")
+        confirm_setting(result, "SettingsWriteUnconfirmed")?;
+        if expected_host_instance_id.is_some_and(|expected| self.instance().as_deref() != Ok(expected)) {
+            return Err(AppError::Validation("HostInstanceChanged".into()));
+        }
+        Ok(())
     }
 
     pub(crate) async fn save_privacy_text(&self, change: CaptureSettingParams) -> AppResult<()> {
