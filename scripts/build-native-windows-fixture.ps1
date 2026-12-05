@@ -5,6 +5,7 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     throw 'Native fixture builds run only in disposable GitHub-hosted Windows jobs.'
 }
 if ($Version -notin @('0.2.0-alpha.1', '0.2.0-alpha.2')) { throw 'Only explicit alpha.1/alpha.2 fixture version labels are allowed.' }
+. (Join-Path $PSScriptRoot 'native-windows-fixture-proof.ps1')
 function Assert-NoReparsePoint([string]$Path, [string]$Boundary) {
     $current = $Path
     while ($current.Length -ge $Boundary.Length) {
@@ -14,37 +15,6 @@ function Assert-NoReparsePoint([string]$Path, [string]$Boundary) {
         if ($current -ieq $Boundary) { break }
         $current = Split-Path -Parent $current
     }
-}
-function Get-NsisApplicationProof([string]$Path) {
-    $bytes = [System.IO.File]::ReadAllBytes($Path)
-    $rawSha256 = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes))
-    $unknown = '__TAURI_BUNDLE_TYPE_VAR_UNK'
-    $nsis = [System.Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_NSS')
-    $ascii = [System.Text.Encoding]::ASCII.GetString($bytes)
-    $offset = $ascii.IndexOf($unknown, [System.StringComparison]::Ordinal)
-    if ($bytes.Length -lt 64 -or $bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a -or $offset -lt 64 -or $ascii.IndexOf($unknown, $offset + $unknown.Length, [System.StringComparison]::Ordinal) -ne -1) {
-        throw 'Expected exactly one Tauri bundle-type placeholder in the compiled Windows GUI.'
-    }
-    # Tauri 2.12.3 patches this token for NSIS, then restores the build output.
-    # Predict the exact packaged bytes without changing the compiled executable.
-    [Array]::Copy($nsis, 0, $bytes, $offset, $nsis.Length)
-    return [pscustomobject]@{
-        rawSha256 = $rawSha256
-        packagedSha256 = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes))
-        patchOffset = $offset
-    }
-}
-function Get-NsisCompilerInputs([string]$Script, [string]$Application, [string]$StagedBinary, [string]$ExpectedSha256, [ValidateSet('dzc.exe', 'dzc-service.exe')][string]$Destination = 'dzc.exe') {
-    if ($ExpectedSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Expected a complete standalone CLI SHA-256.' }
-    $text = [System.IO.File]::ReadAllText($Script)
-    $main = [regex]::Matches($text, '(?m)^\s*!define MAINBINARYSRCPATH "([^"]+)"\s*$')
-    if ($main.Count -ne 1 -or [System.IO.Path]::GetFullPath($main[0].Groups[1].Value) -ine [System.IO.Path]::GetFullPath($Application)) { throw 'NSIS did not select the proven GUI build.' }
-    $entries = [regex]::Matches($text, ('(?im)^\s*File\s+/a\s+"/oname=' + [regex]::Escape($Destination) + '"\s+"([^"]+)"\s*$'))
-    if ($entries.Count -ne 1) { throw 'Expected exactly one NSIS external helper input; investigate any bundler layout change.' }
-    $source = [System.IO.Path]::GetFullPath($entries[0].Groups[1].Value)
-    if ($source -ine [System.IO.Path]::GetFullPath($StagedBinary)) { throw 'NSIS selected a CLI source other than the exact staged sidecar.' }
-    if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne $ExpectedSha256) { throw 'NSIS selected a CLI other than the proven standalone build.' }
-    [pscustomobject]@{ source = $source; destination = $Destination; sha256 = $ExpectedSha256; role = 'external-bin' }
 }
 $destinationPath = [System.IO.Path]::GetFullPath($Destination)
 $temporaryRoot = [System.IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\', '/')

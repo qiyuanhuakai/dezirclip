@@ -12,6 +12,8 @@ if ($env:OS -ne 'Windows_NT' -or (Get-Process dezirclip, dzc -ErrorAction Silent
     throw 'A fresh Windows runner without a running DezirClip is required.'
 }
 . (Join-Path $PSScriptRoot 'native-windows-webview-environment.ps1')
+. (Join-Path $PSScriptRoot 'native-windows-fixture-proof.ps1')
+. (Join-Path $PSScriptRoot 'native-windows-upgrade-operations.ps1')
 function Resolve-RunnerFixturePath([string]$Path, [switch]$RequireFile) {
     if ([string]::IsNullOrWhiteSpace($Path)) { throw 'Fixture path is missing.' }
     $boundary = [System.IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\', '/')
@@ -49,40 +51,6 @@ $oldDigest = if ($publishedAlpha) { '31D8B88064E1185C9F74B5FDD327902B9BC860E523B
 if (-not $candidateInitial) { $OldInstaller = Resolve-RunnerFixturePath $OldInstaller -RequireFile }
 if (-not $candidateInitial -and (Get-FileHash -LiteralPath $OldInstaller -Algorithm SHA256).Hash -ne $oldDigest) {
     throw 'The old installer differs from the explicitly selected pinned published x64 artifact.'
-}
-function Assert-CurrentBuildInfo($Info, [string]$Role, [string]$Version, [string]$Revision) {
-    if ($Role -notin @('desktop', 'cli', 'service') -or $Version -notin @('0.2.0-alpha.1', '0.2.0-alpha.2') -or $Revision -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid independent build policy inputs.' }
-    if ($null -eq $Info -or $Info.component -cne $Role -or $Info.component_version -cne $Version -or $Info.source_revision -cne $Revision -or $Info.build_id -cne ($Version + '@' + $Revision)) { throw 'Component build identity differs from the independent candidate policy.' }
-    if ($Info.source_state -cnotin @('verified_checkout', 'modified_checkout') -or $Info.target -cne 'x86_64-pc-windows-msvc') { throw 'Component source provenance or target is unavailable.' }
-    foreach ($field in @('metadata_version', 'database_schema_version')) {
-        if ($Info.$field -isnot [int] -and $Info.$field -isnot [long]) { throw 'Build metadata fields must be JSON integers.' }
-    }
-    if ($Info.metadata_version -ne 1 -or $Info.database_schema_version -ne 24) { throw 'Component metadata or database schema differs from alpha.2 policy.' }
-    foreach ($field in @('major', 'minor')) {
-        if ($Info.protocol_version.$field -isnot [int] -and $Info.protocol_version.$field -isnot [long]) { throw 'Protocol fields must be JSON integers.' }
-    }
-    if ($Info.protocol_version.major -ne 1 -or $Info.protocol_version.minor -ne 0) { throw 'Component wire protocol differs from alpha.2 policy.' }
-    $names = @('dzc-core', 'dzc-platform', 'dzc-protocol', 'dzc-host')
-    if ($Role -eq 'service') { $names += 'dzc-service' }
-    $linked = @($Info.linked_components)
-    if ($linked.Count -ne $names.Count) { throw 'Actual linked inventory differs from alpha.2 policy.' }
-    for ($index = 0; $index -lt $names.Count; $index++) {
-        if ($linked[$index].component -cne $names[$index] -or $linked[$index].version -cne $Version) { throw 'Actual linked inventory differs from alpha.2 policy.' }
-    }
-}
-function Assert-NsisCompilerInputManifest($Manifest) {
-    if ($Manifest.schemaVersion -ne 5 -or $Manifest.nsisInputLayout -ne 'external-cli-and-service-v2') { throw 'Candidate NSIS input layout is invalid.' }
-    $inputs = @($Manifest.nsisInputs)
-    if ($inputs.Count -ne 1) { throw 'Candidate must retain exactly one external CLI compiler input.' }
-    $cargo = @($Manifest.sidecarPreparation.binaryPaths | Where-Object { $_.role -eq 'external-bin' })
-    if ($cargo.Count -ne 1 -or $cargo[0].sha256 -ne $Manifest.sidecarSha256 -or $Manifest.sidecarSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Candidate lacks a unique proven staged CLI.' }
-    $input = $inputs[0]
-    if ($input.role -ne 'external-bin' -or $input.destination -ne 'dzc.exe' -or $input.sha256 -ne $Manifest.sidecarSha256 -or [System.IO.Path]::GetFullPath($input.source) -ine [System.IO.Path]::GetFullPath($cargo[0].path)) { throw 'Candidate compiler input differs from the exact proven external CLI.' }
-    $service = @($Manifest.sidecarPreparation.serviceHelper.binaryPaths | Where-Object { $_.role -eq 'external-bin' })
-    $serviceInputs = @($Manifest.serviceInputs)
-    if ($service.Count -ne 1 -or $serviceInputs.Count -ne 1 -or $Manifest.serviceSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $service[0].sha256 -ne $Manifest.serviceSha256) { throw 'Candidate lacks a unique proven staged Service.' }
-    $input = $serviceInputs[0]
-    if ($input.role -ne 'external-bin' -or $input.destination -ne 'dzc-service.exe' -or $input.sha256 -ne $Manifest.serviceSha256 -or [System.IO.Path]::GetFullPath($input.source) -ine [System.IO.Path]::GetFullPath($service[0].path)) { throw 'Service compiler input differs from its standalone helper.' }
 }
 function Read-CandidateManifest([string]$Installer) {
     $Installer = Resolve-RunnerFixturePath $Installer -RequireFile
@@ -191,30 +159,6 @@ function Assert-Explorer([bool]$RequireUnchanged) {
         throw 'The Explorer process set or start time changed.'
     }
 }
-function Run-Installer([string]$Path, [string[]]$Arguments, [string]$ExpectedSha256, [switch]$ExpectFailure) {
-    $resolved = Resolve-RunnerFixturePath $Path -RequireFile
-    $digest = (Get-FileHash -LiteralPath $resolved -Algorithm SHA256).Hash
-    if ($ExpectedSha256 -and $digest -ne $ExpectedSha256) { throw 'Installer changed after its provenance was validated.' }
-    $record = [ordered]@{ path = $resolved; sha256 = $digest; expectedSha256 = $ExpectedSha256; arguments = $Arguments; expectedFailure = $ExpectFailure.IsPresent; startedAt = [DateTime]::UtcNow.ToString('o'); status = 'running' }
-    $runEvidence.installers += $record
-    Save-RunEvidence
-    $process = $null
-    try {
-        $process = Start-Process -FilePath $resolved -ArgumentList $Arguments -WindowStyle Hidden -PassThru
-        $record.processId = $process.Id
-        if (-not $process.WaitForExit(120000)) { throw 'Fixture installer timed out.' }
-        $record.exitCode = $process.ExitCode
-        if ($ExpectFailure) {
-            if ($process.ExitCode -notin @(1, 2)) { throw "Expected an ordinary NSIS abort (1 or 2), received $($process.ExitCode)." }
-        } elseif ($process.ExitCode -ne 0) { throw "Installer failed with $($process.ExitCode)." }
-        $record.status = 'passed'
-    } catch { $record.status = 'failed'; $record.error = $_.Exception.Message; throw }
-    finally {
-        if ($process -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit(20000) | Out-Null }
-        $record.finishedAt = [DateTime]::UtcNow.ToString('o')
-        Save-RunEvidence
-    }
-}
 function Snapshot-RequiredInstalledFiles {
     foreach ($name in @('dezirclip.exe', 'dzc.exe', 'dzc-service.exe', 'uninstall.exe')) {
         $path = Resolve-RunnerFixturePath (Join-Path $installDirectory $name) -RequireFile
@@ -227,25 +171,6 @@ function Get-RawDaclSnapshot($Acl) {
     $bytes = [byte[]]::new($raw.DiscretionaryAcl.BinaryLength)
     $raw.DiscretionaryAcl.GetBinaryForm($bytes, 0)
     return [pscustomobject][ordered]@{ daclBase64 = [Convert]::ToBase64String($bytes); controlFlags = [int]$raw.ControlFlags; ownerSid = $raw.Owner.Value; groupSid = $raw.Group.Value; sddl = $Acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access) }
-}
-function Compare-RestoredDacl($Before, $After) {
-    foreach ($snapshot in @($Before, $After)) {
-        if ($null -eq $snapshot -or ($snapshot.controlFlags -isnot [int] -and $snapshot.controlFlags -isnot [long]) -or $snapshot.controlFlags -lt 0 -or $snapshot.controlFlags -gt 65535 -or ($snapshot.controlFlags -band 4) -eq 0) { throw 'A present DACL and integer descriptor flags are required.' }
-        foreach ($name in @('ownerSid', 'groupSid')) {
-            if ($snapshot.$name -isnot [string] -or $snapshot.$name.Length -gt 184 -or $snapshot.$name -cnotmatch '^S-1-(?:[0-9]+-)*[0-9]+$') { throw 'Canonical owner and group SID values are required.' }
-        }
-        if ($snapshot.daclBase64 -isnot [string] -or $snapshot.daclBase64.Length -gt 87380) { throw 'Bounded canonical DACL bytes are required.' }
-        $decoded = [Convert]::FromBase64String($snapshot.daclBase64)
-        if ($decoded.Length -lt 8 -or $decoded.Length -gt 65535 -or [Convert]::ToBase64String($decoded) -cne $snapshot.daclBase64) { throw 'Canonical nonempty DACL bytes are required.' }
-    }
-    $difference = $Before.controlFlags -bxor $After.controlFlags
-    $autoInheritedAdded = $difference -eq 1024 -and ($Before.controlFlags -band 1024) -eq 0 -and ($After.controlFlags -band 1024) -ne 0
-    $sameDacl = $Before.daclBase64 -ceq $After.daclBase64
-    $sameOwner = $Before.ownerSid -ceq $After.ownerSid
-    $sameGroup = $Before.groupSid -ceq $After.groupSid
-    $verified = $sameDacl -and $sameOwner -and $sameGroup -and ($difference -eq 0 -or $autoInheritedAdded)
-    $reason = if (-not $sameDacl) { 'dacl_binary_changed' } elseif (-not $sameOwner) { 'owner_changed' } elseif (-not $sameGroup) { 'group_changed' } elseif ($difference -ne 0 -and -not $autoInheritedAdded) { 'control_flags_changed' } elseif ($autoInheritedAdded) { 'auto_inherited_flag_added' } else { 'exact_descriptor_state' }
-    return [pscustomobject][ordered]@{ verified = $verified; reason = $reason; daclBinaryIdentical = $sameDacl; ownerIdentical = $sameOwner; groupIdentical = $sameGroup; flagsBefore = $Before.controlFlags; flagsAfter = $After.controlFlags; flagsDifference = $difference; autoInheritedFlagAdded = $autoInheritedAdded }
 }
 function Assert-DeniedGuiUpgrade($Manifest) {
     Assert-InstalledCandidate $Manifest 'denied-before'
@@ -317,17 +242,6 @@ function Assert-DeniedGuiUpgrade($Manifest) {
         }
     }
 }
-function Get-InstalledApplicationProof([string]$Path, $Manifest) {
-    $bytes = [System.IO.File]::ReadAllBytes($Path)
-    if ([Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes)) -ne $Manifest.applicationSha256) { throw 'Installed GUI differs from the exact expected packaged bytes.' }
-    $offset = [long]$Manifest.applicationPatchOffset
-    $nsis = '__TAURI_BUNDLE_TYPE_VAR_NSS'
-    if ($offset -lt 64 -or $offset -gt $bytes.Length - $nsis.Length -or [System.Text.Encoding]::ASCII.GetString($bytes, [int]$offset, $nsis.Length) -ne $nsis) { throw 'Installed GUI lacks the exact expected NSIS package marker.' }
-    [Array]::Copy([System.Text.Encoding]::ASCII.GetBytes('__TAURI_BUNDLE_TYPE_VAR_UNK'), 0, $bytes, $offset, $nsis.Length)
-    $rawSha256 = [Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData($bytes))
-    if ($rawSha256 -ne $Manifest.applicationRawSha256) { throw 'Installed GUI does not match its original compiled build after the single documented NSIS token patch.' }
-    return [pscustomobject]@{ rawSha256 = $rawSha256; patchOffset = $offset }
-}
 function Assert-InstalledCandidate($Manifest, [string]$Label) {
     $application = Join-Path $installDirectory 'dezirclip.exe'
     $sidecar = Join-Path $installDirectory 'dzc.exe'
@@ -386,45 +300,6 @@ function Get-ActualProcessImageSnapshot([System.Diagnostics.Process]$Application
         catch { $errors += $_.Exception.GetType().FullName + ': ' + $_.Exception.Message }
     } finally { if ($fresh) { $fresh.Dispose() } }
     return [pscustomobject]@{ processId = $Application.Id; observedPath = $observedPath; hasExited = $hasExited; error = ($errors -join '; '); pathSource = 'fresh Get-Process.Path' }
-}
-function Wait-ActualProcessImage {
-    param(
-        [Parameter(Mandatory)][string]$ExpectedPath,
-        [Parameter(Mandatory)][scriptblock]$ReadProcess,
-        [scriptblock]$Delay = { param($Milliseconds) Start-Sleep -Milliseconds $Milliseconds },
-        [ValidateRange(1, 10000)][int]$TimeoutMilliseconds = 2000,
-        [ValidateRange(1, 1000)][int]$PollMilliseconds = 50,
-        [ValidateRange(1, 201)][int]$MaximumAttempts = 41
-    )
-    $timer = [System.Diagnostics.Stopwatch]::StartNew()
-    $result = [ordered]@{ expectedPath = $ExpectedPath; verified = $false; reason = 'image_path_unavailable'; timeoutMilliseconds = $TimeoutMilliseconds; maximumAttempts = $MaximumAttempts; attempts = @() }
-    for ($attempt = 1; $attempt -le $MaximumAttempts; $attempt++) {
-        try { $snapshot = & $ReadProcess }
-        catch { $snapshot = [pscustomobject]@{ observedPath = $null; hasExited = $null; error = $_.Exception.GetType().FullName + ': ' + $_.Exception.Message } }
-        $observed = $snapshot.observedPath
-        $result.attempts += [pscustomobject]@{ attempt = $attempt; elapsedMilliseconds = $timer.ElapsedMilliseconds; processId = $snapshot.processId; observedPath = $observed; hasExited = $snapshot.hasExited; error = $snapshot.error; pathSource = $snapshot.pathSource }
-        if ($snapshot.hasExited -eq $true) { $result.reason = 'process_exited'; break }
-        if ($null -ne $observed -and $observed -cne '') {
-            if ($observed -isnot [string] -or -not [string]::Equals($observed, $ExpectedPath, [System.StringComparison]::OrdinalIgnoreCase)) {
-                $result.reason = 'unexpected_image_path'
-                break
-            }
-            if ($snapshot.hasExited -is [bool] -and -not $snapshot.hasExited) {
-                $result.verified = $true
-                $result.reason = 'identity_verified'
-                break
-            }
-            $result.reason = 'process_state_unavailable'
-        }
-        $remaining = $TimeoutMilliseconds - $timer.ElapsedMilliseconds
-        if ($attempt -eq $MaximumAttempts -or $remaining -le 0) { break }
-        & $Delay ([int][Math]::Min($PollMilliseconds, $remaining))
-    }
-    $result.elapsedMilliseconds = $timer.ElapsedMilliseconds
-    return [pscustomobject]$result
-}
-function Convert-GuiConfigurationJson($Manifest, [string]$ProfileDirectory, [string]$Marker, [bool]$AcquireOwnership, [bool]$VerifyCapture) {
-    return (@{ expectedVersion = $Manifest.version; expectedBuildInfo = $Manifest.buildInfo; profileDirectory = $ProfileDirectory; marker = $Marker; acquireOwnership = $AcquireOwnership; verifyCapture = $VerifyCapture } | ConvertTo-Json -Depth 10)
 }
 function Invoke-ActualGui($Manifest, [bool]$AcquireOwnership, [bool]$VerifyCapture, [string]$Label) {
     Assert-InstalledCandidate $Manifest $Label

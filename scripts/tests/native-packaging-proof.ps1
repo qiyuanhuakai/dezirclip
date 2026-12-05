@@ -20,21 +20,7 @@ function Assert-Rejected([scriptblock]$Body) {
     if (-not $rejected) { throw 'Malformed proof was accepted.' }
 }
 
-# Import only these pure function declarations. No installer, registry,
-# clipboard, GUI or main script statements are evaluated by this test.
-foreach ($spec in @(
-    @{ script = 'scripts/build-native-windows-fixture.ps1'; functions = @('Get-NsisApplicationProof', 'Get-NsisCompilerInputs') },
-    @{ script = 'scripts/test-native-windows-upgrade.ps1'; functions = @('Get-InstalledApplicationProof', 'Assert-NsisCompilerInputManifest') }
-)) {
-    $tokens = $null; $parseErrors = $null
-    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repository $spec.script), [ref]$tokens, [ref]$parseErrors)
-    if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
-    foreach ($name in $spec.functions) {
-        $functions = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
-        if ($functions.Count -ne 1) { throw "Expected exactly one pure function: $name" }
-        . ([scriptblock]::Create($functions[0].Extent.Text))
-    }
-}
+. (Join-Path $repository 'scripts/native-windows-fixture-proof.ps1')
 
 Save-Evidence
 try {

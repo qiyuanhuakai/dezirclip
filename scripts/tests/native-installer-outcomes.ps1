@@ -1,14 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$source = Join-Path $PSScriptRoot '../test-native-windows-upgrade.ps1'
-$tokens = $null; $parseErrors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseFile($source, [ref]$tokens, [ref]$parseErrors)
-if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
-# Import only the controller declaration; all process operations below are mocks.
-foreach ($name in @('Run-Installer', 'Compare-RestoredDacl')) {
-    $functions = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
-    if ($functions.Count -ne 1) { throw "Expected exactly one pure declaration: $name" }
-    . ([scriptblock]::Create($functions[0].Extent.Text))
-}
+. (Join-Path $PSScriptRoot '../native-windows-upgrade-operations.ps1')
 function Resolve-RunnerFixturePath([string]$Path, [switch]$RequireFile) {
     if ($Path -cne $script:syntheticPath -or -not $RequireFile) { throw 'Unexpected pure fixture input.' }
     return $Path

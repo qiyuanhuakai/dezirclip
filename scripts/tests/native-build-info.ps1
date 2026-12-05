@@ -1,14 +1,5 @@
 $ErrorActionPreference = 'Stop'
-$path = Join-Path $PSScriptRoot '../test-native-windows-upgrade.ps1'
-$tokens = $null; $errors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
-if ($errors.Count) { throw ($errors | Out-String) }
-# Import pure declarations only; installer/process/registry statements never run.
-foreach ($name in @('Convert-GuiConfigurationJson', 'Assert-CurrentBuildInfo')) {
-    $functions = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
-    if ($functions.Count -ne 1) { throw "Missing build metadata function: $name" }
-    . ([scriptblock]::Create($functions[0].Extent.Text))
-}
+. (Join-Path $PSScriptRoot '../native-windows-fixture-proof.ps1')
 function New-SyntheticBuildInfo([string]$Role) {
     $names = @('dzc-core', 'dzc-platform', 'dzc-protocol', 'dzc-host')
     if ($Role -eq 'service') { $names += 'dzc-service' }

@@ -5,15 +5,8 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path ([System.IO.Path]::Get
 $OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Identity tests require a new output directory.' }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-$scriptPath = Join-Path $repository 'scripts/test-native-windows-upgrade.ps1'
-$tokens = $null; $parseErrors = $null
-$ast = [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$parseErrors)
-if ($parseErrors.Count) { throw ($parseErrors | Out-String) }
-$functions = @($ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Wait-ActualProcessImage' }, $true))
-if ($functions.Count -ne 1) { throw 'Expected exactly one identity decision function.' }
-# Evaluate only the pure injectable decision function, never the guarded
-# installer script body or the native process-query adapter.
-. ([scriptblock]::Create($functions[0].Extent.Text))
+$scriptPath = Join-Path $repository 'scripts/native-windows-upgrade-operations.ps1'
+. $scriptPath
 $evidence = [ordered]@{ schemaVersion = 1; verificationOnly = $true; processLaunched = $false; nativeProcessQueryUsed = $false; scriptSha256 = (Get-FileHash -LiteralPath $scriptPath -Algorithm SHA256).Hash; status = 'running'; tests = @() }
 function Save-Evidence { $evidence | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'evidence.json') -Encoding utf8 }
 function Assert-Equal($Actual, $Expected) { if ($Actual -cne $Expected) { throw "Expected '$Expected', received '$Actual'." } }
