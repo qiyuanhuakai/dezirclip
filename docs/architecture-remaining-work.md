@@ -1456,6 +1456,24 @@ Windows WebView2 用源码 `6cccafc3`、隔离 Service 与合成历史复验了�
 `14065870b69119871e1ac2281c9fc8256cddedeba4e45fd45ab90b1b6b7ccc75`。
 该 Windows 采样覆盖候选的菜单行为及材质值，旧发行版的同口径对比仍需验证。
 
+#### WebView 卡片菜单接入浮层宿主
+
+DezirClip `ba207d0b` 固定到组件库 React 包子目录的 `303ff58`。主历史和标签页
+使用公开的 `controls/ContextMenu` 入口，各自提供 `OverlayHost`。桌面外观选项沿用
+当前产品主题的菜单样式，历史浮层放在虚拟列表外，菜单内容和动作继续由产品提供。
+生产浏览器验收核对了两个浮层宿主、隐私反馈的授权参数及标签卡片的焦点还原。
+
+同一提交的实际 Tauri 程序嵌入生产前端，在私有 X11 会话的 350 × 500 CSS px 视口
+复验 Liquid Glass 浅色。右击后，主菜单与两个子菜单均完整落在视口内，隐私和文本
+转换子菜单都向左展开，与主菜单留出 4 px 间隔。Escape 从子菜单还原到父菜单项，
+再回到卡片，实体鼠标点击二维码会生成实际图像。Windows WebView2 使用上一节的
+历史采样记录，本次实际窗口采样范围为 X11。
+
+证据归档为 `g5-webview-menu-host-ba207d0b.zip`，SHA-256 为
+`c54da4fecc57454d26ae14bde487cf77672404c7b387083ccd05fd470ce2d79a`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47508800401) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47508252468)
+
 ### G2 设置搜索下拉的主题与浮层
 
 组件库 `0be0511` 让可搜索下拉菜单挂到最近的主题或对话框浮层，保留既有模糊查找和选中项滚动。
