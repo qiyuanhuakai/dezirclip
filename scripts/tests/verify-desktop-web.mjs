@@ -288,6 +288,9 @@ try {
         }
         if (command === "set_navigation_mode") window.__dezirclipSmokeNavigationActive = args.active;
         if (command === "is_quick_paste_surface_helper_installed") return params.get("os") === "windows";
+        if (command === "save_setting" && (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch)) {
+          throw new Error("Fixture rejected a preference write without the current Host and epoch");
+        }
         if (command === "save_setting" && mainControls && Object.hasOwn(mainControls, args.key)) {
           window.__dezirclipSmokeControlWrites.push({ key: args.key, value: args.value });
           if (args.key === "app.sound_volume") await new Promise(resolve => { window.__dezirclipSmokeFinishVolume = resolve; });
@@ -312,7 +315,7 @@ try {
         }
         if (command === "save_setting" && Object.hasOwn(selectSettings, args.key)) {
           selectSettings[args.key] = args.value;
-          selectWrites.push(args);
+          selectWrites.push({ key: args.key, value: args.value });
           return null;
         }
         if (command === "save_setting" && args.key === "app.quick_paste_layout") {

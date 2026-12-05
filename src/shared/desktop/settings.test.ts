@@ -23,18 +23,29 @@ afterEach(() => {
 });
 
 describe("desktop settings", () => {
-  it("uses the original Tauri commands for reads, writes and resets", async () => {
+  it("sends the initiating Host and privacy epoch with a Tauri preference write", async () => {
     vi.stubEnv("MODE", "production");
     const change = { key: "app.update_channel", value: "preview" };
     const values = { "app.update_channel": "stable" };
     vi.mocked(invoke).mockResolvedValueOnce(values);
     expect(await desktopSettings.read()).toBe(values);
-    await desktopSettings.save(change, null);
+    const access = { hostInstanceId: "active-host", epoch: 0, isCurrent: () => true };
+    await desktopSettings.save(change, access);
     await desktopSettings.reset({ epoch: 4, isCurrent: () => true }, "active-host");
     expect(vi.mocked(invoke).mock.calls).toEqual([
-      ["get_settings"], ["save_setting", change],
+      ["get_settings"], ["save_setting", { ...change, expectedHostInstanceId: "active-host", expectedPrivacyEpoch: 0 }],
       ["reset_settings", { expectedHostInstanceId: "active-host", expectedPrivacyEpoch: 4 }],
     ]);
+  });
+
+  it("rejects a missing or revoked Tauri write scope before calling the backend", async () => {
+    vi.stubEnv("MODE", "production");
+    const change = { key: "app.ocr_enabled", value: "false" };
+    const access = { hostInstanceId: "original", epoch: 0, isCurrent: () => true };
+    await expect(desktopSettings.save(change, null)).rejects.toThrow("PrivacyStateUnavailable");
+    await expect(desktopSettings.save(change, { ...access, isCurrent: () => false })).rejects.toThrow("PrivacyEpochChanged");
+    await expect(desktopSettings.save(change, access, "replacement")).rejects.toThrow("ClipboardHostInstanceChanged");
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it("preserves MyGo's resident routes, string settings, and epoch zero", async () => {

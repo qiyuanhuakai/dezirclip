@@ -271,10 +271,12 @@ fn is_appearance_override_key(key: &str) -> bool {
 #[tauri::command]
 pub async fn save_setting(
     app_handle: AppHandle,
-    db_state: State<'_, HistoryService>,
+    host: State<'_, crate::app::ipc_host::DesktopHost>,
     settings_state: State<'_, crate::app_state::SettingsState>,
     key: String,
     value: String,
+    expected_host_instance_id: String,
+    expected_privacy_epoch: u64,
 ) -> AppResult<()> {
     if key == QUICK_PASTE_LAYOUT.key && !QUICK_PASTE_LAYOUT.values.contains(&value.as_str()) {
         return Err(AppError::Validation("InvalidQuickPasteLayout".into()));
@@ -287,16 +289,14 @@ pub async fn save_setting(
     }
     if key=="app.quick_paste_renderer" && !matches!(value.as_str(),"tauri"|"mygo") {return Err(AppError::Validation("InvalidQuickPasteRenderer".into()));}
     if key=="app.quick_paste_renderer" || key=="app.quick_paste_enabled" && value=="false" {
+        host.check_queue_state(&expected_host_instance_id, expected_privacy_epoch).map_err(AppError::Validation)?;
         crate::app::surface_supervisor::stop_blocking(&app_handle,"disabled",true).map_err(AppError::Validation)?;
         if let Some(window)=app_handle.get_webview_window("quick-paste") {window.hide()?;}
     }
-    if matches!(key.as_str(), "app.sequential_mode" | "app.delete_after_paste" | "app.move_to_top_after_paste" | "app.paste_method") {
-        app_handle.state::<crate::app::ipc_host::DesktopHost>().save_queue_preference(&key, value.clone()).await?;
-    } else if dzc_core::api::HistoryService::is_capture_setting(&key) || dzc_core::api::HistoryService::is_view_setting(&key) {
-        app_handle.state::<crate::app::ipc_host::DesktopHost>().save_view_or_capture_preference(&key, value.clone()).await?;
-    } else {
-        db_state.set_desktop_setting(&key, &value).map_err(setting_error)?;
-    }
+    host.save_desktop_preference_owned(&key, value.clone(), dzc_host::wire::LibraryStateParams {
+        service_instance_id: expected_host_instance_id,
+        expected_epoch: expected_privacy_epoch,
+    }).await?;
     apply_setting_state_update(&app_handle, &settings_state, &key, &value);
     if dzc_core::api::HistoryService::is_update_preference(&key) {
         app_handle.state::<crate::app::updater::UpdaterState>().preferences_changed();
@@ -701,6 +701,38 @@ mod tests {
             assert_eq!(settings[key], value, "{key}");
         }
         assert_eq!(settings["app.move_to_top_after_paste"], "false");
+    }
+
+    #[tokio::test]
+    async fn tauri_owned_settings_reject_a_replaced_host_or_epoch_on_every_route() {
+        use dzc_core::api::SessionHistoryStore;
+        use dzc_host::wire::{LibraryStateParams, Method, RuntimeState};
+        use std::{collections::VecDeque, path::Path, sync::Arc};
+
+        let history = HistoryService::open_desktop(Path::new(":memory:")).unwrap();
+        let host = crate::app::ipc_host::DesktopHost::synthetic_fixture(
+            history.clone(),
+            Arc::new(SessionHistoryStore::new(VecDeque::new())),
+        );
+        for (key, value) in [
+            ("app.screenshot_enabled", "false"),
+            ("app.ocr_enabled", "false"),
+            ("app.move_to_top_after_paste", "false"),
+            ("app.quick_paste_renderer", "mygo"),
+        ] {
+            let state: RuntimeState = host.call(Method::Health, serde_json::json!({}), "RuntimeState").await.unwrap();
+            let access = LibraryStateParams { service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch };
+            let before = history.desktop_setting(key).unwrap();
+            for stale in [
+                LibraryStateParams { service_instance_id: "previous-host".into(), ..access.clone() },
+                LibraryStateParams { expected_epoch: access.expected_epoch + 1, ..access.clone() },
+            ] {
+                assert!(host.save_desktop_preference_owned(key, value.into(), stale).await.is_err(), "{key}");
+                assert_eq!(history.desktop_setting(key).unwrap(), before, "{key}");
+            }
+            host.save_desktop_preference_owned(key, value.into(), access).await.unwrap();
+            assert_eq!(history.desktop_setting(key).unwrap().as_deref(), Some(value), "{key}");
+        }
     }
 
     #[test]

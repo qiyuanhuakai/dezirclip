@@ -97,6 +97,11 @@ impl HistoryService {
             .map_err(|error| super::CoreError::from(error.to_string()))
     }
 
+    /// Persist a local desktop preference from a previously authorized settings view.
+    pub fn set_desktop_setting_at_epoch(&self, key: &str, value: &str, epoch: u64) -> CoreResult<()> {
+        self.repository.set_setting_at_epoch(key, value, epoch)
+    }
+
     /// Apply the desktop's existing reset semantics as one transaction.
     pub fn reset_application_preferences(&self, epoch: u64) -> CoreResult<()> {
         self.repository.reset_application_preferences(epoch)

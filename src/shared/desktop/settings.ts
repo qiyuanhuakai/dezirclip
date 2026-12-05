@@ -1,22 +1,26 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { getPrivacyViewState } from "../lib/privacyViewState";
+import { getPrivacyHostInstance } from "../lib/privacySession";
 import { shellCall } from "../mygo/bridge";
 import { privacyDetectionKindsKey, privacyProtectionKey, readPrivacyDetectionKinds } from "../../features/settings/controller/privacyProtectionSettings";
 
 type Settings = Record<string, string>;
 type Change = { key: string; value: string };
-export type SettingsAccess = { readonly epoch: number; isCurrent(): boolean };
+export type SettingsAccess = { readonly epoch: number; readonly hostInstanceId?: string; isCurrent(): boolean };
 
 export function captureSettingsAccess(): SettingsAccess | null {
   const { phase, pending, snapshot, generation } = getPrivacyViewState();
   if (phase !== "ready" || pending || !snapshot) return null;
   const epoch = snapshot.privacy_epoch;
+  const hostInstanceId = getPrivacyHostInstance() ?? undefined;
   return {
     epoch,
+    hostInstanceId,
     isCurrent() {
       const current = getPrivacyViewState();
       return current.phase === "ready" && !current.pending && current.generation === generation &&
-        current.snapshot?.privacy_epoch === epoch;
+        current.snapshot?.privacy_epoch === epoch &&
+        (hostInstanceId === undefined || getPrivacyHostInstance() === hostInstanceId);
     },
   };
 }
@@ -48,7 +52,12 @@ export const desktopSettings = {
       if (key === privacyDetectionKindsKey) {
         return tauriInvoke<void>("set_privacy_protection_kinds", { kinds: readPrivacyDetectionKinds(value), expectedHostInstanceId });
       }
-      return tauriInvoke<void>("save_setting", change);
+      const expectedPrivacyEpoch = authorizedEpoch(access);
+      const host = access?.hostInstanceId;
+      if (!host || (expectedHostInstanceId !== undefined && host !== expectedHostInstanceId)) {
+        throw new Error("ClipboardHostInstanceChanged");
+      }
+      return tauriInvoke<void>("save_setting", { ...change, expectedHostInstanceId: host, expectedPrivacyEpoch });
     }
 
     const epoch = authorizedEpoch(access);
