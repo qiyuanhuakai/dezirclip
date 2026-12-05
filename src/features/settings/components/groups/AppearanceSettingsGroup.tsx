@@ -8,7 +8,7 @@ import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { open, message } from "../../../../shared/desktop/dialog";
-import { SettingsGroupHeader } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import type { Locale } from "../../../../shared/types";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -33,7 +33,7 @@ interface LabelWithHintProps {
 interface AppearanceSettingsGroupProps {
     t: (key: string) => string;
     collapsed: boolean;
-    onToggle: () => void;
+    onToggle?: () => void;
     LabelWithHint: ComponentType<LabelWithHintProps>;
     theme: string;
     setTheme: (val: string) => void;
@@ -196,210 +196,205 @@ const AppearanceSettingsGroup = ({
     };
 
     return (
-    <div className={`settings-group ${collapsed ? 'collapsed' : ''}`}>
-        <SettingsGroupHeader title={t('appearance_settings')} collapsed={collapsed} onToggle={onToggle} />
-        {!collapsed && (
-            <div className="group-content">
-                <SettingsField stacked>
-                    <ThemeManager t={t} theme={theme} setTheme={setTheme} saveAppSetting={saveAppSetting} />
-                </SettingsField>
+        <SettingsSectionCard title={t("appearance_settings")} collapsed={collapsed} onToggle={onToggle}>
+            <SettingsField stacked>
+                <ThemeManager t={t} theme={theme} setTheme={setTheme} saveAppSetting={saveAppSetting} />
+            </SettingsField>
 
-                <SettingsField stacked>
-                    <div className="item-label-group" style={{ marginBottom: '8px' }}>
-                        <span className="item-label">{t('color_mode')}</span>
-                    </div>
-                    <SettingsChoices label={t('color_mode')} value={colorMode}
-                        options={[
-                            { value: 'system', label: t('mode_system') },
-                            { value: 'light', label: t('mode_light') },
-                            { value: 'dark', label: t('mode_dark') },
-                        ]}
-                        onChange={value => { setColorMode(value); saveAppSetting('color_mode', value); }} />
-                </SettingsField>
+            <SettingsField stacked>
+                <div className="item-label-group" style={{ marginBottom: '8px' }}>
+                    <span className="item-label">{t('color_mode')}</span>
+                </div>
+                <SettingsChoices label={t('color_mode')} value={colorMode}
+                    options={[
+                        { value: 'system', label: t('mode_system') },
+                        { value: 'light', label: t('mode_light') },
+                        { value: 'dark', label: t('mode_dark') },
+                    ]}
+                    onChange={value => { setColorMode(value); saveAppSetting('color_mode', value); }} />
+            </SettingsField>
 
-                <SettingsField stacked last>
-                    <div className="item-label-group" style={{ marginBottom: '8px' }}>
-                        <span className="item-label">{t('language')}</span>
-                    </div>
-                    <SettingsChoices<Locale> label={t('language')} value={language}
-                        options={[{ value: 'zh', label: '简体' }, { value: 'tw', label: '繁體' }, { value: 'en', label: 'English' }]}
-                        onChange={value => { setLanguage(value); saveAppSetting('language', value); }} />
-                </SettingsField>
+            <SettingsField stacked last>
+                <div className="item-label-group" style={{ marginBottom: '8px' }}>
+                    <span className="item-label">{t('language')}</span>
+                </div>
+                <SettingsChoices<Locale> label={t('language')} value={language}
+                    options={[{ value: 'zh', label: '简体' }, { value: 'tw', label: '繁體' }, { value: 'en', label: 'English' }]}
+                    onChange={value => { setLanguage(value); saveAppSetting('language', value); }} />
+            </SettingsField>
 
-                <SettingsToggleField label={t("show_app_border") || "显示应用边框"} helpLabel={t("settings_help")}
-                    description={t("show_app_border_hint")} checked={showAppBorder}
-                    onChange={(e) => {
-                        const val = e.target.checked;
-                        setShowAppBorder(val);
-                        saveAppSetting('show_app_border', String(val));
-                    }} />
+            <SettingsToggleField label={t("show_app_border") || "显示应用边框"} helpLabel={t("settings_help")}
+                description={t("show_app_border_hint")} checked={showAppBorder}
+                onChange={(e) => {
+                    const val = e.target.checked;
+                    setShowAppBorder(val);
+                    saveAppSetting('show_app_border', String(val));
+                }} />
 
-                <SettingsToggleField label={t("compact_mode") || "Compact Mode"} helpLabel={t("settings_help")}
-                    description={t("compact_mode_hint")} checked={compactMode}
-                    onChange={(e) => {
-                        const val = e.target.checked;
-                        setCompactMode(val);
-                        saveAppSetting('compact_mode', String(val));
-                    }} />
+            <SettingsToggleField label={t("compact_mode") || "Compact Mode"} helpLabel={t("settings_help")}
+                description={t("compact_mode_hint")} checked={compactMode}
+                onChange={(e) => {
+                    const val = e.target.checked;
+                    setCompactMode(val);
+                    saveAppSetting('compact_mode', String(val));
+                }} />
 
-                <SettingsField stacked>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <LabelWithHint
-                            label={t('clipboard_item_font_size') || '条目字体大小'}
-                            hintKey="clipboard_item_font_size"
-                        />
-                        <span className="hint" style={{ fontSize: '10px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                            {clipboardItemFontSize}px
-                        </span>
-                    </div>
-                    <SettingsSlider
-                        aria-label={t('clipboard_item_font_size')}
-                        aria-valuetext={`${clipboardItemFontSize}px`}
-                        min={11}
-                        max={18}
-                        step="1"
-                        value={clipboardItemFontSize}
-                        onChange={(e) => {
-                            const val = parseInt(e.target.value);
-                            setClipboardItemFontSize(val);
-                            saveAppSetting('clipboard_item_font_size', String(val));
-                        }}
-                    />
-                </SettingsField>
-
-                <SettingsField stacked>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <LabelWithHint
-                            label={t('clipboard_tag_font_size') || '标签字体大小'}
-                            hintKey="clipboard_tag_font_size"
-                        />
-                        <span className="hint" style={{ fontSize: '10px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                            {clipboardTagFontSize}px
-                        </span>
-                    </div>
-                    <SettingsSlider
-                        aria-label={t('clipboard_tag_font_size')}
-                        aria-valuetext={`${clipboardTagFontSize}px`}
-                        min={8}
-                        max={14}
-                        step="1"
-                        value={clipboardTagFontSize}
-                        onChange={(e) => {
-                            const val = parseInt(e.target.value);
-                            setClipboardTagFontSize(val);
-                            saveAppSetting('clipboard_tag_font_size', String(val));
-                        }}
-                    />
-                </SettingsField>
-
-                <SettingsField stacked>
+            <SettingsField stacked>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                     <LabelWithHint
-                        label={t(fontMainSetting.labelKey) || '界面字体'}
-                        hintKey={fontMainSetting.labelKey}
+                        label={t('clipboard_item_font_size') || '条目字体大小'}
+                        hintKey="clipboard_item_font_size"
                     />
-                    <SettingsComboBox
-                        options={fontMainOptions}
-                        label={t(fontMainSetting.labelKey)}
-                        value={fontMain}
-                        width="100%"
-                        emptyMessage={t('no_matching_fonts') || '无匹配字体'}
-                        onChange={(val) => {
-                            setFontMain(val);
-                            saveAppSetting(fontMainSetting.key.slice("app.".length), val);
-                        }}
-                    />
-                </SettingsField>
+                    <span className="hint" style={{ fontSize: '10px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                        {clipboardItemFontSize}px
+                    </span>
+                </div>
+                <SettingsSlider
+                    aria-label={t('clipboard_item_font_size')}
+                    aria-valuetext={`${clipboardItemFontSize}px`}
+                    min={11}
+                    max={18}
+                    step="1"
+                    value={clipboardItemFontSize}
+                    onChange={(e) => {
+                        const val = parseInt(e.target.value);
+                        setClipboardItemFontSize(val);
+                        saveAppSetting('clipboard_item_font_size', String(val));
+                    }}
+                />
+            </SettingsField>
 
-                <SettingsField stacked>
+            <SettingsField stacked>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                     <LabelWithHint
-                        label={t(fontMonoSetting.labelKey) || '等宽字体'}
-                        hintKey={fontMonoSetting.labelKey}
+                        label={t('clipboard_tag_font_size') || '标签字体大小'}
+                        hintKey="clipboard_tag_font_size"
                     />
-                    <SettingsComboBox
-                        options={fontMonoOptions}
-                        label={t(fontMonoSetting.labelKey)}
-                        value={fontMono}
-                        width="100%"
-                        emptyMessage={t('no_matching_fonts') || '无匹配字体'}
-                        onChange={(val) => {
-                            setFontMono(val);
-                            saveAppSetting(fontMonoSetting.key.slice("app.".length), val);
-                        }}
-                    />
-                </SettingsField>
+                    <span className="hint" style={{ fontSize: '10px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                        {clipboardTagFontSize}px
+                    </span>
+                </div>
+                <SettingsSlider
+                    aria-label={t('clipboard_tag_font_size')}
+                    aria-valuetext={`${clipboardTagFontSize}px`}
+                    min={8}
+                    max={14}
+                    step="1"
+                    value={clipboardTagFontSize}
+                    onChange={(e) => {
+                        const val = parseInt(e.target.value);
+                        setClipboardTagFontSize(val);
+                        saveAppSetting('clipboard_tag_font_size', String(val));
+                    }}
+                />
+            </SettingsField>
 
-                <SettingsField stacked>
-                    <div className="settings-range-header">
-                        <div className="settings-label-line">
-                            <label className="item-label" htmlFor="preview-opacity">{t("preview_opacity")}</label>
-                            <SettingHelp label={t("preview_opacity")}>{t("preview_opacity_hint")}</SettingHelp>
-                        </div>
-                        <span className="settings-range-value">{draftPreviewOpacity ?? previewPreferences.opacity}%</span>
+            <SettingsField stacked>
+                <LabelWithHint
+                    label={t(fontMainSetting.labelKey) || '界面字体'}
+                    hintKey={fontMainSetting.labelKey}
+                />
+                <SettingsComboBox
+                    options={fontMainOptions}
+                    label={t(fontMainSetting.labelKey)}
+                    value={fontMain}
+                    width="100%"
+                    emptyMessage={t('no_matching_fonts') || '无匹配字体'}
+                    onChange={(val) => {
+                        setFontMain(val);
+                        saveAppSetting(fontMainSetting.key.slice("app.".length), val);
+                    }}
+                />
+            </SettingsField>
+
+            <SettingsField stacked>
+                <LabelWithHint
+                    label={t(fontMonoSetting.labelKey) || '等宽字体'}
+                    hintKey={fontMonoSetting.labelKey}
+                />
+                <SettingsComboBox
+                    options={fontMonoOptions}
+                    label={t(fontMonoSetting.labelKey)}
+                    value={fontMono}
+                    width="100%"
+                    emptyMessage={t('no_matching_fonts') || '无匹配字体'}
+                    onChange={(val) => {
+                        setFontMono(val);
+                        saveAppSetting(fontMonoSetting.key.slice("app.".length), val);
+                    }}
+                />
+            </SettingsField>
+
+            <SettingsField stacked>
+                <div className="settings-range-header">
+                    <div className="settings-label-line">
+                        <label className="item-label" htmlFor="preview-opacity">{t("preview_opacity")}</label>
+                        <SettingHelp label={t("preview_opacity")}>{t("preview_opacity_hint")}</SettingHelp>
                     </div>
-                    <SettingsSlider id="preview-opacity" min={0} max={100}
-                        aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
-                        aria-valuetext={`${draftPreviewOpacity ?? previewPreferences.opacity}%`}
-                        disabled={!previewReady}
-                        onChange={event => savePreviewOpacity(Number(event.target.value))} />
-                </SettingsField>
-                {(previewSaveError || previewLoadError) && <p className="hint" role="alert">{t("preview_preferences_failed")}</p>}
+                    <span className="settings-range-value">{draftPreviewOpacity ?? previewPreferences.opacity}%</span>
+                </div>
+                <SettingsSlider id="preview-opacity" min={0} max={100}
+                    aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
+                    aria-valuetext={`${draftPreviewOpacity ?? previewPreferences.opacity}%`}
+                    disabled={!previewReady}
+                    onChange={event => savePreviewOpacity(Number(event.target.value))} />
+            </SettingsField>
+            {(previewSaveError || previewLoadError) && <p className="hint" role="alert">{t("preview_preferences_failed")}</p>}
 
-                {supportsCustomBackground(theme) && (
-                    <>
-                        <SettingsBackground label={t("custom_background")} clearLabel={t("clear_background")}
-                            chooseLabel={t(customBackground ? "change_background" : "choose_background")}
-                            filename={customBackground.split(/[/\\]/).pop()}
-                            disabled={backgroundBusy} onChoose={() => void changeBackground("choose")}
-                            onClear={() => void changeBackground("clear")}>
-                            {customBackground && (
-                                <div className="setting-item column no-border" style={{ marginTop: '12px' }}>
-                                    <div className="settings-range-header">
-                                        <span className="item-label">{t('background_opacity')}</span>
-                                        <span className="settings-range-value">{customBackgroundOpacity}%</span>
-                                    </div>
-                                    <SettingsSlider
-                                        aria-label={t('background_opacity')}
-                                        aria-valuetext={`${customBackgroundOpacity}%`}
-                                        min={0}
-                                        max={100}
-                                        value={customBackgroundOpacity}
-                                        onChange={(e) => {
-                                            const val = parseInt(e.target.value);
-                                            setCustomBackgroundOpacity(val);
-                                            saveAppSetting('custom_background_opacity', String(val));
-                                        }}
-                                    />
+            {supportsCustomBackground(theme) && (
+                <>
+                    <SettingsBackground label={t("custom_background")} clearLabel={t("clear_background")}
+                        chooseLabel={t(customBackground ? "change_background" : "choose_background")}
+                        filename={customBackground.split(/[/\\]/).pop()}
+                        disabled={backgroundBusy} onChoose={() => void changeBackground("choose")}
+                        onClear={() => void changeBackground("clear")}>
+                        {customBackground && (
+                            <div className="setting-item column no-border" style={{ marginTop: '12px' }}>
+                                <div className="settings-range-header">
+                                    <span className="item-label">{t('background_opacity')}</span>
+                                    <span className="settings-range-value">{customBackgroundOpacity}%</span>
                                 </div>
-                            )}
-                        </SettingsBackground>
-
-                        <NativeFeatureBoundary t={t}>
-                        <SettingsField stacked>
-                            <div className="settings-range-header">
-                                <span className="item-label">{t('surface_opacity') || '界面底板透明度'}</span>
-                                <span className="settings-range-value">{surfaceOpacity}%</span>
+                                <SettingsSlider
+                                    aria-label={t('background_opacity')}
+                                    aria-valuetext={`${customBackgroundOpacity}%`}
+                                    min={0}
+                                    max={100}
+                                    value={customBackgroundOpacity}
+                                    onChange={(e) => {
+                                        const val = parseInt(e.target.value);
+                                        setCustomBackgroundOpacity(val);
+                                        saveAppSetting('custom_background_opacity', String(val));
+                                    }}
+                                />
                             </div>
-                            <SettingsSlider
-                                aria-label={t('surface_opacity')}
-                                aria-valuetext={`${surfaceOpacity}%`}
-                                min={0}
-                                max={100}
-                                value={surfaceOpacity}
-                                onChange={(e) => {
-                                    const val = parseInt(e.target.value);
-                                    setSurfaceOpacity(val);
-                                    saveAppSetting('surface_opacity', String(val));
-                                }}
-                            />
+                        )}
+                    </SettingsBackground>
 
-                        </SettingsField>
-                        </NativeFeatureBoundary>
-                    </>
-                )}
-            </div>
-        )}
-    </div>
-);
+                    <NativeFeatureBoundary t={t}>
+                    <SettingsField stacked>
+                        <div className="settings-range-header">
+                            <span className="item-label">{t('surface_opacity') || '界面底板透明度'}</span>
+                            <span className="settings-range-value">{surfaceOpacity}%</span>
+                        </div>
+                        <SettingsSlider
+                            aria-label={t('surface_opacity')}
+                            aria-valuetext={`${surfaceOpacity}%`}
+                            min={0}
+                            max={100}
+                            value={surfaceOpacity}
+                            onChange={(e) => {
+                                const val = parseInt(e.target.value);
+                                setSurfaceOpacity(val);
+                                saveAppSetting('surface_opacity', String(val));
+                            }}
+                        />
+
+                    </SettingsField>
+                    </NativeFeatureBoundary>
+                </>
+            )}
+        </SettingsSectionCard>
+    );
 };
 
 export default AppearanceSettingsGroup;

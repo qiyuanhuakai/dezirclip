@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import SettingsComboBox from "../SettingsComboBox";
 import type { DefaultAppsMap, InstalledAppOption } from "../../../app/types";
@@ -11,7 +11,7 @@ import { createDefaultApplications, defaultApplicationChoices } from "../../cont
 interface DefaultAppsSettingsGroupProps {
     t: (key: string) => string;
     collapsed: boolean;
-    onToggle: () => void;
+    onToggle?: () => void;
     installedApps: InstalledAppOption[];
     appSettings: Record<string, string>;
     defaultApps: DefaultAppsMap;
@@ -42,40 +42,32 @@ const DefaultAppsSettingsGroup = ({
     };
 
     return (
-        <div className={`settings-group ${collapsed ? 'collapsed' : ''}`}>
-            <div className="group-header" onClick={onToggle}>
-                <h3 style={{ margin: 0 }}>{t('default_apps')}</h3>
-                {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-            </div>
-            {!collapsed && (
-                <div className="group-content">
-                    {rows.map(({ type, systemDefault, options, value, savedLabel }, idx, arr) => (
-                            <SettingsField key={type} stacked last={idx === arr.length - 1}>
-                                <div className="item-label-group" style={{ marginBottom: '8px' }}>
-                                    <span className="item-label" style={{ textTransform: 'uppercase', fontSize: '11px', opacity: 0.8 }}>
-                                        {getClipboardTypeName(type, t)}
-                                    </span>
-                                </div>
-                                <SettingsComboBox
-                                    label={getClipboardTypeName(type, t)}
-                                    disabled={saving}
-                                    options={options}
-                                    value={value}
-                                    width="100%"
-                                    placeholder={!systemDefault ? t('not_configured') : undefined}
-                                    emptyMessage={t('no_matching_apps') || '无匹配应用'}
-                                    onChange={(val) => changeDefault(type, val)}
-                                />
-                                {savedLabel && (
-                                    <span className="hint" style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '2px', wordBreak: 'break-all' }}>
-                                        {savedLabel}
-                                    </span>
-                                )}
-                            </SettingsField>
-                    ))}
-                </div>
-            )}
-        </div>
+        <SettingsSectionCard title={t("default_apps")} collapsed={collapsed} onToggle={onToggle}>
+            {rows.map(({ type, systemDefault, options, value, savedLabel }, idx, arr) => (
+                    <SettingsField key={type} stacked last={idx === arr.length - 1}>
+                        <div className="item-label-group" style={{ marginBottom: '8px' }}>
+                            <span className="item-label" style={{ textTransform: 'uppercase', fontSize: '11px', opacity: 0.8 }}>
+                                {getClipboardTypeName(type, t)}
+                            </span>
+                        </div>
+                        <SettingsComboBox
+                            label={getClipboardTypeName(type, t)}
+                            disabled={saving}
+                            options={options}
+                            value={value}
+                            width="100%"
+                            placeholder={!systemDefault ? t('not_configured') : undefined}
+                            emptyMessage={t('no_matching_apps') || '无匹配应用'}
+                            onChange={(val) => changeDefault(type, val)}
+                        />
+                        {savedLabel && (
+                            <span className="hint" style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '2px', wordBreak: 'break-all' }}>
+                                {savedLabel}
+                            </span>
+                        )}
+                    </SettingsField>
+            ))}
+        </SettingsSectionCard>
     );
 };
 

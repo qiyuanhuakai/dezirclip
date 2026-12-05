@@ -22,7 +22,7 @@ interface LabelWithHintProps {
 interface GeneralSettingsGroupProps {
     t: (key: string) => string;
     collapsed: boolean;
-    onToggle: () => void;
+    onToggle?: () => void;
     LabelWithHint: ComponentType<LabelWithHintProps>;
     autoStart: boolean;
     setAutoStart: (val: boolean) => void;

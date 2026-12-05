@@ -1690,6 +1690,41 @@ try {
     toolToggles.map(([, key]) => ({ key, value: "true" })));
   console.log("Verified live capture preferences, an unset shortcut, and OCR rollback in Tools");
 
+  const wideViewport = page.viewportSize();
+  await page.setViewportSize({ width: 440, height: 720 });
+  await page.goto(new URL(server.resolvedUrls.local[0]).href);
+  await settings.click({ timeout: 5000 });
+  const narrowLayout = page.locator(".settings-layout--stack");
+  const cardNames = ["General Settings", "Clipboard", "Privacy", "Appearance", "Default Applications", "Data Management", "Tools", "About"];
+  const cards = cardNames.map(name => narrowLayout.getByRole("button", { name, exact: true }));
+  await cards[0].focus();
+  const panels = new Set();
+  for (const card of cards) {
+    assert.equal(await card.evaluate(element => document.activeElement === element), true);
+    assert.equal(await card.getAttribute("aria-expanded"), "false");
+    const id = await card.getAttribute("aria-controls");
+    assert.ok(id && !panels.has(id));
+    panels.add(id);
+    const panel = narrowLayout.locator("[id=" + JSON.stringify(id) + "]");
+    assert.equal(await panel.evaluate(element => element.hidden && element.inert && !element.childElementCount), true);
+    await page.keyboard.press("Space");
+    assert.equal(await card.getAttribute("aria-expanded"), "true");
+    assert.equal(await panel.evaluate(element => !element.hidden && !element.inert && element.childElementCount > 0), true);
+    await page.keyboard.press("Enter");
+    assert.equal(await card.getAttribute("aria-expanded"), "false");
+    assert.equal(await card.evaluate(element => document.activeElement === element), true);
+    await page.keyboard.press("Tab");
+  }
+  await narrowLayout.getByRole("button", { name: "Tools", exact: true }).press("Space");
+  await page.setViewportSize(wideViewport);
+  const splitLayout = page.locator(".settings-layout--split");
+  await splitLayout.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  const toolHeading = splitLayout.getByRole("heading", { name: "Tools", exact: true });
+  await toolHeading.waitFor({ timeout: 5000 });
+  assert.equal(await toolHeading.getByRole("button").count(), 0);
+  assert.equal(await splitLayout.locator(".group-header button").count(), 0);
+  console.log("Verified the eight settings disclosures, their keyboard order and fixed headings in the split layout");
+
   const privacyControlsURL = new URL(server.resolvedUrls.local[0]);
   privacyControlsURL.searchParams.set("privacy-controls", "1");
   await page.goto(privacyControlsURL.href);

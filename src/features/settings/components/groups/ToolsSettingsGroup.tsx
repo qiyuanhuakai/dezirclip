@@ -5,7 +5,7 @@ import ToolsCliSection from "./ToolsCliSection";
 
 interface ToolsSettingsGroupProps extends ToolsCaptureSectionProps {
     readonly collapsed: boolean;
-    readonly onToggle: () => void;
+    readonly onToggle?: () => void;
 }
 
 const ToolsSettingsGroup = ({ collapsed, onToggle, ...capture }: ToolsSettingsGroupProps) => (

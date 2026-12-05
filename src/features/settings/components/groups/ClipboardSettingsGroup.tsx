@@ -12,7 +12,7 @@ import { getMainPageStamp, getMainSettingsInstance, subscribePrivacyInvalidation
 import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "../../../../shared/desktop/dialog";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import SettingsSelect from "../SettingsSelect";
 import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshot";
 import HotkeyListEditor from "../HotkeyListEditor";
@@ -30,7 +30,7 @@ interface LabelWithHintProps {
 interface ClipboardSettingsGroupProps {
     t: (key: string) => string;
     collapsed: boolean;
-    onToggle: () => void;
+    onToggle?: () => void;
     LabelWithHint: ComponentType<LabelWithHintProps>;
     persistent: boolean;
     persistentLimitEnabled: boolean;
@@ -272,191 +272,183 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
     };
 
     return (
-        <div className={`settings-group ${props.collapsed ? 'collapsed' : ''}`}>
-            <div className="group-header" onClick={props.onToggle}>
-                <h3 style={{ margin: 0 }}>{props.t('clipboard_settings')}</h3>
-                {props.collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-            </div>
-            {!props.collapsed && (
-                <div className="group-content">
-                    <SettingsToggleField label={props.t("persistent_storage")} helpLabel={helpLabel}
-                        description={props.t("persistent_storage_hint")} checked={props.persistent}
-                        onChange={(e) => props.saveAppSetting("persistent", String(e.target.checked))} />
-                    {props.persistent && (
-                        <>
-                            <SettingsToggleField label={props.t(persistentLimitEnabledSetting.labelKey)} helpLabel={helpLabel}
-                                description={props.t("persistent_limit_enabled_hint")} checked={props.persistentLimitEnabled}
-                                disabled={limits.persistentSaving}
-                                onChange={(e) => savePersistentLimit(e.target.checked)} />
-                            {limits.persistentError && <span role="alert">{props.t("common_error")} · {limits.persistentError}</span>}
-                            {props.persistentLimitEnabled && (
-                                <SettingsField>
-                                    <props.LabelWithHint
-                                        label={props.t(persistentLimitSetting.labelKey)}
-                                        hintKey={persistentLimitSetting.labelKey}
-                                    />
-                                    <NumberField
-                                        aria-label={props.t(persistentLimitSetting.labelKey)}
-                                        disabled={limits.persistentSaving}
-                                        value={limits.persistentDraft}
-                                        onFocus={(e) => {
-                                            e.target.select();
-                                            invoke("focus_clipboard_window").catch(console.error);
-                                        }}
-                                        onChange={(e) => clipboardLimits.editPersistent(e.target.value)}
-                                        onBlur={() => savePersistentLimit()}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                e.currentTarget.blur();
-                                            }
-                                        }}
-                                    />
-                                </SettingsField>
-                            )}
-                        </>
-                    )}
-                    <SettingsToggleField label={props.t("merge_duplicates")} helpLabel={helpLabel}
-                        description={props.t("merge_duplicates_hint")} checked={props.deduplicate}
-                        onChange={(e) => props.saveAppSetting("deduplicate", String(e.target.checked))} />
-                    <div className="setting-item">
-                        <div className="item-label-group">
-                            <span className="item-label">{props.t(captureFilesSetting.labelKey)}</span>
-                        </div>
-                        <SettingsToggle aria-label={props.t(captureFilesSetting.labelKey)} checked={props.captureFiles}
-                                onChange={(e) => props.saveAppSetting(captureFilesSetting.key.slice("app.".length), String(e.target.checked))} />
-                    </div>
-                    <SettingsToggleField label={props.t("capture_rich_text") || "捕获富文本"} helpLabel={helpLabel}
-                        description={props.t("capture_rich_text_hint")} checked={props.captureRichText}
-                        onChange={(e) => props.saveAppSetting("capture_rich_text", String(e.target.checked))} />
-                    <div className="setting-item">
-                        <props.LabelWithHint
-                            label={props.t('rich_text_snapshot_preview') || '富文本快照预览'}
-                            hintKey="rich_text_snapshot_preview"
-                        />
-                        <SettingsToggle checked={props.richTextSnapshotPreview}
-                                aria-label={props.t('rich_text_snapshot_preview')}
-                                onChange={(e) => {
-                                    const val = e.target.checked;
-                                    props.setRichTextSnapshotPreview(val);
-                                    props.saveAppSetting('rich_text_snapshot_preview', String(val));
-                                }} />
-                    </div>
-
-                    {props.richTextSnapshotPreview && (
-                        <div className="setting-item setting-item--detail">
+        <SettingsSectionCard title={props.t("clipboard_settings")} collapsed={props.collapsed} onToggle={props.onToggle}>
+            <SettingsToggleField label={props.t("persistent_storage")} helpLabel={helpLabel}
+                description={props.t("persistent_storage_hint")} checked={props.persistent}
+                onChange={(e) => props.saveAppSetting("persistent", String(e.target.checked))} />
+            {props.persistent && (
+                <>
+                    <SettingsToggleField label={props.t(persistentLimitEnabledSetting.labelKey)} helpLabel={helpLabel}
+                        description={props.t("persistent_limit_enabled_hint")} checked={props.persistentLimitEnabled}
+                        disabled={limits.persistentSaving}
+                        onChange={(e) => savePersistentLimit(e.target.checked)} />
+                    {limits.persistentError && <span role="alert">{props.t("common_error")} · {limits.persistentError}</span>}
+                    {props.persistentLimitEnabled && (
+                        <SettingsField>
                             <props.LabelWithHint
-                                label={props.t('rich_text_snapshot_cache_limit')}
-                                hintKey="rich_text_snapshot_cache_limit"
+                                label={props.t(persistentLimitSetting.labelKey)}
+                                hintKey={persistentLimitSetting.labelKey}
                             />
                             <NumberField
-                                value={limits.cacheDraft}
-                                disabled={limits.cacheSaving}
-                                aria-label={props.t('rich_text_snapshot_cache_limit')}
-                                onFocus={(e) => e.target.select()}
-                                onChange={(e) => clipboardLimits.editCache(e.target.value)}
-                                onBlur={(e) => commitSnapshotCacheLimit(e.target.value)}
+                                aria-label={props.t(persistentLimitSetting.labelKey)}
+                                disabled={limits.persistentSaving}
+                                value={limits.persistentDraft}
+                                onFocus={(e) => {
+                                    e.target.select();
+                                    invoke("focus_clipboard_window").catch(console.error);
+                                }}
+                                onChange={(e) => clipboardLimits.editPersistent(e.target.value)}
+                                onBlur={() => savePersistentLimit()}
                                 onKeyDown={(e) => {
                                     if (e.key === 'Enter') {
                                         e.currentTarget.blur();
                                     }
                                 }}
                             />
-                        </div>
+                        </SettingsField>
                     )}
+                </>
+            )}
+            <SettingsToggleField label={props.t("merge_duplicates")} helpLabel={helpLabel}
+                description={props.t("merge_duplicates_hint")} checked={props.deduplicate}
+                onChange={(e) => props.saveAppSetting("deduplicate", String(e.target.checked))} />
+            <div className="setting-item">
+                <div className="item-label-group">
+                    <span className="item-label">{props.t(captureFilesSetting.labelKey)}</span>
+                </div>
+                <SettingsToggle aria-label={props.t(captureFilesSetting.labelKey)} checked={props.captureFiles}
+                        onChange={(e) => props.saveAppSetting(captureFilesSetting.key.slice("app.".length), String(e.target.checked))} />
+            </div>
+            <SettingsToggleField label={props.t("capture_rich_text") || "捕获富文本"} helpLabel={helpLabel}
+                description={props.t("capture_rich_text_hint")} checked={props.captureRichText}
+                onChange={(e) => props.saveAppSetting("capture_rich_text", String(e.target.checked))} />
+            <div className="setting-item">
+                <props.LabelWithHint
+                    label={props.t('rich_text_snapshot_preview') || '富文本快照预览'}
+                    hintKey="rich_text_snapshot_preview"
+                />
+                <SettingsToggle checked={props.richTextSnapshotPreview}
+                        aria-label={props.t('rich_text_snapshot_preview')}
+                        onChange={(e) => {
+                            const val = e.target.checked;
+                            props.setRichTextSnapshotPreview(val);
+                            props.saveAppSetting('rich_text_snapshot_preview', String(val));
+                        }} />
+            </div>
 
-
-                    {shortcutRecorderSupported && <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
-                        recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
-                        onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />}
-                    {report?.native_wayland && !automaticPaste &&
-                        <p className="settings-description">{props.t("wayland_manual_paste_hint")}</p>}
-                    {automaticPaste && <>
-                    <HotkeyRecorder t={props.t} labelKey="rich_paste_hotkey_label" hotkey={props.richPasteHotkey}
-                        recording={props.isRecordingRich} setRecording={props.setIsRecordingRich}
-                        onHotkeyChange={props.updateRichPasteHotkey} allowMiddleMouse={false} />
-                    <SettingsToggleField label={props.t("delete_after_paste")} helpLabel={helpLabel}
-                        description={undefined} checked={props.deleteAfterPaste} disabled={pasteToggleSaving}
-                        onChange={(e) => { void savePasteToggle("delete_after_paste", e.target.checked); }} />
-                    <SettingsToggleField label={props.t("move_to_top_after_paste")} helpLabel={helpLabel}
-                        description={props.t("move_to_top_after_paste_hint")} checked={props.moveToTopAfterPaste} disabled={pasteToggleSaving}
-                        onChange={(e) => { void savePasteToggle("move_to_top_after_paste", e.target.checked); }} />
-                    <SettingsField>
-                        <props.LabelWithHint
-                            label={props.t('paste_method')}
-                            hintKey="paste_method"
-                        />
-                        <SettingsSelect
-                            label={props.t('paste_method')}
-                            options={pasteMethodOptions}
-                            value={pasteMethod}
-                            width="max(160px, 12em)"
-                            onChange={applyPasteMethod}
-                        />
-                        {pasteMethodError && <span role="alert">{props.t('common_error')}</span>}
-                    </SettingsField>
-                    </>}
-                    {sequentialPaste && <>
-                    <SettingsToggleField label={props.t("sequential_paste_mode")} helpLabel={helpLabel}
-                        description={props.t(waylandQueue ? "wayland_sequential_paste_hint" : "sequential_paste_mode_hint")} checked={props.sequentialMode}
-                        disabled={modeSaving || queue.clearing || !getMainPageStamp()}
-                        onChange={(e) => { void saveSequentialMode(e.target.checked); }} />
-                    {modeFailed && <span role="alert">{props.t("common_error")}</span>}
-                    {props.sequentialMode && queue.count > 0 && (
-                        <div className="setting-item setting-item--detail">
-                            <div className="item-label-group">
-                                <span className="item-label">
-                                    {props.t("sequential_paste_queue_count").replace("{count}", String(queue.count))}
-                                </span>
-                            </div>
-                            <button type="button" className="btn-icon settings-action settings-action--compact"
-                                disabled={!queue.canClear || modeSaving} onClick={() => void queue.clear()}>
-                                {props.t("sequential_paste_clear_queue")}
-                            </button>
-                        </div>
-                    )}
-                    {props.sequentialMode && (queue.readFailed || queue.clearFailed) && (
-                        <div className="setting-item setting-item--detail">
-                            <span role="alert">{props.t(queue.readFailed ? "sequential_paste_queue_read_failed" : "sequential_paste_queue_clear_failed")}</span>
-                            {queue.readFailed && <button type="button" className="btn-icon settings-action settings-action--compact"
-                                onClick={queue.refresh}>{props.t("common_retry")}</button>}
-                        </div>
-                    )}
-
-                    {props.sequentialMode && recordSequentialShortcut && (
-                        <HotkeyRecorder t={props.t} labelKey="sequential_paste_hotkey_label" hotkey={props.sequentialHotkey}
-                            recording={props.isRecordingSequential} setRecording={props.setIsRecordingSequential}
-                            onHotkeyChange={props.updateSequentialHotkey} allowMiddleMouse={false} />
-                    )}
-                    {props.sequentialMode && !recordSequentialShortcut && (
-                        <p className="settings-description">
-                            {props.t("wayland_sequential_paste_launcher").replace("{command}", "dezirclip --paste-next")}
-                        </p>
-                    )}
-
-                    </>}
-                    {report?.native_wayland && !portalShortcuts && <p className="settings-description">
-                        {props.t("wayland_main_shortcut_launchers").replace("{show}", "dezirclip --show").replace("{search}", "dezirclip --search")}
-                    </p>}
-                    {(pending || failed) && <p className="settings-description">
-                        {props.t(pending ? "platform_capabilities_checking" : "platform_capabilities_unavailable")}
-                    </p>}
-                    {shortcutRecorderSupported && <>
-                    <HotkeyListEditor t={props.t} labelKey="global_hotkey" hotkeys={props.mainHotkeys}
-                        recording={props.isRecording} setRecording={props.setIsRecording}
-                        allowMiddleMouse={desktopInteractions}
-                        onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
-                        canRemove={item => !windows || !isWinVHotkey(item) || !props.registryWinVEnabled} />
-                    {report?.native_wayland && props.mainHotkeys.some(key => /^(MouseMiddle|MButton)$/i.test(key.trim())) &&
-                        <p className="settings-description">{props.t("wayland_middle_shortcut_unavailable")}</p>}
-
-                    {windows && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
-                        description={props.t("use_win_v_shortcut_hint")} checked={props.registryWinVEnabled}
-                                disabled={registryWinVChanging}
-                                onChange={e => void changeRegistryWinV(e.target.checked)} />}
-                    </>}
+            {props.richTextSnapshotPreview && (
+                <div className="setting-item setting-item--detail">
+                    <props.LabelWithHint
+                        label={props.t('rich_text_snapshot_cache_limit')}
+                        hintKey="rich_text_snapshot_cache_limit"
+                    />
+                    <NumberField
+                        value={limits.cacheDraft}
+                        disabled={limits.cacheSaving}
+                        aria-label={props.t('rich_text_snapshot_cache_limit')}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => clipboardLimits.editCache(e.target.value)}
+                        onBlur={(e) => commitSnapshotCacheLimit(e.target.value)}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.currentTarget.blur();
+                            }
+                        }}
+                    />
                 </div>
             )}
-        </div>
+
+
+            {shortcutRecorderSupported && <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
+                recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
+                onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />}
+            {report?.native_wayland && !automaticPaste &&
+                <p className="settings-description">{props.t("wayland_manual_paste_hint")}</p>}
+            {automaticPaste && <>
+            <HotkeyRecorder t={props.t} labelKey="rich_paste_hotkey_label" hotkey={props.richPasteHotkey}
+                recording={props.isRecordingRich} setRecording={props.setIsRecordingRich}
+                onHotkeyChange={props.updateRichPasteHotkey} allowMiddleMouse={false} />
+            <SettingsToggleField label={props.t("delete_after_paste")} helpLabel={helpLabel}
+                description={undefined} checked={props.deleteAfterPaste} disabled={pasteToggleSaving}
+                onChange={(e) => { void savePasteToggle("delete_after_paste", e.target.checked); }} />
+            <SettingsToggleField label={props.t("move_to_top_after_paste")} helpLabel={helpLabel}
+                description={props.t("move_to_top_after_paste_hint")} checked={props.moveToTopAfterPaste} disabled={pasteToggleSaving}
+                onChange={(e) => { void savePasteToggle("move_to_top_after_paste", e.target.checked); }} />
+            <SettingsField>
+                <props.LabelWithHint
+                    label={props.t('paste_method')}
+                    hintKey="paste_method"
+                />
+                <SettingsSelect
+                    label={props.t('paste_method')}
+                    options={pasteMethodOptions}
+                    value={pasteMethod}
+                    width="max(160px, 12em)"
+                    onChange={applyPasteMethod}
+                />
+                {pasteMethodError && <span role="alert">{props.t('common_error')}</span>}
+            </SettingsField>
+            </>}
+            {sequentialPaste && <>
+            <SettingsToggleField label={props.t("sequential_paste_mode")} helpLabel={helpLabel}
+                description={props.t(waylandQueue ? "wayland_sequential_paste_hint" : "sequential_paste_mode_hint")} checked={props.sequentialMode}
+                disabled={modeSaving || queue.clearing || !getMainPageStamp()}
+                onChange={(e) => { void saveSequentialMode(e.target.checked); }} />
+            {modeFailed && <span role="alert">{props.t("common_error")}</span>}
+            {props.sequentialMode && queue.count > 0 && (
+                <div className="setting-item setting-item--detail">
+                    <div className="item-label-group">
+                        <span className="item-label">
+                            {props.t("sequential_paste_queue_count").replace("{count}", String(queue.count))}
+                        </span>
+                    </div>
+                    <button type="button" className="btn-icon settings-action settings-action--compact"
+                        disabled={!queue.canClear || modeSaving} onClick={() => void queue.clear()}>
+                        {props.t("sequential_paste_clear_queue")}
+                    </button>
+                </div>
+            )}
+            {props.sequentialMode && (queue.readFailed || queue.clearFailed) && (
+                <div className="setting-item setting-item--detail">
+                    <span role="alert">{props.t(queue.readFailed ? "sequential_paste_queue_read_failed" : "sequential_paste_queue_clear_failed")}</span>
+                    {queue.readFailed && <button type="button" className="btn-icon settings-action settings-action--compact"
+                        onClick={queue.refresh}>{props.t("common_retry")}</button>}
+                </div>
+            )}
+
+            {props.sequentialMode && recordSequentialShortcut && (
+                <HotkeyRecorder t={props.t} labelKey="sequential_paste_hotkey_label" hotkey={props.sequentialHotkey}
+                    recording={props.isRecordingSequential} setRecording={props.setIsRecordingSequential}
+                    onHotkeyChange={props.updateSequentialHotkey} allowMiddleMouse={false} />
+            )}
+            {props.sequentialMode && !recordSequentialShortcut && (
+                <p className="settings-description">
+                    {props.t("wayland_sequential_paste_launcher").replace("{command}", "dezirclip --paste-next")}
+                </p>
+            )}
+
+            </>}
+            {report?.native_wayland && !portalShortcuts && <p className="settings-description">
+                {props.t("wayland_main_shortcut_launchers").replace("{show}", "dezirclip --show").replace("{search}", "dezirclip --search")}
+            </p>}
+            {(pending || failed) && <p className="settings-description">
+                {props.t(pending ? "platform_capabilities_checking" : "platform_capabilities_unavailable")}
+            </p>}
+            {shortcutRecorderSupported && <>
+            <HotkeyListEditor t={props.t} labelKey="global_hotkey" hotkeys={props.mainHotkeys}
+                recording={props.isRecording} setRecording={props.setIsRecording}
+                allowMiddleMouse={desktopInteractions}
+                onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
+                canRemove={item => !windows || !isWinVHotkey(item) || !props.registryWinVEnabled} />
+            {report?.native_wayland && props.mainHotkeys.some(key => /^(MouseMiddle|MButton)$/i.test(key.trim())) &&
+                <p className="settings-description">{props.t("wayland_middle_shortcut_unavailable")}</p>}
+
+            {windows && <SettingsToggleField label={props.t("use_win_v_shortcut")} helpLabel={helpLabel}
+                description={props.t("use_win_v_shortcut_hint")} checked={props.registryWinVEnabled}
+                        disabled={registryWinVChanging}
+                        onChange={e => void changeRegistryWinV(e.target.checked)} />}
+            </>}
+        </SettingsSectionCard>
     );
 };
 

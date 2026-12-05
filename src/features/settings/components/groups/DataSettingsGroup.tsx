@@ -7,7 +7,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExtern
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import { SettingsDataPath, SettingsDataAction } from "@deziro/ui-react/components/SettingsData";
 import { DialogActions, DialogView, type DialogActionsProps } from "@deziro/ui-react/dialog";
 import { BackupChoices, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
@@ -18,7 +18,7 @@ import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
 interface DataSettingsGroupProps {
     t: (key: string) => string;
     collapsed: boolean;
-    onToggle: () => void;
+    onToggle?: () => void;
     dataPath: string;
 }
 
@@ -244,49 +244,43 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
     };
 
     return (
-        <div className={`settings-group ${collapsed ? "collapsed" : ""}`}>
-            <div className="group-header" onClick={onToggle}>
-                <h3 style={{ margin: 0 }}>{t("data_management")}</h3>
-                {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-            </div>
-            {!collapsed && (
-                <div className="group-content">
-                    <SettingsDataPath label={t("data_path")} path={displayPath(receipt?.path ?? dataPath)}>
-                        {receipt ? (
-                            <SettingsDataAction disabled={busy} onClick={profile.retryRestart}>
-                                {t("common_retry")}
-                            </SettingsDataAction>
-                        ) : <>
-                            <SettingsDataAction disabled={!dataPath || backupDisabled || backupDialog !== null}
-                                onClick={changeDirectory}>
-                                {t("change_app")}
-                            </SettingsDataAction>
-                            <SettingsDataAction disabled={!dataPath || checking || busy} onClick={profile.openFolder}>
-                                {t("open_folder")}
-                            </SettingsDataAction>
-                        </>}
-                    </SettingsDataPath>
-                    {busy && <p className="settings-value" role="status">{t("processing")}</p>}
-                    {receipt && !busy && !profileError &&
-                        <p className="settings-value" role="status">{t("data_move_retry")}</p>}
-                    {profileError && <p className="data-error" role="alert">{profileError}</p>}
+        <>
+            <SettingsSectionCard title={t("data_management")} collapsed={collapsed} onToggle={onToggle}>
+                <SettingsDataPath label={t("data_path")} path={displayPath(receipt?.path ?? dataPath)}>
+                    {receipt ? (
+                        <SettingsDataAction disabled={busy} onClick={profile.retryRestart}>
+                            {t("common_retry")}
+                        </SettingsDataAction>
+                    ) : <>
+                        <SettingsDataAction disabled={!dataPath || backupDisabled || backupDialog !== null}
+                            onClick={changeDirectory}>
+                            {t("change_app")}
+                        </SettingsDataAction>
+                        <SettingsDataAction disabled={!dataPath || checking || busy} onClick={profile.openFolder}>
+                            {t("open_folder")}
+                        </SettingsDataAction>
+                    </>}
+                </SettingsDataPath>
+                {busy && <p className="settings-value" role="status">{t("processing")}</p>}
+                {receipt && !busy && !profileError &&
+                    <p className="settings-value" role="status">{t("data_move_retry")}</p>}
+                {profileError && <p className="data-error" role="alert">{profileError}</p>}
 
-                    <div className="data-actions-row">
-                        <SettingsDataAction icon="export" disabled={backupDisabled}
-                            onClick={() => openBackup("export")}
-                        >
-                            {t("data.export.title")}
-                        </SettingsDataAction>
-                        <SettingsDataAction icon="import" disabled={backupDisabled}
-                            onClick={() => openBackup("import")}
-                        >
-                            {t("data.import.title")}
-                        </SettingsDataAction>
-                    </div>
-                    {privateSession && <p className="settings-value">{t("native_backup_private")}</p>}
-                    {completionText && <p className="settings-value" role="status">{completionText}</p>}
+                <div className="data-actions-row">
+                    <SettingsDataAction icon="export" disabled={backupDisabled}
+                        onClick={() => openBackup("export")}
+                    >
+                        {t("data.export.title")}
+                    </SettingsDataAction>
+                    <SettingsDataAction icon="import" disabled={backupDisabled}
+                        onClick={() => openBackup("import")}
+                    >
+                        {t("data.import.title")}
+                    </SettingsDataAction>
                 </div>
-            )}
+                {privateSession && <p className="settings-value">{t("native_backup_private")}</p>}
+                {completionText && <p className="settings-value" role="status">{completionText}</p>}
+            </SettingsSectionCard>
 
             {backupDialog === "export" && (
                 <ExportModal t={t} onClose={() => setBackupDialog(null)} onComplete={() => setCompleted("export")} />
@@ -294,7 +288,7 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
             {backupDialog === "import" && (
                 <ImportModal t={t} onClose={() => setBackupDialog(null)} onComplete={setCompleted} />
             )}
-        </div>
+        </>
     );
 };
 

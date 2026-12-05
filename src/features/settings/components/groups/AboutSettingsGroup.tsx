@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import UpdateSettingsSection from "./UpdateSettingsSection";
 import WaylandCapabilitiesSection from "./WaylandCapabilitiesSection";
 import SettingsDisclosure from "@deziro/ui-react/components/SettingsDisclosure";
@@ -71,23 +71,14 @@ const BuildInfoSection = ({ t }: { readonly t: (key: string) => string }) => {
 interface AboutSettingsGroupProps {
     readonly t: (key: string) => string;
     readonly collapsed: boolean;
-    readonly collapsible: boolean;
-    readonly onToggle: () => void;
+    readonly onToggle?: () => void;
 }
 
-const AboutSettingsGroup = ({ t, collapsed, collapsible, onToggle }: AboutSettingsGroupProps) => (
-    <div className={`settings-group about-settings-group ${collapsed ? "collapsed" : ""}`}>
-        <div className="group-header">
-            <h3>{collapsible ? <button type="button" className="about-group-toggle" onClick={onToggle} aria-expanded={!collapsed}>
-                {t("about_settings")}
-                {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-            </button> : t("about_settings")}</h3>
-        </div>
-        {!collapsed && <div className="group-content">
-            <BuildInfoSection t={t} />
-            <UpdateSettingsSection t={t} />
-        </div>}
-    </div>
+const AboutSettingsGroup = ({ t, collapsed, onToggle }: AboutSettingsGroupProps) => (
+    <SettingsSectionCard className="about-settings-group" title={t("about_settings")} collapsed={collapsed} onToggle={onToggle}>
+        <BuildInfoSection t={t} />
+        <UpdateSettingsSection t={t} />
+    </SettingsSectionCard>
 );
 
 export default AboutSettingsGroup;

@@ -41,8 +41,7 @@ const SettingsGroups = ({
     // The split layout hands that choice to the rail -- only the active group is
     // shown -- and opens that one. A foldable pane there would be a second way to
     // change section that lands on a blank column with the rail still pointing at
-    // it, so the header reads as a title instead: CSS drops its chevron and
-    // pointer, and `onToggle` is a no-op. The stored flag is never written, which
+    // it, so the detail header is a title. The stored flag is never written, which
     // is also what makes dragging the window narrow restore the accordion exactly
     // as it was left.
     //
@@ -70,9 +69,7 @@ const SettingsGroups = ({
             shown: shown(id),
             collapsed: Boolean(collapsedGroups[id]),
         });
-    const collapse = (id: SettingsGroupId) => {
-        if (!split) toggleGroup(id);
-    };
+    const toggle = (id: SettingsGroupId) => split ? undefined : () => toggleGroup(id);
 
     return (
         <>
@@ -80,7 +77,7 @@ const SettingsGroups = ({
                 <GeneralSettingsGroup
                     t={t}
                     collapsed={isCollapsed("general")}
-                    onToggle={() => collapse("general")}
+                    onToggle={toggle("general")}
                     LabelWithHint={LabelWithHint}
                     autoStart={settings.autoStart}
                     setAutoStart={settings.setAutoStart}
@@ -120,7 +117,7 @@ const SettingsGroups = ({
                 <ClipboardSettingsGroup
                     t={t}
                     collapsed={isCollapsed("clipboard")}
-                    onToggle={() => collapse("clipboard")}
+                    onToggle={toggle("clipboard")}
                     LabelWithHint={LabelWithHint}
                     persistent={settings.persistent}
                     persistentLimitEnabled={settings.persistentLimitEnabled}
@@ -173,7 +170,7 @@ const SettingsGroups = ({
             </div>
 
             <div className="settings-group-slot" hidden={!shown("privacy")}>
-                <PrivacySettingsGroup t={t} visible={shown("privacy")} collapsed={isCollapsed("privacy")} onToggle={() => collapse("privacy")}
+                <PrivacySettingsGroup t={t} visible={shown("privacy")} collapsed={isCollapsed("privacy")} onToggle={toggle("privacy")}
                     LabelWithHint={LabelWithHint} appSettings={settings.appSettings}
                     savePrivacyProtection={settings.savePrivacyProtection}
                     savePrivacyDetectionKind={settings.savePrivacyDetectionKind}
@@ -188,7 +185,7 @@ const SettingsGroups = ({
                 <AppearanceSettingsGroup
                     t={t}
                     collapsed={isCollapsed("appearance")}
-                    onToggle={() => collapse("appearance")}
+                    onToggle={toggle("appearance")}
                     LabelWithHint={LabelWithHint}
                     theme={settings.theme}
                     setTheme={settings.setTheme}
@@ -222,7 +219,7 @@ const SettingsGroups = ({
                 <DefaultAppsSettingsGroup
                     t={t}
                     collapsed={isCollapsed("default_apps")}
-                    onToggle={() => collapse("default_apps")}
+                    onToggle={toggle("default_apps")}
                     installedApps={settings.installedApps}
                     appSettings={settings.appSettings}
                     defaultApps={settings.defaultApps}
@@ -234,7 +231,7 @@ const SettingsGroups = ({
                 <DataSettingsGroup
                     t={t}
                     collapsed={isCollapsed("data")}
-                    onToggle={() => collapse("data")}
+                    onToggle={toggle("data")}
                     dataPath={settings.dataPath}
                 />
             </div>
@@ -243,7 +240,7 @@ const SettingsGroups = ({
                 <ToolsSettingsGroup
                     t={t}
                     collapsed={isCollapsed("tools")}
-                    onToggle={() => collapse("tools")}
+                    onToggle={toggle("tools")}
                     LabelWithHint={LabelWithHint}
                     appSettings={settings.appSettings}
                     saveAppSetting={saveAppSetting}
@@ -253,8 +250,7 @@ const SettingsGroups = ({
                 <AboutSettingsGroup
                     t={t}
                     collapsed={isCollapsed("about")}
-                    collapsible={!split}
-                    onToggle={() => collapse("about")}
+                    onToggle={toggle("about")}
                 />
             </div>
         </>
