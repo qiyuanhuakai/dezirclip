@@ -1354,7 +1354,7 @@ try {
   await page.locator(".header-top").getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });
   const restored = await page.evaluate(({ entry, height, fraction }) => new Promise(resolve => {
     const deadline = performance.now() + 5000;
-    let matchingFrames = 0;
+    let stableSince;
     const observe = () => {
       const row = document.getElementById(entry)?.closest("[data-item-index]");
       const scroller = row?.closest('[data-testid="virtuoso-scroller"]');
@@ -1362,12 +1362,13 @@ try {
         const bounds = row.getBoundingClientRect();
         const clipped = (scroller.getBoundingClientRect().top - bounds.top) / bounds.height;
         const matches = bounds.height < height && clipped >= 0 && clipped < 1 && Math.abs(clipped - fraction) < 0.1;
-        matchingFrames = matches ? matchingFrames + 1 : 0;
+        if (matches) stableSince ??= performance.now();
+        else stableSince = undefined;
       } else {
-        matchingFrames = 0;
+        stableSince = undefined;
       }
       // The virtualizer may compensate again after measuring the new visible range.
-      if (matchingFrames >= 6) resolve(true);
+      if (stableSince !== undefined && performance.now() - stableSince >= 160) resolve(true);
       else if (performance.now() >= deadline) resolve(false);
       else requestAnimationFrame(observe);
     };
@@ -1391,7 +1392,13 @@ try {
   await reachEnd();
   await page.getByText(`Paging row ${expectedOffset - 1}`, { exact: true }).waitFor({ timeout: 5000 });
   await retry.click();
-  await reachEnd();
+  // The retry can extend the scrollable content after the first scroll to the end.
+  await page.waitForFunction(() => {
+    const scroller = document.querySelector('.list-view [data-testid="virtuoso-scroller"]');
+    if (!scroller) return false;
+    scroller.scrollTop = scroller.scrollHeight;
+    return [...scroller.querySelectorAll(".content-preview")].some(content => content.textContent === "Retry appended a new row");
+  }, undefined, { timeout: 5000 });
   await page.getByText("Retry appended a new row", { exact: true }).waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset, expectedOffset]);
   await page.getByRole("button", { name: "Back to top", exact: true }).click({ timeout: 5000 });
