@@ -37,15 +37,22 @@ fn finish_presentation(shown: Result<(), String>, unhooked: Result<(), String>, 
     }
 }
 
-pub(crate) fn show(window: &WebviewWindow, parent: &WebviewWindow, anchor: Option<[i32; 4]>) -> Result<(), String> {
+pub(crate) fn show(
+    window: &WebviewWindow,
+    parent: &WebviewWindow,
+    anchor: Option<[i32; 4]>,
+    size: Option<[i32; 2]>,
+) -> Result<(), String> {
     if window.label() != "compact-preview" { return Err("CompactPreviewRequired".into()); }
     #[cfg(target_os = "linux")]
     if dzc_platform::runtime::is_native_wayland() {
         let anchor = anchor.ok_or_else(|| "PreviewAnchorRequired".to_string())?;
-        return show_wayland(window, parent, anchor);
+        let size = size.filter(|size| size.iter().all(|dimension| (1..=560).contains(dimension)))
+            .ok_or_else(|| "PreviewSizeRequired".to_string())?;
+        return show_wayland(window, parent, anchor, size);
     }
     #[cfg(not(target_os = "linux"))]
-    let _ = (parent, anchor);
+    let _ = (parent, anchor, size);
     #[cfg(target_os = "windows")]
     { windows::show(window) }
     #[cfg(not(target_os = "windows"))]
@@ -66,7 +73,12 @@ fn clip_anchor([x, y, width, height]: [i32; 4], parent_width: i32, parent_height
 }
 
 #[cfg(target_os = "linux")]
-fn show_wayland(window: &WebviewWindow, parent: &WebviewWindow, anchor: [i32; 4]) -> Result<(), String> {
+fn show_wayland(
+    window: &WebviewWindow,
+    parent: &WebviewWindow,
+    anchor: [i32; 4],
+    [popup_width, popup_height]: [i32; 2],
+) -> Result<(), String> {
     use gdk::{AnchorHints, Gravity, Rectangle, WindowTypeHint};
     use gtk::prelude::*;
 
@@ -75,6 +87,12 @@ fn show_wayland(window: &WebviewWindow, parent: &WebviewWindow, anchor: [i32; 4]
     let [x, y, width, height] = clip_anchor(anchor, parent.allocated_width(), parent.allocated_height())
         .ok_or_else(|| "PreviewAnchorUnavailable".to_string())?;
     let popup = window.gtk_window().map_err(|error| error.to_string())?;
+    // GTK can reuse the initial WebView size after hide or navigation. Apply
+    // the measured allocation on the GTK thread, alongside the popup placement.
+    popup.set_default_size(popup_width, popup_height);
+    popup.set_size_request(popup_width, popup_height);
+    popup.resize(popup_width, popup_height);
+    if popup.is_mapped() { return Ok(()); }
     popup.set_type_hint(WindowTypeHint::PopupMenu);
     popup.set_transient_for(Some(&parent));
     popup.set_accept_focus(false);

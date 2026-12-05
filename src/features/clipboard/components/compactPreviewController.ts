@@ -342,7 +342,9 @@ async function present(layout: PreviewLayout) {
     }));
     try {
         await sessions.run(id, [
-            async value => { await value.window!.setSize(size); },
+            async value => {
+                if (!value.nativeWayland) await value.window!.setSize(size);
+            },
             async value => {
                 if (position) await value.window!.setPosition(new PhysicalPosition(position.x, position.y));
             },
@@ -351,15 +353,17 @@ async function present(layout: PreviewLayout) {
                 await value.window!.setAlwaysOnTop(true);
             },
             async value => {
-                if (value.shown) return;
+                if (value.shown && !value.nativeWayland) return;
                 if (!(await getCurrentWindow().isVisible()) || !sessions.get(id)) return;
                 const left = Math.floor(rect?.left ?? anchor.clientX);
                 const top = Math.floor(rect?.top ?? anchor.clientY);
                 const popupAnchor = [left, top, Math.max(1, Math.ceil(rect?.right ?? left) - left),
                     Math.max(1, Math.ceil(rect?.bottom ?? top) - top)];
-                if (value.nativeWayland) value.shown = true;
-                await invoke("show_compact_preview_without_activation", { anchor: popupAnchor });
-                if (!sessions.get(id)) return;
+                await invoke("show_compact_preview_without_activation", {
+                    anchor: popupAnchor,
+                    size: value.nativeWayland ? [Math.ceil(width), Math.ceil(height)] : undefined,
+                });
+                if (!sessions.get(id) || value.shown) return;
                 await emitTo(COMPACT_PREVIEW_LABEL, "privacy-view-shown", null);
                 if (!sessions.get(id)) return;
                 value.shown = true;
@@ -447,9 +451,8 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
         await sessions.run(id, [
             clearWindow,
             async () => {
-                // The preview document measures against the bounds in the request. On Wayland,
-                // a queued GTK resize of a hidden popup can otherwise override its measured
-                // size when it maps, leaving a transparent area that still receives pointer input.
+                // The Wayland document measures against the request bounds and GTK applies the
+                // result when presenting the popup. Resizing a hidden window can leave stale geometry.
                 if (!value.nativeWayland) {
                     await window.setSize(new PhysicalSize(Math.ceil(value.maxWidth * scale), Math.ceil(value.maxHeight * scale)));
                 }
