@@ -280,6 +280,7 @@ async function ensureWindow(theme: string): Promise<WebviewWindow> {
     creating = (async () => {
         const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
         let window = await WebviewWindow.getByLabel(COMPACT_PREVIEW_LABEL);
+        const created = !window;
         if (!window) {
             window = new WebviewWindow(COMPACT_PREVIEW_LABEL, {
                 url: previewDocument(theme), parent: "main",
@@ -313,6 +314,7 @@ async function ensureWindow(theme: string): Promise<WebviewWindow> {
             }
         });
         preview = owned;
+        if (created) previewMountTarget = { imported: theme.startsWith("custom:"), instance: null };
         return owned;
     })().finally(() => { creating = null; });
     return creating;
@@ -421,10 +423,10 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
                 const imported = options.theme.startsWith("custom:");
                 if (previewMountTarget?.imported === imported) return;
                 const instance = await invoke<string | null>("prepare_compact_preview_document", { imported });
-                previewMountTarget = { imported, instance };
+                if (preview === window) previewMountTarget = { imported, instance };
             },
             async () => {
-                if (previewMountTarget) await waitForMounted(window, previewMountTarget);
+                if (preview === window && previewMountTarget) await waitForMounted(window, previewMountTarget);
             },
         ]);
         if (!sessions.get(id)) return;

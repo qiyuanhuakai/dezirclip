@@ -58,14 +58,18 @@ pub async fn prepare_compact_preview_document(
             .get_webview_window("compact-preview")
             .ok_or_else(|| "CompactPreviewUnavailable".to_string())?;
         let url = preview.url().map_err(|error| error.to_string())?;
-        if url.path().ends_with("/compact-preview.html") != imported {
+        let route = if imported { "index.html" } else { "compact-preview.html" };
+        let on_preview_page = url.query_pairs().any(|(key, value)| key == "window" && value == "compact-preview");
+        let on_requested_route = url.path().rsplit('/').next() == Some(route);
+        if on_preview_page && on_requested_route {
             return Ok(url.query_pairs().find(|(key, _)| key == "instance")
                 .map(|(_, instance)| instance.into_owned()));
         }
 
-        let route = if imported { "index.html" } else { "compact-preview.html" };
         let instance = (PREVIEW_DOCUMENT_INSTANCE.fetch_add(1, Ordering::Relaxed) + 1).to_string();
-        let mut next = url.join(route).map_err(|error| error.to_string())?;
+        // A new WebView2 can still be reporting about:blank while its first navigation starts.
+        let base = window.url().map_err(|error| error.to_string())?;
+        let mut next = base.join(route).map_err(|error| error.to_string())?;
         next.query_pairs_mut()
             .append_pair("window", "compact-preview")
             .append_pair("instance", &instance);
