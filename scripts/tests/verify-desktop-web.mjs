@@ -771,6 +771,15 @@ try {
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "true");
   assert.equal((await tabStyle(symbolsTab)).backgroundColor, selectedTabStyle.backgroundColor);
   assert.ok(Math.abs((await tabStyle(symbolsTab)).width - selectedTabStyle.width) <= 1);
+  const characterViewport = page.viewportSize();
+  await page.setViewportSize({ width: 234, height: characterViewport.height });
+  const wrappedLabels = await emoji.getByRole("tab").evaluateAll(tabs => tabs.filter(tab => {
+    const label = document.createRange();
+    label.selectNodeContents(tab);
+    return label.getClientRects().length !== 1;
+  }).map(tab => tab.textContent));
+  assert.deepEqual(wrappedLabels, []);
+  await page.setViewportSize(characterViewport);
   await emoji.getByRole("searchbox").fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
   const url = new URL(page.url());

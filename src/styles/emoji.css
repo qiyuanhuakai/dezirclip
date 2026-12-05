@@ -11,6 +11,13 @@
   min-inline-size: 0;
 }
 
+@media (max-width: 280px) {
+  .emoji-panel--themed > .deziro-tabs > [role="tab"] {
+    padding-inline: 3px;
+    font-size: 0.75rem;
+  }
+}
+
 .emoji-panel--themed > .deziro-tab-panel:not([hidden]) {
   display: flex;
   flex: 1;
