@@ -82,4 +82,18 @@ describe("snapshot refresh", () => {
     await reader.refresh();
     expect(output).toEqual([2, 4]);
   });
+
+  it("starts another read when a publish schedules a refresh before its promise settles", async () => {
+    const snapshots: number[] = [];
+    let reads = 0;
+    let after!: Promise<void>;
+    const reader = createSnapshotRefresh(async () => ++reads, value => {
+      snapshots.push(value);
+      if (value === 1) queueMicrotask(() => { after = reader.refresh(); });
+    }, () => {});
+    await reader.refresh();
+    await after;
+    expect(snapshots).toEqual([1, 2]);
+  });
+
 });

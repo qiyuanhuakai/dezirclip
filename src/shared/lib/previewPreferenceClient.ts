@@ -37,7 +37,8 @@ export function savePreviewPreference(key: "keyboardEnabled" | "opacity", value:
 export async function subscribePreviewPreferenceChanges(changed: () => void): Promise<() => void> {
   const subscriptions = await Promise.allSettled([
     listen(CHANGED_EVENT, changed),
-    listen("appearance-changed", changed)
+    listen("appearance-changed", changed),
+    listen("settings-changed", changed)
   ]);
   const stops = subscriptions.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
   if (subscriptions.some(result => result.status === "rejected")) {

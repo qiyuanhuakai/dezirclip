@@ -109,6 +109,14 @@ try {
     let savedOpacity = "65";
     window.__dezirclipSmokeOpacityWrites = [];
     const callbacks = new Map(), nativeEvents = new Map();
+    let settingsAttachPaused = params.has("settings-attach-race");
+    const pendingSettingsAttachments = [];
+    window.__dezirclipSmokeSettingsAttachPending = () => pendingSettingsAttachments.length;
+    window.__dezirclipSmokeReleaseSettingsAttach = () => {
+      settingsAttachPaused = false;
+      pendingSettingsAttachments.splice(0).forEach(attach => attach());
+    };
+    window.__dezirclipSmokePreviewPreferenceListeners = () => nativeEvents.get("preview-preferences-changed")?.length ?? 0;
     let listenerId = 0;
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
@@ -231,6 +239,9 @@ try {
           }
         }
         if (command === "plugin:event|listen") {
+          if (args.event === "settings-changed" && settingsAttachPaused) {
+            await new Promise(resolve => pendingSettingsAttachments.push(resolve));
+          }
           const ids = nativeEvents.get(args.event) ?? [];
           ids.push(args.handler);
           nativeEvents.set(args.event, ids);
@@ -1446,6 +1457,20 @@ try {
 
   const mainControlsURL = new URL(server.resolvedUrls.local[0]);
   mainControlsURL.searchParams.set("main-controls", "1");
+  const delayedSettingsURL = new URL(mainControlsURL);
+  delayedSettingsURL.searchParams.set("settings-attach-race", "1");
+  await page.goto(delayedSettingsURL.href);
+  await page.waitForFunction(() => window.__dezirclipSmokeSettingsAttachPending() > 0, undefined, { timeout: 5000 });
+  await page.evaluate(() => {
+    window.__dezirclipSmokePublishControls({ "app.capture_files": "false" });
+    window.__dezirclipSmokeReleaseSettingsAttach();
+  });
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
+  await page.getByRole("checkbox", { name: "Capture file copies", exact: true })
+    .and(page.locator("input:not(:checked)")).waitFor({ state: "attached", timeout: 5000 });
+  console.log("Verified a settings change during listener attachment appears in the startup snapshot");
+
   await page.goto(mainControlsURL.href);
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click();
@@ -1468,6 +1493,9 @@ try {
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   await settings.click({ timeout: 5000 });
   await general.click({ timeout: 5000 });
+  await clipboardControl("Arrow Key Selection").waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokePreviewPreferenceListeners()), 1,
+    "The main window and its keyboard preview setting must share one preferences subscription");
   await clickControl("Arrow Key Selection");
   const volume = page.getByRole("slider", { name: "Sound Volume", exact: true });
   await volume.press("End");

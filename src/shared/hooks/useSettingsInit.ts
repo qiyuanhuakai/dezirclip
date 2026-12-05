@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { desktopSettings } from "../desktop/settings";
 import { listen } from "@tauri-apps/api/event";
+import { observeSettingsSnapshots } from "../../features/settings/controller/settingsSnapshots";
+import { desktopSettings } from "../desktop/settings";
 import type { Locale } from "../types";
 import { getCustomThemes, loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
 
@@ -24,77 +25,51 @@ export const useSettingsInit = ({
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
 
   useEffect(() => {
-    let alive = true;
-    const cleanups: Array<() => void> = [];
-    let loadVersion = 0;
-
-    const loadSettings = async () => {
-      const version = ++loadVersion;
-      const catalog = getCustomThemes();
-      try {
-        const result = await desktopSettings.read();
-        if (!alive || version !== loadVersion) return;
-
+    const observer = observeSettingsSnapshots({
+      async subscribe(changed, isActive) {
+        const stops = await Promise.all([
+          listen("settings-changed", changed).catch(error => {
+            if (isActive()) console.error(error);
+          }),
+          listen<{ themes: unknown }>("custom-themes-changed", event => {
+            if (!isActive()) return;
+            try { replaceCustomThemes(event.payload.themes); }
+            catch (error) { console.warn("[theme] Invalid theme update", error); }
+          }).catch(error => {
+            if (isActive()) console.warn("[theme] Failed to subscribe to theme updates", error);
+          }),
+        ]);
+        return () => { stops.forEach(stop => stop?.()); };
+      },
+      async read() {
+        const catalog = getCustomThemes();
+        return { result: await desktopSettings.read(), catalog };
+      },
+      publish({ result, catalog }) {
         if (catalog === getCustomThemes()) loadCustomThemesFromSettings(result);
         setAppSettings(result);
         if (result["app.hotkey"] !== undefined) setHotkey(result["app.hotkey"]);
 
-        const loadedTheme = result["app.theme"] || "mica";
-        const loadedColorMode = result["app.color_mode"] || "system";
-
-        setTheme(loadedTheme);
-        setColorMode(loadedColorMode);
-        setCompactMode(result["app.compact_mode"] === "true");
+        const theme = result["app.theme"] || "mica";
+        const colorMode = result["app.color_mode"] || "system";
+        const compact = result["app.compact_mode"] === "true";
+        setTheme(theme);
+        setColorMode(colorMode);
+        setCompactMode(compact);
 
         try {
-          localStorage.setItem("dezirclip_theme", loadedTheme);
-          localStorage.setItem("dezirclip_color_mode", loadedColorMode);
-          localStorage.setItem(
-            "dezirclip_compact_mode",
-            result["app.compact_mode"] === "true" ? "true" : "false"
-          );
-        } catch {
-          // Ignore localStorage errors
-        }
+          localStorage.setItem("dezirclip_theme", theme);
+          localStorage.setItem("dezirclip_color_mode", colorMode);
+          localStorage.setItem("dezirclip_compact_mode", String(compact));
+        } catch { /* The startup cache may be unavailable. */ }
 
-        if (result["app.language"]) {
-          setLanguage(result["app.language"] as Locale);
-        }
-
+        if (result["app.language"]) setLanguage(result["app.language"] as Locale);
         setSettings(result);
-      } catch (e) {
-        console.error(e);
-      }
-    };
-
-    void loadSettings();
-
-    (async () => {
-      try {
-        const off = await listen("settings-changed", () => {
-          void loadSettings();
-        });
-        if (alive) cleanups.push(off); else off();
-      } catch (e) {
-        console.error(e);
-      }
-    })();
-
-    void (async () => {
-      try {
-        const off = await listen<{ themes: unknown }>("custom-themes-changed", event => {
-          if (!alive) return;
-          try { replaceCustomThemes(event.payload.themes); }
-          catch (error) { console.warn("[theme] Invalid theme update", error); }
-        });
-        if (alive) cleanups.push(off); else off();
-      } catch (error) { console.warn("[theme] Failed to subscribe to theme updates", error); }
-    })();
-
-    return () => {
-      alive = false;
-      for (const cleanup of cleanups) cleanup();
-    };
+      },
+      readFailed: error => console.error(error),
+      subscriptionFailed: error => console.error(error),
+    });
+    return observer.stop;
   }, [setAppSettings, setHotkey, setTheme, setColorMode, setCompactMode, setLanguage]);
 
   return settings;

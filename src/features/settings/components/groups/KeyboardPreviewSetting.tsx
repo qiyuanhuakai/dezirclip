@@ -10,7 +10,7 @@ export default function KeyboardPreviewSetting({ t, arrowKeySelection }: {
     t: (key: string) => string;
     arrowKeySelection: boolean;
 }) {
-    const { preferences, ready, error } = usePreviewPreferences();
+    const { preferences, ready, error, reload } = usePreviewPreferences();
     const [controller] = useState(createPreviewSettings);
     const { saving, failed } = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
     useEffect(() => () => controller.retire(), [controller]);
@@ -20,6 +20,7 @@ export default function KeyboardPreviewSetting({ t, arrowKeySelection }: {
         void controller.change({ key: "keyboardEnabled", value: enabled }, {
             isCurrent: () => getMainSettingsInstance() === host && (!access || access.isCurrent()),
             write: () => savePreviewPreference("keyboardEnabled", enabled),
+            reload,
         });
     };
     return <>
