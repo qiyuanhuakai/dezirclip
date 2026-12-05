@@ -1177,6 +1177,25 @@ MyGo 还验证了固定渲染器显示。Tauri 用第二份配置复现 PATH 指
 `g5-tools-status-evidence.zip`，SHA-256 为
 `0e0b698251283f75808e0c04f168ac191dbc7c6d2a0c0aa819afdf5d02f7eeed`。
 
+#### U6 工具页的设置状态
+
+产品提交 `bded2294` 删除了 WebView 工具页对截图、快速粘贴、OCR 和三个快捷键
+的本地副本。控件从主设置快照读取。截图、快贴和快捷键等待确认写入，OCR 沿用
+通用设置写入的即时显示及失败读回。只在缺少快捷键字段时显示默认键位，已保存的
+空值显示「未设置」。工具页外层复用组件库的设置卡片。
+
+生产浏览器测试在旧版复现了 Host 刷新后截图开关仍然勾选，修复后同时核对三个开关
+收到新值时零写入、手动操作各发出一次写入以及 OCR 写入拒绝后的恢复。
+Windows x64 实际 WebView2 `158.0.4370.61` 在宽栏和窄窗两种布局调用真实
+Tauri 写入入口，再显式发送应用的设置刷新事件。两次运行均核对了同一控件实例显示新值、
+三个开关实际写入 SQLite，以及三个快捷键中空值和新键位的展示。窄窗的设置卡片标题
+在可访问性检查中仍为不可聚焦的容器。
+
+开发 CI 首次通过，用时约 4 分 39 秒。原始复现、修复后浏览器日志、实际 WebView2
+运行入口和收据保存在 `u6-windows-webview2-tool-settings-bded2294.zip`，
+SHA-256 为 `d2d52246eb126d6499a5ade940fa0cb6cbd9018cc06946894cdc330bdb69c93c`。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47540201017)
+
 ### G5 WebView 历史列表组合
 
 DezirClip `af1b5321` 直接使用组件库的 `VirtualList`。应用提供桌面历史标识、
