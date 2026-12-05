@@ -1223,7 +1223,7 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 DezirClip `fe324d76` 的 WebView 和 MyGo Native 使用 Deziro UI `cb8b0b3`
 的通用行内确认。产品提供规则类型、来源、提示文案、授权及实际删除。
 规则卡片可填充任意资料和操作。WebView 的检测开关和多行输入也已使用基础控件，
-并保留原主题样式和草稿读写。Native 的检测与多行输入仍沿用兼容样式入口。
+并保留原主题样式和草稿读写。Native 检测开关和多行输入的后续迁移见下一节。
 
 组件库独立的文件筛选示例验证取消时归还焦点、确认内容关联和相邻操作可用。
 两平台组件库验收和产品开发 CI 均首轮通过。验收包的 212 项编译输出与产品
@@ -1239,6 +1239,23 @@ DezirClip `fe324d76` 的 WebView 和 MyGo Native 使用 Deziro UI `cb8b0b3`
 Windows 的实际规则交互仍待复验。脚本、包和记录见
 `g5-privacy-rules-fe324d76.zip`，SHA-256 为
 `06bc18a4eb74b83013663b0fc029f19fec1fb467ac54a757f5a12dd2c8640861`。
+
+### G5 MyGo Native 的隐私检测和多行输入
+
+DezirClip `2cc3c00c` 固定 Deziro UI Native `6706f30`，隐私检测使用通用
+开关组，来源排除和自定义规则使用通用可调高度多行输入。组件库负责语义、
+键盘开关及纵向拖动。产品负责检测选项、草稿和写入时机。
+
+组件库独立项目设置示例验证 Tab 和空格键、禁用选项、连续拖动、最小高度、
+取消回滚及拖动后的编辑。产品在隔离 X11 和专用 Secret Service 中验证邮件
+检测开关用空格关闭和恢复，两次均持久化且无障碍状态同步。自定义规则在编辑器
+从 80 像素拖到 122 像素前后均自动保存，来源排除离开输入框后保存，原窗口 ID
+保留。Windows x64 构建及双平台 Go 测试通过。Windows GUI 操作仍待复验。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47498742325) ·
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47499166808)
+
+本地验收脚本、构建证明和运行回执见 `g5-native-privacy-fields-2cc3c00c.zip`，
+SHA-256 为 `e4d941ec1300f7f41c78df92e4deaf6496e9cae369eeba2d1a4ee1147985db3b`。
 
 ### G5 MyGo Native 的确认、条目编辑与备份对话框
 
