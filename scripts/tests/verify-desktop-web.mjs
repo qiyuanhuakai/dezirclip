@@ -865,7 +865,10 @@ try {
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   const characterStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
     Array.from(sheet.cssRules).some(rule => rule.selectorText === ".emoji-grid")));
+  const sharedPanelStylesCount = () => page.evaluate(() => Array.from(document.styleSheets).filter(sheet =>
+    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".deziro-virtual-picker")).length);
   assert.equal(await characterStylesLoaded(), false, "history and Settings should defer character styles");
+  assert.equal(await sharedPanelStylesCount(), 0);
   const [catalog] = await Promise.all([
     page.waitForResponse(response => /\/assets\/emoji-[^/]+\.json$/.test(response.url()), { timeout: 5000 }),
     page.getByTitle("Stickers", { exact: true }).click({ timeout: 5000 }),
@@ -875,6 +878,7 @@ try {
   assert.equal(await emoji.getAttribute("data-deziro-theme"), "liquid-glass");
   assert.equal(await emoji.getAttribute("data-mode"), "dark");
   assert.equal(await characterStylesLoaded(), true);
+  assert.equal(await sharedPanelStylesCount(), 1);
   const emojiTab = emoji.getByRole("tab", { name: "Emoji", exact: true });
   const tabStyle = target => target.evaluate(tab => {
     const { backgroundColor, borderWidth, borderTopLeftRadius, cursor } = getComputedStyle(tab);
@@ -2160,6 +2164,7 @@ try {
   await importedTag.waitFor();
   assert.equal(await page.locator(".tag-manager-theme").count(), 0);
   await page.waitForFunction(() => getComputedStyle(document.querySelector(".tag-manager-rail [aria-current]")).cursor === "crosshair");
+  assert.equal(await sharedPanelStylesCount(), 1, "visiting both panels should load the shared controls once");
   await page.setViewportSize(importedViewport);
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);

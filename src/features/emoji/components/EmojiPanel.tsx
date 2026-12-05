@@ -24,6 +24,7 @@ import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPrevi
 import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
+import "@deziro/ui-react/styles/core.css";
 import "../../../styles/emoji.css";
 
 interface EmojiPanelProps {

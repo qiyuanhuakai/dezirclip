@@ -1,5 +1,4 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-@import "@deziro/ui-react/styles/core.css";
 @import "@deziro/ui-react/styles/components/navigation-rail.css";
 
 .tag-manager-theme {
@@ -90,7 +89,7 @@
   color: var(--deziro-muted);
 }
 
-.tag-manager-theme .deziro-search-input {
+.tag-manager-theme .deziro-field-input.deziro-search-input {
   min-block-size: 0;
   block-size: 30px;
   padding-inline: 27px 6px;

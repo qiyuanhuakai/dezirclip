@@ -30,6 +30,7 @@ import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controlle
 
 import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
 import { TagPickerTrigger, TagSearchField, TagToolbar, TagToolbarTitle } from "@deziro/ui-react/components/TagToolbar";
+import "@deziro/ui-react/styles/core.css";
 import "../../../styles/main-tag-manager.css";
 
 const QrCodeDialog = lazy(() => import('../../clipboard/components/QrCodeDialog'));
