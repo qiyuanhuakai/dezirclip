@@ -105,13 +105,18 @@ func (p *pinnedPreview) view(c *ui.Context) {
 	a.Opacity = p.opacity.value
 	kit := a.kit()
 	a.panel(c).Children(func() {
-		options := a.toolbarOptions(true)
-		options.OnClose = func() { p.window.Update(p.window.Close) }
+		options := a.toolbarOptions(true, uikit.ViewerToolbarAction{
+			Label: a.Close, Icon: "pin", Active: true, Run: func() { p.window.Update(p.window.Close) },
+		})
 		var bitmap *ui.Bitmap
 		if p.body != nil {
 			bitmap = p.body.mediaBitmap()
 			if bitmap != nil && p.video.player == nil {
-				options.Image = &p.imageView
+				scale, fit := p.imageView.Zoom()
+				options.Zoom = &uikit.ViewerMagnification{
+					Labels: uikit.ImageZoomLabels{In: a.ZoomIn, Out: a.ZoomOut, Actual: a.Actual, Fit: a.Fit, FitLabel: a.FitLabel},
+					Scale:  scale, Fit: fit, Change: p.imageView.SetZoom,
+				}
 			}
 		}
 		p.opacity.drawToolbar(c, a, options)

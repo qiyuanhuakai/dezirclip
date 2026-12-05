@@ -31,7 +31,11 @@ try {
     const pagedHistory = params.has("paged-history");
     const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
-    const windowLabel = region ? "region-select" : quickPaste ? "quick-paste" : "main";
+    const compactPreview = params.get("window") === "compact-preview";
+    const pinnedPreview = compactPreview && params.has("pinned");
+    const windowLabel = region ? "region-select" : quickPaste ? "quick-paste" :
+      pinnedPreview ? "pinned-preview-01234567-89ab-cdef-0123-456789abcdef" : compactPreview ? "compact-preview" : "main";
+    window.__dezirclipPreviewCalls = [];
     const cliConflict = params.has("cli-path-conflict");
     let cliReady = false;
     const cliCalls = { registrations: 0, guides: [] };
@@ -137,6 +141,19 @@ try {
         callbacks.get(id)?.({ event: "privacy-state-changed", id, payload: null });
       }
     };
+    window.__dezirclipSmokeDispatch = (event, payload) => {
+      for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+    };
+    window.__dezirclipMountPreview = () => {
+      const name = "compact-preview-update";
+      const ids = nativeEvents.get(name);
+      if (!ids?.length) return false;
+      const request = { requestId: "preview-smoke", id: 801, privacyEpoch: epoch, expectedHostInstanceId: "web-smoke",
+        allowSensitive: false, language: "en", theme, colorMode: "dark", richTextSnapshotPreview: false,
+        pinned: pinnedPreview, maxWidth: 540, maxHeight: 540 };
+      for (const id of ids) callbacks.get(id)?.({ event: name, id, payload: request });
+      return true;
+    };
     window.__TAURI_INTERNALS__ = {
       metadata: {
         currentWindow: { label: windowLabel },
@@ -145,6 +162,23 @@ try {
       transformCallback(callback) { callbacks.set(++listenerId, callback); return listenerId; },
       unregisterCallback(id) { callbacks.delete(id); },
       invoke: async (command, args) => {
+        if (compactPreview) {
+          if (command === "plugin:window|get_all_windows") return ["main", windowLabel];
+          if (command === "get_history_resource_preview" || command === "get_privacy_entry") {
+            if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch)
+              throw new Error("Stale window preview request");
+            const tile = document.createElement("canvas");
+            tile.width = 32;
+            tile.height = 24;
+            tile.getContext("2d").fillRect(0, 0, 32, 24);
+            return { ...image(args.id), content: tile.toDataURL("image/png"), source_app: "Synthetic drawing" };
+          }
+          if (command === "plugin:event|emit_to" || command === "plugin:window|close"
+            || command === "plugin:window|start_dragging") {
+            window.__dezirclipPreviewCalls.push({ command, ...args });
+            return null;
+          }
+        }
         if (regionSession) {
           if (command === "notify_auxiliary_window_ready") {
             regionCalls.ready.push(args.generation);
@@ -1247,6 +1281,42 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeRegion.park.length === 1);
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRegion.crop), []);
   console.log("Verified region selection across six local themes and the custom CSS compatibility route");
+
+  for (const pinned of [false, true]) {
+    const url = new URL(server.resolvedUrls.local[0]);
+    url.searchParams.set("window", "compact-preview");
+    if (pinned) url.searchParams.set("pinned", "1");
+    await page.goto(url.toString());
+    await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
+    const toolbar = page.getByRole("toolbar");
+    const slider = toolbar.getByRole("slider");
+    await slider.waitFor({ timeout: 5000 });
+    await slider.press("End");
+    await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "100");
+    const zoom = toolbar.getByRole("group");
+    if (pinned) {
+      await page.evaluate(() => window.__dezirclipSmokeDispatch("compact-preview-presented", { requestId: "preview-smoke" }));
+      const title = toolbar.locator("[data-draggable]");
+      assert.equal(await title.evaluate(element => getComputedStyle(element).cursor), "move");
+      const actual = zoom.getByRole("button", { name: "Actual size (100%)" });
+      await actual.press("Enter");
+      assert.equal(await zoom.getByRole("status").textContent(), "100%");
+      await zoom.getByRole("button", { name: "Zoom in" }).press("Space");
+      assert.equal(await zoom.getByRole("status").textContent(), "125%");
+      await zoom.getByRole("button", { name: "Fit to window" }).click();
+      assert.equal(await zoom.getByRole("status").textContent(), "Fit");
+      await toolbar.getByRole("button", { name: "Close preview" }).press("Enter");
+      await page.waitForFunction(() => window.__dezirclipPreviewCalls.some(call => call.command === "plugin:window|close"));
+    } else {
+      assert.equal(await zoom.count(), 0);
+      const pin = toolbar.getByRole("button", { name: "Pin this preview" });
+      await pin.press("Enter");
+      assert.ok(await pin.isDisabled());
+      await page.waitForFunction(() => window.__dezirclipPreviewCalls.some(call =>
+        call.event === "compact-preview-pin" && call.payload.requestId === "preview-smoke"));
+    }
+  }
+  console.log("Verified hover and pinned preview toolbar controls and window requests");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

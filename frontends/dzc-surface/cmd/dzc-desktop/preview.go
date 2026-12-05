@@ -203,16 +203,21 @@ func (a previewAppearance) kit() uikit.Kit {
 	return uikit.Kit{Mode: "light"}
 }
 
-func (a previewAppearance) toolbarOptions(pinned bool) uikit.PreviewToolbarOptions {
+func (a previewAppearance) toolbarOptions(pinned bool, actions ...uikit.ViewerToolbarAction) uikit.ViewerToolbarOptions {
 	title := a.Title
 	if title == "" {
 		title = "DezirClip"
 	}
-	return uikit.PreviewToolbarOptions{
-		Title: title, PinLabel: a.Pin, CloseLabel: a.Close, DragLabel: a.Drag,
-		OpacityLabel: a.OpacityLabel, Pinned: pinned,
-		ImageLabels: uikit.ImageZoomLabels{In: a.ZoomIn, Out: a.ZoomOut, Actual: a.Actual, Fit: a.Fit, FitLabel: a.FitLabel},
+	return uikit.ViewerToolbarOptions{
+		Title: title, DragLabel: a.Drag, OpacityLabel: a.OpacityLabel, Movable: pinned, Actions: actions,
 	}
+}
+
+func (a previewAppearance) hoverToolbarOptions(pending bool, onPin, onClose func()) uikit.ViewerToolbarOptions {
+	return a.toolbarOptions(false,
+		uikit.ViewerToolbarAction{Label: a.Pin, Icon: "pin", Disabled: pending, Run: onPin},
+		uikit.ViewerToolbarAction{Label: a.Close, Icon: "close", Run: onClose},
+	)
 }
 
 func (p *Preview) ShowEntry(ctx context.Context, sequence uint64, id int64, instance string, epoch uint64, reveal bool, placement previewPlacement, appearance previewAppearance) {
@@ -466,9 +471,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Placement: side, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func(c *ui.Context) {
 			appearance.Opacity = opacity.value
 			appearance.panel(c).Children(func() {
-				options := appearance.toolbarOptions(false)
-				options.PinPending = pinning
-				options.OnClose = func() {
+				closePreview := func() {
 					if !pinning {
 						main.Update(func() {
 							if p.flyout.Current(request) {
@@ -477,7 +480,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 						})
 					}
 				}
-				options.OnPin = func() {
+				pinPreview := func() {
 					if pinning || !p.flyout.Current(request) || p.window == nil {
 						return
 					}
@@ -498,6 +501,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 						})
 					}()
 				}
+				options := appearance.hoverToolbarOptions(pinning, pinPreview, closePreview)
 				opacity.drawToolbar(c, appearance, options)
 				body.metadata(c, appearance.Language)
 				if failed {

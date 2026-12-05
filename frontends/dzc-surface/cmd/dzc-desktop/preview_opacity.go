@@ -57,7 +57,7 @@ func (o *previewOpacityControl) reload() {
 	}()
 }
 
-func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, options uikit.PreviewToolbarOptions) {
+func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, options uikit.ViewerToolbarOptions) {
 	if options.OpacityLabel != "" {
 		options.Opacity = &o.slider
 		options.OnOpacityChange = func(value float64) {
@@ -74,7 +74,7 @@ func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, 
 			}
 		}
 	}
-	a.kit().PreviewToolbar(c, options)
+	a.kit().ViewerToolbar(c, options)
 	if o.failed {
 		ui.Text(c, a.Failed)
 	}

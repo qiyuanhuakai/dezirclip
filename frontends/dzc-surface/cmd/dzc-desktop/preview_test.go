@@ -24,7 +24,7 @@ func TestPreviewTooltipPaintsOpaqueTextOnTransparentRoot(t *testing.T) {
 			opacity := previewOpacityControl{value: 65, slider: 65}
 			view := ui.NewTester(func(c *ui.Context) {
 				a.panel(c).Children(func() {
-					opacity.drawToolbar(c, a, a.toolbarOptions(false))
+					opacity.drawToolbar(c, a, a.hoverToolbarOptions(false, nil, nil))
 				})
 			}, 360, 160)
 			before := image.NewRGBA(view.Image().Bounds())
