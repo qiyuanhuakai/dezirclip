@@ -1466,11 +1466,21 @@ DezirClip `ba207d0b` 固定到组件库 React 包子目录的 `303ff58`。主历
 同一提交的实际 Tauri 程序嵌入生产前端，在私有 X11 会话的 350 × 500 CSS px 视口
 复验 Liquid Glass 浅色。右击后，主菜单与两个子菜单均完整落在视口内，隐私和文本
 转换子菜单都向左展开，与主菜单留出 4 px 间隔。Escape 从子菜单还原到父菜单项，
-再回到卡片，实体鼠标点击二维码会生成实际图像。Windows WebView2 使用上一节的
-历史采样记录，本次实际窗口采样范围为 X11。
+再回到卡片，实体鼠标点击二维码会生成实际图像。
 
-证据归档为 `g5-webview-menu-host-ba207d0b.zip`，SHA-256 为
+X11 证据归档为 `g5-webview-menu-host-ba207d0b.zip`，SHA-256 为
 `c54da4fecc57454d26ae14bde487cf77672404c7b387083ccd05fd470ce2d79a`。
+
+Windows x64 使用 `61dae881` 的 Tauri 程序、嵌入的生产前端、隔离 Service 与
+WebView2 `158.0.4370.61`，在 234 × 340 CSS px 视口覆盖六套主题的明暗模式。
+12 个变体均通过主菜单宿主检查、两个子菜单的边界与焦点检查，以及真实二维码生成。
+在 Mica 深色下另验证标签卡片的菜单挂到标签页浮层宿主，Escape 返回原卡片。
+液态玻璃浅色、平白深色、科幻深色、复古浅色的计算样式与 `6cccafc3` 的记录逐项
+匹配，比较范围为背景、圆角、阴影和模糊。
+
+Windows 原始回执、执行脚本与四项样式对照归档为
+`g5-webview-menu-windows-61dae881.zip`，SHA-256 为
+`4e6396f3079d0d5f04e290941c7ba40b5878f4a6553bcdc1bb3dc69d0c72fd47`。
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47508800401) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47508252468)
 
