@@ -233,7 +233,7 @@ packages:
     engines: {node: '>=20.19.0'}
 
   '@deziro/ui-react@https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/981dc0ef92c3ddf0d74983e54d10e04f2fadbe5c#path:packages/ui-react':
-    resolution: {gitHosted: true, integrity: sha512-Jl6MJ0wyO4QJM8lFkPTGP6572InGUxuEy49sVJtqltcfruQhRhPZVw8bWU3RNvI3UfPkVSkTlmDwkMfkAL8xcg==, tarball: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/981dc0ef92c3ddf0d74983e54d10e04f2fadbe5c}
+    resolution: {gitHosted: true, integrity: sha512-Jl6MJ0wyO4QJM8lFkPTGP6572InGUxuEy49sVJtqltcfruQhRhPZVw8bWU3RNvI3UfPkVSkTlmDwkMfkAL8xcg==, path: packages/ui-react, tarball: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/981dc0ef92c3ddf0d74983e54d10e04f2fadbe5c}
     version: 0.4.1
     peerDependencies:
       react: ^19.0.0
