@@ -17,6 +17,11 @@ const clearLink = () => {
   blobUrl = null;
 };
 
+/** Keep the stylesheet-link fallback after styles loaded by a lazy view. */
+export const restoreImportedThemeOrder = (): void => {
+  if (link?.parentElement === document.head && link.nextElementSibling) document.head.append(link);
+};
+
 /** The caller supplies CSS already checked by the shared package validator. */
 export const applyImportedThemeCss = (css: string | null): void => {
   if (css === null) {

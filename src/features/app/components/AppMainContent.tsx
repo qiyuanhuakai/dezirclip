@@ -16,9 +16,14 @@ import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
+import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "../../../styles/main-history.css";
 
-const SettingsPanel = lazy(() => import("../../settings/components/SettingsPanel"));
+const SettingsPanel = lazy(async () => {
+  const panel = await import("../../settings/components/SettingsPanel");
+  restoreImportedThemeOrder();
+  return panel;
+});
 const TagManager = lazy(() => import("../../tag/components/TagManager"));
 const EmojiPanel = lazy(() => import("../../emoji/components/EmojiPanel"));
 

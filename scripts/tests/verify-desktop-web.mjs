@@ -17,6 +17,7 @@ try {
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   await page.addInitScript(() => {
     const params = new URLSearchParams(location.search);
+    if (params.has("use-theme-link")) Object.defineProperty(CSSStyleSheet.prototype, "replaceSync", { value: undefined });
     const customRegion = params.get("window") === "region-select";
     const region = customRegion || location.pathname.endsWith("/region-select.html");
     const customQuickPaste = params.get("window") === "quick-paste" && !location.pathname.endsWith("/quick-paste.html");
@@ -373,7 +374,8 @@ try {
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
-                "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }",
+                "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
+                ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
@@ -2069,6 +2071,7 @@ try {
   assert.deepEqual([wallpaper.blur, wallpaper.behind], ["none", "none"]);
 
   shellUrl.searchParams.set("main-shell", "custom");
+  shellUrl.searchParams.set("use-theme-link", "1");
   await page.goto(shellUrl.href);
   await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
     getComputedStyle(document.querySelector("#root")).backgroundColor === "rgb(26, 40, 61)");
@@ -2084,6 +2087,15 @@ try {
   assert.equal(await customSettings.locator("xpath=..").getAttribute("data-settings-theme"), null);
   assert.equal(await customSettings.locator(".settings-group-slot .settings-group").first()
     .evaluate(card => getComputedStyle(card).backgroundColor), "rgb(41, 52, 63)");
+  const themeLink = page.locator('head link[data-dezirclip-theme="custom"]');
+  assert.equal(await themeLink.count(), 1);
+  await page.getByRole("button", { name: "Data Management", exact: true }).click();
+  await page.getByRole("button", { name: "Export Clipboard History", exact: true }).click();
+  const importedBackup = page.getByRole("dialog", { name: "Export Clipboard History", exact: true });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".data-modal-content")).backgroundColor === "rgb(37, 57, 77)");
+  assert.equal(await importedBackup.locator(".data-modal-content").evaluate(panel => getComputedStyle(panel).borderRadius), "19px");
+  await page.keyboard.press("Escape");
+  await importedBackup.waitFor({ state: "detached" });
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
