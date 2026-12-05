@@ -360,13 +360,6 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				return
 			}
 			row := n.history.Row(cell.Index)
-			pinLabel := n.text("pin", "Pin entry")
-			pinIcon := "pin"
-			if row.IsPinned {
-				pinLabel = n.text("unpin", "Unpin entry")
-				pinIcon = "unpin"
-			}
-			actions := make([]uikit.HeaderAction, 0, 6)
 			if nativeConcealed(row) {
 				n.revealTaggedRow(row, generation)
 			}
@@ -376,6 +369,38 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 			}
 			summary, placeholder := n.cardPresentation(row, protected)
 			contentVisible := !nativeConcealed(row) || protected != nil
+			options := uikit.ItemCardOptions{
+				Heading: row.SourceApp, Detail: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
+				Placeholder: placeholder, Marked: row.IsPinned, Compact: compact, Muted: !contentVisible,
+				Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
+				Rich: n.cardRichText(row, protected), Media: n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
+				Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
+			}
+			if batch != nil {
+				focus := n.focusList && cell.Index == n.history.SelectedIndex()
+				selectionLabel := summary
+				if selectionLabel == "" {
+					selectionLabel = placeholder
+				}
+				kit.SelectableItemCard(cell.Context, options, controls.RowSelection{
+					TargetLabel: selectionLabel,
+					Label:       n.text("tag_select_entry") + ": " + selectionLabel,
+					Checked:     batch.model.Includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
+					Focus: focus, OnToggle: func() { n.toggleTagBatchRow(batch, row.Id, generation) },
+					OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index, key) },
+				})
+				if focus {
+					n.focusList = false
+				}
+				return
+			}
+			pinLabel := n.text("pin", "Pin entry")
+			pinIcon := "pin"
+			if row.IsPinned {
+				pinLabel = n.text("unpin", "Unpin entry")
+				pinIcon = "unpin"
+			}
+			actions := make([]uikit.HeaderAction, 0, 6)
 			if entryedit.SupportsKind(row.ContentType) && contentVisible {
 				actions = append(actions, uikit.HeaderAction{Icon: "edit", Label: n.text("edit_item"),
 					Disabled: !n.canOpenHistoryDialog(),
@@ -394,62 +419,23 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 				uikit.HeaderAction{Icon: "hide", Label: n.text("delete", "Delete entry"), Disabled: n.mutating,
 					Run: func() { n.requestRowDeletion(row, generation) }},
 			)
-			if batch != nil {
-				focus := n.focusList && cell.Index == n.history.SelectedIndex()
-				selectionLabel := summary
-				if selectionLabel == "" {
-					selectionLabel = placeholder
-				}
-				kit.SelectableHistoryCard(cell.Context, uikit.HistoryCardOptions{
-					Source: row.SourceApp, Time: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
-					Placeholder: placeholder,
-					Pinned:      row.IsPinned, Compact: compact, Concealed: !contentVisible,
-					TextSize: float32(itemSize), Match: n.history.Filter().Query, Width: width,
-					Rich:  n.cardRichText(row, protected),
-					Media: n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
-					Tags:  n.cardTags(row.Tags), TagSize: float32(tagSize),
-				}, controls.RowSelection{
-					TargetLabel: selectionLabel,
-					Label:       n.text("tag_select_entry") + ": " + selectionLabel,
-					Checked:     batch.model.Includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
-					Focus: focus, OnToggle: func() { n.toggleTagBatchRow(batch, row.Id, generation) },
-					OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index, key) },
-				})
-				if focus {
-					n.focusList = false
-				}
-				return
-			}
 			status, details := n.cardOCR(cell.Context, kit, row, protected, generation)
-			options := uikit.HistoryCardOptions{
-				Source: row.SourceApp, Time: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
-				Placeholder: placeholder,
-				Pinned:      row.IsPinned, Selected: cell.Selected(), Compact: compact, First: cell.Index == first,
-				Match:        n.history.Filter().Query,
-				Concealed:    !contentVisible,
-				TextSize:     float32(itemSize),
-				TagSize:      float32(tagSize),
-				Tags:         n.cardTags(row.Tags),
-				Width:        width,
-				Rich:         n.cardRichText(row, protected),
-				Media:        n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
-				MetaTrailing: status,
-				Details:      details,
-				Reorder:      n.pinReorderGrip(row, cell.Index, generation, reorderPins, func() { draggingPin = true }),
-				Activate: func() {
-					if n.fileGesture.takeClick(row.Id) {
-						return
-					}
-					n.rowAction(row, generation, history.Paste)
-					n.resetPreviewSelection()
-				},
-				Actions: actions,
+			options.Selected, options.First = cell.Selected(), cell.Index == first
+			options.MetaTrailing, options.Details = status, details
+			options.Reorder = n.pinReorderGrip(row, cell.Index, generation, reorderPins, func() { draggingPin = true })
+			options.Activate = func() {
+				if n.fileGesture.takeClick(row.Id) {
+					return
+				}
+				n.rowAction(row, generation, history.Paste)
+				n.resetPreviewSelection()
 			}
+			options.Actions = actions
 			var card ui.Element
 			if n.tagLibrary != nil {
-				card = kit.InsetHistoryCard(cell.Context, options)
+				card = kit.InsetItemCard(cell.Context, options)
 			} else {
-				card = kit.HistoryCard(cell.Context, options)
+				card = kit.ItemCard(cell.Context, options)
 			}
 			if reorderPins && row.Id > 0 && row.IsPinned {
 				draggingPin = n.pinDropTarget(cell.Context, card, row, generation) || draggingPin

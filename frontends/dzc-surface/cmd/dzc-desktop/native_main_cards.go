@@ -110,7 +110,7 @@ func (n *nativeMain) cardPresentation(row protocol.DesktopEntry, body *nativePro
 type nativeCardMedia struct {
 	image       ui.ImageSource
 	attachments []uikit.PreviewAttachment
-	rich        *uikit.HistoryRichText
+	rich        *uikit.ItemCardRichText
 	summary     string
 	failed      bool
 }
@@ -171,7 +171,7 @@ const (
 	historyRichImageDimension = 480
 )
 
-func (n *nativeMain) cardRichText(row protocol.DesktopEntry, protected *nativeProtectedBody) *uikit.HistoryRichText {
+func (n *nativeMain) cardRichText(row protocol.DesktopEntry, protected *nativeProtectedBody) *uikit.ItemCardRichText {
 	if row.ContentType != "rich_text" {
 		return nil
 	}
@@ -297,7 +297,7 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 				preview.image = decodePreviewSource(result.Content, historyImageEncodedLimit)
 			case result.HtmlContent == nil:
 			case row.ContentType == "rich_text":
-				preview.rich = uikit.ParseHistoryRichText(*result.HtmlContent)
+				preview.rich = uikit.ParseItemCardRichText(*result.HtmlContent)
 			default:
 				preview.attachments = parsePreviewAttachments(*result.HtmlContent, result.Preview)
 			}
@@ -309,16 +309,16 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 	return nativeCardMedia{}, false
 }
 
-func (n *nativeMain) cardTags(labels []string) []uikit.HistoryTag {
+func (n *nativeMain) cardTags(labels []string) []uikit.ItemCardBadge {
 	if len(labels) == 0 {
 		return nil
 	}
 	if n.cardTagColors == nil && !n.readingTagColors && n.session != nil {
 		n.loadCardTagColors()
 	}
-	results := make([]uikit.HistoryTag, 0, len(labels))
+	results := make([]uikit.ItemCardBadge, 0, len(labels))
 	for _, name := range labels {
-		results = append(results, uikit.HistoryTag{Name: name, Color: n.cardTagColor(name)})
+		results = append(results, uikit.ItemCardBadge{Name: name, Color: n.cardTagColor(name)})
 	}
 	return results
 }

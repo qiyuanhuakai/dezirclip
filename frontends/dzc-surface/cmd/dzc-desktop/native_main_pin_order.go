@@ -35,7 +35,7 @@ func (n *nativeMain) canReorderVisiblePins() bool {
 	return false
 }
 
-func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, generation uint64, enabled bool, onDrag func()) *uikit.HistoryReorder {
+func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, generation uint64, enabled bool, onDrag func()) *uikit.ItemCardReorder {
 	if !enabled || row.Id <= 0 || !row.IsPinned {
 		return nil
 	}
@@ -44,7 +44,7 @@ func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, genera
 	if focus {
 		n.pinFocus = nativePinSource{}
 	}
-	return &uikit.HistoryReorder{
+	return &uikit.ItemCardReorder{
 		Label: n.text("native_pin_reorder"),
 		Value: source, Disabled: n.mutating || n.history.Failed(), Focus: focus,
 		OnDrag: onDrag,
