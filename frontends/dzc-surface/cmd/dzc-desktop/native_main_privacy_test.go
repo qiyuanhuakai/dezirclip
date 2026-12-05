@@ -37,8 +37,14 @@ func TestNativePrivacyRuleConfirmationStaysInItsCard(t *testing.T) {
 	if _, ok := view.Find(n.text("privacy_rule_delete_title")); !ok {
 		t.Fatal("inline confirmation is missing its accessible group label")
 	}
-	if err := view.Click(n.text("cancel")); err != nil {
-		t.Fatal(err)
+	view.Frame()
+	if !view.Focused(n.text("cancel")) {
+		t.Fatal("the inline confirmation did not focus its safe action")
+	}
+	view.Key(0, ui.KeyEscape)
+	view.Frame()
+	if !view.Focused(removeLabel) {
+		t.Fatal("cancelling the inline confirmation did not restore its originating action")
 	}
 	if state := n.privacyRules.View(); state.Confirmation != "" || len(state.Rules) != 2 {
 		t.Fatal("cancel should leave the rule in the list")

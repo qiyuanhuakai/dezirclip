@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyrules"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -436,7 +437,7 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context) {
 		total := len(rules.Rules)
 		count = &total
 	}
-	kit.PrivacyRulesHeading(c, n.text("privacy_rules_title"), count)
+	kit.SettingsListHeading(c, n.text("privacy_rules_title"), count)
 	switch {
 	case !rules.Started || rules.Loading:
 		ui.Text(c, n.text("privacy_rules_loading")).TextColor(c.Theme().TextMuted).Wrap()
@@ -455,7 +456,7 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context) {
 		} else if width >= 700 {
 			columns = 2
 		}
-		kit.PrivacyRuleGrid(c, columns, func() {
+		kit.SettingsCardGrid(c, columns, func() {
 			for _, rule := range rules.Rules {
 				ui.Column(c.Key(rule.Id)).FillWidth().Transition(nativePanelEnter).Children(func() {
 					n.drawPrivacyRule(c, kit, rule)
@@ -498,16 +499,23 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol
 			c.Invalidate()
 		}
 	}
-	kit.PrivacyRuleCard(c, uikit.PrivacyRuleCardOptions{
-		Title: name, Source: source, Scope: scope,
-		Identifier:  n.text("privacy_rule_identifier") + " " + rule.Id[:min(8, len(rule.Id))],
-		Created:     n.text("privacy_rule_created") + " " + stamp,
-		RemoveLabel: remove, CancelLabel: n.text("cancel"), ConfirmLabel: n.text("privacy_rule_delete_title"),
-		Prompt: strings.ReplaceAll(prompt, "{source}", source), Confirming: n.privacyRules.View().Confirmation == rule.Id,
-		Disabled:        n.mutating || n.privacyDialog != nil,
-		OnRequestRemove: func() { confirm(rule.Id) },
-		OnCancel:        func() { confirm("") },
-		OnConfirm:       func() { n.removePrivacyRule(rule.Id) },
+	kit.SettingsInformationCard(c, uikit.SettingsInformationCardOptions{
+		Title: name, Detail: source, Description: scope,
+		Metadata: []string{
+			n.text("privacy_rule_identifier") + " " + rule.Id[:min(8, len(rule.Id))],
+			n.text("privacy_rule_created") + " " + stamp,
+		},
+		Actions: func() {
+			kit.SettingsInlineConfirmation(c, controls.InlineConfirmationOptions{
+				Open: n.privacyRules.View().Confirmation == rule.Id, Label: n.text("privacy_rule_delete_title"),
+				Prompt:       strings.ReplaceAll(prompt, "{source}", source),
+				TriggerLabel: remove, OnRequest: func() { confirm(rule.Id) },
+				DialogActionsOptions: controls.DialogActionsOptions{
+					CancelLabel: n.text("cancel"), ConfirmLabel: remove, Busy: n.mutating || n.privacyDialog != nil,
+					OnCancel: func() { confirm("") }, OnConfirm: func() { n.removePrivacyRule(rule.Id) },
+				},
+			})
+		},
 	})
 }
 

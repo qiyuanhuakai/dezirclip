@@ -74,6 +74,11 @@ try {
     };
 
     const privacyText = {};
+    let privacyRules = params.has("privacy-rules-fixture") ? [
+      { id: "fixture-rule-source", kind: "ignore_source", source_app: "Rule Fixture Editor", created_at_ms: 1_700_000_000_000 },
+      { id: "fixture-rule-content", kind: "exact_exception", source_app: "Rule Fixture Viewer", created_at_ms: 1_700_000_000_000 },
+    ] : [];
+    window.__dezirclipSmokeRuleRemovals = [];
     let privacyShortcut = "";
     const layouts = [];
     let savedLayout = "list";
@@ -262,7 +267,14 @@ try {
           return args.sourcePath;
         }
         if (command === "list_emoji_favorites") return fileDrops.favorites;
-        if (command === "get_privacy_rules") return [];
+        if (command === "get_privacy_rules") return privacyRules;
+        if (command === "remove_privacy_rule") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale rule removal");
+          window.__dezirclipSmokeRuleRemovals.push(args);
+          privacyRules = privacyRules.filter(rule => rule.id !== args.ruleId);
+          epoch++;
+          return null;
+        }
         if (command === "get_paste_queue_status_owned" || command === "clear_paste_queue_owned" || command === "set_sequential_mode_owned") {
           if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale queue owner");
           if (command === "get_paste_queue_status_owned") {
@@ -692,6 +704,7 @@ try {
     assert.equal(await screenLaunchers.count(), 0);
   }
   url.searchParams.set("os", "wayland-portal");
+  url.searchParams.set("privacy-rules-fixture", "1");
   url.searchParams.set("layer-shell", "1");
   await page.goto(url.href);
   await settings.click({ timeout: 5000 });
@@ -774,6 +787,32 @@ try {
       expectedHostInstanceId: "web-smoke", expectedEpoch: 2 },
   ]);
 
+  await settings.click({ timeout: 5000 });
+  await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
+  const ruleSource = page.locator(".privacy-rule-card").filter({ hasText: "Rule Fixture Editor" });
+  const ruleOther = page.locator(".privacy-rule-card").filter({ hasText: "Rule Fixture Viewer" });
+  const openRemoval = ruleSource.getByRole("button", { name: "Delete source rule…", exact: true });
+  const removal = ruleSource.getByRole("group", { name: "Confirm privacy rule deletion" });
+  await openRemoval.waitFor({ timeout: 5000 });
+  await openRemoval.press("Enter");
+  const safeAction = removal.getByRole("button", { name: "Cancel", exact: true });
+  await safeAction.waitFor({ timeout: 5000 });
+  assert.equal(await safeAction.evaluate(node => node === node.ownerDocument.activeElement), true);
+  assert.match(await removal.evaluate(node => node.ownerDocument.getElementById(node.getAttribute("aria-describedby")).textContent),
+    /Rule Fixture Editor/);
+  assert.equal(await ruleOther.getByRole("button", { name: "Revoke this content exception…", exact: true }).isEnabled(), true);
+  await safeAction.press("Escape");
+  await removal.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await openRemoval.evaluate(node => node === node.ownerDocument.activeElement), true);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRuleRemovals), []);
+  await openRemoval.press("Enter");
+  await removal.getByRole("button", { name: "Delete source rule…", exact: true }).click();
+  await ruleSource.waitFor({ state: "detached", timeout: 5000 });
+  await ruleOther.waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRuleRemovals), [
+    { ruleId: "fixture-rule-source", expectedHostInstanceId: "web-smoke", expectedEpoch: 3 },
+  ]);
+  url.searchParams.delete("privacy-rules-fixture");
   url.searchParams.set("main-search-launch", "1");
   await page.goto(url.href);
   const searchFocused = () => document.activeElement?.getAttribute("placeholder") === "Search clipboard...";

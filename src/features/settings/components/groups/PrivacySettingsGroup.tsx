@@ -1,6 +1,6 @@
-import { PrivacyDetectionOptions, PrivacyPatternsField, SourceExclusionField } from "@deziro/ui-react/components/PrivacySettings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
-import type { ComponentType } from "react";
+import { TextArea } from "@deziro/ui-react/components/TextField";
+import { useId, type ComponentType } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { usePrivacyTextDrafts } from "../../hooks/usePrivacyTextDrafts";
@@ -27,6 +27,7 @@ interface PrivacySettingsGroupProps {
 }
 
 export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
+    const detectionId = useId();
     const drafts = usePrivacyTextDrafts(props.appSettings, props.visible !== false && !props.collapsed, props.privacyRulesOpen);
     const exclusions = drafts.view(sourceExclusionsKey);
     const rules = drafts.view(customPatternsKey);
@@ -57,7 +58,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                             hintKey="excluded_source_apps"
                             hint={<>{props.t("excluded_source_apps_hint")}<br />{props.t("privacy_rules_legacy_exclusions_hint")}</>}
                         />
-                        <SourceExclusionField
+                        <TextArea className="search-input source-exclusion-input"
                             aria-label={props.t('excluded_source_apps')}
                             placeholder={props.t('excluded_source_apps_placeholder')}
                             value={exclusions.value} readOnly={drafts.disabled}
@@ -93,20 +94,29 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                             <span className="item-label" style={{ fontWeight: 400 }}>{props.t('privacy_protection_kinds')}</span>
                         </div>
                         {props.privacyKindsOpen && (
-                            <PrivacyDetectionOptions options={[
-                                { value: 'phone', label: props.t('privacy_kind_phone') },
-                                { value: 'idcard', label: props.t('privacy_kind_idcard') },
-                                { value: 'email', label: props.t('privacy_kind_email') },
-                                { value: 'secret', label: props.t('privacy_kind_secret') },
-                                { value: 'password', label: props.t('privacy_kind_password') || "Strong Password" },
-                            ].map(option => ({ ...option, checked: props.privacyProtectionKinds.includes(option.value) }))}
-                                onChange={(value, checked) => {
-                                    const next = checked
-                                        ? [...props.privacyProtectionKinds, value]
-                                        : props.privacyProtectionKinds.filter(kind => kind !== value);
-                                    props.setPrivacyProtectionKinds(next);
-                                    invoke('set_privacy_protection_kinds', { kinds: next }).catch(console.error);
-                                }} />
+                            <div className="privacy-detection-options" role="group" aria-label={props.t("privacy_protection_kinds")}>
+                                {[
+                                    { value: 'phone', label: props.t('privacy_kind_phone') },
+                                    { value: 'idcard', label: props.t('privacy_kind_idcard') },
+                                    { value: 'email', label: props.t('privacy_kind_email') },
+                                    { value: 'secret', label: props.t('privacy_kind_secret') },
+                                    { value: 'password', label: props.t('privacy_kind_password') || "Strong Password" },
+                                ].map(option => {
+                                    const id = `${detectionId}-${option.value}`;
+                                    return <div className="privacy-kind-option" key={option.value}>
+                                        <SettingsToggle id={id} aria-label={option.label}
+                                            checked={props.privacyProtectionKinds.includes(option.value)}
+                                            onChange={event => {
+                                                const next = event.currentTarget.checked
+                                                    ? [...props.privacyProtectionKinds, option.value]
+                                                    : props.privacyProtectionKinds.filter(kind => kind !== option.value);
+                                                props.setPrivacyProtectionKinds(next);
+                                                invoke('set_privacy_protection_kinds', { kinds: next }).catch(console.error);
+                                            }} />
+                                        <label htmlFor={id} className="privacy-kind-label">{option.label}</label>
+                                    </div>;
+                                })}
+                            </div>
                         )}
                     </div>
 
@@ -129,7 +139,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                             />
                         </div>
                         {props.privacyRulesOpen && (
-                            <PrivacyPatternsField
+                            <div className="privacy-patterns-field"><TextArea className="search-input privacy-patterns-input"
                                 aria-label={props.t("privacy_protection_custom_rules")}
                                 placeholder={props.t('privacy_protection_custom_rules_placeholder')}
                                 value={rules.value} readOnly={drafts.disabled}
@@ -140,7 +150,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                                 onCompositionEnd={event => drafts.edit(customPatternsKey, event.currentTarget.value, true)}
                                 onBlur={() => drafts.finish(customPatternsKey)}
                                 onChange={event => drafts.edit(customPatternsKey, event.currentTarget.value)}
-                            />
+                            /></div>
                         )}
                         {rules.failed && (
                             <p role="alert">{props.t("privacy_rules_save_failed")}{" "}
