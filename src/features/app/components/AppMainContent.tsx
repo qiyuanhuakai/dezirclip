@@ -238,10 +238,12 @@ const AppMainContent = ({
       <Suspense fallback={<div className="main-panel-view" />}>
         {tagManagerVisible && (
           <div className="main-panel-view">
-            <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
-              isWindowPinned={isWindowPinned} privacyProtection={privacyProtection}
-              tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview}
-              onCompactModeChange={onCompactModeChange} />
+            <OverlayHost>
+              <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
+                isWindowPinned={isWindowPinned} privacyProtection={privacyProtection}
+                tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview}
+                onCompactModeChange={onCompactModeChange} />
+            </OverlayHost>
           </div>
         )}
       </Suspense>
