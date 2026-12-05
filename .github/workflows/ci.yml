@@ -1690,6 +1690,9 @@ jobs:
           fi
           install_libraries
       - uses: swatinem/rust-cache@v2
+        env:
+          # Abort a stalled cache segment before it can delay the Windows test suite.
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: ${{ matrix.os == 'windows-latest' && matrix.mode == 'core-tests' && '1' || '10' }}
         with:
           workspaces: . -> target
           key: development-${{ matrix.mode }}-no-debug
