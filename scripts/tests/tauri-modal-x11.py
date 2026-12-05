@@ -237,7 +237,82 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published, histo
         dismiss(backup)
         if not active_is("button", text="Import Clipboard History"):
             raise ValueError("Import did not restore focus to its trigger")
+        if not published:
+            summary["tag_dialogs"] = inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desktop)
         return summary
+
+
+def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desktop):
+    dialog = "dialog.tag-manager-dialog[open]"
+    picker = "button.tag-manager-picker-trigger"
+    name = "modal fixture"
+    content = "modal test item"
+
+    def type_text(text):
+        for letter in text:
+            inputs.key(ord(letter))
+
+    def wait_for_title(title):
+        wait_for(lambda: run("""
+            const panel = document.querySelector(arguments[0]);
+            const title = panel && document.getElementById(panel.getAttribute('aria-labelledby'));
+            return panel?.matches(':modal') && title?.textContent === arguments[1];
+        """, dialog, title), f"{title} did not open with a programmatic title", desktop)
+
+    def closed():
+        return not run("return !!document.querySelector(arguments[0]);", dialog)
+
+    click('header button[aria-label="Close"]')
+    click("header button", title="Tag Manager")
+    click(picker)
+    click("button", title="Create tag", root=".tag-manager-picker")
+    wait_for_title("Create tag")
+    wait_for(lambda: active_is(dialog + " input"), "The tag name did not take initial focus", desktop)
+    dismiss(dialog)
+    wait_for(lambda: active_is(picker), "The dropdown did not regain focus after Escape", desktop)
+
+    click(picker)
+    click("button", title="Create tag", root=".tag-manager-picker")
+    wait_for_title("Create tag")
+    wait_for(lambda: active_is(dialog + " input"), "The reopened name did not take focus", desktop)
+    type_text(name)
+    inputs.key(0xFF0D)
+    wait_for(lambda: closed() and run("return document.querySelector(arguments[0])?.title === arguments[1];",
+                                      picker, name), "Submitting the created tag did not select it", desktop)
+
+    click("button", title="Add Item", root=".tag-manager-toolbar")
+    wait_for_title("Add Item")
+    wait_for(lambda: active_is(dialog + " textarea"), "Adding an item did not focus its textarea", desktop)
+    type_text(content)
+    click("button[type=submit]", root=dialog)
+    row = ".tag-history-row"
+    wait_for(lambda: closed() and run("return document.querySelector(arguments[0])?.getAttribute('aria-label') === arguments[1];",
+                                      row, content), "The new item did not appear in the selected tag", desktop)
+    click(row + " .content-preview", text=content, button=3)
+    click('[data-choice="editContent"]')
+    wait_for_title("Edit Item Content")
+    wait_for(lambda: active_is(dialog + " textarea"), "The loaded editor did not focus its textarea", desktop)
+    assert run("return document.querySelector(arguments[0]).value;", dialog + " textarea") == content
+    dismiss(dialog)
+
+    wait_for(lambda: run("""
+        const row = document.querySelector(arguments[0]);
+        if (!row) return false;
+        row.focus();
+        return document.activeElement === row;
+    """, row), "The test entry did not take focus", desktop)
+    inputs.key(0xFFFF)  # Delete
+    wait_for_title("Are you sure you want to delete this item?")
+    assert run("""
+        const panel = document.querySelector(arguments[0]);
+        return !!document.getElementById(panel.getAttribute('aria-describedby'))?.textContent;
+    """, dialog), "The confirmation did not describe the deletion"
+    confirm = appearance(dialog)
+    click("button[type=submit]", text="Delete", root=dialog)
+    wait_for(lambda: closed() and not run("return !!document.querySelector(arguments[0]);", row),
+             "The deleted synthetic item remained in the tag", desktop)
+    return {"created_tag": True, "added_and_edited_item": True, "deleted_item": True,
+            "cancel_restored_picker_focus": True, "confirmation": confirm}
 
 
 def inspect_history_menu(run, click, active_is, inputs, desktop, marker, published):

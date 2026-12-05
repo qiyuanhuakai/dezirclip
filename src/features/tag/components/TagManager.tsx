@@ -11,7 +11,9 @@ import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { useTagLibrary } from '../hooks/useTagLibrary';
-import { TagConfirmation, TagDialog } from "@deziro/ui-react/components/TagDialog";
+import { DialogActions } from "@deziro/ui-react/dialog";
+import { EditorDialog } from "../../../shared/components/EditorDialog";
+import { confirmationActionClasses } from "../../../shared/components/ConfirmDialog";
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
 import { isTagEntrySelectable, MAX_TAG_BATCH_IDS, tagEntrySelected } from '../utils/tagBatchSelection';
@@ -86,6 +88,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const [tagDialogs] = useState(() => createTagDialogs(desktopHistory, captureTagAuthority));
     const { dialog, value, busy, issue, confirmPersistence } = useSyncExternalStore(tagDialogs.subscribe, tagDialogs.getSnapshot);
+    const dialogDescription = useId();
     const dialogError = issue ? (errorMessage(issue.detail) || t(issue.key)) : null;
     const [entryToEdit, setEntryToEdit] = useState<EntryEditTarget | null>(null);
     const closeEntryEditor = useCallback(() => setEntryToEdit(null), []);
@@ -294,6 +297,11 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
     };
 
     const isTextDialog = dialog?.kind === 'createItem';
+    const deletingEntries = dialog?.kind === 'deleteItem' || dialog?.kind === 'deleteSelection';
+    const deleteMessage = dialog?.kind === 'deleteItem' ? t('confirm_delete_desc')
+        : dialog?.kind === 'deleteSelection' ? t(dialog.selection.mode === 'all' ? 'tag_batch_delete_all_confirm' : 'tag_batch_delete_confirm')
+            .replace('{count}', String(dialog.count)).replace('{tag}', dialog.tag)
+            : null;
     const protectedDialog = dialog?.kind === 'createItem' && protectedTag(dialog.tag);
     const isNameDialog = dialog?.kind === 'createTag' || dialog?.kind === 'renameTag';
     const destructiveTag = dialog?.kind === 'removeTag' && protectedTag(dialog.tag);
@@ -442,14 +450,10 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 {notice ? reviewNoticeText(notice, t) : t('tag_action_failed')}
                 <button type="button" className="btn-icon" aria-label={t('common_close')} onClick={() => { setActionError(false); tagReview.showNotice(null); }}><X size={13} /></button></div>}
         </section>
-        {dialog && (dialog.kind === 'deleteItem' || dialog.kind === 'deleteSelection'
-            ? <TagConfirmation title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}
-                message={dialog.kind === 'deleteItem' ? t('confirm_delete_desc') : t(dialog.selection.mode === 'all' ? 'tag_batch_delete_all_confirm' : 'tag_batch_delete_confirm')
-                    .replace('{count}', String(dialog.count)).replace('{tag}', dialog.tag)}
-                error={dialogError} cancelLabel={t('cancel')} confirmLabel={t('common_delete')} onConfirm={() => void saveDialog()} />
-            : <TagDialog title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}
-            wide={isTextDialog} initialFocus={isNameDialog ? tagNameInput : isTextDialog ? tagTextInput : undefined}>
-            <form onSubmit={event => { event.preventDefault(); void saveDialog(); }}>
+        {dialog && <EditorDialog title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}
+            wide={isTextDialog} initialFocus={isNameDialog ? tagNameInput : isTextDialog ? tagTextInput : undefined}
+            descriptionId={deleteMessage ? dialogDescription : undefined}>
+            <form onSubmit={event => { event.preventDefault(); if (!busy) void saveDialog(); }}>
                 {isNameDialog && <label className="tag-manager-field"><span>{t('tag_name')}</span><input ref={tagNameInput} className="search-input" value={value} maxLength={80} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} /></label>}
                 {isTextDialog && <label className="tag-manager-field" data-privacy-protected={protectedDialog ? 'true' : undefined}
                     onDragStart={event => { if (protectedDialog) event.preventDefault(); }}><span>{t('input_content_placeholder')}</span><textarea ref={tagTextInput} className="modal-textarea" value={value} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} spellCheck={false} /></label>}
@@ -459,16 +463,15 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                     <p className="privacy-manual-hint">{t('privacy_manual_hint')}</p>
                 </>}
                 {dialog.kind === 'removeTag' && <p className="confirm-dialog-message">{t(destructiveTag ? 'tag_sensitive_delete_hint' : 'tag_remove_hint')}</p>}
+                {deleteMessage && <p className="confirm-dialog-message" id={dialogDescription}>{deleteMessage}</p>}
                 {dialogError && <p className="tag-manager-dialog-error" role="alert">{dialogError}</p>}
-                <div className="confirm-dialog-buttons">
-                    <button type="button" className="confirm-dialog-button" disabled={busy} onClick={closeDialog}>{t('cancel')}</button>
-                    <button type="submit" className="confirm-dialog-button primary" disabled={busy || ((isNameDialog || isTextDialog) && !value.trim())
-                        || (isTextDialog && (privacy.phase !== 'ready' || (privacyActive && !confirmPersistence)))}>
-                        {t(destructiveTag ? 'common_delete' : dialog.kind === 'removeTag' ? 'tag_remove' : dialog.kind === 'createTag' ? 'tag_create' : 'common_save')}
-                    </button>
-                </div>
+                <DialogActions cancelLabel={t('cancel')} onCancel={closeDialog} busy={busy} submit classes={confirmationActionClasses}
+                    confirmDisabled={((isNameDialog || isTextDialog) && !value.trim())
+                        || (isTextDialog && (privacy.phase !== 'ready' || (privacyActive && !confirmPersistence)))}
+                    confirmLabel={t(deletingEntries || destructiveTag ? 'common_delete'
+                        : dialog.kind === 'removeTag' ? 'tag_remove' : dialog.kind === 'createTag' ? 'tag_create' : 'common_save')} />
             </form>
-        </TagDialog>)}
+        </EditorDialog>}
         {entryToEdit && <EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} />}
         {qrEntry && <Suspense fallback={null}><QrCodeDialog target={qrEntry} language={language} onClose={closeQr} /></Suspense>}
     </div>;

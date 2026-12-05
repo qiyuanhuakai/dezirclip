@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { TagDialog } from "@deziro/ui-react/components/TagDialog";
+import { DialogActions } from "@deziro/ui-react/dialog";
+import { EditorDialog } from "../../../shared/components/EditorDialog";
+import { confirmationActionClasses } from "../../../shared/components/ConfirmDialog";
 import { createEntryEditController, type EntryEditTarget } from "../controller/entryEdit";
 import { desktopHistory } from "../../../shared/desktop/history";
 import { getPrivacyEntry, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -64,7 +66,7 @@ export default function EntryEditDialog({ target, t, onClose }: EntryEditDialogP
         onClose();
     };
 
-    return <TagDialog title={t("edit_item")} closeLabel={t("common_close")} busy={!!editing?.saving} wide onClose={close} initialFocus={input}>
+    return <EditorDialog title={t("edit_item")} closeLabel={t("common_close")} busy={!!editing?.saving} wide onClose={close} initialFocus={input}>
         <form onSubmit={event => {
             event.preventDefault();
             void editor.save(privateSession).then(saved => {
@@ -90,12 +92,10 @@ export default function EntryEditDialog({ target, t, onClose }: EntryEditDialogP
                 </>}
             </>}
             {feedback && <p className="tag-manager-dialog-error" role="alert">{t(feedbackLabels[feedback])}</p>}
-            <div className="confirm-dialog-buttons">
-                <button type="button" className="confirm-dialog-button" disabled={!!editing?.saving} onClick={close}>{t("cancel")}</button>
-                <button type="submit" className="confirm-dialog-button primary" disabled={!editing || editing.saving ||
-                    editing.feedback === "conflict" || privacy.phase !== "ready" || !editing.draft.trim() ||
-                    (privateSession && !editing.confirmed)}>{t("common_save")}</button>
-            </div>
+            <DialogActions cancelLabel={t("cancel")} confirmLabel={t("common_save")} onCancel={close} submit
+                busy={editing?.saving} classes={confirmationActionClasses}
+                confirmDisabled={!editing || editing.feedback === "conflict" || privacy.phase !== "ready" || !editing.draft.trim() ||
+                    (privateSession && !editing.confirmed)} />
         </form>
-    </TagDialog>;
+    </EditorDialog>;
 }

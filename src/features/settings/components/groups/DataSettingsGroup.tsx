@@ -3,13 +3,14 @@ import { createBackupRestore, type BackupImportReceipt, type BackupInspection } 
 import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { displayPath } from "../../utils/displayPath";
-import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { SettingsDataPath, SettingsDataAction } from "@deziro/ui-react/components/SettingsData";
-import { BackupActions, BackupChoices, BackupDialog, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
+import { DialogActions, DialogView, type DialogActionsProps } from "@deziro/ui-react/dialog";
+import { BackupChoices, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
 
 import { beginPrivacyAccess, getMainPageStamp, getPrivacyHostInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
@@ -31,6 +32,22 @@ interface ImportModalProps {
     t: (key: string) => string;
     onClose: () => void;
     onComplete: (receipt: BackupImportReceipt) => void;
+}
+
+function BackupDialog({ title, busy, onClose, actions, children }: {
+    title: string; busy: boolean; onClose: () => void;
+    actions: Omit<DialogActionsProps, "busy" | "classes">;
+    children: ReactNode;
+}) {
+    const heading = useRef<HTMLHeadingElement>(null);
+    return <DialogView className="data-modal-overlay" initialFocus={heading} busy={busy} dismissOnBackdrop onDismiss={onClose}>
+        {titleId => <div className="data-modal-content">
+            <h2 ref={heading} className="data-modal-title" id={titleId} tabIndex={-1}>{title}</h2>
+            <div className="data-modal-body">{children}</div>
+            <DialogActions {...actions} busy={busy}
+                classes={{ root: "data-modal-actions", cancel: "data-btn data-btn-cancel", confirm: "data-btn data-btn-primary" }} />
+        </div>}
+    </DialogView>;
 }
 
 const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
@@ -70,8 +87,8 @@ const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
     const busy = view.status !== "idle";
     const close = () => { if (!busy) onClose(); };
     return <BackupDialog title={t("data.export.title")} busy={busy} onClose={close}
-        footer={<BackupActions cancel={t("cancel")} submit={t(busy ? "processing" : "data.export.title")}
-            busy={busy} disabled={!view.filePath} onCancel={close} onSubmit={handleExport} />}>
+        actions={{ cancelLabel: t("cancel"), confirmLabel: t(busy ? "processing" : "data.export.title"),
+            confirmDisabled: !view.filePath, onCancel: close, onConfirm: handleExport }}>
         <BackupChoices label={t("data.export.choose_format")} value={view.format}
             options={[{ value: "json", label: t("data.export.json") }, { value: "encrypted", label: t("data.export.encrypted") }]}
             disabled={busy} onChange={exporter.setFormat} />
@@ -134,8 +151,8 @@ const ImportModal = ({ t, onClose, onComplete }: ImportModalProps) => {
     const busy = view.status !== "idle";
     const close = () => { if (!busy) onClose(); };
     return <BackupDialog title={t("data.import.title")} busy={busy} onClose={close}
-        footer={<BackupActions cancel={t("cancel")} submit={t(busy ? "processing" : "data.import.title")}
-            busy={busy} disabled={!restore.canSubmit()} onCancel={close} onSubmit={handleImport} />}>
+        actions={{ cancelLabel: t("cancel"), confirmLabel: t(busy ? "processing" : "data.import.title"),
+            confirmDisabled: !restore.canSubmit(), onCancel: close, onConfirm: handleImport }}>
         <BackupChoices label={t("data.import.mode")} value={view.mode}
             options={[{ value: "merge", label: t("data.import.merge") }, { value: "replace", label: t("data.import.replace") }]}
             disabled={busy} onChange={restore.setMode} />
