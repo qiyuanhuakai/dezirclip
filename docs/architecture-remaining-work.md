@@ -1806,6 +1806,22 @@ React 和 Native 的共用标签页支持方向键移动焦点、Enter 或空格
 `cba393c8e24b5bae388f2e5fb34ffb9f43da094a5341ecd0222029e6c7c9c6ca`。
 系统读屏和 Windows UIA 仍待验收。
 
+### G4 页签主题
+
+Deziro UI `1c40e04f` 从六套内建主题的作者描述生成 React 和 Native 页签配方。
+配方描述浅色和深色的高度、圆角、边框及默认、选中、悬浮、按下和禁用状态。旧主题
+缺少页签配方时会沿用按钮样式。选中页签使用深色文字，浏览器在十二种主题和模式
+组合中检查选中与未选中的文字对比。Native 检查实际绘制像素和选择状态。独立的
+Switchyard 配方还覆盖自定义尺寸、状态和键盘操作。
+
+Windows 和 Linux 的旧接口与独立包验收首轮通过。CI 临时合并提交 `327f9e11`
+的源码树与分支提交完全一致。已核对两份测试所用 React 包的 SHA-256，原包、
+收据和运行日志保存在 `g4-tab-recipes-1c40e04.zip`，归档 SHA-256 为
+`a3dfdd58ecd3d58fd0294e03395a2161d27cd4cca4d604df5ae20f8fbc2815cc`。
+DezirClip 的表情、符号和收藏页当前仍使用原有字符页签入口。接入新配方和真实
+产品窗口的外观验收仍未完成。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47532071388)
+
 ### G3 历史虚拟列表和分页
 
 DezirClip `a65afac2` 使用 Deziro UI `f799e74` 的虚拟列表入口。WebView 继续
