@@ -370,7 +370,8 @@ try {
             }]) } : {}),
             ...(shellCase === "custom" ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
-              css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }",
+              css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
+                "body.theme-custom header { background: rgb(43, 37, 58) !important; }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
@@ -1358,6 +1359,21 @@ try {
   await searchBeforeTagPage.fill("wor");
   const workSuggestion = header.getByRole("option", { name: "work", exact: true });
   await workSuggestion.waitFor({ timeout: 5000 });
+  const headerScope = page.locator('.dezirclip-header-theme[data-deziro-theme="liquid-glass"]');
+  assert.equal(await headerScope.getByRole("option", { name: "work", exact: true }).count(), 1);
+  const readHeaderPaint = await headerScope.evaluate(scope => {
+    const header = scope.querySelector("header");
+    const input = scope.querySelector("input");
+    const readPaint = () => [getComputedStyle(header).backgroundColor, getComputedStyle(input).backgroundColor];
+    const before = readPaint();
+    const properties = ["--bg-toolbar", "--lg-input-bg"];
+    const previous = properties.map(property => document.body.style.getPropertyValue(property));
+    properties.forEach(property => document.body.style.setProperty(property, "rgb(255, 0, 0)"));
+    const after = readPaint();
+    properties.forEach((property, index) => document.body.style.setProperty(property, previous[index]));
+    return { before, after };
+  });
+  assert.deepEqual(readHeaderPaint.after, readHeaderPaint.before);
   await searchBeforeTagPage.press("ArrowDown");
   assert.equal(await searchBeforeTagPage.getAttribute("aria-activedescendant"), await workSuggestion.getAttribute("id"));
   await searchBeforeTagPage.press("Enter");
@@ -1947,6 +1963,8 @@ try {
     getComputedStyle(document.querySelector("#root")).backgroundColor === "rgb(26, 40, 61)");
   assert.equal(await page.locator("body[data-dezirclip-shell]").count(), 0);
   assert.equal(await mainRoot.evaluate(root => getComputedStyle(root).borderTopLeftRadius), "18px");
+  assert.equal(await page.locator(".dezirclip-header-theme").count(), 0);
+  assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

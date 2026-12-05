@@ -8,6 +8,7 @@ const contentTypeIds = ["text", "image", "file", "url", "code", "video", "rich_t
 const activate = () => { void invoke("activate_window_focus").catch(console.error); };
 
 export interface HistorySearchProps {
+  scoped?: boolean;
   t: (key: string) => string;
   allTags: string[];
   tagColors?: Record<string, string>;
@@ -28,17 +29,17 @@ export interface HistorySearchProps {
 
 export default function HistorySearch({ t, allTags, tagColors = {}, theme, search, setSearch, isComposing,
   setIsComposing, searchInputRef, showTagFilter, setShowTagFilter, searchIsFocused, setSearchIsFocused,
-  setEditingTagsId, typeFilter, setTypeFilter,
+  setEditingTagsId, typeFilter, setTypeFilter, scoped = false,
 }: HistorySearchProps) {
   const selectTag = (tag: string) => {
     setSearch(`tag:${tag}`);
     setShowTagFilter(false);
   };
-  return <div className="search-container" data-clipboard-search>
+  return <div className={scoped ? "dezirclip-search" : "search-container"} data-clipboard-search>
     <SearchField label={t("search_placeholder")} query={search} onQueryChange={setSearch}
       inputRef={searchInputRef} onActivate={activate} onInteract={() => setEditingTagsId(null)}
-      onCompositionChange={setIsComposing} className="clipboard-search-field"
-      inputClassName="search-input" iconClassName="search-icon"
+      onCompositionChange={setIsComposing} className={scoped ? "deziro-search-field" : "clipboard-search-field"}
+      inputClassName={scoped ? undefined : "search-input"} iconClassName={scoped ? undefined : "search-icon"}
       suggestions={{
         open: showTagFilter && searchIsFocused,
         onOpenChange: setShowTagFilter,
@@ -52,6 +53,7 @@ export default function HistorySearch({ t, allTags, tagColors = {}, theme, searc
       }} />
     <FilterGroup options={contentTypeIds.map(id => ({ id, label: getClipboardTypeName(id, t) }))}
       selected={typeFilter} onSelectionChange={setTypeFilter}
-      className="hide-scrollbar clipboard-search-types" buttonClassName="btn-icon" />
+      className={scoped ? "clipboard-search-types deziro-filter-group" : "hide-scrollbar clipboard-search-types"}
+      buttonClassName={scoped ? undefined : "btn-icon"} />
   </div>;
 }

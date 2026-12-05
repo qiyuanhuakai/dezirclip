@@ -1,17 +1,25 @@
-import { startTransition, useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Header } from "@deziro/ui-react/patterns";
+import { Button } from "@deziro/ui-react/controls";
+import { ThemeRoot } from "@deziro/ui-react/theme";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, Pin, PinOff, Settings as SettingsIcon, Smile, Tag, Trash2, X } from "lucide-react";
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { isDragHandleTarget } from "../../../shared/lib/dragDegradation";
 import HistorySearch, { type HistorySearchProps } from "../../clipboard/components/HistorySearch";
+import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import type { ThemeMode } from "../../../shared/lib/themePreference";
+import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
+import "./app-header.css";
 
 const dragAttributes = { "data-tauri-drag-region": "deep" };
 const managedDragAttributes = { "data-wayland-main-drag": true };
 const hide = () => { void invoke("hide_window_cmd").catch(console.error); };
 
 type AppHeaderProps = HistorySearchProps & {
+  appearance?: { mode: ThemeMode; surfaceOpacity: number; fontMain: string; compactMode: boolean };
   showSettings: boolean;
   setShowSettings: (visible: boolean) => void;
   showTagManager: boolean;
@@ -29,7 +37,7 @@ type AppHeaderProps = HistorySearchProps & {
 export default function AppHeader({
   showSettings, setShowSettings, showTagManager, setShowTagManager, tagManagerEnabled,
   showEmojiPanel, setShowEmojiPanel, emojiPanelEnabled, isWindowPinned, setIsWindowPinned,
-  clearHistory, showSearchBox, ...searchProps
+  clearHistory, showSearchBox, appearance, ...searchProps
 }: AppHeaderProps) {
   const { report, desktopInteractions, pending, failed } = usePlatformCapabilities();
   const nativeWayland = report?.native_wayland === true;
@@ -133,48 +141,61 @@ export default function AppHeader({
   const pinTitle = canPin ? pinLabel : pending ? "platform_capabilities_checking"
     : failed ? "platform_capabilities_unavailable" : "wayland_interaction_unavailable";
 
-  return (
+  const selectedTheme = searchProps.theme;
+  const mode = appearance?.mode;
+  const recipe = useMemo(() => mode && isBuiltinTheme(selectedTheme) ? builtinThemeRecipe(selectedTheme, mode) : null,
+    [selectedTheme, mode]);
+  const scoped = recipe !== null && appearance !== undefined;
+  const Action = scoped ? Button : "button";
+  const actionClass = scoped ? "dezirclip-header-action" : "btn-icon btn-icon-scalable btn-icon-size-header";
+  const headerStyle = scoped ? {
+    "--header-opacity": Math.min(100, Math.max(0, appearance.surfaceOpacity)) / 100,
+    "--header-font-override": appearance.fontMain.trim() ? quoteFamily(appearance.fontMain) : undefined,
+  } as CSSProperties : undefined;
+  const header = (
     <Header {...dragRegion} rowAttributes={dragRegion} heading={heading}
+      className={scoped ? "dezirclip-header" : undefined} style={headerStyle}
       leading={panelOnTop && (
-        <button className="btn-icon" aria-label={t("common_close")} onClick={closePanel}>
+        <Action className={scoped ? "dezirclip-header-back" : "btn-icon"} aria-label={t("common_close")} onClick={closePanel}>
           <ChevronLeft size={18} />
-        </button>
+        </Action>
       )}
       actions={<>
-        <button
-          className={`btn-icon btn-icon-scalable btn-icon-size-header ${isWindowPinned ? "active" : ""}`}
+        <Action
+          className={isWindowPinned && !scoped ? actionClass + " active" : actionClass}
+          aria-pressed={isWindowPinned}
           disabled={!canPin}
           title={t(pinTitle)}
           onClick={changePin}
         >
           {isWindowPinned ? <PinOff size={16} /> : <Pin size={16} />}
-        </button>
+        </Action>
         {!panelOnTop && (
           <>
-            <button className="btn-icon btn-icon-scalable btn-icon-size-header" title={t("clear_history")} onClick={clearHistory}>
+            <Action className={actionClass} title={t("clear_history")} onClick={clearHistory}>
               <Trash2 size={16} />
-            </button>
+            </Action>
             {tagManagerEnabled && (
-              <button className="btn-icon btn-icon-scalable btn-icon-size-header" title={t("tag_manager") || "标签管理"}
+              <Action className={actionClass} title={t("tag_manager") || "标签管理"}
                 onClick={() => openPanel("tags")}>
                 <Tag size={16} />
-              </button>
+              </Action>
             )}
             {emojiPanelEnabled && (
-              <button className="btn-icon btn-icon-scalable btn-icon-size-header" title={t("emoji_panel") || "表情包"}
+              <Action className={actionClass} title={t("emoji_panel") || "表情包"}
                 onClick={() => openPanel("emoji")}>
                 <Smile size={16} />
-              </button>
+              </Action>
             )}
-            <button className="btn-icon btn-icon-scalable btn-icon-size-header" title={t("settings")}
+            <Action className={actionClass} title={t("settings")}
               onClick={() => openPanel("settings")}>
               <SettingsIcon size={16} />
-            </button>
+            </Action>
           </>
         )}
-        <button className="btn-icon btn-icon-scalable btn-icon-size-header" title={t("hide")} onClick={hide}>
+        <Action className={actionClass} title={t("hide")} onClick={hide}>
           <X size={16} />
-        </button>
+        </Action>
       </>}>
       {!panelOnTop && (
         <AnimatePresence>
@@ -186,11 +207,18 @@ export default function AppHeader({
               transition={{ duration: 0.2, ease: "circOut" }}
               style={{ flexShrink: 0 }}
             >
-              <HistorySearch {...searchProps} />
+              <HistorySearch {...searchProps} scoped={scoped} />
             </motion.div>
           )}
         </AnimatePresence>
       )}
     </Header>
   );
+  return scoped ? (
+    <ThemeRoot theme={recipe} className="dezirclip-header-theme"
+      density={appearance.compactMode ? "compact" : "comfortable"} surfaceOpacity={appearance.surfaceOpacity}
+      overrides={{ fontSize: undefined }}>
+      {header}
+    </ThemeRoot>
+  ) : header;
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "../lib/desktopInvoke";
 import { getCurrentWindow } from "../lib/desktopWindow";
 import { applyModeClass, applyThemeClass, ensureThemeCssLoaded, resolveThemeMode } from "../lib/themeRuntime";
@@ -6,6 +6,7 @@ import { applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntim
 import { readSystemIsDark, mediaSystemIsDark } from "../lib/systemTheme";
 import { getCustomTheme, getCustomThemes, subscribeCustomThemes } from "../lib/themeCatalog";
 import { isBuiltinTheme } from "../lib/themePackage";
+import { normalizeColorMode } from "../lib/themePreference";
 
 type PlatformInfo = {
   platform: string;
@@ -46,6 +47,7 @@ export const useSettingsApply = ({
   // call outside a component render, which throws "Invalid hook call" as soon
   // as the effect runs and unmounts the whole root.
   const lastSystemIsDark = useRef<boolean | null>(null);
+  const [systemIsDark, setSystemIsDark] = useState(() => document.documentElement.classList.contains("dark-mode"));
 
   useEffect(() => {
     if (!settingsLoaded) return;
@@ -78,6 +80,7 @@ export const useSettingsApply = ({
       const isDark = await readSystemIsDark();
       if (disposed) return;
       lastSystemIsDark.current = isDark;
+      if (import.meta.env.MODE !== "mygo") setSystemIsDark(isDark);
       applyExplicitMode(resolveThemeMode("system", isDark));
     };
 
@@ -237,4 +240,6 @@ export const useSettingsApply = ({
     if (!settingsLoaded) return;
     applyFontOverrides(fontMain, fontMono);
   }, [fontMain, fontMono, settingsLoaded]);
+
+  return resolveThemeMode(normalizeColorMode(colorMode), systemIsDark);
 };

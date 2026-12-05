@@ -486,7 +486,7 @@ const App = () => {
 
   useContextMenuBlock();
 
-  useSettingsApply({
+  const resolvedThemeMode = useSettingsApply({
     theme,
     colorMode,
     showAppBorder,
@@ -744,6 +744,8 @@ const App = () => {
 
   const appHeaderProps = {
     t,
+    appearance: settingsLoaded && import.meta.env.MODE !== "mygo"
+      ? { mode: resolvedThemeMode, surfaceOpacity, fontMain, compactMode } : undefined,
     showSettings,
     setShowSettings,
     showTagManager: effectiveShowTagManager,
