@@ -1565,6 +1565,10 @@ try {
   await page.keyboard.press("Enter");
   await rename.getByLabel("Tag name").fill("Retired draft");
   assert.equal(await rename.evaluate(dialog => dialog.classList.contains("deziro-dialog")), true);
+  assert.deepEqual(await rename.evaluate(dialog => [
+    getComputedStyle(dialog).backdropFilter,
+    getComputedStyle(dialog, "::backdrop").backdropFilter,
+  ]), ["blur(8px)", "none"]);
   await page.evaluate(() => window.__dezirclipSmokeReplaceTagHost());
   await rename.waitFor({ state: "hidden", timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), []);
