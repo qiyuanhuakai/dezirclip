@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/api/window", () => ({
     isVisible: async () => true,
     listen: async () => vi.fn(),
     onFocusChanged: async () => vi.fn(),
+    onThemeChanged: async () => vi.fn(),
   }),
 }));
 

@@ -33,6 +33,9 @@ try {
     const quickPaste = params.get("window") === "quick-paste";
     const compactPreview = params.get("window") === "compact-preview";
     const pinnedPreview = compactPreview && params.has("pinned");
+    const floatingAppearance = params.has("floating-appearance-race")
+      ? { "app.theme": "macos", "app.color_mode": "light" } : null;
+    let releaseFloatingAppearance;
     const windowLabel = region ? "region-select" : quickPaste ? "quick-paste" :
       pinnedPreview ? "pinned-preview-01234567-89ab-cdef-0123-456789abcdef" : compactPreview ? "compact-preview" : "main";
     window.__dezirclipPreviewCalls = [];
@@ -120,6 +123,16 @@ try {
     let listenerId = 0;
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+    };
+    window.__dezirclipSmokeFloatingAppearancePending = () => Boolean(releaseFloatingAppearance);
+    window.__dezirclipSmokeCommitFloatingTheme = () => {
+      Object.assign(floatingAppearance, { "app.theme": "scifi", "app.color_mode": "dark" });
+      emitNative("theme-changed", { theme: "scifi", color_mode: "dark" });
+      releaseFloatingAppearance();
+    };
+    window.__dezirclipSmokeChangeFloatingFont = () => {
+      floatingAppearance["app.font_main"] = "Smoke Floating Font";
+      emitNative("appearance-changed", "app.font_main");
     };
     const regionCalls = { ready: [], present: [], crop: [], park: [] };
     window.__dezirclipSmokeRegion = regionCalls;
@@ -242,6 +255,9 @@ try {
           if (args.event === "settings-changed" && settingsAttachPaused) {
             await new Promise(resolve => pendingSettingsAttachments.push(resolve));
           }
+          if (args.event === "theme-changed" && floatingAppearance) {
+            await new Promise(resolve => { releaseFloatingAppearance = resolve; });
+          }
           const ids = nativeEvents.get(args.event) ?? [];
           ids.push(args.handler);
           nativeEvents.set(args.event, ids);
@@ -296,7 +312,7 @@ try {
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
             ...(new URLSearchParams(location.search).get("os") === "wayland-portal" ? { "app.hotkey": "MouseMiddle\nCtrl+Alt+K" } : {}),
-            "app.sequential_mode": String(sequentialMode), ...privacyText, ...mainControls,
+            "app.sequential_mode": String(sequentialMode), ...privacyText, ...mainControls, ...floatingAppearance,
           };
         }
         if (command === "list_system_fonts") return [
@@ -1517,7 +1533,22 @@ try {
     const url = new URL(server.resolvedUrls.local[0]);
     url.searchParams.set("window", "compact-preview");
     if (pinned) url.searchParams.set("pinned", "1");
+    else url.searchParams.set("floating-appearance-race", "1");
     await page.goto(url.toString());
+    if (!pinned) {
+      await page.waitForFunction(() => window.__dezirclipSmokeFloatingAppearancePending(), undefined, { timeout: 5000 });
+      await page.evaluate(() => window.__dezirclipSmokeCommitFloatingTheme());
+      await page.locator("html.theme-scifi.dark-mode").waitFor({ state: "attached", timeout: 5000 });
+      await page.evaluate(() => window.__dezirclipSmokeRegionTheme("macos", "light"));
+      await page.locator("html.theme-macos").waitFor({ state: "attached", timeout: 5000 });
+      await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont());
+      await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--font-main").includes("Smoke Floating Font"),
+        undefined, { timeout: 5000 });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.locator("html.theme-macos:not(.dark-mode)").count(), 1,
+        "A font refresh must keep the live theme even while the persisted theme is older");
+      console.log("Verified floating appearance starts from the current theme and keeps it across a font refresh");
+    }
     await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
     const toolbar = page.getByRole("toolbar");
     const slider = toolbar.getByRole("slider");
