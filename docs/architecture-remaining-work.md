@@ -123,6 +123,22 @@ U4a 证明控制器可独立消费；U4b 才证明另一种绘制适配器实际
 - Windows 和 Linux 均通过预览包及桌面 Go 测试，包含实际缩略图渲染。Windows 上文件列表和带缩略图的预览，各自浅色与深色四张图的 SHA-256 与迁移前 `d46aa237` 完全一致。单独构建预览包时，依赖树没有 UI 工具包。
 - 提交 `4a325afc` 的开发 CI 首次运行通过，覆盖两平台 Go、前端、Rust 检查和 MyGo 安装验收。完整运行耗时 4 分 18 秒。[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47310597869)
 
+### WebView 预览显示、撤销和固定
+
+DezirClip `f8a02431` 的 `previewPresentation` 管理悬浮和固定预览的请求、更替、
+隐私撤销、条目失效、恢复及固定回执。它通过现有读取控制器释放旧租约。
+窗口组件继续处理 Tauri 事件、尺寸、内容绘制、鼠标输入和实际窗口操作。
+
+Node 测试验证重复固定、旧窗口的失败回执、新隐私代次恢复与普通内容的撤销边界。
+117 个前端测试文件、631 项用例通过。生产构建及悬浮和固定预览的 WebView 验收通过。
+真实 X11 使用同一提交构建的 Tauri 和 CLI，物理指针从历史条目打开悬浮预览、
+固定后等待布局结束，再关闭固定窗口。三扇窗口身份分别核验，主窗口和合成历史保留。
+Windows 本轮覆盖托管开发测试，固定预览的实际窗口交互在 X11 上复验。
+
+运行记录和脚本收录于 `u6-preview-presentation-f8a02431.zip`，SHA-256 为
+`ac2eff8045e4a40ec456394ab24090ff67c82d743a2ea692ca24f00741cd2f72`。
+[开发 CI 首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47516661451)
+
 ## 9. MyGo 与 Service 集成验收
 
 - 桌面 CI 复用同一次已编译的 Go 测试执行，逐项核验 MyGo 与 Rust Service 的交互、捆绑更新通道和 Service 关闭。每项都须有一次明确通过，缺项、跳过和重复结果会失败。原有 Linux 独立 Secret Service 和 OCR 验收继续执行。
