@@ -446,7 +446,14 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
         value.request = request;
         await sessions.run(id, [
             clearWindow,
-            async () => { await window.setSize(new PhysicalSize(Math.ceil(value.maxWidth * scale), Math.ceil(value.maxHeight * scale))); },
+            async () => {
+                // The preview document measures against the bounds in the request. On Wayland,
+                // a queued GTK resize of a hidden popup can otherwise override its measured
+                // size when it maps, leaving a transparent area that still receives pointer input.
+                if (!value.nativeWayland) {
+                    await window.setSize(new PhysicalSize(Math.ceil(value.maxWidth * scale), Math.ceil(value.maxHeight * scale)));
+                }
+            },
             async () => { await emitTo(window.label, "compact-preview-update", request); }
         ]);
     } catch (error) {

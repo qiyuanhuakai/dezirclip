@@ -794,7 +794,7 @@ def popup_configurations(trace):
                       trace.read_text(errors="replace"))
 
 
-def check_hover_preview(resident, trace, pointer, second):
+def check_hover_preview(resident, trace, pointer, second, *, check_footprint=False):
     origin_x, origin_y = history_origin(trace)
     shown = []
     for label in (MARKER, second):
@@ -806,6 +806,7 @@ def check_hover_preview(resident, trace, pointer, second):
         y = origin_y + rect.y + rect.height // 2
         print(f"Hover {label!r} at {x},{y}", flush=True)
         popup_count = len(popup_configurations(trace))
+        trace_start = trace.stat().st_size
 
         def shown_popup():
             configurations = popup_configurations(trace)
@@ -822,6 +823,15 @@ def check_hover_preview(resident, trace, pointer, second):
             time.sleep(.65)
             if preview_content(label) is None:
                 raise RuntimeError("The popup closed while the pointer was inside it")
+            if check_footprint:
+                # A correct xdg_popup.configure does not prove GTK used that input footprint.
+                # Inspect the geometry of this surface after the popup is fully presented.
+                events = trace.read_bytes()[trace_start:].decode(errors="replace")
+                surface = re.search(r"(xdg_surface[@#]\d+)\.get_popup\(new id " + re.escape(popup) + r",", events)
+                sizes = re.findall(re.escape(surface[1]) + r"\.set_window_geometry\(0, 0, (\d+), (\d+)\)", events) if surface else []
+                if not sizes or tuple(map(int, sizes[-1])) != (width, height):
+                    raise RuntimeError(f"Native preview geometry exceeded its content: configured {width}x{height}, geometry {sizes}")
+                shown[-1]["input_footprint"] = [width, height]
 
     point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None
@@ -1603,7 +1613,8 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 result["layer_shell_docking_setting_write"] = "passed"
             result["privacy_session_switch_and_end"] = check_privacy_session(resident, executable, database, trace, pointer, portal)
             print(f"{executable} privacy switch and end passed: {result['privacy_session_switch_and_end']}", flush=True)
-            result["hover_preview_switch_and_close"] = check_hover_preview(resident, trace, pointer, quick_text)
+            result["hover_preview_switch_and_close"] = check_hover_preview(
+                resident, trace, pointer, quick_text, check_footprint=executable == "dezirclip")
             if tagged_text:
                 check_tag_copy(resident, executable, trace, pointer, env, tagged_text)
                 result["tag_copy_without_target"] = "passed"
