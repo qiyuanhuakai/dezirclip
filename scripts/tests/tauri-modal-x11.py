@@ -248,9 +248,11 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
     name = "modal fixture"
     content = "modal test item"
 
-    def type_text(text):
-        for letter in text:
+    def type_text(text, selector, previous=""):
+        for index, letter in enumerate(text, 1):
             inputs.key(ord(letter))
+            wait_for(lambda: run("return document.activeElement.matches(arguments[0]) && document.activeElement.value === arguments[1];",
+                                 selector, previous + text[:index]), f"The field did not receive character {index}", desktop)
 
     def wait_for_title(title):
         wait_for(lambda: run("""
@@ -275,7 +277,7 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
     click("button", title="Create tag", root=".tag-manager-picker")
     wait_for_title("Create tag")
     wait_for(lambda: active_is(dialog + " input"), "The reopened name did not take focus", desktop)
-    type_text(name)
+    type_text(name, dialog + " input")
     inputs.key(0xFF0D)
     wait_for(lambda: closed() and run("return document.querySelector(arguments[0])?.title === arguments[1];",
                                       picker, name), "Submitting the created tag did not select it", desktop)
@@ -283,7 +285,7 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
     click("button", title="Add Item", root=".tag-manager-toolbar")
     wait_for_title("Add Item")
     wait_for(lambda: active_is(dialog + " textarea"), "Adding an item did not focus its textarea", desktop)
-    type_text(content)
+    type_text(content, dialog + " textarea")
     click("button[type=submit]", root=dialog)
     row = ".tag-history-row"
     wait_for(lambda: closed() and run("return document.querySelector(arguments[0])?.getAttribute('aria-label') === arguments[1];",
@@ -292,8 +294,20 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
     click('[data-choice="editContent"]')
     wait_for_title("Edit Item Content")
     wait_for(lambda: active_is(dialog + " textarea"), "The loaded editor did not focus its textarea", desktop)
-    assert run("return document.querySelector(arguments[0]).value;", dialog + " textarea") == content
+    if run("return document.querySelector(arguments[0]).value;", dialog + " textarea") != content:
+        raise ValueError("The editor loaded different text from the selected entry")
     dismiss(dialog)
+
+    click(row + " .content-preview", text=content, button=3)
+    click('[data-choice="editContent"]')
+    wait_for_title("Edit Item Content")
+    wait_for(lambda: active_is(dialog + " textarea"), "The reopened editor did not focus its textarea", desktop)
+    inputs.key(0xFF57)  # End
+    suffix = " edited"
+    type_text(suffix, dialog + " textarea", previous=content)
+    click("button[type=submit]", root=dialog)
+    wait_for(lambda: closed() and run("return document.querySelector(arguments[0])?.getAttribute('aria-label') === arguments[1];",
+                                      row, content + suffix), "The edited text did not appear in the selected tag", desktop)
 
     wait_for(lambda: run("""
         const row = document.querySelector(arguments[0]);
@@ -303,10 +317,11 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
     """, row), "The test entry did not take focus", desktop)
     inputs.key(0xFFFF)  # Delete
     wait_for_title("Are you sure you want to delete this item?")
-    assert run("""
+    if not run("""
         const panel = document.querySelector(arguments[0]);
         return !!document.getElementById(panel.getAttribute('aria-describedby'))?.textContent;
-    """, dialog), "The confirmation did not describe the deletion"
+    """, dialog):
+        raise ValueError("The confirmation did not describe the deletion")
     confirm = appearance(dialog)
     click("button[type=submit]", text="Delete", root=dialog)
     wait_for(lambda: closed() and not run("return !!document.querySelector(arguments[0]);", row),

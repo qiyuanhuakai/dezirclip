@@ -1218,6 +1218,27 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 WebView 的确认、条目编辑与备份对话框
+
+DezirClip `c8807402` 使用 Deziro UI `aae3d53` 的 `DialogView` 和
+`DialogActions`。清空历史、标签及条目编辑、单条和批量删除确认、备份导入导出
+由产品组合布局、主题样式、文案及授权动作。通用控件管理模态层、初始和归还焦点、
+忙碌期间的取消保护及确认按钮。组件库的旧入口复用同一实现。
+
+两个平台的组件库验收和产品开发 CI 均首轮通过。两个 CI 包中的 210 项编译输出
+与产品安装的依赖逐项比对，差异仅为换行。独立文件修订示例验证 Enter 提交、
+异步保存中禁用操作和保存完成后归还焦点。产品 116 个前端测试文件、628 项用例、
+生产构建和启动验收通过。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47494123766) ·
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47494476508)
+
+隔离 X11 中使用 Liquid Glass 浅色验证实际 WebKitGTK 对话框。清空历史默认聚焦取消，
+Escape 后归还焦点。加密导出显示两个密码框，无来源的覆盖导入保持确认禁用。
+用真实键盘创建标签、添加并编辑条目、确认删除，再核对合成历史只留下原条目。
+取消标签创建会将焦点送回标签选择器。Windows WebView2 实机交互仍待复验。
+脚本、包和原始记录附于 `g5-dialog-webview-c8807402.zip`，SHA-256 为
+`4b7dabd35fb9ab2413df76441545482feefd4ec3add528c3f18b8ad3e8519be1`。
+
 ### G5 WebView 历史卡片的 OCR 展开区
 
 DezirClip `09eea8d3` 的历史卡片使用 Deziro UI `25a7b24` 的通用展开控件。
