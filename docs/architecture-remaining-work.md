@@ -1818,9 +1818,25 @@ Windows 和 Linux 的旧接口与独立包验收首轮通过。CI 临时合并�
 的源码树与分支提交完全一致。已核对两份测试所用 React 包的 SHA-256，原包、
 收据和运行日志保存在 `g4-tab-recipes-1c40e04.zip`，归档 SHA-256 为
 `a3dfdd58ecd3d58fd0294e03395a2161d27cd4cca4d604df5ae20f8fbc2815cc`。
-DezirClip 的表情、符号和收藏页当前仍使用原有字符页签入口。接入新配方和真实
-产品窗口的外观验收仍未完成。
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47532071388)
+
+### G5 DezirClip 字符页签
+
+DezirClip `05b43d0c` 将 React、Native 和原生预设固定到同一个 Deziro UI 提交
+`6d01825d`。内建主题的表情、符号和收藏共用等宽页签。Liquid Glass 的未选中底色
+随窗口透明度变化，选中态仍使用配方中的完整颜色。导入的 CSS 主题继续由原兼容
+入口渲染。Native 仅替换页签绘制，保留现有内容进入动效及在途结果交接。
+
+生产构建的浏览器验收确认 Liquid Glass 深色的页签圆角、边框、选中配色、鼠标
+指针、键盘切换和符号搜索。X11 在 Xvfb 和 Openbox 下以同一提交构建的 MyGo、
+CLI 和 Service 验证 FlatWhite 深色的三个页签均可切换并持久化。AT-SPI 得到选中
+状态，收藏内容可达，窗口 ID 全程一致。Windows 的实际产品窗口仍待外观复验。
+两仓库的托管检查均首轮通过。产品 Development CI 从开始到结束为 3 分 45 秒，
+包含 Windows 和 Linux 的 Go 检查，以及生产 WebView 测试。启动日志、三个
+X11 二进制的身份和托管收据保存在 `g5-character-tabs-05b43d0c.zip`，归档
+SHA-256 为 `396504581a3c3421009fa194b233f1628aaab1e20b04a60442fa55ee04ab3532`。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47533607581) ·
+[产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47533999055)
 
 ### G3 历史虚拟列表和分页
 
