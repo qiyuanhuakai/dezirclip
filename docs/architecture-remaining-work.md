@@ -1235,7 +1235,26 @@ DezirClip 保留 OCR 状态文案、授权读取、受保护标记与拖拽处�
 按 Enter 折叠时正文离开页面，焦点保留在展开按钮。原始记录、两个 React 验收包和复核脚本
 保存在 `g5-ocr-disclosure-09eea8d3.zip`，SHA-256 为
 `f100726a16cf941e6131717f6f61de02f5d80ec173ebeb886319f076bf8b709e`。
-这项迁移覆盖 WebView OCR 展开区。Native 卡片和完整历史窗口的局部主题仍需继续迁移。
+### G5 MyGo Native 历史卡片的 OCR 展开区
+
+DezirClip `6f915b29` 固定到 Deziro UI Native `2fcb5c6`。OCR 状态文案、
+授权和读取由 DezirClip 持有。已有卡片通过元数据和详情插槽渲染状态与正文，
+展开按钮复用通用的 `controls.DisclosureView`。旧接口及六套主题的现有测量值仍可使用。
+独立文件详情消费者验证了延迟接受展开请求、自定义触发器、禁用态、
+面板关联及折叠时恢复焦点。 [组件库双平台首轮验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47491299004)
+
+隔离 X11 使用同一源码构建的 MyGo Native、CLI 和 Service 导入两张合成图片。
+AT-SPI 报告展开状态及面板关联。鼠标划选普通正文后 Ctrl+C 写入实际剪贴板。
+点击和划选受保护正文均保留原剪贴板内容，卡片右键菜单的授权复制可以写入。
+再次隐藏受保护条目会从 AT-SPI 树移除正文和展开按钮，主窗口继续使用原窗口 ID。
+Windows x64 本地构建及 Go 测试通过，实机 OCR 交互仍待复验。
+迁移提交 `5af58ebd` 的源码准入和保护修正 `6f915b29` 的开发 CI 均首轮通过。
+[源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47490472619) ·
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47491402404)
+脚本、构建身份及原始记录附于 `g5-native-ocr-6f915b29.zip`，
+SHA-256 为 `818ad01cdbfa0909c9592e1d46fe883e910ec2e3c690b02d7de473cb1d408c4b`。
+
+其他历史卡片部件和完整历史窗口的局部主题仍需继续迁移。
 
 ### G5 WebView 历史卡片右键菜单
 
