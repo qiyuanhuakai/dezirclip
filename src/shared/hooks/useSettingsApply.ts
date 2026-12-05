@@ -5,6 +5,7 @@ import { applyModeClass, applyThemeClass, ensureThemeCssLoaded, resolveThemeMode
 import { applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntime";
 import { readSystemIsDark, mediaSystemIsDark } from "../lib/systemTheme";
 import { getCustomTheme, getCustomThemes, subscribeCustomThemes } from "../lib/themeCatalog";
+import { isBuiltinTheme } from "../lib/themePackage";
 
 type PlatformInfo = {
   platform: string;
@@ -53,10 +54,24 @@ export const useSettingsApply = ({
     const body = document.body;
 
     let disposed = false;
+    const useBuiltInShell = import.meta.env.MODE !== "mygo" && isBuiltinTheme(theme);
+    const applySelectedTheme = () => {
+      applyThemeClass(root, body, theme);
+      if (useBuiltInShell) {
+        if (body.dataset.dezirclipShell !== theme) body.dataset.dezirclipShell = theme;
+        body.toggleAttribute("data-shell-borderless", !showAppBorder);
+      } else if (import.meta.env.MODE !== "mygo") {
+        delete body.dataset.dezirclipShell;
+        delete body.dataset.shellMode;
+        delete body.dataset.shellPlatform;
+        body.removeAttribute("data-shell-borderless");
+      }
+    };
 
     const applyExplicitMode = (mode: "light" | "dark") => {
       if (disposed) return;
       applyModeClass(root, body, mode);
+      if (useBuiltInShell && body.dataset.shellMode !== mode) body.dataset.shellMode = mode;
     };
 
     const applySystemMode = async () => {
@@ -82,7 +97,7 @@ export const useSettingsApply = ({
     let ensureDisposed = false;
     let ensureFallbackTimer: number | null = window.setTimeout(() => {
       if (ensureDisposed) return;
-      applyThemeClass(root, body, theme);
+      applySelectedTheme();
     }, 200);
 
     ensureThemeCssLoaded(theme)
@@ -95,7 +110,7 @@ export const useSettingsApply = ({
           window.clearTimeout(ensureFallbackTimer);
           ensureFallbackTimer = null;
         }
-        applyThemeClass(root, body, theme);
+        applySelectedTheme();
       });
     invoke<PlatformInfo>("get_platform_info")
       .then((info) => {
@@ -106,11 +121,16 @@ export const useSettingsApply = ({
         body.classList.toggle("windows-11", !!info?.is_windows_11);
         root.classList.toggle("linux", !!info?.is_linux);
         body.classList.toggle("linux", !!info?.is_linux);
+        if (useBuiltInShell) {
+          body.dataset.shellPlatform = info?.is_windows_11 ? "windows-11"
+            : info?.is_windows_10 ? "windows-10" : info?.is_linux ? "linux" : "";
+        }
       })
       .catch(() => {
         if (disposed) return;
         root.classList.remove("windows-10", "windows-11", "linux");
         body.classList.remove("windows-10", "windows-11", "linux");
+        if (useBuiltInShell) delete body.dataset.shellPlatform;
       });
     root.classList.toggle("hide-app-border", !showAppBorder);
     body.classList.toggle("hide-app-border", !showAppBorder);

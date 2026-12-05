@@ -1,3 +1,4 @@
+import "./styles/main-window-shell.css";
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";

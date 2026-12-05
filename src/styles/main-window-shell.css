@@ -1,0 +1,186 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Built-in Tauri chrome. Imported themes still own the compatibility shell. */
+@layer window-interaction, dezirclip-main-shell;
+
+@layer dezirclip-main-shell {
+  body[data-dezirclip-shell] {
+    --main-window-visual-radius: var(--main-window-radius, 8px);
+    --main-window-alpha: var(--surface-opacity, 0.65);
+    --main-window-wallpaper: var(--custom-bg-image, none);
+    --main-window-wallpaper-opacity: var(--custom-bg-opacity, 0.45);
+  }
+
+  body[data-dezirclip-shell] > #root {
+    position: var(--main-window-position, static) !important;
+    background: var(--main-window-fill) !important;
+    border: var(--main-window-border-width, 0px) solid var(--main-window-border-color, currentColor) !important;
+    border-radius: var(--main-window-visual-radius) !important;
+    box-shadow: var(--main-window-shadow, none) !important;
+    backdrop-filter: var(--main-window-filter, none) !important;
+    -webkit-backdrop-filter: var(--main-window-filter, none) !important;
+  }
+
+  body[data-dezirclip-shell] > #root::before {
+    display: none !important;
+  }
+
+  body[data-dezirclip-shell="retro"] {
+    --main-window-fill: #e8e8e8;
+    --main-window-border-width: 2px;
+    --main-window-border-color: #373737;
+    --main-window-shadow: 4px 4px 0 #373737;
+  }
+
+  body[data-dezirclip-shell="retro"][data-shell-mode="dark"] {
+    --main-window-fill: #1f1f1f;
+    --main-window-border-color: black;
+    --main-window-shadow: 4px 4px 0 black;
+  }
+
+  body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"]) {
+    --main-window-position: relative;
+    --main-window-fill: rgb(var(--main-window-tint) / var(--main-window-alpha));
+  }
+
+  body[data-dezirclip-shell="mica"] {
+    --main-window-tint: 252 252 252;
+    --main-window-filter: blur(20px) saturate(140%);
+    --main-window-shadow: 0 10px 38px rgba(0, 0, 0, .16);
+    --main-window-dwm-tint: 2;
+    --main-window-fallback-wallpaper: linear-gradient(160deg, rgba(255, 255, 255, .12), rgba(255, 255, 255, .04));
+    --main-window-fallback-wallpaper-opacity: .2;
+  }
+
+  body[data-dezirclip-shell="mica"][data-shell-mode="dark"] {
+    --main-window-tint: 20 20 20;
+    --main-window-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05);
+  }
+
+  body[data-dezirclip-shell="acrylic"] {
+    --main-window-tint: 255 255 255;
+    --main-window-filter: blur(40px) saturate(220%);
+    --main-window-shadow: 0 14px 48px rgba(0, 0, 0, .22);
+    --main-window-dwm-tint: 3;
+    --main-window-fallback-wallpaper: linear-gradient(160deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .06));
+    --main-window-fallback-wallpaper-opacity: .28;
+  }
+
+  body[data-dezirclip-shell="acrylic"][data-shell-mode="dark"] {
+    --main-window-tint: 25 25 25;
+    --main-window-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+  }
+
+  body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"]):is([data-shell-platform="windows-10"], [data-shell-platform="windows-11"]) {
+    --main-window-filter: none;
+  }
+
+  @supports (opacity: pow(.5, 2)) {
+    body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"])[data-shell-platform="windows-11"]:not(.has-custom-bg) {
+      --main-window-alpha: pow(var(--surface-opacity, 0.65), var(--main-window-dwm-tint));
+    }
+  }
+
+  body[data-dezirclip-shell="macos"] {
+    --main-window-radius: 12px;
+    --main-window-visual-radius: 0px;
+    --main-window-border-width: 1px;
+    --main-window-border-color: transparent;
+    --main-window-filter: blur(18px) saturate(128%);
+    --main-window-fill: linear-gradient(180deg, rgba(255, 255, 255, .88), rgba(245, 247, 250, .82));
+    --main-window-shadow: 0 8px 24px rgba(15, 18, 26, .18);
+  }
+
+  body[data-dezirclip-shell="macos"][data-shell-mode="dark"] {
+    --main-window-fill: linear-gradient(180deg, rgba(40, 42, 49, .76), rgba(29, 31, 36, .78));
+    --main-window-shadow: 0 12px 30px rgba(0, 0, 0, .38);
+  }
+
+  body[data-dezirclip-shell="liquid-glass"] {
+    --main-window-radius: 14px;
+    --main-window-visual-radius: 0px;
+    --main-window-position: relative;
+    --main-window-border-width: 1px;
+    --main-window-border-color: transparent;
+    --main-window-tint: 255 255 255;
+    --main-window-glass: rgb(var(--main-window-tint) / var(--main-window-alpha));
+    --main-window-fill: var(--main-window-glass);
+    --main-window-shell-edge: rgba(255, 255, 255, .50);
+    --main-window-shell-drop-shadow: rgba(20, 30, 60, .08);
+    --main-window-shell-glow: rgba(0, 0, 0, .02);
+    --main-window-shadow: inset 0 0 0 1px var(--main-window-shell-edge),
+      0 16px 40px var(--main-window-shell-drop-shadow), 0 0 60px var(--main-window-shell-glow);
+  }
+
+  body[data-dezirclip-shell="liquid-glass"][data-shell-mode="dark"] {
+    --main-window-tint: 25 28 38;
+    --main-window-shell-edge: rgba(255, 255, 255, .08);
+    --main-window-shell-drop-shadow: rgba(0, 0, 0, .25);
+    --main-window-shell-glow: rgba(0, 0, 0, .06);
+  }
+
+  body[data-dezirclip-shell="liquid-glass"].has-custom-bg.opaque-background-image {
+    --main-window-fill: linear-gradient(var(--main-window-glass), var(--main-window-glass)),
+      var(--main-window-wallpaper) center / cover no-repeat;
+  }
+
+  body[data-dezirclip-shell="scifi"] {
+    --main-window-visual-radius: 0px;
+    --main-window-border-width: 1px;
+    --main-window-border-color: transparent;
+    --main-window-filter: blur(10px) saturate(125%);
+    --main-window-fill:
+      radial-gradient(circle at 10% -15%, rgba(45, 233, 255, .22), transparent 42%),
+      radial-gradient(circle at 100% 0%, rgba(136, 102, 255, .14), transparent 42%),
+      linear-gradient(165deg, #091024 0%, #060a17 100%);
+    --main-window-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(118, 255, 246, .25) 40%, transparent),
+      0 18px 42px rgba(0, 8, 24, .66), 0 0 22px color-mix(in srgb, #2de9ff 22%, transparent);
+  }
+
+  body[data-dezirclip-shell="scifi"][data-shell-mode="light"] {
+    --main-window-fill:
+      radial-gradient(circle at 8% -20%, rgba(45, 233, 184, .18), transparent 45%),
+      radial-gradient(circle at 100% -10%, rgba(120, 255, 214, .15), transparent 44%),
+      repeating-linear-gradient(120deg, rgba(42, 224, 176, .055) 0 1px, transparent 1px 10px),
+      linear-gradient(165deg, #f9fcff 0%, #edf5ff 100%);
+    --main-window-scifi-light-shadow: inset 0 0 0 1px rgba(45, 233, 184, .14),
+      0 14px 32px rgba(17, 84, 70, .16), 0 0 20px rgba(52, 235, 189, .16);
+    --main-window-shadow: var(--main-window-scifi-light-shadow);
+  }
+
+  body[data-dezirclip-shell][data-shell-borderless] {
+    --main-window-border-width: 0px;
+    --main-window-border-color: currentColor;
+    --main-window-shadow: none;
+    --main-window-visual-radius: 0px;
+  }
+
+  body[data-dezirclip-shell][data-shell-borderless][data-shell-platform="linux"] {
+    --main-window-visual-radius: var(--main-window-radius, 8px);
+  }
+
+  body[data-dezirclip-shell="scifi"][data-shell-mode="light"][data-shell-borderless] {
+    --main-window-shadow: var(--main-window-scifi-light-shadow);
+  }
+
+  body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"], [data-dezirclip-shell="liquid-glass"]) > #root > .app-container {
+    position: relative;
+    z-index: 1;
+  }
+
+  body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"], [data-dezirclip-shell="liquid-glass"].has-custom-bg:not(.opaque-background-image))::before {
+    content: "" !important;
+    position: fixed;
+    inset: 0;
+    background: var(--main-window-wallpaper) center / cover no-repeat;
+    opacity: var(--main-window-wallpaper-opacity);
+    z-index: -1;
+    pointer-events: none;
+    border-radius: var(--main-window-radius, 8px);
+    clip-path: inset(0 round var(--main-window-radius, 8px));
+  }
+
+  body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"]):not(.has-custom-bg) {
+    --main-window-wallpaper: var(--main-window-fallback-wallpaper);
+    --main-window-wallpaper-opacity: var(--main-window-fallback-wallpaper-opacity);
+  }
+}

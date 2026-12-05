@@ -21,8 +21,10 @@ try {
     const region = customRegion || location.pathname.endsWith("/region-select.html");
     const customQuickPaste = params.get("window") === "quick-paste" && !location.pathname.endsWith("/quick-paste.html");
     const customPreview = params.has("custom-preview");
+    const shellCase = params.get("main-shell");
     const theme = customRegion ? "custom:smoke-region" : customQuickPaste
-      ? "custom:smoke-quick" : customPreview ? "custom:smoke-preview" : params.has("drag") ? "mica" : "liquid-glass";
+      ? "custom:smoke-quick" : customPreview ? "custom:smoke-preview" : shellCase === "custom"
+        ? "custom:smoke-main" : shellCase === "windows-mica" || params.has("drag") ? "mica" : "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", "dark");
     const row = (id, preview, is_pinned) => ({
@@ -223,6 +225,17 @@ try {
       transformCallback(callback) { callbacks.set(++listenerId, callback); return listenerId; },
       unregisterCallback(id) { callbacks.delete(id); },
       invoke: async (command, args) => {
+        if (command === "get_platform_info" && shellCase) {
+          return { is_windows_11: shellCase === "windows-mica", is_linux: shellCase !== "windows-mica" };
+        }
+        if (command === "get_custom_background_resource" && shellCase === "wallpaper") {
+          const sample = document.createElement("canvas");
+          sample.width = sample.height = 12;
+          const paint = sample.getContext("2d");
+          paint.fillStyle = "rgb(238, 64, 85)";
+          paint.fillRect(0, 0, 12, 12);
+          return sample.toDataURL("image/png");
+        }
         if (compactPreview) {
           if (command === "plugin:window|get_all_windows") return ["main", windowLabel];
           if (command === "get_history_resource_preview" || command === "get_privacy_entry") {
@@ -355,6 +368,14 @@ try {
               format: "dezirclip-theme", version: 1, id: "smoke-preview", name: "Smoke preview", base: "mica",
               css: "body.theme-custom .compact-preview-window { --floating-fill: rgb(32 54 76); }",
             }]) } : {}),
+            ...(shellCase === "custom" ? { "app.custom_themes": JSON.stringify([{
+              format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
+              css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }",
+            }]) } : {}),
+            ...(shellCase === "wallpaper" ? {
+              "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
+            } : {}),
+            ...(shellCase === "windows-mica" ? { "app.surface_opacity": "40" } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
@@ -1895,6 +1916,38 @@ try {
   await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
   assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(32, 54, 76)");
   console.log("Verified isolated hover and pinned preview controls, theme transitions and the imported CSS route");
+
+  const shellUrl = new URL(server.resolvedUrls.local[0]);
+  const mainRoot = page.locator("#root");
+  shellUrl.searchParams.set("main-shell", "windows-mica");
+  await page.goto(shellUrl.href);
+  await page.locator('body[data-dezirclip-shell="mica"][data-shell-platform="windows-11"]').waitFor();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("#root")).backgroundColor === "rgba(20, 20, 20, 0.16)");
+  await page.evaluate(() => document.body.style.setProperty("--surface-shell-root-bg", "rgb(255, 0, 0)"));
+  assert.deepEqual(await mainRoot.evaluate(root => {
+    const style = getComputedStyle(root);
+    return [style.backgroundColor, style.backdropFilter, style.borderTopLeftRadius];
+  }), ["rgba(20, 20, 20, 0.16)", "none", "8px"]);
+
+  shellUrl.searchParams.set("main-shell", "wallpaper");
+  await page.goto(shellUrl.href);
+  await page.locator('body[data-dezirclip-shell="liquid-glass"].has-custom-bg').waitFor();
+  await page.evaluate(() => document.body.style.setProperty("--glass-shell-bg", "rgb(255, 0, 0)"));
+  const wallpaper = await mainRoot.evaluate(root => ({
+    image: getComputedStyle(root).backgroundImage,
+    blur: getComputedStyle(root).backdropFilter,
+    behind: getComputedStyle(document.body, "::before").content,
+  }));
+  assert.match(wallpaper.image, /linear-gradient\(rgba\(25, 28, 38, 0\.4\), rgba\(25, 28, 38, 0\.4\)\), url\("blob:/);
+  assert.deepEqual([wallpaper.blur, wallpaper.behind], ["none", "none"]);
+
+  shellUrl.searchParams.set("main-shell", "custom");
+  await page.goto(shellUrl.href);
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
+    getComputedStyle(document.querySelector("#root")).backgroundColor === "rgb(26, 40, 61)");
+  assert.equal(await page.locator("body[data-dezirclip-shell]").count(), 0);
+  assert.equal(await mainRoot.evaluate(root => getComputedStyle(root).borderTopLeftRadius), "18px");
+  console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {
