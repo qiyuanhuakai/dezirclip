@@ -122,6 +122,8 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(publishedSeal, /inputs\.mode == 'verify-published-seal'/);
   assert.match(publishedSeal, /permissions:\n      actions: read\n      contents: read\n/);
   assert.match(publishedSeal, /updater-release\.mjs verify-published-seal "\$RELEASE_TAG" "\$RELEASE_RUN" "\$RELEASE_ATTEMPT"/);
+  assert.match(publishedSeal, /if: github\.event_name == 'workflow_dispatch' && \(inputs\.mode == 'verify-published-seal' \|\| inputs\.mode == 'replay-release-recovery'\)/);
+  assert.match(publishedSeal, /if: inputs\.mode == 'replay-release-recovery'\n[\s\S]*rehearse-release-recovery\.mjs rehearse/);
   for (const job of [review, recover]) {
     assert.match(job, /inputs\.mode == 'resume-dual-draft'/);
     assert.match(job, /test "\$GITHUB_REF" = refs\/heads\/master/);

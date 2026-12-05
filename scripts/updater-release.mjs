@@ -1774,7 +1774,7 @@ function publishDualCommand(mode, tag, config, runId, runAttempt, identity, seal
   }
 }
 
-function readSealReadbacks(directory, releaseId) {
+export function readSealReadbacks(directory, releaseId) {
   const read = name => readEvidenceJson(join(directory, name + '.json')).value;
   return { releaseId, source: read('source-acceptance'), desktop: read('desktop-readback'),
     standalone: read('standalone-readback'), windows: windowsVariants.map(variant => read('windows-candidate-' + variant)),

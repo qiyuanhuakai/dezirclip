@@ -11,7 +11,7 @@ on:
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-release-recovery, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
         description: Original version tag for channel synchronization or verified draft recovery
         required: false
@@ -886,7 +886,7 @@ jobs:
 
   verify-published-seal:
     name: Verify published candidate seal
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-published-seal'
+    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -931,6 +931,22 @@ jobs:
         with:
           name: verified-published-seal-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verified-published-seal.json
+          if-no-files-found: error
+      - name: Interrupt and recover a disposable copy of the seal and channel
+        if: inputs.mode == 'replay-release-recovery'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_IDS: ${{ steps.plan.outputs.report_ids }}
+        run: |
+          set -euo pipefail
+          node scripts/tests/rehearse-release-recovery.mjs rehearse "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" \
+            "$RUNNER_TEMP/verified-published-seal.json" "$RUNNER_TEMP/published-seal-inputs" "$REPORT_IDS" \
+            > "$RUNNER_TEMP/release-recovery-rehearsal.json"
+      - uses: actions/upload-artifact@v4
+        if: inputs.mode == 'replay-release-recovery'
+        with:
+          name: release-recovery-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-recovery-rehearsal.json
           if-no-files-found: error
 
   review-dual-seal:
