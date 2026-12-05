@@ -1876,7 +1876,7 @@ DezirClip `ebf00eaf` 的八组设置改用该卡片。在 Windows x64 实际 Web
 `158.0.4370.61` 和 150% 显示缩放下，Tab 从标题栏依次进入八组设置，
 空格展开，Enter 收起。可访问性树识别八个按钮，各有自己的面板 ID。
 另在六套内建主题的浅色和深色中复验了常规设置的焦点轮廓和展开键。
-宽栏实测「工具」正文标题为静态标题。实际系统读屏及其他平台的辅助技术仍需验收。
+宽栏实测「工具」正文标题为静态标题。Windows 系统级检查见下段，系统朗读仍需验收。
 
 产品首次 CI 在打包合同检查发现常规安装重写锁文件时丢掉了组件子目录。
 `53786481` 通过仓库已有的 `deps:deziro-react` 命令恢复该字段，
@@ -1887,6 +1887,26 @@ Windows 空缓存冻结安装成功，开发 CI 首次运行通过，耗时约 3
 同一候选的实际 WebView2 收据、窄窗截图、空缓存安装输出和 CI 失败记录保存在
 `g7-windows-settings-cards-53786481.zip`，SHA-256 为
 `84e078640a787b3638021d407c9e68b597fc6e4ff782607c2f2a879fc5bfcbc4`。
+
+#### Windows x64 设置卡片的系统 UI Automation
+
+使用 Windows 的 UI Automation 检查实际进程窗口。在产品 `fbe3bcf2` 中，
+MyGo Native 的八组设置标题均可聚焦，但没有提供展开状态。WebView2 能提供状态，
+展开后的受控内容没有可访问名称。Deziro UI `2de033b2` 为 Native 卡片设置
+展开控件角色，并为两种渲染器的面板建立与标题的关联。宽栏标题继续作为静态展示。
+
+产品 `22d086dd` 的两种桌面版均在 Windows x64 150% 缩放下从系统
+UI Automation 逐一展开和收起八组窄窗卡片。系统返回展开状态与对应面板名称，
+收起后音量与 OCR 控件从树中移除。两端的 OCR Toggle 请求均把值保存为关闭。
+音量 RangeValue 从 65 请求设置为 72 时，WebView2 持久化为 72，MyGo
+按当前运行库的规则前进一步并保存 66。MyGo 的这个行为仍在运行库的冻结范围内。
+
+组件库的双平台独立包和兼容验收均首次通过。产品开发 CI 首次通过，用时 4 分 20 秒。
+UI Automation 的运行入口、
+前后收据和同一候选的构建回执归档为 `g7-windows-system-uia-settings-22d086dd.zip`，
+SHA-256 为 `a7f318f3f47c0374581bc6b9f676999e98d34ac2a03f9fd09309216e26eafa58`。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47545469204) ·
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47545646720)
 
 ### G4 页签主题
 
