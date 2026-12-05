@@ -1389,6 +1389,27 @@ Escape 后归还焦点。加密导出显示两个密码框，无来源的覆盖�
 脚本、包和原始记录附于 `g5-dialog-webview-c8807402.zip`，SHA-256 为
 `4b7dabd35fb9ab2413df76441545482feefd4ec3add528c3f18b8ad3e8519be1`。
 
+### G5 WebView 历史卡片接入通用 ItemCard
+
+DezirClip `0374a01c` 将主历史与标签页复用的卡片迁到组件库 `54810e6` 的公开
+`ItemCard`、元信息、操作按钮、标签和媒体展示。旧 HistoryCard 入口转发到相同布局。
+DezirClip 负责置顶标记、富文本、隐私遮蔽、剪贴板动作和卡片动画。
+
+独立打包消费者用文件卡片验证紧凑布局、标签、键盘切换选中样式及焦点保留。
+DezirClip 生产浏览器验收验证标签按钮不会触发卡片粘贴，以及紧凑模式切换后的
+阅读位置、分页重试和 OCR 展示。
+
+Windows WebView2 在 234 × 340 CSS px 的 Liquid Glass 浅色窗口对比迁移前
+`f5aa406e` 和当前候选。普通卡片与紧凑卡片分别为 73.75 px 和 39.125 px，
+两版各有五个操作。紧凑卡片的置顶标记、悬浮工具栏、标签编辑和 Escape 恢复焦点
+通过实际桌面验证。Linux X11 在 350 × 500 CSS px 窗口通过隐私与文本转换子菜单、
+焦点恢复和二维码生成，菜单边界及样式与 `ba207d0b` 的记录一致。
+
+原始回执、复验脚本和对照收录于 `g5-item-card-0374a01c.zip`，SHA-256 为
+`9fe1059dcedbf9f42b03d2a9a3241e3221932b6dcfa890f63c9827f71f4fcde5`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47513668184) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47513135357)
+
 ### G5 WebView 历史卡片的 OCR 展开区
 
 DezirClip `09eea8d3` 的历史卡片使用 Deziro UI `25a7b24` 的通用展开控件。
