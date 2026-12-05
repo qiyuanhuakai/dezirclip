@@ -785,6 +785,23 @@ try {
   await page.getByRole("button", { name: "Data Management", exact: true }).click({ timeout: 5000 });
   await page.getByRole("button", { name: "Export Clipboard History", exact: true }).click({ timeout: 5000 });
   const backup = page.getByRole("dialog", { name: "Export Clipboard History" });
+  assert.equal(await backup.getAttribute("data-backup-appearance"), "glass");
+  const backupPaint = await backup.evaluate(dialog => {
+    const panel = dialog.querySelector(".data-modal-content");
+    const read = () => [getComputedStyle(panel).backgroundColor, getComputedStyle(panel).backdropFilter,
+      getComputedStyle(dialog, "::backdrop").backgroundColor];
+    const before = read();
+    const root = dialog.ownerDocument.body;
+    const name = "--lg-backdrop-filter";
+    const previous = root.style.getPropertyValue(name);
+    root.style.setProperty(name, "blur(50px)");
+    const scoped = read();
+    if (previous) root.style.setProperty(name, previous);
+    else root.style.removeProperty(name);
+    return { before, scoped };
+  });
+  assert.deepEqual(backupPaint.scoped, backupPaint.before);
+  assert.equal(backupPaint.before[2], "rgba(0, 0, 0, 0)");
   const fonts = await backup.locator(".data-input").first().evaluate(input => ({
     field: getComputedStyle(input).fontFamily,
     shell: getComputedStyle(document.body).fontFamily,
@@ -821,6 +838,9 @@ try {
   const restore = page.getByRole("dialog", { name: "Import Clipboard History" });
   const restorePath = restore.getByRole("textbox", { name: "Backup file", exact: true });
   assert.equal(await restorePath.evaluate(input => input.readOnly), true);
+  await restore.getByRole("radio", { name: /Replace/ }).check();
+  assert.equal(await restore.getByRole("checkbox").isDisabled(), true);
+  assert.equal(await restore.locator(".data-replace-mark").evaluate(mark => getComputedStyle(mark).borderTopWidth), "1px");
   await page.keyboard.press("Escape");
   await restore.waitFor({ state: "detached", timeout: 5000 });
   await page.getByText("DB Path", { exact: true }).waitFor({ timeout: 5000 });

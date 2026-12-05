@@ -1,5 +1,5 @@
 import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
-import { SettingsChoiceTheme } from "../../settings/hooks/settingsChoiceTheme";
+import { SettingsTheme } from "../../settings/hooks/settingsTheme";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, CSSProperties, RefObject, ReactNode } from "react";
@@ -313,11 +313,11 @@ const AppMainContent = ({
         <Suspense fallback={<div style={{ minHeight: "240px" }} />}>
           {(showSettings || settingsMounted) && (
             <SettingsVisibility.Provider value={showSettings}>
-              <SettingsChoiceTheme.Provider value={scopedTheme ? "scoped" : "legacy"}>
+              <SettingsTheme.Provider value={scopedTheme}>
                 <OverlayHost>
                   <SettingsPanel {...settingsPanelProps} />
                 </OverlayHost>
-              </SettingsChoiceTheme.Provider>
+              </SettingsTheme.Provider>
             </SettingsVisibility.Provider>
           )}
         </Suspense>

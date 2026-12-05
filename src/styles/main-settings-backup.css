@@ -1,0 +1,227 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.settings-view[data-settings-theme] {
+  --backup-ink: var(--settings-ink);
+  --backup-mode: light;
+  --backup-scrim: rgba(0, 0, 0, .45);
+  --backup-scrim-blur: blur(0px);
+  --backup-surface-fill: rgba(255, 255, 255, .8);
+  --backup-surface-edge: rgba(255, 255, 255, .2);
+  --backup-surface-shadow: 0 16px 48px rgba(0, 0, 0, .2);
+  --backup-surface-radius: 12px;
+  --backup-input-fill: #fff;
+  --backup-input-edge: rgba(55, 55, 55, .30);
+  --backup-button-fill: #e0e0e0;
+  --backup-button-edge: #373737;
+  --backup-divider: #f3f3f3;
+  --backup-button-shadow-color: #373737;
+  --backup-accent-hover: #3d69bc;
+  --backup-error: #a72736;
+}
+
+.settings-view[data-settings-theme][data-settings-mode="dark"] {
+  --backup-mode: dark;
+  --backup-surface-fill: rgba(30, 30, 30, .8);
+  --backup-surface-edge: rgba(255, 255, 255, .1);
+  --backup-input-fill: #202020;
+  --backup-input-edge: rgba(255, 255, 255, .24);
+  --backup-button-fill: #383838;
+  --backup-button-edge: #000;
+  --backup-divider: #333;
+  --backup-button-shadow-color: #000;
+  --backup-error: #ff9aa2;
+}
+
+.settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) {
+  --backup-scrim: rgba(0, 0, 0, .2);
+  --backup-scrim-blur: blur(4px);
+  --backup-surface-radius: 16px;
+  --backup-button-shadow-color: transparent;
+  --backup-browse-fill: rgba(255, 255, 255, .4);
+  --backup-browse-border: 1px solid rgba(128, 128, 128, .2);
+  --backup-browse-radius: 6px;
+  --backup-browse-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+}
+
+.settings-view[data-settings-theme="acrylic"] {
+  --backup-browse-fill: rgba(255, 255, 255, .32);
+}
+
+.settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"])[data-settings-mode="dark"] {
+  --backup-scrim: rgba(0, 0, 0, .58);
+  --backup-scrim-blur: blur(18px);
+  --backup-surface-fill: rgba(24, 26, 32, .88);
+  --backup-surface-edge: rgba(255, 255, 255, .14);
+  --backup-surface-shadow: 0 22px 54px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .08);
+  --backup-input-fill: rgba(255, 255, 255, .12);
+  --backup-button-fill: rgba(255, 255, 255, .11);
+  --backup-divider: rgba(255, 255, 255, .1);
+  --backup-button-shadow-color: rgba(0, 0, 0, .22);
+  --backup-browse-fill: rgba(255, 255, 255, .05);
+  --backup-browse-border: 1px solid rgba(255, 255, 255, .12);
+  --backup-browse-ink: #e8e8e8;
+}
+
+.settings-view[data-settings-theme="acrylic"][data-settings-mode="dark"] {
+  --backup-scrim: rgba(0, 0, 0, .62);
+  --backup-scrim-blur: blur(22px);
+  --backup-surface-fill: rgba(20, 22, 28, .82);
+  --backup-surface-edge: rgba(255, 255, 255, .12);
+  --backup-surface-shadow: 0 24px 60px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --backup-input-fill: rgba(255, 255, 255, .106);
+  --backup-button-fill: rgba(255, 255, 255, .1);
+  --backup-divider: rgba(255, 255, 255, .09);
+  --backup-button-shadow-color: rgba(0, 0, 0, .2);
+  --backup-browse-fill: rgba(255, 255, 255, .04);
+}
+
+.settings-view[data-settings-theme="retro"][data-settings-mode="dark"] {
+  --backup-scrim: rgba(0, 0, 0, .64);
+  --backup-scrim-blur: blur(6px);
+  --backup-surface-fill: #171717;
+  --backup-surface-edge: #3d3d3d;
+  --backup-surface-shadow: 0 18px 42px rgba(0, 0, 0, .58);
+  --backup-divider: #454545;
+}
+
+.settings-view[data-settings-theme="scifi"] {
+  --backup-input-fill: rgba(255, 255, 255, .97);
+  --backup-input-edge: rgba(45, 233, 184, .4);
+  --backup-button-fill: rgba(222, 239, 255, .95);
+  --backup-button-edge: rgba(45, 233, 184, .4);
+  --backup-divider: rgba(128, 255, 219, .36);
+  --backup-button-shadow-color: rgba(15, 180, 140, .24);
+  --backup-accent-hover: #71ffd9;
+  --backup-browse-fill: color-mix(in srgb, var(--backup-button-fill) 86%, transparent);
+  --backup-browse-border: 1px solid color-mix(in srgb, var(--backup-button-edge) 78%, transparent);
+  --backup-browse-radius: 9px;
+  --backup-browse-shadow: none;
+}
+
+.settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
+  --backup-input-fill: rgba(9, 16, 35, .92);
+  --backup-input-edge: rgba(45, 233, 255, .38);
+  --backup-button-fill: rgba(24, 39, 80, .86);
+  --backup-button-edge: rgba(45, 233, 255, .38);
+  --backup-divider: rgba(118, 255, 246, .25);
+  --backup-button-shadow-color: rgba(13, 190, 255, .36);
+  --backup-accent-hover: #74f4ff;
+}
+
+.settings-view[data-settings-theme="macos"] {
+  --backup-scrim: rgba(0, 0, 0, .18);
+  --backup-scrim-blur: none;
+  --backup-panel-bg: rgba(255, 255, 255, .95);
+  --backup-panel-border: rgba(255, 255, 255, .66);
+  --backup-panel-shadow: 0 10px 40px rgba(0, 0, 0, .2);
+  --backup-panel-radius: 14px;
+  --backup-input-fill: rgba(255, 255, 255, .9);
+  --backup-control-radius: 8px;
+  --backup-control-bg: rgba(255, 255, 255, .78);
+  --backup-control-border: rgba(60, 60, 67, .22);
+  --backup-control-hover-bg: rgba(255, 255, 255, .95);
+  --backup-control-hover-border: rgba(10, 132, 255, .32);
+  --backup-control-shadow: none;
+  --backup-primary-bg: var(--settings-accent);
+  --backup-primary-border: rgba(8, 111, 229, .92);
+  --backup-primary-text: #fff;
+  --backup-primary-hover-bg: #0877ed;
+}
+
+.settings-view[data-settings-theme="macos"][data-settings-mode="dark"] {
+  --backup-scrim: rgba(0, 0, 0, .36);
+  --backup-panel-bg: rgba(30, 30, 30, .8);
+  --backup-panel-border: rgba(255, 255, 255, .1);
+  --backup-panel-shadow: 0 10px 40px rgba(0, 0, 0, .45);
+  --backup-input-fill: rgba(52, 54, 62, .78);
+  --backup-control-bg: rgba(74, 76, 86, .82);
+  --backup-control-border: rgba(255, 255, 255, .18);
+  --backup-control-hover-bg: rgba(86, 89, 99, .9);
+  --backup-control-hover-border: rgba(112, 191, 255, .5);
+  --backup-primary-bg: rgba(10, 132, 255, .85);
+  --backup-primary-border: rgba(112, 191, 255, .62);
+}
+
+.settings-view[data-settings-theme="liquid-glass"] {
+  --backup-ink: #111217;
+  --backup-scrim: transparent;
+  --backup-scrim-blur: none;
+  --backup-panel-bg: rgba(255, 255, 255, calc(.24 + .03 * var(--settings-glass-scale)));
+  --backup-panel-border: rgba(60, 60, 67, .12);
+  --backup-panel-shadow: 0 4px 12px rgba(20, 30, 60, .10), inset 0 1px 0 rgba(255, 255, 255, .65);
+  --backup-panel-filter: blur(.8px) opacity(.14);
+  --backup-panel-radius: 16px;
+  --backup-input-fill: rgba(255, 255, 255, calc(.92 * var(--settings-glass-scale)));
+  --backup-caption-bg: rgba(255, 255, 255, .78);
+  --backup-control-radius: 10px;
+  --backup-control-bg: rgba(255, 255, 255, .72);
+  --backup-control-border: var(--backup-panel-border);
+  --backup-control-hover-bg: rgba(255, 255, 255, .88);
+  --backup-control-hover-border: rgba(60, 60, 67, .20);
+  --backup-control-shadow: inset 0 1px 0 rgba(255, 255, 255, .50), inset 0 -1px 0 rgba(0, 0, 0, .03);
+  --backup-primary-bg: #0071e3;
+  --backup-primary-border: var(--backup-primary-bg);
+  --backup-primary-text: #fff;
+  --backup-primary-hover-bg: #0064c4;
+  --backup-error-text: #8f1535;
+}
+
+.settings-view[data-settings-theme="liquid-glass"][data-settings-mode="dark"] {
+  --backup-ink: #f9faff;
+  --backup-panel-bg: rgba(16, 18, 24, calc(.30 + .03 * var(--settings-glass-scale)));
+  --backup-panel-border: rgba(255, 255, 255, .08);
+  --backup-panel-shadow: 0 4px 12px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .16);
+  --backup-input-fill: rgba(45, 48, 58, calc(.98 * var(--settings-glass-scale)));
+  --backup-caption-bg: rgba(16, 18, 24, .78);
+  --backup-control-bg: rgba(33, 36, 46, .76);
+  --backup-control-hover-bg: rgba(48, 52, 65, .90);
+  --backup-control-hover-border: rgba(255, 255, 255, .16);
+  --backup-control-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -1px 0 rgba(0, 0, 0, .15);
+  --backup-error-text: #ffb8c8;
+}
+
+/* Bridge the shared backup controls to settings paint without changing their layout. */
+.settings-view[data-settings-theme] .data-modal-overlay[data-backup-appearance] {
+  --font-main: var(--settings-ui-font);
+  --font-mono: var(--settings-ui-font);
+  --font-size-sm: 12px;
+  --font-size-xs: 10px;
+  --text-primary: var(--backup-ink);
+  --text-secondary: var(--settings-muted);
+  --dc-text-muted: var(--settings-muted);
+  --accent-color: var(--settings-accent);
+  --accent-hover: var(--backup-accent-hover);
+  --accent-contrast: #fff;
+  --bg-input: var(--backup-input-fill);
+  --bg-button: var(--backup-button-fill);
+  --border-dark: var(--backup-button-edge);
+  --border-light: var(--backup-divider);
+  --shadow-color: var(--backup-button-shadow-color);
+  --color-error: var(--backup-error);
+  --surface-dialog-bg: var(--backup-surface-fill);
+  --surface-dialog-border: var(--backup-surface-edge);
+  --surface-dialog-radius: var(--backup-surface-radius);
+  --surface-dialog-shadow: var(--backup-surface-shadow);
+  --surface-control-radius: 6px;
+  --surface-control-shadow: 0 2px 6px rgba(0, 0, 0, .16);
+  --surface-history-hover-bg: var(--backup-button-fill);
+  --backup-field-edge: 1px solid var(--backup-control-border, var(--backup-input-edge));
+  --radius-sm: 4px;
+  color-scheme: var(--backup-mode);
+}
+
+.settings-view[data-settings-theme] .data-modal-overlay[data-backup-appearance]::backdrop {
+  background: var(--backup-scrim);
+  backdrop-filter: var(--backup-scrim-blur);
+  -webkit-backdrop-filter: var(--backup-scrim-blur);
+}
+
+.settings-view[data-settings-theme] .data-modal-overlay[data-backup-appearance="plain"] .btn-icon-export-browse {
+  --icon-btn-bg: var(--backup-browse-fill, var(--backup-button-fill));
+  --icon-btn-color: var(--backup-browse-ink, var(--backup-ink));
+  --icon-btn-border: var(--backup-browse-border, 2px solid var(--backup-button-edge));
+  --icon-btn-radius: var(--backup-browse-radius, 0);
+  --icon-btn-shadow: var(--backup-browse-shadow, 2px 2px var(--backup-button-shadow-color));
+  --icon-btn-hover-bg: var(--backup-input-fill);
+  --icon-btn-hover-border: var(--settings-accent);
+}

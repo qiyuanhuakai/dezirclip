@@ -11,6 +11,7 @@ import { settingsNavigation } from "../../../shared/lib/settingsNavigation";
 import "../../../styles/main-settings.css";
 import "../../../styles/main-settings-choices.css";
 import "../../../styles/main-settings-adjustments.css";
+import "../../../styles/main-settings-backup.css";
 
 const SettingsPanel = (props: SettingsPanelProps) => {
     const { t, handleResetSettings } = props;

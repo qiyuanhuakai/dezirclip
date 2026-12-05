@@ -2,15 +2,16 @@ import { createBackupExport } from "../../controller/backupExport";
 import { createBackupRestore, type BackupImportReceipt, type BackupInspection } from "../../controller/backupRestore";
 import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
+import { SettingsTheme } from "../../hooks/settingsTheme";
 import { displayPath } from "../../utils/displayPath";
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
 import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
 import { SettingsDataPath, SettingsDataAction } from "@deziro/ui-react/components/SettingsData";
-import { DialogActions, DialogView, type DialogActionsProps } from "@deziro/ui-react/dialog";
-import { BackupChoices, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
+import { DialogActions, type DialogActionsProps } from "@deziro/ui-react/dialog";
+import { BackupChoices, BackupDialog as BackupSurface, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
 
 import { beginPrivacyAccess, getMainPageStamp, getPrivacyHostInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
@@ -39,15 +40,13 @@ function BackupDialog({ title, busy, onClose, actions, children }: {
     actions: Omit<DialogActionsProps, "busy" | "classes">;
     children: ReactNode;
 }) {
-    const heading = useRef<HTMLHeadingElement>(null);
-    return <DialogView className="data-modal-overlay" initialFocus={heading} busy={busy} dismissOnBackdrop onDismiss={onClose}>
-        {titleId => <div className="data-modal-content">
-            <h2 ref={heading} className="data-modal-title" id={titleId} tabIndex={-1}>{title}</h2>
-            <div className="data-modal-body">{children}</div>
-            <DialogActions {...actions} busy={busy}
-                classes={{ root: "data-modal-actions", cancel: "data-btn data-btn-cancel", confirm: "data-btn data-btn-primary" }} />
-        </div>}
-    </DialogView>;
+    const theme = useContext(SettingsTheme);
+    const appearance = theme === "macos" ? "sheet" : theme === "liquid-glass" ? "glass" : theme ? "plain" : undefined;
+    return <BackupSurface title={title} busy={busy} onClose={onClose} appearance={appearance}
+        footer={<DialogActions {...actions} busy={busy}
+            classes={{ root: "data-modal-actions", cancel: "data-btn data-btn-cancel", confirm: "data-btn data-btn-primary" }} />}>
+        {children}
+    </BackupSurface>;
 }
 
 const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
