@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS_GROUP, type SettingsGroupId } from "../utils/settingsL
 import { settingsNavigation } from "../../../shared/lib/settingsNavigation";
 
 const SettingsPanel = (props: SettingsPanelProps) => {
-    const { t, appSettings, handleResetSettings } = props;
+    const { t, handleResetSettings } = props;
 
     const layout = useSettingsLayout();
     const [activeGroup, setActiveGroup] = useState<SettingsGroupId>(DEFAULT_SETTINGS_GROUP);
@@ -47,22 +47,6 @@ const SettingsPanel = (props: SettingsPanelProps) => {
     const [privacyKindsOpen, setPrivacyKindsOpen] = useState(false);
     const [privacyRulesOpen, setPrivacyRulesOpen] = useState(false);
 
-    const [screenshotEnabled, setScreenshotEnabled] = useState(() => {
-        const val = appSettings?.["app.screenshot_enabled"];
-        return val !== "false";
-    });
-    const [screenshotHotkey] = useState(() => {
-        return appSettings?.["app.screenshot_hotkey"] || "Ctrl+Shift+A";
-    });
-    const [quickPasteEnabled, setQuickPasteEnabled] = useState(() => {
-        const val = appSettings?.["app.quick_paste_enabled"];
-        return val !== "false";
-    });
-    const [ocrEnabled, setOcrEnabled] = useState(() => {
-        const val = appSettings?.["app.ocr_enabled"];
-        return val !== "false";
-    });
-
     const groups = (
         <SettingsGroups
             settings={props}
@@ -73,13 +57,6 @@ const SettingsPanel = (props: SettingsPanelProps) => {
             setPrivacyKindsOpen={setPrivacyKindsOpen}
             privacyRulesOpen={privacyRulesOpen}
             setPrivacyRulesOpen={setPrivacyRulesOpen}
-            screenshotEnabled={screenshotEnabled}
-            setScreenshotEnabled={setScreenshotEnabled}
-            screenshotHotkey={screenshotHotkey}
-            quickPasteEnabled={quickPasteEnabled}
-            setQuickPasteEnabled={setQuickPasteEnabled}
-            ocrEnabled={ocrEnabled}
-            setOcrEnabled={setOcrEnabled}
         />
     );
 

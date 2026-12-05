@@ -1,6 +1,5 @@
 type ToggleKey = "screenshot_enabled" | "quick_paste_enabled";
 type HotkeyKey = "screenshot_hotkey" | "screenshot_full_hotkey" | "quick_paste_hotkey";
-type Hotkeys = Record<HotkeyKey, string>;
 type Launch = "region" | "screen" | "quickPaste";
 type LaunchLane = "capture" | "quickPaste";
 
@@ -8,19 +7,28 @@ type Scope = { isCurrent(): boolean };
 type PanelChange = { key: ToggleKey; enabled: boolean } | { key: HotkeyKey; hotkey: string };
 type PanelPorts = Scope & {
     save(key: ToggleKey | HotkeyKey, value: string): void | Promise<boolean | void>;
-    publishEnabled(key: ToggleKey, enabled: boolean): void;
     report(error: unknown): void;
 };
 
 const idleLaunch: { busy: boolean; error: string | null } = { busy: false, error: null };
 
-export function createToolSettings<EngineInfo>(hotkeys: Hotkeys) {
+export function readToolPreferences(settings: Readonly<Record<string, string>>) {
+    return {
+        screenshotEnabled: settings["app.screenshot_enabled"] !== "false",
+        screenshotHotkey: settings["app.screenshot_hotkey"] ?? "Ctrl+Shift+A",
+        screenshotFullHotkey: settings["app.screenshot_full_hotkey"] ?? "Ctrl+Shift+F",
+        quickPasteEnabled: settings["app.quick_paste_enabled"] !== "false",
+        quickPasteHotkey: settings["app.quick_paste_hotkey"] ?? "Ctrl+Shift+V",
+        ocrEnabled: settings["app.ocr_enabled"] !== "false",
+    };
+}
+
+export function createToolSettings<EngineInfo>() {
     let view = {
         capture: idleLaunch,
         quickPaste: idleLaunch,
         panelSaving: false,
         hotkeyFailed: false,
-        hotkeys,
         ocr: { info: null as EngineInfo | null, loading: false, failed: false },
     };
     const launches = new Map<LaunchLane, object>();
@@ -42,12 +50,6 @@ export function createToolSettings<EngineInfo>(hotkeys: Hotkeys) {
         try {
             if (!current()) return;
             confirmed = (await ports.save(change.key, "hotkey" in change ? change.hotkey : String(change.enabled))) !== false;
-            if (!confirmed || !current()) return;
-            if ("hotkey" in change) {
-                publish({ hotkeys: { ...view.hotkeys, [change.key]: change.hotkey } });
-            } else {
-                ports.publishEnabled(change.key, change.enabled);
-            }
         } catch (error) {
             if (current()) ports.report(error);
         } finally {
@@ -64,9 +66,6 @@ export function createToolSettings<EngineInfo>(hotkeys: Hotkeys) {
         subscribe(listener: () => void) {
             listeners.add(listener);
             return () => { listeners.delete(listener); };
-        },
-        syncHotkey(key: HotkeyKey, value: string) {
-            if (view.hotkeys[key] !== value) publish({ hotkeys: { ...view.hotkeys, [key]: value } });
         },
         changeEnabled(key: ToggleKey, enabled: boolean, ports: PanelPorts) {
             return savePanel({ key, enabled }, ports);

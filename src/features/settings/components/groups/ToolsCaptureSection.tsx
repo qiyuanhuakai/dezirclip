@@ -1,11 +1,12 @@
-import { createToolSettings } from "../../controller/toolSettings";
+import { createToolSettings, readToolPreferences } from "../../controller/toolSettings";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { CaptureEngineStatus, CaptureSettingsActions, CaptureSettingsHeading } from "@deziro/ui-react/components/SettingsCapture";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
-import { useCallback, useEffect, useState, type ComponentType, type ReactNode, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, type ComponentType, useSyncExternalStore } from "react";
+import type { LabelWithHintProps, SettingsPanelProps } from "../SettingsPanel.types";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
@@ -13,28 +14,8 @@ import { quickPasteLayoutSetting } from "../../../../shared/protocol/settings";
 import HotkeyRecorder from "../HotkeyRecorder";
 import QuickPasteRendererSetting from "./QuickPasteRendererSetting";
 
-interface LabelWithHintProps {
-    readonly label: string;
-    readonly hint?: string | ReactNode;
-    readonly hintKey: string;
-}
-
-interface ToolsCaptureSectionProps {
-    readonly t: (key: string) => string;
+export interface ToolsCaptureSectionProps extends Pick<SettingsPanelProps, "t" | "appSettings" | "saveAppSetting"> {
     readonly LabelWithHint: ComponentType<LabelWithHintProps>;
-    readonly screenshotEnabled: boolean;
-    readonly setScreenshotEnabled: (val: boolean) => void;
-    readonly screenshotHotkey: string;
-    readonly screenshotFullHotkey: string;
-    readonly quickPasteEnabled: boolean;
-    readonly setQuickPasteEnabled: (val: boolean) => void;
-    readonly quickPasteHotkey: string;
-    readonly quickPasteRenderer: string;
-    readonly quickPasteLayout: string;
-    readonly appSettings: Record<string, string>;
-    readonly ocrEnabled: boolean;
-    readonly setOcrEnabled: (val: boolean) => void;
-    readonly saveAppSetting: (key: string, val: string) => void | Promise<boolean | void>;
 }
 
 interface OcrEngineInfo {
@@ -70,30 +51,16 @@ const loadOcrEngineInfo = (forceRefresh = false): Promise<OcrEngineInfo> => {
 const ToolsCaptureSection = ({
     t,
     LabelWithHint,
-    screenshotEnabled,
-    setScreenshotEnabled,
-    screenshotHotkey: initialScreenshotHotkey,
-    screenshotFullHotkey: initialScreenshotFullHotkey,
-    quickPasteEnabled,
-    setQuickPasteEnabled,
-    quickPasteHotkey: initialQuickPasteHotkey,
-    quickPasteRenderer,
-    quickPasteLayout,
     appSettings,
-    ocrEnabled,
-    setOcrEnabled,
     saveAppSetting,
 }: ToolsCaptureSectionProps) => {
 
-    const [controller] = useState(() => createToolSettings<OcrEngineInfo>({
-        screenshot_hotkey: initialScreenshotHotkey,
-        screenshot_full_hotkey: initialScreenshotFullHotkey,
-        quick_paste_hotkey: initialQuickPasteHotkey,
-    }));
+    const [controller] = useState(createToolSettings<OcrEngineInfo>);
     const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-    const screenshotHotkey = state.hotkeys.screenshot_hotkey;
-    const screenshotFullHotkey = state.hotkeys.screenshot_full_hotkey;
-    const quickPasteHotkey = state.hotkeys.quick_paste_hotkey;
+    const { screenshotEnabled, screenshotHotkey, screenshotFullHotkey, quickPasteEnabled, quickPasteHotkey, ocrEnabled } =
+        readToolPreferences(appSettings);
+    const quickPasteRenderer = appSettings["app.quick_paste_renderer"] || "tauri";
+    const quickPasteLayout = appSettings[quickPasteLayoutSetting.key] || "list";
     const [isRecordingScreenshot, setIsRecordingScreenshot] = useState(false);
     const [isRecordingScreenshotFull, setIsRecordingScreenshotFull] = useState(false);
     const [isRecordingQuickPaste, setIsRecordingQuickPaste] = useState(false);
@@ -144,10 +111,6 @@ const ToolsCaptureSection = ({
         return {
             isCurrent: () => getMainSettingsInstance() === host && access.isCurrent(),
             save: saveAppSetting,
-            publishEnabled(key, enabled) {
-                if (key === "screenshot_enabled") setScreenshotEnabled(enabled);
-                else setQuickPasteEnabled(enabled);
-            },
             report: error => console.error("Failed to change tool settings:", error),
         };
     };
@@ -169,9 +132,6 @@ const ToolsCaptureSection = ({
         refreshOcrEngineInfo();
         return () => controller.retire();
     }, [controller, refreshOcrEngineInfo]);
-    useEffect(() => controller.syncHotkey("screenshot_hotkey", initialScreenshotHotkey), [controller, initialScreenshotHotkey]);
-    useEffect(() => controller.syncHotkey("screenshot_full_hotkey", initialScreenshotFullHotkey), [controller, initialScreenshotFullHotkey]);
-    useEffect(() => controller.syncHotkey("quick_paste_hotkey", initialQuickPasteHotkey), [controller, initialQuickPasteHotkey]);
 
     return (
         <>
@@ -238,7 +198,7 @@ const ToolsCaptureSection = ({
             <div className="setting-item">
                 <LabelWithHint label={t("ocr_enabled")} hintKey="ocr_enabled" />
                 <SettingsToggle aria-label={t("ocr_enabled")} checked={ocrEnabled}
-                    onChange={(e) => { setOcrEnabled(e.target.checked); saveAppSetting("ocr_enabled", String(e.target.checked)); }} />
+                    onChange={(e) => { void saveAppSetting("ocr_enabled", String(e.target.checked)); }} />
             </div>
             <CaptureEngineStatus label={t("ocr_status_label")} available={!ocrLoadFailed && Boolean(ocrEngineInfo?.available)}
                 status={ocrLoadFailed ? t("ocr_engine_check_failed") : ocrEngineInfo

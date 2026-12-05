@@ -1,30 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
-import { createToolSettings } from "./toolSettings";
+import { createToolSettings, readToolPreferences } from "./toolSettings";
 
-const makeSettings = () => createToolSettings<string>({
-    screenshot_hotkey: "Ctrl+1",
-    screenshot_full_hotkey: "Ctrl+2",
-    quick_paste_hotkey: "Ctrl+3",
-});
+const makeSettings = () => createToolSettings<string>();
 
 describe("tool settings", () => {
-    it("only displays a new hotkey after its owned save is confirmed", async () => {
+    it("keeps a stored empty shortcut and derives tool preferences from the supplied snapshot", () => {
+        expect(readToolPreferences({ "app.screenshot_enabled": "false", "app.screenshot_hotkey": "",
+            "app.quick_paste_hotkey": "Alt+F9", "app.ocr_enabled": "false" })).toEqual({
+            screenshotEnabled: false, screenshotHotkey: "", screenshotFullHotkey: "Ctrl+Shift+F",
+            quickPasteEnabled: true, quickPasteHotkey: "Alt+F9", ocrEnabled: false,
+        });
+    });
+
+    it("reports a rejected hotkey write and clears the error after a confirmed retry", async () => {
         const settings = makeSettings();
         const ports = {
             isCurrent: () => true,
             save: vi.fn(async () => true),
-            publishEnabled: vi.fn(),
             report: vi.fn(),
         };
         ports.save.mockResolvedValueOnce(false);
         await settings.changeHotkey("quick_paste_hotkey", "Ctrl+4", ports);
         expect(settings.getSnapshot()).toMatchObject({
-            panelSaving: false, hotkeyFailed: true, hotkeys: { quick_paste_hotkey: "Ctrl+3" },
+            panelSaving: false, hotkeyFailed: true,
         });
         await settings.changeHotkey("quick_paste_hotkey", "Ctrl+4", ports);
         expect(ports.save).toHaveBeenLastCalledWith("quick_paste_hotkey", "Ctrl+4");
         expect(settings.getSnapshot()).toMatchObject({
-            panelSaving: false, hotkeyFailed: false, hotkeys: { quick_paste_hotkey: "Ctrl+4" },
+            panelSaving: false, hotkeyFailed: false,
         });
     });
 

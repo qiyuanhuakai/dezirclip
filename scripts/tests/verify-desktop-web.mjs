@@ -85,6 +85,9 @@ try {
       "app.persistent": "true", "app.deduplicate": "true", "app.capture_files": "true",
       "app.capture_rich_text": "false", "app.arrow_key_selection": "true",
       "app.sound_enabled": "true", "app.sound_volume": "70",
+      "app.screenshot_enabled": "true", "app.quick_paste_enabled": "true", "app.ocr_enabled": "true",
+      "app.screenshot_hotkey": "Ctrl+Shift+A", "app.screenshot_full_hotkey": "Ctrl+Shift+F",
+      "app.quick_paste_hotkey": "Ctrl+Shift+V",
     } : null;
     const privacyControls = params.has("privacy-controls") ? {
       "app.privacy_protection": "false", "app.privacy_protection_kinds": "",
@@ -288,6 +291,9 @@ try {
         if (command === "save_setting" && mainControls && Object.hasOwn(mainControls, args.key)) {
           window.__dezirclipSmokeControlWrites.push({ key: args.key, value: args.value });
           if (args.key === "app.sound_volume") await new Promise(resolve => { window.__dezirclipSmokeFinishVolume = resolve; });
+          if (args.key === "app.ocr_enabled" && window.__dezirclipSmokeRejectOcr) {
+            throw new Error("Fixture rejected OCR preference");
+          }
           mainControls[args.key] = args.value;
           return null;
         }
@@ -1651,6 +1657,38 @@ try {
     { key: "app.sound_volume", value: "100" },
   ]);
   console.log("Verified Host settings refresh does not write back, explicit controls save once, and a pending volume draft survives a refresh");
+
+  await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  const toolToggles = [
+    ["Screenshot", "app.screenshot_enabled"], ["Quick Paste", "app.quick_paste_enabled"],
+    ["OCR Text Recognition", "app.ocr_enabled"],
+  ];
+  const waitForSwitch = (label, checked) => clipboardControl(label)
+    .and(page.locator(checked ? "input:checked" : "input:not(:checked)")).waitFor({ state: "attached", timeout: 5000 });
+  for (const [label] of toolToggles) await waitForSwitch(label, true);
+  const writesBeforeTools = await page.evaluate(() => window.__dezirclipSmokeControlWrites.length);
+  await page.evaluate(keys => window.__dezirclipSmokePublishControls(Object.fromEntries(keys.map(key => [key, "false"]))),
+    toolToggles.map(([, key]) => key));
+  for (const [label] of toolToggles) await waitForSwitch(label, false);
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeControlWrites.length), writesBeforeTools);
+  await page.evaluate(() => window.__dezirclipSmokePublishControls({
+    "app.screenshot_hotkey": "", "app.screenshot_full_hotkey": "Alt+F8", "app.quick_paste_hotkey": "Alt+F9",
+  }));
+  await clickControl("Screenshot");
+  await clickControl("Quick Paste");
+  await waitForSwitch("Screenshot", true);
+  await waitForSwitch("Quick Paste", true);
+  const shortcut = label => page.locator(".hotkey-recorder").filter({ has: page.getByText(label, { exact: true }) });
+  await shortcut("Screenshot Hotkey").getByText("Not Set", { exact: true }).waitFor({ timeout: 5000 });
+  await shortcut("Full Screen Capture Hotkey").getByText("F8", { exact: true }).waitFor({ timeout: 5000 });
+  await shortcut("Quick Paste Hotkey").getByText("F9", { exact: true }).waitFor({ timeout: 5000 });
+  await page.evaluate(() => { window.__dezirclipSmokeRejectOcr = true; });
+  await clickControl("OCR Text Recognition");
+  await page.getByText("Could not save settings.", { exact: true }).waitFor({ timeout: 5000 });
+  await waitForSwitch("OCR Text Recognition", false);
+  assert.deepEqual(await page.evaluate(start => window.__dezirclipSmokeControlWrites.slice(start), writesBeforeTools),
+    toolToggles.map(([, key]) => ({ key, value: "true" })));
+  console.log("Verified live capture preferences, an unset shortcut, and OCR rollback in Tools");
 
   const privacyControlsURL = new URL(server.resolvedUrls.local[0]);
   privacyControlsURL.searchParams.set("privacy-controls", "1");

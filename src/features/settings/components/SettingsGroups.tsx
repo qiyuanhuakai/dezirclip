@@ -1,5 +1,4 @@
 import type { ComponentType } from "react";
-import { quickPasteLayoutSetting } from "../../../shared/protocol/settings";
 import GeneralSettingsGroup from "./groups/GeneralSettingsGroup";
 import PrivacySettingsGroup from "./groups/PrivacySettingsGroup";
 import ClipboardSettingsGroup from "./groups/ClipboardSettingsGroup";
@@ -22,13 +21,6 @@ interface SettingsGroupsProps {
     readonly setPrivacyKindsOpen: (val: boolean) => void;
     readonly privacyRulesOpen: boolean;
     readonly setPrivacyRulesOpen: (val: boolean) => void;
-    readonly screenshotEnabled: boolean;
-    readonly setScreenshotEnabled: (val: boolean) => void;
-    readonly screenshotHotkey: string;
-    readonly quickPasteEnabled: boolean;
-    readonly setQuickPasteEnabled: (val: boolean) => void;
-    readonly ocrEnabled: boolean;
-    readonly setOcrEnabled: (val: boolean) => void;
 }
 
 const SettingsGroups = ({
@@ -40,13 +32,6 @@ const SettingsGroups = ({
     setPrivacyKindsOpen,
     privacyRulesOpen,
     setPrivacyRulesOpen,
-    screenshotEnabled,
-    setScreenshotEnabled,
-    screenshotHotkey,
-    quickPasteEnabled,
-    setQuickPasteEnabled,
-    ocrEnabled,
-    setOcrEnabled,
 }: SettingsGroupsProps) => {
     const { t, collapsedGroups, toggleGroup, saveAppSetting } = settings;
 
@@ -260,18 +245,7 @@ const SettingsGroups = ({
                     collapsed={isCollapsed("tools")}
                     onToggle={() => collapse("tools")}
                     LabelWithHint={LabelWithHint}
-                    screenshotEnabled={screenshotEnabled}
-                    setScreenshotEnabled={setScreenshotEnabled}
-                    screenshotHotkey={screenshotHotkey}
-                    screenshotFullHotkey={settings.appSettings?.["app.screenshot_full_hotkey"] || "Ctrl+Shift+F"}
-                    quickPasteEnabled={quickPasteEnabled}
-                    setQuickPasteEnabled={setQuickPasteEnabled}
-                    quickPasteHotkey={settings.appSettings?.["app.quick_paste_hotkey"] || "Ctrl+Shift+V"}
-                    quickPasteRenderer={settings.appSettings?.["app.quick_paste_renderer"] || "tauri"}
-                    quickPasteLayout={settings.appSettings?.[quickPasteLayoutSetting.key] || "list"}
                     appSettings={settings.appSettings}
-                    ocrEnabled={ocrEnabled}
-                    setOcrEnabled={setOcrEnabled}
                     saveAppSetting={saveAppSetting}
                 />
             </div>
