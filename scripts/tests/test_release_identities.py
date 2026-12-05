@@ -1,5 +1,4 @@
 """Synthetic release receipt validation only; no product, installer or clipboard runs."""
-import ast
 import copy
 import json
 import os
@@ -9,12 +8,11 @@ import struct
 import subprocess
 import sys
 import tempfile
-import textwrap
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import ci_linux_userns as userns
 import release_identities as identity
 import release_identity_guard as guard
 from release_identity_packages import squashfs_offset
@@ -43,15 +41,14 @@ def evaluate(machine,audit,number):
         pc+=1
     raise AssertionError('Filter did not return')
 
-def workflow_python_block(source,name):
-    step=source.split('      - name: '+name+'\n',1)[1]
-    script=step.split('        run: |\n',1)[1]
-    lines=[]
-    for line in script.splitlines():
-        if line.strip() and not line.startswith('          '):
-            break
-        lines.append(line)
-    return textwrap.dedent('\n'.join(lines)).rstrip()
+def userns_environment(temporary):
+    return {
+        "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
+        "RUNNER_TEMP": temporary, "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "2",
+        "GITHUB_JOB": "tauri", "GITHUB_SHA": REVISION,
+        "RUNNER_NAME": "synthetic-runner", "RUNNER_ARCH": "X64",
+    }
+
 
 class ReleaseIdentities(unittest.TestCase):
     def test_native_rehearsal_requires_current_branch_job_and_a_distinct_original_run(self):
@@ -80,68 +77,129 @@ class ReleaseIdentities(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "lacks the expected source revision"):
                 identity.sha(binary, revision="b" * 40)
 
-    def test_workflow_python_block_stops_at_any_following_step_or_job(self):
-        script='      - name: Selected check\n        shell: python\n        run: |\n          value = 1\n          if value:\n              print(value)\n'
-        expected='value = 1\nif value:\n    print(value)'
-        for suffix in ('\n      - name: Another step\n        run: forbidden()\n',
-                       '\n  newly-added-job:\n    runs-on: windows-latest\n    steps:\n      - name: Another check\n        run: forbidden()\n', ''):
-            with self.subTest(suffix=suffix):
-                actual=workflow_python_block(script+suffix,'Selected check')
-                self.assertEqual(actual,expected)
-                ast.parse(actual)
-
     def test_final_mount_step_requires_the_original_run_receipt_and_only_reads_sysctl(self):
-        source=(identity.ROOT/'.github/workflows/ci.yml').read_text(encoding='utf-8')
-        early=workflow_python_block(source,'Permit private user namespaces on disposable Linux runner')
-        late=workflow_python_block(source,'Verify actual private Linux release receipt mounts')
-        with tempfile.TemporaryDirectory(prefix='dezirclip-receipt-test-') as temp:
-            root=Path(temp);concrete=type(root)
-            environment={'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted','RUNNER_TEMP':temp,'GITHUB_RUN_ID':'123','GITHUB_RUN_ATTEMPT':'2','GITHUB_JOB':'tauri','GITHUB_SHA':REVISION,'RUNNER_NAME':'synthetic-runner','RUNNER_ARCH':'X64'}
-            current=['1','0'];key=SimpleNamespace(exists=lambda:True,read_text=lambda:current.pop(0) if len(current)>1 else current[0])
-            label=SimpleNamespace(read_text=lambda:'synthetic-unconfined')
-            def path(name):
-                if str(name)=='/proc/sys/kernel/apparmor_restrict_unprivileged_userns':return key
-                if str(name)=='/proc/self/attr/current':return label
-                return concrete(name)
-            with patch.dict(os.environ,environment,clear=True),patch('sys.platform','linux'),patch('pathlib.Path',side_effect=path),patch('shutil.which',return_value='/usr/bin/bwrap'),patch('subprocess.run') as execute,patch('builtins.print'):
-                exec(early,{})
-                execute.assert_called_once_with(['sudo','-n','sysctl','-w','kernel.apparmor_restrict_unprivileged_userns=0'],check=True)
-                receipt=root/'dezirclip-userns-123-2-tauri.json';original=json.loads(receipt.read_text())
-                execute.reset_mock();exec(late,{})
-                execute.assert_called_once()
-                self.assertNotIn('sudo',execute.call_args.args[0])
-                for field,value in (('GITHUB_RUN_ID','124'),('GITHUB_RUN_ATTEMPT','3'),('GITHUB_JOB','other'),('GITHUB_SHA','c'*40),('RUNNER_NAME','other'),('RUNNER_ARCH','ARM64')):
-                    altered=copy.deepcopy(original);altered['identity'][field]=value;receipt.write_text(json.dumps(altered));execute.reset_mock()
-                    with self.subTest(field=field),self.assertRaises(AssertionError):exec(late,{})
-                    execute.assert_not_called()
-                for field,value in (('schema_version',True),('status','failed'),('key_exists',1),('before','unknown'),('after','1'),('padding','x'*8192)):
-                    altered=copy.deepcopy(original);altered[field]=value;receipt.write_text(json.dumps(altered));execute.reset_mock()
-                    with self.subTest(field=field),self.assertRaises(AssertionError):exec(late,{})
-                    execute.assert_not_called()
-                receipt.write_text(json.dumps(original));current[0]='1';execute.reset_mock()
-                with self.assertRaises(AssertionError):exec(late,{})
-                execute.assert_not_called();receipt.unlink()
-                with self.assertRaises(AssertionError):exec(late,{})
+        with tempfile.TemporaryDirectory(prefix="dezirclip-receipt-test-") as temp:
+            with (patch.dict(os.environ, userns_environment(temp), clear=True),
+                  patch.object(userns.sys, "platform", "linux"),
+                  patch.object(userns, "SYSCTL_KEY") as key,
+                  patch.object(userns, "APPARMOR_LABEL") as label,
+                  patch.object(userns.shutil, "which", return_value="/usr/bin/bwrap"),
+                  patch.object(userns.subprocess, "run") as execute,
+                  patch("builtins.print")):
+                key.exists.return_value = True
+                key.read_text.side_effect = ["1", "0"]
+                label.read_text.return_value = "synthetic-unconfined"
+                userns.configure()
+                execute.assert_called_once_with(
+                    ["sudo", "-n", "sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"],
+                    check=True,
+                )
+                receipt = Path(temp) / "dezirclip-userns-123-2-tauri.json"
+                original = json.loads(receipt.read_text(encoding="utf-8"))
+                self.assertEqual(original, {
+                    "schema_version": 1, "status": "passed",
+                    "identity": {field: os.environ[field] for field in userns.IDENTITY_FIELDS},
+                    "key_exists": True, "before": "1", "after": "0",
+                })
+
+                key.read_text.side_effect = None
+                key.read_text.return_value = "0"
+                execute.reset_mock()
+                userns.verify()
+                execute.assert_called_once_with(
+                    [sys.executable, "-I", "-B", "scripts/tests/test_release_identities.py",
+                     "ReleaseIdentities.test_real_readonly_directory_requires_the_nested_file_mountpoint", "-v"],
+                    check=True,
+                )
+                execute.reset_mock()
+
+                for field, value in (("GITHUB_RUN_ID", "124"), ("GITHUB_RUN_ATTEMPT", "3"),
+                                     ("GITHUB_JOB", "other"), ("GITHUB_SHA", "c" * 40),
+                                     ("RUNNER_NAME", "other"), ("RUNNER_ARCH", "ARM64")):
+                    with self.subTest(identity_field=field):
+                        altered = {**original, "identity": {**original["identity"], field: value}}
+                        receipt.write_text(json.dumps(altered), encoding="utf-8")
+                        with self.assertRaisesRegex(ValueError, "another run/attempt/job"):
+                            userns.verify()
+                        execute.assert_not_called()
+
+                for field, value in (("schema_version", True), ("status", "failed"), ("key_exists", 1),
+                                     ("before", "unknown"), ("after", "1"), ("padding", "x" * 8192)):
+                    with self.subTest(receipt_field=field):
+                        receipt.write_text(json.dumps({**original, field: value}), encoding="utf-8")
+                        with self.assertRaises(ValueError):
+                            userns.verify()
+                        execute.assert_not_called()
+
+                receipt.write_text(json.dumps(original), encoding="utf-8")
+                key.read_text.return_value = "1"
+                with self.assertRaisesRegex(ValueError, "no longer matches"):
+                    userns.verify()
+                receipt.unlink()
+                with self.assertRaisesRegex(ValueError, "bounded userns receipt is missing"):
+                    userns.verify()
                 execute.assert_not_called()
 
-    def test_disposable_userns_setup_refuses_local_execution_and_checks_readback(self):
-        workflow = (identity.ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
-        setup = workflow_python_block(workflow, 'Permit private user namespaces on disposable Linux runner')
-        setup = setup.split('# Retain this run', 1)[0].rstrip()
-        for environment in ({},{'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'self-hosted'}):
-            with patch.dict(os.environ,environment,clear=True),patch('sys.platform','linux'),patch('subprocess.run') as mutate,patch('pathlib.Path') as path:
-                with self.assertRaises(AssertionError):exec(setup,{})
-                mutate.assert_not_called();path.assert_not_called()
-        for exists,before,after,passes in ((False,None,None,True),(True,'1','0',True),(True,'0','0',True),(True,'1','1',False),(True,'unexpected','0',False)):
-            key=SimpleNamespace(exists=lambda:exists,read_text=lambda:next(values))
-            values=iter((before,after))
-            label=SimpleNamespace(read_text=lambda:'synthetic-unconfined')
-            with patch.dict(os.environ,{'GITHUB_ACTIONS':'true','RUNNER_ENVIRONMENT':'github-hosted'},clear=True),patch('sys.platform','linux'),patch('pathlib.Path',side_effect=lambda name:key if name.endswith('apparmor_restrict_unprivileged_userns') else label),patch('subprocess.run') as mutate,patch('builtins.print'):
-                if passes:exec(setup,{})
-                else:
-                    with self.assertRaises(AssertionError):exec(setup,{})
-                if exists and before in ('0','1'):mutate.assert_called_once_with(['sudo','-n','sysctl','-w','kernel.apparmor_restrict_unprivileged_userns=0'],check=True)
-                else:mutate.assert_not_called()
+    def test_disposable_userns_setup_refuses_invalid_identity_before_checking_sysctl(self):
+        with tempfile.TemporaryDirectory(prefix="dezirclip-receipt-test-") as temp:
+            environment = userns_environment(temp)
+            invalid_contexts = (
+                ("linux", {}, "Only a disposable Actions Linux runner"),
+                ("linux", {**environment, "RUNNER_ENVIRONMENT": "self-hosted"}, "Only a disposable Actions Linux runner"),
+                ("win32", environment, "Only a disposable Actions Linux runner"),
+                ("linux", {**environment, "GITHUB_RUN_ID": "0"}, "Invalid native job identity"),
+                ("linux", {**environment, "GITHUB_RUN_ATTEMPT": "0"}, "Invalid native job identity"),
+                ("linux", {**environment, "GITHUB_JOB": "../tauri"}, "Invalid native job identity"),
+                ("linux", {**environment, "GITHUB_SHA": "wrong"}, "Invalid native job identity"),
+                ("linux", {**environment, "RUNNER_TEMP": ""}, "temporary directory is required"),
+            )
+            for platform, variables, error in invalid_contexts:
+                with (self.subTest(platform=platform, variables=variables),
+                      patch.dict(os.environ, variables, clear=True),
+                      patch.object(userns.sys, "platform", platform),
+                      patch.object(userns, "SYSCTL_KEY") as key,
+                      patch.object(userns, "APPARMOR_LABEL") as label,
+                      patch.object(userns.subprocess, "run") as execute):
+                    for operation in (userns.configure, userns.verify):
+                        with self.assertRaisesRegex(ValueError, error):
+                            operation()
+                    key.exists.assert_not_called()
+                    label.read_text.assert_not_called()
+                    execute.assert_not_called()
+
+    def test_disposable_userns_setup_checks_readback_before_writing_the_receipt(self):
+        cases = ((False, None, None, None), (True, "1", "0", None), (True, "0", "0", None),
+                 (True, "1", "1", "prerequisite readback failed"),
+                 (True, "unexpected", "0", "Unknown AppArmor userns restriction"))
+        for exists, before, after, error in cases:
+            with self.subTest(exists=exists, before=before, after=after):
+                with tempfile.TemporaryDirectory(prefix="dezirclip-receipt-test-") as temp:
+                    with (patch.dict(os.environ, userns_environment(temp), clear=True),
+                          patch.object(userns.sys, "platform", "linux"),
+                          patch.object(userns, "SYSCTL_KEY") as key,
+                          patch.object(userns, "APPARMOR_LABEL") as label,
+                          patch.object(userns.subprocess, "run") as execute,
+                          patch("builtins.print")):
+                        key.exists.return_value = exists
+                        key.read_text.side_effect = [before, after]
+                        label.read_text.return_value = "synthetic-unconfined"
+                        receipt = Path(temp) / "dezirclip-userns-123-2-tauri.json"
+                        if error:
+                            with self.assertRaisesRegex(ValueError, error):
+                                userns.configure()
+                            self.assertFalse(receipt.exists())
+                        else:
+                            userns.configure()
+                            saved = json.loads(receipt.read_text(encoding="utf-8"))
+                            self.assertEqual((saved["key_exists"], saved["before"], saved["after"]),
+                                             (exists, before, after))
+                        if exists and before in ("0", "1"):
+                            execute.assert_called_once_with(
+                                ["sudo", "-n", "sysctl", "-w", "kernel.apparmor_restrict_unprivileged_userns=0"],
+                                check=True,
+                            )
+                        else:
+                            execute.assert_not_called()
 
     @unittest.skipUnless(sys.platform=='linux' and shutil.which('bwrap'),'Real Linux bubblewrap mount control; no product execution')
     def test_real_readonly_directory_requires_the_nested_file_mountpoint(self):
