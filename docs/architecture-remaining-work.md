@@ -1218,6 +1218,26 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 标签选择器与操作菜单
+
+DezirClip `8a5a1674` 使用 Deziro UI `bf6d827`。两端标签选择器接入
+通用虚拟列表和键盘选择。WebView 的标签操作菜单与历史菜单共用交互实现，
+菜单挂在标签窗口的浮层宿主。产品负责匹配规则、选择结果、排序、重命名和删除授权。
+共享选择器会保留输入焦点、避免选用尚未更新的搜索结果，并在关闭或选用后归还焦点。
+
+组件库的独立图纸示例使用 1,200 个选项，验证跳到末项而无需挂载全部结果、
+过滤后选择以及通过键盘退出。WebView 生产构建验收验证窄窗口中的筛选、Escape、
+高亮对应的无障碍选项、按 Enter 切换标签、操作菜单焦点与打开重命名表单。
+MyGo Native 在隔离 X11 和真实 Rust Service 中验证了键盘打开、筛选和选择、
+关闭操作菜单及原窗口标识。Windows x64 构建通过，Windows GUI 操作仍待实测。
+
+X11 证据绑定 `a2421730`，Windows 构建绑定 `125532f2`。从这两个提交到
+`8a5a1674` 的差异是 WebView 验收时序与标签窗口浮层宿主，Native 源码与依赖一致。
+回执与构建证明归档为 `g5-tag-picker-a2421730.zip`，SHA-256 为
+`73728acc1b3aa19dd755a370573f3e7536974e53bc7f9a5c49738a1f1e2915b7`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47505468062) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47505055757)
+
 ### G5 双端标签批量选择
 
 DezirClip `2ae5b115` 固定 Deziro UI `5e1c40c`。WebView 与 MyGo Native
