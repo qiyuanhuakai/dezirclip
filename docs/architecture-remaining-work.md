@@ -1196,6 +1196,26 @@ Tauri 写入入口，再显式发送应用的设置刷新事件。两次运行�
 SHA-256 为 `d2d52246eb126d6499a5ade940fa0cb6cbd9018cc06946894cdc330bdb69c93c`。
 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47540201017)
 
+#### U6 Tauri 通用设置写入的授权
+
+Windows 实际 WebView2 在 `53786481` 上复现了四条设置路径都接受旧 Host 标识。
+截图、OCR、粘贴队列和快贴渲染器设置随后全部写入 SQLite。Tauri 通用保存入口当时
+会查询最新 Host 状态，覆盖了操作原本所属的授权。
+
+产品提交 `c0fbca54` 让 WebView 在请求中保留发起操作时的 Host 和隐私代次。
+视图、捕获和队列设置沿既有 Host 路径完成检查。桌面本地兼容设置在确认原 Host 后，
+由 Core 在同一 SQLite 写事务里复核代次。前端的专用设置入口仍按各自的合同处理。
+
+实际 WebView2 连接独立的无捕获 Service，开启并结束隐私会话，将代次从 4 推进到 6。
+四条路径均拒绝旧 Host、旧代次和缺少授权的请求，且数据库保留原值。当前授权的
+四笔写入均成功。随后在实际工具页点击截图、快贴和 OCR 开关，复核控件状态和数据库
+一致。七项 Rust 设置命令测试、十一项前端测试和生产 WebView 冒烟测试通过。
+
+开发 CI 首次通过，耗时约 3 分 54 秒。复现、修复后收据、实验入口和日志保存在
+`u6-windows-settings-write-authority-c0fbca54.zip`，SHA-256 为
+`825fdb85e0011e4efaa8ea33fe3852889270ac40685fa2eb3d941ae8661bac33`。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47544040064)
+
 ### G5 WebView 历史列表组合
 
 DezirClip `af1b5321` 直接使用组件库的 `VirtualList`。应用提供桌面历史标识、
