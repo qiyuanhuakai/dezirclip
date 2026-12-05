@@ -79,7 +79,7 @@ fn show_wayland(
     anchor: [i32; 4],
     [popup_width, popup_height]: [i32; 2],
 ) -> Result<(), String> {
-    use gdk::{AnchorHints, Gravity, Rectangle, WindowTypeHint};
+    use gdk::{AnchorHints, Geometry, Gravity, Rectangle, WindowHints, WindowTypeHint};
     use gtk::prelude::*;
 
     let parent = parent.gtk_window().map_err(|error| error.to_string())?;
@@ -89,8 +89,11 @@ fn show_wayland(
     let popup = window.gtk_window().map_err(|error| error.to_string())?;
     // GTK can reuse the initial WebView size after hide or navigation. Apply
     // the measured allocation on the GTK thread, alongside the popup placement.
+    popup.set_resizable(true);
+    let geometry = Geometry::new(popup_width, popup_height, popup_width, popup_height,
+        0, 0, 1, 1, 0., 0., Gravity::NorthWest);
+    popup.set_geometry_hints(None::<&gtk::Widget>, Some(&geometry), WindowHints::MIN_SIZE | WindowHints::MAX_SIZE);
     popup.set_default_size(popup_width, popup_height);
-    popup.set_size_request(popup_width, popup_height);
     popup.resize(popup_width, popup_height);
     if popup.is_mapped() { return Ok(()); }
     popup.set_type_hint(WindowTypeHint::PopupMenu);
