@@ -18,6 +18,8 @@ interface HistoryListProps {
   onReorder: (ids: number[]) => void;
   draggingPinned: boolean;
   compactMode: boolean;
+  visible: boolean;
+  layoutKey: string;
   selectedIndex: number;
   isKeyboardMode: boolean;
   renderItem: (item: ClipboardEntry, index: number, first: boolean) => ReactNode;
@@ -47,7 +49,7 @@ const slots = { List: SortableList, Footer: HistoryFooter };
 const rowKey = (item: ClipboardEntry) => item.id;
 
 export function HistoryList({
-  listRef, items, pinnedIds, onReorder, draggingPinned, compactMode, selectedIndex, isKeyboardMode,
+  listRef, items, pinnedIds, onReorder, draggingPinned, compactMode, visible, layoutKey, selectedIndex, isKeyboardMode,
   renderItem, page, footer, onScroll, onScrollFrame,
 }: HistoryListProps) {
   const rangeRef = useRef<ListRange | null>(null);
@@ -76,6 +78,7 @@ export function HistoryList({
     [draggingPinned, footer, onReorder, pinnedIds]);
 
   return <VirtualList ref={listRef} className="virtual-list-wrapper" items={items} itemKey={rowKey}
-    renderItem={content} components={slots} layout={layout} page={page} onRangeChange={updateRange}
+    renderItem={content} components={slots} layout={layout} layoutKey={layoutKey} visible={visible}
+    page={page} onRangeChange={updateRange}
     onScroll={onScroll} onScrollFrame={onScrollFrame} increaseViewportBy={320} overscan={120} />;
 }

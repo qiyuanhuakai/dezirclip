@@ -228,6 +228,10 @@ const AppMainContent = ({
   const tagManagerVisible = showTagManager && tagManagerEnabled;
   const emojiVisible = showEmojiPanel && !showSettings;
   const sidePanelVisible = tagManagerVisible || emojiVisible;
+  const historyVisible = !showSettings && !sidePanelVisible;
+  const historyLayoutKey = JSON.stringify([theme, compactMode, settingsPanelProps.colorMode,
+    settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
+    settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
 
   return (
     <>
@@ -279,7 +283,7 @@ const AppMainContent = ({
       <div
         className="list-view"
         style={{
-          display: showSettings || sidePanelVisible ? "none" : "flex",
+          display: historyVisible ? "flex" : "none",
           flexDirection: "column",
           flex: showSettings ? undefined : "1 1 0",
           minHeight: 0
@@ -315,6 +319,8 @@ const AppMainContent = ({
               listRef={virtualListRef}
               items={rows}
               compactMode={compactMode}
+              visible={historyVisible}
+              layoutKey={historyLayoutKey}
               selectedIndex={selectedIndex}
               isKeyboardMode={isKeyboardMode && !isDraggingPinned}
               renderItem={renderRow}

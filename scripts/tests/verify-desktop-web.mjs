@@ -980,6 +980,60 @@ try {
   await page.goto(pagingURL.href);
   await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
   const viewport = page.getByTestId("virtuoso-scroller");
+  const readingPosition = () => viewport.evaluate(scroller => {
+    const top = scroller.getBoundingClientRect().top;
+    for (const row of scroller.querySelectorAll("[data-item-index]")) {
+      const bounds = row.getBoundingClientRect();
+      const entry = row.querySelector('[id^="clipboard-item-"]');
+      if (entry && bounds.top <= top && bounds.bottom > top) {
+        return { entry: entry.id, height: bounds.height, fraction: (top - bounds.top) / bounds.height };
+      }
+    }
+    return null;
+  });
+  await viewport.evaluate(scroller => { scroller.scrollTop = 596; });
+  await page.waitForFunction(() => {
+    const scroller = document.querySelector('.list-view [data-testid="virtuoso-scroller"]');
+    const top = scroller?.getBoundingClientRect().top;
+    return top !== undefined && [...scroller.querySelectorAll("[data-item-index]")].some(row => {
+      const bounds = row.getBoundingClientRect();
+      return bounds.top <= top && bounds.bottom > top;
+    });
+  }, undefined, { timeout: 5000 });
+  const beforeSettings = await readingPosition();
+  assert.ok(beforeSettings && beforeSettings.entry !== "clipboard-item-1", JSON.stringify(beforeSettings));
+  await settings.click({ timeout: 5000 });
+  await viewport.waitFor({ state: "hidden", timeout: 5000 });
+  await page.getByRole("button", { name: "Appearance", exact: true }).click({ timeout: 5000 });
+  const compact = page.getByRole("checkbox", { name: "Compact Mode", exact: true });
+  await page.locator("label.switch").filter({ has: compact }).click({ timeout: 5000 });
+  assert.equal(await compact.isChecked(), true);
+  await page.locator(".header-top").getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });
+  const restored = await page.evaluate(({ entry, height, fraction }) => new Promise(resolve => {
+    const deadline = performance.now() + 5000;
+    let matchingFrames = 0;
+    const observe = () => {
+      const row = document.getElementById(entry)?.closest("[data-item-index]");
+      const scroller = row?.closest('[data-testid="virtuoso-scroller"]');
+      if (row && scroller) {
+        const bounds = row.getBoundingClientRect();
+        const clipped = (scroller.getBoundingClientRect().top - bounds.top) / bounds.height;
+        const matches = bounds.height < height && clipped >= 0 && clipped < 1 && Math.abs(clipped - fraction) < 0.1;
+        matchingFrames = matches ? matchingFrames + 1 : 0;
+      } else {
+        matchingFrames = 0;
+      }
+      // The virtualizer may compensate again after measuring the new visible range.
+      if (matchingFrames >= 6) resolve(true);
+      else if (performance.now() >= deadline) resolve(false);
+      else requestAnimationFrame(observe);
+    };
+    requestAnimationFrame(observe);
+  }), beforeSettings);
+  const afterSettings = await readingPosition();
+  assert.ok(restored && afterSettings?.entry === beforeSettings.entry,
+    `Compact mode changed the reading position: ${JSON.stringify({ beforeSettings, afterSettings })}`);
+  console.log("Verified the production history keeps its reading position after changing compact mode in Settings");
   const reachEnd = () => viewport.evaluate(element => { element.scrollTop = element.scrollHeight; });
   await reachEnd();
   await page.waitForFunction(() => typeof window.__dezirclipSmokeRejectAppend === "function", undefined, { timeout: 5000 });
