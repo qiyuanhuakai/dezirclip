@@ -1,4 +1,5 @@
 import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
+import { SettingsChoiceTheme } from "../../settings/hooks/settingsChoiceTheme";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, CSSProperties, RefObject, ReactNode } from "react";
@@ -251,7 +252,12 @@ const AppMainContent = ({
   const emojiVisible = showEmojiPanel && !showSettings;
   const sidePanelVisible = tagManagerVisible || emojiVisible;
   const historyVisible = !showSettings && !sidePanelVisible;
-  const scopedHistory = appearanceMode !== undefined && isBuiltinTheme(theme);
+  const scopedTheme = appearanceMode !== undefined && isBuiltinTheme(theme) ? theme : undefined;
+  const settingsStyle = scopedTheme ? {
+    "--settings-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
+    "--settings-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
+  } as CSSProperties : undefined;
+  const scopedHistory = scopedTheme !== undefined;
   const historyStyle = scopedHistory ? {
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
@@ -293,7 +299,10 @@ const AppMainContent = ({
       </Suspense>
       <div
         className="settings-view"
+        data-settings-theme={scopedTheme}
+        data-settings-mode={scopedTheme ? appearanceMode : undefined}
         style={{
+          ...settingsStyle,
           display: showSettings ? "flex" : "none",
           flexDirection: "column",
           gap: "12px",
@@ -304,9 +313,11 @@ const AppMainContent = ({
         <Suspense fallback={<div style={{ minHeight: "240px" }} />}>
           {(showSettings || settingsMounted) && (
             <SettingsVisibility.Provider value={showSettings}>
-              <OverlayHost>
-                <SettingsPanel {...settingsPanelProps} appearanceMode={appearanceMode} />
-              </OverlayHost>
+              <SettingsChoiceTheme.Provider value={scopedTheme ? "scoped" : "legacy"}>
+                <OverlayHost>
+                  <SettingsPanel {...settingsPanelProps} />
+                </OverlayHost>
+              </SettingsChoiceTheme.Provider>
             </SettingsVisibility.Provider>
           )}
         </Suspense>

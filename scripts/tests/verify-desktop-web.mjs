@@ -802,11 +802,11 @@ try {
   const openDialog = await backup.elementHandle();
   assert.ok(openDialog);
   await page.setViewportSize({ width: 440, height: 720 });
-  await page.locator('.settings-layout--stack[data-settings-theme]').waitFor();
+  await page.locator('.settings-view[data-settings-theme] .settings-layout--stack').waitFor();
   assert.equal(await passphrase.inputValue(), "short");
   assert.equal(await openDialog.evaluate(node => node.open && node.isConnected), true);
   await page.setViewportSize(backupViewport);
-  await page.locator('.settings-layout--split[data-settings-theme]').waitFor();
+  await page.locator('.settings-view[data-settings-theme] .settings-layout--split').waitFor();
   assert.equal(await passphrase.inputValue(), "short");
   assert.equal(await openDialog.evaluate(node => node.open && node.isConnected), true);
   await openDialog.dispose();
@@ -1824,7 +1824,7 @@ try {
   await settings.click({ timeout: 5000 });
   const narrowLayout = page.locator(".settings-layout--stack");
   await narrowLayout.locator('.settings-group-slot .settings-group').first().waitFor();
-  assert.equal(await narrowLayout.getAttribute("data-settings-theme"), "liquid-glass");
+  assert.equal(await narrowLayout.locator("xpath=..").getAttribute("data-settings-theme"), "liquid-glass");
   const navigationPaint = await narrowLayout.evaluate(scope => {
     const card = scope.querySelector(".settings-group-slot .settings-group");
     const heading = card.querySelector(".group-header");
@@ -2033,7 +2033,7 @@ try {
   assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
   await settings.click({ timeout: 5000 });
   const customSettings = page.locator(".settings-layout");
-  assert.equal(await customSettings.getAttribute("data-settings-theme"), null);
+  assert.equal(await customSettings.locator("xpath=..").getAttribute("data-settings-theme"), null);
   assert.equal(await customSettings.locator(".settings-group-slot .settings-group").first()
     .evaluate(card => getComputedStyle(card).backgroundColor), "rgb(41, 52, 63)");
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");

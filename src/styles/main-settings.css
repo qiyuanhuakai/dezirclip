@@ -2,7 +2,7 @@
 @layer window-interaction, dezirclip-settings;
 
 @layer dezirclip-settings {
-  .settings-layout[data-settings-theme] {
+  .settings-view[data-settings-theme] {
     --settings-ui-font: var(--settings-font-override, var(--settings-default-font));
     --settings-accent: #487bdb;
     --settings-card-radius: 14px;
@@ -27,26 +27,29 @@
     --settings-rail-transition: background-color .18s ease, border-color .18s ease, color .18s ease;
     --settings-card-transition: background-color .18s ease, border-color .18s ease, box-shadow .22s ease;
     --settings-heading-transition: background-color .18s ease, border-bottom-color .18s ease, padding .18s ease;
+  }
+
+  .settings-view[data-settings-theme] .settings-layout {
     display: flex !important;
     flex-direction: column !important;
     color: var(--settings-ink);
   }
 
-  .settings-layout--stack[data-settings-theme] {
+  .settings-view[data-settings-theme] .settings-layout--stack {
     gap: 4px !important;
     width: 100% !important;
     max-width: 420px !important;
     margin-inline: auto !important;
   }
 
-  .settings-layout--split[data-settings-theme] {
+  .settings-view[data-settings-theme] .settings-layout--split {
     gap: 12px !important;
     flex: 1 1 0 !important;
     min-height: 0 !important;
     overflow: hidden !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-split-row {
+  .settings-view[data-settings-theme] .settings-layout .settings-split-row {
     display: flex !important;
     align-items: stretch !important;
     gap: 12px !important;
@@ -54,30 +57,30 @@
     min-height: 0 !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-pane {
+  .settings-view[data-settings-theme] .settings-layout .settings-pane {
     --settings-columns: 1;
     flex: 1 1 0 !important;
     min-width: 0 !important;
     overflow: hidden auto !important;
   }
 
-  .settings-layout[data-settings-theme] :is(.settings-split-row--inert, .settings-pane--inert, .settings-group-slot) {
+  .settings-view[data-settings-theme] .settings-layout :is(.settings-split-row--inert, .settings-pane--inert, .settings-group-slot) {
     display: contents !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-split-row--inert > .settings-rail {
+  .settings-view[data-settings-theme] .settings-layout .settings-split-row--inert > .settings-rail {
     display: none !important;
   }
 
-  .settings-layout--split[data-settings-theme] .settings-group-slot {
+  .settings-view[data-settings-theme] .settings-layout--split .settings-group-slot {
     display: block !important;
   }
 
-  .settings-layout[data-settings-theme] :is(.settings-group-slot, .group-content)[hidden] {
+  .settings-view[data-settings-theme] .settings-layout :is(.settings-group-slot, .group-content)[hidden] {
     display: none !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-rail {
+  .settings-view[data-settings-theme] .settings-layout .settings-rail {
     display: flex !important;
     flex: 0 0 auto !important;
     flex-direction: column !important;
@@ -86,12 +89,12 @@
     overflow: hidden auto !important;
   }
 
-  .settings-layout[data-settings-theme] :is(.settings-rail, .settings-pane) {
+  .settings-view[data-settings-theme] .settings-layout :is(.settings-rail, .settings-pane) {
     scrollbar-width: thin;
     scrollbar-color: var(--settings-muted) transparent !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot > .settings-group {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot > .settings-group {
     position: relative;
     margin: 0 0 var(--settings-card-gap, 0) !important;
     overflow: var(--settings-card-overflow) !important;
@@ -103,17 +106,17 @@
     transition: var(--settings-card-transition) !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot > .settings-group:not(.collapsed) {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot > .settings-group:not(.collapsed) {
     padding: var(--settings-card-open-padding) !important;
   }
 
-  .settings-layout:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"], [data-settings-theme="scifi"]) .settings-group-slot > .collapsed {
+  .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"], [data-settings-theme="scifi"]) .settings-layout .settings-group-slot > .collapsed {
     display: flex;
     flex-direction: column;
     min-height: 43px;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot .group-header {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot .group-header {
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
@@ -127,7 +130,7 @@
     transition: var(--settings-heading-transition) !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot .settings-group:not(.collapsed) > .group-header {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot .settings-group:not(.collapsed) > .group-header {
     padding: var(--settings-open-heading-padding) !important;
     border-width: 0 0 var(--settings-open-heading-border-width) !important;
     border-bottom-color: var(--settings-open-heading-border, currentColor) !important;
@@ -135,11 +138,11 @@
     background: var(--settings-open-heading-fill) !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot .group-header--static {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot .group-header--static {
     cursor: default !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot .group-header h3 {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot .group-header h3 {
     margin: 0;
     padding: var(--settings-title-padding, 0) !important;
     border-radius: var(--settings-title-radius, 0) !important;
@@ -151,32 +154,32 @@
     letter-spacing: var(--settings-title-tracking, normal) !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-toggle {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-toggle {
     font-family: var(--settings-ui-font) !important;
     font-size: inherit !important;
   }
 
-  .settings-layout[data-settings-theme] :is(.settings-group-toggle, .settings-rail-item):focus-visible {
+  .settings-view[data-settings-theme] .settings-layout :is(.settings-group-toggle, .settings-rail-item):focus-visible {
     outline: 2px solid var(--settings-accent);
     outline-offset: -2px;
   }
 
-  .settings-layout[data-settings-theme] .settings-group-slot .group-content {
+  .settings-view[data-settings-theme] .settings-layout .settings-group-slot .group-content {
     padding: var(--settings-panel-padding) !important;
     color: var(--settings-ink);
   }
 
-  .settings-layout[data-settings-theme] :is(.settings-pane--cols-2, .settings-pane--cols-3) .group-content:not([hidden]) {
+  .settings-view[data-settings-theme] .settings-layout :is(.settings-pane--cols-2, .settings-pane--cols-3) .group-content:not([hidden]) {
     display: grid;
     align-items: start;
     grid-template-columns: repeat(var(--settings-columns), minmax(0, 1fr)) !important;
     column-gap: 20px !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-pane--cols-2 { --settings-columns: 2; }
-  .settings-layout[data-settings-theme] .settings-pane--cols-3 { --settings-columns: 3; }
+  .settings-view[data-settings-theme] .settings-layout .settings-pane--cols-2 { --settings-columns: 2; }
+  .settings-view[data-settings-theme] .settings-layout .settings-pane--cols-3 { --settings-columns: 3; }
 
-  .settings-layout[data-settings-theme] .settings-rail-item {
+  .settings-view[data-settings-theme] .settings-layout .settings-rail-item {
     display: block;
     width: 100%;
     flex-shrink: 0;
@@ -196,14 +199,14 @@
     cursor: pointer;
   }
 
-  .settings-layout[data-settings-theme] .settings-rail-item:hover {
+  .settings-view[data-settings-theme] .settings-layout .settings-rail-item:hover {
     background: var(--settings-rail-hover-fill, var(--settings-rail-fill)) !important;
     border-color: var(--settings-rail-hover-border, var(--settings-rail-border)) !important;
     box-shadow: var(--settings-rail-hover-shadow, var(--settings-rail-shadow)) !important;
     transform: var(--settings-rail-hover-offset, none) !important;
   }
 
-  .settings-layout[data-settings-theme] .settings-rail-item[aria-current="true"] {
+  .settings-view[data-settings-theme] .settings-layout .settings-rail-item[aria-current="true"] {
     color: var(--settings-rail-active-ink) !important;
     background: var(--settings-rail-active-fill) !important;
     border-color: var(--settings-rail-active-border, var(--settings-rail-border)) !important;
@@ -211,7 +214,7 @@
     transform: none !important;
   }
 
-  .settings-layout:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) {
+  .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) {
     --settings-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
     --settings-ink: #373737;
     --settings-muted: #707070;
@@ -241,11 +244,11 @@
     --settings-rail-active-shadow: inset 3px 0 var(--settings-accent);
   }
 
-  .settings-layout[data-settings-theme="acrylic"] {
+  .settings-view[data-settings-theme="acrylic"] {
     --settings-card-fill: rgba(255, 255, 255, .18);
   }
 
-  .settings-layout:is([data-settings-theme="mica"], [data-settings-theme="acrylic"])[data-settings-mode="dark"] {
+  .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"])[data-settings-mode="dark"] {
     --settings-ink: #f6f7fb;
     --settings-muted: #c7ccd8;
     --settings-card-fill: linear-gradient(145deg, #242424 0%, #1e1e1e 100%);
@@ -258,12 +261,12 @@
     --settings-rail-tint: 28%;
   }
 
-  .settings-layout[data-settings-theme="acrylic"][data-settings-mode="dark"] {
+  .settings-view[data-settings-theme="acrylic"][data-settings-mode="dark"] {
     --settings-card-fill: linear-gradient(145deg, #2a2a2a 0%, #222222 100%);
     --settings-rail-tint: 30%;
   }
 
-  .settings-layout:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"]) {
+  .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"]) {
     --settings-default-font: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
     --settings-ink: #1d1d1f;
     --settings-muted: #636366;
@@ -272,11 +275,11 @@
     --settings-title-line-height: 19px;
   }
 
-  .settings-layout:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"])[data-settings-mode="dark"] {
+  .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"])[data-settings-mode="dark"] {
     --settings-ink: #f5f5f7;
   }
 
-  .settings-layout[data-settings-theme="macos"] {
+  .settings-view[data-settings-theme="macos"] {
     --settings-card-fill: rgba(255, 255, 255, .62);
     --settings-card-border: rgba(60, 60, 67, .16);
     --settings-card-shadow: 0 6px 18px rgba(16, 21, 34, .08);
@@ -292,7 +295,7 @@
     --settings-rail-transition: background-color .18s ease;
   }
 
-  .settings-layout[data-settings-theme="macos"][data-settings-mode="dark"] {
+  .settings-view[data-settings-theme="macos"][data-settings-mode="dark"] {
     --settings-muted: #a8abb4;
     --settings-card-fill: rgba(48, 50, 58, .6);
     --settings-card-border: rgba(255, 255, 255, .12);
@@ -306,7 +309,7 @@
     --settings-rail-active-shadow: none;
   }
 
-  .settings-layout[data-settings-theme="liquid-glass"] {
+  .settings-view[data-settings-theme="liquid-glass"] {
     --settings-glass-scale: calc(var(--settings-opacity) / .65);
     --settings-card-fill: rgb(255 255 255 / calc(.5 * var(--settings-glass-scale)));
     --settings-card-border: rgba(60, 60, 67, .10);
@@ -325,7 +328,7 @@
     --settings-rail-active-ink: var(--settings-accent);
   }
 
-  .settings-layout[data-settings-theme="liquid-glass"][data-settings-mode="dark"] {
+  .settings-view[data-settings-theme="liquid-glass"][data-settings-mode="dark"] {
     --settings-muted: #a1a1a6;
     --settings-card-fill: rgb(30 33 42 / calc(.78 * var(--settings-glass-scale)));
     --settings-card-border: rgba(255, 255, 255, .06);
@@ -336,7 +339,7 @@
     --settings-heading-shadow: inset 0 1px rgba(255, 255, 255, .08), inset 0 -1px rgba(0, 0, 0, .15);
   }
 
-  .settings-layout[data-settings-theme="scifi"] {
+  .settings-view[data-settings-theme="scifi"] {
     --settings-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
     --settings-ink: #0a2746;
     --settings-muted: #3f6d95;
@@ -370,7 +373,7 @@
     --settings-rail-transition: border-color .18s ease, box-shadow .18s ease, color .18s ease;
   }
 
-  .settings-layout[data-settings-theme="scifi"][data-settings-mode="dark"] {
+  .settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
     --settings-ink: #dcfbff;
     --settings-muted: #7fc5df;
     --settings-accent: #2de9ff;
@@ -381,7 +384,7 @@
     --settings-scifi-shadow: rgba(13, 190, 255, .36);
   }
 
-  .settings-layout[data-settings-theme="retro"] {
+  .settings-view[data-settings-theme="retro"] {
     --settings-default-font: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
     --settings-ink: #373737;
     --settings-muted: #707070;
@@ -415,7 +418,7 @@
     --settings-rail-transition: background .12s ease, box-shadow .12s ease, transform .12s ease;
   }
 
-  .settings-layout[data-settings-theme="retro"][data-settings-mode="dark"] {
+  .settings-view[data-settings-theme="retro"][data-settings-mode="dark"] {
     --settings-ink: #ededed;
     --settings-muted: #a0a0a0;
     --settings-retro-paper: #1f1f1f;

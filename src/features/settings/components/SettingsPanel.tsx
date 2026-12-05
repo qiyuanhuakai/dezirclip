@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type CSSProperties } from "react";
+import { memo, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { SettingsPanelProps } from "./SettingsPanel.types";
 import { SettingsLabel, SettingsTranslation } from "./SettingHelp";
@@ -8,19 +8,11 @@ import SettingsFooter from "./SettingsFooter";
 import { useSettingsLayout } from "../hooks/useSettingsLayout";
 import { DEFAULT_SETTINGS_GROUP, type SettingsGroupId } from "../utils/settingsLayout";
 import { settingsNavigation } from "../../../shared/lib/settingsNavigation";
-import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
-import type { ThemeMode } from "../../../shared/lib/themePreference";
 import "../../../styles/main-settings.css";
+import "../../../styles/main-settings-choices.css";
 
-const SettingsPanel = (props: SettingsPanelProps & { appearanceMode?: ThemeMode }) => {
-    const { t, handleResetSettings, appearanceMode, theme, surfaceOpacity, fontMain } = props;
-    const scoped = appearanceMode !== undefined && isBuiltinTheme(theme);
-    const style = scoped ? {
-        "--settings-opacity": Math.min(100, Math.max(0, surfaceOpacity)) / 100,
-        "--settings-font-override": fontMain.trim() ? quoteFamily(fontMain) : undefined,
-    } as CSSProperties : undefined;
-
+const SettingsPanel = (props: SettingsPanelProps) => {
+    const { t, handleResetSettings } = props;
     const layout = useSettingsLayout();
     const [activeGroup, setActiveGroup] = useState<SettingsGroupId>(DEFAULT_SETTINGS_GROUP);
     const [navigationRevision, setNavigationRevision] = useState(0);
@@ -80,9 +72,6 @@ const SettingsPanel = (props: SettingsPanelProps & { appearanceMode?: ThemeMode 
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             className={`settings-layout settings-layout--${layout.split ? "split" : "stack"}`}
-            data-settings-theme={scoped ? theme : undefined}
-            data-settings-mode={scoped ? appearanceMode : undefined}
-            style={style}
         >
             {/* This wrapper exists only to keep `groups` at the same position and
                 the same element type across the breakpoint. Rendering `groups`
