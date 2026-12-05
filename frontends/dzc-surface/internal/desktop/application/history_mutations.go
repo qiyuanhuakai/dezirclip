@@ -176,9 +176,9 @@ func ReorderPins(ctx context.Context, owner *client.Client, pairs [][2]int64, ep
 	})
 }
 
-func MovePin(ctx context.Context, owner *client.Client, state protocol.RuntimeState, move protocol.LibraryPinMove) error {
+func MovePin(ctx context.Context, owner *client.Client, scope protocol.LibraryStateParams, move protocol.LibraryPinMove) error {
 	return ApplyOperation(ctx, owner, protocol.MethodDesktopHistoryReorder, protocol.LibraryOrderParams{
-		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+		ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch,
 		Orders: []protocol.LibraryPinOrder{}, RelativeOrder: &move,
 	})
 }

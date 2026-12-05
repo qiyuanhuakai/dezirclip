@@ -1,5 +1,11 @@
 import type { ClipboardEntry } from "../types";
 
+export interface HistoryEntryAccess {
+  readonly epoch: number;
+  readonly hostInstanceId: string;
+  isCurrent(): boolean;
+}
+
 export function entryInstanceArgs(hostInstanceId?: string): { expectedHostInstanceId?: string } {
   return hostInstanceId === undefined ? {} : { expectedHostInstanceId: hostInstanceId };
 }

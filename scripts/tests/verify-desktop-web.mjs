@@ -29,6 +29,7 @@ try {
     const thumbnails = params.has("thumbnails");
     const ocrHistory = params.has("ocr-history");
     const pagedHistory = params.has("paged-history");
+    const pinReorder = params.has("pin-reorder");
     const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
     const compactPreview = params.get("window") === "compact-preview";
@@ -49,6 +50,12 @@ try {
     let epoch = 0;
     let privacyActive = false;
     let hostInstance = "web-smoke";
+    let pinnedOrder = [503, 502, 501, 500];
+    const fixturePins = () => pinnedOrder.map((id, index) => {
+      const name = id % 2 === 0 ? "Outside filter" : "Anchored";
+      const generation = hostInstance === "web-smoke" ? "" : "Replacement ";
+      return { ...row(id, generation + name + " pin " + id, true), host_instance_id: hostInstance, pinned_order: 4 - index };
+    });
     let personalTag = "personal";
     let tagRevealReads = 0;
     const privacyStatus = () => ({
@@ -148,6 +155,8 @@ try {
       generation: 7, token: "region-smoke-session", presented: false, fit_image: false,
     } : null;
     window.__dezirclipSmokeTagWrites = [];
+    window.__dezirclipSmokePinMoves = [];
+    window.__dezirclipSmokePinSearches = 0;
     window.__dezirclipSmokeReplaceTagHost = () => {
       hostInstance = "replacement-host";
       emitNative("privacy-state-changed");
@@ -499,6 +508,18 @@ try {
           return [row(args.offset + 1, "Retry appended a new row", false)];
         }
         if (command === "get_clipboard_history" && ocrHistory) return [ocrImage(301), ocrImage(302)];
+        if (command === "get_clipboard_history" && pinReorder) return fixturePins();
+        if (command === "move_pinned_entry" && pinReorder) {
+          window.__dezirclipSmokePinMoves.push(args);
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch ||
+              args.id === args.anchorId || !pinnedOrder.includes(args.id) || !pinnedOrder.includes(args.anchorId)) {
+            throw new Error("Unexpected pin move authority or entry");
+          }
+          pinnedOrder = pinnedOrder.filter(id => id !== args.id);
+          pinnedOrder.splice(pinnedOrder.indexOf(args.anchorId) + Number(!args.before), 0, args.id);
+          emitNative("clipboard-changed");
+          return null;
+        }
         if (command === "get_privacy_entry" && ocrHistory && args.id === 302) {
           if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch) throw new Error("Stale OCR reveal");
           return ocrImage(302);
@@ -587,6 +608,10 @@ try {
         }
         if (command === "copy_to_clipboard") { window.__dezirclipSmokeCopies.push(args); return null; }
         if (command === "search_clipboard_history") {
+          if (pinReorder && args.searchTerm === "anchored") {
+            window.__dezirclipSmokePinSearches++;
+            return fixturePins().filter(entry => entry.id % 2 === 1);
+          }
           if (args.searchTerm !== "smoke-history-query") return [];
           return [{
             id: 71, content_type: "text", content: "Smoke history result", preview: "Smoke history result",
@@ -1348,6 +1373,48 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), [
     { oldName: "personal", newName: "new name", expectedHostInstanceId: "replacement-host", expectedPrivacyEpoch: 0 },
   ]);
+  const reorderURL = new URL(page.url());
+  reorderURL.search = "?pin-reorder";
+  await page.goto(reorderURL.href);
+  await page.getByText("Anchored pin 503", { exact: true }).waitFor();
+  await historySearch.fill("anchored");
+  await historySearch.blur();
+  await page.getByText("Outside filter pin 502", { exact: true }).waitFor({ state: "hidden", timeout: 5000 });
+  await page.waitForFunction(() => window.__dezirclipSmokePinSearches > 0, undefined, { timeout: 5000 });
+  const beginDrag = async (id, anchor) => {
+    const grip = page.locator(`#clipboard-item-${id} .drag-handle`);
+    const destination = page.locator(`#clipboard-item-${anchor}`);
+    const from = await grip.boundingBox();
+    const to = await destination.boundingBox();
+    assert.ok(from && to, "Both pinned entries must be mounted before dragging");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12);
+    await page.locator(".pinned-reorder.dragging").waitFor({ timeout: 5000 });
+    await page.mouse.move(from.x + from.width / 2, to.y + to.height, { steps: 12 });
+    await page.waitForFunction(({ id, anchor }) => {
+      const list = document.querySelector(".pinned-reorder.dragging");
+      const ids = [...(list?.querySelectorAll("[data-test-clipboard-item]") ?? [])].map(row => row.id);
+      return ids.indexOf(`clipboard-item-${anchor}`) === 0 && ids.indexOf(`clipboard-item-${id}`) === 1;
+    }, { id, anchor }, { timeout: 5000 });
+  };
+  await beginDrag(503, 501);
+  await page.evaluate(() => window.__dezirclipSmokeReplaceTagHost());
+  await page.getByText("Replacement Anchored pin 503", { exact: true }).waitFor({ timeout: 5000 });
+  await page.locator(".pinned-reorder.dragging").waitFor({ state: "hidden", timeout: 5000 });
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePinMoves), []);
+  await beginDrag(503, 501);
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__dezirclipSmokePinMoves.length === 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePinMoves), [
+    { id: 503, anchorId: 501, before: false, expectedHostInstanceId: "replacement-host", expectedPrivacyEpoch: 0 },
+  ]);
+  await historySearch.fill("");
+  await page.getByText("Replacement Outside filter pin 502", { exact: true }).waitFor({ timeout: 5000 });
+  assert.deepEqual(await page.locator(".pinned-reorder [data-test-clipboard-item]").evaluateAll(items => items.map(item => item.id)),
+    ["clipboard-item-502", "clipboard-item-501", "clipboard-item-503", "clipboard-item-500"]);
+  console.log("Verified pinned drag from the original Host authority and relative placement across a filtered list");
   const pagingURL = new URL(page.url());
   pagingURL.search = "?paged-history";
   await page.goto(pagingURL.href);

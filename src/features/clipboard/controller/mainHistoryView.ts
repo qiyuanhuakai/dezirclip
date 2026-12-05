@@ -3,10 +3,21 @@ import { applyHistoryUpdate } from "../../../shared/lib/historyInsert";
 import { concealSensitiveEntry, isSensitiveEntry } from "../../../shared/lib/privacyRuntime";
 import { mergeMainHistoryPage, type MainHistoryPage } from "./mainHistoryPage";
 import { reconcileMainHistorySelection } from "./mainHistorySelection";
-import { proposePinnedOrder } from "./mainHistoryOrder";
+import { applyPinnedMove, describePinnedMove, type PinnedMove } from "./mainHistoryOrder";
+import { sameIdOrder } from "../../../shared/lib/idOrder";
+import type { HistoryEntryAccess } from "../../../shared/lib/historyIdentity";
 
 type Update<T> = T | ((value: T) => T);
 type SelectionInput = { rows: ClipboardEntry[]; search: string; kind: string | null; generation: number };
+type PinnedReorderPorts = {
+  write(move: PinnedMove): Promise<void>;
+  failed(error: unknown): void;
+};
+export type PinnedReorder = {
+  isCurrent(): boolean;
+  finish(ids: readonly number[]): Promise<void>;
+  cancel(): void;
+};
 type View = {
   rows: ClipboardEntry[];
   offset: number;
@@ -22,8 +33,8 @@ export function createMainHistoryView() {
   let selection: SelectionInput | null = null;
   let deferredRefresh = false;
   let observedQuery: { search: string; kind: string | null } | null = null;
-  let reorderVersion = 0;
-  let reorderTail = Promise.resolve();
+  let pinDrag: symbol | null = null;
+  let pinWrite: symbol | null = null;
   const listeners = new Set<() => void>();
 
   function publish(values: Partial<View>) {
@@ -57,7 +68,8 @@ export function createMainHistoryView() {
         : rows);
     },
     listRevoked() {
-      reorderVersion++;
+      pinDrag = null;
+      pinWrite = null;
       publish({ rows: [], offset: 0, appliedSearch: null, appending: false, selectedIndex: 0 });
     },
     acceptPage(page: MainHistoryPage, search: string) {
@@ -81,27 +93,55 @@ export function createMainHistoryView() {
     pageFailed(reset: boolean) { if (reset) publish({ hasMore: false }); },
     setAppending(appending: boolean) { publish({ appending }); },
     canLoadMore(search: string) { return !view.appending && view.hasMore && view.appliedSearch === search; },
-    reorderPinned(ids: readonly number[], ports: {
-      isCurrent(): boolean;
-      write(orders: readonly [number, number][]): Promise<unknown>;
-      failed(error: unknown): void;
-    }) {
-      if (!ports.isCurrent()) return Promise.resolve();
-      const proposal = proposePinnedOrder(view.rows, ids);
-      if (!proposal) return Promise.resolve();
-      const version = ++reorderVersion;
-      const current = () => ports.isCurrent() && version === reorderVersion;
-      publish({ rows: proposal.rows });
-      const next = reorderTail.then(async () => {
-        if (!current()) return;
-        try {
-          await ports.write(proposal.orders);
-        } catch (error) {
-          if (current()) ports.failed(error);
-        }
-      });
-      reorderTail = next.catch(() => {});
-      return next;
+    cancelPinnedReorder() { pinDrag = null; },
+    beginPinnedReorder(id: number, access: HistoryEntryAccess, ports: PinnedReorderPorts): PinnedReorder | null {
+      if (pinWrite || !selection || !access.isCurrent()) return null;
+      const presentation = selection;
+      const visible = () => selection?.rows.filter(row => row.is_pinned) ?? [];
+      const ownsPins = (pins: ClipboardEntry[]) => pins.every(row => row.id > 0 && row.host_instance_id === access.hostInstanceId);
+      const pinned = visible();
+      const ids = pinned.map(row => row.id);
+      if (ids.length < 2 || !ids.includes(id) || !ownsPins(pinned)) return null;
+      const gesture = Symbol();
+      pinDrag = gesture;
+      const samePresentation = () => selection?.search === presentation.search && selection.kind === presentation.kind &&
+        selection.generation === presentation.generation && access.isCurrent();
+      const isCurrent = () => {
+        if (pinDrag !== gesture || !samePresentation()) return false;
+        const current = visible();
+        return ownsPins(current) && sameIdOrder(current.map(row => row.id), ids);
+      };
+      return {
+        isCurrent,
+        cancel() { if (pinDrag === gesture) pinDrag = null; },
+        async finish(final) {
+          if (pinDrag !== gesture) return;
+          const valid = isCurrent();
+          pinDrag = null;
+          if (!valid) return;
+          const move = describePinnedMove(id, ids, final);
+          if (!move) return;
+          const previous = view.rows;
+          const rows = applyPinnedMove(previous, move, access.hostInstanceId);
+          if (rows === previous) return;
+          pinWrite = gesture;
+          publish({ rows });
+          try {
+            if (pinWrite !== gesture || !samePresentation()) {
+              if (view.rows === rows) publish({ rows: previous });
+              return;
+            }
+            await ports.write(move);
+          } catch (error) {
+            if (pinWrite === gesture && samePresentation()) {
+              if (view.rows === rows) publish({ rows: previous });
+              ports.failed(error);
+            }
+          } finally {
+            if (pinWrite === gesture) pinWrite = null;
+          }
+        },
+      };
     },
     setSelectedIndex(update: Update<number>) {
       publish({ selectedIndex: typeof update === "function" ? update(view.selectedIndex) : update });

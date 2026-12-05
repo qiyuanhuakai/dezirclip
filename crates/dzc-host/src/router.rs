@@ -1568,6 +1568,9 @@ pub(crate) mod tests {
         let mut stale = request(third, first, true);
         stale["expected_epoch"] = (state.privacy_epoch + 1).into();
         assert_eq!(dispatch(&host, &desktop, Method::DesktopHistoryReorder, stale).error.unwrap().code, WireErrorCode::PrivacyEpochChanged);
+        let mut replaced = request(third, first, true);
+        replaced["service_instance_id"] = "retired-host".into();
+        assert_eq!(dispatch(&host, &desktop, Method::DesktopHistoryReorder, replaced).error.unwrap().code, WireErrorCode::PrivacyBlocked);
         let mut mixed = request(third, first, true);
         mixed["orders"] = serde_json::json!([{"id":third,"order":6}]);
         assert_eq!(dispatch(&host, &desktop, Method::DesktopHistoryReorder, mixed).error.unwrap().code, WireErrorCode::InvalidRequest);

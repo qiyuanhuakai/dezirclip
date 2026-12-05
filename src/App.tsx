@@ -629,8 +629,9 @@ const App = () => {
   });
 
 
-  const { pinnedItems, unpinnedItems, orderedHistory, handlePinnedReorder } = usePinnedSort({
+  const { pinnedItems, unpinnedItems, orderedHistory, beginPinnedReorder } = usePinnedSort({
     filteredHistory, view: mainHistory, refresh: fetchHistory,
+    enabled: historyViewActive && searchResultsReady && !mainResumePending,
   });
 
   useLayoutEffect(() => {
@@ -801,7 +802,7 @@ const App = () => {
     selectedIndex,
     isKeyboardMode,
     virtualListRef,
-    handlePinnedReorder,
+    beginPinnedReorder,
     renderItemContent,
     loadMoreHistory,
     historyPageKey: historyViewActive && searchResultsReady ? pageKey : undefined,

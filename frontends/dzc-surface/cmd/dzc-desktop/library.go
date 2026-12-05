@@ -106,7 +106,13 @@ func (l *Library) ReorderPins(ctx context.Context, pairs [][2]int64, epoch uint6
 }
 
 func (l *Library) movePin(ctx context.Context, state protocol.RuntimeState, move protocol.LibraryPinMove) error {
-	return application.MovePin(ctx, l.owner, state, move)
+	return l.MovePin(ctx, protocol.LibraryStateParams{
+		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+	}, move)
+}
+
+func (l *Library) MovePin(ctx context.Context, scope protocol.LibraryStateParams, move protocol.LibraryPinMove) error {
+	return application.MovePin(ctx, l.owner, scope, move)
 }
 
 func (l *Library) DeleteTagEntries(ctx context.Context, params protocol.LibraryTagBatchParams) (uint64, error) {

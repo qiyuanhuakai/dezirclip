@@ -332,7 +332,7 @@ fn main() {
             app::commands::delete_sensitive_tag_with_contents,
             app::commands::delete_tag_entries,
             app::commands::create_new_tag,
-            app::commands::update_pinned_order,
+            app::commands::move_pinned_entry,
             app::commands::get_db_count,
             app::commands::get_image_preview,
             app::commands::get_custom_background_resource,

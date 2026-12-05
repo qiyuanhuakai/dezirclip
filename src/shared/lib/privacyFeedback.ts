@@ -1,8 +1,4 @@
-export interface PrivacyFeedbackAccess {
-  readonly epoch: number;
-  readonly hostInstanceId: string;
-  isCurrent(): boolean;
-}
+import type { HistoryEntryAccess } from "./historyIdentity";
 
 interface FeedbackDecision {
   reason: string;
@@ -25,7 +21,7 @@ export function createPrivacyFeedback() {
   let pending: symbol | null = null;
   return {
     cancel() { pending = null; },
-    async run(access: PrivacyFeedbackAccess, port: FeedbackPort) {
+    async run(access: HistoryEntryAccess, port: FeedbackPort) {
       if (pending || !access.isCurrent()) return;
       const request = Symbol();
       pending = request;

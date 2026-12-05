@@ -8,8 +8,7 @@ import type { PrivacyViewState } from "./privacyViewState";
 import type { ClipboardEntry } from "../types";
 import type { DesktopRuntimeValue, ServiceStatus } from "../protocol/wire";
 import { createPrivacySessionChange } from "./privacySessionChange";
-import type { PrivacyFeedbackAccess } from "./privacyFeedback";
-import { entryInstanceArgs } from "./historyIdentity";
+import { entryInstanceArgs, type HistoryEntryAccess } from "./historyIdentity";
 import { privacyBlurScope, samePrivacyAuthority, sharesPrivacyFocusLifecycle } from "./privacyViewLifecycle";
 import type { PrivacyInvalidationScope } from "./privacyViewLifecycle";
 import { isPinnedPreviewLabel } from "./previewWindowLabels";
@@ -462,7 +461,7 @@ export async function getPrivacyEntry(id: number, hostInstanceId?: string, reque
 }
 
 export type PrivacyFeedbackAction = "not_sensitive" | "exact_exception" | "ignore_source" | "protect_source";
-export function capturePrivacyFeedbackAccess(id: number, entryHost?: string): PrivacyFeedbackAccess | null {
+export function captureHistoryEntryAccess(id: number, entryHost?: string): HistoryEntryAccess | null {
   const access = beginPrivacyAccess("list");
   const stamp = getMainPageStamp();
   if (!access || !stamp || access.epoch !== stamp.epoch || !Number.isSafeInteger(id) || id === 0 || entryHost !== stamp.instanceId) {
@@ -475,7 +474,7 @@ export function capturePrivacyFeedbackAccess(id: number, entryHost?: string): Pr
   };
 }
 
-export async function submitPrivacyFeedback(id: number, action: PrivacyFeedbackAction, access: PrivacyFeedbackAccess, feedbackToken: string): Promise<void> {
+export async function submitPrivacyFeedback(id: number, action: PrivacyFeedbackAction, access: HistoryEntryAccess, feedbackToken: string): Promise<void> {
   if (!access.isCurrent() || !activeView || viewSuspended) throw new Error("PrivacyEpochChanged");
   try {
     await invoke("privacy_feedback", { id, expectedEpoch: access.epoch, expectedHostInstanceId: access.hostInstanceId, action, feedbackToken });

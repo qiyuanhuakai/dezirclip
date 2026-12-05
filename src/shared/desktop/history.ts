@@ -4,6 +4,8 @@ import type {
 } from "../protocol/wire";
 import { requirePrivacyViewEpoch } from "../lib/privacyViewState";
 import type { ClipboardEntry } from "../types";
+import type { PinnedMove } from "../../features/clipboard/controller/mainHistoryOrder";
+import type { HistoryEntryAccess } from "../lib/historyIdentity";
 import type {} from "../mygo/bridge";
 
 type ListAccess = { readonly epoch: number; isCurrent(): boolean };
@@ -103,6 +105,18 @@ export const desktopHistory = {
   async pin(request: AuthorizedMutation & { isPinned: boolean }): Promise<void> {
     if (import.meta.env.MODE === "mygo") await mutateMyGoEntry(request, "pin", { pinned: request.isPinned });
     else await tauriInvoke("toggle_clipboard_pin", request);
+  },
+  async movePin(move: PinnedMove, access: HistoryEntryAccess): Promise<void> {
+    if (!access.isCurrent()) throw new Error("PrivacyEpochChanged");
+    if (import.meta.env.MODE === "mygo") {
+      await window.mygo.call("Library.MovePin", {
+        service_instance_id: access.hostInstanceId, expected_epoch: access.epoch,
+      }, { id: move.id, anchor_id: move.anchorId, before: move.before });
+    } else {
+      await tauriInvoke("move_pinned_entry", {
+        ...move, expectedHostInstanceId: access.hostInstanceId, expectedPrivacyEpoch: access.epoch,
+      });
+    }
   },
   updateTags(request: AuthorizedMutation & { tags: string[] }): Promise<number> {
     return import.meta.env.MODE === "mygo"

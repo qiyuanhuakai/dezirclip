@@ -1,13 +1,13 @@
 import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
 import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, RefObject, ReactNode } from "react";
 import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
 import { Clipboard } from "lucide-react";
 import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton";
 import { OverlayHost } from "@deziro/ui-react/theme";
-import { sameIdOrder } from "../../../shared/lib/idOrder";
+import type { PinnedReorder } from "../../clipboard/controller/mainHistoryView";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
 import { HistoryList } from "../../clipboard/components/HistoryList";
@@ -55,7 +55,7 @@ interface AppMainContentProps {
   selectedIndex: number;
   isKeyboardMode: boolean;
   virtualListRef: RefObject<VirtualListHandle | null>;
-  handlePinnedReorder: (newOrderIds: number[]) => void;
+  beginPinnedReorder: (item: ClipboardEntry) => PinnedReorder | null;
   renderItemContent: RenderItem;
   loadMoreHistory: () => void;
   historyPageKey?: string;
@@ -82,8 +82,8 @@ const SortableItem = ({
   renderItem: RenderItem;
   isFirst?: boolean;
   dragging: boolean;
-  onDragStart?: () => void;
-  onDragEnd?: () => void;
+  onDragStart?: (item: ClipboardEntry) => void;
+  onDragEnd?: (event: MouseEvent | TouchEvent | PointerEvent) => void;
 }) => {
   const controls = useDragControls();
   return (
@@ -93,7 +93,7 @@ const SortableItem = ({
       value={item.id}
       dragListener={false}
       dragControls={controls}
-      onDragStart={onDragStart}
+      onDragStart={() => onDragStart?.(item)}
       onDragEnd={onDragEnd}
       className={isFirst ? "first-virtual-item" : undefined}
       style={{
@@ -135,7 +135,7 @@ const AppMainContent = ({
   selectedIndex,
   isKeyboardMode,
   virtualListRef,
-  handlePinnedReorder,
+  beginPinnedReorder,
   renderItemContent,
   loadMoreHistory,
   historyPageKey,
@@ -150,6 +150,7 @@ const AppMainContent = ({
   const [settingsMounted, setSettingsMounted] = useState(showSettings);
   const [pinnedOrderIds, setPinnedOrderIds] = useState<number[]>([]);
   const pinnedOrderRef = useRef<number[]>([]);
+  const pinnedDrag = useRef<PinnedReorder | null>(null);
   const savedPinnedIds = useMemo(() => pinnedItems.map(item => item.id), [pinnedItems]);
   const [isDraggingPinned, setIsDraggingPinned] = useState(false);
   const page = useMemo<VirtualListPage | undefined>(() => {
@@ -161,6 +162,15 @@ const AppMainContent = ({
   useEffect(() => {
     if (showSettings) setSettingsMounted(true);
   }, [showSettings]);
+
+  useLayoutEffect(() => {
+    const drag = pinnedDrag.current;
+    if (drag && (historyPageKey === undefined || !drag.isCurrent())) {
+      drag.cancel();
+      pinnedDrag.current = null;
+      setIsDraggingPinned(false);
+    }
+  }, [historyPageKey, pinnedItems]);
 
   const orderedPinnedItems = useMemo(() => {
     if (!isDraggingPinned) return pinnedItems;
@@ -194,21 +204,27 @@ const AppMainContent = ({
   const rows = useMemo(() => isDraggingPinned ? [...orderedPinnedItems, ...unpinnedItems] : filteredHistory,
     [filteredHistory, isDraggingPinned, orderedPinnedItems, unpinnedItems]);
   const handlePinnedIdsReorder = useCallback((nextIds: number[]) => {
+    if (!pinnedDrag.current) return;
     setPinnedOrderIds(nextIds);
     pinnedOrderRef.current = nextIds;
   }, []);
 
-  const handlePinnedDragStart = useCallback(() => {
+  const handlePinnedDragStart = useCallback((item: ClipboardEntry) => {
+    pinnedDrag.current?.cancel();
+    pinnedDrag.current = beginPinnedReorder(item);
+    setIsDraggingPinned(Boolean(pinnedDrag.current));
+    if (!pinnedDrag.current) return;
     setPinnedOrderIds(savedPinnedIds);
     pinnedOrderRef.current = savedPinnedIds;
-    setIsDraggingPinned(true);
-  }, [savedPinnedIds]);
+  }, [beginPinnedReorder, savedPinnedIds]);
 
-  const handlePinnedDragEnd = useCallback(() => {
+  const handlePinnedDragEnd = useCallback((event: MouseEvent | TouchEvent | PointerEvent) => {
+    const drag = pinnedDrag.current;
+    pinnedDrag.current = null;
     setIsDraggingPinned(false);
-    const finalIds = pinnedOrderRef.current;
-    if (!sameIdOrder(finalIds, savedPinnedIds)) handlePinnedReorder(finalIds);
-  }, [handlePinnedReorder, savedPinnedIds]);
+    if (event.type === "pointercancel" || event.type === "touchcancel") drag?.cancel();
+    else void drag?.finish(pinnedOrderRef.current);
+  }, []);
 
   const renderRow = useCallback((item: ClipboardEntry, index: number, isFirst?: boolean) => {
     if (item.is_pinned) {

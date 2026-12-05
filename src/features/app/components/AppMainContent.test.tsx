@@ -207,7 +207,7 @@ function makeBaseProps(overrides: Partial<AppMainContentProps> = {}): AppMainCon
     selectedIndex: 0,
     isKeyboardMode: false,
     virtualListRef: { current: null },
-    handlePinnedReorder: noopFn,
+    beginPinnedReorder: () => null,
     renderItemContent: noopRender,
     loadMoreHistory: noopFn,
     handleListScroll: noopFn,

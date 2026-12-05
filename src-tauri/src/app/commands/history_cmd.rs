@@ -2,7 +2,7 @@ use crate::error::{AppError, AppResult};
 use tauri::{AppHandle,Manager,State};
 use crate::app::ipc_host::{DesktopHost,HostedEntry};
 
-use dzc_host::wire::{LibraryOrderParams, LibraryPinOrder, LibraryRenameParams, LibraryStateParams, LibraryTagParams, Method, OperationResult, RuntimeState};
+use dzc_host::wire::{LibraryOrderParams, LibraryPinMove, LibraryRenameParams, LibraryStateParams, LibraryTagParams, Method, OperationResult, RuntimeState};
 
 pub(super) async fn library_state(host: &DesktopHost) -> AppResult<RuntimeState> {
     host.call(Method::Health, serde_json::json!({}), "RuntimeState").await.map_err(AppError::Validation)
@@ -191,15 +191,16 @@ pub async fn create_new_tag(
 }
 
 #[tauri::command]
-pub async fn update_pinned_order(app: AppHandle, orders: Vec<(i64, i64)>) -> AppResult<()> {
-    if orders.iter().any(|(id, _)| *id <= 0) {
+pub async fn move_pinned_entry(
+    app: AppHandle, id: i64, anchor_id: i64, before: bool,
+    expected_host_instance_id: String, expected_privacy_epoch: u64,
+) -> AppResult<()> {
+    if id <= 0 || anchor_id <= 0 || id == anchor_id {
         return Err(AppError::Validation("SessionOrderUnavailable".into()));
     }
-    let state = library_state(&app.state::<DesktopHost>()).await?;
-    let orders = orders.into_iter().map(|(id, order)| LibraryPinOrder { id, order }).collect();
     edit_library(&app, Method::DesktopHistoryReorder, LibraryOrderParams {
-        service_instance_id: state.service_instance_id, expected_epoch: state.privacy_epoch, orders,
-        relative_order: None,
+        service_instance_id: expected_host_instance_id, expected_epoch: expected_privacy_epoch,
+        orders: Vec::new(), relative_order: Some(LibraryPinMove { id, anchor_id, before }),
     }).await
 }
 

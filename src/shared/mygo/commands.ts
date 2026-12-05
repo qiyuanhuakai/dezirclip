@@ -135,7 +135,6 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   export_to_file: args => library("ExportBackupOwned", { path: args.path, format: args.format, passphrase: args.passphrase ?? null,
     service_instance_id: args.expectedHostInstanceId, expected_epoch: args.expectedEpoch }),
   clear_clipboard_history: args => library("ClearHistory", args.expectedPrivacyEpoch ?? currentEpoch()),
-  update_pinned_order: args => library("ReorderPins", args.orders, currentEpoch()),
   get_custom_themes: async () => {
     const preferences = await library<Record<string, string>>("Preferences");
     return JSON.parse(preferences["app.custom_themes"] || "[]");

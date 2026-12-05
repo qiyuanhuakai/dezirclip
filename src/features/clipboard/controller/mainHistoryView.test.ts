@@ -38,21 +38,90 @@ describe("main history presentation ownership", () => {
     expect(view.refreshOnPresentation(true, true, false, "")).toBe(false);
   });
 
-  it("keeps a late failed pinned write from overwriting a newer optimistic order", async () => {
+  it("moves one entry relative to a visible pin without permuting pins outside the filter", async () => {
     const view = createMainHistoryView();
-    view.updateRows([row(3, true), row(2, true), row(1, true), row(4)]);
-    let reject!: (error: Error) => void;
-    const write = vi.fn<() => Promise<void>>()
-      .mockImplementationOnce(() => new Promise((_resolve, deny) => { reject = deny; }))
-      .mockResolvedValue(undefined);
-    const ports = { write, isCurrent: () => true, failed: vi.fn() };
-    const old = view.reorderPinned([1, 2, 3], ports);
-    await Promise.resolve();
-    const newer = view.reorderPinned([3, 1, 2], ports);
-    expect(view.getSnapshot().rows.map(entry => entry.id)).toEqual([3, 1, 2, 4]);
-    reject(new Error("old write rejected"));
-    await Promise.all([old, newer]);
+    const all = [row(5, true), row(4, true), row(3, true), row(2, true), row(1), row(6)];
+    view.updateRows(all);
+    view.presentRows({ rows: [all[0], all[2]], search: "work", kind: null, generation: 1 });
+    let complete!: () => void;
+    const write = vi.fn(() => new Promise<void>(resolve => { complete = resolve; }));
+    const failed = vi.fn();
+    const access = { hostInstanceId: "host", epoch: 3, isCurrent: () => true };
+    const drag = view.beginPinnedReorder(5, access, { write, failed });
+    expect(drag).not.toBeNull();
+    const saving = drag!.finish([3, 5]);
+    expect(write).toHaveBeenCalledExactlyOnceWith({ id: 5, anchorId: 3, before: false });
+    expect(view.getSnapshot().rows.map(entry => entry.id)).toEqual([4, 3, 5, 2, 1, 6]);
+    expect(view.beginPinnedReorder(3, access, { write, failed })).toBeNull();
+    await drag!.finish([3, 5]);
+    expect(write).toHaveBeenCalledTimes(1);
+    complete();
+    await saving;
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("cancels a drag if the Host, privacy authorization, query or visible pins change", async () => {
+    const view = createMainHistoryView();
+    const rows = [row(3, true), row(2, true), row(1, true)];
+    view.updateRows(rows);
+    const presentation = { rows, search: "old", kind: null, generation: 1 };
+    let current = true;
+    const access = { hostInstanceId: "host", epoch: 3, isCurrent: () => current };
+    const ports = { write: vi.fn(async () => {}), failed: vi.fn() };
+    const invalidate = [
+      () => { current = false; },
+      () => { view.listRevoked(); },
+      () => { view.presentRows({ ...presentation, search: "new" }); },
+      () => { view.presentRows({ ...presentation, rows: rows.slice(0, -1) }); },
+      () => { view.cancelPinnedReorder(); },
+    ];
+    for (const change of invalidate) {
+      current = true;
+      view.updateRows(rows);
+      view.presentRows(presentation);
+      const drag = view.beginPinnedReorder(1, access, ports);
+      expect(drag).not.toBeNull();
+      change();
+      expect(drag!.isCurrent()).toBe(false);
+      await drag!.finish([1, 3, 2]);
+    }
+    expect(view.beginPinnedReorder(1, { ...access, hostInstanceId: "other" }, ports)).toBeNull();
+    expect(ports.write).not.toHaveBeenCalled();
+  });
+
+  it("restores the original order on failure while the same rows are still presented", async () => {
+    const view = createMainHistoryView();
+    const rows = [row(3, true), row(2, true), row(1, true)];
+    view.updateRows(rows);
+    view.presentRows({ rows, search: "", kind: null, generation: 1 });
+    const error = new Error("Host rejected the move");
+    const ports = { write: vi.fn(async () => { throw error; }), failed: vi.fn() };
+    const drag = view.beginPinnedReorder(1, { hostInstanceId: "host", epoch: 3, isCurrent: () => true }, ports);
+    await drag!.finish([1, 3, 2]);
+    expect(ports.write).toHaveBeenCalledExactlyOnceWith({ id: 1, anchorId: 3, before: true });
+    expect(ports.failed).toHaveBeenCalledExactlyOnceWith(error);
+    expect(view.getSnapshot().rows).toBe(rows);
+  });
+
+  it("discards a failed write returned after the list has been replaced", async () => {
+    const view = createMainHistoryView();
+    const rows = [row(2, true), row(1, true)];
+    view.updateRows(rows);
+    view.presentRows({ rows, search: "", kind: null, generation: 1 });
+    let rejectWrite!: (error: Error) => void;
+    const ports = {
+      write: vi.fn(() => new Promise<void>((_, reject) => { rejectWrite = reject; })),
+      failed: vi.fn(),
+    };
+    const drag = view.beginPinnedReorder(1, { hostInstanceId: "host", epoch: 3, isCurrent: () => true }, ports);
+    const saving = drag!.finish([1, 2]);
+    view.listRevoked();
+    const replacement = rows.map(entry => ({ ...entry, host_instance_id: "replacement" }));
+    view.updateRows(replacement);
+    view.presentRows({ rows: replacement, search: "", kind: null, generation: 2 });
+    rejectWrite(new Error("Previous Host disconnected"));
+    await saving;
     expect(ports.failed).not.toHaveBeenCalled();
-    expect(write.mock.calls).toEqual([[[[1, 3], [2, 2], [3, 1]]], [[[3, 3], [1, 2], [2, 1]]]]);
+    expect(view.getSnapshot().rows).toBe(replacement);
   });
 });

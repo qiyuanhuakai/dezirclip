@@ -43,7 +43,7 @@ import { COMPACT_PREVIEW_LABEL, hideCompactPreviewGlobal, leaveCompactPreview, s
     holdNativeDialogBlur, setIgnoreBlurSafe, ownsCompactPreview, previewScrollIdle, subscribePreviewScroll, type CompactPreviewAnchor } from "./compactPreviewController";
 export { hideCompactPreviewGlobal } from "./compactPreviewController";
 import { resolveContextMenuPoint } from "./contextMenuPosition";
-import { beginPrivacyAccess, capturePrivacyFeedbackAccess, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, submitPrivacyFeedback, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
+import { beginPrivacyAccess, captureHistoryEntryAccess, getPrivacyViewState, invokePrivacyBound, refreshPrivacyAfterConfirmation, submitPrivacyFeedback, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createPrivacyFeedback } from "../../../shared/lib/privacyFeedback";
 import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
 import { ask } from "../../../shared/desktop/dialog";
@@ -678,7 +678,7 @@ const ClipboardItem = ({
     }, [onCopy, onToggleTagEditor, onQRCode, onDelete, onTogglePin, handleShare, handleImageBase64Copy, runMetadataAction]);
     const handlePrivacyFeedback = useCallback((action: PrivacyFeedbackAction) => {
         const id = item.id;
-        const access = capturePrivacyFeedbackAccess(id, item.host_instance_id);
+        const access = captureHistoryEntryAccess(id, item.host_instance_id);
         if (!access) return;
         void privacyFeedback.run(access, {
             hold: holdNativeDialogBlur,
