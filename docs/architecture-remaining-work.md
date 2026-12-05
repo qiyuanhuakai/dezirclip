@@ -12,7 +12,7 @@
 
 | 范围 | 已核验 | 仍待核验 |
 | --- | --- | --- |
-| Alpha.6 发布 | 首轮发布与 Preview 索引读回。审计候选 `89a8cf53` 的源码、四目标打包、原生安装与运行演练均首轮通过。 | 审计候选日后进入正式 tag 时的发布与通道回执。 |
+| Alpha.6 发布 | 首轮发布与 Preview 索引读回。包含 WebView 阅读位置恢复的审计候选 `7e9babd7` 通过源码、四目标打包、原生安装与运行首轮演练。 | 审计候选日后进入正式 tag 时的发布与通道回执。 |
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。 | 所有产品页面的 owner 迁移、最后一轮完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。托管任务使用 Alpha.6 原始证据重算封存附件，并在隔离目录实演了封存与通道中断。 | 在真实 GitHub 草稿上从原中断 attempt 完成独立复核及恢复发布。 |
 | R8 桌面性能 | 两种前端在 Linux X11 和 Windows x64 有固定基线对照。`b6a274c0` 追加 X11 双端各 40 次运行，搜索及翻页 p95 在预定上限内，翻页中位数上升。另有 Windows Go 冷暖构建对照。 | 完整操作集与最终发行候选的同口径对照。 |
@@ -823,7 +823,7 @@ Service 身份校验。包管理器实际执行 4 组 DEB、4 组 RPM 和 2 组 
 `r8-candidate-216a8271-package-audit.zip`，SHA-256 为
 `6d8615fb961f8756cc8e6a2ad199d4a670741e227f5714b4d105c1835ec67299`。
 
-#### `89a8cf53` 当前候选的四目标演练
+#### `89a8cf53` 的四目标演练
 
 三次运行均核对同一源码 SHA，首次执行分别在 10 分 50 秒、10 分 51 秒和
 3 分 55 秒完成源码验收、打包预演和最终包安装运行。安装运行任务按固定
@@ -845,6 +845,22 @@ Linux x64 和 ARM64 均有两种桌面的 AppImage、DEB、RPM，x64 另有两�
 原始回执、托管作业身份与校验脚本保存在
 `r8-candidate-89a8cf53-release-rehearsal.zip`，SHA-256 为
 `1543071a13cf4760cc7ec6dd343e1b0ac892a727abe6cfca2523fa55fbb39b36`。以上耗时对应三个演练，正式 tag 的发布耗时另行统计。
+
+#### `7e9babd7` 的四目标演练
+
+包含从设置返回后恢复 WebView 阅读位置的候选。三次演练均从同一提交首轮通过。源码验收
+11 分 55 秒，打包 10 分 20 秒，安装运行 3 分 32 秒。运行回执绑定打包 run 的原始
+attempt、各架构产物 ID 和封存回执 `15912310346`。逐项核对了包、包内程序、签名和格式。
+[源码](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47470553592) ·
+[打包](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47470549672) ·
+[安装运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47471669272)
+
+44 项资产含 20 个桌面包或 Arch 配方、16 个桌面包签名及独立 CLI 和校验。Windows
+x64、ARM64 两端 NSIS 共四个均通过安装、升级、启动及卸载等场景。Linux 两种架构的
+14 个包均渲染历史并验证 Service，10 个包管理器生命周期事务通过。桌面便携 ZIP 和
+Flatpak 数量均为零。安装运行检查覆盖历史渲染与安装周期，紧凑模式切换另有生产浏览器回归。
+原始报告和复核脚本收录于 `r8-candidate-7e9babd7-release-rehearsal.zip`，SHA-256 为
+`8fcee7eda17f1684205f82b39cc8a9cbb295497019af4d9c886d12a59914e871`。
 
 ### 控制器和测试
 
@@ -1015,6 +1031,18 @@ DezirClip `1f677fc8` 在打开设置、标签或表情页前记录当前主历�
 归档 `g5-webview-history-restore-evidence.zip` 保存旧版失败记录、两轮产品报告及对应组件包，
 SHA-256 为 `ebbcdd4a0b7f51ee7b05a5845cc6bf53269e87c1e21aca71a45839f1c33bf8c6`。
 [DezirClip 开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47469865928)
+
+### 组件库 A13 六套主题的局部控件对比度
+
+组件库 `f47d66f` 修复平白浅色和深色主按钮的文字对比度。旧版白字在默认、悬浮及
+按下时测得 3.05–4.48:1。新配方使用深色字，深色按钮仍以 240/255 的不透明度合成。
+Windows 和 Ubuntu 首轮通过，98 项包含按钮、输入、焦点、弹窗、菜单选项和液态玻璃
+不透明退化。文字最低 4.6966:1，输入焦点最低 3.5487:1。Native 独立消费者另核对
+了平白和液态玻璃两种模式的主按钮字色、底色和对比度。该证据覆盖固定测试背景与局部控件。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47471754510)
+
+两端实测 React 包、原始记录和旧版对照封存于 `g7-a13-f47d66f-contrast-evidence.zip`，
+SHA-256 为 `53b3ec545c0fae2741a96ef5495970a377761f4c411ebe87f486ab6c9509284a`。
 
 ### 组件库 G6 发行包验证
 
