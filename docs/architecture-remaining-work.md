@@ -1410,6 +1410,27 @@ Windows WebView2 在 234 × 340 CSS px 的 Liquid Glass 浅色窗口对比迁移
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47513668184) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47513135357)
 
+### G5 MyGo Native 历史卡片接入通用 ItemCard
+
+DezirClip `4fc23aa2` 固定到 Deziro UI Native `3a1da3e`。主历史、标签页及标签批量选择
+共用 `ItemCard`。组件库提供正文测量、徽标、元信息、操作按钮、紧凑悬浮工具栏和绘制状态。
+DezirClip 持有历史内容、OCR 和隐私授权，以及置顶、粘贴和管理动作。现有 HistoryCard 入口
+继续使用相同布局和绘制。
+
+独立 Go 文件卡片验收核对正文可用宽度、可访问性分组及子按钮与卡片操作的独立性。
+原有绘制测试通过，覆盖悬浮过渡、选中外观、紧凑标签和 OCR 展开。Windows 和 Linux x64
+候选构建通过，二进制自身回报的构建提交和运行库标识与预期一致。
+
+真实 X11 测试使用相同提交构建的 Service、CLI 和 MyGo Native。紧凑模式通过标签新增和编辑、
+历史菜单的两级展开与键盘焦点恢复，以及二维码预览和 SVG 复制。另一个隔离会话验证复选框
+和卡片上的键盘选择、全选和清空、显示全部与多选并存，以及主窗口和两条合成历史的保留。
+Windows 本轮完成编译、构建身份检查及开发 CI，实际桌面交互以 X11 结果为准。
+
+脚本和原始回执收录于 `g5-native-item-card-4fc23aa2.zip`，SHA-256 为
+`1bcc5e2bd08b07187b114bbb2b3c88d7b3f9b49a2e580d42ae7552494918f9f7`。
+[产品开发 CI 首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47515287973) ·
+[组件库双平台 CI 首轮](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47514881236)
+
 ### G5 WebView 历史卡片的 OCR 展开区
 
 DezirClip `09eea8d3` 的历史卡片使用 Deziro UI `25a7b24` 的通用展开控件。
