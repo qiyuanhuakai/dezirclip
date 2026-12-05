@@ -7,7 +7,7 @@ import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
 import { Clipboard } from "lucide-react";
 import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton";
-import { OverlayHost } from "@deziro/ui-react/theme";
+import { OverlayHost, ThemeRoot } from "@deziro/ui-react/theme";
 import type { PinnedReorder } from "../../clipboard/controller/mainHistoryView";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
@@ -16,6 +16,7 @@ import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
+import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "../../../styles/main-history.css";
 
@@ -24,7 +25,11 @@ const SettingsPanel = lazy(async () => {
   restoreImportedThemeOrder();
   return panel;
 });
-const TagManager = lazy(() => import("../../tag/components/TagManager"));
+const TagManager = lazy(async () => {
+  const panel = await import("../../tag/components/TagManager");
+  restoreImportedThemeOrder();
+  return panel;
+});
 const EmojiPanel = lazy(async () => {
   const panel = await import("../../emoji/components/EmojiPanel");
   restoreImportedThemeOrder();
@@ -274,18 +279,20 @@ const AppMainContent = ({
   const historyLayoutKey = JSON.stringify([theme, compactMode, settingsPanelProps.colorMode,
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
     settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
+  const tagManager = tagManagerVisible ? <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
+    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={scopedHistory}
+    tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview} onCompactModeChange={onCompactModeChange} /> : null;
 
   return (
     <>
       <Suspense fallback={<div className="main-panel-view" />}>
-        {tagManagerVisible && (
-          <div className="main-panel-view">
-            <OverlayHost>
-              <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
-                isWindowPinned={isWindowPinned} privacyProtection={privacyProtection}
-                tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview}
-                onCompactModeChange={onCompactModeChange} />
-            </OverlayHost>
+        {tagManager && (
+          <div className="main-panel-view history-theme" data-history-theme={scopedTheme}
+            data-history-mode={scopedHistory ? appearanceMode : undefined} style={historyStyle}>
+            {scopedTheme && appearanceMode
+              ? <ThemeRoot className="tag-manager-theme" theme={builtinThemeRecipe(scopedTheme, appearanceMode)}
+                  overrides={{ fontSize: undefined }}>{tagManager}</ThemeRoot>
+              : <OverlayHost>{tagManager}</OverlayHost>}
           </div>
         )}
       </Suspense>
@@ -332,7 +339,7 @@ const AppMainContent = ({
         </Suspense>
       </div>
       <div
-        className="list-view"
+        className="list-view history-theme"
         data-history-theme={scopedHistory ? theme : undefined}
         data-history-mode={scopedHistory ? appearanceMode : undefined}
         style={{

@@ -1,0 +1,182 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+@import "@deziro/ui-react/styles/core.css";
+@import "@deziro/ui-react/styles/components/navigation-rail.css";
+
+.tag-manager-theme {
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.tag-manager-theme .tag-manager {
+  color: inherit;
+}
+
+.tag-manager-theme .tag-manager-rail {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 4px;
+  inline-size: clamp(104px, 27vw, 150px);
+  padding: 0 4px 4px;
+  min-block-size: 0;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--deziro-border);
+}
+
+.tag-manager-theme .tag-manager--collapsed .tag-manager-rail {
+  inline-size: 42px;
+}
+
+.tag-manager-theme .tag-manager-rail .tag-manager-tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  inline-size: 100%;
+  block-size: 34px;
+  min-block-size: 0;
+  padding: 4px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+}
+
+.tag-manager-theme .tag-manager--collapsed .tag-manager-tag {
+  padding-inline: 0;
+}
+
+.tag-manager-theme :is(.tag-manager-icon, .tag-manager-clear) {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 27px;
+  block-size: 27px;
+  min-block-size: 0;
+  padding: 0;
+}
+
+.tag-manager-theme .tag-manager-toolbar > .tag-manager-icon svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.tag-manager-theme :is(.tag-manager-picker-trigger, .tag-manager-text-button) {
+  min-block-size: 0;
+}
+
+.tag-manager-theme .tag-manager-picker-trigger {
+  align-items: center;
+  display: flex;
+  overflow: hidden;
+}
+
+.tag-manager-theme .tag-manager-clear {
+  inline-size: 23px;
+  block-size: 23px;
+}
+
+.tag-manager-theme .deziro-button:not(:disabled):is([aria-current="page"], [aria-pressed="true"], [aria-expanded="true"]) {
+  --deziro-paint-selected-fill: var(--deziro-recipe-selected-fill, var(--deziro-selected));
+  --deziro-paint-selected-text: var(--deziro-recipe-selected-text, var(--deziro-text));
+  --deziro-paint-selected-border: var(--deziro-recipe-selected-border, var(--deziro-focus));
+}
+
+.tag-manager-theme .deziro-button:focus-visible {
+  outline-color: var(--deziro-focus);
+}
+
+.tag-manager-theme .deziro-search-icon {
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--deziro-muted);
+}
+
+.tag-manager-theme .deziro-search-input {
+  min-block-size: 0;
+  block-size: 30px;
+  padding-inline: 27px 6px;
+  font-size: 12px;
+}
+
+.tag-manager-theme .tag-manager-rail-search .deziro-search-input {
+  font-size: 11px;
+}
+
+.tag-manager-theme .tag-manager-search .deziro-search-input {
+  block-size: 32px;
+  padding-inline-end: 29px;
+}
+
+.tag-manager-theme .tag-manager-search .deziro-search-icon {
+  inset-inline-start: 12px;
+}
+
+.tag-manager-theme .tag-manager-picker {
+  position: absolute;
+  inset: calc(100% + 3px) 7px auto 3px;
+  z-index: 5;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.tag-manager-theme .tag-manager-picker .tag-manager-tag {
+  display: flex;
+  align-items: center;
+  padding-inline: 8px;
+}
+
+.tag-manager-theme .tag-history-selection {
+  --dc-border-strong: var(--deziro-border);
+  --dc-surface-input: var(--deziro-surface);
+  --dc-accent: var(--deziro-accent);
+  --dc-text-on-accent: var(--deziro-on-accent);
+}
+
+.tag-manager-theme .tag-manager-batch-delete,
+.tag-manager-theme .tag-manager-dialog-error {
+  color: var(--deziro-danger);
+}
+
+.tag-manager-theme .tag-manager-notice {
+  color: var(--deziro-text);
+  background: var(--deziro-popup);
+  border-color: var(--deziro-border);
+  border-radius: var(--deziro-radius);
+}
+
+.tag-manager-theme .deziro-dialog.tag-manager-dialog {
+  padding: 16px;
+  overflow: auto;
+  max-block-size: calc(100vh - 24px);
+}
+
+.tag-manager-theme .deziro-dialog.tag-manager-dialog--wide {
+  inline-size: min(500px, calc(100vw - 24px));
+  max-inline-size: none;
+}
+
+.tag-manager-theme .deziro-dialog .deziro-field {
+  margin-block-end: 16px;
+  font-size: 12px;
+}
+
+.tag-manager-theme .tag-manager-field > textarea {
+  color: var(--deziro-text);
+  background: var(--deziro-surface);
+  border-color: var(--deziro-border);
+  border-radius: var(--deziro-radius);
+}
+
+.tag-manager-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag-manager-dialog-actions .deziro-button {
+  font-size: 12px;
+}
+
+.tag-manager-dialog-actions .tag-manager-dialog-confirm {
+  --deziro-rest-fill: var(--deziro-accent);
+  --deziro-rest-text: var(--deziro-on-accent);
+}

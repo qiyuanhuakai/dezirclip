@@ -376,7 +376,8 @@ try {
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
-                ".emoji-btn { color: rgb(111, 22, 77); }",
+                ".emoji-btn { color: rgb(111, 22, 77); }" +
+                ".settings-rail-item { cursor: crosshair; }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
@@ -1478,13 +1479,20 @@ try {
   assert.equal(await imageFilter.getAttribute("aria-pressed"), "false");
   await tagManagerButton.click({ timeout: 5000 });
   const tags = page.locator(".tag-manager");
+  const tagNavigation = tags.locator(".tag-manager-rail");
+  const activeTag = tagNavigation.getByRole("button", { name: "work · 4", exact: true });
+  await activeTag.waitFor();
+  assert.equal(await activeTag.getAttribute("aria-current"), "page");
+  assert.equal(await tagNavigation.evaluate(rail => getComputedStyle(rail).flexDirection), "column");
+  assert.deepEqual(await loadedSettingsStyles(), [false, false]);
+  assert.equal(await tags.locator(".tag-manager-search input").evaluate(input => input.classList.contains("deziro-field-input")), true);
   const workTagResult = tags.getByText("Work tag result", { exact: true }).first();
   await workTagResult.click({ button: "right", timeout: 5000 });
   const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
   await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
   assert.ok(await historyMenu.evaluate(menu => {
     const host = menu.parentElement;
-    return host?.matches(".main-panel-view > [data-deziro-overlay-host]") && host.previousElementSibling?.matches(".tag-manager");
+    return host?.matches(".tag-manager-theme > [data-deziro-overlay-host]") && host.previousElementSibling?.matches(".tag-manager");
   }), "The tagged card menu must use the tag page's overlay host");
   await page.keyboard.press("Escape");
   await historyMenu.waitFor({ state: "hidden", timeout: 5000 });
@@ -1522,6 +1530,7 @@ try {
   await picker.press("ArrowDown", { timeout: 5000 });
   const pickerField = tags.getByRole("combobox", { name: "Search tags" });
   await pickerField.waitFor({ timeout: 5000 });
+  assert.equal(await tags.locator(".tag-manager-picker").evaluate(popup => popup.classList.contains("deziro-virtual-picker")), true);
   await pickerField.press("Escape");
   assert.equal(await picker.evaluate(element => element === document.activeElement), true);
   await picker.press("ArrowDown");
@@ -1555,6 +1564,7 @@ try {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await rename.getByLabel("Tag name").fill("Retired draft");
+  assert.equal(await rename.evaluate(dialog => dialog.classList.contains("deziro-dialog")), true);
   await page.evaluate(() => window.__dezirclipSmokeReplaceTagHost());
   await rename.waitFor({ state: "hidden", timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), []);
@@ -2100,6 +2110,7 @@ try {
 
   shellUrl.searchParams.set("main-shell", "custom");
   shellUrl.searchParams.set("use-theme-link", "1");
+  shellUrl.searchParams.set("tag-library", "1");
   await page.goto(shellUrl.href);
   await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
     getComputedStyle(document.querySelector("#root")).backgroundColor === "rgb(26, 40, 61)");
@@ -2135,6 +2146,15 @@ try {
     return glyph && getComputedStyle(glyph).color === "rgb(111, 22, 77)";
   });
   assert.equal(await themeLink.count(), 1);
+  await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  const importedViewport = page.viewportSize();
+  await page.setViewportSize({ width: 740, height: importedViewport.height });
+  await tagManagerButton.click();
+  const importedTag = page.locator(".tag-manager-rail").getByRole("button", { name: "work · 4", exact: true });
+  await importedTag.waitFor();
+  assert.equal(await page.locator(".tag-manager-theme").count(), 0);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".tag-manager-rail [aria-current]")).cursor === "crosshair");
+  await page.setViewportSize(importedViewport);
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

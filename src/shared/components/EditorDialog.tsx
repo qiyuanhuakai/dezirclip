@@ -1,6 +1,7 @@
 import { type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 import { DialogView } from "@deziro/ui-react/dialog";
+import { Button } from "@deziro/ui-react/controls";
 
 interface EditorDialogProps {
   title: string;
@@ -11,16 +12,25 @@ interface EditorDialogProps {
   wide?: boolean;
   initialFocus?: RefObject<HTMLElement | null>;
   descriptionId?: string;
+  scoped?: boolean;
 }
 
-export function EditorDialog({ title, closeLabel, busy, onClose, children, wide, initialFocus, descriptionId }: EditorDialogProps) {
-  return <DialogView className={`confirm-dialog tag-manager-dialog${wide ? " tag-manager-dialog--wide" : ""}`}
+export const scopedEditorActionClasses = {
+  root: "tag-manager-dialog-actions",
+  cancel: "deziro-button",
+  confirm: "deziro-button tag-manager-dialog-confirm",
+};
+
+export function EditorDialog({ title, closeLabel, busy, onClose, children, wide, initialFocus, descriptionId,
+  scoped = false }: EditorDialogProps) {
+  const CloseButton = scoped ? Button : "button";
+  return <DialogView scoped={scoped} className={`${scoped ? "" : "confirm-dialog "}tag-manager-dialog${wide ? " tag-manager-dialog--wide" : ""}`}
     busy={busy} onDismiss={onClose} initialFocus={initialFocus} aria-describedby={descriptionId}>
     {titleId => <>
       <div className="tag-manager-dialog-heading">
         <h2 className="confirm-dialog-title" id={titleId}>{title}</h2>
-        <button type="button" className="btn-icon" onClick={onClose} disabled={busy}
-          aria-label={closeLabel} title={closeLabel}><X size={18} /></button>
+        <CloseButton type="button" className={scoped ? "tag-manager-icon" : "btn-icon"} onClick={onClose} disabled={busy}
+          aria-label={closeLabel} title={closeLabel}><X size={18} /></CloseButton>
       </div>
       {children}
     </>}

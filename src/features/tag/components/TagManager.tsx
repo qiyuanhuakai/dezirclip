@@ -11,9 +11,9 @@ import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { useTagLibrary } from '../hooks/useTagLibrary';
-import { AnchoredMenu, type MenuOption } from "@deziro/ui-react/controls";
+import { AnchoredMenu, Button, Field, type MenuOption } from "@deziro/ui-react/controls";
 import { DialogActions } from "@deziro/ui-react/dialog";
-import { EditorDialog } from "../../../shared/components/EditorDialog";
+import { EditorDialog, scopedEditorActionClasses } from "../../../shared/components/EditorDialog";
 import { confirmationActionClasses } from "../../../shared/components/ConfirmDialog";
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
@@ -30,12 +30,14 @@ import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controlle
 
 import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
 import { TagPickerTrigger, TagSearchField, TagToolbar, TagToolbarTitle } from "@deziro/ui-react/components/TagToolbar";
+import "../../../styles/main-tag-manager.css";
 
 const QrCodeDialog = lazy(() => import('../../clipboard/components/QrCodeDialog'));
 
 interface TagManagerProps {
     t: (key: string) => string;
     theme: string;
+    scoped?: boolean;
     language?: Locale;
     compactMode?: boolean;
     isWindowPinned?: boolean;
@@ -65,7 +67,7 @@ function reviewNoticeText(message: TagReviewNotice, t: (key: string) => string):
     }
 }
 
-export default function TagManager({ t, theme, language = 'zh', compactMode = false, isWindowPinned = false,
+export default function TagManager({ t, theme, scoped = false, language = 'zh', compactMode = false, isWindowPinned = false,
     privacyProtection = true, tagColors, richTextSnapshotPreview = false, onCompactModeChange }: TagManagerProps) {
     const library = useTagLibrary();
     const capabilities = usePlatformCapabilities();
@@ -300,29 +302,31 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
         }
     };
     const pickerItems = useMemo(() => filteredTags.map(tag => ({ ...tag, id: tag.name, label: `${tag.name} · ${tag.count}` })), [filteredTags]);
+    const Control = scoped ? Button : "button";
+    const iconClass = (active = false) => scoped ? "tag-manager-icon" : `btn-icon${active ? ' active' : ''}`;
     const renderTagRail = () => <Virtuoso ref={tagList} id={tagListId} data={filteredTags} fixedItemHeight={38}
         aria-label={t('tags')} computeItemKey={(_, tag) => tag.name}
-        itemContent={(index, tag) => <div className="tag-manager-tag-cell"><button type="button" data-tag-index={index}
-            className={`settings-rail-item tag-manager-tag${selectedTag === tag.name ? ' is-active' : ''}`}
+        itemContent={(index, tag) => <div className="tag-manager-tag-cell"><Control type="button" data-tag-index={index}
+            className={scoped ? "tag-manager-tag" : `settings-rail-item tag-manager-tag${selectedTag === tag.name ? ' is-active' : ''}`}
             onClick={() => selectTag(tag.name)} aria-label={`${tag.name} · ${tag.count}`}
             aria-current={selectedTag === tag.name ? 'page' : undefined} title={`${tag.name} · ${tag.count}`}>
             {collapsed ? <span className="tag-manager-tag-initial" aria-hidden="true">{Array.from(tag.name)[0]}</span>
                 : <><span className="tag-manager-tag-name">{tag.name}</span><small>{tag.count}</small></>}
-        </button></div>} />;
+        </Control></div>} />;
 
     return <div ref={root} className={`tag-manager${split && collapsed ? ' tag-manager--collapsed' : ''}`} onKeyDown={handleKeyboard}
         onPointerDownCapture={() => { void invoke('activate_window_focus').catch(console.error); }}>
-        {split && <aside className="settings-rail tag-manager-rail" aria-label={t('tags')}>
+        {split && <aside className={scoped ? "tag-manager-rail" : "settings-rail tag-manager-rail"} aria-label={t('tags')}>
             <div className="tag-manager-rail-tools">
-                <button type="button" className="btn-icon" onClick={() => setCollapsed(current => !current)}
+                <Control type="button" className={iconClass()} onClick={() => setCollapsed(current => !current)}
                     title={t(collapsed ? 'tag_expand_navigation' : 'tag_collapse_navigation')} aria-label={t(collapsed ? 'tag_expand_navigation' : 'tag_collapse_navigation')}>
                     {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-                </button>
-                {!collapsed && <button type="button" className="btn-icon" title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></button>}
+                </Control>
+                {!collapsed && <Control type="button" className={iconClass()} title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></Control>}
             </div>
-            {collapsed ? <button type="button" className="btn-icon tag-manager-rail-search-toggle" title={t('tag_search_label')} aria-label={t('tag_search_label')}
-                onClick={() => { setCollapsed(false); requestAnimationFrame(() => tagSearchInput.current?.focus()); }}><Search size={15} /></button>
-                : <TagSearchField variant="rail" ref={tagSearchInput}
+            {collapsed ? <Control type="button" className={`${iconClass()} tag-manager-rail-search-toggle`} title={t('tag_search_label')} aria-label={t('tag_search_label')}
+                onClick={() => { setCollapsed(false); requestAnimationFrame(() => tagSearchInput.current?.focus()); }}><Search size={15} /></Control>
+                : <TagSearchField variant="rail" scoped={scoped} ref={tagSearchInput}
                     value={tagSearch} onChange={event => setTagSearch(event.target.value)}
                     onCompositionStart={() => setTagSearchComposing(true)}
                     onCompositionEnd={event => { setTagSearch(event.currentTarget.value); setTagSearchComposing(false); }}
@@ -330,12 +334,12 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             <div className="tag-manager-tag-list" aria-busy={library.metadataLoading}>
                 {renderTagRail()}
             </div>
-            {collapsed && <button type="button" className="btn-icon tag-manager-rail-add" title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></button>}
+            {collapsed && <Control type="button" className={`${iconClass()} tag-manager-rail-add`} title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></Control>}
         </aside>}
         <section className="tag-manager-content" aria-label={selectedTag ?? t('tag_manager')}>
             <TagToolbar>
                 {split ? <TagToolbarTitle label={selectedTag ?? t('tags')} />
-                    : <TagPickerTrigger ref={pickerButton} current={selectedTag ?? t("tags")}
+                    : <TagPickerTrigger ref={pickerButton} scoped={scoped} current={selectedTag ?? t("tags")}
                         aria-label={`${t('tags')}: ${selectedTag ?? t('tags')}`} title={selectedTag ?? t('tags')}
                         aria-expanded={pickerOpen} aria-controls={pickerOpen ? pickerId : undefined}
                         onClick={() => { setMenuOpen(false); setPickerOpen(current => !current); }}
@@ -346,23 +350,25 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 {!split && pickerOpen && <VirtualPicker id={pickerId} label={t('tag_search_label')} listLabel={t('tags')}
                     trigger={pickerButton} query={tagSearch} items={pickerItems} selected={selectedTag}
                     rowHeight={38} visibleRows={6} busy={library.metadataLoading || tagSearch !== debouncedTagSearch}
-                    classNames={{ panel: "item-context-menu tag-manager-picker", tools: "tag-manager-picker-tools",
-                        list: "tag-manager-tag-list", cell: "tag-manager-tag-cell", option: "item-context-menu__item tag-manager-tag",
-                        highlighted: "item-context-menu__item--active", empty: "dc-tag-filter-empty" }}
-                    renderInput={input => <TagSearchField variant="picker" {...input} />}
+                    classNames={{ panel: scoped ? "deziro-virtual-picker tag-manager-picker" : "item-context-menu tag-manager-picker",
+                        tools: "tag-manager-picker-tools", list: "tag-manager-tag-list", cell: "tag-manager-tag-cell",
+                        option: scoped ? "deziro-virtual-picker-option tag-manager-tag" : "item-context-menu__item tag-manager-tag",
+                        highlighted: scoped ? undefined : "item-context-menu__item--active",
+                        empty: scoped ? undefined : "dc-tag-filter-empty" }}
+                    renderInput={input => <TagSearchField variant="picker" scoped={scoped} {...input} />}
                     renderOption={tag => <><span className="tag-manager-tag-name item-context-menu__item-label">{tag.name}</span><small>{tag.count}</small></>}
                     empty={<span role="status">{t(library.metadataLoading ? 'common_loading' : library.metadataError ? 'tag_load_failed' : 'tag_no_matching_tags')}</span>}
-                    action={<button type="button" className="btn-icon" title={t('tag_create')} aria-label={t('tag_create')}
-                        onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></button>}
+                    action={<Control type="button" className={iconClass()} title={t('tag_create')} aria-label={t('tag_create')}
+                        onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></Control>}
                     onQueryChange={setTagSearch} onCompositionChange={setTagSearchComposing}
                     onDismiss={() => { setPickerOpen(false); setTagSearchComposing(false); }}
                     onChoose={tag => selectTag(tag.id)} />}
-                <button type="button" className={`btn-icon${compactMode ? ' active' : ''}`} onClick={() => onCompactModeChange?.(!compactMode)}
+                <Control type="button" className={iconClass(compactMode)} onClick={() => onCompactModeChange?.(!compactMode)}
                     disabled={!onCompactModeChange} title={t(compactMode ? 'tag_mode_detailed' : 'tag_mode_simple')}
                     aria-label={t(compactMode ? 'tag_mode_detailed' : 'tag_mode_simple')} aria-pressed={compactMode}>
                     {compactMode ? <List size={16} /> : <ListCollapse size={16} />}
-                </button>
-                <button type="button" className={`btn-icon${revealAll ? ' active' : ''}`}
+                </Control>
+                <Control type="button" className={iconClass(revealAll)}
                     disabled={busy || (!revealAll && !canReview)}
                     aria-pressed={revealAll} title={t(revealAll ? 'tag_hide_all' : 'tag_reveal_all')} aria-label={t(revealAll ? 'tag_hide_all' : 'tag_reveal_all')}
                     onClick={() => {
@@ -371,15 +377,15 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                         clearRichTextSnapshots(); void hideCompactPreviewGlobal();
                     }}>
                     {revealAll ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-                <button ref={manageButton} type="button" className={`btn-icon${managementMode ? ' active' : ''}`}
+                </Control>
+                <Control ref={manageButton} type="button" className={iconClass(managementMode)}
                     disabled={busy || (!managementMode && !selectedTag)} aria-pressed={managementMode} onClick={toggleManagement}
                     title={t(managementMode ? 'tag_manage_done' : 'tag_manage')} aria-label={t(managementMode ? 'tag_manage_done' : 'tag_manage')}>
                     {managementMode ? <Check size={16} /> : <ListChecks size={16} />}
-                </button>
-                <button type="button" className="btn-icon" disabled={!selectedTag || managementMode || busy} title={t('add_item')} aria-label={t('add_item')}
-                    onClick={() => { if (selectedTag) openDialog({ kind: 'createItem', tag: selectedTag }); }}><Plus size={16} /></button>
-                <button id={menuTriggerId} ref={menuButton} type="button" className={`btn-icon${menuOpen ? ' active' : ''}`}
+                </Control>
+                <Control type="button" className={iconClass()} disabled={!selectedTag || managementMode || busy} title={t('add_item')} aria-label={t('add_item')}
+                    onClick={() => { if (selectedTag) openDialog({ kind: 'createItem', tag: selectedTag }); }}><Plus size={16} /></Control>
+                <Control id={menuTriggerId} ref={menuButton} type="button" className={iconClass(menuOpen)}
                     title={t('tag_actions')} aria-label={t('tag_actions')} disabled={!selectedTag || managementMode || busy}
                     aria-haspopup="menu" aria-expanded={menuOpen} aria-controls={menuOpen ? menuId : undefined}
                     onClick={() => { setPickerOpen(false); setMenuOpen(current => !current); }}
@@ -388,11 +394,11 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                             event.preventDefault(); setPickerOpen(false); setMenuOpen(true);
                         }
-                    }}><MoreHorizontal size={17} /></button>
+                    }}><MoreHorizontal size={17} /></Control>
                 {menuOpen && selectedTag && menuButton.current && <AnchoredMenu id={menuId} label={t('tag_actions')} anchor={menuButton.current}
-                    options={menuOptions} align="end" appearance="desktop" onDismiss={() => setMenuOpen(false)} onPick={pickMenuAction} />}
+                    options={menuOptions} align="end" appearance={scoped ? undefined : "desktop"} onDismiss={() => setMenuOpen(false)} onPick={pickMenuAction} />}
             </TagToolbar>
-            <TagSearchField variant="contents" ref={searchInput} value={library.query} maxLength={256} disabled={!selectedTag}
+            <TagSearchField variant="contents" scoped={scoped} ref={searchInput} value={library.query} maxLength={256} disabled={!selectedTag}
                     onChange={event => library.setQuery(event.target.value)} placeholder={t('tag_content_search')} aria-label={t('tag_content_search')}
                     onCompositionStart={() => library.setIsComposing(true)}
                     onCompositionEnd={event => { library.setQuery(event.currentTarget.value); library.setIsComposing(false); }}
@@ -404,14 +410,14 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 clearLabel={t('tag_clear_search')} onClear={() => library.setQuery('')} />
             {managementMode && <BatchToolbar className="tag-manager-batch-toolbar"
                 count={t('tag_selected_count').replace('{count}', String(selectedCount))}
-                leading={<button type="button" className="btn-icon tag-manager-text-button" aria-pressed={allSelected}
+                leading={<Control type="button" className={`${iconClass()} tag-manager-text-button`} aria-pressed={allSelected}
                     disabled={busy || !canReview} onClick={tagReview.selectAll}>
                     {t(allSelected ? 'tag_clear_selection' : library.query ? 'tag_select_all_matches' : 'tag_select_all')}
-                </button>}>
-                <button type="button" className="btn-icon tag-manager-text-button tag-manager-batch-delete"
+                </Control>}>
+                <Control type="button" className={`${iconClass()} tag-manager-text-button tag-manager-batch-delete`}
                     disabled={busy || selectedCount === 0 || !selectedTag} onClick={openBatchDelete}>
                     {t('common_delete')}
-                </button>
+                </Control>
             </BatchToolbar>}
             <div className="history-list-container tag-manager-results" aria-busy={library.loading}>
                 {library.loading || (library.metadataLoading && library.tags.length === 0) ? <div className="tag-manager-empty" role="status"><LoaderCircle className="tag-manager-spinner" size={22} /></div>
@@ -429,13 +435,17 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
             </div>
             {(notice || actionError) && <div className="tag-manager-notice" role={notice && notice.kind !== 'failed' && notice.kind !== 'limit' ? 'status' : 'alert'}>
                 {notice ? reviewNoticeText(notice, t) : t('tag_action_failed')}
-                <button type="button" className="btn-icon" aria-label={t('common_close')} onClick={() => { setActionError(false); tagReview.showNotice(null); }}><X size={13} /></button></div>}
+                <Control type="button" className={iconClass()} aria-label={t('common_close')} onClick={() => { setActionError(false); tagReview.showNotice(null); }}><X size={13} /></Control></div>}
         </section>
-        {dialog && <EditorDialog title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}
+        {dialog && <EditorDialog scoped={scoped} title={dialogTitle} closeLabel={t('common_close')} busy={busy} onClose={closeDialog}
             wide={isTextDialog} initialFocus={isNameDialog ? tagNameInput : isTextDialog ? tagTextInput : undefined}
             descriptionId={deleteMessage ? dialogDescription : undefined}>
             <form onSubmit={event => { event.preventDefault(); if (!busy) void saveDialog(); }}>
-                {isNameDialog && <label className="tag-manager-field"><span>{t('tag_name')}</span><input ref={tagNameInput} className="search-input" value={value} maxLength={80} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} /></label>}
+                {isNameDialog && (scoped
+                    ? <Field label={t('tag_name')} ref={tagNameInput} value={value} maxLength={80} readOnly={busy}
+                        onChange={event => tagDialogs.setValue(event.target.value)} />
+                    : <label className="tag-manager-field"><span>{t('tag_name')}</span><input ref={tagNameInput} className="search-input"
+                        value={value} maxLength={80} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} /></label>)}
                 {isTextDialog && <label className="tag-manager-field" data-privacy-protected={protectedDialog ? 'true' : undefined}
                     onDragStart={event => { if (protectedDialog) event.preventDefault(); }}><span>{t('input_content_placeholder')}</span><textarea ref={tagTextInput} className="modal-textarea" value={value} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} spellCheck={false} /></label>}
                 {isTextDialog && privacyActive && <>
@@ -446,14 +456,15 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                 {dialog.kind === 'removeTag' && <p className="confirm-dialog-message">{t(destructiveTag ? 'tag_sensitive_delete_hint' : 'tag_remove_hint')}</p>}
                 {deleteMessage && <p className="confirm-dialog-message" id={dialogDescription}>{deleteMessage}</p>}
                 {dialogError && <p className="tag-manager-dialog-error" role="alert">{dialogError}</p>}
-                <DialogActions cancelLabel={t('cancel')} onCancel={closeDialog} busy={busy} submit classes={confirmationActionClasses}
+                <DialogActions cancelLabel={t('cancel')} onCancel={closeDialog} busy={busy} submit
+                    classes={scoped ? scopedEditorActionClasses : confirmationActionClasses}
                     confirmDisabled={((isNameDialog || isTextDialog) && !value.trim())
                         || (isTextDialog && (privacy.phase !== 'ready' || (privacyActive && !confirmPersistence)))}
                     confirmLabel={t(deletingEntries || destructiveTag ? 'common_delete'
                         : dialog.kind === 'removeTag' ? 'tag_remove' : dialog.kind === 'createTag' ? 'tag_create' : 'common_save')} />
             </form>
         </EditorDialog>}
-        {entryToEdit && <EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} />}
+        {entryToEdit && <EntryEditDialog scoped={scoped} target={entryToEdit} t={t} onClose={closeEntryEditor} />}
         {qrEntry && <Suspense fallback={null}><QrCodeDialog target={qrEntry} language={language} onClose={closeQr} /></Suspense>}
     </div>;
 }

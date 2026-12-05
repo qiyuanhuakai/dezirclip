@@ -2,7 +2,7 @@
 @layer window-interaction, dezirclip-history;
 
 @layer dezirclip-history {
-  .list-view[data-history-theme] {
+  .history-theme[data-history-theme] {
     --history-ui-font: var(--history-font-override, var(--history-default-font));
     --history-card-radius: 12px;
     --history-card-border-width: 1px;
@@ -14,7 +14,7 @@
     --history-accent: #487bdb;
   }
 
-  .list-view[data-history-theme] .history-item {
+  .history-theme[data-history-theme] .history-item {
     color: var(--history-ink) !important;
     background: var(--history-card-fill) !important;
     border: var(--history-card-border-width) solid var(--history-card-border) !important;
@@ -22,19 +22,19 @@
     box-shadow: var(--history-card-shadow) !important;
   }
 
-  .list-view[data-history-theme] .history-item:hover {
+  .history-theme[data-history-theme] .history-item:hover {
     background: var(--history-hover-fill) !important;
     border-color: var(--history-hover-border, var(--history-card-border)) !important;
     box-shadow: var(--history-hover-shadow, var(--history-card-shadow)) !important;
     transform: var(--history-hover-position) !important;
   }
 
-  .list-view[data-history-theme] .history-item:active:not(:has(.item-actions button:active)) {
+  .history-theme[data-history-theme] .history-item:active:not(:has(.item-actions button:active)) {
     box-shadow: var(--history-press-shadow, var(--history-card-shadow)) !important;
     transform: var(--history-press-position) !important;
   }
 
-  .list-view[data-history-theme] .history-item[data-selected] {
+  .history-theme[data-history-theme] .history-item[data-selected] {
     background: var(--history-select-fill) !important;
     border-color: var(--history-select-border) !important;
     outline: var(--history-focus-ring) !important;
@@ -43,25 +43,25 @@
     transform: none !important;
   }
 
-  .list-view[data-history-theme] .pinned-reorder.dragging .history-item:not([data-selected]) {
+  .history-theme[data-history-theme] .pinned-reorder.dragging .history-item:not([data-selected]) {
     transform: none !important;
     box-shadow: var(--history-card-shadow) !important;
   }
 
-  .list-view[data-history-theme] .history-item[data-compact] .item-actions {
+  .history-theme[data-history-theme] .history-item[data-compact] .item-actions {
     opacity: 0;
     visibility: hidden;
     transform: translateY(5px);
     transition: opacity .2s cubic-bezier(.16, 1, .3, 1), transform .2s cubic-bezier(.16, 1, .3, 1), visibility .2s;
   }
 
-  .list-view[data-history-theme] .history-item[data-compact]:is(:hover, :focus-visible, :has(.item-actions > button:focus-visible)) .item-actions {
+  .history-theme[data-history-theme] .history-item[data-compact]:is(:hover, :focus-visible, :has(.item-actions > button:focus-visible)) .item-actions {
     opacity: 1;
     visibility: visible;
     transform: none;
   }
 
-  .list-view:is([data-history-theme="macos"], [data-history-theme="liquid-glass"], [data-history-theme="scifi"]) {
+  .history-theme:is([data-history-theme="macos"], [data-history-theme="liquid-glass"], [data-history-theme="scifi"]) {
     & .history-item .item-actions {
       display: inline-flex !important;
       align-items: center !important;
@@ -103,28 +103,28 @@
     }
   }
 
-  .list-view[data-history-theme] .empty-state,
-  .list-view[data-history-theme] .history-virtual-footer {
+  .history-theme[data-history-theme] .empty-state,
+  .history-theme[data-history-theme] .history-virtual-footer {
     color: var(--history-muted) !important;
   }
 
-  .list-view[data-history-theme] .empty-state p,
-  .list-view[data-history-theme] .history-virtual-footer {
+  .history-theme[data-history-theme] .empty-state p,
+  .history-theme[data-history-theme] .history-virtual-footer {
     font-family: var(--history-ui-font) !important;
   }
 
-  .list-view[data-history-theme] .virtual-list-wrapper .virtuoso-scroller {
+  .history-theme[data-history-theme] .virtual-list-wrapper .virtuoso-scroller {
     scrollbar-color: var(--history-muted) transparent !important;
   }
 
-  .list-view[data-history-theme] .history-pagination-error {
+  .history-theme[data-history-theme] .history-pagination-error {
     background: var(--history-alert-fill, var(--history-card-fill)) !important;
     border-color: var(--history-alert-border, var(--history-card-border)) !important;
     color: var(--history-ink) !important;
     font-family: var(--history-ui-font) !important;
   }
 
-  .list-view:is([data-history-theme="mica"], [data-history-theme="acrylic"]) {
+  .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) {
     --history-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
     --history-ink: #373737;
     --history-muted: #707070;
@@ -135,11 +135,11 @@
     --history-alert-fill: #fff;
   }
 
-  .list-view:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .history-item[data-compact] {
+  .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .history-item[data-compact] {
     --history-card-radius: 10px;
   }
 
-  .list-view:is([data-history-theme="mica"], [data-history-theme="acrylic"])[data-history-mode="dark"] {
+  .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"])[data-history-mode="dark"] {
     --history-ink: #f6f7fb;
     --history-muted: #c7ccd8;
     --history-card-border: rgba(255, 255, 255, .1);
@@ -147,26 +147,26 @@
     --history-alert-fill: #292e38;
   }
 
-  .list-view[data-history-theme="mica"] {
+  .history-theme[data-history-theme="mica"] {
     --history-card-fill: rgba(255, 255, 255, .7);
     --history-hover-fill: rgba(255, 255, 255, .9);
     --history-select-fill: #e6edfb;
   }
 
-  .list-view[data-history-theme="mica"][data-history-mode="dark"] {
+  .history-theme[data-history-theme="mica"][data-history-mode="dark"] {
     --history-card-fill: linear-gradient(135deg, rgba(45, 45, 45, .65) 0%, rgba(35, 35, 35, .65) 100%);
     --history-hover-fill: linear-gradient(135deg, rgba(55, 55, 55, .75) 0%, rgba(45, 45, 45, .75) 100%);
     --history-select-fill: #253a60;
     --history-select-accent: #5c91ef;
   }
 
-  .list-view[data-history-theme="acrylic"] {
+  .history-theme[data-history-theme="acrylic"] {
     --history-card-fill: rgba(255, 255, 255, .55);
     --history-hover-fill: rgba(255, 255, 255, .82);
     --history-select-fill: #e1eafa;
   }
 
-  .list-view[data-history-theme="acrylic"][data-history-mode="dark"] {
+  .history-theme[data-history-theme="acrylic"][data-history-mode="dark"] {
     --history-card-fill: linear-gradient(135deg, rgba(55, 55, 55, .55) 0%, rgba(40, 40, 40, .55) 100%);
     --history-hover-fill: linear-gradient(135deg, rgba(65, 65, 65, .7) 0%, rgba(50, 50, 50, .7) 100%);
     --history-select-fill: #263d61;
@@ -174,7 +174,7 @@
     --history-alert-fill: #252b37;
   }
 
-  .list-view:is([data-history-theme="macos"], [data-history-theme="liquid-glass"]) {
+  .history-theme:is([data-history-theme="macos"], [data-history-theme="liquid-glass"]) {
     --history-default-font: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
     --history-ink: #1d1d1f;
     --history-muted: #636366;
@@ -183,12 +183,12 @@
     --history-alert-fill: #fff;
   }
 
-  .list-view:is([data-history-theme="macos"], [data-history-theme="liquid-glass"])[data-history-mode="dark"] {
+  .history-theme:is([data-history-theme="macos"], [data-history-theme="liquid-glass"])[data-history-mode="dark"] {
     --history-ink: #f5f5f7;
     --history-alert-fill: #272a36;
   }
 
-  .list-view[data-history-theme="macos"] {
+  .history-theme[data-history-theme="macos"] {
     --history-card-fill: rgba(255, 255, 255, .76);
     --history-card-border: rgba(60, 60, 67, .22);
     --history-card-shadow: 0 2px 8px rgba(15, 18, 26, .06);
@@ -213,7 +213,7 @@
     --history-action-selected-shadow: inset 0 0 0 1px rgba(10, 132, 255, .22);
   }
 
-  .list-view[data-history-theme="macos"][data-history-mode="dark"] {
+  .history-theme[data-history-theme="macos"][data-history-mode="dark"] {
     --history-muted: #a8abb4;
     --history-card-fill: rgba(56, 58, 67, .66);
     --history-card-border: rgba(255, 255, 255, .14);
@@ -240,7 +240,7 @@
     --history-action-selected-shadow: none;
   }
 
-  .list-view[data-history-theme="liquid-glass"] {
+  .history-theme[data-history-theme="liquid-glass"] {
     --history-glass-sheen: rgba(255, 255, 255, .5);
     --history-glass-layer: rgb(255 255 255 / calc(.22 * var(--history-opacity) / .65));
     --history-glass-edge: inset 0 1px rgba(255, 255, 255, .5), inset 0 -1px rgba(0, 0, 0, .03);
@@ -264,7 +264,7 @@
     --history-action-selected-border: rgba(10, 132, 255, .48);
   }
 
-  .list-view[data-history-theme="liquid-glass"][data-history-mode="dark"] {
+  .history-theme[data-history-theme="liquid-glass"][data-history-mode="dark"] {
     --history-muted: #a1a1a6;
     --history-glass-sheen: rgba(30, 33, 42, .66);
     --history-glass-layer: rgb(30 33 42 / calc(.20 * var(--history-opacity) / .65));
@@ -289,7 +289,7 @@
     --history-action-selected-ink: #4d9fff;
   }
 
-  .list-view[data-history-theme="retro"] {
+  .history-theme[data-history-theme="retro"] {
     --history-default-font: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
     --history-ink: #373737;
     --history-muted: #707070;
@@ -306,11 +306,11 @@
     --history-select-shadow: 0 0 10px rgba(72, 123, 219, .30), 4px 4px var(--history-card-border);
   }
 
-  .list-view[data-history-theme="retro"] .history-item[data-compact] {
+  .history-theme[data-history-theme="retro"] .history-item[data-compact] {
     --history-hover-fill: var(--history-card-fill);
   }
 
-  .list-view[data-history-theme="retro"][data-history-mode="dark"] {
+  .history-theme[data-history-theme="retro"][data-history-mode="dark"] {
     --history-ink: #ededed;
     --history-muted: #a0a0a0;
     --history-card-border: #000;
@@ -318,7 +318,7 @@
     --history-hover-fill: #202020;
   }
 
-  .list-view[data-history-theme="scifi"] {
+  .history-theme[data-history-theme="scifi"] {
     --history-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
     --history-ink: #0a2746;
     --history-muted: #3f6d95;
@@ -365,7 +365,7 @@
     --history-action-selected-shadow: 0 6px 14px color-mix(in srgb, var(--history-accent) 28%, transparent);
   }
 
-  .list-view[data-history-theme="scifi"][data-history-mode="dark"] {
+  .history-theme[data-history-theme="scifi"][data-history-mode="dark"] {
     --history-ink: #dcfbff;
     --history-muted: #7fc5df;
     --history-accent: #2de9ff;
