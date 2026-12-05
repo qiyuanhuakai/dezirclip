@@ -1495,6 +1495,27 @@ DezirClip 的设置页面使用同一浮层入口。生产 WebView 构建从「�
 检查菜单位于设置页浮层内，Escape 关闭后焦点仍在字体输入框。
 [产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47367815547)
 
+### G3 粘贴设置的固定选项下拉
+
+DezirClip `3d3df0e2` 使用组件库 `070f4d5` 的公共 Select 渲染「粘贴方案」和
+「快速粘贴界面」。两处的列表均挂到设置页浮层宿主，选择后将焦点还给触发按钮。
+选项值、后端检查和持久化仍由产品控制器管理。字体和默认应用继续使用可搜索下拉。
+
+独立包消费者在 200% 缩放、RTL 和窄对话框下验证键盘跳过禁用项、选中及焦点恢复。
+产品生产浏览器测试验证 X11 的 Ctrl+V 保存、Windows 的 Game Mode 可见性、
+MyGo 组件在缺失时禁用、可用时保存，以及 Wayland 能力限制。
+
+同机 Windows x64 WebView2 `158.0.4370.61` 使用实际 Tauri 构建与隔离 Service
+验证 Liquid Glass 浅色。234 × 340 CSS px 视口中，键盘选择 Ctrl+V 后从实际
+数据库读回 `ctrl_v`，焦点还给原按钮。缺少 MyGo helper 时，禁用项可见且会被
+键盘跳过，Escape 还原焦点。同口径对比 `61dae881`，粘贴方案按钮的高度、背景、
+圆角和菜单的背景、圆角一致。
+
+原始回执、对照和复验脚本归档为 `g5-desktop-select-3d3df0e2.zip`，
+SHA-256 为 `bbb796c3cc8418981c7be733e1c6e924df364ef0e9de168f4c07b6cef12e7002`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47510558934) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47510397981)
+
 ### G3 表单字段
 
 组件库 `acef3c3` 让 Web 通用字段和备份字段共用标签及错误关联，保留密码掩码、
