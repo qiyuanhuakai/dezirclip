@@ -848,8 +848,10 @@ async fn show_portal_region_selector(app: AppHandle, expected: Option<&CaptureAu
             return window.set_focus().map_err(|error| error.to_string());
         }
     }
-    let generation = clear_region_capture();
     let host = app.state::<crate::app::ipc_host::DesktopHost>();
+    // Initial Host publication invalidates old capture generations.
+    host.wait_for_startup().await?;
+    let generation = clear_region_capture();
     let Some((mut client, delivery)) = host.screen_client(true).await? else {
         return Err("WaylandScreenshotPortalUnavailable".into());
     };

@@ -1869,6 +1869,31 @@ def check_screenshot_launchers(executable, portal, pointer):
     def no_history():
         assert visible_control(MARKER) is None, executable + " showed history for a screenshot"
 
+    def select_region(resident, trace_offset, requests, start, end):
+        def selector_ready():
+            if len(portal.requests) != requests:
+                return False
+            with trace.open("rb") as stream:
+                stream.seek(trace_offset)
+                log_text = stream.read().decode(errors="replace")
+            if executable == "dezirclip":
+                return re.search(r"xdg_toplevel[@#]\d+\.configure\(1280, 720,", log_text) and visible_control(
+                    "DezirClip", role=Atspi.Role.DOCUMENT_WEB)
+            x, y = start
+            return "Screenshot selector ready" in log_text and re.search(
+                rf"wl_pointer[@#]\d+\.enter\(\d+, wl_surface[@#]\d+, {x}(?:\.0+)?, {y}(?:\.0+)?\)", log_text)
+
+        wait(resident, selector_ready, executable + " did not display its region selector")
+        change_left_button(pointer, True)
+        try:
+            point_at(pointer, *end)
+        finally:
+            change_left_button(pointer, False)
+        size = tuple(last - first for first, last in zip(start, end))
+        wait(resident, lambda: clipboard_size() == size, executable + " did not deliver its selected region")
+        no_history()
+        return list(size)
+
     with trace.open("wb") as log:
         resident = subprocess.Popen([binary, "--screenshot"], env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -1887,29 +1912,7 @@ def check_screenshot_launchers(executable, portal, pointer):
             subprocess.run([binary, "--screenshot-region"], env=env, check=True, stdout=log, stderr=subprocess.STDOUT,
                            timeout=8)
 
-            def selector_ready():
-                if len(portal.requests) != baseline + 2:
-                    return False
-                with trace.open("rb") as stream:
-                    stream.seek(selector_trace_start)
-                    log_text = stream.read().decode(errors="replace")
-                if executable == "dezirclip":
-                    return re.search(r"xdg_toplevel[@#]\d+\.configure\(1280, 720,", log_text) and visible_control(
-                        "DezirClip", role=Atspi.Role.DOCUMENT_WEB)
-                return "Screenshot selector ready" in log_text and re.search(
-                    r"wl_pointer[@#]\d+\.enter\(\d+, wl_surface[@#]\d+, 200(?:\.0+)?, 220(?:\.0+)?\)", log_text
-                )
-
-            wait(resident, selector_ready,
-                 executable + " did not display its forwarded region selector")
-            change_left_button(pointer, True)
-            try:
-                point_at(pointer, 480, 385)
-            finally:
-                change_left_button(pointer, False)
-            wait(resident, lambda: clipboard_size() == (280, 165),
-                 executable + " did not deliver its selected region")
-            no_history()
+            resident_crop = select_region(resident, selector_trace_start, baseline + 2, (200, 220), (480, 385))
             print(executable, "resident region screenshot passed", flush=True)
 
             with sqlite3.connect(database) as db:
@@ -1926,13 +1929,28 @@ def check_screenshot_launchers(executable, portal, pointer):
             assert len(portal.requests) == baseline + 2 and clipboard_size() == (280, 165)
             no_history()
             print(executable, "disabled screenshot did not request authorization", flush=True)
-            return {"cold_full": [1280, 720], "resident_region": [280, 165], "disabled_without_portal_request": True}
         finally:
             if resident.poll() is None:
                 resident.terminate()
                 resident.wait(timeout=5)
             if executable == "dzc-desktop":
                 stop_fixture_service(cli, env, log)
+
+        result = {"cold_full": [1280, 720], "resident_region": resident_crop, "disabled_without_portal_request": True}
+        if executable == "dezirclip":
+            with sqlite3.connect(database) as db:
+                db.execute("UPDATE settings SET value='true' WHERE key='app.screenshot_enabled'")
+            point_at(pointer, 180, 210)
+            start = trace.stat().st_size
+            cold = subprocess.Popen([binary, "--screenshot-region"], env=env, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                result["cold_region"] = select_region(cold, start, baseline + 3, (180, 210), (420, 360))
+                print(executable, "cold region screenshot passed", flush=True)
+            finally:
+                if cold.poll() is None:
+                    cold.terminate()
+                    cold.wait(timeout=5)
+        return result
 
 
 def screenshot_launcher_results(pointer):

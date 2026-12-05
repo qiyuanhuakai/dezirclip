@@ -245,8 +245,8 @@ def inside():
                 screenshots = json.loads((root / "screenshot-launchers.json").read_text())
                 expected = {"cold_full": [1280, 720], "resident_region": [280, 165],
                             "disabled_without_portal_request": True}
-                if screenshots != {"dezirclip": expected, "dzc-desktop": expected}:
-                    raise RuntimeError("Both desktops must verify cold, resident and disabled screenshot launchers")
+                if screenshots != {"dezirclip": {**expected, "cold_region": [240, 150]}, "dzc-desktop": expected}:
+                    raise RuntimeError("Screenshot launchers must cover cold full, resident region and disabled capture in both editions, plus cold region in Tauri")
                 report["screenshot_launchers"] = screenshots
                 run("profile-migration", [*desktop_command, "--profile-migration"], env, timeout=55)
                 profile_migration = json.loads((root / "profile-migration.json").read_text())
