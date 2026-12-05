@@ -1047,6 +1047,24 @@ Linux x64、ARM64 各有两端的 AppImage、DEB、RPM，x64 另有两份 Arch �
 - C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
 - Windows 策略与目录诊断的三项源码形状断言已替换为入口行为测试。发布、NSIS 和 KnownFolder 入口现在在模拟系统边界上核对未授权调用会在加载原生 API 前失败。成功路径核对实际进程令牌字段、句柄关闭、目录读取参数以及原生缓冲区释放。测试使用合成路径和替身 API。
 
+#### U5 WebView 主历史置顶拖动
+
+产品提交 `935ef416` 将拖动会话和乐观更新交给主历史控制器。会话绑定拖动开始时的
+Host、隐私代次和当前筛选结果。Tauri 命令和 MyGo Web 适配都传递该会话的授权。
+Host 在完整置顶列表中只移动被拖动的条目。写入失败时，原展示仍有效才恢复其顺序。
+
+生产 Web 构建的浏览器测试用真实指针拖动，在松手前更换 Host，验证旧拖动状态清除且
+没有提交写入。随后在新 Host 完成拖动，核对发送的是相对移动请求。
+Windows x64 实际 WebView2 `158.0.4370.61` 使用独立配置和四条合成置顶记录，
+将筛选结果中的 `[1, 3]` 拖成 `[3, 1]`。SQLite 保存的完整顺序为
+`[2, 3, 1, 4]`，清空搜索后的界面顺序一致。Tauri 入口拒绝旧 Host 和过期隐私代次。
+Rust Host 回归还核对了过滤掉的置顶条目和旧位次。
+
+本地证据归档为 `u5-windows-webview2-pinned-move-935ef416.zip`，SHA-256 为
+`4d353d70d23506d9de784d9db80f4efc45606561f1a0389324fb1e715f616311`。
+开发 CI 首次运行通过，耗时约 4 分 7 秒。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47538915463)
+
 ### G5 WebView 顶栏
 
 组件库 `e0fb909f` 从 `patterns` 导出通用 `Header`。独立项目用它显示项目标题、返回键和
