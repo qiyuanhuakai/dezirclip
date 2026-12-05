@@ -174,6 +174,24 @@ Windows 本轮覆盖托管开发测试，固定预览的实际窗口交互在 X1
 `ac2eff8045e4a40ec456394ab24090ff67c82d743a2ea692ca24f00741cd2f72`。
 [开发 CI 首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47516661451)
 
+### 独立 WebView 的外观读取和实时主题
+
+DezirClip `a94daa39` 在独立 WebView 的外观监听就绪后读取首份快照。
+实时主题与字体、透明度等存储值分别接纳，较旧的已保存主题无法盖过刚广播的主题。
+旧样式和系统色彩结果受当前请求约束，Windows 原生材质按顺序提交。快贴切换双环或列表时
+更新材质布局，保留原有设置订阅。
+
+生产浏览器在监听注册期间切换主题，旧构建 `a4964d71` 停留在原主题。
+实际 X11 用旧构建复现固定预览保存字体后切回旧主题。新版在 X11 和 Windows WebView2
+均保持实时主题并采用新字体，关闭固定预览后原主窗口和合成历史仍存在。
+Windows WebView2 另验证六个设置控件打开时零写入，用户操作后各落库一次。
+原生材质的提交顺序由受控用例核验。
+
+122 个前端测试文件、648 项用例、生产构建及开发 CI 首轮通过。脚本和原始回执
+收录于 `u6-window-appearance-a94daa39.zip`，SHA-256 为
+`fe947f633dbd3e2ee020ce8c02195d2746bfc565d5fceee440ccd8429b6b8dcf`。
+[开发 CI 首轮](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47521870701)
+
 ## 9. MyGo 与 Service 集成验收
 
 - 桌面 CI 复用同一次已编译的 Go 测试执行，逐项核验 MyGo 与 Rust Service 的交互、捆绑更新通道和 Service 关闭。每项都须有一次明确通过，缺项、跳过和重复结果会失败。原有 Linux 独立 Secret Service 和 OCR 验收继续执行。
