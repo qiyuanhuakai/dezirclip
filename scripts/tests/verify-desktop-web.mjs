@@ -1098,7 +1098,8 @@ try {
   assert.equal(await picker.evaluate(element => element === document.activeElement), true);
   await picker.press("ArrowDown");
   await pickerField.fill("personal");
-  const personal = tags.getByRole("option", { name: "personal · 2", exact: true });
+  const tagList = tags.getByRole("listbox", { name: "Tags", busy: false });
+  const personal = tagList.getByRole("option", { name: "personal · 2", exact: true });
   await personal.waitFor({ timeout: 5000 });
   await pickerField.press("ArrowDown");
   await page.waitForFunction(id => document.activeElement?.getAttribute("aria-activedescendant") === id, await personal.getAttribute("id"));

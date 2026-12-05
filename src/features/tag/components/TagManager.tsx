@@ -345,7 +345,7 @@ export default function TagManager({ t, theme, language = 'zh', compactMode = fa
                         }} />}
                 {!split && pickerOpen && <VirtualPicker id={pickerId} label={t('tag_search_label')} listLabel={t('tags')}
                     trigger={pickerButton} query={tagSearch} items={pickerItems} selected={selectedTag}
-                    rowHeight={38} visibleRows={6} busy={library.metadataLoading}
+                    rowHeight={38} visibleRows={6} busy={library.metadataLoading || tagSearch !== debouncedTagSearch}
                     classNames={{ panel: "item-context-menu tag-manager-picker", tools: "tag-manager-picker-tools",
                         list: "tag-manager-tag-list", cell: "tag-manager-tag-cell", option: "item-context-menu__item tag-manager-tag",
                         highlighted: "item-context-menu__item--active", empty: "dc-tag-filter-empty" }}
