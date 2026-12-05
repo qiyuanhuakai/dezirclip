@@ -1508,7 +1508,8 @@ SHA-256 为 `a56b6683e4ca4281de506ee15cb74e227028f383975bfa4c4a62aa9bb07fba91`�
 - Windows WebView2 在 150% 缩放下验证液态玻璃深色，X11 WebKitGTK 验证科幻深色。
   两端使用实际指针和键盘操作，并从测试数据库读回紧凑模式与预览透明度。
   从右到左时，WebView2 的右键减值，WebKitGTK 的左键减值。关闭局部样式的 X11 对照
-  也使用左键减值，说明该差异来自已有输入行为。
+  也使用左键减值，说明该差异来自已有输入行为。现已由
+  [G3 横向 RTL 滑块键盘操作](#g3-横向-rtl-滑块键盘操作)统一。
 - 655 项单元测试、生产构建、生产 WebView 检查和样式审计通过。开发 CI 首轮 4 分 5 秒通过。
   [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47568869623)
 
@@ -2023,6 +2024,24 @@ DezirClip `e9035190` 固定两端组件库到同一提交。生产 WebView 和�
 可访问值，MyGo 通过 AT-SPI 定位滑块并确认操作后保留原窗口。候选的 Windows 和
 Linux 源码验收首次运行通过，工作流用时 13 分 38 秒。
 [产品源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47406481523)
+
+### G3 横向 RTL 滑块键盘操作
+
+Deziro UI 108deab 给通用 React Slider 和共用实现的设置滑块提供一致的横向 RTL 行为，
+左方向键增加，右方向键减少。保留调用方取消按键的能力，其余键盘与指针路径沿用浏览器的原生交互。
+独立 tgz 消费检查覆盖离散和连续步长、LTR、禁用、到达边界时不重复提交，以及每步一次的
+input、change 和 React onChange。Windows 和 Linux 托管验收首轮通过，已下载并校验
+两份 tgz。GitHub 测试合并提交的源码树与产品固定的提交一致。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47569935546)
+
+产品 be9d4719 固定新版 React 组件库。Windows WebView2 及 X11 WebKitGTK 都用原生
+键盘从 100% 右移到 99%，然后左移到 100%，按 Home 归零。每一步均从隔离数据库读回。
+X11 分别验证内置主题的局部样式和原有样式路径，RTL 方向继承自设置容器。生产浏览器验证
+边界按键未产生额外保存。655 项单元测试和生产构建通过，开发 CI 首轮 4 分 29 秒通过。
+[产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47570333868)
+
+窗口验收脚本、前后对照与 CI 收据已归档为 `g3-slider-rtl-be9d4719.zip`，
+SHA-256 为 `731c446c4c0f51ac7076cc5c0a07e4d2e5b575286e804314a67e1304073c1b85`。
 
 ### G3 标签页与展开控件
 
