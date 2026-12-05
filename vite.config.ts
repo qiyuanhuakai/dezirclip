@@ -65,6 +65,12 @@ export default defineConfig(async ({ mode }) => {
     build: {
       outDir: mygo ? "dist/mygo-web" : "dist/web",
       emptyOutDir: true,
+      rollupOptions: mygo ? undefined : {
+        input: {
+          main: fileURLToPath(new URL("./index.html", import.meta.url)),
+          regionSelect: fileURLToPath(new URL("./region-select.html", import.meta.url)),
+        },
+      },
     }
   };
 });

@@ -2,11 +2,9 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useBackendAppearance } from "../../../shared/hooks/useBackendAppearance";
 import { useAuxiliaryWindowReady } from "../../../shared/hooks/useAuxiliaryWindowReady";
 import { canDecodeRegionFrame, matchesRegionFrameLayout } from "../../../shared/lib/regionFrameLayout";
 import { createRegionCapture, type CaptureRect, type RegionCaptureSession, type RegionSessionChange } from "../controller/regionCapture";
-import "@deziro/ui-react/styles/components/RegionSelectWindow.css";
 import "./RegionSelectWindow.css";
 
 type Selection = {
@@ -90,15 +88,6 @@ const RegionSelectWindow = ({ onSelect, onCancel }: RegionSelectWindowProps) => 
   const objectUrl = useRef<string | null>(null);
   const decodingImage = useRef<HTMLImageElement | null>(null);
   const displayedImage = useRef<HTMLImageElement | null>(null);
-
-  // The capture overlay is usually opened straight from a hotkey, long before
-  // the main window has ever rendered, so theme and colour mode come from the
-  // backend rather than from the main window's local state.
-  useBackendAppearance();
-
-  useEffect(() => {
-    document.body.classList.add("region-select");
-  }, []);
 
   const paint = useCallback((sel: Selection) => {
     const rect = normalizeRect(sel);

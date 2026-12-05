@@ -101,8 +101,13 @@ def targets_by_label(targets, port):
             url.scheme in ("http", "https") and url.hostname == "tauri.localhost")
         if target.get("type") != "page" or not release:
             continue
-        values = parse_qs(url.query).get("window")
-        label = "main" if values is None else values[0] if len(values) == 1 else None
+        values = parse_qs(url.query, keep_blank_values=True).get("window")
+        if url.path == "/region-select.html" and values is None:
+            label = "region-select"
+        elif url.path in ("", "/", "/index.html"):
+            label = "main" if values is None else values[0] if len(values) == 1 else None
+        else:
+            continue
         if label not in LABELS:
             continue
         socket = urlsplit(target.get("webSocketDebuggerUrl", ""))

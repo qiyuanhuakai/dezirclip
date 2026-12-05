@@ -19,7 +19,7 @@ const writeToken = (cssVar: string, value: string | undefined): void => {
 };
 
 /** Quote a family name so names with spaces, digits, or punctuation stay valid. */
-const quoteFamily = (family: string): string =>
+export const quoteFamily = (family: string): string =>
   `"${family.trim().replace(/(["\\])/g, "\\$1")}"`;
 
 /** Write or clear the font family overrides. Empty values fall back to the theme. */

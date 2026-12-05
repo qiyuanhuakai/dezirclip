@@ -16,18 +16,21 @@ try {
   const page = await browser.newPage();
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   await page.addInitScript(() => {
-    const theme = new URLSearchParams(location.search).has("drag") ? "mica" : "liquid-glass";
+    const params = new URLSearchParams(location.search);
+    const customRegion = params.get("window") === "region-select";
+    const region = customRegion || location.pathname.endsWith("/region-select.html");
+    const theme = customRegion ? "custom:smoke-region" : params.has("drag") ? "mica" : "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", "dark");
     const row = (id, preview, is_pinned) => ({
       id, preview, content: preview, content_type: "text", content_kinds: ["text"], is_pinned,
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
     });
-    const params = new URLSearchParams(location.search);
     const thumbnails = params.has("thumbnails");
     const pagedHistory = params.has("paged-history");
     const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
+    const windowLabel = region ? "region-select" : quickPaste ? "quick-paste" : "main";
     const cliConflict = params.has("cli-path-conflict");
     let cliReady = false;
     const cliCalls = { registrations: 0, guides: [] };
@@ -80,6 +83,13 @@ try {
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
     };
+    const regionCalls = { ready: [], present: [], crop: [], park: [] };
+    window.__dezirclipSmokeRegion = regionCalls;
+    window.__dezirclipSmokeRegionTheme = (theme, color_mode) => emitNative("theme-changed", { theme, color_mode });
+    const regionSession = region ? {
+      x: -100, y: 25, width: innerWidth, height: innerHeight, scale: 1,
+      generation: 7, token: "region-smoke-session", presented: false, fit_image: false,
+    } : null;
     window.__dezirclipSmokeTagWrites = [];
     window.__dezirclipSmokeReplaceTagHost = () => {
       hostInstance = "replacement-host";
@@ -122,12 +132,44 @@ try {
     };
     window.__TAURI_INTERNALS__ = {
       metadata: {
-        currentWindow: { label: quickPaste ? "quick-paste" : "main" },
-        currentWebview: { label: quickPaste ? "quick-paste" : "main", windowLabel: quickPaste ? "quick-paste" : "main" },
+        currentWindow: { label: windowLabel },
+        currentWebview: { label: windowLabel, windowLabel },
       },
       transformCallback(callback) { callbacks.set(++listenerId, callback); return listenerId; },
       unregisterCallback(id) { callbacks.delete(id); },
       invoke: async (command, args) => {
+        if (regionSession) {
+          if (command === "notify_auxiliary_window_ready") {
+            regionCalls.ready.push(args.generation);
+            return true;
+          }
+          if (command === "get_region_capture_session") return regionSession;
+          if (command === "get_region_capture_frame") {
+            assertRegionToken(args.sessionToken);
+            const canvas = document.createElement("canvas");
+            canvas.width = regionSession.width;
+            canvas.height = regionSession.height;
+            const context = canvas.getContext("2d");
+            context.fillStyle = "#6688aa";
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            return Array.from(atob(canvas.toDataURL().split(",")[1]), character => character.charCodeAt(0));
+          }
+          if (command === "present_region_capture") {
+            assertRegionToken(args.sessionToken);
+            regionCalls.present.push(args);
+            return null;
+          }
+          if (command === "capture_region") {
+            assertRegionToken(args.sessionToken);
+            regionCalls.crop.push(args);
+            return null;
+          }
+          if (command === "hide_region_select") {
+            assertRegionToken(args.sessionToken);
+            regionCalls.park.push(args.sessionToken);
+            return null;
+          }
+        }
         if (command === "plugin:event|listen") {
           const ids = nativeEvents.get(args.event) ?? [];
           ids.push(args.handler);
@@ -159,6 +201,11 @@ try {
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
             "app.preview_opacity": savedOpacity,
+            ...(region ? { "app.font_mono": "Smoke Mono" } : {}),
+            ...(customRegion ? { "app.custom_themes": JSON.stringify([{
+              format: "dezirclip-theme", version: 1, id: "smoke-region", name: "Smoke region", base: "mica",
+              css: ":root, body { --surface-overlay-bg: rgba(0, 0, 0, 0.33); }",
+            }]) } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
@@ -401,6 +448,9 @@ try {
       },
     };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+    function assertRegionToken(token) {
+      if (token !== regionSession.token) throw new Error("Wrong region capture session");
+    }
   });
 
   await page.goto("http://127.0.0.1:" + server.httpServer.address().port);
@@ -1053,6 +1103,64 @@ try {
   await page.getByRole("button", { name: "Back to top", exact: true }).click({ timeout: 5000 });
   await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await viewport.evaluate(element => element.scrollTop), 0);
+
+  const regionURL = new URL("/region-select.html?instance=41", page.url());
+  const regionStyles = [];
+  const trackStyles = request => {
+    if (request.resourceType() === "stylesheet") regionStyles.push(new URL(request.url()).pathname);
+  };
+  page.on("request", trackStyles);
+  await page.goto(regionURL.href);
+  const overlay = page.getByTestId("region-select-overlay");
+  await page.locator('[data-deziro-theme="liquid-glass"][data-mode="dark"]').waitFor({ state: "attached" });
+  await page.locator('[data-testid="region-select-overlay"][data-ready="true"]').waitFor();
+  await page.waitForFunction(() => window.__dezirclipSmokeRegion.ready.length > 0);
+  await page.mouse.move(90, 70);
+  await page.mouse.down();
+  await page.mouse.move(214, 170);
+  const dimensions = page.getByTestId("region-select-dimensions");
+  await dimensions.getByText("124 × 100", { exact: true }).waitFor();
+  assert.match(await dimensions.evaluate(element => getComputedStyle(element).fontFamily), /Smoke Mono/);
+  const switchRegionTheme = async (theme, mode) => {
+    await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
+    await page.locator(`[data-deziro-theme="${theme}"][data-mode="${mode}"]`).waitFor({ state: "attached" });
+  };
+  for (const theme of ["mica", "acrylic", "macos", "retro", "scifi", "liquid-glass"]) {
+    await switchRegionTheme(theme, "light");
+    await switchRegionTheme(theme, "dark");
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.evaluate(() => window.__dezirclipSmokeRegionTheme("liquid-glass", "system"));
+  await page.locator('[data-deziro-theme="liquid-glass"][data-mode="light"]').waitFor({ state: "attached" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.locator('[data-deziro-theme="liquid-glass"][data-mode="dark"]').waitFor({ state: "attached" });
+  assert.equal(await dimensions.textContent(), "124 × 100");
+  assert.deepEqual(await page.evaluate(() => ({
+    html: document.documentElement.className,
+    body: document.body.className,
+    adopted: document.adoptedStyleSheets.length,
+  })), { html: "", body: "region-select", adopted: 0 });
+  assert.ok(regionStyles.length === 1 && /^\/assets\/RegionSelectWindow-/.test(regionStyles[0]),
+    `Unexpected styles in the standalone region selector: ${regionStyles.join(", ")}`);
+  await page.mouse.up();
+  await page.waitForFunction(() => window.__dezirclipSmokeRegion.park.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRegion), {
+    ready: [41], present: [{ sessionToken: "region-smoke-session", generation: 7 }],
+    crop: [{ x: -10, y: 95, width: 124, height: 100, sessionToken: "region-smoke-session" }],
+    park: ["region-smoke-session"],
+  });
+  page.off("request", trackStyles);
+
+  await page.goto(new URL("/?window=region-select&instance=42", regionURL).href);
+  await page.locator('[data-testid="region-select-overlay"][data-ready="true"]').waitFor();
+  await page.waitForFunction(() =>
+    getComputedStyle(document.querySelector('[data-testid="region-select-overlay"]'), "::after").backgroundColor
+      === "rgba(0, 0, 0, 0.33)");
+  assert.equal(await overlay.evaluate(element => !!element.closest("[data-deziro-theme]")), false);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.__dezirclipSmokeRegion.park.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRegion.crop), []);
+  console.log("Verified region selection across six local themes and the custom CSS compatibility route");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

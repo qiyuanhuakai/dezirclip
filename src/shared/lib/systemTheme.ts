@@ -1,15 +1,12 @@
 import { invoke } from "./desktopInvoke";
 import { getCurrentWindow } from "./desktopWindow";
-import type { ThemeColorMode } from "./themeRuntime";
-import { mediaSystemIsDark, normalizeColorMode } from "./themeRuntime";
+import { mediaSystemIsDark, normalizeColorMode, type ThemeColorMode } from "./themePreference";
 
 // Colour mode resolution shared by the main window and the auxiliary windows.
 // The native read is authoritative on Windows (where DWM owns the theme), the
 // window read covers Linux, and the media query is the last resort.
 //
-// The two pure helpers moved to themeRuntime: they are appearance logic with no
-// Tauri dependency, and the boot path needs them before any IPC is possible.
-// Re-exported here so the Tauri-side callers keep a single import site.
+// The boot path can also read the media preference before IPC is available.
 export { mediaSystemIsDark, normalizeColorMode };
 
 export const readNativeSystemIsDark = async (): Promise<boolean | null> => {
@@ -25,7 +22,8 @@ export const readNativeSystemIsDark = async (): Promise<boolean | null> => {
 
 export const readWindowSystemIsDark = async (): Promise<boolean | null> => {
   try {
-    return (await getCurrentWindow().theme()) === "dark";
+    const mode = await getCurrentWindow().theme();
+    return mode === "light" || mode === "dark" ? mode === "dark" : null;
   } catch {
     return null;
   }

@@ -17,7 +17,8 @@ const page = url => ({ type: 'page', url, webSocketDebuggerUrl: 'ws://127.0.0.1:
 
 test('Desktop discovery identifies main application targets among auxiliary WebViews', () => {
   const main = page('http://tauri.localhost/index.html');
-  const auxiliary = [page('http://tauri.localhost/?window=quick-paste'), page('http://tauri.localhost/?window=region-select')];
+  const auxiliary = [page('http://tauri.localhost/?window=quick-paste'),
+    page('http://tauri.localhost/?window=region-select'), page('http://tauri.localhost/region-select.html?instance=42')];
   assert.deepEqual(mainWebviewTargets([...auxiliary, main]), [main]);
   assert.deepEqual(mainWebviewTargets(auxiliary), []);
   assert.equal(mainWebviewTargets([main, { ...main }]).length, 2);

@@ -2,10 +2,12 @@ import { getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "
 import { builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection, type BuiltinTheme } from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
 import { loadBuiltinTheme, type ThemeMode } from "@deziro/ui-react/themes";
+import { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 import "@deziro/ui-react/styles/theme-core/custom-theme-fonts.shared.css";
 
 export type { ThemeMode } from "@deziro/ui-react/themes";
-export type ThemeColorMode = "light" | "dark" | "system";
+export type { ThemeColorMode } from "./themePreference";
+export { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 
 let currentTheme: string | null = null;
 
@@ -19,21 +21,6 @@ export const ensureThemeCssLoaded = async (theme: string) => {
   if (resolveThemeSelection(theme, getCustomThemes()).custom) return;
   return loadBuiltinTheme(resolveBuiltinTheme(theme));
 };
-
-/**
- * The OS preference, read synchronously.
- *
- * It is the cheapest of the three answers `systemTheme.ts` can give and the
- * only one available before the first render, which is why the boot path below
- * uses it. The native and window reads stay authoritative afterwards and
- * correct it if the two ever disagree.
- */
-export const mediaSystemIsDark = (): boolean =>
-  !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-
-/** Coerce a stored colour mode to a known value; anything unknown follows the OS. */
-export const normalizeColorMode = (raw: string): ThemeColorMode =>
-  raw === "light" || raw === "dark" ? raw : "system";
 
 const clearThemeClasses = (element: HTMLElement) => {
   Array.from(element.classList)
@@ -74,12 +61,6 @@ export const applyModeClass = (root: HTMLElement, body: HTMLElement, mode: Theme
     root.classList.add(next);
     body.classList.add(next);
   }
-};
-
-export const resolveThemeMode = (colorMode: ThemeColorMode, systemIsDark: boolean): ThemeMode => {
-  if (colorMode === "dark") return "dark";
-  if (colorMode === "light") return "light";
-  return systemIsDark ? "dark" : "light";
 };
 
 const readBootTheme = (): string => {

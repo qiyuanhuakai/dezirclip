@@ -51,8 +51,10 @@ Generated files, inline tests and historical evidence are counted separately fro
 
 ## CONVENTIONS (project-specific deviations)
 
-### Multi-window via URL routing (NOT separate HTML entries)
+### Multi-window routing
 `src/main.tsx` checks `?window=compact-preview` and renders `<CompactPreviewWindow />` vs `<App />` in a single bundle. Adding a new window = add URL param branch, not a new HTML file.
+
+The region selector uses `region-select.html` for built-in themes to keep the scoped document free of legacy theme CSS. User-imported CSS themes continue to use the query route.
 
 ### Theme preloading before React hydration
 `main.tsx` applies the saved theme and color mode before React renders. The theme runtime reads `dezirclip_theme` with the legacy `tiez_theme` fallback and starts loading the selected theme through Deziro UI's public theme entry.

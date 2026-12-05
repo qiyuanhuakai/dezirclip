@@ -49,7 +49,7 @@
         "label": "region-select",
         "create": false,
         "title": "",
-        "url": "index.html?window=region-select",
+        "url": "region-select.html",
         "width": 1920,
         "height": 1080,
         "resizable": false,

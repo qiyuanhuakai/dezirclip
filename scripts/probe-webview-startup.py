@@ -280,7 +280,8 @@ def stop_owned(tracked):
 def main_target(targets, port):
     for target in targets:
         url = urlsplit(target.get("url", ""))
-        if target.get("type") != "page" or parse_qs(url.query).get("window"):
+        if (target.get("type") != "page" or url.path not in ("", "/", "/index.html")
+                or parse_qs(url.query, keep_blank_values=True).get("window")):
             continue
         release_url = (url.scheme == "tauri" and url.hostname == "localhost") or (
             url.scheme in ("http", "https") and url.hostname == "tauri.localhost")

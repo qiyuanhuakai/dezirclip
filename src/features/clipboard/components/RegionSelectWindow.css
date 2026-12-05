@@ -1,5 +1,106 @@
+body.region-select {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body.region-select #root {
+  height: 100vh !important;
+  width: 100vw !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+body.region-select #root::before {
+  content: none !important;
+  display: none !important;
+}
+
+.region-select-window {
+  position: fixed;
+  inset: 0;
+  background: #111;
+  cursor: wait;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 9999;
+}
+
+.region-select-window.is-ready {
+  cursor: crosshair;
+}
+
+.region-select-window__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
 .region-select-window__backdrop[data-fit-image] {
   inset: 50% auto auto 50%;
   height: auto;
   transform: translate(-50%, -50%);
+}
+
+.region-select-window:not(.is-ready) .region-select-window__backdrop {
+  visibility: hidden;
+}
+
+.region-select-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--capture-mask, var(--surface-overlay-bg, rgb(0 0 0 / 20%)));
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Paint the perimeter alone so a large drag does not repaint its entire fill. */
+.region-select-window__selection {
+  position: absolute;
+  border: 2px dashed var(--deziro-accent, var(--accent-color, #356ac8));
+  pointer-events: none;
+  z-index: 2;
+}
+
+.region-select-window__dimensions {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  background: var(--deziro-popup-fallback, var(--surface-dialog-bg, #fff));
+  color: var(--deziro-text, var(--text-primary, #191b20));
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--font-size-xs, 11px);
+  white-space: nowrap;
+  border-radius: var(--deziro-radius, var(--radius-panel, 6px));
+  pointer-events: none;
+}
+
+.region-selection-theme {
+  --capture-mask: rgb(0 0 0 / 20%);
+}
+
+.region-selection-theme[data-mode="dark"] {
+  --capture-mask: rgb(0 0 0 / 45%);
+}
+
+.region-selection-theme[data-mode="dark"][data-deziro-theme="mica"] {
+  --capture-mask: rgb(0 0 0 / 58%);
+}
+
+.region-selection-theme[data-mode="dark"][data-deziro-theme="acrylic"] {
+  --capture-mask: rgb(0 0 0 / 62%);
+}
+
+.region-selection-theme[data-mode="dark"][data-deziro-theme="retro"] {
+  --capture-mask: rgb(0 0 0 / 64%);
 }

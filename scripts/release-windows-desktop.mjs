@@ -26,7 +26,8 @@ export function mainWebviewTargets(targets) {
       const url = new URL(target.url);
       const localApp = (['http:', 'https:'].includes(url.protocol) && url.hostname === 'tauri.localhost')
         || (url.protocol === 'tauri:' && url.hostname === 'localhost');
-      return localApp && !url.username && !url.password && !url.searchParams.has('window');
+      return localApp && !url.username && !url.password
+        && ['', '/', '/index.html'].includes(url.pathname) && !url.searchParams.has('window');
     } catch { return false; }
   });
 }
