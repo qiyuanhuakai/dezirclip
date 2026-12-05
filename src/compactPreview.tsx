@@ -1,0 +1,24 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { ThemeRoot } from "@deziro/ui-react/theme";
+import CompactPreviewWindow from "./features/clipboard/components/CompactPreviewWindow";
+import { useScopedFloatingAppearance } from "./shared/hooks/useScopedFloatingAppearance";
+import { installPrivacyNativeCopyGuard } from "./shared/lib/privacyNativeCopy";
+import "@deziro/ui-react/styles/components/privacy-native-copy.css";
+import "./styles/floating-window-material.css";
+import "./features/clipboard/components/compact-preview-scoped.css";
+
+function ScopedCompactPreview() {
+  const { recipe, style, overrides, windows11, ready } = useScopedFloatingAppearance();
+  return (
+    <div className="scoped-floating-document compact-preview-document" data-windows11={windows11 || undefined} style={style}>
+      <ThemeRoot theme={recipe} className="scoped-floating-theme compact-preview-theme"
+        density={overrides.compact ? "compact" : "comfortable"} surfaceOpacity={overrides.surfaceOpacity}>
+        <CompactPreviewWindow appearanceReady={ready} />
+      </ThemeRoot>
+    </div>
+  );
+}
+
+installPrivacyNativeCopyGuard();
+createRoot(document.getElementById("root")!).render(<StrictMode><ScopedCompactPreview /></StrictMode>);

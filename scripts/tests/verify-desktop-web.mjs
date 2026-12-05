@@ -20,8 +20,9 @@ try {
     const customRegion = params.get("window") === "region-select";
     const region = customRegion || location.pathname.endsWith("/region-select.html");
     const customQuickPaste = params.get("window") === "quick-paste" && !location.pathname.endsWith("/quick-paste.html");
+    const customPreview = params.has("custom-preview");
     const theme = customRegion ? "custom:smoke-region" : customQuickPaste
-      ? "custom:smoke-quick" : params.has("drag") ? "mica" : "liquid-glass";
+      ? "custom:smoke-quick" : customPreview ? "custom:smoke-preview" : params.has("drag") ? "mica" : "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", "dark");
     const row = (id, preview, is_pinned) => ({
@@ -349,6 +350,10 @@ try {
             ...(customQuickPaste ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-quick", name: "Smoke quick paste", base: "mica",
               css: "body.theme-custom .quick-paste-window { --floating-fill: rgb(12 34 56); }",
+            }]) } : {}),
+            ...(customPreview ? { "app.custom_themes": JSON.stringify([{
+              format: "dezirclip-theme", version: 1, id: "smoke-preview", name: "Smoke preview", base: "mica",
+              css: "body.theme-custom .compact-preview-window { --floating-fill: rgb(32 54 76); }",
             }]) } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
@@ -1813,22 +1818,23 @@ try {
   console.log("Verified the saved empty privacy policy and ordered writes across a stale snapshot");
 
   for (const pinned of [false, true]) {
-    const url = new URL(server.resolvedUrls.local[0]);
+    const url = new URL("/compact-preview.html", server.resolvedUrls.local[0]);
     url.searchParams.set("window", "compact-preview");
+    url.searchParams.set("instance", "41");
     if (pinned) url.searchParams.set("pinned", "1");
     else url.searchParams.set("floating-appearance-race", "1");
     await page.goto(url.toString());
     if (!pinned) {
       await page.waitForFunction(() => window.__dezirclipSmokeFloatingAppearancePending(), undefined, { timeout: 5000 });
       await page.evaluate(() => window.__dezirclipSmokeCommitFloatingTheme());
-      await page.locator("html.theme-scifi.dark-mode").waitFor({ state: "attached", timeout: 5000 });
+      await page.locator('.compact-preview-theme[data-deziro-theme="scifi"][data-mode="dark"]').waitFor({ state: "attached", timeout: 5000 });
       await page.evaluate(() => window.__dezirclipSmokeRegionTheme("macos", "light"));
-      await page.locator("html.theme-macos").waitFor({ state: "attached", timeout: 5000 });
+      await page.locator('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]').waitFor({ state: "attached", timeout: 5000 });
       await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont());
-      await page.waitForFunction(() => document.documentElement.style.getPropertyValue("--font-main").includes("Smoke Floating Font"),
+      await page.waitForFunction(() => document.querySelector(".compact-preview-document")?.style.getPropertyValue("--floating-font-override").includes("Smoke Floating Font"),
         undefined, { timeout: 5000 });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.equal(await page.locator("html.theme-macos:not(.dark-mode)").count(), 1,
+      assert.equal(await page.locator('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]').count(), 1,
         "A font refresh must keep the live theme even while the persisted theme is older");
       console.log("Verified floating appearance starts from the current theme and keeps it across a font refresh");
     }
@@ -1839,6 +1845,28 @@ try {
     await slider.press("End");
     await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "100");
     const zoom = toolbar.getByRole("group");
+    await page.waitForFunction(() => window.__dezirclipPreviewCalls.some(call => call.event === "compact-preview-mounted" &&
+      call.payload.imported === false && call.payload.instance === "41"));
+    const documentIsolation = await page.evaluate(() => ({
+      html: document.documentElement.className,
+      body: document.body.className,
+      sheets: document.adoptedStyleSheets.length,
+      mainStyles: Array.from(document.styleSheets).some(sheet =>
+        Array.from(sheet.cssRules).some(rule => rule.selectorText?.includes(".history-virtual-row"))),
+    }));
+    assert.deepEqual(documentIsolation, {
+      html: "", body: pinned ? "compact-preview pinned-preview" : "compact-preview", sheets: 0, mainStyles: false,
+    });
+    if (!pinned) {
+      for (const theme of ["mica", "acrylic", "macos", "liquid-glass", "retro", "scifi"]) {
+        for (const mode of ["light", "dark"]) {
+          await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
+          await page.locator('.compact-preview-theme[data-deziro-theme="' + theme + '"][data-mode="' + mode + '"]').waitFor();
+          assert.ok(await toolbar.evaluate(element => getComputedStyle(element).color));
+          assert.notEqual(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundImage), "none");
+        }
+      }
+    }
     if (pinned) {
       await page.evaluate(() => window.__dezirclipSmokeDispatch("compact-preview-presented", { requestId: "preview-smoke" }));
       const title = toolbar.locator("[data-draggable]");
@@ -1861,7 +1889,12 @@ try {
         call.event === "compact-preview-pin" && call.payload.requestId === "preview-smoke"));
     }
   }
-  console.log("Verified hover and pinned preview toolbar controls and window requests");
+  const importedPreview = new URL("/index.html?window=compact-preview&custom-preview=1", server.resolvedUrls.local[0]);
+  await page.goto(importedPreview.href);
+  await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
+  assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(32, 54, 76)");
+  console.log("Verified isolated hover and pinned preview controls, theme transitions and the imported CSS route");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

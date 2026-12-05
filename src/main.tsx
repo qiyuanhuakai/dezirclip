@@ -5,7 +5,7 @@ import { applyBootAppearance } from "./shared/lib/themeRuntime";
 import { installPrivacyNativeCopyGuard } from "./shared/lib/privacyNativeCopy";
 
 const App = lazy(() => import("./App"));
-const CompactPreviewWindow = lazy(() => import("./features/clipboard/components/CompactPreviewWindow"));
+const CompactPreviewWindow = lazy(() => import("./features/clipboard/components/LegacyCompactPreviewWindow"));
 const QuickPasteWindow = lazy(() => import("./features/clipboard/components/LegacyQuickPasteWindow"));
 const RegionSelectWindow = lazy(() => import("./features/clipboard/components/LegacyRegionSelectWindow"));
 

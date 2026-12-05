@@ -1,0 +1,129 @@
+@import "@deziro/ui-react/styles/components/compact-preview.css";
+@import "@deziro/ui-react/styles/components/rich-text-preview.css";
+
+.compact-preview-document,
+body.pinned-preview .compact-preview-theme {
+  width: 100%;
+  height: 100%;
+}
+
+.compact-preview-theme {
+  --font-main: var(--dc-font-ui);
+  --font-mono: var(--floating-mono-override, "Cascadia Mono", "Noto Sans Mono", monospace);
+  --text-primary: var(--deziro-text);
+  --text-secondary: var(--deziro-muted);
+  --border-color: var(--deziro-border);
+  --border-dark: var(--deziro-border);
+  --accent-color: var(--deziro-focus);
+  --bg-body: var(--deziro-selected);
+  --bg-element: var(--deziro-popup-fallback);
+  --bg-primary: var(--deziro-surface);
+  --bg-secondary: var(--deziro-surface);
+  --bg-content: var(--deziro-surface);
+  --bg-window: var(--deziro-popup);
+  --bg-input: var(--deziro-surface);
+}
+
+.compact-preview-theme .compact-preview-window {
+  padding: 12px;
+  border: 1px solid var(--deziro-border);
+  color: var(--deziro-text);
+  line-height: 1.5;
+}
+
+.compact-preview-theme .popover-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--deziro-muted);
+  font-size: 11px;
+}
+
+.compact-preview-theme .meta-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1;
+}
+
+.compact-preview-theme .meta-row svg {
+  width: 12px;
+  height: 12px;
+  opacity: .8;
+}
+
+.compact-preview-theme .meta-row span { white-space: nowrap; }
+.compact-preview-theme .meta-dot { opacity: .3; }
+.compact-preview-theme .popover-divider { display: none; }
+.compact-preview-theme .popover-content { font: 13px/1.5 var(--font-main); }
+
+.compact-preview-theme .preview-text {
+  color: var(--deziro-text);
+  font: var(--clipboard-item-font-size)/1.5 var(--font-main);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.compact-preview-theme :is(.preview-toolbar-button, .preview-concealed button) {
+  border: var(--deziro-border-width) solid var(--deziro-border);
+  border-radius: var(--deziro-radius);
+  color: var(--deziro-text);
+  background: var(--deziro-surface);
+  transition: background-color var(--deziro-transition), border-color var(--deziro-transition);
+}
+
+.compact-preview-theme :is(.preview-toolbar-button, .preview-concealed button):not(:disabled):hover {
+  background: var(--deziro-selected);
+  border-color: var(--deziro-focus);
+}
+
+.compact-preview-theme .preview-toolbar-button[aria-pressed="true"] {
+  color: var(--deziro-on-accent);
+  background: var(--deziro-accent);
+  border-color: var(--deziro-accent);
+}
+
+.compact-preview-theme .preview-concealed button {
+  padding: 4px 8px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.compact-preview-theme :is(.preview-toolbar-button, .preview-concealed button):disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.compact-preview-theme .preview-concealed button:focus-visible {
+  outline: 2px solid var(--deziro-focus);
+  outline-offset: 2px;
+}
+
+body.compact-preview #root .compact-preview-theme[data-deziro-theme="macos"] .compact-preview-window {
+  --floating-frame: none;
+}
+
+body.compact-preview #root .compact-preview-theme[data-deziro-theme="liquid-glass"] .compact-preview-window {
+  --floating-frame: inset 0 1px 0 rgba(255, 255, 255, .46);
+}
+
+body.compact-preview #root .compact-preview-theme[data-deziro-theme="liquid-glass"][data-mode="dark"] .compact-preview-window {
+  --floating-frame: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+body.compact-preview #root .compact-preview-theme[data-deziro-theme="scifi"][data-mode="light"] .compact-preview-window {
+  --floating-texture: linear-gradient(transparent, transparent);
+  --floating-fill: color-mix(in srgb, #f8fdff calc(var(--floating-opacity) * 100%), transparent);
+  --floating-frame: inset 0 0 0 1px rgba(45, 233, 184, .12);
+  border-color: rgba(45, 160, 150, .3);
+}
+
+.compact-preview-theme[data-deziro-theme="scifi"][data-mode="light"] :is(.popover-meta, .popover-content, .preview-text) {
+  color: #0a2746;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compact-preview-theme :is(.preview-toolbar-button, .preview-concealed button) { transition: none; }
+}

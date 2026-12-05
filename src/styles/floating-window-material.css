@@ -1,0 +1,143 @@
+.scoped-floating-theme {
+  --floating-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --dc-font-ui: var(--floating-font-override, var(--floating-default-font));
+  --dc-text-primary: var(--deziro-text);
+  --dc-text-secondary: var(--deziro-muted);
+  --text-secondary: var(--deziro-muted);
+  --dc-border: var(--deziro-border);
+  --dc-accent: var(--deziro-accent);
+  --dc-text-on-accent: var(--deziro-on-accent);
+  --dc-surface-input: var(--deziro-surface);
+  --dc-surface-hover: var(--deziro-selected);
+  --dc-accent-soft: var(--deziro-selected);
+  --scrollbar-thumb-bg: color-mix(in srgb, var(--deziro-muted) 28%, transparent);
+  --scrollbar-thumb-hover-bg: color-mix(in srgb, var(--deziro-muted) 55%, transparent);
+  --radius-pill: 9999px;
+  --font-size-md: 14px;
+  --dzc-surface-transition-ms: var(--deziro-transition);
+  --dzc-surface-transition-curve: ease;
+
+  --floating-tint: var(--deziro-background);
+  --floating-material-border: var(--deziro-border);
+  --floating-material-radius: 8px;
+  --floating-material-texture: linear-gradient(transparent, transparent);
+  font-family: var(--dc-font-ui);
+  color: var(--deziro-text);
+}
+
+.scoped-floating-theme :is(.quick-paste-window, .compact-preview-window) {
+  --floating-fill: color-mix(in srgb, var(--floating-tint) calc(var(--floating-opacity) * 100%), transparent);
+  --floating-texture: var(--floating-material-texture);
+  --floating-radius: var(--floating-material-radius);
+  --floating-frame: inset 0 0 0 1px var(--floating-material-border);
+}
+
+/* Layer the Windows backdrop behind the list. The ring has no native backdrop,
+   so each clipped sector paints the full floating tint instead. */
+.scoped-floating-theme[data-deziro-theme="mica"] {
+  --floating-dwm-power: 2;
+  --floating-tint: #fcfcfc;
+  --floating-material-texture:
+    radial-gradient(140% 110% at 0% 0%, #ffffff3d 0%, #ffffff08 60%, transparent 100%),
+    linear-gradient(145deg, #ffffff1f 0%, #ffffff08 100%);
+}
+
+.scoped-floating-theme[data-deziro-theme="mica"][data-mode="dark"] {
+  --floating-tint: #141414;
+  --floating-material-texture:
+    repeating-linear-gradient(0deg, transparent 0 2px, #ffffff05 2px 4px),
+    repeating-linear-gradient(90deg, transparent 0 2px, #ffffff05 2px 4px);
+}
+
+.scoped-floating-theme[data-deziro-theme="acrylic"] {
+  --floating-dwm-power: 3;
+  --floating-tint: white;
+  --floating-material-texture:
+    linear-gradient(135deg, #ffffff47 0%, #ffffff0f 50%, transparent 100%),
+    linear-gradient(225deg, #ffffff29 0%, #ffffff0a 100%);
+}
+
+.scoped-floating-theme[data-deziro-theme="acrylic"][data-mode="dark"] {
+  --floating-tint: #191919;
+  --floating-material-texture:
+    repeating-linear-gradient(0deg, transparent 0 3px, #ffffff04 3px 6px),
+    repeating-linear-gradient(90deg, transparent 0 3px, #ffffff04 3px 6px),
+    linear-gradient(145deg, #ffffff0a 0%, transparent 60%);
+}
+
+@supports (opacity: pow(.5, 2)) {
+  .scoped-floating-document[data-windows11]
+    :is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"]) :is(.quick-paste-window:not(.quick-paste-window--rings), .compact-preview-window) {
+    --floating-fill: color-mix(in srgb, var(--floating-tint)
+      calc(pow(var(--floating-opacity), var(--floating-dwm-power)) * 100%), transparent);
+  }
+}
+
+.scoped-floating-theme[data-deziro-theme="macos"] {
+  --floating-material-radius: 12px;
+  --floating-top: white;
+  --floating-bottom: #f5f7fa;
+}
+
+.scoped-floating-theme:is([data-deziro-theme="macos"], [data-deziro-theme="liquid-glass"]) {
+  --floating-default-font: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+}
+
+.scoped-floating-theme[data-deziro-theme="macos"][data-mode="dark"] {
+  --floating-top: #282a31;
+  --floating-bottom: #1d1f24;
+}
+
+.scoped-floating-theme[data-deziro-theme="macos"] :is(.quick-paste-window, .compact-preview-window) {
+  --floating-fill: linear-gradient(
+    color-mix(in srgb, var(--floating-top) calc(var(--floating-opacity) * 100%), transparent),
+    color-mix(in srgb, var(--floating-bottom) calc(var(--floating-opacity) * 100%), transparent));
+}
+
+.scoped-floating-theme[data-deziro-theme="liquid-glass"] {
+  --floating-material-radius: 14px;
+  --floating-tint: white;
+  --floating-material-border: #ffffff80;
+  --floating-edge-bottom: #00000008;
+  --floating-material-texture:
+    radial-gradient(ellipse 80% 50% at 20% 10%, #ffffff1f 0%, transparent 70%),
+    radial-gradient(ellipse 60% 40% at 80% 90%, #ffffff0f 0%, transparent 70%),
+    linear-gradient(180deg, #ffffff14 0%, transparent 40%, #ffffff0a 100%);
+}
+
+.scoped-floating-theme[data-deziro-theme="liquid-glass"][data-mode="dark"] {
+  --floating-tint: #191c26;
+  --floating-material-border: #ffffff14;
+  --floating-edge-bottom: #00000026;
+}
+
+.scoped-floating-theme[data-deziro-theme="liquid-glass"] :is(.quick-paste-window, .compact-preview-window) {
+  --floating-frame: inset 0 0 0 1px var(--floating-material-border), inset 0 -1px var(--floating-edge-bottom);
+}
+
+.scoped-floating-theme[data-deziro-theme="retro"] {
+  --floating-default-font: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", monospace;
+  --floating-material-radius: 0px;
+  --floating-tint: #e8e8e8;
+  --floating-material-border: #373737;
+}
+
+.scoped-floating-theme[data-deziro-theme="retro"][data-mode="dark"] {
+  --floating-tint: #1f1f1f;
+  --floating-material-border: black;
+}
+
+.scoped-floating-theme[data-deziro-theme="retro"] :is(.quick-paste-window, .compact-preview-window) {
+  --floating-frame: inset 0 0 0 2px var(--floating-material-border), inset -4px -4px var(--floating-material-border);
+}
+
+.scoped-floating-theme[data-deziro-theme="scifi"] {
+  --floating-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+  --floating-tint: #f5faff;
+  --floating-material-border: #2de9b866;
+}
+
+.scoped-floating-theme[data-deziro-theme="scifi"][data-mode="dark"] {
+  --floating-tint: #080e1e;
+  --floating-material-border: #2de9ff61;
+}

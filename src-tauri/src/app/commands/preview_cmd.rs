@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use tauri::{AppHandle, Manager, WebviewWindow};
 use crate::infrastructure::preview_activation;
 
@@ -38,4 +40,39 @@ pub async fn is_wayland_preview_hovered(window: WebviewWindow, anchor: [i32; 4])
     #[cfg(not(target_os = "linux"))]
     let _ = anchor;
     false
+}
+
+static PREVIEW_DOCUMENT_INSTANCE: AtomicU64 = AtomicU64::new(0);
+
+#[tauri::command]
+pub async fn prepare_compact_preview_document(
+    app: AppHandle,
+    window: WebviewWindow,
+    imported: bool,
+) -> Result<Option<String>, String> {
+    if !preview_activation::caller_allowed(window.label()) {
+        return Err("MainWindowRequired".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let preview = app
+            .get_webview_window("compact-preview")
+            .ok_or_else(|| "CompactPreviewUnavailable".to_string())?;
+        let url = preview.url().map_err(|error| error.to_string())?;
+        if url.path().ends_with("/compact-preview.html") != imported {
+            return Ok(url.query_pairs().find(|(key, _)| key == "instance")
+                .map(|(_, instance)| instance.into_owned()));
+        }
+
+        let route = if imported { "index.html" } else { "compact-preview.html" };
+        let instance = (PREVIEW_DOCUMENT_INSTANCE.fetch_add(1, Ordering::Relaxed) + 1).to_string();
+        let mut next = url.join(route).map_err(|error| error.to_string())?;
+        next.query_pairs_mut()
+            .append_pair("window", "compact-preview")
+            .append_pair("instance", &instance);
+        preview.hide().map_err(|error| error.to_string())?;
+        preview.navigate(next).map_err(|error| error.to_string())?;
+        Ok(Some(instance))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }

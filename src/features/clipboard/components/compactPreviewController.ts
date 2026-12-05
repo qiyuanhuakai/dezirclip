@@ -9,7 +9,7 @@ import { compactPreviewLog } from "../../../shared/lib/compactPreviewLog";
 import { resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
 import { createPreviewSessionQueue } from "./compactPreviewSession";
 import { pickPreviewPosition, type CompactPreviewRect } from "./compactPreviewPosition";
-import { COMPACT_PREVIEW_LABEL, type PreviewRequest, type PreviewLayout } from "./compactPreviewProtocol";
+import { COMPACT_PREVIEW_LABEL, previewDocument, type PreviewMount, type PreviewRequest, type PreviewLayout } from "./compactPreviewProtocol";
 import { openPinnedPreview } from "./pinnedPreviewController";
 import { previewPhysicalPosition } from "./previewPhysicalPosition";
 import { loadPlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
@@ -66,12 +66,13 @@ const sessions = createPreviewSessionQueue<Session>();
 const pageId = crypto.randomUUID();
 let preview: WebviewWindow | null = null;
 let creating: Promise<WebviewWindow> | null = null;
+let previewMountTarget: PreviewMount | null = null;
 let nativeOwner: object | null = null;
 let nativeSequence = 0;
 let stopNativeInvalidation: (() => void) | null = null;
 let listeners: Promise<void> | null = null;
 let requestTimer: { id: number; handle: ReturnType<typeof setTimeout> } | null = null;
-const mountedWaiters = new Set<() => void>();
+const mountedWaiters = new Set<(mounted: PreviewMount) => void>();
 let leaveTimer: ReturnType<typeof setTimeout> | null = null;
 let lastScroll = -Infinity;
 let activityListening = false;
@@ -222,8 +223,8 @@ async function ensureListeners() {
             if (scope === "all" || id === null || sessions.get(id)?.allowSensitive) close();
         });
         await Promise.all([
-            getCurrentWindow().listen<{ label: string }>("compact-preview-mounted", event => {
-                if (event.payload?.label === COMPACT_PREVIEW_LABEL) mountedWaiters.forEach(resolve => resolve());
+            getCurrentWindow().listen<PreviewMount & { label: string }>("compact-preview-mounted", event => {
+                if (event.payload?.label === COMPACT_PREVIEW_LABEL) mountedWaiters.forEach(notify => notify(event.payload));
             }),
             getCurrentWindow().listen<PreviewLayout>("compact-preview-layout", event => { void present(event.payload); }),
             getCurrentWindow().listen<{ requestId: string }>("compact-preview-failed", event => {
@@ -259,19 +260,21 @@ async function ensureListeners() {
     })();
     return listeners;
 }
-async function waitForMounted(window: WebviewWindow) {
+async function waitForMounted(window: WebviewWindow, expected: PreviewMount) {
     await new Promise<void>((resolve, reject) => {
         const finish = (error?: unknown) => {
             clearTimeout(timer); mountedWaiters.delete(ready);
             if (error) reject(error); else resolve();
         };
-        const ready = () => finish();
+        const ready = (mounted: PreviewMount) => {
+            if (mounted.imported === expected.imported && mounted.instance === expected.instance) finish();
+        };
         const timer = setTimeout(() => finish(new Error("PreviewMountTimeout")), 4000);
         mountedWaiters.add(ready);
         void emitTo(window.label, "compact-preview-probe", null).catch(finish);
     });
 }
-async function ensureWindow(): Promise<WebviewWindow> {
+async function ensureWindow(theme: string): Promise<WebviewWindow> {
     if (preview) return preview;
     if (creating) return creating;
     creating = (async () => {
@@ -279,7 +282,7 @@ async function ensureWindow(): Promise<WebviewWindow> {
         let window = await WebviewWindow.getByLabel(COMPACT_PREVIEW_LABEL);
         if (!window) {
             window = new WebviewWindow(COMPACT_PREVIEW_LABEL, {
-                url: "index.html?window=compact-preview", parent: "main",
+                url: previewDocument(theme), parent: "main",
                 width: 560, height: 560, decorations: false, transparent: true,
                 resizable: false, skipTaskbar: true, alwaysOnTop: true,
                 visible: false, focus: false, focusable: false, shadow: false
@@ -303,7 +306,11 @@ async function ensureWindow(): Promise<WebviewWindow> {
         await owned.hide();
         await owned.setIgnoreCursorEvents(false);
         await owned.once("tauri://destroyed", () => {
-            if (preview === owned) { preview = null; void hideCompactPreviewGlobal(); }
+            if (preview === owned) {
+                preview = null;
+                previewMountTarget = null;
+                void hideCompactPreviewGlobal();
+            }
         });
         preview = owned;
         return owned;
@@ -408,9 +415,18 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
     try {
         await ensureListeners();
         if (!sessions.get(id)) return;
-        const window = await ensureWindow();
-        if (!sessions.get(id)) return;
-        await waitForMounted(window);
+        const window = await ensureWindow(options.theme);
+        await sessions.run(id, [
+            async () => {
+                const imported = options.theme.startsWith("custom:");
+                if (previewMountTarget?.imported === imported) return;
+                const instance = await invoke<string | null>("prepare_compact_preview_document", { imported });
+                previewMountTarget = { imported, instance };
+            },
+            async () => {
+                if (previewMountTarget) await waitForMounted(window, previewMountTarget);
+            },
+        ]);
         if (!sessions.get(id)) return;
         const main = getCurrentWindow();
         const [scale, origin, mainSize, monitor, nativeWayland] = await Promise.all([

@@ -1,6 +1,6 @@
 import { emitTo } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
-import type { PreviewLayout, PreviewRequest } from "./compactPreviewProtocol";
+import { previewDocument, type PreviewLayout, type PreviewRequest } from "./compactPreviewProtocol";
 import { previewPhysicalPosition } from "./previewPhysicalPosition";
 
 /** A pinned preview owns its WebView and survives the main WebView's idle destruction. */
@@ -56,7 +56,7 @@ export async function openPinnedPreview(request: PreviewRequest, origin: Physica
         }));
         requireCurrent();
         owned.window = new WebviewWindow(label, {
-            url: "index.html?window=compact-preview&pinned=true", title: "DezirClip",
+            url: previewDocument(request.theme, true), title: "DezirClip",
             width: request.maxWidth, height: request.maxHeight,
             minWidth: Math.min(240, request.maxWidth), minHeight: Math.min(160, request.maxHeight),
             decorations: false, transparent: true, resizable: true, skipTaskbar: true,

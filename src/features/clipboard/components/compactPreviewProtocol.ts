@@ -18,3 +18,17 @@ export type PreviewRequest = {
     maxHeight: number;
 };
 export type PreviewLayout = { requestId: string; width: number; height: number };
+
+export type PreviewMount = { imported: boolean; instance: string | null };
+
+export function previewDocument(theme: string, pinned = false) {
+    const file = theme.startsWith("custom:") ? "index.html" : "compact-preview.html";
+    return file + "?window=compact-preview" + (pinned ? "&pinned=true" : "");
+}
+
+export function previewMount(location: Pick<Location, "pathname" | "search">): PreviewMount {
+    return {
+        imported: !location.pathname.endsWith("/compact-preview.html"),
+        instance: new URLSearchParams(location.search).get("instance"),
+    };
+}

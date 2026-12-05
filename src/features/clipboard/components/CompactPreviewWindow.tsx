@@ -10,13 +10,12 @@ import {
 } from "lucide-react";
 import HtmlContent from "../../../shared/components/HtmlContent";
 import { getConciseTime } from "../../../shared/lib/utils";
-import type { PreviewRequest } from "./compactPreviewProtocol";
+import { previewMount, type PreviewRequest } from "./compactPreviewProtocol";
 import { createPreviewPresentation } from "../controller/previewPresentation";
 import { isRamImageSource } from "../../../shared/lib/privacyRuntime";
 import { getRichTextSnapshotDataUrl } from "../../../shared/lib/richTextSnapshot";
 import { getRichPreviewData } from "../../../shared/lib/richPreviewState";
 import { richPreviewPresentation } from "../../../shared/lib/richPreviewPresentation";
-import { useBackendAppearance } from "../../../shared/hooks/useBackendAppearance";
 import { getContentTypeIcon } from "../../../shared/lib/contentTypeIcon";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { prepareOwnedPreview, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -34,7 +33,7 @@ import { compactPreviewLog, richPreviewFailureLog } from "../../../shared/lib/co
 
 const getIcon = (type: string) => getContentTypeIcon(type);
 
-const CompactPreviewWindow = () => {
+const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: boolean }) => {
     const pinned = isPinnedPreviewLabel(getCurrentWindow().label);
     const privacyState = usePrivacySession();
     const [preview] = useState(() => createPreviewPresentation(pinned, {
@@ -80,11 +79,15 @@ const CompactPreviewWindow = () => {
         if (preview.invalidatePrivacy(scope)) clearRichTextSnapshots();
     }), [preview]);
     useEffect(() => {
-        if (previewListenerReady) void emitTo("main", "compact-preview-mounted", { label: getCurrentWindow().label }).catch(() => undefined);
-    }, [previewListenerReady]);
-    // The hover card can be opened before the main window has ever rendered, so
-    // the appearance comes from the backend rather than from local state.
-    useBackendAppearance();
+        if (!previewListenerReady || !appearanceReady) return;
+        const window = getCurrentWindow();
+        const mounted = () => emitTo("main", "compact-preview-mounted", {
+            label: window.label, ...previewMount(location),
+        });
+        const stop = window.listen("compact-preview-probe", () => { void mounted().catch(() => undefined); });
+        void stop.then(mounted).catch(() => undefined);
+        return () => { void stop.then(unlisten => unlisten()).catch(() => undefined); };
+    }, [previewListenerReady, appearanceReady]);
     const [snapshotFailed, setSnapshotFailed] = useState(false);
     const [richImageFallbackFailed, setRichImageFallbackFailed] = useState(false);
     const richSnapshotImgRef = useRef<HTMLImageElement | null>(null);
@@ -161,18 +164,13 @@ const CompactPreviewWindow = () => {
             clearRichTextSnapshots();
         };
         const unlistenClear = getCurrentWindow().listen("compact-preview-clear", clear);
-        const unlistenProbe = getCurrentWindow().listen("compact-preview-probe", () => {
-            void Promise.all([unlisten, unlistenClear]).then(() => {
-                if (!disposed) return emitTo("main", "compact-preview-mounted", { label: getCurrentWindow().label });
-            }).catch(() => undefined);
-        });
         const unlistenPresented = getCurrentWindow().listen<{ requestId: string }>("compact-preview-presented", event => {
             preview.markPresented(event.payload?.requestId);
         });
         const unlistenPinFailure = getCurrentWindow().listen<{ requestId: string }>("compact-preview-pin-failed", event => {
             preview.pinFailed(event.payload?.requestId);
         });
-        const subscriptions = [unlisten, unlistenClear, unlistenProbe, unlistenPresented, unlistenPinFailure];
+        const subscriptions = [unlisten, unlistenClear, unlistenPresented, unlistenPinFailure];
         void Promise.all(subscriptions).then(() => { if (!disposed) setPreviewListenerReady(true); }).catch(() => undefined);
         return () => {
             disposed = true;
