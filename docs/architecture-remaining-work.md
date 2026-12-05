@@ -1264,6 +1264,36 @@ tgz，包的 SHA-256 为 `d246cfa33296f7bb7fc5dba786299de8b40531b33a6efc8660bcac
 证据归档 `g6-library-package-47433129266.zip` 的 SHA-256 为
 `023f000c0da4af065acb4d87e259258f7ba9c50f97b18bfcf85ab889baca5551`。
 
+#### 当前依赖的独立消费与虚拟列表修复
+
+与 DezirClip `772e8186` 的锁定版本逐项核对。React `54810e6` 和 Native
+`3a1da3e` 的 Verify 首轮共保留四份 React 包。每份 ZIP 与 GitHub 摘要一致，
+PR 检验提交的文件树与对应分支源码一致。四份归档内 383 个文件的路径和内容
+逐项相同。独立 DezirClip 检出实际安装 Linux 保留的 tgz，通过生产构建、
+650 项单元测试及生产浏览器验收。
+[React 锁定版本 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47513135357) ·
+[Native 锁定版本 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47514881236)
+
+两个仓库外 Go 消费者从空模块缓存解析产品固定的 `ui-native@3a1da3e` 和
+`ui-presets@c09c139` 伪版本。模块内容和 go.mod 校验和均与产品 `go.sum` 一致，
+无 `replace`。MIT 消费者运行独立文件架流程，依赖图中没有 GPL 预设或旧 Kit。
+带预设的消费者也以这两个固定版本构建和运行。
+
+用原归档在本机 Edge 的独立文件架复验时，发现切换密度后虚拟列表会先短暂对齐，
+随后再次测量并跳到其他行。五次跟踪中三次未能保留位置。`11347a8` 等待视口
+稳定，连续布局变化复用原锚点。列表内的输入和调用方主动滚动可以中止恢复。
+Edge 复验连续 12 轮通过，并核对显式滚动的优先级。
+
+修复后的 Windows 和 Ubuntu Verify 首轮通过。两份保留包仍各有 383 个文件，
+相对前一组仅有虚拟列表源码和编译输出两处内容变化。DezirClip `e5ca4b61`
+实际安装本次 Linux 保留包，生产构建、650 项测试和生产浏览器验收通过。
+产品验收等待阅读位置持续稳定，并在异步重试后核对追加行与原偏移。
+[修复版组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47527002435) ·
+[产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47527449271)
+
+上述包来自审计用的 Actions 归档，组件库的正式发行仍待验收。原始回执和脚本
+收录于 `g6-library-product-current-e5ca4b61.zip`，SHA-256 为 `e0abe060f5f881b1c11c4487bff8cc9abec438fc8b8684e43abf9e66454d9f36`。
+
 #### 组件库发布入口和中断演练
 
 组件库审计提交 `3f23fde` 增加了手动 Release workflow。它只接受默认分支上固定
