@@ -1029,6 +1029,7 @@ try {
   const opacity = page.getByRole("slider", { name: "Preview opacity" });
   await opacity.waitFor({ timeout: 5000 });
   assert.equal(await opacity.isEnabled(), true);
+  const opacityWriteOffset = await page.evaluate(() => window.__dezirclipSmokeOpacityWrites.length);
   const originalOpacity = await opacity.inputValue();
   assert.equal(await opacity.getAttribute("aria-valuetext"), originalOpacity + "%");
   await opacity.press("End");
@@ -1039,9 +1040,15 @@ try {
   await opacity.press("ArrowRight");
   await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "99");
   assert.equal(await opacity.getAttribute("aria-valuetext"), "99%");
+  await opacity.press("ArrowLeft");
+  await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "100");
+  assert.equal(await opacity.getAttribute("aria-valuetext"), "100%");
+  await opacity.press("ArrowLeft");
   await opacity.press("Home");
   await page.waitForFunction(() => window.__dezirclipSmokeOpacityWrites.at(-1) === "0");
   assert.equal(await opacity.getAttribute("aria-valuetext"), "0%");
+  assert.deepEqual(await page.evaluate(offset => window.__dezirclipSmokeOpacityWrites.slice(offset), opacityWriteOffset),
+    ["100", "99", "100", "0"]);
   await opacity.evaluate(input => input.removeAttribute("dir"));
   const fontSelect = page.getByRole("combobox", { name: "UI Font" });
   await fontSelect.press("ArrowDown", { timeout: 5000 });
