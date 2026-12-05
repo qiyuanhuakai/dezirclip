@@ -51,7 +51,7 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...strin
 	state := d.Controller.State()
 	busy = busy || state.Copying
 	title := text("native_qr_code")
-	kit.Dialog(c, &d.open, title, "", busy, func() {
+	kit.DialogView(c, &d.open, uikit.DialogViewOptions{Title: title, Busy: busy}, func() {
 		if state.Loading {
 			ui.Text(c, text("common_loading"))
 		}
@@ -71,6 +71,7 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...strin
 		case qrpreview.Copied:
 			ui.Text(c, text("tag_copied")).TextColor(c.Theme().TextMuted).Wrap()
 		}
+	}, func() {
 		ui.Row(c).Gap(6).Wrap().Justify(ui.End).Children(func() {
 			if kit.Button(c, uikit.ButtonOptions{Label: text("common_close"), Disabled: busy}).Clicked() {
 				d.open = false

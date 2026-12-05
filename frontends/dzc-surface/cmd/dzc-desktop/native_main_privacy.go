@@ -301,7 +301,7 @@ func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nat
 	if decision.SourceApp != nil {
 		source = *decision.SourceApp
 	}
-	kit.Dialog(c, &dialog.open, n.text("privacy_feedback_title"), "", n.mutating, func() {
+	kit.DialogView(c, &dialog.open, uikit.DialogViewOptions{Title: n.text("privacy_feedback_title"), Busy: n.mutating}, func() {
 		_, height := c.Size()
 		ui.Scroll(c).FillWidth().MaxHeight(max(72, height-146)).Children(func() {
 			ui.Column(c).FillWidth().Gap(6).Children(func() {
@@ -318,6 +318,7 @@ func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nat
 				}
 			})
 		})
+	}, func() {
 		ui.Row(c).Gap(6).Wrap().Justify(ui.End).Children(func() {
 			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_cancel")}).Clicked() {
 				dialog.open = false

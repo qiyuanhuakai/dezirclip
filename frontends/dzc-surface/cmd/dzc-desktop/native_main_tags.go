@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -32,7 +33,9 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 		n.tags = nil
 		return
 	}
-	kit.Dialog(c, &editor.open, n.text("native_edit_tags"), n.text("common_close"), n.mutating, func() {
+	kit.DialogView(c, &editor.open, uikit.DialogViewOptions{
+		Title: n.text("native_edit_tags"), CloseLabel: n.text("common_close"), Busy: n.mutating,
+	}, func() {
 		if tags := form.Tags(); len(tags) > 0 {
 			var removed string
 			ui.Scroll(c).MaxHeight(105).Children(func() {
@@ -63,7 +66,7 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 			return true
 		})
 		if editor.focus {
-			input.Focus()
+			controls.RequestDialogFocus(c, input)
 			editor.focus = false
 		}
 		if message := n.tagEditMessage(form.Feedback()); message != "" {
@@ -78,7 +81,7 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 				n.saveTags(editor)
 			}
 		})
-	})
+	}, nil)
 	if !editor.open {
 		n.tags = nil
 	}

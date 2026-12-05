@@ -148,10 +148,10 @@ func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
 func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	batch := &tags.batch
 	dialog := batch.pending
-	kit.TagConfirmation(c, &dialog.open, uikit.TagConfirmationOptions{
-		Title: n.text("tag_batch_delete_title"), Message: dialog.message,
-		CloseLabel: n.text("common_close"), CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
-		Busy: n.mutating, Confirm: func() { n.deleteTagBatch(tags, dialog) },
+	kit.Confirmation(c, &dialog.open, uikit.ConfirmationOptions{
+		DialogViewOptions: uikit.DialogViewOptions{Title: n.text("tag_batch_delete_title"), CloseLabel: n.text("common_close"), Busy: n.mutating},
+		Message:           dialog.message, CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
+		Confirm: func() { n.deleteTagBatch(tags, dialog) },
 	})
 	if !dialog.open {
 		batch.model.Cancel(dialog.confirmation)

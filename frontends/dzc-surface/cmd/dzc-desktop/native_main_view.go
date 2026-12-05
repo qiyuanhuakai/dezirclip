@@ -234,7 +234,7 @@ func (n *nativeMain) view(c *ui.Context) {
 	}
 	if confirmation := n.history.ClearConfirmation(); confirmation != nil {
 		open := true
-		kit.ConfirmDialog(c, &open, n.text("clear_confirm_title"), n.text("clear_confirm_message"),
+		confirmNativeCommand(c.Key("clear-history-confirmation"), kit, &open, n.text("clear_confirm_title"), n.text("clear_confirm_message"),
 			n.text("common_cancel"), n.text("common_confirm"), func() { n.clearHistory(confirmation) })
 		if !open {
 			n.history.CancelClear(confirmation)
@@ -276,7 +276,7 @@ func (n *nativeMain) view(c *ui.Context) {
 	}
 	if reset := n.preferenceController.ResetConfirmation(); n.showSettings && reset != nil {
 		open := true
-		kit.ConfirmDialog(c, &open, n.text("reset_defaults"), n.text("reset_confirm"),
+		confirmNativeCommand(c.Key("reset-settings-confirmation"), kit, &open, n.text("reset_defaults"), n.text("reset_confirm"),
 			n.text("common_cancel"), n.text("common_confirm"), func() { n.confirmSettingsReset(reset) })
 		if !open {
 			n.preferenceController.CancelReset(reset)
@@ -284,7 +284,7 @@ func (n *nativeMain) view(c *ui.Context) {
 	}
 	if n.showSettings && n.winV.View(n.winVScope()).Confirming {
 		open := true
-		kit.ConfirmDialog(c, &open, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),
+		confirmNativeCommand(c.Key("restart-explorer-confirmation"), kit, &open, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),
 			n.text("common_cancel"), n.text("common_confirm"), n.confirmWinV)
 		if !open {
 			n.winV.CancelConfirmation()
@@ -294,12 +294,20 @@ func (n *nativeMain) view(c *ui.Context) {
 	}
 	if candidate, confirming := n.updater.Confirmation(); n.settingsPaneVisible("about") && confirming {
 		open := true
-		kit.ConfirmDialog(c, &open, n.text("updater_confirm_title")+" v"+candidate.Version, n.text("updater_confirm_message"),
+		confirmNativeCommand(c.Key("update-confirmation"), kit, &open, n.text("updater_confirm_title")+" v"+candidate.Version, n.text("updater_confirm_message"),
 			n.text("updater_cancel"), n.text("updater_confirm_install"), func() { n.installUpdate(candidate) })
 		if !open {
 			n.updater.CancelConfirmation()
 		}
 	}
+}
+
+func confirmNativeCommand(c *ui.Context, kit uikit.Kit, open *bool, title, message, cancel, accept string, confirm func()) {
+	kit.Confirmation(c, open, uikit.ConfirmationOptions{
+		DialogViewOptions: uikit.DialogViewOptions{Title: title, Layout: uikit.ConfirmationDialog},
+		Message:           message, CancelLabel: cancel, ConfirmLabel: accept,
+		Confirm: func() { *open = false; confirm() },
+	})
 }
 
 func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width float32) {

@@ -3,6 +3,7 @@ package native
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -36,7 +37,7 @@ func (e *EntryEditor) View(c *ui.Context, kit uikit.Kit, text func(string, ...st
 	} else if model.Tagged() {
 		title = text("add_item", "Add tagged entry")
 	}
-	kit.Dialog(c, &e.open, title, text("common_close"), busy, func() {
+	kit.DialogView(c, &e.open, uikit.DialogViewOptions{Title: title, CloseLabel: text("common_close"), Busy: busy}, func() {
 		_, height := c.Size()
 		ui.Scroll(c).FillWidth().MaxHeight(max(72, height-130)).Children(func() {
 			ui.Column(c).FillWidth().Gap(7).Children(func() {
@@ -51,14 +52,14 @@ func (e *EntryEditor) View(c *ui.Context, kit uikit.Kit, text func(string, ...st
 				}
 			})
 		})
-		ui.Row(c).Gap(6).Wrap().Justify(ui.End).Children(func() {
-			if kit.Button(c, uikit.ButtonOptions{Label: text("common_cancel"), Disabled: busy}).Clicked() {
-				e.open = false
-			}
-			if kit.Button(c, uikit.ButtonOptions{Label: text("common_save"), Disabled: busy || !model.CanSave(private)}).Clicked() {
+	}, func() {
+		kit.DialogActions(c, uikit.EditorDialog, controls.DialogActionsOptions{
+			CancelLabel: text("common_cancel"), ConfirmLabel: text("common_save"), Busy: busy, ConfirmDisabled: !model.CanSave(private),
+			OnCancel: func() { e.open = false },
+			OnConfirm: func() {
 				model.SetDraft(e.draft)
 				save()
-			}
+			},
 		})
 	})
 	return e.open
@@ -94,7 +95,7 @@ func (e *EntryEditor) fields(c *ui.Context, kit uikit.Kit, text func(string, ...
 	field := kit.TextArea(c, &e.draft.Text, "").FillWidth().Height(126).
 		Label(text("native_entry_text")).Placeholder(text("input_content_placeholder")).ReadOnly(busy).OnChange(update)
 	if first {
-		field.Focus()
+		controls.RequestDialogFocus(c, field)
 	}
 	if private {
 		label, hint := text("privacy_manual_confirm"), text("privacy_manual_hint")

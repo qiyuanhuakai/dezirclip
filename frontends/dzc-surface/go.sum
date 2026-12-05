@@ -41,6 +41,8 @@ github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205063332-66a
 github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205063332-66a38e50fd69/go.mod h1:9yM4CXithpI1Tn49+fDdf8vJwtH/+mlWuYZpkinTz08=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205065352-2fcb5c6511eb h1:pGS6kMg2xjhf8C8sM8zP2e7K0Y3lYvtPGr12B9x0d1w=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205065352-2fcb5c6511eb/go.mod h1:9yM4CXithpI1Tn49+fDdf8vJwtH/+mlWuYZpkinTz08=
+github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205075040-75d51781079e h1:2/JNmi1QDC56Mgw/lDSgbaIdCUVGbtSjEffqwjej0TQ=
+github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205075040-75d51781079e/go.mod h1:9yM4CXithpI1Tn49+fDdf8vJwtH/+mlWuYZpkinTz08=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.4.1 h1:lRmoaXm1q+FFiFnjwWTb9n/RCzwTvyihAFjDUfeFcEY=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.4.1/go.mod h1:58nhgleE0GUgrx5DMDqQkjaBr4ckIXK+N3n/FFlJqaE=
 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.4.2-0.20261204112516-bc3a1f90d8b5 h1:8Vw4zgMFjMydQlibmEGnAH7+P4SMOoKAzc5UvIZuUZY=

@@ -6,6 +6,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backupexport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -115,7 +116,7 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 	if b.restoring {
 		title = text("data.import.title")
 	}
-	kit.BackupDialog(c, &b.open, title, busy, func() {
+	kit.DialogView(c, &b.open, uikit.DialogViewOptions{Title: title, Busy: busy, Layout: uikit.ScrollableDialog}, func() {
 		if b.restoring {
 			b.importFields(c, kit, text, busy)
 		} else {
@@ -153,7 +154,10 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 		if busy {
 			label = text("processing")
 		}
-		kit.BackupActions(c, text("cancel"), label, busy, !b.CanSubmit(), func() { b.open = false }, submit)
+		kit.DialogActions(c, uikit.ScrollableDialog, controls.DialogActionsOptions{
+			CancelLabel: text("cancel"), ConfirmLabel: label, Busy: busy, ConfirmDisabled: !b.CanSubmit(),
+			OnCancel: func() { b.open = false }, OnConfirm: submit,
+		})
 	})
 	return b.open
 }

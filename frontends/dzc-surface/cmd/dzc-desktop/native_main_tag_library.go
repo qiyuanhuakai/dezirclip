@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -356,10 +357,10 @@ func (n *nativeMain) requestRowDeletion(row protocol.DesktopEntry, generation ui
 
 func (n *nativeMain) tagEntryDeleteDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	dialog := tags.entryDelete
-	kit.TagConfirmation(c, &dialog.open, uikit.TagConfirmationOptions{
-		Title: n.text("confirm_delete"), Message: n.text("confirm_delete_desc"),
-		CloseLabel: n.text("common_close"), CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
-		Busy: n.mutating, Confirm: func() { n.confirmTagEntryDelete(tags, dialog) },
+	kit.Confirmation(c, &dialog.open, uikit.ConfirmationOptions{
+		DialogViewOptions: uikit.DialogViewOptions{Title: n.text("confirm_delete"), CloseLabel: n.text("common_close"), Busy: n.mutating},
+		Message:           n.text("confirm_delete_desc"), CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
+		Confirm: func() { n.confirmTagEntryDelete(tags, dialog) },
 	})
 	if !dialog.open {
 		tags.entryDelete = nil
@@ -402,7 +403,7 @@ func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *native
 	case tagedit.Remove:
 		title, confirm = n.text("tag_remove"), n.text("tag_remove", "Remove")
 	}
-	kit.Dialog(c, &dialog.open, title, n.text("common_close"), n.mutating, func() {
+	kit.DialogView(c, &dialog.open, uikit.DialogViewOptions{Title: title, CloseLabel: n.text("common_close"), Busy: n.mutating}, func() {
 		switch form.Action() {
 		case tagedit.Remove:
 			message := n.text("native_remove_tag_message")
@@ -410,7 +411,7 @@ func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *native
 		default:
 			input := kit.TagNameField(c, &form.Value, n.text("tag_name"), n.mutating)
 			if dialog.focus {
-				input.Focus()
+				controls.RequestDialogFocus(c, input)
 			}
 		}
 		dialog.focus = false
@@ -423,7 +424,7 @@ func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *native
 				n.commitTagDialog(tags, dialog)
 			}
 		})
-	})
+	}, nil)
 	if !dialog.open {
 		tags.dialog = nil
 	}
