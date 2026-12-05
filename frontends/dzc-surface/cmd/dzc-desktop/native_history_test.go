@@ -143,11 +143,13 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	}
 	kit := uikit.Kit{}
 	var body *nativeProtectedBody
+	activations := 0
 	view := ui.NewTester(func(c *ui.Context) {
 		kit.Apply(c)
 		badge, details := n.cardOCR(c, kit, row, body, n.history.Generation())
 		kit.HistoryCard(c, uikit.HistoryCardOptions{
 			Summary: "Fixture image", Time: "12:30", MetaTrailing: badge, Details: details,
+			Activate: func() { activations++ },
 		})
 	}, 440, 210)
 	toggleLabel, statusLabel := n.text("ocr_toggle_label"), n.text("ocr_done_label")
@@ -158,6 +160,9 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	view.Frame()
 	if toggle, found := view.AccessByRole(ui.RoleDisclosure, toggleLabel); !found || !toggle.Expanded || !view.HasText(recognized) {
 		t.Fatal("the current revealed image lost its recognition result")
+	}
+	if err := view.Click(recognized); err != nil || activations != 0 {
+		t.Fatalf("clicking protected OCR should leave the card action alone: %v, activations %d", err, activations)
 	}
 	row.Timestamp++
 	view.Frame()
