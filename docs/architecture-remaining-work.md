@@ -1751,8 +1751,24 @@ DezirClip `756457dd` 固定两端组件库到该提交。旧 WebView 构建复�
 `error-message` 关系指向的错误文本。复现脚本、原始日志和构建凭据保存为
 `g3-native-backup-x11-756457dd.zip`，SHA-256 为
 `9b247a3e32fa1e2087087c31b2a2b878209fb700e59c059392b74bc40459443a`。
-Windows UIA、系统读屏和真实原生 IME 仍需单独验收。
+Windows UIA 的后续验收见下段。系统读屏和真实原生 IME 仍需单独验收。
 [产品开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47381954561)
+
+#### Windows 备份表单无障碍验收
+
+Windows x64 的真实 MyGo Native 在隔离配置中打开合成加密备份。系统 UI Automation
+读取到密码编辑框和密码属性。空口令提交后，`IsDataValidForForm` 从真变为假，
+`FullDescription` 与 `ControllerFor` 均读到「Enter the backup passphrase.」。
+取消后原窗口和合成历史保留。字段具备可访问名称，Windows 提供程序返回的
+独立 `LabeledBy` 关系为空。
+
+旧版 `7cceeff6` 的导入和导出路径均读作「DB Path」。`48c4067e` 让两端使用
+备份文件专用标签。修订版的 Windows UIA 和实际 WebView2 无障碍树均把导入、导出
+的文件字段读为只读「Backup file」。开发 CI 首轮、650 项前端测试、生产构建及
+浏览器验收通过。Windows 复验绑定精确源码与可执行文件摘要。
+
+原始回执、UIA 工具与运行脚本收录于 `g7-windows-backup-uia-48c4067e.zip`，SHA-256 为 `cc7caabd76659ef6aa96a097a523b5d2601ebe37b1c831bef1575ebae3aec677`。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47529590710)
 
 ### G3 设置滑块
 
