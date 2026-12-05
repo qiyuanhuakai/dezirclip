@@ -27,6 +27,7 @@ try {
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
     });
     const thumbnails = params.has("thumbnails");
+    const ocrHistory = params.has("ocr-history");
     const pagedHistory = params.has("paged-history");
     const tagLibrary = params.has("tag-library");
     const quickPaste = params.get("window") === "quick-paste";
@@ -50,6 +51,7 @@ try {
     const image = id => ({
       ...row(id, `Image fixture ${id}`, false), content: "", content_type: "image", content_kinds: ["image"],
     });
+    const ocrImage = id => ({ ...image(id), ocr_status: "done", ocr_text: null, tags: id === 302 ? ["sensitive"] : [] });
     window.__dezirclipSmokeThumbnailReads = [];
     window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
@@ -358,6 +360,17 @@ try {
             throw new Error("Synthetic append failure");
           }
           return [row(args.offset + 1, "Retry appended a new row", false)];
+        }
+        if (command === "get_clipboard_history" && ocrHistory) return [ocrImage(301), ocrImage(302)];
+        if (command === "get_privacy_entry" && ocrHistory && args.id === 302) {
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch) throw new Error("Stale OCR reveal");
+          return ocrImage(302);
+        }
+        if (command === "get_ocr_status" && ocrHistory) {
+          if (![301, 302].includes(args.itemId) || args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch ||
+              args.allowSensitive !== (args.itemId === 302)) throw new Error("Wrong OCR read authority");
+          return { item_id: args.itemId, ocr_status: "done",
+            ocr_text: args.itemId === 302 ? "Protected OCR fixture text" : "Ordinary OCR fixture text" };
         }
         if (command === "get_clipboard_history") return thumbnails
           ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
@@ -1103,6 +1116,40 @@ try {
   await page.getByRole("button", { name: "Back to top", exact: true }).click({ timeout: 5000 });
   await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await viewport.evaluate(element => element.scrollTop), 0);
+
+  await page.goto(new URL("/?ocr-history", page.url()).href);
+  const ordinaryOcr = page.locator("#clipboard-item-301");
+  const protectedOcr = page.locator("#clipboard-item-302");
+  const ordinaryToggle = ordinaryOcr.getByRole("button", { name: "Show/Hide OCR Text" });
+  const protectedToggle = protectedOcr.getByRole("button", { name: "Show/Hide OCR Text" });
+  const dispatchCopy = region => region.getByTestId("ocr-text").evaluate(element => {
+    element.ownerDocument.getSelection()?.removeAllRanges();
+    return element.dispatchEvent(new Event("copy", { bubbles: true, cancelable: true }));
+  });
+  await ordinaryToggle.press("Space", { timeout: 5000 });
+  await ordinaryOcr.getByText("Ordinary OCR fixture text", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await ordinaryToggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await dispatchCopy(ordinaryOcr), true);
+  assert.equal(await protectedToggle.count(), 0);
+  await protectedOcr.getByRole("button", { name: "Reveal/Hide" }).click({ timeout: 5000 });
+  await protectedToggle.press("Space", { timeout: 5000 });
+  await protectedOcr.getByText("Protected OCR fixture text", { exact: true }).waitFor({ timeout: 5000 });
+  const panel = await protectedToggle.getAttribute("aria-controls");
+  assert.ok(panel && panel !== await ordinaryToggle.getAttribute("aria-controls"));
+  assert.equal(await protectedOcr.getByTestId("ocr-text").evaluate(element => element.parentElement.id), panel);
+  assert.equal(await protectedOcr.getByTestId("ocr-section").getAttribute("data-privacy-protected"), "true");
+  assert.equal(await dispatchCopy(protectedOcr), false);
+  await protectedToggle.press("Enter");
+  assert.equal(await protectedToggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await protectedOcr.getByTestId("ocr-text").count(), 0);
+  assert.equal(await page.evaluate(id => document.getElementById(id).hidden, panel), true);
+  await protectedToggle.press("Enter");
+  await protectedOcr.getByText("Protected OCR fixture text", { exact: true }).waitFor({ timeout: 5000 });
+  await protectedOcr.getByRole("button", { name: "Hide", exact: true }).click({ timeout: 5000 });
+  await protectedToggle.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await protectedOcr.getByTestId("ocr-text").count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCopies), []);
+  console.log("Verified native copy protection and keyboard disclosure for OCR text in production history");
 
   const regionURL = new URL("/region-select.html?instance=41", page.url());
   const regionStyles = [];

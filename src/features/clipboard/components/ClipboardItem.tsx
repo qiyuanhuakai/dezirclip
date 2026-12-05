@@ -1,4 +1,3 @@
-import { HistoryOCRBadge, HistoryOCRResult } from "@deziro/ui-react/components/HistoryOCR";
 import { HistoryCard, HistoryCardAction, HistoryCardContent, HistoryCardMeta, HistoryCardTag, HistoryCardTags, HistoryImagePreview, HistoryPreviewPlaceholder, HistoryRichTextPreview } from "@deziro/ui-react/components/HistoryCard";
 import { AttachmentPreview } from "@deziro/ui-react/components/AttachmentPreview";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
@@ -32,6 +31,7 @@ import { getContentTypeIcon } from "../../../shared/lib/contentTypeIcon";
 import { createFrameThrottle } from "../../../shared/lib/frameThrottle";
 import { sameListById } from "../../../shared/lib/sameListById";
 import { ItemContextMenu } from "./ItemContextMenu";
+import { ClipboardOcrResult } from "./ClipboardOcrResult";
 import type { TransformKindDto } from "./ItemContextMenu";
 import { claimHistoryContextMenu } from "./historyContextMenuSession";
 import type { CompactPreviewRect } from "./compactPreviewPosition";
@@ -875,10 +875,11 @@ const ClipboardItem = ({
                             <X size={12} />
                         </HistoryCardAction></>}
                 status={ocrStatus && ocrStatus !== "pending" && (
-                    <HistoryOCRBadge status={ocrStatus === "processing" || ocrStatus === "done" || ocrStatus === "failed" ? ocrStatus : "unsupported"}>
+                    <span className="ocr-badge" data-testid="ocr-badge"
+                        data-status={ocrStatus === "processing" || ocrStatus === "done" || ocrStatus === "failed" ? ocrStatus : "unsupported"}>
                         {t(ocrStatus === "processing" ? "ocr_processing" : ocrStatus === "done" ? "ocr_done_label"
                             : ocrStatus === "failed" ? "ocr_failed_label" : "ocr_unsupported_label")}
-                    </HistoryOCRBadge>
+                    </span>
                 )}
                 time={getConciseTime(item.timestamp, language)}
             />
@@ -968,7 +969,7 @@ const ClipboardItem = ({
             </HistoryCardContent>
 
             {ocrStatus === "done" && (
-                <HistoryOCRResult label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")}
+                <ClipboardOcrResult label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")}
                     text={ocr.body === "loading" ? t("common_loading") : ocr.body === "failed" ? t("ocr_failed_label")
                         : ocr.text?.trim() ? ocr.text : t("native_ocr_empty")}
                     expanded={ocr.expanded} protectedContent={sensitiveContent} onToggle={ocrController.toggle} />
