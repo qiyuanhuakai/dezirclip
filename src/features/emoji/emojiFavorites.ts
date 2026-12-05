@@ -24,8 +24,12 @@ interface FavoritesView {
 export const favoriteImageExtensions = ["png", "jpg", "jpeg", "webp", "gif"] as const;
 const extensions = new Set<string>(favoriteImageExtensions);
 
+export function isFavoriteImagePath(path: string): boolean {
+  return extensions.has(path.split(".").pop()?.toLowerCase() ?? "");
+}
+
 export function favoritePaths(paths: readonly string[]): string[] {
-  return [...new Set(paths.map(path => path.trim()).filter(path => extensions.has(path.split(".").pop()?.toLowerCase() ?? "")))];
+  return [...new Set(paths.map(path => path.trim()).filter(isFavoriteImagePath))];
 }
 
 export function createEmojiFavorites(port: FavoritesPort, view: FavoritesView) {

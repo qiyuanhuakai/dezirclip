@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
 import { CharacterPanel, CharacterSearch, CharacterTabs, EmojiGrid, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
-import { captureFavoriteAccess, desktopResources, type FavoriteResourceAccess } from "../../../shared/desktop/resources";
+import { captureFavoriteAccess, desktopResources } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createCharacterSend } from "../controller/characterSend";
 import { createFavoritePicker } from "../controller/favoritePicker";
+import { createFavoriteDrop } from "../controller/favoriteDrop";
+import { readFavoriteDrop, readFavoriteDropUrl } from "../browserFavoriteDrop";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
 import { nativeFileDragActive } from "../../../shared/lib/nativeFileDrag";
 import { invoke } from "../../../shared/lib/desktopInvoke";
@@ -15,7 +17,7 @@ import { open } from "../../../shared/desktop/dialog";
 import { EmojiAddTile, EmojiFavoritesPanel, EmojiFavoriteTile } from "@deziro/ui-react/components/EmojiFavoriteTiles";
 import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
-import { createEmojiFavorites, favoriteImageExtensions, favoritePaths, type FavoriteInput } from "../emojiFavorites";
+import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
 
 interface EmojiPanelProps {
@@ -54,89 +56,6 @@ function FavoriteImage({ path, name, generation }: { path: string; name: string;
   const src = visible && result?.path === path && result.generation === generation ? result.src : undefined;
   return <img ref={image} decoding="async" src={src} alt={name} />;
 }
-
-const IMAGE_EXTS = new Set<string>(favoriteImageExtensions);
-
-const isImageFile = (file: File) => {
-  if (file.type && file.type.startsWith("image/")) return true;
-  const ext = file.name.split(".").pop()?.toLowerCase() || "";
-  return IMAGE_EXTS.has(ext);
-};
-
-const blobToDataUrl = (blob: Blob) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("Invalid file result"));
-    };
-    reader.onerror = () => reject(reader.error || new Error("File read failed"));
-    reader.readAsDataURL(blob);
-  });
-
-const fileToDataUrl = (file: File) => blobToDataUrl(file);
-
-const parseSrcset = (srcset: string) => {
-  const first = srcset.split(",")[0]?.trim() || "";
-  if (!first) return "";
-  return first.split(/\s+/)[0] || "";
-};
-
-const collectImageUrlsFromHtml = (html: string) => {
-  try {
-    const doc = new DOMParser().parseFromString(html, "text/html");
-    const urls: string[] = [];
-    doc.querySelectorAll("img").forEach((img) => {
-      const src = img.getAttribute("src") || "";
-      const srcset = img.getAttribute("srcset") || "";
-      if (src) urls.push(src);
-      const srcsetUrl = parseSrcset(srcset);
-      if (srcsetUrl) urls.push(srcsetUrl);
-    });
-    doc.querySelectorAll("source").forEach((source) => {
-      const src = source.getAttribute("src") || "";
-      const srcset = source.getAttribute("srcset") || "";
-      if (src) urls.push(src);
-      const srcsetUrl = parseSrcset(srcset);
-      if (srcsetUrl) urls.push(srcsetUrl);
-    });
-    doc.querySelectorAll("a[href]").forEach((anchor) => {
-      const href = anchor.getAttribute("href") || "";
-      if (href) urls.push(href);
-    });
-    return urls;
-  } catch {
-    return [];
-  }
-};
-
-const getDropUrls = (dt: DataTransfer | null) => {
-  if (!dt) return [];
-  const urls: string[] = [];
-  const uriList = dt.getData("text/uri-list");
-  if (uriList) {
-    uriList
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter((line) => line && !line.startsWith("#"))
-      .forEach((line) => urls.push(line));
-  }
-  const html = dt.getData("text/html");
-  if (html) {
-    urls.push(...collectImageUrlsFromHtml(html));
-  }
-  const plain = dt.getData("text/plain");
-  if (plain) {
-    urls.push(plain.trim());
-  }
-  return Array.from(
-    new Set(
-      urls
-        .map((u) => u.trim())
-        .filter((u) => u.length > 0)
-    )
-  );
-};
 
 const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
   const [query, setQuery] = useState("");
@@ -195,19 +114,28 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     },
     reportFailure: setFavoriteImportFailed,
   }));
+  const [favoriteDrop] = useState(() => createFavoriteDrop({
+    import: favoriteController.import,
+    readUrl: readFavoriteDropUrl,
+    fileFailed: error => console.warn("Failed to read dropped file:", error),
+  }));
   const captureFavoriteAction = () => {
     const access = captureFavoriteAccess();
     return access ? favoriteController.bind(access) : null;
   };
 
   useEffect(() => {
-    const unsubscribe = subscribePrivacyInvalidation(scope => { if (scope === "all") favoritePicker.retire(); });
+    const retire = () => {
+      favoritePicker.retire();
+      favoriteDrop.retire();
+    };
+    const unsubscribe = subscribePrivacyInvalidation(scope => { if (scope === "all") retire(); });
     return () => {
       unsubscribe();
-      favoritePicker.retire();
+      retire();
       favoriteController.invalidate();
     };
-  }, [favoriteController, favoritePicker]);
+  }, [favoriteController, favoriteDrop, favoritePicker]);
   useEffect(() => {
     if (activeTab !== "favorites" || privacy.phase !== "ready") return;
     const access = captureFavoriteAccess();
@@ -219,25 +147,6 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     finishHover: () => setIsDragging(false),
     importPaths: (paths, access) => favoriteController.importPaths(paths, favoriteController.bind(access)),
   }));
-
-  const addFavoriteFiles = async (files: File[], access: FavoriteResourceAccess) => {
-    const sources: FavoriteInput[] = [];
-    for (const file of files) {
-      if (!access.isCurrent()) return;
-      if (!isImageFile(file)) continue;
-      const path = (file as { path?: string }).path;
-      if (path) {
-        if (favoritePaths([path]).length) sources.push({ path });
-      } else {
-        try {
-          sources.push({ dataUrl: await fileToDataUrl(file), fileName: file.name });
-        } catch (error) {
-          console.warn("Failed to read dropped file:", error);
-        }
-      }
-    }
-    if (sources.length) await favoriteController.import(sources, access);
-  };
 
   const { report, foregroundClipboard } = usePlatformCapabilities();
   const [characterSend] = useState(createCharacterSend);
@@ -277,60 +186,17 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
       pick: () => open({
         title: t("emoji_add_files"),
         multiple: true,
-        filters: [{ name: t("native_images"), extensions: ["png", "jpg", "jpeg", "webp", "gif"] }]
+        filters: [{ name: t("native_images"), extensions: [...favoriteImageExtensions] }]
       }),
       importPaths: paths => favoriteController.importPaths(paths, access),
       reportFailure: setFavoriteImportFailed,
     });
   };
 
-  const getFilesFromDataTransfer = (dt: DataTransfer | null): File[] => {
-    if (!dt) return [];
-    if (dt.files && dt.files.length > 0) {
-      return Array.from(dt.files);
-    }
-    const files: File[] = [];
-    if (dt.items) {
-      for (let i = 0; i < dt.items.length; i++) {
-        const item = dt.items[i];
-        if (item.kind === "file") {
-          const file = item.getAsFile();
-          if (file) files.push(file);
-        }
-      }
-    }
-    return files;
-  };
-
-  const urlToDataUrl = async (url: string): Promise<string | null> => {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) return null;
-      const blob = await response.blob();
-      return blobToDataUrl(blob);
-    } catch {
-      return null;
-    }
-  };
-
-  const handleDomDropDataTransfer = async (dt: DataTransfer | null) => {
+  const handleDomDropDataTransfer = (transfer: DataTransfer | null) => {
+    if (!transfer) return;
     const access = captureFavoriteAction();
-    if (!access) return;
-    const files = getFilesFromDataTransfer(dt);
-    if (files.length > 0) {
-      await addFavoriteFiles(files, access);
-      return;
-    }
-    const urls = getDropUrls(dt);
-    const sources: FavoriteInput[] = urls.filter(url => url.startsWith("data:")).map(dataUrl => ({ dataUrl }));
-    const httpUrls = urls.filter(url => url.startsWith("http://") || url.startsWith("https://"));
-    if (httpUrls.length > 0) {
-      const fetched = await Promise.all(httpUrls.map(urlToDataUrl));
-      for (const dataUrl of fetched) {
-        if (dataUrl) sources.push({ dataUrl });
-      }
-    }
-    if (sources.length) await favoriteController.import(sources, access);
+    if (access) return favoriteDrop.drop(readFavoriteDrop(transfer), access);
   };
 
   useEffect(() => {

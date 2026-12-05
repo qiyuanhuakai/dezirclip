@@ -73,6 +73,8 @@ try {
     window.__dezirclipSmokeSelectWrites = selectWrites;
     const fileDrops = { history: [], favorites: [] };
     window.__dezirclipSmokeFileDrops = fileDrops;
+    const favoriteDataDrops = [];
+    window.__dezirclipSmokeFavoriteData = favoriteDataDrops;
     const queueCalls = { reads: 0, clears: [], modes: [] };
     window.__dezirclipSmokeQueueCalls = queueCalls;
     window.__dezirclipSmokeQueueChange = () => emitNative("paste-queue-changed");
@@ -319,6 +321,11 @@ try {
           if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale favorite drop");
           fileDrops.favorites.push(args.sourcePath);
           return args.sourcePath;
+        }
+        if (command === "save_emoji_favorite_data_url") {
+          if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch) throw new Error("Stale favorite data drop");
+          favoriteDataDrops.push({ fileName: args.fileName, dataUrl: args.dataUrl });
+          return "/fixture/browser-favorite.png";
         }
         if (command === "list_emoji_favorites") return fileDrops.favorites;
         if (command === "get_privacy_rules") return privacyRules;
@@ -759,6 +766,19 @@ try {
   await page.evaluate(path => window.__dezirclipSmokeDropFiles([path, path]), droppedPath);
   await page.waitForFunction(() => window.__dezirclipSmokeFileDrops.favorites.length === 1, undefined, { timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeFileDrops), { history: [], favorites: [droppedPath] });
+  const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/x1QAAAAASUVORK5CYII=";
+  await page.locator(".emoji-fav-region").evaluate((panel, source) => {
+    const bytes = Uint8Array.from(atob(source.split(",")[1]), value => value.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "browser-favorite.png", { type: "image/png" }));
+    transfer.setData("text/plain", "https://example.test/should-not-load.png");
+    panel.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  }, dataUrl);
+  await page.waitForFunction(() => window.__dezirclipSmokeFavoriteData.length >= 1, undefined, { timeout: 5000 });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeFavoriteData), [
+    { fileName: "browser-favorite.png", dataUrl },
+  ]);
+  console.log("Verified browser file drop imports image bytes through the authorized favorites path");
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click({ timeout: 5000 });
   await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
   await page.evaluate(path => window.__dezirclipSmokeDropFiles([path]), droppedPath);
