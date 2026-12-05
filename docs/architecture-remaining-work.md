@@ -1218,6 +1218,28 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 双端预览工具栏
+
+DezirClip `cd657bbc` 固定 Deziro UI `c3eb2a5`。WebView 与 MyGo Native
+采用可组合的查看器工具栏，产品负责预览固定、关闭、拖动和透明度持久化。
+通用入口接受应用提供的操作、无障碍文本、百分比和缩放。旧预览入口由同一套
+控件渲染。React 工具栏样式可随基础样式单独加载。独立蓝图示例验证自定义操作、
+键盘调节、缩放和窄窗布局。
+
+产品 WebView 的生产构建通过悬浮与固定预览相关行为验收。MyGo Native 在真实
+X11、专用 Secret Service 和同一提交的 Rust Service 上验证透明度持久化、
+悬浮和固定预览关闭。图片用原生无障碍操作切到 100%、放大到 125%、再适应窗口，
+原主窗口保留。Windows x64 构建和 Go 测试通过，Windows GUI 仍待实测。
+记录与构建证明见 `g5-viewer-toolbar-cd657bbc.zip`，SHA-256 为
+`e68d8e698d1720e2ba0e77da35a666833b79b5779d0e782aed0f236b852eb41c`。
+
+首次产品 CI 拦下了 pnpm 生成的缺失 React Git 子包路径的锁文件。
+`b13e3cda` 补齐路径，空 pnpm store 的冻结安装及独立生产构建通过。
+修复提交的整套开发 CI 与组件库的 Windows、Ubuntu 验收均在各自第一轮通过。
+[产品首次检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47500865496) ·
+[锁文件修复 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47501429879) ·
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47500522017)
+
 ### G5 双端隐私规则与行内确认
 
 DezirClip `fe324d76` 的 WebView 和 MyGo Native 使用 Deziro UI `cb8b0b3`
