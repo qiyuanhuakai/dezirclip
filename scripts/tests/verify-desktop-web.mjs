@@ -1854,6 +1854,14 @@ try {
     await page.keyboard.press("Space");
     assert.equal(await card.getAttribute("aria-expanded"), "true");
     assert.equal(await panel.evaluate(element => !element.hidden && !element.inert && element.childElementCount > 0), true);
+    if (await card.textContent() === "Data Management") {
+      const exportButton = panel.getByRole("button", { name: "Export Clipboard History", exact: true });
+      await exportButton.scrollIntoViewIfNeeded();
+      assert.equal(await exportButton.evaluate(button => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      }), true, "the expanded group heading must not intercept its contents");
+    }
     await page.keyboard.press("Enter");
     assert.equal(await card.getAttribute("aria-expanded"), "false");
     assert.equal(await card.evaluate(element => document.activeElement === element), true);

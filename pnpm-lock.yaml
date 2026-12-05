@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@deziro/ui-react':
-        specifier: git+https://github.com/qiyuanhuakai/deziro-ui.git#2de033b26ba6f215263cd74aa695764be3e84ce9&path:packages/ui-react
-        version: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/2de033b26ba6f215263cd74aa695764be3e84ce9#path:packages/ui-react(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+        specifier: git+https://github.com/qiyuanhuakai/deziro-ui.git#78f302774e1af45cc2ae34bf635cae6f93ec9972&path:packages/ui-react
+        version: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/78f302774e1af45cc2ae34bf635cae6f93ec9972#path:packages/ui-react(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
@@ -232,8 +232,8 @@ packages:
     resolution: {integrity: sha512-QxULHAm7cNu72w97JUNCBFODFaXpbDg+dP8b/oWFAZ2MTRppA3U00Y2L1HqaS4J6yBqxwa/Y3nMBaxVKbB/NsA==}
     engines: {node: '>=20.19.0'}
 
-  '@deziro/ui-react@https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/2de033b26ba6f215263cd74aa695764be3e84ce9#path:packages/ui-react':
-    resolution: {gitHosted: true, integrity: sha512-Nw/o+bPVSsIJbvdtQ2CV/avW8Xp2H3ZsSUUZbfNoOiv3AmWsIJiO8p8ipzKqBMpD4A6GeT6UNiQmBoWHLn3hdQ==, path: packages/ui-react, tarball: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/2de033b26ba6f215263cd74aa695764be3e84ce9}
+  '@deziro/ui-react@https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/78f302774e1af45cc2ae34bf635cae6f93ec9972#path:packages/ui-react':
+    resolution: {gitHosted: true, integrity: sha512-J4rnsUAp60oWx+413O2LzcXjKo4LjfBJ2jjR6o+vhsuJQTQ6RdMpMMmZB/FaBV8pF/2Kv/f1OVmOBWAKhs1MEQ==, path: packages/ui-react, tarball: https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/78f302774e1af45cc2ae34bf635cae6f93ec9972}
     version: 0.4.1
     peerDependencies:
       react: ^19.0.0
@@ -1596,7 +1596,7 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.0': {}
 
-  '@deziro/ui-react@https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/2de033b26ba6f215263cd74aa695764be3e84ce9#path:packages/ui-react(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
+  '@deziro/ui-react@https://codeload.github.com/qiyuanhuakai/deziro-ui/tar.gz/78f302774e1af45cc2ae34bf635cae6f93ec9972#path:packages/ui-react(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
       framer-motion: 12.39.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       fuse.js: 7.4.2
