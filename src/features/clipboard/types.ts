@@ -38,7 +38,3 @@ export type ClipboardRenderItem = (
   index: number,
   isFirst: boolean
 ) => ReactNode;
-
-import type { VirtualClipboardListProps as ListProps } from "@deziro/ui-react/components/VirtualClipboardList";
-export type { VirtualClipboardListHandle } from "@deziro/ui-react/components/VirtualClipboardList";
-export type VirtualClipboardListProps = ListProps<ClipboardEntry>;

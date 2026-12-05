@@ -159,6 +159,7 @@ try {
             "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
             "app.preview_opacity": savedOpacity,
+            ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
             ...(initiallyHideSearch ? { "app.show_search_box": "false" } : {}),
@@ -995,6 +996,9 @@ try {
   await reachEnd();
   await page.getByText("Retry appended a new row", { exact: true }).waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset, expectedOffset]);
+  await page.getByRole("button", { name: "Back to top", exact: true }).click({ timeout: 5000 });
+  await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await viewport.evaluate(element => element.scrollTop), 0);
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

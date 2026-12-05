@@ -61,7 +61,7 @@ import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
 import { PrivacyStatusBanner } from "./shared/components/PrivacyStatusBanner";
 import type { ServiceStatus } from "./shared/protocol/wire";
 import type { ClipboardEntry } from "./shared/types";
-import type { VirtualClipboardListHandle } from "./features/clipboard/types";
+import type { VirtualListHandle } from "@deziro/ui-react/patterns";
 
 // How far the list has to be scrolled before the scroll-to-top button appears.
 const SCROLL_TOP_BUTTON_THRESHOLD_PX = 200;
@@ -227,7 +227,7 @@ const App = () => {
   const searchInputRef = useInputFocus<HTMLInputElement>();
   const tagColors = useTagColors();
   const { toasts: progressToasts, dismiss: dismissProgress } = useProgress();
-  const virtualListRef = useRef<VirtualClipboardListHandle | null>(null);
+  const virtualListRef = useRef<VirtualListHandle | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const showScrollTopRef = useRef(false);
   const [entryToEdit, setEntryToEdit] = useState<EntryEditTarget | null>(null);
@@ -283,11 +283,7 @@ const App = () => {
   }, []);
 
   const handleScrollTop = useCallback(() => {
-    if (virtualListRef.current?.scrollToTop) {
-      virtualListRef.current.scrollToTop();
-      return;
-    }
-    virtualListRef.current?.scrollToItem(0);
+    virtualListRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, []);
 
   const toggleGroup = useCallback((group: string) => {

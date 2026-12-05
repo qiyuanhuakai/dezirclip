@@ -9,10 +9,9 @@ import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton
 import { OverlayHost } from "@deziro/ui-react/theme";
 import { sameIdOrder } from "../../../shared/lib/idOrder";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
-import { VirtualClipboardList } from "@deziro/ui-react/components/VirtualClipboardList";
-import type { VirtualListPage } from "@deziro/ui-react/patterns";
+import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
+import { HistoryList } from "../../clipboard/components/HistoryList";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
-import type { VirtualClipboardListHandle } from "../../clipboard/types";
 
 const SettingsPanel = lazy(() => import("../../settings/components/SettingsPanel"));
 const TagManager = lazy(() => import("../../tag/components/TagManager"));
@@ -55,7 +54,7 @@ interface AppMainContentProps {
   compactMode: boolean;
   selectedIndex: number;
   isKeyboardMode: boolean;
-  virtualListRef: RefObject<VirtualClipboardListHandle | null>;
+  virtualListRef: RefObject<VirtualListHandle | null>;
   handlePinnedReorder: (newOrderIds: number[]) => void;
   renderItemContent: RenderItem;
   loadMoreHistory: () => void;
@@ -309,11 +308,11 @@ const AppMainContent = ({
           </div>
         ) : (
           <div className="history-list-container">
-            <VirtualClipboardList
+            <HistoryList
               pinnedIds={orderedPinnedIds}
               onReorder={handlePinnedIdsReorder}
               draggingPinned={isDraggingPinned}
-              ref={virtualListRef}
+              listRef={virtualListRef}
               items={rows}
               compactMode={compactMode}
               selectedIndex={selectedIndex}
@@ -322,8 +321,7 @@ const AppMainContent = ({
               page={page}
               onScroll={handleListScroll}
               onScrollFrame={handleListScrollFrame}
-              hasMore={hasMore && !appendFailed}
-              isLoading={isLoadingMore}
+              footer={isLoadingMore ? t("common_loading") : hasMore && !appendFailed ? t("tag_load_more") : null}
             />
             {appendFailed && (
               <div className="history-pagination-error">

@@ -23,10 +23,10 @@ vi.mock("../../settings/components/SettingsPanel", async () => {
   return { default: React.memo(SettingsPanelMock) };
 });
 
-vi.mock("@deziro/ui-react/components/VirtualClipboardList", async () => {
+vi.mock("../../clipboard/components/HistoryList", async () => {
   const React = await import("react");
   return {
-    VirtualClipboardList: function VirtualClipboardListMock() {
+    HistoryList: function HistoryListMock() {
       mocks.virtualListSpy();
       return React.createElement("div", { "data-testid": "virtual-list" });
     }
@@ -259,7 +259,7 @@ describe("AppMainContent", () => {
     expect(document.querySelector('[data-testid="virtual-list"]')).not.toBeNull();
   });
 
-  it("keeps VirtualClipboardList in the DOM when toggling showSettings", async () => {
+  it("keeps the history list in the DOM when toggling showSettings", async () => {
     mocks.settingsPanelSpy.mockClear();
     mocks.virtualListSpy.mockClear();
 

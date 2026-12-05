@@ -169,6 +169,22 @@ html body.quick-paste #root:has(.quick-paste-window--rings)::after,
   transform: rotate(calc(var(--edge-angle) + 180deg));
 }
 
+.history-virtual-row {
+  padding-bottom: 4px;
+}
+
+.history-virtual-row--compact {
+  padding-bottom: 2px;
+}
+
+.history-virtual-footer {
+  padding: 20px;
+  text-align: center;
+  opacity: .6;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
 .history-pagination-error {
   position: absolute;
   z-index: 4;
