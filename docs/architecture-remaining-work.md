@@ -1218,6 +1218,25 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 WebView 历史卡片的 OCR 展开区
+
+DezirClip `09eea8d3` 的历史卡片使用 Deziro UI `25a7b24` 的通用展开控件。
+DezirClip 保留 OCR 状态文案、授权读取、受保护标记与拖拽处理。折叠时移除正文，
+按钮继续关联展开面板并保留键盘焦点。旧 OCR 入口沿用同一个展开实现。
+
+组件库的 Windows 和 Linux 验收均首轮通过。实际验收的合并树与产品固定提交的文件树一致。
+产品安装的 210 项编译输出与两份验收的 React 包逐项比对，仅归一化换行符。
+产品的生产 WebView 测试验证普通和受保护正文的键盘展开、授权参数、直接复制限制和折叠后的正文移除。
+[组件库验收](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47487284239) ·
+[产品源码准入](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47487811833)
+
+私有 X11 会话使用真实 WebKitGTK 和隔离 Secret Service 导入合成的 OCR 记录。
+普通正文经实际 Ctrl+C 写入隔离剪贴板，受保护正文在测试中强制选中文字后仍无法写入。
+按 Enter 折叠时正文离开页面，焦点保留在展开按钮。原始记录、两个 React 验收包和复核脚本
+保存在 `g5-ocr-disclosure-09eea8d3.zip`，SHA-256 为
+`f100726a16cf941e6131717f6f61de02f5d80ec173ebeb886319f076bf8b709e`。
+这项迁移覆盖 WebView OCR 展开区。Native 卡片和完整历史窗口的局部主题仍需继续迁移。
+
 ### G5 WebView 历史卡片右键菜单
 
 主历史和标签页卡片现在用 Deziro UI 的共用菜单引擎处理键盘、子菜单和焦点，
