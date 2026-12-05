@@ -60,7 +60,20 @@ export const applyModeClass = (root: HTMLElement, body: HTMLElement, mode: Theme
     body.classList.remove("light-mode", "dark-mode");
     root.classList.add(next);
     body.classList.add(next);
+    window.dispatchEvent(new Event("dezirclip-color-mode-applied"));
   }
+};
+
+export const getAppliedColorMode = (): ThemeMode => {
+  const classes = document.documentElement.classList;
+  if (classes.contains("dark-mode")) return "dark";
+  if (classes.contains("light-mode")) return "light";
+  return mediaSystemIsDark() ? "dark" : "light";
+};
+
+export const subscribeAppliedColorMode = (listener: () => void) => {
+  window.addEventListener("dezirclip-color-mode-applied", listener);
+  return () => window.removeEventListener("dezirclip-color-mode-applied", listener);
 };
 
 const readBootTheme = (): string => {

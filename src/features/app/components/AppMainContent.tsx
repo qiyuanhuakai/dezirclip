@@ -252,6 +252,8 @@ const AppMainContent = ({
           <div className="main-panel-view">
             <EmojiPanel
               t={t}
+              theme={theme}
+              surfaceOpacity={settingsPanelProps.surfaceOpacity}
               favorites={emojiFavorites}
               setFavorites={setEmojiFavorites}
               activeTab={emojiPanelTab}

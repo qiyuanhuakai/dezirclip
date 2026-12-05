@@ -750,13 +750,27 @@ try {
   ]);
   assert.ok(catalog.ok(), "the packaged character catalog must load");
   const emoji = page.locator(".emoji-panel");
-  await emoji.getByRole("tab", { name: "Emoji", exact: true }).focus();
+  assert.equal(await emoji.getAttribute("data-deziro-theme"), "liquid-glass");
+  assert.equal(await emoji.getAttribute("data-mode"), "dark");
+  const emojiTab = emoji.getByRole("tab", { name: "Emoji", exact: true });
+  const tabStyle = target => target.evaluate(tab => {
+    const { backgroundColor, borderWidth, borderTopLeftRadius, cursor } = getComputedStyle(tab);
+    return { backgroundColor, borderWidth, borderTopLeftRadius, cursor, width: tab.getBoundingClientRect().width };
+  });
+  const selectedTabStyle = await tabStyle(emojiTab);
+  assert.equal(selectedTabStyle.backgroundColor, "rgb(10, 132, 255)");
+  assert.equal(selectedTabStyle.borderWidth, "2px");
+  assert.equal(selectedTabStyle.borderTopLeftRadius, "9px");
+  assert.equal(selectedTabStyle.cursor, "pointer");
+  await emojiTab.focus();
   await page.keyboard.press("ArrowRight");
   const symbolsTab = emoji.getByRole("tab", { name: "Symbols", exact: true });
   assert.equal(await symbolsTab.evaluate(tab => tab === document.activeElement), true);
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "false");
   await page.keyboard.press("Enter");
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "true");
+  assert.equal((await tabStyle(symbolsTab)).backgroundColor, selectedTabStyle.backgroundColor);
+  assert.ok(Math.abs((await tabStyle(symbolsTab)).width - selectedTabStyle.width) <= 1);
   await emoji.getByRole("searchbox").fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
   const url = new URL(page.url());

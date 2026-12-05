@@ -1,0 +1,20 @@
+@import "@deziro/ui-react/styles/core.css";
+
+.emoji-panel--themed > .deziro-tabs {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.emoji-panel--themed > .deziro-tabs > [role="tab"] {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.emoji-panel--themed > .deziro-tab-panel:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}

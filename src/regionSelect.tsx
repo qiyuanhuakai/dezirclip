@@ -2,12 +2,6 @@ import { StrictMode, useEffect, useState, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { ThemeRoot, type ResolvedTheme } from "@deziro/ui-react/theme";
-import acrylic from "@deziro/ui-react/recipes/acrylic.json";
-import flatWhite from "@deziro/ui-react/recipes/macos.json";
-import liquidGlass from "@deziro/ui-react/recipes/liquid-glass.json";
-import mica from "@deziro/ui-react/recipes/mica.json";
-import retro from "@deziro/ui-react/recipes/retro.json";
-import sciFi from "@deziro/ui-react/recipes/scifi.json";
 import RegionSelectWindow from "./features/clipboard/components/RegionSelectWindow";
 import { desktopSettings } from "./shared/desktop/settings";
 import { quoteFamily } from "./shared/lib/appearanceRuntime";
@@ -18,28 +12,27 @@ import {
   mediaSystemIsDark, normalizeColorMode, resolveThemeMode, type ThemeColorMode, type ThemeMode,
 } from "./shared/lib/themePreference";
 import { fontMonoSetting } from "./shared/protocol/settings";
+import { builtinThemeRecipe } from "./shared/lib/builtinThemeRecipe";
+import { isBuiltinTheme, type BuiltinTheme } from "./shared/lib/themePackage";
 
-const presets = { acrylic, macos: flatWhite, "liquid-glass": liquidGlass, mica, retro, scifi: sciFi };
-const isBuiltin = (id: string): id is keyof typeof presets =>
-  Object.prototype.hasOwnProperty.call(presets, id);
 type ThemeChange = { theme: string; color_mode: string };
 
 function useRegionAppearance() {
   const [theme, setTheme] = useState<ResolvedTheme>(
-    () => mica.modes[mediaSystemIsDark() ? "dark" : "light"] as ResolvedTheme,
+    () => builtinThemeRecipe("mica", mediaSystemIsDark() ? "dark" : "light"),
   );
   const [fontMono, setFontMono] = useState<string>(fontMonoSetting.seedDefault);
 
   useEffect(() => {
     let active = true;
-    let selected: keyof typeof presets = "mica";
+    let selected: BuiltinTheme = "mica";
     let colorMode: ThemeColorMode = "system";
     let settingsVersion = 0;
     let themeVersion = 0;
     let modeVersion = 0;
     const cleanups: UnlistenFn[] = [];
 
-    const setMode = (mode: ThemeMode) => setTheme(presets[selected].modes[mode] as ResolvedTheme);
+    const setMode = (mode: ThemeMode) => setTheme(builtinThemeRecipe(selected, mode));
     const syncMode = () => {
       const version = ++modeVersion;
       setMode(resolveThemeMode(colorMode, mediaSystemIsDark()));
@@ -51,7 +44,7 @@ function useRegionAppearance() {
     };
     const apply = (id: string, mode: string) => {
       // Switch documents on the next open if a custom theme was just selected.
-      if (isBuiltin(id)) selected = id;
+      if (isBuiltinTheme(id)) selected = id;
       colorMode = normalizeColorMode(mode);
       syncMode();
     };

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
 import { CharacterPanel, CharacterSearch, CharacterTabs, EmojiGrid, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
+import { Tabs, type TabOption } from "@deziro/ui-react/controls";
+import { ThemeRoot } from "@deziro/ui-react/theme";
 import { captureFavoriteAccess, desktopResources } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -19,9 +21,15 @@ import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
 import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
+import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
+import "../../../styles/emoji.css";
 
 interface EmojiPanelProps {
   t: (key: string) => string;
+  theme: string;
+  surfaceOpacity: number;
   favorites: string[];
   setFavorites: (val: string[] | ((prev: string[]) => string[])) => void;
   activeTab: EmojiTab;
@@ -57,7 +65,8 @@ function FavoriteImage({ path, name, generation }: { path: string; name: string;
   return <img ref={image} decoding="async" src={src} alt={name} />;
 }
 
-const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
+const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
+  const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
   const [searchCharacters, setSearchCharacters] = useState<Awaited<ReturnType<typeof loadCharacterSearch>> | false | null>(null);
@@ -314,12 +323,20 @@ const EmojiPanel = ({ t, favorites, setFavorites, activeTab, setActiveTab, nativ
     </>
   );
   const labels = { emoji: t("emoji_tab"), symbols: t("emoji_symbols_tab"), favorites: t("emoji_favorites") };
+  const tabs: TabOption<EmojiTab>[] = (["emoji", "symbols", "favorites"] as const).map(id => ({
+    id, label: labels[id], panel: id === activeTab ? activePanel : null,
+  }));
+  if (isBuiltinTheme(theme)) {
+    return (
+      <ThemeRoot theme={builtinThemeRecipe(theme, mode)} surfaceOpacity={surfaceOpacity}
+        className="emoji-panel emoji-panel--themed" overrides={{ fontSize: undefined }}>
+        <Tabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs} focusPanel={false} />
+      </ThemeRoot>
+    );
+  }
   return (
     <CharacterPanel>
-      <CharacterTabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange}
-        tabs={(["emoji", "symbols", "favorites"] as const).map(id => ({
-          id, label: labels[id], panel: id === activeTab ? activePanel : null,
-        }))} />
+      <CharacterTabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs} />
     </CharacterPanel>
   );
 };

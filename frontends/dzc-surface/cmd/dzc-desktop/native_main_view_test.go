@@ -406,6 +406,9 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	}
 	view := ui.NewTester(n.view, 430, 420)
 	emoji := panel.results["emoji"]
+	if !panel.tabTheme.available || panel.tabTheme.id != "mica" {
+		t.Fatalf("character tabs did not load the embedded Mica recipe: %+v", panel.tabTheme)
+	}
 	if panel.visibleTab != "emoji" || emoji == nil || len(emoji.matches) == 0 {
 		t.Fatal("emoji did not populate its initial pane")
 	}
