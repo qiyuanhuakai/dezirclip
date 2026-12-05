@@ -9,8 +9,8 @@ require (
 	github.com/egoist/mygo v0.11.1
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/qiyuanhuakai/dezirclip/clients/go v0.0.0
-	github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205145934-6d01825d6920
-	github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.4.2-0.20261205145934-6d01825d6920
+	github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.4.2-0.20261205170207-2de033b26ba6
+	github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.4.2-0.20261205170207-2de033b26ba6
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.49.0
