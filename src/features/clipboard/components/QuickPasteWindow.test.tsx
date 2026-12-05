@@ -23,18 +23,6 @@ vi.mock("@tauri-apps/api/window", () => ({
 import { invoke } from "@tauri-apps/api/core";
 const mockInvoke = vi.mocked(invoke);
 
-// systemTheme re-exports the pure helpers from here, so a partial factory that
-// omits them leaves `readSystemIsDark` and friends holding undefined. The two
-// stubs below carry real behaviour rather than bare vi.fn() for that reason.
-vi.mock("../../../shared/lib/themeRuntime", () => ({
-  applyThemeClass: vi.fn(),
-  applyModeClass: vi.fn(),
-  ensureThemeCssLoaded: vi.fn(() => Promise.resolve()),
-  mediaSystemIsDark: () => false,
-  normalizeColorMode: (raw: string) =>
-    raw === "light" || raw === "dark" ? raw : "system"
-}));
-
 function makeEntry(id: number, content: string) {
   return {
     id,
@@ -68,7 +56,7 @@ describe("QuickPasteWindow", () => {
 
   it("renders entries", async () => {
     await act(async () => {
-      render(<QuickPasteWindow />);
+      render(<QuickPasteWindow setRingLayout={vi.fn()} />);
     });
 
     const items = screen.getAllByTestId("quick-paste-item");
@@ -84,7 +72,7 @@ describe("QuickPasteWindow", () => {
 
   it("keyboard nav arrow down increments activeIndex", async () => {
     await act(async () => {
-      render(<QuickPasteWindow />);
+      render(<QuickPasteWindow setRingLayout={vi.fn()} />);
     });
 
     const items = screen.getAllByTestId("quick-paste-item");
@@ -102,7 +90,7 @@ describe("QuickPasteWindow", () => {
 
   it("keyboard nav enter dispatches paste without a second hide", async () => {
     await act(async () => {
-      render(<QuickPasteWindow />);
+      render(<QuickPasteWindow setRingLayout={vi.fn()} />);
     });
 
     await act(async () => {
@@ -117,7 +105,7 @@ describe("QuickPasteWindow", () => {
 
   it("keyboard nav escape hides", async () => {
     await act(async () => {
-      render(<QuickPasteWindow />);
+      render(<QuickPasteWindow setRingLayout={vi.fn()} />);
     });
 
     await act(async () => {
@@ -135,7 +123,7 @@ describe("QuickPasteWindow", () => {
     });
 
     await act(async () => {
-      render(<QuickPasteWindow />);
+      render(<QuickPasteWindow setRingLayout={vi.fn()} />);
     });
 
     expect(screen.getByTestId("quick-paste-empty")).toBeInTheDocument();
@@ -180,7 +168,7 @@ describe("QuickPasteWindow — liquid-glass theme integration", () => {
     document.body.classList.add("theme-liquid-glass");
 
     await act(async () => {
-      render(<QuickPasteWindow />);
+      render(<QuickPasteWindow setRingLayout={vi.fn()} />);
     });
 
     // The liquid-glass rule targets body, so the cascaded value lives on body.

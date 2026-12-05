@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, useCallback, type PointerEvent } from "rea
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useBackendAppearance } from "../../../shared/hooks/useBackendAppearance";
 import { useAuxiliaryWindowReady } from "../../../shared/hooks/useAuxiliaryWindowReady";
 import { QUICK_PASTE_CATEGORIES, quickPasteCategory } from "../controller/quickPaste";
 import { useQuickPasteController, type QuickPastePlacement } from "../hooks/useQuickPasteController";
@@ -10,10 +9,12 @@ import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { PrivacyStatusBanner } from "../../../shared/components/PrivacyStatusBanner";
 import { translations } from "../../../locales";
 import { RadialMenu, SearchablePicker, type RadialDock } from "@deziro/ui-react/patterns";
-import "@deziro/ui-react/styles/components/QuickPasteWindow.css";
-import "@deziro/ui-react/styles/components/quick-paste-rings.css";
+import "./quick-paste.css";
 
-export default function QuickPasteWindow() {
+export default function QuickPasteWindow({ appearanceReady = true, setRingLayout }: {
+  appearanceReady?: boolean;
+  setRingLayout: (ring: boolean) => void;
+}) {
   const [locale, setLocale] = useState<Locale>("zh");
   const messages: Readonly<Record<string, string>> = translations[locale];
   const t = (key: string) => messages[key] ?? key;
@@ -43,7 +44,7 @@ export default function QuickPasteWindow() {
   const { controller, view, ready } = useQuickPasteController(applyPlacement);
   const { ring, rows: filtered, activeIndex, category: activeCategory, query: searchQuery, slots: entrySlots } = view;
 
-  useBackendAppearance(ring);
+  useEffect(() => { setRingLayout(ring); }, [ring, setRingLayout]);
   const previewLabel = (entry: ClipboardEntry) => {
     const label = QUICK_PASTE_CATEGORIES.find(([kind]) => kind === quickPasteCategory(entry.content_type))?.[1];
     return entry.preview?.trim() || (label ? t(label) : "—");
@@ -156,7 +157,7 @@ export default function QuickPasteWindow() {
     };
   }, [controller, copyOnly, dock, ring]);
 
-  useAuxiliaryWindowReady(ready);
+  useAuxiliaryWindowReady(ready && appearanceReady);
 
   return (
     <div className={ring ? "quick-paste-window quick-paste-window--rings" : "quick-paste-window"}

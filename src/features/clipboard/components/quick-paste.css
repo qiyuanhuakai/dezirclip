@@ -1,0 +1,143 @@
+@import "@deziro/ui-react/styles/components/QuickPasteWindow.css";
+@import "@deziro/ui-react/styles/components/quick-paste-rings.css";
+
+.quick-paste-window__hint {
+  flex: 0 0 auto;
+  color: var(--dc-text-secondary);
+  font: 12px var(--dc-font-ui);
+  text-align: center;
+}
+
+.quick-paste-window.quick-paste-window--rings {
+  position: relative;
+  padding: 0;
+  gap: 0;
+}
+
+/* Theme shells and imported materials must never paint between the sectors. */
+html:has(.quick-paste-window--rings),
+html:has(.quick-paste-window--rings) body.quick-paste,
+html body.quick-paste #root:has(.quick-paste-window--rings),
+.quick-paste-window.quick-paste-window--rings {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html:has(.quick-paste-window--rings)::before,
+html:has(.quick-paste-window--rings)::after,
+html body.quick-paste #root:has(.quick-paste-window--rings)::after,
+.quick-paste-window.quick-paste-window--rings::before,
+.quick-paste-window.quick-paste-window--rings::after {
+  content: none !important;
+}
+
+.quick-paste-ring-grip {
+  position: absolute;
+  z-index: 1;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  width: 48px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  cursor: move;
+  touch-action: none;
+  border-radius: 12px;
+  background: var(--floating-texture), var(--floating-fill);
+  box-shadow: var(--floating-frame);
+  color: var(--dc-text-primary);
+}
+
+.quick-paste-ring-grip[data-dock="left"] {
+  left: 5px;
+  translate: 0 -50%;
+}
+
+.quick-paste-ring-grip[data-dock="right"] {
+  left: auto;
+  right: 5px;
+  translate: 0 -50%;
+}
+
+.quick-paste-ring-grip[data-dock="top"] {
+  top: 5px;
+  translate: -50% 0;
+}
+
+.quick-paste-ring-grip span {
+  width: 21px;
+  height: 14px;
+  opacity: .64;
+  background: radial-gradient(circle, currentColor 1.5px, transparent 2px) 0 0 / 7px 7px;
+  pointer-events: none;
+}
+
+.quick-paste-edge-toggle {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 22px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--dc-text-primary);
+  background: var(--floating-texture), var(--floating-fill);
+  box-shadow: var(--floating-frame);
+}
+
+.quick-paste-edge-toggle[data-dock="top"] {
+  top: 40px;
+  left: calc(50% - 15px);
+  --edge-angle: 225deg;
+}
+
+.quick-paste-edge-toggle[data-dock="left"] {
+  top: calc(50% - 11px);
+  left: 56px;
+  --edge-angle: 135deg;
+}
+
+.quick-paste-edge-toggle[data-dock="right"] {
+  top: calc(50% - 11px);
+  right: 56px;
+  --edge-angle: -45deg;
+}
+
+.quick-paste-edge-toggle.quick-paste-edge-toggle--tucked {
+  inset: 0;
+  /* The remapped GTK window can briefly report the old ring size. */
+  width: min(100%, 24px);
+  height: min(100%, 76px);
+}
+
+.quick-paste-edge-toggle--tucked[data-dock="top"] {
+  width: min(100%, 76px);
+  height: min(100%, 24px);
+}
+
+.quick-paste-edge-toggle:hover,
+.quick-paste-edge-toggle:focus-visible {
+  background: var(--dc-surface-hover);
+}
+
+.quick-paste-edge-toggle span {
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(var(--edge-angle));
+}
+
+.quick-paste-edge-toggle--tucked span {
+  transform: rotate(calc(var(--edge-angle) + 180deg));
+}
+
+.quick-paste-window__picker {
+  display: contents;
+}

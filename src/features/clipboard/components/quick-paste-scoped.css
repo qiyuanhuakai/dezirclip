@@ -1,0 +1,187 @@
+/* This document is a transparent host for the list or the clipped sectors. */
+.quick-paste-document,
+.quick-paste-theme {
+  width: 100%;
+  height: 100%;
+}
+
+.quick-paste-theme {
+  --quick-paste-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --dc-font-ui: var(--quick-paste-font-override, var(--quick-paste-font));
+  --dc-text-primary: var(--deziro-text);
+  --dc-text-secondary: var(--deziro-muted);
+  --text-secondary: var(--deziro-muted);
+  --dc-border: var(--deziro-border);
+  --dc-accent: var(--deziro-accent);
+  --dc-text-on-accent: var(--deziro-on-accent);
+  --dc-surface-input: var(--deziro-surface);
+  --dc-surface-hover: var(--deziro-selected);
+  --dc-accent-soft: var(--deziro-selected);
+  --scrollbar-thumb-bg: color-mix(in srgb, var(--deziro-muted) 28%, transparent);
+  --scrollbar-thumb-hover-bg: color-mix(in srgb, var(--deziro-muted) 55%, transparent);
+  --radius-pill: 9999px;
+  --font-size-md: 14px;
+  --dzc-surface-transition-ms: var(--deziro-transition);
+  --dzc-surface-transition-curve: ease;
+
+  --quick-paste-tint: var(--deziro-background);
+  --quick-paste-frame: var(--deziro-border);
+  --quick-paste-radius: 8px;
+  --quick-paste-material-texture: linear-gradient(transparent, transparent);
+  font-family: var(--dc-font-ui);
+  color: var(--deziro-text);
+}
+
+.quick-paste-theme .quick-paste-window {
+  --floating-fill: color-mix(in srgb, var(--quick-paste-tint) calc(var(--floating-opacity) * 100%), transparent);
+  --floating-texture: var(--quick-paste-material-texture);
+  --floating-radius: var(--quick-paste-radius);
+  --floating-frame: inset 0 0 0 1px var(--quick-paste-frame);
+}
+
+/* Layer the Windows backdrop behind the list. The ring has no native backdrop,
+   so each clipped sector paints the full floating tint instead. */
+.quick-paste-theme[data-deziro-theme="mica"] {
+  --quick-paste-dwm-power: 2;
+  --quick-paste-tint: #fcfcfc;
+  --quick-paste-material-texture:
+    radial-gradient(140% 110% at 0% 0%, #ffffff3d 0%, #ffffff08 60%, transparent 100%),
+    linear-gradient(145deg, #ffffff1f 0%, #ffffff08 100%);
+}
+
+.quick-paste-theme[data-deziro-theme="mica"][data-mode="dark"] {
+  --quick-paste-tint: #141414;
+  --quick-paste-material-texture:
+    repeating-linear-gradient(0deg, transparent 0 2px, #ffffff05 2px 4px),
+    repeating-linear-gradient(90deg, transparent 0 2px, #ffffff05 2px 4px);
+}
+
+.quick-paste-theme[data-deziro-theme="acrylic"] {
+  --quick-paste-dwm-power: 3;
+  --quick-paste-tint: white;
+  --quick-paste-material-texture:
+    linear-gradient(135deg, #ffffff47 0%, #ffffff0f 50%, transparent 100%),
+    linear-gradient(225deg, #ffffff29 0%, #ffffff0a 100%);
+}
+
+.quick-paste-theme[data-deziro-theme="acrylic"][data-mode="dark"] {
+  --quick-paste-tint: #191919;
+  --quick-paste-material-texture:
+    repeating-linear-gradient(0deg, transparent 0 3px, #ffffff04 3px 6px),
+    repeating-linear-gradient(90deg, transparent 0 3px, #ffffff04 3px 6px),
+    linear-gradient(145deg, #ffffff0a 0%, transparent 60%);
+}
+
+@supports (opacity: pow(.5, 2)) {
+  .quick-paste-document[data-windows11]
+    :is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"]) .quick-paste-window:not(.quick-paste-window--rings) {
+    --floating-fill: color-mix(in srgb, var(--quick-paste-tint)
+      calc(pow(var(--floating-opacity), var(--quick-paste-dwm-power)) * 100%), transparent);
+  }
+}
+
+.quick-paste-theme:is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"]) .quick-paste-window__item--active {
+  box-shadow: inset 3px 0 var(--deziro-accent);
+}
+
+.quick-paste-theme[data-deziro-theme="macos"] {
+  --quick-paste-radius: 12px;
+  --quick-paste-top: white;
+  --quick-paste-bottom: #f5f7fa;
+}
+
+.quick-paste-theme:is([data-deziro-theme="macos"], [data-deziro-theme="liquid-glass"]) {
+  --quick-paste-font: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+}
+
+.quick-paste-theme[data-deziro-theme="macos"][data-mode="dark"] {
+  --quick-paste-top: #282a31;
+  --quick-paste-bottom: #1d1f24;
+}
+
+.quick-paste-theme[data-deziro-theme="macos"] .quick-paste-window {
+  --floating-fill: linear-gradient(
+    color-mix(in srgb, var(--quick-paste-top) calc(var(--floating-opacity) * 100%), transparent),
+    color-mix(in srgb, var(--quick-paste-bottom) calc(var(--floating-opacity) * 100%), transparent));
+}
+
+.quick-paste-theme[data-deziro-theme="liquid-glass"] {
+  --quick-paste-radius: 14px;
+  --quick-paste-tint: white;
+  --quick-paste-frame: #ffffff80;
+  --quick-paste-edge-bottom: #00000008;
+  --quick-paste-material-texture:
+    radial-gradient(ellipse 80% 50% at 20% 10%, #ffffff1f 0%, transparent 70%),
+    radial-gradient(ellipse 60% 40% at 80% 90%, #ffffff0f 0%, transparent 70%),
+    linear-gradient(180deg, #ffffff14 0%, transparent 40%, #ffffff0a 100%);
+}
+
+.quick-paste-theme[data-deziro-theme="liquid-glass"][data-mode="dark"] {
+  --quick-paste-tint: #191c26;
+  --quick-paste-frame: #ffffff14;
+  --quick-paste-edge-bottom: #00000026;
+}
+
+.quick-paste-theme[data-deziro-theme="liquid-glass"] .quick-paste-window {
+  --floating-frame: inset 0 0 0 1px var(--quick-paste-frame), inset 0 -1px var(--quick-paste-edge-bottom);
+}
+
+.quick-paste-theme[data-deziro-theme="retro"] {
+  --quick-paste-font: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", monospace;
+  --quick-paste-radius: 0px;
+  --quick-paste-tint: #e8e8e8;
+  --quick-paste-frame: #373737;
+}
+
+.quick-paste-theme[data-deziro-theme="retro"][data-mode="dark"] {
+  --quick-paste-tint: #1f1f1f;
+  --quick-paste-frame: black;
+}
+
+.quick-paste-theme[data-deziro-theme="retro"] .quick-paste-window {
+  --floating-frame: inset 0 0 0 2px var(--quick-paste-frame), inset -4px -4px var(--quick-paste-frame);
+}
+
+.quick-paste-theme[data-deziro-theme="scifi"] {
+  --quick-paste-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+  --quick-paste-tint: #f5faff;
+  --quick-paste-frame: #2de9b866;
+}
+
+.quick-paste-theme[data-deziro-theme="scifi"][data-mode="dark"] {
+  --quick-paste-tint: #080e1e;
+  --quick-paste-frame: #2de9ff61;
+}
+
+.quick-paste-theme .privacy-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--deziro-text);
+  background: var(--deziro-surface);
+  border-bottom: 1px solid var(--deziro-border);
+  font-size: 12px;
+}
+
+.quick-paste-theme .privacy-status-banner button {
+  padding: 4px 8px;
+  border: var(--deziro-border-width) solid var(--deziro-border);
+  border-radius: var(--deziro-radius);
+  background: var(--deziro-popup);
+  color: var(--deziro-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.quick-paste-theme .privacy-status-banner button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.quick-paste-theme .privacy-status-banner button:focus-visible {
+  outline: 2px solid var(--deziro-focus);
+  outline-offset: 2px;
+}

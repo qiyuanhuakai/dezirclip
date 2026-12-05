@@ -14,8 +14,22 @@ static REGION_SELECT_ACTIVITY_MS: AtomicU64 = AtomicU64::new(0);
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(0);
 static QUICK_PASTE_INSTANCE: AuxiliaryInstance = AuxiliaryInstance::new();
 static REGION_SELECT_INSTANCE: AuxiliaryInstance = AuxiliaryInstance::new();
-const SCOPED_REGION_PATH: &str = "region-select.html";
-const LEGACY_REGION_ROUTE: &str = "index.html?window=region-select";
+
+fn scoped_document(label: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    match label {
+        "region-select" => Some((
+            "region-select.html",
+            "region-select.html",
+            "index.html?window=region-select",
+        )),
+        "quick-paste" => Some((
+            "quick-paste.html",
+            "quick-paste.html?window=quick-paste",
+            "index.html?window=quick-paste",
+        )),
+        _ => None,
+    }
+}
 
 struct AuxiliaryInstance {
     generation: AtomicU64,
@@ -77,7 +91,7 @@ fn append_instance_query(url: &str, generation: u64) -> String {
     format!("{path}{separator}instance={generation}{suffix}")
 }
 
-fn build_window(app: &AppHandle, label: &str, legacy_region: bool) -> Result<WebviewWindow, String> {
+fn build_window(app: &AppHandle, label: &str, legacy_route: Option<&str>) -> Result<WebviewWindow, String> {
     let mut config = app
         .config()
         .app
@@ -91,9 +105,9 @@ fn build_window(app: &AppHandle, label: &str, legacy_region: bool) -> Result<Web
         // Its show path restores monitor geometry before making it visible.
         config.width = 1.0;
         config.height = 1.0;
-        if legacy_region {
-            config.url = WebviewUrl::App(LEGACY_REGION_ROUTE.into());
-        }
+    }
+    if let Some(route) = legacy_route {
+        config.url = WebviewUrl::App(route.into());
     }
     #[cfg(target_os = "linux")]
     if label == "quick-paste" || label == "region-select" && dzc_platform::runtime::is_native_wayland() {
@@ -120,27 +134,33 @@ fn build_window(app: &AppHandle, label: &str, legacy_region: bool) -> Result<Web
         .map_err(|err| format!("Failed to build auxiliary window '{label}': {err}"))
 }
 
-fn uses_legacy_region_theme(app: &AppHandle) -> bool {
+fn uses_imported_theme(app: &AppHandle) -> bool {
     app.try_state::<HistoryService>()
         .and_then(|db| db.desktop_setting("app.theme").ok().flatten())
         .is_some_and(|theme| theme.starts_with("custom:"))
 }
 
-fn sync_region_document(window: &WebviewWindow, legacy: bool) -> Result<(), String> {
+fn sync_scoped_document(
+    window: &WebviewWindow,
+    scoped_path: &str,
+    route: &str,
+    legacy: bool,
+) -> Result<(), String> {
     if window.is_visible().map_err(|error| error.to_string())? {
         return Ok(());
     }
     let url = window.url().map_err(|error| error.to_string())?;
-    if url.path().ends_with(SCOPED_REGION_PATH) != legacy {
+    if url.path().ends_with(scoped_path) != legacy {
         return Ok(());
     }
     let generation = NEXT_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-    let route = if legacy { LEGACY_REGION_ROUTE } else { SCOPED_REGION_PATH };
     let url = url.join(&append_instance_query(route, generation)).map_err(|error| error.to_string())?;
     // Keep the same native window. Destroyed selectors invalidate all capture
     // sessions, including a newer request already preparing its own frame.
     window.navigate(url).map_err(|error| error.to_string())?;
-    REGION_SELECT_INSTANCE.expect(generation);
+    if let Some(instance) = instance(window.label()) {
+        instance.expect(generation);
+    }
     Ok(())
 }
 
@@ -210,16 +230,20 @@ pub fn with_window<T>(
     let _guard = WINDOW_OPERATIONS
         .lock()
         .map_err(|err| format!("Auxiliary window lock poisoned: {err}"))?;
-    let is_region = label == "region-select";
-    let legacy_region = is_region && uses_legacy_region_theme(app);
+    let document = scoped_document(label);
+    let legacy = document.is_some() && uses_imported_theme(app);
     let (window, created) = match app.get_webview_window(label) {
         Some(window) => {
-            if is_region {
-                sync_region_document(&window, legacy_region)?;
+            if let Some((path, scoped_route, legacy_route)) = document {
+                let route = if legacy { legacy_route } else { scoped_route };
+                sync_scoped_document(&window, path, route, legacy)?;
             }
             (window, false)
         }
-        None => (build_window(app, label, legacy_region)?, true),
+        None => {
+            let legacy_route = document.and_then(|(_, _, route)| legacy.then_some(route));
+            (build_window(app, label, legacy_route)?, true)
+        }
     };
     wait_until_ready(label)?;
     action(&window, created)

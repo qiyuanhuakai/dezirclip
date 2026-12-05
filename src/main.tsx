@@ -6,7 +6,7 @@ import { installPrivacyNativeCopyGuard } from "./shared/lib/privacyNativeCopy";
 
 const App = lazy(() => import("./App"));
 const CompactPreviewWindow = lazy(() => import("./features/clipboard/components/CompactPreviewWindow"));
-const QuickPasteWindow = lazy(() => import("./features/clipboard/components/QuickPasteWindow"));
+const QuickPasteWindow = lazy(() => import("./features/clipboard/components/LegacyQuickPasteWindow"));
 const RegionSelectWindow = lazy(() => import("./features/clipboard/components/LegacyRegionSelectWindow"));
 
 // Theme and colour mode go on <html>/<body> before React renders, so the first

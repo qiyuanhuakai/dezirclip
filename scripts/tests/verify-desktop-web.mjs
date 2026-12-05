@@ -19,7 +19,9 @@ try {
     const params = new URLSearchParams(location.search);
     const customRegion = params.get("window") === "region-select";
     const region = customRegion || location.pathname.endsWith("/region-select.html");
-    const theme = customRegion ? "custom:smoke-region" : params.has("drag") ? "mica" : "liquid-glass";
+    const customQuickPaste = params.get("window") === "quick-paste" && !location.pathname.endsWith("/quick-paste.html");
+    const theme = customRegion ? "custom:smoke-region" : customQuickPaste
+      ? "custom:smoke-quick" : params.has("drag") ? "mica" : "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", "dark");
     const row = (id, preview, is_pinned) => ({
@@ -343,6 +345,10 @@ try {
             ...(customRegion ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-region", name: "Smoke region", base: "mica",
               css: ":root, body { --surface-overlay-bg: rgba(0, 0, 0, 0.33); }",
+            }]) } : {}),
+            ...(customQuickPaste ? { "app.custom_themes": JSON.stringify([{
+              format: "dezirclip-theme", version: 1, id: "smoke-quick", name: "Smoke quick paste", base: "mica",
+              css: "body.theme-custom .quick-paste-window { --floating-fill: rgb(12 34 56); }",
             }]) } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
@@ -1156,7 +1162,9 @@ try {
   url.searchParams.delete("thumbnails");
   url.searchParams.set("window", "quick-paste");
   url.searchParams.set("instance", "1");
-  await page.goto(url.href);
+  const scopedQuickURL = new URL("/quick-paste.html", url);
+  scopedQuickURL.search = url.search;
+  await page.goto(scopedQuickURL.href);
   await page.waitForFunction(() => window.__dezirclipSmokeQuickReady === true, undefined, { timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("list", "91"));
   const quickSearch = page.getByTestId("quick-paste-search");
@@ -1226,6 +1234,49 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeQuickPastes.at(-1)),
     { entryId: 91, expectedHostInstanceId: "web-smoke", expectedPresentationRevision: "94" });
   await page.setViewportSize(fullViewport);
+  const quickTheme = page.locator(".quick-paste-theme");
+  const quickSurface = page.locator(".quick-paste-window");
+  assert.equal(await quickTheme.getAttribute("data-deziro-theme"), "liquid-glass");
+  assert.equal(await quickTheme.getAttribute("data-mode"), "dark");
+  assert.deepEqual(await page.evaluate(() => ({
+    html: document.documentElement.className,
+    body: document.body.className,
+    adopted: document.adoptedStyleSheets.length,
+    mainStyles: Array.from(document.styleSheets).some(sheet =>
+      Array.from(sheet.cssRules).some(rule => rule.selectorText?.includes(".history-virtual-row"))),
+  })), { html: "", body: "quick-paste", adopted: 0, mainStyles: false });
+  for (const theme of ["mica", "acrylic", "macos", "liquid-glass", "retro", "scifi"]) {
+    for (const mode of ["light", "dark"]) {
+      await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
+      await page.locator(`.quick-paste-theme[data-deziro-theme="${theme}"][data-mode="${mode}"]`).waitFor();
+      await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("list", "95"));
+      await quickSearch.waitFor();
+      const listFill = await quickSurface.evaluate(el => getComputedStyle(el).getPropertyValue("--floating-fill"));
+      assert.ok(listFill.trim(), theme + " " + mode + " must have a list fill");
+      const listPaint = await quickSurface.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.backgroundColor, style.backgroundImage];
+      });
+      assert.notEqual(listPaint[1], "none");
+      await page.evaluate(() => window.__dezirclipSmokeShowQuickPaste("ring", "96"));
+      const sector = page.locator(".quick-paste-ring__empty-sector").first();
+      await sector.waitFor({ state: "attached" });
+      assert.deepEqual(await sector.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.backgroundColor, style.backgroundImage];
+      }), listPaint);
+      assert.deepEqual(await quickSurface.evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.backdropFilter];
+      }), ["rgba(0, 0, 0, 0)", "none", "none", "none"]);
+    }
+  }
+  await page.goto(url.href);
+  await page.waitForFunction(() => window.__dezirclipSmokeQuickReady === true);
+  await quickSearch.waitFor();
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
+  assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(12, 34, 56)");
+  console.log("Verified the isolated Quick Paste document in both modes of all six themes and the imported CSS route");
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control";
   await page.goto(diagnosticURL.href);

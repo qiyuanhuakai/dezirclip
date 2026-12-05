@@ -32,7 +32,7 @@
         "label": "quick-paste",
         "create": false,
         "title": "",
-        "url": "index.html?window=quick-paste",
+        "url": "quick-paste.html?window=quick-paste",
         "width": 480,
         "height": 360,
         "resizable": false,

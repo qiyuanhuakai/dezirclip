@@ -28,7 +28,7 @@ export function readWindowAppearance(settings: Record<string, string>) {
 type AppearanceSettings = ReturnType<typeof readWindowAppearance>;
 type ThemeRequest = { selection: ThemeSelection; stylesApplied: boolean; failed: boolean };
 
-interface WindowAppearancePorts {
+export interface WindowAppearancePorts {
   applyOverrides(settings: AppearanceSettings["overrides"]): void;
   loadStyles(theme: string): Promise<unknown>;
   applyTheme(theme: string): void;

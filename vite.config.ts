@@ -68,6 +68,7 @@ export default defineConfig(async ({ mode }) => {
       rollupOptions: mygo ? undefined : {
         input: {
           main: fileURLToPath(new URL("./index.html", import.meta.url)),
+          quickPaste: fileURLToPath(new URL("./quick-paste.html", import.meta.url)),
           regionSelect: fileURLToPath(new URL("./region-select.html", import.meta.url)),
         },
       },

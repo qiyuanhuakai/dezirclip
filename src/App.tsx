@@ -57,6 +57,7 @@ import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/use
 import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscribePrivacyInvalidation } from "./shared/lib/privacySession";
 import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
+import "@deziro/ui-react/styles/components/privacy.css";
 import { PrivacyStatusBanner } from "./shared/components/PrivacyStatusBanner";
 import type { ServiceStatus } from "./shared/protocol/wire";
 import type { ClipboardEntry } from "./shared/types";
