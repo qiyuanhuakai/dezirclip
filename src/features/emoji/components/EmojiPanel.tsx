@@ -67,6 +67,7 @@ function FavoriteImage({ path, name, generation }: { path: string; name: string;
 
 const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
+  const scoped = isBuiltinTheme(theme);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
   const [searchCharacters, setSearchCharacters] = useState<Awaited<ReturnType<typeof loadCharacterSearch>> | false | null>(null);
@@ -260,7 +261,7 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
     <>
       {sendNotice !== "idle" && <div role="status">{t(sendNotice)}</div>}
       {activeTab !== "favorites" && <>
-        <CharacterSearch value={query} label={t("emoji_search")}
+        <CharacterSearch scoped={scoped} value={query} label={t("emoji_search")}
           onChange={value => { setQuery(value); setLimit(characterPageSize); }} />
         <EmojiGrid groups={visibleGroups}
           empty={searchCharacters === null ? t("common_loading") : searchCharacters ? t("emoji_search_empty") : t("emoji_catalog_load_failed")}
@@ -326,7 +327,7 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
   const tabs: TabOption<EmojiTab>[] = (["emoji", "symbols", "favorites"] as const).map(id => ({
     id, label: labels[id], panel: id === activeTab ? activePanel : null,
   }));
-  if (isBuiltinTheme(theme)) {
+  if (scoped) {
     return (
       <ThemeRoot theme={builtinThemeRecipe(theme, mode)} surfaceOpacity={surfaceOpacity}
         className="emoji-panel emoji-panel--themed" overrides={{ fontSize: undefined }}>

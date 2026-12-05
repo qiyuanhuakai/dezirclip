@@ -5,7 +5,6 @@
 @import "@deziro/ui-react/styles/components/compact-mode.css";
 @import "@deziro/ui-react/styles/components/compact-preview.css";
 @import "@deziro/ui-react/styles/components/empty-state.css";
-@import "@deziro/ui-react/styles/components/emoji.css";
 @import "@deziro/ui-react/styles/components/FilterChips.css";
 @import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
 @import "@deziro/ui-react/styles/components/item-context-menu.css";

@@ -25,7 +25,11 @@ const SettingsPanel = lazy(async () => {
   return panel;
 });
 const TagManager = lazy(() => import("../../tag/components/TagManager"));
-const EmojiPanel = lazy(() => import("../../emoji/components/EmojiPanel"));
+const EmojiPanel = lazy(async () => {
+  const panel = await import("../../emoji/components/EmojiPanel");
+  restoreImportedThemeOrder();
+  return panel;
+});
 
 type SettingsPanelProps = ComponentProps<
   typeof import("../../settings/components/SettingsPanel").default

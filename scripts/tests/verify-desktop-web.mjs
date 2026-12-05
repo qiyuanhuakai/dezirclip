@@ -375,7 +375,8 @@ try {
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
-                ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }",
+                ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
+                ".emoji-btn { color: rgb(111, 22, 77); }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
@@ -861,6 +862,9 @@ try {
   await restore.waitFor({ state: "detached", timeout: 5000 });
   await page.getByText("DB Path", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  const characterStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
+    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".emoji-grid")));
+  assert.equal(await characterStylesLoaded(), false, "history and Settings should defer character styles");
   const [catalog] = await Promise.all([
     page.waitForResponse(response => /\/assets\/emoji-[^/]+\.json$/.test(response.url()), { timeout: 5000 }),
     page.getByTitle("Stickers", { exact: true }).click({ timeout: 5000 }),
@@ -869,6 +873,7 @@ try {
   const emoji = page.locator(".emoji-panel");
   assert.equal(await emoji.getAttribute("data-deziro-theme"), "liquid-glass");
   assert.equal(await emoji.getAttribute("data-mode"), "dark");
+  assert.equal(await characterStylesLoaded(), true);
   const emojiTab = emoji.getByRole("tab", { name: "Emoji", exact: true });
   const tabStyle = target => target.evaluate(tab => {
     const { backgroundColor, borderWidth, borderTopLeftRadius, cursor } = getComputedStyle(tab);
@@ -897,8 +902,31 @@ try {
   }).map(tab => tab.textContent));
   assert.deepEqual(wrappedLabels, []);
   await page.setViewportSize(characterViewport);
-  await emoji.getByRole("searchbox").fill("slnted equal");
+  const characterSearch = emoji.getByRole("searchbox");
+  await characterSearch.fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
+  assert.equal(await characterSearch.evaluate(input => input.classList.contains("deziro-field-input")), true);
+  const readCharacterPaint = () => emoji.evaluate(panel => [
+    [".deziro-search-input", "backgroundColor", "borderTopColor", "color"],
+    [".emoji-group-title", "borderBottomColor", "color"],
+    [".emoji-btn", "borderTopLeftRadius", "color"],
+  ].map(([selector, ...properties]) => {
+    const style = getComputedStyle(panel.querySelector(selector));
+    return properties.map(property => style[property]);
+  }));
+  const characterPaint = await readCharacterPaint();
+  await page.evaluate(() => {
+    document.body.style.setProperty("--bg-element", "#ff00ff");
+    document.body.style.setProperty("--text-primary", "#ff00ff");
+    document.body.style.setProperty("--border-dark", "#ff00ff");
+  });
+  try {
+    assert.deepEqual(await readCharacterPaint(), characterPaint);
+  } finally {
+    await page.evaluate(() => {
+      for (const name of ["--bg-element", "--text-primary", "--border-dark"]) document.body.style.removeProperty(name);
+    });
+  }
   const url = new URL(page.url());
   url.searchParams.set("os", "windows");
   await page.goto(url.href);
@@ -2096,6 +2124,17 @@ try {
   assert.equal(await importedBackup.locator(".data-modal-content").evaluate(panel => getComputedStyle(panel).borderRadius), "19px");
   await page.keyboard.press("Escape");
   await importedBackup.waitFor({ state: "detached" });
+  await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await characterStylesLoaded(), false);
+  await page.getByTitle("Stickers", { exact: true }).click();
+  const importedCharacters = page.locator(".emoji-panel");
+  await importedCharacters.getByRole("searchbox").waitFor();
+  assert.equal(await importedCharacters.getAttribute("data-deziro-theme"), null);
+  await page.waitForFunction(() => {
+    const glyph = document.querySelector(".emoji-btn");
+    return glyph && getComputedStyle(glyph).color === "rgb(111, 22, 77)";
+  });
+  assert.equal(await themeLink.count(), 1);
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

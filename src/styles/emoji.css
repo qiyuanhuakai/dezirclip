@@ -1,4 +1,9 @@
 @import "@deziro/ui-react/styles/core.css";
+@import "@deziro/ui-react/styles/components/emoji.css";
+
+.emoji-panel--themed .deziro-search-input {
+  min-block-size: 41px;
+}
 
 .emoji-panel--themed > .deziro-tabs {
   flex: none;
