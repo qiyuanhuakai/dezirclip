@@ -998,8 +998,23 @@ PR 验收的临时合并提交 `6f8e3da` 与候选 `13d045c` 的源码树一致�
 2,000 与 100,000 条记录仍各只挂载 13 个 React 行、构建 28 个 Native 行。
 归档 `g7-a06-13d045c-evidence.zip` 收录两个实测包及原始记录，SHA-256 为
 `fa1e74b7828f265c2b66f1bd96a5f3e3f482fe0a13d3a0847c525fe4d0933e4a`。这项证据覆盖独立列表。
-DezirClip 产品依赖仍指向 `ce8afe3`，产品窗口的主题切换和实际发行仍待复验。
+当时 DezirClip 产品依赖仍指向 `ce8afe3`。主历史的接入见下方。
 [组件库验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47465562342)
+
+### G5 WebView 主历史从设置返回
+
+DezirClip `1f677fc8` 在打开设置、标签或表情页前记录当前主历史条目，返回时恢复行内位置。
+`ae27eb6f` 将 React 依赖固定到组件库 `a4f7e08`。此版本只保留条目 ID、原索引和行内比例，
+隐藏期间新增一条记录后仍按 ID 恢复。两个平台的独立包消费验收均首轮通过。
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47469296843)
+
+生产 WebView 验收在列表中段打开设置、切换紧凑模式，再关闭设置。旧版本无法满足
+恢复断言，更新后在稳定的动画帧内确认了同一条目、缩短后的行高和行内比例。随后原有的
+分页失败、重试和回到顶部操作通过。验收范围为生产前端产物和 Chromium 驱动的桌面行为。
+`ae27eb6f` 的开发 CI 首轮用时 4 分 25 秒，前端 116 个文件、628 项测试通过。
+归档 `g5-webview-history-restore-evidence.zip` 保存旧版失败记录、两轮产品报告及对应组件包，
+SHA-256 为 `ebbcdd4a0b7f51ee7b05a5845cc6bf53269e87c1e21aca71a45839f1c33bf8c6`。
+[DezirClip 开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47469865928)
 
 ### 组件库 G6 发行包验证
 
