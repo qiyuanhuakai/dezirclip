@@ -1516,6 +1516,27 @@ SHA-256 为 `bbb796c3cc8418981c7be733e1c6e924df364ef0e9de168f4c07b6cef12e7002`�
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47510558934) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47510397981)
 
+### G3 字体与默认应用的可搜索下拉
+
+DezirClip `f5aa406e` 使用组件库 `6749256` 的公开 ComboBox 渲染界面字体、等宽字体
+和六类默认应用。旧 ThemedSelect 转发到同一实现。模糊索引在首次非空搜索时建立，
+查询前后的空格不影响匹配，打开列表时按实际缩放换算选中项的滚动距离。默认应用的
+继承值、路径保存和字体选择的持久化仍由产品负责。
+
+独立包消费者在嵌套 RTL 对话框中验证局部浮层、禁用项、空查询、模糊搜索、
+模拟 IME 组合期间按 Enter、确认选择和 Escape 焦点恢复。生产浏览器测试验证两种字体
+的选项和保存请求，以及用中文搜索应用并保存其路径。
+
+Windows WebView2 `158.0.4370.61` 实测使用 234 × 340 CSS px 的 Liquid Glass 浅色
+窗口和隔离 Service。Arial 和 Consolas 的选项以相应字体预览，选择后从隔离数据库
+读回两项设置。默认应用下拉使用设置浮层，Escape 保留输入焦点，恢复系统默认后
+数据库中的应用覆盖值为空。
+
+证据归档为 `g5-combo-box-f5aa406e.zip`，SHA-256 为
+`4ec365888ccf08a3283d19f877ef8a84ea5d679be2583d9604590e54d18a2e9e`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47511877236) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47511627531)
+
 ### G3 表单字段
 
 组件库 `acef3c3` 让 Web 通用字段和备份字段共用标签及错误关联，保留密码掩码、
