@@ -1218,6 +1218,26 @@ Service，二维码预览实际复制 SVG。该私有 Service 在验收退出时
 完整固定窗口场景的托盘显隐断言在迁移前后的本地构建中均失败。这里的
 实测结论覆盖 Native 卡片菜单。Windows 实机菜单仍待验收。
 
+### G5 双端标签批量选择
+
+DezirClip `2ae5b115` 固定 Deziro UI `5e1c40c`。WebView 与 MyGo Native
+的标签行和批量工具栏接入通用控件。行目标与复选框共享受控选择状态，批量栏宣布
+选中数量。产品仍负责作用域、选中集合、隐私揭示和删除确认。兼容入口也使用
+同一控件。独立图纸归档示例覆盖单项选择、禁用项、批量操作及选中时的内容交互。
+
+WebView 生产构建验证 Enter 与空格切换单条、全选，并在显示和隐藏受保护内容时
+保留批量选择。在独立 X11 及真实 Rust Service 上，MyGo Native 验证键盘操作
+复选框与整行、全选、清空及同时开启显示全部，历史内容和原窗口 ID 保留。
+Windows x64 已通过构建，Windows GUI 操作仍待实测。证据包
+`g5-tag-selection-2ae5b115.zip` 的 SHA-256 为
+`4bbc6dfc854908d4e3ad3dadc702fedef7a963e013927078ff8ceeeaa338e011`。
+
+本次 React Git 依赖由 `pnpm run deps:deziro-react` 更新。命令按现有
+Frontend 规则补齐归档的子包路径，该提交的空 store 冻结安装和独立
+构建均通过。[依赖更新说明](ci.md#更新-deziro-ui-react-的-git-依赖) ·
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47502980381) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47502771986)
+
 ### G5 双端预览工具栏
 
 DezirClip `cd657bbc` 固定 Deziro UI `c3eb2a5`。WebView 与 MyGo Native
