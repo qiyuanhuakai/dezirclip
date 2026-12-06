@@ -111,6 +111,8 @@ try {
       "app.font_main": "", "app.font_mono": "", "app.text": "",
     };
     window.__dezirclipSmokeSelectWrites = selectWrites;
+    let releaseDefaultAppWrite;
+    window.__dezirclipSmokeReleaseDefaultAppWrite = () => releaseDefaultAppWrite?.();
     const mainControls = params.has("main-controls") ? {
       "app.persistent": "true", "app.deduplicate": "true", "app.capture_files": "true",
       "app.capture_rich_text": "false", "app.arrow_key_selection": "true",
@@ -413,8 +415,12 @@ try {
           return null;
         }
         if (command === "save_setting" && Object.hasOwn(selectSettings, args.key)) {
-          selectSettings[args.key] = args.value;
           selectWrites.push({ key: args.key, value: args.value });
+          if (args.key === "app.text" && args.value === "/fixture/orchard-editor") {
+            await new Promise(resolve => { releaseDefaultAppWrite = resolve; });
+            releaseDefaultAppWrite = undefined;
+          }
+          selectSettings[args.key] = args.value;
           return null;
         }
         if (command === "save_setting" && args.key === "app.quick_paste_layout") {
@@ -1268,9 +1274,22 @@ try {
   await matchingApplication.waitFor();
   await textApplication.press("Enter");
   await page.waitForFunction(() => window.__dezirclipSmokeSelectWrites.some(write => write.key === "app.text"));
+  assert.ok(await page.evaluate(() => document.activeElement?.matches('input[role="combobox"][aria-label="Text"]')),
+    "Saving a default application must keep keyboard focus on its search field");
+  assert.equal(await textApplication.evaluate(input => input.closest("[aria-busy]")?.getAttribute("aria-busy")), "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  assert.equal(await textApplication.getAttribute("aria-expanded"), "false");
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeSelectWrites.filter(write => write.key === "app.text")), [
     { key: "app.text", value: "/fixture/orchard-editor" },
   ]);
+  await page.evaluate(() => window.__dezirclipSmokeReleaseDefaultAppWrite());
+  await page.locator(".settings-view").getByText("/fixture/orchard-editor", { exact: true }).waitFor();
+  assert.ok(await textApplication.evaluate(input => input === document.activeElement));
+  await page.keyboard.press("ArrowDown");
+  await matchingApplication.waitFor();
+  assert.equal(await matchingApplication.getAttribute("aria-selected"), "true");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
   await privacyRecorder.waitFor({ timeout: 5000 });
   assert.equal(await privacyLauncher.count(), 0);

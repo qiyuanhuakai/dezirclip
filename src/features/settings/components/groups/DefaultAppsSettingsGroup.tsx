@@ -52,7 +52,7 @@ const DefaultAppsSettingsGroup = ({
                         </div>
                         <SettingsComboBox
                             label={getClipboardTypeName(type, t)}
-                            disabled={saving}
+                            busy={saving}
                             options={options}
                             value={value}
                             width="100%"
