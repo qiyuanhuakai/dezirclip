@@ -249,13 +249,19 @@
     margin-bottom: 2px !important;
   }
 
-  .list-view.history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .content-preview {
-    font-family: var(--history-ui-font) !important;
-    font-size: var(--clipboard-item-font-size) !important;
-  }
+  .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) {
+    & .history-item {
+      padding: 8px 12px 6px !important;
+    }
 
-  .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .history-item[data-compact] {
-    --history-card-radius: 10px;
+    & .history-item[data-compact] {
+      --history-card-radius: 10px;
+      padding: 1px 12px !important;
+    }
+
+    & .history-item[data-compact]:has(.drag-handle) {
+      padding-inline-start: 28px !important;
+    }
   }
 
   .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"])[data-history-mode="dark"] {

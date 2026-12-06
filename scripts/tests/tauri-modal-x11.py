@@ -290,7 +290,7 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
     row = ".tag-history-row"
     wait_for(lambda: closed() and run("return document.querySelector(arguments[0])?.getAttribute('aria-label') === arguments[1];",
                                       row, content), "The new item did not appear in the selected tag", desktop)
-    click(row + " .content-preview", text=content, button=3)
+    click(row + " :is(.deziro-item-card-content, .content-preview)", text=content, button=3)
     click('[data-choice="editContent"]')
     wait_for_title("Edit Item Content")
     wait_for(lambda: active_is(dialog + " textarea"), "The loaded editor did not focus its textarea", desktop)
@@ -298,7 +298,7 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
         raise ValueError("The editor loaded different text from the selected entry")
     dismiss(dialog)
 
-    click(row + " .content-preview", text=content, button=3)
+    click(row + " :is(.deziro-item-card-content, .content-preview)", text=content, button=3)
     click('[data-choice="editContent"]')
     wait_for_title("Edit Item Content")
     wait_for(lambda: active_is(dialog + " textarea"), "The reopened editor did not focus its textarea", desktop)
@@ -337,7 +337,7 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
     privacy = '[data-choice="privacy"]'
     transforms = '[data-choice="transforms"]'
     submenu = ".item-context-menu__submenu"
-    click(card + " .content-preview", text=marker, button=3)
+    click(card + " :is(.deziro-item-card-content, .content-preview)", text=marker, button=3)
     root_paint = wait_for(lambda: run("""
         const panel = document.querySelector(arguments[0]);
         if (!panel?.getClientRects().length ||
@@ -393,7 +393,7 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
     wait_for(lambda: active_is(card) and run("return !document.querySelector(arguments[0]);", menu),
              "Escape did not return focus to the card", desktop)
 
-    click(card + " .content-preview", text=marker, button=3)
+    click(card + " :is(.deziro-item-card-content, .content-preview)", text=marker, button=3)
     click(menu + ' [data-choice="qrCode"]')
     wait_for(lambda: run("""
         const image = document.querySelector('.qr-dialog img');

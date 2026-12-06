@@ -1,6 +1,7 @@
 import {
     ItemCard, ItemCardAction, ItemCardBadge, ItemCardBadges, ItemCardContent, ItemCardImage, ItemCardMeta, ItemCardPlaceholder,
 } from "@deziro/ui-react/patterns";
+import { Button, Field } from "@deziro/ui-react/controls";
 import { ClipboardAttachments } from "./ClipboardAttachments";
 import { HistoryCardThemeScope } from "./historyCardThemeScope";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
@@ -154,8 +155,10 @@ const ClipboardItem = ({
     loadFullItem?: () => Promise<ClipboardEntry>;
     onEdit?: () => void;
 }) => {
+    const scopedCard = useContext(HistoryCardThemeScope);
     const displayPreview = previewContent?.preview ?? item.preview;
     const displayHtml = previewContent?.html_content ?? item.html_content;
+    const imageMissing = item.is_external && item.file_preview_exists === false;
     const tagInputRef = useRef<HTMLInputElement>(null);
     const itemRootRef = useRef<HTMLDivElement>(null);
     const fileDragGesture = useRef(false);
@@ -716,9 +719,11 @@ const ClipboardItem = ({
         }
     }, [menuOpen]);
 
-    const scopedActions = useContext(HistoryCardThemeScope);
-    const actionAppearance = scopedActions ? "default" : "desktop";
-    const actionClassName = scopedActions ? "history-card-action" : undefined;
+    const cardPartAppearance = scopedCard ? "default" : "desktop";
+    const actionClassName = scopedCard ? "history-card-action" : undefined;
+    const TagInput = scopedCard ? Field : "input";
+    const TagButton = scopedCard ? Button : "button";
+    const addTagLabel = t("native_add_tag");
 
     return (
         <AnimatedItemCard appearance="desktop" data-test-clipboard-item
@@ -850,13 +855,13 @@ const ClipboardItem = ({
                 icon={<>{item.is_pinned && !dragControls && <Pin size={10} style={{ color: 'var(--accent-color)', marginRight: '-2px' }} />}
                         {renderSourceAppIcon(sourceAppIcon, item.content_type, item.source_app)}</>}
                 actions={!hideActions && <>{onEdit && !isSensitiveHidden && (item.content_type === "text" || item.content_type === "code") && (
-                            <ItemCardAction appearance={actionAppearance} className={actionClassName} title={t('common_edit')} onClick={(event) => {
+                            <ItemCardAction appearance={cardPartAppearance} className={actionClassName} title={t('common_edit')} onClick={(event) => {
                                 event.stopPropagation();
                                 onEdit();
                             }}><Edit2 size={12} /></ItemCardAction>
                         )}
                         {showSensitiveVisibilityControl && isSensitiveEntry(item) && (
-                            <ItemCardAction appearance={actionAppearance} className={actionClassName}
+                            <ItemCardAction appearance={cardPartAppearance} className={actionClassName}
                                 active={isRevealed}
                                 onClick={onToggleReveal}
                                 title={isRevealed ? t('hide') : t('reveal')}
@@ -864,14 +869,14 @@ const ClipboardItem = ({
                                 {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
                             </ItemCardAction>
                         )}
-                        <ItemCardAction appearance={actionAppearance} className={actionClassName}
+                        <ItemCardAction appearance={cardPartAppearance} className={actionClassName}
                             onClick={onOpen}
                             aria-label={t('open')}
                             title={t('open')}
                         >
                             <ExternalLink size={12} />
                         </ItemCardAction>
-                        <ItemCardAction appearance={actionAppearance} className={actionClassName}
+                        <ItemCardAction appearance={cardPartAppearance} className={actionClassName}
                             active={item.is_pinned}
                             onClick={event => { event.stopPropagation(); void runMetadataAction(intent => onTogglePin(event, intent)); }}
                             disabled={metadataActionPending}
@@ -879,14 +884,14 @@ const ClipboardItem = ({
                         >
                             {item.is_pinned ? <PinOff size={12} /> : <Pin size={12} />}
                         </ItemCardAction>
-                        <ItemCardAction appearance={actionAppearance} className={actionClassName}
+                        <ItemCardAction appearance={cardPartAppearance} className={actionClassName}
                             active={Boolean(item.tags?.length)}
                             onClick={onToggleTagEditor}
                             title="Tags"
                         >
                             <Tag size={12} />
                         </ItemCardAction>
-                        <ItemCardAction appearance={actionAppearance} className={actionClassName} onClick={onDelete} title={t('delete')}>
+                        <ItemCardAction appearance={cardPartAppearance} className={actionClassName} onClick={onDelete} title={t('delete')}>
                             <X size={12} />
                         </ItemCardAction></>}
                 status={ocrStatus && ocrStatus !== "pending" && (
@@ -899,8 +904,10 @@ const ClipboardItem = ({
                 detail={getConciseTime(item.timestamp, language)}
             />
 
-            <ItemCardContent appearance="desktop" className={[item.content_type === "rich_text" && "rich-text",
+            <ItemCardContent appearance={cardPartAppearance} className={[item.content_type === "rich_text" && "rich-text",
                 isSensitiveHidden && "privacy-concealed"].filter(Boolean).join(" ")}
+                data-history-content={scopedCard ? item.content_type : undefined}
+                data-image-missing={scopedCard && item.content_type === "image" && imageMissing ? true : undefined}
                 data-privacy-protected={isSensitiveEntry(item) ? "true" : undefined}
                 onDragStart={event => { if (isSensitiveEntry(item)) event.preventDefault(); }}>
                 {isSensitiveHidden ? <div className="privacy-hidden-content">{t("privacy_sensitive_hidden")}</div>
@@ -908,8 +915,8 @@ const ClipboardItem = ({
                         compact={compactMode} fileLabel={t("type_file")} html={displayHtml} names={displayPreview || item.content}
                         video={item.content_type === "video"} legacyThumbnail={!isBuiltinTheme(theme)} />
                     : item.content_type === "image" ? (
-                    <ItemCardImage appearance="desktop" key={imageGeneration} alt={t("image_preview")}
-                        missing={item.is_external && item.file_preview_exists === false ? t("image_deleted") || "Image Deleted" : undefined}
+                    <ItemCardImage appearance={cardPartAppearance} key={imageGeneration} alt={t("image_preview")}
+                        missing={imageMissing ? t("image_deleted") || "Image Deleted" : undefined}
                         pending={imagePreview.pending} source={imageFailed ? null : imagePreview.src}
                         unavailable={t("clipboard_image_preview_unavailable")}
                         onError={() => {
@@ -970,19 +977,10 @@ const ClipboardItem = ({
                             />
                         </div>
                     )
-                ) : (
-                    isSensitiveHidden
-                        ? (
-                            <div style={{ minHeight: '24px', opacity: 0.6, fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: '8px', fontFamily: 'var(--font-mono)' }}>
-                                <span style={{ letterSpacing: '1px' }}>
-                                    {item.preview.substring(0, 3)}...
-                                </span>
-                                {!loadFullItem && <span style={{ fontSize: '10px', opacity: 0.7 }}>
-                                    ({item.content.length} {t('chars') || 'chars'})
-                                </span>}
-                            </div>
-                        )
-                        : hasHistoryPreviewText(displayPreview) ? displayPreview : <ItemCardPlaceholder appearance="desktop" icon={<FileText size={14} aria-hidden="true" />}>{emptyPreviewLabel}</ItemCardPlaceholder>
+                ) : hasHistoryPreviewText(displayPreview) ? displayPreview : (
+                    <ItemCardPlaceholder appearance={cardPartAppearance} icon={<FileText size={14} aria-hidden="true" />}>
+                        {emptyPreviewLabel}
+                    </ItemCardPlaceholder>
                 )}
             </ItemCardContent>
 
@@ -994,27 +992,31 @@ const ClipboardItem = ({
             )}
 
             {(item.tags?.length > 0 || isEditingTags) && (
-                <ItemCardBadges appearance="desktop">
+                <ItemCardBadges appearance={cardPartAppearance}>
                     {item.tags?.map(tag => (
-                        <ItemCardBadge appearance="desktop" key={tag} color={tagColors?.[tag] || getTagColor(tag, theme)}>
+                        <ItemCardBadge appearance={cardPartAppearance} key={tag} color={tagColors?.[tag] || getTagColor(tag, theme)}>
                             {tag}
                             {isEditingTags && (
-                                <button
+                                <TagButton type="button" className={scopedCard ? "history-tag-remove" : undefined}
+                                    aria-label={`${t("tag_remove")} · ${tag}`}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         void runMetadataAction(intent => onTagDelete(tag, intent));
                                     }}
-                                    style={{ background: 'none', border: 'none', padding: 0, color: 'rgba(255,255,255,0.7)', cursor: 'pointer', display: 'flex' }}
+                                    style={scopedCard ? undefined : { background: 'none', border: 'none', padding: 0, color: 'rgba(255,255,255,0.7)', cursor: 'pointer', display: 'flex' }}
                                 >
                                     <X size={8} />
-                                </button>
+                                </TagButton>
                             )}
                         </ItemCardBadge>
                     ))}
 
                     {isEditingTags && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <input
+                        <div className={scopedCard ? "history-tag-editor" : undefined}
+                            onClick={scopedCard ? event => event.stopPropagation() : undefined}
+                            style={scopedCard ? undefined : { display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <TagInput
+                                label={scopedCard ? addTagLabel : undefined}
                                 ref={tagInputRef}
                                 type="text"
                                 value={localTagInput}
@@ -1045,9 +1047,9 @@ const ClipboardItem = ({
                                         void runMetadataAction(intent => onTagAdd(intent));
                                     }
                                 }}
-                                className="tag-input"
-                                placeholder="New tag..."
-                                style={{
+                                className={scopedCard ? undefined : "tag-input"}
+                                placeholder={scopedCard ? undefined : "New tag..."}
+                                style={scopedCard ? undefined : {
                                     background: 'var(--bg-input)',
                                     border: 'none',
                                     borderRadius: '0',
@@ -1059,16 +1061,16 @@ const ClipboardItem = ({
                                 }}
                                 onClick={e => e.stopPropagation()}
                             />
-                            <button
+                            <TagButton type="button" aria-label={addTagLabel}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     void runMetadataAction(intent => onTagAdd(intent));
                                 }}
-                                className="btn-icon"
-                                style={{ padding: '2px', height: '16px', width: '16px' }}
+                                className={scopedCard ? "history-tag-add" : "btn-icon"}
+                                style={scopedCard ? undefined : { padding: '2px', height: '16px', width: '16px' }}
                             >
                                 <Plus size={10} />
-                            </button>
+                            </TagButton>
                         </div>
                     )}
                 </ItemCardBadges>

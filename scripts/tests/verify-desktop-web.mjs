@@ -474,6 +474,7 @@ try {
                 "body.theme-custom .privacy-status-banner { background: rgb(23, 45, 67) !important; }" +
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
+                "body.theme-custom .content-preview { letter-spacing: 1px; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
                 ".settings-update-dialog { border-radius: 23px !important; }" +
@@ -699,9 +700,12 @@ try {
             ocr_text: args.itemId === 302 ? "Protected OCR fixture text" : "Ordinary OCR fixture text" };
         }
         if (command === "get_clipboard_history" && params.has("attachments")) return [attachmentEntry(83)];
-        if (command === "get_clipboard_history") return thumbnails
-          ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
-          : [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
+        if (command === "get_clipboard_history") {
+          if (thumbnails) return Array.from({ length: 36 }, (_, index) => image(2000 + index));
+          const pinned = row(82, "Pinned row for keyboard check", true);
+          if (params.has("history-compact")) pinned.tags = ["Ideation for the next release", "Desktop interface", "待处理"];
+          return [row(81, "Ordinary row for keyboard check", false), pinned];
+        }
         if (command === "get_all_tags_info" && tagLibrary) return { work: 4, [personalTag]: 2 };
         if (command === "get_tag_colors" && tagLibrary) return {};
         if (command === "get_tag_items_page" && tagLibrary) {
@@ -852,7 +856,7 @@ try {
   assert.ok(await pinnedHistoryCard.locator(".item-meta .app-info").getByText("Smoke fixture", { exact: true }).isVisible());
   await pinnedHistoryCard.hover();
   const historyTagAction = pinnedHistoryCard.locator(".item-actions").getByRole("button", { name: "Tags", exact: true });
-  const historyTagsInput = pinnedHistoryCard.locator(".item-tags-container input");
+  const historyTagsInput = pinnedHistoryCard.locator(".deziro-item-card-badges input");
   await historyTagAction.click();
   await historyTagsInput.waitFor({ timeout: 5000 });
   await historyTagAction.click();
@@ -1983,7 +1987,7 @@ try {
   const backToTop = page.getByRole("button", { name: "Back to top", exact: true });
   await backToTop.waitFor({ timeout: 5000 });
   const historyPaint = await historyAppearance([
-    ".history-item .item-meta", ".history-item .content-preview",
+    ".history-item .item-meta", ".history-item .deziro-item-card-content",
     ".history-pagination-error button", 'button[aria-label="Back to top"]',
   ]);
   assert.deepEqual(historyPaint.after, historyPaint.before, "History text and list actions must keep their local theme");
@@ -1998,7 +2002,7 @@ try {
     const scroller = document.querySelector('.list-view [data-testid="virtuoso-scroller"]');
     if (!scroller) return false;
     scroller.scrollTop = scroller.scrollHeight;
-    return [...scroller.querySelectorAll(".content-preview")].some(content => content.textContent === "Retry appended a new row");
+    return [...scroller.querySelectorAll(".deziro-item-card-content")].some(content => content.textContent === "Retry appended a new row");
   }, undefined, { timeout: 5000 });
   await page.getByText("Retry appended a new row", { exact: true }).waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset, expectedOffset]);
@@ -2424,6 +2428,7 @@ try {
   assert.equal(await page.locator(".list-view[data-history-theme]").count(), 0);
   const customCard = page.locator("[data-test-clipboard-item]").first();
   assert.equal(await customCard.evaluate(card => getComputedStyle(card).backgroundColor), "rgb(71, 64, 57)");
+  assert.equal(await customCard.locator(".content-preview").evaluate(content => getComputedStyle(content).letterSpacing), "1px");
   assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
   await settings.click({ timeout: 5000 });
   const customSettings = page.locator(".settings-layout");
@@ -2671,7 +2676,20 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === false, undefined, { timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeNavigate("enter"));
   await page.keyboard.press("Enter");
-  await compactPin.locator(".item-tags-container input").waitFor();
+  const compactTagField = compactPin.getByRole("textbox", { name: "Add tag" });
+  await compactTagField.waitFor();
+  assert.equal(await compactTagField.evaluate(field => {
+    const card = field.closest(".history-item");
+    const editor = field.closest(".deziro-item-card-badges");
+    const { left, right } = card.getBoundingClientRect();
+    return editor.querySelectorAll(".deziro-item-card-badge").length === 3 &&
+      getComputedStyle(editor).position === "static" && getComputedStyle(editor).flexWrap === "wrap" &&
+      [...editor.children].every(child => {
+        const box = child.getBoundingClientRect();
+        return box.left >= left && box.right <= right;
+      });
+  }), true, "Editing tags must keep existing tags and input within the compact card");
+  await compactPin.locator(".history-tag-editor label").click();
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCopies), [],
     "Enter on a card action must activate the focused control without pasting the selected row");
   console.log("Verified compact history action visibility, Tab access and Enter routing");

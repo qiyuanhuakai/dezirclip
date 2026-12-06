@@ -92,7 +92,8 @@ def readiness_expression(marker):
           style.visibility !== 'hidden' && style.visibility !== 'collapse' && Number(style.opacity) !== 0;
       });
       const textPresent = !!document.body && document.body.textContent.includes(marker);
-      const previewCount = visible.filter(image => image.matches('.content-preview img.image-preview')).length;
+      const previewCount = visible.filter(image => image.matches(
+        '.content-preview img.image-preview, .deziro-item-card-content img.deziro-item-card-image')).length;
       const pendingImages = visible.filter(image => !image.complete || image.naturalWidth <= 0).length;
       return {ready:textPresent && previewCount >= 1 && pendingImages === 0,
         text_present:textPresent, visible_images:visible.length, visible_preview_images:previewCount,

@@ -22,6 +22,7 @@ import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "../../../styles/main-history.css";
+import "../../../styles/history-card-content.css";
 
 const SettingsPanel = lazy(async () => {
   const panel = await import("../../settings/components/SettingsPanel");
@@ -279,6 +280,8 @@ const AppMainContent = ({
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
     "--history-mono-override": settingsPanelProps.fontMono.trim() ? quoteFamily(settingsPanelProps.fontMono) : undefined,
+    "--history-preview-size": `${settingsPanelProps.clipboardItemFontSize}px`,
+    "--history-tag-size": `${settingsPanelProps.clipboardTagFontSize}px`,
   } as CSSProperties : undefined;
   const historyLayoutKey = JSON.stringify([theme, compactMode, settingsPanelProps.colorMode,
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
