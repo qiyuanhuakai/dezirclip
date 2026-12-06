@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DialogActions } from "@deziro/ui-react/dialog";
+import { ThemeRoot, type ResolvedTheme } from "@deziro/ui-react/theme";
 import { EditorDialog, scopedEditorActionClasses } from "../../../shared/components/EditorDialog";
-import { confirmationActionClasses } from "../../../shared/components/ConfirmDialog";
+import { confirmationActionClasses } from "../../../shared/components/confirmationActionClasses";
 import { createEntryEditController, type EntryEditTarget } from "../controller/entryEdit";
 import { desktopHistory } from "../../../shared/desktop/history";
 import { getPrivacyEntry, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { hideCompactPreviewGlobal } from "./compactPreviewController";
+import "@deziro/ui-react/styles/core.css";
 
 interface EntryEditDialogProps {
     target: EntryEditTarget;
     t: (key: string) => string;
     onClose: () => void;
     scoped?: boolean;
+    recipe?: ResolvedTheme;
 }
 
 const feedbackLabels = {
@@ -22,7 +25,8 @@ const feedbackLabels = {
     saveFailed: "native_editor_save_failed",
 };
 
-export default function EntryEditDialog({ target, t, onClose, scoped = false }: EntryEditDialogProps) {
+export default function EntryEditDialog({ target, t, onClose, scoped: inheritedScope = false, recipe }: EntryEditDialogProps) {
+    const scoped = inheritedScope || recipe !== undefined;
     const privacy = usePrivacySession();
     const privateSession = privacy.phase === "ready" && privacy.snapshot?.session.active === true;
     const [editor] = useState(() => createEntryEditController({
@@ -67,7 +71,7 @@ export default function EntryEditDialog({ target, t, onClose, scoped = false }: 
         onClose();
     };
 
-    return <EditorDialog scoped={scoped} title={t("edit_item")} closeLabel={t("common_close")} busy={!!editing?.saving} wide onClose={close} initialFocus={input}>
+    const dialog = <EditorDialog scoped={scoped} title={t("edit_item")} closeLabel={t("common_close")} busy={!!editing?.saving} wide onClose={close} initialFocus={input}>
         <form onSubmit={event => {
             event.preventDefault();
             void editor.save(privateSession).then(saved => {
@@ -80,7 +84,7 @@ export default function EntryEditDialog({ target, t, onClose, scoped = false }: 
                 <label className="tag-manager-field" data-privacy-protected={target.protected ? "true" : undefined}
                     onDragStart={event => { if (target.protected) event.preventDefault(); }}>
                     <span>{t("input_content_placeholder")}</span>
-                    <textarea ref={input} className="modal-textarea" value={editing.draft} readOnly={editing.saving}
+                    <textarea ref={input} className={scoped ? undefined : "modal-textarea"} value={editing.draft} readOnly={editing.saving}
                         onChange={event => editor.setDraft(event.target.value)} spellCheck={false} />
                 </label>
                 {privateSession && <>
@@ -99,4 +103,5 @@ export default function EntryEditDialog({ target, t, onClose, scoped = false }: 
                     (privateSession && !editing.confirmed)} />
         </form>
     </EditorDialog>;
+    return recipe ? <ThemeRoot theme={recipe} overrides={{ fontSize: undefined }}>{dialog}</ThemeRoot> : dialog;
 }

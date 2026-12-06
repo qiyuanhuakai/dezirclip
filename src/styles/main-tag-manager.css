@@ -130,8 +130,7 @@
   --dc-text-on-accent: var(--deziro-on-accent);
 }
 
-.tag-manager-theme .tag-manager-batch-delete,
-.tag-manager-theme .tag-manager-dialog-error {
+.tag-manager-theme .tag-manager-batch-delete {
   color: var(--deziro-danger);
 }
 
@@ -140,55 +139,4 @@
   background: var(--deziro-popup);
   border-color: var(--deziro-border);
   border-radius: var(--deziro-radius);
-}
-
-.tag-manager-theme .deziro-dialog.tag-manager-dialog {
-  padding: 16px;
-  overflow: auto;
-  max-block-size: calc(100vh - 24px);
-}
-
-.tag-manager-theme[data-deziro-theme="liquid-glass"] .tag-manager-dialog {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .tag-manager-theme[data-deziro-theme="liquid-glass"] .tag-manager-dialog {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-
-.tag-manager-theme .deziro-dialog.tag-manager-dialog--wide {
-  inline-size: min(500px, calc(100vw - 24px));
-  max-inline-size: none;
-}
-
-.tag-manager-theme .deziro-dialog .deziro-field {
-  margin-block-end: 16px;
-  font-size: 12px;
-}
-
-.tag-manager-theme .tag-manager-field > textarea {
-  color: var(--deziro-text);
-  background: var(--deziro-surface);
-  border-color: var(--deziro-border);
-  border-radius: var(--deziro-radius);
-}
-
-.tag-manager-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.tag-manager-dialog-actions .deziro-button {
-  font-size: 12px;
-}
-
-.tag-manager-dialog-actions .tag-manager-dialog-confirm {
-  --deziro-rest-fill: var(--deziro-accent);
-  --deziro-rest-text: var(--deziro-on-accent);
 }

@@ -192,7 +192,7 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published, histo
                 hidden:document.hidden, text:document.body?.innerText.slice(0,300)};"""), file=sys.stderr)
             raise
         click("header button", title="Clear History")
-        confirm = ".modal-overlay > .confirm-dialog"
+        confirm = ".modal-overlay > .confirm-dialog" if published else "dialog.main-confirmation"
         wait_for(lambda: run("return Boolean(document.querySelector(arguments[0]));", confirm),
                  "The clear-history confirmation did not open", desktop)
         summary = {"confirmation": appearance(confirm)}
@@ -201,11 +201,11 @@ def inspect_dialogs(port, target, window, desktop, env, marker, published, histo
                 raise ValueError("Expected the published confirmation layout")
             click("button", text="Cancel", root=confirm)
         else:
-            if not run("return Boolean(document.querySelector('dialog.confirm-dialog-overlay:modal'));"):
+            if not run("return Boolean(document.querySelector('dialog.main-confirmation:modal'));"):
                 raise ValueError("The clear-history confirmation did not enter the browser modal layer")
-            if not active_is(".confirm-dialog button", text="Cancel"):
+            if not active_is(confirm + " button", text="Cancel"):
                 raise ValueError("Clear history did not place focus on the safe action")
-            dismiss("dialog.confirm-dialog-overlay")
+            dismiss(confirm)
             if not active_is("header button", title="Clear History"):
                 raise ValueError("Clear history did not restore focus to its trigger")
         click("header button", title="Settings")

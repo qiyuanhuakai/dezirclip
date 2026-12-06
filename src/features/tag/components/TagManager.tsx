@@ -14,7 +14,7 @@ import { useTagLibrary } from '../hooks/useTagLibrary';
 import { AnchoredMenu, Button, Field, type MenuOption } from "@deziro/ui-react/controls";
 import { DialogActions } from "@deziro/ui-react/dialog";
 import { EditorDialog, scopedEditorActionClasses } from "../../../shared/components/EditorDialog";
-import { confirmationActionClasses } from "../../../shared/components/ConfirmDialog";
+import { confirmationActionClasses } from "../../../shared/components/confirmationActionClasses";
 import { TagHistoryRow } from './TagHistoryRow';
 import { useSettingsLayout } from '../../settings/hooks/useSettingsLayout';
 import { isTagEntrySelectable, MAX_TAG_BATCH_IDS, tagEntrySelected } from '../utils/tagBatchSelection';
@@ -448,7 +448,11 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                     : <label className="tag-manager-field"><span>{t('tag_name')}</span><input ref={tagNameInput} className="search-input"
                         value={value} maxLength={80} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} /></label>)}
                 {isTextDialog && <label className="tag-manager-field" data-privacy-protected={protectedDialog ? 'true' : undefined}
-                    onDragStart={event => { if (protectedDialog) event.preventDefault(); }}><span>{t('input_content_placeholder')}</span><textarea ref={tagTextInput} className="modal-textarea" value={value} readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} spellCheck={false} /></label>}
+                    onDragStart={event => { if (protectedDialog) event.preventDefault(); }}>
+                    <span>{t('input_content_placeholder')}</span>
+                    <textarea ref={tagTextInput} className={scoped ? undefined : "modal-textarea"} value={value}
+                        readOnly={busy} onChange={event => tagDialogs.setValue(event.target.value)} spellCheck={false} />
+                </label>}
                 {isTextDialog && privacyActive && <>
                     <label className="privacy-manual-confirm"><input type="checkbox" checked={confirmPersistence} disabled={busy}
                         onChange={event => tagDialogs.confirmPersistence(event.target.checked)} /><span>{t('privacy_manual_confirm')}</span></label>

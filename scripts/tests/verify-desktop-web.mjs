@@ -116,6 +116,7 @@ try {
     window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
     window.__dezirclipSmokeQrCopies = [];
+    window.__dezirclipSmokeClearHistory = [];
     window.__dezirclipSmokeAppendOffsets = [];
     window.__dezirclipSmokeQuickPastes = [];
     window.__dezirclipSmokePrivacyChanges = [];
@@ -485,6 +486,7 @@ try {
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .content-preview { letter-spacing: 1px; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
+                ".modal-overlay > .confirm-dialog { border-radius: 25px; }" +
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
                 ".settings-update-dialog { border-radius: 23px !important; }" +
                 ".emoji-btn { color: rgb(111, 22, 77); }" +
@@ -696,6 +698,12 @@ try {
           pinnedOrder = pinnedOrder.filter(id => id !== args.id);
           pinnedOrder.splice(pinnedOrder.indexOf(args.anchorId) + Number(!args.before), 0, args.id);
           emitNative("clipboard-changed");
+          return null;
+        }
+        if (command === "clear_clipboard_history" && params.has("dialog-acceptance")) {
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch)
+            throw new Error("Wrong clear-history authority");
+          window.__dezirclipSmokeClearHistory.push(args);
           return null;
         }
         if ((command === "get_history_qr" || command === "copy_history_qr") && args.itemId === 82) {
@@ -1753,8 +1761,14 @@ try {
   await searchBeforeTagPage.fill("wor");
   const earlySuggestion = header.getByRole("option", { name: "work", exact: true });
   await earlySuggestion.waitFor({ timeout: 5000 });
+  await page.waitForFunction(() => {
+    const options = document.querySelectorAll("header .dc-tag-filter-picker [role=option]");
+    return options.length === 1 && options[0].getAttribute("data-tag") === "work";
+  });
   assert.equal(await earlySuggestion.evaluate(option => getComputedStyle(option).display), "flex");
   await searchBeforeTagPage.press("ArrowDown");
+  await page.waitForFunction(id => document.activeElement?.getAttribute("aria-activedescendant") === id,
+    await earlySuggestion.getAttribute("id"));
   await searchBeforeTagPage.press("Enter");
   assert.equal(await searchBeforeTagPage.inputValue(), "tag:work");
   assert.deepEqual(await tagStyleOwners(), [true, false, false]);
@@ -1767,7 +1781,18 @@ try {
   const editorInput = editor.getByRole("textbox");
   await editorInput.waitFor({ timeout: 5000 });
   assert.equal(await editorInput.inputValue(), "Pinned row for keyboard check");
+  assert.ok(await editor.evaluate(dialog => dialog.matches(":modal.deziro-dialog") &&
+    dialog.closest('[data-deziro-theme="liquid-glass"]')?.dataset.mode === "dark"));
   assert.equal(await editorInput.evaluate(input => input === document.activeElement && getComputedStyle(input.parentElement).display === "flex"), true);
+  const editorPaint = await editorInput.evaluate(input => {
+    const before = getComputedStyle(input).backgroundColor;
+    document.body.style.setProperty("--bg-input", "rgb(255, 0, 0)");
+    const after = getComputedStyle(input).backgroundColor;
+    document.body.style.removeProperty("--bg-input");
+    return { before, after, padding: getComputedStyle(input).paddingInlineStart };
+  });
+  assert.equal(editorPaint.before, editorPaint.after);
+  assert.ok(parseFloat(editorPaint.padding) > 0);
   assert.deepEqual(await tagStyleOwners(), [true, false, true]);
   await editorInput.press("Escape");
   await editor.waitFor({ state: "hidden", timeout: 5000 });
@@ -2537,6 +2562,8 @@ try {
   await historyEdit.press("Enter", { timeout: 5000 });
   await editorInput.waitFor({ timeout: 5000 });
   assert.equal(await editorInput.inputValue(), "Pinned row for keyboard check");
+  assert.equal(await editor.evaluate(dialog => dialog.matches(":modal.confirm-dialog") &&
+    !dialog.closest("[data-deziro-theme]")), true);
   assert.ok(await editorInput.evaluate(() => {
     const imported = document.head.querySelector('link[data-dezirclip-theme="custom"]');
     const layout = document.head.querySelector('link[href*="/EntryEditDialog-"][rel="stylesheet"]');
@@ -2858,6 +2885,43 @@ try {
   await qr.waitFor({ state: "hidden", timeout: 5000 });
   assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
   console.log("Verified the scoped QR modal, keyboard focus, digest-bound SVG copy, and focus return");
+
+  for (const imported of [false, true]) {
+    const confirmationUrl = new URL("/?dialog-acceptance", page.url());
+    if (imported) {
+      confirmationUrl.searchParams.set("main-shell", "custom");
+      confirmationUrl.searchParams.set("use-theme-link", "1");
+    }
+    await page.goto(confirmationUrl.href);
+    await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
+    const clear = page.locator("header").getByRole("button", { name: "Clear History", exact: true });
+    const confirmation = page.getByRole("dialog", { name: "Clear History", exact: true });
+    await clear.press("Enter");
+    const cancel = confirmation.getByRole("button", { name: "Cancel", exact: true });
+    await cancel.waitFor({ timeout: 5000 });
+    assert.equal(await cancel.evaluate(button => button === document.activeElement), true);
+    if (imported) {
+      await page.waitForFunction(() => {
+        const panel = document.querySelector("dialog.confirm-dialog-overlay:modal > .confirm-dialog");
+        return panel && getComputedStyle(panel).borderTopLeftRadius === "25px";
+      });
+    } else {
+      assert.ok(await confirmation.evaluate(dialog => dialog.matches(":modal.deziro-dialog.main-confirmation") &&
+        dialog.closest('[data-deziro-theme="liquid-glass"]') && dialog.getAttribute("aria-describedby")));
+    }
+    await page.keyboard.press("Escape");
+    await confirmation.waitFor({ state: "hidden", timeout: 5000 });
+    assert.equal(await clear.evaluate(button => button === document.activeElement), true);
+    assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeClearHistory), []);
+    await clear.press("Enter");
+    await confirmation.getByRole("button", { name: "Confirm", exact: true }).press("Enter");
+    await confirmation.waitFor({ state: "hidden", timeout: 5000 });
+    await page.waitForFunction(() => window.__dezirclipSmokeClearHistory.length === 1, undefined, { timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeClearHistory), [
+      { expectedHostInstanceId: "web-smoke", expectedPrivacyEpoch: 0 },
+    ]);
+  }
+  console.log("Verified safe clear-history focus, cancellation, and one authorized confirmation in both theme paths");
 
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

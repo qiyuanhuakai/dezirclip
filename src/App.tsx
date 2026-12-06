@@ -5,7 +5,6 @@ import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
 import { listen } from "@tauri-apps/api/event";
-import ConfirmDialog from "./shared/components/ConfirmDialog";
 import { useProgress } from "./features/shared/hooks/useProgress";
 
 import { translations } from "./locales";
@@ -59,6 +58,8 @@ import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/use
 import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscribePrivacyInvalidation } from "./shared/lib/privacySession";
 import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
+import { builtinThemeRecipe } from "./shared/lib/builtinThemeRecipe";
+import { isBuiltinTheme } from "./shared/lib/themePackage";
 import { restoreImportedThemeOrder } from "./shared/lib/themeStylesheet";
 import "@deziro/ui-react/styles/components/privacy.css";
 import type { ServiceStatus } from "./shared/protocol/wire";
@@ -67,6 +68,7 @@ import type { VirtualListHandle } from "@deziro/ui-react/patterns";
 
 // How far the list has to be scrolled before the scroll-to-top button appears.
 const SCROLL_TOP_BUTTON_THRESHOLD_PX = 200;
+const ConfirmDialog = lazy(() => import("./shared/components/ConfirmDialog"));
 const QrCodeDialog = lazy(() => import("./features/clipboard/components/QrCodeDialog"));
 const EntryEditDialog = lazy(async () => {
   const editor = await import("./features/clipboard/components/EntryEditDialog");
@@ -827,6 +829,10 @@ const App = () => {
     onScrollTop: handleScrollTop
   };
 
+  const dialogMode = appHeaderProps.appearance?.mode;
+  const dialogRecipe = useMemo(() => dialogMode && isBuiltinTheme(theme)
+    ? builtinThemeRecipe(theme, dialogMode) : undefined, [dialogMode, theme]);
+
   return (
     <PreviewOpacityContext value={previewPreferences.opacity}>
     <div
@@ -863,18 +869,15 @@ const App = () => {
         fontMain={fontMain} fontMono={fontMono} toasts={toasts} progress={progressToasts}
         onDismiss={dismissProgress} dismissLabel={t("common_close")} />
 
-      <ConfirmDialog
-        open={confirmDialog.show}
-        title={confirmDialog.title}
-        message={confirmDialog.message}
-        theme={theme}
-        confirmLabel={t('confirm')}
-        cancelLabel={t('cancel')}
-        onClose={closeConfirm}
-        onConfirm={confirmDialog.onConfirm}
-      />
+      {confirmDialog.show && <Suspense fallback={null}>
+        <ConfirmDialog title={confirmDialog.title} message={confirmDialog.message}
+          theme={theme} recipe={dialogRecipe} confirmLabel={t("confirm")} cancelLabel={t("cancel")}
+          onClose={closeConfirm} onConfirm={confirmDialog.onConfirm} />
+      </Suspense>}
 
-      {entryToEdit && <Suspense fallback={null}><EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} /></Suspense>}
+      {entryToEdit && <Suspense fallback={null}>
+        <EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} recipe={dialogRecipe} />
+      </Suspense>}
 
       {qrEntry && <Suspense fallback={null}>
         <QrCodeDialog target={qrEntry} language={language} theme={appHeaderProps.appearance ? theme : undefined} onClose={closeQr} />

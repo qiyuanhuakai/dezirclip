@@ -29,8 +29,8 @@ export function EditorDialog({ title, closeLabel, busy, onClose, children, wide,
     busy={busy} onDismiss={onClose} initialFocus={initialFocus} aria-describedby={descriptionId}>
     {titleId => <>
       <div className="tag-manager-dialog-heading">
-        <h2 className="confirm-dialog-title" id={titleId}>{title}</h2>
-        <CloseButton type="button" className={scoped ? "tag-manager-icon" : "btn-icon"} onClick={onClose} disabled={busy}
+        <h2 className={scoped ? "editor-dialog-title" : "confirm-dialog-title"} id={titleId}>{title}</h2>
+        <CloseButton type="button" className={scoped ? "editor-dialog-close" : "btn-icon"} onClick={onClose} disabled={busy}
           aria-label={closeLabel} title={closeLabel}><X size={18} /></CloseButton>
       </div>
       {children}

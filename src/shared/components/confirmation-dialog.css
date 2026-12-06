@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.deziro-dialog.main-confirmation {
+  margin: auto;
+  inline-size: min(400px, calc(100% - 2rem));
+  font: inherit;
+}
+
+.main-confirmation .deziro-dialog-content h2 {
+  margin-block-end: .625rem;
+  font-size: 1.125rem;
+}
+
+.main-confirmation p {
+  margin-block: 0 1rem;
+  color: var(--deziro-text);
+  overflow-wrap: anywhere;
+}
+
+.main-confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+}
