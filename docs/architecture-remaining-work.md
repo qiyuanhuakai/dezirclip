@@ -1487,6 +1487,26 @@ SHA-256 为 `90361994c1e66320869dc1e7cd551b8a178da98514dc8655c33c6028dfc83021`�
 `34149ae2e29a758ec470026610ee3b5c603a9620f1ea84373be7fe96d5b15e5d`。
 [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47679493664)
 
+### G5 Tauri 历史卡片操作栏
+
+产品 `7ca02239` 让主历史和标签历史的内置主题复用通用 `ItemCardAction` 的按钮入口与局部配色。
+紧凑卡片在悬浮、方向键选中和按钮键盘聚焦时显示操作栏。隐藏的按钮仍可通过 Tab 到达。
+按钮获得焦点后，Enter 会执行该按钮的动作。Mica 和 Acrylic 的紧凑操作栏使用各自的底色，
+置顶按钮采用主题选中色，复古保留方角和位移阴影。导入主题继续使用兼容按钮和选择器。
+
+生产浏览器核对六套主题的深浅色和普通、紧凑布局，共 24 组。采样的按钮和操作栏尺寸一致。
+移除文档主题类并覆盖旧变量后，基线的 1,368 项采样有 28 项变化，候选的采样均稳定。
+候选的 12 组紧凑操作栏均可通过选中显示和获取焦点。X11 WebKitGTK 的 Acrylic 深色使用
+X11 键盘事件验收方向键、Tab 和 Enter。Windows Mica 深色使用 Tauri 导航事件及实际 WebView2
+的键盘派发验证同一路径。Windows 系统键盘钩子未在该夹具中执行。
+
+本地生产构建、652 项单元测试和 WebView 烟测通过。早期烟测未等待搜索建议关闭，
+`2507442b` 补上该前置状态，开发 CI 在该提交首轮通过，耗时 3 分 58 秒。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47683479858)
+
+本地证据 `g5-history-card-actions-7ca02239.zip` 的 SHA-256 为
+`e6b63978cd723f59094f3363846debaa4775ddd5a64c8ae669d7a12f7e625dc6`。
+
 ### G5 Tauri 历史卡片与浮窗的附件
 
 组件库提交 `fad2825` 从 `patterns` 提供接收结构化附件的 `AttachmentGallery`。
