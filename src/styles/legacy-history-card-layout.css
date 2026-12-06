@@ -1,0 +1,91 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Clipboard Item Selection */
+.history-item.selected {
+  outline: 2px solid var(--accent-color) !important;
+  outline-offset: -2px !important;
+  border-color: var(--accent-color) !important;
+  box-shadow: 0 0 10px rgba(72, 123, 219, 0.3), 4px 4px 0 0 var(--shadow-color) !important;
+  z-index: 10;
+  background: inherit;
+  color: inherit;
+  transform: none !important;
+}
+
+/* History Item - Cassette/Card Style */
+.history-item {
+  position: relative;
+  padding: 6px 10px 4px 10px;
+  /* Reduced from 8px 12px 6px 12px for higher density */
+  background: var(--bg-element);
+  border: 3px solid var(--border-dark);
+  color: var(--text-primary);
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform 0.1s;
+  margin: 0 8px;
+  /* Horizontal breathing room */
+
+  /* The virtual list measures the card's content and its outer spacing. */
+  height: auto;
+  overflow: visible;
+  /* Allow AI options to overflow in non-compact mode */
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+
+
+/* Compact mode override */
+.history-item.compact {
+  padding: 4px 8px 2px 8px;
+}
+
+.history-item:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 0 var(--shadow-color);
+  background: var(--bg-input);
+}
+
+/* The card face responds to pressing the card itself. */
+.history-item:active:where(:not(:has(.item-actions .btn-icon:active))) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 0 var(--shadow-color);
+}
+
+.pinned-reorder.dragging .history-item,
+.pinned-reorder.dragging .history-item:hover,
+.pinned-reorder.dragging .history-item:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.pinned-reorder.dragging .history-item {
+  transition: none;
+}
+
+.drag-handle {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  transition: all 0.2s;
+  color: var(--text-secondary);
+}
+
+.drag-handle:hover {
+  opacity: 1 !important;
+  color: var(--accent-color) !important;
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.drag-handle:active {
+  cursor: grabbing !important;
+}
+
+/* Reorder item dragging state */
+.history-item[data-reordering="true"] {
+  z-index: 9999;
+  box-shadow: 8px 8px 0 0 var(--shadow-color);
+  background: var(--bg-input);
+  transform: scale(1.02);
+}

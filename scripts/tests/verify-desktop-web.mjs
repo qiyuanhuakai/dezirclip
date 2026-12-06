@@ -830,13 +830,19 @@ try {
     return markers.filter(selector => selectors.has(selector));
   });
   assert.deepEqual(await legacyWindowStyleMarkers(), [], "Main history must not load preview or retired control styles");
-  const legacyHistoryStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet => {
-    try {
-      return Array.from(sheet.cssRules).some(rule => rule.selectorText === ".history-item.compact .item-actions");
-    } catch {
-      return false;
-    }
-  }));
+  const legacyHistoryStylesLoaded = () => page.evaluate(() => {
+    const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet => {
+      try {
+        return Array.from(sheet.cssRules, rule => rule.selectorText);
+      } catch {
+        return [];
+      }
+    }));
+    const layout = selectors.has('.history-item[data-reordering="true"]');
+    const content = selectors.has(".history-item.compact .item-actions");
+    if (layout !== content) throw new Error("Legacy card layout and content styles must load together");
+    return layout;
+  });
   assert.equal(await legacyHistoryStylesLoaded(), false, "Built-in history should start without compatibility styles");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });

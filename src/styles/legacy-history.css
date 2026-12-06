@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+@import "./legacy-history-card-layout.css";
 @import "@deziro/ui-react/styles/components/clipboard-item.css";
 @import "@deziro/ui-react/styles/components/compact-history.css";
 @import "@deziro/ui-react/styles/components/history-tags.css";

@@ -1,8 +1,7 @@
 @import "@deziro/ui-react/styles/theme-core/macos-dialog.shared.css";
-@import "@deziro/ui-react/styles/components/clipboard.css";
 @import "@deziro/ui-react/styles/components/empty-state.css";
 @import "@deziro/ui-react/styles/components/item-context-menu.css";
-@import "@deziro/ui-react/styles/components/layout.css";
+@import "./main-window-layout.css";
 @import "@deziro/ui-react/styles/components/MatchHighlight.css";
 @import "@deziro/ui-react/styles/components/modal.css";
 @import "@deziro/ui-react/styles/components/progress-toast.css";
