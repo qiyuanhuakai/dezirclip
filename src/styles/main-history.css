@@ -139,6 +139,7 @@
     flex: none;
     width: var(--history-action-size, 20px) !important;
     height: var(--history-action-size, 20px) !important;
+    --deziro-control-height: var(--history-action-size, 20px);
     padding: var(--history-action-padding, 2px) !important;
     border-radius: var(--history-action-radius, var(--desktop-action-radius, 0px)) !important;
     background: var(--history-action-current-fill, var(--history-action-fill)) !important;

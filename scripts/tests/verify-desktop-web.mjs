@@ -1826,6 +1826,13 @@ try {
   await searchBeforeTagPage.press("Escape");
   const historyEdit = page.locator(".list-view [data-test-clipboard-item]")
     .filter({ hasText: "Pinned row for keyboard check" }).getByRole("button", { name: "Edit", exact: true });
+  const historyEditBox = () => historyEdit.evaluate(button => {
+    const action = button.getBoundingClientRect();
+    const toolbar = button.closest(".deziro-item-card-meta").getBoundingClientRect();
+    return { width: action.width, height: action.height, toolbarHeight: toolbar.height };
+  });
+  await historyEdit.waitFor({ timeout: 5000 });
+  const historyEditBeforeLazyStyles = await historyEditBox();
   await historyEdit.press("Enter", { timeout: 5000 });
   const editor = page.getByRole("dialog", { name: "Edit Item Content" });
   const editorInput = editor.getByRole("textbox");
@@ -1846,6 +1853,7 @@ try {
   assert.deepEqual(await tagStyleOwners(), [true, false, true]);
   await editorInput.press("Escape");
   await editor.waitFor({ state: "hidden", timeout: 5000 });
+  assert.deepEqual(await historyEditBox(), historyEditBeforeLazyStyles, "Loading the editor must preserve history card action dimensions");
   console.log("Verified independent tag suggestions and entry editor styles before opening tag management");
   await searchBeforeTagPage.fill("keep this query");
   await tagManagerButton.click({ timeout: 5000 });
@@ -1854,6 +1862,10 @@ try {
   assert.equal(await titleActions.count(), 2, "Pin and Hide remain available on the tag page");
   await header.getByRole("button", { name: "Close", exact: true }).click();
   assert.equal(await searchBeforeTagPage.inputValue(), "keep this query");
+  await searchBeforeTagPage.fill("");
+  await searchBeforeTagPage.press("Escape");
+  await historyEdit.waitFor({ timeout: 5000 });
+  assert.deepEqual(await historyEditBox(), historyEditBeforeLazyStyles, "Opening and closing Tags must preserve history card action dimensions");
   await searchBeforeTagPage.fill("wor");
   const workSuggestion = header.getByRole("option", { name: "work", exact: true });
   await workSuggestion.waitFor({ timeout: 5000 });
