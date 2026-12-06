@@ -7,7 +7,8 @@
 
 .history-menu-scope .deziro-choice-popup {
   inline-size: 180px;
-  border-radius: var(--history-menu-radius, 12px);
+  /* The recipe can set a generic inline radius. History uses the desktop menu radius. */
+  border-radius: var(--history-menu-radius, 12px) !important;
   box-shadow: var(--history-menu-shadow, var(--deziro-recipe-default-shadow, none));
   backdrop-filter: none;
   overscroll-behavior: contain;
