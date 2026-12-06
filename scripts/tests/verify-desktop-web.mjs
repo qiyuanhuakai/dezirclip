@@ -260,7 +260,9 @@ try {
       }
     };
     window.__dezirclipSmokeDispatch = (event, payload) => {
-      for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+      const ids = nativeEvents.get(event) ?? [];
+      for (const id of ids) callbacks.get(id)?.({ event, id, payload });
+      return ids.length;
     };
     window.__dezirclipMountPreview = () => {
       const name = "compact-preview-update";
@@ -2239,8 +2241,13 @@ try {
   mainControlsURL.searchParams.set("main-controls", "1");
   const delayedSettingsURL = new URL(mainControlsURL);
   delayedSettingsURL.searchParams.set("settings-attach-race", "1");
+  const legacyNoticesAsset = "**/assets/legacy-notifications-*.css";
+  const legacyNoticesLink = page.locator('link[rel="stylesheet"][href*="/legacy-notifications-"]');
   await page.goto(delayedSettingsURL.href);
   await page.waitForFunction(() => window.__dezirclipSmokeSettingsAttachPending() > 0, undefined, { timeout: 5000 });
+  await page.waitForFunction(() => window.__dezirclipSmokeDispatch("toast", "common_error") > 0);
+  await page.locator(".deziro-toast").waitFor();
+  assert.equal(await legacyNoticesLink.count(), 0, "Tauri notices before settings are ready should use the built-in boot theme");
   await page.evaluate(() => {
     window.__dezirclipSmokePublishControls({ "app.capture_files": "false" });
     window.__dezirclipSmokeReleaseSettingsAttach();
@@ -2643,8 +2650,6 @@ try {
     emit("dezirclip://progress", { id: "notice-failed", message: "Export failed", progress: 0, status: "error" });
     emit("dezirclip://progress", { id: "notice-done", message: "Export finished", progress: 1, status: "done" });
   });
-  const legacyNoticesAsset = "**/assets/legacy-notifications-*.css";
-  const legacyNoticesLink = page.locator('link[rel="stylesheet"][href*="/legacy-notifications-"]');
   assert.equal(await legacyNoticesLink.count(), 0, "Imported themes should wait for a notice to load compatibility styles");
   let releaseNoticesStyles;
   const noticeStylesGate = new Promise(resolve => { releaseNoticesStyles = resolve; });

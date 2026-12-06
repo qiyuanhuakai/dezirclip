@@ -27,7 +27,9 @@ interface MainNotificationsProps {
 export function useNotificationAppearance({
   theme, mode, surfaceOpacity, fontMain, fontMono,
 }: NotificationAppearance, hasNotices: boolean) {
-  const legacy = mode === undefined || !isBuiltinTheme(theme);
+  // A Tauri notice can arrive before settings are ready. The boot theme
+  // already supplies its mode, so only the compatibility paths need old CSS.
+  const legacy = import.meta.env.MODE === "mygo" || !isBuiltinTheme(theme);
   const legacyReady = useDeferredStyles(notificationStyles, legacy && hasNotices);
   const scoped = !legacy || !legacyReady;
   const style = scoped ? {
