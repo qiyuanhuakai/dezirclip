@@ -1625,6 +1625,23 @@ Deziro UI 提交 `3e9cc12` 从 `patterns` 提供 `ChoiceButtons`，兼容的
 原始采样、平台回执和归档复验写入 `g5-appearance-94cb979b.zip`。
 SHA-256 为 `d62870a1f692d375006f7dcfbbcd5b82b8622a04fd8b6bfaa4fe273ccea317c5`。
 
+### G5 Tauri 更新确认框局部主题
+
+产品提交 `2cc6d2ff` 使用 Deziro UI 的 DialogView、按钮、主题配方和原生模态焦点管理。
+确认框的组件和样式随首次打开加载，设置页仍延后加载字符页和标签页共用的样式。
+导入 CSS 继续使用原有的确认框类名和直接子元素。更新控制器仍绑定用户确认的候选版本，
+测试验证旧候选失效后只有新候选经明确确认才会调用安装入口。
+
+生产浏览器验证六套主题的浅色和深色、380px 宽窗口，以及移除全局主题类和更改旧主题变量后
+内置确认框的材质保持一致。导入主题仍可改变确认框圆角。真实 X11 WebKitGTK 嵌入式 Host
+和 Windows WebView2 `158.0.4370.61` 隔离 Service 都以模拟更新结果验证默认焦点、
+Esc 返回安装按钮和候选被替换时关闭旧确认框。两端的液态玻璃深色均读取到 16px 圆角和
+`rgba(15, 18, 24, 0.33)` 填充。运行覆盖确认交互，未下载或安装更新。本地 656 项单元测试通过。
+
+本地证据 `g5-update-confirmation-2cc6d2ff.zip` 的 SHA-256 为
+`ad10db2bff4491457152b395c84dc2e40fe2f676ca9ee4418d4cb827b20b4b47`。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47672701187)
+
 ### G5 Tauri 备份弹窗局部主题
 
 Deziro UI 903d4af 让内置主题的局部调用和兼容调用共用备份弹窗的布局、字段和模态生命周期。
