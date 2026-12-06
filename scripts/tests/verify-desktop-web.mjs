@@ -1284,7 +1284,8 @@ try {
     { key: "app.text", value: "/fixture/orchard-editor" },
   ]);
   await page.evaluate(() => window.__dezirclipSmokeReleaseDefaultAppWrite());
-  await page.locator(".settings-view").getByText("/fixture/orchard-editor", { exact: true }).waitFor();
+  await page.locator('.settings-view [aria-busy="true"]').filter({ has: textApplication }).waitFor({ state: "hidden" });
+  await page.locator(".settings-view").getByText("orchard-editor", { exact: true }).waitFor();
   assert.ok(await textApplication.evaluate(input => input === document.activeElement));
   await page.keyboard.press("ArrowDown");
   await matchingApplication.waitFor();

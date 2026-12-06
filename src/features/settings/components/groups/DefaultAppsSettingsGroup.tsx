@@ -53,6 +53,7 @@ const DefaultAppsSettingsGroup = ({
                         <SettingsComboBox
                             label={getClipboardTypeName(type, t)}
                             busy={saving}
+                            keepFocusOnSelect
                             options={options}
                             value={value}
                             width="100%"
