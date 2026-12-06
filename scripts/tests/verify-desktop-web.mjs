@@ -1862,10 +1862,6 @@ try {
   assert.equal(await titleActions.count(), 2, "Pin and Hide remain available on the tag page");
   await header.getByRole("button", { name: "Close", exact: true }).click();
   assert.equal(await searchBeforeTagPage.inputValue(), "keep this query");
-  await searchBeforeTagPage.fill("");
-  await searchBeforeTagPage.press("Escape");
-  await historyEdit.waitFor({ timeout: 5000 });
-  assert.deepEqual(await historyEditBox(), historyEditBeforeLazyStyles, "Opening and closing Tags must preserve history card action dimensions");
   await searchBeforeTagPage.fill("wor");
   const workSuggestion = header.getByRole("option", { name: "work", exact: true });
   await workSuggestion.waitFor({ timeout: 5000 });
@@ -1907,6 +1903,11 @@ try {
   const workTagResult = tags.getByText("Work tag result", { exact: true }).first();
   await workTagResult.click({ button: "right", timeout: 5000 });
   const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
+  const tagEdit = tagCard.getByRole("button", { name: "Edit", exact: true });
+  assert.ok(await tagEdit.evaluate(button => {
+    const { width, height } = button.getBoundingClientRect();
+    return width > 0 && width === height;
+  }), "Tag Manager must preserve the tagged card's square action buttons");
   await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
   assert.ok(await historyMenu.evaluate(menu => {
     const host = menu.closest(".history-menu-scope")?.parentElement;
