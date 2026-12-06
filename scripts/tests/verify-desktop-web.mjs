@@ -2421,7 +2421,9 @@ try {
   await page.waitForFunction(() => !window.__dezirclipSmokeAppearanceFiles.pickerOpen &&
     document.querySelector(".theme-manager").getAttribute("aria-busy") === "false");
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls), []);
-  await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.hideOnPick = false; });
+  await page.reload();
+  await settings.click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.rejectImport = true; });
   await importTheme.press("Enter");
   await themeManager.getByRole("alert").filter({ hasText: "Fixture theme rejected" }).waitFor();
