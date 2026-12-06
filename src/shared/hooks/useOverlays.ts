@@ -10,11 +10,12 @@ const emptyConfirm: ConfirmDialogState = {
 
 export const useOverlays = () => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const nextToastId = useRef(0);
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState>(emptyConfirm);
   const cancelConfirmation = useRef<(() => void) | null>(null);
 
   const pushToast = useCallback((msg: string, duration = 3000) => {
-    const id = Date.now();
+    const id = ++nextToastId.current;
     setToasts((prev) => [...prev, { id, msg }]);
     if (duration > 0) {
       window.setTimeout(() => {

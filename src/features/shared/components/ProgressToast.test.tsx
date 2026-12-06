@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, act } from "@testing-library/react";
-import ProgressToast from "./ProgressToast";
+import { ProgressToastStack as ProgressToast } from "@deziro/ui-react/patterns";
 import type { ProgressToastItem } from "../hooks/useProgress";
 
 const listeners: Record<string, (event: { payload: unknown }) => void> = {};
@@ -57,7 +57,7 @@ describe("ProgressToast", () => {
     updateToasts({ id: "t1", message: "Syncing...", status: "running", progress: 0 });
 
     expect(screen.getByText("Syncing...")).toBeInTheDocument();
-    expect(screen.getByText("0%")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Syncing..." })).toHaveAttribute("aria-valuenow", "0");
   });
 
   it("test_renders_done_toast: emit 'done' event → 100% bar, auto-dismiss after 3s", () => {
@@ -73,7 +73,7 @@ describe("ProgressToast", () => {
     expect(screen.getByText("Complete")).toBeInTheDocument();
     expect(screen.getByText("✓")).toBeInTheDocument();
 
-    const bar = document.querySelector(".progress-toast-bar-fill") as HTMLElement;
+    const bar = document.querySelector(".deziro-progress-fill") as HTMLElement;
     expect(bar.style.width).toBe("100%");
 
     act(() => {
@@ -95,9 +95,9 @@ describe("ProgressToast", () => {
       <ProgressToast toasts={toasts} onDismiss={vi.fn()} />
     );
 
-    const toastEl = container.querySelector(".progress-toast--error");
+    const toastEl = container.querySelector(".deziro-progress--error");
     expect(toastEl).toBeInTheDocument();
-    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Failed");
 
     act(() => {
       vi.advanceTimersByTime(10000);

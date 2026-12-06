@@ -3,14 +3,13 @@ import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
 import { listen } from "@tauri-apps/api/event";
-import ToastContainer from "@deziro/ui-react/components/ToastContainer";
 import ConfirmDialog from "./shared/components/ConfirmDialog";
-import ProgressToast from "./features/shared/components/ProgressToast";
 import { useProgress } from "./features/shared/hooks/useProgress";
 
 import { translations } from "./locales";
 import AppHeader from "./features/app/components/AppHeader";
 import AppMainContent from "./features/app/components/AppMainContent";
+import MainNotifications from "./features/app/components/MainNotifications";
 import { WheelHotZone } from "@deziro/ui-react/components/WheelHotZone";
 import { useAppState } from "./features/app/hooks/useAppState";
 import { useNativeFileDrop, type FavoriteFileDrop } from "./features/app/hooks/useNativeFileDrop";
@@ -855,9 +854,9 @@ const App = () => {
         </main>
       </WheelHotZone>
 
-      <ToastContainer toasts={toasts} />
-
-      <ProgressToast toasts={progressToasts} onDismiss={dismissProgress} />
+      <MainNotifications theme={theme} mode={appHeaderProps.appearance?.mode} surfaceOpacity={surfaceOpacity}
+        fontMain={fontMain} fontMono={fontMono} toasts={toasts} progress={progressToasts}
+        onDismiss={dismissProgress} dismissLabel={t("common_close")} />
 
       <ConfirmDialog
         open={confirmDialog.show}

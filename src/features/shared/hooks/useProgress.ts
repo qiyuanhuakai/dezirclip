@@ -1,8 +1,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import type { ProgressToastItem } from "@deziro/ui-react/components/ProgressToast";
-export type { ProgressToastItem } from "@deziro/ui-react/components/ProgressToast";
+import type { ProgressToastItem } from "@deziro/ui-react/patterns";
+export type { ProgressToastItem } from "@deziro/ui-react/patterns";
 
 const MAX_VISIBLE = 3;
 const DISMISS_DELAY_MS = 3000;

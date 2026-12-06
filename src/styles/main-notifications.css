@@ -1,0 +1,163 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.main-notifications {
+  display: contents;
+}
+
+.main-notifications > :is(.deziro-toast-stack, .deziro-progress-stack) {
+  position: fixed;
+  top: 60px;
+  z-index: 10000;
+}
+
+.main-notifications > .deziro-toast-stack {
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+}
+
+.main-notifications > .deziro-progress-stack {
+  right: 16px;
+  max-width: min(320px, calc(100vw - 32px));
+}
+
+.main-notifications[data-notification-theme] {
+  --deziro-notification-ink: #373737;
+  --deziro-notification-fill: rgba(255, 255, 255, .8);
+  --deziro-notification-radius: 12px;
+  --deziro-notification-border: #373737;
+  --deziro-notification-shadow: 0 16px 48px rgba(0, 0, 0, .2);
+  --deziro-notification-font: var(--notification-font-mono, var(--notification-default-mono));
+  --deziro-notification-ui-font: var(--notification-font-main, var(--notification-default-ui));
+  --deziro-progress-muted: #707070;
+  --deziro-progress-track: #f3f3f3;
+  --deziro-progress-accent: #487bdb;
+  --deziro-progress-error: #dc3545;
+  --notification-default-mono: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", Consolas, "Courier New", monospace;
+  --notification-default-ui: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
+}
+
+.main-notifications[data-notification-theme][data-mode="dark"] {
+  --deziro-notification-border: #000;
+}
+
+.main-notifications[data-notification-theme="retro"] {
+  --deziro-progress-shadow: 4px 4px var(--deziro-notification-border);
+  --deziro-progress-error-shadow: 4px 4px var(--deziro-progress-error);
+}
+
+.main-notifications[data-notification-theme="retro"][data-mode="dark"] {
+  --deziro-notification-ink: #ededed;
+  --deziro-notification-fill: #171717;
+  --deziro-notification-shadow: 0 18px 42px rgba(0, 0, 0, .58);
+  --deziro-progress-muted: #a0a0a0;
+  --deziro-progress-track: #454545;
+}
+
+.main-notifications:is([data-notification-theme="mica"], [data-notification-theme="acrylic"]) {
+  --deziro-notification-radius: 16px;
+  --notification-default-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", Consolas, monospace;
+  --notification-default-ui: "Segoe UI Variable Text", "Segoe UI", Inter, "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+}
+
+.main-notifications:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-mode="light"] {
+  --deziro-notification-border: transparent;
+}
+
+.main-notifications:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-mode="dark"] {
+  --deziro-notification-ink: #f6f7fb;
+  --deziro-progress-muted: #c7ccd8;
+}
+
+.main-notifications[data-notification-theme="mica"][data-mode="dark"] {
+  --deziro-notification-fill: rgba(24, 26, 32, .88);
+  --deziro-notification-shadow: 0 22px 54px rgba(0, 0, 0, .46), inset 0 1px rgba(255, 255, 255, .08);
+  --deziro-progress-border: rgba(255, 255, 255, .14);
+  --deziro-progress-track: rgba(255, 255, 255, .1);
+}
+
+.main-notifications[data-notification-theme="acrylic"][data-mode="dark"] {
+  --deziro-notification-fill: rgba(20, 22, 28, .82);
+  --deziro-notification-shadow: 0 24px 60px rgba(0, 0, 0, .52), inset 0 1px rgba(255, 255, 255, .06);
+  --deziro-progress-border: rgba(255, 255, 255, .13);
+  --deziro-progress-track: rgba(255, 255, 255, .09);
+}
+
+.main-notifications:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"]) {
+  --deziro-notification-ink: #1d1d1f;
+  --deziro-progress-accent: #0a84ff;
+  --notification-default-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", "Noto Sans Mono", Consolas, monospace;
+  --notification-default-ui: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+}
+
+.main-notifications:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"])[data-mode="dark"] {
+  --deziro-notification-ink: #f5f5f7;
+}
+
+.main-notifications[data-notification-theme="macos"] {
+  --deziro-progress-track: rgba(255, 255, 255, .64);
+}
+
+.main-notifications[data-notification-theme="macos"][data-mode="light"] {
+  --deziro-notification-fill: rgba(255, 255, 255, .88);
+  --deziro-notification-border: rgba(60, 60, 67, .24);
+  --deziro-progress-muted: #636366;
+}
+
+.main-notifications[data-notification-theme="macos"][data-mode="dark"] {
+  --deziro-notification-fill: rgba(44, 46, 54, .8);
+  --deziro-progress-border: rgba(255, 255, 255, .14);
+  --deziro-progress-muted: #a8abb4;
+}
+
+.main-notifications[data-notification-theme="liquid-glass"] {
+  --deziro-notification-radius: 14px;
+  --deziro-notification-filter: blur(.8px) opacity(.14);
+  --deziro-progress-shadow: var(--deziro-notification-shadow);
+  --deziro-progress-border-width: 1px;
+  --deziro-progress-muted: var(--deziro-notification-ink);
+  --deziro-progress-close-hover: var(--deziro-notification-ink);
+  --deziro-progress-close-radius: 6px;
+  --deziro-progress-track-radius: 999px;
+  --deziro-notification-fill: linear-gradient(var(--notification-glass-floor), var(--notification-glass-floor)),
+    rgba(var(--notification-glass-rgb), calc(var(--notification-glass-alpha) * var(--notification-opacity-scale, 1)));
+}
+
+.main-notifications[data-notification-theme="liquid-glass"][data-mode="light"] {
+  --notification-glass-floor: rgba(255, 255, 255, .62);
+  --notification-glass-rgb: 255, 255, 255;
+  --notification-glass-alpha: .26;
+  --deziro-notification-border: rgba(60, 60, 67, .1);
+  --deziro-notification-shadow: 0 8px 28px rgba(20, 30, 60, .14), inset 0 1px rgba(255, 255, 255, .7), inset 0 -1px rgba(20, 30, 60, .05);
+  --deziro-progress-track: rgba(120, 120, 128, .14);
+}
+
+.main-notifications[data-notification-theme="liquid-glass"][data-mode="dark"] {
+  --notification-glass-floor: rgba(35, 38, 48, .72);
+  --notification-glass-rgb: 35, 38, 48;
+  --notification-glass-alpha: .28;
+  --deziro-notification-border: rgba(255, 255, 255, .07);
+  --deziro-notification-shadow: 0 8px 28px rgba(0, 0, 0, .32), inset 0 1px rgba(255, 255, 255, .1), inset 0 -1px rgba(0, 0, 0, .2);
+  --deziro-progress-track: rgba(120, 120, 128, .18);
+}
+
+.main-notifications[data-notification-theme="scifi"] {
+  --notification-default-mono: "JetBrains Mono", "Cascadia Code", "Noto Sans Mono", Consolas, monospace;
+  --notification-default-ui: Orbitron, Rajdhani, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+}
+
+.main-notifications[data-notification-theme="scifi"][data-mode="light"] {
+  --deziro-notification-ink: #0a2746;
+  --deziro-notification-border: rgba(45, 233, 184, .4);
+  --deziro-progress-muted: #3f6d95;
+  --deziro-progress-track: rgba(128, 255, 219, .36);
+  --deziro-progress-accent: #2de9b8;
+}
+
+.main-notifications[data-notification-theme="scifi"][data-mode="dark"] {
+  --deziro-notification-ink: #dcfbff;
+  --deziro-notification-fill: rgba(30, 30, 30, .8);
+  --deziro-progress-border: rgba(45, 233, 255, .38);
+  --deziro-progress-muted: #7fc5df;
+  --deziro-progress-track: rgba(118, 255, 246, .25);
+  --deziro-progress-accent: #2de9ff;
+}

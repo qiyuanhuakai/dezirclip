@@ -385,6 +385,8 @@ try {
             ...(shellCase === "custom" ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
+                "body.theme-custom .toast-item { border-radius: 19px !important; }" +
+                "body.theme-custom .progress-toast { border-radius: 21px !important; }" +
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
@@ -2213,6 +2215,58 @@ try {
   assert.equal(await sharedPanelStylesCount(), 1, "visiting both panels should load the shared controls once");
   await page.setViewportSize(importedViewport);
   console.log("Verified the product window shell, DWM tint, wallpaper and imported CSS compatibility");
+
+  const publishNotices = () => page.evaluate(() => {
+    const emit = window.__dezirclipSmokeDispatch;
+    emit("toast", "common_error");
+    emit("toast", "common_error");
+    emit("dezirclip://progress", { id: "notice-running", message: "Synthetic export", progress: .38, status: "running" });
+    emit("dezirclip://progress", { id: "notice-failed", message: "Export failed", progress: 0, status: "error" });
+    emit("dezirclip://progress", { id: "notice-done", message: "Export finished", progress: 1, status: "done" });
+  });
+  await publishNotices();
+  const importedToast = page.locator(".toast-container > .toast-item").first();
+  await importedToast.waitFor();
+  assert.equal(await importedToast.evaluate(element => getComputedStyle(element).borderRadius), "19px");
+  const importedProgress = page.getByTestId("progress-toast-notice-running");
+  assert.equal(await importedProgress.evaluate(element => getComputedStyle(element).borderRadius), "21px");
+
+  shellUrl.searchParams.delete("use-theme-link");
+  shellUrl.searchParams.set("main-shell", "wallpaper");
+  await page.goto(shellUrl.href);
+  const notifications = page.locator('[data-notification-theme="liquid-glass"]');
+  await notifications.waitFor({ state: "attached" });
+  await settings.focus();
+  await publishNotices();
+  const ordinary = notifications.locator(".deziro-toast");
+  const running = notifications.getByRole("progressbar", { name: "Synthetic export" });
+  const finished = notifications.getByRole("status").filter({ hasText: "Export finished" });
+  const failed = notifications.getByTestId("progress-toast-notice-failed");
+  await running.waitFor();
+  assert.equal(await running.getAttribute("aria-valuenow"), "38");
+  assert.equal(await ordinary.count(), 2);
+  assert.equal(await settings.evaluate(button => button === document.activeElement), true);
+  assert.equal(await failed.getByRole("alert").textContent(), "Export failed");
+  const readPaint = () => ordinary.first().evaluate(element => {
+    const paint = getComputedStyle(element);
+    return [paint.color, paint.backgroundColor, paint.backdropFilter];
+  });
+  const normalPaint = await readPaint();
+  await page.evaluate(() => {
+    for (const element of [document.body, document.documentElement]) {
+      element.classList.remove("theme-liquid-glass");
+      element.style.setProperty("--surface-dialog-bg", "#ff0000");
+      element.style.setProperty("--text-primary", "#ff0000");
+    }
+  });
+  assert.deepEqual(await readPaint(), normalPaint);
+  await finished.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await failed.isVisible(), true);
+  await failed.getByRole("button", { name: "Close" }).press("Enter");
+  await failed.waitFor({ state: "detached" });
+  await ordinary.first().waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await running.isVisible(), true);
+  console.log("Verified separate notice lifetimes, progress updates, focus, scoped paint, and imported notification CSS");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {
