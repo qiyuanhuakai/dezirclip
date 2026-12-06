@@ -552,8 +552,17 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     } 'Saved shortcut did not expose an enabled removal action'
     $remove.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     $null = Wait-Until {
-        (Get-SavedMainHotkeys) -ceq $original -and [MyGoInput]::MainTestShortcutAvailable() -and
-            !$newRoot.FindFirst([Windows.Automation.TreeScope]::Descendants, $removeCondition)
+        if ((Get-SavedMainHotkeys) -cne $original -or ![MyGoInput]::MainTestShortcutAvailable()) { return }
+        $reopened.Refresh()
+        $window = $reopened.MainWindowHandle
+        if (!$window) { return }
+        try {
+            # Removing a shortcut can replace the accessibility tree before the next observation.
+            $currentRoot = [Windows.Automation.AutomationElement]::FromHandle($window)
+            $editorButton = $currentRoot.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if (!$editorButton -or !$editorButton.Current.IsEnabled) { return }
+            !$currentRoot.FindFirst([Windows.Automation.TreeScope]::Descendants, $removeCondition)
+        } catch [Windows.Automation.ElementNotAvailableException] {}
     } 'Removing the new shortcut did not restore the original bindings and release OS registration'
     Write-Host 'Verified shortcut editing, persistence, native registration, same-process hide/wake and removal'
     return $reopened
