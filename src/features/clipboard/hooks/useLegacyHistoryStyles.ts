@@ -10,7 +10,8 @@ export function loadLegacyHistoryStyles(): Promise<boolean> {
     loaded = true;
     return true;
   }, error => {
-    request = undefined;
+    // Vite caches attempted CSS preloads for the life of the document.
+    // Keep using scoped cards until a new document can load the sheet.
     console.error("[history] Could not load compatibility styles", error);
     return false;
   });

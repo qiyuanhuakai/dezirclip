@@ -30,6 +30,13 @@ try {
         ? "custom:smoke-main" : shellCase === "windows-mica" || params.has("drag") ? "mica" : updateTheme ?? "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", colorMode);
+    const missingHistoryStyles = params.has("legacy-css-failure") ? new Promise(resolve => {
+      localStorage.setItem("dezirclip_custom_themes_v1", JSON.stringify([{
+        format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
+        css: ".theme-custom .history-item { border-radius: 20px; }",
+      }]));
+      window.addEventListener("vite:preloadError", () => resolve(), { once: true });
+    }) : null;
     const importedPreviewTheme = {
       format: "dezirclip-theme", version: 1, id: "smoke-preview", name: "Smoke preview", base: "mica",
       css: ".theme-custom .compact-preview-window { --floating-fill: rgb(32 54 76); }",
@@ -447,6 +454,7 @@ try {
           return null;
         }
         if (command === "get_settings") {
+          if (missingHistoryStyles) await missingHistoryStyles;
           if (mainControls) window.__dezirclipSmokeControlReads++;
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
@@ -822,8 +830,13 @@ try {
     return markers.filter(selector => selectors.has(selector));
   });
   assert.deepEqual(await legacyWindowStyleMarkers(), [], "Main history must not load preview or retired control styles");
-  const legacyHistoryStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
-    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".history-item.compact .item-actions")));
+  const legacyHistoryStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet => {
+    try {
+      return Array.from(sheet.cssRules).some(rule => rule.selectorText === ".history-item.compact .item-actions");
+    } catch {
+      return false;
+    }
+  }));
   assert.equal(await legacyHistoryStylesLoaded(), false, "Built-in history should start without compatibility styles");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
@@ -2729,6 +2742,17 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCopies), [],
     "Enter on a card action must activate the focused control without pasting the selected row");
   console.log("Verified compact history action visibility, Tab access and Enter routing");
+
+  await page.route(compatibilityAsset, route => route.abort("failed"));
+  updateUrl.search = "?main-shell=custom&legacy-css-failure=1";
+  await page.goto(updateUrl.href);
+  const missingStyleCard = page.locator(".list-view[data-history-theme='mica'] .deziro-item-card.pinned");
+  await missingStyleCard.waitFor({ timeout: 5000 });
+  await missingStyleCard.getByRole("button", { name: "Tags", exact: true }).press("Enter");
+  await missingStyleCard.getByRole("textbox", { name: "Add tag" }).waitFor({ timeout: 5000 });
+  assert.equal(await legacyHistoryStylesLoaded(), false);
+  await page.unroute(compatibilityAsset);
+  console.log("Verified usable scoped history when an imported theme stylesheet cannot load");
 
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
