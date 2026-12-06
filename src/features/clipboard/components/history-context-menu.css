@@ -67,11 +67,18 @@
     inset 0 1px 0 rgba(255, 255, 255, .10), inset 0 -1px 0 rgba(0, 0, 0, .18);
 }
 
-@supports (backdrop-filter: blur(1px)) {
-  @media not (prefers-reduced-transparency: reduce) {
-    .history-menu-scope [data-deziro-theme="liquid-glass"] .deziro-choice-popup {
-      background: linear-gradient(var(--history-menu-tint), var(--history-menu-tint)), var(--history-menu-fill);
-      backdrop-filter: var(--deziro-backdrop-filter);
-    }
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .history-menu-scope [data-deziro-theme="liquid-glass"] .deziro-choice-popup {
+    background: linear-gradient(var(--history-menu-tint), var(--history-menu-tint)), var(--history-menu-fill);
+    backdrop-filter: var(--deziro-backdrop-filter);
+    -webkit-backdrop-filter: var(--deziro-backdrop-filter);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .history-menu-scope [data-deziro-theme="liquid-glass"] .deziro-choice-popup {
+    background: var(--deziro-popup-fallback, var(--deziro-popup));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }

@@ -343,11 +343,18 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
         if (!panel?.getClientRects().length ||
             !document.documentElement.matches('.theme-liquid-glass.light-mode:not(.is-dragging)')) return null;
         const paint = getComputedStyle(panel);
-        return { background: paint.backgroundColor, border: paint.borderRadius, shadow: paint.boxShadow,
-                 blur: paint.backdropFilter, theme: document.documentElement.className };
+        return { background: paint.backgroundColor, tint: paint.backgroundImage, border: paint.borderRadius,
+                 shadow: paint.boxShadow, blur: paint.backdropFilter || paint.webkitBackdropFilter,
+                 can_blur: CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)'),
+                 reduced_transparency: matchMedia('(prefers-reduced-transparency: reduce)').matches,
+                 theme: document.documentElement.className };
     """, root), "The history menu did not open after a physical right-click", desktop)
     if published:
         return {"root_paint": root_paint}
+
+    if root_paint["can_blur"] and not root_paint["reduced_transparency"]:
+        if not root_paint["tint"].startswith("linear-gradient(") or root_paint["blur"] in ("", "none"):
+            raise ValueError(f"The Liquid Glass menu lost its tint or backdrop blur: {root_paint}")
 
     if not run("""
         return document.querySelector(arguments[0])?.closest('.history-menu-scope')?.parentElement

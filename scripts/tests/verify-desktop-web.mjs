@@ -932,9 +932,11 @@ try {
     "The scoped history menu must use the overlay host outside the virtual list");
   assert.ok(await historyMenu.evaluate(menu => {
     const paint = getComputedStyle(menu);
-    const glass = CSS.supports("backdrop-filter", "blur(1px)") && !matchMedia("(prefers-reduced-transparency: reduce)").matches;
+    const blur = paint.backdropFilter || paint.webkitBackdropFilter;
+    const glass = (CSS.supports("backdrop-filter", "blur(1px)") || CSS.supports("-webkit-backdrop-filter", "blur(1px)")) &&
+      !matchMedia("(prefers-reduced-transparency: reduce)").matches;
     return paint.borderRadius === "16px" && paint.boxShadow !== "none" &&
-      (!glass || (paint.backdropFilter !== "none" && paint.backgroundImage.startsWith("linear-gradient(")));
+      (!glass || (blur && blur !== "none" && paint.backgroundImage.startsWith("linear-gradient(")));
   }), "The scoped Liquid Glass menu must preserve the layered tint, rounded border, and shadow");
   assert.equal(await sharedPanelStylesCount(), 1);
   await page.keyboard.press("ArrowRight");
