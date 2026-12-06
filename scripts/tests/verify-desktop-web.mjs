@@ -797,9 +797,30 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeNavigate("enter"));
   await page.waitForFunction(() => window.__dezirclipSmokeCopies.length > 0, undefined, { timeout: 5000 });
+
+  await historySearch.focus();
+  assert.equal(await historySearch.getAttribute("aria-expanded"), "true");
+  await historySearch.dispatchEvent("compositionstart");
+  assert.equal(await historySearch.evaluate(input => input.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "Escape", bubbles: true, cancelable: true,
+  }))), true, "An open tag picker must leave Escape to the active IME");
+  assert.equal(await historySearch.getAttribute("aria-expanded"), "true");
+  await historySearch.dispatchEvent("compositionend");
+  await historySearch.press("Escape");
+  assert.equal(await historySearch.getAttribute("aria-expanded"), "false");
+  assert.deepEqual(await historySearch.evaluate(input => {
+    const accepted = input.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Escape", keyCode: 229, bubbles: true, cancelable: true,
+    }));
+    return { accepted, focused: input === document.activeElement };
+  }), { accepted: true, focused: true }, "The window must leave legacy IME Escape events to the search field");
+  await historySearch.press("ArrowDown");
+  await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
+  await historySearch.press("Enter");
+  await page.waitForFunction(() => window.__dezirclipSmokeCopies.length === 2, undefined, { timeout: 5000 });
   const copies = await page.evaluate(() => window.__dezirclipSmokeCopies);
-  assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"]],
-    "Keyboard paste must use the same pinned-first history order as the visible list");
+  assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"], [82, "web-smoke"]],
+    "Native navigation and search-field keyboard paste must both use the visible pinned-first history order");
   const pinnedHistoryCard = page.locator(".history-item.pinned[data-test-clipboard-item]").filter({
     hasText: "Pinned row for keyboard check",
   }).first();

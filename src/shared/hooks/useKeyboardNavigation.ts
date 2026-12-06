@@ -21,6 +21,7 @@ interface UseKeyboardNavigationOptions {
   showTagManager: boolean;
   searchTagPickerOpen: boolean;
   searchResultsReady: boolean;
+  isComposing: boolean;
   dialogOpen: boolean;
   editingTagsId: number | null;
   arrowKeySelection: boolean;
@@ -40,6 +41,7 @@ export const useKeyboardNavigation = ({
   showTagManager,
   searchTagPickerOpen,
   searchResultsReady,
+  isComposing,
   dialogOpen,
   editingTagsId,
   arrowKeySelection,
@@ -57,6 +59,8 @@ export const useKeyboardNavigation = ({
   const searchTagPickerOpenRef = useRef(searchTagPickerOpen);
   const searchResultsReadyRef = useRef(searchResultsReady);
   searchResultsReadyRef.current = searchResultsReady;
+  const isComposingRef = useRef(isComposing);
+  isComposingRef.current = isComposing;
   const dialogOpenRef = useRef(dialogOpen);
   const editingTagsIdRef = useRef(editingTagsId);
   const arrowKeySelectionRef = useRef(arrowKeySelection);
@@ -90,6 +94,7 @@ export const useKeyboardNavigation = ({
 
     const handleKeyDown = async (e: KeyboardEvent) => {
       if (!isWindowVisibleRef.current || historyContextMenuOpen()) return;
+      if (e.isComposing || e.keyCode === 229 || isComposingRef.current) return;
       if (e.target instanceof Element && e.target.closest("dialog[open]")) return;
       if (e.key !== "Escape" && e.target instanceof Element && e.target.closest('[role="tablist"], [role="tabpanel"]')) return;
       if (searchTagPickerOpenRef.current) return;
@@ -110,7 +115,7 @@ export const useKeyboardNavigation = ({
 
       const target = e.target as HTMLElement;
       const tagName = target.tagName;
-      const isSearchInput = target.classList.contains("search-input");
+      const isSearchInput = target === searchInputRef.current;
       const isAnyInput = tagName === "INPUT" || tagName === "TEXTAREA";
       const isEditable = isAnyInput || target.isContentEditable === true;
 
@@ -224,7 +229,7 @@ export const useKeyboardNavigation = ({
         console.warn("Failed to check window visibility:", err);
       }
 
-      if (historyContextMenuOpen() || showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null ||
+      if (isComposingRef.current || historyContextMenuOpen() || showSettings || showTagManager || searchTagPickerOpenRef.current || dialogOpen || editingTagsId !== null ||
           document.activeElement?.closest('dialog[open], [role="tablist"], [role="tabpanel"]')) return;
 
       const action = event.payload;

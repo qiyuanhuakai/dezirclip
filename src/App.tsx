@@ -666,6 +666,7 @@ const App = () => {
     dialogOpen,
     searchTagPickerOpen,
     searchResultsReady,
+    isComposing,
     editingTagsId,
     arrowKeySelection,
     richPasteHotkey,

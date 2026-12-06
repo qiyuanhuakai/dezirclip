@@ -28,7 +28,7 @@ describe("history navigation and modal input", () => {
       filteredHistory: [], selectedIndex: 0, isKeyboardMode: true,
       setSelectedIndex, setIsKeyboardMode, copyToClipboard, setSearch,
       showSettings: false, showTagManager: false, searchTagPickerOpen: false,
-      searchResultsReady: true, dialogOpen: false, editingTagsId: null,
+      searchResultsReady: true, isComposing: false, dialogOpen: false, editingTagsId: null,
       arrowKeySelection: true, richPasteHotkey: "", searchInputRef: useRef(null),
     }));
     const view = render(null);
