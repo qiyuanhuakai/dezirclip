@@ -1,6 +1,39 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 @layer window-interaction, dezirclip-history;
 
+.history-virtual-row {
+  padding-bottom: 4px;
+}
+
+.history-virtual-row--compact {
+  padding-bottom: 2px;
+}
+
+.history-virtual-footer {
+  padding: 20px;
+  text-align: center;
+  opacity: .6;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.history-pagination-error {
+  position: absolute;
+  z-index: 4;
+  inset: auto 52px 10px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--dc-border, ButtonBorder);
+  border-radius: var(--dc-radius-md, 8px);
+  color: var(--dc-text-primary, CanvasText);
+  background: var(--dc-bg-primary, Canvas);
+  font: 12px var(--dc-font-ui);
+}
+
 @layer dezirclip-history {
   .history-theme[data-history-theme] {
     --history-ui-font: var(--history-font-override, var(--history-default-font));

@@ -478,8 +478,8 @@ try {
             ...(shellCase === "custom" ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
-                "body.theme-custom .toast-item { border-radius: 19px !important; }" +
-                "body.theme-custom .progress-toast { border-radius: 21px !important; }" +
+                "body.theme-custom .app-container > .toast-container > .toast-item { border-radius: 19px !important; }" +
+                "body.theme-custom .app-container > .progress-toast-container .progress-toast { border-radius: 21px !important; }" +
                 "body.theme-custom .clipboard-import-bar .btn-icon { border-radius: 17px !important; }" +
                 "body.theme-custom .privacy-status-banner { background: rgb(23, 45, 67) !important; }" +
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
@@ -2643,12 +2643,33 @@ try {
     emit("dezirclip://progress", { id: "notice-failed", message: "Export failed", progress: 0, status: "error" });
     emit("dezirclip://progress", { id: "notice-done", message: "Export finished", progress: 1, status: "done" });
   });
-  await publishNotices();
+  const legacyNoticesAsset = "**/assets/legacy-notifications-*.css";
+  const legacyNoticesLink = page.locator('link[rel="stylesheet"][href*="/legacy-notifications-"]');
+  assert.equal(await legacyNoticesLink.count(), 0, "Imported themes should wait for a notice to load compatibility styles");
+  let releaseNoticesStyles;
+  const noticeStylesGate = new Promise(resolve => { releaseNoticesStyles = resolve; });
+  await page.route(legacyNoticesAsset, async route => {
+    await noticeStylesGate;
+    await route.continue();
+  });
+  const importedDismiss = page.getByTestId("progress-toast-notice-failed").getByRole("button", { name: "Close" });
+  try {
+    await publishNotices();
+    await legacyNoticesLink.waitFor({ state: "attached" });
+    await page.locator(".app-container > .deziro-toast-stack .deziro-toast").first().waitFor();
+    await page.getByRole("progressbar", { name: "Synthetic export" }).waitFor();
+    await importedDismiss.focus();
+    await importedDismiss.evaluate(button => { button.dataset.noticeFocusMarker = "pending"; });
+  } finally {
+    releaseNoticesStyles();
+  }
   const importedToast = page.locator(".toast-container > .toast-item").first();
   await importedToast.waitFor();
   assert.equal(await importedToast.evaluate(element => getComputedStyle(element).borderRadius), "19px");
   const importedProgress = page.getByTestId("progress-toast-notice-running");
   assert.equal(await importedProgress.evaluate(element => getComputedStyle(element).borderRadius), "21px");
+  assert.equal(await importedDismiss.evaluate(button => button === document.activeElement && button.dataset.noticeFocusMarker === "pending"), true);
+  await page.unroute(legacyNoticesAsset);
 
   shellUrl.searchParams.set("os", "wayland-no-data-control");
   await page.goto(shellUrl.href);
@@ -2675,6 +2696,7 @@ try {
   const finished = notifications.getByRole("status").filter({ hasText: "Export finished" });
   const failed = notifications.getByTestId("progress-toast-notice-failed");
   await running.waitFor();
+  assert.equal(await legacyNoticesLink.count(), 0, "Built-in notices should keep compatibility styles unloaded");
   assert.equal(await running.getAttribute("aria-valuenow"), "38");
   assert.equal(await ordinary.count(), 2);
   assert.equal(await settings.evaluate(button => button === document.activeElement), true);

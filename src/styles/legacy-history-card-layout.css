@@ -75,7 +75,7 @@
 .drag-handle:hover {
   opacity: 1 !important;
   color: var(--accent-color) !important;
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--utility-drag-handle-hover-bg);
 }
 
 .drag-handle:active {

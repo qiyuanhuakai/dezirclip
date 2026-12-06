@@ -1,26 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-.main-notifications {
-  display: contents;
-}
-
-.main-notifications > :is(.deziro-toast-stack, .deziro-progress-stack) {
+.app-container > :is(.deziro-toast-stack, .deziro-progress-stack) {
   position: fixed;
   top: 60px;
   z-index: 10000;
 }
 
-.main-notifications > .deziro-toast-stack {
+.app-container > .deziro-toast-stack {
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
 }
 
-.main-notifications > .deziro-progress-stack {
+.app-container > .deziro-progress-stack {
   right: 16px;
   max-width: min(320px, calc(100vw - 32px));
 }
 
-.main-notifications[data-notification-theme] {
+.app-container[data-notification-theme] {
   --deziro-notification-ink: #373737;
   --deziro-notification-fill: rgba(255, 255, 255, .8);
   --deziro-notification-radius: 12px;
@@ -36,16 +32,16 @@
   --notification-default-ui: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
 }
 
-.main-notifications[data-notification-theme][data-mode="dark"] {
+.app-container[data-notification-theme][data-notification-mode="dark"] {
   --deziro-notification-border: #000;
 }
 
-.main-notifications[data-notification-theme="retro"] {
+.app-container[data-notification-theme="retro"] {
   --deziro-progress-shadow: 4px 4px var(--deziro-notification-border);
   --deziro-progress-error-shadow: 4px 4px var(--deziro-progress-error);
 }
 
-.main-notifications[data-notification-theme="retro"][data-mode="dark"] {
+.app-container[data-notification-theme="retro"][data-notification-mode="dark"] {
   --deziro-notification-ink: #ededed;
   --deziro-notification-fill: #171717;
   --deziro-notification-shadow: 0 18px 42px rgba(0, 0, 0, .58);
@@ -53,63 +49,63 @@
   --deziro-progress-track: #454545;
 }
 
-.main-notifications:is([data-notification-theme="mica"], [data-notification-theme="acrylic"]) {
+.app-container:is([data-notification-theme="mica"], [data-notification-theme="acrylic"]) {
   --deziro-notification-radius: 16px;
   --notification-default-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", Consolas, monospace;
   --notification-default-ui: "Segoe UI Variable Text", "Segoe UI", Inter, "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
 }
 
-.main-notifications:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-mode="light"] {
+.app-container:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-notification-mode="light"] {
   --deziro-notification-border: transparent;
 }
 
-.main-notifications:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-mode="dark"] {
+.app-container:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-notification-mode="dark"] {
   --deziro-notification-ink: #f6f7fb;
   --deziro-progress-muted: #c7ccd8;
 }
 
-.main-notifications[data-notification-theme="mica"][data-mode="dark"] {
+.app-container[data-notification-theme="mica"][data-notification-mode="dark"] {
   --deziro-notification-fill: rgba(24, 26, 32, .88);
   --deziro-notification-shadow: 0 22px 54px rgba(0, 0, 0, .46), inset 0 1px rgba(255, 255, 255, .08);
   --deziro-progress-border: rgba(255, 255, 255, .14);
   --deziro-progress-track: rgba(255, 255, 255, .1);
 }
 
-.main-notifications[data-notification-theme="acrylic"][data-mode="dark"] {
+.app-container[data-notification-theme="acrylic"][data-notification-mode="dark"] {
   --deziro-notification-fill: rgba(20, 22, 28, .82);
   --deziro-notification-shadow: 0 24px 60px rgba(0, 0, 0, .52), inset 0 1px rgba(255, 255, 255, .06);
   --deziro-progress-border: rgba(255, 255, 255, .13);
   --deziro-progress-track: rgba(255, 255, 255, .09);
 }
 
-.main-notifications:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"]) {
+.app-container:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"]) {
   --deziro-notification-ink: #1d1d1f;
   --deziro-progress-accent: #0a84ff;
   --notification-default-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", "Noto Sans Mono", Consolas, monospace;
   --notification-default-ui: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
 }
 
-.main-notifications:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"])[data-mode="dark"] {
+.app-container:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"])[data-notification-mode="dark"] {
   --deziro-notification-ink: #f5f5f7;
 }
 
-.main-notifications[data-notification-theme="macos"] {
+.app-container[data-notification-theme="macos"] {
   --deziro-progress-track: rgba(255, 255, 255, .64);
 }
 
-.main-notifications[data-notification-theme="macos"][data-mode="light"] {
+.app-container[data-notification-theme="macos"][data-notification-mode="light"] {
   --deziro-notification-fill: rgba(255, 255, 255, .88);
   --deziro-notification-border: rgba(60, 60, 67, .24);
   --deziro-progress-muted: #636366;
 }
 
-.main-notifications[data-notification-theme="macos"][data-mode="dark"] {
+.app-container[data-notification-theme="macos"][data-notification-mode="dark"] {
   --deziro-notification-fill: rgba(44, 46, 54, .8);
   --deziro-progress-border: rgba(255, 255, 255, .14);
   --deziro-progress-muted: #a8abb4;
 }
 
-.main-notifications[data-notification-theme="liquid-glass"] {
+.app-container[data-notification-theme="liquid-glass"] {
   --deziro-notification-radius: 14px;
   --deziro-notification-filter: blur(.8px) opacity(.14);
   --deziro-progress-shadow: var(--deziro-notification-shadow);
@@ -122,7 +118,7 @@
     rgba(var(--notification-glass-rgb), calc(var(--notification-glass-alpha) * var(--notification-opacity-scale, 1)));
 }
 
-.main-notifications[data-notification-theme="liquid-glass"][data-mode="light"] {
+.app-container[data-notification-theme="liquid-glass"][data-notification-mode="light"] {
   --notification-glass-floor: rgba(255, 255, 255, .62);
   --notification-glass-rgb: 255, 255, 255;
   --notification-glass-alpha: .26;
@@ -131,7 +127,7 @@
   --deziro-progress-track: rgba(120, 120, 128, .14);
 }
 
-.main-notifications[data-notification-theme="liquid-glass"][data-mode="dark"] {
+.app-container[data-notification-theme="liquid-glass"][data-notification-mode="dark"] {
   --notification-glass-floor: rgba(35, 38, 48, .72);
   --notification-glass-rgb: 35, 38, 48;
   --notification-glass-alpha: .28;
@@ -140,12 +136,12 @@
   --deziro-progress-track: rgba(120, 120, 128, .18);
 }
 
-.main-notifications[data-notification-theme="scifi"] {
+.app-container[data-notification-theme="scifi"] {
   --notification-default-mono: "JetBrains Mono", "Cascadia Code", "Noto Sans Mono", Consolas, monospace;
   --notification-default-ui: Orbitron, Rajdhani, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
 }
 
-.main-notifications[data-notification-theme="scifi"][data-mode="light"] {
+.app-container[data-notification-theme="scifi"][data-notification-mode="light"] {
   --deziro-notification-ink: #0a2746;
   --deziro-notification-border: rgba(45, 233, 184, .4);
   --deziro-progress-muted: #3f6d95;
@@ -153,7 +149,7 @@
   --deziro-progress-accent: #2de9b8;
 }
 
-.main-notifications[data-notification-theme="scifi"][data-mode="dark"] {
+.app-container[data-notification-theme="scifi"][data-notification-mode="dark"] {
   --deziro-notification-ink: #dcfbff;
   --deziro-notification-fill: rgba(30, 30, 30, .8);
   --deziro-progress-border: rgba(45, 233, 255, .38);

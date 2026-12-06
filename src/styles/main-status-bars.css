@@ -1,4 +1,27 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
+.clipboard-import-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 12px;
+}
+
+.clipboard-import-bar > button {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.clipboard-import-bar > button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+  transform: none;
+}
+
 .main-status-bars {
   display: contents;
   --desktop-action-base-ink: var(--main-status-ink);

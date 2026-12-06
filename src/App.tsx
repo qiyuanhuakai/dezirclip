@@ -1,4 +1,4 @@
-import "./styles/components.css";
+import "./styles/main-window-layout.css";
 import "./styles/main-window-shell.css";
 import "./styles/desktop-action-paint.css";
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
@@ -10,7 +10,7 @@ import { useProgress } from "./features/shared/hooks/useProgress";
 import { translations } from "./locales";
 import AppHeader from "./features/app/components/AppHeader";
 import AppMainContent from "./features/app/components/AppMainContent";
-import MainNotifications from "./features/app/components/MainNotifications";
+import MainNotifications, { useNotificationAppearance } from "./features/app/components/MainNotifications";
 import MainStatusBars from "./features/app/components/MainStatusBars";
 import { WheelHotZone } from "@deziro/ui-react/components/WheelHotZone";
 import { useAppState } from "./features/app/hooks/useAppState";
@@ -832,12 +832,12 @@ const App = () => {
   const dialogMode = appHeaderProps.appearance?.mode;
   const dialogRecipe = useMemo(() => dialogMode && isBuiltinTheme(theme)
     ? builtinThemeRecipe(theme, dialogMode) : undefined, [dialogMode, theme]);
+  const notices = useNotificationAppearance({ theme, mode: dialogMode, surfaceOpacity, fontMain, fontMono },
+    toasts.length > 0 || progressToasts.length > 0);
 
   return (
     <PreviewOpacityContext value={previewPreferences.opacity}>
-    <div
-      className="app-container"
-    >
+    <div className="app-container" {...notices.container}>
       <AppHeader {...appHeaderProps} />
       <MainStatusBars t={t} theme={theme} mode={appHeaderProps.appearance?.mode} fontMain={fontMain} surfaceOpacity={surfaceOpacity}
         clipboardImport={clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active
@@ -865,8 +865,7 @@ const App = () => {
         </main>
       </WheelHotZone>
 
-      <MainNotifications theme={theme} mode={appHeaderProps.appearance?.mode} surfaceOpacity={surfaceOpacity}
-        fontMain={fontMain} fontMono={fontMono} toasts={toasts} progress={progressToasts}
+      <MainNotifications appearance={notices.appearance} toasts={toasts} progress={progressToasts}
         onDismiss={dismissProgress} dismissLabel={t("common_close")} />
 
       {confirmDialog.show && <Suspense fallback={null}>

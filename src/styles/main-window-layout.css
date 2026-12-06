@@ -1,6 +1,23 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 @import "@deziro/ui-react/styles/components/header-layout.css";
 
+.app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-secondary);
+  font-family: monospace;
+  text-transform: uppercase;
+}
+
 /* Header - Retro Control Panel */
 [data-tauri-drag-region]:not([data-tauri-drag-region="false"]) {
   --app-region: drag;
