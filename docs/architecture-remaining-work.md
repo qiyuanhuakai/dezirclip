@@ -1715,6 +1715,28 @@ Tauri 和 MyGo Web 生产构建、652 项单测以及生产页面测试通过。
 本地证据 `g5-notification-styles-0de8d356.zip` 的 SHA-256 为
 `553a7b20a1994e091b8431a319fcc73a41c5c92eeef12164ed0dcae9343562a3`。
 
+### G5 Tauri 快捷键设置
+
+Deziro UI 提交 `b249c53c` 导出局部主题的按键组与移除按钮。独立文件工作台从本地打包文件
+导入这两个控件，验证嵌套主题分别提供按键底色，以及键盘移除后禁用按钮并显示空状态。
+DezirClip 提交 `ae5404de` 在内置主题的设置页接入该实现，应用继续负责录制、冲突校验和
+保存。导入主题和 MyGo Web 兼容路径使用原有的按键与移除标记。
+
+与 `94166d90` 的生产构建对比，六套内置主题和一个导入主题各深浅色共 14 种配置。
+录制区的尺寸、字形、焦点描边与录制态计算样式一致。快捷键列表的移除按钮及其 X 号尺寸、
+静止和悬浮材质的采样也一致。生产页面测试改写全局配色和字体以检查局部样式，同时覆盖键盘
+录制、取消、在当前 Host 下只移除一个绑定和导入主题的 13 px 圆角。
+
+Windows WebView2 在 Liquid Glass 深色和导入主题验收，Linux X11 WebKitGTK 在 Mica 深色和
+导入主题验收。均实际开启、取消录制，确认焦点保留，并从隔离设置读回剩余绑定。
+Tauri、MyGo Web 构建和 652 项单测通过。产品开发 CI 首轮 4 分 27 秒，组件库 Verify
+首轮 3 分 01 秒。设置页其他控件的旧样式入口仍待收口。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47707638494)
+· [组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47707005791)
+
+本地证据 `g5-shortcut-scope-ae5404de.zip` 的 SHA-256 为
+`74fc70f4f3481270b5ce8790437170e7e28db16fff773e2919787e97d8e8992d`。
+
 ### G5 Tauri 历史卡片与浮窗的附件
 
 组件库提交 `fad2825` 从 `patterns` 提供接收结构化附件的 `AttachmentGallery`。
