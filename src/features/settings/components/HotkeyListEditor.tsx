@@ -1,8 +1,9 @@
 import { HotkeyError, HotkeyList, HotkeyListLayout } from "@deziro/ui-react/components/HotkeyBinding";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { captureSettingsAccess } from "../../../shared/desktop/settings";
 import { getMainSettingsInstance } from "../../../shared/lib/privacySession";
 import { createHotkeyBindings } from "../controller/hotkeyBindings";
+import { SettingsTheme } from "../hooks/settingsTheme";
 import HotkeyRecorder from "./HotkeyRecorder";
 
 export default function HotkeyListEditor({ t, labelKey, hotkeys, recording, setRecording, onAdd, onRemove, canRemove, disabled = false, allowMiddleMouse = true }: {
@@ -17,6 +18,7 @@ export default function HotkeyListEditor({ t, labelKey, hotkeys, recording, setR
   readonly disabled?: boolean;
   readonly allowMiddleMouse?: boolean;
 }) {
+  const scoped = useContext(SettingsTheme);
   const [bindings] = useState(createHotkeyBindings);
   const { saving, failure } = useSyncExternalStore(bindings.subscribe, bindings.getSnapshot);
   const error = failure?.kind === "unavailable" ? t("hotkey_unavailable")
@@ -36,7 +38,7 @@ export default function HotkeyListEditor({ t, labelKey, hotkeys, recording, setR
     <HotkeyRecorder t={t} labelKey={labelKey} hotkey="" placeholder={`+ ${t(labelKey)}`}
       recording={recording} setRecording={setRecording} disabled={disabled || saving} allowMiddleMouse={allowMiddleMouse}
       onHotkeyChange={value => changeBinding("add", value)} />
-    <HotkeyList values={hotkeys} emptyLabel={t("not_set")} removeLabel={t("delete")}
+    <HotkeyList appearance={scoped ? "scoped" : "desktop"} values={hotkeys} emptyLabel={t("not_set")} removeLabel={t("delete")}
       disabled={disabled || saving} canRemove={canRemove}
       onRemove={value => changeBinding("remove", value)} />
     <HotkeyError message={error} />

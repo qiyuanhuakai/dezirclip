@@ -1,0 +1,154 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+@import "@deziro/ui-react/styles/components/shortcut-keys.css";
+
+.settings-view[data-settings-theme] {
+  --deziro-shortcut-font: var(--settings-ui-font);
+  --deziro-shortcut-focus: var(--settings-accent);
+  --deziro-keycap-ink: var(--settings-ink);
+  --deziro-keycap-placeholder-width: var(--deziro-keycap-min-width, 2.2em);
+  --deziro-keycap-weight: 800;
+  --deziro-keycap-pressed-transform: translateY(3px);
+  --deziro-shortcut-remove-ink: var(--desktop-action-ink);
+  --deziro-shortcut-remove-fill: var(--desktop-action-fill);
+  --deziro-shortcut-remove-edge: var(--desktop-action-border-width);
+  --deziro-shortcut-remove-border: var(--desktop-action-border);
+  --deziro-shortcut-remove-radius: var(--desktop-action-radius, 6px);
+  --deziro-shortcut-remove-shadow: var(--desktop-action-shadow);
+  --deziro-shortcut-remove-hover-fill: var(--desktop-action-hover-fill);
+  --deziro-shortcut-remove-hover-border: var(--desktop-action-hover-border);
+  --deziro-shortcut-remove-hover-shadow: var(--desktop-action-hover-shadow);
+  --deziro-shortcut-remove-hover-transform: var(--desktop-action-hover-transform);
+  --deziro-shortcut-remove-pressed-shadow: var(--desktop-action-pressed-shadow);
+  --deziro-shortcut-remove-pressed-transform: var(--desktop-action-pressed-transform);
+  --deziro-shortcut-remove-transition: var(--desktop-action-transition);
+}
+
+.settings-view[data-settings-theme="retro"] {
+  --deziro-keycap-fill: #f3f3f3;
+  --deziro-keycap-border: #373737;
+  --deziro-keycap-edge: 2px;
+  --deziro-keycap-bottom: 5px;
+  --deziro-keycap-pressed-fill: #e0e0e0;
+  --deziro-keycap-pressed-bottom: 2px;
+}
+
+.settings-view[data-settings-theme="retro"][data-settings-mode="dark"] {
+  --deziro-keycap-fill: #2c2c2c;
+  --deziro-keycap-border: black;
+  --deziro-keycap-pressed-fill: #383838;
+}
+
+.settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) {
+  --deziro-keycap-fill: rgba(255, 255, 255, .6);
+  --deziro-keycap-border: rgba(128, 128, 128, .3);
+  --deziro-keycap-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  --deziro-keycap-height: 2em;
+  --deziro-keycap-weight: 600;
+}
+
+.settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"], [data-settings-theme="scifi"]) {
+  --deziro-shortcut-alignment: center;
+  --deziro-shortcut-gap: 8px;
+  --deziro-shortcut-padding: 2px;
+  --deziro-shortcut-margin: 2px;
+  --deziro-shortcut-radius: 10px;
+  --deziro-keycap-radius: 8px;
+  --deziro-keycap-tracking: .02em;
+}
+
+.settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"]) {
+  --deziro-keycap-min-width: 2.4em;
+  --deziro-keycap-height: 2em;
+  --deziro-keycap-padding: 0 .65em;
+  --deziro-keycap-margin: 0;
+  --deziro-keycap-weight: 700;
+  --deziro-keycap-pressed-transform: none;
+  --deziro-shortcut-focus-offset: 2px;
+}
+
+.settings-view[data-settings-theme="macos"] {
+  --deziro-shortcut-recording-fill: rgba(10, 132, 255, .1);
+  --deziro-shortcut-recording-shadow: inset 0 0 0 1px rgba(10, 132, 255, .22);
+  --deziro-shortcut-focus: rgba(10, 132, 255, .5);
+  --deziro-keycap-fill: rgba(255, 255, 255, .88);
+  --deziro-keycap-border: rgba(60, 60, 67, .26);
+  --deziro-keycap-shadow: 0 1px 2px rgba(15, 18, 26, .12), inset 0 1px rgba(255, 255, 255, .9);
+  --deziro-keycap-pressed-fill: rgba(10, 132, 255, .14);
+  --deziro-keycap-pressed-border: rgba(10, 132, 255, .36);
+  --deziro-keycap-pressed-shadow: inset 0 0 0 1px rgba(10, 132, 255, .2);
+}
+
+.settings-view[data-settings-theme="macos"][data-settings-mode="dark"] {
+  --deziro-shortcut-recording-fill: rgba(10, 132, 255, .2);
+  --deziro-shortcut-recording-shadow: inset 0 0 0 1px rgba(112, 191, 255, .38);
+  --deziro-shortcut-focus: rgba(112, 191, 255, .5);
+  --deziro-keycap-fill: rgba(74, 76, 86, .84);
+  --deziro-keycap-border: rgba(255, 255, 255, .2);
+  --deziro-keycap-shadow: 0 1px 4px rgba(0, 0, 0, .28), inset 0 1px rgba(255, 255, 255, .08);
+  --deziro-keycap-pressed-fill: rgba(10, 132, 255, .28);
+  --deziro-keycap-pressed-border: rgba(112, 191, 255, .58);
+  --deziro-keycap-pressed-shadow: inset 0 0 0 1px rgba(112, 191, 255, .2);
+}
+
+.settings-view[data-settings-theme="liquid-glass"] {
+  --deziro-shortcut-recording-fill: rgba(10, 132, 255, .08);
+  --deziro-shortcut-recording-shadow: inset 0 0 0 1px rgba(10, 132, 255, .24);
+  --deziro-keycap-fill: rgba(255, 255, 255, .52);
+  --deziro-keycap-border: rgba(60, 60, 67, .12);
+  --deziro-keycap-shadow: 0 1px 2px rgba(20, 30, 60, .06), inset 0 1px rgba(255, 255, 255, .6), inset 0 -1px rgba(0, 0, 0, .03);
+  --deziro-keycap-pressed-fill: rgba(255, 255, 255, .38);
+  --deziro-keycap-pressed-border: rgba(60, 60, 67, .18);
+  --deziro-keycap-pressed-shadow: inset 0 1px 3px rgba(20, 30, 60, .08);
+}
+
+.settings-view[data-settings-theme="liquid-glass"][data-settings-mode="dark"] {
+  --deziro-shortcut-recording-fill: rgba(10, 132, 255, .12);
+  --deziro-shortcut-recording-shadow: inset 0 0 0 1px rgba(10, 132, 255, .28);
+  --deziro-keycap-fill: rgba(45, 48, 58, .5);
+  --deziro-keycap-border: rgba(255, 255, 255, .08);
+  --deziro-keycap-shadow: 0 1px 2px rgba(0, 0, 0, .16), inset 0 1px rgba(255, 255, 255, .04), inset 0 -1px rgba(0, 0, 0, .06);
+  --deziro-keycap-pressed-fill: rgba(45, 48, 58, .35);
+  --deziro-keycap-pressed-border: rgba(255, 255, 255, .12);
+  --deziro-keycap-pressed-shadow: inset 0 1px 3px rgba(0, 0, 0, .2);
+}
+
+.settings-view[data-settings-theme="scifi"] {
+  --shortcut-scifi-accent: #2de9b8;
+  --shortcut-scifi-tint: rgba(235, 246, 255, .96);
+  --shortcut-scifi-edge: rgba(128, 255, 219, .36);
+  --shortcut-scifi-keycap: rgba(255, 255, 255, .97);
+  --shortcut-scifi-shadow: rgba(15, 180, 140, .24);
+  --deziro-shortcut-focus: var(--shortcut-scifi-accent);
+  --deziro-shortcut-recording-fill: color-mix(in srgb, var(--shortcut-scifi-accent) 12%, var(--shortcut-scifi-tint));
+  --deziro-shortcut-recording-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shortcut-scifi-accent) 26%, transparent);
+  --deziro-keycap-fill: color-mix(in srgb, var(--shortcut-scifi-keycap) 85%, transparent);
+  --deziro-keycap-border: color-mix(in srgb, var(--shortcut-scifi-edge) 65%, transparent);
+  --deziro-keycap-shadow: 0 4px 10px color-mix(in srgb, var(--shortcut-scifi-shadow) 25%, transparent);
+}
+
+.settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
+  --shortcut-scifi-accent: #2de9ff;
+  --shortcut-scifi-tint: rgba(18, 30, 58, .88);
+  --shortcut-scifi-edge: rgba(118, 255, 246, .25);
+  --shortcut-scifi-keycap: rgba(9, 16, 35, .92);
+  --shortcut-scifi-shadow: rgba(13, 190, 255, .36);
+}
+
+.settings-view[data-settings-theme] .hotkey-clear-action.deziro-button {
+  color: var(--desktop-action-ink);
+  background: var(--desktop-action-fill);
+  border: var(--desktop-action-border-width) solid var(--desktop-action-border);
+  border-radius: var(--desktop-action-radius, 6px);
+  box-shadow: var(--desktop-action-shadow);
+  font: 600 12px var(--settings-ui-font);
+}
+
+.settings-view[data-settings-theme] .hotkey-clear-action.deziro-button:enabled:hover {
+  background: var(--desktop-action-hover-fill);
+  border-color: var(--desktop-action-hover-border);
+  box-shadow: var(--desktop-action-hover-shadow);
+}
+
+.settings-view[data-settings-theme] .hotkey-clear-action.deziro-button:focus-visible {
+  outline-color: var(--deziro-shortcut-focus);
+}

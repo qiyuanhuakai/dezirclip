@@ -136,6 +136,7 @@ try {
       "app.persistent": "true", "app.deduplicate": "true", "app.capture_files": "true",
       "app.capture_rich_text": "false", "app.arrow_key_selection": "true",
       "app.sound_enabled": "true", "app.sound_volume": "70",
+      "app.hotkey": "Alt+C\nCtrl+Alt+K",
       "app.screenshot_enabled": "true", "app.quick_paste_enabled": "true", "app.ocr_enabled": "true",
       "app.screenshot_hotkey": "Ctrl+Shift+A", "app.screenshot_full_hotkey": "Ctrl+Shift+F",
       "app.quick_paste_hotkey": "Ctrl+Shift+V",
@@ -488,6 +489,7 @@ try {
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .content-preview { letter-spacing: 1px; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
+                "body.theme-custom .hotkey-recorder .key-cap { border-radius: 13px !important; }" +
                 ".modal-overlay > .confirm-dialog { border-radius: 25px; }" +
                 ".item-context-menu { background: rgb(47, 59, 71); }" +
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
@@ -2331,6 +2333,40 @@ try {
   assert.deepEqual(await page.evaluate(start => window.__dezirclipSmokeControlWrites.slice(start), writesBeforeTools),
     toolToggles.map(([, key]) => ({ key, value: "true" })));
   console.log("Verified live capture preferences, an unset shortcut, and OCR rollback in Tools");
+  const screenshotRecorder = shortcut("Screenshot Hotkey").getByRole("button", { name: "Screenshot Hotkey", exact: true });
+  assert.equal(await screenshotRecorder.locator(".deziro-keycap--unset").count(), 1);
+  const shortcutPaint = await screenshotRecorder.locator(".deziro-keycap").evaluate(cap => {
+    const read = () => {
+      const style = getComputedStyle(cap);
+      return [style.backgroundColor, style.color, style.borderRadius, style.fontFamily];
+    };
+    const before = read();
+    document.body.classList.remove("theme-liquid-glass");
+    document.body.style.setProperty("--lg-key-cap-bg", "red");
+    document.body.style.setProperty("--font-main", "serif");
+    const after = read();
+    document.body.classList.add("theme-liquid-glass");
+    document.body.style.removeProperty("--lg-key-cap-bg");
+    document.body.style.removeProperty("--font-main");
+    return { before, after };
+  });
+  assert.deepEqual(shortcutPaint.before, shortcutPaint.after);
+  await screenshotRecorder.press("Space");
+  await screenshotRecorder.and(page.locator('[data-recording][aria-busy="false"]')).waitFor();
+  assert.equal(await screenshotRecorder.evaluate(element => document.activeElement === element), true);
+  await screenshotRecorder.press("Escape");
+  await screenshotRecorder.and(page.locator('[aria-pressed="false"]')).waitFor();
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click();
+  const removeBinding = page.getByRole("button", { name: "Delete Ctrl+Alt+K", exact: true });
+  assert.ok(await removeBinding.evaluate(button => button.matches(".deziro-shortcut-remove") &&
+    button.offsetWidth === 24 && button.querySelector("svg").getAttribute("width") === "12"));
+  const previousControlWrites = await page.evaluate(() => window.__dezirclipSmokeControlWrites.length);
+  await removeBinding.press("Enter");
+  await removeBinding.waitFor({ state: "detached" });
+  await page.waitForFunction(start => window.__dezirclipSmokeControlWrites.length > start, previousControlWrites);
+  assert.deepEqual(await page.evaluate(start => window.__dezirclipSmokeControlWrites.slice(start), previousControlWrites),
+    [{ key: "app.hotkey", value: "Alt+C" }]);
+  console.log("Verified local shortcut paint, keyboard recording and one authorized removal");
 
   const wideViewport = page.viewportSize();
   await page.setViewportSize({ width: 440, height: 720 });
@@ -2619,6 +2655,10 @@ try {
   assert.equal(await importedBackup.locator(".data-modal-content").evaluate(panel => getComputedStyle(panel).borderRadius), "19px");
   await page.keyboard.press("Escape");
   await importedBackup.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Clipboard", exact: true }).click();
+  const importedKey = page.locator(".hotkey-recorder .key-cap").first();
+  await importedKey.waitFor();
+  assert.equal(await importedKey.evaluate(element => getComputedStyle(element).borderRadius), "13px");
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   assert.equal(await characterStylesLoaded(), false);
   await page.getByTitle("Stickers", { exact: true }).click();

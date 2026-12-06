@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { HotkeyBinding } from "@deziro/ui-react/components/HotkeyBinding";
 import { useHotkeyRecording } from "../../../shared/hooks/useHotkeyRecording";
 import { hotkeyChord } from "../utils/hotkeyChord";
+import { SettingsTheme } from "../hooks/settingsTheme";
 
 interface HotkeyRecorderProps {
     readonly t: (key: string) => string;
@@ -19,6 +20,7 @@ interface HotkeyRecorderProps {
     readonly allowMiddleMouse?: boolean;
 }
 const HotkeyRecorder = ({ t, labelKey, hotkey, recording, setRecording, onHotkeyChange, onClear, clearLabel, description, disabled = false, placeholder, allowMiddleMouse = false }: HotkeyRecorderProps) => {
+    const scoped = useContext(SettingsTheme);
     const [recordingError, setRecordingError] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const blocked = disabled || saving;
@@ -66,7 +68,8 @@ const HotkeyRecorder = ({ t, labelKey, hotkey, recording, setRecording, onHotkey
         record(newHotkey);
     };
 
-    return <HotkeyBinding label={t(labelKey)} value={hotkey} placeholder={placeholder || t("not_set")} unset={!placeholder}
+    return <HotkeyBinding appearance={scoped ? "scoped" : "desktop"}
+        label={t(labelKey)} value={hotkey} placeholder={placeholder || t("not_set")} unset={!placeholder}
         recordingLabel={t("waiting_for_input")} recording={recording} busy={saving || (recording && !nativeReady)} disabled={blocked}
         onClear={onClear} error={recordingError} helpLabel={t("settings_help")} description={description} clearLabel={clearLabel}
         onClick={event => { startRecording(); event.currentTarget.focus(); }} onKeyDown={handleKeyDown}
