@@ -7,6 +7,9 @@
 
 .history-menu-scope .deziro-choice-popup {
   inline-size: 180px;
+  border-radius: var(--history-menu-radius, 12px);
+  box-shadow: var(--history-menu-shadow, var(--deziro-recipe-default-shadow, none));
+  backdrop-filter: none;
   overscroll-behavior: contain;
   font: var(--font-size-sm, 12px)/1.4 var(--font-main, system-ui);
 }
@@ -18,4 +21,56 @@
 .history-menu-scope .deziro-choice-item {
   min-block-size: 30px;
   padding-inline: .5rem;
+}
+
+.history-menu-scope :is([data-deziro-theme="acrylic"], [data-deziro-theme="mica"], [data-deziro-theme="liquid-glass"]) {
+  --history-menu-radius: 16px;
+}
+
+.history-menu-scope [data-deziro-theme="retro"] {
+  --history-menu-shadow: 4px 4px 0 #1a1a1a;
+}
+
+.history-menu-scope [data-deziro-theme="retro"][data-mode="dark"] {
+  --history-menu-shadow: 4px 4px 0 #000;
+}
+
+.history-menu-scope [data-deziro-theme="macos"] {
+  --history-menu-shadow: 0 8px 20px rgba(15, 18, 26, .16);
+}
+
+.history-menu-scope [data-deziro-theme="macos"][data-mode="dark"] {
+  --history-menu-shadow: 0 8px 20px rgba(0, 0, 0, .35);
+}
+
+.history-menu-scope [data-deziro-theme="scifi"] {
+  --history-menu-shadow: 0 14px 28px rgba(16, 154, 124, .16), 0 0 14px rgba(63, 242, 202, .16);
+}
+
+.history-menu-scope [data-deziro-theme="scifi"][data-mode="dark"] {
+  --history-menu-shadow: 0 16px 32px rgba(13, 190, 255, .1371), 0 0 18px rgba(45, 233, 255, .16);
+}
+
+.history-menu-scope [data-deziro-theme="liquid-glass"] {
+  --history-menu-opacity-scale: calc(var(--surface-opacity, .65) / .65);
+  --history-menu-tint: rgba(255, 255, 255, .76);
+  --history-menu-fill: rgba(255, 255, 255, calc(.30 * var(--history-menu-opacity-scale)));
+  --history-menu-shadow: 0 8px 32px rgba(20, 30, 60, .18),
+    inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(20, 30, 60, .05);
+}
+
+.history-menu-scope [data-deziro-theme="liquid-glass"][data-mode="dark"] {
+  --history-menu-tint: rgba(28, 31, 40, .82);
+  --history-menu-fill: rgba(28, 31, 40, calc(.28 * var(--history-menu-opacity-scale)));
+  --history-menu-shadow: 0 8px 32px rgba(0, 0, 0, .40),
+    inset 0 1px 0 rgba(255, 255, 255, .10), inset 0 -1px 0 rgba(0, 0, 0, .18);
+}
+
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .history-menu-scope [data-deziro-theme="liquid-glass"] .deziro-choice-popup {
+      background: linear-gradient(var(--history-menu-tint), var(--history-menu-tint)), var(--history-menu-fill);
+      backdrop-filter: var(--deziro-backdrop-filter);
+    }
+  }
 }

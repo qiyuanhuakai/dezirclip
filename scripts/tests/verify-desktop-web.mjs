@@ -930,6 +930,12 @@ try {
     menu.closest('[data-deziro-theme="liquid-glass"]')?.parentElement?.matches(".history-menu-scope") &&
     menu.closest(".history-menu-scope")?.parentElement?.matches(".history-list-container > [data-deziro-overlay-host]")),
     "The scoped history menu must use the overlay host outside the virtual list");
+  assert.ok(await historyMenu.evaluate(menu => {
+    const paint = getComputedStyle(menu);
+    const glass = CSS.supports("backdrop-filter", "blur(1px)") && !matchMedia("(prefers-reduced-transparency: reduce)").matches;
+    return paint.borderRadius === "16px" && paint.boxShadow !== "none" &&
+      (!glass || (paint.backdropFilter !== "none" && paint.backgroundImage.startsWith("linear-gradient(")));
+  }), "The scoped Liquid Glass menu must preserve the layered tint, rounded border, and shadow");
   assert.equal(await sharedPanelStylesCount(), 1);
   await page.keyboard.press("ArrowRight");
   const feedbackMenu = page.getByRole("menu", { name: "Privacy management", exact: true });
