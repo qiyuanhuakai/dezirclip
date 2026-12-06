@@ -2,6 +2,7 @@ import { lazy, type RefObject } from "react";
 import { FilterGroup, SearchField } from "@deziro/ui-react/patterns";
 import { getClipboardTypeName } from "../../../shared/lib/clipboardTypeName";
 import { invoke } from "../../../shared/lib/desktopInvoke";
+import "./history-search.css";
 
 const TagFilterPicker = lazy(() => import("../../tag/components/TagFilterPicker"));
 const contentTypeIds = ["text", "image", "file", "url", "code", "video", "rich_text"];

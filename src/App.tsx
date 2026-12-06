@@ -60,6 +60,7 @@ import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/use
 import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscribePrivacyInvalidation } from "./shared/lib/privacySession";
 import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
+import { restoreImportedThemeOrder } from "./shared/lib/themeStylesheet";
 import "@deziro/ui-react/styles/components/privacy.css";
 import type { ServiceStatus } from "./shared/protocol/wire";
 import type { ClipboardEntry } from "./shared/types";
@@ -67,7 +68,11 @@ import type { VirtualListHandle } from "@deziro/ui-react/patterns";
 
 // How far the list has to be scrolled before the scroll-to-top button appears.
 const SCROLL_TOP_BUTTON_THRESHOLD_PX = 200;
-const EntryEditDialog = lazy(() => import("./features/clipboard/components/EntryEditDialog"));
+const EntryEditDialog = lazy(async () => {
+  const editor = await import("./features/clipboard/components/EntryEditDialog");
+  restoreImportedThemeOrder();
+  return editor;
+});
 
 const App = () => {
   const privacyState = usePrivacySession();

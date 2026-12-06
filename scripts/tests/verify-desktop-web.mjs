@@ -716,6 +716,11 @@ try {
         }
         if (command === "get_all_tags_info" && tagLibrary) return { work: 4, [personalTag]: 2 };
         if (command === "get_tag_colors" && tagLibrary) return {};
+        if (command === "get_privacy_entry" && tagLibrary && args.id === 82) {
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch || args.reveal !== false)
+            throw new Error("Wrong entry editor read authority");
+          return row(82, "Pinned row for keyboard check", true);
+        }
         if (command === "get_tag_items_page" && tagLibrary) {
           const tagged = (id, text) => ({ ...row(id, text, false), tags: [args.tag], host_instance_id: hostInstance });
           const response = (...items) => ({ items, total: items.length, has_more: false, next_offset: null });
@@ -1717,6 +1722,39 @@ try {
   assert.deepEqual(await titleActions.evaluateAll(buttons => buttons.slice(1).map(button => button.title)),
     ["Clear History", "Tag Manager", "Stickers", "Settings", "Hide"]);
   const searchBeforeTagPage = header.getByPlaceholder("Search clipboard...");
+  const tagStyleOwners = () => page.evaluate(() => {
+    const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet => {
+      try {
+        return Array.from(sheet.cssRules, rule => rule.selectorText);
+      } catch {
+        return [];
+      }
+    }));
+    return [".dc-tag-filter-picker", ".tag-manager", ".tag-manager-dialog--wide"].map(selector => selectors.has(selector));
+  });
+  assert.deepEqual(await tagStyleOwners(), [true, false, false]);
+  await searchBeforeTagPage.fill("wor");
+  const earlySuggestion = header.getByRole("option", { name: "work", exact: true });
+  await earlySuggestion.waitFor({ timeout: 5000 });
+  assert.equal(await earlySuggestion.evaluate(option => getComputedStyle(option).display), "flex");
+  await searchBeforeTagPage.press("ArrowDown");
+  await searchBeforeTagPage.press("Enter");
+  assert.equal(await searchBeforeTagPage.inputValue(), "tag:work");
+  assert.deepEqual(await tagStyleOwners(), [true, false, false]);
+  await searchBeforeTagPage.fill("");
+  await searchBeforeTagPage.press("Escape");
+  const historyEdit = page.locator(".list-view [data-test-clipboard-item]")
+    .filter({ hasText: "Pinned row for keyboard check" }).getByRole("button", { name: "Edit", exact: true });
+  await historyEdit.press("Enter", { timeout: 5000 });
+  const editor = page.getByRole("dialog", { name: "Edit Item Content" });
+  const editorInput = editor.getByRole("textbox");
+  await editorInput.waitFor({ timeout: 5000 });
+  assert.equal(await editorInput.inputValue(), "Pinned row for keyboard check");
+  assert.equal(await editorInput.evaluate(input => input === document.activeElement && getComputedStyle(input.parentElement).display === "flex"), true);
+  assert.deepEqual(await tagStyleOwners(), [true, false, true]);
+  await editorInput.press("Escape");
+  await editor.waitFor({ state: "hidden", timeout: 5000 });
+  console.log("Verified independent tag suggestions and entry editor styles before opening tag management");
   await searchBeforeTagPage.fill("keep this query");
   await tagManagerButton.click({ timeout: 5000 });
   await searchBeforeTagPage.waitFor({ state: "detached", timeout: 5000 });
@@ -1757,6 +1795,7 @@ try {
   const tagNavigation = tags.locator(".tag-manager-rail");
   const activeTag = tagNavigation.getByRole("button", { name: "work · 4", exact: true });
   await activeTag.waitFor();
+  assert.deepEqual(await tagStyleOwners(), [true, true, true]);
   assert.equal(await activeTag.getAttribute("aria-current"), "page");
   assert.equal(await tagNavigation.evaluate(rail => getComputedStyle(rail).flexDirection), "column");
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
@@ -2478,6 +2517,16 @@ try {
   assert.equal(await customCard.evaluate(card => getComputedStyle(card).backgroundColor), "rgb(71, 64, 57)");
   assert.equal(await customCard.locator(".content-preview").evaluate(content => getComputedStyle(content).letterSpacing), "1px");
   assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
+  await historyEdit.press("Enter", { timeout: 5000 });
+  await editorInput.waitFor({ timeout: 5000 });
+  assert.equal(await editorInput.inputValue(), "Pinned row for keyboard check");
+  assert.ok(await editorInput.evaluate(() => {
+    const imported = document.head.querySelector('link[data-dezirclip-theme="custom"]');
+    const layout = document.head.querySelector('link[href*="/EntryEditDialog-"][rel="stylesheet"]');
+    return imported && layout && Boolean(layout.compareDocumentPosition(imported) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }), "The imported stylesheet must keep precedence after opening the editor");
+  await editorInput.press("Escape");
+  await editor.waitFor({ state: "hidden", timeout: 5000 });
   await settings.click({ timeout: 5000 });
   const customSettings = page.locator(".settings-layout");
   assert.equal(await customSettings.locator("xpath=..").getAttribute("data-settings-theme"), null);

@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.tag-manager-dialog { max-width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 24px); box-sizing: border-box; padding: 16px; margin: auto; overflow: auto; }
+.tag-manager-dialog::backdrop { background: var(--surface-overlay-bg, rgba(0, 0, 0, .4)); }
+.tag-manager-dialog--wide { width: min(500px, calc(100vw - 24px)); }
+.tag-manager-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; margin-bottom: 12px; }
+.tag-manager-dialog-heading .confirm-dialog-title { margin: 0; font-size: 15px; }
+.tag-manager-dialog-heading .btn-icon { flex-shrink: 0; width: 24px; height: 24px; }
+.tag-manager-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; font-size: 12px; }
+.tag-manager-field > .search-input { padding: 8px; }
+.tag-manager-field > textarea { width: 100%; height: min(180px, 40vh); min-height: 80px; resize: vertical; box-sizing: border-box; padding: 8px; border: 1px solid var(--border-dark); border-radius: var(--surface-dialog-radius, 4px); color: var(--text-primary); background: var(--bg-input); font: 12px/1.5 var(--font-mono, monospace); }
+.tag-manager-dialog-error { margin: 8px 0; color: var(--error-color, #d84040); font-size: 12px; }
+.tag-manager-dialog .confirm-dialog-message { font-size: 13px; margin-bottom: 16px; }
+.tag-manager-dialog .confirm-dialog-buttons { gap: 8px; }
+.tag-manager-dialog .confirm-dialog-button { padding: 7px 12px; min-width: 0; font-size: 12px; }
