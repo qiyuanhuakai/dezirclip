@@ -11,8 +11,9 @@ import { translations } from "../../../locales";
 import { RadialMenu, SearchablePicker, type RadialDock } from "@deziro/ui-react/patterns";
 import "./quick-paste.css";
 
-export default function QuickPasteWindow({ appearanceReady = true, setRingLayout }: {
+export default function QuickPasteWindow({ appearanceReady = true, scoped = false, setRingLayout }: {
   appearanceReady?: boolean;
+  scoped?: boolean;
   setRingLayout: (ring: boolean) => void;
 }) {
   const [locale, setLocale] = useState<Locale>("zh");
@@ -250,7 +251,7 @@ export default function QuickPasteWindow({ appearanceReady = true, setRingLayout
           activeIndex={activeIndex}
           autoFocus
           beforeQuery={<>
-            <PrivacyStatusBanner t={t} />
+            <PrivacyStatusBanner t={t} scoped={scoped} />
             {manualPaste && <div role="status" className="quick-paste-window__hint">{t("quick_paste_copy_only")}</div>}
           </>}
           empty={t(searchQuery.trim() ? "no_records" : "quick_paste_empty")}

@@ -10,6 +10,7 @@ import { translations } from "./locales";
 import AppHeader from "./features/app/components/AppHeader";
 import AppMainContent from "./features/app/components/AppMainContent";
 import MainNotifications from "./features/app/components/MainNotifications";
+import MainStatusBars from "./features/app/components/MainStatusBars";
 import { WheelHotZone } from "@deziro/ui-react/components/WheelHotZone";
 import { useAppState } from "./features/app/hooks/useAppState";
 import { useNativeFileDrop, type FavoriteFileDrop } from "./features/app/hooks/useNativeFileDrop";
@@ -58,7 +59,6 @@ import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscrib
 import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
 import "@deziro/ui-react/styles/components/privacy.css";
-import { PrivacyStatusBanner } from "./shared/components/PrivacyStatusBanner";
 import type { ServiceStatus } from "./shared/protocol/wire";
 import type { ClipboardEntry } from "./shared/types";
 import type { VirtualListHandle } from "@deziro/ui-react/patterns";
@@ -825,14 +825,11 @@ const App = () => {
       className="app-container"
     >
       <AppHeader {...appHeaderProps} />
-      <PrivacyStatusBanner t={t} />
-      {clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active && (
-        <div className="clipboard-import-bar">
-          <button type="button" className="btn-icon" disabled={clipboardImport.pending || privacyState.pending}
-            onClick={importClipboard}>{t("wayland_import_clipboard")}</button>
-          <span role="status">{clipboardImport.notice ? t(clipboardImport.notice) : ""}</span>
-        </div>
-      )}
+      <MainStatusBars t={t} theme={theme} mode={appHeaderProps.appearance?.mode} fontMain={fontMain} surfaceOpacity={surfaceOpacity}
+        clipboardImport={clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active
+          ? { notice: clipboardImport.notice ? t(clipboardImport.notice) : "",
+            disabled: clipboardImport.pending || privacyState.pending, onSave: importClipboard }
+          : undefined} />
 
 
       <WheelHotZone onWheel={handleMainWheel}>

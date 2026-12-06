@@ -55,6 +55,8 @@ try {
     window.__dezirclipSearchRequestsTaken = 0;
     let epoch = 0;
     let privacyActive = false;
+    let privacyHostUnavailable = false;
+    let foregroundImports = 0;
     let hostInstance = "web-smoke";
     let pinnedOrder = [503, 502, 501, 500];
     const fixturePins = () => pinnedOrder.map((id, index) => {
@@ -157,6 +159,15 @@ try {
     let listenerId = 0;
     const emitNative = (event, payload) => {
       for (const id of nativeEvents.get(event) ?? []) callbacks.get(id)?.({ event, id, payload });
+    };
+    window.__dezirclipSmokePrivacySession = enabled => {
+      privacyActive = enabled;
+      epoch++;
+      emitNative("privacy-state-changed", null);
+    };
+    window.__dezirclipSmokePrivacyHostUnavailable = (unavailable, notify = true) => {
+      privacyHostUnavailable = unavailable;
+      if (notify) emitNative("privacy-state-changed", null);
     };
     window.__dezirclipSmokeFloatingAppearancePending = () => Boolean(releaseFloatingAppearance);
     window.__dezirclipSmokeCommitFloatingTheme = () => {
@@ -387,6 +398,8 @@ try {
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
                 "body.theme-custom .toast-item { border-radius: 19px !important; }" +
                 "body.theme-custom .progress-toast { border-radius: 21px !important; }" +
+                "body.theme-custom .clipboard-import-bar .btn-icon { border-radius: 17px !important; }" +
+                "body.theme-custom .privacy-status-banner { background: rgb(23, 45, 67) !important; }" +
                 "body.theme-custom header { background: rgb(43, 37, 58) !important; }" +
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
@@ -441,12 +454,19 @@ try {
           window.__dezirclipSmokeLayerDrops.push({ dx: args.dx, dy: args.dy });
           return true;
         }
-        if (command === "get_clipboard_host_status") return {
-          ...privacyStatus(),
-          capture_unavailable_reason: params.get("os") === "wayland-no-data-control" ? "native_listener_unavailable" : null,
-        };
+        if (command === "get_clipboard_host_status") {
+          if (privacyHostUnavailable) throw new Error("Fixture Host unavailable");
+          return {
+            ...privacyStatus(),
+            capture_unavailable_reason: params.get("os") === "wayland-no-data-control" ? "native_listener_unavailable" : null,
+          };
+        }
         if (command === "import_foreground_clipboard") {
+          window.__dezirclipSmokeForegroundImportCount = ++foregroundImports;
           window.__dezirclipSmokeForegroundImport = args;
+          if (params.has("defer-import")) return new Promise(resolve => {
+            window.__dezirclipSmokeFinishForegroundImport = () => resolve(true);
+          });
           return true;
         }
         if (command === "take_main_search_request") {
@@ -1410,6 +1430,23 @@ try {
     mainStyles: Array.from(document.styleSheets).some(sheet =>
       Array.from(sheet.cssRules).some(rule => rule.selectorText?.includes(".history-virtual-row"))),
   })), { html: "", body: "quick-paste", adopted: 0, mainStyles: false });
+  await page.evaluate(() => {
+    window.__dezirclipSmokePrivacySession(true);
+    window.__dezirclipSmokeShowQuickPaste("list", "97");
+  });
+  const quickPrivacy = quickTheme.locator(".window-privacy-status");
+  await quickPrivacy.getByRole("status").filter({ hasText: "Privacy session on · automatic history paused" }).waitFor();
+  assert.equal(await quickPrivacy.getByRole("button", { name: "End privacy session" }).count(), 1);
+  assert.equal(await quickPrivacy.evaluate(element => {
+    const fill = () => getComputedStyle(element).backgroundColor;
+    const before = fill();
+    document.body.style.setProperty("--bg-secondary", "red");
+    const stable = fill() === before;
+    document.body.style.removeProperty("--bg-secondary");
+    return stable && before !== "rgba(0, 0, 0, 0)";
+  }), true);
+  await page.evaluate(() => window.__dezirclipSmokePrivacySession(false));
+  await quickPrivacy.waitFor({ state: "detached" });
   for (const theme of ["mica", "acrylic", "macos", "liquid-glass", "retro", "scifi"]) {
     for (const mode of ["light", "dark"]) {
       await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
@@ -1443,15 +1480,38 @@ try {
   assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(12, 34, 56)");
   console.log("Verified the isolated Quick Paste document in both modes of all six themes and the imported CSS route");
   const diagnosticURL = new URL(page.url());
-  diagnosticURL.search = "?os=wayland-no-data-control";
+  diagnosticURL.search = "?os=wayland-no-data-control&defer-import";
   await page.goto(diagnosticURL.href);
   const importForeground = page.getByRole("button", { name: "Save current clipboard", exact: true });
   await importForeground.waitFor({ timeout: 5000 });
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
   assert.equal(await importForeground.evaluate(button => getComputedStyle(button).paddingInlineStart), "12px");
   await importForeground.click();
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeFinishForegroundImport === "function");
+  assert.equal(await importForeground.isDisabled(), true);
+  await importForeground.evaluate(button => button.click());
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeForegroundImportCount), 1);
+  await page.evaluate(() => window.__dezirclipSmokeFinishForegroundImport());
   await page.getByText("Clipboard content saved to history", { exact: true }).waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeForegroundImport), { expectedPrivacyEpoch: 0 });
+  await page.evaluate(() => window.__dezirclipSmokePrivacySession(true));
+  const mainPrivacy = page.locator(".main-status-bars .window-privacy-status");
+  await mainPrivacy.getByRole("status").filter({ hasText: "Privacy session on · automatic history paused" }).waitFor();
+  assert.equal(await importForeground.count(), 0);
+  await mainPrivacy.getByRole("button", { name: "End privacy session" }).press("Enter");
+  await mainPrivacy.waitFor({ state: "detached" });
+  await importForeground.waitFor();
+  const [sessionChange] = await page.evaluate(() => window.__dezirclipSmokePrivacyChanges);
+  assert.equal(sessionChange.enabled, false);
+  assert.equal(sessionChange.expectedEpoch, 1);
+  assert.equal(sessionChange.expectedHostInstanceId, "web-smoke");
+  await page.evaluate(() => window.__dezirclipSmokePrivacyHostUnavailable(true));
+  const retryPrivacy = mainPrivacy.getByRole("button", { name: "Refresh state" });
+  await retryPrivacy.waitFor();
+  await page.evaluate(() => window.__dezirclipSmokePrivacyHostUnavailable(false, false));
+  await retryPrivacy.press("Space");
+  await mainPrivacy.waitFor({ state: "detached" });
+  console.log("Verified pending clipboard import, privacy gating, epoch-owned dismissal and retry");
   await settings.click({ timeout: 5000 });
   await general.click({ timeout: 5000 });
   await page.getByRole("checkbox", { name: "Silent Start", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
@@ -2230,6 +2290,19 @@ try {
   assert.equal(await importedToast.evaluate(element => getComputedStyle(element).borderRadius), "19px");
   const importedProgress = page.getByTestId("progress-toast-notice-running");
   assert.equal(await importedProgress.evaluate(element => getComputedStyle(element).borderRadius), "21px");
+
+  shellUrl.searchParams.set("os", "wayland-no-data-control");
+  await page.goto(shellUrl.href);
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
+  const importedClipboard = page.locator(".clipboard-import-bar .btn-icon");
+  await importedClipboard.waitFor();
+  assert.equal(await importedClipboard.evaluate(button => getComputedStyle(button).borderRadius), "17px");
+  await page.evaluate(() => window.__dezirclipSmokePrivacySession(true));
+  const importedPrivacy = page.locator(".privacy-status-banner");
+  await importedPrivacy.waitFor();
+  assert.equal(await importedPrivacy.evaluate(banner => getComputedStyle(banner).backgroundColor), "rgb(23, 45, 67)");
+  assert.equal(await importedClipboard.count(), 0);
+  shellUrl.searchParams.delete("os");
 
   shellUrl.searchParams.delete("use-theme-link");
   shellUrl.searchParams.set("main-shell", "wallpaper");

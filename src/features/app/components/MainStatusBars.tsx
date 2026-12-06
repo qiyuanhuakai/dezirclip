@@ -1,0 +1,48 @@
+import type { CSSProperties } from "react";
+import { Button } from "@deziro/ui-react/controls";
+import { StatusActions } from "@deziro/ui-react/patterns";
+import { PrivacyStatusBanner } from "../../../shared/components/PrivacyStatusBanner";
+import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import "../../../styles/main-status-bars.css";
+
+interface MainStatusBarsProps {
+  t: (key: string) => string;
+  theme: string;
+  mode?: "light" | "dark";
+  fontMain: string;
+  surfaceOpacity: number;
+  clipboardImport?: {
+    notice: string;
+    disabled: boolean;
+    onSave: () => void;
+  };
+}
+
+export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacity, clipboardImport }: MainStatusBarsProps) {
+  const scoped = mode !== undefined && isBuiltinTheme(theme);
+  const label = clipboardImport ? t("wayland_import_clipboard") : "";
+
+  if (!scoped) {
+    return <>
+      <PrivacyStatusBanner t={t} />
+      {clipboardImport && <div className="clipboard-import-bar">
+        <button type="button" className="btn-icon" disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>
+          {label}
+        </button>
+        <span role="status">{clipboardImport.notice}</span>
+      </div>}
+    </>;
+  }
+
+  const style = {
+    "--main-status-font-override": fontMain.trim() ? quoteFamily(fontMain) : undefined,
+    "--main-status-layer-scale": Number.isFinite(surfaceOpacity)
+      ? Math.min(100, Math.max(0, surfaceOpacity)) / 65 : undefined,
+  } as CSSProperties;
+  return <div className="main-status-bars" data-status-theme={theme} data-mode={mode} style={style}>
+    <PrivacyStatusBanner t={t} scoped />
+    {clipboardImport && <StatusActions variant="message" className="main-clipboard-import" status={clipboardImport.notice}
+      leading={<Button disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>} />}
+  </div>;
+}

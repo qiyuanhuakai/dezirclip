@@ -14,7 +14,7 @@ function ScopedQuickPaste() {
     <div className="scoped-floating-document quick-paste-document" data-windows11={windows11 || undefined} style={style}>
       <ThemeRoot theme={recipe} className="scoped-floating-theme quick-paste-theme"
         density={overrides.compact ? "compact" : "comfortable"} surfaceOpacity={overrides.surfaceOpacity}>
-        <QuickPasteWindow appearanceReady={ready} setRingLayout={setRingLayout} />
+        <QuickPasteWindow appearanceReady={ready} scoped setRingLayout={setRingLayout} />
       </ThemeRoot>
     </div>
   );

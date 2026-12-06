@@ -9,7 +9,7 @@
   box-shadow: inset 3px 0 var(--deziro-accent);
 }
 
-.quick-paste-theme .privacy-status-banner {
+.quick-paste-theme .window-privacy-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -22,7 +22,7 @@
   font-size: 12px;
 }
 
-.quick-paste-theme .privacy-status-banner button {
+.quick-paste-theme .window-privacy-status button {
   padding: 4px 8px;
   border: var(--deziro-border-width) solid var(--deziro-border);
   border-radius: var(--deziro-radius);
@@ -32,12 +32,12 @@
   font: inherit;
 }
 
-.quick-paste-theme .privacy-status-banner button:disabled {
+.quick-paste-theme .window-privacy-status button:disabled {
   opacity: .55;
   cursor: default;
 }
 
-.quick-paste-theme .privacy-status-banner button:focus-visible {
+.quick-paste-theme .window-privacy-status button:focus-visible {
   outline: 2px solid var(--deziro-focus);
   outline-offset: 2px;
 }
