@@ -2657,6 +2657,11 @@ try {
   assert.equal(await compactActions.evaluate(toolbar => toolbar.contains(document.activeElement) &&
     document.activeElement.matches(":focus-visible")), true, "Tab must reach compact actions without pointer hover");
   assert.deepEqual(await actionState(), ["1", "auto"]);
+  // Sequential keyboard focus passes through search and can open its suggestion popup.
+  await historySearch.focus();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-expanded") === "true");
+  await historySearch.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-expanded") === "false");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => document.querySelector(".list-view .history-item.pinned")?.hasAttribute("data-selected") &&
     getComputedStyle(document.querySelector(".list-view .history-item.pinned .item-actions")).opacity === "1",
