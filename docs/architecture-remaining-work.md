@@ -1046,6 +1046,11 @@ Linux x64、ARM64 各有两端的 AppImage、DEB、RPM，x64 另有两份 Arch �
 - R5b 的整数声明已统一为 `x-wire-integer`。Windows 本地复验了生成一致性、Go 协议包及带 `wire` 功能的 Rust 协议库。共享文件有 69 个用例，包含 23 个带预期值的编解码往返，并覆盖必填可空字段、u32 超界和计数边界。Swift 生成结果随协议更新，实际平台运行留待 SwiftUI 阶段。
 - C4 的 Windows WebView fixture 已改用真实行为检查。覆盖 12 种环境恢复组合、只启动一次、原进程退出后才复用端口及策略、保留最初失败和不完整凭据。候选 `2da6d20f` 通过六个托管 NSIS 场景。托管 `OwnedUpgrade` 的两次原进程清理均记录了确认退出、端口已释放和策略已恢复。[安装验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47278387425)
 - Windows 策略与目录诊断的三项源码形状断言已替换为入口行为测试。发布、NSIS 和 KnownFolder 入口现在在模拟系统边界上核对未授权调用会在加载原生 API 前失败。成功路径核对实际进程令牌字段、句柄关闭、目录读取参数以及原生缓冲区释放。测试使用合成路径和替身 API。
+- C4 的 Windows 安装验收脚本和四套 PowerShell 测试直接加载同一份生产助手。移动前后核对了九个函数体，以及 14 项安装失败分支、27 项 DACL 字节与标志、9 项进程映像身份、11 项打包证明和 BuildInfo 清单。26 项打包合约通过。候选 `b0b708de` 的首次托管运行成功构建两份 NSIS 夹具，六个实际安装场景全部通过。整轮 CI 用时 20 分 24 秒并判为失败。Windows MyGo 截图验收脚本在删除临时快捷键后查询控件，UI Automation 报 `ElementNotAvailableException`。[完整 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47581595530)
+- C4 的 Linux 用户命名空间前置检查由两个 CI 阶段直接执行，测试导入同一个模块。配置前校验托管执行环境及运行身份。挂载验收读取原作业回执，核对当前值后执行实际 Bubblewrap 用例。本地 Python 3.13 工具门禁的 348 项检查均通过。候选 `fd57c950` 在托管 Linux x64 上通过配置、原回执校验和实际挂载。挂载点不存在时得到预期的只读错误，准备好挂载点时通过。首次触发使用命名模式，后续生成发布输入需要显式布尔参数。命名模式与布尔参数同时选择时被计划入口拒绝。单独传入 `linux_release_inputs=true` 后，定向验收用时 12 分 25 秒并成功上传发布输入，artifact ID 为 `15959069416`。[首次 Linux CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47582622469) · [任务选择](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47584163035) · [显式启用的 Linux CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47584222320)
+
+这两项 C4 验收的本地与托管证据归档于 `c4-installer-and-linux-userns-fd57c950.zip`。
+归档 SHA-256 为 `eaa908230ac5bca9cff30c5fd236b463e7c0c45f6d8999b16f9f3da52e2aa6cd`。
 
 #### U5 WebView 主历史置顶拖动
 
