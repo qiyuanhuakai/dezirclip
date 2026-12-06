@@ -11,7 +11,7 @@ import type { ArrowKey } from "../lib/arrowSelection";
 import type { ClipboardEntry } from "../types";
 import { historyContextMenuOpen } from "../../features/clipboard/components/historyContextMenuSession";
 
-const historyActionSelector = ".history-item .item-actions > button";
+const historyActionSelector = ".deziro-item-card-actions > .history-card-action, .history-item .item-actions > button";
 
 interface UseKeyboardNavigationOptions {
   filteredHistory: ClipboardEntry[];

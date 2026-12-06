@@ -850,12 +850,14 @@ try {
   const copies = await page.evaluate(() => window.__dezirclipSmokeCopies);
   assert.deepEqual(copies.map(({ id, expectedHostInstanceId }) => [id, expectedHostInstanceId]), [[82, "web-smoke"], [82, "web-smoke"]],
     "Native navigation and search-field keyboard paste must both use the visible pinned-first history order");
-  const pinnedHistoryCard = page.locator(".history-item.pinned[data-test-clipboard-item]").filter({
+  const pinnedHistoryCard = page.locator(".deziro-item-card.pinned[data-test-clipboard-item]").filter({
     hasText: "Pinned row for keyboard check",
   }).first();
-  assert.ok(await pinnedHistoryCard.locator(".item-meta .app-info").getByText("Smoke fixture", { exact: true }).isVisible());
+  assert.ok(await pinnedHistoryCard.locator(".deziro-item-card-label").getByText("Smoke fixture", { exact: true }).isVisible());
+  assert.equal(await pinnedHistoryCard.evaluate(card =>
+    card.matches(".history-item") || Boolean(card.querySelector(".item-meta, .item-actions"))), false);
   await pinnedHistoryCard.hover();
-  const historyTagAction = pinnedHistoryCard.locator(".item-actions").getByRole("button", { name: "Tags", exact: true });
+  const historyTagAction = pinnedHistoryCard.locator(".deziro-item-card-actions").getByRole("button", { name: "Tags", exact: true });
   const historyTagsInput = pinnedHistoryCard.locator(".deziro-item-card-badges input");
   await historyTagAction.click();
   await historyTagsInput.waitFor({ timeout: 5000 });
@@ -1840,7 +1842,7 @@ try {
   await page.getByText("Outside filter pin 502", { exact: true }).waitFor({ state: "hidden", timeout: 5000 });
   await page.waitForFunction(() => window.__dezirclipSmokePinSearches > 0, undefined, { timeout: 5000 });
   const beginDrag = async (id, anchor) => {
-    const grip = page.locator(`#clipboard-item-${id} .drag-handle`);
+    const grip = page.locator(`#clipboard-item-${id} [data-history-reorder]`);
     const destination = page.locator(`#clipboard-item-${anchor}`);
     const from = await grip.boundingBox();
     const to = await destination.boundingBox();
@@ -1958,7 +1960,7 @@ try {
   await compactHistoryCard.waitFor({ timeout: 5000 });
   assert.equal(await compactHistoryCard.getAttribute("data-compact"), "true");
   const paint = await compactHistoryCard.evaluate(card => {
-    const button = card.querySelector(".item-actions button");
+    const button = card.querySelector(".deziro-item-card-actions button");
     const read = () => [getComputedStyle(card).backgroundImage, getComputedStyle(button).backgroundColor];
     const before = read();
     const oldProperties = ["--lg-history-bg", "--lg-history-action-btn-bg"];
@@ -1987,7 +1989,7 @@ try {
   const backToTop = page.getByRole("button", { name: "Back to top", exact: true });
   await backToTop.waitFor({ timeout: 5000 });
   const historyPaint = await historyAppearance([
-    ".history-item .item-meta", ".history-item .deziro-item-card-content",
+    ".deziro-item-card .deziro-item-card-meta", ".deziro-item-card .deziro-item-card-content",
     ".history-pagination-error button", 'button[aria-label="Back to top"]',
   ]);
   assert.deepEqual(historyPaint.after, historyPaint.before, "History text and list actions must keep their local theme");
@@ -2647,9 +2649,12 @@ try {
   updateUrl.search = "?update-theme=mica&history-compact=1";
   await page.mouse.move(378, 498);
   await page.goto(updateUrl.href);
-  const compactPin = page.locator(".list-view .history-item.pinned[data-compact]");
+  const compactPin = page.locator(".list-view .deziro-item-card.pinned[data-compact]");
   await compactPin.waitFor();
-  const compactActions = compactPin.locator(".item-actions");
+  assert.ok(await compactPin.locator("[data-history-reorder]").isVisible());
+  assert.ok(await compactPin.locator(".deziro-item-card-label").isHidden());
+  assert.equal(await compactPin.locator(".history-pin-marker").getAttribute("aria-hidden"), "true");
+  const compactActions = compactPin.locator(".deziro-item-card-actions");
   const actionState = () => compactActions.evaluate(toolbar => {
     const { opacity, pointerEvents } = getComputedStyle(toolbar);
     return [opacity, pointerEvents];
@@ -2668,8 +2673,8 @@ try {
   await historySearch.press("Escape");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-expanded") === "false");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
-  await page.waitForFunction(() => document.querySelector(".list-view .history-item.pinned")?.hasAttribute("data-selected") &&
-    getComputedStyle(document.querySelector(".list-view .history-item.pinned .item-actions")).opacity === "1",
+  await page.waitForFunction(() => document.querySelector(".list-view .deziro-item-card.pinned")?.hasAttribute("data-selected") &&
+    getComputedStyle(document.querySelector(".list-view .deziro-item-card.pinned .deziro-item-card-actions")).opacity === "1",
     undefined, { timeout: 5000 });
   const compactTags = compactActions.getByRole("button", { name: "Tags", exact: true });
   await compactTags.focus();
@@ -2679,7 +2684,7 @@ try {
   const compactTagField = compactPin.getByRole("textbox", { name: "Add tag" });
   await compactTagField.waitFor();
   assert.equal(await compactTagField.evaluate(field => {
-    const card = field.closest(".history-item");
+    const card = field.closest(".deziro-item-card");
     const editor = field.closest(".deziro-item-card-badges");
     const { left, right } = card.getBoundingClientRect();
     return editor.querySelectorAll(".deziro-item-card-badge").length === 3 &&

@@ -84,7 +84,7 @@ const fetchTransformKinds = (): Promise<TransformKindDto[]> => {
 
 const getIcon = (type: string) => getContentTypeIcon(type);
 
-const renderSourceAppIcon = (iconSrc: string | null, contentType: string, sourceApp: string) => {
+const renderSourceAppIcon = (iconSrc: string | null, contentType: string, sourceApp: string, scoped: boolean) => {
     if (!iconSrc) {
         return getIcon(contentType);
     }
@@ -93,7 +93,7 @@ const renderSourceAppIcon = (iconSrc: string | null, contentType: string, source
         <img
             src={iconSrc}
             alt={`${sourceApp} icon`}
-            className="source-app-icon"
+            className={scoped ? "history-source-icon" : "source-app-icon"}
             loading="lazy"
         />
     );
@@ -726,7 +726,7 @@ const ClipboardItem = ({
     const addTagLabel = t("native_add_tag");
 
     return (
-        <AnimatedItemCard appearance="desktop" data-test-clipboard-item
+        <AnimatedItemCard appearance={cardPartAppearance} data-test-clipboard-item
             ref={itemRootRef}
             id={id}
             tabIndex={-1}
@@ -747,7 +747,7 @@ const ClipboardItem = ({
                 // bookkeeping before handing the gesture to the native source.
                 window.dispatchEvent(new DragEvent("dragend"));
                 if (isSensitiveHidden || !(event.target instanceof Element)
-                    || event.target.closest("button, input, textarea, .drag-handle")
+                    || event.target.closest("button, input, textarea, [data-history-reorder]")
                     || !["image", "file", "files", "video"].includes(item.content_type)) return;
                 const access = beginPrivacyAccess();
                 if (!access || !item.host_instance_id) return;
@@ -769,7 +769,7 @@ const ClipboardItem = ({
                 fileDragGesture.current = false;
                 if (!windowPinned) return;
                 const target = e.target as HTMLElement;
-                if (target.closest('button, input, textarea, [role="button"], .drag-handle')) {
+                if (target.closest('button, input, textarea, [role="button"], [data-history-reorder]')) {
                     return;
                 }
                 if (target.closest('a')) {
@@ -833,15 +833,17 @@ const ClipboardItem = ({
                 leaveCompactPreview(previewOwner.current);
             }}
         >
-            {compactMode && item.is_pinned && <span className="compact-pinned-indicator" title={t("pinned")} aria-hidden="true" />}
-            <ItemCardMeta appearance="desktop"
+            {compactMode && item.is_pinned && <span className={scopedCard ? "history-pin-marker" : "compact-pinned-indicator"}
+                title={t("pinned")} aria-hidden="true" />}
+            <ItemCardMeta appearance={cardPartAppearance}
                 heading={item.source_app}
                 leading={dragControls && (
                         <div
-                            className="drag-handle"
+                            className={scopedCard ? "history-reorder-grip" : "drag-handle"}
+                            data-history-reorder
                             onPointerDown={(e) => dragControls.start(e)}
                             onClick={(e) => e.stopPropagation()}
-                            style={{
+                            style={scopedCard ? undefined : {
                                 cursor: 'grab',
                                 opacity: 0.5,
                                 display: 'flex',
@@ -852,8 +854,9 @@ const ClipboardItem = ({
                             <GripVertical size={14} />
                         </div>
                     )}
-                icon={<>{item.is_pinned && !dragControls && <Pin size={10} style={{ color: 'var(--accent-color)', marginRight: '-2px' }} />}
-                        {renderSourceAppIcon(sourceAppIcon, item.content_type, item.source_app)}</>}
+                icon={<>{item.is_pinned && !dragControls && <Pin size={10} className={scopedCard ? "history-source-pin" : undefined}
+                            style={scopedCard ? undefined : { color: 'var(--accent-color)', marginRight: '-2px' }} />}
+                        {renderSourceAppIcon(sourceAppIcon, item.content_type, item.source_app, scopedCard)}</>}
                 actions={!hideActions && <>{onEdit && !isSensitiveHidden && (item.content_type === "text" || item.content_type === "code") && (
                             <ItemCardAction appearance={cardPartAppearance} className={actionClassName} title={t('common_edit')} onClick={(event) => {
                                 event.stopPropagation();
@@ -895,7 +898,7 @@ const ClipboardItem = ({
                             <X size={12} />
                         </ItemCardAction></>}
                 status={ocrStatus && ocrStatus !== "pending" && (
-                    <span className="ocr-badge" data-testid="ocr-badge"
+                    <span className={scopedCard ? "history-ocr-status" : "ocr-badge"} data-testid="ocr-badge"
                         data-status={ocrStatus === "processing" || ocrStatus === "done" || ocrStatus === "failed" ? ocrStatus : "unsupported"}>
                         {t(ocrStatus === "processing" ? "ocr_processing" : ocrStatus === "done" ? "ocr_done_label"
                             : ocrStatus === "failed" ? "ocr_failed_label" : "ocr_unsupported_label")}
