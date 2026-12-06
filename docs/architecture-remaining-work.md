@@ -1274,6 +1274,37 @@ Windows 和 Linux 的 Go 任务各核对 67 个必跑用例。
 本地证据 `u6-cli-tools-c1c6ff45.zip` 的 SHA-256 为
 `35f60f63574644d6b7565bf75327c03f1f41468b0ef2b4bab1da67dd05b57b84`。
 
+#### U6 MyGo Native 截图会话与设置回执
+
+`45afe047` 将截图排队、选区呈现、提交和取消的生命周期移入
+`desktop/screencapture`。选择窗口保留绘制、坐标和实际焦点操作。关闭和 Escape
+绑定原选区，旧画面和交付结果不能影响新选区。同一全屏捕获期间可排队一次区域
+截图，后续选区使用原全屏捕获的 Host 和隐私代次。设置页另行核对发起请求的身份，
+区域截图回执仍以选择器可见为准。设置页与驻留选择器共享 Host 截图能力判定。
+
+托管 X11 实测设置按钮和全局键位的全屏及区域截图，Escape 取消时保留剪贴板，
+重新打开的选区可以交付。在隔离 Sway 上，Tauri 和 MyGo 都交付了 1280×720 的
+冷启动全屏 PNG 和 280×165 的驻留区域 PNG，禁用截图后均无新门户请求。
+同一提交的源码验收通过 Windows 截图步骤，验证区域快捷键跨过空闲超时、
+取消及全屏截图保留原主窗口、历史与 Service。该轮全量源码验收仍失败，Linux
+Wayland 的 Tauri 条目编辑场景在启动流程中找不到合成历史行。隔离 Sway 定向验收
+单独执行原有截图场景并保留输入摘要。[源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47716289337)
+
+首次原生专项的 Windows Win+V 接管已写入快捷键，随后因开关未更新而超时。
+旧代码在状态读取完成后请求刷新「常规」页，开关实际属于「剪贴板」页。
+`3e1c5806` 修正归属，宽版与窄版回归均通过。托管 Windows 复验通过取消、
+确认接管、同窗口收起和唤出，以及系统注册恢复。
+[首次原生专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47715222488) ·
+[修复后原生专项](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47716729434)
+
+修复后开发 CI 首轮用时 3 分 46 秒，Windows 和 Linux 各核对 72 个必跑用例。
+本地解析两平台所有 34 个 `desktop/…` 包的传递导入，未出现 MyGo、Deziro UI、
+MoeGo 或 Fyne。Windows 解析出 214 个导入，Linux 解析出 202 个。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47716725553)
+
+回执归档 `u6-screenshot-3e1c5806.zip` 的 SHA-256 为
+`452dafdbeb16ca9ae4fe34f33689684e2afc093118eb141dc26672c2f50b5900`。
+
 ### G5 WebView 历史列表组合
 
 DezirClip `af1b5321` 直接使用组件库的 `VirtualList`。应用提供桌面历史标识、
