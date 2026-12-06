@@ -8,7 +8,7 @@ import {
   repository, sha, json, delay, normalized, regular, owned, save, copy, canarySnapshot,
   environment, LoggedProcess, NativeChannel, Bridge, completedCommand, availablePort,
   fixedSurfaceInputs, toolkitPatchId, validateCiContext, validateBuildProof,
-  validateDesktopIdentity, verifyNativePanel, verifyNativeTauriPanel,
+  settingWriteArgs, validateDesktopIdentity, verifyNativePanel, verifyNativeTauriPanel,
 } from '../native-windows-surface-common.mjs';
 import { within, finalizeManagedChild, stopManagedChild, exitFailedController } from '../native-windows-lifecycle.mjs';
 import { ProcessLedger, percentile, SAMPLE_INTERVAL_MS, SETTLE_MS, SAMPLE_MS } from './process-sampler.mjs';
@@ -200,7 +200,9 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
     await invoke('set_persistence', { enabled: true });
     await invoke('set_delete_after_paste', { enabled: false });
     for (const [key, value] of [['app.quick_paste_hotkey', 'Ctrl+Alt+Shift+F10'], ['app.quick_paste_enabled', 'true'],
-      ['app.language', 'en'], ['app.quick_paste_renderer', renderer]]) await invoke('save_setting', { key, value });
+      ['app.language', 'en'], ['app.quick_paste_renderer', renderer]]) {
+      await invoke('save_setting', settingWriteArgs(report.host_before.state, key, value));
+    }
     const { state } = await invoke('get_clipboard_host_status');
     await invoke('clear_clipboard_history', {
       expectedHostInstanceId: state.service_instance_id,

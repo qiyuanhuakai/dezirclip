@@ -3,6 +3,7 @@ import test from 'node:test';
 import { nativeChannelFixture } from './native-windows-channel-fixture.mjs';
 import { MYGO_TOOLKIT } from '../mygo-surface-patch.mjs';
 import { validateCiContext, validateBuildProof, validateDesktopIdentity, verifyPresented, verifyNativePanel, verifyNativeTauriPanel, verifyMainDestroyed, mainBridgeReady } from './native-windows-surface.mjs';
+import { settingWriteArgs } from './native-windows-surface-common.mjs';
 
 const source = 'a'.repeat(40);
 const expected = { component_version: '0.2.0-alpha.5', source_revision: source, source_state: 'verified_checkout',
@@ -16,6 +17,18 @@ const helper = 'C:/fixture/candidate/dzc-surface.exe';
 const status = { renderer: 'mygo', managed_pid: 20, session_id: 'actual-session', visible: true, last_error: null };
 const observation = { processes: [{ pid: 20, running: true, image: helper, creation_time_100ns: 100 }],
   windows: [{ hwnd: 30, pid: 20, visible: true, rect: { x: -100, y: 200, width: 560, height: 440 } }], foreground: { pid: 20 } };
+
+test('native fixture setting writes carry the original Host and privacy epoch', () => {
+  const state = { service_instance_id: 'fixture-host', privacy_epoch: 0 };
+  assert.deepEqual(settingWriteArgs(state, 'app.quick_paste_renderer', 'mygo'), {
+    key: 'app.quick_paste_renderer', value: 'mygo', expectedHostInstanceId: 'fixture-host', expectedPrivacyEpoch: 0,
+  });
+  assert.equal(settingWriteArgs({ ...state, privacy_epoch: 4 }, 'app.language', 'en').expectedPrivacyEpoch, 4);
+  for (const invalid of [undefined, { ...state, service_instance_id: '' },
+    { ...state, privacy_epoch: undefined }, { ...state, privacy_epoch: -1 }, { ...state, privacy_epoch: '0' }]) {
+    assert.throws(() => settingWriteArgs(invalid, 'app.quick_paste_renderer', 'mygo'), /observed (Host identity|privacy epoch)/);
+  }
+});
 
 test('native QA context accepts actual event shapes without requiring a release tag', () => {
   for (const event of ['pull_request', 'push', 'workflow_dispatch']) validateCiContext({

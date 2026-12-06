@@ -11,7 +11,7 @@ import {
   repository, json, delay, normalized, regular, owned, save, copy, canarySnapshot, environment,
   LoggedProcess, NativeChannel, availablePort, fixedSurfaceInputs, toolkitPatchId, poll, Bridge,
   validateCiContext, validateBuildProof, validateDesktopIdentity, verifyPresented, verifyNativePanel,
-  verifyNativeTauriPanel, verifyMainDestroyed, pasteDiagnosticDue, pasteDiagnosticObservation, completedCommand,
+  verifyNativeTauriPanel, verifyMainDestroyed, pasteDiagnosticDue, pasteDiagnosticObservation, completedCommand, settingWriteArgs,
 } from './native-windows-surface-common.mjs';
 export { validateCiContext, validateBuildProof, validateDesktopIdentity, verifyPresented, verifyNativePanel, verifyNativeTauriPanel,
   verifyMainDestroyed, mainBridgeReady, pasteDiagnosticDue, pasteDiagnosticObservation, completedCommand, Bridge } from './native-windows-surface-common.mjs';
@@ -29,6 +29,8 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     performance_scope: 'Observed show-to-native-visible latency and whole Desktop descendant process counters only; not first interactive frame, p50/p95, PSS/USS or a default-renderer performance gate.',
     limits: ['Actual production Desktop/Host/Surface using a fresh synthetic profile; no product installation.', 'No IME, multi-monitor, Linux, physical pointer dragging, accessibility conformance or helper update lifecycle claim.', 'Desktop descendant processes are terminated through retained original handles during fixture cleanup; natural application shutdown is not tested.'] };
   let native, desktop, bridge, movedHelper = null, sourceInputs = [], canary = null;
+  let settingsState;
+  const saveSetting = (key, value) => bridge.invoke('save_setting', settingWriteArgs(settingsState, key, value));
   const stage = async (name, action) => { const started = new Date().toISOString(); const evidence = await action(); report.checks.push({ name, status: 'passed', started_at: started, finished_at: new Date().toISOString(), evidence }); return evidence; };
   try {
     const destination = path.join(root, 'candidate'); mkdirSync(destination); mkdirSync(path.join(root, 'profile'));
@@ -83,9 +85,10 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     await bridge.invoke('set_idle_destroy_enabled', { enabled: false });
     await bridge.invoke('set_persistence', { enabled: true });
     await bridge.invoke('set_delete_after_paste', { enabled: false });
-    await bridge.invoke('save_setting', { key: 'app.quick_paste_hotkey', value: 'Ctrl+Alt+Shift+F10' });
-    await bridge.invoke('save_setting', { key: 'app.quick_paste_enabled', value: 'true' });
-    await bridge.invoke('save_setting', { key: 'app.language', value: 'en' });
+    settingsState = (await bridge.invoke('get_clipboard_host_status')).state;
+    await saveSetting('app.quick_paste_hotkey', 'Ctrl+Alt+Shift+F10');
+    await saveSetting('app.quick_paste_enabled', 'true');
+    await saveSetting('app.language', 'en');
     const token = randomUUID().slice(0, 8).replace(/[0-9]/g, character => String.fromCharCode(97 + Number(character)));
     const query = 'alphaprobe' + token, body = `Native Surface ${query} complete synthetic payload`;
     const other = `Native Surface omegaprobe${token} other synthetic payload`;
@@ -93,7 +96,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     const otherId = await bridge.invoke('add_manual_item', { content: other, contentType: 'text', tags: [], expectedPrivacyEpoch: null, confirmPersistence: false });
     assert(Number.isSafeInteger(id) && id !== 0 && Number.isSafeInteger(otherId) && id !== otherId);
     report.synthetic_entries = [{ id, content: body }, { id: otherId, content: other }];
-    await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'mygo' });
+    await saveSetting('app.quick_paste_renderer', 'mygo');
     await stage('mygo_releases_unused_tauri_webview', async () => {
       return poll('Unused Tauri Quick Paste WebView released', async () => {
         const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1500) });
@@ -251,11 +254,14 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     await stage('real_privacy_epoch_revokes_native_display', async () => {
       await native.request('clear-target'); await activateAndShow(first.pid);
       const before = await bridge.invoke('get_clipboard_host_status');
+      assert.equal(before.state.service_instance_id, settingsState.service_instance_id);
+      assert.equal(before.state.privacy_epoch, settingsState.privacy_epoch);
       const originalScope = { expectedHostInstanceId: before.state.service_instance_id, expectedEpoch: before.state.privacy_epoch };
       await bridge.invoke('set_privacy_session_owned', { enabled: true, durationMs: null, ...originalScope });
       const after = await bridge.invoke('get_clipboard_host_status');
       assert.equal(before.state.service_instance_id, after.state.service_instance_id);
       assert(after.state.privacy_epoch > before.state.privacy_epoch);
+      settingsState = after.state;
       const hidden = await poll('Native display revoked after actual epoch change', async () => {
         const status = await bridge.invoke('get_quick_paste_surface_status'), observation = await native.request('observe');
         return !status.visible && !observation.windows.some(w => w.pid === first.pid && w.visible) ? { status, observation } : null;
@@ -265,12 +271,17 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       await assert.rejects(bridge.invoke('set_privacy_session_owned', { enabled: false, durationMs: null, ...originalScope }));
       await bridge.invoke('set_privacy_session_owned', { enabled: false, durationMs: null,
         expectedHostInstanceId: after.state.service_instance_id, expectedEpoch: after.state.privacy_epoch });
+      const restored = await bridge.invoke('get_clipboard_host_status');
+      assert.equal(restored.state.service_instance_id, after.state.service_instance_id);
+      assert(restored.state.privacy_epoch > after.state.privacy_epoch);
+      assert.equal(restored.privacy.active, false);
+      settingsState = restored.state;
       return { before: before.state, after: after.state, hidden, stale_foreground_enter_pasted: false,
         boundary: 'Native user-observable revocation; not forged private-pipe stale-action injection.' };
     });
     await stage('switch_to_tauri_confirms_actual_helper_exit', async () => {
       const managedBeforeStop = await activateAndShow();
-      await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'tauri' });
+      await saveSetting('app.quick_paste_renderer', 'tauri');
       const observation = await poll('Original helper exited after renderer switch', async () => {
         const value = await native.request('observe'); return value.processes.filter(p => normalized(p.image) === normalized(helper)).every(p => !p.running) ? value : null;
       });
@@ -306,7 +317,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     });
     await stage('missing_owned_helper_falls_back_to_real_tauri', async () => {
       movedHelper = helper + '.qa-unavailable'; assert(!existsSync(movedHelper)); renameSync(helper, movedHelper);
-      await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'mygo' });
+      await saveSetting('app.quick_paste_renderer', 'mygo');
       await native.request('activate-target'); await native.request('keys', { role: 'target', key: 'hotkey' });
       const result = await poll('Actual Tauri fallback', async () => {
         const status = await bridge.invoke('get_quick_paste_surface_status');
@@ -315,7 +326,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
         if (status.managed_pid !== null || status.last_error !== 'renderer_unavailable' || !tauriVisible) return null;
         return { status, observation, panel: verifyNativeTauriPanel(observation, desktop.child.pid), tauri_window_visible: true };
       });
-      await bridge.invoke('hide_quick_paste'); await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'tauri' });
+      await bridge.invoke('hide_quick_paste'); await saveSetting('app.quick_paste_renderer', 'tauri');
       assert(!existsSync(helper)); renameSync(movedHelper, helper); movedHelper = null;
       assert.equal(regular(helper).sha256, proof.sha256); return result;
     });
@@ -329,7 +340,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       const before = await native.request('observe');
       const main = before.windows.filter(window => window.pid === desktop.child.pid && window.title === 'DezirClip');
       assert.equal(main.length, 1, 'Bind the actual original main HWND before idle destruction');
-      await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'mygo' });
+      await saveSetting('app.quick_paste_renderer', 'mygo');
       await bridge.invoke('set_idle_destroy_seconds', { seconds: 5 });
       await bridge.invoke('set_idle_destroy_enabled', { enabled: true });
       await bridge.invoke('hide_window_cmd');
@@ -382,7 +393,10 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     report.desktop_before_cleanup = desktop ? { ...desktop.record } : null;
     const errors = [];
     if (bridge?.socket?.readyState === WebSocket.OPEN) {
-      try { await bridge.invoke('hide_quick_paste'); await bridge.invoke('save_setting', { key: 'app.quick_paste_renderer', value: 'tauri' }); } catch (error) { errors.push(String(error)); }
+      try {
+        await bridge.invoke('hide_quick_paste');
+        if (settingsState) await saveSetting('app.quick_paste_renderer', 'tauri');
+      } catch (error) { errors.push(String(error)); }
     }
     if (bridge) {
       report.bridge_cleanup = await bridge.finalize();

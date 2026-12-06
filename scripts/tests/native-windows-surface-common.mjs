@@ -58,6 +58,14 @@ export function validateDesktopIdentity(info, expected) {
     ['dzc-core', 'dzc-platform', 'dzc-protocol', 'dzc-host'].map(name => [name, expected.component_version]).sort());
 }
 
+export function settingWriteArgs(state, key, value) {
+  assert(typeof state?.service_instance_id === 'string' && state.service_instance_id.length > 0,
+    'A settings write requires the observed Host identity');
+  assert(Number.isSafeInteger(state.privacy_epoch) && state.privacy_epoch >= 0,
+    'A settings write requires the observed privacy epoch');
+  return { key, value, expectedHostInstanceId: state.service_instance_id, expectedPrivacyEpoch: state.privacy_epoch };
+}
+
 export function verifyPresented(status, observation, helper, expectedPid = null) {
   assert.equal(status.renderer, 'mygo');
   assert.equal(status.visible, true);

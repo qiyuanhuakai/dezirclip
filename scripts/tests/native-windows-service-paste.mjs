@@ -5,7 +5,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { createServer } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Bridge, completedCommand, mainBridgeReady, validateCiContext, validateDesktopIdentity } from './native-windows-surface-common.mjs';
+import { Bridge, completedCommand, mainBridgeReady, settingWriteArgs, validateCiContext, validateDesktopIdentity } from './native-windows-surface-common.mjs';
 import { mainWebviewTargets } from '../release-windows-desktop.mjs';
 import { trackManagedChild, within, finalizeManagedChild, stopManagedChild, exitFailedController } from './native-windows-lifecycle.mjs';
 import { desktopExitVerdict } from './native-windows-crash-events.mjs';
@@ -380,7 +380,8 @@ export async function runServicePaste(args, env = process.env) {
     report.desktop_host = await qualifyServiceHost(remaining => bridge.invoke('get_clipboard_host_status', {}, remaining),
       report.service_connection.status.state, startupDeadline, report.observations);
     await bridge.invoke('set_idle_destroy_enabled', { enabled: false }, startupBudget(startupDeadline, 20000)); startupBudget(startupDeadline);
-    await bridge.invoke('save_setting', { key: 'app.paste_method', value: 'shift_insert' }, startupBudget(startupDeadline, 20000)); startupBudget(startupDeadline);
+    await bridge.invoke('save_setting', settingWriteArgs(report.desktop_host.state, 'app.paste_method', 'shift_insert'), startupBudget(startupDeadline, 20000));
+    startupBudget(startupDeadline);
     const intent = await freezeStartupIntent(remaining => bridge.invoke('get_clipboard_host_status', {}, remaining),
       (state, remaining) => client.request('freeze-startup-baseline', { expected_state: state }, remaining),
       report.desktop_host.state, startupDeadline, report.observations);
