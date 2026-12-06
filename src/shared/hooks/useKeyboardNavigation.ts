@@ -11,6 +11,8 @@ import type { ArrowKey } from "../lib/arrowSelection";
 import type { ClipboardEntry } from "../types";
 import { historyContextMenuOpen } from "../../features/clipboard/components/historyContextMenuSession";
 
+const historyActionSelector = ".history-item .item-actions > button";
+
 interface UseKeyboardNavigationOptions {
   filteredHistory: ClipboardEntry[];
   selectedIndex: number;
@@ -98,6 +100,8 @@ export const useKeyboardNavigation = ({
       if (e.target instanceof Element && e.target.closest("dialog[open]")) return;
       if (e.key !== "Escape" && e.target instanceof Element && e.target.closest('[role="tablist"], [role="tabpanel"]')) return;
       if (searchTagPickerOpenRef.current) return;
+      if (e.key === "Enter" && e.target instanceof Element && e.target.matches(historyActionSelector) &&
+          !matchesHotkey(e, richPasteHotkeyRef.current)) return;
       if (isPastingLocal) {
         e.preventDefault();
         e.stopPropagation();
@@ -159,6 +163,7 @@ export const useKeyboardNavigation = ({
       if (arrowKeySelectionRef.current && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         e.preventDefault();
         e.stopPropagation();
+        if (target.matches(historyActionSelector)) target.blur();
         const key: ArrowKey = e.key;
 
         // Both setters are called from the handler rather than from inside an
@@ -209,13 +214,21 @@ export const useKeyboardNavigation = ({
     const handleInteraction = () => {
       if (!historyContextMenuOpen()) setIsKeyboardMode(false);
     };
+    const handleFocus = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.matches(historyActionSelector)) {
+        isKeyboardModeRef.current = false;
+        setIsKeyboardMode(false);
+      }
+    };
 
     window.addEventListener("keydown", handleKeyDown, true);
     window.addEventListener("mousedown", handleInteraction);
+    window.addEventListener("focusin", handleFocus);
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("mousedown", handleInteraction);
+      window.removeEventListener("focusin", handleFocus);
     };
   }, [searchInputRef, setIsKeyboardMode, setSelectedIndex]);
 
@@ -240,6 +253,11 @@ export const useKeyboardNavigation = ({
 
       if ((action === "up" || action === "down") && !arrowKeySelection) {
         return;
+      }
+      const activeElement = document.activeElement;
+      if (activeElement instanceof HTMLElement && activeElement.matches(historyActionSelector)) {
+        if (action === "enter") return;
+        if (action === "up" || action === "down") activeElement.blur();
       }
 
       if (action === "up") {

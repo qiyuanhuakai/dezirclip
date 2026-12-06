@@ -453,6 +453,7 @@ try {
             "app.theme": theme, "app.color_mode": colorMode, "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
             "app.preview_opacity": savedOpacity,
+            ...(params.has("history-compact") ? { "app.compact_mode": "true" } : {}),
             ...selectSettings,
             ...(region ? { "app.font_mono": "Smoke Mono" } : {}),
             ...(customRegion ? { "app.custom_themes": JSON.stringify([{
@@ -2637,6 +2638,38 @@ try {
   await page.keyboard.press("Escape");
   await updateConfirmation.waitFor({ state: "hidden" });
   console.log("Verified scoped update confirmations in twelve theme modes, keyboard cancellation and imported styles");
+
+  updateUrl.search = "?update-theme=mica&history-compact=1";
+  await page.mouse.move(378, 498);
+  await page.goto(updateUrl.href);
+  const compactPin = page.locator(".list-view .history-item.pinned[data-compact]");
+  await compactPin.waitFor();
+  const compactActions = compactPin.locator(".item-actions");
+  const actionState = () => compactActions.evaluate(toolbar => {
+    const { opacity, pointerEvents } = getComputedStyle(toolbar);
+    return [opacity, pointerEvents];
+  });
+  assert.deepEqual(await actionState(), ["0", "none"]);
+  for (let step = 0; step < 25; step++) {
+    await page.keyboard.press("Tab");
+    if (await compactActions.evaluate(toolbar => toolbar.contains(document.activeElement))) break;
+  }
+  assert.equal(await compactActions.evaluate(toolbar => toolbar.contains(document.activeElement) &&
+    document.activeElement.matches(":focus-visible")), true, "Tab must reach compact actions without pointer hover");
+  assert.deepEqual(await actionState(), ["1", "auto"]);
+  await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
+  await page.waitForFunction(() => document.querySelector(".list-view .history-item.pinned")?.hasAttribute("data-selected") &&
+    getComputedStyle(document.querySelector(".list-view .history-item.pinned .item-actions")).opacity === "1",
+    undefined, { timeout: 5000 });
+  const compactTags = compactActions.getByRole("button", { name: "Tags", exact: true });
+  await compactTags.focus();
+  await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === false, undefined, { timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeNavigate("enter"));
+  await page.keyboard.press("Enter");
+  await compactPin.locator(".item-tags-container input").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCopies), [],
+    "Enter on a card action must activate the focused control without pasting the selected row");
+  console.log("Verified compact history action visibility, Tab access and Enter routing");
 
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

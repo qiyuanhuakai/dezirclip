@@ -13,6 +13,8 @@
     --history-hover-position: none;
     --history-press-position: none;
     --history-accent: #487bdb;
+    --desktop-action-base-ink: var(--history-ink);
+    --desktop-action-opacity-scale: calc(var(--history-opacity) / .65);
   }
 
   .list-view.history-theme[data-history-theme] {
@@ -21,8 +23,6 @@
     --text-primary: var(--history-ink);
     --text-secondary: var(--history-muted);
     --accent-color: var(--history-accent);
-    --desktop-action-base-ink: var(--history-ink);
-    --desktop-action-opacity-scale: calc(var(--history-opacity) / .65);
   }
 
   .history-theme[data-history-theme] .history-item {
@@ -60,19 +60,29 @@
   }
 
   .history-theme[data-history-theme] .history-item[data-compact] .item-actions {
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(5px);
-    transition: opacity .2s cubic-bezier(.16, 1, .3, 1), transform .2s cubic-bezier(.16, 1, .3, 1), visibility .2s;
+    opacity: 0 !important;
+    visibility: visible !important;
+    pointer-events: none !important;
+    transform: translateY(5px) !important;
+    transition: opacity .2s cubic-bezier(.16, 1, .3, 1), transform .2s cubic-bezier(.16, 1, .3, 1) !important;
   }
 
-  .history-theme[data-history-theme] .history-item[data-compact]:is(:hover, :focus-visible, :has(.item-actions > button:focus-visible)) .item-actions {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
+  .history-theme[data-history-theme] .history-item[data-compact]:is(:hover, [data-selected], :focus-visible) .item-actions,
+  .history-theme[data-history-theme] .history-item[data-compact] .item-actions:has(> button:focus-visible) {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    transform: none !important;
+  }
+
+  /* Keep the hidden buttons tabbable and reveal the focus indicator without a delay. */
+  .history-theme[data-history-theme] .history-item[data-compact] .item-actions:has(> button:focus-visible) {
+    transition: none !important;
   }
 
   .history-theme:is([data-history-theme="macos"], [data-history-theme="liquid-glass"], [data-history-theme="scifi"]) {
+    --history-action-size: 18px;
+    --history-action-radius: 4px;
+
     & .history-item .item-actions {
       display: inline-flex !important;
       align-items: center !important;
@@ -85,32 +95,99 @@
       backdrop-filter: var(--history-ribbon-filter, none) !important;
       -webkit-backdrop-filter: var(--history-ribbon-filter, none) !important;
     }
+  }
 
-    & .history-item .item-actions > button {
-      width: 18px !important;
-      height: 18px !important;
-      padding: 2px !important;
-      border-radius: 4px !important;
-      background: var(--history-action-fill) !important;
-      border: 1px solid var(--history-action-border) !important;
-      color: var(--history-action-ink, var(--history-ink)) !important;
-      box-shadow: var(--history-action-shadow, none) !important;
-      clip-path: var(--history-action-shape, none);
-      transform: none !important;
+  .history-theme[data-history-theme] .history-card-action {
+    appearance: none;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: var(--history-action-size, 20px) !important;
+    height: var(--history-action-size, 20px) !important;
+    padding: var(--history-action-padding, 2px) !important;
+    border-radius: var(--history-action-radius, var(--desktop-action-radius, 0px)) !important;
+    background: var(--history-action-current-fill, var(--history-action-fill)) !important;
+    border: var(--history-action-border-width, 1px) solid var(--history-action-current-border, var(--history-action-border)) !important;
+    color: var(--history-action-current-ink, var(--history-action-ink, var(--history-ink))) !important;
+    box-shadow: var(--history-action-current-shadow, var(--history-action-shadow, none)) !important;
+    clip-path: var(--history-action-shape, none);
+    transform: var(--history-action-position, none) !important;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease !important;
+    cursor: pointer;
+  }
+
+  .history-theme[data-history-theme] .history-card-action:disabled {
+    cursor: default;
+  }
+
+  .history-theme[data-history-theme] .history-card-action:not(:disabled):hover {
+    --history-action-current-fill: var(--history-action-hover-fill);
+    --history-action-current-border: var(--history-action-hover-border);
+    --history-action-current-ink: var(--history-action-hover-ink, var(--history-accent));
+    --history-action-current-shadow: var(--history-action-hover-shadow, none);
+    --history-action-position: var(--history-action-hover-position, none);
+  }
+
+  .history-theme[data-history-theme] .history-card-action[aria-pressed="true"] {
+    --history-action-current-fill: var(--history-action-selected-fill);
+    --history-action-current-border: var(--history-action-selected-border);
+    --history-action-current-ink: var(--history-action-selected-ink, var(--history-accent));
+    --history-action-current-shadow: var(--history-action-selected-shadow, none);
+  }
+
+  .history-theme[data-history-theme] .history-card-action:not(:disabled):active {
+    --history-action-current-shadow: var(--history-action-pressed-shadow, var(--history-action-shadow, none));
+    --history-action-position: var(--history-action-pressed-position, none);
+  }
+
+  .history-theme[data-history-theme] .history-card-action:focus-visible {
+    outline: 2px solid var(--history-select-accent, var(--history-accent)) !important;
+    outline-offset: -2px !important;
+  }
+
+  .history-theme:is([data-history-theme="retro"], [data-history-theme="mica"], [data-history-theme="acrylic"]) {
+    --history-action-fill: var(--desktop-action-fill);
+    --history-action-ink: var(--desktop-action-ink);
+    --history-action-border: var(--desktop-action-border);
+    --history-action-border-width: var(--desktop-action-border-width);
+    --history-action-shadow: var(--desktop-action-shadow);
+    --history-action-hover-fill: var(--desktop-action-hover-fill);
+    --history-action-hover-ink: var(--history-action-ink);
+    --history-action-hover-border: var(--desktop-action-hover-border);
+    --history-action-hover-shadow: var(--desktop-action-hover-shadow);
+    --history-action-hover-position: var(--desktop-action-hover-transform);
+    --history-action-pressed-position: var(--desktop-action-pressed-transform);
+    --history-action-pressed-shadow: var(--desktop-action-pressed-shadow);
+    --history-action-selected-fill: var(--history-accent);
+    --history-action-selected-border: var(--history-accent);
+    --history-action-selected-ink: white;
+    --history-action-selected-shadow: var(--history-action-shadow);
+  }
+
+  .history-theme[data-history-theme="retro"] {
+    --history-action-shadow: 1px 1px var(--desktop-action-border);
+
+    & .history-item[data-compact] {
+      --history-action-padding: 3px;
+      --history-action-shadow: var(--desktop-action-shadow);
+      --history-action-hover-position: translate(-1px, -1px);
     }
+  }
 
-    & .history-item .item-actions > button:hover {
-      background: var(--history-action-hover-fill) !important;
-      border-color: var(--history-action-hover-border) !important;
-      color: var(--history-action-hover-ink, var(--history-accent)) !important;
-      box-shadow: var(--history-action-hover-shadow, none) !important;
-    }
+  .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .history-item[data-compact] {
+    --history-action-padding: 3px;
+    --history-action-radius: 8px;
+    --history-action-shadow: none;
+    --history-action-selected-fill: var(--history-select-fill);
+    --history-action-selected-border: var(--history-select-border);
+    --history-action-selected-ink: var(--history-ink);
+  }
 
-    & .history-item .item-actions > button[aria-pressed="true"] {
-      background: var(--history-action-selected-fill) !important;
-      border-color: var(--history-action-selected-border) !important;
-      color: var(--history-action-selected-ink, var(--history-accent)) !important;
-      box-shadow: var(--history-action-selected-shadow, none) !important;
+  @media (prefers-reduced-motion: reduce) {
+    .history-theme[data-history-theme] :is(.item-actions, .history-card-action) {
+      transition: none !important;
     }
   }
 

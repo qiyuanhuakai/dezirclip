@@ -14,6 +14,7 @@ import type { PinnedReorder } from "../../clipboard/controller/mainHistoryView";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
 import { HistoryList } from "../../clipboard/components/HistoryList";
+import { HistoryCardThemeScope } from "../../clipboard/components/historyCardThemeScope";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
@@ -287,11 +288,13 @@ const AppMainContent = ({
     tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview} onCompactModeChange={onCompactModeChange} /> : null;
 
   return (
-    <>
+    <HistoryCardThemeScope.Provider value={scopedHistory}>
       <Suspense fallback={<div className="main-panel-view" />}>
         {tagManager && (
           <div className="main-panel-view history-theme" data-history-theme={scopedTheme}
-            data-history-mode={scopedHistory ? appearanceMode : undefined} style={historyStyle}>
+            data-history-mode={scopedHistory ? appearanceMode : undefined}
+            data-action-theme={scopedTheme} data-action-mode={scopedHistory ? appearanceMode : undefined}
+            style={historyStyle}>
             {scopedTheme && appearanceMode
               ? <ThemeRoot className="tag-manager-theme" theme={builtinThemeRecipe(scopedTheme, appearanceMode)}
                   overrides={{ fontSize: undefined }}>{tagManager}</ThemeRoot>
@@ -418,7 +421,7 @@ const AppMainContent = ({
           </div>
         )}
       </div>
-    </>
+    </HistoryCardThemeScope.Provider>
   );
 };
 

@@ -2,6 +2,7 @@ import {
     ItemCard, ItemCardAction, ItemCardBadge, ItemCardBadges, ItemCardContent, ItemCardImage, ItemCardMeta, ItemCardPlaceholder,
 } from "@deziro/ui-react/patterns";
 import { ClipboardAttachments } from "./ClipboardAttachments";
+import { HistoryCardThemeScope } from "./historyCardThemeScope";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
 import { useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
@@ -715,6 +716,10 @@ const ClipboardItem = ({
         }
     }, [menuOpen]);
 
+    const scopedActions = useContext(HistoryCardThemeScope);
+    const actionAppearance = scopedActions ? "default" : "desktop";
+    const actionClassName = scopedActions ? "history-card-action" : undefined;
+
     return (
         <AnimatedItemCard appearance="desktop" data-test-clipboard-item
             ref={itemRootRef}
@@ -845,13 +850,13 @@ const ClipboardItem = ({
                 icon={<>{item.is_pinned && !dragControls && <Pin size={10} style={{ color: 'var(--accent-color)', marginRight: '-2px' }} />}
                         {renderSourceAppIcon(sourceAppIcon, item.content_type, item.source_app)}</>}
                 actions={!hideActions && <>{onEdit && !isSensitiveHidden && (item.content_type === "text" || item.content_type === "code") && (
-                            <ItemCardAction appearance="desktop" title={t('common_edit')} onClick={(event) => {
+                            <ItemCardAction appearance={actionAppearance} className={actionClassName} title={t('common_edit')} onClick={(event) => {
                                 event.stopPropagation();
                                 onEdit();
                             }}><Edit2 size={12} /></ItemCardAction>
                         )}
                         {showSensitiveVisibilityControl && isSensitiveEntry(item) && (
-                            <ItemCardAction appearance="desktop"
+                            <ItemCardAction appearance={actionAppearance} className={actionClassName}
                                 active={isRevealed}
                                 onClick={onToggleReveal}
                                 title={isRevealed ? t('hide') : t('reveal')}
@@ -859,14 +864,14 @@ const ClipboardItem = ({
                                 {isRevealed ? <EyeOff size={12} /> : <Eye size={12} />}
                             </ItemCardAction>
                         )}
-                        <ItemCardAction appearance="desktop"
+                        <ItemCardAction appearance={actionAppearance} className={actionClassName}
                             onClick={onOpen}
                             aria-label={t('open')}
                             title={t('open')}
                         >
                             <ExternalLink size={12} />
                         </ItemCardAction>
-                        <ItemCardAction appearance="desktop"
+                        <ItemCardAction appearance={actionAppearance} className={actionClassName}
                             active={item.is_pinned}
                             onClick={event => { event.stopPropagation(); void runMetadataAction(intent => onTogglePin(event, intent)); }}
                             disabled={metadataActionPending}
@@ -874,14 +879,14 @@ const ClipboardItem = ({
                         >
                             {item.is_pinned ? <PinOff size={12} /> : <Pin size={12} />}
                         </ItemCardAction>
-                        <ItemCardAction appearance="desktop"
+                        <ItemCardAction appearance={actionAppearance} className={actionClassName}
                             active={Boolean(item.tags?.length)}
                             onClick={onToggleTagEditor}
                             title="Tags"
                         >
                             <Tag size={12} />
                         </ItemCardAction>
-                        <ItemCardAction appearance="desktop" onClick={onDelete} title={t('delete')}>
+                        <ItemCardAction appearance={actionAppearance} className={actionClassName} onClick={onDelete} title={t('delete')}>
                             <X size={12} />
                         </ItemCardAction></>}
                 status={ocrStatus && ocrStatus !== "pending" && (
