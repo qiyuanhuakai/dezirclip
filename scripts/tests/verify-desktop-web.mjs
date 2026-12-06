@@ -71,6 +71,18 @@ try {
     const image = id => ({
       ...row(id, `Image fixture ${id}`, false), content: "", content_type: "image", content_kinds: ["image"],
     });
+    const attachmentEntry = id => {
+      const tile = document.createElement("canvas");
+      tile.width = 112;
+      tile.height = 72;
+      const drawing = tile.getContext("2d");
+      drawing.fillStyle = "#327dc7";
+      drawing.fillRect(0, 0, tile.width, tile.height);
+      const names = "Survey & Plan.png\nReport.pdf\nEstimates.xlsx";
+      return { ...row(id, names, false), content_type: "files", content_kinds: ["files"],
+        html_content: `<figure><img src="${tile.toDataURL("image/png")}" alt="Plan"><figcaption>Survey &amp; Plan.png</figcaption></figure>`
+          + "<figure><figcaption>Report.pdf</figcaption></figure><figure><figcaption>Estimates.xlsx</figcaption></figure>" };
+    };
     const ocrImage = id => ({ ...image(id), ocr_status: "done", ocr_text: null, tags: id === 302 ? ["sensitive"] : [] });
     window.__dezirclipSmokeThumbnailReads = [];
     window.__dezirclipSmokeLayerDrops = [];
@@ -242,6 +254,7 @@ try {
           if (command === "get_history_resource_preview" || command === "get_privacy_entry") {
             if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch)
               throw new Error("Stale window preview request");
+            if (params.has("attachments")) return attachmentEntry(args.id);
             const tile = document.createElement("canvas");
             tile.width = 32;
             tile.height = 24;
@@ -585,6 +598,7 @@ try {
           return { item_id: args.itemId, ocr_status: "done",
             ocr_text: args.itemId === 302 ? "Protected OCR fixture text" : "Ordinary OCR fixture text" };
         }
+        if (command === "get_clipboard_history" && params.has("attachments")) return [attachmentEntry(83)];
         if (command === "get_clipboard_history") return thumbnails
           ? Array.from({ length: 36 }, (_, index) => image(2000 + index))
           : [row(81, "Ordinary row for keyboard check", false), row(82, "Pinned row for keyboard check", true)];
@@ -1277,6 +1291,38 @@ try {
     undefined, { timeout: 5000 });
   await firstThumbnail.waitFor({ timeout: 5000 });
   url.searchParams.delete("thumbnails");
+  {
+    const attachmentsUrl = new URL(server.resolvedUrls.local[0]);
+    attachmentsUrl.searchParams.set("attachments", "1");
+    await page.goto(attachmentsUrl.href);
+    const gallery = page.getByRole("group", { name: "File × 3" });
+    const image = gallery.getByRole("img", { name: "Survey & Plan.png" });
+    await image.waitFor();
+    assert.equal(await gallery.getByText("Report.pdf").isVisible(), true);
+    const paint = node => {
+      const frame = getComputedStyle(node);
+      return [frame.borderTopLeftRadius, frame.borderTopColor, getComputedStyle(node.parentElement).color];
+    };
+    const before = await image.evaluate(paint);
+    assert.equal(before[0], "10px");
+    await page.evaluate(() => {
+      for (const element of [document.documentElement, document.body]) {
+        element.classList.remove("theme-liquid-glass");
+        element.style.setProperty("--text-primary", "rgb(210, 0, 20)");
+      }
+    });
+    assert.deepEqual(await image.evaluate(paint), before, "The built-in thumbnail uses the history scope");
+    const previewUrl = new URL("/compact-preview.html", attachmentsUrl);
+    previewUrl.search = attachmentsUrl.search;
+    previewUrl.searchParams.set("window", "compact-preview");
+    await page.goto(previewUrl.href);
+    await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
+    const expanded = page.getByRole("group", { name: "File × 3" });
+    await expanded.getByRole("img", { name: "Survey & Plan.png" }).waitFor();
+    assert.equal(await expanded.getByText("Estimates.xlsx").isVisible(), true);
+    assert.equal(await expanded.evaluate(node => node.classList.contains("attachment-expanded")), true);
+    console.log("Verified file galleries in scoped history and floating preview documents");
+  }
   url.searchParams.set("window", "quick-paste");
   url.searchParams.set("instance", "1");
   const scopedQuickURL = new URL("/quick-paste.html", url);

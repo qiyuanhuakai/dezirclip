@@ -1,7 +1,8 @@
 import {
     ItemCard, ItemCardAction, ItemCardBadge, ItemCardBadges, ItemCardContent, ItemCardImage, ItemCardMeta, ItemCardPlaceholder,
 } from "@deziro/ui-react/patterns";
-import { AttachmentPreview } from "@deziro/ui-react/components/AttachmentPreview";
+import { ClipboardAttachments } from "./ClipboardAttachments";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
 import { useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
 import { motion } from "framer-motion";
@@ -898,7 +899,9 @@ const ClipboardItem = ({
                 data-privacy-protected={isSensitiveEntry(item) ? "true" : undefined}
                 onDragStart={event => { if (isSensitiveEntry(item)) event.preventDefault(); }}>
                 {isSensitiveHidden ? <div className="privacy-hidden-content">{t("privacy_sensitive_hidden")}</div>
-                    : ["file", "files", "video"].includes(item.content_type) ? <AttachmentPreview compact={compactMode} fileLabel={t("type_file")} html={displayHtml} names={displayPreview || item.content} video={item.content_type === "video"} />
+                    : ["file", "files", "video"].includes(item.content_type) ? <ClipboardAttachments
+                        compact={compactMode} fileLabel={t("type_file")} html={displayHtml} names={displayPreview || item.content}
+                        video={item.content_type === "video"} legacyThumbnail={!isBuiltinTheme(theme)} />
                     : item.content_type === "image" ? (
                     <ItemCardImage appearance="desktop" key={imageGeneration} alt={t("image_preview")}
                         missing={item.is_external && item.file_preview_exists === false ? t("image_deleted") || "Image Deleted" : undefined}

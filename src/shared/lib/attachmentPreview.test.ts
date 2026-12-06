@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { attachmentKind, attachmentLayout, attachmentTiles } from "./attachmentPreview";
+import { attachmentKind, attachmentLayout } from "@deziro/ui-react/attachment-layout";
+import { attachmentTiles } from "./attachmentPreview";
 
 describe("attachment gallery projection", () => {
     it("fills multiple bounded filename rows before using an ellipsis", () => {
@@ -51,5 +52,16 @@ describe("attachment gallery projection", () => {
     });
     it("shows every filename when previews are missing", () => {
         expect(attachmentTiles(null, "C:\\files\\one.png\n/home/user/two.txt").map(value => value.name)).toEqual(["one.png", "two.txt"]);
+    });
+    it("bounds both markup and the filename fallback", () => {
+        const figure = "<figure><figcaption>preview.png</figcaption></figure>";
+        const filenames = Array.from({ length: 270 }, (_, index) => `/original/file-${index}.txt`).join("\n");
+        expect(attachmentTiles(figure.repeat(256), filenames)).toHaveLength(256);
+        for (const html of [figure.repeat(257), " ".repeat(2 * 1024 * 1024) + figure]) {
+            const attachments = attachmentTiles(html, filenames);
+            expect(attachments).toHaveLength(256);
+            expect(attachments[0]).toEqual({ name: "file-0.txt", src: null });
+            expect(attachments[255]).toEqual({ name: "file-255.txt", src: null });
+        }
     });
 });

@@ -124,11 +124,20 @@
     font-family: var(--history-ui-font) !important;
   }
 
+  .history-theme[data-history-theme] .clipboard-attachment-gallery {
+    --clipboard-attachment-ink: var(--history-ink);
+    --clipboard-attachment-muted: var(--history-muted);
+    --deziro-attachment-border: var(--history-attachment-border, 2px solid var(--history-card-border));
+    --deziro-attachment-radius: var(--history-attachment-radius, 0px);
+  }
+
   .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) {
     --history-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
     --history-ink: #373737;
     --history-muted: #707070;
     --history-card-radius: 14px;
+    --history-attachment-radius: 6px;
+    --history-attachment-border: 1px solid rgba(128, 128, 128, .2);
     --history-card-border: rgba(128, 128, 128, .15);
     --history-select-border: color-mix(in srgb, var(--history-select-accent, #356ac8) 42%, transparent);
     --history-hover-position: translateY(-2px);
@@ -179,6 +188,7 @@
     --history-ink: #1d1d1f;
     --history-muted: #636366;
     --history-accent: #0a84ff;
+    --history-attachment-radius: 10px;
     --history-focus-ring: none;
     --history-alert-fill: #fff;
   }
@@ -191,6 +201,7 @@
   .history-theme[data-history-theme="macos"] {
     --history-card-fill: rgba(255, 255, 255, .76);
     --history-card-border: rgba(60, 60, 67, .22);
+    --history-attachment-border: 2px solid rgba(60, 60, 67, .24);
     --history-card-shadow: 0 2px 8px rgba(15, 18, 26, .06);
     --history-hover-fill: rgba(255, 255, 255, .9);
     --history-hover-shadow: 0 4px 12px rgba(15, 18, 26, .10);
@@ -217,6 +228,7 @@
     --history-muted: #a8abb4;
     --history-card-fill: rgba(56, 58, 67, .66);
     --history-card-border: rgba(255, 255, 255, .14);
+    --history-attachment-border: 2px solid var(--history-card-border);
     --history-card-shadow: 0 3px 10px rgba(0, 0, 0, .20);
     --history-hover-fill: rgba(62, 64, 74, .78);
     --history-hover-shadow: 0 4px 14px rgba(0, 0, 0, .24);
@@ -246,6 +258,7 @@
     --history-glass-edge: inset 0 1px rgba(255, 255, 255, .5), inset 0 -1px rgba(0, 0, 0, .03);
     --history-card-fill: linear-gradient(var(--history-glass-sheen), var(--history-glass-sheen)), var(--history-glass-layer);
     --history-card-border: rgba(60, 60, 67, .10);
+    --history-attachment-border: 2px solid rgba(60, 60, 67, .12);
     --history-card-shadow: 0 2px 8px rgba(20, 30, 60, .06), var(--history-glass-edge);
     --history-hover-fill: rgba(255, 255, 255, .48);
     --history-hover-shadow: 0 6px 20px rgba(20, 30, 60, .10), var(--history-glass-edge);
@@ -270,6 +283,7 @@
     --history-glass-layer: rgb(30 33 42 / calc(.20 * var(--history-opacity) / .65));
     --history-glass-edge: inset 0 1px rgba(255, 255, 255, .08), inset 0 -1px rgba(0, 0, 0, .15);
     --history-card-border: rgba(255, 255, 255, .06);
+    --history-attachment-border: 2px solid rgba(255, 255, 255, .08);
     --history-card-shadow: 0 2px 8px rgba(0, 0, 0, .18), var(--history-glass-edge);
     --history-hover-fill: rgba(45, 48, 58, .45);
     --history-hover-shadow: 0 6px 20px rgba(0, 0, 0, .28), var(--history-glass-edge);
@@ -325,6 +339,8 @@
     --history-accent: #2de9b8;
     --history-sci-fi-surface: rgba(235, 246, 255, .96);
     --history-sci-fi-edge: rgba(45, 233, 184, .40);
+    --history-attachment-radius: 10px;
+    --history-attachment-border: 2px solid var(--history-sci-fi-edge);
     --history-sci-fi-glow: rgba(15, 180, 140, .24);
     --history-card-fill: color-mix(in srgb, var(--history-sci-fi-surface) 78%, transparent);
     --history-card-border: color-mix(in srgb, var(--history-sci-fi-edge) 64%, transparent);

@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.content-preview:has(> .clipboard-attachment-gallery) {
+  display: block;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  max-height: none;
+}
+
+.clipboard-attachment-gallery {
+  --deziro-attachment-text: var(--clipboard-attachment-ink, var(--text-primary, currentColor));
+  --deziro-attachment-muted: var(--clipboard-attachment-muted, var(--text-secondary, currentColor));
+}

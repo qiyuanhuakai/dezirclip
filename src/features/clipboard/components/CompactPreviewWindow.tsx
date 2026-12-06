@@ -1,5 +1,5 @@
 import { PreviewText } from "@deziro/ui-react/components/PreviewText";
-import { AttachmentPreview } from "@deziro/ui-react/components/AttachmentPreview";
+import { ClipboardAttachments } from "./ClipboardAttachments";
 import { attachmentTiles } from "../../../shared/lib/attachmentPreview";
 import { useEffect, useLayoutEffect, useMemo, useState, useRef, useSyncExternalStore } from "react";
 import { emitTo, listen } from "@tauri-apps/api/event";
@@ -276,7 +276,7 @@ const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: bo
         if (playable) {
             const poster = singleMediaSource ?? undefined;
             return <PinnedVideoPreview key={`${payload.requestId}:${payload.privacyEpoch}`} request={payload} poster={poster}>
-                <AttachmentPreview fileLabel={translations[payload.language ?? "zh"].type_file}
+                <ClipboardAttachments fileLabel={translations[payload.language ?? "zh"].type_file}
                     expanded={presented && !poster} html={presented && !poster ? payload.htmlContent : undefined}
                     names={payload.preview || payload.content} video />
             </PinnedVideoPreview>;
@@ -288,7 +288,8 @@ const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: bo
                 onFitZoom={setFitZoom} onLoad={() => requestResizeRef.current?.()} />;
         }
         if (["file", "files", "video"].includes(payload.contentType)) {
-            return <AttachmentPreview fileLabel={translations[payload.language ?? "zh"].type_file} expanded html={payload.htmlContent} names={payload.content} video={payload.contentType === "video"} />;
+            return <ClipboardAttachments fileLabel={translations[payload.language ?? "zh"].type_file}
+                expanded html={payload.htmlContent} names={payload.content} video={payload.contentType === "video"} />;
         }
 
         if (payload.contentType === "rich_text" && payload.htmlContent) {
