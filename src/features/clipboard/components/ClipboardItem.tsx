@@ -6,7 +6,7 @@ import { ClipboardAttachments } from "./ClipboardAttachments";
 import { HistoryCardThemeScope } from "./historyCardThemeScope";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
-import { useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
+import { lazy, Suspense, useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
 import { motion } from "framer-motion";
 import { derivedCopySource, invoke } from "../../../shared/lib/desktopInvoke";
 import { startNativeFileDrag } from "../../../shared/lib/nativeFileDrag";
@@ -37,7 +37,6 @@ import { getHistorySourceAppIcon, getSourceAppIcon, peekSourceAppIcon } from "..
 import { getContentTypeIcon } from "../../../shared/lib/contentTypeIcon";
 import { createFrameThrottle } from "../../../shared/lib/frameThrottle";
 import { sameListById } from "../../../shared/lib/sameListById";
-import { ItemContextMenu } from "./ItemContextMenu";
 import { ClipboardOcrResult } from "./ClipboardOcrResult";
 import type { TransformKindDto } from "./ItemContextMenu";
 import { claimHistoryContextMenu } from "./historyContextMenuSession";
@@ -101,6 +100,7 @@ const renderSourceAppIcon = (iconSrc: string | null, contentType: string, source
 
 
 const AnimatedItemCard = motion.create(ItemCard);
+const ItemContextMenu = lazy(async () => ({ default: (await import("./ItemContextMenu")).ItemContextMenu }));
 
 const ClipboardItem = ({
     item,
@@ -1078,10 +1078,11 @@ const ClipboardItem = ({
                     )}
                 </ItemCardBadges>
             )}
-            {contextMenuState && (
+            {contextMenuState && <Suspense fallback={null}>
                 <ItemContextMenu
                     anchor={contextMenuState.anchor}
                     point={contextMenuState.point}
+                    theme={scopedCard && isBuiltinTheme(theme) ? theme : undefined}
                     entry={item}
                     onClose={closeContextMenu}
                     onCopy={(withFormat) => onCopy(!!withFormat, false)}
@@ -1102,7 +1103,7 @@ const ClipboardItem = ({
                     ocrRunning={ocr.recognizing || ocrStatus === "processing"}
                     ocrReady={ocrStatus === "done" && (ocr.body !== "loaded" || !!ocr.text?.trim())}
                 />
-            )}
+            </Suspense>}
         </AnimatedItemCard>
     );
 };

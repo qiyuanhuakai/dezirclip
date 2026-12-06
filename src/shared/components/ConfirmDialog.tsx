@@ -7,6 +7,7 @@ import { invoke } from "../lib/desktopInvoke";
 import { resolveBuiltinTheme } from "../lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../lib/themeStylesheet";
 import "@deziro/ui-react/styles/core.css";
+import "../../styles/legacy-modal.css";
 import "./confirmation-dialog.css";
 
 interface Props {

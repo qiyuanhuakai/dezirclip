@@ -332,11 +332,11 @@ def inspect_tag_dialogs(run, click, active_is, dismiss, appearance, inputs, desk
 
 def inspect_history_menu(run, click, active_is, inputs, desktop, marker, published):
     card = "[data-test-clipboard-item]"
-    root = ".item-context-menu"
+    root = ".item-context-menu" if published else ".history-menu-scope .deziro-choice-popup[aria-label]"
     menu = root + '[role="menu"]'
     privacy = '[data-choice="privacy"]'
     transforms = '[data-choice="transforms"]'
-    submenu = ".item-context-menu__submenu"
+    submenu = ".history-menu-scope .deziro-choice-popup[aria-labelledby]"
     click(card + " :is(.deziro-item-card-content, .content-preview)", text=marker, button=3)
     root_paint = wait_for(lambda: run("""
         const panel = document.querySelector(arguments[0]);
@@ -350,7 +350,7 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
         return {"root_paint": root_paint}
 
     if not run("""
-        return document.querySelector(arguments[0])?.parentElement
+        return document.querySelector(arguments[0])?.closest('.history-menu-scope')?.parentElement
             ?.matches('.history-list-container > [data-deziro-overlay-host]') === true;
     """, menu):
         raise ValueError("The history menu opened outside the history overlay host")

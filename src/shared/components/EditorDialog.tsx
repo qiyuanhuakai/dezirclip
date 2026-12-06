@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 import { DialogView } from "@deziro/ui-react/dialog";
 import { Button } from "@deziro/ui-react/controls";
+import "../../styles/legacy-modal.css";
 import "./editor-dialog.css";
 
 interface EditorDialogProps {

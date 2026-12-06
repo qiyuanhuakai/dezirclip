@@ -1,10 +1,19 @@
 import { ContextMenu, type ContextMenuProps, type MenuOption } from "@deziro/ui-react/controls";
+import { OverlayPortal, ThemeRoot } from "@deziro/ui-react/theme";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { emit } from "@tauri-apps/api/event";
 import type { ClipboardEntry } from "../../../shared/types";
 import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
 import { translations } from "../../../locales";
 import { usesEmailSharePortal } from "../../../shared/lib/desktopInvoke";
 import { PRIVACY_RULES_DESTINATION } from "../../../shared/lib/settingsNavigation";
+import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import type { BuiltinTheme } from "../../../shared/lib/themePackage";
+import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
+import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
+import "@deziro/ui-react/styles/core.css";
+import "@deziro/ui-react/styles/components/item-context-menu.css";
+import "./history-context-menu.css";
 
 const privacyActions = ["not_sensitive", "exact_exception", "ignore_source", "protect_source"] as const satisfies readonly PrivacyFeedbackAction[];
 
@@ -33,6 +42,7 @@ export interface ItemContextMenuProps {
   onPasteOcr?: () => void;
   transformKinds?: TransformKindDto[];
   language?: "zh" | "en" | "tw";
+  theme?: BuiltinTheme;
   ocrRunning?: boolean;
   ocrReady?: boolean;
   onPrivacyFeedback?: (action: PrivacyFeedbackAction) => void;
@@ -41,8 +51,10 @@ export interface ItemContextMenuProps {
 export function ItemContextMenu({
   anchor, point, entry, onClose, onCopy, onEdit, editLabel = "编辑内容", onEditTags, onQRCode, onDelete,
   onPin, onShare, onImageBase64, onTransform, onOcr, onPasteOcr, transformKinds = [], language = "zh",
-  ocrRunning = false, ocrReady, onPrivacyFeedback,
+  ocrRunning = false, ocrReady, onPrivacyFeedback, theme,
 }: ItemContextMenuProps) {
+  const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
+  useLayoutEffect(restoreImportedThemeOrder, []);
   const labels = translations[language];
   const contentType = entry?.content_type;
   const binary = contentType === "image" || contentType === "video" || contentType === "file" || contentType === "files";
@@ -93,6 +105,18 @@ export function ItemContextMenu({
       ],
     });
   }
-  return <ContextMenu anchor={anchor} point={point} label={labels.native_clipboard_history} appearance="desktop"
-    options={items} onPick={id => actions.get(id)?.()} onDismiss={onClose} />;
+  const menu = <ContextMenu anchor={anchor} point={point} label={labels.native_clipboard_history}
+    appearance={theme ? undefined : "desktop"} options={items} onPick={id => actions.get(id)?.()} onDismiss={onClose} />;
+  if (!theme) return menu;
+
+  return <OverlayPortal>
+    <div className="history-menu-scope"
+      onClick={event => event.stopPropagation()}
+      onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
+      onWheel={event => event.stopPropagation()}>
+      <ThemeRoot theme={builtinThemeRecipe(theme, mode)} overrides={{ fontSize: undefined }}>
+        {menu}
+      </ThemeRoot>
+    </div>
+  </OverlayPortal>;
 }

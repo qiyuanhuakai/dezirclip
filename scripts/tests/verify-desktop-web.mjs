@@ -487,6 +487,7 @@ try {
                 "body.theme-custom .content-preview { letter-spacing: 1px; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
                 ".modal-overlay > .confirm-dialog { border-radius: 25px; }" +
+                ".item-context-menu { background: rgb(47, 59, 71); }" +
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
                 ".settings-update-dialog { border-radius: 23px !important; }" +
                 ".emoji-btn { color: rgb(111, 22, 77); }" +
@@ -851,12 +852,16 @@ try {
     Array.from(sheet.cssRules).some(rule => rule.selectorText === ".history-virtual-row")));
   assert.equal(await mainWindowStylesLoaded(), true);
   const legacyWindowStyleMarkers = () => page.evaluate(() => {
-    const markers = [".preview-resize-handles", ".compact-popover-portal", ".announcement-overlay", ".filter-chips"];
+    const markers = [".preview-resize-handles", ".compact-popover-portal", ".announcement-overlay", ".filter-chips",
+      ".deziro-legacy-menu", ".confirm-dialog"];
     const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet =>
       Array.from(sheet.cssRules, rule => rule.selectorText)));
     return markers.filter(selector => selectors.has(selector));
   });
   assert.deepEqual(await legacyWindowStyleMarkers(), [], "Main history must not load preview or retired control styles");
+  const sharedPanelStylesCount = () => page.evaluate(() => Array.from(document.styleSheets).filter(sheet =>
+    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".deziro-virtual-picker")).length);
+  assert.equal(await sharedPanelStylesCount(), 0, "Shared overlay controls should wait for the first consumer");
   const legacyHistoryStylesLoaded = () => page.evaluate(() => {
     const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet => {
       try {
@@ -921,8 +926,11 @@ try {
   const historyMenu = page.getByRole("menu", { name: "Clipboard history", exact: true });
   const privacyMenuItem = historyMenu.getByRole("menuitem", { name: "Privacy management", exact: true });
   await privacyMenuItem.focus({ timeout: 5000 });
-  assert.ok(await historyMenu.evaluate(menu => menu.parentElement?.matches(".history-list-container > [data-deziro-overlay-host]")),
-    "The history menu must use the overlay host outside the virtual list");
+  assert.ok(await historyMenu.evaluate(menu => menu.matches(".deziro-choice-popup") &&
+    menu.closest('[data-deziro-theme="liquid-glass"]')?.parentElement?.matches(".history-menu-scope") &&
+    menu.closest(".history-menu-scope")?.parentElement?.matches(".history-list-container > [data-deziro-overlay-host]")),
+    "The scoped history menu must use the overlay host outside the virtual list");
+  assert.equal(await sharedPanelStylesCount(), 1);
   await page.keyboard.press("ArrowRight");
   const feedbackMenu = page.getByRole("menu", { name: "Privacy management", exact: true });
   await feedbackMenu.waitFor({ timeout: 5000 });
@@ -939,6 +947,8 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyFeedback), [
     { id: 82, action: "ignore_source", expectedEpoch: 0, expectedHostInstanceId: "web-smoke", feedbackToken: "a".repeat(64) },
   ]);
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeCopies.length), copies.length,
+    "Selecting a menu action must not activate the invoking card");
   const qr = page.getByRole("dialog", { name: "QR code", exact: true });
   const qrClose = qr.getByRole("button", { name: "Close", exact: true });
   const qrCopy = qr.getByRole("button", { name: "Copy SVG", exact: true });
@@ -1071,10 +1081,8 @@ try {
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   const characterStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
     Array.from(sheet.cssRules).some(rule => rule.selectorText === ".emoji-grid")));
-  const sharedPanelStylesCount = () => page.evaluate(() => Array.from(document.styleSheets).filter(sheet =>
-    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".deziro-virtual-picker")).length);
   assert.equal(await characterStylesLoaded(), false, "history and Settings should defer character styles");
-  assert.equal(await sharedPanelStylesCount(), 0);
+  assert.equal(await sharedPanelStylesCount(), 1);
   const [catalog] = await Promise.all([
     page.waitForResponse(response => /\/assets\/emoji-[^/]+\.json$/.test(response.url()), { timeout: 5000 }),
     page.getByTitle("Stickers", { exact: true }).click({ timeout: 5000 }),
@@ -1847,8 +1855,9 @@ try {
   const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
   await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
   assert.ok(await historyMenu.evaluate(menu => {
-    const host = menu.parentElement;
-    return host?.matches(".tag-manager-theme > [data-deziro-overlay-host]") && host.previousElementSibling?.matches(".tag-manager");
+    const host = menu.closest(".history-menu-scope")?.parentElement;
+    return menu.matches(".deziro-choice-popup") && host?.matches(".tag-manager-theme > [data-deziro-overlay-host]") &&
+      host.previousElementSibling?.matches(".tag-manager");
   }), "The tagged card menu must use the tag page's overlay host");
   await page.keyboard.press("Escape");
   await historyMenu.waitFor({ state: "hidden", timeout: 5000 });
@@ -2572,6 +2581,10 @@ try {
   await editorInput.press("Escape");
   await editor.waitFor({ state: "hidden", timeout: 5000 });
   await customCard.click({ button: "right", timeout: 5000 });
+  await page.waitForFunction(() => {
+    const menu = document.querySelector(".item-context-menu.deziro-legacy-menu[role=menu]");
+    return menu && getComputedStyle(menu).backgroundColor === "rgb(47, 59, 71)";
+  }, undefined, { timeout: 5000 });
   await historyMenu.locator('[data-choice="qrCode"]').press("Enter", { timeout: 5000 });
   await qrClose.waitFor({ timeout: 5000 });
   assert.ok(await qr.evaluate(dialog => dialog.matches(":modal.qr-dialog-overlay") && dialog.querySelector(".qr-dialog__btn")));

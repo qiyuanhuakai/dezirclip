@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.history-menu-scope,
+.history-menu-scope > .deziro-theme {
+  display: contents;
+}
+
+.history-menu-scope .deziro-choice-popup {
+  inline-size: 180px;
+  overscroll-behavior: contain;
+  font: var(--font-size-sm, 12px)/1.4 var(--font-main, system-ui);
+}
+
+.history-menu-scope .deziro-choice-popup[aria-labelledby] {
+  inline-size: 168px;
+}
+
+.history-menu-scope .deziro-choice-item {
+  min-block-size: 30px;
+  padding-inline: .5rem;
+}
