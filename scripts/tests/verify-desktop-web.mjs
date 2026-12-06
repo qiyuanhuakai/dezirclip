@@ -824,6 +824,9 @@ try {
   assert.deepEqual(await legacyWindowStyleMarkers(), [], "Main history must not load preview or retired control styles");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
+  const selectedHistoryCard = page.locator(".deziro-item-card[data-selected]");
+  await selectedHistoryCard.waitFor({ timeout: 5000 });
+  assert.equal(await selectedHistoryCard.evaluate(card => getComputedStyle(card).zIndex), "10");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("enter"));
   await page.waitForFunction(() => window.__dezirclipSmokeCopies.length > 0, undefined, { timeout: 5000 });
 

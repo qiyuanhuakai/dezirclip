@@ -551,6 +551,10 @@
     z-index: 100;
   }
 
+  & .deziro-item-card[data-selected]:not([data-compact]) {
+    z-index: 10;
+  }
+
   & .pinned-reorder.dragging .deziro-item-card {
     transition: none;
   }
