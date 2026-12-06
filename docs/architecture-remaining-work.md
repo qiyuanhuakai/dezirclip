@@ -2189,13 +2189,27 @@ DezirClip `3f9a1139` 通过实际输入框引用识别历史搜索，恢复主�
 `3f9a1139` 在组词时保留三条历史，Esc 可取消并保留焦点，提交后只显示匹配项，
 方向键能选中该项。默认应用下拉收到真实组合事件，确认文字后保持输入焦点，
 用方向键和 Enter 选择「中国 编辑器」，隔离数据库读回 `app.text=/usr/bin/true`。
-保存时禁用下拉会使它失焦。此次嵌入式 Host 运行覆盖 GTK Unicode 组合，隔离环境的
-IBus 拼音输入引擎切换超时，拼音候选窗和 Windows 输入法未完成原生复验。
+该候选保存时禁用下拉会使它失焦。此次嵌入式 Host 运行覆盖 GTK Unicode 组合，
+隔离环境的 IBus 拼音引擎切换失败，拼音候选窗和 Windows 输入法未完成原生复验。
 
 本地证据 `g3-ime-3f9a1139.zip` 的 SHA-256 为
 `1685cfa05881f22d38fe45285a01576265b19fbafbd8067e0a6190c8c1bea5a2`。
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47668796988) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47668470057)
+
+DezirClip `f4697b1c` 使用 Deziro UI `b46b934` 的忙碌状态和焦点保留选项。
+保存期间关闭选项列表、防止重复提交，仍可用 Tab 离开。WebKitGTK 会启用下拉依赖
+的触控失焦行为，因此产品在该控件选择后保留焦点。真实 X11 会话验证中文提交、
+键盘选中、数据库持久化和保存后继续用方向键打开列表。输入 DOM 节点和焦点始终
+保留。Windows WebView2 `158.0.4370.61` 和隔离 Service 验证键盘恢复系统默认、
+SQLite 中清除覆盖值、继续使用方向键打开以及 Esc 关闭后仍保留焦点。生产浏览器
+以延迟写入复验等待期间的键盘行为，独立组件消费者复验了忙碌时按 Tab 离开。
+两条最终 CI 都首轮通过，产品本地 656 项单元测试通过。
+
+本地证据 `g3-default-app-focus-f4697b1c.zip` 的 SHA-256 为
+`dbebd76c1268677084fa18844e124a4320213b0e3339b935700a5412a66c417c`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47670541722) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47670373859)
 
 ### G3 表单字段
 
