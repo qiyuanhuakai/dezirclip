@@ -21,7 +21,7 @@ import { getCustomThemes, subscribeCustomThemes } from "../../../../shared/lib/t
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../../shared/lib/previewPreferenceClient";
 import { createPreviewSettings } from "../../controller/previewSettings";
-import { captureSettingsAccess } from "../../../../shared/desktop/settings";
+import { captureSettingsAccess, captureSettingsDialogAccess } from "../../../../shared/desktop/settings";
 import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { createBackgroundFiles } from "../../controller/backgroundFiles";
 
@@ -171,7 +171,7 @@ const AppearanceSettingsGroup = ({
     }, [backgroundFiles]);
     const changeBackground = async (kind: "choose" | "clear") => {
         const host = getMainSettingsInstance();
-        const access = captureSettingsAccess();
+        const access = kind === "choose" ? captureSettingsDialogAccess() : captureSettingsAccess();
         if (!host || !access) return;
         const isCurrent = () => access.isCurrent() && getMainSettingsInstance() === host;
         const result = await backgroundFiles.change(kind, {

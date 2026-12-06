@@ -36,6 +36,7 @@ try {
     const appearanceFixture = params.has("appearance-files") ? {
       theme: theme, color: "dark", background: "", files: [], calls: [],
       importPending: null, rejectImport: false, backgroundSize: 4,
+      pickerOpen: false, hideOnPick: false, revealInvalidations: 0,
     } : null;
     window.__dezirclipSmokeAppearanceFiles = appearanceFixture;
     const fixtureTheme = {
@@ -261,7 +262,19 @@ try {
         if (appearanceFixture) {
           const appearance = appearanceFixture;
           if (command === "get_custom_themes") return appearance.files;
+          if (command === "plugin:window|is_focused") return !appearance.pickerOpen;
+          if (command === "plugin:window|get_all_windows") return [windowLabel];
+          if (command === "plugin:event|emit" && args.event === "privacy-application-blurred") {
+            appearance.revealInvalidations++;
+            return null;
+          }
           if (command === "plugin:dialog|open") {
+            appearance.pickerOpen = true;
+            emitNative("tauri://blur", null);
+            await new Promise(resolve => setTimeout(resolve, 40));
+            if (appearance.hideOnPick) emitNative("privacy-view-hidden", null);
+            appearance.pickerOpen = false;
+            emitNative("tauri://focus", null);
             return args.options.filters[0].extensions.includes("json") ? "/fixture/orchard-paper.json" : "/fixture/wallpaper.png";
           }
           if (command === "plugin:dialog|save" && args.options.defaultPath === "orchard-paper.json") {
@@ -2402,6 +2415,13 @@ try {
   await importTheme.waitFor();
   assert.equal(await builtins.getByRole("button", { pressed: true }).count(), 1);
   assert.equal(await builtins.locator(".deziro-button").count(), 6);
+  await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.hideOnPick = true; });
+  await importTheme.press("Enter");
+  await page.waitForFunction(() => window.__dezirclipSmokeAppearanceFiles.revealInvalidations > 0);
+  await page.waitForFunction(() => !window.__dezirclipSmokeAppearanceFiles.pickerOpen &&
+    document.querySelector(".theme-manager").getAttribute("aria-busy") === "false");
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls), []);
+  await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.hideOnPick = false; });
   await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.rejectImport = true; });
   await importTheme.press("Enter");
   await themeManager.getByRole("alert").filter({ hasText: "Fixture theme rejected" }).waitFor();
@@ -2439,7 +2459,8 @@ try {
     { action: "save", key: "app.custom_background", value: "/fixture/wallpaper.png" },
     { action: "save", key: "app.custom_background", value: "" },
   ]);
-  console.log("Verified theme import failure and busy state, custom styling, export, deletion and authorized background writes");
+  assert.ok(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.revealInvalidations >= 3));
+  console.log("Verified theme and background pickers preserve their action on focus loss and retire it on window hide");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { getPrivacyViewState } from "../lib/privacyViewState";
-import { getPrivacyHostInstance } from "../lib/privacySession";
+import { getPrivacyHostInstance, privacyListGeneration } from "../lib/privacySession";
 import { shellCall } from "../mygo/bridge";
 import { privacyDetectionKindsKey, privacyProtectionKey, readPrivacyDetectionKinds } from "../../features/settings/controller/privacyProtectionSettings";
 
@@ -8,9 +8,10 @@ type Settings = Record<string, string>;
 type Change = { key: string; value: string };
 export type SettingsAccess = { readonly epoch: number; readonly hostInstanceId?: string; isCurrent(): boolean };
 
-export function captureSettingsAccess(): SettingsAccess | null {
-  const { phase, pending, snapshot, generation } = getPrivacyViewState();
+function captureAccess(readGeneration: () => number): SettingsAccess | null {
+  const { phase, pending, snapshot } = getPrivacyViewState();
   if (phase !== "ready" || pending || !snapshot) return null;
+  const generation = readGeneration();
   const epoch = snapshot.privacy_epoch;
   const hostInstanceId = getPrivacyHostInstance() ?? undefined;
   return {
@@ -18,11 +19,20 @@ export function captureSettingsAccess(): SettingsAccess | null {
     hostInstanceId,
     isCurrent() {
       const current = getPrivacyViewState();
-      return current.phase === "ready" && !current.pending && current.generation === generation &&
+      return current.phase === "ready" && !current.pending && readGeneration() === generation &&
         current.snapshot?.privacy_epoch === epoch &&
         (hostInstanceId === undefined || getPrivacyHostInstance() === hostInstanceId);
     },
   };
+}
+
+export function captureSettingsAccess(): SettingsAccess | null {
+  return captureAccess(() => getPrivacyViewState().generation);
+}
+
+/** A file picker can revoke revealed content while preserving this window's settings authority. */
+export function captureSettingsDialogAccess(): SettingsAccess | null {
+  return captureAccess(privacyListGeneration);
 }
 
 function authorizedEpoch(access: SettingsAccess | null): number {

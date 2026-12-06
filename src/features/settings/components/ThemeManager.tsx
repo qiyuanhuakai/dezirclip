@@ -6,7 +6,7 @@ import { ask, open, save } from "../../../shared/desktop/dialog";
 import { getCustomTheme, getCustomThemes, replaceCustomThemes, subscribeCustomThemes } from "../../../shared/lib/themeCatalog";
 import { MAX_CUSTOM_THEMES, parseThemePackage } from "../../../shared/lib/themePackage";
 import { themes as builtinThemes } from "../../../../design/themes.json";
-import { captureSettingsAccess } from "../../../shared/desktop/settings";
+import { captureSettingsDialogAccess } from "../../../shared/desktop/settings";
 import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createThemeFiles } from "../controller/themeFiles";
 import { SettingsTheme } from "../hooks/settingsTheme";
@@ -50,7 +50,7 @@ const ThemeManager = ({ t, theme, setTheme, saveAppSetting }: Props) => {
   };
   const change = (action: Parameters<typeof controller.change>[0]) => {
     const host = getMainSettingsInstance();
-    const access = captureSettingsAccess();
+    const access = captureSettingsDialogAccess();
     if (!host || !access) return;
     const filters = [{ name: "DezirClip Theme", extensions: ["json"] }];
     void controller.change(action, {
