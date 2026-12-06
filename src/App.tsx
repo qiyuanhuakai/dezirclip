@@ -1,3 +1,4 @@
+import "./styles/components.css";
 import "./styles/main-window-shell.css";
 import "./styles/desktop-action-paint.css";
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";

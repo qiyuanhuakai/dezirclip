@@ -3,6 +3,17 @@
 @import "@deziro/ui-react/styles/theme-core/modern-mica-acrylic.shared.css";
 @import "@deziro/ui-react/styles/theme-core/mica.shell.shared.css";
 @import "@deziro/ui-react/styles/theme-core/acrylic.shell.shared.css";
-@import "@deziro/ui-react/styles/theme-core/macos-dialog.shared.css";
-@import "./styles/components.css";
+@import "@deziro/ui-react/styles/components/buttons.css";
+@import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
+@import "@deziro/ui-react/styles/components/scrollbar.css";
 @import "@deziro/ui-react/styles/components/privacy-native-copy.css";
+
+/* Preserve the window drag override even when the document paints the shell itself. */
+@layer window-interaction {
+  html.is-dragging,
+  html.is-dragging::before,
+  html.is-dragging::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

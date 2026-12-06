@@ -806,8 +806,11 @@ try {
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
   const historySearch = page.getByPlaceholder("Search clipboard...");
   await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
+  const mainWindowStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
+    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".history-virtual-row")));
+  assert.equal(await mainWindowStylesLoaded(), true);
   const legacyWindowStyleMarkers = () => page.evaluate(() => {
-    const markers = [".preview-resize-handles", ".announcement-overlay", ".filter-chips"];
+    const markers = [".preview-resize-handles", ".compact-popover-portal", ".announcement-overlay", ".filter-chips"];
     const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet =>
       Array.from(sheet.cssRules, rule => rule.selectorText)));
     return markers.filter(selector => selectors.has(selector));
@@ -1596,6 +1599,7 @@ try {
   await quickSearch.waitFor();
   await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
   assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(12, 34, 56)");
+  assert.equal(await mainWindowStylesLoaded(), false, "Imported-theme Quick Paste must omit history layout");
   console.log("Verified the isolated Quick Paste document in both modes of all six themes and the imported CSS route");
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control&defer-import";
@@ -2055,6 +2059,7 @@ try {
     getComputedStyle(document.querySelector('[data-testid="region-select-overlay"]'), "::after").backgroundColor
       === "rgba(0, 0, 0, 0.33)");
   assert.equal(await overlay.evaluate(element => !!element.closest("[data-deziro-theme]")), false);
+  assert.equal(await mainWindowStylesLoaded(), false, "Imported-theme region select must omit history layout");
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => window.__dezirclipSmokeRegion.park.length === 1);
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRegion.crop), []);
@@ -2326,8 +2331,13 @@ try {
   await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
   await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
   assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(32, 54, 76)");
-  assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles"]);
+  assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles", ".compact-popover-portal"]);
   assert.equal(await page.locator(".preview-toolbar").evaluate(el => getComputedStyle(el).display), "flex");
+  assert.equal(await mainWindowStylesLoaded(), false, "Imported-theme preview must omit history layout");
+  assert.deepEqual(await page.locator(".compact-preview-window").evaluate(panel => {
+    const style = getComputedStyle(panel);
+    return [style.borderTopWidth, style.padding, getComputedStyle(panel.querySelector(".popover-content")).fontSize];
+  }), ["1px", "12px", "13px"]);
   importedPreview.searchParams.set("use-theme-link", "1");
   await page.goto(importedPreview.href);
   await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
@@ -2336,7 +2346,8 @@ try {
     const link = document.querySelector('link[data-dezirclip-theme="custom"]');
     return preview && link?.sheet && getComputedStyle(preview).backgroundColor === "rgb(32, 54, 76)";
   }, undefined, { timeout: 5000 });
-  assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles"]);
+  assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles", ".compact-popover-portal"]);
+  assert.equal(await mainWindowStylesLoaded(), false);
   console.log("Verified isolated hover and pinned preview controls, theme transitions and the imported CSS route");
 
   const shellUrl = new URL(server.resolvedUrls.local[0]);

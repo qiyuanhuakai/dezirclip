@@ -1,9 +1,8 @@
-@import "@deziro/ui-react/styles/components/buttons.css";
+@import "@deziro/ui-react/styles/theme-core/macos-dialog.shared.css";
 @import "@deziro/ui-react/styles/components/clipboard.css";
 @import "@deziro/ui-react/styles/components/clipboard-item.css";
-@import "@deziro/ui-react/styles/components/compact-mode.css";
+@import "@deziro/ui-react/styles/components/compact-history.css";
 @import "@deziro/ui-react/styles/components/empty-state.css";
-@import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
 @import "@deziro/ui-react/styles/components/item-context-menu.css";
 @import "@deziro/ui-react/styles/components/layout.css";
 @import "@deziro/ui-react/styles/components/MatchHighlight.css";
@@ -11,21 +10,38 @@
 @import "@deziro/ui-react/styles/components/progress-toast.css";
 @import "@deziro/ui-react/styles/components/QrCodeDialog.css";
 @import "@deziro/ui-react/styles/components/rich-text-preview.css";
-@import "@deziro/ui-react/styles/components/scrollbar.css";
 @import "@deziro/ui-react/styles/components/history-tags.css";
 @import "@deziro/ui-react/styles/components/tags.css";
 @import "@deziro/ui-react/styles/components/toast.css";
 @import "@deziro/ui-react/styles/components/utilities.css";
 
-/* The interaction layer's important declarations also override the important
-   backdrop rules on the theme shell and its decorative surfaces. */
-@layer window-interaction {
-  html.is-dragging,
-  html.is-dragging::before,
-  html.is-dragging::after {
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-  }
+.app-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.clipboard-import-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 12px;
+}
+
+.clipboard-import-bar > button {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.clipboard-import-bar > button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
+  transform: none;
 }
 
 .history-virtual-row {
