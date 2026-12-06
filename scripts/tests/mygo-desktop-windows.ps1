@@ -555,7 +555,7 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
         if ((Get-SavedMainHotkeys) -cne $original -or ![MyGoInput]::MainTestShortcutAvailable()) { return }
         $reopened.Refresh()
         $window = $reopened.MainWindowHandle
-        if (!$window) { return }
+        if ($window -eq [IntPtr]::Zero) { return }
         try {
             # Removing a shortcut can replace the accessibility tree before the next observation.
             $currentRoot = [Windows.Automation.AutomationElement]::FromHandle($window)
