@@ -32,8 +32,12 @@ func (n *nativeMain) defaultAppsSettings(c *ui.Context) {
 			}
 		})
 	}
+	labels := map[string]string{
+		"text": n.text("type_text"), "rich_text": n.text("type_rich_text"), "image": n.text("type_image"),
+		"video": n.text("type_video"), "code": n.text("type_code"), "url": n.text("type_url"),
+	}
 	for _, kind := range defaultapps.Kinds() {
-		n.applicationSetting(c, kind, n.text("type_"+kind))
+		n.applicationSetting(c, kind, labels[kind])
 	}
 }
 
