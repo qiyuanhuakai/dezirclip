@@ -155,6 +155,7 @@ GO_CONTROLLER_CASES = {
         "TestProfileMoveSendsTheConfirmedHostToTheResident",
         "TestResidentInstallRequiresTheConfirmedVersionChannelAndArtifact",
         "TestNativeClipboardSettingsKeepSequentialControlsTogether",
+        "TestWinVStatusRepaintsTheOpenClipboardSettings",
     ),
 }
 

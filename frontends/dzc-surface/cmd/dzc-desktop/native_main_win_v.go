@@ -70,9 +70,13 @@ func (n *nativeMain) loadWinVStatus() {
 		defer cancel()
 		enabled, err := system.WinVStatus(ctx)
 		n.updateIfChanged(session, func() bool {
-			return n.winV.FinishStatus(request, n.winVScope(), enabled, err) && n.settingsPaneVisible("general")
+			return n.finishWinVStatus(request, enabled, err)
 		})
 	}()
+}
+
+func (n *nativeMain) finishWinVStatus(request *winv.StatusRead, enabled bool, err error) bool {
+	return n.winV.FinishStatus(request, n.winVScope(), enabled, err) && n.settingsPaneVisible("clipboard")
 }
 
 func (n *nativeMain) confirmWinV() {
