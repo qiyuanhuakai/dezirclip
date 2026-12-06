@@ -2176,6 +2176,27 @@ Windows WebView2 `158.0.4370.61` 实测使用 234 × 340 CSS px 的 Liquid Glass
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47511877236) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47511627531)
 
+### G3 历史搜索与默认应用的 X11 输入法
+
+DezirClip `3f9a1139` 通过实际输入框引用识别历史搜索，恢复主题组件迁移后失效的
+方向键导航。Deziro UI `05865aa` 在可复用 SearchField 中将组词期间的按键保留给
+输入法，标签建议加载期间亦适用。窗口键盘监听同时识别组合状态和旧式键码 229。
+生产浏览器验收覆盖标签建议开闭、Esc 保留输入焦点和从搜索框按方向键、Enter
+选择置顶条目。打包组件消费者覆盖无专用按键处理器的建议列表。
+
+隔离的 Ubuntu X11、WebKitGTK 实测以 GTK Unicode 输入法提交「中」。基线
+`94cb979b` 含相同三条历史，提交后能过滤，但方向键无法选中匹配项。候选
+`3f9a1139` 在组词时保留三条历史，Esc 可取消并保留焦点，提交后只显示匹配项，
+方向键能选中该项。默认应用下拉收到真实组合事件，确认文字后保持输入焦点，
+用方向键和 Enter 选择「中国 编辑器」，隔离数据库读回 `app.text=/usr/bin/true`。
+保存时禁用下拉会使它失焦。此次嵌入式 Host 运行覆盖 GTK Unicode 组合，隔离环境的
+IBus 拼音输入引擎切换超时，拼音候选窗和 Windows 输入法未完成原生复验。
+
+本地证据 `g3-ime-3f9a1139.zip` 的 SHA-256 为
+`1685cfa05881f22d38fe45285a01576265b19fbafbd8067e0a6190c8c1bea5a2`。
+[产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47668796988) ·
+[组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47668470057)
+
 ### G3 表单字段
 
 组件库 `acef3c3` 让 Web 通用字段和备份字段共用标签及错误关联，保留密码掩码、
