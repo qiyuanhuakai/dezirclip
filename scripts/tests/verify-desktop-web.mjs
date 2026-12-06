@@ -822,6 +822,9 @@ try {
     return markers.filter(selector => selectors.has(selector));
   });
   assert.deepEqual(await legacyWindowStyleMarkers(), [], "Main history must not load preview or retired control styles");
+  const legacyHistoryStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
+    Array.from(sheet.cssRules).some(rule => rule.selectorText === ".history-item.compact .item-actions")));
+  assert.equal(await legacyHistoryStylesLoaded(), false, "Built-in history should start without compatibility styles");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
   const selectedHistoryCard = page.locator(".deziro-item-card[data-selected]");
@@ -2028,7 +2031,10 @@ try {
     element.ownerDocument.getSelection()?.removeAllRanges();
     return element.dispatchEvent(new Event("copy", { bubbles: true, cancelable: true }));
   });
-  await ordinaryToggle.press("Space", { timeout: 5000 });
+  await ordinaryToggle.waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
+  await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
+  await ordinaryToggle.press("Enter", { timeout: 5000 });
   await ordinaryOcr.getByText("Ordinary OCR fixture text", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await ordinaryToggle.getAttribute("aria-expanded"), "true");
   assert.equal(await dispatchCopy(ordinaryOcr), true);
@@ -2424,7 +2430,25 @@ try {
   shellUrl.searchParams.set("main-shell", "custom");
   shellUrl.searchParams.set("use-theme-link", "1");
   shellUrl.searchParams.set("tag-library", "1");
-  await page.goto(shellUrl.href);
+  const compatibilityAsset = "**/assets/legacy-history-*.css";
+  let releaseCompatibility;
+  await page.route(compatibilityAsset, async route => {
+    await new Promise(resolve => { releaseCompatibility = resolve; });
+    await route.continue();
+  });
+  await page.goto(shellUrl.href, { waitUntil: "domcontentloaded" });
+  const fallbackCard = page.locator(".list-view .deziro-item-card[data-test-clipboard-item]").first();
+  try {
+    await fallbackCard.waitFor({ timeout: 5000 });
+    assert.equal(await legacyHistoryStylesLoaded(), false);
+    assert.equal(await fallbackCard.evaluate(card => getComputedStyle(card).display), "flex");
+    assert.equal(typeof releaseCompatibility, "function");
+  } finally {
+    releaseCompatibility?.();
+  }
+  await page.locator(".list-view .history-item[data-test-clipboard-item]").first().waitFor({ timeout: 5000 });
+  await page.unroute(compatibilityAsset);
+  assert.equal(await legacyHistoryStylesLoaded(), true, "Imported history must load compatibility styles");
   await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
     getComputedStyle(document.querySelector("#root")).backgroundColor === "rgb(26, 40, 61)");
   assert.equal(await page.locator("body[data-dezirclip-shell]").count(), 0);
@@ -2546,6 +2570,7 @@ try {
   const builtins = themeManager.getByRole("group", { name: "Built-in themes" });
   const importTheme = themeManager.getByRole("button", { name: "Import theme" });
   await importTheme.waitFor();
+  assert.equal(await legacyHistoryStylesLoaded(), false);
   assert.equal(await builtins.getByRole("button", { pressed: true }).count(), 1);
   assert.equal(await builtins.locator(".deziro-button").count(), 6);
   await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.hideOnPick = true; });
@@ -2571,6 +2596,8 @@ try {
   await importedChoice.waitFor();
   await themeManager.getByRole("status").filter({ hasText: "Theme imported" }).waitFor();
   assert.equal(await importedChoice.getAttribute("aria-pressed"), "true");
+  await page.locator(".list-view .history-item").first().waitFor({ state: "attached", timeout: 5000 });
+  assert.equal(await legacyHistoryStylesLoaded(), true);
   await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
     getComputedStyle(document.querySelector(".theme-manager-heading button")).borderRadius === "17px");
   await themeManager.getByRole("button", { name: "Export theme" }).press("Enter");
@@ -2578,6 +2605,7 @@ try {
   await themeManager.getByRole("button", { name: "Delete theme" }).press("Enter");
   await importedChoice.waitFor({ state: "detached" });
   await page.waitForFunction(() => window.__dezirclipSmokeAppearanceFiles.theme === "mica");
+  await page.locator(".list-view .deziro-item-card").first().waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await builtins.getByRole("button", { name: "Mica", exact: true }).getAttribute("aria-pressed"), "true");
   const background = page.locator(".settings-background");
   await background.getByRole("button", { name: "Choose Background" }).press("Enter");

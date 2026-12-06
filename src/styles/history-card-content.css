@@ -134,6 +134,49 @@
     font: var(--history-preview-size) / 1.4 var(--history-ui-font);
   }
 
+  & .history-ocr-disclosure {
+    margin-top: 4px;
+    border-top: 1px solid var(--history-card-border);
+    padding-top: 4px;
+  }
+
+  & .history-ocr-trigger {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 4px;
+    border: 0;
+    border-radius: var(--desktop-action-radius, 0px);
+    background: transparent;
+    color: var(--history-muted);
+    font: 9px var(--history-ui-font);
+    cursor: pointer;
+  }
+
+  & .history-ocr-trigger:hover {
+    background: var(--desktop-action-hover-fill);
+    color: var(--history-ink);
+  }
+
+  & .history-ocr-trigger:focus-visible {
+    outline: 2px solid var(--history-select-accent, var(--history-accent));
+    outline-offset: 1px;
+  }
+
+  & .history-ocr-content {
+    max-height: 80px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    padding: 2px 4px;
+    margin-top: 2px;
+    border-radius: 3px;
+    background: var(--history-table-fill);
+    color: var(--history-muted);
+    font: 11px / 1.4 var(--history-mono-override, var(--history-default-mono));
+    user-select: text;
+  }
+
   & .deziro-item-card-badges {
     display: flex;
     flex-wrap: wrap;

@@ -916,7 +916,7 @@ const ClipboardItem = ({
                 {isSensitiveHidden ? <div className="privacy-hidden-content">{t("privacy_sensitive_hidden")}</div>
                     : ["file", "files", "video"].includes(item.content_type) ? <ClipboardAttachments
                         compact={compactMode} fileLabel={t("type_file")} html={displayHtml} names={displayPreview || item.content}
-                        video={item.content_type === "video"} legacyThumbnail={!isBuiltinTheme(theme)} />
+                        video={item.content_type === "video"} legacyThumbnail={!scopedCard && !isBuiltinTheme(theme)} />
                     : item.content_type === "image" ? (
                     <ItemCardImage appearance={cardPartAppearance} key={imageGeneration} alt={t("image_preview")}
                         missing={imageMissing ? t("image_deleted") || "Image Deleted" : undefined}
@@ -988,7 +988,7 @@ const ClipboardItem = ({
             </ItemCardContent>
 
             {ocrStatus === "done" && (
-                <ClipboardOcrResult label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")}
+                <ClipboardOcrResult scoped={scopedCard} label={t("ocr_done_label")} toggleLabel={t("ocr_toggle_label")}
                     text={ocr.body === "loading" ? t("common_loading") : ocr.body === "failed" ? t("ocr_failed_label")
                         : ocr.text?.trim() ? ocr.text : t("native_ocr_empty")}
                     expanded={ocr.expanded} protectedContent={sensitiveContent} onToggle={ocrController.toggle} />

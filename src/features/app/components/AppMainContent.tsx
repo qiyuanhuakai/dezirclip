@@ -15,8 +15,10 @@ import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
 import { HistoryList } from "../../clipboard/components/HistoryList";
 import { HistoryCardThemeScope } from "../../clipboard/components/historyCardThemeScope";
+import { useLegacyHistoryStyles } from "../../clipboard/hooks/useLegacyHistoryStyles";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
@@ -275,7 +277,11 @@ const AppMainContent = ({
     "--settings-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--settings-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
   } as CSSProperties : undefined;
-  const scopedHistory = scopedTheme !== undefined;
+  const legacyHistory = import.meta.env.MODE === "mygo" || theme.startsWith("custom:");
+  const legacyHistoryReady = useLegacyHistoryStyles(legacyHistory);
+  const scopedHistory = !legacyHistory || !legacyHistoryReady;
+  const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;
+  const historyMode = scopedHistory ? appearanceMode ?? getAppliedColorMode() : undefined;
   const historyStyle = scopedHistory ? {
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
@@ -283,20 +289,20 @@ const AppMainContent = ({
     "--history-preview-size": `${settingsPanelProps.clipboardItemFontSize}px`,
     "--history-tag-size": `${settingsPanelProps.clipboardTagFontSize}px`,
   } as CSSProperties : undefined;
-  const historyLayoutKey = JSON.stringify([theme, compactMode, settingsPanelProps.colorMode,
+  const historyLayoutKey = JSON.stringify([theme, scopedHistory, compactMode, settingsPanelProps.colorMode,
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
     settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
   const tagManager = tagManagerVisible ? <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
-    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={scopedHistory}
+    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={scopedTheme !== undefined}
     tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview} onCompactModeChange={onCompactModeChange} /> : null;
 
   return (
     <HistoryCardThemeScope.Provider value={scopedHistory}>
       <Suspense fallback={<div className="main-panel-view" />}>
         {tagManager && (
-          <div className="main-panel-view history-theme" data-history-theme={scopedTheme}
-            data-history-mode={scopedHistory ? appearanceMode : undefined}
-            data-action-theme={scopedTheme} data-action-mode={scopedHistory ? appearanceMode : undefined}
+          <div className="main-panel-view history-theme" data-history-theme={historyTheme}
+            data-history-mode={historyMode}
+            data-action-theme={historyTheme} data-action-mode={historyMode}
             style={historyStyle}>
             {scopedTheme && appearanceMode
               ? <ThemeRoot className="tag-manager-theme" theme={builtinThemeRecipe(scopedTheme, appearanceMode)}
@@ -351,10 +357,10 @@ const AppMainContent = ({
       </div>
       <div
         className="list-view history-theme"
-        data-history-theme={scopedHistory ? theme : undefined}
-        data-history-mode={scopedHistory ? appearanceMode : undefined}
-        data-action-theme={scopedTheme}
-        data-action-mode={scopedHistory ? appearanceMode : undefined}
+        data-history-theme={historyTheme}
+        data-history-mode={historyMode}
+        data-action-theme={historyTheme}
+        data-action-mode={historyMode}
         style={{
           ...historyStyle,
           display: historyVisible ? "flex" : "none",
