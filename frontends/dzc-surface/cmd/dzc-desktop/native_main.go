@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/charactersend"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clitools"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/defaultapps"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
@@ -128,7 +129,7 @@ type nativeMain struct {
 	clipboardImporter     clipboardimport.Controller
 	captureError          string
 	screenshotCapability  nativeScreenshotCapability
-	cli                   nativeCLISettings
+	cli                   clitools.Controller
 	private               bool
 	privateUntil          *int64
 	privacySession        privacysession.Controller

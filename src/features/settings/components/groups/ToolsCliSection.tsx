@@ -1,101 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
+import { useContext, useEffect, useSyncExternalStore } from "react";
 import { FolderOpen } from "lucide-react";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { StatusActions } from "@deziro/ui-react/patterns";
 import { SettingsLabel } from "../SettingHelp";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { displayPath } from "../../utils/displayPath";
+import { CliToolsController, cliStatus, guidePath, type CliInfo, type CliPathResult } from "../../controller/cliTools";
+import { SettingsVisibility } from "../../hooks/settingsVisibility";
 
-interface CliInfo {
-    readonly cli_path: string | null;
-    readonly cli_version: string;
-    readonly skill_path: string | null;
-    readonly theme_skill_path: string | null;
-    readonly cli_on_path: boolean;
-    readonly cli_registered_for_user: boolean;
-    readonly path_cli_path: string | null;
-    readonly path_cli_version: string | null;
-    readonly cli_path_conflict: boolean;
-}
-
-interface CliPathResult {
-    readonly path_entry: string;
-    readonly already_linked: boolean;
-    readonly requires_new_terminal: boolean;
-}
-
-let cachedCliInfo: CliInfo | null = null;
-let pendingCliInfoRequest: Promise<CliInfo> | null = null;
-
-const loadCliInfo = (refresh: boolean): Promise<CliInfo> => {
-    if (pendingCliInfoRequest) return pendingCliInfoRequest;
-    if (!refresh && cachedCliInfo) return Promise.resolve(cachedCliInfo);
-    pendingCliInfoRequest = invoke<CliInfo>("get_cli_info").then((info) => {
-        cachedCliInfo = info;
-        return info;
-    }).finally(() => { pendingCliInfoRequest = null; });
-    return pendingCliInfoRequest;
-};
+const tools = new CliToolsController({
+    read: () => invoke<CliInfo>("get_cli_info"),
+    register: () => invoke<CliPathResult>("add_cli_to_path"),
+    open: skill => invoke("open_agent_skill_folder", { skill }),
+});
 
 export default function ToolsCliSection({ t }: { readonly t: (key: string) => string }) {
-    const [cliInfo, setCliInfo] = useState<CliInfo | null>(cachedCliInfo);
-    const [loading, setLoading] = useState(cachedCliInfo === null);
-    const [loadFailed, setLoadFailed] = useState(false);
-    const [pathUpdating, setPathUpdating] = useState(false);
-    const [notice, setNotice] = useState("");
+    const visible = useContext(SettingsVisibility);
+    const view = useSyncExternalStore(tools.subscribe, tools.getSnapshot);
+    const { info: cliInfo, pending, notice } = view;
+    useEffect(() => { if (visible) void tools.load(); }, [visible]);
 
-    const refreshCliInfo = useCallback(async (force = false) => {
-        setLoading(true);
-        setLoadFailed(false);
-        try {
-            setCliInfo(await loadCliInfo(force));
-        } catch {
-            setLoadFailed(true);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => { void refreshCliInfo(); }, [refreshCliInfo]);
-
-    const addToPath = async () => {
-        setPathUpdating(true);
-        setNotice("");
-        try {
-            const result = await invoke<CliPathResult>("add_cli_to_path");
-            const key = result.already_linked ? "cli_path_already_linked"
-                : result.requires_new_terminal ? "cli_path_added_restart" : "cli_path_added";
-            setNotice(`${t(key)} ${displayPath(result.path_entry)}`);
-            await refreshCliInfo(true);
-        } catch (error) {
-            setNotice(`${t("cli_path_add_failed")} ${error instanceof Error ? error.message : String(error)}`);
-        } finally {
-            setPathUpdating(false);
-        }
-    };
-
-    const openGuide = async (skill: string) => {
-        try {
-            await invoke("open_agent_skill_folder", { skill });
-        } catch (error) {
-            setNotice(`${t("open_skill_folder_failed")} ${error instanceof Error ? error.message : String(error)}`);
-        }
-    };
-
-    const statusKey = loading ? "processing" : loadFailed ? "cli_info_load_failed"
-        : cliInfo?.cli_path_conflict ? "cli_path_other_copy_badge"
-        : cliInfo?.cli_on_path ? "cli_path_ready_badge"
-        : cliInfo?.cli_registered_for_user ? "cli_path_registered_badge"
-        : cliInfo?.cli_path ? "cli_path_missing_badge" : "cli_path_not_found_badge";
-    const needsPath = cliInfo?.cli_path && !cliInfo.cli_on_path && !cliInfo.cli_registered_for_user;
-    const action = loadFailed
-        ? { label: t("common_retry"), run: () => void refreshCliInfo(true) }
-        : needsPath ? { label: t(pathUpdating ? "processing" : "add_to_path"), disabled: pathUpdating || loading, run: () => void addToPath() }
-        : undefined;
+    const statusKey = cliStatus(view);
+    const action = statusKey === "cli_info_load_failed"
+        ? { label: t("common_retry"), run: () => void tools.load(true) }
+        : statusKey === "cli_path_missing_badge" ? {
+            label: t(pending === "register" ? "processing" : "add_to_path"),
+            run: () => void tools.register(),
+        } : undefined;
     const guides = [
-        { id: "dzc-cli", label: t("skill_cli"), path: cliInfo?.skill_path },
-        { id: "dezirclip-theme", label: t("skill_theme"), path: cliInfo?.theme_skill_path },
-    ];
+        { id: "dzc-cli", label: t("skill_cli") },
+        { id: "dezirclip-theme", label: t("skill_theme") },
+    ] as const;
+    const noticeText = notice && `${t(notice.key)} ${"path" in notice ? displayPath(notice.path) : notice.error}`;
     return <>
         <SettingsField className="settings-section-title">
             <SettingsLabel label={t("dzc_cli")} hintKey="dzc_cli" />
@@ -105,23 +41,23 @@ export default function ToolsCliSection({ t }: { readonly t: (key: string) => st
         <SettingsField detail className="tools-action-row">
             <div className="item-label-group"><span className="item-label">{t("cli_path_status")}</span></div>
             <StatusActions className="tools-path-status-actions" status={t(statusKey)}
-                positive={!loadFailed && Boolean(cliInfo?.cli_on_path && !cliInfo.cli_path_conflict)}>
+                positive={statusKey === "cli_path_ready_badge"}>
                 {action && <button type="button" className="btn-icon settings-action settings-action--compact"
-                    disabled={action.disabled} onClick={action.run}>{action.label}</button>}
+                    disabled={pending !== null} onClick={action.run}>{action.label}</button>}
             </StatusActions>
         </SettingsField>
         {cliInfo?.cli_path_conflict && cliInfo.path_cli_path && <>
             <ToolValue label={t("cli_path_active_path")} value={displayPath(cliInfo.path_cli_path)} path />
             {cliInfo.path_cli_version && <ToolValue label={t("cli_path_active_version")} value={cliInfo.path_cli_version} />}
         </>}
-        {notice && <SettingsField detail className="tools-note-item">
-            <span className="tools-note" role="status">{notice}</span>
+        {noticeText && <SettingsField detail className="tools-note-item">
+            <span className="tools-note" role="status">{noticeText}</span>
         </SettingsField>}
         <SettingsField className="settings-section-title">
             <SettingsLabel label={t("agent_skill")} hintKey="agent_skill" />
         </SettingsField>
         {guides.map(guide => {
-            const path = displayPath(guide.path ?? "");
+            const path = displayPath(guidePath(cliInfo, guide.id) ?? "");
             const openLabel = t("open_skill_folder");
             return <SettingsField key={guide.id} detail className="tools-action-row">
                 <div className="item-label-group">
@@ -129,7 +65,7 @@ export default function ToolsCliSection({ t }: { readonly t: (key: string) => st
                     <span className="tools-path-text" title={path || undefined}>{path || guide.id}</span>
                 </div>
                 <button type="button" className="btn-icon settings-action settings-action--compact"
-                    disabled={!path || pathUpdating} onClick={() => void openGuide(guide.id)}
+                    disabled={!path || pending !== null} onClick={() => void tools.open(guide.id)}
                     title={openLabel} aria-label={`${openLabel}: ${guide.label}`}>
                     <FolderOpen size={14} aria-hidden="true" />
                 </button>

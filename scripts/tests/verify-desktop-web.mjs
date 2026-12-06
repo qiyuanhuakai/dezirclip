@@ -74,7 +74,7 @@ try {
     window.__dezirclipPreviewCalls = [];
     const cliConflict = params.has("cli-path-conflict");
     let cliReady = false;
-    const cliCalls = { registrations: 0, guides: [] };
+    const cliCalls = { reads: 0, registrations: 0, guides: [] };
     window.__dezirclipSmokeCliCalls = cliCalls;
     let searchRequested = params.has("main-search-launch");
     const initiallyHideSearch = searchRequested;
@@ -530,12 +530,16 @@ try {
             { name: "Fixture Viewer", path: "/fixture/viewer" },
           ] };
         }
-        if (command === "get_cli_info") return {
-          cli_path: "/fixture/current/dzc", cli_version: "1.0.0", skill_path: "/fixture/skills/dzc-cli",
-          theme_skill_path: null, cli_on_path: cliReady || cliConflict, cli_registered_for_user: cliReady,
-          cli_path_conflict: cliConflict, path_cli_path: cliConflict ? "/fixture/other/dzc" : null,
-          path_cli_version: cliConflict ? "0.9.0" : null,
-        };
+        if (command === "get_cli_info") {
+          cliCalls.reads++;
+          if (cliReady && cliCalls.reads === 2) throw new Error("Fixture PATH status unavailable");
+          return {
+            cli_path: "/fixture/current/dzc", cli_version: "1.0.0", skill_path: "/fixture/skills/dzc-cli",
+            theme_skill_path: null, cli_on_path: cliReady || cliConflict, cli_registered_for_user: cliReady,
+            cli_path_conflict: cliConflict, path_cli_path: cliConflict ? "/fixture/other/dzc" : null,
+            path_cli_version: cliConflict ? "0.9.0" : null,
+          };
+        }
         if (command === "add_cli_to_path") {
           cliCalls.registrations++;
           cliReady = true;
@@ -1021,11 +1025,16 @@ try {
   const cliStatus = page.getByRole("status").filter({ hasText: /^dzc \(/ });
   await cliStatus.getByText("dzc (not on PATH)", { exact: true }).waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Add to PATH", exact: true }).press("Enter");
+  const retryCliStatus = page.locator(".tools-path-status-actions").getByRole("button", { name: "Retry", exact: true });
+  await retryCliStatus.waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("button", { name: "Add to PATH", exact: true }).count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCliCalls), { reads: 2, registrations: 1, guides: [] });
+  await retryCliStatus.press("Enter");
   await cliStatus.getByText("dzc (available)", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.getByRole("button", { name: "Add to PATH", exact: true }).count(), 0);
   await page.getByRole("button", { name: /Open Skill folder: CLI workflows/i }).click();
   assert.equal(await page.getByRole("button", { name: /Open Skill folder:.*theme/i }).isDisabled(), true);
-  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCliCalls), { registrations: 1, guides: ["dzc-cli"] });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeCliCalls), { reads: 3, registrations: 1, guides: ["dzc-cli"] });
   const layout = page.getByRole("group", { name: "Quick Paste layout" });
   await layout.getByRole("button", { name: "Double ring", exact: true }).click({ timeout: 5000 });
   await page.waitForFunction(() => typeof window.__dezirclipSmokeFinishLayout === "function", undefined, { timeout: 5000 });
