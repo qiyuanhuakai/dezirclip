@@ -369,7 +369,15 @@ def check(desktop, helpers, *, native_main=False):
         clipboard.set_text('waiting for hotkey full screenshot', -1)
         chord(Gdk.KEY_f)
         wait(lambda: captured(width, height), 'Full-screen shortcut did not copy the display')
+        unchanged = 'waiting for cancelled region screenshot'
+        clipboard.set_text(unchanged, -1)
+        chord(Gdk.KEY_a)
+        wait(selector, 'Region selector did not appear before cancellation')
+        keys(Gdk.KEY_Escape)
+        wait(lambda: not selector(), 'Escape did not close the region selector')
+        assert clipboard.wait_for_text() == unchanged, 'Cancelling a region changed the clipboard'
         region(lambda: chord(Gdk.KEY_a))
+        print('Verified Escape preserves clipboard and a replacement selector can deliver', flush=True)
         assert process.poll() is None
         print('Verified X11 full-screen and region screenshots through buttons and global shortcuts', flush=True)
     finally:

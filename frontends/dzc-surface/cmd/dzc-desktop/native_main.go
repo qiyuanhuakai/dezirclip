@@ -26,6 +26,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacysession"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/profilemove"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/themefiles"
@@ -124,10 +125,9 @@ type nativeMain struct {
 	fontChoices           *nativeFontChoices
 	fontsFailed           bool
 	readingFonts          bool
-	capturing             bool
+	screenshot            screencapture.SettingsCapture
 	clipboardImport       bool
 	clipboardImporter     clipboardimport.Controller
-	captureError          string
 	screenshotCapability  nativeScreenshotCapability
 	cli                   clitools.Controller
 	private               bool
@@ -181,7 +181,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.temporarySearch = false
 	}
 	n.searchWheel, n.towardsTop = 0, time.Time{}
-	n.capturing, n.captureError = false, ""
+	n.screenshot.Retire()
 	n.screenshotCapability = nativeScreenshotUnchecked
 	n.profile.Retire()
 	n.menuTransformsLoading = false

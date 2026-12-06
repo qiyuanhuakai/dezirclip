@@ -91,6 +91,10 @@ GO_CONTROLLER_CASES = {
     "desktop/screencapture": (
         "TestCaptureAuthorityRejectsReplacementHostAtSameEpoch",
         "TestScreenBeginRetriesOnlyExplicitBusy",
+        "TestSelectionRejectsFrameAndDeliveryFromCanceledAttempt",
+        "TestRegionShortcutQueuesOnceUnderTheCompletedCaptureAuthority",
+        "TestCaptureCapabilitiesRequireAcquisitionAndDelivery",
+        "TestSettingsCaptureIgnoresRetiredOrForeignReceipts",
     ),
     "desktop/privacysession": ("TestSessionChangeDoesNotReleaseReplacementPresentation",),
     "desktop/privacyfeedback": ("TestPrivacyFeedbackBindsOriginalDecisionAndAuthority",),

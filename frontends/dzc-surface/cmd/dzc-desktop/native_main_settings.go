@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -197,7 +197,7 @@ func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) 
 func (n *nativeMain) settingsResetUnavailable() bool {
 	return n.preferenceUnavailable("") || n.preferenceController.HasWrites() ||
 		n.sourceExclusions.Pending() || n.customPrivacyRules.Pending() ||
-		n.capturing || n.shortcutSave.Pending() || n.appearanceChanging() || n.queueCount.View().Clearing
+		n.screenshot.Busy() || n.shortcutSave.Pending() || n.appearanceChanging() || n.queueCount.View().Clearing
 }
 
 func (n *nativeMain) confirmSettingsReset(reset *preferences.Reset) {
@@ -481,9 +481,7 @@ func (n *nativeMain) probeWaylandScreenshot() {
 			switch {
 			case err != nil:
 				n.screenshotCapability = nativeScreenshotProbeFailed
-			case slices.Contains(capabilities.Methods, string(protocol.MethodDesktopScreenBegin)) &&
-				(slices.Contains(capabilities.Methods, string(protocol.MethodDesktopScreenFinish)) ||
-					slices.Contains(capabilities.Methods, string(protocol.MethodDesktopScreenSave))):
+			case screencapture.FromMethods(capabilities.Methods).Available:
 				n.screenshotCapability = nativeScreenshotAvailable
 			default:
 				n.screenshotCapability = nativeScreenshotUnavailable
@@ -508,9 +506,9 @@ func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
 		ui.Column(c.Key("capture-now")).ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
 			kit.CaptureSettingsActions(c, uikit.CaptureSettingsActionsOptions{
 				Label: n.text("capture_now"), Region: n.text("capture_region_now"), Full: n.text("capture_full_now"),
-				Disabled: n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.capturing,
+				Disabled: n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.screenshot.Busy(),
 				OnRegion: func() { n.captureScreenshot(false) }, OnFull: func() { n.captureScreenshot(true) },
-				Error: n.captureError,
+				Error: n.screenshotError(),
 			})
 		})
 	}
@@ -573,7 +571,7 @@ func (n *nativeMain) nativePanelDetailsVisible(key string) bool {
 
 func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, key, label, hint string) {
 	enabled := n.displayedToggle(key, true)
-	disabled := n.preferenceUnavailable(key) || n.capturing
+	disabled := n.preferenceUnavailable(key) || n.screenshot.Busy()
 	if kit.SettingsToggleField(c, &enabled, label, n.settingsHelpLabel(label), hint, disabled) {
 		n.savePreference(key, strconv.FormatBool(enabled), 4*time.Second, func(ctx context.Context, epoch uint64) error {
 			return n.shell.SetNativePanelEnabled(ctx, id, enabled, epoch)
@@ -581,26 +579,40 @@ func (n *nativeMain) panelCheckbox(c *ui.Context, kit uikit.Kit, id, key, label,
 	}
 }
 
+func (n *nativeMain) screenshotError() string {
+	if !n.screenshot.Failed() {
+		return ""
+	}
+	return n.text("screenshot_failed", "Could not capture a screenshot.")
+}
+
+func (n *nativeMain) screenshotAuthority() screencapture.Authority {
+	state := n.history.State()
+	return screencapture.Authority{Instance: state.ServiceInstanceId, Epoch: state.PrivacyEpoch}
+}
+
 func (n *nativeMain) captureScreenshot(full bool) {
-	if n.session == nil || n.capturing || n.mutating || n.history.State().ServiceInstanceId == "" {
+	if n.session == nil || n.mutating {
 		return
 	}
-	n.capturing, n.captureError, n.notice = true, "", ""
-	session, state := n.session, n.history.State()
+	action := n.screenshot.Begin(full, n.screenshotAuthority())
+	if action == nil {
+		return
+	}
+	n.notice = ""
+	session := n.session
 	go func() {
-		ctx, cancel := context.WithTimeout(session, 115*time.Second)
-		defer cancel()
-		err := n.shell.Capture(ctx, full, state.ServiceInstanceId, state.PrivacyEpoch)
+		err := n.shell.Capture(session, action.Full, action.Authority.Instance, action.Authority.Epoch)
 		n.update(session, func() {
-			n.capturing = false
-			if err != nil {
-				n.captureError = n.text("screenshot_failed", "Could not capture a screenshot.")
+			switch n.screenshot.Complete(action, n.screenshotAuthority(), err) {
+			case screencapture.CaptureFailed:
 				if !n.showSettings {
-					n.notice = n.captureError
+					n.notice = n.screenshotError()
 				}
-			} else if full && !platform.NativeWayland() {
-				// Wayland's Host confirms the actual delivery through the desktop notification or feedback surface.
-				n.notice = n.text("screenshot_captured")
+			case screencapture.FullDelivered:
+				if !platform.NativeWayland() {
+					n.notice = n.text("screenshot_captured")
+				}
 			}
 		})
 	}()

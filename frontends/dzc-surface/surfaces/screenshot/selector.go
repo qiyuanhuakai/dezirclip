@@ -7,7 +7,6 @@ import (
 	"log"
 	"math"
 	"runtime/debug"
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -19,26 +18,24 @@ import (
 )
 
 type Selector struct {
-	diagnostic    func(string, error)
-	regionLayer   func(bool)
-	record        func(string) bool
-	window        *mygo.Window
-	feedback      *mygo.Window
-	stopping      bool
-	supported     bool
-	saveToHistory bool
-	canPreview    bool
-	canCrop       bool
-	owner         *client.Client
-	session       *selection
-	pendingRegion bool
-	hotkeys       map[bool]string
+	diagnostic   func(string, error)
+	regionLayer  func(bool)
+	record       func(string) bool
+	window       *mygo.Window
+	feedback     *mygo.Window
+	stopping     bool
+	capabilities screencapture.Capabilities
+	canPreview   bool
+	owner        *client.Client
+	session      *selection
+	selections   screencapture.Selections
+	hotkeys      map[bool]string
 }
 
 // A selection owns one private IPC connection and one frozen monitor image.
 type selection struct {
 	ready      func(error)
-	full       bool
+	request    *screencapture.Selection
 	portal     bool
 	capture    *screencapture.Session
 	ctx        context.Context
@@ -68,17 +65,10 @@ func New(owner *client.Client) *Selector {
 	if err := owner.DesktopCall(context.Background(), protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &caps); err != nil {
 		return s
 	}
-	if !slices.Contains(caps.Methods, string(protocol.MethodDesktopScreenFinish)) {
-		if !slices.Contains(caps.Methods, string(protocol.MethodDesktopScreenSave)) {
-			return s
-		}
-		s.saveToHistory = true
-	}
-	if !slices.Contains(caps.Methods, string(protocol.MethodDesktopScreenBegin)) {
+	s.capabilities = screencapture.FromMethods(caps.Methods)
+	if !s.capabilities.Available {
 		return s
 	}
-	s.supported = true
-	s.canCrop = slices.Contains(caps.Methods, "desktop.screen.crop")
 	var features struct {
 		ScreenshotPreview bool `json:"screenshot_preview"`
 	}
@@ -95,21 +85,18 @@ func New(owner *client.Client) *Selector {
 	return s
 }
 
-func (s *Selector) prepareWindow(layer bool) {
-	s.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 截图", Hidden: true, Frameless: true, SkipTaskbar: layer, AlwaysOnTop: layer, Width: 1, Height: 1,
-		Content: ui.View(func(c *ui.Context) {
-			if s.session != nil {
-				s.draw(c, s.session)
-			}
-		})})
-	s.window.OnClose(func(e *mygo.CloseEvent) {
-		if !s.stopping {
+func (s *Selector) prepareWindow(layer bool, shot *selection) {
+	window := mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 截图", Hidden: true, Frameless: true, SkipTaskbar: layer, AlwaysOnTop: layer, Width: 1, Height: 1,
+		Content: ui.View(func(c *ui.Context) { s.draw(c, shot) })})
+	s.window = window
+	window.OnClose(func(e *mygo.CloseEvent) {
+		if !s.stopping && s.window == window && s.selections.Current(shot.request) {
 			e.PreventDefault()
 			s.clear()
 		}
 	})
 	if !layer {
-		s.window.SetAlwaysOnTop(true)
+		window.SetAlwaysOnTop(true)
 	}
 }
 
@@ -135,7 +122,7 @@ func (s *Selector) Refresh() error {
 	if s.stopping {
 		return errors.New("ScreenshotUnavailable")
 	}
-	if !s.supported {
+	if !s.capabilities.Available {
 		// A profile can keep its screenshot preferences on a system
 		// without a capture backend. There are no shortcuts to bind here.
 		return nil
@@ -149,7 +136,7 @@ func (s *Selector) Refresh() error {
 	}
 	var registrationErrors error
 	for full, key := range map[bool]string{false: pref.Region, true: pref.Full} {
-		if !pref.Enabled || (!full && !s.canCrop) {
+		if !pref.Enabled || (!full && !s.capabilities.Region) {
 			key = ""
 		}
 		if s.hotkeys[full] == key {
@@ -179,26 +166,29 @@ func (s *Selector) Refresh() error {
 }
 
 // TriggerShortcut uses the resident's capture path for both portal bindings and system launchers.
-func (s *Selector) TriggerShortcut(full bool) {
-	if !s.supported || s.stopping {
+func (s *Selector) TriggerShortcut(full bool) { s.triggerShortcut(full, nil) }
+
+func (s *Selector) triggerShortcut(full bool, authority *screencapture.Authority) {
+	if s.stopping || !s.capabilities.Available || (!full && !s.capabilities.Region) {
 		return
 	}
-	if s.session != nil {
-		if s.session.full && !full {
-			s.pendingRegion = true
-		}
-		return
+	if request := s.selections.Begin(full, true); request != nil {
+		s.start(request, authority, nil)
 	}
-	s.start(full, nil, nil)
 }
 
 // Capture acknowledges a settings action when its selector is visible or its full frame has been copied.
 func (s *Selector) Capture(full bool, authority screencapture.Authority, ready func(error)) {
-	if !s.supported || s.stopping || s.session != nil {
+	if s.stopping || !s.capabilities.Available || (!full && !s.capabilities.Region) {
 		ready(errors.New("ScreenshotUnavailable"))
 		return
 	}
-	s.start(full, &authority, ready)
+	request := s.selections.Begin(full, false)
+	if request == nil {
+		ready(errors.New("ScreenshotUnavailable"))
+		return
+	}
+	s.start(request, &authority, ready)
 }
 
 func (shot *selection) notify(err error) {
@@ -208,23 +198,19 @@ func (shot *selection) notify(err error) {
 	}
 }
 
-func (s *Selector) start(full bool, authority *screencapture.Authority, ready func(error)) {
+func (s *Selector) start(request *screencapture.Selection, authority *screencapture.Authority, ready func(error)) {
 	if s.diagnostic != nil {
 		s.diagnostic("screenshot-start", nil)
 	}
 	s.ClearFeedback()
 	portal := platform.NativeWayland()
 	var target captureTarget
-	if !full && !s.canCrop {
-		if ready != nil {
-			ready(errors.New("ScreenshotUnavailable"))
-		}
-		return
-	}
+	full := request.Full()
 	if !portal {
 		var ok bool
 		target, ok = cursorTarget()
 		if !ok {
+			s.selections.Cancel()
 			if ready != nil {
 				ready(errors.New("ScreenTargetUnavailable"))
 			}
@@ -232,7 +218,7 @@ func (s *Selector) start(full bool, authority *screencapture.Authority, ready fu
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 115*time.Second)
-	shot := &selection{ctx: ctx, cancel: cancel, full: full, portal: portal, ready: ready, started: time.Now()}
+	shot := &selection{ctx: ctx, cancel: cancel, request: request, portal: portal, ready: ready, started: time.Now()}
 	s.session = shot
 	requestPreview := full && s.canPreview && (!portal || platform.SupportsLayerOutput())
 	go func() {
@@ -252,22 +238,27 @@ func (s *Selector) start(full bool, authority *screencapture.Authority, ready fu
 			return
 		}
 		if full {
-			result, err := capture.Deliver(ctx, s.saveToHistory, requestPreview)
+			result, err := capture.Deliver(ctx, s.capabilities.SaveToHistory, requestPreview)
 			capture.Close()
 			mygo.RunOnMain(func() {
-				if s.session != shot {
+				if !s.selections.Current(request) {
 					return
 				}
-				if err == nil && !s.stopping && !s.pendingRegion {
-					if portal {
-						if result.PreviewPngBase64 != nil {
-							s.showOutputFeedback(result.PreviewPngBase64)
-						}
-					} else {
-						s.showFeedback(target.workArea, result.PreviewPngBase64)
-					}
+				next := s.complete(shot, err, capture.Authority())
+				if err != nil || s.stopping {
+					return
 				}
-				s.complete(shot, err)
+				if next != nil {
+					s.triggerShortcut(false, next)
+					return
+				}
+				if portal {
+					if result.PreviewPngBase64 != nil {
+						s.showOutputFeedback(result.PreviewPngBase64)
+					}
+				} else {
+					s.showFeedback(target.workArea, result.PreviewPngBase64)
+				}
 			})
 			return
 		}
@@ -288,9 +279,9 @@ func (s *Selector) start(full bool, authority *screencapture.Authority, ready fu
 			return
 		}
 		mygo.RunOnMain(func() {
-			if s.session != shot || ctx.Err() != nil {
+			if ctx.Err() != nil || !s.selections.Present(request) {
 				capture.Close()
-				if s.session == shot {
+				if s.selections.Current(shot.request) {
 					s.clear()
 				}
 				return
@@ -301,10 +292,12 @@ func (s *Selector) start(full bool, authority *screencapture.Authority, ready fu
 				shot.foreground = true
 				s.regionLayer(true)
 			}
-			s.prepareWindow(layer)
+			s.prepareWindow(layer, shot)
 			if layer && !platform.ShowLayerOutput(s.window, true) {
-				s.window.Destroy()
-				s.prepareWindow(false)
+				layerWindow := s.window
+				s.window = nil
+				layerWindow.Destroy()
+				s.prepareWindow(false, shot)
 				layer = false
 			}
 			if !layer {
@@ -326,7 +319,7 @@ func (s *Selector) start(full bool, authority *screencapture.Authority, ready fu
 }
 
 func (s *Selector) draw(c *ui.Context, shot *selection) {
-	if s.session != shot || shot.bitmap == nil {
+	if !s.selections.Current(shot.request) || shot.bitmap == nil {
 		return
 	}
 	w, h := c.Size()
@@ -367,9 +360,13 @@ func (s *Selector) draw(c *ui.Context, shot *selection) {
 			p.AnimationFrame()
 		}
 	})
-	c.OnShortcut(0, ui.KeyEscape, s.clear)
+	c.OnShortcut(0, ui.KeyEscape, func() {
+		if s.selections.Current(shot.request) {
+			s.clear()
+		}
+	})
 	pane.HandleInput(func(ev ui.InputEvent) bool {
-		if s.session != shot || shot.bitmap == nil {
+		if !s.selections.Current(shot.request) || shot.bitmap == nil {
 			return false
 		}
 		pos := ui.Point{X: min(image.X+image.W, max(image.X, ev.X)), Y: min(image.Y+image.H, max(image.Y, ev.Y))}
@@ -416,7 +413,7 @@ func (s *Selector) crop(shot *selection, image ui.Rect) {
 	y1 := px(min(shot.start.Y, shot.end.Y), image.Y, image.H, frame.Height)
 	y2 := px(max(shot.start.Y, shot.end.Y), image.Y, image.H, frame.Height)
 	log.Printf("Screenshot selection: %dx%d pixels, viewport %.0fx%.0f", x2-x1, y2-y1, image.W, image.H)
-	if x1 == x2 || y1 == y2 {
+	if x1 == x2 || y1 == y2 || !s.selections.Submit(shot.request) {
 		return
 	}
 	capture := shot.capture
@@ -425,20 +422,22 @@ func (s *Selector) crop(shot *selection, image ui.Rect) {
 	go func() {
 		ctx, cancel := context.WithTimeout(shot.ctx, 10*time.Second)
 		defer cancel()
-		err := capture.CropAndDeliver(ctx, frame.X+x1, frame.Y+y1, uint32(x2-x1), uint32(y2-y1), s.saveToHistory)
+		err := capture.CropAndDeliver(ctx, frame.X+x1, frame.Y+y1, uint32(x2-x1), uint32(y2-y1), s.capabilities.SaveToHistory)
 		s.end(shot, err)
 	}()
 }
 
 func (s *Selector) end(shot *selection, err error) {
 	mygo.RunOnMain(func() {
-		if s.session == shot {
-			s.complete(shot, err)
-		}
+		s.complete(shot, err, screencapture.Authority{})
 	})
 }
 
-func (s *Selector) complete(shot *selection, err error) {
+func (s *Selector) complete(shot *selection, err error, authority screencapture.Authority) *screencapture.Authority {
+	accepted, next := s.selections.Finish(shot.request, err == nil, authority)
+	if !accepted {
+		return nil
+	}
 	if s.diagnostic != nil {
 		s.diagnostic("screenshot-ended", err)
 	}
@@ -446,15 +445,16 @@ func (s *Selector) complete(shot *selection, err error) {
 		log.Printf("Screenshot ended: %v", err)
 	}
 	shot.notify(err)
-	next := s.pendingRegion && err == nil && !s.stopping
-	s.clear()
-	if next {
-		s.TriggerShortcut(false)
-	}
+	s.releaseSelection()
+	return next
 }
 
 func (s *Selector) clear() {
-	s.pendingRegion = false
+	s.selections.Cancel()
+	s.releaseSelection()
+}
+
+func (s *Selector) releaseSelection() {
 	shot := s.session
 	if shot == nil {
 		return

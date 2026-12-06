@@ -94,10 +94,10 @@ func (s *Session) Check(ctx context.Context) error {
 	if err := s.host.Call(ctx, protocol.MethodHealth, protocol.EmptyParams{}, "RuntimeState", &current); err != nil {
 		return err
 	}
-	return s.authority().check(current)
+	return s.Authority().check(current)
 }
 
-func (s *Session) authority() Authority {
+func (s *Session) Authority() Authority {
 	return Authority{Instance: s.state.ServiceInstanceId, Epoch: s.state.PrivacyEpoch}
 }
 
@@ -115,7 +115,7 @@ func (s *Session) Watch(ctx context.Context, owner *client.Client) error {
 		if err != nil {
 			return err
 		}
-		if err := s.authority().check(update.State); err != nil {
+		if err := s.Authority().check(update.State); err != nil {
 			return err
 		}
 		cursor = update.State.EventSequence
