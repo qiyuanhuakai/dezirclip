@@ -1052,6 +1052,13 @@ Linux x64、ARM64 各有两端的 AppImage、DEB、RPM，x64 另有两份 Arch �
 这两项 C4 验收的本地与托管证据归档于 `c4-installer-and-linux-userns-fd57c950.zip`。
 归档 SHA-256 为 `eaa908230ac5bca9cff30c5fd236b463e7c0c45f6d8999b16f9f3da52e2aa6cd`。
 
+- Windows 候选 `1d8afa5a` 的快捷键删除验收每次查询当前窗口的 UI Automation 树。确认编辑区可用后再检查删除按钮消失，同时核对配置恢复和系统快捷键释放。旧树瞬时失效后继续轮询，其他查询错误会退出。Windows PowerShell 5.1 和 PowerShell 7.6 均通过九个模拟检查。托管 Windows 实际通过快捷键录制、保存、同进程隐藏唤醒、移除和截图按钮验收。随后 Surface 夹具调用 `save_setting` 缺少必填的 `expectedHostInstanceId`，整轮失败。[Windows x64 定向验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47586057465)
+- Linux 候选 `5b13ac54` 的发布输入脚本复用 CI 计划的模式解析。命名模式和旧开关均可单独选用，同时传入会在检查源码前拒绝。19 项构建输入测试和 349 项本地工具门禁通过。命名模式首次运行通过实际挂载及发布输入构建，桌面任务用时 12 分 08 秒，等待同分支任务约 18 分钟。下载 artifact `15961573191` 后复核了 11 项 SHA-256 和两个 x86_64 ELF 的源码与运行身份。[Linux x64 命名模式复验](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47586312879)
+- 候选 `27dfb320` 将 Surface、Service 粘贴及性能夹具的设置写入绑定到已观察的 Host 和隐私代次。Surface 仅在已验证同一 Host 的隐私状态切换后更新所用代次。58 项本地测试通过，其中包括原身份和零代次传递、缺失或无效身份及代次的拒绝。双平台源码验收首次运行用时 12 分 09 秒，成功生成凭据 `15961198944`。Windows 再次通过截图和快捷键验收。Surface 的 13 个场景和 Service 粘贴的 3 个场景已通过，下载后的原始报告均与对应任务日志的 SHA-256 一致。性能夹具此次核对本地测试，实际性能采样留待 R8。[双平台源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47588301106)
+
+后续验收归档为 `c4-ci-followup-27dfb320.zip`，SHA-256 为
+`5cd69520860fc9f919bd802e363d7c7f03963756b7931021586d0fb86a28a058`。
+
 #### U5 WebView 主历史置顶拖动
 
 产品提交 `935ef416` 将拖动会话和乐观更新交给主历史控制器。会话绑定拖动开始时的
