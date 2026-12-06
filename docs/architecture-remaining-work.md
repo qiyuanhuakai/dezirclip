@@ -1496,6 +1496,27 @@ SHA-256 为 `90361994c1e66320869dc1e7cd551b8a178da98514dc8655c33c6028dfc83021`�
 原始对照、平台记录和候选构建回执归档为 `g5-attachment-a6a88d02.zip`。
 SHA-256 为 `f066c942eec1d0a5c3749643a4413efd2327b315c7fb57624bf24b7aa4af45de`。
 
+### G5 Tauri 主窗口通知的局部主题
+
+Deziro UI 提交 `12217468` 从 `patterns` 提供 `ToastStack` 和 `ProgressToastStack`。
+DezirClip 提交 `37900cb1` 用它们渲染普通通知和三种进度状态，产品继续管理显示时长、文案和窗口位置。
+同一时刻的两条普通通知使用各自的标识。进度百分比可由无障碍 API 读取，错误可通过本地化按钮关闭。
+导入 CSS 继续使用原有通知类。主窗口的隐私状态条与剪贴板导入条仍有全局样式依赖。
+
+- 生产浏览器分别模拟 Linux 与 Windows 11，比较六套主题的浅色和深色，共 24 组。
+  普通通知和进度通知的颜色、材质、尺寸、圆角、边框、字体与原版一致。移除文档主题类，
+  并替换全局文字色和弹层背景后，24 组采样保持一致。
+- Windows WebView2 使用私有 Service 验证 Mica 深色、液态玻璃深色和导入 CSS。
+  X11 WebKitGTK 使用 Embedded Host 验证 Mica 深色，私有 Sway 的 WebKitGTK 验证平白深色。
+  五组实际窗口均通过事件桥验证并发通知、焦点保留、原位更新百分比、手动关闭失败提示和自动到期。
+- 独立蓝图应用消费打包组件，验证了状态公告、进度值及键盘关闭。组件库 Windows 和 Linux 验证通过。
+  产品开发 CI 首轮用时 4 分 29 秒。656 项单元测试、生产构建和浏览器验收均通过。
+  [组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47659357184)
+  · [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47659726245)
+
+原始对照、平台记录和验收脚本归档为 `g5-notifications-37900cb1.zip`。
+SHA-256 为 `b585c815680456a73a0ee223a98fc1eef79dc61f2d7e456571567d8ea2bad530`。
+
 ### G5 Tauri 设置页布局和导航
 
 产品提交 38dfa030 将设置页的折叠卡片、详情栏和侧栏接入局部主题，保留响应式断点与组件身份。
