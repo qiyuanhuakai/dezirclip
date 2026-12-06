@@ -117,7 +117,8 @@ try {
     const selectWrites = [];
     const selectSettings = {
       "app.paste_method": "shift_insert", "app.quick_paste_renderer": "tauri",
-      "app.font_main": "", "app.font_mono": "", "app.text": "",
+      "app.font_main": params.has("history-fonts") ? "Fixture UI" : "",
+      "app.font_mono": params.has("history-fonts") ? "Fixture Mono" : "", "app.text": "",
     };
     window.__dezirclipSmokeSelectWrites = selectWrites;
     let releaseDefaultAppWrite;
@@ -1868,10 +1869,33 @@ try {
     ["clipboard-item-502", "clipboard-item-501", "clipboard-item-503", "clipboard-item-500"]);
   console.log("Verified pinned drag from the original Host authority and relative placement across a filtered list");
   const pagingURL = new URL(page.url());
-  pagingURL.search = "?paged-history";
+  pagingURL.search = "?paged-history&history-fonts";
   await page.goto(pagingURL.href);
   await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
   const viewport = page.getByTestId("virtuoso-scroller");
+  const historyAppearance = selectors => page.evaluate(selectors => {
+    const elements = selectors.map(selector => document.querySelector(selector));
+    const read = () => elements.map(element => {
+      const style = getComputedStyle(element);
+      return [style.fontFamily, style.color, style.backgroundColor, style.backgroundImage, style.borderRadius, style.borderBottom];
+    });
+    const before = read();
+    const bodyStyle = document.body.style.cssText;
+    const classes = [document.documentElement, document.body].map(node => [node, node.className]);
+    try {
+      for (const [node] of classes) {
+        for (const name of [...node.classList]) if (name.startsWith("theme-")) node.classList.remove(name);
+      }
+      document.body.style.setProperty("--font-main", "serif");
+      document.body.style.setProperty("--font-mono", "serif");
+      document.body.style.setProperty("--text-secondary", "rgb(255, 0, 0)");
+      document.body.style.setProperty("--icon-btn-bg", "rgb(255, 0, 0)");
+      return { before, after: read() };
+    } finally {
+      document.body.style.cssText = bodyStyle;
+      for (const [node, names] of classes) node.className = names;
+    }
+  }, selectors);
   const readingPosition = () => viewport.evaluate(scroller => {
     const top = scroller.getBoundingClientRect().top;
     for (const row of scroller.querySelectorAll("[data-item-index]")) {
@@ -1955,10 +1979,19 @@ try {
   await page.evaluate(() => window.__dezirclipSmokeRejectAppend());
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await retry.waitFor({ timeout: 5000 });
+  const backToTop = page.getByRole("button", { name: "Back to top", exact: true });
+  await backToTop.waitFor({ timeout: 5000 });
+  const historyPaint = await historyAppearance([
+    ".history-item .item-meta", ".history-item .content-preview",
+    ".history-pagination-error button", 'button[aria-label="Back to top"]',
+  ]);
+  assert.deepEqual(historyPaint.after, historyPaint.before, "History text and list actions must keep their local theme");
+  assert.deepEqual(historyPaint.before.slice(0, 2).map(([font]) => font), ['"Fixture UI"', '"Fixture Mono"']);
+  assert.equal(await retry.evaluate(button => button.closest(".deziro-status-actions") !== null), true);
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset]);
   await reachEnd();
   await page.getByText(`Paging row ${expectedOffset - 1}`, { exact: true }).waitFor({ timeout: 5000 });
-  await retry.click();
+  await retry.press("Enter");
   // The retry can extend the scrollable content after the first scroll to the end.
   await page.waitForFunction(() => {
     const scroller = document.querySelector('.list-view [data-testid="virtuoso-scroller"]');
@@ -1968,9 +2001,13 @@ try {
   }, undefined, { timeout: 5000 });
   await page.getByText("Retry appended a new row", { exact: true }).waitFor({ timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppendOffsets), [expectedOffset, expectedOffset]);
-  await page.getByRole("button", { name: "Back to top", exact: true }).click({ timeout: 5000 });
+  await backToTop.press("Enter", { timeout: 5000 });
   await page.getByText("Paging row 0", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await viewport.evaluate(element => element.scrollTop), 0);
+  await page.getByPlaceholder("Search clipboard...").fill("missing-fixture");
+  await page.locator(".history-empty").getByRole("status").getByText("No records found").waitFor();
+  const emptyPaint = await historyAppearance([".history-empty"]);
+  assert.deepEqual(emptyPaint.after, emptyPaint.before);
 
   await page.goto(new URL("/?ocr-history", page.url()).href);
   const ordinaryOcr = page.locator("#clipboard-item-301");

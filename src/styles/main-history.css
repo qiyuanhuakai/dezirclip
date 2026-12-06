@@ -4,6 +4,7 @@
 @layer dezirclip-history {
   .history-theme[data-history-theme] {
     --history-ui-font: var(--history-font-override, var(--history-default-font));
+    --history-default-mono: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Consolas", "Courier New", monospace;
     --history-card-radius: 12px;
     --history-card-border-width: 1px;
     --history-card-shadow: none;
@@ -12,6 +13,16 @@
     --history-hover-position: none;
     --history-press-position: none;
     --history-accent: #487bdb;
+  }
+
+  .list-view.history-theme[data-history-theme] {
+    --font-main: var(--history-ui-font);
+    --font-mono: var(--history-mono-override, var(--history-default-mono));
+    --text-primary: var(--history-ink);
+    --text-secondary: var(--history-muted);
+    --accent-color: var(--history-accent);
+    --desktop-action-base-ink: var(--history-ink);
+    --desktop-action-opacity-scale: calc(var(--history-opacity) / .65);
   }
 
   .history-theme[data-history-theme] .history-item {
@@ -103,12 +114,21 @@
     }
   }
 
-  .history-theme[data-history-theme] .empty-state,
+  .history-theme[data-history-theme] .history-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    text-transform: uppercase;
+  }
+
+  .history-theme[data-history-theme] .history-empty,
   .history-theme[data-history-theme] .history-virtual-footer {
     color: var(--history-muted) !important;
   }
 
-  .history-theme[data-history-theme] .empty-state p,
+  .history-theme[data-history-theme] .history-empty p,
   .history-theme[data-history-theme] .history-virtual-footer {
     font-family: var(--history-ui-font) !important;
   }
@@ -133,6 +153,7 @@
 
   .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) {
     --history-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    --history-default-mono: "Cascadia Code", "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Consolas", monospace;
     --history-ink: #373737;
     --history-muted: #707070;
     --history-card-radius: 14px;
@@ -142,6 +163,18 @@
     --history-select-border: color-mix(in srgb, var(--history-select-accent, #356ac8) 42%, transparent);
     --history-hover-position: translateY(-2px);
     --history-alert-fill: #fff;
+  }
+
+  .list-view.history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .item-meta {
+    border-bottom: 1px solid rgba(128, 128, 128, .1) !important;
+    font-weight: 600 !important;
+    padding-bottom: 1px !important;
+    margin-bottom: 2px !important;
+  }
+
+  .list-view.history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .content-preview {
+    font-family: var(--history-ui-font) !important;
+    font-size: var(--clipboard-item-font-size) !important;
   }
 
   .history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .history-item[data-compact] {
@@ -185,6 +218,7 @@
 
   .history-theme:is([data-history-theme="macos"], [data-history-theme="liquid-glass"]) {
     --history-default-font: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+    --history-default-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", "Noto Sans Mono", "Consolas", monospace;
     --history-ink: #1d1d1f;
     --history-muted: #636366;
     --history-accent: #0a84ff;
@@ -334,6 +368,7 @@
 
   .history-theme[data-history-theme="scifi"] {
     --history-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
+    --history-default-mono: "JetBrains Mono", "Cascadia Code", "Noto Sans Mono", "Consolas", monospace;
     --history-ink: #0a2746;
     --history-muted: #3f6d95;
     --history-accent: #2de9b8;
@@ -395,4 +430,52 @@
     --history-sci-fi-edge-light: rgba(118, 255, 246, .25);
     --history-sci-fi-accent-hover: #74f4ff;
   }
+}
+
+.history-theme[data-history-theme] .history-pagination-error.deziro-status-actions {
+  justify-content: space-between;
+}
+
+.history-theme[data-history-theme] .history-list-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--desktop-action-border-width) solid var(--desktop-action-border);
+  border-radius: var(--desktop-action-radius, 0);
+  background: var(--desktop-action-fill);
+  color: var(--desktop-action-ink);
+  box-shadow: var(--desktop-action-shadow);
+  font: 600 12px var(--history-ui-font);
+  cursor: pointer;
+  transition: var(--desktop-action-transition);
+}
+
+.history-theme[data-history-theme] .history-list-action:hover {
+  background: var(--desktop-action-hover-fill);
+  border-color: var(--desktop-action-hover-border);
+  box-shadow: var(--desktop-action-hover-shadow);
+  transform: var(--desktop-action-hover-transform);
+}
+
+.history-theme[data-history-theme] .history-list-action:active {
+  box-shadow: var(--desktop-action-pressed-shadow);
+  transform: var(--desktop-action-pressed-transform);
+}
+
+.history-theme[data-history-theme] .history-list-action:focus-visible {
+  outline: 2px solid var(--history-accent);
+  outline-offset: 2px;
+}
+
+.history-theme[data-history-theme] .history-page-retry {
+  padding: 4px 8px;
+}
+
+.history-theme[data-history-theme] .history-return-to-top {
+  position: absolute;
+  inset-inline-end: 16px;
+  inset-block-end: 16px;
+  z-index: 5;
+  padding: 8px;
+  border-radius: 999px;
 }

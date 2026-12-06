@@ -5,9 +5,11 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { ComponentProps, CSSProperties, RefObject, ReactNode } from "react";
 import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
-import { Clipboard } from "lucide-react";
+import { ArrowUp, Clipboard } from "lucide-react";
+import { Button } from "@deziro/ui-react/controls";
 import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton";
 import { OverlayHost, ThemeRoot } from "@deziro/ui-react/theme";
+import { StatusActions } from "@deziro/ui-react/patterns";
 import type { PinnedReorder } from "../../clipboard/controller/mainHistoryView";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
 import type { VirtualListHandle, VirtualListPage } from "@deziro/ui-react/patterns";
@@ -275,6 +277,7 @@ const AppMainContent = ({
   const historyStyle = scopedHistory ? {
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
+    "--history-mono-override": settingsPanelProps.fontMono.trim() ? quoteFamily(settingsPanelProps.fontMono) : undefined,
   } as CSSProperties : undefined;
   const historyLayoutKey = JSON.stringify([theme, compactMode, settingsPanelProps.colorMode,
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
@@ -344,6 +347,8 @@ const AppMainContent = ({
         className="list-view history-theme"
         data-history-theme={scopedHistory ? theme : undefined}
         data-history-mode={scopedHistory ? appearanceMode : undefined}
+        data-action-theme={scopedTheme}
+        data-action-mode={scopedHistory ? appearanceMode : undefined}
         style={{
           ...historyStyle,
           display: historyVisible ? "flex" : "none",
@@ -353,10 +358,10 @@ const AppMainContent = ({
         }}
       >
         {filteredHistory.length === 0 ? (
-          <div className="empty-state">
+          <div className={scopedHistory ? "history-empty" : "empty-state"}>
             <Clipboard size={40} opacity={0.2} style={{ marginBottom: "12px" }} />
             {search ? (
-              <p>{t("no_records")}</p>
+              <p role="status">{t("no_records")}</p>
             ) : (
               <>
                 <p
@@ -394,13 +399,22 @@ const AppMainContent = ({
                 footer={isLoadingMore ? t("common_loading") : hasMore && !appendFailed ? t("tag_load_more") : null}
               />
             </OverlayHost>
-            {appendFailed && (
+            {appendFailed && (scopedHistory ? (
+              <StatusActions variant="message" className="history-pagination-error" status={t("history_append_failed")}>
+                <Button className="history-list-action history-page-retry" onClick={loadMoreHistory}>{t("common_retry")}</Button>
+              </StatusActions>
+            ) : (
               <div className="history-pagination-error">
                 <span role="status">{t("history_append_failed")}</span>
                 <button type="button" className="btn-secondary" onClick={loadMoreHistory}>{t("common_retry")}</button>
               </div>
-            )}
-            {showScrollTop && <ScrollToTopButton label={t("scroll_to_top")} onClick={onScrollTop} />}
+            ))}
+            {showScrollTop && (scopedHistory ? (
+              <Button className="history-list-action history-return-to-top" onClick={onScrollTop}
+                aria-label={t("scroll_to_top")} title={t("scroll_to_top")}>
+                <ArrowUp size={16} aria-hidden="true" />
+              </Button>
+            ) : <ScrollToTopButton label={t("scroll_to_top")} onClick={onScrollTop} />)}
           </div>
         )}
       </div>
