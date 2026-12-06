@@ -1254,6 +1254,26 @@ MyGo 的 Go 控制器负责读取身份、部分结果合并、重试、路径�
 本地证据 `u6-default-applications-11725ff3.zip` 的 SHA-256 为
 `6a68c7209237694f0675df42df7c256821603adcc73b2b1e14c43b2171c0b1e2`。
 
+#### U6 双端随包 CLI 工具
+
+产品提交 `c1c6ff45` 将 PATH 状态、登记回执、指南操作和重复提交控制移入独立的
+TS 和 Go 控制器。工具页显示时才读取随包 CLI 信息，两端均区分当前 PATH 中的
+副本和为当前用户登记的副本。登记完成后读取实际状态，响应异常时也会查询一次。
+若状态查询失败，保留登记回执，重试只查询状态。后台探测继续使用 Rust 平台实现。
+
+生产页面模拟登记成功后查询失败，确认只有一次登记，重试后显示正确状态。独立
+X11 会话用同一提交构建的 Tauri WebKitGTK 和 MyGo Native，分别创建指向随包
+`dzc` 的实际符号链接。两端打开指南时，隔离的桌面打开器均收到对应的随包目录。
+Windows 只读验收在进程 PATH 放入另一份 `dzc.exe`，确认正确识别冲突副本、
+版本和两份指南目录。Windows 登记写入本轮未实测。
+
+656 项前端单测、生产页面测试和 25 项 CI 策略测试通过。开发 CI 首轮 4 分 09 秒，
+Windows 和 Linux 的 Go 任务各核对 67 个必跑用例。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47713476285)
+
+本地证据 `u6-cli-tools-c1c6ff45.zip` 的 SHA-256 为
+`35f60f63574644d6b7565bf75327c03f1f41468b0ef2b4bab1da67dd05b57b84`。
+
 ### G5 WebView 历史列表组合
 
 DezirClip `af1b5321` 直接使用组件库的 `VirtualList`。应用提供桌面历史标识、
