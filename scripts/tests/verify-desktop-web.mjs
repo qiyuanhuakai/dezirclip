@@ -23,11 +23,13 @@ try {
     const customQuickPaste = params.get("window") === "quick-paste" && !location.pathname.endsWith("/quick-paste.html");
     const customPreview = params.has("custom-preview");
     const shellCase = params.get("main-shell");
+    const updateTheme = params.get("update-theme");
+    const colorMode = params.get("update-mode") === "light" ? "light" : "dark";
     const theme = customRegion ? "custom:smoke-region" : customQuickPaste
       ? "custom:smoke-quick" : customPreview ? "custom:smoke-preview" : shellCase === "custom"
-        ? "custom:smoke-main" : shellCase === "windows-mica" || params.has("drag") ? "mica" : "liquid-glass";
+        ? "custom:smoke-main" : shellCase === "windows-mica" || params.has("drag") ? "mica" : updateTheme ?? "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
-    localStorage.setItem("dezirclip_color_mode", "dark");
+    localStorage.setItem("dezirclip_color_mode", colorMode);
     const row = (id, preview, is_pinned) => ({
       id, preview, content: preview, content_type: "text", content_kinds: ["text"], is_pinned,
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
@@ -440,7 +442,7 @@ try {
           if (mainControls) window.__dezirclipSmokeControlReads++;
           return {
             "app.language": "en", "app.update_auto_check": "false", "app.emoji_panel_enabled": "true",
-            "app.theme": theme, "app.color_mode": "dark", "app.arrow_key_selection": "true",
+            "app.theme": theme, "app.color_mode": colorMode, "app.arrow_key_selection": "true",
             "app.quick_paste_enabled": "true", "app.quick_paste_layout": savedLayout,
             "app.preview_opacity": savedOpacity,
             ...selectSettings,
@@ -468,6 +470,7 @@ try {
                 "body.theme-custom .history-item { background: rgb(71, 64, 57) !important; }" +
                 "body.theme-custom .settings-group { background: rgb(41, 52, 63) !important; }" +
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
+                ".settings-update-dialog { border-radius: 23px !important; }" +
                 ".emoji-btn { color: rgb(111, 22, 77); }" +
                 ".settings-rail-item { cursor: crosshair; }",
             }]) } : {}),
@@ -1636,7 +1639,15 @@ try {
   await page.getByRole("button", { name: "Check now", exact: true }).click({ timeout: 5000 });
   const installUpdate = page.getByRole("button", { name: "Install update…", exact: true });
   const updateConfirmation = page.getByRole("dialog", { name: "Install update v2.0.0" });
-  await installUpdate.click({ timeout: 5000 });
+  await installUpdate.press("Enter", { timeout: 5000 });
+  await updateConfirmation.waitFor({ timeout: 5000 });
+  assert.equal(await updateConfirmation.getByRole("button", { name: "Cancel", exact: true })
+    .evaluate(button => button === document.activeElement), true);
+  assert.match(await updateConfirmation.getAttribute("aria-describedby"), /\S/);
+  await page.keyboard.press("Escape");
+  await updateConfirmation.waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await installUpdate.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Enter");
   await updateConfirmation.waitFor({ timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeReplaceUpdate());
   await updateConfirmation.waitFor({ state: "hidden", timeout: 5000 });
@@ -2504,6 +2515,59 @@ try {
   ]);
   assert.ok(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.revealInvalidations >= 3));
   console.log("Verified theme and background pickers preserve their action on focus loss and retire it on window hide");
+
+  await page.setViewportSize({ width: 380, height: 500 });
+  const updateUrl = new URL(server.resolvedUrls.local[0]);
+  const openUpdateDialog = async () => {
+    await page.goto(updateUrl.href);
+    await settings.click();
+    await page.locator(".about-settings-group").getByRole("button", { name: "About", exact: true }).click();
+    await page.getByRole("button", { name: "Check now", exact: true }).press("Enter");
+    await installUpdate.press("Enter");
+    await updateConfirmation.waitFor();
+  };
+  const readUpdatePaint = () => updateConfirmation.evaluate(dialog => {
+    const style = getComputedStyle(dialog);
+    return [style.backgroundColor, style.backgroundImage, style.borderColor, style.borderRadius, style.color, style.boxShadow];
+  });
+  const updatePaint = new Set();
+  for (const theme of ["retro", "mica", "acrylic", "macos", "liquid-glass", "scifi"]) {
+    for (const mode of ["light", "dark"]) {
+      updateUrl.searchParams.set("update-theme", theme);
+      updateUrl.searchParams.set("update-mode", mode);
+      await openUpdateDialog();
+      assert.deepEqual(await updateConfirmation.evaluate(dialog => {
+        const scope = dialog.closest("[data-deziro-theme]");
+        const bounds = dialog.getBoundingClientRect();
+        return [scope?.getAttribute("data-deziro-theme"), scope?.getAttribute("data-mode"),
+          bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight];
+      }), [theme, mode, true]);
+      const paint = await readUpdatePaint();
+      updatePaint.add(JSON.stringify(paint));
+      await page.evaluate(() => {
+        for (const node of [document.documentElement, document.body]) {
+          for (const name of [...node.classList]) {
+            if (name.startsWith("theme-")) node.classList.remove(name);
+          }
+          node.style.setProperty("--text-primary", "rgb(255, 0, 0)");
+          node.style.setProperty("--bg-primary", "rgb(0, 255, 0)");
+        }
+      });
+      assert.deepEqual(await readUpdatePaint(), paint, "Built-in update dialog paint must stay inside its theme scope");
+      await page.keyboard.press("Escape");
+      await updateConfirmation.waitFor({ state: "hidden" });
+      assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeInstallRequests), []);
+    }
+  }
+  assert.ok(updatePaint.size >= 6, "Built-in update confirmations must resolve distinct theme materials");
+  updateUrl.search = "?main-shell=custom";
+  await openUpdateDialog();
+  assert.equal((await readUpdatePaint())[3], "23px");
+  assert.equal(await updateConfirmation.evaluate(dialog => dialog.closest("[data-deziro-theme]") === null), true);
+  await page.keyboard.press("Escape");
+  await updateConfirmation.waitFor({ state: "hidden" });
+  console.log("Verified scoped update confirmations in twelve theme modes, keyboard cancellation and imported styles");
+
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

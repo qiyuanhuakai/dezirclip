@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.settings-view[data-settings-theme] .update-confirmation {
+  margin: auto;
+  inline-size: min(420px, calc(100% - 40px));
+  max-block-size: calc(100% - 40px);
+}
+
+.settings-view[data-settings-theme] .update-confirmation :is(h4, p, button) {
+  font-family: var(--settings-ui-font);
+  overflow-wrap: anywhere;
+}
+
+.settings-view[data-settings-theme] .update-confirmation p {
+  margin-block: 8px 16px;
+}
+
+.update-confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 8px;
+}
