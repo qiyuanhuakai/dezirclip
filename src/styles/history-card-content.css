@@ -3,6 +3,8 @@
 .history-theme[data-history-theme] {
   --history-preview-font: var(--history-mono-override, var(--history-default-mono));
   --history-media-edge: var(--desktop-action-border);
+  --history-table-fill: #f3f3f3;
+  --history-table-edge: var(--history-media-edge);
   --history-tag-border: 1px solid var(--desktop-action-border);
 
   & .deziro-item-card-content {
@@ -126,7 +128,8 @@
     --font-mono: var(--history-mono-override, var(--history-default-mono));
     --text-primary: var(--history-ink);
     --border-dark: var(--history-media-edge);
-    --bg-element: color-mix(in srgb, var(--history-ink) 6%, transparent);
+    --bg-element: var(--history-table-fill);
+    --utility-rich-text-td-border: var(--history-table-edge);
     --accent-color: var(--history-accent);
     font: var(--history-preview-size) / 1.4 var(--history-ui-font);
   }
@@ -279,11 +282,37 @@
   --history-tag-hover-transform: none;
 }
 
+.history-theme:is([data-history-theme="mica"], [data-history-theme="acrylic"])[data-history-mode="light"] {
+  --history-table-edge: transparent;
+}
+
+.history-theme[data-history-theme][data-history-mode="dark"] {
+  --history-table-edge: rgba(255, 255, 255, .1);
+}
+
+.history-theme[data-history-theme="retro"][data-history-mode="dark"] {
+  --history-table-fill: var(--history-card-fill);
+}
+
+.history-theme[data-history-theme="mica"][data-history-mode="dark"] {
+  --history-table-fill: rgba(255, 255, 255, .105);
+}
+
+.history-theme[data-history-theme="acrylic"][data-history-mode="dark"] {
+  --history-table-fill: rgba(255, 255, 255, .09);
+}
+
+.history-theme[data-history-theme="macos"] {
+  --history-table-fill: rgba(255, 255, 255, .8);
+}
+
 .history-theme[data-history-theme="macos"][data-history-mode="dark"] {
   --history-tag-border: 1px solid rgba(255, 255, 255, .18);
+  --history-table-fill: rgba(56, 59, 68, .72);
 }
 
 .history-theme[data-history-theme="liquid-glass"] {
+  --history-table-fill: rgba(255, 255, 255, calc(.78 * var(--desktop-action-opacity-scale)));
   --history-tag-border: 1px solid rgba(60, 60, 67, .1);
   --history-tag-padding: 3px 10px;
   --history-tag-weight: 600;
@@ -297,10 +326,12 @@
 
 .history-theme[data-history-theme="liquid-glass"][data-history-mode="dark"] {
   --history-tag-border: 1px solid rgba(255, 255, 255, .08);
+  --history-table-fill: rgba(30, 33, 42, calc(.88 * var(--desktop-action-opacity-scale)));
 }
 
 .history-theme[data-history-theme="scifi"] {
   --history-media-edge: var(--history-sci-fi-edge);
+  --history-table-fill: var(--history-sci-fi-surface);
   --history-tag-border: 1px solid color-mix(in srgb, var(--history-sci-fi-edge-light) 75%, transparent);
 }
 
