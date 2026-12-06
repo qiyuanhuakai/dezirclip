@@ -2,10 +2,15 @@ import React, { Suspense, lazy } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import { applyBootAppearance } from "./shared/lib/themeRuntime";
+import { restoreImportedThemeOrder } from "./shared/lib/themeStylesheet";
 import { installPrivacyNativeCopyGuard } from "./shared/lib/privacyNativeCopy";
 
 const App = lazy(() => import("./App"));
-const CompactPreviewWindow = lazy(() => import("./features/clipboard/components/LegacyCompactPreviewWindow"));
+const CompactPreviewWindow = lazy(async () => {
+  const preview = await import("./features/clipboard/components/LegacyCompactPreviewWindow");
+  restoreImportedThemeOrder();
+  return preview;
+});
 const QuickPasteWindow = lazy(() => import("./features/clipboard/components/LegacyQuickPasteWindow"));
 const RegionSelectWindow = lazy(() => import("./features/clipboard/components/LegacyRegionSelectWindow"));
 

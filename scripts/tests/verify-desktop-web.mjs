@@ -30,6 +30,13 @@ try {
         ? "custom:smoke-main" : shellCase === "windows-mica" || params.has("drag") ? "mica" : updateTheme ?? "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
     localStorage.setItem("dezirclip_color_mode", colorMode);
+    const importedPreviewTheme = {
+      format: "dezirclip-theme", version: 1, id: "smoke-preview", name: "Smoke preview", base: "mica",
+      css: ".theme-custom .compact-preview-window { --floating-fill: rgb(32 54 76); }",
+    };
+    if (customPreview && params.has("use-theme-link")) {
+      localStorage.setItem("dezirclip_custom_themes_v1", JSON.stringify([importedPreviewTheme]));
+    }
     const row = (id, preview, is_pinned) => ({
       id, preview, content: preview, content_type: "text", content_kinds: ["text"], is_pinned,
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
@@ -455,10 +462,7 @@ try {
               format: "dezirclip-theme", version: 1, id: "smoke-quick", name: "Smoke quick paste", base: "mica",
               css: "body.theme-custom .quick-paste-window { --floating-fill: rgb(12 34 56); }",
             }]) } : {}),
-            ...(customPreview ? { "app.custom_themes": JSON.stringify([{
-              format: "dezirclip-theme", version: 1, id: "smoke-preview", name: "Smoke preview", base: "mica",
-              css: "body.theme-custom .compact-preview-window { --floating-fill: rgb(32 54 76); }",
-            }]) } : {}),
+            ...(customPreview ? { "app.custom_themes": JSON.stringify([importedPreviewTheme]) } : {}),
             ...(shellCase === "custom" ? { "app.custom_themes": JSON.stringify([{
               format: "dezirclip-theme", version: 1, id: "smoke-main", name: "Smoke main window", base: "mica",
               css: "body.theme-custom.linux #root { background: rgb(26, 40, 61) !important; border-radius: 18px !important; }" +
@@ -802,6 +806,13 @@ try {
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
   const historySearch = page.getByPlaceholder("Search clipboard...");
   await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
+  const legacyWindowStyleMarkers = () => page.evaluate(() => {
+    const markers = [".preview-resize-handles", ".announcement-overlay", ".filter-chips"];
+    const selectors = new Set(Array.from(document.styleSheets).flatMap(sheet =>
+      Array.from(sheet.cssRules, rule => rule.selectorText)));
+    return markers.filter(selector => selectors.has(selector));
+  });
+  assert.deepEqual(await legacyWindowStyleMarkers(), [], "Main history must not load preview or retired control styles");
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
   await page.evaluate(() => window.__dezirclipSmokeNavigate("enter"));
@@ -2315,6 +2326,17 @@ try {
   await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
   await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
   assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(32, 54, 76)");
+  assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles"]);
+  assert.equal(await page.locator(".preview-toolbar").evaluate(el => getComputedStyle(el).display), "flex");
+  importedPreview.searchParams.set("use-theme-link", "1");
+  await page.goto(importedPreview.href);
+  await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
+  await page.waitForFunction(() => {
+    const preview = document.querySelector(".compact-preview-window");
+    const link = document.querySelector('link[data-dezirclip-theme="custom"]');
+    return preview && link?.sheet && getComputedStyle(preview).backgroundColor === "rgb(32, 54, 76)";
+  }, undefined, { timeout: 5000 });
+  assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles"]);
   console.log("Verified isolated hover and pinned preview controls, theme transitions and the imported CSS route");
 
   const shellUrl = new URL(server.resolvedUrls.local[0]);
