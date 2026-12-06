@@ -10,6 +10,8 @@ import sys
 import time
 import tomllib
 
+from ci_policy import LEGACY_MODES, resolve_mode
+
 TARGET = 'x86_64-unknown-linux-gnu'
 REPOSITORY = 'qiyuanhuakai/dezirclip'
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,9 +110,15 @@ def authorize(root, environment, platform):
     require(root.resolve(strict=True) == workspace and temporary.is_dir(), 'Original CI workspace and temporary root required')
     event = Path(environment['GITHUB_EVENT_PATH'])
     require(event.resolve(strict=True).is_relative_to(temporary), 'Original runner dispatch event required')
-    inputs = json_value(regular(event, MAX_JSON)).get('inputs', {})
-    requested = inputs.get('linux_release_inputs')
-    require(requested is True or type(requested) is str and requested == 'true', 'Actual dispatch input must be true')
+    inputs = json_value(regular(event, MAX_JSON)).get('inputs')
+    require(isinstance(inputs, dict), 'Original dispatch inputs are required')
+    for flag in (*LEGACY_MODES, 'full_validation'):
+        if flag in inputs:
+            value = inputs[flag]
+            require(type(value) is bool or value in ('true', 'false'), 'Invalid dispatch boolean: ' + flag)
+            inputs[flag] = value is True or value == 'true'
+    mode, _ = resolve_mode('workflow_dispatch', inputs)
+    require(mode == 'linux-release-inputs', 'An explicit Linux release inputs dispatch is required')
     require(not environment.get('CARGO_BUILD_TARGET') and not environment.get('CARGO_TARGET_DIR')
             and not environment.get('RUSTFLAGS') and not environment.get('CARGO_ENCODED_RUSTFLAGS')
             and not environment.get('CARGO_BUILD_RUSTFLAGS')

@@ -4,12 +4,15 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
 
-SPEC = importlib.util.spec_from_file_location('linux_release_inputs', Path(__file__).parents[1] / 'build-linux-release-inputs.py')
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+SPEC = importlib.util.spec_from_file_location('linux_release_inputs', SCRIPTS / 'build-linux-release-inputs.py')
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
@@ -156,6 +159,33 @@ class Inputs(unittest.TestCase):
                 return self.fake_run(command, root)
             with patch.object(MODULE, 'small', side_effect=run), self.assertRaises(ValueError):
                 MODULE.authorize(self.root, self.environment, 'linux')
+
+    def test_dispatch_requires_exactly_one_explicit_linux_mode(self):
+        for inputs in (
+            {'mode': 'linux-release-inputs', 'linux_release_inputs': 'false', 'full_validation': 'true'},
+            {'mode': 'auto', 'linux_release_inputs': 'true'},
+            {'linux_release_inputs': True},
+        ):
+            with self.subTest(inputs=inputs):
+                self.event.write_text(json.dumps({'inputs': inputs}), encoding='utf-8')
+                temporary, identity = MODULE.authorize(self.root, self.environment, 'linux')
+                self.assertEqual(temporary, self.fake_runner)
+                self.assertEqual(identity['source_revision'], self.source)
+
+        for inputs in (
+            {'mode': 'linux-release-inputs', 'linux_release_inputs': 'true'},
+            {'mode': 'linux-release-inputs', 'windows_x64_mygo_test_package': 'true'},
+            {'mode': 'linux-release-inputs', 'linux_release_inputs': 0},
+            {'mode': 'full'},
+            {'mode': 'auto'},
+            {},
+        ):
+            with self.subTest(inputs=inputs):
+                self.event.write_text(json.dumps({'inputs': inputs}), encoding='utf-8')
+                self.calls.clear()
+                with self.assertRaises(ValueError):
+                    MODULE.authorize(self.root, self.environment, 'linux')
+                self.assertEqual(self.calls, [])
 
     def test_surface_rejects_old_identity_unverified_runtime_wrong_toolkit_or_bytes(self):
         changes = [lambda p: p['expected'].update(source_revision='b' * 40),
