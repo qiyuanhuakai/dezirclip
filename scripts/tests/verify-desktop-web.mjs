@@ -33,6 +33,15 @@ try {
       timestamp: 1_700_000_000 - id, source_app: "Smoke fixture", tags: [], host_instance_id: "web-smoke",
     });
     const thumbnails = params.has("thumbnails");
+    const appearanceFixture = params.has("appearance-files") ? {
+      theme: theme, color: "dark", background: "", files: [], calls: [],
+      importPending: null, rejectImport: false, backgroundSize: 4,
+    } : null;
+    window.__dezirclipSmokeAppearanceFiles = appearanceFixture;
+    const fixtureTheme = {
+      format: "dezirclip-theme", version: 1, id: "orchard-paper", name: "Orchard Paper", base: "mica",
+      css: "body.theme-custom .theme-manager-heading .btn-icon { border-radius: 17px !important; }",
+    };
     const ocrHistory = params.has("ocr-history");
     const pagedHistory = params.has("paged-history");
     const pinReorder = params.has("pin-reorder");
@@ -249,6 +258,42 @@ try {
       transformCallback(callback) { callbacks.set(++listenerId, callback); return listenerId; },
       unregisterCallback(id) { callbacks.delete(id); },
       invoke: async (command, args) => {
+        if (appearanceFixture) {
+          const appearance = appearanceFixture;
+          if (command === "get_custom_themes") return appearance.files;
+          if (command === "plugin:dialog|open") {
+            return args.options.filters[0].extensions.includes("json") ? "/fixture/orchard-paper.json" : "/fixture/wallpaper.png";
+          }
+          if (command === "plugin:dialog|save" && args.options.defaultPath === "orchard-paper.json") {
+            return "/fixture/exported-orchard-paper.json";
+          }
+          if ((command === "plugin:dialog|message" || command === "plugin:dialog|ask") &&
+            args.title === fixtureTheme.name) return "Yes";
+          if (command === "import_custom_theme") {
+            appearance.calls.push({ action: "import", ...args });
+            if (appearance.rejectImport) throw new Error("Fixture theme rejected");
+            await new Promise(resolve => { appearance.importPending = resolve; });
+            appearance.files = [fixtureTheme];
+            return fixtureTheme;
+          }
+          if (command === "export_custom_theme" || command === "delete_custom_theme") {
+            appearance.calls.push({ action: command, ...args });
+            if (command === "delete_custom_theme") appearance.files = [];
+            return null;
+          }
+          if (command === "get_file_size" && args.path === "/fixture/wallpaper.png") {
+            return { size: appearance.backgroundSize };
+          }
+          if (command === "save_setting") {
+            const property = { "app.theme": "theme", "app.color_mode": "color", "app.custom_background": "background" }[args.key];
+            if (property) {
+              if (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch) throw new Error("Wrong setting authority");
+              appearance[property] = args.value;
+              appearance.calls.push({ action: "save", key: args.key, value: args.value });
+              return null;
+            }
+          }
+        }
         if (command === "get_platform_info" && shellCase) {
           return { is_windows_11: shellCase === "windows-mica", is_linux: shellCase !== "windows-mica" };
         }
@@ -411,6 +456,11 @@ try {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
             } : {}),
             ...(shellCase === "windows-mica" ? { "app.surface_opacity": "40" } : {}),
+            ...(appearanceFixture ? {
+              "app.theme": appearanceFixture.theme, "app.color_mode": appearanceFixture.color,
+              "app.custom_background": appearanceFixture.background,
+              "app.custom_themes": JSON.stringify(appearanceFixture.files),
+            } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
             ...(tagLibrary ? { "app.tag_manager_enabled": "true" } : {}),
@@ -2340,6 +2390,56 @@ try {
   await ordinary.first().waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await running.isVisible(), true);
   console.log("Verified separate notice lifetimes, progress updates, focus, scoped paint, and imported notification CSS");
+
+  const themeFilesURL = new URL(server.resolvedUrls.local[0]);
+  themeFilesURL.searchParams.set("appearance-files", "1");
+  await page.goto(themeFilesURL.href);
+  await settings.click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  const themeManager = page.getByRole("region", { name: "Visual Theme" });
+  const builtins = themeManager.getByRole("group", { name: "Built-in themes" });
+  const importTheme = themeManager.getByRole("button", { name: "Import theme" });
+  await importTheme.waitFor();
+  assert.equal(await builtins.getByRole("button", { pressed: true }).count(), 1);
+  assert.equal(await builtins.locator(".deziro-button").count(), 6);
+  await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.rejectImport = true; });
+  await importTheme.press("Enter");
+  await themeManager.getByRole("alert").filter({ hasText: "Fixture theme rejected" }).waitFor();
+  await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.rejectImport = false; });
+  await importTheme.press("Space");
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeAppearanceFiles.importPending === "function");
+  assert.equal(await themeManager.getAttribute("aria-busy"), "true");
+  assert.equal(await builtins.getByRole("button").count(), 6);
+  assert.equal(await builtins.locator("button:enabled").count(), 0);
+  await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.importPending());
+  const importedChoice = themeManager.getByRole("group", { name: "Imported themes" }).getByRole("button", { name: "Orchard Paper" });
+  await importedChoice.waitFor();
+  await themeManager.getByRole("status").filter({ hasText: "Theme imported" }).waitFor();
+  assert.equal(await importedChoice.getAttribute("aria-pressed"), "true");
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
+    getComputedStyle(document.querySelector(".theme-manager-heading button")).borderRadius === "17px");
+  await themeManager.getByRole("button", { name: "Export theme" }).press("Enter");
+  await themeManager.getByRole("status").filter({ hasText: "Theme exported" }).waitFor();
+  await themeManager.getByRole("button", { name: "Delete theme" }).press("Enter");
+  await importedChoice.waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.__dezirclipSmokeAppearanceFiles.theme === "mica");
+  assert.equal(await builtins.getByRole("button", { name: "Mica", exact: true }).getAttribute("aria-pressed"), "true");
+  const background = page.locator(".settings-background");
+  await background.getByRole("button", { name: "Choose Background" }).press("Enter");
+  await background.getByText("wallpaper.png", { exact: true }).waitFor();
+  await background.getByRole("button", { name: "Clear Background" }).press("Space");
+  await background.getByText("wallpaper.png", { exact: true }).waitFor({ state: "detached" });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls), [
+    { action: "import", path: "/fixture/orchard-paper.json" },
+    { action: "import", path: "/fixture/orchard-paper.json" },
+    { action: "save", key: "app.theme", value: "custom:orchard-paper" },
+    { action: "export_custom_theme", id: "orchard-paper", path: "/fixture/exported-orchard-paper.json" },
+    { action: "delete_custom_theme", id: "orchard-paper" },
+    { action: "save", key: "app.theme", value: "mica" },
+    { action: "save", key: "app.custom_background", value: "/fixture/wallpaper.png" },
+    { action: "save", key: "app.custom_background", value: "" },
+  ]);
+  console.log("Verified theme import failure and busy state, custom styling, export, deletion and authorized background writes");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

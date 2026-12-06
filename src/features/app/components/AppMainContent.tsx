@@ -317,6 +317,8 @@ const AppMainContent = ({
         className="settings-view"
         data-settings-theme={scopedTheme}
         data-settings-mode={scopedTheme ? appearanceMode : undefined}
+        data-action-theme={scopedTheme}
+        data-action-mode={scopedTheme ? appearanceMode : undefined}
         style={{
           ...settingsStyle,
           display: showSettings ? "flex" : "none",

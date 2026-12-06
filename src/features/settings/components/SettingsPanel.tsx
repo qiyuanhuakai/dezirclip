@@ -13,6 +13,7 @@ import "../../../styles/main-settings.css";
 import "../../../styles/main-settings-choices.css";
 import "../../../styles/main-settings-adjustments.css";
 import "../../../styles/main-settings-backup.css";
+import "../../../styles/main-settings-appearance.css";
 
 const SettingsPanel = (props: SettingsPanelProps) => {
     const { t, handleResetSettings } = props;

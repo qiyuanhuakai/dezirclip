@@ -1,22 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 .main-status-bars {
   display: contents;
+  --desktop-action-base-ink: var(--main-status-ink);
+  --desktop-action-opacity-scale: var(--main-status-layer-scale);
   --main-status-font: var(--main-status-font-override, var(--main-status-font-default));
   --main-status-font-default: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
   --main-status-ink: #373737;
   --main-status-focus: #487bdb;
-  --main-import-fill: #e0e0e0;
-  --main-import-ink: var(--main-status-ink);
-  --main-import-border: #373737;
-  --main-import-border-width: 2px;
-  --main-import-shadow: 2px 2px var(--main-import-border);
-  --main-import-hover-fill: white;
-  --main-import-hover-border: var(--main-import-border);
-  --main-import-hover-shadow: 3px 3px var(--main-import-border);
-  --main-import-hover-transform: translateY(-1px);
-  --main-import-pressed-transform: translate(2px, 2px);
-  --main-import-pressed-shadow: 0 0 var(--main-import-border);
-  --main-import-transition: all .1s;
 }
 
 .main-status-bars > :is(.window-privacy-status, .main-clipboard-import) {
@@ -74,24 +64,24 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  background: var(--main-import-fill);
-  color: var(--main-import-ink);
-  border: var(--main-import-border-width) solid var(--main-import-border);
-  border-radius: var(--main-import-radius, 0);
-  box-shadow: var(--main-import-shadow);
-  transition: var(--main-import-transition);
+  background: var(--desktop-action-fill);
+  color: var(--desktop-action-ink);
+  border: var(--desktop-action-border-width) solid var(--desktop-action-border);
+  border-radius: var(--desktop-action-radius, 0);
+  box-shadow: var(--desktop-action-shadow);
+  transition: var(--desktop-action-transition);
 }
 
 .main-status-bars > .main-clipboard-import button:enabled:hover {
-  background: var(--main-import-hover-fill);
-  border-color: var(--main-import-hover-border);
-  box-shadow: var(--main-import-hover-shadow);
-  transform: var(--main-import-hover-transform);
+  background: var(--desktop-action-hover-fill);
+  border-color: var(--desktop-action-hover-border);
+  box-shadow: var(--desktop-action-hover-shadow);
+  transform: var(--desktop-action-hover-transform);
 }
 
 .main-status-bars > .main-clipboard-import button:enabled:active {
-  box-shadow: var(--main-import-pressed-shadow);
-  transform: var(--main-import-pressed-transform);
+  box-shadow: var(--desktop-action-pressed-shadow);
+  transform: var(--desktop-action-pressed-transform);
 }
 
 .main-status-bars > .main-clipboard-import button:focus-visible {
@@ -106,121 +96,35 @@
 
 .main-status-bars[data-status-theme="retro"][data-mode="dark"] {
   --main-status-ink: #ededed;
-  --main-import-fill: #383838;
-  --main-import-border: black;
-  --main-import-hover-fill: #202020;
 }
 
 .main-status-bars:is([data-status-theme="mica"], [data-status-theme="acrylic"]) {
   --main-status-font-default: "Segoe UI Variable Text", "Segoe UI", Inter, "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
-  --main-import-radius: 6px;
-  --main-import-border-width: 1px;
-  --main-import-border: rgba(128, 128, 128, .2);
-  --main-import-hover-border: rgba(128, 128, 128, .4);
-  --main-import-shadow: 0 1px 2px rgba(0, 0, 0, .05);
-  --main-import-hover-shadow: var(--main-import-shadow);
-  --main-import-pressed-shadow: var(--main-import-shadow);
-  --main-import-hover-transform: none;
-  --main-import-pressed-transform: none;
-  --main-import-transition: all .2s;
 }
 
 .main-status-bars:is([data-status-theme="mica"], [data-status-theme="acrylic"])[data-mode="dark"] {
   --main-status-ink: #f6f7fb;
-  --main-import-ink: #e8e8e8;
-  --main-import-border: rgba(255, 255, 255, .12);
-  --main-import-hover-border: rgba(255, 255, 255, .2);
-}
-
-.main-status-bars[data-status-theme="mica"] {
-  --main-import-fill: rgba(255, 255, 255, .4);
-  --main-import-hover-fill: rgba(255, 255, 255, .7);
-}
-
-.main-status-bars[data-status-theme="mica"][data-mode="dark"] {
-  --main-import-fill: rgba(255, 255, 255, .05);
-  --main-import-hover-fill: rgba(255, 255, 255, .12);
-}
-
-.main-status-bars[data-status-theme="acrylic"] {
-  --main-import-fill: rgba(255, 255, 255, .32);
-  --main-import-hover-fill: rgba(255, 255, 255, .62);
-}
-
-.main-status-bars[data-status-theme="acrylic"][data-mode="dark"] {
-  --main-import-fill: rgba(255, 255, 255, .04);
-  --main-import-hover-fill: rgba(255, 255, 255, .1);
 }
 
 .main-status-bars:is([data-status-theme="macos"], [data-status-theme="liquid-glass"]) {
   --main-status-font-default: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
   --main-status-ink: #1d1d1f;
   --main-status-focus: #0a84ff;
-  --main-import-radius: 9px;
 }
 
 .main-status-bars:is([data-status-theme="macos"], [data-status-theme="liquid-glass"])[data-mode="dark"] {
   --main-status-ink: #f5f5f7;
 }
 
-.main-status-bars[data-status-theme="macos"] {
-  --main-import-fill: rgba(255, 255, 255, .7);
-  --main-import-border: rgba(60, 60, 67, .24);
-  --main-import-hover-fill: rgba(10, 132, 255, .08);
-  --main-import-hover-border: rgba(10, 132, 255, .24);
-  --main-import-shadow: none;
-  --main-import-hover-shadow: none;
-  --main-import-pressed-shadow: none;
-}
-
-.main-status-bars[data-status-theme="macos"][data-mode="dark"] {
-  --main-import-fill: rgba(61, 64, 74, .72);
-  --main-import-border: rgba(255, 255, 255, .14);
-  --main-import-hover-fill: rgba(86, 89, 99, .9);
-  --main-import-hover-border: rgba(112, 191, 255, .5);
-}
-
-.main-status-bars[data-status-theme="liquid-glass"] {
-  --main-import-fill: rgba(255, 255, 255, calc(.85 * var(--main-status-layer-scale, 1)));
-  --main-import-border: rgba(60, 60, 67, .12);
-  --main-import-hover-fill: rgba(0, 0, 0, .04);
-  --main-import-hover-border: rgba(60, 60, 67, .18);
-  --main-import-shadow: inset 0 1px rgba(255, 255, 255, .5), inset 0 -1px rgba(0, 0, 0, .03);
-  --main-import-hover-shadow: var(--main-import-shadow);
-  --main-import-pressed-shadow: var(--main-import-shadow);
-  --main-import-transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
-}
-
-.main-status-bars[data-status-theme="liquid-glass"][data-mode="dark"] {
-  --main-import-fill: rgba(40, 43, 54, calc(.92 * var(--main-status-layer-scale, 1)));
-  --main-import-border: rgba(255, 255, 255, .08);
-  --main-import-hover-fill: rgba(255, 255, 255, .06);
-  --main-import-hover-border: rgba(255, 255, 255, .14);
-  --main-import-shadow: inset 0 1px rgba(255, 255, 255, .08), inset 0 -1px rgba(0, 0, 0, .15);
-}
-
 .main-status-bars[data-status-theme="scifi"] {
   --main-status-font-default: Orbitron, Rajdhani, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
   --main-status-ink: #0a2746;
   --main-status-focus: #2de9b8;
-  --main-import-border-width: 1px;
-  --main-import-radius: 9px;
-  --main-import-fill: color-mix(in srgb, #deeffff2 86%, transparent);
-  --main-import-border: color-mix(in srgb, rgba(45, 233, 184, .4) 78%, transparent);
-  --main-import-hover-fill: color-mix(in srgb, #fffffff7 82%, transparent);
-  --main-import-hover-border: color-mix(in srgb, #80ffdb5c 78%, transparent);
-  --main-import-shadow: none;
-  --main-import-hover-shadow: none;
-  --main-import-pressed-shadow: none;
 }
 
 .main-status-bars[data-status-theme="scifi"][data-mode="dark"] {
   --main-status-ink: #dcfbff;
   --main-status-focus: #2de9ff;
-  --main-import-fill: color-mix(in srgb, #182750db 86%, transparent);
-  --main-import-border: color-mix(in srgb, #2de9ff61 78%, transparent);
-  --main-import-hover-fill: color-mix(in srgb, #091023eb 82%, transparent);
-  --main-import-hover-border: color-mix(in srgb, #76fff640 78%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

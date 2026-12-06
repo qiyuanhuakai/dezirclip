@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { SettingsThemeManager } from "@deziro/ui-react/components/SettingsAppearance";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChoiceButtons } from "@deziro/ui-react/patterns";
+import { Trash2 } from "lucide-react";
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { ask, open, save } from "../../../shared/desktop/dialog";
 import { getCustomTheme, getCustomThemes, replaceCustomThemes, subscribeCustomThemes } from "../../../shared/lib/themeCatalog";
@@ -8,6 +9,9 @@ import { themes as builtinThemes } from "../../../../design/themes.json";
 import { captureSettingsAccess } from "../../../shared/desktop/settings";
 import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createThemeFiles } from "../controller/themeFiles";
+import { SettingsTheme } from "../hooks/settingsTheme";
+import AppearanceActionButton from "./AppearanceActionButton";
+import "@deziro/ui-react/styles/components/theme-manager.css";
 
 type Props = {
   t: (key: string) => string;
@@ -23,6 +27,7 @@ const refreshThemes = async (isCurrent: () => boolean) => {
 
 const ThemeManager = ({ t, theme, setTheme, saveAppSetting }: Props) => {
   const themes = useSyncExternalStore(subscribeCustomThemes, getCustomThemes);
+  const appearance = useContext(SettingsTheme) ? "scoped" : "desktop";
   const [controller] = useState(createThemeFiles);
   const view = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const currentTheme = useRef(theme);
@@ -68,15 +73,35 @@ const ThemeManager = ({ t, theme, setTheme, saveAppSetting }: Props) => {
   };
   const full = themes.length >= MAX_CUSTOM_THEMES;
   const error = view.error === null ? "" : [t("theme_operation_failed"), view.error].filter(Boolean).join(" ");
-  return <SettingsThemeManager label={t("visual_theme")} builtinLabel={t("theme_builtin")} importedLabel={t("theme_custom")}
-    value={theme} disabled={view.busy} importDisabled={full}
-    builtins={builtinThemes.map(({ id, labelKey }) => ({ value: id, label: t(labelKey) }))}
-    imported={themes.map(item => ({ value: `custom:${item.id}`, label: item.name }))}
-    importLabel={t("theme_import")} exportLabel={t("theme_export")} removeLabel={t("theme_delete")}
-    limitMessage={full ? t("theme_limit_reached") : undefined} error={error} notice={view.notice ? t(view.notice) : ""} onChange={choose}
-    onImport={() => change({ kind: "import" })}
-    onExport={() => selected && change({ kind: "export", theme: selected })}
-    onRemove={() => selected && change({ kind: "remove", theme: selected })} />;
+  const label = t("visual_theme");
+  const removeLabel = t("theme_delete");
+  return <section className="theme-manager" aria-label={label} aria-busy={view.busy}>
+    <div className="theme-manager-heading">
+      <span className="item-label">{label}</span>
+      <div className="theme-manager-actions">
+        <AppearanceActionButton disabled={view.busy || full} onClick={() => change({ kind: "import" })}>
+          {t("theme_import")}
+        </AppearanceActionButton>
+      </div>
+    </div>
+    <ChoiceButtons appearance={appearance} className="theme-choices appearance-choices" label={t("theme_builtin")} value={theme}
+      options={builtinThemes.map(({ id, labelKey }) => ({ value: id, label: t(labelKey) }))} disabled={view.busy} onChange={choose} />
+    {themes.length > 0 && <ChoiceButtons appearance={appearance} className="theme-custom-list appearance-choices" label={t("theme_custom")}
+      value={theme} options={themes.map(item => ({ value: `custom:${item.id}`, label: item.name }))}
+      disabled={view.busy} onChange={choose} />}
+    {selected && <div className="theme-manager-actions" aria-label={selected.name}>
+      <AppearanceActionButton disabled={view.busy} onClick={() => change({ kind: "export", theme: selected })}>
+        {t("theme_export")}
+      </AppearanceActionButton>
+      <AppearanceActionButton aria-label={removeLabel} title={removeLabel} danger
+        disabled={view.busy} onClick={() => change({ kind: "remove", theme: selected })}>
+        <Trash2 size={14} aria-hidden="true" /><span>{removeLabel}</span>
+      </AppearanceActionButton>
+    </div>}
+    {full && <p className="theme-manager-hint">{t("theme_limit_reached")}</p>}
+    {error && <p className="theme-operation-error" role="alert">{error}</p>}
+    {view.notice && <p className="theme-manager-hint" role="status">{t(view.notice)}</p>}
+  </section>;
 };
 
 export default ThemeManager;

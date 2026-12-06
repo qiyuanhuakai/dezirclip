@@ -2,19 +2,20 @@ import { fontMainSetting, fontMonoSetting } from "../../../../shared/protocol/se
 import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
-import { SettingsBackground } from "@deziro/ui-react/components/SettingsAppearance";
+import { ChoiceButtons } from "@deziro/ui-react/patterns";
 import { SettingHelp } from "../SettingHelp";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { open, message } from "../../../../shared/desktop/dialog";
 import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
-import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
 import type { Locale } from "../../../../shared/types";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import SettingsComboBox from "../SettingsComboBox";
 import { shouldRequestSystemFonts } from "../../utils/systemFontLoading";
 import ThemeManager from "../ThemeManager";
+import BackgroundSetting from "../BackgroundSetting";
+import { SettingsTheme } from "../../hooks/settingsTheme";
 import { supportsCustomBackground } from "../../../../shared/lib/themeRuntime";
 import { getCustomThemes, subscribeCustomThemes } from "../../../../shared/lib/themeCatalog";
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
@@ -122,6 +123,7 @@ const AppearanceSettingsGroup = ({
     setSurfaceOpacity,
     saveAppSetting
 }: AppearanceSettingsGroupProps) => {
+    const choiceAppearance = useContext(SettingsTheme) ? "scoped" : "desktop";
     useSyncExternalStore(subscribeCustomThemes, getCustomThemes);
     const { preferences: previewPreferences, ready: previewReady, error: previewLoadError, reload: reloadPreviewPreferences } = usePreviewPreferences();
     const [previewSettings] = useState(createPreviewSettings);
@@ -205,7 +207,7 @@ const AppearanceSettingsGroup = ({
                 <div className="item-label-group" style={{ marginBottom: '8px' }}>
                     <span className="item-label">{t('color_mode')}</span>
                 </div>
-                <SettingsChoices label={t('color_mode')} value={colorMode}
+                <ChoiceButtons appearance={choiceAppearance} className="appearance-choices" label={t('color_mode')} value={colorMode}
                     options={[
                         { value: 'system', label: t('mode_system') },
                         { value: 'light', label: t('mode_light') },
@@ -218,7 +220,7 @@ const AppearanceSettingsGroup = ({
                 <div className="item-label-group" style={{ marginBottom: '8px' }}>
                     <span className="item-label">{t('language')}</span>
                 </div>
-                <SettingsChoices<Locale> label={t('language')} value={language}
+                <ChoiceButtons<Locale> appearance={choiceAppearance} className="appearance-choices" label={t('language')} value={language}
                     options={[{ value: 'zh', label: '简体' }, { value: 'tw', label: '繁體' }, { value: 'en', label: 'English' }]}
                     onChange={value => { setLanguage(value); saveAppSetting('language', value); }} />
             </SettingsField>
@@ -343,7 +345,7 @@ const AppearanceSettingsGroup = ({
 
             {supportsCustomBackground(theme) && (
                 <>
-                    <SettingsBackground label={t("custom_background")} clearLabel={t("clear_background")}
+                    <BackgroundSetting label={t("custom_background")} clearLabel={t("clear_background")}
                         chooseLabel={t(customBackground ? "change_background" : "choose_background")}
                         filename={customBackground.split(/[/\\]/).pop()}
                         disabled={backgroundBusy} onChoose={() => void changeBackground("choose")}
@@ -368,7 +370,7 @@ const AppearanceSettingsGroup = ({
                                 />
                             </div>
                         )}
-                    </SettingsBackground>
+                    </BackgroundSetting>
 
                     <NativeFeatureBoundary t={t}>
                     <SettingsField stacked>

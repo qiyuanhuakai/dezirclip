@@ -40,7 +40,8 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
     "--main-status-layer-scale": Number.isFinite(surfaceOpacity)
       ? Math.min(100, Math.max(0, surfaceOpacity)) / 65 : undefined,
   } as CSSProperties;
-  return <div className="main-status-bars" data-status-theme={theme} data-mode={mode} style={style}>
+  return <div className="main-status-bars" data-status-theme={theme} data-mode={mode}
+    data-action-theme={theme} data-action-mode={mode} style={style}>
     <PrivacyStatusBanner t={t} scoped />
     {clipboardImport && <StatusActions variant="message" className="main-clipboard-import" status={clipboardImport.notice}
       leading={<Button disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>} />}

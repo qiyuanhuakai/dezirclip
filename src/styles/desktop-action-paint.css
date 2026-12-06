@@ -1,0 +1,119 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+[data-action-theme] {
+  --desktop-action-fill: #e0e0e0;
+  --desktop-action-ink: var(--desktop-action-base-ink);
+  --desktop-action-border: #373737;
+  --desktop-action-border-width: 2px;
+  --desktop-action-shadow: 2px 2px var(--desktop-action-border);
+  --desktop-action-hover-fill: white;
+  --desktop-action-hover-border: var(--desktop-action-border);
+  --desktop-action-hover-shadow: 3px 3px var(--desktop-action-border);
+  --desktop-action-hover-transform: translateY(-1px);
+  --desktop-action-pressed-transform: translate(2px, 2px);
+  --desktop-action-pressed-shadow: 0 0 var(--desktop-action-border);
+  --desktop-action-transition: all .1s;
+}
+
+[data-action-theme="retro"][data-action-mode="dark"] {
+  --desktop-action-fill: #383838;
+  --desktop-action-border: black;
+  --desktop-action-hover-fill: #202020;
+}
+
+:is([data-action-theme="mica"], [data-action-theme="acrylic"]) {
+  --desktop-action-radius: 6px;
+  --desktop-action-border-width: 1px;
+  --desktop-action-border: rgba(128, 128, 128, .2);
+  --desktop-action-hover-border: rgba(128, 128, 128, .4);
+  --desktop-action-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+  --desktop-action-hover-shadow: var(--desktop-action-shadow);
+  --desktop-action-pressed-shadow: var(--desktop-action-shadow);
+  --desktop-action-hover-transform: none;
+  --desktop-action-pressed-transform: none;
+  --desktop-action-transition: all .2s;
+}
+
+:is([data-action-theme="mica"], [data-action-theme="acrylic"])[data-action-mode="dark"] {
+  --desktop-action-ink: #e8e8e8;
+  --desktop-action-border: rgba(255, 255, 255, .12);
+  --desktop-action-hover-border: rgba(255, 255, 255, .2);
+}
+
+[data-action-theme="mica"] {
+  --desktop-action-fill: rgba(255, 255, 255, .4);
+  --desktop-action-hover-fill: rgba(255, 255, 255, .7);
+}
+
+[data-action-theme="mica"][data-action-mode="dark"] {
+  --desktop-action-fill: rgba(255, 255, 255, .05);
+  --desktop-action-hover-fill: rgba(255, 255, 255, .12);
+}
+
+[data-action-theme="acrylic"] {
+  --desktop-action-fill: rgba(255, 255, 255, .32);
+  --desktop-action-hover-fill: rgba(255, 255, 255, .62);
+}
+
+[data-action-theme="acrylic"][data-action-mode="dark"] {
+  --desktop-action-fill: rgba(255, 255, 255, .04);
+  --desktop-action-hover-fill: rgba(255, 255, 255, .1);
+}
+
+:is([data-action-theme="macos"], [data-action-theme="liquid-glass"]) {
+  --desktop-action-radius: 9px;
+}
+
+[data-action-theme="macos"] {
+  --desktop-action-fill: rgba(255, 255, 255, .7);
+  --desktop-action-border: rgba(60, 60, 67, .24);
+  --desktop-action-hover-fill: rgba(10, 132, 255, .08);
+  --desktop-action-hover-border: rgba(10, 132, 255, .24);
+  --desktop-action-shadow: none;
+  --desktop-action-hover-shadow: none;
+  --desktop-action-pressed-shadow: none;
+}
+
+[data-action-theme="macos"][data-action-mode="dark"] {
+  --desktop-action-fill: rgba(61, 64, 74, .72);
+  --desktop-action-border: rgba(255, 255, 255, .14);
+  --desktop-action-hover-fill: rgba(86, 89, 99, .9);
+  --desktop-action-hover-border: rgba(112, 191, 255, .5);
+}
+
+[data-action-theme="liquid-glass"] {
+  --desktop-action-fill: rgba(255, 255, 255, calc(.85 * var(--desktop-action-opacity-scale, 1)));
+  --desktop-action-border: rgba(60, 60, 67, .12);
+  --desktop-action-hover-fill: rgba(0, 0, 0, .04);
+  --desktop-action-hover-border: rgba(60, 60, 67, .18);
+  --desktop-action-shadow: inset 0 1px rgba(255, 255, 255, .5), inset 0 -1px rgba(0, 0, 0, .03);
+  --desktop-action-hover-shadow: var(--desktop-action-shadow);
+  --desktop-action-pressed-shadow: var(--desktop-action-shadow);
+  --desktop-action-transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+[data-action-theme="liquid-glass"][data-action-mode="dark"] {
+  --desktop-action-fill: rgba(40, 43, 54, calc(.92 * var(--desktop-action-opacity-scale, 1)));
+  --desktop-action-border: rgba(255, 255, 255, .08);
+  --desktop-action-hover-fill: rgba(255, 255, 255, .06);
+  --desktop-action-hover-border: rgba(255, 255, 255, .14);
+  --desktop-action-shadow: inset 0 1px rgba(255, 255, 255, .08), inset 0 -1px rgba(0, 0, 0, .15);
+}
+
+[data-action-theme="scifi"] {
+  --desktop-action-border-width: 1px;
+  --desktop-action-radius: 9px;
+  --desktop-action-fill: color-mix(in srgb, #deeffff2 86%, transparent);
+  --desktop-action-border: color-mix(in srgb, rgba(45, 233, 184, .4) 78%, transparent);
+  --desktop-action-hover-fill: color-mix(in srgb, #fffffff7 82%, transparent);
+  --desktop-action-hover-border: color-mix(in srgb, #80ffdb5c 78%, transparent);
+  --desktop-action-shadow: none;
+  --desktop-action-hover-shadow: none;
+  --desktop-action-pressed-shadow: none;
+}
+
+[data-action-theme="scifi"][data-action-mode="dark"] {
+  --desktop-action-fill: color-mix(in srgb, #182750db 86%, transparent);
+  --desktop-action-border: color-mix(in srgb, #2de9ff61 78%, transparent);
+  --desktop-action-hover-fill: color-mix(in srgb, #091023eb 82%, transparent);
+  --desktop-action-hover-border: color-mix(in srgb, #76fff640 78%, transparent);
+}
