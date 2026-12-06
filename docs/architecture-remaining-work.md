@@ -1501,7 +1501,7 @@ SHA-256 为 `f066c942eec1d0a5c3749643a4413efd2327b315c7fb57624bf24b7aa4af45de`�
 Deziro UI 提交 `12217468` 从 `patterns` 提供 `ToastStack` 和 `ProgressToastStack`。
 DezirClip 提交 `37900cb1` 用它们渲染普通通知和三种进度状态，产品继续管理显示时长、文案和窗口位置。
 同一时刻的两条普通通知使用各自的标识。进度百分比可由无障碍 API 读取，错误可通过本地化按钮关闭。
-导入 CSS 继续使用原有通知类。主窗口的隐私状态条与剪贴板导入条仍有全局样式依赖。
+导入 CSS 继续使用原有通知类。隐私状态条与剪贴板导入条见 [G5 隐私状态与剪贴板导入](#g5-隐私状态与剪贴板导入)。
 
 - 生产浏览器分别模拟 Linux 与 Windows 11，比较六套主题的浅色和深色，共 24 组。
   普通通知和进度通知的颜色、材质、尺寸、圆角、边框、字体与原版一致。移除文档主题类，
@@ -1516,6 +1516,29 @@ DezirClip 提交 `37900cb1` 用它们渲染普通通知和三种进度状态，�
 
 原始对照、平台记录和验收脚本归档为 `g5-notifications-37900cb1.zip`。
 SHA-256 为 `b585c815680456a73a0ee223a98fc1eef79dc61f2d7e456571567d8ea2bad530`。
+
+### G5 隐私状态与剪贴板导入
+
+Deziro UI 提交 `99c33dd9` 为 `StatusActions` 增加行内状态和前置操作。
+DezirClip 提交 `21fbf224` 在主窗口及独立快速粘贴文档消费新入口。Host 继续管理
+隐私 epoch。应用继续决定何时允许导入、刷新状态和结束会话。导入主题继续使用原有
+通知栏与按钮类。
+
+- 生产浏览器分别模拟 Linux 和 Windows 11，对照六套主题的深浅色，共 24 组。
+  状态栏的布局、按钮底色、字体和悬浮及键盘聚焦样式与迁移前一致。移除全局
+  主题类并替换全局颜色后，局部样式仍然生效。
+- Windows WebView2 使用私有 Service，X11 WebKitGTK 使用 Embedded Host。两者均
+  验证了主窗口和独立快速粘贴文档中的可聚焦操作，点击后 Host epoch 前进并移除状态栏。
+  Windows 也复验了导入 CSS。
+- 在缺少 Data Control 的独立 Weston 13 会话中，实际 Wayland 窗口通过导入按钮读取
+  系统剪贴板。应用显示保存成功，隔离数据库中核对到一条完整的合成记录。生产浏览器
+  另外验证了等待期间阻止重复提交、隐私会话期间隐藏导入入口，以及状态读取失败后的重试。
+- 656 项单元测试、生产构建和独立蓝图应用消费均通过。产品开发 CI 首轮用时 3 分 38 秒。
+  [组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47661311685)
+  · [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47661985260)
+
+原始对照、合成数据验收记录和脚本归档为 `g5-status-bars-21fbf224.zip`。
+SHA-256 为 `7c3437b1a9c5b82604d6d034483af4120999ce128a97fadcf7bbddbe950ca157`。
 
 ### G5 Tauri 设置页布局和导航
 
