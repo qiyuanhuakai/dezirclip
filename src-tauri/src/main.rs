@@ -450,20 +450,14 @@ fn main() {
             app::commands::screenshot_cmd::present_region_capture,
             app::commands::screenshot_cmd::hide_region_select,
             app::commands::screenshot_cmd::show_region_selector,
-            #[cfg(target_os = "windows")]
-            infrastructure::windows_api::apps::get_system_default_app,
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            app::commands::get_application_catalog,
             #[cfg(target_os = "windows")]
             infrastructure::windows_api::apps::get_executable_icon,
             #[cfg(target_os = "windows")]
-            infrastructure::windows_api::apps::scan_installed_apps,
-            #[cfg(target_os = "windows")]
             infrastructure::windows_api::apps::get_associated_apps,
             #[cfg(target_os = "linux")]
-            infrastructure::linux_api::apps::get_system_default_app,
-            #[cfg(target_os = "linux")]
             infrastructure::linux_api::apps::get_executable_icon,
-            #[cfg(target_os = "linux")]
-            infrastructure::linux_api::apps::scan_installed_apps,
             #[cfg(target_os = "linux")]
             infrastructure::linux_api::apps::get_associated_apps
         ])

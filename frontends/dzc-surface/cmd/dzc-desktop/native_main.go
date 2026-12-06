@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/charactersend"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clipboardimport"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/defaultapps"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
@@ -112,7 +113,7 @@ type nativeMain struct {
 	queueCountVisible     bool
 	waylandPlatform       *application.PlatformReport
 	waylandPlatformReady  bool
-	applications          nativeApplicationCatalog
+	applications          defaultapps.Catalog
 	profile               profilemove.Controller
 	buildDetailsOpen      bool
 	updater               updates.Controller
@@ -168,6 +169,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.ocrEngineLoading = false
 	if !keepView {
 		n.ocrEngine, n.ocrEngineFailed = nil, false
+		n.applications.Retire()
 	}
 	n.cardTagColors, n.readingTagColors = nil, false
 	n.mutating = n.profile.Locked() || n.winV.Changing() || n.restartingAdmin

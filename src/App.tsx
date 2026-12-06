@@ -137,8 +137,6 @@ const App = () => {
     setPersistentLimit,
     appSettings,
     setAppSettings,
-    setDefaultApps,
-    setInstalledApps,
     setDataPath,
     hotkey,
     setHotkey,
@@ -480,13 +478,7 @@ const App = () => {
     }
   }, [tagManagerEnabled, showTagManager, setShowTagManager]);
 
-  useAppBootstrap({
-    showSettings,
-    setDataPath,
-    setInstalledApps,
-    setAutoStart,
-    setDefaultApps
-  });
+  useAppBootstrap({ setDataPath, setAutoStart });
 
   useWindowPinnedListener({
     onPinnedChange: setIsWindowPinned

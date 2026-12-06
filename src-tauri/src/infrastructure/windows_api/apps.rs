@@ -4,11 +4,6 @@ use std::os::windows::process::CommandExt;
 use std::process::Command;
 
 #[tauri::command]
-pub async fn scan_installed_apps() -> AppResult<Vec<AppInfo>> {
-    apps::scan_installed_apps().map_err(|e| AppError::Internal(e.to_string()))
-}
-
-#[tauri::command]
 pub async fn get_associated_apps(extension: String) -> AppResult<Vec<AppInfo>> {
     let ext = if extension.starts_with('.') {
         extension.clone()
@@ -81,11 +76,6 @@ pub async fn get_associated_apps(extension: String) -> AppResult<Vec<AppInfo>> {
     }
 
     Ok(Vec::new())
-}
-
-#[tauri::command]
-pub fn get_system_default_app(content_type: String) -> AppResult<String> {
-    apps::get_system_default_app(content_type).map_err(|e| AppError::Internal(e.to_string()))
 }
 
 #[tauri::command]

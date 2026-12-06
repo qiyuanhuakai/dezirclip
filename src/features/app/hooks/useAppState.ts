@@ -4,7 +4,7 @@ import { useCallback, useState, type SetStateAction } from "react";
 import { updateRecordingTarget, type RecordingTarget } from "../../../shared/lib/recordingTarget";
 import type { Locale } from "../../../shared/types";
 import { DEFAULT_RICH_TEXT_SNAPSHOT_CACHE } from "../../../shared/lib/richTextSnapshotCache";
-import type { AppState, DefaultAppsMap, InstalledAppOption } from "../types";
+import type { AppState } from "../types";
 import { createCollapsedSettingsGroups } from "../../settings/utils/settingsLayout";
 import { readMainControlSettings } from "../../settings/controller/mainControlSettings";
 import { privacyProtectionEnabled } from "../../settings/controller/privacyProtectionSettings";
@@ -27,8 +27,6 @@ export const useAppState = (): AppState => {
   const [persistentLimitEnabled, setPersistentLimitEnabled] = useState(true);
   const [persistentLimit, setPersistentLimit] = useState<number>(1000);
   const [appSettings, setAppSettings] = useState<Record<string, string>>({});
-  const [defaultApps, setDefaultApps] = useState<DefaultAppsMap>({});
-  const [installedApps, setInstalledApps] = useState<InstalledAppOption[]>([]);
   const [dataPath, setDataPath] = useState<string>("");
   const [hotkey, setHotkey] = useState<string>("Alt+C");
   const [sequentialHotkey, setSequentialHotkey] = useState<string>("Alt+V");
@@ -126,10 +124,6 @@ export const useAppState = (): AppState => {
     appSettings,
     ...readMainControlSettings(appSettings),
     setAppSettings,
-    defaultApps,
-    setDefaultApps,
-    installedApps,
-    setInstalledApps,
     dataPath,
     setDataPath,
     hotkey,

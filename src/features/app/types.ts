@@ -4,8 +4,6 @@ import type { Locale } from "../../shared/types";
 
 export type StateSetter<T> = Dispatch<SetStateAction<T>>;
 
-export type InstalledAppOption = { label: string; value: string };
-export type DefaultAppsMap = Record<string, string>;
 
 export interface AppState {
   showSettings: boolean;
@@ -44,10 +42,6 @@ export interface AppState {
   setPersistentLimit: StateSetter<number>;
   appSettings: Record<string, string>;
   setAppSettings: StateSetter<Record<string, string>>;
-  defaultApps: DefaultAppsMap;
-  setDefaultApps: StateSetter<DefaultAppsMap>;
-  installedApps: InstalledAppOption[];
-  setInstalledApps: StateSetter<InstalledAppOption[]>;
   dataPath: string;
   setDataPath: StateSetter<string>;
   hotkey: string;

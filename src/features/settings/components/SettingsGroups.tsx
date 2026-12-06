@@ -220,9 +220,8 @@ const SettingsGroups = ({
                     t={t}
                     collapsed={isCollapsed("default_apps")}
                     onToggle={toggle("default_apps")}
-                    installedApps={settings.installedApps}
+                    shown={shown("default_apps")}
                     appSettings={settings.appSettings}
-                    defaultApps={settings.defaultApps}
                     saveAppSetting={saveAppSetting}
                 />
             </div>

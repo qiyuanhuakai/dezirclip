@@ -130,6 +130,7 @@ try {
       "app.font_mono": params.has("history-fonts") ? "Fixture Mono" : "", "app.text": "",
     };
     window.__dezirclipSmokeSelectWrites = selectWrites;
+    window.__dezirclipSmokeApplicationReads = 0;
     let releaseDefaultAppWrite;
     window.__dezirclipSmokeReleaseDefaultAppWrite = () => releaseDefaultAppWrite?.();
     const mainControls = params.has("main-controls") ? {
@@ -518,10 +519,17 @@ try {
           { family: "Orchard Sans", is_mono: false, path: "" },
           { family: "Cinder Mono", is_mono: true, path: "" },
         ];
-        if (command === "scan_installed_apps") return [
-          { name: "果园编辑器", path: "/fixture/orchard-editor" },
-          { name: "Fixture Viewer", path: "/fixture/viewer" },
-        ];
+        if (command === "get_application_catalog") {
+          window.__dezirclipSmokeApplicationReads++;
+          const defaults = { text: "", rich_text: "", image: "System Viewer", video: "", code: "", url: "" };
+          if (params.has("partial-application-catalog") && window.__dezirclipSmokeApplicationReads === 1) {
+            return { installed: null, defaults };
+          }
+          return { defaults, installed: [
+            { name: "果园编辑器", path: "/fixture/orchard-editor" },
+            { name: "Fixture Viewer", path: "/fixture/viewer" },
+          ] };
+        }
         if (command === "get_cli_info") return {
           cli_path: "/fixture/current/dzc", cli_version: "1.0.0", skill_path: "/fixture/skills/dzc-cli",
           theme_skill_path: null, cli_on_path: cliReady || cliConflict, cli_registered_for_user: cliReady,
@@ -1367,7 +1375,11 @@ try {
     { key: "app.font_main", value: "Orchard Sans" },
     { key: "app.font_mono", value: "Cinder Mono" },
   ]);
-  await page.getByRole("button", { name: "Default Applications", exact: true }).click();
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeApplicationReads), 0,
+    "Other settings pages must leave the application scan idle");
+  const defaultAppsGroup = page.getByRole("button", { name: "Default Applications", exact: true });
+  await defaultAppsGroup.click();
+  await page.waitForFunction(() => window.__dezirclipSmokeApplicationReads === 1);
   const textApplication = page.getByRole("combobox", { name: "Text", exact: true });
   await textApplication.fill("果园");
   const matchingApplication = page.locator(".settings-view").getByRole("option", { name: "果园编辑器", exact: true });
@@ -1391,6 +1403,15 @@ try {
   await matchingApplication.waitFor();
   assert.equal(await matchingApplication.getAttribute("aria-selected"), "true");
   await page.keyboard.press("Escape");
+  if (await defaultAppsGroup.getAttribute("aria-current") !== null) {
+    await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  } else {
+    await defaultAppsGroup.click();
+  }
+  await textApplication.waitFor({ state: "hidden", timeout: 5000 });
+  await defaultAppsGroup.click();
+  await textApplication.waitFor();
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeApplicationReads), 1);
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
   await privacyRecorder.waitFor({ timeout: 5000 });
   assert.equal(await privacyLauncher.count(), 0);
@@ -2367,6 +2388,25 @@ try {
   assert.deepEqual(await page.evaluate(start => window.__dezirclipSmokeControlWrites.slice(start), previousControlWrites),
     [{ key: "app.hotkey", value: "Alt+C" }]);
   console.log("Verified local shortcut paint, keyboard recording and one authorized removal");
+
+  const partialCatalogUrl = new URL(server.resolvedUrls.local[0]);
+  partialCatalogUrl.searchParams.set("partial-application-catalog", "1");
+  await page.goto(partialCatalogUrl.href);
+  await settings.click();
+  await defaultAppsGroup.click();
+  const partialCatalogStatus = page.getByRole("status").filter({ hasText: "Could not read all available applications." });
+  await partialCatalogStatus.waitFor();
+  const imageApplication = page.getByRole("combobox", { name: "Image", exact: true });
+  await imageApplication.press("ArrowDown");
+  await page.getByRole("option", { name: /System Default.*System Viewer/i }).waitFor();
+  await imageApplication.press("Escape");
+  const retryCatalog = partialCatalogStatus.locator("..").getByRole("button", { name: "Retry", exact: true });
+  await retryCatalog.click();
+  await partialCatalogStatus.waitFor({ state: "detached" });
+  await textApplication.fill("果园");
+  await matchingApplication.waitFor();
+  assert.equal(await page.evaluate(() => window.__dezirclipSmokeApplicationReads), 2);
+  console.log("Verified the application catalog loads on demand, retains partial defaults and retries on request");
 
   const wideViewport = page.viewportSize();
   await page.setViewportSize({ width: 440, height: 720 });

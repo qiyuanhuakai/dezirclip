@@ -63,6 +63,10 @@ GO_CONTROLLER_CASES = {
         "TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview",
     ),
     "desktop/backuprestore": ("TestRestoreKeepsOriginalFileAndAuthority",),
+    "desktop/defaultapps": (
+        "TestDefaultApplicationsRetireAndRetryCatalogReads",
+        "TestDefaultApplicationsProjectChoicesWithoutRenderer",
+    ),
     "desktop/profilemove": (
         "TestRejectsReadAndConfirmationFromPreviousHostAtSameEpoch",
         "TestCommittedMoveSurvivesSessionRetirementAndRetriesOnlyRestart",

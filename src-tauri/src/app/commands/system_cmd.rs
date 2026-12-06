@@ -3,6 +3,27 @@ use dzc_core::api::HistoryService;
 use crate::error::{AppError, AppResult};
 use tauri::{AppHandle, Manager, State};
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[derive(serde::Serialize)]
+pub struct ApplicationCatalog {
+    installed: Option<Vec<dzc_platform::apps::AppInfo>>,
+    defaults: std::collections::BTreeMap<String, String>,
+}
+
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[tauri::command]
+pub async fn get_application_catalog() -> AppResult<ApplicationCatalog> {
+    use dzc_platform::apps;
+    tauri::async_runtime::spawn_blocking(|| ApplicationCatalog {
+        installed: apps::scan_installed_apps()
+            .inspect_err(|error| crate::warn!("Could not discover installed applications: {error}"))
+            .ok(),
+        defaults: apps::system_default_apps(),
+    })
+    .await
+    .map_err(|error| AppError::Internal(error.to_string()))
+}
+
 #[tauri::command]
 pub fn get_data_path(state: State<'_, AppDataDir>) -> AppResult<String> {
     let path = state.0.lock().unwrap();

@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/defaultapps"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
@@ -845,10 +846,12 @@ func TestNativeApplicationSelectsFitTheirSettingsColumns(t *testing.T) {
 	window := nativeMain{
 		showSettings: true, settingsSection: "applications",
 		preferences: map[string]string{"app.language": "en"},
-		applications: nativeApplicationCatalog{
-			loaded: true, system: map[string]string{"text": "/example/Example Editor", "rich_text": "/example/Example Writer", "code": "/example/System Editor"},
-		},
 	}
+	defaults := map[string]string{"text": "/example/Example Editor", "rich_text": "/example/Example Writer", "code": "/example/System Editor",
+		"image": "", "video": "", "url": ""}
+	// Keep the initially discovered defaults and exercise a retry with more
+	// installed apps as the choices update in the same view.
+	window.applications.Complete(window.applications.Begin(false), defaultapps.Result{Defaults: defaults, ScanFailed: true})
 	view := ui.NewTester(window.view, 800, 620)
 	editor, editorOK := view.Find(window.text("system_default") + " (Example Editor)")
 	writer, writerOK := view.Find(window.text("system_default") + " (Example Writer)")
@@ -865,7 +868,8 @@ func TestNativeApplicationSelectsFitTheirSettingsColumns(t *testing.T) {
 	if !view.HasText(inherited) || view.HasText(systemCode) {
 		t.Fatalf("code did not show its inherited text handler: %v", view.Texts())
 	}
-	window.applications.labelsByPath = map[string]string{window.preferences["app.text"]: "My Text Editor"}
+	window.applications.Complete(window.applications.Begin(true), defaultapps.Result{Defaults: defaults,
+		Installed: []defaultapps.Application{{Path: window.preferences["app.text"], Name: "My Text Editor"}}})
 	view.Frame()
 	inherited = window.text("default_app_follow_text") + " (My Text Editor)"
 	if !view.HasText(inherited) {

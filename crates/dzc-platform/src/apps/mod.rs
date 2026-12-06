@@ -20,6 +20,18 @@ mod windows_icon;
 #[cfg(target_os = "windows")]
 pub use windows_icon::{get_executable_icon, get_source_app_icon};
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub fn system_default_apps() -> std::collections::BTreeMap<String, String> {
+    ["text", "rich_text", "image", "video", "code", "url"]
+        .into_iter()
+        .filter_map(|kind| {
+            get_system_default_app(kind.into())
+                .ok()
+                .map(|name| (kind.into(), name))
+        })
+        .collect()
+}
+
 pub fn builtin_source_icon(source: &str) -> Option<String> {
     if !matches!(source, "DezirClip Screenshot" | "DezirClip File Drop" | "DezirClip Derived" | "DezirClip") { return None; }
     use base64::Engine;

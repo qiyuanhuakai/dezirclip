@@ -1,8 +1,20 @@
-import type { DefaultAppsMap, InstalledAppOption } from "../../app/types";
-
 const SYSTEM_DEFAULT = "__system_default__";
 const contentTypes = ["text", "rich_text", "image", "video", "code", "url"] as const;
 type ContentType = typeof contentTypes[number];
+type InstalledAppOption = { label: string; value: string };
+type DefaultAppsMap = Readonly<Record<string, string>>;
+
+export interface ApplicationCatalog {
+    installed: readonly { name: string; path: string }[] | null;
+    defaults: DefaultAppsMap;
+}
+
+interface State {
+    phase: "idle" | "loading" | "ready" | "failed";
+    installedApps: readonly InstalledAppOption[];
+    defaults: DefaultAppsMap;
+    saving: boolean;
+}
 
 const systemOptionValue = (type: ContentType) => `${SYSTEM_DEFAULT}::${type}`;
 const appName = (path: string) => (path.split(/[/\\]/).pop() || path).replace(/\.exe$/i, "");
@@ -41,35 +53,65 @@ export function defaultApplicationChoices(installedApps: readonly InstalledAppOp
 }
 
 export function createDefaultApplications() {
+    let state: State = { phase: "idle", installedApps: [], defaults: {}, saving: false };
+    let reading: object | undefined;
     let pending: object | undefined;
     const listeners = new Set<() => void>();
-    const publish = (value: object | undefined) => {
-        pending = value;
+    const publish = (changes: Partial<State>) => {
+        state = { ...state, ...changes };
         listeners.forEach(listener => listener());
     };
 
     return {
-        getSnapshot: () => pending !== undefined,
+        getSnapshot: () => state,
         subscribe(listener: () => void) {
             listeners.add(listener);
             return () => { listeners.delete(listener); };
+        },
+        async load(read: () => Promise<ApplicationCatalog>, retry = false) {
+            if (reading || state.phase !== (retry ? "failed" : "idle")) return;
+            const request = {};
+            reading = request;
+            publish({ phase: "loading" });
+            try {
+                const { installed, defaults } = await read();
+                if (reading !== request) return;
+                const failed = installed === null || contentTypes.some(type => typeof defaults[type] !== "string");
+                publish({
+                    phase: failed ? "failed" : "ready",
+                    installedApps: installed ? installed.map(({ name, path }) => ({ label: name, value: path }))
+                        .sort((a, b) => a.label.localeCompare(b.label)) : state.installedApps,
+                    defaults: { ...state.defaults, ...defaults },
+                });
+            } catch {
+                if (reading === request) publish({ phase: "failed" });
+            } finally {
+                if (reading === request) reading = undefined;
+            }
         },
         async save(type: ContentType, selected: string, ports: {
             isCurrent(): boolean; write(type: ContentType, value: string): void | Promise<boolean | void>;
         }) {
             if (pending || !ports.isCurrent()) return;
             const request = {};
-            publish(request);
+            pending = request;
+            publish({ saving: true });
             try {
                 if (pending === request && ports.isCurrent()) {
                     await ports.write(type, selected === systemOptionValue(type) ? "" : selected);
                 }
             } finally {
-                if (pending === request) publish(undefined);
+                if (pending === request) {
+                    pending = undefined;
+                    publish({ saving: false });
+                }
             }
         },
         retire() {
-            if (pending) publish(undefined);
+            if (pending || reading) {
+                pending = reading = undefined;
+                publish({ phase: state.phase === "loading" ? "idle" : state.phase, saving: false });
+            }
         },
     };
 }

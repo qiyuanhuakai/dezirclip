@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Locale } from "../../../shared/types";
-import type { DefaultAppsMap, InstalledAppOption } from "../../app/types";
 import type { PrivacyDetectionKind } from "../controller/privacyProtectionSettings";
 
 export interface LabelWithHintProps {
@@ -80,9 +79,7 @@ export interface SettingsPanelProps {
     readonly setCustomBackgroundOpacity: (val: number) => void;
     readonly surfaceOpacity: number;
     readonly setSurfaceOpacity: (val: number) => void;
-    readonly installedApps: InstalledAppOption[];
     readonly appSettings: Record<string, string>;
-    readonly defaultApps: DefaultAppsMap;
     readonly dataPath: string;
     readonly toggleGroup: (group: string) => void;
     readonly setAutoStart: (val: boolean) => void;
