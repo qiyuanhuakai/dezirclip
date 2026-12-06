@@ -1470,6 +1470,32 @@ SHA-256 为 `e6d0f489a7ddf34cb3df60cbbf8b1d81ff2cd0d6bf713ffb9176933fa71bcc8c`�
 浏览器对照和三平台记录已归档为 `g5-main-history-61f33ace.zip`，
 SHA-256 为 `90361994c1e66320869dc1e7cd551b8a178da98514dc8655c33c6028dfc83021`。
 
+### G5 Tauri 历史卡片与浮窗的附件
+
+组件库提交 `fad2825` 从 `patterns` 提供接收结构化附件的 `AttachmentGallery`。
+旧组件复用相同布局。DezirClip 提交 `a6a88d02` 接管剪贴板附件解析与视频缩略图策略，
+并在历史卡片、悬浮预览和固定预览消费新入口。解析继续限制为 2 MiB 的生成标记和
+256 项附件。导入 CSS 继续使用原缩略图类和兼容浮窗路线。
+
+- 生产浏览器对照覆盖 48 个历史布局、24 个悬浮或固定预览布局和一个导入主题布局。
+  六套主题的浅色、深色、普通及紧凑布局中，测得尺寸、颜色、缩略图边框和溢出行为
+  与迁移前一致。12 个内置主题用例移除文档主题类并替换全局文字颜色后，附件颜色
+  和缩略图边框仍取自历史列表作用域。
+- Windows WebView2 使用私有 Service 验证了 Mica 深色、液态玻璃紧凑模式和导入 CSS。
+  X11 WebKitGTK 使用 Embedded Host 复验了 Mica 深色。真实文件夹具使用键盘选择，
+  从历史摘要打开授权浮窗，在两个平台均显示三个文件名及 192 × 144 的 PNG 缩略图。
+  私有 Sway 使用实际指针悬浮并通过系统无障碍动作固定及关闭预览，平白深色下的两个独立
+  预览窗口均读到相同的文件名和缩略图。
+- 独立的蓝图文件库从打包产物消费新组件并渲染图片和文件名。组件库 Linux 与 Windows
+  Verify 均通过。DezirClip 的 656 项单元测试、生产构建和实际浏览器验收均通过。
+  同一提交的本地 Linux 工作区全目标检查通过。开发 CI 首轮用时 16 分 38 秒并通过，
+  其中 Linux 桌面依赖安装用时 15 分 39 秒。
+  [组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47590898256)
+  · [开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47591671975)
+
+原始对照、平台记录和候选构建回执归档为 `g5-attachment-a6a88d02.zip`。
+SHA-256 为 `f066c942eec1d0a5c3749643a4413efd2327b315c7fb57624bf24b7aa4af45de`。
+
 ### G5 Tauri 设置页布局和导航
 
 产品提交 38dfa030 将设置页的折叠卡片、详情栏和侧栏接入局部主题，保留响应式断点与组件身份。
