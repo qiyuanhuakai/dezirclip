@@ -466,6 +466,8 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
             </form>
         </EditorDialog>}
         {entryToEdit && <EntryEditDialog scoped={scoped} target={entryToEdit} t={t} onClose={closeEntryEditor} />}
-        {qrEntry && <Suspense fallback={null}><QrCodeDialog target={qrEntry} language={language} onClose={closeQr} /></Suspense>}
+        {qrEntry && <Suspense fallback={null}>
+            <QrCodeDialog target={qrEntry} language={language} theme={scoped ? theme : undefined} onClose={closeQr} />
+        </Suspense>}
     </div>;
 }

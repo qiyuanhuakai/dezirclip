@@ -115,6 +115,7 @@ try {
     window.__dezirclipSmokeThumbnailReads = [];
     window.__dezirclipSmokeLayerDrops = [];
     window.__dezirclipSmokeCopies = [];
+    window.__dezirclipSmokeQrCopies = [];
     window.__dezirclipSmokeAppendOffsets = [];
     window.__dezirclipSmokeQuickPastes = [];
     window.__dezirclipSmokePrivacyChanges = [];
@@ -697,6 +698,19 @@ try {
           emitNative("clipboard-changed");
           return null;
         }
+        if ((command === "get_history_qr" || command === "copy_history_qr") && args.itemId === 82) {
+          if (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch || args.allowSensitive !== false)
+            throw new Error("Wrong QR authority");
+          const digest = "a".repeat(64);
+          if (command === "copy_history_qr") {
+            if (args.contentSha256 !== digest) throw new Error("QR copy used a different content digest");
+            window.__dezirclipSmokeQrCopies.push(args.itemId);
+            return null;
+          }
+          const tile = document.createElement("canvas");
+          tile.width = tile.height = 32;
+          return { image: tile.toDataURL("image/png"), summary: "Pinned row for keyboard check", content_sha256: digest };
+        }
         if (command === "get_privacy_entry" && ocrHistory && args.id === 302) {
           if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch) throw new Error("Stale OCR reveal");
           return ocrImage(302);
@@ -917,6 +931,9 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokePrivacyFeedback), [
     { id: 82, action: "ignore_source", expectedEpoch: 0, expectedHostInstanceId: "web-smoke", feedbackToken: "a".repeat(64) },
   ]);
+  const qr = page.getByRole("dialog", { name: "QR code", exact: true });
+  const qrClose = qr.getByRole("button", { name: "Close", exact: true });
+  const qrCopy = qr.getByRole("button", { name: "Copy SVG", exact: true });
   await historySearch.fill("smoke-history-query", { timeout: 5000 });
   await page.getByText("Smoke history result", { exact: true }).first().waitFor({ timeout: 5000 });
   await historySearch.fill("");
@@ -2527,6 +2544,12 @@ try {
   }), "The imported stylesheet must keep precedence after opening the editor");
   await editorInput.press("Escape");
   await editor.waitFor({ state: "hidden", timeout: 5000 });
+  await customCard.click({ button: "right", timeout: 5000 });
+  await historyMenu.locator('[data-choice="qrCode"]').press("Enter", { timeout: 5000 });
+  await qrClose.waitFor({ timeout: 5000 });
+  assert.ok(await qr.evaluate(dialog => dialog.matches(":modal.qr-dialog-overlay") && dialog.querySelector(".qr-dialog__btn")));
+  await page.mouse.click(3, 3);
+  await qr.waitFor({ state: "hidden", timeout: 5000 });
   await settings.click({ timeout: 5000 });
   const customSettings = page.locator(".settings-layout");
   assert.equal(await customSettings.locator("xpath=..").getAttribute("data-settings-theme"), null);
@@ -2808,6 +2831,33 @@ try {
   assert.equal(await legacyHistoryStylesLoaded(), false);
   await page.unroute(compatibilityAsset);
   console.log("Verified usable scoped history when an imported theme stylesheet cannot load");
+
+  await page.goto(new URL("/", page.url()).href);
+  await pinnedHistoryCard.waitFor({ timeout: 5000 });
+  const qrStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet => {
+    try {
+      return Array.from(sheet.cssRules).some(rule => rule.selectorText === ".qr-dialog-overlay");
+    } catch {
+      return false;
+    }
+  }));
+  assert.equal(await qrStylesLoaded(), false, "The main window should defer QR dialog styles");
+  await pinnedHistoryCard.press("Shift+F10", { timeout: 5000 });
+  await historyMenu.locator('[data-choice="qrCode"]').press("Enter", { timeout: 5000 });
+  await qrCopy.waitFor({ timeout: 5000 });
+  await qr.getByRole("img", { name: "QR code", exact: true }).evaluate(image => image.decode());
+  assert.ok(await qr.evaluate(dialog => dialog.matches(":modal.deziro-dialog.qr-panel") &&
+    dialog.closest('[data-deziro-theme="liquid-glass"]') &&
+    dialog.querySelector(".qr-panel-image img")?.naturalWidth > 0));
+  assert.equal(await qrClose.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Tab");
+  assert.equal(await qrCopy.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__dezirclipSmokeQrCopies.length === 1, undefined, { timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await qr.waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
+  console.log("Verified the scoped QR modal, keyboard focus, digest-bound SVG copy, and focus return");
 
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

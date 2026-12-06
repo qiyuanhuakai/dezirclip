@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+dialog.qr-dialog-overlay {
+  position: fixed;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  overflow: auto;
+}
+
+dialog.qr-dialog-overlay:not([open]) {
+  display: none;
+}
+
+.qr-dialog-overlay::backdrop {
+  background: transparent;
+}
+
+.qr-dialog__title {
+  margin: 0;
+}
+
+.deziro-dialog.qr-panel {
+  margin: auto;
+  inline-size: min(400px, calc(100% - 2rem));
+  overflow: hidden;
+}
+
+.qr-panel-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .625rem;
+  font: inherit;
+  text-align: center;
+}
+
+.qr-panel-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.qr-panel-image {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: .625rem;
+  border: 1px solid var(--deziro-border);
+  border-radius: var(--deziro-radius);
+  background: var(--deziro-surface);
+}
+
+.qr-panel-image img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  image-rendering: pixelated;
+}
+
+.qr-panel-status,
+.qr-panel-summary {
+  max-inline-size: 100%;
+  color: var(--deziro-muted);
+}
+
+.qr-panel-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qr-panel-error {
+  color: var(--deziro-danger);
+}
+
+.qr-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-self: stretch;
+  gap: .5rem;
+}

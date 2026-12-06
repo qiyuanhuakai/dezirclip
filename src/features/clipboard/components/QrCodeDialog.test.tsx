@@ -77,7 +77,7 @@ describe("QrCodeDialog", () => {
     const target = makeTarget();
     render(<QrCodeDialog target={target} onClose={onClose} />);
 
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

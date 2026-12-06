@@ -396,7 +396,7 @@ def inspect_history_menu(run, click, active_is, inputs, desktop, marker, publish
     click(card + " :is(.deziro-item-card-content, .content-preview)", text=marker, button=3)
     click(menu + ' [data-choice="qrCode"]')
     wait_for(lambda: run("""
-        const image = document.querySelector('.qr-dialog img');
+        const image = document.querySelector('dialog[open] :is(.qr-dialog, .qr-panel-content) img');
         return image?.complete && image.naturalWidth > 0;
     """), "The physical QR menu action did not render its result", desktop)
     return {"root_paint": root_paint, "privacy": privacy_result, "transforms": transform_result,

@@ -54,7 +54,6 @@ import { useOverlays } from "./shared/hooks/useOverlays";
 import type { EntryEditTarget } from "./features/clipboard/controller/entryEdit";
 import { createForegroundClipboardImport, idleClipboardImport } from "./features/clipboard/controller/foregroundClipboardImport";
 import type { QrTarget } from "./features/clipboard/controller/qrPreview";
-import QrCodeDialog from "./features/clipboard/components/QrCodeDialog";
 import { usePrivacySession } from "./shared/hooks/usePrivacySession";
 import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/usePreviewPreferences";
 import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscribePrivacyInvalidation } from "./shared/lib/privacySession";
@@ -68,6 +67,7 @@ import type { VirtualListHandle } from "@deziro/ui-react/patterns";
 
 // How far the list has to be scrolled before the scroll-to-top button appears.
 const SCROLL_TOP_BUTTON_THRESHOLD_PX = 200;
+const QrCodeDialog = lazy(() => import("./features/clipboard/components/QrCodeDialog"));
 const EntryEditDialog = lazy(async () => {
   const editor = await import("./features/clipboard/components/EntryEditDialog");
   restoreImportedThemeOrder();
@@ -876,13 +876,9 @@ const App = () => {
 
       {entryToEdit && <Suspense fallback={null}><EntryEditDialog target={entryToEdit} t={t} onClose={closeEntryEditor} /></Suspense>}
 
-      {qrEntry && (
-        <QrCodeDialog
-          target={qrEntry}
-          language={language}
-          onClose={closeQr}
-        />
-      )}
+      {qrEntry && <Suspense fallback={null}>
+        <QrCodeDialog target={qrEntry} language={language} theme={appHeaderProps.appearance ? theme : undefined} onClose={closeQr} />
+      </Suspense>}
 
     </div >
     </PreviewOpacityContext>
