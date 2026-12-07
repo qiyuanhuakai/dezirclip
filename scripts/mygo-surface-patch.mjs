@@ -318,6 +318,25 @@ function disclosureAccessibilityPatch(source) {
   return [file, Buffer.from(form)];
 }
 
+function linuxFileDialogPatch(source) {
+  const file = 'internal/linux/dialog.go';
+  let dialog = source(file, 'd78021c9a376db3d341c647564e1eecad5592ee127cf58b1c300bab2900a8a77');
+  dialog = replacePatch(dialog, '// ShowOpenDialog shows the file dialog', `func fileDialogParent(parent platform.Window) ptr {
+	// GtkFileDialog can export the parent to a portal. Layer-shell surfaces have no xdg_toplevel to export.
+	if w, ok := parent.(*window); ok && w != nil && w.layer {
+		return 0
+	}
+	return parentWindow(parent)
+}
+
+// ShowOpenDialog shows the file dialog`);
+  dialog = replacePatch(dialog, 'start(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)',
+    'start(dlg, fileDialogParent(parent), cancellable, cbAsyncReady, data)');
+  dialog = replacePatch(dialog, 'gtkFileDialogSave(dlg, parentWindow(parent), cancellable, cbAsyncReady, data)',
+    'gtkFileDialogSave(dlg, fileDialogParent(parent), cancellable, cbAsyncReady, data)');
+  return [file, Buffer.from(dialog)];
+}
+
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const goRun = argv => run(go, argv, { cwd: moduleRoot, env });
   const downloaded = JSON.parse(goRun(['mod', 'download', '-json', `${modulePath}@${version}`]));
@@ -342,7 +361,7 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const changes = new Map([layerMoveObserver(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
     ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
-    disclosureAccessibilityPatch(verifiedSource)]);
+    disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }
