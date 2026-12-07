@@ -1133,8 +1133,7 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     control = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True)
                    or visible_control(back, exact=True), "Did not reopen the desktop")
     if control.get_name() == back:
-        activated = activate_native_keyboard(control, env) if native else activate_control(control, trace, pointer)
-        if not activated:
+        if not activate_control(control, trace, pointer):
             raise RuntimeError("Could not return from Quick Paste settings to the history")
     point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None,
