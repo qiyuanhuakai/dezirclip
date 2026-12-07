@@ -22,6 +22,11 @@ from gi.repository import Atspi, Gio, GLib
 
 FIXTURE = Path("/fixture")
 MARKER = "Private Wayland desktop history sample"
+NATIVE_ACTION_ROLES = {
+    Atspi.Role.CHECK_BOX, Atspi.Role.COMBO_BOX, Atspi.Role.LIST_ITEM,
+    Atspi.Role.MENU_ITEM, Atspi.Role.PAGE_TAB, Atspi.Role.PUSH_BUTTON, Atspi.Role.RADIO_BUTTON,
+    Atspi.Role.TOGGLE_BUTTON,
+}
 LAYER_SURFACE = re.compile(
     r"zwlr_layer_shell_v1[@#]\d+\.get_layer_surface\(new id "
     r"(zwlr_layer_surface_v1[@#]\d+), (wl_surface[@#]\d+), .*?, \"([^\"]+)\"\)"
@@ -40,6 +45,19 @@ def descendants(node):
         return
 
 
+def native_component(node):
+    if "Component" not in node.get_interfaces():
+        return False
+    try:
+        return os.readlink(f"/proc/{node.get_application().get_process_id()}/exe") == str(FIXTURE / "dzc-desktop")
+    except OSError:
+        return False
+
+
+def actionable(node):
+    return "Action" in node.get_interfaces() or (node.get_role() in NATIVE_ACTION_ROLES and native_component(node))
+
+
 def visible_control(label, *, exact=False, include_offscreen=False, role=None, root=None):
     for node in descendants(root if root is not None else Atspi.get_desktop(0)):
         try:
@@ -49,7 +67,7 @@ def visible_control(label, *, exact=False, include_offscreen=False, role=None, r
                 continue
             name = node.get_name()
             if exact:
-                if name == label and "Action" in node.get_interfaces():
+                if name == label and actionable(node):
                     return node
             else:
                 if label in (name or ""):
@@ -281,7 +299,7 @@ def set_general_toggle(resident, executable, database, key, label, enabled, trac
     def activate(label, *, include_offscreen=False):
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=include_offscreen),
                        f"{executable} did not show {label}")
-        if not Atspi.Action.do_action(control, 0):
+        if not activate_control(control, trace, pointer):
             raise RuntimeError(f"{executable} did not activate {label}")
 
     def saved(expected):
@@ -295,18 +313,7 @@ def set_general_toggle(resident, executable, database, key, label, enabled, trac
          f"{executable} did not expose the supported {label} setting")
     value = str(enabled).lower()
     if not saved(value):
-        if executable == "dezirclip":
-            activate(label, include_offscreen=True)
-        else:
-            toggle = wait(resident, lambda: visible_control(label, exact=True, role=Atspi.Role.CHECK_BOX),
-                          f"MyGo {label} switch is outside the visible settings")
-            rect = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
-            x, y = history_origin(trace)
-            point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
-            time.sleep(.05)
-            change_left_button(pointer, True)
-            time.sleep(.05)
-            change_left_button(pointer, False)
+        activate(label, include_offscreen=True)
         wait(resident, lambda: saved(value), f"{executable} did not save {label} as {value}")
     for label in ("Silent Start", "Restart as Admin"):
         if visible_control(label, exact=True, include_offscreen=True):
@@ -324,7 +331,7 @@ def check_tag_copy(resident, executable, trace, pointer, env, text):
     toolbar = wait(resident, lambda: visible_control("Tag Manager" if tauri else "Tags", exact=True,
                                                      role=Atspi.Role.PUSH_BUTTON),
                    f"{executable} has no tag library command")
-    if not Atspi.Action.do_action(toolbar, 0):
+    if not activate_control(toolbar, trace, pointer):
         raise RuntimeError(f"{executable} did not accept the tag library action")
     search_label = "Search this tag's contents" if tauri else "Search tagged entries"
     wait(resident, lambda: visible_control(search_label), f"{executable} did not open the tag library")
@@ -333,12 +340,8 @@ def check_tag_copy(resident, executable, trace, pointer, env, text):
     if tauri:
         if not activate_row(text):
             raise RuntimeError(f"{executable} did not accept the tagged row action")
-    else:
-        rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
-        x, y = history_origin(trace, committed=True)
-        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
-        change_left_button(pointer, True)
-        change_left_button(pointer, False)
+    elif not click_native_control(row, trace, pointer):
+        raise RuntimeError("MyGo did not accept the tagged row click")
 
     def copied():
         result = subprocess.run(
@@ -366,7 +369,7 @@ def check_privacy_session(resident, executable, database, trace, pointer, portal
                     f"{executable} did not expose {label}")
 
     def press(label, *, include_offscreen=False):
-        if not Atspi.Action.do_action(control(label, include_offscreen=include_offscreen), 0):
+        if not activate_control(control(label, include_offscreen=include_offscreen), trace, pointer):
             raise RuntimeError(f"{executable} did not activate {label}")
 
     def transitioned(active, after):
@@ -391,17 +394,8 @@ def check_privacy_session(resident, executable, database, trace, pointer, portal
         return None
 
     toggle = wait(resident, privacy_switch, f"{executable} did not expose the enabled privacy switch")
-    if executable == "dezirclip":
-        if not Atspi.Action.do_action(toggle, 0):
-            raise RuntimeError("Tauri did not accept the privacy switch action")
-    else:
-        rect = Atspi.Component.get_extents(toggle, Atspi.CoordType.WINDOW)
-        x, y = history_origin(trace)
-        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
-        time.sleep(.05)
-        change_left_button(pointer, True)
-        time.sleep(.05)
-        change_left_button(pointer, False)
+    if not activate_control(toggle, trace, pointer):
+        raise RuntimeError(f"{executable} did not accept the privacy switch action")
 
     def started_epoch():
         if visible_control("The operation could not be confirmed.", include_offscreen=True):
@@ -418,12 +412,12 @@ def check_privacy_session(resident, executable, database, trace, pointer, portal
 
 
 
-def check_quick_copy(resident, executable, env, text):
+def check_quick_copy(resident, executable, trace, pointer, env, text):
     def open_action(label):
         role = Atspi.Role.PUSH_BUTTON if executable == "dezirclip" else None
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True, role=role),
                        f"{executable} did not expose {label}")
-        if not Atspi.Action.do_action(control, 0):
+        if not activate_control(control, trace, pointer):
             raise RuntimeError(f"{executable} did not accept {label}")
 
     open_action("Settings")
@@ -435,7 +429,10 @@ def check_quick_copy(resident, executable, env, text):
     for label in ("Paste Scheme", "Use Win+V Shortcut", "Paste with Format Hotkey"):
         if visible_control(label, include_offscreen=True):
             raise RuntimeError(f"{executable} exposed unavailable Wayland setting {label}")
-    if not visible_control("Tools", exact=True, include_offscreen=True):
+    if executable == "dzc-desktop" and visible_control(
+            "Copy from DezirClip, then paste in the destination app.", include_offscreen=True):
+        open_action("Clipboard")
+    elif not visible_control("Tools", exact=True, include_offscreen=True):
         open_action("Back")
     open_action("Tools")
     open_action("Open Quick Paste")
@@ -443,7 +440,8 @@ def check_quick_copy(resident, executable, env, text):
          f"{executable} did not show its copy-only Quick Paste in English")
     row = wait(resident, lambda: visible_control(text, exact=True, role=Atspi.Role.PUSH_BUTTON),
                f"{executable} did not render the actionable Quick Paste row")
-    if not Atspi.Action.do_action(row, 0):
+    geometry = quick_ring_geometry(trace) if native_component(row) else None
+    if not activate_control(row, trace, pointer, origin=geometry[:2] if geometry else None):
         raise RuntimeError(f"{executable} did not accept the Quick Paste row")
 
     def copied():
@@ -497,12 +495,80 @@ def move_relative(pointer, dx, dy):
     pointer_reply(pointer, b"fixture-pointer-moved")
 
 
-def quick_ring_geometry(trace):
-    layers = mapped_layer_roles(trace)
-    if len(layers) != 1:
+def native_surface_origin(node, trace):
+    frame = node
+    while frame is not None and frame.get_role() != Atspi.Role.FRAME:
+        frame = frame.get_parent()
+    if frame is None:
         return None
-    role, _ = layers[0]
+    if toplevel := compositor_window(frame.get_name()):
+        return toplevel["rect"]["x"], toplevel["rect"]["y"]
+    roles = mapped_layer_roles(trace)
     log = trace.read_text(errors="replace")
+    layers = [box for role, _ in roles if (box := layer_geometry(log, role))]
+    if len(layers) == 1:
+        return layers[0][:2]
+    rect = Atspi.Component.get_extents(frame, Atspi.CoordType.WINDOW)
+    matching = [box for box in layers if box[2:] == (rect.width, rect.height)]
+    return matching[0][:2] if len(matching) == 1 else None
+
+
+def click_native_control(node, trace, pointer, *, origin=None):
+    """Use the isolated compositor for GTK4 virtual children without AT-SPI actions."""
+    if not native_component(node) or not node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+        return False
+    coordinates = Atspi.CoordType.WINDOW
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        position = origin if origin is not None else native_surface_origin(node, trace)
+        if position is None:
+            return False
+        x, y = position
+        left, top, right, bottom = max(0, -x), max(0, -y), 1280 - x, 720 - y
+        bounds = Atspi.Component.get_extents(node, coordinates)
+        if bounds.width <= 0 or bounds.height <= 0:
+            return False
+        parent = node.get_parent()
+        while parent is not None and parent.get_role() != Atspi.Role.APPLICATION:
+            if "Component" in parent.get_interfaces():
+                clip = Atspi.Component.get_extents(parent, coordinates)
+                clipped = (max(left, clip.x), max(top, clip.y),
+                           min(right, clip.x + clip.width), min(bottom, clip.y + clip.height))
+                if clipped[0] < clipped[2] and clipped[1] < clipped[3]:
+                    left, top, right, bottom = clipped
+            parent = parent.get_parent()
+        x0, x1 = max(left, bounds.x), min(right, bounds.x + bounds.width)
+        y0, y1 = max(top, bounds.y), min(bottom, bounds.y + bounds.height)
+        if x0 >= x1:
+            return False
+        center_x = x + (x0 + x1) // 2
+        if y1 - y0 >= min(bounds.height, 24) and top <= bounds.y + bounds.height // 2 < bottom:
+            point_at(pointer, center_x, y + (y0 + y1) // 2)
+            time.sleep(.08)
+            fresh = Atspi.Component.get_extents(node, coordinates)
+            if (fresh.x, fresh.y, fresh.width, fresh.height) != (bounds.x, bounds.y, bounds.width, bounds.height):
+                continue
+            change_left_button(pointer, True)
+            change_left_button(pointer, False)
+            return True
+        # Scroll the actual enclosing viewport and acquire a fresh rectangle.
+        point_at(pointer, center_x, y + (top + bottom) // 2)
+        direction = -1 if bounds.y + bounds.height // 2 < (top + bottom) // 2 else 1
+        pointer.stdin.write(f"scroll {direction * 3}\n".encode())
+        pointer.stdin.flush()
+        pointer_reply(pointer, b"fixture-pointer-scrolled")
+        time.sleep(.2)
+        node.clear_cache()
+    return False
+
+
+def activate_control(node, trace, pointer, *, origin=None):
+    if "Action" in node.get_interfaces():
+        return Atspi.Action.do_action(node, 0)
+    return click_native_control(node, trace, pointer, origin=origin)
+
+
+def layer_geometry(log, role):
     mapping = next(match for match in reversed(list(LAYER_SURFACE.finditer(log))) if match[1] == role)
     events = log[mapping.end():]
     prefix = re.escape(role)
@@ -510,12 +576,18 @@ def quick_ring_geometry(trace):
     if not sizes:
         return None
     width, height = map(int, sizes[-1])
-    margins = re.findall(prefix + r"\.set_margin\((\d+), 0, 0, (\d+)\)", events)
-    if margins:
-        y, x = map(int, margins[-1])
-    else:
-        x, y = (1280 - width) // 2, (720 - height) // 2
+    margins = re.findall(prefix + r"\.set_margin\((-?\d+), (-?\d+), (-?\d+), (-?\d+)\)", events)
+    top, right, bottom, left = map(int, margins[-1]) if margins else (0, 0, 0, 0)
+    anchors = re.findall(prefix + r"\.set_anchor\((\d+)\)", events)
+    anchor = int(anchors[-1]) if anchors else 0
+    x = left if anchor & 4 else 1280 - width - right if anchor & 8 else (1280 - width) // 2
+    y = top if anchor & 1 else 720 - height - bottom if anchor & 2 else (720 - height) // 2
     return x, y, width, height
+
+
+def quick_ring_geometry(trace):
+    layers = mapped_layer_roles(trace)
+    return layer_geometry(trace.read_text(errors="replace"), layers[0][0]) if len(layers) == 1 else None
 
 
 def check_quick_ring(resident, executable, trace, pointer, env, text):
@@ -588,7 +660,7 @@ Gtk.main()
             results[edge] = {"half": half, "tab": tab, "focus_returned": True}
 
         entry = expanded(full, "lost the history item")
-        assert Atspi.Action.do_action(entry, 0), f"{executable} rejected the ring entry action"
+        assert activate_control(entry, trace, pointer, origin=full[:2]), f"{executable} rejected the ring entry action"
 
         def copied():
             result = subprocess.run(
@@ -858,7 +930,7 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
         row = visible_edit_row()
         while row is not None and row.get_role() not in (Atspi.Role.APPLICATION, Atspi.Role.FRAME):
             for node in descendants(row):
-                if node.get_name() == editor_label and "Action" in node.get_interfaces():
+                if node.get_name() == editor_label and actionable(node):
                     return node
             row = row.get_parent()
         return None
@@ -869,7 +941,7 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
         x, y = history_origin(trace)
         point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
         button = wait(resident, editor_button, f"{executable} has no entry edit action")
-        if not Atspi.Action.do_action(button, 0):
+        if not activate_control(button, trace, pointer):
             raise RuntimeError(f"{executable} did not open the entry editor")
         return wait(resident, lambda: editable_text(body), f"{executable} did not load the expected draft")
 
@@ -887,15 +959,21 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
 
     def press(label):
         button = wait(resident, lambda: visible_control(label, exact=True), f"Missing editor action {label}")
-        if not Atspi.Action.do_action(button, 0):
+        if not activate_control(button, trace, pointer):
             raise RuntimeError(f"Could not trigger editor action {label}")
 
     field = open_editor(MARKER)
     # Current GTK WebKit exposes the textarea value through Text only.
-    # MyGo also supports text replacement through EditableText.
-    if "EditableText" in field.get_interfaces():
-        if not Atspi.EditableText.set_text_contents(field, draft):
-            raise RuntimeError("Could not change the clipboard draft")
+    # MyGo's GTK4 virtual text uses real keyboard input for replacement.
+    def replace_draft(target, content):
+        if not click_native_control(target, trace, pointer):
+            raise RuntimeError("Could not focus the clipboard draft")
+        subprocess.run(["/fixture/wtype", "-s", "120", "-M", "ctrl", "-k", "a", "-m", "ctrl", content],
+                       env={**env, "WAYLAND_DEBUG": ""}, check=True, timeout=5)
+        wait(resident, lambda: editable_text(content), "The editor did not accept the new draft")
+
+    if executable == "dzc-desktop":
+        replace_draft(field, draft)
     else:
         draft = MARKER
     subprocess.run(["/fixture/dzc", "edit", str(entry_id), changed], env=env, check=True,
@@ -911,9 +989,8 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
     press("Cancel")
     field = open_editor(changed)
     expected = changed
-    if "EditableText" in field.get_interfaces():
-        if not Atspi.EditableText.set_text_contents(field, MARKER):
-            raise RuntimeError("Could not edit the newly opened body")
+    if executable == "dzc-desktop":
+        replace_draft(field, MARKER)
         expected = MARKER
     press("Save")
 
@@ -941,7 +1018,7 @@ def check_qr_copy(resident, trace, pointer, database, env, original):
 
     def press(label):
         control = wait(resident, lambda: qr_action(label), f"Missing QR action {label}")
-        if not Atspi.Action.do_action(control, 0):
+        if not activate_control(control, trace, pointer):
             raise RuntimeError(f"QR action {label} did not run")
 
     def qr_action(label):
@@ -996,7 +1073,7 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     control = wait(resident, lambda: visible_control("Close", exact=True)
                    or visible_control("Show/Hide OCR Text", exact=True), "Did not reopen the desktop")
     if control.get_name() == "Close":
-        if not Atspi.Action.do_action(control, 0):
+        if not activate_control(control, trace, pointer):
             raise RuntimeError("Could not return from Quick Paste settings to the history")
     point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None,
@@ -1004,11 +1081,11 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR result toggle")
     if visible_control(text) is not None:
         raise RuntimeError("OCR starts expanded")
-    if not Atspi.Action.do_action(toggle, 0):
+    if not activate_control(toggle, trace, pointer):
         raise RuntimeError("OCR cannot be expanded")
     wait(resident, lambda: visible_control(text), "Expanded OCR returned no stored text")
     toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR collapse toggle")
-    if not Atspi.Action.do_action(toggle, 0):
+    if not activate_control(toggle, trace, pointer):
         raise RuntimeError("OCR cannot be collapsed")
     wait(resident, lambda: visible_control(text) is None, "Collapsed OCR still exposes its text")
 
@@ -1022,7 +1099,7 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     point_at(pointer, x + bounds.x + bounds.width // 4, y + bounds.y + bounds.height // 2)
     right_click(pointer)
     copy = wait(resident, lambda: visible_control("Copy OCR text", exact=True), "Missing copy action on collapsed OCR")
-    if not Atspi.Action.do_action(copy, 0):
+    if not activate_control(copy, trace, pointer):
         raise RuntimeError("OCR copy action did not run")
 
     def copied():
@@ -1039,7 +1116,7 @@ def check_sequential_paste(resident, executable, env, portal, database, trace, p
     def press(label):
         condition = lambda: visible_control(label, exact=True, include_offscreen=True)
         control = wait(resident, condition, f"{executable} did not expose {label}")
-        assert Atspi.Action.do_action(control, 0), label
+        assert activate_control(control, trace, pointer), label
 
     press("Settings")
     press("Clipboard")
@@ -1117,16 +1194,19 @@ Gtk.main()
         subprocess.run([str(FIXTURE / executable), "--show"], env=env, check=True, capture_output=True, timeout=8)
         row = wait(resident, lambda: history_row(selected),
                    f"{executable} did not reveal the selected history item over the editor")
-        rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
-        assert rect.width > 0 and rect.height > 0, (executable, rect)
-        if mapped_layer_roles(trace):
-            x, y = wait(resident, lambda: history_origin(trace, committed=True), f"{executable} history has no origin")
+        if executable == "dzc-desktop":
+            assert click_native_control(row, trace, pointer), "MyGo could not click the history item"
         else:
-            bounds = wait(resident, lambda: compositor_window("DezirClip"), "Sway did not place the history window")["rect"]
-            x, y = bounds["x"], bounds["y"]
-        point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
-        change_left_button(pointer, True)
-        change_left_button(pointer, False)
+            rect = Atspi.Component.get_extents(row, Atspi.CoordType.WINDOW)
+            assert rect.width > 0 and rect.height > 0, (executable, rect)
+            if mapped_layer_roles(trace):
+                x, y = wait(resident, lambda: history_origin(trace, committed=True), f"{executable} history has no origin")
+            else:
+                bounds = wait(resident, lambda: compositor_window("DezirClip"), "Sway did not place the history window")["rect"]
+                x, y = bounds["x"], bounds["y"]
+            point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
+            change_left_button(pointer, True)
+            change_left_button(pointer, False)
         wait(resident, lambda: focused_editor() and Atspi.Text.get_text(entry, 0, -1) == expected + selected,
              f"{executable} did not paste the selected history item into the editor that originally had focus")
         return {
@@ -1209,7 +1289,7 @@ Gtk.main()
 
             def activate(label):
                 control = wait(resident, lambda: visible_control(label, exact=True), f"{label} control unavailable")
-                if not Atspi.Action.do_action(control, 0):
+                if not activate_control(control, trace, pointer):
                     raise RuntimeError(f"The desktop did not accept {label}")
 
             def clipboard(mime):
@@ -1451,7 +1531,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                     return wait(resident, available, f"{executable} did not expose {labels[0]}")
 
                 def press(*labels):
-                    assert Atspi.Action.do_action(control(*labels), 0), f"{executable} did not accept {labels[0]}"
+                    assert activate_control(control(*labels), trace, pointer), f"{executable} did not accept {labels[0]}"
 
                 def recording_ready():
                     for node in descendants(Atspi.get_desktop(0)):
@@ -1459,8 +1539,12 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                             continue
                         state = node.get_state_set()
                         if not state.contains(Atspi.StateType.BUSY) and (
-                                state.contains(Atspi.StateType.PRESSED) or node.get_description() == "Recording..."):
+                                state.contains(Atspi.StateType.PRESSED)
+                                or "Recording..." in (node.get_description() or "").splitlines()):
                             return True
+                    if recorder_role is not None:
+                        manual = visible_control("Enter shortcut manually", exact=True)
+                        return manual is not None and manual.get_state_set().contains(Atspi.StateType.SENSITIVE)
                     return False
 
                 def saved_chord(expected):
@@ -1471,12 +1555,13 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 privacy_keyboard = subprocess.Popen(["/fixture/wtype", "-s", "60000"], env=env)
                 subprocess.run([binary, "--settings"], env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
                 press("Privacy")
-                Atspi.Component.scroll_to(control(recorder_label, role=recorder_role), Atspi.ScrollType.ANYWHERE)
-                button = wait(resident, lambda: visible_control(recorder_label, exact=True, role=recorder_role),
-                              f"{executable} did not scroll to the privacy shortcut recorder")
                 if recorder_role is not None:
-                    assert Atspi.Action.do_action(button, 0), f"{executable} did not accept the shortcut recorder action"
+                    button = control(recorder_label, role=recorder_role)
+                    assert click_native_control(button, trace, pointer), f"{executable} did not accept the shortcut recorder action"
                 else:
+                    Atspi.Component.scroll_to(control(recorder_label), Atspi.ScrollType.ANYWHERE)
+                    button = wait(resident, lambda: visible_control(recorder_label, exact=True),
+                                  f"{executable} did not scroll to the privacy shortcut recorder")
                     rect = Atspi.Component.get_extents(button, Atspi.CoordType.WINDOW)
                     x, y = history_origin(trace)
                     point_at(pointer, x + rect.x + rect.width // 2, y + rect.y + rect.height // 2)
@@ -1505,7 +1590,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
 
             def hide_main():
                 hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
-                if not Atspi.Action.do_action(hide, 0):
+                if not activate_control(hide, trace, pointer):
                     raise RuntimeError(f"{executable} did not accept the Hide action")
                 wait(resident, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
                      f"{executable} window stayed mapped after Hide")
@@ -1517,7 +1602,12 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 def dismiss_settings(stage):
                     wait(resident, lambda: visible_control(general, exact=True),
                          f"{executable} {stage} --settings did not open Settings")
-                    if not activate_row(close):
+                    if executable == "dzc-desktop":
+                        button = wait(resident, lambda: visible_control(close, exact=True), f"Missing {close} action")
+                        accepted = activate_control(button, trace, pointer)
+                    else:
+                        accepted = activate_row(close)
+                    if not accepted:
                         raise RuntimeError(f"{executable} could not return from Settings")
                     return wait(resident, lambda: history_surface(trace),
                                 f"{executable} did not return to its history window")
@@ -1624,14 +1714,14 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 result["tag_copy_without_target"] = "passed"
                 close = wait(resident, lambda: visible_control("Close" if executable == "dezirclip" else "Back", exact=True),
                              f"{executable} tag library has no back action")
-                if not Atspi.Action.do_action(close, 0):
+                if not activate_control(close, trace, pointer):
                     raise RuntimeError(f"{executable} did not close the tag library")
                 wait(resident, lambda: visible_control(MARKER), f"{executable} did not return to the main history")
             check_edit_conflict(resident, executable, trace, pointer, database, env)
             result["entry_edit_conflict_and_reopen"] = "passed"
             check_qr_copy(resident, trace, pointer, database, env, quick_text)
             result["qr_content_binding_and_copy"] = "passed"
-            check_quick_copy(resident, executable, env, quick_text)
+            check_quick_copy(resident, executable, trace, pointer, env, quick_text)
             result["quick_copy_without_target"] = "passed"
             check_ocr_preview_and_copy(resident, binary, trace, pointer, env)
             result["ocr_preview_and_copy"] = "passed"
@@ -1737,7 +1827,7 @@ def check_profile_migration(executable, pointer):
                         return button
 
             button = wait(resident, sensitive_button, f"{executable} did not expose {labels}")
-            if not Atspi.Action.do_action(button, 0):
+            if not activate_control(button, trace, pointer):
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
         def click_native(title, label, role):
@@ -1759,8 +1849,9 @@ def check_profile_migration(executable, pointer):
             click("Settings")
             heading = wait(resident, lambda: visible_control("Data Management", exact=True, include_offscreen=True),
                            f"{executable} did not expose Data Management")
-            Atspi.Component.scroll_to(heading, Atspi.ScrollType.ANYWHERE)
-            if not Atspi.Action.do_action(heading, 0):
+            if "Action" in heading.get_interfaces():
+                Atspi.Component.scroll_to(heading, Atspi.ScrollType.ANYWHERE)
+            if not activate_control(heading, trace, pointer):
                 raise RuntimeError(f"{executable} did not open Data Management")
             wait(resident, lambda: visible_control(str(source), include_offscreen=True),
                  f"{executable} did not display its original data directory")
