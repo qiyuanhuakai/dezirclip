@@ -1113,10 +1113,13 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     if b"test result: ok. 1 passed; 0 failed; 0 ignored;" not in seeded.stdout:
         raise RuntimeError("The private OCR image was not seeded")
     subprocess.run([binary], env=env, check=True, stdout=subprocess.DEVNULL, timeout=8)
-    control = wait(resident, lambda: visible_control("Close", exact=True)
-                   or visible_control("Show/Hide OCR Text", exact=True), "Did not reopen the desktop")
-    if control.get_name() == "Close":
-        if not activate_control(control, trace, pointer):
+    native = Path(binary).name == "dzc-desktop"
+    back = "Back" if native else "Close"
+    control = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True)
+                   or visible_control(back, exact=True), "Did not reopen the desktop")
+    if control.get_name() == back:
+        activated = activate_native_keyboard(control, env) if native else activate_control(control, trace, pointer)
+        if not activated:
             raise RuntimeError("Could not return from Quick Paste settings to the history")
     point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None,
@@ -1132,11 +1135,11 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
         raise RuntimeError("OCR cannot be collapsed")
     wait(resident, lambda: visible_control(text) is None, "Collapsed OCR still exposes its text")
 
-    image_label = "Clipboard image thumbnail" if Path(binary).name == "dzc-desktop" else "Clipboard Image"
+    image_label = "Clipboard image thumbnail" if native else "Clipboard Image"
     image = wait(resident, lambda: visible_control(image_label, role=Atspi.Role.IMAGE),
                  "Missing image for the collapsed OCR context menu")
     target = image
-    if Path(binary).name == "dzc-desktop":
+    if native:
         while target is not None and target.get_role() != Atspi.Role.LIST_ITEM:
             target = target.get_parent()
         if target is None:
@@ -1843,6 +1846,11 @@ def native_dialog_position(trace, title, label, role):
     box = Atspi.Component.get_extents(item, Atspi.CoordType.WINDOW)
     if box.width <= 0 or box.height <= 0:
         return None
+    rect, window = dialog["rect"], dialog["window_rect"]
+    if chooser.get_role() == Atspi.Role.DIALOG:
+        # GTK4's window-relative frame starts at the xdg window geometry.
+        return (rect["x"] + window["x"] + box.x + box.width // 2,
+                rect["y"] + window["y"] + box.y + box.height // 2)
     protocol = trace.read_text(errors="replace")
     titles = list(re.finditer(rf'(xdg_toplevel[@#]\d+)\.set_title\("{re.escape(title)}"\)', protocol))
     if not titles:
@@ -1858,8 +1866,7 @@ def native_dialog_position(trace, title, label, role):
     if not geometry:
         return None
     offset_x, offset_y = map(int, geometry[-1])
-    rect, window = dialog["rect"], dialog["window_rect"]
-    # AT-SPI coordinates include GTK's client-side decoration extents,
+    # GTK3's AT-SPI coordinates include client-side decoration extents,
     # whereas the compositor positions the xdg window geometry.
     return (rect["x"] + window["x"] + box.x + box.width // 2 - offset_x,
             rect["y"] + window["y"] + box.y + box.height // 2 - offset_y)
@@ -1952,11 +1959,13 @@ def check_profile_migration(executable, pointer):
             click("Cancel", "CANCEL")
             click("Change", "CHANGE", include_offscreen=True)
             position = click_native("Change Data Path", bookmark, Atspi.Role.LABEL)
-            wait(resident, lambda: visible_control(destination.name, role=Atspi.Role.TOGGLE_BUTTON),
-                 f"{executable} did not navigate to the bookmarked directory at {position}")
             chooser = wait(resident, lambda: native_file_chooser("Change Data Path", compositor_window("Change Data Path")),
                            f"{executable} could not locate the native directory selector")
-            click("Open", root=chooser)
+            gtk4 = chooser.get_role() == Atspi.Role.DIALOG
+            location_role = Atspi.Role.LABEL if gtk4 else Atspi.Role.TOGGLE_BUTTON
+            wait(resident, lambda: visible_control(destination.name, role=location_role, root=chooser),
+                 f"{executable} did not navigate to the bookmarked directory at {position}")
+            click("Select" if gtk4 else "Open", root=chooser)
             wait(resident, lambda: visible_control(f"move the data to {destination}"),
                  f"{executable} did not confirm the selected directory")
             redirect = source / "datapath.txt"
