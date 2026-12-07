@@ -21,8 +21,27 @@
 | Darwin 与 SwiftUI | 协议生成和共享测试数据已更新。 | Darwin 实际桌面验收按 SwiftUI 工作另行核对。 |
 
 发布和恢复细节见[当前发布验收](#发布和恢复)。Windows 样本和测量边界见
-[主历史拆分对照](#windows-x64-主历史拆分对照)。组件库公开发行仍是 `v0.4.1`，
-审计实现见[组件库草稿 PR](https://github.com/qiyuanhuakai/deziro-ui/pull/1)。
+[主历史拆分对照](#windows-x64-主历史拆分对照)。
+
+### Beta.1 收尾
+
+- Deziro UI `v0.5.0` 正式包包括 React tarball、Native Go 和 Presets Go。源码和生成内容以
+  `7eaf4ef` 为准，Windows 和 Linux 在同一提交通过 Verify。首次发布在两个 Go 模块的干净
+  消费者验证通过后遇到 GitHub API 连接中断，使用同一候选继续发布。发布版产品锁定 tarball
+  及匹配的 Go 模块标签。[组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47746123402) ·
+  [组件库发行](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.5.0)
+- Tauri 快贴控制器统一首次展示、再次贴边和恢复所用的扇区数量校验、键盘换类和确认。设置
+  容器使用局部主题的文字、字体和强调色。Chromium 覆盖六套内置主题的深浅模式，导入 CSS
+  在两种模式继续读取其兼容主题。旧类名仍有内置及导入主题消费者。
+- X11 粘贴恢复在窗口管理器短暂清空活动窗口时等待有效回执，仍核对键盘焦点及目标归属。
+  通过 Service 的真实入口复现并验收。旧目标、重新取得焦点以及票据单次使用由独立用例验证。
+  [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47745055873)
+- Linux 发布输入使用统一 ELF 验证器，拒绝截断的 ELF、错架构和可重定位对象。Tauri 测试
+  执行生产的延迟窗口回调，验证取消、替换请求和重复回调。热键、托盘、贴边和重建路径
+  仍有需真实窗口补证的接线断言。
+- 现有隔离恢复演练继续使用真实 Alpha.6 封存输入。真实 GitHub 草稿的正向恢复仍需要一份
+  自然中断且通过源码绑定的 Release attempt。低性能 X11 实机拖动、缩略图和库的真实 IME、
+  辅助技术组合验收仍需在相应环境实测。
 
 ## 1. 本次决策
 
