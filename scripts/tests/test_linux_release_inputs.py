@@ -201,8 +201,16 @@ class Inputs(unittest.TestCase):
             proof = copy.deepcopy(self.proof); change(proof); self.write_proof(proof)
             with self.assertRaises(ValueError): MODULE.surface(self.root, self.identity, self.version)
         self.write_proof(self.proof)
-        self.helper.write_bytes(b'not an ELF')
-        with self.assertRaises(ValueError): MODULE.surface(self.root, self.identity, self.version)
+        executable = synthetic_elf()
+        for name, data in [
+            ('truncated', executable[:63]),
+            ('aarch64', executable[:18] + b'\xb7\x00' + executable[20:]),
+            ('relocatable', executable[:16] + b'\x01\x00' + executable[18:]),
+        ]:
+            with self.subTest(name=name):
+                self.helper.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, 'An original x86_64 Linux ELF is required'):
+                    MODULE.surface(self.root, self.identity, self.version)
 
     def test_debug_wrong_manifest_duplicate_and_incomplete_cargo_metadata_reject(self):
         for field, value in [('opt_level', '0'), ('debug_assertions', True), ('test', True)]:

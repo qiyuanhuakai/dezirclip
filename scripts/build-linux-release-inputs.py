@@ -1,5 +1,6 @@
 """Supply source-bound Linux release ELFs on an explicitly requested hosted CI run."""
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import time
 import tomllib
 
 from ci_policy import LEGACY_MODES, resolve_mode
+from dzc_compat import read_machine
 
 TARGET = 'x86_64-unknown-linux-gnu'
 REPOSITORY = 'qiyuanhuakai/dezirclip'
@@ -132,9 +134,10 @@ def authorize(root, environment, platform):
 
 
 def elf(data):
-    require(len(data) >= 64 and data[:7] == b'\x7fELF\x02\x01\x01'
-            and int.from_bytes(data[18:20], 'little') == 62
-            and int.from_bytes(data[16:18], 'little') in (2, 3), 'An original x86_64 Linux ELF is required')
+    try:
+        read_machine(BytesIO(data), 'linux-x86_64')
+    except ValueError as error:
+        raise ValueError('An original x86_64 Linux ELF is required') from error
 
 
 def frontend(root):
