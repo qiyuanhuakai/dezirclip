@@ -88,6 +88,74 @@ function windowsPatches(source) {
   return [[file, Buffer.from(surface)], [windowFile, Buffer.from(window)]];
 }
 
+function windowsAccessibilityPatches(source) {
+  const providerFile = 'internal/windows/surface_access.go';
+  let provider = source(providerFile, '15d2cdcff749bac7fae3718a1c93a1eadc46fbe1439a36bc5d73bb346dc2dc48');
+  provider = replacePatch(provider, '\t"slices"\n', '\t"slices"\n\t"strconv"\n');
+  provider = replacePatch(provider, `	case ifaceSelection:
+		// A list, table or grid choosing its rows.
+		return (n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0`, `	case ifaceSelection:
+		// A tab list owns the selection of its tabs.
+		return n.Role == platform.RoleTabList ||
+			(n.Role == platform.RoleList || n.Role == platform.RoleTree || n.Role.Tabular()) && n.States&platform.AccessSelectable != 0`);
+  provider = replacePatch(provider, `// setRangeValue moves a slider toward a value, as the arrow keys do.
+func (e *uiaElement) setRangeValue(v float64) uintptr {
+	switch {
+	case e.n.Actions&platform.ActionIncrement == 0:`, `// setRangeValue passes an absolute value to sliders that provide a setter.
+func (e *uiaElement) setRangeValue(v float64) uintptr {
+	switch {
+	case e.n.Actions&platform.ActionSetValue != 0:
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < e.n.Min || v > e.n.Max {
+			return eInvalidArg
+		}
+		return e.act(platform.AccessSetValue, strconv.FormatFloat(v, 'g', -1, 64))
+	case e.n.Actions&platform.ActionIncrement == 0:`);
+
+  const accessFile = 'ui/access.go';
+  let access = source(accessFile, '37bddff70369eb93df37a76ce485fab349f17c183eb9a2c08c5a4e8b039f9d85');
+  access = replacePatch(access, '\t"slices"\n', '\t"slices"\n\t"strconv"\n');
+  access = replacePatch(access, `	if x := e.ext[id]; x != nil {
+		if _, ok := x.widget.(accessEditor); ok {
+			a |= platform.ActionSetValue
+		}
+	}`, `	if x := e.ext[id]; x != nil {
+		switch x.widget.(type) {
+		case accessEditor, accessRangeSetter:
+			a |= platform.ActionSetValue
+		}
+	}`);
+  access = replacePatch(access, '// accessEditor is a widget', `// accessRangeSetter applies a numeric accessibility action to a range control.
+type accessRangeSetter func(float64)
+
+// accessEditor is a widget`);
+  access = replacePatch(access, `	case platform.AccessSetValue, platform.AccessInsertText:
+		if ed == nil {`, `	case platform.AccessSetValue:
+		if x != nil {
+			if set, ok := x.widget.(accessRangeSetter); ok {
+				an := platform.AccessNode{States: x.states}
+				if x.props != nil {
+					x.props.describe(&an)
+				}
+				v, err := strconv.ParseFloat(ev.Text, 64)
+				if err == nil && v >= x.min && v <= x.max && an.States&platform.AccessReadOnly == 0 {
+					e.handle(func() { set(v) })
+				}
+				return
+			}
+		}
+		fallthrough
+	case platform.AccessInsertText:
+		if ed == nil {`);
+
+  const basesFile = 'ui/bases.go';
+  const bases = replacePatch(source(basesFile, '8cb3e1c125ef3ca971cb5dab3c9f008103ef94959593f66dec7403578d5bc06c'),
+    `	set := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }
+	el.OnPointer(func(ev PointerEvent) {`, `	set := func(v float64) { setByUser(e, id, value, snap(max(from, min(v, to)), from, to, o.Step)) }
+	e.x(id).widget = accessRangeSetter(set)
+	el.OnPointer(func(ev PointerEvent) {`);
+  return [[providerFile, Buffer.from(provider)], [accessFile, Buffer.from(access)], [basesFile, Buffer.from(bases)]];
+}
+
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
   // GTK4 presents textures directly. Only retain the layer drag release
@@ -262,7 +330,8 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
     return bytes.toString('utf8');
   }
   const changes = new Map([layerMoveObserver(verifiedSource),
-    ...windowsPatches(verifiedSource), ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource)]);
+    ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
+    ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }
