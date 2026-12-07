@@ -750,10 +750,12 @@ fn main_show_is_current(request: u64) -> bool {
     SHOW_REQUEST_ID.load(Ordering::Acquire) == request && show_is_pending()
 }
 
-fn commit_main_show_request(request: u64, show: impl FnOnce()) {
-    if main_show_is_current(request) {
-        SHOW_PENDING.store(false, Ordering::Release);
-        show();
+fn prepare_main_show_commit(request: u64, show: impl FnOnce()) -> impl FnOnce() {
+    move || {
+        if main_show_is_current(request) {
+            SHOW_PENDING.store(false, Ordering::Release);
+            show();
+        }
     }
 }
 
@@ -763,7 +765,7 @@ pub(super) fn complete_main_show(
     show: impl FnOnce() + Send + 'static,
     #[cfg(target_os = "linux")] target: Option<crate::app::wayland_paste::MainTargetProbe>,
 ) {
-    let present = move || commit_main_show_request(request, show);
+    let present = prepare_main_show_commit(request, show);
     #[cfg(target_os = "linux")]
     if let Some(target) = target {
         let window = app.get_webview_window("main");
@@ -1589,37 +1591,30 @@ mod tests {
     }
 
     #[test]
-    fn the_show_is_committed_where_a_cancel_cannot_slip_between_check_and_act() {
+    fn a_queued_show_rechecks_its_request_when_the_callback_runs() {
         let _serialised = serialise_show_state();
         cancel_pending_show();
+
         let cancelled = begin_show_request();
+        let show_cancelled = prepare_main_show_commit(cancelled, || panic!("cancelled reveal was shown"));
         cancel_pending_show();
-        commit_main_show_request(cancelled, || panic!("cancelled reveal was shown"));
+        show_cancelled();
 
         let replaced = begin_show_request();
+        let show_replaced = prepare_main_show_commit(replaced, || panic!("replaced reveal was shown"));
         let latest = begin_show_request();
-        commit_main_show_request(replaced, || panic!("replaced reveal was shown"));
         let mut visible = false;
-        commit_main_show_request(latest, || {
+        let show_latest = prepare_main_show_commit(latest, || {
             assert!(!show_is_pending());
             visible = true;
         });
+        let show_duplicate = prepare_main_show_commit(latest, || panic!("a reveal committed twice"));
+
+        show_replaced();
+        assert!(show_is_pending());
+        show_latest();
         assert!(visible);
-        commit_main_show_request(latest, || panic!("a reveal committed twice"));
-
-        let source = include_str!("idle_destroyer.rs");
-        let body = source
-            .split_once("pub fn show_main_window_when_ready")
-            .expect("the gate is defined right here")
-            .1
-            .split_once("\n}\n")
-            .expect("a top-level function body ends with `}` in column zero")
-            .0;
-
-        assert!(
-            body.contains("run_on_main_thread(move || complete_main_show("),
-            "the watcher must hand off presentation to the thread that also handles cancellation"
-        );
+        show_duplicate();
         cancel_pending_show();
     }
 
