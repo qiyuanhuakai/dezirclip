@@ -17,7 +17,7 @@
 | 手动触发 Release 的 `mode=verify-source-candidate` | 指定分支提交走正式 tag 使用的同一源码验收 | 仅有读取源码和 Actions 的权限，输出验收记录和准入凭据 |
 | 手动触发 Release 的 `mode=verify-standalone-candidate` | 指定分支提交走正式 tag 使用的四目标 CLI 归档构建和解包验收 | 上传四份 CI 归档及校验文件，使用源码已声明的版本 |
 | 手动触发 Release 的 `mode=verify-release-builds` | 正式 Release 的四目标双桌面、兼容 CLI 构建及包内容检查 | 各桌面作业使用独立临时签名密钥，按本轮固定 artifact ID 核对候选版本对应的归档、签名和校验文件 |
-| 手动触发 Release 的 `mode=verify-rehearsed-runtime` | 复用同一分支上已通过的打包预演产物运行原生验收 | Windows x64 两种桌面和 Linux 两种架构下载原 run/attempt 的固定 artifact，从已发布的 v0.2.0-rc5 验证升级 |
+| 手动触发 Release 的 `mode=verify-rehearsed-runtime` | 复用同一分支上已通过的打包预演产物运行原生验收 | Windows x64、Windows ARM64 和 Linux 两种架构下载原 run/attempt 的固定归档。Windows x64 从 `v0.2.0-rc5` 升级，Windows ARM64 从 `v0.2.0` 升级 |
 | `v*` tag push | draft、四目标 standalone、四目标双桌面构建与验收、候选封存、公开与通道同步 | 以本页“正常 tag 发布”部分的实际门槛为准 |
 
 桌面专项同时运行轻量的前端工具契约步骤。生成检查、前端安装、单测和构建仍随开发、全量和源码准入模式执行。
@@ -83,7 +83,7 @@ Darwin 专项以 macOS 13.0 为 Swift 和 Rust 的编译目标。签名后核对
 |---|---|---|
 | 前端、生成一致性和工具纯逻辑 | `frontend`：i18n、版本、Surface tokens、协议生成、CSS、Node/Python fixture 与发布逻辑检查；`pnpm run test:unit`、前端 build | Vitest 发现 `src` 下的测试。原有生产 WebView 检查通过模拟桌面事件核对键盘选择、显示顺序及快贴布局写入顺序。实际窗口另有原生验收 |
 | Rust 业务与客户端 | `rust-development`：Linux/Windows 各跑 `core-tests` 和 `desktop-check` | 前者使用 workspace/all-targets 和 CLI/Service 的 `native-screen` feature，后者执行桌面 `cargo check` |
-| Go 客户端和 UI 逻辑 | `go-development`：Linux/Windows 分别在 `clients/go` 和 `frontends/dzc-surface` 跑 `go test ./...`，并从同轮结果确认 53 个必需控制器用例实际通过 | 包括数据目录迁移、更新确认及驻留请求的最近回归。Deziro UI Native 和 presets 使用独立仓库的固定版本。PNG 是渲染诊断 |
+| Go 客户端和 UI 逻辑 | `go-development` 在 Linux 和 Windows 分别运行 `clients/go` 和 `frontends/dzc-surface` 的 `go test ./...`，并按 [`GO_CONTROLLER_CASES`](../scripts/ci_policy.py) 核对同轮用例结果 | `c9834d80` 的源码验收在两平台各核对了 72 个必需场景，包含历史与编辑、数据目录迁移、更新和截图。Native 和 presets 使用组件库的锁定版本。PNG 用于渲染诊断。 [源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47719925959) |
 | 真实 CLI / TUI | 日常 Windows `core-tests` 将工作区测试生成的普通 `dzc.exe` 交给 ConPTY。full 的 standalone integrations 使用隔离 ABI 产物 | 核对 Cargo 产物的入口、目标、`native-screen` feature 和文件 SHA-256。ConPTY 零用例或跳过会失败；Windows ARM64 按 static-only 验证 |
 | 桌面配套 CLI 与 SQLite | `tauri` 可执行目标使用本次构建的 CLI 执行 `scripts.ci_contracts cli` | CLI 和链接组件版本均匹配 checkout，BuildInfo 提交匹配本次指定 SHA。版本与 BuildInfo、Schema 24 跨连接读写，以及 Schema 24 和旧库的造数用例共四项，每项须实际通过一次。源码验收汇总检查这一步 |
 | 真实 Host 客户端 | `tauri` 可执行目标在本次 CLI/Service 构建后运行 `test-local-host.py` 和 `test-local-clients.py` | 单独保存 CLI/MCP 报告，覆盖授权、撤销、显式持久化确认和 Host 停止后拒绝回退 |
@@ -181,9 +181,9 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | standalone Linux x64/ARM64 | archive 解包、真实 CLI/历史操作，以及三个 Linux runtime 执行 | 全部桌面/GUI 行为已验证 |
 | standalone Windows x64 | 解包后的 CLI 真实运行与验包 | 完整源码和 integrations 已运行；`package-only=true` 会跳过它们 |
 | standalone Windows ARM64 | 架构、依赖与静态 CRT 等 static-only 检查 | 在 ARM64 Windows 上运行过 |
-| MyGo Linux | deb payload hash、deb/AppImage BuildInfo 检查 | 最终包 GUI/安装/升级或 RPM 安装均已通过 |
-| Tauri 和 MyGo Windows x64 | 独立 runner 从固定上一发布版升级，核对实际安装文件、启动、重装、卸载和历史记录。MyGo 另外保留同包应用内更新 smoke | 新候选中的锁文件和中断恢复各场景已经通过 |
-| MyGo Windows ARM64 | 交叉编译及 proof/static 检查 | 实际安装、GUI 或输入已验证 |
+| Tauri 和 MyGo Linux | x64 和 ARM64 的 AppImage、DEB、RPM 实际启动、渲染历史和验证 Service。DEB、RPM 验证安装、升级、重装、卸载与数据保留。x64 另验收两种 Arch 包 | 其他 Linux 桌面环境和未覆盖交互的实际表现 |
+| Tauri 和 MyGo Windows x64 | 独立 runner 检查安装文件、升级、启动、重装、卸载和数据保留。MyGo 另检查锁定文件和安装中断恢复 | 完整的原生交互和硬件兼容性 |
+| Tauri 和 MyGo Windows ARM64 | 正常 tag 检查交叉编译产物的架构、文件和签名。独立重放与打包预演另在 ARM64 Windows 验证安装、升级、启动、重装、卸载和数据保留 | 正常 tag 的同次 ARM64 原生运行及完整输入验收 |
 | 两桌面的 updater 资产 | 四目标 updater 文件的签名、版本/文件名及下载读回 | 每个非 updater 出货资产已有同等内容与构建 hash 绑定 |
 
 `package-only=true` 仍会构建、验包并运行适用的 CLI/runtime。Windows ARM64 的 standalone
@@ -199,9 +199,9 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | 缺口 | 定位与解释 |
 |---|---|
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
-| 当前候选和中断恢复 | alpha.4 的正常 tag 已发布并同步通道。当前拆分候选需复验托管完整链路与首次耗时，实际取消封存后的托管恢复也待实测。Linux DEB/RPM/Arch 系统级安装和升级已通过只读重放 |
+| 当前候选和中断恢复 | Alpha.6 已完成公开发布与 Preview 索引读回。审计候选已在独立工作流通过源码、四目标打包和安装运行验收。在验收齐备后中断真实草稿并恢复封存和发布仍待实测。 [当前发布验收](architecture-remaining-work.md#发布和恢复) |
 
-源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前含 Arch 和 RPM 签名的产品目录包含 44 项。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
+源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前产品目录包含 44 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
 
 手动 `replay-windows-arm64` 使用托管 ARM64 Windows 重放两套公开签名安装包从
 `v0.2.0` 到 `v0.3.0-alpha.6` 的安装、升级、启动、重装和卸载，并核对旧数据。
@@ -210,7 +210,7 @@ Windows ARM64 和两种 Linux 架构上，验收 `verify-release-builds` 同一 
 的候选归档。传入 `release-run-id` 和 `release-run-attempt` 即可关联对应凭据。
 Windows ARM64 使用原生 runner，升级起点为 `v0.2.0`。
 [Alpha.6 安装包重放](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47414362732)
-· [候选归档运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47418278540)
+· [候选归档运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47723299807)
 
 ## 名称消费者、产物命名与仓库外设置
 

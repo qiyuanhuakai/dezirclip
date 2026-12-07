@@ -2125,6 +2125,16 @@ DezirClip `e229cd1b` 只请求当前窗口入口的组件样式。主窗口承�
 [产品 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47677264620) ·
 [组件库 CI](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47676831453)
 
+#### 主窗口恢复遮蔽和局部提示
+
+样式迁移时，产品曾丢失原 `privacy.css` 的恢复遮蔽规则。`e94e7bba` 在主窗口布局中
+恢复整页遮蔽，标题栏继续显示，历史列表保持挂载且可以测量。内置主题的恢复提示和
+「重新读取」按钮由局部主题渲染。导入 CSS 继续使用兼容提示。
+
+首轮开发 CI 中，生产浏览器夹具延后原生 ACK，核对历史列表尺寸、整页遮蔽及禁用交互。
+模拟 ACK 被拒绝后，旧页面继续遮蔽。点击「重新读取」并返回成功 ACK 后，历史恢复显示。
+[开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47726195263)
+
 ### G5 悬浮与固定预览局部主题
 
 产品源码 7ca6b9c9 将 Tauri 的悬浮预览和固定预览接入独立文档 compact-preview.html，

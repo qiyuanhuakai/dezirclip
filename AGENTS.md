@@ -10,7 +10,7 @@
 
 **Current progress:** [Architecture implementation](docs/architecture-implementation.md)
 
-**Remaining work:** [Architecture closeout](docs/architecture-remaining-work.md). The 2026-12-01 [R5d UI-controller supplement](docs/specs/frontend-controller-separation.md) adds toolkit-independent product controllers and real second-consumer acceptance; it is planned work, not an implemented capability.
+**Remaining work:** [Architecture closeout](docs/architecture-remaining-work.md). The [R5d UI-controller supplement](docs/specs/frontend-controller-separation.md) defines the toolkit-independent controller boundaries. The Go history controller runs in MyGo and in the independent Service and X11 fixtures. React also uses extracted history controllers. Check the closeout record for remaining product migrations and acceptance scope.
 
 ## OVERVIEW
 
