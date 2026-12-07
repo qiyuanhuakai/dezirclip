@@ -22,6 +22,8 @@ const writeToken = (cssVar: string, value: string | undefined): void => {
 export const quoteFamily = (family: string): string =>
   `"${family.trim().replace(/(["\\])/g, "\\$1")}"`;
 
+export const scopedInterfaceFont = "--deziro-font-family-override";
+
 /** Write or clear the font family overrides. Empty values fall back to the theme. */
 export const applyFontOverrides = (fontMain: string, fontMono: string): void => {
   // Themes declare `--font-main` / `--font-mono` on both `:root.theme-*` and
@@ -29,7 +31,9 @@ export const applyFontOverrides = (fontMain: string, fontMono: string): void => 
   // an override that only lands on `documentElement` loses to the theme for the
   // entire rendered subtree. Inline styles outrank stylesheet rules on the
   // element they sit on, which is why both elements get the value.
-  writeToken("--font-main", fontMain.trim() ? quoteFamily(fontMain) : undefined);
+  const interfaceFont = fontMain.trim() ? quoteFamily(fontMain) : undefined;
+  writeToken("--font-main", interfaceFont);
+  writeToken(scopedInterfaceFont, interfaceFont);
   writeToken("--font-mono", fontMono.trim() ? quoteFamily(fontMono) : undefined);
 };
 

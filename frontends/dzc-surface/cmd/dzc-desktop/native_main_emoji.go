@@ -116,7 +116,8 @@ func (n *nativeMain) emojiTabStrip(c *ui.Context, panel *nativeEmojiPanel, legac
 			if n.mode == "dark" {
 				kit = panel.tabTheme.dark
 			}
-			_, trigger := kit.WithSurfaceOpacity(n.currentSurfaceOpacity()).TabStrip(c, controls.TabsOptions{
+			kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences)).WithSurfaceOpacity(n.currentSurfaceOpacity())
+			_, trigger := kit.TabStrip(c, controls.TabsOptions{
 				Label: label, Value: selected, Tabs: tabs, OnChange: onSelect,
 			}, true)
 			return trigger

@@ -11,7 +11,7 @@ import { readSystemIsDark } from "./shared/lib/systemTheme";
 import {
   mediaSystemIsDark, normalizeColorMode, resolveThemeMode, type ThemeColorMode, type ThemeMode,
 } from "./shared/lib/themePreference";
-import { fontMonoSetting } from "./shared/protocol/settings";
+import { fontMainSetting, fontMonoSetting } from "./shared/protocol/settings";
 import { builtinThemeRecipe } from "./shared/lib/builtinThemeRecipe";
 import { isBuiltinTheme, type BuiltinTheme } from "./shared/lib/themePackage";
 
@@ -22,6 +22,7 @@ function useRegionAppearance() {
     () => builtinThemeRecipe("mica", mediaSystemIsDark() ? "dark" : "light"),
   );
   const [fontMono, setFontMono] = useState<string>(fontMonoSetting.seedDefault);
+  const [fontMain, setFontMain] = useState<string>(fontMainSetting.seedDefault);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +55,7 @@ function useRegionAppearance() {
       try {
         const settings = await desktopSettings.read();
         if (!active || version !== settingsVersion) return;
+        setFontMain(settings[fontMainSetting.key] ?? fontMainSetting.seedDefault);
         setFontMono(settings[fontMonoSetting.key] ?? fontMonoSetting.seedDefault);
         if (observedThemeVersion === themeVersion) {
           apply(settings["app.theme"] || "mica", settings["app.color_mode"] || "system");
@@ -88,14 +90,15 @@ function useRegionAppearance() {
     };
   }, []);
 
-  return { theme, fontMono };
+  return { theme, fontMain, fontMono };
 }
 
 function ScopedRegionSelectWindow() {
-  const { theme, fontMono } = useRegionAppearance();
+  const { theme, fontMain, fontMono } = useRegionAppearance();
   const font = fontMono.trim() ? { "--font-mono": quoteFamily(fontMono) } as CSSProperties : undefined;
+  const themeOverrides = fontMain.trim() ? { fontFamilies: [fontMain.trim()] } : undefined;
   return (
-    <ThemeRoot theme={theme} className="region-selection-theme" material="opaque">
+    <ThemeRoot theme={theme} overrides={themeOverrides} className="region-selection-theme" material="opaque">
       <div style={font}><RegionSelectWindow /></div>
     </ThemeRoot>
   );

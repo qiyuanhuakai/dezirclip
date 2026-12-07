@@ -213,8 +213,8 @@ try {
       emitNative("theme-changed", { theme: "scifi", color_mode: "dark" });
       releaseFloatingAppearance();
     };
-    window.__dezirclipSmokeChangeFloatingFont = () => {
-      floatingAppearance["app.font_main"] = "Smoke Floating Font";
+    window.__dezirclipSmokeChangeFloatingFont = (family = "Smoke Floating Font") => {
+      floatingAppearance["app.font_main"] = family;
       emitNative("appearance-changed", "app.font_main");
     };
     const regionCalls = { ready: [], present: [], crop: [], park: [] };
@@ -1399,6 +1399,10 @@ try {
     { key: "app.font_main", value: "Orchard Sans" },
     { key: "app.font_mono", value: "Cinder Mono" },
   ]);
+  await page.waitForFunction(() => {
+    const header = document.querySelector(".dezirclip-header-theme");
+    return header && getComputedStyle(header).fontFamily.includes("Orchard Sans");
+  }, undefined, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.__dezirclipSmokeApplicationReads), 0,
     "Other settings pages must leave the application scan idle");
   const defaultAppsGroup = page.getByRole("button", { name: "Default Applications", exact: true });
@@ -2588,13 +2592,21 @@ try {
       await page.evaluate(() => window.__dezirclipSmokeCommitFloatingTheme());
       await page.locator('.compact-preview-theme[data-deziro-theme="scifi"][data-mode="dark"]').waitFor({ state: "attached", timeout: 5000 });
       await page.evaluate(() => window.__dezirclipSmokeRegionTheme("macos", "light"));
-      await page.locator('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]').waitFor({ state: "attached", timeout: 5000 });
+      const scope = page.locator('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]');
+      await scope.waitFor({ state: "attached", timeout: 5000 });
+      assert.match(await scope.evaluate(element => getComputedStyle(element).fontFamily), /SF Pro Text/);
       await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont());
       await page.waitForFunction(() => document.querySelector(".compact-preview-document")?.style.getPropertyValue("--floating-font-override").includes("Smoke Floating Font"),
         undefined, { timeout: 5000 });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.equal(await page.locator('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]').count(), 1,
+      assert.equal(await scope.count(), 1,
         "A font refresh must keep the live theme even while the persisted theme is older");
+      assert.match(await scope.evaluate(element => getComputedStyle(element).fontFamily), /Smoke Floating Font/);
+      await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont(""));
+      await page.waitForFunction(() => {
+        const preview = document.querySelector('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]');
+        return preview && getComputedStyle(preview).fontFamily.includes("SF Pro Text");
+      }, undefined, { timeout: 5000 });
       console.log("Verified floating appearance starts from the current theme and keeps it across a font refresh");
     }
     await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
