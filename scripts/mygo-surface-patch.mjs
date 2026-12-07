@@ -308,6 +308,16 @@ function shortcutKeyPatches(source) {
   return [[parserFile, Buffer.from(parser)], [keysymFile, Buffer.from(keysyms)]];
 }
 
+function disclosureAccessibilityPatch(source) {
+  const file = 'ui/form.go';
+  const form = replacePatch(source(file, '1cc063938c170b1ac83d1b7b28bbd776c0f403e0b8c278562e754ea0a41ef12d'),
+    '\te.labelClicks(label, Element{c: el.c, id: ctrl, gen: e.n(ctrl).gen})', `\t// A disclosure trigger must keep its own activation when it labels its panel.
+	if x := e.ext[label.id]; x == nil || x.role != platform.RoleDisclosure {
+		e.labelClicks(label, Element{c: el.c, id: ctrl, gen: e.n(ctrl).gen})
+	}`);
+  return [file, Buffer.from(form)];
+}
+
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const goRun = argv => run(go, argv, { cwd: moduleRoot, env });
   const downloaded = JSON.parse(goRun(['mod', 'download', '-json', `${modulePath}@${version}`]));
@@ -331,7 +341,8 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   }
   const changes = new Map([layerMoveObserver(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
-    ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource)]);
+    ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
+    disclosureAccessibilityPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }
