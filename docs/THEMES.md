@@ -21,7 +21,7 @@
 | `base` | `mica`、`acrylic`、`liquid-glass`、`retro`、`macos`、`scifi`，选择原生窗口材质 |
 | `css` | 完整的非空 CSS 样式表字符串 |
 
-`base` 不会把对应内置主题的视觉规则叠在导入样式上。导入主题负责自己的视觉设计，仍可使用共享样式变量。`macos` 只是已有视觉主题名称，项目仍支持 Windows 和 Linux。
+在 Tauri 版中，`base` 选择原生窗口材质，导入 CSS 提供主题的视觉规则。MyGo Native 从 `base` 取得默认预设，再读取它支持的 CSS 变量和控件样式。`macos` 是平白（FlatWhite）的主题文件 ID。
 
 用 JSON 序列化程序生成文件，避免 CSS 的引号和换行造成错误。例如：
 
@@ -58,6 +58,10 @@
 禁止外部资源。解析器拒绝 `@import`、`@font-face`、`@namespace`、`@document`，以及 `url()`、`src()`、`image-set()` 和对应前缀形式；转义与注释不能绕过。远程、本地和 data URL 均不接受。渐变、CSS 图形、阴影、变量、`calc()`、媒体/容器规则和状态选择器可正常使用。
 
 导入主题只改变界面，不改变内置主题文件、剪贴板内容和数据库结构。CSS 会在前后端分别解析验证；未知元数据、超限或资源引用会被拒绝。
+
+## 将旧主题用于可移植配方
+
+先在设置中导出原始 `.theme.json`。Deziro UI `v0.6.1` 的转换工具可以另存配色、圆角及浅色和深色的候选配方，并列出需要保留或手工迁移的布局、选择器和值。转换结果保存在新文件中，原始导出仍可在两种 DezirClip 桌面版中导入。可移植配方适用于提供配方入口的组件库宿主。 [转换说明](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.1/docs/legacy-theme-migration.md)
 
 ## 给 Agent 编写主题
 
