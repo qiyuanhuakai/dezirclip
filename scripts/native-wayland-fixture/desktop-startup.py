@@ -417,7 +417,10 @@ def check_quick_copy(resident, executable, trace, pointer, env, text):
         role = Atspi.Role.PUSH_BUTTON if executable == "dezirclip" else None
         control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True, role=role),
                        f"{executable} did not expose {label}")
-        if not activate_control(control, trace, pointer):
+        activated = activate_control(control, trace, pointer)
+        if not activated and executable == "dzc-desktop" and label == "Open Quick Paste":
+            activated = activate_native_keyboard(control, env)
+        if not activated:
             raise RuntimeError(f"{executable} did not accept {label}")
 
     open_action("Settings")
@@ -514,11 +517,31 @@ def native_surface_origin(node, trace):
 
 
 def click_native_control(node, trace, pointer, *, origin=None):
-    """Use the isolated compositor for GTK4 virtual children without AT-SPI actions."""
-    if not native_component(node) or not node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+    """Use the private compositor for GTK4 virtual children without AT-SPI actions."""
+    if not native_component(node):
+        return False
+    name, role, owner = node.get_name(), node.get_role(), node.get_application()
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        if node is not None:
+            try:
+                return click_native_bounds(node, trace, pointer, origin=origin, deadline=deadline)
+            except GLib.Error as error:
+                if (Gio.DBusError.get_remote_error(error) != "org.freedesktop.DBus.Error.UnknownObject"
+                        and "Object does not exist at path" not in str(error)):
+                    raise
+        # Retained GTK can replace a virtual node during a layout transition.
+        # Re-resolve this control within the previously verified application.
+        time.sleep(.1)
+        node = next((candidate for candidate in descendants(owner)
+                     if candidate.get_role() == role and candidate.get_name() == name), None)
+    return False
+
+
+def click_native_bounds(node, trace, pointer, *, origin, deadline):
+    if not node.get_state_set().contains(Atspi.StateType.SENSITIVE):
         return False
     coordinates = Atspi.CoordType.WINDOW
-    deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         position = origin if origin is not None else native_surface_origin(node, trace)
         if position is None:
@@ -566,6 +589,26 @@ def activate_control(node, trace, pointer, *, origin=None):
     if "Action" in node.get_interfaces():
         return Atspi.Action.do_action(node, 0)
     return click_native_control(node, trace, pointer, origin=origin)
+
+
+def activate_native_keyboard(node, env):
+    # Some controls inside scroll views can be reached by keyboard even when
+    # their virtual geometry cannot identify an exposed pointer target.
+    keyboard_env = {**env, "WAYLAND_DEBUG": ""}
+    keyboard = subprocess.Popen(["/fixture/wtype", "-s", "45000"], env=keyboard_env)
+    try:
+        for _ in range(64):
+            node.clear_cache()
+            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                subprocess.run(["/fixture/wtype", "-s", "120", "-k", "Return", "-s", "220"],
+                               env=keyboard_env, check=True, timeout=5)
+                return True
+            subprocess.run(["/fixture/wtype", "-s", "35", "-k", "Tab"],
+                           env=keyboard_env, check=True, timeout=5)
+    finally:
+        keyboard.terminate()
+        keyboard.wait(timeout=5)
+    return False
 
 
 def layer_geometry(log, role):
@@ -1092,11 +1135,21 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     image_label = "Clipboard image thumbnail" if Path(binary).name == "dzc-desktop" else "Clipboard Image"
     image = wait(resident, lambda: visible_control(image_label, role=Atspi.Role.IMAGE),
                  "Missing image for the collapsed OCR context menu")
-    bounds = Atspi.Component.get_extents(image, Atspi.CoordType.WINDOW)
+    target = image
+    if Path(binary).name == "dzc-desktop":
+        while target is not None and target.get_role() != Atspi.Role.LIST_ITEM:
+            target = target.get_parent()
+        if target is None:
+            raise RuntimeError("The OCR thumbnail has no history card")
+    bounds = Atspi.Component.get_extents(target, Atspi.CoordType.WINDOW)
     if bounds.width <= 0 or bounds.height <= 0:
         raise RuntimeError("The OCR image has no native bounds")
     x, y = history_origin(trace, committed=True)
-    point_at(pointer, x + bounds.x + bounds.width // 4, y + bounds.y + bounds.height // 2)
+    if target != image:
+        point_at(pointer, x + bounds.x + bounds.width // 2, y + bounds.y + min(22, bounds.height // 2))
+        time.sleep(.08)
+    else:
+        point_at(pointer, x + bounds.x + bounds.width // 4, y + bounds.y + bounds.height // 2)
     right_click(pointer)
     copy = wait(resident, lambda: visible_control("Copy OCR text", exact=True), "Missing copy action on collapsed OCR")
     if not activate_control(copy, trace, pointer):
@@ -1827,7 +1880,10 @@ def check_profile_migration(executable, pointer):
                         return button
 
             button = wait(resident, sensitive_button, f"{executable} did not expose {labels}")
-            if not activate_control(button, trace, pointer):
+            activated = activate_control(button, trace, pointer)
+            if not activated and native_component(button):
+                activated = activate_native_keyboard(button, env)
+            if not activated:
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
         def click_native(title, label, role):
