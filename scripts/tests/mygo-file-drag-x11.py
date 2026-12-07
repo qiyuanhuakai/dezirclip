@@ -48,6 +48,10 @@ def check(desktop, helpers, *, native_main=False):
     x11, xtest = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXtst.so.6')
     ptr, xid = ctypes.c_void_p, ctypes.c_ulong
     x11.XOpenDisplay.argtypes, x11.XOpenDisplay.restype = [ctypes.c_char_p], ptr
+    x11.XDefaultRootWindow.argtypes, x11.XDefaultRootWindow.restype = [ptr], xid
+    coordinate = ctypes.POINTER(ctypes.c_int)
+    x11.XTranslateCoordinates.argtypes = [ptr, xid, xid, ctypes.c_int, ctypes.c_int,
+                                          coordinate, coordinate, ctypes.POINTER(xid)]
     x11.XSync.argtypes = [ptr, ctypes.c_int]
     x11.XCloseDisplay.argtypes = [ptr]
     x11.XMoveWindow.argtypes = [ptr, xid, ctypes.c_int, ctypes.c_int]
@@ -78,9 +82,15 @@ def check(desktop, helpers, *, native_main=False):
     def point(label):
         for node, name, interfaces, text in helpers['mygo_nodes'](Atspi, desktop):
             if label not in (name, text) or 'Component' not in interfaces: continue
-            rect = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+            # GTK4 may report window-relative bounds for virtual accessibility nodes.
+            # Translate from the current X11 client origin before sending pointer events.
+            rect = Atspi.Component.get_extents(node, Atspi.CoordType.WINDOW)
             if rect.width > 0 and rect.height > 0:
-                return (rect.x + rect.width//2, rect.y + rect.height//2)
+                x, y, child = ctypes.c_int(), ctypes.c_int(), xid()
+                if x11.XTranslateCoordinates(display, main, x11.XDefaultRootWindow(display),
+                                             rect.x + rect.width//2, rect.y + rect.height//2,
+                                             ctypes.byref(x), ctypes.byref(y), ctypes.byref(child)):
+                    return x.value, y.value
         return None
 
     def gesture(start, end, cancel=False):
@@ -119,6 +129,7 @@ def check(desktop, helpers, *, native_main=False):
         pump(.3)
         gesture(outside, drop)
         print('GTK file source events:', source_events, flush=True)
+        assert 'data' in source_events, 'The MyGo window did not request the dragged native file list'
         row = wait(lambda: point('drag-image.png'), 'Native file drop did not enter history')
         clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         selection = clipboard.wait_for_contents(Gdk.Atom.intern('text/uri-list', False))
