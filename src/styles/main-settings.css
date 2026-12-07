@@ -5,6 +5,10 @@
   .settings-view[data-settings-theme] {
     --settings-ui-font: var(--settings-font-override, var(--settings-default-font));
     --settings-accent: #487bdb;
+    --font-main: var(--settings-ui-font);
+    --text-primary: var(--settings-ink);
+    --text-secondary: var(--settings-muted);
+    --accent-color: var(--settings-accent);
     --settings-card-radius: 14px;
     --settings-card-edge-width: 1px;
     --settings-card-overflow: hidden;

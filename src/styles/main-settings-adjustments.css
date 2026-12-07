@@ -18,14 +18,10 @@
 
   /* SettingsToggle's rocker and Slider's retro geometry share these paint inputs. */
   .settings-view[data-settings-theme] :is(.switch, .deziro-slider) {
-    --accent-color: var(--settings-accent);
     --bg-body: var(--adjustment-paper);
     --bg-element: var(--adjustment-fill);
     --border-dark: var(--adjustment-edge);
-    --text-primary: var(--settings-ink);
-    --text-secondary: var(--settings-muted);
     --text-muted: var(--switch-quiet-ink);
-    --font-main: var(--settings-ui-font);
   }
 
   .settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"]) {
