@@ -108,6 +108,7 @@ type SurfaceActionParams struct {
 
 type WindowTargetParams struct {
     AllowPrevious *bool `json:"allow_previous,omitempty"`
+    ExpectedForegroundBeforeActivation *string `json:"expected_foreground_before_activation,omitempty"`
 }
 
 type ActionHotkeyParams struct {

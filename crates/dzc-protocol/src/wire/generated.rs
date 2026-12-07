@@ -150,6 +150,8 @@ pub struct SurfaceActionParams {
 pub struct WindowTargetParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow_previous: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_foreground_before_activation: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
