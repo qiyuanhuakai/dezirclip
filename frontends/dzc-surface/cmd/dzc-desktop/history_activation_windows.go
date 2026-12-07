@@ -34,6 +34,11 @@ func (n *nativeMain) takeHistoryActivation() (*string, bool) {
 	return n.historyActivation.take(time.Now())
 }
 
+func historyForegroundWindow() uintptr {
+	window, _, _ := historyForeground.Call()
+	return window
+}
+
 func dispatchHistoryActivation(window uintptr, message uint32, wParam, lParam, id, _ uintptr) uintptr {
 	const (
 		mouseActivate = 0x21
@@ -47,7 +52,7 @@ func dispatchHistoryActivation(window uintptr, message uint32, wParam, lParam, i
 			if lParam>>16&0xffff == leftDown {
 				// Read the OS foreground before the default procedure
 				// activates this window, without opening a Host connection.
-				foreground, _, _ := historyForeground.Call()
+				foreground := historyForegroundWindow()
 				if foreground == window {
 					foreground = 0
 				}

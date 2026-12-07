@@ -75,10 +75,26 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 	}
 	n.mutating, n.notice = true, ""
 	expectedForeground, canPaste := n.takeHistoryActivation()
+	var foregroundBeforePreviewClose uintptr
+	tracePaste := historyPasteDiagnosticsEnabled && action == history.Paste
+	if tracePaste {
+		foregroundBeforePreviewClose = historyForegroundWindow()
+	}
 	n.closePreview()
+	if tracePaste {
+		expected := "none"
+		if expectedForeground != nil {
+			expected = *expectedForeground
+		}
+		historyPasteDiagnostic("selection sampled=%s usable=%t foreground-before-close=%d foreground-after-close=%d",
+			expected, canPaste, foregroundBeforePreviewClose, historyForegroundWindow())
+	}
 	entries := historyhost.NewEntries(n.library.owner)
 	ports := entries.Ports()
 	ports.Copy = func(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
+		if tracePaste {
+			historyPasteDiagnostic("dispatch paste=%t", params.Paste)
+		}
 		if params.Paste && !canPaste {
 			return "target_required", nil
 		}

@@ -115,7 +115,12 @@ func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyPara
 
 func (h *History) copyNativeHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams, expectedForeground *string) (string, error) {
 	return h.copyEntry(ctx, params, func(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
-		return h.target.PasteNativeHistorySelection(ctx, params, expectedForeground)
+		claimed, err := h.target.PasteNativeHistorySelection(ctx, params, expectedForeground)
+		if historyPasteDiagnosticsEnabled {
+			historyPasteDiagnostic("host constrained=%t claimed=%t error=%s foreground=%d",
+				expectedForeground != nil, claimed, historyPasteErrorCode(err), historyForegroundWindow())
+		}
+		return claimed, err
 	})
 }
 

@@ -360,7 +360,7 @@ function Click-WindowPoint([IntPtr]$Window, $point) {
     [MyGoInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
-function Test-LateFocusedHistoryPaste($main, $root, $initialEdit, $workArea, [string]$marker, [string]$pinLabel) {
+function Test-LateFocusedHistoryPaste($main, $root, $initialEdit, $workArea, [string]$marker, [string]$pinLabel, [string]$desktopLog) {
     $mainHwnd = $main.MainWindowHandle
     $null = Get-ControlPoint $root $marker
     if (([MyGoInput]::GetWindowLongPtr($mainHwnd, -20).ToInt64() -band 8) -eq 0) {
@@ -389,6 +389,13 @@ function Test-LateFocusedHistoryPaste($main, $root, $initialEdit, $workArea, [st
         } 'The native history row did not paste into the editor selected after showing it'
         if ($initialEdit.Text -cne $initialText) { throw 'The original editor was modified after selecting the alternate editor' }
         Write-Output 'Verified a physical history row click pasted into the editor selected after showing the native MyGo window'
+    } catch {
+        Write-Host "Native history paste fixture: main=$($mainHwnd.ToInt64()) expected=$($alternate.Handle.ToInt64()) foreground=$(([MyGoInput]::GetForegroundWindow()).ToInt64()) alternate-has-marker=$($alternateEdit.Text -ceq $marker) original-unchanged=$($initialEdit.Text -ceq $initialText)"
+        if (Test-Path -LiteralPath $desktopLog) {
+            Select-String -LiteralPath $desktopLog -SimpleMatch 'Native history paste fixture:' |
+                Select-Object -First 24 | ForEach-Object { Write-Host $_.Line }
+        }
+        throw
     } finally { $alternate.Dispose() }
 }
 
@@ -975,6 +982,7 @@ $installer = if ($UpdateInstaller) { (Resolve-Path -LiteralPath $UpdateInstaller
 $cli = Join-Path (Split-Path $exe) 'dzc.exe'
 $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString()))
 $env:DEZIRCLIP_DB_PATH = Join-Path $dir.FullName 'clipboard.db'
+if ($NativeMain -and !$UpdateInstaller) { $env:DZC_TEST_NATIVE_HISTORY_PASTE = '1' }
 $fixtureDatabase = $env:DEZIRCLIP_DB_PATH
 $installedRedirect = $null
 $redirectBackup = $null
@@ -1306,7 +1314,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         $null = Wait-Until { ![MyGoInput]::IsWindowVisible($panel) } 'Quick Paste opened from the native main window but did not dismiss'
         Write-Host 'Verified Quick Paste from the native main window'
         if (!$installer) {
-            Test-LateFocusedHistoryPaste $main $root $edit $workArea $marker $messages.native_keep_on_top
+            Test-LateFocusedHistoryPaste $main $root $edit $workArea $marker $messages.native_keep_on_top (Join-Path $dir.FullName 'desktop.log')
         }
         if ($installer) {
             $null = $resident.Handle
