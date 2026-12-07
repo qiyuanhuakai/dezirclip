@@ -162,6 +162,7 @@ type nativeMain struct {
 func (n *nativeMain) stopSession() { n.retireSession(false) }
 
 func (n *nativeMain) retireSession(keepView bool) {
+	n.cancelNativeFileDrag()
 	if n.stop != nil {
 		n.stop()
 		n.stop = nil

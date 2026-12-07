@@ -76,6 +76,7 @@ func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint
 	session, window := n.session, n.window
 	drag, cancel := context.WithCancel(session)
 	n.fileGesture.cancel = cancel
+	n.presentation.fileDragActive.Set(true)
 	n.shell.dock.dialogs.Add(1)
 	go func() {
 		defer cancel()
@@ -86,9 +87,22 @@ func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint
 		n.update(session, func() {
 			n.mutating = false
 			n.fileGesture.cancel = nil
+			n.presentation.fileDragActive.Set(false)
 			if err != nil && !errors.Is(err, context.Canceled) {
 				n.notice = n.text("native_file_drag_failed")
 			}
 		})
 	}()
+}
+
+func (n *nativeMain) cancelNativeFileDrag() {
+	if cancel := n.fileGesture.cancel; cancel != nil {
+		cancel()
+		if n.window != nil {
+			n.window.CancelDataDrag()
+		}
+		if n.presentation != nil {
+			n.presentation.fileDragActive.Set(false)
+		}
+	}
 }

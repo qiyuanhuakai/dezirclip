@@ -111,6 +111,8 @@ def check(desktop, helpers, *, native_main=False):
             key = x11.XKeysymToKeycode(display, 0xff1b)
             xtest.XTestFakeKeyEvent(display, key, True, 0)
             xtest.XTestFakeKeyEvent(display, key, False, 0)
+            x11.XSync(display, False)
+            pump(.2)
         xtest.XTestFakeButtonEvent(display, 1, False, 0)
         x11.XSync(display, False)
         pump(.3)

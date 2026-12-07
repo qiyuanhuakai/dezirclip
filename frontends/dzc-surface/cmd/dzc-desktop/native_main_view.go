@@ -64,6 +64,12 @@ func (n *nativeMain) view() {
 	presentation := n.presentation
 	shell := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
 	shell.Children(func() {
+		if runtime.GOOS == "linux" {
+			// GTK4 can route Escape back to a programmatic drag's source window.
+			ui.Show(presentation.fileDragActive.Get, func() {
+				ui.Shortcut(0, ui.KeyEscape, n.cancelNativeFileDrag)
+			})
+		}
 		ui.DynamicOn(presentation.appearance.Get, func(appearance nativeWindowAppearance) {
 			preset, kit := n.preset(), n.mainKit()
 			kit.Apply(c)

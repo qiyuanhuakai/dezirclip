@@ -68,6 +68,7 @@ type nativePresentation struct {
 	historyLayout    *ui.Signal[uint64]
 	selected         *ui.Signal[any]
 	focusList        *ui.Signal[bool]
+	fileDragActive   *ui.Signal[bool]
 	rows             map[int64]*ui.Signal[uint64]
 }
 
@@ -83,9 +84,10 @@ func newNativePresentation() *nativePresentation {
 		chrome: ui.NewSignal(nativeWindowChrome{}), status: ui.NewSignal(nativeWindowStatus{}),
 		backgroundUpdate: ui.NewSignal(nativeBackgroundUpdate{}),
 		dialogs:          ui.NewSignal(nativeWindowDialogs{}), history: ui.NewSignal(uint64(0)), historyLayout: ui.NewSignal(uint64(0)),
-		selected:  ui.NewSignal[any](nil),
-		focusList: ui.NewSignal(false),
-		rows:      make(map[int64]*ui.Signal[uint64]),
+		selected:       ui.NewSignal[any](nil),
+		focusList:      ui.NewSignal(false),
+		fileDragActive: ui.NewSignal(false),
+		rows:           make(map[int64]*ui.Signal[uint64]),
 	}
 }
 
