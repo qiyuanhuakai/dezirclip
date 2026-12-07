@@ -1849,53 +1849,12 @@ def native_file_chooser(title, window):
     return None
 
 
-def native_dialog_position(trace, title, label, role):
-    dialog = compositor_window(title)
-    chooser = native_file_chooser(title, dialog)
-    if chooser is None:
-        return None
-    item = visible_control(label, role=role, root=chooser, exact=role == Atspi.Role.PUSH_BUTTON)
-    if item is None:
-        return None
-    box = Atspi.Component.get_extents(item, Atspi.CoordType.WINDOW)
-    if box.width <= 0 or box.height <= 0:
-        return None
-    rect, window = dialog["rect"], dialog["window_rect"]
-    if chooser.get_role() == Atspi.Role.DIALOG:
-        # GTK4's window-relative frame starts at the xdg window geometry.
-        return (rect["x"] + window["x"] + box.x + box.width // 2,
-                rect["y"] + window["y"] + box.y + box.height // 2)
-    protocol = trace.read_text(errors="replace")
-    titles = list(re.finditer(rf'(xdg_toplevel[@#]\d+)\.set_title\("{re.escape(title)}"\)', protocol))
-    if not titles:
-        return None
-    toplevel = re.escape(titles[-1][1])
-    surfaces = re.findall(rf"(xdg_surface[@#]\d+)\.get_toplevel\(new id {toplevel}\)",
-                          protocol[:titles[-1].start()])
-    if not surfaces:
-        return None
-    surface = re.escape(surfaces[-1])
-    geometry = re.findall(rf"{surface}\.set_window_geometry\((-?\d+), (-?\d+), \d+, \d+\)",
-                          protocol[titles[-1].end():])
-    if not geometry:
-        return None
-    offset_x, offset_y = map(int, geometry[-1])
-    # GTK3's AT-SPI coordinates include client-side decoration extents,
-    # whereas the compositor positions the xdg window geometry.
-    return (rect["x"] + window["x"] + box.x + box.width // 2 - offset_x,
-            rect["y"] + window["y"] + box.y + box.height // 2 - offset_y)
-
-
 def check_profile_migration(executable, pointer):
     profile = FIXTURE / ("profile-migration-" + executable)
     data = profile / "data"
     source = data / "io.github.qiyuanhuakai.dezirclip"
     destination = profile / "Moved clipboard data"
     destination.mkdir(parents=True)
-    bookmark = "Migration destination"
-    bookmarks = profile / "config/gtk-3.0/bookmarks"
-    bookmarks.parent.mkdir(parents=True)
-    bookmarks.write_text(f"{destination.as_uri()} {bookmark}\n")
     env = dict(os.environ, HOME=str(profile), XDG_DATA_HOME=str(data),
                XDG_CONFIG_HOME=str(profile / "config"), XDG_CACHE_HOME=str(profile / "cache"),
                GTK_MODULES="gail:atk-bridge", GTK_A11Y="atspi", GTK_USE_PORTAL="0", WAYLAND_DEBUG="client")
@@ -1936,13 +1895,84 @@ def check_profile_migration(executable, pointer):
             if not activated:
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
-        def click_native(title, label, role):
-            position = wait(resident, lambda: native_dialog_position(trace, title, label, role),
-                            f"{executable} did not map {label} in the native {title} dialog")
-            point_at(pointer, *position)
+        def select_directory(title):
+            confirmation = f"move the data to {destination}"
+            def mapped():
+                window = compositor_window(title)
+                chooser = native_file_chooser(title, window)
+                return (window, chooser) if chooser is not None else None
+
+            window, chooser = wait(resident, mapped, f"{executable} could not locate the native directory selector")
+            window_id = int(window["id"])
+
+            def focused():
+                window = compositor_window(title)
+                return window and window["id"] == window_id and window["focused"]
+
+            if not focused():
+                subprocess.run(["/fixture/swaymsg", f"[con_id={window_id}] focus"],
+                               check=True, capture_output=True, timeout=4)
+            wait(resident, focused, f"{executable} directory selector did not gain focus")
+            rect = window["rect"]
+            point_at(pointer, rect["x"] + rect["width"] // 2, rect["y"] + 10)
             change_left_button(pointer, True)
             change_left_button(pointer, False)
-            return position
+            keyboard_env = {**env, "WAYLAND_DEBUG": ""}
+            if chooser.get_role() == Atspi.Role.FILE_CHOOSER:
+                # GTK3 leaves Select disabled in the initial Recent view.
+                # Enter the fixture's mounted folder before opening Location.
+                place = wait(resident, lambda: visible_control(FIXTURE.name, role=Atspi.Role.LABEL, root=chooser),
+                             f"{executable} picker did not expose the private fixture folder")
+                box = Atspi.Component.get_extents(place, Atspi.CoordType.WINDOW)
+                frame = Atspi.Component.get_extents(chooser, Atspi.CoordType.WINDOW)
+                client = window["window_rect"]
+                offset_x = max(0, frame.width - client["width"]) // 2
+                offset_y = max(0, frame.height - client["height"]) // 2
+                point_at(pointer, rect["x"] + client["x"] + box.x + box.width // 2 - offset_x,
+                         rect["y"] + client["y"] + box.y + box.height // 2 - offset_y)
+                change_left_button(pointer, True)
+                change_left_button(pointer, False)
+                wait(resident, lambda: visible_control(profile.name, root=chooser),
+                     f"{executable} picker did not open the private fixture folder")
+
+            def location():
+                for node in descendants(chooser):
+                    state = node.get_state_set()
+                    if (node.get_role() in (Atspi.Role.TEXT, Atspi.Role.ENTRY)
+                            and state.contains(Atspi.StateType.FOCUSED) and "Text" in node.get_interfaces()):
+                        return node
+                return None
+
+            def entered_destination():
+                entry = location()
+                if entry is not None:
+                    value = Atspi.Text.get_text(entry, 0, Atspi.Text.get_character_count(entry))
+                    return Path(value) == destination
+                return False
+
+            # Keep a single virtual keyboard through entry and Return so GTK
+            # does not lose the text field's focus during device switching.
+            if not focused():
+                raise RuntimeError("The private directory selector lost focus")
+            with subprocess.Popen(["/fixture/wtype", "-s", "120", "-M", "ctrl", "-k", "l", "-m", "ctrl",
+                                   "-s", "120", "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
+                                   "-s", "1400", "-k", "End", "-k", "Return", "-s", "300"], env=keyboard_env) as keyboard:
+                wait(resident, entered_destination, f"{executable} did not enter the destination directory")
+                if keyboard.wait(timeout=5):
+                    raise RuntimeError("The private virtual keyboard failed")
+
+            def path_committed():
+                if visible_control(confirmation) or compositor_window(title) is None:
+                    return True
+                for label in ("Select", "Open"):
+                    button = visible_control(label, exact=True, role=Atspi.Role.PUSH_BUTTON, root=chooser)
+                    if button and button.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                        return True
+                return False
+
+            wait(resident, path_committed, f"{executable} did not accept the directory path")
+            if not visible_control(confirmation) and compositor_window(title) is not None:
+                click("Select", "Open", root=chooser)
 
         def layer_restored(offset):
             with trace.open("rb") as file:
@@ -1972,14 +2002,7 @@ def check_profile_migration(executable, pointer):
                  f"{executable} did not restore the history layer after cancelling the backup picker")
             click("Cancel", "CANCEL")
             click("Change", "CHANGE", include_offscreen=True)
-            position = click_native("Change Data Path", bookmark, Atspi.Role.LABEL)
-            chooser = wait(resident, lambda: native_file_chooser("Change Data Path", compositor_window("Change Data Path")),
-                           f"{executable} could not locate the native directory selector")
-            gtk4 = chooser.get_role() == Atspi.Role.DIALOG
-            location_role = Atspi.Role.LABEL if gtk4 else Atspi.Role.TOGGLE_BUTTON
-            wait(resident, lambda: visible_control(destination.name, role=location_role, root=chooser),
-                 f"{executable} did not navigate to the bookmarked directory at {position}")
-            click("Select" if gtk4 else "Open", root=chooser)
+            select_directory("Change Data Path")
             wait(resident, lambda: visible_control(f"move the data to {destination}"),
                  f"{executable} did not confirm the selected directory")
             redirect = source / "datapath.txt"
