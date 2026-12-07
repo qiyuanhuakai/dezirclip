@@ -7,6 +7,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from mygo_x11_input import native_control_point
+
 
 def check(desktop, helpers, *, native_main=False):
     assert os.environ.get('GITHUB_ACTIONS') == 'true'
@@ -77,38 +79,6 @@ def check(desktop, helpers, *, native_main=False):
         x11.XSync(display, False)
         pump(.12)
 
-    def native_control_point(node):
-        main = helpers['visible_main_window'](process.pid, desktop)
-        active = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1]
-        if not main or active != hex(main):
-            return None
-        info = subprocess.check_output(['xwininfo', '-id', str(main)], text=True)
-        sizes = dict(line.strip().split(':', 1) for line in info.splitlines() if ':' in line)
-        origin_x, origin_y = (int(sizes[key]) for key in ('Absolute upper-left X', 'Absolute upper-left Y'))
-        left, top, right, bottom = 0, 0, int(sizes['Width']), int(sizes['Height'])
-        coord = Atspi.CoordType.WINDOW
-        bounds = Atspi.Component.get_extents(node, coord)
-        if bounds.width <= 0 or bounds.height <= 0:
-            return None
-        parent = node.get_parent()
-        while parent and parent.get_role() not in (Atspi.Role.FRAME, Atspi.Role.APPLICATION):
-            if 'Component' in parent.get_interfaces():
-                clip = Atspi.Component.get_extents(parent, coord)
-                if clip.width > 0 and clip.height > 0:
-                    clipped = (max(left, clip.x), max(top, clip.y),
-                               min(right, clip.x + clip.width), min(bottom, clip.y + clip.height))
-                    if clipped[0] < clipped[2] and clipped[1] < clipped[3]:
-                        left, top, right, bottom = clipped
-            parent = parent.get_parent()
-        x0, y0 = max(left, bounds.x), max(top, bounds.y)
-        x1, y1 = min(right, bounds.x + bounds.width), min(bottom, bounds.y + bounds.height)
-        if x0 < x1 and y0 < y1:
-            return origin_x + (x0+x1)//2, origin_y + (y0+y1)//2
-        if x0 < x1:
-            # Virtual GTK4 components expose bounds, but do not implement ScrollTo.
-            button_at(4 if bounds.y < top else 5, origin_x + (x0+x1)//2, origin_y + (top+bottom)//2)
-        return None
-
     def click(label, role=None):
         def ready():
             node = find(label, role)
@@ -118,7 +88,9 @@ def check(desktop, helpers, *, native_main=False):
         if native_main:
             def point():
                 node = ready()
-                return native_control_point(node) if node else None
+                if node:
+                    window = helpers['visible_main_window'](process.pid, desktop)
+                    return native_control_point(Atspi, node, window, button_at)
 
             button_at(1, *wait(point, f'{label} did not scroll into view'))
             return

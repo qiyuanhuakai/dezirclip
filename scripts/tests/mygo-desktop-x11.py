@@ -18,6 +18,8 @@ import sys
 import tempfile
 import time
 
+from mygo_x11_input import active_x11_window, click_native_control
+
 
 def private_desktop_mounts(home, mount_table):
     expected = {str(home / 'runtime/doc'): 'fuse.portal', str(home / 'runtime/gvfs'): 'fuse.gvfsd-fuse'}
@@ -1698,12 +1700,15 @@ def check_reset_settings(desktop, *, native_main=False):
             if result: return result
             time.sleep(.05)
         raise AssertionError((message, [(name, text[:80]) for _, name, _, text in mygo_nodes(Atspi, desktop) if name or text]))
-    def control(label):
+    def control(label, role=None):
         return next((node for node, name, interfaces, _ in mygo_nodes(Atspi, desktop)
-                     if name.casefold() == label.casefold() and 'Action' in interfaces), None)
+                     if name.casefold() == label.casefold() and (role is None or node.get_role() == role)
+                     and (node.get_state_set().contains(Atspi.StateType.FOCUSABLE)
+                          if native_main else 'Action' in interfaces)), None)
     def click(node):
         if native_main:
-            assert Atspi.Action.do_action(node, 0)
+            label, role = node.get_name(), node.get_role()
+            click_native_control(Atspi, lambda: control(label, role), lambda _: original, wait, label)
             return
         Atspi.Component.scroll_to(node, Atspi.ScrollType.ANYWHERE)
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
@@ -1733,9 +1738,8 @@ def check_reset_settings(desktop, *, native_main=False):
                 assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('About'), 'About rail item unavailable'))
                 def build_details_expanded(expanded):
-                    for node, name, interfaces, _ in mygo_nodes(Atspi, desktop):
-                        if name != 'View build details' or node.get_role() != Atspi.Role.TOGGLE_BUTTON or 'Action' not in interfaces:
-                            continue
+                    node = control('View build details', Atspi.Role.TOGGLE_BUTTON)
+                    if node:
                         states = node.get_state_set()
                         if (states.contains(Atspi.StateType.ENABLED) and states.contains(Atspi.StateType.EXPANDABLE)
                                 and states.contains(Atspi.StateType.EXPANDED) == expanded):
@@ -1776,10 +1780,8 @@ def check_reset_settings(desktop, *, native_main=False):
                                  if label == 'Preview opacity' and node.get_role() == Atspi.Role.SLIDER
                                  and 'Value' in interfaces and node.get_state_set().contains(Atspi.StateType.ENABLED)), None)
 
+                click_native_control(Atspi, preview_opacity, lambda _: original, wait, 'Preview opacity')
                 for key, value in [(Gdk.KEY_End, 100), (Gdk.KEY_Left, 99), (Gdk.KEY_Home, 0)]:
-                    slider = wait(preview_opacity, 'Preview opacity slider unavailable')
-                    Atspi.Component.scroll_to(slider, Atspi.ScrollType.ANYWHERE)
-                    assert Atspi.Component.grab_focus(slider)
                     wait(lambda: (node := preview_opacity()) and node.get_state_set().contains(Atspi.StateType.FOCUSED),
                          'Preview opacity slider did not take keyboard focus')
                     send_x11_shortcut(Atspi, Gdk, (key,))
@@ -1792,9 +1794,8 @@ def check_reset_settings(desktop, *, native_main=False):
                 click(wait(lambda: enabled('Close'), 'Close settings control unavailable'))
                 click(wait(lambda: enabled('Emoji'), 'Emoji panel unavailable'))
                 def character_tab(label):
-                    return next((node for node, name, interfaces, _ in mygo_nodes(Atspi, desktop)
-                                 if name == label and 'Action' in interfaces and node.get_role() == Atspi.Role.PAGE_TAB
-                                 and node.get_state_set().contains(Atspi.StateType.ENABLED)), None)
+                    node = control(label, Atspi.Role.PAGE_TAB)
+                    return node if node and node.get_state_set().contains(Atspi.StateType.ENABLED) else None
 
                 for label, tab in [('Symbols', 'symbols'), ('Favorites', 'favorites'), ('Emoji', 'emoji')]:
                     click(wait(lambda: character_tab(label), f'{label} tab unavailable'))
@@ -1814,7 +1815,11 @@ def check_reset_settings(desktop, *, native_main=False):
         if native_main:
             wait(lambda: (cancel := control('Cancel')) and cancel.get_state_set().contains(Atspi.StateType.FOCUSED),
                  'Reset confirmation did not focus the cancel action')
-        assert Atspi.Action.do_action(wait(lambda: control('Confirm'), 'Reset confirmation unavailable'), 0)
+        confirm = wait(lambda: control('Confirm'), 'Reset confirmation unavailable')
+        if native_main:
+            click(confirm)
+        else:
+            assert Atspi.Action.do_action(confirm, 0)
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             def defaults_saved():
                 settings = dict(db.execute('SELECT key,value FROM settings'))
@@ -2398,20 +2403,32 @@ def check_profile_move(executable, home, *, native_main=False):
             if result: return result
             time.sleep(.06)
         raise AssertionError((message, [(n,t[:60]) for _,n,_,t in nodes() if n or t]))
-    def button(name):
-        return next((i for i,n,f,_ in nodes() if n.casefold() == name.casefold() and 'Action' in f
-                     and i.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
+    def button(name, role=None):
+        return next((node for node, label, interfaces, _ in nodes()
+                     if label.casefold() == name.casefold() and (role is None or node.get_role() == role)
+                     and node.get_state_set().contains(Atspi.StateType.SENSITIVE)
+                     and (node.get_state_set().contains(Atspi.StateType.FOCUSABLE)
+                          if native_main else 'Action' in interfaces)), None)
+    def press(action, label):
+        if native_main:
+            click_native_control(Atspi, action, lambda node: active_x11_window(node.get_process_id()), wait, label)
+        else:
+            assert Atspi.Action.do_action(wait(action, label), 0)
     def click(name):
-        assert Atspi.Action.do_action(wait(lambda: button(name), name), 0)
+        press(lambda: button(name), name)
     def labeled(name):
         return next((i for i,n,_,t in nodes() if n == name or t == name), None)
     def select_target():
         click('Change')
         def native_open():
-            return next((i for i,n,f,_ in nodes() if n == 'Open' and i.get_role() == Atspi.Role.PUSH_BUTTON
-                         and 'Action' in f and i.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
+            return button('Open', Atspi.Role.PUSH_BUTTON)
         wait(lambda: labeled('Change Data Path'), 'Directory chooser')
         def click_row(label):
+            if native_main:
+                click_native_control(Atspi, lambda: labeled(label),
+                                     lambda node: active_x11_window(node.get_process_id()), wait, label)
+                return
+
             def visible_row():
                 node = labeled(label)
                 if node:
@@ -2423,7 +2440,7 @@ def check_profile_move(executable, home, *, native_main=False):
             assert Atspi.generate_mouse_event(box.x+box.width//2, box.y+box.height//2, 'b1c')
         click_row('Test profiles')
         click_row('destination')
-        assert Atspi.Action.do_action(wait(native_open, 'Open directory'), 0)
+        press(native_open, 'Open directory')
         click('Confirm')
     def residents():
         for proc in Path('/proc').glob('[0-9]*'):
