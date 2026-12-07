@@ -13,6 +13,8 @@ import AppMainContent from "./features/app/components/AppMainContent";
 import MainNotifications, { useNotificationAppearance } from "./features/app/components/MainNotifications";
 import MainStatusBars from "./features/app/components/MainStatusBars";
 import { WheelHotZone } from "@deziro/ui-react/components/WheelHotZone";
+import { Button } from "@deziro/ui-react/controls";
+import { ThemeRoot } from "@deziro/ui-react/theme";
 import { useAppState } from "./features/app/hooks/useAppState";
 import { useNativeFileDrop, type FavoriteFileDrop } from "./features/app/hooks/useNativeFileDrop";
 import { useSettingsPanelProps } from "./features/settings/hooks/useSettingsPanelProps";
@@ -824,6 +826,15 @@ const App = () => {
   const dialogMode = appHeaderProps.appearance?.mode;
   const dialogRecipe = useMemo(() => dialogMode && isBuiltinTheme(theme)
     ? builtinThemeRecipe(theme, dialogMode) : undefined, [dialogMode, theme]);
+  const resumeFailed = mainResume.phase === "failed";
+  const resumeUnavailable = resumeFailed || privacyState.phase === "unavailable";
+  const ResumeRetry = dialogRecipe ? Button : "button";
+  const resumeStatus = mainResumePending && <>
+    <p role="status" aria-busy={!resumeUnavailable}>
+      {t(resumeUnavailable ? "main_window_resume_failed" : "main_window_resume_pending")}
+    </p>
+    {resumeFailed && <ResumeRetry type="button" onClick={mainResume.retry}>{t("privacy_retry")}</ResumeRetry>}
+  </>;
   const notices = useNotificationAppearance({ theme, mode: dialogMode, surfaceOpacity, fontMain, fontMono },
     toasts.length > 0 || progressToasts.length > 0);
 
@@ -844,15 +855,12 @@ const App = () => {
           style={{ overflowY: (showSettings || effectiveShowTagManager) ? 'auto' : 'hidden' }}
         >
           <div className="main-resume-content" data-pending={mainResumePending} data-resume-mode={mainResume.mode}>
-          {mainResumePending && (
-            <div className="empty-state" role="status" aria-busy={mainResume.phase !== "failed" && privacyState.phase !== "unavailable"}>
-              <p>{t(mainResume.phase === "failed" || privacyState.phase === "unavailable" ? "main_window_resume_failed" : "main_window_resume_pending")}</p>
-              {mainResume.phase === "failed" && <button type="button" onClick={mainResume.retry}>{t("privacy_retry")}</button>}
+            {resumeStatus && (dialogRecipe
+              ? <ThemeRoot className="main-resume-status" theme={dialogRecipe}>{resumeStatus}</ThemeRoot>
+              : <div className="main-resume-status empty-state">{resumeStatus}</div>)}
+            <div className="main-resume-page" aria-hidden={mainResumePending} inert={mainResumePending}>
+              <AppMainContent {...appMainContentProps} />
             </div>
-          )}
-          <div className="main-resume-page" aria-hidden={mainResumePending} inert={mainResumePending}>
-            <AppMainContent {...appMainContentProps} />
-          </div>
           </div>
         </main>
       </WheelHotZone>

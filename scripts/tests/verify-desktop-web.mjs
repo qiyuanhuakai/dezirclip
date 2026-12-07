@@ -78,6 +78,11 @@ try {
     window.__dezirclipSmokeCliCalls = cliCalls;
     let searchRequested = params.has("main-search-launch");
     const initiallyHideSearch = searchRequested;
+    let resumeRequest = null;
+    if (params.has("resume-mask")) window.__dezirclipSmokeStartResume = request => {
+      resumeRequest = request;
+      emitNative("main-window-prepare-show", request);
+    };
     window.__dezirclipSearchRequestsTaken = 0;
     let epoch = 0;
     let privacyActive = false;
@@ -560,6 +565,16 @@ try {
         if (command === "move_wayland_main") {
           window.__dezirclipSmokeLayerDrops.push({ dx: args.dx, dy: args.dy });
           return true;
+        }
+        if (params.has("resume-mask")) {
+          if (command === "get_main_window_resume_request") return resumeRequest;
+          if (command === "complete_main_window_resume") return new Promise(resolve => {
+            window.__dezirclipSmokeFinishResume = accepted => {
+              window.__dezirclipSmokeFinishResume = undefined;
+              if (accepted) resumeRequest = null;
+              resolve(accepted);
+            };
+          });
         }
         if (command === "get_clipboard_host_status") {
           if (privacyHostUnavailable) throw new Error("Fixture Host unavailable");
@@ -1479,6 +1494,38 @@ try {
     { ruleId: "fixture-rule-source", expectedHostInstanceId: "web-smoke", expectedEpoch: 3 },
   ]);
   url.searchParams.delete("privacy-rules-fixture");
+
+  const resumeUrl = new URL("/?resume-mask", server.resolvedUrls.local[0]);
+  await page.goto(resumeUrl.href);
+  const historyViewport = page.locator(".main-resume-page .history-list-container");
+  const resumeStatus = page.locator(".main-resume-status").getByRole("status");
+  await historyViewport.waitFor({ timeout: 5000 });
+  const viewportSize = await historyViewport.evaluate(node => [node.clientWidth, node.clientHeight]);
+  assert.ok(viewportSize.every(size => size > 0));
+  await page.evaluate(() => window.__dezirclipSmokeStartResume(7));
+  const waitForResumeRequest = () => page.waitForFunction(() =>
+    typeof window.__dezirclipSmokeFinishResume === "function", undefined, { timeout: 5000 });
+  await waitForResumeRequest();
+  await resumeStatus.getByText("Restoring clipboard…").waitFor({ timeout: 5000 });
+  const resumePage = page.locator(".main-resume-page");
+  assert.deepEqual(await resumePage.evaluate(node => ({
+    inert: node.inert, opacity: getComputedStyle(node).opacity, visibility: getComputedStyle(node).visibility,
+  })), { inert: true, opacity: "0", visibility: "hidden" }, "The committed history must stay masked until the native acknowledgement");
+  assert.deepEqual(await historyViewport.evaluate(node => [node.clientWidth, node.clientHeight]), viewportSize,
+    "The masked list must remain mounted and measurable");
+  await page.evaluate(() => window.__dezirclipSmokeFinishResume(false));
+  await resumeStatus.getByText("Clipboard history could not be restored and is not displayed. Please try again.")
+    .waitFor({ timeout: 5000 });
+  assert.equal(await resumePage.evaluate(node => getComputedStyle(node).opacity), "0");
+  const resumeRetry = page.locator(".main-resume-status").getByRole("button", { name: "Refresh state", exact: true });
+  assert.equal(await resumeRetry.evaluate(node => node.closest("[data-deziro-theme]") !== null), true);
+  await resumeRetry.click();
+  await waitForResumeRequest();
+  await page.evaluate(() => window.__dezirclipSmokeFinishResume(true));
+  await historyViewport.waitFor({ timeout: 5000 });
+  await resumeStatus.waitFor({ state: "detached", timeout: 5000 });
+  assert.equal(await resumePage.evaluate(node => node.inert), false);
+
   url.searchParams.set("main-search-launch", "1");
   await page.goto(url.href);
   const searchFocused = () => document.activeElement?.getAttribute("placeholder") === "Search clipboard...";
