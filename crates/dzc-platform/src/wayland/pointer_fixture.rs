@@ -81,6 +81,22 @@ fn move_private_wayland_pointer() {
             io::stdout().flush().unwrap();
             continue;
         }
+        if let Some(notches) = line.strip_prefix("scroll ") {
+            let notches: i32 = notches.parse().unwrap();
+            assert!((1..=8).contains(&notches.unsigned_abs()));
+            pointer.axis_source(wl_pointer::AxisSource::Wheel);
+            pointer.axis_discrete(
+                time,
+                wl_pointer::Axis::VerticalScroll,
+                15.0 * f64::from(notches),
+                notches,
+            );
+            pointer.frame();
+            queue.roundtrip(&mut PointerFixture).unwrap();
+            println!("fixture-pointer-scrolled");
+            io::stdout().flush().unwrap();
+            continue;
+        }
         if let Some(delta) = line.strip_prefix("relative-press ") {
             let values: Vec<i32> = delta.split_whitespace().map(|value| value.parse().unwrap()).collect();
             let [dx, dy] = values[..] else {
