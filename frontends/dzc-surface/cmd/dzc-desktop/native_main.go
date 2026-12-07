@@ -94,7 +94,7 @@ type nativeMain struct {
 	emoji                 *nativeEmojiPanel
 	settingsSection       string
 	settingsWide          bool
-	settingsOpen          map[string]*bool
+	settingsOpen          map[string]*ui.Signal[bool]
 	settingsScroll        *ui.ScrollState
 	settingsStackScroll   *ui.ScrollState
 	settingsUI            *nativeSettingsView

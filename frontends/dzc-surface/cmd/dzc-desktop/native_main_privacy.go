@@ -402,7 +402,7 @@ func (n *nativeMain) showPrivacyRuleManager() {
 		focus.Set(true)
 	}
 	for id, open := range n.settingsOpen {
-		*open = id == "privacy"
+		open.Set(id == "privacy")
 	}
 }
 

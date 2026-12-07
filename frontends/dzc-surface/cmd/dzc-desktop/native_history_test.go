@@ -357,12 +357,12 @@ func TestNativeSettingsReconcileWithoutAFrameForHiddenControls(t *testing.T) {
 		n.settingsSection = "appearance"
 	}
 	n.settingsWide = false
-	closed := false
-	n.settingsOpen = map[string]*bool{"general": &closed}
+	general := ui.NewSignal(false)
+	n.settingsOpen = map[string]*ui.Signal[bool]{"general": general}
 	if n.preferenceVisible("app.hide_tray_icon") || n.preferenceVisible("app.sound_volume") {
 		t.Fatal("closed accordion sections should not request a frame")
 	}
-	closed = true
+	general.Set(true)
 	if !n.preferenceVisible("app.hide_tray_icon") || n.preferenceVisible("app.sound_volume") {
 		t.Fatal("opening General should only make its enabled controls visible")
 	}
@@ -445,13 +445,12 @@ func TestNativeHistoryReadFinishesBehindSettings(t *testing.T) {
 func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 	session, cancel := context.WithCancel(context.Background())
 	initial := map[string]string{"app.language": "en", "app.privacy_protection": "true"}
-	open := true
 	opacity := 44
 	characters := &nativeCharacterResults{query: "heart"}
 	n := nativeMain{
 		session: session, stop: cancel, preferences: initial,
 		showSettings: true, settingsSection: "privacy",
-		settingsOpen:        map[string]*bool{"privacy": &open},
+		settingsOpen:        map[string]*ui.Signal[bool]{"privacy": ui.NewSignal(true)},
 		sourceExclusions:    privacytexts.Draft{Instance: "host", Value: "Draft", Dirty: true},
 		surfaceOpacityDraft: &opacity, temporarySearch: true,
 		emoji: &nativeEmojiPanel{
@@ -469,7 +468,7 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "old clipboard value"}})
 	n.settingsScroll, n.settingsStackScroll = fixtureScroll(t, 120), fixtureScroll(t, 160)
 	n.retireSession(true)
-	if !n.showSettings || n.settingsSection != "privacy" || !*n.settingsOpen["privacy"] ||
+	if !n.showSettings || n.settingsSection != "privacy" || !n.settingsPaneVisible("privacy") ||
 		n.settingsScroll.Y() != 120 || n.settingsStackScroll.Y() != 160 || !n.temporarySearch ||
 		n.sourceExclusions.Value != "Draft" || n.surfaceOpacityDraft != &opacity ||
 		n.displayedToggle("app.privacy_protection", true) {

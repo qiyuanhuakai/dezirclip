@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 )
@@ -107,9 +108,9 @@ func TestWinVSwitchPreservesOtherBindingsAndRollsBack(t *testing.T) {
 func TestWinVStatusRepaintsTheOpenClipboardSettings(t *testing.T) {
 	for _, wide := range []bool{false, true} {
 		t.Run("wide="+strconv.FormatBool(wide), func(t *testing.T) {
-			open := true
+			open := ui.NewSignal(true)
 			n := nativeMain{showSettings: true, settingsWide: wide, settingsSection: "clipboard",
-				settingsOpen: map[string]*bool{"clipboard": &open}}
+				settingsOpen: map[string]*ui.Signal[bool]{"clipboard": open}}
 			n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "winv-fixture", PrivacyEpoch: 3}, n.historyFilter())
 			scope := n.winVScope()
 			request := n.winV.BeginStatus(scope)
@@ -120,7 +121,8 @@ func TestWinVStatusRepaintsTheOpenClipboardSettings(t *testing.T) {
 				t.Fatalf("Win+V actual status did not reach the view: %+v", view)
 			}
 
-			n.settingsSection, open = "general", false
+			n.settingsSection = "general"
+			open.Set(false)
 			request = n.winV.BeginStatus(scope)
 			if n.finishWinVStatus(request, false, nil) {
 				t.Fatal("Win+V status invalidated an unrelated pane")

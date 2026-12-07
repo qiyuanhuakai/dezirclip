@@ -871,12 +871,7 @@ func TestNativeMainShellOpacity(t *testing.T) {
 					}
 				}
 				window.showSettings, window.settingsSection = true, "appearance"
-				opened := true
-				window.settingsOpen = map[string]*bool{"appearance": &opened}
-				for _, id := range []string{"general", "clipboard", "privacy", "applications", "tools", "data", "about"} {
-					closed := false
-					window.settingsOpen[id] = &closed
-				}
+				window.settingsOpen = map[string]*ui.Signal[bool]{"appearance": ui.NewSignal(true)}
 				window.syncNativeView()
 				tester.Frame()
 				if tester.HasText("Surface opacity") != customizable {
@@ -1138,6 +1133,30 @@ func TestNativePreviewOpacityKeepsIndependentSetting(t *testing.T) {
 	window.preferences["app.preview_opacity"] = "0"
 	if got := window.previewAppearance().theme().Background.A; got != 0 {
 		t.Fatalf("explicit preview alpha = %d, want 0", got)
+	}
+}
+
+func TestNativePortraitSettingsRemainOpenWhenTheirBodyPublishes(t *testing.T) {
+	n := nativeMain{showSettings: true, settingsStackScroll: ui.NewScrollState()}
+	n.settingsUI = &nativeSettingsView{section: ui.NewSignal("general"), bindings: make(map[uint64]func())}
+	n.presentation = newNativePresentation()
+	const heading, body = "Data Management", "Profile path"
+	panes := []nativeSettingsPane{{
+		SettingsSection: uikit.SettingsSection{ID: "data", Label: heading},
+		draw: func() {
+			n.syncNativeView()
+			ui.Text(body)
+		},
+	}}
+	view := ui.NewTester(func() { n.settingsAccordion(ui.Current(), n.mainKit(), panes) }, 360, 600)
+	if n.settingsPaneVisible("data") || view.HasText(body) {
+		t.Fatal("the portrait data pane should start collapsed")
+	}
+	if err := view.Click(heading); err != nil {
+		t.Fatal(err)
+	}
+	if !n.settingsPaneVisible("data") || !view.HasText(body) {
+		t.Fatal("a settings refresh during mounting closed the portrait data pane")
 	}
 }
 

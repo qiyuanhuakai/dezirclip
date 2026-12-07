@@ -63,7 +63,7 @@ func (n *nativeMain) openSettings() {
 		n.settingsSection = "general"
 	}
 	for _, expanded := range n.settingsOpen {
-		*expanded = false
+		expanded.Set(false)
 	}
 	n.showSettings, n.showEmoji = true, false
 }
@@ -92,7 +92,7 @@ func (n *nativeMain) settingsPaneVisible(section string) bool {
 		return n.settingsSection == section || n.settingsSection == "" && section == "general"
 	}
 	open := n.settingsOpen[section]
-	return open != nil && *open
+	return open != nil && open.Peek()
 }
 
 func (n *nativeMain) retireInactiveSettings() {
@@ -209,12 +209,11 @@ func (n *nativeMain) settingsSplit(c *ui.Context, kit uikit.Kit, panes []nativeS
 
 func (n *nativeMain) settingsAccordion(c *ui.Context, kit uikit.Kit, panes []nativeSettingsPane) {
 	if n.settingsOpen == nil {
-		n.settingsOpen = make(map[string]*bool, len(panes))
+		n.settingsOpen = make(map[string]*ui.Signal[bool], len(panes))
 	}
 	for _, pane := range panes {
 		if n.settingsOpen[pane.ID] == nil {
-			open := pane.ID == "privacy" && pane.ID == n.settingsSection
-			n.settingsOpen[pane.ID] = &open
+			n.settingsOpen[pane.ID] = ui.NewSignal(pane.ID == "privacy" && pane.ID == n.settingsSection)
 		}
 	}
 	ui.ScrollView().Key("settings-accordion").TrackScroll(n.settingsStackScroll).
@@ -222,14 +221,14 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, kit uikit.Kit, panes []nat
 		ui.Column().Style(s.Width(s.Percent(100)), s.Padding(12, 8)).Children(func() {
 			uikit.SettingsSectionStack(c, func() {
 				for _, pane := range panes {
-					current := n.settingsOpen[pane.ID]
-					open := nativeSettingsValue(n, func() bool { return *current })
+					open := n.settingsOpen[pane.ID]
 					kit.SettingsSectionCard(c, pane.Label, open, pane.draw)
+					mounted := false
 					ui.Watch(open.Get, func(value, _ bool) {
-						if value == *current {
+						if !mounted {
+							mounted = true
 							return
 						}
-						*current = value
 						if value {
 							n.settingsSection = pane.ID
 						} else if pane.ID == "appearance" {
