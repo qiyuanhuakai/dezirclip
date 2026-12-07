@@ -178,7 +178,7 @@ func parseNativeUpdate(raw json.RawMessage, channel string) (nativeUpdateResult,
 
 func (n *nativeMain) aboutSettings(c *ui.Context, kit uikit.Kit) {
 	ui.Text(n.text("build_info")).Style(s.FontWeight(600))
-	buildOpen := nativeSettingsValue(n, func() bool { return n.buildDetailsOpen })
+	buildOpen := ui.NewSignal(n.buildDetailsOpen)
 	ui.Watch(buildOpen.Get, func(open, _ bool) { n.buildDetailsOpen = open })
 	kit.SettingsDisclosure(c, n.text("build_details"), buildOpen, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6)).Children(func() { n.aboutBuildDetails(c) })
