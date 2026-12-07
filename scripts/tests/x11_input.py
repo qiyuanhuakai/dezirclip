@@ -1,5 +1,6 @@
 """Physical input and pointer verification on private X11 displays."""
 import ctypes
+import time
 
 
 class X11Input:
@@ -58,10 +59,14 @@ class X11Input:
         self.x11.XGetInputFocus(self.display, ctypes.byref(window), ctypes.byref(revert))
         return window.value
 
-    def key(self, keysym):
+    def key(self, keysym, *, hold=0):
         code = self.x11.XKeysymToKeycode(self.display, keysym)
-        if not (code and self.xtest.XTestFakeKeyEvent(self.display, code, 1, 0)
-                and self.xtest.XTestFakeKeyEvent(self.display, code, 0, 0)):
+        if not (code and self.xtest.XTestFakeKeyEvent(self.display, code, 1, 0)):
+            raise ValueError(f"Could not send X11 key {keysym:#x}")
+        if hold:
+            self.x11.XSync(self.display, False)
+            time.sleep(hold)
+        if not self.xtest.XTestFakeKeyEvent(self.display, code, 0, 0):
             raise ValueError(f"Could not send X11 key {keysym:#x}")
         self.x11.XSync(self.display, False)
 

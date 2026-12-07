@@ -19,6 +19,7 @@ import tempfile
 import time
 
 from mygo_x11_input import active_x11_window, click_native_control
+from x11_input import X11Input
 
 
 def private_desktop_mounts(home, mount_table):
@@ -1722,7 +1723,7 @@ def check_reset_settings(desktop, *, native_main=False):
         original = wait(lambda: visible_main_window(resident.pid, desktop), 'Main window did not open')
         click(wait(lambda: control('Settings'), 'Settings did not open'))
         if native_main:
-            with assert_x11_stays_mapped(original):
+            with contextlib.closing(X11Input()) as keyboard, assert_x11_stays_mapped(original):
                 def setting_is(key, value):
                     with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
                         return db.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone() == (value,)
@@ -1742,16 +1743,24 @@ def check_reset_settings(desktop, *, native_main=False):
                      'Sound options did not expand in place')
                 assert visible_main_window(resident.pid, desktop) == original
                 click(wait(lambda: enabled('About'), 'About rail item unavailable'))
+
                 def build_details_expanded(expanded):
-                    node = control('View build details', Atspi.Role.TOGGLE_BUTTON)
+                    node = control('View build details', Atspi.Role.PUSH_BUTTON)
                     if node:
                         states = node.get_state_set()
+                        details = any('Target platform' in (name, text)
+                                      for _, name, _, text in mygo_nodes(Atspi, desktop))
                         if (states.contains(Atspi.StateType.SENSITIVE) and states.contains(Atspi.StateType.EXPANDABLE)
-                                and states.contains(Atspi.StateType.EXPANDED) == expanded):
+                                and states.contains(Atspi.StateType.EXPANDED) == expanded and details == expanded):
                             return node
 
                 click(wait(lambda: build_details_expanded(False), 'Build details did not start collapsed'))
-                click(wait(lambda: build_details_expanded(True), 'Build details did not report expansion'))
+                wait(lambda: any('Database schema version' in (name, text)
+                                 for _, name, _, text in mygo_nodes(Atspi, desktop)),
+                     'Expanded build details did not load the database schema')
+                wait(lambda: (node := build_details_expanded(True)) and node.get_state_set().contains(Atspi.StateType.FOCUSED),
+                     'Build details did not report expansion and retain keyboard focus')
+                keyboard.key(Gdk.KEY_Return, hold=.03)
                 wait(lambda: build_details_expanded(False), 'Build details did not report collapse')
                 for label, channel in [('Preview', 'preview'), ('Stable', 'stable')]:
                     click(wait(lambda: enabled(label), f'{label} channel unavailable'))
@@ -1785,11 +1794,19 @@ def check_reset_settings(desktop, *, native_main=False):
                                  if label == 'Preview opacity' and node.get_role() == Atspi.Role.SLIDER
                                  and 'Value' in interfaces and node.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
 
-                click_native_control(Atspi, preview_opacity, lambda _: original, wait, 'Preview opacity')
                 for key, value in [(Gdk.KEY_End, 100), (Gdk.KEY_Left, 99), (Gdk.KEY_Home, 0)]:
-                    wait(lambda: (node := preview_opacity()) and node.get_state_set().contains(Atspi.StateType.FOCUSED),
-                         'Preview opacity slider did not take keyboard focus')
-                    send_x11_shortcut(Atspi, Gdk, (key,))
+                    def opacity_focused():
+                        node = preview_opacity()
+                        return node and node.get_state_set().contains(Atspi.StateType.FOCUSED)
+
+                    # A saved value can briefly disable the slider and end its focus.
+                    for _ in range(64):
+                        if opacity_focused():
+                            break
+                        keyboard.key(Gdk.KEY_Tab, hold=.03)
+                        time.sleep(.06)
+                    assert opacity_focused(), 'Preview opacity slider did not take keyboard focus'
+                    keyboard.key(key, hold=.03)
                     wait(lambda: setting_is('app.preview_opacity', str(value)) and (node := preview_opacity())
                          and Atspi.Value.get_current_value(node) == value, f'Preview opacity did not reach {value}')
                     assert visible_main_window(resident.pid, desktop) == original
@@ -2517,10 +2534,20 @@ def check_profile_move(executable, home, *, native_main=False):
             Atspi.Component.scroll_to(heading, Atspi.ScrollType.ANYWHERE)
             box = Atspi.Component.get_extents(heading, Atspi.CoordType.SCREEN)
             assert Atspi.generate_mouse_event(box.x+box.width//2, box.y+box.height//2, 'b1c')
+        main = wait(lambda: visible_main_window(process.pid, executable), 'Original fixture window') if native_main else None
         select_target()
         click('Ok')
         assert json.loads(run('service','status','--json'))['state']['service_instance_id'] == original
         assert obstruction.read_bytes() == b'fixture' and not (config/'datapath.txt').exists()
+        if native_main:
+            # The window manager can retain the closed error dialog's XID as
+            # active. Refocus the same mapped settings window before retrying.
+            wait(lambda: not button('Ok') and visible_main_window(process.pid, executable) == main,
+                 'Original settings window after rollback')
+            active = active_x11_window()
+            if active != main:
+                request_x11_activation(main, active or 0)
+            wait(lambda: active_x11_window() == main, 'Original settings window did not regain focus after rollback')
         obstruction.unlink()
         service = package/'dzc-service'
         unavailable = package/'dzc-service.unavailable'
