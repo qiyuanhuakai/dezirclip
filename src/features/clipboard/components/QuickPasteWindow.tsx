@@ -44,6 +44,10 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
   }, []);
   const { controller, view, ready } = useQuickPasteController(applyPlacement);
   const { ring, rows: filtered, activeIndex, category: activeCategory, query: searchQuery, slots: entrySlots } = view;
+  const applyDock = useCallback(([nextDock, slots]: [RadialDock | null, number | null]) => {
+    setDock(nextDock ?? "");
+    controller.setRingSlots(nextDock ?? "", slots);
+  }, [controller]);
 
   useEffect(() => { setRingLayout(ring); }, [ring, setRingLayout]);
   const previewLabel = (entry: ClipboardEntry) => {
@@ -109,9 +113,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
       if (tucked) return;
       if (ring && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
-        const index = QUICK_PASTE_CATEGORIES.findIndex(([kind]) => kind === activeCategory);
-        const next = (index + (e.key === "ArrowLeft" ? -1 : 1) + QUICK_PASTE_CATEGORIES.length) % QUICK_PASTE_CATEGORIES.length;
-        controller.chooseCategory(view, QUICK_PASTE_CATEGORIES[next][0]);
+        controller.stepCategory(view, e.key === "ArrowLeft" ? -1 : 1);
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         controller.move(view, 1);
@@ -121,15 +123,12 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
       } else if (e.key === "Enter") {
         if (e.repeat || e.target instanceof HTMLButtonElement) return;
         e.preventDefault();
-        const target = filtered[activeIndex];
-        if (target) {
-          void controller.paste(view, target);
-        }
+        void controller.pasteActive(view);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeIndex, activeCategory, controller, filtered, ring, tucked, view]);
+  }, [controller, ring, tucked, view]);
 
   useEffect(() => {
     if (!ring || copyOnly) return;
@@ -145,8 +144,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
         void invoke<[RadialDock | null, number | null] | null>("dock_quick_paste_ring", { currentDock: dock || null })
           .then(placement => {
             if (!stopped && placement && placementRevision.current === revision) {
-              setDock(placement[0] ?? "");
-              controller.setSlots(placement[1] ?? (placement[0] ? 5 : 8));
+              applyDock(placement);
             }
           }, () => undefined);
       }, 180);
@@ -156,7 +154,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
       clearTimeout(timer);
       void moved.then(unlisten => unlisten(), () => undefined);
     };
-  }, [controller, copyOnly, dock, ring]);
+  }, [applyDock, copyOnly, dock, ring]);
 
   useAuxiliaryWindowReady(ready && appearanceReady);
 
@@ -204,8 +202,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
               dropPoint: { x, y, revision: drag.revision },
             }).then(placement => {
               if (placement && layerRevision.current === drag.revision) {
-                setDock(placement[0] ?? "");
-                controller.setSlots(placement[1] ?? (placement[0] ? 5 : 8));
+                applyDock(placement);
               }
             }, () => undefined);
           }}

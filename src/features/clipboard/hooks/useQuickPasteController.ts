@@ -8,11 +8,10 @@ import {
   beginPrivacyAccess, invokePrivacyBound, privacyListGeneration, subscribePrivacyInvalidation,
 } from "../../../shared/lib/privacySession";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
-import { createQuickPasteController } from "../controller/quickPaste";
+import { createQuickPasteController, type QuickPasteDock } from "../controller/quickPaste";
 
-type Dock = "" | "left" | "right" | "top";
 export interface QuickPastePlacement {
-  dock: Dock;
+  dock: QuickPasteDock;
   revision: string | null;
   layerDragRevision: string | null;
   copyOnly: boolean;
@@ -67,13 +66,8 @@ export function useQuickPasteController(onPlacement: (placement: QuickPastePlace
       listen<PlacementEvent>("quick-paste-placement", ({ payload }) => {
         if (stopped) return;
         const dock = payload.dock === "left" || payload.dock === "right" || payload.dock === "top" ? payload.dock : "";
-        const slots = payload.entry_slots;
         const revision = payload.revision ?? null;
-        controller.place({
-          ring: payload.layout === "ring", revision,
-          slots: slots !== null && Number.isInteger(slots) && slots >= 3 && slots <= (dock ? 8 : 12)
-            ? slots : dock ? 5 : 8,
-        });
+        controller.place({ ring: payload.layout === "ring", dock, revision, slots: payload.entry_slots });
         onPlacement({
           dock, revision, layerDragRevision: payload.layer_drag_revision ?? null,
           copyOnly: payload.copy_only === true,

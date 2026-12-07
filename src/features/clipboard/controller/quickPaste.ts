@@ -7,6 +7,8 @@ import type { ClipboardEntry } from "../../../shared/types";
 
 const LIST_LIMIT = 10;
 const RING_LIMIT = 50;
+const FULL_RING_SLOTS = 8;
+const HALF_RING_SLOTS = 5;
 
 export const QUICK_PASTE_CATEGORIES = [
   ["text", "type_text"], ["image", "type_image"], ["file", "type_file"], ["url", "tag_type_url"],
@@ -14,6 +16,13 @@ export const QUICK_PASTE_CATEGORIES = [
 ] as const;
 
 type Category = (typeof QUICK_PASTE_CATEGORIES)[number][0];
+export type QuickPasteDock = "" | "left" | "right" | "top";
+
+function ringSlots(dock: QuickPasteDock, requested: number | null) {
+  const max = dock ? 8 : 12;
+  return requested !== null && Number.isInteger(requested) && requested >= 3 && requested <= max
+    ? requested : dock ? HALF_RING_SLOTS : FULL_RING_SLOTS;
+}
 
 export function quickPasteCategory(kind: string) {
   if (kind === "files") return "file";
@@ -56,7 +65,7 @@ export function createQuickPasteController(ports: QuickPastePorts) {
   let category: Category | null = null;
   let query = "";
   let ring = false;
-  let slots = 8;
+  let slots = FULL_RING_SLOTS;
   let initialFetchSettled = false;
 
   function derive(): QuickPasteView {
@@ -154,6 +163,26 @@ export function createQuickPasteController(ports: QuickPastePorts) {
     publish();
   }
 
+  function chooseCategory(frame: QuickPasteView, next: Category) {
+    if (!ring || frame.presentation !== presentation || next === view.category) return;
+    category = next;
+    activeId = null;
+    publish();
+  }
+
+  async function paste(frame: QuickPasteView, entry: ClipboardEntry) {
+    if (pending || !access?.isCurrent() || !select(frame, entry)) return;
+    const action = {};
+    pending = action;
+    try {
+      await ports.paste(entry, revision);
+    } catch {
+      // An uncertain delivery is never retried automatically.
+    } finally {
+      if (pending === action) pending = null;
+    }
+  }
+
   return {
     getSnapshot: () => view,
     subscribe(listener: () => void) {
@@ -169,11 +198,11 @@ export function createQuickPasteController(ports: QuickPastePorts) {
       publish();
       void refresh();
     },
-    place(layout: { ring: boolean; slots: number; revision: string | null }) {
+    place(layout: { ring: boolean; dock: QuickPasteDock; slots: number | null; revision: string | null }) {
       reset();
       revision = layout.revision;
       ring = layout.ring;
-      slots = layout.slots;
+      slots = ringSlots(layout.dock, layout.slots);
       category = null;
       if (access?.isCurrent()) readers = createReaders(access);
       publish();
@@ -197,16 +226,19 @@ export function createQuickPasteController(ports: QuickPastePorts) {
       query = next;
       publish();
     },
-    setSlots(next: number) {
-      if (!ring || slots === next) return;
+    setRingSlots(dock: QuickPasteDock, requested: number | null) {
+      if (!ring) return;
+      const next = ringSlots(dock, requested);
+      if (slots === next) return;
       slots = next;
       publish();
     },
-    chooseCategory(frame: QuickPasteView, next: Category) {
-      if (!ring || frame.presentation !== presentation || next === view.category) return;
-      category = next;
-      activeId = null;
-      publish();
+    chooseCategory,
+    stepCategory(frame: QuickPasteView, direction: -1 | 1) {
+      if (!ring || frame.presentation !== presentation) return;
+      const index = QUICK_PASTE_CATEGORIES.findIndex(([kind]) => kind === view.category);
+      const count = QUICK_PASTE_CATEGORIES.length;
+      chooseCategory(frame, QUICK_PASTE_CATEGORIES[(index + direction + count) % count][0]);
     },
     highlight,
     move(frame: QuickPasteView, delta: number) {
@@ -214,17 +246,10 @@ export function createQuickPasteController(ports: QuickPastePorts) {
       const index = Math.max(0, Math.min(view.activeIndex + delta, view.rows.length - 1));
       highlight(view, view.rows[index]);
     },
-    async paste(frame: QuickPasteView, entry: ClipboardEntry) {
-      if (pending || !access?.isCurrent() || !select(frame, entry)) return;
-      const action = {};
-      pending = action;
-      try {
-        await ports.paste(entry, revision);
-      } catch {
-        // An uncertain delivery is never retried automatically.
-      } finally {
-        if (pending === action) pending = null;
-      }
+    paste,
+    pasteActive(frame: QuickPasteView) {
+      const entry = frame.rows[frame.activeIndex];
+      if (entry) return paste(frame, entry);
     },
   };
 }
