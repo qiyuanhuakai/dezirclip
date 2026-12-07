@@ -1537,6 +1537,23 @@ x64 的实际功能检查。证据归档 `host-font-source-d9e5c72e.zip` 的 SHA
 `d79a44bbb9169b123bb8a2fb64e5a26e7a99d4dc0583d797504fdbedd264ee71`。
 [产品验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47731343639)
 
+组件库 `ffc8efd` 为六套内建主题增加独立的 `monospaceFontFamilies`，沿用原主题的
+字体顺序。React 和 Go 同时支持配方、模式切换、宿主覆盖和清除覆盖，并核对等宽字体
+与界面字体互不替代。独立消费者在 Windows 和 Ubuntu 首轮通过。两份保存的 React
+包各含 414 个路径和内容相同的文件，实际测试的合并提交文件树与 `ffc8efd` 一致。
+证据归档 `library-monospace-ci.zip` 的 SHA-256 为
+`cd774a20b1a616c262e1dd933cbd157c1ab21edcaa463470658a3a1693566f9d`。
+[组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47735608349)
+
+DezirClip `4367aec7` 将 Tauri 内建主历史及紧凑预览改为读取相同的配方字体。MyGo
+Native 共享字符页签与主历史使用的已解析配方，避免在绘制时重复解析。两端继续接受
+宿主字体设置，导入的主题继续从各自现有的兼容路径取得字体。生产 WebView 检查覆盖
+紧凑预览实时覆盖和恢复两种字体，本地 Windows 的 Go 桌面测试也已通过。
+双平台源码验收首轮通过，用时 12 分 18 秒，包含两端 Wayland 验收和 Windows x64
+桌面流程。证据归档 `monospace-source-4367aec7.zip` 的 SHA-256 为
+`37789681fb677f08151872cd39041a19e1032b40f5a4dcd3f94a32a2464d8950`。
+[产品验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47736707811)
+
 #### 组件库发布入口和中断演练
 
 组件库审计提交 `3f23fde` 增加了手动 Release workflow。它只接受默认分支上固定
@@ -3499,6 +3516,21 @@ WebView 虚拟列表中逐页加载。以基线、候选、候选、基线顺序
 40 份原始收据、日志、构建身份和精确测试脚本保存在本地
 `r8-x11-history-actions-2026-12-04.zip`，SHA-256 为
 `d022ef2e385ffd5ff82e096fcf97a11c72464598a3647aa5761348df85c7cb9f`。
+
+#### `c9834d80` 的 X11 操作复验中断
+
+沿用同一 WSL2 X11 环境，使用经核对的基线和候选二进制采集历史刷新、剪贴板写入和
+粘贴。Native 在首个候选进程中返回窗口粘贴不可用，编辑器仍为空。Tauri 完成五个
+进程后，下一候选进程记录 `PrivacyHintReadUnavailable`，新条目未出现。两轮均在
+失败处停止。
+
+后续诊断将剪贴板持有者移到独立的 xclip 进程，另存窗口激活信息。三个 Native
+试次和两个 Tauri 候选试次完成，Tauri 基线试次在第 2 次粘贴未完成，原编辑器未
+恢复为活动窗口。现有记录无法确定原 Native 失败的原因，也还不足以核对这两个前端
+的操作 p95。本轮保留首次失败和诊断记录，已有的 `b1d0b1e3` 对照仍仅适用于该提交。
+
+证据归档 `r8-x11-actions-c9834d80-interrupted.zip` 的 SHA-256 为
+`edccd658faf94e768099e1c665a45a0f498eb40cb1b4634087213865ad1ccf58`。
 
 ### Windows x64 快速粘贴
 
