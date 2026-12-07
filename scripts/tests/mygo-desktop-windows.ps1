@@ -867,9 +867,12 @@ function Test-ScreenshotShortcutPreservesMain($Main, $Resident, [string]$Cli, [s
 }
 
 function Test-OcrAfterReopen($Main, $Resident, [string]$Executable, $Form, $Editor) {
+    Add-Type -AssemblyName WindowsBase
     $Form.Activate()
     $null = $Editor.Focus()
-    $null = Wait-Until { $Editor.Focused } 'OCR fixture editor did not regain focus'
+    $null = Wait-Until {
+        $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle
+    } 'OCR fixture editor did not regain focus'
     $fixture = Join-Path $PSScriptRoot '../../frontends/dzc-surface/cmd/dzc-desktop/testdata/ocr-clipboard.png'
     $image = [Drawing.Image]::FromFile((Resolve-Path -LiteralPath $fixture).Path)
     try { [Windows.Forms.Clipboard]::SetImage($image) } finally { $image.Dispose() }
@@ -906,15 +909,44 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
                 } | Select-Object -First 1
             } 'Main window did not reopen after automatic OCR'
         }
-        $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $Main.MainWindowHandle } 'OCR tray activation did not bring the main window to foreground'
-        $tree = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
-        $button = Wait-Until {
-            $tree.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
-                Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name.EndsWith('OCR Text') -and !$_.Current.IsOffscreen } |
-                Select-Object -First 1
-        } 'Persisted automatic OCR was missing from the image row' 40
-        $bounds = $button.Current.BoundingRectangle
-        Click-Control $Main ([Drawing.Point]::new([int]($bounds.Left+$bounds.Width/2), [int]($bounds.Top+$bounds.Height/2)))
+        $window = Wait-Until {
+            $Main.Refresh()
+            $handle = $Main.MainWindowHandle
+            if ($handle -eq [IntPtr]::Zero -or ![MyGoInput]::IsWindowVisible($handle) -or
+                [MyGoInput]::GetForegroundWindow() -ne $handle) { return }
+            [uint32]$ownerId = 0
+            $null = [MyGoInput]::GetWindowThreadProcessId($handle, [ref]$ownerId)
+            if ($ownerId -eq $Main.Id) { return $handle }
+        } 'OCR tray activation did not bring the owned main window to foreground'
+        $point = Wait-Until {
+            if ([MyGoInput]::GetForegroundWindow() -ne $window) { return }
+            try {
+                # A retained OCR row can report bounds before the warm window is ready for physical input.
+                $tree = [Windows.Automation.AutomationElement]::FromHandle($window)
+                $button = $tree.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition) |
+                    Where-Object { $_.Current.ProcessId -eq $Main.Id -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and
+                        $_.Current.Name.EndsWith('OCR Text') -and $_.Current.IsEnabled -and !$_.Current.IsOffscreen } |
+                    Select-Object -First 1
+                if (!$button) { return }
+                $bounds = $button.Current.BoundingRectangle
+                if ($bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { return }
+                $hit = [MyGoInput+Point]::new()
+                $hit.x = [int]($bounds.Left + $bounds.Width / 2)
+                $hit.y = [int]($bounds.Top + $bounds.Height / 2)
+                if (![MyGoInput]::SetCursorPos($hit.x, $hit.y)) { throw 'Could not reach the OCR disclosure' }
+                if ([MyGoInput]::GetAncestor([MyGoInput]::WindowFromPoint($hit), 2) -ne $window) { return }
+                $atPoint = [Windows.Automation.AutomationElement]::FromPoint([System.Windows.Point]::new($hit.x, $hit.y))
+                while ($atPoint -and $atPoint.Current.ProcessId -eq $Main.Id) {
+                    if ([Windows.Automation.Automation]::Compare($atPoint, $button)) {
+                        return [Drawing.Point]::new($hit.x, $hit.y)
+                    }
+                    $atPoint = [Windows.Automation.TreeWalker]::ControlViewWalker.GetParent($atPoint)
+                }
+            } catch [Windows.Automation.ElementNotAvailableException] {}
+        } 'Persisted OCR disclosure did not become physically clickable in the owned main window' 40
+        if ([MyGoInput]::GetForegroundWindow() -ne $window) { throw 'Main window lost focus before the OCR click' }
+        Click-WindowPoint $window $point
+        $tree = [Windows.Automation.AutomationElement]::FromHandle($window)
         $null = Get-ControlPoint $tree 'DESKTOP TEST'
     }
     Write-Host 'Verified automatic OCR text survives a fresh WebView and the main window remains reopenable'
