@@ -1238,15 +1238,32 @@ entry.grab_focus()
 Gtk.main()
 """], env=env)
     try:
+        def find_editor():
+            desktop = Atspi.get_desktop(0)
+            for index in range(desktop.get_child_count()):
+                try:
+                    application = desktop.get_child_at_index(index)
+                    if application is not None and application.get_process_id() == editor.pid:
+                        return visible_control("Sequential paste editor", root=application)
+                except GLib.Error:
+                    continue
+            return None
+
+        # Keep the original editor's accessible object across the history handoff.
+        # Traversing every application's children can race an unrelated GTK4
+        # toplevel unmap. See https://gitlab.gnome.org/GNOME/gtk/-/issues/8444.
+        entry = wait(resident, find_editor, f"{executable} fixture editor did not expose its input")
+
         def focused_editor():
             if keyboard.poll() is not None:
                 raise RuntimeError(f"Private keyboard fixture exited with {keyboard.returncode}")
-            entry = visible_control("Sequential paste editor")
-            if entry and entry.get_state_set().contains(Atspi.StateType.FOCUSED):
-                return entry
-            return None
+            if editor.poll() is not None:
+                raise RuntimeError(f"Private editor fixture exited with {editor.returncode}")
+            window = compositor_window("Sequential paste fixture")
+            return (window is not None and window["pid"] == editor.pid and window["focused"]
+                    and entry.get_state_set().contains(Atspi.StateType.FOCUSED))
 
-        entry = wait(resident, focused_editor, f"{executable} fixture editor did not get keyboard focus")
+        wait(resident, focused_editor, f"{executable} fixture editor did not get keyboard focus")
         expected = ""
         for index, sample in enumerate(samples):
             expected += sample
