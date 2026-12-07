@@ -56,6 +56,12 @@ func (n *nativeMain) clearProtectedRows() bool {
 	retired := n.disclosure.Clear()
 	for _, key := range retired {
 		n.closeProtectedMedia(key)
+		n.syncHistoryRow(key.ID)
+	}
+	if tags := n.tagLibrary; bulk && tags != nil && tags.view != nil {
+		actions := tags.view.actions.Peek()
+		actions.revealing = false
+		tags.view.actions.Set(actions)
 	}
 	return bulk || len(retired) != 0
 }

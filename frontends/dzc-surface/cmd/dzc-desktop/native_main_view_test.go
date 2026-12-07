@@ -398,11 +398,12 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 	if !view.HasText("Details from the authorized reveal") || view.HasText("Details from the original entry") {
 		t.Fatalf("revealed card did not use its authorized body: %v", view.Texts())
 	}
-	window.clearProtectedRows()
-	window.syncHistoryRow(window.history.IDAt(0))
+	if !window.clearProtectedRows() {
+		t.Fatal("focus loss did not retire the authorized reveal")
+	}
 	view.Frame()
-	if view.HasText("Details from the authorized reveal") {
-		t.Fatal("card retained revealed content after it was hidden again")
+	if view.HasText("Details from the authorized reveal") || !view.HasText(hiddenLabel) {
+		t.Fatal("card retained revealed content after focus loss cleared protected rows")
 	}
 }
 
@@ -762,6 +763,14 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 			}
 			if _, ok := view.Find("Revealed Work entry"); ok {
 				t.Fatal("protected content stayed visible after hiding it")
+			}
+			click("tag_reveal_all")
+			if !n.clearProtectedRows() {
+				t.Fatal("focus loss did not end bulk reveal mode")
+			}
+			view.Frame()
+			if _, ok := view.Find(n.text("tag_reveal_all")); !ok || !tags.batch.model.Includes(7) {
+				t.Fatal("focus loss did not refresh the reveal action while preserving selection")
 			}
 		})
 	}
