@@ -11,6 +11,7 @@ import (
 
 type testWindowTargetHost struct {
 	beforeCapture func()
+	captureError  error
 	healthError   error
 	pasteError    error
 	selection     int
@@ -23,6 +24,9 @@ func (h *testWindowTargetHost) Call(ctx context.Context, method protocol.Method,
 	case protocol.MethodDesktopWindowTarget:
 		if h.beforeCapture != nil {
 			h.beforeCapture()
+		}
+		if h.captureError != nil {
+			return h.captureError
 		}
 		dst.(*protocol.OperationResult).Performed = true
 		return nil
@@ -102,5 +106,49 @@ func TestWindowTargetDoesNotRetryAfterDispatchFailure(t *testing.T) {
 	}
 	if claimed, err := target.PasteEmoji(t.Context(), protocol.WindowEmojiParams{}); !claimed || err != nil || fresh.emoji != 1 || !fresh.closed {
 		t.Fatalf("recaptured target failed: claimed=%v error=%v", claimed, err)
+	}
+}
+
+func TestWindowsHistorySelectionCapturesLateForeground(t *testing.T) {
+	unavailable := errors.New("no eligible foreground editor")
+	for _, scenario := range []struct {
+		name         string
+		initialError error
+		lateError    error
+	}{
+		{name: "editor selected after showing without a target", initialError: unavailable},
+		{name: "different editor selected after showing"},
+		{name: "new foreground is ineligible", lateError: unavailable},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			initial := &testWindowTargetHost{captureError: scenario.initialError}
+			late := &testWindowTargetHost{captureError: scenario.lateError}
+			connections := []windowTargetConnection{initial, late}
+			target := &WindowTarget{refreshSelectionTarget: true, open: func(context.Context) (windowTargetConnection, error) {
+				if len(connections) == 0 {
+					t.Fatal("selection tried to recapture after dispatch")
+				}
+				host := connections[0]
+				connections = connections[1:]
+				return host, nil
+			}}
+			t.Cleanup(target.Close)
+
+			if err := target.Capture(t.Context()); !errors.Is(err, scenario.initialError) {
+				t.Fatalf("initial capture returned %v", err)
+			}
+			target.Invalidate()
+			claimed, err := target.PasteSelection(t.Context(), protocol.DesktopCopyParams{})
+			if scenario.lateError != nil {
+				if claimed || !errors.Is(err, scenario.lateError) || late.selection != 0 {
+					t.Fatalf("ineligible foreground accepted: claimed=%v error=%v selections=%d", claimed, err, late.selection)
+				}
+			} else if !claimed || err != nil || late.selection != 1 {
+				t.Fatalf("late target was not used once: claimed=%v error=%v selections=%d", claimed, err, late.selection)
+			}
+			if initial.selection != 0 || !initial.closed || !late.closed {
+				t.Fatal("the obsolete target was used or a capture connection was retained")
+			}
+		})
 	}
 }

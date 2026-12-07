@@ -523,6 +523,47 @@ export async function runServicePaste(args, env = process.env) {
     assert.equal(quickAfter.alternate_text, '');
     assert.equal(quickAfter.focus.foreground_hwnd, Number(quickTarget.hwnd));
     report.quick_acceptance = { observation_epoch: quickEpoch, after: quickAfter, unrelated_focus_refused: true, own_panel_focused: true, original_target_received_full_text: true };
+    await stage('main_history_row_pastes_into_editor_selected_after_show', async () => {
+      await native.request('clear-target');
+      await native.request('activate-target');
+      const initial = await native.request('snapshot');
+      assert.equal(initial.focus.foreground_hwnd, Number(initial.target.hwnd));
+      await bridge.invoke('focus_clipboard_window');
+      const rowId = 'clipboard-item-' + seeded.seeded_ids[0];
+      const rowPoint = await pollRead('Opened Tauri main window renders the synthetic history row', async remaining => {
+        const expression = `(() => {
+          const row = document.getElementById(${JSON.stringify(rowId)});
+          if (!document.hasFocus() || !row?.hasAttribute('data-test-clipboard-item')) return null;
+          const { left, top, width, height } = row.getBoundingClientRect();
+          const x = left + width / 3, y = top + height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return hit?.closest('[data-test-clipboard-item]') === row && !hit.closest('button, input, textarea')
+            ? { x, y } : null;
+        })()`;
+        const evaluated = await bridge.command('Runtime.evaluate', { expression, returnByValue: true }, Math.max(1, remaining));
+        return evaluated.result?.value;
+      });
+      await bridge.invoke('set_window_pinned', { pinned: true });
+      const activation = await native.request('activate-alternate');
+      const before = await native.request('snapshot');
+      assert.equal(before.focus.foreground_hwnd, activation.hwnd);
+      assert.equal(before.focus.own_thread_focus_hwnd, before.alternate_edit_hwnd);
+      assert.equal(before.alternate_text, '');
+
+      // Chromium delivers the real card click while the Win32 editor remains
+      // foreground, as with a non-activating click on the pinned history.
+      const click = { ...rowPoint, button: 'left', clickCount: 1 };
+      await bridge.command('Input.dispatchMouseEvent', { ...click, type: 'mousePressed' });
+      await bridge.command('Input.dispatchMouseEvent', { ...click, type: 'mouseReleased' });
+      const after = await pollRead('The late foreground editor receives the full history text', async remaining => {
+        const value = await native.request('snapshot', {}, Math.max(1, remaining));
+        return value.alternate_text === seedText ? value : null;
+      });
+      assert.equal(after.target_text, '');
+      assert.equal(after.focus.foreground_hwnd, activation.hwnd);
+      assert.equal(after.focus.own_thread_focus_hwnd, before.alternate_edit_hwnd);
+      return { initial, before, after, actual_history_row: rowId };
+    });
     report.status = 'passed';
   } catch (error) { report.status = 'failed'; report.error = String(error.stack ?? error); }
   finally {

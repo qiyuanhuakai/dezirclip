@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"net"
+	goRuntime "runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,18 +22,22 @@ type windowTargetConnection interface {
 // WindowTarget owns the authenticated connection for a single foreground
 // capture. It is independent of the connection blocked on event polling.
 type WindowTarget struct {
-	mu         sync.Mutex
-	open       func(context.Context) (windowTargetConnection, error)
-	host       windowTargetConnection
-	closed     bool
-	generation atomic.Uint64
-	captured   atomic.Uint64
+	mu                     sync.Mutex
+	open                   func(context.Context) (windowTargetConnection, error)
+	host                   windowTargetConnection
+	closed                 bool
+	refreshSelectionTarget bool
+	generation             atomic.Uint64
+	captured               atomic.Uint64
 }
 
 func NewWindowTarget(owner *client.Client) *WindowTarget {
-	return &WindowTarget{open: func(ctx context.Context) (windowTargetConnection, error) {
-		return owner.DesktopConnection(ctx)
-	}}
+	return &WindowTarget{
+		open: func(ctx context.Context) (windowTargetConnection, error) {
+			return owner.DesktopConnection(ctx)
+		},
+		refreshSelectionTarget: goRuntime.GOOS == "windows",
+	}
 }
 
 // Invalidate can be called by the event reader while capture is in flight.
@@ -48,6 +53,10 @@ func (t *WindowTarget) NeedsCapture() bool {
 func (t *WindowTarget) Capture(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.captureLocked(ctx)
+}
+
+func (t *WindowTarget) captureLocked(ctx context.Context) error {
 	if t.closed {
 		return net.ErrClosed
 	}
@@ -89,7 +98,16 @@ func (t *WindowTarget) KeepAlive(ctx context.Context) {
 // PasteSelection and PasteEmoji report whether the target was claimed. A
 // claimed target is consumed even when dispatch fails or its outcome is unknown.
 func (t *WindowTarget) PasteSelection(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
-	return t.paste(func(host windowTargetConnection) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	// A Windows history click may keep the editor in the foreground. OnFocus
+	// cannot refresh the earlier summon target in that case.
+	if t.refreshSelectionTarget {
+		if err := t.captureLocked(ctx); err != nil {
+			return false, err
+		}
+	}
+	return t.pasteLocked(func(host windowTargetConnection) error {
 		return host.PasteWindowSelection(ctx, params)
 	})
 }
@@ -118,6 +136,10 @@ func (t *WindowTarget) PasteCurrent(ctx context.Context, params protocol.Library
 func (t *WindowTarget) paste(dispatch func(windowTargetConnection) error) (bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.pasteLocked(dispatch)
+}
+
+func (t *WindowTarget) pasteLocked(dispatch func(windowTargetConnection) error) (bool, error) {
 	generation := t.captured.Load()
 	if t.host == nil || !t.generation.CompareAndSwap(generation, generation+1) {
 		return false, nil

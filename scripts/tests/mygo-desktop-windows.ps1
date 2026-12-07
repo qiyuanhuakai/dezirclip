@@ -360,6 +360,38 @@ function Click-WindowPoint([IntPtr]$Window, $point) {
     [MyGoInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
+function Test-LateFocusedHistoryPaste($main, $root, $initialEdit, $workArea, [string]$marker, [string]$pinLabel) {
+    $mainHwnd = $main.MainWindowHandle
+    $null = Get-ControlPoint $root $marker
+    if (([MyGoInput]::GetWindowLongPtr($mainHwnd, -20).ToInt64() -band 8) -eq 0) {
+        Click-WindowPoint $mainHwnd (Get-ControlPoint $root $pinLabel)
+        $null = Wait-Until { ([MyGoInput]::GetWindowLongPtr($mainHwnd, -20).ToInt64() -band 8) -ne 0 } 'History did not pin for the late editor test'
+    }
+    $initialText = $initialEdit.Text
+    $alternate = New-Object Windows.Forms.Form
+    $alternate.Text = 'Editor selected after the history window opened'
+    $alternate.StartPosition = [Windows.Forms.FormStartPosition]::Manual
+    $alternate.Location = [Drawing.Point]::new(($workArea.Left + 10), ($workArea.Top + 40))
+    $alternate.Size = [Drawing.Size]::new(180, 100)
+    $alternateEdit = New-Object MyGoPasteTargetTextBox
+    $alternate.Controls.Add($alternateEdit)
+    try {
+        $alternate.Show()
+        Click-WindowPoint $alternate.Handle ($alternateEdit.PointToScreen([Drawing.Point]::new(10, 8)))
+        $null = Wait-Until {
+            $alternateEdit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $alternate.Handle
+        } 'The late editor did not receive actual Windows input focus'
+        $row = Get-ControlPoint $root $marker
+        if ([MyGoInput]::GetForegroundWindow() -ne $alternate.Handle) { throw 'The late editor lost focus before the history click' }
+        Click-WindowPoint $mainHwnd $row
+        $null = Wait-Until {
+            $alternateEdit.Text -ceq $marker -and $alternateEdit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $alternate.Handle
+        } 'The native history row did not paste into the editor selected after showing it'
+        if ($initialEdit.Text -cne $initialText) { throw 'The original editor was modified after selecting the alternate editor' }
+        Write-Output 'Verified a physical history row click pasted into the editor selected after showing the native MyGo window'
+    } finally { $alternate.Dispose() }
+}
+
 function Get-ResidentPanel($Resident, [string]$Title) {
     return Wait-Until {
         $window = [MyGoInput]::GetForegroundWindow()
@@ -1273,6 +1305,9 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         [Windows.Forms.SendKeys]::SendWait('{ESC}')
         $null = Wait-Until { ![MyGoInput]::IsWindowVisible($panel) } 'Quick Paste opened from the native main window but did not dismiss'
         Write-Host 'Verified Quick Paste from the native main window'
+        if (!$installer) {
+            Test-LateFocusedHistoryPaste $main $root $edit $workArea $marker $messages.native_keep_on_top
+        }
         if ($installer) {
             $null = $resident.Handle
             $null = $main.Handle
