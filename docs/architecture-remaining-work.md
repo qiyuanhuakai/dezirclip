@@ -16,12 +16,24 @@
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。`e94e7bba` 的双平台源码验收首轮通过，包含双端 Wayland 条目编辑和二维码。 | 所有产品页面的 owner 迁移、最终发行候选的完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。托管任务使用 Alpha.6 原始证据重算封存附件，并在隔离目录实演了封存与通道中断。 | 在真实 GitHub 草稿上从原中断 attempt 完成独立复核及恢复发布。 |
 | R8 桌面性能 | `c9834d80` 的 MyGo 和 Tauri 分别完成 40 次 X11 对照，搜索和翻页 p95 均在预设上限内。Tauri 首次可交互 p95 增加 336 毫秒，隐藏区间资源开销下降。两种前端在 Windows x64 也有较早固定候选的对照。 | 完整操作集、启动差异及最终发行候选的同口径复验。 |
-| deziro-ui | 审计分支具备通用入口、局部主题、浮层和独立消费者。双环和快贴列表已接入两端。Tauri 截图选择器、快速粘贴及悬浮和固定预览的内置主题使用独立文档，已覆盖 Windows、X11 与私有 Sway。Tauri 主窗口壳、顶栏、主历史卡片材质、设置导航、下拉、开关、滑块、备份弹窗、字符页和标签页已接入局部样式。组件库发行入口已完成隔离的中断恢复演练。 | 主窗口内容整页迁移、默认分支正式发布、新版公网包读回和 G7 全项复验。 |
+| Deziro UI | DezirClip 源码锁定正式 React、Native 和 Presets `v0.6.1`。内置弹窗不加载旧全局弹窗样式。MyGo 主历史列表直接消费通用虚拟列表。四目标双桌面包通过封存产物运行验收。 [组件库公网回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47823760910) · [产品包验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47825382770) | 部分主窗口控件仍使用兼容目录。继续保留已导入 CSS。G7 旧入口退役及实机未覆盖情景见 [组件库验收记录](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/verification.md#implementation-status)。 |
 | MyGo Native 运行库 | 运行库升级与贴边修复已进入主线 `dcc82c31`。 | 已冻结。 |
 | Darwin 与 SwiftUI | 协议生成和共享测试数据已更新。 | Darwin 实际桌面验收按 SwiftUI 工作另行核对。 |
 
 发布和恢复细节见[当前发布验收](#发布和恢复)。Windows 样本和测量边界见
 [主历史拆分对照](#windows-x64-主历史拆分对照)。
+
+### Deziro UI v0.6.1 迁移验收
+
+- 三份正式包的版本锁来自 `6de405bb`。候选 `21136535` 保留这三份锁，Tauri 的内置确认、
+  编辑和更新弹窗直接使用局部样式，导入 CSS 只在打开兼容弹窗时加载对应样式。MyGo 主历史
+  列表使用通用视口，应用保留隐私和分页决策。
+- 对 `21136535` 的打包预演核对了 18 个桌面包、两份 Arch 构建配方以及四个独立 CLI 归档。
+  Windows x64 和 ARM64 都有 Tauri 及 MyGo NSIS 安装器。Linux 两种架构都覆盖两种前端的
+  DEB、RPM 和 AppImage，x64 另包含两种前端的 Arch 包。两个 Windows ZIP 属于独立 CLI，
+  桌面包无便携 ZIP，全平台无 Flatpak。 [预演清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47822999968/artifacts/16061907453)
+- 同一批封存包在 Windows x64、Windows ARM64 及 Linux 两种架构通过安装与运行验收。公开
+  `v0.3.0-beta.1` 是历史产物。 [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47825382770)
 
 ### Beta.1 收尾
 

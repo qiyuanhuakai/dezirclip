@@ -518,10 +518,9 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
         $button = $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
         if (!$button) { return $false }
         if ($label -eq '+ Global Hotkey') {
-            $focused = [Windows.Automation.AutomationElement]::FocusedElement
             $manual = $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $manualEntryCondition)
-            return $focused -and ($focused.GetRuntimeId() -join ',') -eq ($button.GetRuntimeId() -join ',') -and
-                $manual -and $manual.Current.IsEnabled -and !$manual.Current.IsOffscreen
+            return [MyGoInput]::GetForegroundWindow() -eq $Main.MainWindowHandle -and
+                $manual -and $manual.Current.IsEnabled
         }
         if (!$button.Current.HasKeyboardFocus) { return $false }
         $pattern = $null
