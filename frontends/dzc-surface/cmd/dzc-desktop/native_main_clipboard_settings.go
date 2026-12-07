@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastemethod"
@@ -23,24 +24,32 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 		{Value: "shift_insert", Label: n.text("paste_method_shift_insert")},
 		{Value: "ctrl_v", Label: n.text("paste_method_ctrl_v")},
 	}
-	saved := n.displayedSetting(nativePasteMethodKey, "shift_insert")
 	if runtime.GOOS == "windows" {
 		options = append(options, uikit.SelectOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
 	}
-	// X11 uses the Shift+Insert path for the Windows game-mode setting.
-	if saved == "" || runtime.GOOS != "windows" && saved == pastemethod.GameMode {
-		saved = "shift_insert"
-	}
-	selected, label := saved, n.text("paste_method")
-	kit.SettingsField(c.Key(nativePasteMethodKey), uikit.SettingsFieldOptions{}).Children(func() {
-		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
-		if kit.Select(c, &selected, label, options, n.preferenceUnavailable(nativePasteMethodKey)).Changed() && selected != saved {
-			if selected == pastemethod.GameMode {
-				n.enableGameMode(saved)
-			} else {
-				n.saveSetting(nativePasteMethodKey, selected)
-			}
+	selected := nativeSettingsValue(n, func() string {
+		saved := n.displayedSetting(nativePasteMethodKey, "shift_insert")
+		// X11 uses the Shift+Insert path for the Windows game-mode setting.
+		if saved == "" || runtime.GOOS != "windows" && saved == pastemethod.GameMode {
+			return "shift_insert"
 		}
+		return saved
+	})
+	locked := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(nativePasteMethodKey) })
+	label := n.text("paste_method")
+	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
+		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
+		kit.SettingsChoices(c, label, selected.Get, options, false, locked.Get, func(value string) {
+			if value == selected.Peek() {
+				return
+			}
+			if value == pastemethod.GameMode {
+				n.enableGameMode(selected.Peek())
+			} else {
+				n.saveSetting(nativePasteMethodKey, value)
+			}
+			n.syncSettingsView()
+		})
 	})
 }
 
@@ -138,47 +147,51 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 		hint = n.text("wayland_sequential_paste_hint")
 	}
 	n.booleanSettingWithHelp(c, setting, n.text("sequential_paste_mode"), hint, false)
-	if !n.displayedToggle(setting, false) {
-		return
-	}
-	n.queueCountVisible = true
-	n.queueCount.Bind(n.history.State())
-	queue := n.queueCount.View()
-	if n.settingEnabled(setting, false) && queue.NeedsRead {
-		n.loadQueueCount()
-	}
-	switch {
-	case queue.Failed:
-		ui.Column(c.Key("sequential-queue-error")).ColumnSpan(-1).Gap(6).Transition(nativeSettingReveal).Children(func() {
-			ui.Text(c, n.text("sequential_paste_queue_read_failed")).TextColor(c.Theme().Danger).Wrap()
-			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: n.mutating}).Clicked() {
-				n.loadQueueCount()
+	enabled := nativeSettingsValue(n, func() bool { return n.displayedToggle(setting, false) })
+	ui.Show(enabled, func() {
+		n.queueCountVisible = true
+		ui.OnCleanup(func() { n.queueCountVisible = false })
+		n.queueCount.Bind(n.history.State())
+		queue := nativeSettingsValue(n, n.queueCount.View)
+		ready := nativeSettingsValue(n, func() bool { return n.settingEnabled(setting, false) })
+		busy := nativeSettingsValue(n, func() bool { return n.mutating })
+		ui.Effect(func() {
+			if ready.Get() && queue.Get().NeedsRead {
+				c.Post(n.loadQueueCount)
 			}
 		})
-	case queue.Count > 0:
 		kit := n.mainKit()
-		kit.SettingsField(c.Key("sequential-queue"), uikit.SettingsFieldOptions{}).
-			ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
-			label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(queue.Count), 10))
-			kit.SettingsLabel(c, label).Grow(1).Wrap()
-			if kit.Button(c, uikit.ButtonOptions{
-				Label: n.text("sequential_paste_clear_queue"), Disabled: n.mutating || !queue.CanClear,
-			}).Clicked() {
-				n.clearNativePasteQueue()
+		ui.Dynamic(func() {
+			current := queue.Get()
+			switch {
+			case current.Failed:
+				ui.Column().Style(s.ColumnSpan(-1), s.Gap(6), nativeSettingReveal).Children(func() {
+					ui.Text(n.text("sequential_paste_queue_read_failed")).Style(s.TextColor(s.Palette.Danger), s.Wrap(true))
+					kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Disabled(busy.Get).
+						OnClick(n.loadQueueCount)
+				})
+			case current.Count > 0:
+				kit.SettingsField(c, uikit.SettingsFieldOptions{}).
+					Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
+					label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(current.Count), 10))
+					kit.SettingsLabel(c, label).Style(s.Grow(1), s.Wrap(true))
+					kit.Button(c, uikit.ButtonOptions{
+						Label: n.text("sequential_paste_clear_queue")}).Disabled(func() bool { return busy.Get() || !queue.Get().CanClear }).OnClick(n.viewAction(n.clearNativePasteQueue))
+				})
+			}
+			if current.ClearFailed {
+				ui.Text(n.text("sequential_paste_queue_clear_failed")).
+					Style(s.TextColor(s.Palette.Danger), s.Wrap(true), s.ColumnSpan(-1), nativeSettingReveal)
 			}
 		})
-	}
-	if queue.ClearFailed {
-		ui.Text(c.Key("sequential-queue-clear-error"), n.text("sequential_paste_queue_clear_failed")).
-			TextColor(c.Theme().Danger).Wrap().ColumnSpan(-1).Transition(nativeSettingReveal)
-	}
-	if platform.NativeWayland() && !n.shortcutRecorderSupported() {
-		command := "dezirclip-mygo --" + sequentialPasteActivation
-		hint := strings.ReplaceAll(n.text("wayland_sequential_paste_launcher"), "{command}", command)
-		ui.Text(c.Key("sequential-paste-launcher"), hint).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
-	} else {
-		n.shortcutSetting(c, "app.sequential_hotkey", n.text("sequential_paste_hotkey_label"), "Alt+V")
-	}
+		n.showShortcutRecorders(func() {
+			n.shortcutSetting(c, "app.sequential_hotkey", n.text("sequential_paste_hotkey_label"), "Alt+V")
+		}, func() {
+			command := "dezirclip-mygo --" + sequentialPasteActivation
+			hint := strings.ReplaceAll(n.text("wayland_sequential_paste_launcher"), "{command}", command)
+			ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true), s.ColumnSpan(-1))
+		})
+	})
 }
 
 func (n *nativeMain) clearNativePasteQueue() {
@@ -203,55 +216,52 @@ func (n *nativeMain) clearNativePasteQueue() {
 
 func (n *nativeMain) retentionSettings(c *ui.Context) {
 	n.booleanSettingWithHelp(c, "app.persistent", n.text("persistent_storage", "Keep clipboard history"), n.text("persistent_storage_hint"), false)
-	if !n.displayedToggle("app.persistent", false) {
-		return
-	}
-	ui.Column(c.Key("persistent-limit-toggle")).MinWidth(0).Transition(nativeSettingReveal).Children(func() {
-		n.booleanSettingWithHelp(c, protocol.SettingPersistentLimitEnabled, n.text(protocol.SettingPersistentLimitEnabledLabel, "Limit stored clipboard entries"), n.text("persistent_limit_enabled_hint"), protocol.SettingPersistentLimitEnabledSeedDefault)
+	persistent := nativeSettingsValue(n, func() bool { return n.displayedToggle("app.persistent", false) })
+	ui.Show(persistent, func() {
+		ui.Column().Style(s.MinWidth(0), nativeSettingReveal).Children(func() {
+			n.booleanSettingWithHelp(c, protocol.SettingPersistentLimitEnabled, n.text(protocol.SettingPersistentLimitEnabledLabel, "Limit stored clipboard entries"), n.text("persistent_limit_enabled_hint"), protocol.SettingPersistentLimitEnabledSeedDefault)
+		})
+		limited := nativeSettingsValue(n, func() bool {
+			return n.displayedToggle(protocol.SettingPersistentLimitEnabled, protocol.SettingPersistentLimitEnabledSeedDefault)
+		})
+		ui.Show(limited, func() {
+			n.numberSetting(c, protocol.SettingPersistentLimit, n.text(protocol.SettingPersistentLimitLabel), n.text("persistent_limit_hint"),
+				protocol.SettingPersistentLimitSeedDefault, protocol.SettingPersistentLimitMinimum, protocol.SettingPersistentLimitMaximum)
+		})
 	})
-	if !n.displayedToggle(protocol.SettingPersistentLimitEnabled, protocol.SettingPersistentLimitEnabledSeedDefault) {
-		return
-	}
-	n.numberSetting(c, protocol.SettingPersistentLimit, n.text(protocol.SettingPersistentLimitLabel), n.text("persistent_limit_hint"),
-		protocol.SettingPersistentLimitSeedDefault, protocol.SettingPersistentLimitMinimum, protocol.SettingPersistentLimitMaximum)
 }
 
 func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallback, minimum, maximum int) {
-	saved := n.preferences[key]
-	if saved == "" {
-		saved = strconv.Itoa(fallback)
-	}
-	type limitDraft struct {
-		value, saved string
-	}
+	saved := nativeSettingsValue(n, func() string {
+		if value := n.preferences[key]; value != "" {
+			return value
+		}
+		return strconv.Itoa(fallback)
+	})
+	busy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(key) })
+	draft := ui.NewSignal(saved.Peek())
+	ui.Watch(saved.Get, func(value, _ string) { draft.Set(value) })
 	kit := n.mainKit()
-	row := kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Detail: key == "app.idle_destroy_seconds"}).Transition(nativeSettingReveal)
-	draft := ui.Local(row, key, func() limitDraft { return limitDraft{value: saved, saved: saved} })
-	if draft.saved != saved {
-		draft.value, draft.saved = saved, saved
-	}
-	row.Children(func() {
+	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: key == "app.idle_destroy_seconds"}).
+		Style(nativeSettingReveal).Children(func() {
 		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), hint)
-		// Keep the text and focus while saving. An unrelated frame must not
-		// submit the same input again or replace a new edit with an older value.
-		input, committed := kit.SettingsNumberField(c, &draft.value, label, n.preferenceBusy(key))
-		input.Width(112)
-		if !committed {
-			return
-		}
-		limit, valid := nativeBoundedNumber(draft.value, minimum, maximum)
-		if !valid || limit == saved || n.preferenceUnavailable(key) {
-			draft.value = saved
-			return
-		}
-		draft.value = limit
-		n.savePreference(key, limit, 4*time.Second, func(ctx context.Context, epoch uint64) error {
-			return n.library.SetSetting(ctx, key, limit, epoch)
-		}, func(err error) {
-			if err != nil && draft.value == limit {
-				draft.value = saved
+		kit.SettingsNumberField(c, draft, label, busy.Get, func(value string) {
+			previous := saved.Peek()
+			limit, valid := nativeBoundedNumber(value, minimum, maximum)
+			if !valid || limit == previous || n.preferenceUnavailable(key) {
+				draft.Set(previous)
+				return
 			}
-		})
+			draft.Set(limit)
+			n.savePreference(key, limit, 4*time.Second, func(ctx context.Context, epoch uint64) error {
+				return n.library.SetSetting(ctx, key, limit, epoch)
+			}, func(err error) {
+				if err != nil && draft.Peek() == limit {
+					draft.Set(saved.Peek())
+				}
+			})
+			n.syncSettingsView()
+		}).Style(s.Width(112))
 	})
 }
 

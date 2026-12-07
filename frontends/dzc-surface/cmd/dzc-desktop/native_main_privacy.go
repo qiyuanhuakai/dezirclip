@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
@@ -18,38 +18,56 @@ import (
 )
 
 func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
-	ui.Column(c).ColumnSpan(-1).Gap(8).Children(func() {
-		private := n.private
-		ready := n.session != nil && n.history.State().ServiceInstanceId != ""
+	ui.Column().Style(style.ColumnSpan(-1), style.Gap(8)).Children(func() {
+		private := nativeSettingsValue(n, func() bool { return n.private })
+		expires := nativeSettingsValue(n, func() int64 {
+			if n.privateUntil == nil {
+				return 0
+			}
+			return *n.privateUntil
+		})
+		n.privacyRules.privateActive = private
 		label := n.text("privacy_session_title")
-		if kit.SettingsToggleField(c.Key("privacy-session"), &private, label, n.settingsHelpLabel(label),
-			n.text("privacy_session_hint"), !ready || n.mutating) {
-			n.changePrivateSession(private)
-		}
-		if private && n.privateUntil != nil {
+		kit.SettingsToggleField(c, private, label, n.settingsHelpLabel(label), n.text("privacy_session_hint"), func() bool {
+			return n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating
+		}).OnChange(func() {
+			wanted := private.Get()
+			private.Set(n.private)
+			n.changePrivateSession(wanted)
+			n.syncNativeView()
+		})
+		ui.DynamicOn(func() int64 {
+			if !private.Get() {
+				return 0
+			}
+			return expires.Get()
+		}, func(expiry int64) {
+			if expiry == 0 {
+				return
+			}
 			layout := "2006/1/2 15:04:05"
 			if n.language() == "en" {
 				layout = "1/2/2006, 3:04:05 PM"
 			}
-			until := time.UnixMilli(*n.privateUntil).Local().Format(layout)
-			ui.Text(c.Key("privacy-session-expiry"), n.text("privacy_session_until")+" "+until).
-				TextColor(c.Theme().TextMuted).Wrap().Transition(nativeSettingReveal)
-		}
-		if !n.shortcutRecorderSupported() {
+			until := time.UnixMilli(expiry).Local().Format(layout)
+			ui.Text(n.text("privacy_session_until") + " " + until).Key("privacy-session-expiry").
+				Style(style.TextColor(c.Theme().TextMuted))
+		})
+		n.showShortcutRecorders(func() {
+			const key = "app.privacy_session_hotkey"
+			shortcut := n.text("privacy_session_hotkey")
+			description := n.text("privacy_session_hotkey_hint")
+			if platform.NativeWayland() {
+				description = n.text("wayland_privacy_session_hotkey_hint")
+			}
+			n.shortcutSettingWithOptions(c, key, shortcut, "", uikit.HotkeyRowOptions{
+				HelpLabel: n.settingsHelpLabel(shortcut), Description: description,
+				ClearLabel: n.text("privacy_session_hotkey_clear"),
+				OnClear:    func() { n.saveNativeShortcut(key, "") },
+			})
+		}, func() {
 			hint := strings.Replace(n.text("wayland_privacy_session_launcher"), "{command}", "dezirclip-mygo --"+togglePrivacyActivation, 1)
-			ui.Text(c.Key("privacy-session-command"), hint).TextColor(c.Theme().TextMuted).Wrap()
-			return
-		}
-		const key = "app.privacy_session_hotkey"
-		shortcut := n.text("privacy_session_hotkey")
-		description := n.text("privacy_session_hotkey_hint")
-		if platform.NativeWayland() {
-			description = n.text("wayland_privacy_session_hotkey_hint")
-		}
-		n.shortcutSettingWithOptions(c, key, shortcut, "", uikit.HotkeyRowOptions{
-			HelpLabel: n.settingsHelpLabel(shortcut), Description: description,
-			ClearLabel: n.text("privacy_session_hotkey_clear"),
-			OnClear:    func() { n.saveNativeShortcut(key, "") },
+			ui.Text(hint).Key("privacy-session-command").Style(style.TextColor(c.Theme().TextMuted))
 		})
 	})
 }
@@ -82,7 +100,7 @@ func (n *nativeMain) changePrivateSession(active bool) {
 				state = latest.State
 			}
 		}
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			current := n.history.State()
 			accepted, err := n.privacySession.Finish(request, current, receipt, err)
 			if !accepted {
@@ -90,6 +108,9 @@ func (n *nativeMain) changePrivateSession(active bool) {
 			}
 			if err == nil {
 				state = receipt.State
+				if signal := n.privacyRules.privateActive; signal != nil {
+					signal.Set(active)
+				}
 			}
 			n.mutating = false
 			if state.ServiceInstanceId == current.ServiceInstanceId && state.PrivacyEpoch > current.PrivacyEpoch {
@@ -101,17 +122,40 @@ func (n *nativeMain) changePrivateSession(active bool) {
 			}
 			n.loadBackground()
 			n.loadPage()
+			n.syncNativeView()
 		})
 	}()
 }
 
 type nativePrivacyRules struct {
 	privacyrules.Controller
-	height float32
+	height        float32
+	changed       *ui.Signal[uint64]
+	confirmation  *ui.Signal[string]
+	privateActive *ui.Signal[bool]
+	focus         *ui.Signal[bool]
+	texts         map[string]*nativePrivacyText
+}
+
+func (r *nativePrivacyRules) publish() {
+	if r.confirmation != nil {
+		r.confirmation.Set(r.View().Confirmation)
+	}
+	if r.changed != nil {
+		r.changed.Set(r.changed.Get() + 1)
+	}
+}
+
+type nativePrivacyText struct {
+	instance string
+	value    *ui.Signal[string]
+	failed   *ui.Signal[bool]
+	field    *ui.TextAreaElement
 }
 
 type nativePrivacyDialog struct {
-	open         bool
+	open         *ui.Signal[bool]
+	changed      *ui.Signal[uint64]
 	cancel       context.CancelFunc
 	confirmation *privacyfeedback.Confirmation
 	prompt       string
@@ -128,54 +172,113 @@ const (
 	privacyTextTimeout      = 4 * time.Second
 )
 
-func (n *nativeMain) privacyText(draft *privacytexts.Draft, key string) {
+func (n *nativeMain) privacyText(draft *privacytexts.Draft, key string) *nativePrivacyText {
 	draft.Sync(n.history.State().ServiceInstanceId, n.preferences[key])
+	if n.privacyRules.texts == nil {
+		n.privacyRules.texts = make(map[string]*nativePrivacyText)
+	}
+	binding := n.privacyRules.texts[key]
+	if binding == nil || binding.instance != draft.Instance {
+		binding = &nativePrivacyText{instance: draft.Instance, value: ui.NewSignal(draft.Value), failed: ui.NewSignal(draft.Failed)}
+		n.privacyRules.texts[key] = binding
+	}
+	binding.value.Set(draft.Value)
+	binding.failed.Set(draft.Failed)
+	return binding
 }
 
-func (n *nativeMain) observePrivacyText(draft *privacytexts.Draft, field ui.Element, delay time.Duration) {
-	if !draft.Observe(field.Focused(), field.Composing(), n.private, time.Now(), delay) {
+func (n *nativeMain) bindPrivacyText(key string, draft *privacytexts.Draft, binding *nativePrivacyText, field *ui.TextAreaElement, delay time.Duration) {
+	binding.field = field
+	ui.OnCleanup(func() {
+		if binding.field == field {
+			binding.field = nil
+		}
+	})
+	current := func() bool {
+		return n.privacyRules.texts[key] == binding && binding.field == field && binding.instance != "" &&
+			draft.Instance == binding.instance && n.history.State().ServiceInstanceId == binding.instance
+	}
+	observe := func(focused bool) {
+		if !current() {
+			return
+		}
+		draft.Value = binding.value.Peek()
+		schedule := draft.Observe(focused, field.Composing(), n.private, time.Now(), delay)
+		binding.failed.Set(draft.Failed)
+		if schedule {
+			n.schedulePrivacyText(draft, field, current, delay)
+		}
+	}
+	field.OnChange(func() {
+		if n.mutating || n.session == nil {
+			binding.value.Set(draft.Value)
+			return
+		}
+		observe(field.Focused())
+	})
+	field.Element.OnFocus(func(focused bool) {
+		observe(focused)
+		if !focused && current() && !field.Composing() {
+			n.savePrivacyTexts(false)
+		}
+	})
+}
+
+func (n *nativeMain) schedulePrivacyText(draft *privacytexts.Draft, field *ui.TextAreaElement, current func() bool, delay time.Duration) {
+	window, session := n.window, n.session
+	if window == nil || session == nil {
 		return
 	}
-	if window := n.window; window != nil {
-		if n.privacyTextTimer != nil {
-			n.privacyTextTimer.Stop()
-		}
-		n.privacyTextTimer = time.AfterFunc(delay, func() {
-			mygo.RunOnMain(func() {
-				if !window.IsDestroyed() {
-					n.savePrivacyTexts(false)
-				}
-			})
-		})
+	if n.privacyTextTimer != nil {
+		n.privacyTextTimer.Stop()
 	}
+	n.privacyTextTimer = time.AfterFunc(delay, func() {
+		n.updateDialog(session, func() {
+			if n.window != window || !current() {
+				return
+			}
+			if field.Composing() {
+				// A prior committed edit can be ready while a new IME composition is active.
+				n.schedulePrivacyText(draft, field, current, delay)
+				return
+			}
+			draft.Observe(field.Focused(), false, n.private, time.Now(), 0)
+			n.savePrivacyTexts(false)
+		})
+	})
 }
 
 func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
 	label := n.text("excluded_source_apps")
 	hint := n.text("excluded_source_apps_hint") + "\n" + n.text("privacy_rules_legacy_exclusions_hint")
 	draft := &n.sourceExclusions
-	n.privacyText(draft, sourceExclusionsSetting)
+	binding := n.privacyText(draft, sourceExclusionsSetting)
 	disabled := n.session == nil || draft.Instance == "" || n.mutating
-	kit.SettingsField(c.Key(sourceExclusionsSetting), uikit.SettingsFieldOptions{Stacked: true}).
-		ColumnSpan(-1).Children(func() {
+	kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true}).Key(sourceExclusionsSetting).
+		Style(style.ColumnSpan(-1)).Children(func() {
 		kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		field := kit.SettingsResizableTextArea(c, &draft.Value, controls.FieldOptions{
+		field := kit.SettingsResizableTextArea(c, binding.value, controls.FieldOptions{
 			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
 		}, uikit.FullWidthTextArea)
-		n.observePrivacyText(draft, field, 0)
-		n.drawPrivacyTextRetry(c, kit, draft, disabled)
+		n.bindPrivacyText(sourceExclusionsSetting, draft, binding, field, 0)
+		n.drawPrivacyTextRetry(c, kit, draft, binding, disabled)
 	})
 }
 
-func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *privacytexts.Draft, disabled bool) {
-	if !draft.Failed {
-		return
-	}
-	ui.Column(c.Key("privacy-text-error")).FillWidth().Gap(6).Transition(nativeSettingReveal).Children(func() {
-		ui.Text(c, n.text("privacy_rules_save_failed")).Wrap().TextColor(c.Theme().Danger)
-		if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled || n.history.State().ServiceInstanceId != draft.Instance}).Clicked() {
-			draft.Retry(n.private)
-		}
+func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *privacytexts.Draft, binding *nativePrivacyText, disabled bool) {
+	ui.Show(binding.failed, func() {
+		ui.Column().Key("privacy-text-error").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+			ui.Text(n.text("privacy_rules_save_failed")).Style(style.TextColor(c.Theme().Danger))
+			kit.Button(c, uikit.ButtonOptions{
+				Label: n.text("common_retry"), Disabled: disabled || n.history.State().ServiceInstanceId != binding.instance,
+			}).OnClick(func() {
+				if !disabled && n.history.State().ServiceInstanceId == binding.instance && binding.instance == draft.Instance {
+					draft.Retry(n.private)
+					binding.failed.Set(false)
+					n.savePrivacyTexts(false)
+				}
+			})
+		})
 	})
 }
 
@@ -190,6 +293,10 @@ func (n *nativeMain) savePrivacyTexts(closing bool) {
 }
 
 func (n *nativeMain) savePrivacyText(draft *privacytexts.Draft, key, instance string, closing bool) {
+	binding := n.privacyRules.texts[key]
+	if !closing && binding != nil && binding.instance == instance && binding.field != nil && binding.field.Composing() {
+		return
+	}
 	write := draft.Begin(key, instance, time.Now(), closing)
 	if write == nil {
 		return
@@ -201,12 +308,15 @@ func (n *nativeMain) savePrivacyText(draft *privacytexts.Draft, key, instance st
 	go func() {
 		defer cancel()
 		write.Run(ctx, previous, library)
-		mygo.RunOnMain(func() {
-			if window.IsDestroyed() {
+		window.Update(func() {
+			if window.IsDestroyed() || n.window != window {
 				return
 			}
 			resetWasDisabled := n.showSettings && n.settingsResetUnavailable()
 			current, saved := draft.Complete(write)
+			if binding := n.privacyRules.texts[key]; current && binding != nil && binding.instance == draft.Instance {
+				binding.failed.Set(draft.Failed)
+			}
 			if !current {
 				return
 			}
@@ -256,19 +366,22 @@ func (n *nativeMain) openPrivacyFeedback(row protocol.DesktopEntry, generation u
 	session, library := n.session, n.library
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
 	dialog := &nativePrivacyDialog{
-		open: true, cancel: cancel, confirmation: confirmation, prompt: action.prompt,
+		open: ui.NewSignal(true), changed: ui.NewSignal(uint64(0)),
+		cancel: cancel, confirmation: confirmation, prompt: action.prompt,
 	}
 	n.privacyDialog = dialog
 	go func() {
 		defer cancel()
 		decision, err := library.PolicyDecision(ctx, confirmation.DecisionRequest())
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			if n.privacyDialog != dialog {
 				return
 			}
 			if !confirmation.FinishDecision(n.history.State(), decision, err) {
 				n.closePrivacyDialog()
+				return
 			}
+			dialog.changed.Set(dialog.changed.Get() + 1)
 		})
 	}()
 }
@@ -285,6 +398,9 @@ func (n *nativeMain) showPrivacyRuleManager() {
 	n.openSettings()
 	n.settingsSection = "privacy"
 	n.focusPrivacyRules = true
+	if focus := n.privacyRules.focus; focus != nil {
+		focus.Set(true)
+	}
 	for id, open := range n.settingsOpen {
 		*open = id == "privacy"
 	}
@@ -292,58 +408,75 @@ func (n *nativeMain) showPrivacyRuleManager() {
 
 func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nativePrivacyDialog) {
 	confirmation := dialog.confirmation
-	decision := confirmation.Decision()
-	var hint string
-	switch decision.Reason {
-	case "scan_incomplete":
-		hint = n.text("privacy_scan_incomplete")
-	case "suspected_sensitive":
-		hint = n.text("privacy_scan_suspected")
-	}
-	source := ""
-	if decision.SourceApp != nil {
-		source = *decision.SourceApp
-	}
-	kit.DialogView(c, &dialog.open, uikit.DialogViewOptions{Title: n.text("privacy_feedback_title"), Busy: n.mutating}, func() {
-		_, height := c.Size()
-		ui.Scroll(c).FillWidth().MaxHeight(max(72, height-146)).Children(func() {
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
-				switch {
-				case confirmation.Loading():
-					ui.Text(c, n.text("common_loading")).Wrap()
-				case confirmation.Failed():
-					ui.Text(c, n.text("privacy_action_failed")).TextColor(c.Theme().Danger).Wrap()
-				case dialog.prompt != "":
-					if hint != "" {
-						ui.Text(c, hint).TextColor(c.Theme().TextMuted).Wrap()
+	ui.DynamicOn(dialog.open.Get, func(open bool) {
+		if n.privacyDialog != dialog {
+			return
+		}
+		if !open {
+			n.closePrivacyDialog()
+			return
+		}
+		busy := func() bool {
+			if n.presentation != nil {
+				return n.presentation.chrome.Get().busy
+			}
+			return n.mutating
+		}
+		kit.DialogView(c, dialog.open, uikit.DialogViewOptions{Title: n.text("privacy_feedback_title"), Busy: busy}, func() {
+			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(func() float32 {
+				return max(72, c.Size().Get().Height-146)
+			})).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+					ui.DynamicOn(dialog.changed.Get, func(_ uint64) {
+						switch {
+						case confirmation.Loading():
+							ui.Text(n.text("common_loading"))
+						case confirmation.Failed():
+							ui.Text(n.text("privacy_action_failed")).Style(style.TextColor(c.Theme().Danger))
+						case dialog.prompt != "":
+							decision := confirmation.Decision()
+							switch decision.Reason {
+							case "scan_incomplete":
+								ui.Text(n.text("privacy_scan_incomplete")).Style(style.TextColor(c.Theme().TextMuted))
+							case "suspected_sensitive":
+								ui.Text(n.text("privacy_scan_suspected")).Style(style.TextColor(c.Theme().TextMuted))
+							}
+							source := ""
+							if decision.SourceApp != nil {
+								source = *decision.SourceApp
+							}
+							ui.Text(strings.ReplaceAll(dialog.prompt, "{source}", n.privacySource(source)))
+						}
+					})
+				})
+			})
+		}, func() {
+			ui.Row().Style(style.Gap(6), style.Wrap(true), style.Justify(style.End)).Children(func() {
+				kit.Button(c, uikit.ButtonOptions{Label: n.text("common_cancel")}).Disabled(busy).OnClick(func() {
+					if !busy() {
+						dialog.open.Set(false)
 					}
-					ui.Text(c, strings.ReplaceAll(dialog.prompt, "{source}", n.privacySource(source))).Wrap()
-				}
+				})
+				ui.Show(func() bool {
+					dialog.changed.Get()
+					return !confirmation.Loading() && !confirmation.Failed()
+				}, func() {
+					kit.Button(c, uikit.ButtonOptions{Label: n.text("common_confirm"), Primary: true}).Disabled(busy).
+						OnClick(func() { n.commitPrivacyDialog(dialog) })
+				})
 			})
 		})
-	}, func() {
-		ui.Row(c).Gap(6).Wrap().Justify(ui.End).Children(func() {
-			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_cancel")}).Clicked() {
-				dialog.open = false
-			}
-			if !confirmation.Loading() && !confirmation.Failed() && n.mainKit().Button(c, uikit.ButtonOptions{
-				Label: n.text("common_confirm"), Primary: true, Disabled: n.mutating,
-			}).Clicked() {
-				n.commitPrivacyDialog(dialog)
-			}
-		})
 	})
-	if !dialog.open && n.privacyDialog == dialog {
-		n.closePrivacyDialog()
-	}
 }
 
 func (n *nativeMain) closePrivacyDialog() {
 	if dialog := n.privacyDialog; dialog != nil {
+		n.privacyDialog = nil
 		if dialog.cancel != nil {
 			dialog.cancel()
 		}
-		n.privacyDialog = nil
+		dialog.open.Set(false)
+		n.syncNativeView()
 	}
 }
 
@@ -358,6 +491,7 @@ func (n *nativeMain) commitPrivacyDialog(dialog *nativePrivacyDialog) {
 	n.closePrivacyDialog()
 	n.resetPreviewSelection()
 	n.mutating, n.notice = true, ""
+	n.syncNativeView()
 	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
@@ -388,51 +522,82 @@ func (n *nativeMain) loadPrivacyRules() {
 	if !ok {
 		return
 	}
+	n.privacyRules.publish()
 	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		rules, err := library.PolicyRulesOwned(ctx, request.Params())
-		n.updateIfChanged(session, func() bool {
-			return n.privacyRules.FinishRead(request, n.privacyRuleScope(), rules, err) && n.settingsPaneVisible("privacy")
+		n.updateDialog(session, func() {
+			if n.privacyRules.FinishRead(request, n.privacyRuleScope(), rules, err) {
+				n.privacyRules.publish()
+			}
 		})
 	}()
 }
 
 func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
-	manager := ui.Column(c.Key("privacy-rule-manager")).ColumnSpan(-1).FillWidth().MinWidth(0).
-		Gap(8).Role(ui.RoleGroup).Label(n.text("privacy_rules_manage")).Focusable().FocusRing(true)
 	rules := &n.privacyRules
 	rules.Sync(n.privacyRuleScope())
-	if view := rules.View(); !view.Started || view.Loading {
-		// Keep the current scroll range while the new epoch authorizes the list.
-		manager.MinHeight(rules.height)
-	} else if bounds := manager.LayoutBounds(); bounds.H > 0 {
-		rules.height = bounds.H
+	if rules.changed == nil {
+		rules.changed = ui.NewSignal(uint64(0))
+		rules.confirmation = ui.NewSignal(rules.View().Confirmation)
+		rules.focus = ui.NewSignal(false)
 	}
-	if n.focusPrivacyRules {
-		manager.Focus()
-		scroll := &n.settingsScroll
-		if width, _ := c.Size(); width < nativeSplitWidth {
-			scroll = &n.settingsStackScroll
-		}
-		box, viewport := manager.LayoutBounds(), scroll.Bounds(c)
-		if box.H > 0 && viewport.H > 0 {
-			scroll.ScrollTo(scroll.X, max(0, scroll.Y+box.Y-viewport.Y-8), ui.Animation{})
-			n.focusPrivacyRules = false
-		} else {
-			manager.ScrollIntoView()
-		}
-		c.Invalidate()
-	}
-	manager.Children(func() { n.drawPrivacyRuleList(c) })
-}
-
-func (n *nativeMain) drawPrivacyRuleList(c *ui.Context) {
-	kit := n.mainKit()
-	if !n.privacyRules.View().Started {
+	if !rules.View().Started {
 		n.loadPrivacyRules()
 	}
+	manager := ui.Column().Key("privacy-rule-manager").
+		Style(style.ColumnSpan(-1), style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.MinHeight(func() float32 {
+			rules.changed.Get()
+			if view := rules.View(); !view.Started || view.Loading {
+				return rules.height
+			}
+			return 0
+		})).Role(ui.RoleGroup).Label(n.text("privacy_rules_manage")).Focusable().FocusRing(true)
+	manager.Draw(func(_ *ui.Painter, bounds ui.Rect) {
+		if view := rules.View(); view.Started && !view.Loading && bounds.H > 0 {
+			rules.height = bounds.H
+		}
+	})
+	scrollToRules := func() {
+		n.focusPrivacyRules = false
+		manager.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Start})
+	}
+	if n.focusPrivacyRules {
+		manager.AutoFocus()
+		scrollToRules()
+		rules.focus.Set(false)
+	}
+	ui.Watch(rules.focus.Get, func(requested, _ bool) {
+		if requested {
+			manager.Focus()
+			scrollToRules()
+			rules.focus.Set(false)
+		}
+	})
+	manager.Children(func() {
+		type ruleLayout struct {
+			revision uint64
+			columns  int
+		}
+		ui.DynamicOn(func() ruleLayout {
+			width := c.Size().Get().Width
+			columns := 1
+			if width >= 1000 {
+				columns = 3
+			} else if width >= 700 {
+				columns = 2
+			}
+			return ruleLayout{revision: rules.changed.Get(), columns: columns}
+		}, func(layout ruleLayout) {
+			n.drawPrivacyRuleList(c, layout.columns)
+		})
+	})
+}
+
+func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
+	kit := n.mainKit()
 	rules := n.privacyRules.View()
 	var count *int
 	if rules.Started && !rules.Loading && !rules.Failed {
@@ -442,35 +607,24 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context) {
 	kit.SettingsListHeading(c, n.text("privacy_rules_title"), count)
 	switch {
 	case !rules.Started || rules.Loading:
-		ui.Text(c, n.text("privacy_rules_loading")).TextColor(c.Theme().TextMuted).Wrap()
+		ui.Text(n.text("privacy_rules_loading")).Style(style.TextColor(c.Theme().TextMuted))
 	case rules.Failed:
-		ui.Text(c, n.text("privacy_rules_load_failed")).TextColor(c.Theme().Danger).Wrap()
-		if kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).Clicked() {
-			n.loadPrivacyRules()
-		}
+		ui.Text(n.text("privacy_rules_load_failed")).Style(style.TextColor(c.Theme().Danger))
+		kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).OnClick(n.loadPrivacyRules)
 	case len(rules.Rules) == 0:
-		ui.Text(c, n.text("privacy_rules_empty")).TextColor(c.Theme().TextMuted).Wrap()
+		ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
 	default:
-		width, _ := c.Size()
-		columns := 1
-		if width >= 1000 {
-			columns = 3
-		} else if width >= 700 {
-			columns = 2
-		}
 		kit.SettingsCardGrid(c, columns, func() {
 			for _, rule := range rules.Rules {
-				ui.Column(c.Key(rule.Id)).FillWidth().Transition(nativePanelEnter).Children(func() {
+				ui.Column().Key(rule.Id).Style(style.Width(style.Fill)).Children(func() {
 					n.drawPrivacyRule(c, kit, rule)
 				})
 			}
 		})
 	}
 	if rules.ActionFailed {
-		ui.Text(c, n.text("privacy_rules_action_failed")).TextColor(c.Theme().Danger).Wrap()
-		if kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).Clicked() {
-			n.loadPrivacyRules()
-		}
+		ui.Text(n.text("privacy_rules_action_failed")).Style(style.TextColor(c.Theme().Danger))
+		kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).OnClick(n.loadPrivacyRules)
 	}
 }
 
@@ -498,7 +652,7 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol
 	authority := n.privacyRuleScope()
 	confirm := func(id string) {
 		if n.privacyRules.Confirm(authority, id) {
-			c.Invalidate()
+			n.privacyRules.confirmation.Set(n.privacyRules.View().Confirmation)
 		}
 	}
 	kit.SettingsInformationCard(c, uikit.SettingsInformationCardOptions{
@@ -509,11 +663,11 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol
 		},
 		Actions: func() {
 			kit.SettingsInlineConfirmation(c, controls.InlineConfirmationOptions{
-				Open: n.privacyRules.View().Confirmation == rule.Id, Label: n.text("privacy_rule_delete_title"),
+				Open: func() bool { return n.privacyRules.confirmation.Get() == rule.Id }, Label: n.text("privacy_rule_delete_title"),
 				Prompt:       strings.ReplaceAll(prompt, "{source}", source),
 				TriggerLabel: remove, OnRequest: func() { confirm(rule.Id) },
 				DialogActionsOptions: controls.DialogActionsOptions{
-					CancelLabel: n.text("cancel"), ConfirmLabel: remove, Busy: n.mutating || n.privacyDialog != nil,
+					CancelLabel: n.text("cancel"), ConfirmLabel: remove, Busy: func() bool { return n.mutating || n.privacyDialog != nil },
 					OnCancel: func() { confirm("") }, OnConfirm: func() { n.removePrivacyRule(rule.Id) },
 				},
 			})
@@ -530,14 +684,16 @@ func (n *nativeMain) removePrivacyRule(id string) {
 		return
 	}
 	n.mutating = true
+	n.privacyRules.publish()
 	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 8*time.Second)
 		defer cancel()
 		result, err := library.RemovePolicyRuleOwned(ctx, request.Params())
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			n.mutating = false
 			accepted := n.privacyRules.FinishRemoval(request, n.privacyRuleScope(), err)
+			n.privacyRules.publish()
 			if err == nil {
 				n.refreshPrivacyPresentation(result.State)
 				if accepted {
@@ -551,15 +707,21 @@ func (n *nativeMain) removePrivacyRule(id string) {
 func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 	n.drawSourceExclusions(c, kit)
 	detectionLabel := n.text("privacy_protection_kinds")
-	kit.SettingsDisclosure(c.Key("privacy-detection-kinds"), detectionLabel, &n.privacyKindsOpen, func() {
+	open := ui.NewSignal(n.privacyKindsOpen)
+	ui.Watch(open.Get, func(current, _ bool) { n.privacyKindsOpen = current })
+	kit.SettingsDisclosure(c, detectionLabel, open, func() {
 		const key = "app.privacy_protection_kinds"
-		raw := n.displayedSetting(key, "phone,idcard,email,secret,password")
-		var selected []string
-		for _, id := range strings.Split(raw, ",") {
-			if id = strings.TrimSpace(id); id != "" {
-				selected = append(selected, id)
+		readSelection := func() []string {
+			raw := n.displayedSetting(key, "phone,idcard,email,secret,password")
+			var kinds []string
+			for _, id := range strings.Split(raw, ",") {
+				if id = strings.TrimSpace(id); id != "" {
+					kinds = append(kinds, id)
+				}
 			}
+			return kinds
 		}
+		selected := readSelection()
 		labels := []struct{ id, label string }{
 			{"phone", n.text("privacy_kind_phone")},
 			{"idcard", n.text("privacy_kind_idcard")},
@@ -569,17 +731,33 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 		}
 		options := make([]controls.SwitchOption, 0, len(labels))
 		for _, kind := range labels {
-			options = append(options, controls.SwitchOption{ID: kind.id, Label: kind.label, Checked: slices.Contains(selected, kind.id)})
+			options = append(options, controls.SwitchOption{
+				ID: kind.id, Label: kind.label, Checked: ui.NewSignal(slices.Contains(selected, kind.id)),
+			})
 		}
-		ui.Column(c.Key("privacy-detection-options")).FillWidth().Transition(nativeSettingReveal).Children(func() {
+		ui.Column().Key("privacy-detection-options").Style(style.Width(style.Fill)).Children(func() {
 			kit.SettingsSwitchGroup(c, controls.SwitchGroupOptions{
 				Label: detectionLabel, Options: options, Disabled: n.preferenceUnavailable(key),
 				OnChange: func(value string, checked bool) {
-					next := slices.DeleteFunc(slices.Clone(selected), func(id string) bool { return id == value })
-					if checked {
-						next = append(next, value)
+					reconcile := func() {
+						selected = readSelection()
+						for _, option := range options {
+							option.Checked.Set(slices.Contains(selected, option.ID))
+						}
 					}
-					n.saveSetting(key, strings.Join(next, ","))
+					if n.library == nil || n.preferenceUnavailable(key) {
+						reconcile()
+						return
+					}
+					selected = slices.DeleteFunc(selected, func(id string) bool { return id == value })
+					if checked {
+						selected = append(selected, value)
+					}
+					encoded := strings.Join(selected, ",")
+					session, library := n.session, n.library
+					n.savePreference(key, encoded, 4*time.Second, func(ctx context.Context, epoch uint64) error {
+						return library.SetSetting(ctx, key, encoded, epoch)
+					}, func(error) { n.updateDialog(session, reconcile) })
 				},
 			})
 		})
@@ -589,18 +767,22 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 
 func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 	label := n.text("privacy_protection_custom_rules")
-	row := ui.Column(c.Key(customPrivacySetting)).ColumnSpan(-1).FillWidth().MinWidth(0).Gap(5)
+	row := ui.Column().Key(customPrivacySetting).
+		Style(style.ColumnSpan(-1), style.Width(style.Fill), style.MinWidth(0), style.Gap(5))
 	draft := &n.customPrivacyRules
-	n.privacyText(draft, customPrivacySetting)
+	binding := n.privacyText(draft, customPrivacySetting)
 	disabled := n.session == nil || draft.Instance == "" || n.mutating
+	open := ui.NewSignal(n.privacyCustomOpen)
+	ui.Watch(open.Get, func(current, _ bool) { n.privacyCustomOpen = current })
 	row.Children(func() {
-		kit.SettingsDisclosure(c, label, &n.privacyCustomOpen, func() {
-			ui.Column(c.Key("privacy-pattern-editor")).FillWidth().Gap(5).Transition(nativePanelEnter).Children(func() {
-				field := kit.SettingsResizableTextArea(c, &draft.Value, controls.FieldOptions{
+		kit.SettingsDisclosure(c, label, open, func() {
+			ui.Column().Key("privacy-pattern-editor").Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
+				field := kit.SettingsResizableTextArea(c, binding.value, controls.FieldOptions{
 					Label: label, Placeholder: n.text("privacy_protection_custom_rules_placeholder"), ReadOnly: disabled,
-				}, uikit.IndentedTextArea).Tooltip(n.text("privacy_rules_custom_patterns_hint"))
-				n.observePrivacyText(draft, field, privacyTextDelay)
-				n.drawPrivacyTextRetry(c, kit, draft, disabled)
+				}, uikit.IndentedTextArea)
+				field.Element.Tooltip(n.text("privacy_rules_custom_patterns_hint"))
+				n.bindPrivacyText(customPrivacySetting, draft, binding, field, privacyTextDelay)
+				n.drawPrivacyTextRetry(c, kit, draft, binding, disabled)
 			})
 		})
 	})

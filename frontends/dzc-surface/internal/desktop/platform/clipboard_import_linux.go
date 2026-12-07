@@ -26,20 +26,21 @@ type clipboardImportWatch struct {
 }
 
 var importWatch = sync.OnceValue(func() *clipboardImportWatch {
-	gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return nil
-	}
 	gobject, err := purego.Dlopen("libgobject-2.0.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		return nil
 	}
 	watch := new(clipboardImportWatch)
-	purego.RegisterLibFunc(&watch.widgetDisplay, gtk, "gtk_widget_get_display")
-	purego.RegisterLibFunc(&watch.clipboard, gtk, "gtk_clipboard_get_default")
-	purego.RegisterLibFunc(&watch.connect, gobject, "g_signal_connect_data")
-	purego.RegisterLibFunc(&watch.disconnect, gobject, "g_signal_handler_disconnect")
-	watch.handler = purego.NewCallback(func(_, _, _ uintptr) { watch.changed = true })
+	if !bindNativeSymbols(gtk4Library(),
+		nativeBinding{"gtk_widget_get_display", &watch.widgetDisplay},
+		nativeBinding{"gdk_display_get_clipboard", &watch.clipboard},
+	) || !bindNativeSymbols(gobject,
+		nativeBinding{"g_signal_connect_data", &watch.connect},
+		nativeBinding{"g_signal_handler_disconnect", &watch.disconnect},
+	) {
+		return nil
+	}
+	watch.handler = purego.NewCallback(func(_, _ uintptr) { watch.changed = true })
 	return watch
 })
 
@@ -54,11 +55,19 @@ func ReadForegroundClipboard(window *mygo.Window) ([]protocol.ClipboardRepresent
 	if watch == nil || watch.reading {
 		return nil, unavailable
 	}
-	clipboard := watch.clipboard(watch.widgetDisplay(window.NativeHandle()))
+	widget := window.NativeHandle()
+	if widget == 0 {
+		return nil, unavailable
+	}
+	display := watch.widgetDisplay(widget)
+	if display == 0 {
+		return nil, unavailable
+	}
+	clipboard := watch.clipboard(display)
 	if clipboard == 0 {
 		return nil, unavailable
 	}
-	signal := watch.connect(clipboard, "owner-change", watch.handler, 0, 0, 0)
+	signal := watch.connect(clipboard, "changed", watch.handler, 0, 0, 0)
 	if signal == 0 {
 		return nil, unavailable
 	}

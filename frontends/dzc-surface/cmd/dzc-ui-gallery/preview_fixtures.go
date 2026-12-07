@@ -7,6 +7,7 @@ import (
 	"image/draw"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -32,21 +33,30 @@ func samplePicture(width, height int) *ui.Bitmap {
 }
 
 func (g *gallery) previewToolbar(c *ui.Context, kit uikit.Kit) {
-	var image *uikit.PreviewImage
-	if g.previewPinned {
-		image = &g.previewImage
+	opacity := ui.NewSignal(g.previewOpacity)
+	pinned := ui.NewSignal(g.previewPinned)
+	pin := func(value bool) {
+		g.previewPinned = value
+		pinned.Set(value)
 	}
-	kit.PreviewToolbar(c, uikit.PreviewToolbarOptions{
-		Title: "Content preview", PinLabel: "Pin preview", CloseLabel: "Close preview", OpacityLabel: "Preview opacity", DragLabel: "Move preview",
-		Pinned: g.previewPinned, Opacity: &g.previewOpacity, Image: image,
-		ImageLabels: uikit.ImageZoomLabels{In: "Zoom in", Out: "Zoom out", Actual: "Actual size", Fit: "Fit image", FitLabel: "Fit"},
-		OnPin:       func() { g.previewPinned = true }, OnClose: func() { g.previewPinned = false },
+	ui.Dynamic(func() {
+		var image *uikit.PreviewImage
+		if pinned.Get() {
+			image = &g.previewImage
+		}
+		kit.PreviewToolbar(c, uikit.PreviewToolbarOptions{
+			Title: "Content preview", PinLabel: "Pin preview", CloseLabel: "Close preview", OpacityLabel: "Preview opacity", DragLabel: "Move preview",
+			Pinned: pinned.Get(), Opacity: opacity, Image: image,
+			ImageLabels: uikit.ImageZoomLabels{In: "Zoom in", Out: "Zoom out", Actual: "Actual size", Fit: "Fit image", FitLabel: "Fit"},
+			OnPin: func() { pin(true) }, OnClose: func() { pin(false) },
+			OnOpacityChange: func(value float64) { g.previewOpacity = value },
+		})
 	})
 }
 
 func (g *gallery) imageViewport(c *ui.Context) {
-	ui.Column(c).FillWidth().Height(240).Gap(4).Children(func() {
-		ui.Text(c, "Image preview").FontSize(16)
+	ui.Column().Style(style.Width(style.Percent(100)), style.Height(240), style.Gap(4)).Children(func() {
+		ui.Text("Image preview").Style(style.FontSize(16))
 		g.previewImage.Draw(c, picture, "Image preview")
 	})
 }
@@ -66,7 +76,7 @@ func (g *gallery) attachmentGallery(c *ui.Context, kit uikit.Kit) {
 	if strings.Contains(g.state, "narrow") {
 		width = 220
 	}
-	ui.Column(c).Width(width).AlignItems(ui.Stretch).Children(func() {
+	ui.Column().Style(style.Width(width), style.Align(style.Stretch)).Children(func() {
 		kit.HistoryCard(c, uikit.HistoryCardOptions{Summary: "Attachment card", Compact: compact, Width: width, Media: func(contentWidth float32) {
 			kit.AttachmentGallery(c, files, uikit.AttachmentGalleryOptions{
 				Label: "Attachments", Width: contentWidth, Compact: compact, Expanded: expanded,
@@ -102,7 +112,7 @@ func inspectMediaCards(fixture string, tester *ui.Tester) any {
 
 func (g *gallery) historyImages(c *ui.Context, kit uikit.Kit) {
 	compact := strings.HasPrefix(g.state, "compact")
-	ui.Column(c).Width(220).Gap(4).AlignItems(ui.Stretch).Children(func() {
+	ui.Column().Style(style.Width(220), style.Gap(4), style.Align(style.Stretch)).Children(func() {
 		for _, sample := range historyPictures {
 			options := uikit.HistoryImageOptions{Label: sample.label, Source: sample.bitmap, Compact: compact}
 			switch {
@@ -131,23 +141,30 @@ func (g *gallery) historyImages(c *ui.Context, kit uikit.Kit) {
 func (g *gallery) historyOCR(c *ui.Context, kit uikit.Kit) {
 	const width = 330
 	compact := g.state == "compact-expanded"
-	label, tone := "OCR text", uikit.ItemStatusPositive
-	result := uikit.ItemCardTextDetailsOptions{Label: label, TriggerLabel: "Toggle OCR text",
-		Text: "Invoice 0842\nTotal: 86.40", Expanded: g.ocrExpanded, Selectable: true,
-		OnToggle: func() { g.ocrExpanded = !g.ocrExpanded }}
-	details := func() { kit.ItemCardTextDetails(c, result) }
-	switch g.state {
-	case "processing":
-		label, tone, details = "Recognizing text…", uikit.ItemStatusPending, nil
-	case "failed":
-		label, tone, details = "OCR failed", uikit.ItemStatusNegative, nil
-	case "unsupported":
-		label, tone, details = "OCR unavailable", uikit.ItemStatusNeutral, nil
+	badge := uikit.HistoryOCRBadgeOptions{Label: "OCR text", Status: "done"}
+	expanded := ui.NewSignal(g.ocrExpanded)
+	result := &uikit.HistoryOCRResultOptions{Label: "OCR text", ToggleLabel: "Toggle OCR text",
+		Text: "Invoice 0842\nTotal: 86.40", Expanded: expanded.Get,
+		OnToggle: func() {
+			g.ocrExpanded = !g.ocrExpanded
+			expanded.Set(g.ocrExpanded)
+		}}
+	if g.state == "processing" {
+		badge = uikit.HistoryOCRBadgeOptions{Label: "Recognizing text…", Status: "processing"}
+		result = nil
 	}
-	ui.Column(c).Width(width).AlignItems(ui.Stretch).Children(func() {
+	if g.state == "failed" {
+		badge = uikit.HistoryOCRBadgeOptions{Label: "OCR failed", Status: "failed"}
+		result = nil
+	}
+	if g.state == "unsupported" {
+		badge = uikit.HistoryOCRBadgeOptions{Label: "OCR unavailable", Status: "unsupported"}
+		result = nil
+	}
+	ui.Column().Style(style.Width(width), style.Align(style.Stretch)).Children(func() {
 		kit.HistoryCard(c, uikit.HistoryCardOptions{
 			Source: "Editor", Time: "12:30", Summary: "Invoice image", Width: width, Compact: compact,
-			MetaTrailing: func() { kit.ItemCardStatus(c, label, tone) }, Details: details,
+			OCRBadge: &badge, OCRResult: result,
 			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
 			Media: func(contentWidth float32) {
 				kit.HistoryImage(c, uikit.HistoryImageOptions{
@@ -159,23 +176,31 @@ func (g *gallery) historyOCR(c *ui.Context, kit uikit.Kit) {
 }
 
 func (g *gallery) inputRegion(c *ui.Context, wheel bool) {
-	panel := ui.Column(c).Size(320, 144).Padding(12).Border(1, c.Theme().Accent).Radius(8).Label("Input target")
+	panel := ui.Column().Style(style.Width(320), style.Height(144), style.Padding(12), style.BorderWidth(1),
+		style.BorderColor(style.Palette.Accent), style.Radius(8)).Label("Input target")
 	panel.Children(func() {
 		if wheel {
-			uikit.WheelHotZone(c, func(ui.InputEvent) { g.wheelCount++ }, func() {
-				ui.Text(c, "Wheel input").FontSize(16)
-				message := "Scroll over this area"
-				if g.wheelCount != 0 {
-					message = fmt.Sprintf("%d scroll", g.wheelCount)
-				}
-				ui.Text(c, message).FontSize(16)
+			wheelCount := ui.NewSignal(g.wheelCount)
+			uikit.WheelHotZone(c, func(ui.ScrollEvent) {
+				g.wheelCount++
+				wheelCount.Set(g.wheelCount)
+			}, func() {
+				ui.Text("Wheel input").Style(style.FontSize(16))
+				ui.Text(func() string {
+					if count := wheelCount.Get(); count != 0 {
+						return fmt.Sprintf("%d scroll", count)
+					}
+					return "Scroll over this area"
+				}).Style(style.FontSize(16))
 			})
 			return
 		}
-		ui.Text(c, "Resize preview").FontSize(16)
-		ui.Text(c, string(g.resizeDirection)).FontSize(16)
+		selected := ui.NewSignal(string(g.resizeDirection))
+		ui.Text("Resize preview").Style(style.FontSize(16))
+		ui.Text(selected).Style(style.FontSize(16))
 		uikit.PreviewResizeHandles(c, "Resize preview", func(direction uikit.PreviewResizeDirection) {
 			g.resizeDirection = direction
+			selected.Set(string(direction))
 		})
 	})
 }

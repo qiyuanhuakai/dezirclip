@@ -45,9 +45,10 @@ func (n *nativeMain) recognizeOCR(row protocol.DesktopEntry, generation uint64) 
 	}
 	session := n.session
 	if n.ocr.Recognize(n.ocrContext(row), n.ocrSource(row), n.library.ocrPorts().Recognize,
-		func(apply func() bool) { n.updateIfChanged(session, apply) }) {
+		func(apply func() bool) { n.updateOCRRow(session, row.Id, apply) }) {
 		n.closePreview()
 		n.notice = ""
+		n.syncHistoryRow(row.Id)
 	}
 }
 
@@ -78,11 +79,12 @@ func (n *nativeMain) cardOCR(c *ui.Context, kit uikit.Kit, row protocol.DesktopE
 	source := n.ocrSource(row)
 	form := n.ocr.Preview(source)
 	result := uikit.ItemCardTextDetailsOptions{
-		Label: label, TriggerLabel: n.text("ocr_toggle_label"), Expanded: form.Expanded,
+		Label: label, TriggerLabel: n.text("ocr_toggle_label"), Expanded: func() bool { return form.Expanded },
 		Selectable: !protected,
 		OnToggle: func() {
 			if n.ocr.Preview(source).Expanded {
 				n.ocr.ClosePreview()
+				n.syncHistoryRow(row.Id)
 			} else {
 				n.openOCRPreview(row, generation)
 			}
@@ -108,7 +110,18 @@ func (n *nativeMain) openOCRPreview(row protocol.DesktopEntry, generation uint64
 	}
 	session := n.session
 	n.ocr.Open(n.ocrContext(row), n.ocrSource(row), n.library.ocrPorts().Preview,
-		func(apply func() bool) { n.updateIfChanged(session, apply) })
+		func(apply func() bool) { n.updateOCRRow(session, row.Id, apply) })
+	n.syncHistoryView()
+}
+
+func (n *nativeMain) updateOCRRow(session context.Context, id int64, apply func() bool) {
+	n.updateIfChanged(session, func() bool {
+		if !apply() {
+			return false
+		}
+		n.syncHistoryRow(id)
+		return true
+	})
 }
 
 func (n *nativeMain) pruneOCRPreview(first, last int) {
@@ -153,40 +166,55 @@ func (n *nativeMain) copyOCR(row protocol.DesktopEntry, generation uint64) {
 	}
 }
 
-func (n *nativeMain) drawOCREngine(c *ui.Context, kit uikit.Kit) {
-	canProbe := n.session != nil && n.library != nil && n.window != nil
-	if n.ocrEngine == nil && !n.ocrEngineFailed {
-		n.probeOCREngine()
-	}
-	available := false
-	var status string
-	switch {
-	case n.ocrEngineFailed:
-		status = n.text("ocr_engine_check_failed")
-	case n.ocrEngine != nil:
-		available = n.ocrEngine.Available
-		status = n.text("ocr_engine_unavailable")
-		if available {
-			status = n.text("ocr_engine_available")
-		}
-		if name := n.ocrEngine.EngineName; name != "" {
-			status = name + " (" + status + ")"
-		}
-	case canProbe:
-		status = n.text("common_loading")
-	default:
-		status = n.text("ocr_engine_unavailable")
-	}
-	retry := n.text("common_retry")
-	if n.ocrEngineLoading {
-		retry = n.text("processing")
-	}
-	kit.CaptureEngineStatus(c, uikit.CaptureEngineStatusOptions{
-		Label: n.text("ocr_status_label"), Status: status, Available: available, Retry: retry,
-		Disabled: !canProbe || n.ocrEngineLoading, OnRetry: n.probeOCREngine,
-	})
+type nativeOCREngineStatus struct {
+	engine                    *protocol.OcrEngineInfo
+	canProbe, loading, failed bool
 }
 
+func (n *nativeMain) drawOCREngine(c *ui.Context, kit uikit.Kit) {
+	snapshot := nativeSettingsValue(n, func() nativeOCREngineStatus {
+		return nativeOCREngineStatus{
+			engine: n.ocrEngine, loading: n.ocrEngineLoading, failed: n.ocrEngineFailed,
+			canProbe: n.session != nil && n.library != nil && n.window != nil,
+		}
+	})
+	probe := n.viewAction(n.probeOCREngine)
+	ui.Effect(func() {
+		current := snapshot.Get()
+		if current.canProbe && current.engine == nil && !current.failed && !current.loading {
+			c.Post(probe)
+		}
+	})
+	ui.DynamicOn(snapshot.Get, func(current nativeOCREngineStatus) {
+		available := false
+		var status string
+		switch {
+		case current.failed:
+			status = n.text("ocr_engine_check_failed")
+		case current.engine != nil:
+			available = current.engine.Available
+			status = n.text("ocr_engine_unavailable")
+			if available {
+				status = n.text("ocr_engine_available")
+			}
+			if name := current.engine.EngineName; name != "" {
+				status = name + " (" + status + ")"
+			}
+		case current.canProbe:
+			status = n.text("common_loading")
+		default:
+			status = n.text("ocr_engine_unavailable")
+		}
+		retry := n.text("common_retry")
+		if current.loading {
+			retry = n.text("processing")
+		}
+		kit.CaptureEngineStatus(c, uikit.CaptureEngineStatusOptions{
+			Label: n.text("ocr_status_label"), Status: status, Available: available, Retry: retry,
+			Disabled: !current.canProbe || current.loading, OnRetry: probe,
+		})
+	})
+}
 func (n *nativeMain) probeOCREngine() {
 	if n.session == nil || n.library == nil || n.window == nil || n.ocrEngineLoading {
 		return

@@ -109,7 +109,7 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			}
 			if outcome == history.ActionPasted {
 				if !fromTagLibrary {
-					n.query = ""
+					n.setClipboardQuery("")
 				}
 				if !n.pinned {
 					n.shell.hideMain(n.window)

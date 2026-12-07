@@ -61,7 +61,7 @@ def stage(stage_dir, target, sidecars, native, version, revision):
         shutil.copy2(source, destination)
 
 
-def linux_bundle(work, stage_dir, out, version, pnpm):
+def linux_bundle(work, stage_dir, out, version, pnpm, target):
     """Use Tauri's Linux bundle tools on the staged Go binaries without building a Rust GUI."""
     project = work / 'bundle-project'
     (project / 'src').mkdir(parents=True)
@@ -76,16 +76,22 @@ def linux_bundle(work, stage_dir, out, version, pnpm):
     launcher.write_text(
         '#!/bin/sh\n'
         'case "$0" in /*) self="$0" ;; *) self="$(command -v -- "$0")" ;; esac\n'
-        'exec "$(dirname -- "$(readlink -f -- "$self")")/../lib/DezirClip-MyGo/dzc-desktop" "$@"\n',
+        'desktop_dir="$(dirname -- "$(readlink -f -- "$self")")/../lib/DezirClip-MyGo"\n'
+        'export LD_LIBRARY_PATH="$desktop_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
+        'exec "$desktop_dir/dzc-desktop" "$@"\n',
         encoding='utf-8')
     launcher.chmod(0o755)
     source_config = json.loads((ROOT / 'src-tauri/tauri.conf.json').read_text(encoding='utf-8'))
     icon_paths = [str(ROOT / 'src-tauri' / filename) for filename in source_config['bundle']['icon']
                   if filename.endswith('.png')]
-    layer_shell = Path('/usr/lib') / f'{os.uname().machine}-linux-gnu' / 'libgtk-layer-shell.so.0'
-    layer_shell_license = Path('/usr/share/doc/libgtk-layer-shell0/copyright')
-    if not layer_shell.is_file() or not layer_shell_license.is_file():
-        raise FileNotFoundError('Install libgtk-layer-shell0 on the Linux packaging runner')
+    layer_shell_dir = os.environ.get('DZC_MYGO_GTK4_LAYER_SHELL')
+    if not layer_shell_dir:
+        raise ValueError('Set DZC_MYGO_GTK4_LAYER_SHELL to the pinned library build directory')
+    layer_shell = Path(layer_shell_dir) / 'libgtk4-layer-shell.so.0'
+    layer_shell_license = Path(layer_shell_dir) / 'gtk4-layer-shell.LICENSE'
+    inspect_machine(layer_shell, target)
+    shutil.copy2(layer_shell, stage_dir / layer_shell.name)
+    shutil.copy2(layer_shell_license, stage_dir / layer_shell_license.name)
     configuration = {
         'productName': PRODUCT, 'version': version, 'identifier': 'io.github.qiyuanhuakai.dezirclip.mygo',
         'bundle': {
@@ -94,15 +100,11 @@ def linux_bundle(work, stage_dir, out, version, pnpm):
             'resources': {str(path): path.relative_to(stage_dir).as_posix()
                           for path in stage_dir.rglob('*') if path.is_file()},
             'linux': {
-                'appimage': {'files': {
-                    'usr/lib/libgtk-layer-shell.so.0': str(layer_shell),
-                    'usr/share/doc/libgtk-layer-shell0/copyright': str(layer_shell_license),
-                }},
-                'deb': {'recommends': ['pkexec | policykit-1'], 'depends': ['libgtk-3-0t64 | libgtk-3-0', 'libgtk-layer-shell0',
+                'deb': {'recommends': ['pkexec | policykit-1'], 'depends': ['libgtk-4-1 (>= 4.14)',
                                     'libgstreamer1.0-0', 'gstreamer1.0-plugins-base',
                                     'gstreamer1.0-plugins-good',
                                     'libx11-6', 'libxi6', 'libxrandr2', 'libxtst6', 'libdbus-1-3', 'xdg-utils']},
-                'rpm': {'recommends': ['polkit'], 'depends': ['gtk3', 'gtk-layer-shell', 'gstreamer1', 'gstreamer1-plugins-base', 'gstreamer1-plugins-good',
+                'rpm': {'recommends': ['polkit'], 'depends': ['gtk4', 'gstreamer1', 'gstreamer1-plugins-base', 'gstreamer1-plugins-good',
                                     'libX11', 'libXi', 'libXrandr',
                                     'libXtst', 'dbus-libs', 'xdg-utils']},
             },
@@ -165,7 +167,7 @@ def main():
         stage_dir.mkdir()
         stage(stage_dir, args.target, args.sidecars, args.native, version, args.revision)
         if args.target.startswith('linux-'):
-            linux_bundle(work, stage_dir, output, version, pnpm)
+            linux_bundle(work, stage_dir, output, version, pnpm, args.target)
             if args.smoke:
                 verify_linux(work, stage_dir, output, version, args.revision)
         else:

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
@@ -137,7 +138,12 @@ func decodeNativeBackground(source string) (*ui.Bitmap, *nativeBackgroundGIF) {
 	if err != nil || len(raw) > maxBackgroundWire {
 		return nil, nil
 	}
-	defer clear(raw)
+	keepEncoded := false
+	defer func() {
+		if !keepEncoded {
+			clear(raw)
+		}
+	}()
 	config, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	long, short := max(config.Width, config.Height), min(config.Width, config.Height)
 	if err != nil || short <= 0 || long > 3840 || short > 2160 || header != "data:image/"+format+";base64" {
@@ -152,6 +158,8 @@ func decodeNativeBackground(source string) (*ui.Bitmap, *nativeBackgroundGIF) {
 	if err != nil {
 		return nil, nil
 	}
+	// DecodeBitmap reuses its encoded bytes when a renderer releases the pixels.
+	keepEncoded = true
 	return bitmap, nil
 }
 
@@ -162,27 +170,14 @@ func (n *nativeMain) currentBackgroundOpacity() int {
 	return nativeBackgroundOpacity.value(n.preferences)
 }
 
-func (n *nativeMain) drawBackground(c *ui.Context, radius int) bool {
+func (n *nativeMain) authorizedBackground() *ui.Bitmap {
 	b := &n.background
 	key := n.backgroundKey(n.history.State())
 	if b.bitmap == nil || key.path == "" || b.key.instance != key.instance || b.key.epoch != key.epoch ||
 		b.key != key && (b.pending == nil || *b.pending != key) {
-		return false
+		return nil
 	}
-	if opacity := n.currentBackgroundOpacity(); opacity != 0 {
-		// Only replacements within the same authorization may crossfade.
-		imageKey := struct {
-			instance string
-			epoch    uint64
-		}{key.instance, key.epoch}
-		picture := ui.Image(c.Key(imageKey), b.bitmap).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-			Fit(ui.Cover).Radius(float32(radius)).Opacity(float32(opacity) / 100).PassThrough().
-			ContentTransition(ui.ContentTransition{Animation: &ui.Animation{Duration: nativeAppearanceMotion}})
-		if time.Now().Before(b.enterUntil) {
-			picture.Transition(ui.ElementTransition{Duration: nativeAppearanceMotion, Colors: true, Enter: &ui.Motion{Opacity: 0.72}})
-		}
-	}
-	return true
+	return b.bitmap
 }
 
 func (n *nativeMain) animateBackground() {
@@ -199,17 +194,17 @@ func (n *nativeMain) animateBackground() {
 	session := n.session
 	var timer *time.Timer
 	timer = time.AfterFunc(delay, func() {
-		n.updateIfChanged(session, func() bool {
-			if b.timer != timer || b.key != n.backgroundKey(n.history.State()) {
-				return false
+		mygo.RunOnMain(func() {
+			if n.session != session || session.Err() != nil || n.window == nil || n.window.IsDestroyed() ||
+				b.timer != timer || b.key != n.backgroundKey(n.history.State()) {
+				return
 			}
 			b.timer = nil
 			if !n.window.IsVisible() || n.currentBackgroundOpacity() == 0 {
-				return false
+				return
 			}
 			b.bitmap.Update(animation.advance())
 			n.animateBackground()
-			return true
 		})
 	})
 	b.timer = timer
@@ -219,39 +214,32 @@ func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
 	if !model.BuiltinSupportsCustomBackground(n.themeBase()) {
 		return
 	}
-	path := n.displayedSetting(backgroundSetting, "")
-	label := n.text("choose_background")
-	var filename string
-	if path != "" {
-		label = n.text("change_background")
-		filename = filepath.Base(path)
+	path := nativeSettingsValue(n, func() string { return n.displayedSetting(backgroundSetting, "") })
+	disabled := nativeSettingsValue(n, func() bool { return n.appearanceChanging() || n.preferenceUnavailable(backgroundSetting) })
+	filename := func() string {
+		if value := path.Get(); value != "" {
+			return filepath.Base(value)
+		}
+		return ""
 	}
-	ui.Column(c.Key("background")).ColumnSpan(-1).Transition(nativeSettingReveal).Children(func() {
-		kit.SettingsBackground(c, uikit.SettingsBackgroundOptions{
-			Label: n.text("custom_background"), ChooseLabel: label, ClearLabel: n.text("clear_background"), Filename: filename,
-			Disabled: n.appearanceChanging() || n.preferenceUnavailable(backgroundSetting),
-			OnChoose: func() { n.chooseBackground(label) },
-			OnClear:  func() { n.saveSetting(backgroundSetting, "") },
+	ui.Column().Key("background").Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
+		ui.Show(func() bool { return path.Get() != "" }, func() {
+			n.backgroundControls(c, kit, n.text("change_background"), filename, disabled.Get)
 		}, func() {
-			n.drawBackgroundOpacity(c)
+			n.backgroundControls(c, kit, n.text("choose_background"), filename, disabled.Get)
 		})
 	})
 }
 
-func (n *nativeMain) drawBackgroundOpacity(c *ui.Context) {
-	saved, displayed := nativeBackgroundOpacity.value(n.preferences), n.currentBackgroundOpacity()
-	live := n.rangeSetting(c, nativeBackgroundOpacity, n.text("background_opacity"), "", saved)
-	if live == saved {
-		n.background.opacityDraft = nil
-	} else {
-		n.background.opacityDraft = &live
-	}
-	if live != displayed {
-		c.Invalidate()
-		if displayed == 0 {
-			n.animateBackground()
-		}
-	}
+func (n *nativeMain) backgroundControls(c *ui.Context, kit uikit.Kit, label string, filename func() string, disabled func() bool) {
+	kit.SettingsBackground(c, uikit.SettingsBackgroundOptions{
+		Label: n.text("custom_background"), ChooseLabel: label, ClearLabel: n.text("clear_background"), Filename: filename,
+		Disabled: disabled,
+		OnChoose: func() { n.chooseBackground(label) },
+		OnClear:  func() { n.saveSetting(backgroundSetting, "") },
+	}, func() {
+		n.rangeSetting(c, nativeBackgroundOpacity, n.text("background_opacity"), "", nativeBackgroundOpacity.value(n.preferences))
+	})
 }
 
 func (n *nativeMain) chooseBackground(label string) {
@@ -263,6 +251,7 @@ func (n *nativeMain) chooseBackground(label string) {
 		return
 	}
 	n.notice = ""
+	n.syncNativeView()
 	window, session, language, library := n.window, n.session, n.language(), n.library
 	wasVisible, visibility := window.IsVisible(), n.shell.lifecycle.VisibilityRevision()
 	// Keep docking suspended until the picker returns focus to this window.
@@ -285,7 +274,7 @@ func (n *nativeMain) chooseBackground(label string) {
 			if window.IsDestroyed() || session.Err() != nil || n.session != session {
 				return
 			}
-			defer window.Invalidate()
+			defer n.syncNativeView()
 			current := n.backgroundFiles.Finish(selection, n.themeFileScope())
 			if wasVisible && visibility == n.shell.lifecycle.VisibilityRevision() && !window.IsMinimized() {
 				n.shell.dock.shown = time.Now()

@@ -17,7 +17,7 @@ func TestNativeAppearanceGroupsThemesInBothSettingsLayouts(t *testing.T) {
 				importedThemes: []protocol.DesktopThemePackage{{Id: "studio", Name: "Studio theme", Base: "macos"}},
 				fontChoices:    &nativeFontChoices{},
 			}
-			view := ui.NewTester(n.view, width, 900)
+			view := ui.NewTester(n.view, float32(width), 900)
 			if width < nativeSplitWidth {
 				if err := view.Click(n.text("appearance_settings")); err != nil {
 					t.Fatal(err)
@@ -40,6 +40,7 @@ func TestNativeAppearanceGroupsThemesInBothSettingsLayouts(t *testing.T) {
 				t.Fatal("imported theme actions are shown with a built-in theme selected")
 			}
 			n.theme = "custom:studio"
+			n.syncNativeView()
 			view.Frame()
 			export, exportOK := view.Find(n.text("theme_export"))
 			remove, removeOK := view.Find(n.text("theme_delete"))

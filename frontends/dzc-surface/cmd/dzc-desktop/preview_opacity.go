@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -14,7 +15,8 @@ import (
 // subsequent slider movements replace the desired value for the next write.
 type previewOpacityControl struct {
 	value, committed int
-	slider           float64
+	slider           *ui.Signal[float64]
+	failure          *ui.Signal[bool]
 	writing, failed  bool
 	epoch, revision  uint64
 	library          Library
@@ -35,12 +37,31 @@ func (o *previewOpacityControl) applyPreference(value int) bool {
 	}
 	o.revision++
 	changed := o.value != value
-	o.value, o.committed, o.slider = value, value, float64(value)
+	o.value, o.committed = value, value
+	if o.slider != nil {
+		o.slider.Set(float64(value))
+	}
 	return changed
 }
 
+func (o *previewOpacityControl) sliderValue() *ui.Signal[float64] {
+	if o.slider == nil {
+		o.slider = ui.NewSignal(float64(o.value))
+	}
+	return o.slider
+}
+
+func (o *previewOpacityControl) displayed() int { return int(o.sliderValue().Get()) }
+
+func (o *previewOpacityControl) setFailure(failed bool) {
+	o.failed = failed
+	if o.failure != nil {
+		o.failure.Set(failed)
+	}
+}
+
 func (o *previewOpacityControl) reload() {
-	if o.writing {
+	if o.writing || o.window == nil {
 		return
 	}
 	o.revision++
@@ -50,8 +71,8 @@ func (o *previewOpacityControl) reload() {
 		defer cancel()
 		value, err := o.library.previewOpacity(ctx)
 		mygo.RunOnMain(func() {
-			if !o.window.IsDestroyed() && err == nil && version == o.revision && o.applyPreference(value) {
-				o.window.Invalidate()
+			if !o.window.IsDestroyed() && err == nil && version == o.revision {
+				o.applyPreference(value)
 			}
 		})
 	}()
@@ -59,7 +80,7 @@ func (o *previewOpacityControl) reload() {
 
 func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, options uikit.ViewerToolbarOptions) {
 	if options.OpacityLabel != "" {
-		options.Opacity = &o.slider
+		options.Opacity = o.sliderValue()
 		options.OnOpacityChange = func(value float64) {
 			next := int(value)
 			if o.value == next {
@@ -67,17 +88,17 @@ func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, 
 			}
 			o.value = next
 			o.revision++
-			o.failed = false
-			c.Invalidate()
+			o.setFailure(false)
 			if !o.writing && o.window != nil {
 				o.save()
 			}
 		}
 	}
 	a.kit().ViewerToolbar(c, options)
-	if o.failed {
-		ui.Text(c, a.Failed)
+	if o.failure == nil {
+		o.failure = ui.NewSignal(o.failed)
 	}
+	ui.Show(o.failure, func() { ui.Text(a.Failed).Style(style.Wrap(true), style.TextColor(style.Palette.TextMuted)) })
 }
 
 func (o *previewOpacityControl) save() {
@@ -91,22 +112,23 @@ func (o *previewOpacityControl) save() {
 			if o.window.IsDestroyed() {
 				return
 			}
+			if o.epoch != epoch {
+				o.writing = false
+				o.reload()
+				return
+			}
 			if err == nil {
 				o.committed = value
 			}
-			if o.epoch == epoch && o.value != value {
+			if o.value != value {
 				o.save()
 				return
 			}
 			o.writing = false
-			failedBefore := o.failed
-			o.failed = err != nil
+			o.setFailure(err != nil)
 			if err != nil {
 				o.value = o.committed
-				o.slider = float64(o.value)
-			}
-			if o.failed || failedBefore != o.failed {
-				o.window.Invalidate()
+				o.sliderValue().Set(float64(o.value))
 			}
 			o.reload()
 		})

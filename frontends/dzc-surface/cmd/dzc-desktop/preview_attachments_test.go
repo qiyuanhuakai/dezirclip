@@ -61,7 +61,7 @@ func TestAttachmentPreviewVisualFixture(t *testing.T) {
 				mode = "dark"
 			}
 			preview := &pinnedPreview{ticket: pinPreviewRequest{Appearance: previewAppearance{Dark: dark, Opacity: 95, Title: "Content preview", Close: "Close preview"}},
-				opacity: previewOpacityControl{value: 95, slider: 95}, body: &previewBody{attachments: content.rows, kind: "files", source: "DezirClip File Drop", timestamp: 1794222000000}}
+				opacity: previewOpacityControl{value: 95}, body: &previewBody{attachments: content.rows, kind: "files", source: "DezirClip File Drop", timestamp: 1794222000000}}
 			frame := ui.NewTester(preview.view, 480, 320).Image()
 			file, err := os.Create(filepath.Join(directory, "attachments-"+content.label+"-"+mode+".png"))
 			if err != nil {

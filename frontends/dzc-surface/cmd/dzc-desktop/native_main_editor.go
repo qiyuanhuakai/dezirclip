@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
@@ -14,10 +17,28 @@ func (n *nativeMain) canOpenHistoryDialog() bool {
 	return n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating && !n.history.Failed() && !n.hasHistoryDialog()
 }
 
+// updateDialog publishes asynchronous controller changes in one retained update.
+func (n *nativeMain) updateDialog(session context.Context, apply func()) {
+	if session.Err() != nil {
+		return
+	}
+	mygo.RunOnMain(func() {
+		window := n.window
+		if window == nil || window.IsDestroyed() || n.session != session {
+			return
+		}
+		window.Update(func() {
+			if n.window == window && !window.IsDestroyed() && n.session == session && session.Err() == nil {
+				apply()
+			}
+		})
+	})
+}
+
 func (n *nativeMain) closeEntryEditor() {
 	if form := n.editor; form != nil {
-		form.Close()
 		n.editor = nil
+		form.Close()
 	}
 }
 
@@ -46,7 +67,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 	form := native.NewEntryEditor(entryedit.NewEdit(session, n.history.State(), row, protected, ports))
 	n.editor = form
 	form.Controller.Load(func(apply func()) {
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			if n.editor != form {
 				return
 			}
@@ -55,14 +76,20 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 				return
 			}
 			apply()
+			form.Publish()
 		})
 	})
 }
 
 func (n *nativeMain) entryEditorView(c *ui.Context, kit uikit.Kit, form *native.EntryEditor) {
-	if !n.entryEditorAuthorized(form) || !form.View(c, kit, n.text, n.private, n.mutating, func() { n.saveHistoryEntry(form) }) {
-		n.closeEntryEditor()
-	}
+	ui.DynamicOn(form.Open, func(open bool) {
+		if n.editor != form {
+			return
+		}
+		if !open || !n.entryEditorAuthorized(form) || !form.View(c, kit, n.text, n.private, n.mutating, func() { n.saveHistoryEntry(form) }) {
+			n.closeEntryEditor()
+		}
+	})
 }
 
 func (n *nativeMain) entryEditorAuthorized(form *native.EntryEditor) bool {
@@ -75,11 +102,17 @@ func (n *nativeMain) saveHistoryEntry(form *native.EntryEditor) {
 	}
 	session := n.session
 	n.mutating = form.Controller.Save(n.private, func(apply func() bool) {
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			n.mutating = false
-			if n.editor == form && (!n.entryEditorAuthorized(form) || apply()) {
-				n.closeEntryEditor()
+			if n.editor != form {
+				return
 			}
+			if !n.entryEditorAuthorized(form) || apply() {
+				n.closeEntryEditor()
+				return
+			}
+			form.Publish()
 		})
 	})
+	form.Publish()
 }

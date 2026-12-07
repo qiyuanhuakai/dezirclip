@@ -24,7 +24,7 @@ function replacePatch(source, before, after) {
 
 function windowsPatches(source) {
   const file = 'internal/windows/surface.go';
-  let surface = replacePatch(source(file, '69c941235c60ef5569405f3caf5eebbbfaa01df23f5c169d15cf9d712487ad6c'),
+  let surface = replacePatch(source(file, '0e6a22020fa3b5b4e9c0baf44b14f41d9a46901a9ca9acf139465bad1eb76c4f'),
     '\tcase wmSetCursor:\n\t\tif loword(lp) == htClient {',
     `\tcase wmSetCursor:
 		if s.w.dragCursor != 0 {
@@ -39,7 +39,7 @@ function windowsPatches(source) {
 	var pt point`);
 
   const windowFile = 'internal/windows/window.go';
-  let window = source(windowFile, '39ee049c10833421fcf74c258ea5107b131d8cc22a80d4bc6874e26ceaeccdc2');
+  let window = source(windowFile, '179097c8f0d1e8e5b7f7596b954d54be39cb01bbd1710b362013ff721a88e871');
   window = replacePatch(window, '\tparent *window\n', '\tparent *window\n\tdragCursor uintptr\n');
   window = replacePatch(window, '\tcase wmMove:\n', `\tcase 0x0216: // WM_MOVING
 		if w.dragCursor != 0 {
@@ -90,48 +90,34 @@ function windowsPatches(source) {
 
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
-  let surface = replacePatch(source(surfaceFile, '01fde289b72afcbecf52d6f41ef855b98a85bffad2d98b48d80ecef400911a97'),
-    'cairoPaint                  func(cr ptr)', `cairoPaint                  func(cr ptr)
-	cairoGetGroupTarget        func(cr ptr) ptr
-	cairoSurfaceGetType        func(s ptr) int32
-	cairoSurfaceFlush          func(s ptr)`);
-  surface = replacePatch(surface, 'mustBind(c, &cairoPaint, "cairo_paint")', `mustBind(c, &cairoPaint, "cairo_paint")
-		mustBind(c, &cairoGetGroupTarget, "cairo_get_group_target")
-		mustBind(c, &cairoSurfaceGetType, "cairo_surface_get_type")
-		mustBind(c, &cairoSurfaceFlush, "cairo_surface_flush")`);
-  surface = replacePatch(surface, 'cairoPaint(s.cr)\n\tcairoSurfaceDestroy(img)', `cairoPaint(s.cr)
-	// GTK copies this back buffer to X11 after the draw callback returns.
-	// Flush any deferred Cairo writes before GTK reads the drawable.
-	const cairoSurfaceTypeXlib = 3
-	target := cairoGetGroupTarget(s.cr)
-	if cairoSurfaceGetType(target) == cairoSurfaceTypeXlib {
-		cairoSurfaceFlush(target)
-	}
-	cairoSurfaceDestroy(img)`);
-  surface = replacePatch(surface, 'connect(s.area, "button-release-event", cbSurfaceButton, data)', `if s.w.layer {
-		connect(s.area, "button-release-event", relativeRelease, data)
-	}
-	connect(s.area, "button-release-event", cbSurfaceButton, data)`);
+  // GTK4 presents textures directly. Only retain the layer drag release
+  // handling from the former GTK3 surface patch.
+  const surface = replacePatch(source(surfaceFile, '692fe3ac4eb63292ec8953604888f43fb786b2c2c26df512cf4e0d1753fa24fb'),
+    'case gdkButtonPress, gdkButtonRelease:\n\t\tif typ == gdkButtonPress', `case gdkButtonPress, gdkButtonRelease:
+		if typ == gdkButtonRelease {
+			s.w.finishLayerPointer(event)
+		}
+		if typ == gdkButtonPress`);
+
   const windowFile = 'internal/linux/window.go';
-  let window = replacePatch(source(windowFile, 'e78266b1146cbe53f0088726831103e49ee55aaf9aa12c75925c574774b1f976'),
+  let window = replacePatch(source(windowFile, '38a8a24aa8beab6734e3ed504749a99f28fb2dc43fd2147a491da8f271dd8506'),
     `func (w *window) StartDrag() {
-	if !w.press.hasPressed {
+	if !w.press.hasPressed || w.popover {
 		return
 	}
 	if !w.undecorated() {`, `func (w *window) StartDrag() {
-	if !w.press.hasPressed {
+	if !w.press.hasPressed || w.popover {
 		return
 	}
 	if w.layer && w.press.button == 1 {
 		w.beginLayerMove(-1)
 		return
 	}
-	// A native X11 title bar with maximization disabled can hand off
-	// the press right away, without waiting for client-side motion.
+	// A non-maximizable native title bar can move without reserving a
+	// double-click gesture or waiting for client-side motion.
 	direct := w.b.onX11 && w.surface != nil && !w.opts.Maximizable && !w.IsMaximized()
 	if direct {
-		// A user move takes precedence over any pending placement request.
-		w.requested, w.placing = nil, false
+		w.requested = nil
 		w.dragPending = false
 	}
 	if !w.undecorated() || direct {`);
@@ -148,54 +134,43 @@ function linuxPatches(source) {
 		w.Maximize()
 	}
 }`);
-  window = replacePatch(window, '\tconnectAfter(w.win, "map", cbWindowMap, data)', `\tconnectAfter(w.win, "map", cbWindowMap, data)
+  window = replacePatch(window, '\tconnectAfter(w.win, "map", cbWindowMap, data)', `	connectAfter(w.win, "map", cbWindowMap, data)
 	if w.layer {
 		connect(w.win, "unmap", relativeUnmap, data)
 	}`);
-  window = replacePatch(window, '\tconnect(w.web, "button-press-event", cbButtonPress, data)', `\tconnect(w.web, "button-press-event", cbButtonPress, data)
-	if w.layer {
-		gtkWidgetAddEvents(w.web, 1<<9) // GDK_BUTTON_RELEASE_MASK
-		connect(w.web, "button-release-event", relativeRelease, data)
-	}`);
   window = replacePatch(window, '\tw.closeWebViews()\n\tw.closed = true', '\tw.cancelLayerMove()\n\tw.closeWebViews()\n\tw.closed = true');
-  window = replacePatch(window, `\t\tw.layerPressed()
-		w.altAlone = false
-		// GdkEventButton: time 20, button 52, x_root 64, y_root 72.`, `\t\t// The surface counts clicks itself. GTK's additional double-click
-		// event must not cancel the drag started by the actual press.
-		if w.layer && field[int32](event, 0) != 4 {
-			return false
-		}
-		w.layerPressed()
-		w.altAlone = false
-		// GdkEventButton: time 20, button 52, x_root 64, y_root 72.`);
-  window = replacePatch(window, '\t\tw.layerMove = nil', '\t\tw.cancelLayerMove()');
-  window = replacePatch(window, 'w.layerMove = &layerMove{edge: edge, start: w.layerBounds()}', 'w.beginLayerMove(edge)');
-  window = replacePatch(window, 'w.layerMove != nil && w.moveLayer(event)', 'w.layerMove != nil');
+  window = replacePatch(window, '\tw.layerMove = nil\n\tw.forgetPress()', '\tw.cancelLayerMove()\n\tw.forgetPress()');
   window = replacePatch(window, '\tlayerMove *layerMove', '\tlayerMove *layerMove\n\tlayerMoveEnded func()');
-  window = replacePatch(window, `\tif w.layer {
+  window = replacePatch(window, `	case gdkButtonPress, gdkMotionNotify:
+		return w.edgeEvent(event, typ)`, `	case gdkButtonRelease:
+		w.top().finishLayerPointer(event)
+	case gdkButtonPress, gdkMotionNotify:
+		return w.edgeEvent(event, typ)`);
+  window = replacePatch(window, 'if w.layerMove != nil && w.moveLayer(sx, sy, state) {', 'if w.layerMove != nil {');
+  window = replacePatch(window, 'w.layerMove = &layerMove{edge: edge, start: w.layerBounds()}', 'w.beginLayerMove(edge)');
+  window = replacePatch(window, `	if w.layer {
 		// The compositor moves toplevels only: a layer surface follows the
 		// pointer itself.
 		w.layerMove = &layerMove{edge: -1, start: w.layerBounds()}
-		return w.moveLayer(event)
+		return w.moveLayer(x, y, state)
 	}
 `, '');
+
   const layerFile = 'internal/linux/layer.go';
-  let layer = replacePatch(source(layerFile, '02877fb1805ec2dbe25f441fb12b2f43db0e47413fb55adcc0d356c8f4edf917'),
-    `\tm := gdkDisplayGetMonitorAtPoint(gdkDisplayGetDefault(), int32(x), int32(y))
-\tvar g gdkRectangle
-\tgdkMonitorGetGeometry(m, &g)
-\tgtkLayerSetMonitor(w.win, m)`, `\tdisplay := gdkDisplayGetDefault()
-\tm := gdkDisplayGetMonitorAtPoint(display, int32(x), int32(y))
-\tvar g gdkRectangle
-\tgdkMonitorGetGeometry(m, &g)
-\t// GTK remaps a layer when its explicit monitor changes. Keep the
-\t// compositor's output while placing the layer on that same output.
-\tif gw := gtkWidgetGetWindow(w.win); gw == 0 || !gtkWidgetGetMapped(w.win) || gdkDisplayGetMonitorAtWin(display, gw) != m {
-\t\tgtkLayerSetMonitor(w.win, m)
-\t}`);
+  let layer = replacePatch(source(layerFile, '77986e1e3d252772e78a04981b0e40c6e1a4be17cc631f2c01779296eaf015fe'),
+    '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
+  layer = replacePatch(layer, `	m := monitorAt(x, y)
+	var g gdkRectangle
+	gdkMonitorGetGeometry(m, &g)
+	gtkLayerSetMonitor(w.win, m)`, `	display := gdkDisplayGetDefault()
+	m := monitorAt(x, y)
+	var g gdkRectangle
+	gdkMonitorGetGeometry(m, &g)
+	if surface := w.gdkSurface(); surface == 0 || !gtkWidgetGetMapped(w.win) || gdkDisplayGetMonitorAtSurface(display, surface) != m {
+		gtkLayerSetMonitor(w.win, m)
+	}`);
   layer = replacePatch(layer, '\t"math"\n', '');
-  layer = replacePatch(layer, '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
-  layer = replacePatch(layer, `\tstart platform.Rect // the bounds as the button pressed
+  layer = replacePatch(layer, `	start platform.Rect // the bounds as the button pressed
 }
 
 // moveLayer moves or resizes a layer surface after the pointer while the
@@ -203,15 +178,14 @@ function linuxPatches(source) {
 // coordinates count from the surface, which moves under it: it has gone
 // as far as the surface moved, and as the pointer moved in it since the
 // press.
-func (w *window) moveLayer(event ptr) bool {
-	// GdkEventMotion: state 48, x_root 64, y_root 72.
-	if field[uint32](event, 48)&(1<<8) == 0 {
+func (w *window) moveLayer(x, y float64, state uint32) bool {
+	if state&(1<<8) == 0 { // GDK_BUTTON1_MASK
 		w.layerMove = nil
 		return false
 	}
 	m, now := w.layerMove, w.layerBounds()
-	dx := now.X - m.start.X + int(math.Round(field[float64](event, 64)-w.press.rootX))
-	dy := now.Y - m.start.Y + int(math.Round(field[float64](event, 72)-w.press.rootY))`, `\tstart platform.Rect // the bounds as the button pressed
+	dx := now.X - m.start.X + int(math.Round(x-w.press.x))
+	dy := now.Y - m.start.Y + int(math.Round(y-w.press.y))`, `	start platform.Rect // the bounds as the button pressed
 	relative, observer, device, pressSurface ptr
 	tick uint32
 	dx, dy float64
@@ -229,7 +203,7 @@ func (w *window) applyLayerMove(dx, dy int) {
 
 function layerMoveObserver(source) {
   const file = 'window.go';
-  const window = replacePatch(source(file, 'f9913cabbfffa48034061f26624cf4de4b4bae85e12b77e907ad1683329424c6'),
+  const window = replacePatch(source(file, 'fa874340b0bf1586542e401a5d7e5ada3c1d87d6d010441d115638e52129a630'),
     'func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }',
     `func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }
 

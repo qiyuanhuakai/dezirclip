@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
@@ -20,7 +21,7 @@ type nativeTagBatch struct {
 }
 
 type nativeTagBatchConfirmation struct {
-	open         bool
+	open         *ui.Signal[bool]
 	confirmation *tagbatch.Confirmation
 	message      string
 }
@@ -55,6 +56,7 @@ func (n *nativeMain) toggleTagBatchRow(batch *nativeTagBatch, id int64, generati
 		batch.notice = strings.ReplaceAll(n.text("tag_selection_limit"), "{limit}", strconv.Itoa(tagbatch.MaxSelectionIDs))
 		batch.failed = true
 	}
+	n.tagLibrary.publish()
 }
 
 func (n *nativeMain) selectTagBatchMatches(batch *nativeTagBatch) {
@@ -63,6 +65,7 @@ func (n *nativeMain) selectTagBatchMatches(batch *nativeTagBatch) {
 	}
 	batch.model.ToggleAll()
 	batch.notice, batch.failed = "", false
+	n.tagLibrary.publish()
 }
 
 func (n *nativeMain) navigateTagBatchRow(index int, key ui.Key) {
@@ -81,10 +84,11 @@ func (n *nativeMain) navigateTagBatchRow(index int, key ui.Key) {
 	}
 	n.navigateHistory(delta)
 	n.focusList = true
+	n.syncNativeView()
 }
 
-func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.InputEvent) bool {
-	if event.Kind != ui.InputKeyDown || n.hasHistoryDialog() {
+func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.KeyEvent) bool {
+	if n.hasHistoryDialog() {
 		return false
 	}
 	if event.Mods == ui.Ctrl && event.Key == ui.KeyA {
@@ -100,33 +104,46 @@ func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.InputEvent) boo
 
 func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	batch := &tags.batch
-	if batch.model.Sync(n.history.Generation()) {
-		batch.notice, batch.failed = n.text("tag_selection_changed"), false
-	}
-	if batch.model.Enabled() {
-		ready := n.tagBatchReady(batch) && !n.history.Reading()
-		count := batch.model.Count(n.history.Total())
-		allSelected := batch.model.AllSelected()
-		allLabel := n.text("tag_select_all")
-		if allSelected {
-			allLabel = n.text("tag_clear_selection")
-		} else if n.history.Filter().Query != "" {
-			allLabel = n.text("tag_select_all_matches")
+	read := func() {
+		tags.watch()
+		if n.presentation != nil {
+			n.presentation.history.Get()
 		}
-		kit.SelectionToolbar(c, controls.BatchToolbarOptions{
-			SelectLabel: allLabel, CountLabel: strings.ReplaceAll(n.text("tag_selected_count"), "{count}", strconv.FormatUint(count, 10)),
-			ActionLabel: n.text("common_delete"), AllSelected: allSelected,
-			SelectDisabled: !ready || n.history.Total() == 0, ActionDisabled: !ready || count == 0,
-			OnSelect: func() { n.selectTagBatchMatches(batch) }, OnAction: func() { n.confirmTagBatch(batch) },
+	}
+	enabled := func() bool { read(); return batch.model.Enabled() }
+	count := func() uint64 { read(); return batch.model.Count(n.history.Total()) }
+	ready := func() bool { read(); return !n.tagActionBusy() && n.tagBatchReady(batch) && !n.history.Reading() }
+	label := func() string {
+		read()
+		if batch.model.AllSelected() {
+			return n.text("tag_clear_selection")
+		}
+		if n.history.Filter().Query != "" {
+			return n.text("tag_select_all_matches")
+		}
+		return n.text("tag_select_all")
+	}
+	ui.Show(enabled, func() {
+		ui.DynamicOn(label, func(selectLabel string) {
+			kit.SelectionToolbar(c, controls.BatchToolbarOptions{
+				SelectLabel: selectLabel, CountLabel: func() string {
+					return strings.ReplaceAll(n.text("tag_selected_count"), "{count}", strconv.FormatUint(count(), 10))
+				},
+				ActionLabel: n.text("common_delete"), AllSelected: func() bool { read(); return batch.model.AllSelected() },
+				SelectDisabled: func() bool { return !ready() || n.history.Total() == 0 },
+				ActionDisabled: func() bool { return !ready() || count() == 0 },
+				OnSelect:       func() { n.selectTagBatchMatches(batch) }, OnAction: func() { n.confirmTagBatch(batch) },
+			})
 		})
-	}
-	if batch.notice != "" {
-		color := c.Theme().TextMuted
+	})
+	notice := func() string { read(); return batch.notice }
+	ui.Text(notice).Style(style.Padding(0, 7, 6, 3), style.Wrap(true), style.TextColor(func() style.Color {
+		read()
 		if batch.failed {
-			color = c.Theme().Danger
+			return c.Theme().Danger
 		}
-		ui.Text(c, batch.notice).Padding(0, 7, 6, 3).Wrap().TextColor(color)
-	}
+		return c.Theme().TextMuted
+	})).Hidden(func() bool { return notice() == "" })
 }
 
 func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
@@ -143,26 +160,31 @@ func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
 	}
 	message = strings.NewReplacer("{count}", strconv.FormatUint(confirmation.Count(), 10), "{tag}", confirmation.Tag()).Replace(message)
 	n.resetPreviewSelection()
-	batch.pending = &nativeTagBatchConfirmation{open: true, confirmation: confirmation, message: message}
+	batch.pending = &nativeTagBatchConfirmation{open: ui.NewSignal(true), confirmation: confirmation, message: message}
+	n.syncNativeView()
 }
 
 func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
 	batch := &tags.batch
 	dialog := batch.pending
-	kit.Confirmation(c, &dialog.open, uikit.ConfirmationOptions{
-		DialogViewOptions: uikit.DialogViewOptions{Title: n.text("tag_batch_delete_title"), CloseLabel: n.text("common_close"), Busy: n.mutating},
+	ui.Watch(dialog.open.Get, func(open, _ bool) {
+		if !open && n.tagLibrary == tags && batch.pending == dialog {
+			batch.model.Cancel(dialog.confirmation)
+			batch.pending = nil
+			tags.publish()
+			n.syncNativeView()
+		}
+	})
+	kit.Confirmation(c, dialog.open, uikit.ConfirmationOptions{
+		DialogViewOptions: uikit.DialogViewOptions{Title: n.text("tag_batch_delete_title"), CloseLabel: n.text("common_close"), Busy: n.tagActionBusy},
 		Message:           dialog.message, CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
 		Confirm: func() { n.deleteTagBatch(tags, dialog) },
 	})
-	if !dialog.open {
-		batch.model.Cancel(dialog.confirmation)
-		batch.pending = nil
-	}
 }
 
 func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBatchConfirmation) {
 	batch := &tags.batch
-	if n.tagLibrary != tags || batch.pending != dialog || n.mutating {
+	if n.tagLibrary != tags || batch.pending != dialog || !dialog.open.Peek() || n.mutating {
 		return
 	}
 	if !n.tagBatchReady(batch) {
@@ -175,17 +197,19 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 		return
 	}
 	n.mutating = true
-	session := n.session
+	n.syncNativeView()
+	session, library := n.session, n.library
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 10*time.Second)
 		defer cancel()
-		deleted, err := n.library.DeleteTagEntries(ctx, params)
+		deleted, err := library.DeleteTagEntries(ctx, params)
 		n.update(session, func() {
 			n.mutating = false
 			if n.tagLibrary != tags || batch.pending != dialog || !batch.model.Complete(dialog.confirmation) {
 				return
 			}
 			batch.pending = nil
+			dialog.open.Set(false)
 			batch.failed = err != nil
 			if err != nil {
 				batch.notice = n.text("tag_action_failed")
@@ -194,6 +218,8 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 			}
 			n.history.Reset(n.history.State(), n.history.Filter())
 			n.list.Reset()
+			tags.publish()
+			n.syncHistoryView()
 			n.loadPage()
 			n.tagCatalog.Invalidate()
 			n.loadTagCatalog()
@@ -202,8 +228,12 @@ func (n *nativeMain) deleteTagBatch(tags *nativeTagLibrary, dialog *nativeTagBat
 }
 
 func (n *nativeMain) rejectTagBatch(batch *nativeTagBatch, dialog *nativeTagBatchConfirmation) {
-	dialog.open = false
+	batch.pending = nil
+	dialog.open.Set(false)
 	batch.model.Cancel(dialog.confirmation)
 	batch.model.Clear(n.history.Generation())
 	batch.notice, batch.failed = n.text("tag_selection_changed"), false
+	n.tagLibrary.publish()
+	n.syncNativeView()
+	n.syncHistoryView()
 }

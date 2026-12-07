@@ -21,8 +21,9 @@ func TestPreviewTooltipPaintsOpaqueTextOnTransparentRoot(t *testing.T) {
 	for _, backgroundOpacity := range []int{0, 65, 100} {
 		for _, dark := range []bool{false, true} {
 			a := previewAppearance{Dark: dark, Opacity: backgroundOpacity, Pin: "固定此预览", Close: "关闭预览", OpacityLabel: "透明度"}
-			opacity := previewOpacityControl{value: 65, slider: 65}
-			view := ui.NewTester(func(c *ui.Context) {
+			opacity := previewOpacityControl{value: 65}
+			view := ui.NewTester(func() {
+				c := ui.Current()
 				a.panel(c).Children(func() {
 					opacity.drawToolbar(c, a, a.hoverToolbarOptions(false, nil, nil))
 				})
@@ -33,7 +34,7 @@ func TestPreviewTooltipPaintsOpaqueTextOnTransparentRoot(t *testing.T) {
 			if !ok {
 				t.Fatal("pin button missing")
 			}
-			view.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
+			view.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
 			view.Advance(700 * time.Millisecond)
 			after := view.Image()
 			textPixels := 0
@@ -88,7 +89,7 @@ func TestPreviewVisualFixture(t *testing.T) {
 			mode = "dark"
 		}
 		p := &pinnedPreview{ticket: pinPreviewRequest{Appearance: previewAppearance{Title: "Content preview", Dark: dark, Opacity: 85, Close: "Close preview", OpacityLabel: "Opacity"}},
-			opacity: previewOpacityControl{value: 85, slider: 85},
+			opacity: previewOpacityControl{value: 85},
 			body: &previewBody{source: "DezirClip", kind: "rich_text", timestamp: 1794222000000,
 				formatted: previewDocument(richtext.ParseHTML("<h2>Native content preview</h2><p>Clipboard notes keep <b>bold text</b>, <i>emphasis</i> and paragraph spacing.</p><p>The compact toolbar shares the same visual hierarchy as the main WebView.</p><p>A second paragraph stays readable in both light and dark themes.</p>"))}}
 		frame := ui.NewTester(p.view, 480, 320).Image()
@@ -115,8 +116,8 @@ func TestLongPreviewOpensAtFirstParagraph(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			doc := previewDocument(contents)
-			view := ui.NewTester(func(c *ui.Context) { drawRichPreview(c, doc) }, 360, 160)
-			view.ClickAt(30, 12)
+			view := ui.NewTester(func() { drawRichPreview(ui.Current(), doc) }, 360, 160)
+			view.ClickAt(ui.Point{X: 30, Y: 12})
 			anchor, caret := doc.Selection()
 			if anchor != caret || caret <= 0 || caret > len(opening) {
 				t.Fatalf("hit near the top selected position %d:%d, outside the first paragraph", anchor, caret)
@@ -131,9 +132,13 @@ func TestRichPreviewPaintsOnlyOneBackground(t *testing.T) {
 			a := previewAppearance{Dark: dark, Opacity: opacity}
 			a.Background = &struct{ R, G, B uint8 }{55, 89, 124}
 			theme := a.theme()
-			blank := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme) }, 360, 160).Image().RGBAAt(230, 90)
+			blank := ui.NewTester(func() { ui.Current().SetTheme(theme) }, 360, 160).Image().RGBAAt(230, 90)
 			doc := previewDocument(richtext.ParseHTML("<p><b>Visible formatted text</b></p>"))
-			frame := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme); drawRichPreview(c, doc) }, 360, 160).Image()
+			frame := ui.NewTester(func() {
+				c := ui.Current()
+				c.SetTheme(theme)
+				drawRichPreview(c, doc)
+			}, 360, 160).Image()
 			if got := frame.RGBAAt(230, 90); got != blank {
 				t.Fatalf("dark=%v opacity=%d: editor background %v, root %v", dark, opacity, got, blank)
 			}
@@ -157,8 +162,8 @@ func TestRichPreviewPaintsOnlyOneBackground(t *testing.T) {
 func TestPreviewPanelKeepsBackgroundOpacityInsideBorder(t *testing.T) {
 	for _, opacity := range []int{0, 40, 75, 100} {
 		a := previewAppearance{Opacity: opacity}
-		frame := ui.NewTester(func(c *ui.Context) {
-			a.panel(c).Children(func() { ui.Text(c, "Visible preview content") })
+		frame := ui.NewTester(func() {
+			a.panel(ui.Current()).Children(func() { ui.Text("Visible preview content") })
 		}, 360, 160).Image()
 		if alpha := frame.RGBAAt(180, 152).A; math.Abs(float64(alpha)-float64(opacity)*2.55) > 1 {
 			t.Fatalf("opacity %d: interior background alpha %d", opacity, alpha)
@@ -219,10 +224,10 @@ func TestMixedDPIPreviewUsesParentPhysicalWorkArea(t *testing.T) {
 }
 
 func TestPinnedWindowRepaintsBackground(t *testing.T) {
-	p := &pinnedPreview{ticket: pinPreviewRequest{Appearance: previewAppearance{Opacity: 40, Close: "Close", OpacityLabel: "Opacity"}}, opacity: previewOpacityControl{value: 40, slider: 40}, body: &previewBody{text: "content"}}
+	p := &pinnedPreview{ticket: pinPreviewRequest{Appearance: previewAppearance{Opacity: 40, Close: "Close", OpacityLabel: "Opacity"}}, opacity: previewOpacityControl{value: 40}, body: &previewBody{text: "content"}}
 	view := ui.NewTester(p.view, 360, 240)
 	before := view.Image().RGBAAt(350, 230)
-	p.opacity.value, p.opacity.slider = 77, 77
+	p.opacity.applyPreference(77)
 	view.Frame()
 	after := view.Image().RGBAAt(350, 230)
 	if before.A != 102 || after.A != 196 {
@@ -231,14 +236,14 @@ func TestPinnedWindowRepaintsBackground(t *testing.T) {
 }
 
 func TestPinnedOpacityRefreshPreservesPendingSliderWrite(t *testing.T) {
-	control := previewOpacityControl{value: 48, slider: 48, committed: 65, writing: true}
+	control := previewOpacityControl{value: 48, committed: 65, writing: true}
 	control.applyPreference(20)
 	if control.value != 48 || control.committed != 65 {
 		t.Fatalf("saved preferences overwrote the pending slider: %+v", control)
 	}
 	control.writing = false
 	control.applyPreference(0)
-	if control.value != 0 || control.slider != 0 || control.committed != 0 || control.revision != 1 {
+	if control.value != 0 || control.sliderValue().Peek() != 0 || control.committed != 0 || control.revision != 1 {
 		t.Fatalf("a settled slider did not receive the updated preference: %+v", control)
 	}
 }
@@ -251,10 +256,10 @@ func TestPinnedPreviewSharesToolbarWithWorkingOpacityAndZoom(t *testing.T) {
 					BaseTheme: "macos", Title: "Clipboard content preview", Close: "Close preview", OpacityLabel: "Preview opacity",
 					ImageZoom: "Image zoom", ZoomOut: "Zoom out", ZoomIn: "Zoom in", Fit: "Fit image", FitLabel: "Fit", Actual: "Actual size",
 				}},
-				opacity: previewOpacityControl{value: 65, slider: 65},
+				opacity: previewOpacityControl{value: 65},
 				body:    &previewBody{bitmap: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 260, 190)))},
 			}
-			view := ui.NewTester(p.view, width, 250)
+			view := ui.NewTester(p.view, float32(width), 250)
 			for _, label := range []string{"Preview opacity", "Zoom out", "Zoom in", "Fit image", "Actual size", "Close preview"} {
 				box, ok := view.Find(label)
 				if !ok || box.X < 0 || box.X+box.W > float32(width) {
@@ -273,20 +278,23 @@ func TestPinnedPreviewSharesToolbarWithWorkingOpacityAndZoom(t *testing.T) {
 			if scale, fit := p.imageView.Zoom(); fit || scale != 1 {
 				t.Fatalf("Actual size should render at 100%%, got %v and fit=%t", scale, fit)
 			}
-			if err := view.Click("Fit image"); err != nil {
-				t.Fatal(err)
-			}
-			if _, fit := p.imageView.Zoom(); !fit {
-				t.Fatal("Fit image did not restore automatic sizing")
-			}
 			slider, _ := view.Find("Preview opacity")
-			view.ClickAt(slider.X+slider.W/3, slider.Y+slider.H/2)
+			view.ClickAt(ui.Point{X: slider.X + slider.W/3, Y: slider.Y + slider.H/2})
 			if p.opacity.value < 20 || p.opacity.value > 45 {
 				t.Fatalf("toolbar slider did not control preview opacity: %d", p.opacity.value)
 			}
 			alpha := view.Image().RGBAAt(20, 235).A
 			if alpha != uint8(math.Round(float64(p.opacity.value*255)/100)) {
 				t.Fatalf("preview background alpha is %d at %d%% opacity", alpha, p.opacity.value)
+			}
+			if scale, fit := p.imageView.Zoom(); fit || scale != 1 {
+				t.Fatal("changing panel opacity replaced the image zoom state")
+			}
+			if err := view.Click("Fit image"); err != nil {
+				t.Fatal(err)
+			}
+			if _, fit := p.imageView.Zoom(); !fit {
+				t.Fatal("Fit image did not restore automatic sizing")
 			}
 		})
 	}

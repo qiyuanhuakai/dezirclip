@@ -33,31 +33,27 @@ func nativeFileCard(row protocol.DesktopEntry) bool {
 	}
 }
 
-func (n *nativeMain) fileCardInput(event ui.InputEvent, row protocol.DesktopEntry, generation uint64) bool {
-	if event.Kind == ui.InputScroll {
-		return n.historyWheel(event)
-	}
+func (n *nativeMain) fileCardPointer(event ui.PointerEvent, row protocol.DesktopEntry, generation uint64) {
 	if event.Button != 0 {
-		return false
+		return
 	}
 	g := &n.fileGesture
 	switch event.Kind {
-	case ui.InputPointerDown:
+	case ui.PointerPress:
 		if g.cancel != nil {
 			g.cancel()
 		}
 		*g = nativeFileGesture{id: row.Id, start: ui.Point{X: event.X, Y: event.Y}, armed: true}
-	case ui.InputPointerMove:
+	case ui.PointerMove:
 		if g.id != row.Id || !g.armed {
-			return false
+			return
 		}
 		dx, dy := event.X-g.start.X, event.Y-g.start.Y
 		if dx*dx+dy*dy >= 36 {
 			g.armed, g.spent = false, true
 			n.dragHistoryFiles(row, generation)
-			return true
 		}
-	case ui.InputPointerUp:
+	case ui.PointerRelease, ui.PointerCancel:
 		if g.id == row.Id {
 			g.armed = false
 			if g.cancel != nil {
@@ -65,8 +61,6 @@ func (n *nativeMain) fileCardInput(event ui.InputEvent, row protocol.DesktopEntr
 			}
 		}
 	}
-	// The card keeps its ordinary mouse and keyboard activation.
-	return false
 }
 
 func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint64) {

@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf16"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
@@ -303,7 +304,10 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 			}
 		}
 		n.updateIfChanged(session, func() bool {
-			return n.cardMedia.Complete(load, preview) && !n.historyCovered()
+			if n.cardMedia.Complete(load, preview) && !n.historyCovered() {
+				n.syncHistoryRow(row.Id)
+			}
+			return false
 		})
 	}()
 	return nativeCardMedia{}, false
@@ -323,9 +327,9 @@ func (n *nativeMain) cardTags(labels []string) []uikit.ItemCardBadge {
 	return results
 }
 
-func (n *nativeMain) cardTagColor(name string) ui.Color {
+func (n *nativeMain) cardTagColor(name string) style.Color {
 	if custom, err := hex.DecodeString(strings.TrimPrefix(n.cardTagColors[name], "#")); err == nil && len(custom) == 3 {
-		return ui.RGB(custom[0], custom[1], custom[2])
+		return style.RGB(custom[0], custom[1], custom[2])
 	}
 	return nativeTagColor(name, n.themeBase() == "retro")
 }
@@ -349,13 +353,15 @@ func (n *nativeMain) loadCardTagColors() {
 				colors = map[string]string{}
 			}
 			n.cardTagColors = colors
+			n.tagSuggestionColorsChanged()
+			n.syncHistoryView()
 			return !n.historyCovered()
 		})
 	}()
 }
 
 // Match the palette used by WebView for tags without a saved color.
-func nativeTagColor(name string, retro bool) ui.Color {
+func nativeTagColor(name string, retro bool) style.Color {
 	var hash int64
 	for _, code := range utf16.Encode([]rune(name)) {
 		hash = int64(code) + int64(int32(hash)<<5) - hash
@@ -370,5 +376,5 @@ func nativeTagColor(name string, retro bool) ui.Color {
 		value := lightness - saturation*min(lightness, 1-lightness)*max(-1, min(k-3, 9-k, 1))
 		return uint8(math.Round(value * 255))
 	}
-	return ui.RGB(component(0), component(8), component(4))
+	return style.RGB(component(0), component(8), component(4))
 }

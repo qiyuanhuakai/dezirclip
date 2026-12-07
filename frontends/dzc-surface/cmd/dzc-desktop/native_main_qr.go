@@ -29,7 +29,7 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 	}))
 	n.qr = form
 	form.Load(n.library.reader().HistoryQR, func(apply func()) {
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			if n.qr != form {
 				return
 			}
@@ -43,9 +43,14 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 }
 
 func (n *nativeMain) qrView(c *ui.Context, kit uikit.Kit, form *native.QRDialog) {
-	if !n.qrAuthorized(form) || !form.View(c, kit, n.text, n.mutating, func() { n.copyQR(form) }) {
-		n.closeQR()
-	}
+	ui.DynamicOn(form.Open, func(open bool) {
+		if n.qr != form {
+			return
+		}
+		if !open || !n.qrAuthorized(form) || !form.View(c, kit, n.text, n.mutating, func() { n.copyQR(form) }) {
+			n.closeQR()
+		}
+	})
 }
 
 func (n *nativeMain) qrAuthorized(form *native.QRDialog) bool {
@@ -61,7 +66,7 @@ func (n *nativeMain) copyQR(form *native.QRDialog) {
 		return historyhost.QRResult(n.copyForegroundFallback(ctx, n.library.CopyHistoryQR(ctx, params), protocol.MethodDesktopClipboardQrOffer,
 			params, params.ServiceInstanceId, params.ExpectedEpoch))
 	}, func(apply func()) {
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			n.mutating = false
 			if n.qr != form {
 				return
@@ -71,13 +76,15 @@ func (n *nativeMain) copyQR(form *native.QRDialog) {
 				return
 			}
 			apply()
+			form.Publish()
 		})
 	})
+	form.Publish()
 }
 
 func (n *nativeMain) closeQR() {
 	if form := n.qr; form != nil {
-		form.Close()
 		n.qr = nil
+		form.Close()
 	}
 }

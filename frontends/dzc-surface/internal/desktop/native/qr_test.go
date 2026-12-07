@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 func TestQRDialogClearsItsDecodedImage(t *testing.T) {
@@ -25,17 +27,28 @@ func TestQRDialogClearsItsDecodedImage(t *testing.T) {
 			Summary: "authorized summary", ContentSha256: "loaded digest",
 		}, nil
 	}, func(apply func()) { posted <- apply })
+	view := ui.NewTester(func() {
+		context := ui.Current()
+		kit := uikit.Kit{}
+		kit.Apply(context)
+		form.View(context, kit, func(key string, _ ...string) string { return key }, false, func() {})
+	}, 420, 360)
+	if !view.HasText("common_loading") {
+		t.Fatal("QR dialog did not render its pending result")
+	}
 	select {
 	case apply := <-posted:
 		apply()
 	case <-time.After(3 * time.Second):
 		t.Fatal("QR preview did not post its result")
 	}
-	if form.image == nil || !form.Controller.CanCopy() {
-		t.Fatal("QR result did not decode and become copyable")
+	view.Frame()
+	if form.image == nil || !form.Controller.CanCopy() || !view.HasText("authorized summary") || view.HasText("common_loading") {
+		t.Fatal("QR result did not become visible and copyable")
 	}
 	form.Close()
-	if form.image != nil || form.open || form.Controller.State() != (qrpreview.Snapshot{}) {
+	view.Frame()
+	if form.image != nil || form.Open() || view.HasText("authorized summary") || form.Controller.State() != (qrpreview.Snapshot{}) {
 		t.Fatal("closing the adapter retained the image or controller result")
 	}
 }

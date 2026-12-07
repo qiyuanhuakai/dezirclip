@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/defaultapps"
@@ -20,18 +21,24 @@ func (n *nativeMain) defaultAppsSettings(c *ui.Context) {
 	if n.applications.Phase() == defaultapps.Idle {
 		n.loadApplications(false)
 	}
-	if n.applications.Phase() == defaultapps.Loading {
-		ui.Text(c.Key("default-app-load-status"), n.text("searching_apps")).TextColor(c.Theme().TextMuted).
-			ColumnSpan(-1).Transition(nativeSettingReveal)
-	} else if n.applications.Phase() == defaultapps.Failed {
-		ui.Row(c.Key("default-app-load-error")).ColumnSpan(-1).Gap(6).Wrap().AlignItems(ui.Center).
-			Transition(nativeSettingReveal).Children(func() {
-			ui.Text(c, n.text("native_application_lookup_failed")).TextColor(c.Theme().TextMuted).Wrap()
-			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: n.mutating}).Clicked() {
-				n.loadApplications(true)
-			}
-		})
-	}
+	phase := nativeSettingsValue(n, n.applications.Phase)
+	busy := nativeSettingsValue(n, func() bool { return n.mutating })
+	ui.DynamicOn(phase.Get, func(current defaultapps.Phase) {
+		switch current {
+		case defaultapps.Loading:
+			ui.Text(n.text("searching_apps")).Key("default-app-load-status").
+				Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1), nativeSettingReveal)
+		case defaultapps.Failed:
+			ui.Row().Key("default-app-load-error").
+				Style(s.ColumnSpan(-1), s.Gap(6), s.Wrap(true), s.Align(s.Center), nativeSettingReveal).Children(func() {
+				ui.Text(n.text("native_application_lookup_failed")).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+				ui.DynamicOn(busy.Get, func(disabled bool) {
+					n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled}).
+						OnClick(func() { n.loadApplications(true) })
+				})
+			})
+		}
+	})
 	labels := map[string]string{
 		"text": n.text("type_text"), "rich_text": n.text("type_rich_text"), "image": n.text("type_image"),
 		"video": n.text("type_video"), "code": n.text("type_code"), "url": n.text("type_url"),
@@ -41,34 +48,46 @@ func (n *nativeMain) defaultAppsSettings(c *ui.Context) {
 	}
 }
 
+type nativeApplicationChoices struct {
+	phase              defaultapps.Phase
+	selected, textPath string
+}
+
 func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 	key := "app." + kind
-	path := n.displayedSetting(key, "")
-	selected := path
-	row := n.applications.Row(kind, path, n.displayedSetting("app.text", ""),
-		n.text("system_default"), n.text("default_app_follow_text"))
-	options := make([]uikit.SelectOption, 0, len(row.Choices))
-	for _, choice := range row.Choices {
-		options = append(options, uikit.SelectOption{Value: choice.Value, Label: choice.Label})
-	}
+	choices := nativeSettingsValue(n, func() nativeApplicationChoices {
+		current := nativeApplicationChoices{phase: n.applications.Phase(), selected: n.displayedSetting(key, "")}
+		if kind == "code" {
+			current.textPath = n.displayedSetting("app.text", "")
+		}
+		return current
+	})
+	selected := nativeSettingsValue(n, func() string { return n.displayedSetting(key, "") })
+	unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) || n.applicationSelectionPending() })
 	kit := n.mainKit()
-	kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Stacked: true, Last: kind == "url"}).Children(func() {
-		kit.SettingsLabel(c, strings.ToUpper(label)).FontSize(11).Opacity(0.8).Margin(0, 0, 8, 0)
-		_, changed := kit.SearchSelect(c, uikit.SearchSelectOptions{
-			Label: label, Placeholder: n.text("not_configured"), NoMatches: n.text("no_matching_apps"),
-			Value: &selected, Choices: options, Disabled: n.preferenceUnavailable(key) || n.applicationSelectionPending(),
+	kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true, Last: kind == "url"}).Key(key).Children(func() {
+		kit.SettingsLabel(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8), s.MarginBottom(8))
+		ui.DynamicOn(choices.Get, func(current nativeApplicationChoices) {
+			row := n.applications.Row(kind, current.selected, current.textPath,
+				n.text("system_default"), n.text("default_app_follow_text"))
+			options := make([]uikit.SelectOption, 0, len(row.Choices))
+			for _, choice := range row.Choices {
+				options = append(options, uikit.SelectOption{Value: choice.Value, Label: choice.Label})
+			}
+			kit.SearchSelect(c, uikit.SearchSelectOptions{
+				Label: label, Placeholder: n.text("not_configured"), NoMatches: n.text("no_matching_apps"),
+				Value: selected, Choices: options, DisabledWhen: unavailable.Get,
+				OnChange: func(value string) {
+					n.savePreference(key, value, nativeExternalApplicationTimeout, func(ctx context.Context, epoch uint64) error {
+						return n.library.SetSetting(ctx, key, value, epoch)
+					}, nil)
+				},
+			})
+			if current.selected != "" {
+				ui.Text(row.SavedName).Key("selected-application").
+					Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.MarginTop(2), s.Wrap(true), nativeSettingReveal)
+			}
 		})
-		if path != "" {
-			ui.Text(c.Key("selected-application"), row.SavedName).
-				FontSize(10).TextColor(c.Theme().TextMuted).Margin(2, 0, 0).Wrap().
-				Transition(ui.ElementTransition{Duration: nativeAppearanceMotion, Height: true,
-					Enter: &ui.Motion{Collapse: true}, Exit: &ui.Motion{Collapse: true}})
-		}
-		if changed {
-			n.savePreference(key, selected, nativeExternalApplicationTimeout, func(ctx context.Context, epoch uint64) error {
-				return n.library.SetSetting(ctx, key, selected, epoch)
-			}, nil)
-		}
 	})
 }
 
@@ -90,6 +109,7 @@ func (n *nativeMain) loadApplications(retry bool) {
 	if read == nil {
 		return
 	}
+	n.syncSettingsView()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -109,7 +129,7 @@ func (n *nativeMain) loadApplications(retry bool) {
 		mygo.RunOnMain(func() {
 			if n.window == window && !window.IsDestroyed() && n.applications.Complete(read, result) &&
 				n.settingsPaneVisible("applications") {
-				window.Invalidate()
+				n.syncSettingsView()
 			}
 		})
 	}()

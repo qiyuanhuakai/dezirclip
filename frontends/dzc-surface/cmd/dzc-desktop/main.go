@@ -258,6 +258,7 @@ func run() error {
 						native.waylandPlatform = &report
 					}
 					if native.showSettings && (native.buildDetailsOpen || native.settingsPaneVisible("tools") || native.waylandPlatform.HasWaylandShortcutPortal()) {
+						native.syncSettingsView()
 						win.Invalidate()
 					}
 				})
@@ -454,6 +455,7 @@ func run() error {
 								changed = true
 							}
 							if changed {
+								native.syncNativeView()
 								win.Invalidate()
 							}
 						})
@@ -518,7 +520,9 @@ func run() error {
 							case "settings":
 								native.openSettings()
 							case "search":
-								native.showSettings, native.showEmoji, native.focusSearch = false, false, true
+								native.showSettings, native.showEmoji = false, false
+								native.requestSearchFocus()
+								native.syncNativeView()
 								if native.tagLibrary != nil {
 									native.closeTagLibrary()
 								}

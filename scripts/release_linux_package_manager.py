@@ -148,7 +148,7 @@ CONTAINER_RECIPES = {
     'dpkg': (
         'ubuntu:24.04',
         '. /run/apt-runtime-repositories.sh && install_runtime_apt_packages '
-        'libwebkit2gtk-4.1-0 libgtk-3-0t64 libgtk-layer-shell0 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
+        'libwebkit2gtk-4.1-0 libgtk-3-0t64 libgtk-layer-shell0 libgtk-4-1 libgstreamer1.0-0 gstreamer1.0-plugins-base gstreamer1.0-plugins-good '
         'libx11-6 libxi6 libxrandr2 libxtst6 libdbus-1-3 xdg-utils libayatana-appindicator3-1 python3',
     ),
     'pacman': (
@@ -156,12 +156,12 @@ CONTAINER_RECIPES = {
         "printf '%s\\n' "
         "'Server = https://losangeles.mirror.pkgbuild.com/$repo/os/$arch' "
         "'Server = https://london.mirror.pkgbuild.com/$repo/os/$arch' >> /etc/pacman.d/mirrorlist && "
-        'pacman -Syu --noconfirm --needed gtk3 gtk-layer-shell webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 '
+        'pacman -Syu --noconfirm --needed gtk3 gtk-layer-shell gtk4 webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 '
         'libxi libxrandr libxtst gst-plugins-base gst-plugins-good dbus python',
     ),
     'rpm': (
         'fedora:44',
-        'dnf -y --setopt=install_weak_deps=False install gtk3 gtk-layer-shell webkit2gtk4.1 dbus-libs gstreamer1 '
+        'dnf -y --setopt=install_weak_deps=False install gtk3 gtk-layer-shell gtk4 webkit2gtk4.1 dbus-libs gstreamer1 '
         'gstreamer1-plugins-base gstreamer1-plugins-good libX11 libXi libXrandr libXtst xdg-utils python3',
     ),
 }

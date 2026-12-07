@@ -100,6 +100,7 @@ func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, man
 	request, outcome := n.disclosure.Begin(n.session, key, n.protectionScope(generation), focused, manual)
 	if outcome == disclosure.Concealed {
 		n.closeProtectedMedia(key)
+		n.syncHistoryRow(row.Id)
 	}
 	if request == nil {
 		return
@@ -134,6 +135,7 @@ func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, man
 			case disclosure.Concealed:
 				n.closeProtectedMedia(key)
 			}
+			n.syncHistoryRow(row.Id)
 		})
 	}()
 }

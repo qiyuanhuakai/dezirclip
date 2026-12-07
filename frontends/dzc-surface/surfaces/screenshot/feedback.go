@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
@@ -35,14 +36,17 @@ func (s *Selector) showFeedback(area mygo.Rectangle, encoded *string) {
 		Title: "DezirClip", Width: width, Height: height,
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
 		SkipTaskbar: true, DisableResize: true,
-		Content: ui.View(func(c *ui.Context) {
-			ui.Box(c).Fill().Radius(12).Padding(4).Background(ui.Hex("#202632")).Center().Children(func() {
+		Content: ui.View(func() {
+			ui.Box().Style(
+				style.Width(style.Fill), style.Height(style.Fill), style.Radius(12), style.Padding(4),
+				style.Background(style.Hex("#202632")), style.Align(style.Center), style.Justify(style.Center),
+			).Children(func() {
 				if preview != nil {
-					ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+					ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 						p.Image(preview, r, ui.Contain)
 					})
 				} else {
-					ui.Text(c, "✓").TextColor(ui.Hex("#63f59d")).FontSize(44)
+					ui.Text("✓").Style(style.TextColor(style.Hex("#63f59d")), style.FontSize(44))
 				}
 			})
 		}),
@@ -72,17 +76,18 @@ func (s *Selector) showOutputFeedback(encoded *string) {
 	s.ClearFeedback()
 	progress := float64(0)
 	theme := ui.LightTheme()
-	theme.Background = ui.Color{}
+	theme.Background = style.Transparent
+	var pane ui.Element
 	window := mygo.NewWindow(mygo.WindowOptions{
 		Title: "DezirClip", Width: 1, Height: 1,
 		Hidden: true, Frameless: true, Transparent: true, DisableShadow: true,
 		SkipTaskbar: true, AlwaysOnTop: true,
-		Content: ui.View(func(c *ui.Context) {
+		Content: ui.View(func() {
+			c := ui.Current()
 			c.SetTheme(theme)
-			reduceMotion := c.Preferences().ReduceMotion
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, surface ui.Rect) {
+			pane = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, surface ui.Rect) {
 				amount := progress
-				if reduceMotion {
+				if c.Preferences().ReduceMotion {
 					amount = 1
 				}
 				w, h := feedbackWidth-48*amount, feedbackHeight-30*amount
@@ -90,7 +95,7 @@ func (s *Selector) showOutputFeedback(encoded *string) {
 				x += (float64(surface.W) - 20 - w - x) * amount
 				y += (float64(surface.H) - 20 - h - y) * amount
 				rect := ui.Rect{X: surface.X + float32(x), Y: surface.Y + float32(y), W: float32(w), H: float32(h)}
-				p.Fill(rect, ui.Hex("#202632"), 12)
+				p.Fill(rect, style.Hex("#202632"), 12)
 				p.Image(preview, ui.Rect{X: rect.X + 4, Y: rect.Y + 4, W: rect.W - 8, H: rect.H - 8}, ui.Contain)
 			})
 		}),
@@ -102,7 +107,7 @@ func (s *Selector) showOutputFeedback(encoded *string) {
 	s.feedback = window
 	s.animateFeedback(window, func(amount float64) {
 		progress = amount
-		window.Invalidate()
+		pane.Repaint()
 	})
 }
 

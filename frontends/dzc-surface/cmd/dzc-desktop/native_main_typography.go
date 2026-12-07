@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -39,27 +39,33 @@ func (n *nativeMain) typographySettings(c *ui.Context) {
 	n.rangeSetting(c, nativeItemSize, n.text("clipboard_item_font_size", "Item font size"), n.text("clipboard_item_font_size_hint"), nativeItemSize.value(n.preferences))
 	n.rangeSetting(c, nativeTagSize, n.text("clipboard_tag_font_size", "Tag font size"), n.text("clipboard_tag_font_size_hint"), nativeTagSize.value(n.preferences))
 
-	var fonts nativeFontChoices
-	if n.fontChoices != nil {
-		fonts = *n.fontChoices
-	} else {
-		if n.fontsFailed {
-			ui.Row(c.Key("font-load-error")).ColumnSpan(-1).Gap(8).Wrap().Transition(nativeSettingReveal).Children(func() {
-				ui.Text(c, n.text("common_error")).TextColor(c.Theme().TextMuted)
-				if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Clicked() {
-					n.findFonts()
-				}
-			})
-		} else {
-			n.findFonts()
-			ui.Text(c.Key("font-load-status"), n.text("native_loading_fonts")).TextColor(c.Theme().TextMuted).
-				ColumnSpan(-1).Transition(nativeSettingReveal)
-		}
+	if n.fontChoices == nil && !n.fontsFailed {
+		n.findFonts()
 	}
-	n.fontSetting(c, protocol.SettingFontMain, n.text(protocol.SettingFontMainLabel, "Interface font"),
-		n.text("font_main_hint"), protocol.SettingFontMainSeedDefault, fonts.main)
-	n.fontSetting(c, protocol.SettingFontMono, n.text(protocol.SettingFontMonoLabel, "Monospace font"),
-		n.text("font_mono_hint"), protocol.SettingFontMonoSeedDefault, fonts.mono)
+	type fontCatalog struct {
+		options *nativeFontChoices
+		failed  bool
+	}
+	catalog := nativeSettingsValue(n, func() fontCatalog { return fontCatalog{n.fontChoices, n.fontsFailed} })
+	ui.DynamicOn(catalog.Get, func(current fontCatalog) {
+		var fonts nativeFontChoices
+		switch {
+		case current.options != nil:
+			fonts = *current.options
+		case current.failed:
+			ui.Row().Key("font-load-error").Style(s.ColumnSpan(-1), s.Gap(8), s.Wrap(true), nativeSettingReveal).Children(func() {
+				ui.Text(n.text("common_error")).Style(s.TextColor(s.Palette.TextMuted))
+				n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).OnClick(n.viewAction(n.findFonts))
+			})
+		default:
+			ui.Text(n.text("native_loading_fonts")).Key("font-load-status").
+				Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1), nativeSettingReveal)
+		}
+		n.fontSetting(c, protocol.SettingFontMain, n.text(protocol.SettingFontMainLabel, "Interface font"),
+			n.text("font_main_hint"), protocol.SettingFontMainSeedDefault, fonts.main)
+		n.fontSetting(c, protocol.SettingFontMono, n.text(protocol.SettingFontMonoLabel, "Monospace font"),
+			n.text("font_mono_hint"), protocol.SettingFontMonoSeedDefault, fonts.mono)
+	})
 }
 
 func (n *nativeMain) findFonts() {
@@ -81,8 +87,8 @@ func (n *nativeMain) findFonts() {
 			}
 		}
 		// The available families belong to the renderer, independent of the clipboard session.
-		mygo.RunOnMain(func() {
-			if window.IsDestroyed() {
+		window.Update(func() {
+			if window.IsDestroyed() || n.window != window {
 				return
 			}
 			n.readingFonts, n.fontsFailed = false, err != nil
@@ -90,7 +96,7 @@ func (n *nativeMain) findFonts() {
 				n.fontChoices = &choices
 			}
 			if n.settingsPaneVisible("appearance") {
-				window.Invalidate()
+				n.syncNativeView()
 			}
 		})
 	}()
@@ -101,24 +107,24 @@ func (n *nativeMain) fontSetting(c *ui.Context, key, label, hint, fallback strin
 	system := n.text("font_default_option")
 	options := make([]uikit.SelectOption, 1, len(choices)+2)
 	options[0] = uikit.SelectOption{Label: system}
-	selected := n.displayedSetting(key, fallback)
-	found := selected == ""
+	selected := nativeSettingsValue(n, func() string { return n.displayedSetting(key, fallback) })
+	unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) })
+	value := selected.Peek()
+	found := value == ""
 	for _, family := range choices {
 		options = append(options, uikit.SelectOption{Value: family, Label: family, FontFamily: family})
-		found = found || family == selected
+		found = found || family == value
 	}
 	if !found {
-		options = append(options, uikit.SelectOption{Value: selected, Label: selected, FontFamily: selected})
+		options = append(options, uikit.SelectOption{Value: value, Label: value, FontFamily: value})
 	}
-	kit.SettingsField(c.Key(key), uikit.SettingsFieldOptions{Stacked: true}).Children(func() {
+	kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true}).Key(key).Children(func() {
 		kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		_, changed := kit.SearchSelect(c, uikit.SearchSelectOptions{
+		kit.SearchSelect(c, uikit.SearchSelectOptions{
 			Label: label, Placeholder: system, NoMatches: n.text("no_matching_fonts"),
-			Value: &selected, Choices: options, Disabled: n.preferenceUnavailable(key),
+			Value: selected, Choices: options, DisabledWhen: unavailable.Get,
+			OnChange: func(value string) { n.viewAction(func() { n.saveFont(key, value) })() },
 		})
-		if changed {
-			n.saveFont(key, selected)
-		}
 	})
 }
 
@@ -127,54 +133,95 @@ func (n *nativeMain) saveFont(key, selected string) {
 }
 
 func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, label, hint string, saved int) int {
-	type draft struct {
-		value float64
-		dirty bool
-	}
 	kit := n.mainKit()
-	row := kit.SettingsField(c.Key(setting.key), uikit.SettingsFieldOptions{Stacked: true, Last: setting == nativeBackgroundOpacity})
+	row := kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true, Last: setting == nativeBackgroundOpacity}).Key(setting.key)
 	switch setting.key {
 	case "app.sound_volume", nativeBackgroundOpacity.key, nativeSurfaceOpacity.key:
-		row.Transition(nativeSettingReveal)
+		row.Style(nativeSettingReveal)
 	}
-	edit := ui.Local(row, setting.key, func() draft { return draft{value: float64(saved)} })
-	if !edit.dirty && !n.preferenceController.Pending(setting.key) {
-		edit.value = float64(saved)
-	}
-	row.Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint).Grow(1)
-			kit.SettingsLabel(c, strconv.Itoa(int(edit.value))+setting.unit).FontSize(11).TextColor(c.Theme().TextMuted)
-		})
-		disabled := n.preferenceBusy(setting.key)
-		slider := kit.Slider(c, &edit.value, float64(setting.minimum), float64(setting.maximum), label).
-			Step(1).FillWidth().Disabled(disabled)
-		edit.dirty = edit.dirty || slider.Changed()
-		value := int(edit.value)
-		slider.Value(strconv.Itoa(value) + setting.unit)
-		// Keep dragging local and save once the pointer is released.
-		if edit.dirty && !slider.Pressed() && !disabled {
-			edit.dirty = false
-			if value != saved {
-				switch setting {
-				case nativeSurfaceOpacity:
-					n.saveOpacity(setting.key, value, &n.surfaceOpacityDraft)
-				case nativeBackgroundOpacity:
-					n.saveOpacity(setting.key, value, &n.background.opacityDraft)
-				default:
-					n.saveSetting(setting.key, strconv.Itoa(value))
-				}
-			}
+	current := nativeSettingsValue(n, func() int {
+		if setting == nativePreviewOpacity {
+			return opacityPreference(n.preferences[setting.key], n.preferences["app.surface_opacity"])
+		}
+		if value, err := strconv.Atoi(n.preferences[setting.key]); err == nil && setting.minimum <= value && value <= setting.maximum {
+			return value
+		}
+		return saved
+	})
+	disabled := nativeSettingsValue(n, func() bool { return n.preferenceBusy(setting.key) })
+	draft := ui.NewSignal(float64(current.Peek()))
+	dragging, edited := false, false
+	ui.Watch(current.Get, func(value, _ int) {
+		if !dragging && !edited && !n.preferenceController.Pending(setting.key) {
+			draft.Set(float64(value))
 		}
 	})
-	return int(edit.value)
-}
-
-func (n *nativeMain) saveOpacity(preference string, value int, draft **int) {
-	saved := strconv.Itoa(value)
-	n.savePreference(preference, saved, 4*time.Second, func(ctx context.Context, epoch uint64) error {
-		return n.library.SetSetting(ctx, preference, saved, epoch)
-	}, func(error) {
-		*draft = nil
+	draftPointer := func() **int {
+		switch setting {
+		case nativeSurfaceOpacity:
+			return &n.surfaceOpacityDraft
+		case nativeBackgroundOpacity:
+			return &n.background.opacityDraft
+		default:
+			return nil
+		}
+	}
+	commit := func() {
+		if !edited || dragging || disabled.Peek() {
+			return
+		}
+		edited = false
+		value := int(draft.Peek())
+		previous := current.Peek()
+		if value == previous {
+			return
+		}
+		opacity := draftPointer()
+		if n.preferenceUnavailable(setting.key) {
+			if opacity != nil {
+				*opacity = nil
+			}
+			draft.Set(float64(previous))
+			return
+		}
+		serialized := strconv.Itoa(value)
+		n.savePreference(setting.key, serialized, 4*time.Second, func(ctx context.Context, epoch uint64) error {
+			return n.library.SetSetting(ctx, setting.key, serialized, epoch)
+		}, func(err error) {
+			if opacity != nil {
+				*opacity = nil
+			}
+			if err != nil {
+				draft.Set(float64(current.Peek()))
+			}
+		})
+	}
+	row.Children(func() {
+		ui.Row().Style(s.Width(s.Percent(100)), s.Gap(8), s.Align(s.Center)).Children(func() {
+			kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint).Style(s.Grow(1))
+			ui.Text(func() string { return strconv.Itoa(int(draft.Get())) + setting.unit }).
+				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		})
+		kit.Slider(draft, float64(setting.minimum), float64(setting.maximum), 1, label).
+			Style(s.Width(s.Percent(100))).Disabled(disabled).
+			Value(func() string { return strconv.Itoa(int(draft.Get())) + setting.unit }).
+			OnPress(func(down bool) {
+				dragging = down
+				if !down {
+					n.viewAction(commit)()
+				}
+			}).OnChange(n.viewAction(func() {
+			edited = true
+			if opacity := draftPointer(); opacity != nil {
+				value := int(draft.Peek())
+				if value == current.Peek() {
+					*opacity = nil
+				} else {
+					*opacity = &value
+				}
+			}
+			commit()
+		}))
 	})
+	return int(draft.Peek())
 }

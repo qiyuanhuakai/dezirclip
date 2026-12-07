@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"reflect"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -22,16 +24,17 @@ type pinPreviewRequest struct {
 }
 
 type pinnedPreview struct {
-	owner     *client.Client
-	ticket    pinPreviewRequest
-	window    *mygo.Window
-	cancel    context.CancelFunc
-	body      *previewBody
-	loading   bool
-	sized     bool
-	imageView uikit.PreviewImage
-	opacity   previewOpacityControl
-	video     pinnedVideo
+	owner        *client.Client
+	ticket       pinPreviewRequest
+	window       *mygo.Window
+	cancel       context.CancelFunc
+	body         *previewBody
+	loading      bool
+	sized        bool
+	imageView    uikit.PreviewImage
+	opacity      previewOpacityControl
+	video        pinnedVideo
+	presentation *pinnedPreviewView
 }
 
 // Accessed only on the native event thread.
@@ -42,6 +45,8 @@ func refreshPinnedAppearance(owner *client.Client, appearance theme.Appearance, 
 		if preview.owner == owner && !preview.window.IsDestroyed() {
 			materialChanged := preview.ticket.Appearance.BaseTheme != base ||
 				preview.ticket.Appearance.Dark != (appearance.Mode == "dark")
+			old := preview.ticket.Appearance.Palette
+			skinChanged := materialChanged || old == nil || !reflect.DeepEqual(old.Tokens, appearance.Tokens)
 			preview.ticket.Appearance.Palette = &appearance
 			preview.ticket.Appearance.BaseTheme = base
 			preview.ticket.Appearance.Background = nil
@@ -50,7 +55,9 @@ func refreshPinnedAppearance(owner *client.Client, appearance theme.Appearance, 
 				preview.ticket.Appearance.applyMaterial(preview.window)
 			}
 			preview.opacity.applyPreference(int(appearance.Opacity*100 + .5))
-			preview.window.Invalidate()
+			if skinChanged && preview.presentation != nil {
+				preview.presentation.appearance.Notify()
+			}
 		}
 	}
 }
@@ -67,16 +74,16 @@ func openPinnedPreview(owner *client.Client, ticket *pinPreviewRequest, closed f
 		return errors.New("PreviewDisplayUnavailable")
 	}
 	width, height := min(frame.Width, area.Width), min(frame.Height, area.Height)
+	p.opacity = previewOpacityControl{value: ticket.Appearance.Opacity, committed: ticket.Appearance.Opacity, epoch: ticket.Params.ExpectedEpoch, library: Library{owner}}
 	p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 固定预览", Width: width, Height: height, Hidden: true,
 		Frameless: true, SkipTaskbar: true, Transparent: true, Content: ui.View(p.view)})
-	p.opacity = previewOpacityControl{value: ticket.Appearance.Opacity, slider: float64(ticket.Appearance.Opacity), committed: ticket.Appearance.Opacity, epoch: ticket.Params.ExpectedEpoch, library: Library{owner}, window: p.window}
+	p.opacity.window = p.window
 	p.opacity.reload()
 	pinnedWindows[p] = struct{}{}
 	p.window.OnClosed(func() { delete(pinnedWindows, p); p.conceal(); closed() })
 	p.window.OnBlur(func() {
 		if p.ticket.Params.Reveal {
 			p.conceal()
-			p.window.Update(func() {})
 		}
 	})
 	ticket.Appearance.applyMaterial(p.window)
@@ -98,46 +105,83 @@ func (p *pinnedPreview) conceal() {
 	p.body = nil
 	p.imageView = uikit.PreviewImage{}
 	p.loading = false
+	p.syncView()
 }
 
-func (p *pinnedPreview) view(c *ui.Context) {
-	a := p.ticket.Appearance
-	a.Opacity = p.opacity.value
-	kit := a.kit()
-	a.panel(c).Children(func() {
+type pinnedPreviewView struct {
+	appearance *ui.Signal[uint64]
+	body       *ui.Signal[*previewBody]
+	loading    *ui.Signal[bool]
+	player     *ui.Signal[*ui.VideoPlayer]
+	videoBusy  *ui.Signal[bool]
+	videoError *ui.Signal[bool]
+}
+
+func (p *pinnedPreview) syncView() {
+	if view := p.presentation; view != nil {
+		view.body.Set(p.body)
+		view.loading.Set(p.loading)
+		view.player.Set(p.video.player)
+		view.videoBusy.Set(p.video.request != nil)
+		view.videoError.Set(p.video.failed)
+	}
+}
+
+func (p *pinnedPreview) view() {
+	c := ui.Current()
+	if p.presentation == nil {
+		p.presentation = &pinnedPreviewView{
+			appearance: ui.NewSignal(uint64(0)), body: ui.NewSignal(p.body), loading: ui.NewSignal(p.loading),
+			player: ui.NewSignal(p.video.player), videoBusy: ui.NewSignal(p.video.request != nil), videoError: ui.NewSignal(p.video.failed),
+		}
+	}
+	view := p.presentation
+	ui.Dynamic(func() {
+		view.appearance.Get()
+		a := p.ticket.Appearance
+		a.panel(c, p.opacity.displayed).Children(func() {
+			p.drawToolbar(c, a, view)
+			ui.Dynamic(func() {
+				body := view.body.Get()
+				if body == nil {
+					ui.Text(a.Concealed).Style(style.Wrap(true))
+					a.kit().Button(c, uikit.ButtonOptions{Label: a.Retry}).Disabled(view.loading).OnClick(func() { p.refresh(true) })
+					return
+				}
+				body.metadata(c, a.Language)
+				if p.drawVideo(c, a, a.kit()) {
+					return
+				}
+				if bitmap := body.mediaBitmap(); bitmap != nil {
+					ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+						p.imageView.Draw(c, bitmap, a.ImageZoom)
+					})
+				} else {
+					body.draw(c)
+				}
+			})
+		})
+	})
+}
+
+func (p *pinnedPreview) drawToolbar(c *ui.Context, a previewAppearance, view *pinnedPreviewView) {
+	canZoom := ui.NewMemo(func() bool {
+		body := view.body.Get()
+		return body != nil && body.mediaBitmap() != nil && view.player.Get() == nil
+	})
+	ui.Dynamic(func() {
 		options := a.toolbarOptions(true, uikit.ViewerToolbarAction{
 			Label: a.Close, Icon: "pin", Active: true, Run: func() { p.window.Update(p.window.Close) },
 		})
-		var bitmap *ui.Bitmap
-		if p.body != nil {
-			bitmap = p.body.mediaBitmap()
-			if bitmap != nil && p.video.player == nil {
-				scale, fit := p.imageView.Zoom()
-				options.Zoom = &uikit.ViewerMagnification{
-					Labels: uikit.ImageZoomLabels{In: a.ZoomIn, Out: a.ZoomOut, Actual: a.Actual, Fit: a.Fit, FitLabel: a.FitLabel},
-					Scale:  scale, Fit: fit, Change: p.imageView.SetZoom,
-				}
+		if canZoom.Get() {
+			options.Zoom = &uikit.ViewerMagnification{
+				Labels: uikit.ImageZoomLabels{In: a.ZoomIn, Out: a.ZoomOut, Actual: a.Actual, Fit: a.Fit, FitLabel: a.FitLabel},
+				Scale:  func() float32 { scale, _ := p.imageView.Zoom(); return scale },
+				Fit:    func() bool { _, fit := p.imageView.Zoom(); return fit },
+				Change: p.imageView.SetZoom,
 			}
 		}
 		p.opacity.drawToolbar(c, a, options)
-		if p.body != nil {
-			p.body.metadata(c, a.Language)
-			if p.drawVideo(c, a, kit) {
-				return
-			}
-			if bitmap != nil {
-				ui.Box(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-					p.imageView.Draw(c, bitmap, a.ImageZoom)
-				})
-			} else {
-				p.body.draw(c)
-			}
-			return
-		}
-		ui.Text(c, a.Concealed).Wrap()
-		if kit.Button(c, uikit.ButtonOptions{Label: a.Retry, Disabled: p.loading}).Clicked() {
-			p.refresh(true)
-		}
 	})
 }
 
@@ -146,6 +190,7 @@ func (p *pinnedPreview) refresh(retry bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	p.loading = true
+	p.syncView()
 	go func() {
 		defer func() {
 			p.window.Update(func() {
@@ -186,6 +231,7 @@ func (p *pinnedPreview) refresh(retry bool) {
 			p.opacity.epoch = params.ExpectedEpoch
 			p.body = body
 			p.loading = false
+			p.syncView()
 			if !p.sized {
 				p.sized = true
 				if body.mediaBitmap() != nil {

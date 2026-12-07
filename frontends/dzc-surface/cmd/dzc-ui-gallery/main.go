@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
@@ -19,14 +21,13 @@ import (
 const longApplicationLabel = "Example Windows application with a very long display name for editing and browsing images"
 
 type gallery struct {
-	characterList                       ui.ListState
-	tagSuggestionList                   ui.ListState
+	characterList                       patterns.VirtualListState
 	tagSuggestionOpen                   bool
 	tagSuggestionActive                 int
 	theme, mode, fixture, state         string
-	choice, query, searchMode, filter   string
-	settingsSelection                   string
-	emojiFavorites, settingEnabled      bool
+	choice, query, searchMode, filter   *ui.Signal[string]
+	settingEnabled                      *ui.Signal[bool]
+	emojiTab                            *ui.Signal[string]
 	historyList                         uikit.HistoryListState
 	historySelected                     int
 	previewImage                        uikit.PreviewImage
@@ -36,19 +37,19 @@ type gallery struct {
 	backupReplaceConfirmed              bool
 	wheelCount                          int
 	resizeDirection                     uikit.PreviewResizeDirection
-	dialog, disclosure, help, visible   bool
+	dialog, disclosure, help, visible   *ui.Signal[bool]
 	focusTagName                        bool
-	active                              map[string]bool
-	contextMenu                         uikit.ContextMenu
+	active                              *ui.Set[string]
 	entryName, searchTerms, idle, notes string
-	groupOpen                           bool
-	colorChoice, channelChoice          string
+	groupOpen                           *ui.Signal[bool]
+	colorChoice, channelChoice          *ui.Signal[string]
 	bindings                            []string
 }
 
-func (g *gallery) view(c *ui.Context) {
+func (g *gallery) view() {
+	c := ui.Current()
 	preset := presets.Select(g.theme, g.mode)
-	if g.fixture == "quick-paste-panel" {
+	if g.fixture == "quick-paste-panel" || g.fixture == "quick-paste-rings" {
 		g.quickPasteFixture(c, preset)
 		return
 	}
@@ -63,49 +64,50 @@ func (g *gallery) view(c *ui.Context) {
 		return
 	}
 	padding := preset.ShowcasePadding()
-	ui.Column(c).Fill().Padding(padding[:]...).Gap(14).Background(c.Theme().Background).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(14), s.Background(s.Palette.Background),
+		s.Padding(padding[0], padding[1:]...)).Children(func() {
 		if g.fixture == "gallery" {
 			for _, name := range []string{"select", "search-bar", "filters", "highlight", "search-history", "disclosure", "help"} {
-				g.renderFixture(c, kit, name)
+				g.renderFixture(kit, name)
 			}
 			return
 		}
-		g.renderFixture(c, kit, g.fixture)
+		g.renderFixture(kit, g.fixture)
 	})
 }
 
-func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
+func (g *gallery) renderFixture(kit uikit.Kit, name string) {
+	c := ui.Current()
 	if g.parityFixture(c, kit, name) {
 		return
 	}
 	switch name {
 	case "text-fields":
 		labeled := func(label string, field func()) {
-			ui.Column(c).Gap(3).Children(func() {
+			ui.Column().Style(s.Gap(3)).Children(func() {
 				kit.SettingsLabel(c, label)
 				field()
 			})
 		}
-		ui.Column(c).Gap(8).Children(func() {
-			labeled("Entry name", func() { kit.TextField(c, &g.entryName, "Clipboard entry name").Width(330) })
-			labeled("Search terms", func() { kit.TextField(c, &g.searchTerms, "Search entries").Placeholder("Filter by name").Width(330) })
-			labeled("Idle timeout", func() { kit.NumberField(c, &g.idle, "Seconds").Width(112) })
-			labeled("Notes", func() { kit.TextArea(c, &g.notes, "Entry notes").Width(330).Height(60) })
+		ui.Column().Style(s.Gap(8)).Children(func() {
+			labeled("Entry name", func() { kit.TextField(c, ui.NewSignal(g.entryName), "Clipboard entry name").Style(s.Width(330)) })
+			labeled("Search terms", func() {
+				kit.TextField(c, ui.NewSignal(g.searchTerms), "Search entries").Placeholder("Filter by name").Style(s.Width(330))
+			})
+			labeled("Idle timeout", func() { kit.NumberField(c, ui.NewSignal(g.idle), "Seconds").Style(s.Width(112)) })
+			labeled("Notes", func() { kit.TextArea(c, ui.NewSignal(g.notes), "Entry notes").Style(s.Width(330), s.Height(60)) })
 		})
 	case "context-menu":
-		anchor := ui.ButtonBase(c).Label("Clipboard entry").Width(185).Height(32)
-		anchor.Children(func() { ui.Text(c, "Clipboard entry").FontSize(14).SingleLine().PassThrough() })
-		if anchor.RightClicked() {
-			g.contextMenu.Open(anchor, func() []uikit.MenuAction {
+		anchor := ui.ButtonBase().Label("Clipboard entry").Style(s.Width(185), s.Height(32))
+		anchor.Children(func() { ui.Text("Clipboard entry").Style(s.FontSize(14), s.SingleLine(true)).PassThrough(true) })
+		kit.AttachContextMenu(c, anchor, ui.NewSignal(false), func() []uikit.MenuAction {
 				return []uikit.MenuAction{
 					{Label: "Copy"},
 					{Label: "Text processing", Children: []uikit.MenuAction{{Label: "Uppercase"}, {Label: "Lowercase"}, {Label: "Trim spaces"}}},
 					{Label: "Privacy", Children: []uikit.MenuAction{{Label: "Ignore this source"}, {Label: "Protect this source"}, {Label: "Manage rules"}}},
 					{Label: "Delete"},
 				}
-			})
-		}
-		kit.ContextMenu(c, &g.contextMenu, "Close menu")
+		})
 	case "attachment-preview":
 		g.attachmentGallery(c, kit)
 	case "history-image":
@@ -126,27 +128,30 @@ func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
 	case "history-list":
 		g.renderHistoryList(c, kit)
 	case "tag-suggestions":
-		ui.Column(c).Width(346).Children(func() {
+		ui.Column().Style(s.Width(346)).Children(func() {
 			names := []string{"Design", "Documents", "Work"}
-			colors := map[string]ui.Color{"Design": ui.Hex("#ed7841"), "Documents": ui.Hex("#687ee2"), "Work": ui.Hex("#25a58b")}
+			colors := map[string]s.Color{"Design": s.Hex("#ed7841"), "Documents": s.Hex("#687ee2"), "Work": s.Hex("#25a58b")}
+			open, active := ui.NewSignal(g.tagSuggestionOpen), ui.NewSignal("")
+			if index := g.tagSuggestionActive; index >= 0 && index < len(names) {
+				active.Set(names[index])
+			}
 			options := uikit.TagSuggestionsOptions{
-				Label: "Tags", Names: names, List: &g.tagSuggestionList, Active: &g.tagSuggestionActive,
-				Color:    func(tag string) ui.Color { return colors[tag] },
-				OnSelect: func(tag string) { g.query = "tag:" + tag },
+				Label: "Tags", Names: func() []string { return names }, Active: active,
+				Color:    func(tag string) s.Color { return colors[tag] },
+				OnSelect: func(tag string) { g.query.Set("tag:" + tag); open.Set(false) },
 			}
 			if g.state == "empty" {
-				options.Names = nil
-				options.Status, options.Retry = "No matching tags", "Retry loading tags"
+				names = nil
+				options.Status = func() string { return "No matching tags" }
+				options.Retry = func() string { return "Retry loading tags" }
 			}
-			kit.ClipboardSearch(c, uikit.HeaderOptions{Query: &g.query, Placeholder: "Search clipboard",
-				QueryPopup: func(anchor ui.Element) { kit.TagSuggestions(c, anchor, &g.tagSuggestionOpen, options) }})
+			kit.ClipboardSearch(c, uikit.HeaderOptions{Query: g.query, Placeholder: "Search clipboard",
+				QueryPopup: func(anchor ui.Element) { kit.TagSuggestions(c, anchor, open, options) }})
 		})
 	case "settings-rail":
-		if g.settingsSelection == "" {
-			g.settingsSelection = "appearance"
-			if g.state == "selected" {
-				g.settingsSelection = "updates"
-			}
+		section := ui.NewSignal("appearance")
+		if g.state == "selected" {
+			section.Set("updates")
 		}
 		sections := []uikit.SettingsSection{
 			{ID: "appearance", Label: "Appearance"}, {ID: "general", Label: "General"}, {ID: "updates", Label: "Software updates"},
@@ -154,38 +159,39 @@ func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
 		if g.state == "long-label" {
 			sections = append(sections, uikit.SettingsSection{ID: "applications", Label: "Default Applications and File Associations"})
 		}
-		kit.SettingsRail(c, "Settings", g.settingsSelection, sections, func(section string) { g.settingsSelection = section })
+		kit.SettingsRail(c, "Settings", section.Get, sections, section.Set)
 	case "settings-footer":
 		kit.SettingsFooter(c, uikit.SettingsFooterOptions{
 			ProductName: "DezirClip 0.2", Feedback: "Feedback", Reset: "Reset defaults", Website: "Official website",
 			Compact: g.state == "compact",
 		})
 	case "settings-toggle":
-		kit.SettingsToggle(c, &g.settingEnabled, "Keep clipboard history")
+		kit.SettingsToggle(c, g.settingEnabled, "Keep clipboard history")
 	case "settings-toggle-help":
 		width := float32(330)
 		if g.state == "narrow" {
 			width = 150
 		}
-		ui.Column(c).Width(width).Gap(8).Children(func() {
-			kit.SettingsToggleField(c, &g.settingEnabled, "Move pasted entries to top", "Setting help: Move pasted entries to top",
-				"After pasting, move the item to the top of the list.", false)
-			winV := false
-			kit.SettingsToggleField(c, &winV, "Use Win+V", "Setting help: Use Win+V", "Use Win+V to open DezirClip.", true)
+		ui.Column().Style(s.Width(width), s.Gap(8)).Children(func() {
+			kit.SettingsToggleField(c, g.settingEnabled, "Move pasted entries to top", "Setting help: Move pasted entries to top",
+				"After pasting, move the item to the top of the list.", nil)
+			winV := ui.NewSignal(false)
+			kit.SettingsToggleField(c, winV, "Use Win+V", "Setting help: Use Win+V", "Use Win+V to open DezirClip.", func() bool { return true })
 		})
 	case "settings-keyboard-preview":
-		fields := ui.Column(c).Width(330).Gap(8)
-		preview := ui.Local(fields, "preview-enabled", func() bool { return g.state == "enabled" })
+		fields := ui.Column().Style(s.Width(330), s.Gap(8))
+		preview := ui.NewSignal(g.state == "enabled")
 		fields.Children(func() {
-			kit.SettingsToggleField(c.Key("arrow"), &g.settingEnabled, "Arrow key selection", "Setting help: Arrow key selection",
-				"Use arrow keys to select clipboard entries.", false)
-			kit.SettingsDetailToggle(c.Key("preview"), preview, "Preview keyboard selection", "Setting help: Preview keyboard selection",
-				"Show the selected item's preview when using arrow keys.", !g.settingEnabled)
+			kit.SettingsToggleField(c, g.settingEnabled, "Arrow key selection", "Setting help: Arrow key selection",
+				"Use arrow keys to select clipboard entries.", nil)
+			kit.SettingsDetailToggle(c, preview, "Preview keyboard selection", "Setting help: Preview keyboard selection",
+				"Show the selected item's preview when using arrow keys.", func() bool { return !g.settingEnabled.Get() })
 		})
 	case "settings-slider":
-		ui.Column(c).FillWidth().Padding(6, 0).Children(func() {
-			kit.SettingsLabel(c, fmt.Sprintf("Opacity %.0f%%", g.previewOpacity))
-			kit.Slider(c, &g.previewOpacity, 0, 100, "Opacity").FillWidth().Step(1)
+		opacity := ui.NewSignal(g.previewOpacity)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(6, 0)).Children(func() {
+			ui.Dynamic(func() { kit.SettingsLabel(c, fmt.Sprintf("Opacity %.0f%%", opacity.Get())) })
+			kit.Slider(opacity, 0, 100, 1, "Opacity").Style(s.Width(s.Percent(100)))
 		})
 	case "hotkey-binding":
 		chord := "Ctrl+Shift+V"
@@ -201,76 +207,72 @@ func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
 		if g.state == "narrow" {
 			chord = "Ctrl+Alt+Shift+Super+NumpadSubtract"
 			kit = kit.WithHotkeyPlatform("windows")
-			ui.Column(c).Width(230).Children(draw)
+			ui.Column().Style(s.Width(230)).Children(draw)
 		} else {
 			draw()
 		}
 	case "hotkey-optional":
 		const label = "Privacy session shortcut"
-		area := ui.Column(c).FillWidth()
-		value := ui.Local(area, "optional-shortcut", func() string { return "Ctrl+Alt+P" })
+		area := ui.Column().Style(s.Width(s.Fill))
+		value := ui.NewSignal("Ctrl+Alt+P")
 		area.Children(func() {
 			options := uikit.HotkeyRowOptions{HelpLabel: "Setting help: " + label,
-				Description: "Leave empty to keep this shortcut disabled.", ClearLabel: "Clear shortcut"}
-			if *value != "" {
-				options.OnClear = func() { *value = "" }
-			}
+				Description: "Leave empty to keep this shortcut disabled.", ClearLabel: "Clear shortcut",
+				CanClear: func() bool { return value.Get() != "" }, OnClear: func() { value.Set("") }}
 			kit.HotkeyRowWithOptions(c, label, options, func() {
-				kit.HotkeyBinding(c, label, *value, "Not set", false, false)
+				kit.HotkeyBindingWithOptions(c, uikit.HotkeyBindingOptions{Label: label, Value: value.Get, Placeholder: "Not set"})
 			})
 		})
 	case "scroll-to-top":
-		ui.Column(c).FillWidth().Height(136).Children(func() {
-			ui.Text(c, "Clipboard history").FontSize(16)
-			kit.ScrollToTopButton(c, "Scroll to top").Absolute().Right(16).Bottom(16)
+		ui.Column().Style(s.Width(s.Fill), s.Height(136)).Children(func() {
+			ui.Text("Clipboard history").Style(s.FontSize(16))
+			kit.ScrollToTopButton(c, "Scroll to top").Style(s.Position(s.Absolute), s.Right(16), s.Bottom(16))
 		})
 	case "character-search":
-		kit.CharacterSearch(c, &g.query, "Search symbols", nil)
+		kit.CharacterSearch(c, g.query, "Search symbols", nil)
 	case "emoji-tabs":
-		kit.EmojiTabs(c, "Emoji", "Favorites", g.emojiFavorites, false, func(favorites bool) { g.emojiFavorites = favorites })
+		kit.EmojiTabs(c, "Emoji", "Favorites", ui.NewSignal(g.state == "favorites"), nil, nil)
 	case "emoji-grid":
-		width, _ := c.Size()
+		size := c.Size()
 		padding := presets.Select(g.theme, g.mode).ShowcasePadding()
-		kit.CharacterList(c, &g.characterList, width-padding[1]-padding[3],
-			[]uikit.CharacterGroup{{Label: "Frequently used", Choices: []uikit.CharacterChoice{
+		groups := []uikit.CharacterGroup{{Label: "Frequently used", Choices: []uikit.CharacterChoice{
 				{Value: "😀"}, {Value: "😄"}, {Value: "😂"}, {Value: "🤣"}, {Value: "😊"}, {Value: "😍"},
 				{Value: "😘"}, {Value: "😎"}, {Value: "🤔"}, {Value: "🔥"}, {Value: "✨"}, {Value: "👌"},
-			}}}, "Emoji", "No results", false, nil)
+			}}}
+		kit.CharacterList(c, &g.characterList, func() float32 { return size.Get().Width - padding[1] - padding[3] },
+			func() []uikit.CharacterGroup { return groups }, "Emoji", "No results", nil, nil)
 	case "clipboard-search":
 		kit.ClipboardSearch(c, uikit.HeaderOptions{
-			Query: &g.query, Placeholder: "搜索剪切板...", Filter: &g.filter,
+			Query: g.query, Placeholder: "搜索剪切板...", Filter: g.filter,
 			Filters: []uikit.HeaderFilter{
 				{ID: "text", Label: "文本"}, {ID: "image", Label: "图片"}, {ID: "file", Label: "文件"}, {ID: "url", Label: "URL"},
 				{ID: "code", Label: "代码"}, {ID: "video", Label: "视频"}, {ID: "rich_text", Label: "富文本"},
 			},
 		})
 	case "app-header":
-		pinned := g.state == "pinned"
-		pin := uikit.HeaderAction{Icon: "pin", Label: "Pin", Active: pinned, Run: func() {
-			if pinned {
-				g.state = "default"
-			} else {
-				g.state = "pinned"
-			}
-		}}
-		if pinned {
-			pin.Icon = "unpin"
-		}
-		options := uikit.HeaderOptions{Title: "DezirClip", Query: &g.query, Placeholder: "Search clipboard...",
-			Filters: []uikit.HeaderFilter{{ID: "text", Label: "Text"}, {ID: "image", Label: "Image"}, {ID: "file", Label: "File"}},
-			Filter:  &g.filter, Actions: []uikit.HeaderAction{pin}}
-		if g.state == "settings" {
-			options.Title, options.Query = "Settings", nil
-			options.Back = &uikit.HeaderAction{Icon: "back", Label: "Back", Run: func() { g.state = "default" }}
-		} else {
-			options.Actions = append(options.Actions,
-				uikit.HeaderAction{Icon: "clear", Label: "Clear History"},
-				uikit.HeaderAction{Icon: "tag", Label: "Tag Manager"},
-				uikit.HeaderAction{Icon: "emoji", Label: "Emoji"},
-				uikit.HeaderAction{Icon: "settings", Label: "Settings", Run: func() { g.state = "settings" }})
-		}
-		options.Actions = append(options.Actions, uikit.HeaderAction{Icon: "hide", Label: "Hide"})
-		kit.Header(c, options)
+		pinned, settings := ui.NewSignal(g.state == "pinned"), ui.NewSignal(g.state == "settings")
+		kit.Header(c, uikit.HeaderOptions{
+			Query: g.query, Filter: g.filter, Placeholder: "Search clipboard...",
+			Filters:    []uikit.HeaderFilter{{ID: "text", Label: "Text"}, {ID: "image", Label: "Image"}, {ID: "file", Label: "File"}},
+			ShowSearch: func() bool { return !settings.Get() },
+			Chrome: func() uikit.HeaderChrome {
+				pin := uikit.HeaderAction{Icon: "pin", Label: "Pin", Active: pinned.Get(), Run: func() { pinned.Set(!pinned.Peek()) }}
+				if pin.Active {
+					pin.Icon = "unpin"
+				}
+				chrome := uikit.HeaderChrome{Title: "DezirClip", Actions: []uikit.HeaderAction{pin}}
+				if settings.Get() {
+					chrome.Title = "Settings"
+					chrome.Back = &uikit.HeaderAction{Icon: "back", Label: "Back", Run: func() { settings.Set(false) }}
+				} else {
+					chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "clear", Label: "Clear History"},
+						uikit.HeaderAction{Icon: "tag", Label: "Tag Manager"}, uikit.HeaderAction{Icon: "emoji", Label: "Emoji"},
+						uikit.HeaderAction{Icon: "settings", Label: "Settings", Run: func() { settings.Set(true) }})
+				}
+				chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "hide", Label: "Hide"})
+				return chrome
+			},
+		})
 	case "history-tags":
 		tagSize := float32(10)
 		if g.state == "large" {
@@ -280,7 +282,7 @@ func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
 			Compact: g.state == "compact", TagSize: tagSize,
 			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
 			Tags: []uikit.HistoryTag{
-				{Name: "Work", Color: ui.RGB(36, 94, 214)}, {Name: "Reference", Color: ui.RGB(124, 55, 124)},
+				{Name: "Work", Color: s.RGB(36, 94, 214)}, {Name: "Reference", Color: s.RGB(124, 55, 124)},
 			}})
 	case "history-card":
 		active := strings.Contains(g.state, "active")
@@ -289,24 +291,20 @@ func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
 			Pinned: g.state == "pinned", Compact: strings.HasPrefix(g.state, "compact"),
 			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin", Active: active}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}}})
 	case "select":
-		kit.Select(c, &g.choice, "Color mode", []uikit.SelectOption{
+		kit.Select(c, g.choice, "Color mode", []uikit.SelectOption{
 			{Value: "system", Label: "System"},
 			{Value: "light", Label: "Light"},
 			{Value: "dark", Label: "Dark"},
 			{Value: "disabled", Label: "Unavailable", Disabled: true},
 		}, g.state == "disabled")
 	case "search-bar":
-		results := 0
-		if g.query != "" {
-			results = 1
-		}
 		message := ""
 		if g.state == "error" {
 			message = "Search unavailable"
 		}
-		kit.SearchBar(c, uikit.SearchOptions{Query: &g.query, Mode: &g.searchMode,
+		kit.SearchBar(c, uikit.SearchOptions{Query: g.query, Mode: g.searchMode,
 			Modes: []uikit.SearchMode{{ID: "fts", Label: "FTS5"}, {ID: "fuzzy", Label: "模糊"}, {ID: "regex", Label: "正则"}},
-			Label: "Search", Placeholder: "搜索剪贴板内容...", ClearLabel: "清除", Error: message, Results: results, Loading: g.state == "loading"})
+			Label: "Search", Placeholder: "搜索剪贴板内容...", ClearLabel: "清除", Error: message, Results: 1, Loading: g.state == "loading"})
 	case "filters":
 		kit.Filters(c, []uikit.FilterOption{
 			{ID: "text", Label: "Text", Count: 7}, {ID: "image", Label: "Image", Count: 2}, {ID: "file", Label: "File", Count: 1},
@@ -318,37 +316,36 @@ func (g *gallery) renderFixture(c *ui.Context, kit uikit.Kit, name string) {
 		if g.state != "empty" {
 			entries = []string{"Clipboard", "Documents"}
 		}
-		kit.SearchHistory(c, entries, "No recent searches", func(query string) { g.query = query })
+		kit.SearchHistory(c, entries, "No recent searches", g.query.Set)
 	case "disclosure":
-		kit.SettingsDisclosure(c, "Software updates", &g.disclosure, func() { ui.Text(c, "Preview channel").FontSize(16) })
+		kit.SettingsDisclosure(c, "Software updates", g.disclosure, func() { ui.Text("Preview channel").Style(s.FontSize(16)) })
 	case "help":
-		kit.SettingHelp(c, "Setting help: Software updates", &g.help, "Updates are checked when the app starts.")
+		kit.SettingHelp(c, "Setting help: Software updates", g.help, "Updates are checked when the app starts.")
 	case "progress":
-		if g.visible {
-			kit.ProgressToast(c, "Importing", 0.6, g.state, func() { g.visible = false })
-		}
+		ui.Show(g.visible, func() { kit.ProgressToast(c, "Importing", 0.6, g.state, func() { g.visible.Set(false) }) })
 	case "toast":
 		kit.Toast(c, "Copied to clipboard")
 	case "confirm":
-		kit.ConfirmDialog(c, &g.dialog, "Clear history", "Clear all unpinned entries?", "Cancel", "Clear", func() {})
+		kit.ConfirmDialog(c, g.dialog, "Clear history", "Clear all unpinned entries?", "Cancel", "Clear", func() {})
 	case "tag-dialog":
 		if strings.HasPrefix(g.state, "delete-") {
-			kit.TagConfirmation(c, &g.dialog, uikit.TagConfirmationOptions{
+			kit.TagConfirmation(c, g.dialog, uikit.TagConfirmationOptions{
 				Title: "Delete this entry?", Message: "Are you sure you want to delete this record?", CloseLabel: "Close",
-				CancelLabel: "Cancel", ConfirmLabel: "Delete", Busy: g.state == "delete-busy",
-				Confirm: func() { g.dialog = false },
+				CancelLabel: "Cancel", ConfirmLabel: "Delete", Busy: func() bool { return g.state == "delete-busy" },
+				Confirm: func() { g.dialog.Set(false) },
 			})
 			return
 		}
-		kit.Dialog(c, &g.dialog, "Create tag", "Close", g.state == "busy", func() {
-			field := kit.TagNameField(c, &g.query, "Name", g.state == "busy")
+		busy := func() bool { return g.state == "busy" }
+		kit.Dialog(c, g.dialog, "Create tag", "Close", busy, func() {
+			field := kit.TagNameField(c, g.query, "Name", busy)
 			if g.focusTagName {
-				field.Focus()
+				field.AutoFocus()
 				g.focusTagName = false
 			}
 		})
 	default:
-		ui.Text(c, "Unknown component: "+name)
+		ui.Text("Unknown component: " + name)
 	}
 }
 
@@ -379,8 +376,8 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("hover target %q is absent", hoverLabel)
 		}
-		tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
-		if tester.Cursor() != ui.CursorPointer {
+		tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
+		if tester.Cursor() != s.CursorPointer {
 			return fmt.Errorf("hover target %q should show a hand cursor", hoverLabel)
 		}
 		tester.Advance(120 * time.Millisecond)
@@ -391,7 +388,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("missing update check action")
 		}
-		tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+		tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
 		return nil
 	}
 	if g.fixture == "hotkey-optional" {
@@ -402,7 +399,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			if err := tester.Click("Setting help: Privacy session shortcut"); err != nil {
 				return err
 			}
-			tester.Move(450, 390)
+			tester.MoveTo(ui.Point{X: 450, Y: 390})
 		}
 	}
 	if g.state == "resized" && (g.fixture == "privacy-detection" || g.fixture == "privacy-rules") {
@@ -416,9 +413,9 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		}
 		x, y := before.X+before.W-5, before.Y+before.H-5
 		const delta = 40
-		tester.Press(x, y)
-		tester.Move(x-24, y+delta)
-		tester.Release(x-24, y+delta)
+		tester.Press(ui.Point{X: x, Y: y}, 0)
+		tester.MoveTo(ui.Point{X: x-24, Y: y+delta})
+		tester.Release(ui.Point{X: x-24, Y: y+delta})
 		after, found := tester.Find(label)
 		dw, dh := after.W-before.W, after.H-before.H
 		if !found || dw < -0.5 || dw > 0.5 || dh < delta-0.5 || dh > delta+0.5 {
@@ -435,17 +432,17 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if err := tester.Click("Setting help: Move pasted entries to top"); err != nil {
 			return err
 		}
-		tester.Move(450, 390)
+		tester.MoveTo(ui.Point{X: 450, Y: 390})
 	}
 	if g.fixture == "character-panel" && g.state == "after-scroll" {
-		tester.Scroll(270, 185, 0, 2000)
-		tester.Scroll(270, 185, 0, 2000)
+		tester.Scroll(ui.Point{X: 270, Y: 185}, 0, 2000)
+		tester.Scroll(ui.Point{X: 270, Y: 185}, 0, 2000)
 	}
 	if g.fixture == "history-ocr" && strings.HasSuffix(g.state, "expanded") {
 		if err := tester.Click("Toggle OCR text"); err != nil {
 			return err
 		}
-		tester.Move(450, 390)
+		tester.MoveTo(ui.Point{X: 450, Y: 390})
 		return nil
 	}
 	if g.fixture == "backup-dialog" && g.state == "replace-confirmed" {
@@ -455,7 +452,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !g.backupReplaceConfirmed {
 			return fmt.Errorf("replacement confirmation did not change")
 		}
-		tester.Move(4, 4)
+		tester.MoveTo(ui.Point{X: 4, Y: 4})
 		return nil
 	}
 	if g.fixture == "settings-data" && (g.state == "hover-path" || g.state == "hover-action") {
@@ -467,7 +464,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("missing data settings hover target %q", label)
 		}
-		tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+		tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
 		return nil
 	}
 	if g.fixture == "settings-field" && g.state == "expanded" {
@@ -492,7 +489,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			if !ok {
 				return fmt.Errorf("favorite add tile is missing")
 			}
-			tester.Move(target.X+target.W/2, target.Y+target.H/2)
+			tester.MoveTo(ui.Point{X: target.X+target.W/2, Y: target.Y+target.H/2})
 			return nil
 		}
 		if g.state != "default" {
@@ -501,11 +498,11 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if err := tester.RightClick("Example image"); err != nil {
 			return err
 		}
-		tester.Move(450, 390)
+		tester.MoveTo(ui.Point{X: 450, Y: 390})
 		return nil
 	}
 	if g.fixture == "context-menu" {
-		tester.RightClickAt(72, 43)
+		tester.RightClickAt(ui.Point{X: 72, Y: 43})
 		if g.state != "default" {
 			label := "Privacy"
 			if g.state == "text" {
@@ -524,7 +521,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 					return fmt.Errorf("keyboard did not focus the first privacy action")
 				}
 			} else {
-				tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+				tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
 			}
 			if later, _ := tester.Find("Delete"); previous != later {
 				return fmt.Errorf("opening a submenu moved the following root item")
@@ -547,7 +544,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if err := tester.Click("图片"); err != nil {
 			return err
 		}
-		if g.filter != "image" {
+	if g.filter.Peek() != "image" {
 			return fmt.Errorf("image filter did not become selected")
 		}
 		return nil
@@ -565,7 +562,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("the current font selection is missing")
 		}
-		tester.ClickAt(value.X+value.W/2, value.Y+value.H/2)
+		tester.ClickAt(ui.Point{X: value.X+value.W/2, Y: value.Y+value.H/2})
 		if _, found := tester.Find("Courier New"); !found {
 			return fmt.Errorf("the font menu did not show the font choices")
 		}
@@ -635,7 +632,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			if !ok {
 				return fmt.Errorf("history card is absent")
 			}
-			tester.Move(bounds.X+40, bounds.Y+bounds.H/2)
+			tester.MoveTo(ui.Point{X: bounds.X+40, Y: bounds.Y+bounds.H/2})
 			tester.Advance(duration)
 		}
 		pin, ok := tester.Find("Pin")
@@ -643,9 +640,9 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			return fmt.Errorf("toolbar was absent in %s", g.state)
 		}
 		if g.state != "compact-hover" {
-			tester.Move(pin.X+pin.W/2, pin.Y+pin.H/2)
+			tester.MoveTo(ui.Point{X: pin.X+pin.W/2, Y: pin.Y+pin.H/2})
 			if strings.HasSuffix(g.state, "pressed") {
-				tester.Press(pin.X+pin.W/2, pin.Y+pin.H/2)
+				tester.Press(ui.Point{X: pin.X+pin.W/2, Y: pin.Y+pin.H/2}, 0)
 			}
 			tester.Advance(duration)
 		}
@@ -655,11 +652,11 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			return fmt.Errorf("input target is absent")
 		}
 		if g.state == "southeast" {
-			tester.Press(bounds.X+bounds.W-4, bounds.Y+bounds.H-4)
-			tester.Release(bounds.X+bounds.W-4, bounds.Y+bounds.H-4)
+			tester.Press(ui.Point{X: bounds.X+bounds.W-4, Y: bounds.Y+bounds.H-4}, 0)
+			tester.Release(ui.Point{X: bounds.X+bounds.W-4, Y: bounds.Y+bounds.H-4})
 		} else {
-			tester.Move(bounds.X+20, bounds.Y+20)
-			tester.Wheel(bounds.X+20, bounds.Y+20, 0, 52)
+			tester.MoveTo(ui.Point{X: bounds.X+20, Y: bounds.Y+20})
+			tester.Scroll(ui.Point{X: bounds.X+20, Y: bounds.Y+20}, 0, 52)
 		}
 	case "expanded":
 		if g.fixture == "disclosure" {
@@ -677,7 +674,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("hover target %q is absent", label)
 		}
-		tester.Move(bounds.X+bounds.W/2, bounds.Y+bounds.H/2)
+		tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
 	case "focus":
 		tester.Key(0, ui.KeyTab)
 	case "popup":
@@ -687,7 +684,12 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 }
 
 func run() error {
-	g := gallery{choice: "system", searchMode: "fts", dialog: true, visible: true, previewOpacity: 72, active: map[string]bool{"text": true}}
+	g := gallery{
+		choice: ui.NewSignal("system"), query: ui.NewSignal(""), filter: ui.NewSignal(""), searchMode: ui.NewSignal("fts"),
+		dialog: ui.NewSignal(true), visible: ui.NewSignal(true), disclosure: ui.NewSignal(false), help: ui.NewSignal(false),
+		previewOpacity: 72, active: ui.NewSet[string](),
+	}
+	g.active.Add("text")
 	g.entryName, g.idle, g.notes = "Release checklist", "30", "First line\nSecond line"
 	flag.StringVar(&g.theme, "theme", "mica", "built-in theme")
 	flag.StringVar(&g.mode, "mode", "light", "color mode")
@@ -699,16 +701,17 @@ func run() error {
 	g.tagSuggestionOpen, g.tagSuggestionActive = true, -1
 	if g.fixture == "tag-suggestions" && g.state == "active" {
 		g.tagSuggestionActive = 1
-		g.query = "tag:Documents"
+		g.query.Set("tag:Documents")
 	}
 	if g.fixture == "search-select" {
-		g.choice = ""
+		g.choice.Set("")
 	}
-	g.groupOpen = g.state == "expanded"
+	g.groupOpen = ui.NewSignal(g.state == "expanded")
 	if g.fixture == "surface-opacity" {
-		g.groupOpen, g.choice = true, "system"
+		g.groupOpen.Set(true)
+		g.choice.Set("system")
 	}
-	g.colorChoice, g.channelChoice = "light", "preview"
+	g.colorChoice, g.channelChoice = ui.NewSignal("light"), ui.NewSignal("preview")
 	g.bindings = []string{"Super+V"}
 	if g.state == "multiple" || g.state == "win-v" {
 		g.bindings = append(g.bindings, "Ctrl+Shift+V")
@@ -716,8 +719,11 @@ func run() error {
 	if g.state == "extended" {
 		g.bindings = []string{"Ctrl+1", "Ctrl+Numpad1", "Alt+Semicolon"}
 	}
-	g.settingEnabled = g.state == "enabled" || g.fixture == "settings-toggle-help"
-	g.emojiFavorites = g.state == "favorites"
+	g.settingEnabled = ui.NewSignal(g.state == "enabled" || g.fixture == "settings-toggle-help")
+	g.emojiTab = ui.NewSignal("emoji")
+	if g.state == "favorites" || g.state == "symbols" {
+		g.emojiTab.Set(g.state)
+	}
 	g.historySelected = -1
 	if g.fixture == "history-list" && g.state == "selected" {
 		g.historySelected = 1
@@ -729,21 +735,35 @@ func run() error {
 		g.previewImage.SetZoom(2)
 	}
 	if g.state == "filled" {
-		g.query = "Clipboard"
+		g.query.Set("Clipboard")
 	}
 	if g.fixture == "tag-dialog" {
-		g.query = "Work"
+		g.query.Set("Work")
 		g.focusTagName = true
 	}
-	const width, height = 560, 420
+	width, height := 560, 420
+	if g.fixture == "quick-paste-rings" {
+		width, height = 440, 440
+		if g.state == "top" {
+			height = 224
+		} else if g.state != "full" {
+			width = 224
+		}
+	}
 	if *output != "" {
-		tester := ui.NewTester(g.view, width, height)
+		tester := ui.NewTester(g.view, float32(width), float32(height))
 		tester.SetDark(g.mode == "dark")
 		if err := g.prepare(tester); err != nil {
 			return err
 		}
-		transition := presets.Select(g.theme, g.mode).Tokens().TransitionMs
-		tester.Advance(time.Duration(transition) * time.Millisecond)
+		if g.state == "expanded" {
+			tester.MoveTo(ui.Point{X: 450, Y: 390})
+		}
+		settle := time.Second
+		if strings.HasSuffix(g.state, "hover") || g.fixture == "context-menu" {
+			settle = 220 * time.Millisecond
+		}
+		tester.Advance(settle)
 		if *inspect {
 			var result any = tester.Texts()
 			if g.fixture == "settings-toggle-help" && g.state == "narrow" {

@@ -6,11 +6,11 @@ require (
 	fyne.io/systray v1.12.3-0.20261128214818-2e6872d15af8
 	github.com/MoeForge/moego v0.1.0-alpha.4
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v0.11.1
+	github.com/egoist/mygo v1.0.0-beta.2
 	github.com/godbus/dbus/v5 v5.1.0
 	github.com/qiyuanhuakai/dezirclip/clients/go v0.0.0
-	github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.5.0
-	github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.5.0
+	github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.6.1
+	github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.6.1
 	golang.org/x/crypto v0.57.0
 	golang.org/x/image v0.46.0
 	golang.org/x/sys v0.49.0

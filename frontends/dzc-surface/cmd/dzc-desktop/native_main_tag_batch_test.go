@@ -22,15 +22,15 @@ func TestNativeTagFormsCloseAfterHostReplacementAtTheSameEpoch(t *testing.T) {
 	if dialog == nil {
 		t.Fatal("the original tag form did not open")
 	}
-	dialog.form.Value = "Notes"
+	dialog.value.Set("Notes")
 	n.history.Reset(other, n.historyFilter())
 	n.commitTagDialog(tags, dialog)
 	if tags.dialog != nil || n.mutating {
 		t.Fatal("the old catalog form was not dismissed before dispatch")
 	}
 
-	editor := &nativeTagEditor{form: tagedit.NewEntryForm(state, protocol.DesktopEntry{Id: 7}), open: true}
-	editor.form.Name = "Notes"
+	editor := newNativeTagEditor(tagedit.NewEntryForm(state, protocol.DesktopEntry{Id: 7}))
+	editor.name.Set("Notes")
 	n.tags = editor
 	n.saveTags(editor)
 	if n.tags != nil || n.mutating {
@@ -123,6 +123,9 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 		t.Fatal("clicking the card did not restore its inclusion")
 	}
 	click("Select entry: A tagged row")
+	if !view.Focused("Select entry: A tagged row") {
+		t.Fatal("clicking the batch checkbox did not retain its keyboard focus")
+	}
 	view.Key(0, ui.KeyEnter)
 	if !tags.batch.model.Includes(9) {
 		t.Fatal("Enter did not toggle the focused checkbox")
@@ -160,7 +163,7 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	state.HistoryRevision++
 	setHistoryState(&n.history, state)
 	n.deleteTagBatch(tags, dialog)
-	if dialog.open || n.mutating || tags.batch.notice != n.text("tag_selection_changed") ||
+	if dialog.open.Peek() || n.mutating || tags.batch.notice != n.text("tag_selection_changed") ||
 		tags.batch.model.Count(n.history.Total()) != 0 {
 		t.Fatal("the stale confirmation remained actionable")
 	}
@@ -205,7 +208,7 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 	dialog := tags.entryDelete
 	n.history.Reflow(n.history.State(), nil)
 	n.confirmTagEntryDelete(tags, dialog)
-	if dialog.open || n.mutating || n.notice != n.text("tag_selection_changed") {
+	if dialog.open.Peek() || n.mutating || n.notice != n.text("tag_selection_changed") {
 		t.Fatal("an obsolete selection could still dispatch a deletion")
 	}
 }
@@ -214,7 +217,7 @@ func TestNativeHiddenTagLibraryKeepsNavigationButDismissesActions(t *testing.T) 
 	tags := &nativeTagLibrary{
 		Navigation: taglibrary.Navigation{Selected: "Work", Sort: "count", Query: "meeting"}, nameQuery: "work",
 		railCollapsed: true,
-		entryDelete:   &nativeTagEntryDeletion{open: true},
+		entryDelete:   &nativeTagEntryDeletion{open: ui.NewSignal(true)},
 	}
 	tags.batch.model.SetEnabled(true, 0)
 	n := nativeMain{tagLibrary: tags}

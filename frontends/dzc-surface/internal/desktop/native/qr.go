@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
@@ -13,15 +14,18 @@ import (
 // QRDialog adapts the QR controller to MyGo's presentation and image decoder.
 type QRDialog struct {
 	Controller *qrpreview.Controller
-	open       bool
+	open       *ui.Signal[bool]
 	image      ui.ImageSource
+	changed    *ui.Signal[uint64]
 }
 
 func NewQRDialog(controller *qrpreview.Controller) *QRDialog {
-	return &QRDialog{Controller: controller, open: true}
+	return &QRDialog{Controller: controller, open: ui.NewSignal(true), changed: ui.NewSignal(uint64(0))}
 }
 
 func (d *QRDialog) Protected() bool { return d.Controller.Protected() }
+func (d *QRDialog) Open() bool      { return d.open.Get() }
+func (d *QRDialog) Publish()        { d.changed.Set(d.changed.Get() + 1) }
 
 func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) (protocol.DesktopQrPreview, error), post func(func())) {
 	var image ui.ImageSource
@@ -43,50 +47,66 @@ func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) 
 			if apply() {
 				d.image = image
 			}
+			d.Publish()
 		})
 	})
+	d.Publish()
 }
 
-func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, busy bool, copy func()) bool {
-	state := d.Controller.State()
-	busy = busy || state.Copying
+func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, busy bool, copySVG func()) bool {
+	isBusy := func() bool {
+		d.changed.Get()
+		return busy || d.Controller.State().Copying
+	}
 	title := text("native_qr_code")
-	kit.DialogView(c, &d.open, uikit.DialogViewOptions{Title: title, Busy: busy}, func() {
-		if state.Loading {
-			ui.Text(c, text("common_loading"))
-		}
-		if d.image != nil {
-			width, height := c.Size()
-			size := max(48, min(256, width-72, height-175))
-			ui.Box(c).FillWidth().Height(size).Center().Children(func() {
-				ui.Image(c, d.image).Size(size, size).Fit(ui.Contain).Label(title)
-			})
-			ui.Text(c, state.Preview.Summary).TextColor(c.Theme().TextMuted).Wrap()
-		}
-		switch state.Feedback {
-		case qrpreview.Unavailable:
-			ui.Text(c, text("native_qr_unavailable")).TextColor(c.Theme().Danger).Wrap()
-		case qrpreview.CopyFailed, qrpreview.Changed:
-			ui.Text(c, text("native_qr_copy_failed")).TextColor(c.Theme().Danger).Wrap()
-		case qrpreview.Copied:
-			ui.Text(c, text("tag_copied")).TextColor(c.Theme().TextMuted).Wrap()
-		}
-	}, func() {
-		ui.Row(c).Gap(6).Wrap().Justify(ui.End).Children(func() {
-			if kit.Button(c, uikit.ButtonOptions{Label: text("common_close"), Disabled: busy}).Clicked() {
-				d.open = false
+	kit.DialogView(c, d.open, uikit.DialogViewOptions{Title: title, Busy: isBusy}, func() {
+		ui.DynamicOn(d.changed.Get, func(_ uint64) {
+			state := d.Controller.State()
+			if state.Loading {
+				ui.Text(text("common_loading"))
 			}
-			if kit.Button(c, uikit.ButtonOptions{
-				Label: text("native_qr_copy_svg"), Primary: true, Disabled: !d.Controller.CanCopy() || busy,
-			}).Clicked() {
-				copy()
+			if d.image != nil {
+				size := func() float32 {
+					window := c.Size().Get()
+					return max(48, min(256, window.Width-72, window.Height-175))
+				}
+				ui.Box().Style(style.Width(style.Fill), style.Height(size), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Image(func() ui.ImageSource { return d.image }).Fit(ui.Contain).Style(style.Width(size), style.Height(size)).Label(title)
+				})
+				ui.Text(state.Preview.Summary).Style(style.TextColor(c.Theme().TextMuted))
+			}
+			switch state.Feedback {
+			case qrpreview.Unavailable:
+				ui.Text(text("native_qr_unavailable")).Style(style.TextColor(c.Theme().Danger))
+			case qrpreview.CopyFailed, qrpreview.Changed:
+				ui.Text(text("native_qr_copy_failed")).Style(style.TextColor(c.Theme().Danger))
+			case qrpreview.Copied:
+				ui.Text(text("tag_copied")).Style(style.TextColor(c.Theme().TextMuted))
 			}
 		})
+	}, func() {
+		ui.DynamicOn(d.changed.Get, func(_ uint64) {
+			ui.Row().Style(style.Gap(6), style.Wrap(true), style.Justify(style.End)).Children(func() {
+				kit.Button(c, uikit.ButtonOptions{Label: text("common_close"), Disabled: isBusy()}).OnClick(func() {
+					if !isBusy() {
+						d.open.Set(false)
+					}
+				})
+				kit.Button(c, uikit.ButtonOptions{
+					Label: text("native_qr_copy_svg"), Primary: true, Disabled: !d.Controller.CanCopy() || isBusy(),
+				}).OnClick(func() {
+					if d.Controller.CanCopy() && !isBusy() {
+						copySVG()
+					}
+				})
+			})
+		})
 	})
-	return d.open
+	return d.open.Get()
 }
 
 func (d *QRDialog) Close() {
 	d.Controller.Close()
-	d.open, d.image = false, nil
+	d.open.Set(false)
+	d.image = nil
 }

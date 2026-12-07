@@ -20,7 +20,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 				preferences: map[string]string{"app.language": "en"},
 				ocrEngine:   &protocol.OcrEngineInfo{EngineName: "Example OCR", Available: true},
 			}
-			view := ui.NewTester(n.view, width, 900)
+			view := ui.NewTester(n.view, float32(width), 900)
 			if width < nativeSplitWidth {
 				if err := view.Click(n.text("tools_settings")); err != nil {
 					t.Fatal(err)
@@ -34,14 +34,24 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			}
 			scope := preferenceScope(protocol.RuntimeState{ServiceInstanceId: "host"})
 			n.preferenceController.BeginWrite(scope, nativeQuickPasteLayout.Key, "ring")
+			n.syncSettingsView()
 			view.Frame()
 			if !view.HasText(n.text("quick_paste_full_sectors")) || !view.HasText(n.text("quick_paste_half_sectors")) {
 				t.Fatal("sector settings did not appear while the selected layout was saving")
 			}
 			if runtime.GOOS == "linux" {
 				t.Setenv("XDG_SESSION_TYPE", "wayland")
-				view.Frame()
-				if !view.HasText(n.text("quick_paste_full_sectors")) || view.HasText(n.text("quick_paste_half_sectors")) {
+				wayland := nativeMain{
+					showSettings: true, settingsSection: "tools",
+					preferences: map[string]string{"app.language": "en", nativeQuickPasteLayout.Key: "ring"},
+				}
+				waylandView := ui.NewTester(wayland.view, float32(width), 900)
+				if width < nativeSplitWidth {
+					if err := waylandView.Click(wayland.text("tools_settings")); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !waylandView.HasText(n.text("quick_paste_full_sectors")) || waylandView.HasText(n.text("quick_paste_half_sectors")) {
 					t.Fatal("Wayland without Layer Shell must show only full ring sectors")
 				}
 				t.Setenv("XDG_SESSION_TYPE", "x11")
@@ -49,6 +59,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			n.preferenceController.Retire(false)
 			screenshot := n.preferenceController.BeginWrite(scope, "app.screenshot_enabled", "false")
 			quickPaste := n.preferenceController.BeginWrite(scope, "app.quick_paste_enabled", "false")
+			n.syncSettingsView()
 			view.Frame()
 			if view.HasText(n.text("capture_region_now")) || view.HasText("MyGo Native") {
 				t.Fatal("panel details did not follow the pending switch values")
@@ -58,6 +69,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			n.applySavedSetting("app.screenshot_enabled", "false")
 			n.applySavedSetting("app.quick_paste_enabled", "false")
 			n.ocrEngineFailed = true
+			n.syncSettingsView()
 			view.Frame()
 			if view.HasText(n.text("capture_region_now")) || view.HasText("MyGo Native") ||
 				view.HasText(status) || !view.HasText(n.text("ocr_engine_check_failed")) || !view.HasText(n.text("common_retry")) {
@@ -65,6 +77,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			}
 			screenshot = n.preferenceController.BeginWrite(scope, "app.screenshot_enabled", "true")
 			quickPaste = n.preferenceController.BeginWrite(scope, "app.quick_paste_enabled", "true")
+			n.syncSettingsView()
 			view.Frame()
 			if view.HasText(n.text("screenshot_full_hotkey")) || view.HasText(n.text("quick_paste_hotkey_label")) {
 				t.Fatal("shortcut details appeared before the resident acknowledged enabling the panels")
@@ -73,6 +86,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 			n.preferenceController.FinishWrite(quickPaste, scope)
 			n.applySavedSetting("app.screenshot_enabled", "true")
 			n.applySavedSetting("app.quick_paste_enabled", "true")
+			n.syncSettingsView()
 			view.Frame()
 			if !view.HasText(n.text("screenshot_full_hotkey")) || !view.HasText(n.text("quick_paste_hotkey_label")) {
 				t.Fatal("shortcut details were missing after the resident acknowledged enabling the panels")

@@ -9,6 +9,101 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
+type clipboardSearchBindings struct {
+	query, filter  *ui.Signal[string]
+	focus, visible *ui.Signal[bool]
+}
+
+func (n *nativeMain) clipboardSearch() *clipboardSearchBindings {
+	if n.searchBindings == nil {
+		n.searchBindings = &clipboardSearchBindings{
+			query: ui.NewSignal(n.query), filter: ui.NewSignal(n.kind),
+			focus: ui.NewSignal(false), visible: ui.NewSignal(false),
+		}
+	}
+	return n.searchBindings
+}
+
+func (n *nativeMain) syncClipboardSearch() {
+	if n.searchBindings == nil {
+		return
+	}
+	visible := n.historyHeaderVisible() &&
+		(n.preferences["app.show_search_box"] != "false" || n.temporarySearch || n.query != "")
+	if !visible {
+		n.tagSuggestions.dismiss()
+	}
+	n.searchBindings.visible.Set(visible)
+}
+
+func (n *nativeMain) requestSearchFocus() {
+	if tags := n.tagLibrary; tags != nil {
+		if tags.view != nil {
+			tags.view.focus.Set(true)
+		} else {
+			n.focusSearch = true
+		}
+		return
+	}
+	n.temporarySearch = true
+	bindings := n.clipboardSearch()
+	n.syncClipboardSearch()
+	bindings.focus.Set(true)
+}
+
+func (n *nativeMain) setClipboardQuery(value string) {
+	n.query = value
+	n.clipboardSearch().query.Set(value)
+	n.syncClipboardSearch()
+}
+
+func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit, header *uikit.HeaderOptions) {
+	bindings := n.clipboardSearch()
+	if n.focusSearch {
+		n.focusSearch = false
+		n.requestSearchFocus()
+	}
+	n.syncClipboardSearch()
+	header.Query, header.Filter, header.FocusQuery = bindings.query, bindings.filter, bindings.focus
+	header.ShowSearch = bindings.visible.Get
+	header.Placeholder = n.text("search_placeholder", "Search clipboard…")
+	header.OnQueryEdit = n.clipboardQueryEdited
+	header.OnQueryKey = n.searchKey
+	header.QueryFocus = n.clipboardQueryFocus
+	header.QueryPopup = func(input ui.Element) { n.tagSuggestionsView(c, kit, input) }
+	ui.Watch(bindings.filter.Get, func(kind, _ string) {
+		if n.kind != kind {
+			n.kind = kind
+			n.editQuery(n.tagSuggestions.composing)
+		}
+	})
+}
+
+func (n *nativeMain) clipboardQueryEdited(composing bool) {
+	picker := &n.tagSuggestions
+	picker.composing = composing
+	query := n.clipboardSearch().query.Peek()
+	if picker.focused && !composing && picker.query != query {
+		picker.requested = true
+	}
+	n.query = query
+	n.syncClipboardSearch()
+	if n.historyHeaderVisible() {
+		n.editQuery(composing)
+	}
+	n.refreshTagSuggestions()
+}
+
+func (n *nativeMain) clipboardQueryFocus(focused bool) {
+	picker := &n.tagSuggestions
+	wasFocused := picker.focused
+	picker.focused = focused
+	if focused && !wasFocused && !picker.composing {
+		picker.requested = true
+	}
+	n.refreshTagSuggestions()
+}
+
 func (n *nativeMain) loadTagCatalog() {
 	if n.library == nil {
 		return
@@ -29,162 +124,85 @@ func (n *nativeMain) loadTagCatalog() {
 			if n.selectInitialTag() {
 				n.editQuery(false)
 			}
-			return true
+			n.refreshTagSuggestions()
+			return n.tagLibrary != nil
 		})
 	}()
 }
 
-type nativeTagSuggestions struct {
-	open, visible, focused, composing bool
-	query, matchesQuery               string
-	revision                          uint64
-	matches                           []string
-	active                            int
-	list                              ui.ListState
+func (n *nativeMain) canShowTagSuggestions() bool {
+	return n.historyHeaderVisible() && n.session != nil &&
+		n.history.State().ServiceInstanceId != "" && !n.history.Failed() && !n.hasHistoryDialog()
 }
 
-func (picker *nativeTagSuggestions) dismiss() {
-	picker.open, picker.visible = false, false
-	picker.active = -1
-}
-
-func (picker *nativeTagSuggestions) refresh(query string, catalog *taglibrary.Catalog) {
-	picker.query = query
-	if picker.matchesQuery == query && picker.revision == catalog.Revision() {
-		return
-	}
-	changed := picker.matchesQuery != query
-	var selected string
-	if !changed && picker.active >= 0 && picker.active < len(picker.matches) {
-		selected = picker.matches[picker.active]
-	}
-	picker.matchesQuery, picker.revision = query, catalog.Revision()
-	needle := strings.TrimSpace(query)
-	if tag, ok := taglibrary.ParseTagQuery(query); ok {
-		needle = tag
-	}
-	needle = strings.ToLower(needle)
-	picker.matches = picker.matches[:0]
-	for name := range catalog.Snapshot().Names() {
-		if strings.Contains(strings.ToLower(name), needle) {
-			picker.matches = append(picker.matches, name)
-		}
-	}
-	picker.active = slices.Index(picker.matches, selected)
-	if changed {
-		picker.list.ScrollTo(0, ui.Start)
-	}
-}
-
-func (picker *nativeTagSuggestions) move(key ui.Key) bool {
-	last := len(picker.matches) - 1
-	if last < 0 {
-		return false
-	}
-	switch key {
-	case ui.KeyDown:
-		picker.active = min(picker.active+1, last)
-	case ui.KeyUp:
-		if picker.active < 0 {
-			picker.active = last
-		} else {
-			picker.active = max(0, picker.active-1)
-		}
-	case ui.KeyHome:
-		if picker.active < 0 {
-			return false
-		}
-		picker.active = 0
-	case ui.KeyEnd:
-		if picker.active < 0 {
-			return false
-		}
-		picker.active = last
-	default:
-		return false
-	}
-	picker.list.ScrollTo(picker.active, ui.Center)
-	return true
-}
-
-func (n *nativeMain) tagSuggestionsView(c *ui.Context, input ui.Element) {
+func (n *nativeMain) refreshTagSuggestions() {
 	picker, catalog := &n.tagSuggestions, &n.tagCatalog
-	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.history.Failed() || n.hasHistoryDialog() {
+	if !n.canShowTagSuggestions() {
 		picker.dismiss()
-		picker.focused = false
 		return
 	}
-	focused := input.Focused()
-	picker.composing = input.Composing()
-	if focused && !picker.composing && (!picker.focused || picker.query != n.query) {
-		picker.open = true
+	if picker.requested && !catalog.Fresh() && !catalog.Failed() {
+		n.loadTagCatalog()
 	}
-	picker.focused = focused
 	if !picker.composing {
 		picker.refresh(n.query, catalog)
 	}
-	picker.visible = false
-	if !picker.open {
+	if !picker.requested {
 		return
 	}
-	if !catalog.Fresh() && !catalog.Failed() {
-		n.loadTagCatalog()
-	}
-	_, explicitTag := taglibrary.ParseTagQuery(picker.query)
-	// A plain search can use Arrow keys for clipboard results once there are no
-	// matching tags. A tag query retains the empty or loading message.
-	if len(picker.matches) == 0 && !explicitTag && strings.TrimSpace(picker.query) != "" && !catalog.Failed() {
-		return
-	}
-	picker.visible = true
-	options := uikit.TagSuggestionsOptions{
-		Label: n.text("tags"), Names: picker.matches, List: &picker.list, Active: &picker.active,
-		Color: n.cardTagColor, OnSelect: n.selectSuggestedTag,
-	}
+	view := picker.presentation()
+	status, retry := "", ""
 	if catalog.Failed() {
-		options.Retry = n.text("tag_load_failed") + " · " + n.text("common_retry")
-		options.OnRetry = func() { n.loadTagCatalog(); n.focusSearch = true }
+		retry = n.text("tag_load_failed") + " · " + n.text("common_retry")
 	}
 	if len(picker.matches) == 0 {
-		options.Status = n.text("tag_no_matching_tags")
+		status = n.text("tag_no_matching_tags")
 		if catalog.Loading() {
-			options.Status = n.text("common_loading")
+			status = n.text("common_loading")
 		}
 	} else if n.library != nil && n.cardTagColors == nil && !n.readingTagColors {
 		n.loadCardTagColors()
 	}
-	panel := n.mainKit().TagSuggestions(c, input, &picker.open, options)
-	if !focused && !panel.FocusWithin() && !panel.Hovered() {
-		picker.dismiss()
-	}
+	view.status.Set(status)
+	view.retry.Set(retry)
+	_, explicitTag := taglibrary.ParseTagQuery(picker.query)
+	// Plain search uses the clipboard list's arrow keys when no tags match.
+	picker.setVisible(len(picker.matches) != 0 || explicitTag || strings.TrimSpace(picker.query) == "" || catalog.Failed())
 }
 
-func (n *nativeMain) selectSuggestedTag(name string) {
+func (n *nativeMain) tagSuggestionsView(c *ui.Context, kit uikit.Kit, input ui.Element) {
 	picker := &n.tagSuggestions
+	picker.mount(c, kit, input, uikit.TagSuggestionsOptions{
+		Label: n.text("tags"), Color: n.cardTagColor,
+		OnSelect: func(name string) {
+			if n.canShowTagSuggestions() && slices.Contains(picker.matches, name) {
+				n.selectSuggestedTag(name)
+			}
+		},
+		OnRetry: func() {
+			n.loadTagCatalog()
+			n.refreshTagSuggestions()
+			n.requestSearchFocus()
+		},
+	})
+}
+
+func (n *nativeMain) selectSuggestedTag(name string) string {
+	picker := &n.tagSuggestions
+	query := "tag:" + name
+	picker.query, picker.focused = query, true
 	picker.dismiss()
-	n.query = "tag:" + name
-	picker.query, picker.focused = n.query, true
-	n.focusSearch = true
+	n.setClipboardQuery(query)
+	n.requestSearchFocus()
+	return query
 }
 
 func (n *nativeMain) tagSuggestionKey(key ui.TextKey) bool {
-	picker := &n.tagSuggestions
-	if !picker.open || !picker.visible || picker.composing {
-		return false
+	return n.canShowTagSuggestions() && n.tagSuggestions.key(key, &n.tagCatalog, n.selectSuggestedTag)
+}
+
+func (n *nativeMain) tagSuggestionColorsChanged() {
+	if picker := n.tagSuggestions.view; picker != nil {
+		picker.colors.Notify()
 	}
-	if key.Key == ui.KeyEscape {
-		picker.dismiss()
-		return true
-	}
-	picker.refresh(key.Text(), &n.tagCatalog)
-	if key.Key == ui.KeyEnter {
-		if picker.active >= 0 && picker.active < len(picker.matches) {
-			n.selectSuggestedTag(picker.matches[picker.active])
-			key.SetText(n.query)
-			return true
-		}
-		// Don't paste a row behind the picker while the user is choosing a tag.
-		return len(picker.matches) != 0
-	}
-	return picker.move(key.Key)
 }

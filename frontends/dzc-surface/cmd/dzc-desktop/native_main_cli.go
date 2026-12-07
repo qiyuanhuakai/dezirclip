@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clitools"
@@ -12,91 +13,101 @@ import (
 )
 
 func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
-	state := &n.cli
-	if state.NeedsLoad() {
+	if n.cli.NeedsLoad() {
 		n.runCLITool(clitools.Read)
 	}
-	info := state.Info()
+	info := nativeSettingsValue(n, n.cli.Info)
 	n.cliHeading(c, kit, n.text("dzc_cli"), n.text("dzc_cli_hint"))
-	if info.Path != "" {
-		cliValue(c, kit, n.text("cli_path"), profileDisplayPath(info.Path), true)
-	}
-	if info.Version != "" {
-		cliValue(c, kit, n.text("cli_version"), info.Version, false)
-	}
-	status := n.cliStatus()
-	kit.SettingsField(c.Key("cli-status"), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
+	ui.Show(func() bool { return info.Get().Path != "" }, func() {
+		cliValue(c, kit, n.text("cli_path"), func() string { return profileDisplayPath(info.Get().Path) }, true)
+	})
+	ui.Show(func() bool { return info.Get().Version != "" }, func() {
+		cliValue(c, kit, n.text("cli_version"), func() string { return info.Get().Version }, false)
+	})
+	status := nativeSettingsValue(n, n.cliStatus)
+	busy := nativeSettingsValue(n, n.cli.Busy)
+	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Key("cli-status").
+		Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		kit.SettingsDetailLabel(c, n.text("cli_path_status"))
-		patterns.StatusActions(c, status.Value, status.Available, func() {
-			if status.Action != "" && kit.CompactSettingsAction(c, status.Action, state.Busy()).Clicked() {
-				status.Run()
-			}
+		ui.DynamicOn(status.Get, func(current nativeCLIStatus) {
+			patterns.StatusActions(current.Value, current.Available, func() {
+				if current.Action == "" {
+					return
+				}
+				ui.DynamicOn(busy.Get, func(disabled bool) {
+					kit.CompactSettingsAction(c, current.Action, disabled).
+						OnClick(func() { n.runCLITool(current.Operation) })
+				})
+			})
 		})
 	})
-	if info.PathConflict && info.PathCLI != "" {
-		cliValue(c, kit, n.text("cli_path_active_path"), profileDisplayPath(info.PathCLI), true)
-		if info.PathVersion != "" {
-			cliValue(c, kit, n.text("cli_path_active_version"), info.PathVersion, false)
-		}
-	}
-	if notice := n.cliNotice(); notice != "" {
-		kit.SettingsField(c.Key("cli-notice"), uikit.SettingsFieldOptions{Detail: true, Last: true}).ColumnSpan(-1).Children(func() {
-			cliDetailText(c, notice).Role(ui.RoleStatus)
+	ui.Show(func() bool {
+		current := info.Get()
+		return current.PathConflict && current.PathCLI != ""
+	}, func() {
+		cliValue(c, kit, n.text("cli_path_active_path"), func() string { return profileDisplayPath(info.Get().PathCLI) }, true)
+		ui.Show(func() bool { return info.Get().PathVersion != "" }, func() {
+			cliValue(c, kit, n.text("cli_path_active_version"), func() string { return info.Get().PathVersion }, false)
 		})
-	}
+	})
+	notice := nativeSettingsValue(n, n.cliNotice)
+	ui.Show(func() bool { return notice.Get() != "" }, func() {
+		kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true, Last: true}).Key("cli-notice").
+			Style(s.ColumnSpan(-1)).Children(func() { cliDetailText(notice.Get).Role(ui.RoleStatus) })
+	})
 	n.cliHeading(c, kit, n.text("agent_skill"), n.text("agent_skill_hint"))
-	n.cliGuide(c, kit, n.text("skill_cli"), "dzc-cli", profileDisplayPath(info.CLIGuide), clitools.OpenCLI)
-	n.cliGuide(c, kit, n.text("skill_theme"), "dezirclip-theme", profileDisplayPath(info.ThemeGuide), clitools.OpenTheme)
+	n.cliGuide(c, kit, n.text("skill_cli"), "dzc-cli", func() string { return profileDisplayPath(info.Get().CLIGuide) }, clitools.OpenCLI)
+	n.cliGuide(c, kit, n.text("skill_theme"), "dezirclip-theme", func() string { return profileDisplayPath(info.Get().ThemeGuide) }, clitools.OpenTheme)
 }
 
 func (n *nativeMain) cliHeading(c *ui.Context, kit uikit.Kit, title, description string) {
-	kit.SettingsField(c.Key(title), uikit.SettingsFieldOptions{}).MinHeight(34).ColumnSpan(-1).Children(func() {
-		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), description).Grow(1)
+	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Key(title).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
+		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), description).Style(s.Grow(1))
 	})
 }
 
-func cliValue(c *ui.Context, kit uikit.Kit, label, value string, path bool) {
-	row := kit.SettingsField(c.Key(label), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34)
+func cliValue(c *ui.Context, kit uikit.Kit, label string, value func() string, path bool) {
+	row := kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Key(label).Style(s.MinHeight(34))
 	if path {
-		row.ColumnSpan(-1)
+		row.Style(s.ColumnSpan(-1))
 	}
 	row.Children(func() {
 		kit.SettingsDetailLabel(c, label)
 		if path {
-			ui.Column(c).Width(180).MaxWidthPercent(100).Grow(1.17).Shrink(0).Children(func() {
-				cliDetailText(c, value).FillWidth().Tooltip(value).Selectable()
+			ui.Column().Style(s.Width(180), s.MaxWidth(s.Percent(100)), s.Grow(1.17), s.NoShrink(true)).Children(func() {
+				cliDetailText(value).Style(s.Width(s.Fill)).Tooltip(value).Selectable()
 			})
 			return
 		}
-		cliDetailText(c, value)
+		cliDetailText(value)
 	})
 }
 
-func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, label, fallback, path string, action clitools.Action) {
+func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, label, fallback string, path func() string, action clitools.Action) {
 	open := n.text("open_skill_folder")
-	kit.SettingsField(c.Key(fallback), uikit.SettingsFieldOptions{Detail: true}).MinHeight(34).ColumnSpan(-1).Children(func() {
-		ui.Column(c).MinWidth(0).Grow(1).Children(func() {
-			kit.SettingsLabel(c, label).Wrap()
-			if path == "" {
-				cliDetailText(c, fallback)
-				return
-			}
-			cliDetailText(c, path).Tooltip(path).Selectable()
+	unavailable := nativeSettingsValue(n, func() bool { return !n.cli.CanOpen(action) })
+	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Key(fallback).
+		Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
+		ui.Column().Style(s.MinWidth(0), s.Grow(1)).Children(func() {
+			kit.SettingsLabel(c, label).Style(s.Wrap(true))
+			ui.Show(func() bool { return path() != "" }, func() {
+				cliDetailText(path).Tooltip(path).Selectable()
+			}, func() { cliDetailText(func() string { return fallback }) })
 		})
-		if kit.SettingsFolderAction(c, open+": "+label, open, !n.cli.CanOpen(action)).Clicked() {
-			n.runCLITool(action)
-		}
+		ui.DynamicOn(unavailable.Get, func(disabled bool) {
+			kit.SettingsFolderAction(c, open+": "+label, open, disabled).OnClick(func() { n.runCLITool(action) })
+		})
 	})
 }
 
-func cliDetailText(c *ui.Context, value string) ui.Element {
-	return ui.Text(c, value).FontSize(12).LineHeight(1.35).TextColor(c.Theme().TextMuted).Wrap()
+func cliDetailText(value func() string) ui.Element {
+	return ui.Text(value).Style(s.FontSize(12), s.LineHeight(1.35), s.TextColor(s.Palette.TextMuted), s.Wrap(true))
 }
 
 type nativeCLIStatus struct {
 	Value, Action string
 	Available     bool
-	Run           func()
+	Operation     clitools.Action
 }
 
 func (n *nativeMain) cliStatus() nativeCLIStatus {
@@ -106,7 +117,7 @@ func (n *nativeMain) cliStatus() nativeCLIStatus {
 		status.Value = n.text("processing")
 	case clitools.Failed:
 		status.Value = n.text("cli_info_load_failed")
-		status.Action, status.Run = n.text("common_retry"), func() { n.runCLITool(clitools.Read) }
+		status.Action, status.Operation = n.text("common_retry"), clitools.Read
 	case clitools.Conflict:
 		status.Value = n.text("cli_path_other_copy_badge")
 	case clitools.Ready:
@@ -115,7 +126,7 @@ func (n *nativeMain) cliStatus() nativeCLIStatus {
 		status.Value = n.text("cli_path_registered_badge")
 	case clitools.Missing:
 		status.Value = n.text("cli_path_missing_badge")
-		status.Action, status.Run = n.text("add_to_path"), func() { n.runCLITool(clitools.Register) }
+		status.Action, status.Operation = n.text("add_to_path"), clitools.Register
 		if n.cli.Registering() {
 			status.Action = n.text("processing")
 		}
@@ -152,6 +163,7 @@ func (n *nativeMain) runCLITool(action clitools.Action) {
 	if request == nil {
 		return
 	}
+	n.syncSettingsView()
 	go func() {
 		result := clitools.Execute(context.Background(), request, clitools.Operations{
 			Read: readNativeCLIInfo,
@@ -166,6 +178,7 @@ func (n *nativeMain) runCLITool(action clitools.Action) {
 		window.Update(func() {
 			if !window.IsDestroyed() {
 				n.cli.Complete(request, result)
+				n.syncSettingsView()
 			}
 		})
 	}()

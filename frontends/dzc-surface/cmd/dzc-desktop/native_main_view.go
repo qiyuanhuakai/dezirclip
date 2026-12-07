@@ -2,9 +2,9 @@ package main
 
 import (
 	"runtime"
-	"strconv"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
@@ -23,469 +23,560 @@ func (n *nativeMain) currentSurfaceOpacity() int {
 }
 
 func (n *nativeMain) mainKit() uikit.Kit {
-	return n.preset().Kit().WithInterfaceFont(nativeInterfaceFont(n.preferences)).
-		WithMonospaceFont(n.mainMonospaceFont()).
-		WithSurfaceOpacity(n.currentSurfaceOpacity())
+	kit := n.preset().Kit().WithInterfaceFont(nativeInterfaceFont(n.preferences)).
+		WithMonospaceFont(n.mainMonospaceFont())
+	if presentation := n.presentation; presentation != nil {
+		return kit.WithSurfaceOpacityReader(func() int { return presentation.surface.Get().opacity })
+	}
+	return kit.WithSurfaceOpacity(n.currentSurfaceOpacity())
 }
 
 const nativeAppearanceMotion = 160 * time.Millisecond
 
-var nativePanelEnter = ui.ElementTransition{
-	Duration: 140 * time.Millisecond,
-	Position: true,
-	Enter:    &ui.Motion{Y: 4, Opacity: 0.8},
-}
+var nativePanelEnter = style.Of(
+	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 140 * time.Millisecond}, Pose: true, Opacity: true}),
+	style.Enter(style.Y(4), style.Opacity(.8)),
+)
 
-var nativeSettingReveal = ui.ElementTransition{
-	Duration: nativeAppearanceMotion,
-	Position: true,
-	Enter:    &ui.Motion{Y: -4, Collapse: true},
-	Exit:     &ui.Motion{Y: -4, Collapse: true},
-}
+var nativeSettingReveal = style.Of(
+	ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: nativeAppearanceMotion}, Pose: true, Height: true}),
+	style.Enter(style.Y(-4), style.Collapse(true)), style.Exit(style.Y(-4), style.Collapse(true)),
+)
 
-func animateNativeChange(element ui.Element, key string, revision uint64, displayed *uint64) {
-	if revision == 0 {
+func animateNativeChange(element ui.Element, _ string, revision uint64, displayed *uint64) {
+	if revision == 0 || *displayed == revision {
 		return
 	}
-	if *displayed != revision {
-		*displayed = revision
-		element.Jump(key, 0.88)
-	}
-	if opacity := element.AnimateTo(key, 1, ui.Animation{Duration: nativeAppearanceMotion}); opacity < 1 {
-		element.Opacity(opacity)
-	}
+	*displayed = revision
+	element.Style(ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: nativeAppearanceMotion}, Opacity: true}),
+		style.Enter(style.Opacity(.88)))
 }
 
-func (n *nativeMain) view(c *ui.Context) {
-	n.queueCountVisible = false
-	hadEntryMenu := n.entryContext != nil
-	if hadEntryMenu {
-		n.entryContext.drawn = false
+func (n *nativeMain) view() {
+	c := ui.Current()
+	if n.presentation == nil {
+		n.presentation = newNativePresentation()
 	}
-	if n.shortcut != nil {
-		n.shortcut.rendered, n.shortcut.focusInRow = false, false
+	if n.historyScroll == nil {
+		n.historyScroll = ui.NewScrollState()
 	}
-	preset := n.preset()
-	kit := n.mainKit()
-	kit.Apply(c)
-	background := c.Theme().Background
-	var surfaceOpacity *int
-	if preset.SurfaceTint() != "" {
-		opacity := n.currentSurfaceOpacity()
-		surfaceOpacity = &opacity
-	}
-	var cornerRadius float32
-	if runtime.GOOS == "linux" && n.themeBase() != "retro" {
-		cornerRadius = float32(preset.Tokens().Radius)
-	}
-	if surfaceOpacity != nil || cornerRadius > 0 {
-		// The renderer clears to this color before painting the clipped shell.
-		palette := *c.Theme()
-		palette.Background = ui.Color{}
-		c.SetTheme(&palette)
-	}
-	n.list.List.Key = func(index int) any {
-		if index >= 0 && index < n.history.Count() {
-			return n.history.IDAt(index)
-		}
-		return nil
-	}
-	n.list.List.Label = func(index int) string {
-		if index >= 0 && index < n.history.Count() {
-			return nativeCardSummary(n.history.Row(index), n.language())
-		}
-		return ""
-	}
-	shell := ui.Box(c).Fill().Clip()
-	if cornerRadius > 0 {
-		shell.ClipInset(0, 0, 0, 0, cornerRadius)
-	}
-	queryFocused := false
+	n.syncNativeView()
+	presentation := n.presentation
+	shell := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
 	shell.Children(func() {
-		hasBackground := n.drawBackground(c, preset.Tokens().Radius)
-		if surfaceOpacity != nil {
-			if n.windows11 && !hasBackground {
-				background = preset.SystemBackdropBackground(*surfaceOpacity)
-			} else {
-				background = preset.WindowBackground(*surfaceOpacity)
+		ui.DynamicOn(presentation.appearance.Get, func(appearance nativeWindowAppearance) {
+			preset, kit := n.preset(), n.mainKit()
+			kit.Apply(c)
+			base, border := c.Theme().Background, c.Theme().Border
+			var radius float32
+			if runtime.GOOS == "linux" && appearance.base != "retro" {
+				radius = float32(preset.Tokens().Radius)
 			}
-		}
-		motion := time.Duration(-1)
-		if n.surfaceOpacityDraft == nil && time.Now().Before(n.appearanceMotionUntil) {
-			motion = nativeAppearanceMotion
-		}
-		main := ui.Column(c.Key("main-surface")).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-			Gap(6).Background(background).Radius(cornerRadius).
-			Transition(ui.ElementTransition{Colors: true, Duration: motion})
-		if n.preferences["app.show_app_border"] != "false" {
-			main.Border(1, c.Theme().Border)
-		}
-		main.Children(func() {
-			queryComposing := false
-			displayPinned := n.preferenceController.Displayed(nil, "app.window_pinned", strconv.FormatBool(n.pinned)) == "true"
-			pinIcon := "pin"
-			if displayPinned {
-				pinIcon = "unpin"
+			hasMaterial := preset.SurfaceTint() != ""
+			if hasMaterial || radius > 0 {
+				palette := *c.Theme()
+				palette.Background = style.Transparent
+				c.SetTheme(&palette)
 			}
-			pinLabel := n.text("native_keep_on_top")
-			if platform.NativeWayland() {
-				pinLabel = n.text("wayland_keep_window_visible")
-				if displayPinned {
-					pinLabel = n.text("unpin")
+			n.drawNativeSurface(c, kit, base, border, radius, hasMaterial, func(state nativeWindowSurface) style.Color {
+				if n.windows11 && state.bitmap == nil {
+					return preset.SystemBackdropBackground(state.opacity)
 				}
-			}
-			pin := uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: displayPinned, Run: n.togglePin,
-				Disabled: n.preferenceUnavailable("app.window_pinned")}
-			close := uikit.HeaderAction{Icon: "hide", Label: n.text("hide"), Run: n.hideWindow}
-			header := uikit.HeaderOptions{Title: "DezirClip", Actions: []uikit.HeaderAction{pin}, Draggable: true}
-			if n.showSettings {
-				header.Title = n.text("settings")
-				close.Run = n.closeSettings
-				close.Label = n.text("common_close")
-				close.Disabled = n.profile.Locked()
-				header.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"),
-					Disabled: close.Disabled, Run: n.closeSettings}
-			} else if n.showEmoji {
-				header.Title = n.text("emoji_tab")
-				header.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"), Run: n.closeEmoji, Disabled: n.mutating}
-			} else if n.tagLibrary != nil {
-				header.Title = n.text("tag_manager", "Tag manager")
-				header.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"), Run: n.closeTagLibrary, Disabled: n.mutating}
-			} else {
-				header.Actions = append(header.Actions, uikit.HeaderAction{Icon: "clear", Label: n.text("clear_history"),
-					Disabled: n.session == nil || n.mutating || n.history.Failed(), Run: n.openClearHistory})
-				if n.preferences["app.tag_manager_enabled"] != "false" {
-					header.Actions = append(header.Actions, uikit.HeaderAction{
-						Icon: "tag", Label: n.text("tags"), Run: n.openTagLibrary, Disabled: n.mutating,
-					})
-				}
-				if n.preferences["app.emoji_panel_enabled"] == "true" {
-					header.Actions = append(header.Actions, uikit.HeaderAction{
-						Icon: "emoji", Label: n.text("emoji_tab"), Run: n.openEmoji, Disabled: n.mutating,
-					})
-				}
-				header.Actions = append(header.Actions, uikit.HeaderAction{Icon: "settings", Label: n.text("settings"), Run: n.openSettings})
-				if n.focusSearch {
-					n.temporarySearch = true
-				}
-				if n.preferences["app.show_search_box"] != "false" || n.temporarySearch || n.query != "" {
-					header.Query, header.Placeholder, header.Filter = &n.query, n.text("search_placeholder", "Search clipboard…"), &n.kind
-					header.QueryPopup = func(input ui.Element) { n.tagSuggestionsView(c, input) }
-					header.Filters = []uikit.HeaderFilter{
-						{ID: "text", Label: n.text("type_text")}, {ID: "image", Label: n.text("native_images")},
-						{ID: "file", Label: n.text("native_files")}, {ID: "url", Label: n.text("type_url")},
-						{ID: "code", Label: n.text("type_code")}, {ID: "video", Label: n.text("type_video")},
-						{ID: "rich_text", Label: n.text("type_rich_text")},
-					}
-				}
-			}
-			header.Actions = append(header.Actions, close)
-			if header.QueryPopup == nil {
-				n.tagSuggestions.dismiss()
-				n.tagSuggestions.focused = false
-			}
-			if header.Query != nil {
-				header.FocusQuery = &n.focusSearch
-				header.OnQueryEdit = func(composing bool) { queryComposing = composing }
-				header.OnQueryKey = n.searchKey
-				header.QueryFocus = func(focused bool) { queryFocused = focused }
-			}
-			kit.Header(c.Key("window-header"), header)
-			width, _ := c.Size()
-			n.settingsWide = width >= nativeSplitWidth
-			if !n.settingsPaneVisible("about") {
-				n.drawBackgroundUpdate(c, kit)
-			}
-			kit.WindowContent(c.Key("window-content"), func() {
-				switch {
-				case n.showSettings:
-					n.settingsView(c, kit, surfaceOpacity)
-				case n.showEmoji:
-					n.emojiView(c)
-				case n.tagLibrary != nil:
-					n.tagLibraryView(c, kit, &queryFocused)
-				default:
-					n.editQuery(queryComposing)
-					n.historyView(c, kit, width)
-				}
+				return preset.WindowBackground(state.opacity)
 			})
-			n.sourceExclusions.FinishFrame()
-			n.customPrivacyRules.FinishFrame()
-			n.savePrivacyTexts(false)
-			if n.notice != "" {
-				ui.Text(c.Key("window-notice"), n.notice).Padding(4, 8).TextColor(c.Theme().TextMuted)
-			}
-			if n.history.Failed() && !n.historyCovered() {
-				ui.Row(c.Key("service-unavailable")).Padding(8).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Text(c, n.text("native_service_unavailable")).Grow(1).TextColor(c.Theme().Danger)
-					if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Clicked() {
-						n.prepare(n.resume)
-					}
-				})
+		})
+	})
+}
+
+func (n *nativeMain) drawNativeSurface(c *ui.Context, kit uikit.Kit, base, border style.Color, radius float32, material bool,
+	tint func(nativeWindowSurface) style.Color) {
+	presentation := n.presentation
+	backgroundScope := ui.NewMemo(func() historyScope { return presentation.surface.Get().scope })
+	surface := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Radius(radius), style.Overflow(style.Clip))
+	surface.Children(func() {
+		ui.Dynamic(func() {
+			backgroundScope.Get()
+			ui.Show(func() bool { return presentation.surface.Get().bitmap != nil }, func() {
+				picture := ui.Image(func() ui.ImageSource { return presentation.surface.Get().bitmap }).Fit(ui.Cover)
+				picture.Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Right(0), style.Bottom(0),
+					style.Opacity(func() float32 { return float32(presentation.surface.Get().backgroundOpacity) / 100 })).
+					PassThrough(true).ContentTransition(ui.ContentTransition{Animation: ui.Animation{Duration: nativeAppearanceMotion}})
+			})
+		})
+		main := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6), style.Radius(radius),
+			ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: nativeAppearanceMotion}, Colors: true}),
+			style.Background(func() style.Color {
+				if material {
+					return tint(presentation.surface.Get())
+				}
+				return base
+			}), style.Dynamic(func() style.Attr {
+				if presentation.surface.Get().bordered {
+					return style.Of(style.BorderWidth(1), style.BorderColor(border))
+				}
+				return style.BorderWidth(0)
+			}))
+		main.Children(func() {
+			n.drawNativeContent(c, kit, material)
+		})
+	})
+}
+
+func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceOpacity bool) {
+	presentation := n.presentation
+	var tagQueryFocused bool
+	header := uikit.HeaderOptions{Chrome: func() uikit.HeaderChrome { return n.nativeHeaderChrome(presentation.chrome.Get()) }}
+	n.bindClipboardSearch(c, kit, &header)
+	header.Filters = []uikit.HeaderFilter{
+		{ID: "text", Label: n.text("type_text")}, {ID: "image", Label: n.text("native_images")},
+		{ID: "file", Label: n.text("native_files")}, {ID: "url", Label: n.text("type_url")},
+		{ID: "code", Label: n.text("type_code")}, {ID: "video", Label: n.text("type_video")},
+		{ID: "rich_text", Label: n.text("type_rich_text")},
+	}
+	kit.Header(c, header)
+	size := c.Size()
+	ui.Watch(func() bool { return size.Get().Width >= nativeSplitWidth }, func(wide, _ bool) {
+		n.settingsWide = wide
+		n.syncSettingsView()
+		n.syncBackgroundUpdate()
+	})
+	n.drawBackgroundUpdate(c, kit, presentation.backgroundUpdate.Get)
+	kit.WindowContent(c, func() {
+		ui.Dynamic(func() {
+			switch presentation.pane.Get() {
+			case paneSettings:
+				var opacity *int
+				if hasSurfaceOpacity {
+					value := presentation.surface.Peek().opacity
+					opacity = &value
+				}
+				n.settingsView(c, kit, opacity)
+			case paneEmoji:
+				n.emojiView(c)
+			case paneTags:
+				n.tagLibraryView(c, kit, &tagQueryFocused)
+			default:
+				n.historyView(c, kit, func() float32 { return size.Get().Width })
 			}
 		})
 	})
-	if n.entryContext != nil && !n.entryContext.drawn {
-		n.entryContext = nil
+	ui.Show(func() bool { return presentation.status.Get().notice != "" }, func() {
+		ui.Text(func() string { return presentation.status.Get().notice }).
+			Style(style.Padding(4, 8), style.TextColor(style.Palette.TextMuted))
+	})
+	ui.Show(func() bool { return presentation.status.Get().failed && presentation.pane.Get() == paneHistory }, func() {
+		ui.Row().Style(style.Padding(8), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Text(n.text("native_service_unavailable")).Style(style.Grow(1), style.TextColor(style.Palette.Danger))
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).OnClick(n.viewAction(func() { n.prepare(n.resume) }))
+		})
+	})
+	ui.Dynamic(func() {
+		presentation.pane.Get()
+		n.historyShortcuts(&tagQueryFocused)
+	})
+	ui.Dynamic(func() { n.drawNativeDialogs(c, kit, presentation.dialogs.Get()) })
+}
+
+func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) uikit.HeaderChrome {
+	pinIcon, pinLabel := "pin", n.text("native_keep_on_top")
+	if state.pinned {
+		pinIcon = "unpin"
 	}
-	if n.menu.Active() {
-		kit.ContextMenu(c, &n.menu, n.text("common_close"))
-	} else if !hadEntryMenu && n.entryContext == nil {
-		n.historyShortcuts(c, queryFocused)
-	}
-	if confirmation := n.history.ClearConfirmation(); confirmation != nil {
-		open := true
-		confirmNativeCommand(c.Key("clear-history-confirmation"), kit, &open, n.text("clear_confirm_title"), n.text("clear_confirm_message"),
-			n.text("common_cancel"), n.text("common_confirm"), func() { n.clearHistory(confirmation) })
-		if !open {
-			n.history.CancelClear(confirmation)
+	if platform.NativeWayland() {
+		pinLabel = n.text("wayland_keep_window_visible")
+		if state.pinned {
+			pinLabel = n.text("unpin")
 		}
 	}
-	if n.tags != nil {
-		n.tagEditorView(c, kit, n.tags)
+	pin := uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: state.pinned, Disabled: state.lockPin, Run: n.viewAction(n.togglePin)}
+	close := uikit.HeaderAction{Icon: "hide", Label: n.text("hide"), Run: n.viewAction(n.hideWindow)}
+	chrome := uikit.HeaderChrome{Title: "DezirClip", Actions: []uikit.HeaderAction{pin}, Draggable: true}
+	back := func(title string, disabled bool, run func()) {
+		chrome.Title = title
+		chrome.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"), Disabled: disabled, Run: n.viewAction(run)}
+	}
+	switch state.pane {
+	case paneSettings:
+		back(n.text("settings"), state.locked, n.closeSettings)
+		close.Run, close.Label, close.Disabled = n.viewAction(n.closeSettings), n.text("common_close"), state.locked
+	case paneEmoji:
+		back(n.text("emoji_tab"), state.busy, n.closeEmoji)
+	case paneTags:
+		back(n.text("tag_manager", "Tag manager"), state.busy, n.closeTagLibrary)
+	default:
+		chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "clear", Label: n.text("clear_history"),
+			Disabled: state.lockClear, Run: n.viewAction(n.openClearHistory)})
+		if state.showTags {
+			chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "tag", Label: n.text("tags"),
+				Disabled: state.busy, Run: n.viewAction(n.openTagLibrary)})
+		}
+		if state.showEmoji {
+			chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "emoji", Label: n.text("emoji_tab"),
+				Disabled: state.busy, Run: n.viewAction(n.openEmoji)})
+		}
+		chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "settings", Label: n.text("settings"), Run: n.viewAction(n.openSettings)})
+	}
+	chrome.Actions = append(chrome.Actions, close)
+	return chrome
+}
+
+func (n *nativeMain) drawNativeDialogs(c *ui.Context, kit uikit.Kit, dialogs nativeWindowDialogs) {
+	if request := dialogs.clear; request != nil {
+		confirmNativeCommand(c, kit, n.text("clear_confirm_title"), n.text("clear_confirm_message"), n.text("common_cancel"),
+			n.text("common_confirm"), n.viewAction(func() { n.clearHistory(request) }),
+			n.viewAction(func() { n.history.CancelClear(request) }))
+	}
+	if dialogs.tags != nil {
+		n.tagEditorView(c, kit, dialogs.tags)
 	}
 	if tags := n.tagLibrary; tags != nil {
-		if tags.entryDelete != nil {
+		if dialogs.entryDelete != nil {
 			n.tagEntryDeleteDialog(c, kit, tags)
 		}
-		if tags.dialog != nil {
+		if dialogs.tagDialog != nil {
 			n.tagLibraryDialog(c, kit, tags)
 		}
-		if tags.batch.pending != nil {
+		if dialogs.tagBatch != nil {
 			n.tagBatchDialog(c, kit, tags)
 		}
 	}
-	if n.backup != nil {
-		n.backupView(c, kit, n.backup)
+	if dialogs.backup != nil {
+		n.backupView(c, kit, dialogs.backup)
 	}
-	if n.editor != nil {
-		n.entryEditorView(c, kit, n.editor)
+	if dialogs.editor != nil {
+		n.entryEditorView(c, kit, dialogs.editor)
 	}
-	if n.qr != nil {
-		n.qrView(c, kit, n.qr)
+	if dialogs.qr != nil {
+		n.qrView(c, kit, dialogs.qr)
 	}
-	if n.privacyDialog != nil {
-		n.privacyDialogView(c, kit, n.privacyDialog)
+	if dialogs.privacy != nil {
+		n.privacyDialogView(c, kit, dialogs.privacy)
 	}
-	if form := n.shortcut; form != nil && form.open {
-		// X11 may briefly move widget focus while releasing the captured shortcut.
-		lostFocus := !form.received && form.focused && !form.focusInRow && !form.focus
-		if !form.rendered || lostFocus {
-			n.cancelShortcut()
-		}
-		form.focused = form.focusInRow
+	if reset := dialogs.reset; reset != nil {
+		confirmNativeCommand(c, kit, n.text("reset_defaults"), n.text("reset_confirm"), n.text("common_cancel"),
+			n.text("common_confirm"), n.viewAction(func() { n.confirmSettingsReset(reset) }),
+			n.viewAction(func() { n.preferenceController.CancelReset(reset) }))
 	}
-	if reset := n.preferenceController.ResetConfirmation(); n.showSettings && reset != nil {
-		open := true
-		confirmNativeCommand(c.Key("reset-settings-confirmation"), kit, &open, n.text("reset_defaults"), n.text("reset_confirm"),
-			n.text("common_cancel"), n.text("common_confirm"), func() { n.confirmSettingsReset(reset) })
-		if !open {
-			n.preferenceController.CancelReset(reset)
-		}
+	if dialogs.restartExplorer {
+		confirmNativeCommand(c, kit, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"), n.text("common_cancel"),
+			n.text("common_confirm"), n.viewAction(n.confirmWinV), n.viewAction(n.winV.CancelConfirmation))
 	}
-	if n.showSettings && n.winV.View(n.winVScope()).Confirming {
-		open := true
-		confirmNativeCommand(c.Key("restart-explorer-confirmation"), kit, &open, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"),
-			n.text("common_cancel"), n.text("common_confirm"), n.confirmWinV)
-		if !open {
-			n.winV.CancelConfirmation()
-		}
-	} else if !n.showSettings {
-		n.winV.CancelConfirmation()
-	}
-	if candidate, confirming := n.updater.Confirmation(); n.settingsPaneVisible("about") && confirming {
-		open := true
-		confirmNativeCommand(c.Key("update-confirmation"), kit, &open, n.text("updater_confirm_title")+" v"+candidate.Version, n.text("updater_confirm_message"),
-			n.text("updater_cancel"), n.text("updater_confirm_install"), func() { n.installUpdate(candidate) })
-		if !open {
-			n.updater.CancelConfirmation()
-		}
+	if candidate, pending := n.updater.Confirmation(); pending && dialogs.updateVersion != "" {
+		confirmNativeCommand(c, kit, n.text("updater_confirm_title")+" v"+dialogs.updateVersion, n.text("updater_confirm_message"),
+			n.text("updater_cancel"), n.text("updater_confirm_install"), n.viewAction(func() { n.installUpdate(candidate) }),
+			n.viewAction(n.updater.CancelConfirmation))
 	}
 }
 
-func confirmNativeCommand(c *ui.Context, kit uikit.Kit, open *bool, title, message, cancel, accept string, confirm func()) {
+func confirmNativeCommand(c *ui.Context, kit uikit.Kit, title, message, cancel, accept string, confirm, dismiss func()) {
+	open := ui.NewSignal(true)
+	confirmed := false
 	kit.Confirmation(c, open, uikit.ConfirmationOptions{
 		DialogViewOptions: uikit.DialogViewOptions{Title: title, Layout: uikit.ConfirmationDialog},
 		Message:           message, CancelLabel: cancel, ConfirmLabel: accept,
-		Confirm: func() { *open = false; confirm() },
+		Confirm: func() {
+			confirmed = true
+			open.Set(false)
+			confirm()
+		},
+	})
+	ui.Watch(open.Get, func(visible, _ bool) {
+		if !visible && !confirmed {
+			dismiss()
+		}
 	})
 }
 
-func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width float32) {
-	if n.private {
-		ui.Row(c.Key("privacy-session-status")).FillWidth().Gap(8).Padding(4, 8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, n.text("privacy_session_active")).TextColor(c.Theme().TextMuted).Grow(1).Wrap()
-			kit.Button(c, uikit.ButtonOptions{
-				Label: n.text("privacy_session_end"), Disabled: n.session == nil || n.mutating,
-			}).OnClick(func() { n.changePrivateSession(false) })
+func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width func() float32) {
+	state := n.presentation.status
+	ui.Show(func() bool { return state.Get().private }, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(4, 8), style.Align(style.Center)).Children(func() {
+			ui.Text(n.text("privacy_session_active")).Style(style.TextColor(style.Palette.TextMuted), style.Grow(1), style.Wrap(true))
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("privacy_session_end")}).
+				Disabled(func() bool { value := state.Get(); return !value.connected || value.busy }).
+				OnClick(n.viewAction(func() { n.changePrivateSession(false) }))
 		})
-	}
-	if n.clipboardImport && !n.private {
-		ui.Row(c.Key("foreground-clipboard-action")).FillWidth().Padding(4, 8).Children(func() {
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("wayland_import_clipboard"), Disabled: n.clipboardImporter.Pending() || n.session == nil}).
-				OnClick(n.importForegroundClipboard)
+	})
+	ui.Show(func() bool { value := state.Get(); return value.canImport && !value.private }, func() {
+		ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("wayland_import_clipboard")}).
+				Disabled(func() bool { value := state.Get(); return value.importBusy || !value.connected }).
+				OnClick(n.viewAction(n.importForegroundClipboard))
 		})
-	}
-	ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-		if n.preferences["app.show_app_border"] != "false" {
-			width -= 2
+	})
+	n.drawHistoryRows(c, kit, func() float32 {
+		value := width()
+		if n.presentation.surface.Get().bordered {
+			value -= 2
 		}
-		n.historyRows(c, kit, width)
+		return max(0, value)
 	})
 }
 
 func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
-	generation := n.history.Generation()
+	n.drawHistoryRows(c, kit, func() float32 { return width })
+}
+
+func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() float32) {
+	presentation := n.presentation
+	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
+	ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+		viewport := kit.HistoryListWithPageKey(&n.list, uikit.HistoryListOptions{
+			Items: func() []any {
+				presentation.history.Get()
+				ids := make([]any, n.history.Count())
+				for index := range ids {
+					ids[index] = n.history.IDAt(index)
+				}
+				return ids
+			},
+			Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
+			LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"),
+			Loading: func() bool { presentation.history.Get(); return n.history.Reading() },
+			HasMore: func() bool {
+				presentation.history.Get()
+				return n.history.HasMore() && !n.history.Failed()
+			},
+			Compact: n.preferences["app.compact_mode"] == "true", NoRowGap: n.tagLibrary != nil,
+			OnLoadMore: n.loadPage,
+			Row: func(cell ui.ListRow) {
+				ui.Dynamic(func() {
+					presentation.history.Get()
+					index := cell.Index()
+					if index < 0 || index >= n.history.Count() {
+						return
+					}
+					row := presentation.mountHistoryRow(n.history.IDAt(index))
+					ui.Dynamic(func() {
+						row.Get()
+						busy.Get()
+						presentation.historyLayout.Get()
+						n.drawHistoryRow(c, kit, cell, width())
+					})
+				})
+			},
+		}, func() patterns.PageKey {
+			presentation.history.Get()
+			return patterns.PageKey{Revision: n.history.Generation(), Position: uint64(n.history.Count())}
+		})
+		list := n.list.List
+		list.Style(style.Gap(func() float32 {
+			presentation.historyLayout.Get()
+			if n.tagLibrary != nil {
+				return 0
+			}
+			if n.preferences["app.compact_mode"] == "true" {
+				return 2
+			}
+			return 4
+		}))
+		ui.Watch(func() uint64 {
+			presentation.history.Get()
+			if n.history.Count() == 0 {
+				return 0
+			}
+			return presentation.historyLayout.Get()
+		}, func(revision, _ uint64) {
+			animateNativeChange(list.Element, "history-layout", revision, &n.shownHistoryLayout)
+		})
+		list.Select(presentation.selected).
+			RowLabel(func(item any) string {
+				if index := n.historyIndex(item); index >= 0 {
+					return nativeCardSummary(n.history.Row(index), n.language())
+				}
+				return ""
+			}).OnActivate(func(item any) {
+			if index := n.historyIndex(item); index >= 0 {
+				n.history.SelectIndex(index)
+				n.activateSelectedHistory()
+				n.syncNativeView()
+			}
+		})
+		list.TrackScroll(n.historyScroll)
+		ui.Watch(presentation.selected.Get, func(item, _ any) {
+			if index := n.historyIndex(item); index >= 0 && index != n.history.SelectedIndex() {
+				n.history.SelectIndex(index)
+			}
+		})
+		viewport.OnScroll(n.historyWheel).OnKey(func(event ui.KeyEvent) bool {
+			batch := n.activeTagBatch()
+			if batch != nil && n.tagBatchKey(batch, event) {
+				n.syncNativeView()
+				return true
+			}
+			return false
+		})
+		ui.Watch(func() [2]int {
+			presentation.history.Get()
+			n.historyScroll.Y()
+			n.historyScroll.MaxY()
+			first, last := list.Visible()
+			return [2]int{first, last}
+		}, func(bounds, _ [2]int) {
+			n.pruneProtectedRows(bounds[0], bounds[1])
+			n.pruneOCRPreview(bounds[0], bounds[1])
+		})
+		ui.Watch(presentation.focusList.Get, func(focus, _ bool) {
+			if focus && (n.activeTagBatch() == nil || n.history.SelectedIndex() < 0 || n.history.SelectedIndex() >= n.history.Count()) {
+				list.Focus()
+				n.focusList = false
+				presentation.focusList.Set(false)
+			}
+		})
+		if n.preferences["app.show_scroll_top_button"] != "false" {
+			ui.Show(func() bool { return n.historyScroll.Y() > 0 }, func() {
+				kit.ScrollToTopButton(c, n.text("scroll_to_top", "Scroll to top")).
+					Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).
+					OnClick(func() { list.ScrollTo(0, style.Start) })
+			})
+		}
+	})
+}
+
+func (n *nativeMain) historyIndex(item any) int {
+	id, ok := item.(int64)
+	if !ok {
+		return -1
+	}
+	for index := range n.history.Count() {
+		if n.history.IDAt(index) == id {
+			return index
+		}
+	}
+	return -1
+}
+
+func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRow, width float32) {
+	index, generation := cell.Index(), n.history.Generation()
+	if index < 0 || index >= n.history.Count() {
+		return
+	}
+	row := n.history.Row(index)
+	if nativeConcealed(row) {
+		n.revealTaggedRow(row, generation)
+	}
+	batch := n.activeTagBatch()
+	protected := n.protectedBody(row)
+	if batch != nil && n.disclosure.BatchAt(n.protectionScope(generation)) == nil {
+		protected = nil
+	}
+	summary, placeholder := n.cardPresentation(row, protected)
+	contentVisible := !nativeConcealed(row) || protected != nil
 	compact := n.preferences["app.compact_mode"] == "true"
 	itemSize, tagSize := nativeItemSize.value(n.preferences), nativeTagSize.value(n.preferences)
-	first, last := n.list.List.Visible()
-	n.pruneProtectedRows(first, last)
-	n.pruneOCRPreview(first, last)
-	batch := n.activeTagBatch()
-	reorderPins := batch == nil && n.canReorderVisiblePins()
-	draggingPin := false
-	var hovered protocol.DesktopEntry
-	var hoverBounds ui.Rect
-	initialSelection := n.history.SelectedIndex()
-	n.listSelection = initialSelection
-	n.list.List.Selected = &n.listSelection
-	list := kit.HistoryListWithPageKey(c, &n.list, uikit.HistoryListOptions{
-		Count: n.history.Count(), Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
-		LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"), Loading: n.history.Reading(), HasMore: n.history.HasMore() && !n.history.Failed(),
-		Compact:    compact,
-		NoRowGap:   n.tagLibrary != nil,
-		OnLoadMore: n.loadPage,
-		Row: func(cell ui.ListRow) {
-			if generation != n.history.Generation() || cell.Index >= n.history.Count() {
-				return
-			}
-			row := n.history.Row(cell.Index)
-			if nativeConcealed(row) {
-				n.revealTaggedRow(row, generation)
-			}
-			protected := n.protectedBody(row)
-			if batch != nil && n.disclosure.BatchAt(n.protectionScope(generation)) == nil {
-				protected = nil
-			}
-			summary, placeholder := n.cardPresentation(row, protected)
-			contentVisible := !nativeConcealed(row) || protected != nil
-			options := uikit.ItemCardOptions{
-				Heading: row.SourceApp, Detail: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
-				Placeholder: placeholder, Marked: row.IsPinned, Compact: compact, Muted: !contentVisible,
-				Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
-				Rich: n.cardRichText(row, protected), Media: n.cardBody(cell.Context, kit, row, protected, compact, float32(itemSize)),
-				Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
-			}
-			if batch != nil {
-				focus := n.focusList && cell.Index == n.history.SelectedIndex()
-				selectionLabel := summary
-				if selectionLabel == "" {
-					selectionLabel = placeholder
-				}
-				kit.SelectableItemCard(cell.Context, options, controls.RowSelection{
-					TargetLabel: selectionLabel,
-					Label:       n.text("tag_select_entry") + ": " + selectionLabel,
-					Checked:     batch.model.Includes(row.Id), Disabled: row.Id <= 0 || !n.tagBatchReady(batch),
-					Focus: focus, OnToggle: func() { n.toggleTagBatchRow(batch, row.Id, generation) },
-					OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index, key) },
-				})
-				if focus {
-					n.focusList = false
-				}
-				return
-			}
-			pinLabel := n.text("pin", "Pin entry")
-			pinIcon := "pin"
-			if row.IsPinned {
-				pinLabel = n.text("unpin", "Unpin entry")
-				pinIcon = "unpin"
-			}
-			actions := make([]uikit.HeaderAction, 0, 6)
-			if entryedit.SupportsKind(row.ContentType) && contentVisible {
-				actions = append(actions, uikit.HeaderAction{Icon: "edit", Label: n.text("edit_item"),
-					Disabled: !n.canOpenHistoryDialog(),
-					Run:      func() { n.editHistoryEntry(row, generation) }})
-			}
-			if nativeConcealed(row) {
-				actions = append(actions, n.protectedRowAction(row, generation))
-			}
-			actions = append(actions,
-				uikit.HeaderAction{Icon: "open", Label: n.text("open"), Disabled: n.mutating || !contentVisible || row.Id <= 0,
-					Run: func() { n.rowAction(row, generation, history.Open) }},
-				uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
-					Run: func() { n.rowAction(row, generation, history.TogglePin) }},
-				uikit.HeaderAction{Icon: "tag", Label: n.text("native_edit_tags"), Active: len(row.Tags) != 0, Disabled: !n.canOpenHistoryDialog(),
-					Run: func() { n.editTags(row, generation) }},
-				uikit.HeaderAction{Icon: "hide", Label: n.text("delete", "Delete entry"), Disabled: n.mutating,
-					Run: func() { n.requestRowDeletion(row, generation) }},
-			)
-			status, details := n.cardOCR(cell.Context, kit, row, protected, generation)
-			options.Selected, options.First = cell.Selected(), cell.Index == first
-			options.MetaTrailing, options.Details = status, details
-			options.Reorder = n.pinReorderGrip(row, cell.Index, generation, reorderPins, func() { draggingPin = true })
-			options.Activate = func() {
-				if n.fileGesture.takeClick(row.Id) {
-					return
-				}
-				n.rowAction(row, generation, history.Paste)
-				n.resetPreviewSelection()
-			}
-			options.Actions = actions
-			var card ui.Element
-			if n.tagLibrary != nil {
-				card = kit.InsetItemCard(cell.Context, options)
-			} else {
-				card = kit.ItemCard(cell.Context, options)
-			}
-			if reorderPins && row.Id > 0 && row.IsPinned {
-				draggingPin = n.pinDropTarget(cell.Context, card, row, generation) || draggingPin
-			}
-			n.entryMenu(cell.Context, kit, card, row, generation)
-			if nativeFileCard(row) && (!nativeConcealed(row) || protected != nil) {
-				card.HandleInput(func(event ui.InputEvent) bool { return n.fileCardInput(event, row, generation) })
-			}
-			if card.Hovered() {
-				hovered, hoverBounds = row, card.Bounds()
-			}
-			if cell.Selected() && n.keyboard {
-				n.previewKeyboardRow(row, generation, card.Bounds())
-			}
-		},
-	}, patterns.PageKey{Revision: generation, Position: uint64(n.history.Count())})
-	if n.history.Count() != 0 {
-		// A setting may change the layout while this list is behind Settings.
-		animateNativeChange(list, "history-layout", n.historyLayoutRevision, &n.shownHistoryLayout)
+	options := uikit.ItemCardOptions{
+		Heading: row.SourceApp, Detail: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
+		Placeholder: placeholder, Marked: row.IsPinned, Compact: compact, Muted: !contentVisible,
+		Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
+		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, kit, row, protected, compact, float32(itemSize)),
+		Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
 	}
-	list.TrackScroll(&n.historyScroll).HandleInput(func(event ui.InputEvent) bool {
-		if batch != nil && n.tagBatchKey(batch, event) {
-			return true
+	if batch != nil {
+		tags := n.tagLibrary
+		toggle := func() { n.toggleTagBatchRow(batch, row.Id, generation) }
+		selectionLabel := summary
+		if selectionLabel == "" {
+			selectionLabel = placeholder
 		}
-		return n.historyWheel(event)
-	})
-	if reorderPins {
-		_, over := ui.DragOver[nativePinSource](list)
-		draggingPin = draggingPin || over
+		ui.Column().Style(style.Width(style.Fill)).OnShortcut(0, ui.KeyEnter, toggle).Children(func() {
+			kit.SelectableItemCard(c, options, controls.RowSelection{
+				TargetLabel: selectionLabel, Label: n.text("tag_select_entry") + ": " + selectionLabel,
+				Checked:    func() bool { tags.watch(); return batch.model.Includes(row.Id) },
+				Disabled:   func() bool { n.presentation.status.Get(); return row.Id <= 0 || !n.tagBatchReady(batch) },
+				Focus:      func() bool { return n.presentation.focusList.Get() && cell.Selected() },
+				OnToggle:   toggle,
+				OnNavigate: func(key ui.Key) { n.navigateTagBatchRow(cell.Index(), key); n.syncNativeView() },
+			})
+		})
+		return
 	}
-	if draggingPin {
+	options.Actions = n.historyCardActions(row, generation, contentVisible)
+	status, details := n.cardOCR(c, kit, row, protected, generation)
+	first := 0
+	if n.list.List != nil {
+		first, _ = n.list.List.Visible()
+	}
+	options.Selected, options.First = cell.Selected(), index == first
+	options.MetaTrailing, options.Details = status, details
+	reorderPins := n.canReorderVisiblePins()
+	options.Reorder = n.pinReorderGrip(row, index, generation, reorderPins, func() {
 		n.hover.reset()
 		n.closePreview()
-	} else {
-		n.hoverPreview(hovered, generation, hoverBounds)
-	}
-	// Rows can also dispatch selection directly through the keyboard adapter.
-	if n.history.Generation() == generation && n.listSelection != initialSelection && n.history.SelectedIndex() == initialSelection {
-		n.history.SelectIndex(n.listSelection)
-	}
-	if n.focusList && (batch == nil || n.history.SelectedIndex() < 0 || n.history.SelectedIndex() >= n.history.Count()) {
-		list.Focus()
-		n.focusList = false
-	}
-	if list.Submitted() && n.history.SelectedIndex() >= 0 && n.history.SelectedIndex() < n.history.Count() {
-		n.activateSelectedHistory()
-	}
-	if first > 0 && !draggingPin && n.preferences["app.show_scroll_top_button"] != "false" {
-		if kit.ScrollToTopButton(c, n.text("scroll_to_top", "Scroll to top")).Absolute().Right(16).Bottom(16).Clicked() {
-			n.list.List.ScrollTo(0, ui.Start)
+	})
+	options.Activate = n.viewAction(func() {
+		if !n.fileGesture.takeClick(row.Id) {
+			n.rowAction(row, generation, history.Paste)
+			n.resetPreviewSelection()
+		}
+	})
+	var card ui.Element
+	buildCard := func() {
+		if n.tagLibrary != nil {
+			card = kit.InsetItemCard(c, options)
+		} else {
+			card = kit.ItemCard(c, options)
 		}
 	}
+	var hoverTarget ui.Element
+	if compact {
+		hoverTarget = ui.Box().Style(style.Width(style.Fill)).PassThrough(true)
+		hoverTarget.Children(buildCard)
+	} else {
+		buildCard()
+		hoverTarget = card
+	}
+	if reorderPins && row.Id > 0 && row.IsPinned {
+		n.pinDropTarget(c, card, row, generation)
+	}
+	n.entryMenu(c, kit, card, row, generation)
+	if nativeFileCard(row) && contentVisible {
+		card.OnPointer(func(event ui.PointerEvent) { n.fileCardPointer(event, row, generation) })
+	}
+	hoverTarget.OnHover(func(hovered bool) {
+		if hovered {
+			n.hoverPreview(row, generation, card.Bounds())
+		} else if n.hover.row.Id == row.Id {
+			n.hoverPreview(protocol.DesktopEntry{}, generation, ui.Rect{})
+		}
+	})
+	ui.Watch(func() ui.Rect {
+		if cell.Selected() {
+			size := card.Size().Get()
+			if size.Width > 0 && size.Height > 0 {
+				return card.Bounds()
+			}
+		}
+		return ui.Rect{}
+	}, func(bounds, _ ui.Rect) {
+		if n.keyboard && bounds.W > 0 && bounds.H > 0 {
+			n.previewKeyboardRow(row, generation, bounds)
+		}
+	})
+}
+
+func (n *nativeMain) historyCardActions(row protocol.DesktopEntry, generation uint64, visible bool) []uikit.HeaderAction {
+	pinIcon, pinLabel := "pin", n.text("pin", "Pin entry")
+	if row.IsPinned {
+		pinIcon, pinLabel = "unpin", n.text("unpin", "Unpin entry")
+	}
+	actions := make([]uikit.HeaderAction, 0, 6)
+	if entryedit.SupportsKind(row.ContentType) && visible {
+		actions = append(actions, uikit.HeaderAction{Icon: "edit", Label: n.text("edit_item"),
+			Disabled: !n.canOpenHistoryDialog(), Run: n.viewAction(func() { n.editHistoryEntry(row, generation) })})
+	}
+	if nativeConcealed(row) {
+		action := n.protectedRowAction(row, generation)
+		action.Run = n.viewAction(action.Run)
+		actions = append(actions, action)
+	}
+	return append(actions,
+		uikit.HeaderAction{Icon: "open", Label: n.text("open"), Disabled: n.mutating || !visible || row.Id <= 0,
+			Run: n.viewAction(func() { n.rowAction(row, generation, history.Open) })},
+		uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
+			Run: n.viewAction(func() { n.rowAction(row, generation, history.TogglePin) })},
+		uikit.HeaderAction{Icon: "tag", Label: n.text("native_edit_tags"), Active: len(row.Tags) != 0, Disabled: !n.canOpenHistoryDialog(),
+			Run: n.viewAction(func() { n.editTags(row, generation) })},
+		uikit.HeaderAction{Icon: "hide", Label: n.text("delete", "Delete entry"), Disabled: n.mutating,
+			Run: n.viewAction(func() { n.requestRowDeletion(row, generation) })},
+	)
 }

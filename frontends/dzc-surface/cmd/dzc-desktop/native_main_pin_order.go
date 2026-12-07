@@ -67,27 +67,44 @@ func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, genera
 	}
 }
 
-func (n *nativeMain) pinDropTarget(c *ui.Context, card ui.Element, row protocol.DesktopEntry, generation uint64) bool {
-	_, y, _ := card.PointerPosition()
-	before := y < card.Bounds().H/2
-	valid := func(source nativePinSource) bool {
-		return !n.mutating && !n.history.Failed() && source.id != row.Id && source.generation == generation
+func (n *nativeMain) pinDropTarget(c *ui.Context, card ui.Element, row protocol.DesktopEntry, generation uint64) {
+	type dropMarker struct {
+		visible, before bool
 	}
-	source, over := ui.DragOver[nativePinSource](card)
-	if over && valid(source) {
-		accent := c.Theme().Accent
-		card.DrawOver(func(p *ui.Painter, r ui.Rect) {
+	marker := ui.NewSignal(dropMarker{})
+	valid := func(source nativePinSource) bool {
+		return !n.mutating && !n.history.Failed() && source.id != row.Id &&
+			source.generation == generation && generation == n.history.Generation()
+	}
+	before := func(at ui.Point) bool {
+		bounds := card.Bounds()
+		return at.Y < bounds.Y+bounds.H/2
+	}
+	card.OnDragMove(func(source nativePinSource, at ui.Point) {
+		marker.Set(dropMarker{valid(source), before(at)})
+	}).OnDragOver(func(_ nativePinSource, over bool) {
+		if !over {
+			marker.Set(dropMarker{})
+		}
+	}).OnDrop(func(source nativePinSource, at ui.Point) {
+		marker.Set(dropMarker{})
+		if valid(source) {
+			n.movePinnedRow(source, row.Id, before(at), false)
+			n.syncNativeView()
+		}
+	})
+	ui.Watch(marker.Get, func(_, _ dropMarker) { card.Repaint() })
+	accent := c.Theme().Accent
+	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		state := marker.Peek()
+		if state.visible {
 			top := r.Y
-			if !before {
+			if !state.before {
 				top += r.H - 2
 			}
 			p.Fill(ui.Rect{X: r.X + 5, Y: top, W: max(0, r.W-10), H: 2}, accent, 1)
-		})
-	}
-	if source, dropped := ui.Drop[nativePinSource](card); dropped && valid(source) {
-		n.movePinnedRow(source, row.Id, before, false)
-	}
-	return over
+		}
+	})
 }
 
 func (n *nativeMain) movePinnedRow(source nativePinSource, anchor int64, before, keyboard bool) {

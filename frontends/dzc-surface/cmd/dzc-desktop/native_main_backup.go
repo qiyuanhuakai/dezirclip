@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
@@ -21,34 +22,44 @@ func (n *nativeMain) backupAuthority() backuprestore.Authority {
 
 func (n *nativeMain) closeBackup() {
 	if form := n.backup; form != nil {
-		form.Close()
 		n.backup = nil
+		form.Close()
 	}
 }
 
 func (n *nativeMain) dataSettings(c *ui.Context) {
 	n.profileSettings(c)
-	ready := n.session != nil && n.history.State().ServiceInstanceId != "" && !n.mutating
+	unavailable := nativeSettingsValue(n, func() bool {
+		return n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating || n.private
+	})
+	private := nativeSettingsValue(n, func() bool { return n.private })
 	kit := n.mainKit()
 	kit.SettingsDataActions(c, func() {
-		if kit.SettingsDataAction(c, n.text("data.export.title"), "export", !ready || n.private).Clicked() {
+		kit.SettingsDataAction(c, n.text("data.export.title"), "export", false).
+			Disabled(unavailable).OnClick(n.viewAction(func() {
 			n.backup = native.NewBackupExportDialog(n.backupAuthority())
 			n.notice = ""
-		}
-		if kit.SettingsDataAction(c, n.text("data.import.title"), "import", !ready || n.private).Clicked() {
+		}))
+		kit.SettingsDataAction(c, n.text("data.import.title"), "import", false).
+			Disabled(unavailable).OnClick(n.viewAction(func() {
 			n.backup = native.NewBackupRestoreDialog()
 			n.notice = ""
-		}
+		}))
 	})
-	if n.private {
-		ui.Text(c, n.text("native_backup_private")).TextColor(c.Theme().TextMuted).Wrap()
-	}
+	ui.Show(private, func() {
+		ui.Text(n.text("native_backup_private")).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+	})
 }
 
 func (n *nativeMain) backupView(c *ui.Context, kit uikit.Kit, form *native.BackupDialog) {
-	if !form.View(c, kit, n.text, n.mutating, func(title string) { n.chooseBackupFile(form, title) }, func() { n.submitBackup(form) }) {
-		n.closeBackup()
-	}
+	ui.DynamicOn(form.Open, func(open bool) {
+		if n.backup != form {
+			return
+		}
+		if !open || !form.View(c, kit, n.text, n.mutating, func(title string) { n.chooseBackupFile(form, title) }, func() { n.submitBackup(form) }) {
+			n.closeBackup()
+		}
+	})
 }
 
 func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
@@ -66,7 +77,7 @@ func (n *nativeMain) chooseBackupFile(form *native.BackupDialog, title string) {
 	go func() {
 		path, err := native.PickBackupFile(window, title, language.text, selection.Restoring, selection.Encrypted)
 		endDialog()
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			n.mutating = false
 			if n.backup != form {
 				return
@@ -118,7 +129,7 @@ func (n *nativeMain) inspectFocusedBackup() {
 		result, err := library.InspectBackup(ctx, protocol.BackupPreviewParams{
 			Path: target.Path, ServiceInstanceId: target.HostInstanceID, ExpectedEpoch: target.Epoch,
 		})
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			n.mutating = false
 			if n.backup == form {
 				if !platform.WindowFocused(window) {
@@ -151,7 +162,7 @@ func (n *nativeMain) submitBackup(form *native.BackupDialog) {
 		} else {
 			receipt, err = library.ImportBackup(ctx, request.Import.Params())
 		}
-		n.update(session, func() {
+		n.updateDialog(session, func() {
 			n.mutating = false
 			if n.backup != form {
 				return

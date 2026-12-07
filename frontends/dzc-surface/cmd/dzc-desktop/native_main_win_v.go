@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -30,29 +31,33 @@ func (n *nativeMain) winVSettings(c *ui.Context, kit uikit.Kit) {
 	if runtime.GOOS != "windows" || n.system == nil {
 		return
 	}
-	scope := n.winVScope()
-	state := n.winV.View(scope)
-	if !state.Known && !state.Failed {
-		n.loadWinVStatus()
-	}
-	enabled := state.Enabled
-	if !state.Known {
-		enabled = n.preferences[winv.Setting] == "true"
-	}
-	ui.Column(c.Key(winv.Setting)).ColumnSpan(-1).Gap(6).Children(func() {
+	state := nativeSettingsValue(n, func() winv.View { return n.winV.View(n.winVScope()) })
+	available := nativeSettingsValue(n, func() bool { return n.session != nil })
+	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
+	enabled := nativeSettingsValue(n, func() bool {
+		if current := n.winV.View(n.winVScope()); current.Known {
+			return current.Enabled
+		}
+		return n.preferences[winv.Setting] == "true"
+	})
+	ui.Effect(func() {
+		current := state.Get()
+		if available.Get() && !current.Known && !current.Failed && !current.Loading {
+			c.Post(n.viewAction(n.loadWinVStatus))
+		}
+	})
+	ui.Column().Key(winv.Setting).Style(s.ColumnSpan(-1), s.Gap(6)).Children(func() {
 		label := n.text("use_win_v_shortcut")
-		if kit.SettingsToggleField(c, &enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"), !state.Known || !n.shortcutAvailable()) {
-			n.winV.RequestChange(scope, enabled, n.preferences[mainShortcutSetting], n.preferences[winv.Setting] == "true",
+		kit.SettingsToggleField(c, enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"),
+			func() bool { return !state.Get().Known || disabled.Get() }).OnChange(n.viewAction(func() {
+			n.winV.RequestChange(n.winVScope(), enabled.Peek(), n.preferences[mainShortcutSetting], n.preferences[winv.Setting] == "true",
 				func(binding string) bool { return mainShortcutName(binding) == winv.Binding })
-		}
-		if state.Failed {
-			retry := kit.Button(c.Key("win-v-status-retry"), uikit.ButtonOptions{Label: n.text("common_retry"),
-				Disabled: state.Loading || !n.shortcutAvailable()})
-			retry.Transition(nativeSettingReveal)
-			if retry.Clicked() {
-				n.loadWinVStatus()
-			}
-		}
+		}))
+		ui.Show(func() bool { return state.Get().Failed }, func() {
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).
+				Style(nativeSettingReveal).Disabled(func() bool { return state.Get().Loading || disabled.Get() }).
+				OnClick(n.viewAction(n.loadWinVStatus))
+		})
 	})
 }
 

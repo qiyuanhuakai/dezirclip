@@ -9,55 +9,66 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// GDK reports modifier and mouse-button state against the same root coordinates as GTK.
-var gdkPointer = sync.OnceValue(func() func() (mygo.Point, uint32, bool) {
-	lib, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return nil
-	}
-	var rootWindow func() uintptr
-	var pointer func(uintptr, *int32, *int32, *uint32) uintptr
-	purego.RegisterLibFunc(&rootWindow, lib, "gdk_get_default_root_window")
-	purego.RegisterLibFunc(&pointer, lib, "gdk_window_get_pointer")
-	return func() (mygo.Point, uint32, bool) {
-		window := rootWindow()
-		if window == 0 {
-			return mygo.Point{}, 0, false
-		}
-		var x, y int32
-		var mask uint32
-		pointer(window, &x, &y, &mask)
-		return mygo.Point{X: int(x), Y: int(y)}, mask, true
-	}
-})
-
-func RootPointer() (mygo.Point, uint32, bool) {
-	if read := gdkPointer(); read != nil {
-		return read()
-	}
-	return mygo.Point{}, 0, false
+type x11PointerAPI struct {
+	query func(uintptr, uint64, *uint64, *uint64, *int32, *int32, *int32, *int32, *uint32) int32
+	move  func(uintptr, uint64, int32, int32) int32
+	flush func(uintptr) int32
 }
 
-var moveX11Window = sync.OnceValue(func() func(uintptr, int32, int32) {
-	lib, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
+var x11Pointer = sync.OnceValue(func() *x11PointerAPI {
+	var api x11PointerAPI
+	if !bindNativeSymbols(x11Library(),
+		nativeBinding{"XQueryPointer", &api.query},
+		nativeBinding{"XMoveWindow", &api.move},
+		nativeBinding{"XFlush", &api.flush},
+	) {
 		return nil
 	}
-	var position func(uintptr, int32)
-	var move func(uintptr, int32, int32)
-	purego.RegisterLibFunc(&position, lib, "gtk_window_set_position")
-	purego.RegisterLibFunc(&move, lib, "gtk_window_move")
-	return func(handle uintptr, x, y int32) {
-		position(handle, 0) // GTK_WIN_POS_NONE
-		move(handle, x, y)
-	}
+	return &api
 })
 
-// MoveX11Window replaces the initial centering hint without queuing a resize.
+// RootPointer reads the X11 root position and buttons from GDK's own X connection.
+func RootPointer() (mygo.Point, uint32, bool) {
+	if NativeWayland() {
+		return mygo.Point{}, 0, false
+	}
+	gtk, x11, pointer := gtk4Window(), x11Gdk(), x11Pointer()
+	if gtk == nil || x11 == nil || pointer == nil {
+		return mygo.Point{}, 0, false
+	}
+	display := gtk.defaultDisplay()
+	connection, root := x11.connection(display)
+	if connection == 0 || root == 0 {
+		return mygo.Point{}, 0, false
+	}
+	var rootWindow, child uint64
+	var x, y, localX, localY int32
+	var mask uint32
+	if pointer.query(connection, root, &rootWindow, &child, &x, &y, &localX, &localY, &mask) == 0 {
+		return mygo.Point{}, 0, false
+	}
+	scale := int32(1)
+	if monitor := x11.primaryMonitor(display); monitor != 0 {
+		scale = max(x11.monitorScale(monitor), 1)
+	}
+	return mygo.Point{X: int(x / scale), Y: int(y / scale)}, mask, true
+}
+
+// MoveX11Window moves the realized GTK4 surface without changing its size.
 func MoveX11Window(window *mygo.Window, point mygo.Point) {
-	if move := moveX11Window(); move != nil && window.NativeHandle() != 0 {
-		move(window.NativeHandle(), int32(point.X), int32(point.Y))
-		return
+	gtk, x11, pointer := gtk4Window(), x11Gdk(), x11Pointer()
+	if handle := window.NativeHandle(); handle != 0 && gtk != nil && x11 != nil && pointer != nil {
+		if surface := gtk.nativeSurface(handle); surface != 0 {
+			connection, _ := x11.connection(gtk.surfaceDisplay(surface))
+			if connection != 0 {
+				if id := x11.xid(surface); id != 0 {
+					scale := max(gtk.surfaceScale(surface), 1)
+					pointer.move(connection, id, int32(point.X)*scale, int32(point.Y)*scale)
+					pointer.flush(connection)
+					return
+				}
+			}
+		}
 	}
 	window.SetPosition(point.X, point.Y)
 }
@@ -67,66 +78,42 @@ func PrimaryPointerDown() bool {
 	return mask&(1<<8) != 0
 }
 
-var pointerOnWaylandSurface = sync.OnceValue(func() func(uintptr, *uint32) (mygo.Point, bool) {
-	gdk, err := purego.Dlopen("libgdk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return nil
+func pointerOnWaylandSurface(handle uintptr, buttons *uint32) (mygo.Point, bool) {
+	gtk := gtk4Window()
+	if gtk == nil || handle == 0 {
+		return mygo.Point{}, false
 	}
-	gtk, err := purego.Dlopen("libgtk-3.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
-	if err != nil {
-		return nil
+	surface := gtk.nativeSurface(handle)
+	if surface == 0 {
+		return mygo.Point{}, false
 	}
-	var displayDefault func() uintptr
-	var seatDefault, seatPointer, widgetWindow, topLevel func(uintptr) uintptr
-	var windowAtPointer func(uintptr, *int32, *int32) uintptr
-	var devicePosition func(uintptr, uintptr, *int32, *int32, *uint32) uintptr
-	purego.RegisterLibFunc(&displayDefault, gdk, "gdk_display_get_default")
-	purego.RegisterLibFunc(&seatDefault, gdk, "gdk_display_get_default_seat")
-	purego.RegisterLibFunc(&seatPointer, gdk, "gdk_seat_get_pointer")
-	purego.RegisterLibFunc(&windowAtPointer, gdk, "gdk_device_get_window_at_position")
-	purego.RegisterLibFunc(&devicePosition, gdk, "gdk_window_get_device_position")
-	purego.RegisterLibFunc(&topLevel, gdk, "gdk_window_get_toplevel")
-	purego.RegisterLibFunc(&widgetWindow, gtk, "gtk_widget_get_window")
-	return func(handle uintptr, buttons *uint32) (mygo.Point, bool) {
-		display := displayDefault()
-		if handle == 0 || display == 0 {
-			return mygo.Point{}, false
-		}
-		seat := seatDefault(display)
-		if seat == 0 {
-			return mygo.Point{}, false
-		}
-		pointer := seatPointer(seat)
-		window := widgetWindow(handle)
-		if pointer == 0 || window == 0 {
-			return mygo.Point{}, false
-		}
-		var x, y int32
-		surface := windowAtPointer(pointer, &x, &y)
-		if buttons != nil {
-			devicePosition(window, pointer, nil, nil, buttons)
-		}
-		return mygo.Point{X: int(x), Y: int(y)}, surface != 0 && topLevel(surface) == window
+	display := gtk.surfaceDisplay(surface)
+	if display == 0 {
+		return mygo.Point{}, false
 	}
-})
+	seat := gtk.defaultSeat(display)
+	if seat == 0 {
+		return mygo.Point{}, false
+	}
+	pointer := gtk.seatPointer(seat)
+	if pointer == 0 {
+		return mygo.Point{}, false
+	}
+	var x, y float64
+	inside := gtk.devicePosition(surface, pointer, &x, &y, buttons)
+	return mygo.Point{X: int(x), Y: int(y)}, inside
+}
 
-// WaylandPointerState reports whether the pointer is over this surface and
-// whether a mouse button is held according to its GDK seat.
+// WaylandPointerState is limited to the coordinates and state visible to this surface.
 func WaylandPointerState(window *mygo.Window) (inside, pressed bool) {
-	if contains := pointerOnWaylandSurface(); contains != nil {
-		var mask uint32
-		_, inside = contains(window.NativeHandle(), &mask)
-		pressed = mask&(7<<8) != 0
-	}
-	return inside, pressed
+	var mask uint32
+	_, inside = pointerOnWaylandSurface(window.NativeHandle(), &mask)
+	return inside, mask&(7<<8) != 0
 }
 
 func PointerOnWaylandSurface(window *mygo.Window) bool {
-	if contains := pointerOnWaylandSurface(); contains != nil {
-		_, inside := contains(window.NativeHandle(), nil)
-		return inside
-	}
-	return false
+	_, inside := pointerOnWaylandSurface(window.NativeHandle(), nil)
+	return inside
 }
 
 type layerShellAPI struct {
@@ -147,7 +134,7 @@ const (
 
 var layerShell = sync.OnceValue(func() layerShellAPI {
 	var api layerShellAPI
-	lib, err := purego.Dlopen("libgtk-layer-shell.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
+	lib, err := purego.Dlopen("libgtk4-layer-shell.so.0", purego.RTLD_NOW|purego.RTLD_LOCAL)
 	if err != nil {
 		return api
 	}
@@ -162,11 +149,11 @@ var layerShell = sync.OnceValue(func() layerShellAPI {
 		{"gtk_layer_set_exclusive_zone", &api.zone},
 		{"gtk_layer_set_keyboard_mode", &api.keyboardMode},
 		{"gtk_layer_set_monitor", &api.monitor},
-		{"gtk_widget_show", &api.show},
 	} {
-		if symbol, err := purego.Dlsym(lib, method.name); err == nil {
-			purego.RegisterFunc(method.fn, symbol)
-		}
+		bindNativeSymbol(lib, method.name, method.fn)
+	}
+	if gtk := gtk4Window(); gtk != nil {
+		api.show = gtk.show
 	}
 	return api
 })
@@ -182,7 +169,7 @@ func SupportsLayerOutput() bool {
 
 func SupportsLayerPointerProbe() bool {
 	api := layerShell()
-	return SupportsLayerOutput() && api.layer != nil && api.zone != nil && pointerOnWaylandSurface() != nil
+	return SupportsLayerOutput() && api.layer != nil && api.zone != nil && gtk4Window() != nil
 }
 
 // CenterQuickPaste makes a hidden layer panel open on the compositor's
@@ -200,10 +187,10 @@ func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
 	if !SupportsLayerPointerProbe() {
 		return false
 	}
-	api, pointer := layerShell(), pointerOnWaylandSurface()
+	api := layerShell()
 	probe := mygo.NewWindow(mygo.WindowOptions{
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
-		Content: ui.View(func(*ui.Context) {}),
+		Content: ui.View(func() {}),
 	})
 	if !IsLayerShell(probe) {
 		probe.Close()
@@ -222,7 +209,7 @@ func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
 	deadline := time.Now().Add(120 * time.Millisecond)
 	var inspect func()
 	inspect = func() {
-		local, over := pointer(handle, nil)
+		local, over := pointerOnWaylandSurface(handle, nil)
 		if !over && time.Now().Before(deadline) {
 			time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
 			return

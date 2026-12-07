@@ -1,6 +1,7 @@
 package main
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -30,5 +31,5 @@ func (g *gallery) cliSettingsFixture(c *ui.Context, kit uikit.Kit) {
 		options.Status.Value, options.Status.Action = "Could not read CLI status", "Retry"
 		options.Guides[1].Path = ""
 	}
-	ui.Column(c).Width(width).Children(func() { kit.CLISettings(c, options) })
+	ui.Column().Style(s.Width(width)).Children(func() { kit.CLISettings(c, options) })
 }

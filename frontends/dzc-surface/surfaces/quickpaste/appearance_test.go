@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
@@ -50,7 +51,7 @@ func TestPanelVisualFixture(t *testing.T) {
 
 func TestPanelUsesCurrentPresetAndPreservesReadableOpacity(t *testing.T) {
 	panel := &Panel{}
-	panel.model.Visible = true
+	panel.model.Visible, panel.model.Display = true, "preset"
 	tester := ui.NewTester(panel.view, 560, 440)
 	for _, name := range []string{"retro", "mica", "acrylic", "macos", "liquid-glass", "scifi"} {
 		for _, mode := range []string{"light", "dark"} {
@@ -69,7 +70,7 @@ func TestPanelUsesCurrentPresetAndPreservesReadableOpacity(t *testing.T) {
 					if tint == "" {
 						tint = preset.Tokens().Background
 					}
-					want := ui.Hex(tint)
+					want := style.Hex(tint)
 					if got.R != want.R || got.G != want.G || got.B != want.B {
 						t.Fatalf("%s %s painted %v, expected the shell tint %v", name, mode, got, want)
 					}
@@ -94,7 +95,7 @@ func TestPointerSelectionLeavesStationaryPointerOutOfKeyboardNavigation(t *testi
 		t.Fatal("missing second row")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	frame.Move(x, y)
+	frame.MoveTo(ui.Point{X: x, Y: y})
 	if p.model.Selected != 1 {
 		t.Fatalf("hover selected %d", p.model.Selected)
 	}
@@ -103,7 +104,7 @@ func TestPointerSelectionLeavesStationaryPointerOutOfKeyboardNavigation(t *testi
 	if p.model.Selected != 2 {
 		t.Fatalf("stationary pointer overrode keyboard: %d", p.model.Selected)
 	}
-	frame.Move(x+1, y)
+	frame.MoveTo(ui.Point{X: x + 1, Y: y})
 	if p.model.Selected != 1 {
 		t.Fatalf("pointer movement did not restore hover selection: %d", p.model.Selected)
 	}
@@ -112,7 +113,7 @@ func TestPointerSelectionLeavesStationaryPointerOutOfKeyboardNavigation(t *testi
 	}
 	p.model.PendingAction = "in-flight"
 	r, _ = frame.Find("First item")
-	frame.Move(r.X+r.W/2, r.Y+r.H/2)
+	frame.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if p.model.Selected != 1 {
 		t.Fatal("pointer changed the in-flight selection")
 	}
@@ -138,12 +139,12 @@ func TestSingleClickSubmitsOnceOnRelease(t *testing.T) {
 		t.Fatal("missing second row")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	frame.Move(x, y)
-	frame.Press(x, y)
+	frame.MoveTo(ui.Point{X: x, Y: y})
+	frame.Press(ui.Point{X: x, Y: y}, 0)
 	if len(p.out) != 0 {
 		t.Fatal("submitted before pointer release")
 	}
-	frame.Release(x, y)
+	frame.Release(ui.Point{X: x, Y: y})
 	if len(p.out) != 1 {
 		t.Fatalf("single click emitted %d actions", len(p.out))
 	}
@@ -156,7 +157,7 @@ func TestSingleClickSubmitsOnceOnRelease(t *testing.T) {
 	if action.message.Type != protocol.SurfaceControlTypePaste || paste.EntryId != 2 {
 		t.Fatalf("wrong action: %+v", action.message)
 	}
-	frame.ClickAt(x, y)
+	frame.ClickAt(ui.Point{X: x, Y: y})
 	frame.Key(0, ui.KeyEnter)
 	if len(p.out) != 0 {
 		t.Fatal("replayed the pending paste")
@@ -175,7 +176,7 @@ func TestKeyboardScrollDoesNotSelectUnderStationaryPointer(t *testing.T) {
 	if !ok {
 		t.Fatal("missing row")
 	}
-	frame.Move(r.X+r.W/2, r.Y+r.H/2)
+	frame.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	for range 20 {
 		frame.Key(0, ui.KeyDown)
 	}
@@ -185,10 +186,30 @@ func TestKeyboardScrollDoesNotSelectUnderStationaryPointer(t *testing.T) {
 	}
 }
 
+func TestTypingRevokesOldResultsAndKeepsTheSearchField(t *testing.T) {
+	p := &Panel{mode: "light", locale: "en", opacity: 1}
+	p.model.Visible, p.model.Display, p.model.Session = true, "search", "search"
+	label := "Old clipboard entry"
+	p.model.Entries = []protocol.EntrySummary{{Id: 1, Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"}}
+	frame := ui.NewTester(p.view, 560, 440)
+	if _, found := frame.Find(label); !found {
+		t.Fatal("missing initial result")
+	}
+	frame.Type("alpha")
+	frame.Frame()
+	if _, found := frame.Find(label); found {
+		t.Fatal("changing the query left the previous result visible")
+	}
+	frame.Type(" beta")
+	if p.model.RawQuery != "alpha beta" || p.model.CanSelect() {
+		t.Fatalf("search input lost its state during the result update: query %q", p.model.RawQuery)
+	}
+}
+
 func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 	for _, dock := range []string{"", "left", "right", "top"} {
 		t.Run("dock="+dock, func(t *testing.T) {
-			p := &Panel{mode: "light", locale: "en", opacity: 1, ringLayout: true, ringDock: dock, ringKind: "text", ringSlots: 5, out: make(chan outgoing, 1)}
+			p := &Panel{mode: "light", locale: "en", opacity: 1, ringLayout: true, ringDock: dock, ringSlots: 5, out: make(chan outgoing, 1)}
 			p.model.Visible, p.model.Display, p.model.Session = true, "ring", "ring"
 			text, link := "Text clip", "Example URL"
 			p.model.Entries = []protocol.EntrySummary{
@@ -210,7 +231,8 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			} else if dock != "" {
 				width = 224
 			}
-			frame := ui.NewTester(p.view, width, height)
+			frame := ui.NewTester(p.view, float32(width), float32(height))
+			frame.Frame()
 			if alpha := frame.Image().RGBAAt(0, 0).A; alpha != 0 {
 				t.Fatalf("the ring paints an opaque window corner: %d", alpha)
 			}
@@ -225,17 +247,17 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 				t.Fatal("missing Link category")
 			}
 			x, y := linkSector.X+linkSector.W/2, linkSector.Y+linkSector.H/2
-			frame.Move(x, y)
+			frame.MoveTo(ui.Point{X: x, Y: y})
 			frame.Frame()
-			if p.ringKind != "url" {
+			if p.ring.kind.Peek() != "url" {
 				t.Fatal("pointer movement did not highlight the link category")
 			}
-			p.chooseRingKind("text")
+			p.ring.choose("text")
 			frame.Frame()
-			if p.ringKind != "text" {
+			if p.ring.kind.Peek() != "text" {
 				t.Fatal("the stationary pointer changed the category")
 			}
-			frame.ClickAt(x, y)
+			frame.ClickAt(ui.Point{X: x, Y: y})
 			frame.Frame()
 			_, linkVisible := frame.Find("Example URL")
 			_, textVisible := frame.Find("Text clip")
@@ -256,6 +278,11 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			}
 			if result.EntryId != 2 {
 				t.Fatalf("wrong clip %d", result.EntryId)
+			}
+			p.hideLocal()
+			frame.Frame()
+			if _, visible := frame.Find("Example URL"); visible {
+				t.Fatal("hidden panel retained an outer row")
 			}
 		})
 	}

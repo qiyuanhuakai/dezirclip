@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -87,7 +88,7 @@ func New(owner *client.Client) *Selector {
 
 func (s *Selector) prepareWindow(layer bool, shot *selection) {
 	window := mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 截图", Hidden: true, Frameless: true, SkipTaskbar: layer, AlwaysOnTop: layer, Width: 1, Height: 1,
-		Content: ui.View(func(c *ui.Context) { s.draw(c, shot) })})
+		Content: ui.View(func() { s.draw(shot) })})
 	s.window = window
 	window.OnClose(func(e *mygo.CloseEvent) {
 		if !s.stopping && s.window == window && s.selections.Current(shot.request) {
@@ -318,79 +319,94 @@ func (s *Selector) start(request *screencapture.Selection, authority *screencapt
 	}()
 }
 
-func (s *Selector) draw(c *ui.Context, shot *selection) {
-	if !s.selections.Current(shot.request) || shot.bitmap == nil {
-		return
+func (s *Selector) draw(shot *selection) {
+	captureIsVisible := func() bool {
+		return s.selections.Current(shot.request) && shot.bitmap != nil
 	}
-	w, h := c.Size()
-	if w <= 0 || h <= 0 {
-		return
+	imageBounds := func(bounds ui.Rect) ui.Rect {
+		if !shot.portal {
+			return ui.Rect{W: bounds.W, H: bounds.H}
+		}
+		frame := shot.capture.Frame()
+		return fitScreenshot(bounds.W, bounds.H, frame.Width, frame.Height)
 	}
-	image := ui.Rect{W: w, H: h}
-	if shot.portal {
-		image = fitScreenshot(w, h, shot.capture.Frame().Width, shot.capture.Frame().Height)
-	}
-	pane := ui.Column(c).Fill().Cursor(ui.CursorCrosshair)
-	pane.Draw(func(p *ui.Painter, _ ui.Rect) {
+	pane := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Cursor(style.CursorCrosshair))
+	pane.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if !captureIsVisible() || bounds.W <= 0 || bounds.H <= 0 {
+			return
+		}
+		w, h := bounds.W, bounds.H
+		image := imageBounds(bounds)
 		p.Image(shot.bitmap, image, ui.FillBox)
 		if shot.dragging {
 			box := ui.Rect{X: min(shot.start.X, shot.end.X), Y: min(shot.start.Y, shot.end.Y),
 				W: max(shot.start.X, shot.end.X) - min(shot.start.X, shot.end.X), H: max(shot.start.Y, shot.end.Y) - min(shot.start.Y, shot.end.Y)}
-			shade := ui.RGBA(0, 0, 0, .28)
+			shade := style.RGBA(0, 0, 0, .28)
 			p.Fill(ui.Rect{W: w, H: box.Y}, shade, 0)
 			p.Fill(ui.Rect{Y: box.Y + box.H, W: w, H: h - box.Y - box.H}, shade, 0)
 			p.Fill(ui.Rect{Y: box.Y, W: box.X, H: box.H}, shade, 0)
 			p.Fill(ui.Rect{X: box.X + box.W, Y: box.Y, W: w - box.X - box.W, H: box.H}, shade, 0)
-			p.Stroke(box, ui.Hex("#ffffff"), 0, 1)
+			p.Border(box, style.Hex("#ffffff"), 1, 0)
 			phase := float32(time.Since(shot.started).Milliseconds()%800) / 100
+			dash := style.Hex("#202124")
 			for x := -phase; x < box.W; x += 8 {
 				if x+4 <= 0 {
 					continue
 				}
-				p.Line(box.X+max(0, x), box.Y, box.X+min(box.W, x+4), box.Y, 1, ui.Hex("#202124"))
-				p.Line(box.X+max(0, x), box.Y+box.H, box.X+min(box.W, x+4), box.Y+box.H, 1, ui.Hex("#202124"))
+				p.Line(box.X+max(0, x), box.Y, box.X+min(box.W, x+4), box.Y, 1, dash)
+				p.Line(box.X+max(0, x), box.Y+box.H, box.X+min(box.W, x+4), box.Y+box.H, 1, dash)
 			}
 			for y := -phase; y < box.H; y += 8 {
 				if y+4 <= 0 {
 					continue
 				}
-				p.Line(box.X, box.Y+max(0, y), box.X, box.Y+min(box.H, y+4), 1, ui.Hex("#202124"))
-				p.Line(box.X+box.W, box.Y+max(0, y), box.X+box.W, box.Y+min(box.H, y+4), 1, ui.Hex("#202124"))
+				p.Line(box.X, box.Y+max(0, y), box.X, box.Y+min(box.H, y+4), 1, dash)
+				p.Line(box.X+box.W, box.Y+max(0, y), box.X+box.W, box.Y+min(box.H, y+4), 1, dash)
 			}
-			p.AnimationFrame()
+			p.RepaintNext()
 		}
 	})
-	c.OnShortcut(0, ui.KeyEscape, func() {
+	ui.Shortcut(0, ui.KeyEscape, func() {
 		if s.selections.Current(shot.request) {
 			s.clear()
 		}
 	})
-	pane.HandleInput(func(ev ui.InputEvent) bool {
-		if !s.selections.Current(shot.request) || shot.bitmap == nil {
-			return false
+	pane.OnPointer(func(ev ui.PointerEvent) {
+		if !captureIsVisible() {
+			return
+		}
+		if ev.Kind == ui.PointerCancel {
+			shot.dragging = false
+			pane.Repaint()
+			return
+		}
+		if ev.Button != 0 {
+			return
+		}
+		image := imageBounds(pane.Bounds())
+		if image.W <= 0 || image.H <= 0 {
+			return
 		}
 		pos := ui.Point{X: min(image.X+image.W, max(image.X, ev.X)), Y: min(image.Y+image.H, max(image.Y, ev.Y))}
 		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button != 0 || ev.X != pos.X || ev.Y != pos.Y {
-				return false
+		case ui.PointerPress:
+			if ev.X != pos.X || ev.Y != pos.Y {
+				return
 			}
 			shot.start, shot.end, shot.dragging = pos, pos, true
-		case ui.InputPointerMove:
+		case ui.PointerMove:
 			if !shot.dragging {
-				return false
+				return
 			}
 			shot.end = pos
-		case ui.InputPointerUp:
-			if ev.Button != 0 || !shot.dragging {
-				return false
+		case ui.PointerRelease:
+			if !shot.dragging {
+				return
 			}
 			shot.end, shot.dragging = pos, false
 			s.crop(shot, image)
-		default:
-			return false
 		}
-		return true
+		pane.Repaint()
 	})
 }
 

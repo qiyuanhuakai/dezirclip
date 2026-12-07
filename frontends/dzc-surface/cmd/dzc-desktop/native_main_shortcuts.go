@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
@@ -15,18 +16,19 @@ import (
 )
 
 type nativeShortcutForm struct {
-	received   bool
-	key        string
-	open       bool
-	listening  bool
-	focus      bool
-	manual     bool
-	rendered   bool
-	focused    bool
-	focusInRow bool
-	typed      string
-	cancel     context.CancelFunc
-	captured   chan string
+	received  bool
+	key       string
+	open      bool
+	listening bool
+	manual    bool
+	typed     *ui.Signal[string]
+	cancel    context.CancelFunc
+	captured  chan string
+}
+
+type nativeShortcutInput struct {
+	form   *nativeShortcutForm
+	manual bool
 }
 
 func (n *nativeMain) shortcutAvailable() bool {
@@ -38,6 +40,15 @@ func (n *nativeMain) shortcutRecorderSupported() bool {
 	return !platform.NativeWayland() || n.waylandPlatform.HasWaylandShortcutPortal()
 }
 
+func (n *nativeMain) showShortcutRecorders(recorders func(), fallback ...func()) {
+	if platform.NativeWayland() {
+		supported := nativeSettingsValue(n, n.shortcutRecorderSupported)
+		ui.Show(supported, recorders, fallback...)
+		return
+	}
+	recorders()
+}
+
 func (n *nativeMain) shortcutValue(key, fallback string) string {
 	if value, stored := n.preferences[key]; stored {
 		return value
@@ -46,33 +57,45 @@ func (n *nativeMain) shortcutValue(key, fallback string) string {
 }
 
 func (n *nativeMain) globalShortcutSettings(c *ui.Context) {
-	if !n.shortcutRecorderSupported() {
+	n.showShortcutRecorders(func() { n.globalShortcutRecorders(c) }, func() {
 		hint := strings.NewReplacer("{show}", "dezirclip-mygo --show", "{search}", "dezirclip-mygo --search").
 			Replace(n.text("wayland_main_shortcut_launchers"))
-		ui.Text(c.Key("system-shortcuts"), hint).TextColor(c.Theme().TextMuted).Wrap().ColumnSpan(-1)
-		return
-	}
+		ui.Text(hint).Key("system-shortcuts").Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true), s.ColumnSpan(-1))
+	})
+}
+
+func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 	label := n.text("global_hotkey")
 	kit := n.mainKit()
-	bindings := nativeMainChords(n.shortcutValue(mainShortcutSetting, ""))
-	disabled := !n.shortcutAvailable()
-	ui.Column(c.Key(mainShortcutSetting)).ColumnSpan(-1).Children(func() {
+	saved := nativeSettingsValue(n, func() string { return n.shortcutValue(mainShortcutSetting, "") })
+	canRemoveWinV := nativeSettingsValue(n, func() bool { return n.canRemoveMainShortcut("Super+V") })
+	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
+	bindings := func() []string { return nativeMainChords(saved.Get()) }
+	ui.Column().Key(mainShortcutSetting).Style(s.ColumnSpan(-1)).Children(func() {
 		kit.HotkeyListEditor(c, label, func() {
-			n.shortcutBinding(c, kit, mainShortcutSetting, "+ "+label, "", "+ "+label)
+			n.shortcutBinding(c, kit, mainShortcutSetting, "+ "+label, "+ "+label, func() string { return "" }, disabled.Get)
 		}, func() {
 			n.shortcutControls(c, kit, mainShortcutSetting)
 			kit.HotkeyListWithOptions(c, uikit.HotkeyListOptions{
-				Values: bindings, Placeholder: n.text("not_set"), RemoveLabel: n.text("delete"),
-				Disabled: disabled, CanRemove: n.canRemoveMainShortcut,
+				ReadValues: bindings, Placeholder: n.text("not_set"), RemoveLabel: n.text("delete"),
+				DisabledWhen: disabled.Get, CanRemove: func(chord string) bool {
+					canRemoveWinV.Get()
+					return n.canRemoveMainShortcut(chord)
+				},
 				OnRemove: func(chord string) {
-					updated := slices.DeleteFunc(slices.Clone(bindings), func(value string) bool { return value == chord })
+					updated := slices.DeleteFunc(bindings(), func(value string) bool { return value == chord })
 					n.saveNativeShortcut(mainShortcutSetting, strings.Join(updated, "\n"))
+					n.syncSettingsView()
 				},
 			})
-			kit.HotkeyError(c, n.shortcutFeedback(mainShortcutSetting))
+			message := nativeSettingsValue(n, func() string { return n.shortcutFeedback(mainShortcutSetting) })
+			ui.DynamicOn(message.Get, func(text string) { kit.HotkeyError(c, text) })
 		})
-		if platform.NativeWayland() && slices.Contains(bindings, "MouseMiddle") {
-			ui.Text(c.Key("wayland-middle-shortcut"), n.text("wayland_middle_shortcut_unavailable")).TextColor(c.Theme().TextMuted).Wrap()
+		if platform.NativeWayland() {
+			ui.Show(func() bool { return slices.Contains(bindings(), "MouseMiddle") }, func() {
+				ui.Text(n.text("wayland_middle_shortcut_unavailable")).Key("wayland-middle-shortcut").
+					Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+			})
 		}
 	})
 	n.winVSettings(c, kit)
@@ -83,24 +106,21 @@ func (n *nativeMain) shortcutSetting(c *ui.Context, key, label, fallback string)
 }
 
 func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallback string, options uikit.HotkeyRowOptions) {
-	if !n.shortcutRecorderSupported() {
-		return
-	}
-	value := n.shortcutValue(key, fallback)
-	options.Disabled = !n.shortcutAvailable()
-	options.Error = n.shortcutFeedback(key)
-	if value == "" {
-		options.OnClear = nil
-	}
+	value := nativeSettingsValue(n, func() string { return n.shortcutValue(key, fallback) })
+	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
+	message := nativeSettingsValue(n, func() string { return n.shortcutFeedback(key) })
+	options.DisabledWhen = disabled.Get
+	options.ErrorText = message.Get
+	options.CanClear = func() bool { return value.Get() != "" }
 	kit := n.mainKit()
-	row := ui.Column(c.Key(key)).MinWidth(0)
+	row := ui.Column().Key(key).Style(s.MinWidth(0))
 	switch key {
 	case "app.screenshot_hotkey", "app.screenshot_full_hotkey", "app.quick_paste_hotkey", "app.sequential_hotkey":
-		row.Transition(nativeSettingReveal)
+		row.Style(nativeSettingReveal)
 	}
 	row.Children(func() {
 		kit.HotkeyRowWithOptions(c, label, options, func() {
-			n.shortcutBinding(c, kit, key, label, value, n.text("not_set"))
+			n.shortcutBinding(c, kit, key, label, n.text("not_set"), value.Get, disabled.Get)
 		})
 		n.shortcutControls(c, kit, key)
 	})
@@ -114,7 +134,7 @@ func (n *nativeMain) openShortcut(key string) {
 	session, state := n.session, n.history.State()
 	lifetime, cancel := context.WithTimeout(session, 45*time.Second)
 	form := &nativeShortcutForm{
-		key: key, open: true, focus: true, rendered: true, cancel: cancel, captured: make(chan string, 1),
+		key: key, open: true, typed: ui.NewSignal(""), cancel: cancel, captured: make(chan string, 1),
 	}
 	n.shortcut = form
 	go n.recordNativeShortcut(session, lifetime, state, form)
@@ -162,6 +182,7 @@ func (n *nativeMain) finishNativeShortcut(session, lifetime context.Context, for
 		cancelled := lifetime.Err() != nil || !form.open || n.session != session
 		form.cancel()
 		n.shortcut = nil
+		defer n.syncNativeView()
 		if cancelled || !platform.WindowFocused(n.window) {
 			return
 		}
@@ -186,7 +207,7 @@ func (n *nativeMain) receiveShortcut(event recordingEvent) {
 	if form := n.shortcut; form != nil && form.open {
 		if event.Cancelled {
 			n.cancelShortcut()
-			n.window.Invalidate()
+			n.syncNativeView()
 		} else if !form.manual {
 			n.captureNativeShortcut(form, event.Hotkey)
 		}
@@ -204,60 +225,63 @@ func (n *nativeMain) captureNativeShortcut(form *nativeShortcutForm, chord strin
 	}
 }
 
-func (n *nativeMain) shortcutBinding(c *ui.Context, kit uikit.Kit, key, label, value, placeholder string) {
+func (n *nativeMain) shortcutInput(key string) nativeShortcutInput {
 	form := n.shortcut
-	active := form != nil && form.key == key && form.open
-	if !active {
-		if kit.HotkeyBinding(c, label, value, placeholder, false, !n.shortcutAvailable()).
-			Tooltip(n.text("hotkey_click_hint")).Clicked() {
-			n.openShortcut(key)
+	if form == nil || form.key != key || !form.open {
+		return nativeShortcutInput{}
+	}
+	return nativeShortcutInput{form: form, manual: form.manual}
+}
+
+func (n *nativeMain) shortcutBinding(c *ui.Context, kit uikit.Kit, key, label, placeholder string, value func() string, disabled func() bool) {
+	input := nativeSettingsValue(n, func() nativeShortcutInput { return n.shortcutInput(key) })
+	ui.DynamicOn(input.Get, func(current nativeShortcutInput) {
+		form := current.form
+		switch {
+		case form == nil:
+			kit.HotkeyBindingWithOptions(c, uikit.HotkeyBindingOptions{
+				Label: label, Placeholder: placeholder, Value: value, Disabled: disabled,
+			}).Tooltip(n.text("hotkey_click_hint")).OnClick(n.viewAction(func() { n.openShortcut(key) }))
+		case current.manual:
+			n.drawTypedShortcut(c, kit, form)
+		default:
+			listening := nativeSettingsValue(n, func() bool { return form.listening })
+			ui.DynamicOn(listening.Get, func(ready bool) {
+				status := n.text("common_loading")
+				if ready {
+					status = n.text("waiting_for_input")
+				}
+				field := kit.HotkeyBinding(c, label, "", status, true, false).
+					Tooltip(n.text("hotkey_recording_esc"))
+				n.recordShortcutInput(field, form)
+				c.Post(func() { field.Focus() })
+			})
 		}
-		return
-	}
-
-	form.rendered = true
-	if form.manual {
-		n.drawTypedShortcut(c, kit, form)
-		return
-	}
-
-	status := n.text("common_loading")
-	if form.listening {
-		status = n.text("waiting_for_input")
-	}
-	field := kit.HotkeyBinding(c, label, "", status, true, false).
-		Tooltip(n.text("hotkey_recording_esc"))
-	n.recordShortcutInput(field, form)
-	form.focusInRow = field.Focused()
+	})
 }
 
 func (n *nativeMain) shortcutControls(c *ui.Context, kit uikit.Kit, key string) {
-	form := n.shortcut
-	if form == nil || form.key != key || !form.open {
-		return
-	}
-	ui.Row(c.Key("shortcut-recording-controls")).FillWidth().Gap(6).Wrap().Justify(ui.End).
-		Transition(nativeSettingReveal).Children(func() {
-		mode := n.text("native_shortcut_type")
-		if form.manual {
-			mode = n.text("native_shortcut_record")
-			chord := typedShortcutChord(form.typed)
-			save := kit.SettingsDataAction(c, n.text("common_save"), "", !form.listening || chord == "")
-			form.focusInRow = form.focusInRow || save.Focused()
-			if save.Clicked() {
-				n.captureNativeShortcut(form, chord)
+	input := nativeSettingsValue(n, func() nativeShortcutInput { return n.shortcutInput(key) })
+	ui.DynamicOn(input.Get, func(current nativeShortcutInput) {
+		form := current.form
+		if form == nil {
+			return
+		}
+		listening := nativeSettingsValue(n, func() bool { return form.listening })
+		ui.Row().Key("shortcut-recording-controls").
+			Style(s.Width(s.Fill), s.Gap(6), s.Wrap(true), s.Justify(s.End), nativeSettingReveal).Children(func() {
+			mode := n.text("native_shortcut_type")
+			if current.manual {
+				mode = n.text("native_shortcut_record")
+				kit.SettingsDataAction(c, n.text("common_save"), "", false).
+					Disabled(func() bool { return !listening.Get() || typedShortcutChord(form.typed.Get()) == "" }).
+					OnClick(n.viewAction(func() { n.captureNativeShortcut(form, typedShortcutChord(form.typed.Peek())) }))
 			}
-		}
-		switchMode := kit.SettingsDataAction(c, mode, "", !form.listening)
-		cancel := kit.SettingsDataAction(c, n.text("common_cancel"), "", false)
-		form.focusInRow = form.focusInRow || switchMode.Focused() || cancel.Focused()
-		if switchMode.Clicked() {
-			form.manual = !form.manual
-			form.focused, form.focus = false, true
-		}
-		if cancel.Clicked() {
-			n.cancelShortcut()
-		}
+			kit.SettingsDataAction(c, mode, "", false).Disabled(func() bool { return !listening.Get() }).
+				OnClick(n.viewAction(func() { form.manual = !form.manual }))
+			kit.SettingsDataAction(c, n.text("common_cancel"), "", false).
+				OnClick(n.viewAction(n.cancelShortcut))
+		})
 	})
 }
 
@@ -273,46 +297,38 @@ func (n *nativeMain) reportShortcutError(key, message string) {
 }
 
 func (n *nativeMain) recordShortcutInput(field ui.Element, form *nativeShortcutForm) {
-	field.HandleInput(func(event ui.InputEvent) bool {
-		switch {
-		case event.Kind == ui.InputKeyDown && event.Key == ui.KeyEscape && event.Mods == 0:
+	field.OnKey(func(event ui.KeyEvent) bool {
+		if event.Key == ui.KeyEscape && event.Mods == 0 {
 			n.cancelShortcut()
-			return true
-		case event.Kind == ui.InputKeyDown:
-			if !event.Repeat {
-				n.captureNativeShortcut(form, nativeShortcutChord(event.Key, event.Mods))
-			}
-			return true
-		case event.Kind == ui.InputPointerDown && event.Button == 2 && event.Mods == 0 && form.key == mainShortcutSetting && !platform.NativeWayland():
+		} else if !event.Repeat {
+			n.captureNativeShortcut(form, nativeShortcutChord(event.Key, event.Mods))
+		}
+		n.syncSettingsView()
+		return true
+	})
+	field.OnPointer(func(event ui.PointerEvent) {
+		if event.Kind == ui.PointerPress && event.Button == 2 && event.Mods == 0 &&
+			form.key == mainShortcutSetting && !platform.NativeWayland() {
 			n.captureNativeShortcut(form, "MouseMiddle")
-			return true
-		default:
-			return false
+			n.syncSettingsView()
 		}
 	})
-	if form.focus {
-		field.Focus()
-		form.focus = false
-	}
 }
 
 func (n *nativeMain) drawTypedShortcut(c *ui.Context, kit uikit.Kit, form *nativeShortcutForm) {
-	field := kit.TextField(c, &form.typed, n.text("native_shortcut_input")).
-		MinWidth(136).Placeholder("Ctrl+Alt+K").HandleInput(func(event ui.InputEvent) bool {
-		if event.Kind == ui.InputKeyDown && event.Key == ui.KeyEscape && event.Mods == 0 {
-			n.cancelShortcut()
-			return true
+	field := kit.TextField(c, form.typed, n.text("native_shortcut_input"))
+	field.Style(s.MinWidth(136)).OnKey(func(event ui.KeyEvent) bool {
+		if event.Key != ui.KeyEscape || event.Mods != 0 {
+			return false
 		}
-		return false
+		n.cancelShortcut()
+		n.syncSettingsView()
+		return true
 	})
-	if form.focus {
-		field.Focus()
-		form.focus = false
-	}
-	form.focusInRow = field.Focused()
-	if field.Submitted() {
-		n.captureNativeShortcut(form, typedShortcutChord(form.typed))
-	}
+	field.Placeholder("Ctrl+Alt+K").OnSubmit(n.viewAction(func() {
+		n.captureNativeShortcut(form, typedShortcutChord(form.typed.Peek()))
+	}))
+	c.Post(func() { field.Focus() })
 }
 
 func typedShortcutChord(value string) string {

@@ -65,12 +65,13 @@ type nativeMain struct {
 	readingTagColors      bool
 	tagColorRevision      uint64
 	list                  uikit.HistoryListState
-	listSelection         int
-	historyScroll         ui.ScrollState
+	historyScroll         *ui.ScrollState
+	presentation          *nativePresentation
 	searchWheel           float32
 	towardsTop            time.Time
 	preferences           map[string]string
 	query, kind           string
+	searchBindings        *clipboardSearchBindings
 	theme, mode           string
 	importedThemes        []protocol.DesktopThemePackage
 	importedTheme         *nativeTheme
@@ -93,11 +94,13 @@ type nativeMain struct {
 	settingsSection       string
 	settingsWide          bool
 	settingsOpen          map[string]*bool
-	settingsScroll        ui.ScrollState
-	settingsStackScroll   ui.ScrollState
+	settingsScroll        *ui.ScrollState
+	settingsStackScroll   *ui.ScrollState
+	settingsUI            *nativeSettingsView
 	menu                  uikit.ContextMenu
 	entryContext          *nativeEntryMenu
 	menuTransformsLoading bool
+	menuTransformsVersion *ui.Signal[uint64]
 	preferenceController  preferences.Controller
 	privacyKindsOpen      bool
 	privacyCustomOpen     bool
@@ -224,21 +227,17 @@ func (n *nativeMain) retireSession(keepView bool) {
 		}
 	}
 	n.tagCatalog.Retire()
-	n.tagSuggestions = nativeTagSuggestions{}
+	n.tagSuggestions.retire()
+	n.syncClipboardSearch()
 	n.fileGesture = nativeFileGesture{}
 	n.pinFocus = nativePinSource{}
 	if n.login.pending {
 		n.login = nativeLoginState{}
 	}
-	if keepView && n.emoji != nil {
-		panel := n.emoji
-		// Character catalogs are public. Favorites contain profile paths and
-		// thumbnails and must be loaded again under the new privacy epoch.
-		n.emoji = &nativeEmojiPanel{query: panel.query, visibleTab: panel.visibleTab, results: panel.results}
-	} else {
-		n.emoji = nil
-	}
+	n.retireEmojiPanel(keepView)
 	n.resetPreviewSelection()
+	n.syncNativeView()
+	n.syncHistoryView()
 }
 
 func (n *nativeMain) prepare(request uint64) {
@@ -266,6 +265,8 @@ func (n *nativeMain) startPresentation(request uint64, keepView bool) {
 	session, cancel := context.WithCancel(context.Background())
 	n.session, n.stop, n.resume = session, cancel, request
 	n.history.StartLoading()
+	n.syncNativeView()
+	n.syncHistoryView()
 	go n.open(session, keepView)
 }
 
@@ -460,6 +461,7 @@ func (n *nativeMain) loadPage() {
 		return
 	}
 	reader := historyhost.BindReader(n.library.reader())
+	n.syncHistoryView()
 	go func() {
 		page, err := history.ReadRange(read, request, reader)
 		n.updateIfChanged(session, func() bool {
@@ -472,9 +474,11 @@ func (n *nativeMain) finishHistoryRead(request history.Request, page history.Pag
 	covered := n.historyCovered()
 	switch n.history.Finish(request, page, err, covered) {
 	case history.ReadCommitted:
+		n.syncHistoryView()
 		n.revealWhenReady()
 		return !covered
 	case history.ReadFailed:
+		n.syncHistoryView()
 		if n.resume != 0 && !n.window.IsVisible() {
 			n.retryPending(n.session, n.history.Request())
 		}
@@ -569,6 +573,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 		if event.Event == protocol.EventKindHistoryReset {
 			n.cardTagColors = nil
 			n.tagColorRevision++
+			n.tagSuggestionColorsChanged()
 		}
 		if event.Event == protocol.EventKindServiceStateChanged && event.Data.Status != nil {
 			if n.queueCount.Observe(*event.Data.Status) && n.queueCountVisible {
@@ -597,11 +602,13 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 			n.resetPreviewSelection()
 			n.disclosure.ContinueBatch(batch, n.protectionScope(n.history.Generation()), historyUpdate.Removed)
 		}
-		if !historyUpdate.RetainedRange && n.historyScroll.Y <= 0 {
+		if !historyUpdate.RetainedRange && n.historyScrollY() <= 0 {
 			n.list.Reset()
 		}
 		n.invalidateCardMedia(historyUpdate.Affected)
 		n.tagCatalog.Invalidate()
+		n.refreshTagSuggestions()
+		n.syncHistoryView()
 		covered := n.historyCovered()
 		changed = changed || !covered
 		if n.history.RefreshAfterEvent(covered) {
@@ -622,6 +629,7 @@ func (n *nativeMain) editQuery(composing bool) {
 	}
 	n.resetPreviewSelection()
 	n.list.Reset()
+	n.syncHistoryView()
 	if change == history.FilterReadNow {
 		n.loadPage()
 		return

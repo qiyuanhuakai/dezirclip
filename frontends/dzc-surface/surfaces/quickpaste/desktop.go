@@ -108,7 +108,6 @@ func (p *Panel) SetAppearance(appearance theme.Appearance, kit uikit.Kit, base s
 		if materialChanged {
 			p.applyMaterial()
 		}
-		p.window.Update(func() {})
 	}
 }
 
@@ -116,6 +115,7 @@ func (p *Panel) applyAppearance(appearance theme.Appearance, kit uikit.Kit) {
 	p.appearance = &appearance
 	p.kit = kit.WithSurfaceOpacity(int(appearance.Opacity*100 + .5))
 	p.mode, p.locale, p.opacity = appearance.Mode, appearance.Locale, appearance.Opacity
+	p.syncScene()
 }
 
 func (p *Panel) HasShortcut() bool { return p.local != nil && p.local.shortcut != "" }
@@ -216,7 +216,7 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 		p.local.opening = false
 		ring := err == nil && pref.Layout != nil && *pref.Layout == "ring"
 		ringChanged := ring != p.ringLayout
-		p.ringLayout, p.ringKind, p.ringDock = ring, "", ""
+		p.ringLayout, p.ring, p.ringDock = ring, nil, ""
 		if p.window == nil || p.window.IsDestroyed() {
 			p.prepareDesktopWindow()
 		} else if ringChanged {
@@ -234,8 +234,10 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 			if p.ringLayout {
 				p.setRingSlots()
 			}
+			p.syncRows()
+			p.syncRingGeometry()
+			p.syncScene()
 			p.local.shown = time.Now()
-			p.window.Invalidate()
 			p.window.Show()
 			p.window.Focus()
 			if host != nil {

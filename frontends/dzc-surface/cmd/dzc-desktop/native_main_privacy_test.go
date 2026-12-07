@@ -21,7 +21,7 @@ func TestNativePrivacyRuleConfirmationStaysInItsCard(t *testing.T) {
 	}
 	seedPrivacyRules(t, &n, protocol.PolicyRuleValue{Id: id, Kind: "ignore_source", SourceApp: &source, CreatedAtMs: 1795040000000},
 		protocol.PolicyRuleValue{Id: "ae82023b-test", Kind: "exact_exception", SourceApp: &source})
-	view := ui.NewTester(n.drawPrivacyRules, 740, 420)
+	view := ui.NewTester(func() { n.drawPrivacyRules(ui.Current()) }, 740, 420)
 	removeLabel := n.text("privacy_rule_remove")
 	first, firstOK := view.Find(removeLabel)
 	second, secondOK := view.Find(n.text("privacy_rule_revoke_exception"))
@@ -66,9 +66,10 @@ func TestNativePrivacyFeedbackWaitsForTheHostDecision(t *testing.T) {
 	authority := protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 6}
 	confirmation := privacyfeedback.New(authority, 8, "ignore_source")
 	n.privacyDialog = &nativePrivacyDialog{
-		open: true, confirmation: confirmation, prompt: n.text("privacy_feedback_ignore_confirm"),
+		open: ui.NewSignal(true), changed: ui.NewSignal(uint64(0)), confirmation: confirmation, prompt: n.text("privacy_feedback_ignore_confirm"),
 	}
-	view := ui.NewTester(func(c *ui.Context) {
+	view := ui.NewTester(func() {
+		c := ui.Current()
 		if dialog := n.privacyDialog; dialog != nil {
 			n.privacyDialogView(c, n.mainKit(), dialog)
 		}
@@ -81,6 +82,7 @@ func TestNativePrivacyFeedbackWaitsForTheHostDecision(t *testing.T) {
 	if !confirmation.FinishDecision(authority, decision, nil) {
 		t.Fatal("could not finish the Host decision")
 	}
+	n.privacyDialog.changed.Set(1)
 	view.Frame()
 	if _, found := view.Find(n.text("common_confirm")); !found || !strings.Contains(strings.Join(view.Texts(), "\n"), source) {
 		t.Fatal("the dialog must show the source from the Host decision")
@@ -92,8 +94,8 @@ func TestNativePrivacyFeedbackWaitsForTheHostDecision(t *testing.T) {
 
 func TestNativePrivacyExclusionsStayInlineAndCustomRulesExpand(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
-	view := ui.NewTester(func(c *ui.Context) {
-		n.drawPrivacyDetection(c, n.mainKit())
+	view := ui.NewTester(func() {
+		n.drawPrivacyDetection(ui.Current(), n.mainKit())
 	}, 390, 430)
 	if _, ok := view.Find(n.text("excluded_source_apps")); !ok {
 		t.Fatal("application exclusions should have a direct input")
@@ -131,6 +133,7 @@ func TestNativePrivacySettingsShowHelpAndTimedSession(t *testing.T) {
 	}
 	expiry := time.Now().Add(15 * time.Minute).UnixMilli()
 	n.privateUntil = &expiry
+	n.syncNativeView()
 	view.Frame()
 	if !shows(until) {
 		t.Fatal("missing the end of the timed session")
@@ -148,6 +151,7 @@ func TestNativePrivacySettingsShowHelpAndTimedSession(t *testing.T) {
 		}
 	}
 	n.private = false
+	n.syncNativeView()
 	view.Frame()
 	if shows(until) {
 		t.Fatal("an inactive session displays an old time limit")
@@ -178,7 +182,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	if !ok {
 		t.Fatal("missing application exclusion label")
 	}
-	view.ClickAt(labelBox.X+12, labelBox.Y+labelBox.H+30)
+	view.ClickAt(ui.Point{X: labelBox.X + 12, Y: labelBox.Y + labelBox.H + 30})
 	view.Type("Example Editor.exe")
 	if draft := n.sourceExclusions; !draft.Editing || !draft.Dirty || draft.Value != "Example Editor.exe" {
 		t.Fatalf("typed exclusions were not held in an active draft: %+v", draft)
@@ -197,6 +201,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	n.preferences[sourceExclusionsSetting] = "Other Editor"
 	n.openSettings()
 	n.settingsSection = "privacy"
+	n.syncNativeView()
 	view.Frame()
 	if draft := n.sourceExclusions; draft.Dirty || draft.Value != "Other Editor" || draft.Instance != "profile-b" {
 		t.Fatalf("a different profile inherited the previous draft: %+v", draft)
@@ -206,7 +211,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 	n := nativeMain{session: context.Background(), preferences: map[string]string{"app.language": "en"}}
 	setHistoryInstance(&n.history, "profile-a")
-	view := ui.NewTester(func(c *ui.Context) { n.drawCustomPrivacyRules(c, n.mainKit()) }, 390, 245)
+	view := ui.NewTester(func() { n.drawCustomPrivacyRules(ui.Current(), n.mainKit()) }, 390, 245)
 	label := n.text("privacy_protection_custom_rules")
 	if err := view.Click(label); err != nil {
 		t.Fatal(err)
@@ -215,7 +220,7 @@ func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 	if !ok {
 		t.Fatal("missing privacy rules disclosure")
 	}
-	view.ClickAt(labelBounds.X+60, labelBounds.Y+labelBounds.H+40)
+	view.ClickAt(ui.Point{X: labelBounds.X + 60, Y: labelBounds.Y + labelBounds.H + 40})
 	before := time.Now()
 	view.Type("example-[0-9]+")
 	draft := &n.customPrivacyRules
@@ -229,15 +234,16 @@ func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 
 func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
+	isBranch := func(action uikit.MenuAction) bool { return len(action.Children) > 0 || action.ChildrenFor != nil }
 	assertMenu := func(kind string, pinned bool, requiredRoot, requiredSubmenu []string) {
 		t.Helper()
 		actions := n.entryMenuActions(protocol.DesktopEntry{Id: 17, ContentType: kind, IsPinned: pinned, Tags: []string{}}, 0, ui.Rect{})
 		var root, submenu []string
 		for _, action := range actions {
-			if len(action.Children) == 0 {
-				root = append(root, action.Label)
-			} else {
+			if isBranch(action) {
 				submenu = append(submenu, action.Label)
+			} else {
+				root = append(root, action.Label)
 			}
 		}
 		for _, label := range requiredRoot {
@@ -259,7 +265,7 @@ func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testi
 	qr := slices.IndexFunc(protected, func(action uikit.MenuAction) bool {
 		return action.Label == n.text("native_qr_code")
 	})
-	if qr < 0 || !protected[qr].Disabled || len(protected[qr].Children) > 0 {
+	if qr < 0 || !protected[qr].Disabled || isBranch(protected[qr]) {
 		t.Fatalf("QR for an unrevealed entry must be a disabled root action: %v", protected)
 	}
 	transform := func(action uikit.MenuAction) bool { return action.Label == n.text("native_transformations") }
@@ -270,7 +276,7 @@ func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testi
 	seedProtectedBody(t, &n, entry, &nativeProtectedBody{})
 	revealed := n.entryMenuActions(entry, 0, ui.Rect{})
 	index := slices.IndexFunc(revealed, transform)
-	if index < 0 || !revealed[index].Disabled || len(revealed[index].Children) == 0 {
+	if index < 0 || !revealed[index].Disabled || !isBranch(revealed[index]) {
 		t.Fatalf("text processing must remain a submenu and require the window to be focused: %v", revealed)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -42,13 +43,12 @@ func (body *previewBody) preferredSize(area mygo.Rectangle) (int, int) {
 
 func (body *previewBody) filenameWidth(family string) int {
 	width := float32(0)
-	font := ui.Font{Family: family, Size: 12}
+	font := previewFontStyle(family, 12, 0, false)
 	for _, item := range body.attachments {
 		if item.Bitmap != nil {
 			return 0
 		}
-		w, _ := ui.ShapeText(item.Name, font, 0).Size()
-		width = max(width, w)
+		width = max(width, ui.ShapeText(item.Name, font, 0).Width)
 	}
 	if width == 0 {
 		return 0
@@ -79,10 +79,27 @@ type previewParagraphSize struct {
 	codeBlock      bool
 }
 
+func previewFontStyle(family string, size float32, weight int, italic bool) style.Attr {
+	var attrs []style.Attr
+	if family != "" {
+		attrs = append(attrs, style.Font(family))
+	}
+	if size > 0 {
+		attrs = append(attrs, style.FontSize(size))
+	}
+	if weight > 0 {
+		attrs = append(attrs, style.FontWeight(style.Weight(weight)))
+	}
+	if italic {
+		attrs = append(attrs, style.Italic(true))
+	}
+	return style.Of(attrs...)
+}
+
 // Measure the same paragraph fonts and insets as the editor. Fit the frame
 // before the flyout opens, and cap the work for very long documents.
 func (body *previewBody) textSize(theme *ui.Theme, maxWidth, maxHeight int) (int, int) {
-	look, base := richtext.DefaultTheme(theme), theme.FontSize
+	look, base := richtext.DefaultTheme(), theme.FontSize
 	naturalWidth, budget := float32(0), 8192
 	var paragraphs []previewParagraphSize
 	for _, paragraph := range body.formatted.Text().Paragraphs() {
@@ -130,19 +147,21 @@ func (body *previewBody) textSize(theme *ui.Theme, maxWidth, maxHeight int) (int
 				return maxWidth, maxHeight
 			}
 			a := run.Attributes
-			span := ui.Span{Text: run.Text, Font: a.Font, Size: a.Size, Weight: a.Weight, Italic: a.Italic}
+			family, fontSize := a.Font, a.Size
 			if a.Code {
-				span.Font = look.CodeFont
-				if span.Size == 0 {
-					span.Size = base * look.CodeSize
+				family = look.CodeFont
+				if fontSize == 0 {
+					fontSize = base * look.CodeSize
 				}
 			}
+			span := ui.Span{Text: run.Text, Style: previewFontStyle(family, fontSize, a.Weight, a.Italic)}
 			if a.Attachment != nil {
 				span.ObjectWidth, span.ObjectHeight = previewInlineAttachmentSize(a.Attachment)
 			}
 			size.spans = append(size.spans, span)
 		}
-		size.width, size.height = ui.ShapeRichText(size.spans, size.font, 0).Size()
+		layout := ui.ShapeRichText(size.spans, previewFontStyle(size.font.Family, size.font.Size, size.font.Weight, size.font.Italic), 0)
+		size.width, size.height = layout.Width, layout.Height
 		naturalWidth = max(naturalWidth, size.width+size.inset)
 		paragraphs = append(paragraphs, size)
 	}
@@ -164,7 +183,8 @@ func (body *previewBody) textSize(theme *ui.Theme, maxWidth, maxHeight int) (int
 					span.ObjectWidth = wrapWidth
 				}
 			}
-			_, lineHeight = ui.ShapeRichText(paragraph.spans, paragraph.font, wrapWidth).Size()
+			font := paragraph.font
+			lineHeight = ui.ShapeRichText(paragraph.spans, previewFontStyle(font.Family, font.Size, font.Weight, font.Italic), wrapWidth).Height
 		}
 		height += max(lineHeight, paragraph.font.Size) + paragraph.spacing
 		if height >= float32(maxHeight) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
@@ -142,21 +143,27 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 		t.Fatal("fixture did not load OCR")
 	}
 	kit := uikit.Kit{}
-	var body *nativeProtectedBody
+	body := ui.NewSignal[*nativeProtectedBody](nil)
+	revision := ui.NewSignal(row.Timestamp)
 	activations := 0
-	view := ui.NewTester(func(c *ui.Context) {
+	view := ui.NewTester(func() {
+		c := ui.Current()
 		kit.Apply(c)
-		badge, details := n.cardOCR(c, kit, row, body, n.history.Generation())
-		kit.HistoryCard(c, uikit.HistoryCardOptions{
-			Summary: "Fixture image", Time: "12:30", MetaTrailing: badge, Details: details,
-			Activate: func() { activations++ },
+		ui.Dynamic(func() {
+			current := row
+			current.Timestamp = revision.Get()
+			badge, details := n.cardOCR(c, kit, current, body.Get(), n.history.Generation())
+			kit.HistoryCard(c, uikit.HistoryCardOptions{
+				Summary: "Fixture image", Time: "12:30", MetaTrailing: badge, Details: details,
+				Activate: func() { activations++ },
+			})
 		})
 	}, 440, 210)
 	toggleLabel, statusLabel := n.text("ocr_toggle_label"), n.text("ocr_done_label")
 	if _, found := view.Find(toggleLabel); found || view.HasText(statusLabel) || view.HasText(recognized) {
 		t.Fatal("a concealed image exposed its recognition status or text")
 	}
-	body = &nativeProtectedBody{ocrStatus: "done"}
+	body.Set(&nativeProtectedBody{ocrStatus: "done"})
 	view.Frame()
 	if toggle, found := view.AccessByRole(ui.RoleDisclosure, toggleLabel); !found || !toggle.Expanded || !view.HasText(recognized) {
 		t.Fatal("the current revealed image lost its recognition result")
@@ -164,7 +171,7 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	if err := view.Click(recognized); err != nil || activations != 0 {
 		t.Fatalf("clicking protected OCR should leave the card action alone: %v, activations %d", err, activations)
 	}
-	row.Timestamp++
+	revision.Set(row.Timestamp + 1)
 	view.Frame()
 	if toggle, found := view.AccessByRole(ui.RoleDisclosure, toggleLabel); !found || toggle.Expanded || view.HasText(recognized) {
 		t.Fatal("an image revision inherited previous recognition text")
@@ -239,7 +246,7 @@ func TestNativePreviewOpacityPreservesLivePresentation(t *testing.T) {
 	current := map[string]string{"app.theme": "macos", "app.preview_opacity": "65"}
 	next := map[string]string{"app.theme": "macos", "app.preview_opacity": "24"}
 	session := context.Background()
-	control := &previewOpacityControl{value: 65, committed: 65, slider: 65}
+	control := &previewOpacityControl{value: 65, committed: 65, slider: ui.NewSignal(float64(65))}
 	n := nativeMain{session: session, preferences: current, preview: &Preview{opacity: control}}
 	n.preview.flyout.Replace(1, protocol.DesktopEntryParams{Id: 7}, true)
 	defer n.preview.flyout.Clear()
@@ -264,7 +271,7 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	n := nativeMain{session: session, showSettings: true, settingsSection: "about"}
 	n.configured(initial)
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 8, Preview: "Loaded once"}})
-	n.historyScroll.Y, n.settingsScroll.Y, n.settingsStackScroll.Y = 48, 120, 86
+	n.historyScroll, n.settingsScroll, n.settingsStackScroll = fixtureScroll(t, 48), fixtureScroll(t, 120), fixtureScroll(t, 86)
 	panel := n.emojiPanel()
 	panel.query = "heart"
 	setHistoryInstance(&n.history, "host")
@@ -297,8 +304,8 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 	}
 	n.applySavedSetting("app.window_pinned", "false")
 	if n.session != session || n.history.Generation() != generation || n.history.SelectedID() != 8 || n.pinned ||
-		n.settingsSection != "about" || !n.showSettings || n.settingsScroll.Y != 120 ||
-		n.settingsStackScroll.Y != 86 || n.historyScroll.Y != 48 || n.emoji != panel || n.emoji.query != "heart" {
+		n.settingsSection != "about" || !n.showSettings || n.settingsScroll.Y() != 120 ||
+		n.settingsStackScroll.Y() != 86 || n.historyScroll.Y() != 48 || n.emoji != panel || n.emoji.query != "heart" {
 		t.Fatal("a saved setting discarded the current presentation")
 	}
 	if initial[protocol.SettingUpdateChannel] != "stable" || initial["app.sound_enabled"] != "" {
@@ -316,7 +323,7 @@ func TestNativeSettingsApplyInPlaceAcrossChannelAndToggles(t *testing.T) {
 		t.Fatal("color mode should animate colors without fading the whole panel")
 	}
 	n.applySavedSetting("app.theme", "liquid-glass")
-	if n.appearanceRevision != 1 || n.settingsScroll.Y != 120 || n.history.SelectedID() != 8 {
+	if n.appearanceRevision != 1 || n.settingsScroll.Y() != 120 || n.history.SelectedID() != 8 {
 		t.Fatal("theme transition did not preserve the live settings and history")
 	}
 }
@@ -372,7 +379,7 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 			n := nativeMain{session: context.Background(), settingsSection: "clipboard"}
 			n.showSettings, n.showEmoji = panel == "settings", panel == "emoji"
 			n.history.Reset(state, history.Filter{})
-			n.settingsScroll.Y = 120
+			n.settingsScroll = fixtureScroll(t, 120)
 			read, request, started := n.history.BeginRead(n.session, false)
 			if !started {
 				t.Fatal("fixture did not start an active read")
@@ -384,7 +391,7 @@ func TestNativeCoveredHistoryDefersReadsUntilPanelCloses(t *testing.T) {
 			if n.history.State() != state || n.history.Accepts(request) || read.Err() == nil || !n.history.Deferred() || n.history.Reading() {
 				t.Fatal("a covered history revision did not retire the old read and defer the new one")
 			}
-			if n.settingsSection != "clipboard" || n.settingsScroll.Y != 120 {
+			if n.settingsSection != "clipboard" || n.settingsScroll.Y() != 120 {
 				t.Fatal("history activity changed the settings navigation")
 			}
 			// An unselected tag has no rows to fetch, so the real close handlers
@@ -460,10 +467,10 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		t.Fatal("could not populate the fixture favorites")
 	}
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "old clipboard value"}})
-	n.settingsScroll.Y, n.settingsStackScroll.Y = 120, 160
+	n.settingsScroll, n.settingsStackScroll = fixtureScroll(t, 120), fixtureScroll(t, 160)
 	n.retireSession(true)
 	if !n.showSettings || n.settingsSection != "privacy" || !*n.settingsOpen["privacy"] ||
-		n.settingsScroll.Y != 120 || n.settingsStackScroll.Y != 160 || !n.temporarySearch ||
+		n.settingsScroll.Y() != 120 || n.settingsStackScroll.Y() != 160 || !n.temporarySearch ||
 		n.sourceExclusions.Value != "Draft" || n.surfaceOpacityDraft != &opacity ||
 		n.displayedToggle("app.privacy_protection", true) {
 		t.Fatal("renewing the privacy snapshot discarded settings or reverted the pending switch")
@@ -472,6 +479,22 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 		n.emoji.query != "heart" || n.emoji.results["emoji"] != characters {
 		t.Fatal("renewing privacy must retire old reads and favorites while retaining the public character list")
 	}
+}
+
+func fixtureScroll(t *testing.T, offset float32) *ui.ScrollState {
+	t.Helper()
+	scroll := ui.NewScrollState()
+	scroll.ScrollTo(0, offset)
+	view := ui.NewTester(func() {
+		ui.ScrollView().TrackScroll(scroll).Style(s.Width(100), s.Height(100)).Children(func() {
+			ui.Column().Style(s.Height(500), s.Shrink(0))
+		})
+	}, 100, 100)
+	view.Frame()
+	if scroll.Y() != offset {
+		t.Fatalf("fixture scroll offset = %v, want %v", scroll.Y(), offset)
+	}
+	return scroll
 }
 
 // View fixtures initialize the same model used by production frames.

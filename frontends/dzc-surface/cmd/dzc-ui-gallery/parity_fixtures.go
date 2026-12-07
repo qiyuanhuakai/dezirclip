@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -19,49 +20,47 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 	case "capture-engine":
 		g.captureEngineFixture(c, kit)
 	case "fixed-capture-renderer":
-		ui.Column(c).Width(330).Children(func() { kit.FixedCaptureRenderer(c, "Quick Paste interface", "MyGo Native") })
+		ui.Column().Style(s.Width(330)).Children(func() { kit.FixedCaptureRenderer(c, "Quick Paste interface", "MyGo Native") })
 	case "theme-manager":
 		g.themeManagerFixture(c, kit)
 	case "background-settings":
 		g.backgroundSettingsFixture(c, kit)
 	case "settings-field":
-		ui.Column(c).Width(330).Gap(8).Children(func() {
+		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true}).Children(func() {
 				kit.SettingsFieldLabel(c, "Interface font", "Setting help: Interface font", "Use the theme font by default.")
-				font := "example"
-				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: &font, Choices: []uikit.SelectOption{
+				font := ui.NewSignal("example")
+				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: font, Choices: []uikit.SelectOption{
 					{Label: "Default font"}, {Value: "example", Label: "Example Sans"},
 				}})
 			})
 			kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
 				kit.SettingsInlineLabel(c, "Idle timeout", "", "")
-				timeout := "30"
-				input, _ := kit.SettingsNumberField(c, &timeout, "Idle timeout", false)
-				input.Width(112)
+				timeout := ui.NewSignal("30")
+				kit.SettingsNumberField(c, timeout, "Idle timeout", nil, nil).Style(s.Width(112))
 			})
 		})
 	case "settings-section-card":
 		if g.state == "wide" {
-			kit.SettingsSectionGrid(c, "General settings", 700, func() {
+			kit.SettingsSectionGrid(c, "General settings", func() float32 { return 700 }, func() {
 				kit.SettingsLabel(c, "Start hidden")
 				kit.SettingsLabel(c, "Open near pointer")
-				path := "C:/Example/Clipboard"
-				ui.Column(c).ColumnSpan(-1).Children(func() { kit.TextField(c, &path, "Data path") })
+				path := ui.NewSignal("C:/Example/Clipboard")
+				ui.Column().Style(s.ColumnSpan(-1)).Children(func() { kit.TextField(c, path, "Data path") })
 			})
 			break
 		}
 		if strings.HasPrefix(g.state, "stack") {
 			uikit.SettingsSectionStack(c, func() {
-				kit.SettingsSectionCard(c, "General settings", &g.groupOpen, func() {
+				kit.SettingsSectionCard(c, "General settings", g.groupOpen, func() {
 					kit.SettingsLabel(c, "Keep clipboard history")
 				})
-				clipboard, privacy := false, false
-				kit.SettingsSectionCard(c, "Clipboard settings", &clipboard, func() {})
-				kit.SettingsSectionCard(c, "Privacy settings", &privacy, func() {})
+				kit.SettingsSectionCard(c, "Clipboard settings", ui.NewSignal(false), func() {})
+				kit.SettingsSectionCard(c, "Privacy settings", ui.NewSignal(false), func() {})
 			})
 			break
 		}
-		kit.SettingsSectionCard(c, "General settings", &g.groupOpen, func() {
+		kit.SettingsSectionCard(c, "General settings", g.groupOpen, func() {
 			kit.SettingsLabel(c, "Keep clipboard history")
 		})
 	case "settings-choices":
@@ -71,54 +70,58 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			width = 168
 			system, stable, preview = "Follow system appearance", "Stable releases", "Preview releases"
 		}
-		disabled := g.state == "disabled"
-		ui.Column(c).Width(width).Gap(8).Children(func() {
+		disabled := func() bool { return g.state == "disabled" }
+		ui.Column().Style(s.Width(width), s.Gap(8)).Children(func() {
 			kit.SettingsLabel(c, "Color mode")
-			kit.SettingsChoices(c, "Color mode", g.colorChoice, []uikit.SelectOption{
+			kit.SettingsChoices(c, "Color mode", g.colorChoice.Get, []uikit.SelectOption{
 				{Value: "system", Label: system}, {Value: "light", Label: "Light"}, {Value: "dark", Label: "Dark"},
-			}, false, disabled, func(value string) { g.colorChoice = value })
+			}, false, disabled, g.colorChoice.Set)
 			kit.SettingsLabel(c, "Update channel")
-			kit.SettingsChoices(c, "Update channel", g.channelChoice, []uikit.SelectOption{
+			kit.SettingsChoices(c, "Update channel", g.channelChoice.Get, []uikit.SelectOption{
 				{Value: "stable", Label: stable}, {Value: "preview", Label: preview},
-			}, true, disabled, func(value string) { g.channelChoice = value })
+			}, true, disabled, g.channelChoice.Set)
 		})
 	case "hotkey-list":
 		kit = kit.WithHotkeyPlatform("linux")
 		if g.state == "win-v" {
 			kit = kit.WithHotkeyPlatform("windows")
 		}
+		bindings := ui.NewSignalFunc(g.bindings, slices.Equal)
 		kit.HotkeyListEditor(c, "Global hotkey", func() {
 			kit.HotkeyBinding(c, "+ Global hotkey", "", "+ Global hotkey", false, false)
 		}, func() {
 			kit.HotkeyListWithOptions(c, uikit.HotkeyListOptions{
-				Values: g.bindings, Placeholder: "Not set", RemoveLabel: "Delete",
+				ReadValues: bindings.Get, Placeholder: "Not set", RemoveLabel: "Delete",
 				CanRemove: func(value string) bool { return g.state != "win-v" || value != "Super+V" },
 				OnRemove: func(value string) {
-					g.bindings = slices.DeleteFunc(g.bindings, func(binding string) bool { return value == binding })
+					next := slices.DeleteFunc(slices.Clone(bindings.Peek()), func(binding string) bool { return value == binding })
+					bindings.Set(next)
 				},
 			})
 		})
 	case "emoji-favorites":
-		width, _ := c.Size()
+		windowSize := c.Size()
 		padding := presets.Select(g.theme, g.mode).ShowcasePadding()
-		options := uikit.EmojiFavoritesOptions{ContentWidth: width - padding[1] - padding[3], Count: 1,
-			Label: "Favorites", AddLabel: "Add emoji", Hint: "Drag to add emoji", DropLabel: "Drop images here",
-			Dragging: g.state == "drop", Item: func(c *ui.Context, _ int, width float32) {
+		options := uikit.EmojiFavoritesOptions{
+			ContentWidth: func() float32 { return windowSize.Get().Width - padding[1] - padding[3] },
+			Count:        func() int { return 1 },
+			Label:        "Favorites", AddLabel: "Add emoji", Hint: "Drag to add emoji", DropLabel: "Drop images here",
+			Dragging: func() bool { return g.state == "drop" }, Item: func(c *ui.Context, _ int, width float32) {
 				kit.EmojiFavoriteTile(c, uikit.EmojiFavoriteOptions{
 					Name: "Example image", RemoveLabel: "Delete favorite", Width: width,
 					OnRemove: func() {},
-					Preview:  func() { ui.Text(c, "🌿").PassThrough() },
+					Preview:  func() { ui.Text("🌿").PassThrough(true) },
 				})
 			}}
 		if g.state == "empty" || g.state == "drop" {
-			options.Count, options.EmptyTitle, options.Hint = 0, "No emoji yet", "Click or drag images to add quickly"
+			options.Count, options.EmptyTitle, options.EmptyHint = func() int { return 0 }, "No emoji yet", "Click or drag images to add quickly"
 		}
-		ui.Column(c).FillWidth().Height(220).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(220)).Children(func() {
 			kit.EmojiFavorites(c, &g.characterList, options)
 		})
 	case "settings-data":
-		ui.Column(c).Width(330).Gap(8).Children(func() {
-			kit.SettingsDataPath(c, "Data storage path", "C:/Example/Documents/Clipboard/profile.db", func() {
+		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
+			kit.SettingsDataPath(c, "Data storage path", func() string { return "C:/Example/Documents/Clipboard/profile.db" }, func() {
 				kit.SettingsDataAction(c, "Change", "", false)
 				kit.SettingsDataAction(c, "Open", "", false)
 			})
@@ -155,7 +158,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 	case "backup-dialog":
 		g.backupDialogFixture(c, kit)
 	case "settings-update":
-		ui.Column(c).Width(330).Gap(8).Children(func() {
+		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			kit.UpdateVersionRow(c, "Installed version", "0.2.0-beta.4")
 			kit.UpdateVersionRow(c, "Channel version", "0.2.0-beta.5")
 			options := uikit.UpdateProgressOptions{Label: "Update download progress", Status: "Downloading update…", Amount: "42%", Fraction: 0.42}
@@ -169,7 +172,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			kit.UpdateProgress(c, options)
 		})
 	case "settings-update-actions":
-		ui.Column(c).Width(330).Gap(8).Children(func() {
+		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			busy := g.state == "busy"
 			kit.UpdateActions(c, func() {
 				kit.UpdateAction(c, uikit.UpdateCheck, "Check now", busy)
@@ -183,9 +186,9 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			}
 		})
 	case "font-select":
-		ui.Column(c).Width(350).Gap(6).Padding(6, 0).Children(func() {
+		ui.Column().Style(s.Width(350), s.Gap(6), s.Padding(6, 0)).Children(func() {
 			kit.SettingsLabel(c, "Interface font")
-			value := "Georgia"
+			value := ui.NewSignal("Georgia")
 			georgia := uikit.SelectOption{Value: "Georgia", Label: "Georgia", FontFamily: "Georgia, serif"}
 			courier := uikit.SelectOption{Value: "Courier New", Label: "Courier New", FontFamily: "Courier New, monospace"}
 			options := []uikit.SelectOption{{Label: "Default font"}}
@@ -199,7 +202,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			} else {
 				options = append(options, georgia, courier)
 			}
-			kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: &value,
+			kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: value,
 				Choices: options})
 		})
 	case "preview-text":
@@ -209,11 +212,11 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			appearance.FontSize = 18
 		}
 		c.SetTheme(&appearance)
-		ui.Column(c).Width(365).Height(90).Children(func() {
+		ui.Column().Style(s.Width(365), s.Height(90)).Children(func() {
 			uikit.PreviewText(c, "Read the clipboard preview.\nThe second line stays visible.")
 		})
 	case "search-select":
-		scope := ui.Column(c).Width(385).Gap(12)
+		scope := ui.Column().Style(s.Width(385), s.Gap(12))
 		label := "Images"
 		var choices []uikit.SelectOption
 		if g.state == "app-inherited" || g.state == "app-same-name" {
@@ -224,7 +227,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		} else {
 			choices = []uikit.SelectOption{{Label: "System default (Example Browser)"}}
 			if g.state == "long-options" {
-				scope.Width(260).Margin(0, 0, 0, 150)
+				scope.Style(s.Width(260), s.Margin(0, 0, 0, 150))
 				choices = append(choices, uikit.SelectOption{Value: "/example/long", Label: longApplicationLabel})
 			}
 			choices = append(choices, uikit.SelectOption{Value: "/example/photo-viewer", Label: "Photo Viewer"},
@@ -234,30 +237,30 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			}
 		}
 		scope.Children(func() {
-			ui.Column(c).FillWidth().Gap(6).Padding(6, 0).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6, 0)).Children(func() {
 				kit.SettingsLabel(c, "Interface font")
-				font := "Example Sans"
-				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", NoMatches: "No matching fonts", Value: &font,
+				font := ui.NewSignal("Example Sans")
+				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", NoMatches: "No matching fonts", Value: font,
 					Choices: []uikit.SelectOption{{Label: "Default font"}, {Value: "Example Sans", Label: "Example Sans"}, {Value: "Example Serif", Label: "Example Serif"}}})
 			})
-			ui.Column(c).FillWidth().Gap(6).Padding(6, 0).Children(func() {
-				kit.SettingsLabel(c, strings.ToUpper(label)).FontSize(11).Opacity(0.8)
-				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: label, NoMatches: "No matching applications", Value: &g.choice,
+			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6, 0)).Children(func() {
+				kit.SettingsLabel(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8))
+				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: label, NoMatches: "No matching applications", Value: g.choice,
 					Choices: choices})
 			})
 		})
 	case "tag-search":
-		ui.Column(c).Width(380).Gap(8).Children(func() {
-			rail, picker, contents := "", "", "Release notes"
+		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
+			rail, picker, contents := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("Release notes")
 			kit.TagToolbar(c, func() {
-				kit.TagNavigation(c, uikit.TagNavigationOptions{Label: "Tags", SearchLabel: "Find tags", Selected: "work",
+				kit.TagNavigation(c, uikit.TagNavigationOptions{Label: "Tags", SearchLabel: "Find tags", Selected: func() string { return "work" },
 					Choices: []uikit.TagChoice{{ID: "work", Label: "Work", Count: 4}}})
 			}, nil, nil)
-			ui.Column(c).Width(156).Children(func() {
-				kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagRailSearch, Query: &rail, Label: "Find a tag"})
+			ui.Column().Style(s.Width(156)).Children(func() {
+				kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagRailSearch, Query: rail, Label: "Find a tag"})
 			})
-			kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagPickerSearch, Query: &picker, Label: "Find tags"})
-			kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagContentsSearch, Query: &contents,
+			kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagPickerSearch, Query: picker, Label: "Find tags"})
+			kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagContentsSearch, Query: contents,
 				Label: "Search tagged entries", ClearLabel: "Clear search"})
 		})
 	case "tag-toolbar":
@@ -272,8 +275,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		if g.state == "compact" {
 			width = 245
 		}
-		area := ui.Column(c).Width(width)
-		selected := ui.Local(area, "tag-entries-selected", func() [2]bool { return [2]bool{false, true} })
+		area := ui.Column().Style(s.Width(width))
 		area.Children(func() {
 			for i, name := range []string{"Project notes", "Release checklist"} {
 				options := uikit.HistoryCardOptions{Source: "Editor", Time: "12:30", Summary: name,
@@ -281,8 +283,9 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 					Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}}}
 				var selection *uikit.TagHistorySelection
 				if g.state != "browse" {
-					selection = &uikit.TagHistorySelection{Label: "Select entry: " + name, Checked: selected[i],
-						OnToggle: func() { selected[i] = !selected[i] }}
+					selected := ui.NewSignal(i != 0)
+					selection = &uikit.TagHistorySelection{Label: "Select entry: " + name, Checked: selected.Get,
+						OnToggle: func() { selected.Set(!selected.Peek()) }}
 				}
 				kit.TagHistoryEntry(c, options, selection)
 			}
@@ -292,29 +295,31 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		if g.state == "narrow" {
 			width = 205
 		}
-		area := ui.Column(c).Width(width)
-		selected := ui.Local(area, "batch-selected", func() bool { return g.state != "default" })
+		area := ui.Column().Style(s.Width(width))
+		selected := ui.NewSignal(g.state != "default")
 		area.Children(func() {
-			label, count := "Select all", "0 selected"
-			if *selected {
-				label, count = "Clear selection", "32 selected"
-				if g.state == "narrow" {
-					label = "Clear all matching entries"
+			ui.DynamicOn(selected.Get, func(allSelected bool) {
+				label, count := "Select all", "0 selected"
+				if allSelected {
+					label, count = "Clear selection", "32 selected"
+					if g.state == "narrow" {
+						label = "Clear all matching entries"
+					}
 				}
-			}
-			kit.TagBatchToolbar(c, uikit.TagBatchToolbarOptions{
-				SelectLabel: label, CountLabel: count, DeleteLabel: "Delete",
-				AllSelected: *selected, DeleteDisabled: !*selected, OnSelect: func() { *selected = !*selected },
+				kit.TagBatchToolbar(c, uikit.TagBatchToolbarOptions{
+					SelectLabel: label, CountLabel: count, DeleteLabel: "Delete",
+					AllSelected: allSelected, DeleteDisabled: !allSelected, OnSelect: func() { selected.Set(!allSelected) },
+				})
 			})
 		})
 	case "privacy-rules":
 		exclusionsFirst := g.state == "resized" || g.state == "focus-exclusions"
-		ui.Column(c).Width(490).Children(func() {
+		ui.Column().Style(s.Width(490)).Children(func() {
 			drawExclusions := func() {
-				ui.Column(c).FillWidth().Gap(6).Padding(8, 0).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(8, 0)).Children(func() {
 					kit.SettingsLabel(c, "Application exclusions")
-					value := "Example Editor\nExample Browser"
-					kit.SourceExclusionField(c, &value, "Excluded applications", "").ReadOnly(true)
+					value := ui.NewSignal("Example Editor\nExample Browser")
+					kit.SourceExclusionField(c, value, "Excluded applications", "").ReadOnly(true)
 				})
 			}
 			count := 2
@@ -330,7 +335,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 				kit.PrivacyRuleCard(c, uikit.PrivacyRuleCardOptions{
 					Title: "Ignore source", Source: "Example Browser", Scope: "Applies to this application's future entries.",
 					Identifier: "ID b27c5419", Created: "Created 2026-08-18 11:35", RemoveLabel: "Remove rule",
-					Confirming: true, ConfirmLabel: "Remove privacy rule", Prompt: "Remove the rule for Example Browser?", CancelLabel: "Cancel",
+					Confirming: func() bool { return true }, ConfirmLabel: "Remove privacy rule", Prompt: "Remove the rule for Example Browser?", CancelLabel: "Cancel",
 				})
 			})
 			if !exclusionsFirst {
@@ -342,37 +347,29 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		if g.state == "narrow" || g.state == "resized" {
 			width = 290
 		}
-		panel := ui.Column(c).Width(width).Gap(8)
-		options := ui.Local(panel, "detection", func() []uikit.PrivacyDetectionOption {
-			return []uikit.PrivacyDetectionOption{
-				{Value: "phone", Label: "Phone numbers", Checked: true},
-				{Value: "id", Label: "Identity numbers"},
-				{Value: "email", Label: "Email addresses", Checked: true},
-				{Value: "secrets", Label: "Secrets"},
-				{Value: "password", Label: "Strong passwords", Checked: true},
-			}
-		})
-		patterns := ui.Local(panel, "patterns", func() string { return "EXAMPLE-[0-9]+\nproject_[a-z]+" })
+		panel := ui.Column().Style(s.Width(width), s.Gap(8))
+		options := []uikit.PrivacyDetectionOption{
+			{Value: "phone", Label: "Phone numbers", Checked: ui.NewSignal(true)},
+			{Value: "id", Label: "Identity numbers", Checked: ui.NewSignal(false)},
+			{Value: "email", Label: "Email addresses", Checked: ui.NewSignal(true)},
+			{Value: "secrets", Label: "Secrets", Checked: ui.NewSignal(false)},
+			{Value: "password", Label: "Strong passwords", Checked: ui.NewSignal(true)},
+		}
+		patterns := ui.NewSignal("EXAMPLE-[0-9]+\nproject_[a-z]+")
 		panel.Children(func() {
 			kit.SettingsLabel(c, "Privacy detection")
-			kit.PrivacyDetectionOptions(c, *options, false, func(value string, checked bool) {
-				for index, option := range *options {
-					if option.Value == value {
-						(*options)[index].Checked = checked
-					}
-				}
-			})
+			kit.PrivacyDetectionOptions(c, options, false, nil)
 			kit.SettingsLabel(c, "Custom detection patterns")
 			kit.PrivacyPatternsField(c, patterns, "Patterns", "One pattern per line")
 		})
 	case "settings-remove":
-		ui.Column(c).Width(330).Gap(8).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				kit.SettingsLabel(c, "Custom background").Grow(1)
+		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				kit.SettingsLabel(c, "Custom background").Style(s.Grow(1))
 				kit.SettingsRemoveButton(c, "Remove background", true, false)
 			})
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				kit.SettingsLabel(c, "Custom theme").Grow(1)
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				kit.SettingsLabel(c, "Custom theme").Style(s.Grow(1))
 				kit.SettingsRemoveButton(c, "Remove theme", false, false)
 			})
 		})
@@ -403,7 +400,7 @@ func (g *gallery) historyTypographyFixture(c *ui.Context, kit uikit.Kit) {
 	if compact {
 		gap = 2
 	}
-	ui.Column(c).Width(336).Gap(gap).AlignItems(ui.Stretch).Children(func() {
+	ui.Column().Style(s.Width(336), s.Gap(gap), s.Align(s.Stretch)).Children(func() {
 		for _, sample := range historyTypographySamples {
 			summary := sample.body
 			if sample.name == "wrapped" && strings.HasSuffix(g.state, "token") {
@@ -432,7 +429,7 @@ func (g *gallery) historyPreviewStatusFixture(c *ui.Context, kit uikit.Kit) {
 	if compact {
 		gap = 2
 	}
-	ui.Column(c).Width(336).Gap(gap).AlignItems(ui.Stretch).Children(func() {
+	ui.Column().Style(s.Width(336), s.Gap(gap), s.Align(s.Stretch)).Children(func() {
 		for _, sample := range historyPreviewStatusSamples {
 			summary := ""
 			if sample.label == "" {
@@ -449,13 +446,13 @@ func (g *gallery) historyPreviewStatusFixture(c *ui.Context, kit uikit.Kit) {
 
 func (g *gallery) backupDialogFixture(c *ui.Context, kit uikit.Kit) {
 	if g.state == "glass" {
-		ui.Column(c).Padding(112, 0, 0).Children(func() {
+		ui.Column().Style(s.Padding(112, 0, 0)).Children(func() {
 			g.parityFixture(c, kit, "settings-data")
 		})
 	}
 	replacing := strings.HasPrefix(g.state, "replace")
 	encryptedImport := g.state == "import-encrypted"
-	open, restoring := true, g.state == "import" || encryptedImport || replacing
+	restoring := g.state == "import" || encryptedImport || replacing
 	title, path := "Export clipboard history", ""
 	if restoring {
 		title, path = "Import clipboard history", "C:/Example/clipboard.json"
@@ -463,46 +460,52 @@ func (g *gallery) backupDialogFixture(c *ui.Context, kit uikit.Kit) {
 	if g.state == "encrypted" || g.state == "error" {
 		path = "C:/Example/clipboard.dzc"
 	}
-	kit.BackupDialog(c, &open, title, false, func() {
+	open, file := ui.NewSignal(true), ui.NewSignal(path)
+	confirmed := ui.NewSignal(g.backupReplaceConfirmed)
+	importMode, exportFormat := "merge", "json"
+	if replacing {
+		importMode = "replace"
+	}
+	if !restoring && path != "" {
+		exportFormat = "encrypted"
+	}
+	mode, format := ui.NewSignal(importMode), ui.NewSignal(exportFormat)
+	kit.BackupDialog(c, open, title, nil, func() {
 		if restoring {
-			mode := "merge"
-			if replacing {
-				mode = "replace"
-			}
-			kit.BackupChoices(c, "Import mode", &mode, []uikit.SelectOption{
+			kit.BackupChoices(c, "Import mode", mode, []uikit.SelectOption{
 				{Value: "merge", Label: "Merge entries"}, {Value: "replace", Label: "Replace existing entries"},
-			}, false)
-			if replacing {
-				kit.BackupReplaceConfirmation(c, &g.backupReplaceConfirmed, "Confirm replacing clipboard history", false)
-			}
+			}, false, func() { confirmed.Set(false) })
+			ui.Show(func() bool { return mode.Get() == "replace" }, func() {
+				kit.BackupReplaceConfirmation(c, confirmed, "Confirm replacing clipboard history", false)
+			})
 		} else {
-			format := "json"
-			if path != "" {
-				format = "encrypted"
-			}
-			kit.BackupChoices(c, "Export format", &format, []uikit.SelectOption{
+			kit.BackupChoices(c, "Export format", format, []uikit.SelectOption{
 				{Value: "json", Label: "JSON (plain text)"}, {Value: "encrypted", Label: "Encrypted backup"},
-			}, false)
-			if format == "encrypted" {
-				var first, second, message string
+			}, false, nil)
+			ui.Show(func() bool { return format.Get() == "encrypted" }, func() {
+				first, second := ui.NewSignal(""), ui.NewSignal("")
+				var message string
 				if g.state == "error" {
 					message = "Passphrase must be at least 12 characters"
 				}
-				kit.BackupField(c, uikit.BackupFieldOptions{Label: "Encryption passphrase", Value: &first,
+				kit.BackupField(c, uikit.BackupFieldOptions{Label: "Encryption passphrase", Value: first,
 					Placeholder: "••••••••••••", Password: true, Error: message})
-				kit.BackupField(c, uikit.BackupFieldOptions{Label: "Confirm passphrase", Value: &second,
+				kit.BackupField(c, uikit.BackupFieldOptions{Label: "Confirm passphrase", Value: second,
 					Placeholder: "••••••••••••", Password: true})
-			}
+			})
 		}
-		kit.BackupField(c, uikit.BackupFieldOptions{Label: "File path", Value: &path, ReadOnly: true, BrowseLabel: "Browse"})
+		kit.BackupField(c, uikit.BackupFieldOptions{Label: "File path", Value: file, ReadOnly: true, BrowseLabel: "Browse"})
 		if encryptedImport {
-			var passphrase string
-			kit.BackupField(c, uikit.BackupFieldOptions{Label: "Decryption passphrase", Value: &passphrase,
+			passphrase := ui.NewSignal("")
+			kit.BackupField(c, uikit.BackupFieldOptions{Label: "Decryption passphrase", Value: passphrase,
 				Placeholder: "••••••••••••", Password: true})
 		} else if restoring {
 			kit.BackupPreview(c, "Preview entries", []string{"Release checklist", "Example screenshot", "Draft notes"})
 		}
 	}, func() {
-		kit.BackupActions(c, "Cancel", title, false, path == "" || replacing && !g.backupReplaceConfirmed, nil, nil)
+		disabled := func() bool { return file.Get() == "" || (mode.Get() == "replace" && !confirmed.Get()) }
+		ui.DynamicOn(disabled, func(blocked bool) {
+			kit.BackupActions(c, "Cancel", title, false, blocked, nil, nil)
+		})
 	})
 }

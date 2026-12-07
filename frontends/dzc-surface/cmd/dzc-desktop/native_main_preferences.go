@@ -150,11 +150,12 @@ func (n *nativeMain) readViewSettings() {
 }
 
 func (n *nativeMain) updateIfChanged(session context.Context, apply func() bool) {
-	if session.Err() != nil {
+	if session == nil || session.Err() != nil {
 		return
 	}
 	mygo.RunOnMain(func() {
 		if n.window != nil && !n.window.IsDestroyed() && session.Err() == nil && n.session == session && apply() {
+			n.syncNativeView()
 			n.window.Invalidate()
 		}
 	})
@@ -183,6 +184,7 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 	background := n.backgroundKey(n.history.State())
 	oldBase, oldMode, oldImported := n.themeBase(), n.mode, n.importedTheme
 	n.configured(settings)
+	n.syncClipboardSearch()
 	layoutThemeChanged := oldBase != n.themeBase() || oldImported != n.importedTheme
 	if layoutThemeChanged || oldMode != n.mode {
 		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
@@ -200,7 +202,11 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 	}
 	if panel := n.emoji; panel != nil && panel.favoriteModel.Ready() && previous["app.emoji_favorites"] != settings["app.emoji_favorites"] {
 		panel.favoriteModel.UpdateOrder(settings["app.emoji_favorites"])
+		if panel.display != nil {
+			panel.display.favorites.Notify()
+		}
 	}
+	n.refreshEmojiPanel()
 	if next := n.backgroundKey(n.history.State()); background != next && n.session != nil && n.window != nil {
 		if background.path != "" && next.path == "" && n.background.bitmap != nil {
 			n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
@@ -232,10 +238,8 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		"app.rich_text_snapshot_cache_limit", "app.rich_text_snapshot_preview", "app.search_fuzzy_enabled",
 		"app.search_regex_enabled", "app.tag_manager_size":
 		return false
-	case nativeEmojiTabSetting:
-		return n.showEmoji
-	case "app.emoji_favorites":
-		return n.showEmoji && n.emojiTab() == "favorites"
+	case nativeEmojiTabSetting, "app.emoji_favorites":
+		return false
 	case "app.emoji_panel_enabled":
 		return n.showEmoji || n.historyHeaderVisible() || n.settingsPaneVisible("general")
 	case "app.show_search_box", "app.tag_manager_enabled":

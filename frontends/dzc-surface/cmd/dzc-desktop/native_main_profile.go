@@ -12,40 +12,55 @@ import (
 )
 
 func (n *nativeMain) profileSettings(c *ui.Context) {
-	profile := n.profile.View()
-	ready := n.session != nil && n.history.State().ServiceInstanceId != ""
-	if ready && profile.Directory == "" && !profile.Reading && !profile.ReadFailed {
-		n.loadProfileSettings()
-		profile = n.profile.View()
+	ready := nativeSettingsValue(n, func() bool { return n.session != nil && n.history.State().ServiceInstanceId != "" })
+	profile := nativeSettingsValue(n, n.profile.View)
+	mutating := nativeSettingsValue(n, func() bool { return n.mutating })
+	private := nativeSettingsValue(n, func() bool { return n.private })
+	needsProfile := func() bool {
+		state := profile.Get()
+		return ready.Get() && state.Directory == "" && !state.Reading && !state.ReadFailed
 	}
-	path := profileDisplayPath(profile.Directory)
-	if profile.Reading {
-		path = n.text("common_loading")
-	} else if profile.ReadFailed {
-		path = n.text("native_profile_read_failed")
+	ui.Watch(needsProfile, func(needed, _ bool) {
+		if needed {
+			n.loadProfileSettings()
+		}
+	})
+	if needsProfile() {
+		n.loadProfileSettings()
+		profile.Set(n.profile.View())
+	}
+	path := func() string {
+		state := profile.Get()
+		if state.Reading {
+			return n.text("common_loading")
+		}
+		if state.ReadFailed {
+			return n.text("native_profile_read_failed")
+		}
+		return profileDisplayPath(state.Directory)
 	}
 	kit := n.mainKit()
 	kit.SettingsDataPath(c, n.text("data_path"), path, func() {
-		if profile.RestartPending {
-			if kit.SettingsDataAction(c, n.text("common_retry"), "", profile.Busy).Clicked() && n.profile.BeginRestart() {
-				n.notice = n.text("processing")
-				window, language := n.window, n.language()
-				go n.restartProfile(window, language)
-			}
-			return
-		}
-		if profile.ReadFailed {
-			if kit.SettingsDataAction(c, n.text("common_retry"), "", !ready || n.mutating).Clicked() {
-				n.loadProfileSettings()
-			}
-		}
-		disabled := !ready || n.mutating || profile.Directory == ""
-		if kit.SettingsDataAction(c, n.text("change_app"), "", disabled || n.private).Clicked() {
-			n.chooseProfileDirectory()
-		}
-		if kit.SettingsDataAction(c, n.text("open_folder"), "", disabled).Clicked() {
-			n.openProfileDirectory()
-		}
+		ui.Show(func() bool { return profile.Get().RestartPending }, func() {
+			kit.SettingsDataAction(c, n.text("common_retry"), "", false).
+				Disabled(func() bool { return profile.Get().Busy }).OnClick(func() {
+				if n.profile.BeginRestart() {
+					n.notice = n.text("processing")
+					n.syncNativeView()
+					go n.restartProfile(n.window, n.language())
+				}
+			})
+		}, func() {
+			ui.Show(func() bool { return profile.Get().ReadFailed }, func() {
+				kit.SettingsDataAction(c, n.text("common_retry"), "", false).
+					Disabled(func() bool { return !ready.Get() || mutating.Get() }).OnClick(n.loadProfileSettings)
+			})
+			disabled := func() bool { return !ready.Get() || mutating.Get() || profile.Get().Directory == "" }
+			kit.SettingsDataAction(c, n.text("change_app"), "", false).
+				Disabled(func() bool { return disabled() || private.Get() }).OnClick(n.chooseProfileDirectory)
+			kit.SettingsDataAction(c, n.text("open_folder"), "", false).
+				Disabled(disabled).OnClick(n.openProfileDirectory)
+		})
 	})
 }
 
@@ -67,6 +82,7 @@ func (n *nativeMain) loadProfileSettings() {
 	if request == nil {
 		return
 	}
+	n.syncNativeView()
 	session := n.session
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
@@ -85,6 +101,7 @@ func (n *nativeMain) openProfileDirectory() {
 	}
 	session := n.session
 	n.mutating, n.notice = true, ""
+	n.syncNativeView()
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
 		defer cancel()
@@ -108,6 +125,7 @@ func (n *nativeMain) chooseProfileDirectory() {
 		return
 	}
 	n.mutating, n.notice = true, ""
+	n.syncNativeView()
 	session, window, language := n.session, n.window, n.language()
 	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
@@ -166,6 +184,7 @@ func (n *nativeMain) moveProfile(window *mygo.Window, language nativeLanguage, m
 			if n.profile.FinishMove(move, err) {
 				n.prepare(n.resume)
 				n.notice = message
+				n.syncNativeView()
 			}
 		})
 		return
@@ -177,6 +196,7 @@ func (n *nativeMain) moveProfile(window *mygo.Window, language nativeLanguage, m
 	window.Update(func() {
 		if n.profile.FinishMove(move, nil) && n.profile.BeginRestart() {
 			n.notice = message
+			n.syncNativeView()
 			go func() {
 				n.profileMessage(window, language, message, mygo.MessageInfo)
 				n.restartProfile(window, language)
@@ -192,6 +212,7 @@ func (n *nativeMain) restartProfile(window *mygo.Window, language nativeLanguage
 		window.Update(func() {
 			n.profile.RestartFailed()
 			n.notice = message
+			n.syncNativeView()
 		})
 	}
 }

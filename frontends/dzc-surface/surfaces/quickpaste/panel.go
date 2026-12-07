@@ -19,10 +19,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -48,10 +46,10 @@ type Panel struct {
 	appearance      *theme.Appearance
 	baseTheme       string
 	kit             uikit.Kit
-	search          string
 	ringLayout      bool
 	ringDock        string
-	ringKind        string
+	ring            *ringMenu
+	ringGeometry    *ui.Signal[ringGeometry]
 	ringSlots       int
 	ringFullSlots   *int64
 	ringHalfSlots   *int64
@@ -62,10 +60,8 @@ type Panel struct {
 	ringPress       *[2]float32
 	ringExpanded    *mygo.Rectangle
 	ringLeave       *time.Timer
-	list            *ui.ListState
+	visual          *pickerViewState
 	pointerKnown    bool
-	pointerX        float32
-	pointerY        float32
 	out             chan outgoing
 	sequence        uint64
 	requests        map[string]bool
@@ -109,7 +105,7 @@ func (p *Panel) diagnosticGate(stage string) {
 		return
 	}
 	p.diagnosticRecord(map[string]any{"stage": stage, "visible": p.model.Visible,
-		"input_current": p.search == p.model.RawQuery, "query_current": p.model.RawQuery == p.model.AppliedQuery,
+		"input_current": p.visual.query.Peek() == p.model.RawQuery, "query_current": p.model.RawQuery == p.model.AppliedQuery,
 		"loading": p.model.Loading, "composing": p.model.Composing, "pending": p.model.PendingAction != "",
 		"selected": p.model.Selected, "count": len(p.model.Entries), "selectable": p.model.CanSelect()})
 }
@@ -214,11 +210,18 @@ func (p *Panel) send(id string, kind protocol.SurfaceControlType, payload any, a
 func (p *Panel) nextID() string { p.sequence++; return "surface-" + strconv.FormatUint(p.sequence, 10) }
 
 func (p *Panel) resetList() {
+	p.ensureView()
 	p.model.RevokeView()
 	p.pointerKnown = false
-	// MyGo's previous render tree retains the old ListState's frame pointer.
-	// Replacing the instance leaves that frame valid until MyGo replaces it.
-	p.list = &ui.ListState{}
+	p.visual.indexByID = nil
+	p.visual.rows.Set(nil)
+	p.visual.selected.Set(nil)
+	if p.visual.scroll != nil {
+		p.visual.scroll.ScrollTo(0, 0)
+	}
+	if p.ring != nil {
+		p.ring.clear()
+	}
 }
 
 func (p *Panel) fail(id, code string) {
@@ -303,7 +306,7 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 		ring := show.Layout != nil && *show.Layout == "ring"
 		ringChanged := ring != p.ringLayout
 		p.ringLayout = ring
-		p.ringKind, p.ringDock = "", ""
+		p.ring, p.ringDock = nil, ""
 		if show.Dock != nil {
 			p.ringDock = *show.Dock
 		}
@@ -317,7 +320,9 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 		p.setRingSlots()
 		p.model.Show(show.SurfaceSessionId, show.DisplayRequestId, show.State)
 		p.model.ShowNotice = show.Notice != nil && *show.Notice == "paste_unavailable"
-		p.search = ""
+		p.visual.query.Set("")
+		p.syncRows()
+		p.syncRingGeometry()
 		p.applyDisplayTheme(show.Locale, show.Theme)
 		if ringChanged {
 			p.applyMaterial()
@@ -361,6 +366,7 @@ func (p *Panel) receive(message protocol.SurfaceControlMessage) {
 				p.hideLocal()
 			} else {
 				p.model.RejectAction(result.DisplayRequestId, result.ActionId, p.word("paste_failed"))
+				p.syncRows()
 			}
 		}
 	case protocol.SurfaceControlTypeShutdown:
@@ -402,6 +408,7 @@ func (p *Panel) connectDisplay(ctx context.Context, show protocol.SurfaceShow, b
 		}
 		p.model.State = state
 		p.window.SetBounds(mygo.Rectangle{X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: bounds.Height})
+		p.syncScene()
 		p.window.Show()
 		if !p.window.IsVisible() {
 			p.fail(requestID, "show_failed")
@@ -457,6 +464,7 @@ func (p *Panel) watchDisplay(ctx context.Context, host *client.Client, state pro
 					p.fail(p.nextID(), "resync_required")
 				case quickpaste.DisplayReload:
 					p.resetList()
+					p.syncRows()
 					p.model.QueueFirstPage(window.Update, p.query)
 				}
 			})
@@ -481,14 +489,20 @@ func (p *Panel) query(offset uint32) {
 	started := p.model.Query(offset, historyhost.NewQuickPasteReader(connect, p.local != nil),
 		window.Update, p.word("read_failed"), func(result quickpaste.ReadOutcome) {
 			switch result {
+			case quickpaste.PageApplied:
+				p.syncRows()
 			case quickpaste.PageFailed:
 				p.resetList()
+				p.syncRows()
 			case quickpaste.PageRejected:
 				p.fail(p.nextID(), "state_changed")
 			}
 		})
-	if started && offset == 0 {
-		p.resetList()
+	if started {
+		if offset == 0 {
+			p.resetList()
+		}
+		p.syncRows()
 	}
 }
 
@@ -497,6 +511,7 @@ func (p *Panel) edit(query string, composing bool) {
 		return
 	}
 	p.resetList()
+	p.syncStatus()
 	if window := p.window; window != nil {
 		p.model.QueueFirstPage(window.Update, p.query)
 	}
@@ -504,17 +519,18 @@ func (p *Panel) edit(query string, composing bool) {
 
 func (p *Panel) paste(view *quickpaste.View) {
 	p.diagnosticGate("attempt")
-	// Read the current native input binding, not a value captured by an old frame.
-	if p.search != p.model.RawQuery {
+	query := p.visual.query.Peek()
+	if query != p.model.RawQuery {
 		p.diagnosticGate("input_changed")
-		p.edit(p.search, p.model.Composing)
+		p.edit(query, p.model.Composing)
 		return
 	}
-	action, started := p.model.BeginSelection(view, p.search, p.nextID())
+	action, started := p.model.BeginSelection(view, query, p.nextID())
 	if !started {
 		p.diagnosticGate("selection_unavailable")
 		return
 	}
+	p.syncStatus()
 	if p.local != nil {
 		p.finishDesktopDisplay(action, true)
 		return
@@ -543,6 +559,7 @@ func (p *Panel) dismiss(reason string) {
 	}
 	if p.local != nil {
 		if action, started := p.model.BeginDismiss(p.nextID()); started {
+			p.syncStatus()
 			p.finishDesktopDisplay(action, reason == "cancel")
 		}
 		return
@@ -571,7 +588,9 @@ func (p *Panel) hideLocal() bool {
 	p.cancelRingTuck()
 	p.ringExpanded = nil
 	p.model.Clear()
-	p.search = ""
+	p.visual.query.Set("")
+	p.syncStatus()
+	p.syncScene()
 	if p.window != nil {
 		p.window.Hide()
 		return !p.window.IsVisible()
@@ -654,194 +673,4 @@ func (p *Panel) applyMaterial() {
 	if err := windowappearance.SetRingFrame(p.window, p.ringLayout); err != nil {
 		log.Printf("quick paste frame: %v", err)
 	}
-}
-
-func pickerTint(background ui.Color) ui.Color {
-	background.A = uint8(0.82*255 + 0.18*float32(background.A) + 0.5)
-	return background
-}
-
-func (p *Panel) view(c *ui.Context) {
-	tokens := theme.Select(p.mode)
-	kit := uikit.Kit{Mode: p.mode}
-	if p.appearance != nil {
-		tokens = p.appearance.Tokens
-		kit = p.kit
-	}
-	t := ui.LightTheme()
-	if p.mode == "dark" {
-		t = ui.DarkTheme()
-	}
-	theme.Apply(t, tokens)
-	background := t.Background.Alpha(float32(p.opacity))
-	t.Inverse, t.InverseText = t.Text, background
-	t.Inverse.A, t.InverseText.A = 255, 255
-	t.Background = background.Alpha(0)
-	c.SetTheme(t)
-	if p.local != nil && p.local.unavailable {
-		kit.FloatingPanel(c, pickerTint(background), 12, 8).Padding(float32(tokens.Padding)).Gap(12).Center().Children(func() {
-			ui.Text(c, p.word("unavailable")).Wrap()
-			if kit.Button(c, uikit.ButtonOptions{Label: p.word("close")}).Clicked() {
-				p.dismiss("cancel")
-			}
-		})
-		c.OnShortcut(0, ui.KeyEscape, func() { p.dismiss("cancel") })
-		return
-	}
-	if !p.model.Visible {
-		return
-	}
-	display := p.model.Display
-	if p.ringLayout {
-		if p.ringExpanded != nil {
-			p.model.RevokeView()
-			p.drawRingEdgeToggle(c, ui.Rect{}, background, true)
-			c.OnShortcut(0, ui.KeyEscape, func() { p.dismiss("cancel") })
-			return
-		}
-		rows := p.model.CaptureView(p.word("hidden"))
-		layer := ui.Box(c.Key("rings-" + display)).Fill()
-		x, y, over := layer.PointerPosition()
-		moved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
-		if over {
-			p.cancelRingTuck()
-		} else if p.pointerKnown {
-			p.scheduleRingTuck()
-		}
-		p.pointerKnown, p.pointerX, p.pointerY = over, x, y
-		background.A = uint8(0.82*255 + 0.18*float64(background.A) + .5)
-		layer.Children(func() {
-			p.drawRings(c, background, rows, moved)
-			p.drawRingGrip(c, layer.Bounds(), background)
-			if p.ringDock != "" {
-				p.drawRingEdgeToggle(c, layer.Bounds(), background, false)
-			}
-		})
-		p.bindRingKeys(c, display, rows)
-		return
-	}
-	var rows *quickpaste.View
-	panel := kit.FloatingPanel(c.Key("display-"+display), pickerTint(background), 12, 8)
-	x, y, over := panel.PointerPosition()
-	pointerMoved := over && (!p.pointerKnown || p.pointerX != x || p.pointerY != y)
-	p.pointerKnown, p.pointerX, p.pointerY = over, x, y
-	panel.Children(func() {
-		style := kit.PickerStyle()
-		input := patterns.PickerQuery(c.Key("query-"+display), &p.search, p.word("search"), style).AutoFocus()
-		input.OnTextKey(func(key ui.TextKey) bool {
-			if key.Key == ui.KeyEnter {
-				p.diagnosticRecord(map[string]any{"stage": "enter_gate", "visible": p.model.Visible,
-					"same_display": p.model.Display == display, "modifiers_clear": key.Mods == 0, "native_text_current": key.Text() == p.search})
-			}
-			if !p.model.Visible || p.model.Display != display {
-				return true
-			}
-			if key.Mods != 0 {
-				return false
-			}
-			switch key.Key {
-			case ui.KeyEscape:
-				p.dismiss("cancel")
-				return true
-			case ui.KeyDown:
-				if _, selectable := rows.SelectedID(&p.model); selectable {
-					p.model.Move(1)
-					p.list.ScrollTo(p.model.Selected, ui.Center)
-				}
-				return true
-			case ui.KeyUp:
-				if _, selectable := rows.SelectedID(&p.model); selectable {
-					p.model.Move(-1)
-					p.list.ScrollTo(p.model.Selected, ui.Center)
-				}
-				return true
-			case ui.KeyEnter:
-				if key.Text() == p.search {
-					p.paste(rows)
-				}
-				return true
-			}
-			return false
-		})
-		p.edit(p.search, input.Composing())
-		rows = p.model.CaptureView(p.word("hidden"))
-		if p.list == nil {
-			p.list = &ui.ListState{}
-		}
-		copyOnly := platform.NativeWayland()
-		notice, hint := "", "hint"
-		if copyOnly {
-			notice, hint = "manual_paste", "copy_hint"
-			if p.model.ShowNotice {
-				notice = "copy_notice"
-			}
-		} else if p.model.ShowNotice {
-			notice = "paste_notice"
-		}
-		if notice != "" {
-			ui.Text(c, p.word(notice)).TextColor(t.Text).Padding(6).Border(1, t.Border).Radius(float32(tokens.Radius))
-		}
-		c.OnShortcut(0, ui.KeyEscape, func() {
-			if p.model.Display == display {
-				p.dismiss("cancel")
-			}
-		})
-		patterns.PickerResults(c.Key("entries-"+display), p.list, patterns.PickerResultsOptions{
-			Style: style, Count: rows.Len(&p.model), Selected: &p.model.Selected,
-			Disabled: p.model.Loading || p.model.PendingAction != "",
-			Key: func(i int) any {
-				if row, current := rows.Row(&p.model, i); current {
-					return row.ID
-				}
-				return struct{ Index int }{i}
-			},
-			Item: func(i int) (patterns.PickerItem, bool) {
-				row, current := rows.Row(&p.model, i)
-				if !current {
-					return patterns.PickerItem{}, false
-				}
-				label := row.Text
-				switch label {
-				case "[image]":
-					label = p.word("image")
-				case "[rich_text]":
-					label = p.word("rich_text")
-				case "[url]", "[link]":
-					label = p.word("link")
-				}
-				return patterns.PickerItem{Label: label, Detail: row.SourceApp}, true
-			},
-			OnHighlight: func(i int) {
-				if p.model.CanSelect() && pointerMoved && p.model.Selected != i {
-					p.model.Selected = i
-					c.Invalidate()
-				}
-			},
-			OnActivate: func(i int) {
-				p.model.Selected = i
-				p.paste(rows)
-			},
-			Empty: func() {
-				label := p.word("empty")
-				if p.model.Loading {
-					label = p.word("loading")
-				}
-				ui.Text(c, label).TextColor(t.TextMuted).Padding(12)
-			},
-		})
-		if p.model.Error != "" {
-			ui.Text(c, p.model.Error).TextColor(t.Danger)
-			if kit.Button(c, uikit.ButtonOptions{Label: p.word("retry")}).Clicked() {
-				p.query(0)
-			}
-		}
-		_, last := p.list.Visible()
-		if p.window != nil {
-			p.model.NearEnd(last, p.window.Update, p.query)
-		}
-		if p.model.Loading && len(p.model.Entries) > 0 {
-			ui.Text(c, p.word("loading")).FontSize(float32(tokens.FontSize - 2)).TextColor(t.TextMuted)
-		}
-		ui.Text(c, p.word(hint)).FontSize(float32(tokens.FontSize - 2)).TextColor(t.TextMuted)
-	})
 }

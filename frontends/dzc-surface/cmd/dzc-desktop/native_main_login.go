@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -16,29 +17,40 @@ type nativeLoginState struct {
 }
 
 func (n *nativeMain) loginSettings(c *ui.Context) {
-	state := &n.login
-	if !state.known && !state.pending && !state.failed {
-		n.loadLogin("")
-	}
-	enabled := state.enabled
-	if state.requested != nil {
-		enabled = *state.requested
-	}
-	if n.mainKit().SettingsToggleField(c.Key("login-startup"), &enabled, n.text("autostart"), "", "", !state.known || state.pending || n.mutating) {
+	state := nativeSettingsValue(n, func() nativeLoginState { return n.login })
+	available := nativeSettingsValue(n, func() bool { return n.session != nil && n.history.State().ServiceInstanceId != "" })
+	busy := nativeSettingsValue(n, func() bool { return n.mutating })
+	enabled := nativeSettingsValue(n, func() bool {
+		if n.login.requested != nil {
+			return *n.login.requested
+		}
+		return n.login.enabled
+	})
+	ui.Effect(func() {
+		status := state.Get()
+		if available.Get() && !status.known && !status.pending && !status.failed {
+			c.Post(n.viewAction(func() { n.loadLogin("") }))
+		}
+	})
+	kit := n.mainKit()
+	kit.SettingsToggleField(c, enabled, n.text("autostart"), "", "", func() bool {
+		status := state.Get()
+		return !status.known || status.pending || busy.Get()
+	}).OnChange(n.viewAction(func() {
 		action := "disable-login"
-		if enabled {
+		if enabled.Peek() {
 			action = "enable-login"
 		}
 		n.loadLogin(action)
-	}
-	if state.failed {
-		ui.Row(c.Key("login-failure")).Gap(6).Wrap().Transition(nativeSettingReveal).Children(func() {
-			ui.Text(c, n.text("native_autostart_failed")).TextColor(c.Theme().TextMuted).Wrap()
-			if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: state.pending}).Clicked() {
-				n.loadLogin("")
-			}
+	}))
+	ui.Show(func() bool { return state.Get().failed }, func() {
+		ui.Row().Key("login-failure").Style(s.Gap(6), s.Wrap(true), nativeSettingReveal).Children(func() {
+			ui.Text(n.text("native_autostart_failed")).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).
+				Disabled(func() bool { return state.Get().pending }).
+				OnClick(n.viewAction(func() { n.loadLogin("") }))
 		})
-	}
+	})
 }
 
 func (n *nativeMain) loadLogin(action string) {

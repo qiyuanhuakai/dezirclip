@@ -217,24 +217,21 @@ func (d *edgeDock) showLayerTab(strip, monitor mygo.Rectangle) bool {
 			bounds.X = monitor.X + monitor.Width - thickness
 		}
 	}
-	d.tab = mygo.NewWindow(mygo.WindowOptions{
+	var tab *mygo.Window
+	tab = mygo.NewWindow(mygo.WindowOptions{
 		Title: "DezirClip", Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
 		MinWidth: thickness, MinHeight: thickness, Width: bounds.Width, Height: bounds.Height,
-		Content: ui.View(func(c *ui.Context) {
-			width, height := c.Size()
-			hit := ui.Box(c.Key("edge-tab")).Size(width, height)
-			if hit.Hovered() || hit.Clicked() {
-				mygo.RunOnMain(d.reveal)
-			}
-			markerW, markerH := width-24, float32(5)
-			if !horizontal {
-				markerW, markerH = 5, height-24
-			}
-			ui.Box(c.Key("edge-marker")).Absolute().Left((width-markerW)/2).Top((height-markerH)/2).
-				Size(max(1, markerW), max(1, markerH)).Radius(3).
-				Background(ui.Color{R: 36, G: 94, B: 181, A: 200}).PassThrough()
+		Content: ui.View(func() {
+			drawDockTab(horizontal, func() {
+				mygo.RunOnMain(func() {
+					if tab != nil && d.tab == tab {
+						d.reveal()
+					}
+				})
+			})
 		}),
 	})
+	d.tab = tab
 	if !platform.IsLayerShell(d.tab) {
 		d.closeTab()
 		return false

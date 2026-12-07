@@ -178,7 +178,7 @@ func TestNativeShortcutRecordingStaysWithItsSetting(t *testing.T) {
 		t.Run(cancelBy, func(t *testing.T) {
 			cancelled := false
 			form := &nativeShortcutForm{
-				key: "app.search_hotkey", open: true, listening: true, focus: true,
+				key: "app.search_hotkey", open: true, listening: true, typed: ui.NewSignal(""),
 				cancel: func() { cancelled = true },
 			}
 			n := nativeMain{
@@ -218,7 +218,7 @@ func TestNativeShortcutKeepsCapturedChordDuringFocusTransition(t *testing.T) {
 
 	cancelled := false
 	form := &nativeShortcutForm{
-		key: "app.hotkey", open: true, received: true, focused: true,
+		key: "app.hotkey", open: true, received: true, typed: ui.NewSignal(""),
 		cancel: func() { cancelled = true },
 	}
 	n := nativeMain{

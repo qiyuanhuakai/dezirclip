@@ -25,7 +25,8 @@ func TestNativeCLISettingsDistinguishCurrentAndConflictingCopies(t *testing.T) {
 		}))
 	}
 	setInfo(&info, nil)
-	view := ui.NewTester(func(c *ui.Context) { n.cliSettings(c, n.mainKit()) }, 360, 720)
+	n.settingsUI = &nativeSettingsView{section: ui.NewSignal("tools"), bindings: make(map[uint64]func())}
+	view := ui.NewTester(func() { n.cliSettings(ui.Current(), n.mainKit()) }, 360, 720)
 	assertText := func(key string, exists bool) {
 		t.Helper()
 		if view.HasText(n.text(key)) != exists {
@@ -36,6 +37,7 @@ func TestNativeCLISettingsDistinguishCurrentAndConflictingCopies(t *testing.T) {
 	assertText("cli_path_active_path", false)
 	info.PathConflict, info.OnPath = true, true
 	info.PathCLI, info.PathVersion = `C:\Old Tools\dzc.exe`, "0.1.0"
+	n.syncSettingsView()
 	view.Frame()
 	assertText("cli_path_other_copy_badge", true)
 	assertText("cli_path_active_path", true)
@@ -44,6 +46,7 @@ func TestNativeCLISettingsDistinguishCurrentAndConflictingCopies(t *testing.T) {
 		t.Fatalf("a conflicting terminal copy was marked ready or its details were hidden: %v", view.Texts())
 	}
 	setInfo(nil, errors.New("read failed"))
+	n.syncSettingsView()
 	view.Frame()
 	assertText("cli_info_load_failed", true)
 	assertText("common_retry", true)

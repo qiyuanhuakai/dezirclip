@@ -10,7 +10,7 @@ import (
 )
 
 func (n *nativeMain) loadMenuTransforms() {
-	if n.session == nil || n.menuTransformsLoading || len(n.transformKinds) > 0 {
+	if n.library == nil || n.session == nil || n.menuTransformsLoading || len(n.transformKinds) > 0 {
 		return
 	}
 	n.menuTransformsLoading = true
@@ -19,11 +19,15 @@ func (n *nativeMain) loadMenuTransforms() {
 		ctx, cancel := context.WithTimeout(session, 4*time.Second)
 		defer cancel()
 		catalog, err := n.library.ToolCatalog(ctx)
-		n.update(session, func() {
+		n.updateIfChanged(session, func() bool {
 			n.menuTransformsLoading = false
 			if err == nil {
 				n.transformKinds = catalog.Transforms
 			}
+			if n.menuTransformsVersion != nil {
+				n.menuTransformsVersion.Notify()
+			}
+			return false
 		})
 	}()
 }

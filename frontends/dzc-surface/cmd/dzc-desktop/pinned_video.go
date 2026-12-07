@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -42,11 +43,16 @@ func (b *previewBody) hasLocalVideo() bool {
 }
 
 func (p *pinnedPreview) playVideo() {
+	if p.owner == nil || p.window == nil || p.body == nil || p.video.request != nil || p.video.player != nil {
+		return
+	}
 	params := p.ticket.Params
 	params.ExpectedEpoch = p.opacity.epoch
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	request := &videoOpenRequest{cancel: cancel}
 	p.video.request = request
+	p.video.failed = false
+	p.syncView()
 	go func() {
 		var source protocol.LocalVideoSource
 		err := p.owner.DesktopCall(ctx, protocol.MethodDesktopHistoryLocalVideo, params, "LocalVideoSource", &source)
@@ -55,6 +61,7 @@ func (p *pinnedPreview) playVideo() {
 			if p.video.request != request {
 				return
 			}
+			defer p.syncView()
 			p.video.request = nil
 			if err == nil && ctx.Err() == nil && source.State.ServiceInstanceId == params.ServiceInstanceId &&
 				source.State.PrivacyEpoch == params.ExpectedEpoch {
@@ -83,23 +90,28 @@ func (p *pinnedPreview) drawVideo(c *ui.Context, a previewAppearance, kit uikit.
 			Unmute: "Unmute", Loop: "Loop", Volume: "Volume"}
 		failure = "Unable to play this video. Check that the file still exists and the system supports its format."
 	}
-	if player := p.video.player; player != nil {
-		if player.Err() == nil {
+	view := p.presentation
+	bitmap := p.body.mediaBitmap()
+	ui.Dynamic(func() {
+		if player := view.player.Get(); player != nil {
+			ui.Watch(func() bool { return player.Err() != nil }, func(failed, _ bool) {
+				if failed && p.video.player == player {
+					p.video.close()
+					p.video.failed = true
+					p.syncView()
+				}
+			})
 			kit.PinnedVideo(c, player, labels)
-			return true
+			return
 		}
-		p.video.close()
-		p.video.failed = true
-	}
-	if p.video.failed {
-		ui.Text(c, failure).Wrap().TextColor(c.Theme().TextMuted)
-	}
-	var poster func(*ui.Context)
-	if bitmap := p.body.mediaBitmap(); bitmap != nil {
-		poster = func(c *ui.Context) { p.imageView.Draw(c, bitmap, a.ImageZoom) }
-	}
-	if kit.VideoCover(c, labels.Play, p.video.request != nil, poster) {
-		p.playVideo()
-	}
+		ui.Show(view.videoError, func() {
+			ui.Text(failure).Style(style.Wrap(true), style.TextColor(style.Palette.TextMuted))
+		})
+		var poster func(*ui.Context)
+		if bitmap != nil {
+			poster = func(c *ui.Context) { p.imageView.Draw(c, bitmap, a.ImageZoom) }
+		}
+		kit.VideoCover(c, labels.Play, view.videoBusy.Get, poster, p.playVideo)
+	})
 	return true
 }

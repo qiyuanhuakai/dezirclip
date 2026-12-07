@@ -1,10 +1,10 @@
 {
-  "id": "mygo-v0.11.1-native-v1",
+  "id": "mygo-v1.0.0-beta.2-native-v1",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
-  "version": "v0.11.1",
-  "source_revision": "a6b1443931c10e6308c5fec726ec9544ee54bba5",
-  "module_sum": "h1:rbPpwg532rFy+ZMYJq8OsY/2W1b9UdVi/zhCBJSyArU=",
+  "version": "v1.0.0-beta.2",
+  "source_revision": "5a4a5d184b8baa1fe4917e4c28d6000d839cf873",
+  "module_sum": "h1:68z/BPPSRXcfNXWGd7+2ZVbxux2HW+vAeTwRHU0oFc0=",
   "module_go_mod_sum": "h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=",
   "changed_files": [
     "window.go",

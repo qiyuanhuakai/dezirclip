@@ -11,6 +11,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
@@ -151,7 +152,7 @@ func (a previewAppearance) theme() *ui.Theme {
 		surfaceTheme.Apply(theme, a.Palette.Tokens)
 	}
 	if rgb := a.Background; rgb != nil {
-		theme.Background = ui.RGB(rgb.R, rgb.G, rgb.B)
+		theme.Background = style.RGB(rgb.R, rgb.G, rgb.B)
 	}
 	theme.Background = theme.Background.Alpha(float32(max(0, min(100, a.Opacity))) / 100)
 	return theme
@@ -171,15 +172,23 @@ func (a previewAppearance) applyMaterial(window *mygo.Window) {
 	}
 }
 
-func (a previewAppearance) panel(c *ui.Context) ui.Element {
-	theme := a.theme()
+func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.Element {
+	decorate := a
+	decorate.Opacity = 100
+	theme := decorate.theme()
 	background := theme.Background
 	// Tooltip defaults otherwise inherit the transparent root as their text color.
 	theme.Inverse, theme.InverseText = theme.Text, background
 	theme.Inverse.A, theme.InverseText.A = 255, 255
-	theme.Background = background.Alpha(0)
+	theme.Background = style.Transparent
 	c.SetTheme(theme)
-	return a.kit().FloatingPanel(c, background, 10, 6)
+	opacity := func() int { return a.Opacity }
+	if len(liveOpacity) != 0 {
+		opacity = liveOpacity[0]
+	}
+	return a.kit().FloatingPanelShade(c, func() style.Color {
+		return background.Alpha(float32(max(0, min(100, opacity()))) / 100)
+	}, 10, 6)
 }
 
 func (a previewAppearance) kit() uikit.Kit {
@@ -255,13 +264,14 @@ func (p *Preview) present(main *mygo.Window, sequence uint64, id int64, state pr
 }
 
 type previewBody struct {
-	source, text string
-	bitmap       *ui.Bitmap
-	sourceIcon   ui.ImageSource
-	formatted    *richtext.Document
-	attachments  []uikit.PreviewAttachment
-	kind         string
-	timestamp    int64
+	source, text   string
+	bitmap         *ui.Bitmap
+	sourceIcon     ui.ImageSource
+	sourceIconView *ui.Signal[ui.ImageSource]
+	formatted      *richtext.Document
+	attachments    []uikit.PreviewAttachment
+	kind           string
+	timestamp      int64
 }
 
 func readPreview(ctx context.Context, host preview.SnapshotHost, params protocol.DesktopEntryParams, full bool) (*previewBody, protocol.RuntimeState, error) {
@@ -336,27 +346,36 @@ func readPreview(ctx context.Context, host preview.SnapshotHost, params protocol
 }
 
 func (body *previewBody) metadata(c *ui.Context, language string) {
-	ui.Row(c).FillWidth().Gap(5).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
+		meta := style.Of(style.SingleLine(true), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		uikit.PreviewMetadataIcon(c, body.kind)
-		ui.Text(c, body.kind).SingleLine().FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(body.kind).Style(meta)
 		if body.source != "" {
-			if body.sourceIcon != nil {
-				ui.Image(c, body.sourceIcon).Size(14, 14).Fit(ui.Contain)
-			} else {
+			icon := body.iconValue()
+			ui.Show(func() bool { return icon.Get() != nil }, func() {
+				ui.Image(icon).Fit(ui.Contain).Style(style.Width(14), style.Height(14))
+			}, func() {
 				uikit.PreviewMetadataIcon(c, "application")
-			}
-			ui.Text(c, body.source).SingleLine().FontSize(11).TextColor(c.Theme().TextMuted).Grow(1)
+			})
+			ui.Text(body.source).Style(meta, style.Grow(1))
 		}
 		if body.timestamp > 0 {
 			uikit.PreviewMetadataIcon(c, "clock")
-			ui.Text(c, concisePreviewTime(body.timestamp, time.Now(), language)).SingleLine().FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(concisePreviewTime(body.timestamp, time.Now(), language)).Style(meta)
 		}
 	})
 }
 
+func (body *previewBody) iconValue() *ui.Signal[ui.ImageSource] {
+	if body.sourceIconView == nil {
+		body.sourceIconView = ui.NewSignalFunc(body.sourceIcon, nil)
+	}
+	return body.sourceIconView
+}
+
 func (body *previewBody) draw(c *ui.Context) {
 	if bitmap := body.mediaBitmap(); bitmap != nil {
-		ui.Image(c, bitmap).Fill().Fit(ui.Contain)
+		ui.Image(bitmap).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 	} else if len(body.attachments) > 0 {
 		uikit.AttachmentPreview(c, body.attachments)
 	} else if body.formatted != nil {
@@ -466,13 +485,13 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 			anchor = mygo.Rectangle{X: left, Y: top, Width: right - left, Height: bottom - top}
 			side = mygo.PlacementRightStart
 		}
-		opacity := &previewOpacityControl{value: appearance.Opacity, slider: float64(appearance.Opacity), committed: appearance.Opacity, epoch: params.ExpectedEpoch, library: Library{p.owner}}
-		pinning, failed := false, false
-		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Placement: side, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func(c *ui.Context) {
-			appearance.Opacity = opacity.value
-			appearance.panel(c).Children(func() {
+		opacity := &previewOpacityControl{value: appearance.Opacity, committed: appearance.Opacity, epoch: params.ExpectedEpoch, library: Library{p.owner}}
+		pinning, failed := ui.NewSignal(false), ui.NewSignal(false)
+		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Placement: side, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func() {
+			c := ui.Current()
+			appearance.panel(c, opacity.displayed).Children(func() {
 				closePreview := func() {
-					if !pinning {
+					if !pinning.Peek() {
 						main.Update(func() {
 							if p.flyout.Current(request) {
 								p.clear()
@@ -481,11 +500,14 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 					}
 				}
 				pinPreview := func() {
-					if pinning || !p.flyout.Current(request) || p.window == nil {
+					if pinning.Peek() || !p.flyout.Current(request) || p.window == nil {
 						return
 					}
-					pinning = true
-					ticket := pinPreviewRequest{Params: params, Appearance: appearance, Bounds: p.window.Bounds()}
+					pinning.Set(true)
+					failed.Set(false)
+					pinAppearance := appearance
+					pinAppearance.Opacity = opacity.value
+					ticket := pinPreviewRequest{Params: params, Appearance: pinAppearance, Bounds: p.window.Bounds()}
 					go func() {
 						err := p.resident.send(context.Background(), residentRequest{Operation: "pin-preview", Preview: &ticket}, 10*time.Second)
 						main.Update(func() {
@@ -493,20 +515,18 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 								if err == nil {
 									p.clear()
 								} else {
-									pinning = false
-									failed = true
-									p.window.Update(func() {})
+									pinning.Set(false)
+									failed.Set(true)
 								}
 							}
 						})
 					}()
 				}
-				options := appearance.hoverToolbarOptions(pinning, pinPreview, closePreview)
+				options := appearance.hoverToolbarOptions(false, pinPreview, closePreview)
+				options.Actions[0].DisabledWhen = pinning.Get
 				opacity.drawToolbar(c, appearance, options)
 				body.metadata(c, appearance.Language)
-				if failed {
-					ui.Text(c, appearance.Failed)
-				}
+				ui.Show(failed, func() { ui.Text(appearance.Failed).Style(style.Wrap(true)) })
 				body.draw(c)
 			})
 		})})
@@ -524,7 +544,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 			main.Update(func() {
 				if p.main == main && p.flyout.Current(request) && p.window != nil && !p.window.IsDestroyed() {
 					body.sourceIcon = icon
-					p.window.Invalidate()
+					body.iconValue().Set(icon)
 				}
 			})
 		}
@@ -537,8 +557,8 @@ func previewDocument(contents richtext.Text) *richtext.Document {
 	return doc
 }
 
-func drawRichPreview(c *ui.Context, document *richtext.Document) {
-	richtext.EditorBase(c, document, richtext.EditorOptions{
+func drawRichPreview(_ *ui.Context, document *richtext.Document) {
+	richtext.EditorBase(document, richtext.EditorOptions{
 		ReadOnly: true, Label: "富文本预览", OnLink: func(string) {},
-	}).Fill()
+	}).Style(style.Width(style.Fill), style.Height(style.Fill))
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
@@ -37,13 +38,16 @@ func (n *nativeMain) navigateHistory(delta int) {
 		n.history.SelectIndex(0)
 		n.keyboard = true
 	}
-	n.list.List.ScrollTo(n.history.SelectedIndex(), ui.Center)
+	if n.list.List != nil {
+		n.list.List.ScrollTo(n.history.SelectedIndex(), style.Center)
+	}
 }
 
 func (n *nativeMain) searchKey(key ui.TextKey) bool {
 	if key.Mods != 0 || n.showSettings || n.hasHistoryDialog() {
 		return false
 	}
+	defer n.syncNativeView()
 	if n.tagLibrary == nil && n.tagSuggestionKey(key) {
 		return true
 	}
@@ -53,6 +57,7 @@ func (n *nativeMain) searchKey(key ui.TextKey) bool {
 			n.focusList = true
 			if n.tagLibrary == nil && n.query == "" && n.preferences["app.show_search_box"] == "false" {
 				n.temporarySearch = false
+				n.syncClipboardSearch()
 			}
 		}
 		return true
@@ -93,20 +98,22 @@ func (n *nativeMain) selectedAction(action history.RowAction) {
 	}
 }
 
-func (n *nativeMain) historyWheel(event ui.InputEvent) bool {
-	if event.Kind != ui.InputScroll || event.Mods != 0 || event.Momentum ||
+func (n *nativeMain) historyWheel(event ui.ScrollEvent) bool {
+	if event.Mods != 0 || event.Momentum ||
 		n.tagLibrary != nil || n.hasHistoryDialog() || n.preferences["app.show_search_box"] != "false" {
 		return false
 	}
-	if event.DY < -5 && n.historyScroll.Y > 0 {
-		n.towardsTop = event.Time
+	now := time.Now()
+	if event.DY < -5 && n.historyScrollY() > 0 {
+		n.towardsTop = now
 		n.searchWheel = 0
 		return false
 	}
-	if event.DY < -5 && !n.temporarySearch && event.Time.Sub(n.towardsTop) > 250*time.Millisecond {
+	if event.DY < -5 && !n.temporarySearch && now.Sub(n.towardsTop) > 250*time.Millisecond {
 		n.searchWheel -= event.DY
 		if n.searchWheel > 45 {
 			n.temporarySearch = true
+			n.syncClipboardSearch()
 			return true
 		}
 	} else {
@@ -114,7 +121,9 @@ func (n *nativeMain) historyWheel(event ui.InputEvent) bool {
 	}
 	if event.DY > 10 && n.temporarySearch && strings.TrimSpace(n.query) == "" {
 		n.temporarySearch = false
+		n.syncClipboardSearch()
 		n.focusList = true
+		n.syncNativeView()
 		return true
 	}
 	return false
@@ -191,54 +200,75 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	}
 }
 
-func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
+func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 	if n.showEmoji && !n.showSettings {
-		c.OnShortcut(0, ui.KeyEscape, n.closeEmoji)
+		ui.Shortcut(0, ui.KeyEscape, n.viewAction(n.closeEmoji))
 		return
 	}
 	if n.showSettings || n.hasHistoryDialog() {
 		return
 	}
-	c.OnShortcut(ui.Ctrl, ui.KeyF, func() { n.focusSearch = true })
+	available := func() bool { return !n.showSettings && !n.showEmoji && !n.hasHistoryDialog() && !n.menuActive() }
+	outsideQuery := func() bool {
+		return available() && !n.tagSuggestions.focused && !n.tagSuggestions.visible &&
+			(n.tagLibrary == nil || !*tagQueryFocused)
+	}
+	ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
+		if available() {
+			n.requestSearchFocus()
+		}
+	})
 	if n.tagLibrary == nil {
-		c.OnShortcut(ui.Ctrl, ui.KeyN, func() { n.addHistoryEntry("") })
+		ui.Shortcut(ui.Ctrl, ui.KeyN, func() {
+			if available() && n.tagLibrary == nil {
+				n.addHistoryEntry("")
+			}
+		})
 	}
-	if queryFocused {
-		return
-	}
-	batch := n.activeTagBatch() != nil
-	if batch || n.preferences[protocol.SettingArrowKeySelection] == "true" {
+	if n.activeTagBatch() != nil || n.preferences[protocol.SettingArrowKeySelection] == "true" {
 		navigate := func(delta int) {
-			n.navigateHistory(delta)
-			if batch {
-				n.focusList = true
+			if outsideQuery() {
+				n.navigateHistory(delta)
+				if n.activeTagBatch() != nil {
+					n.focusList = true
+				}
+				n.syncNativeView()
 			}
 		}
-		c.OnShortcut(0, ui.KeyUp, func() { navigate(-1) })
-		c.OnShortcut(0, ui.KeyDown, func() { navigate(1) })
-		c.OnShortcut(0, ui.KeyEnter, func() {
-			if n.keyboard {
+		ui.Shortcut(0, ui.KeyUp, func() { navigate(-1) })
+		ui.Shortcut(0, ui.KeyDown, func() { navigate(1) })
+		ui.Shortcut(0, ui.KeyEnter, func() {
+			if outsideQuery() && n.keyboard {
 				n.activateSelectedHistory()
 			}
 		})
 	}
-	if !batch {
-		c.OnShortcut(ui.Ctrl, ui.KeyC, func() { n.selectedAction(history.Copy) })
-		if n.tagLibrary != nil && n.keyboard {
-			c.OnShortcut(0, ui.KeyDelete, func() {
-				if row, ok := n.selectedEntry(); ok {
-					n.requestRowDeletion(row, n.history.Generation())
+	if n.activeTagBatch() == nil {
+		ui.Shortcut(ui.Ctrl, ui.KeyC, func() {
+			if outsideQuery() && n.activeTagBatch() == nil {
+				n.selectedAction(history.Copy)
+			}
+		})
+		if n.tagLibrary != nil {
+			ui.Shortcut(0, ui.KeyDelete, func() {
+				if outsideQuery() && n.tagLibrary != nil && n.keyboard {
+					if row, ok := n.selectedEntry(); ok {
+						n.requestRowDeletion(row, n.history.Generation())
+					}
 				}
 			})
 		}
 	}
-	c.OnShortcut(0, ui.KeyEscape, func() {
-		if n.closePreview() {
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if !outsideQuery() || n.closePreview() {
 			return
 		}
 		if n.keyboard && n.history.SelectedIndex() > 0 {
 			n.history.SelectIndex(0)
-			n.list.List.ScrollTo(0, ui.Start)
+			n.syncNativeView()
+			if n.list.List != nil {
+				n.list.List.ScrollTo(0, style.Start)
+			}
 		} else if n.window != nil {
 			n.shell.hideMain(n.window)
 		}
@@ -246,9 +276,7 @@ func (n *nativeMain) historyShortcuts(c *ui.Context, queryFocused bool) {
 }
 
 type nativeEntryMenu struct {
-	id         int64
-	generation uint64
-	drawn      bool
+	open *ui.Signal[bool]
 }
 
 func (n *nativeMain) menuActive() bool {
@@ -257,21 +285,30 @@ func (n *nativeMain) menuActive() bool {
 
 func (n *nativeMain) closeMenus() bool {
 	active := n.menuActive()
+	if menu := n.entryContext; menu != nil {
+		n.entryContext = nil
+		menu.open.Set(false)
+	}
 	n.menu.Close()
-	n.entryContext = nil
 	return active
 }
 
 func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, row protocol.DesktopEntry, generation uint64) {
-	menu := n.entryContext
-	if menu != nil && (menu.id != row.Id || menu.generation != generation) {
-		menu = nil
+	menu := &nativeEntryMenu{open: ui.NewSignal(false)}
+	clear := func() {
+		if n.entryContext == menu {
+			n.entryContext = nil
+		}
 	}
-	open := menu != nil
-	kit.AttachContextMenu(c, card, &open, func() []uikit.MenuAction {
-		if menu == nil {
-			n.menu.Close()
-			menu = &nativeEntryMenu{id: row.Id, generation: generation}
+	ui.Watch(menu.open.Get, func(open, _ bool) {
+		if !open {
+			clear()
+		}
+	})
+	ui.OnCleanup(clear)
+	kit.AttachContextMenu(c, card, menu.open, func() []uikit.MenuAction {
+		if n.entryContext != menu {
+			n.closeMenus()
 			n.entryContext = menu
 			n.hover.reset()
 			n.closePreview()
@@ -279,12 +316,8 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 				n.loadMenuTransforms()
 			}
 		}
-		menu.drawn = true
 		return n.entryMenuActions(row, generation, card.Bounds())
 	})
-	if !open && menu != nil && menu == n.entryContext {
-		n.entryContext = nil
-	}
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []uikit.MenuAction {
@@ -343,23 +376,32 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 		action(n.shareLabel(), contentDisabled || row.Id == 0, history.Share))
 	if textTools && contentVisible {
 		toolsDisabled := contentDisabled || concealed && !n.canUseProtectedRow(row)
-		choices := make([]uikit.MenuAction, 0, len(n.transformKinds))
-		for _, kind := range n.transformKinds {
-			label := kind.LabelZh
-			if n.language() == "en" {
-				label = kind.LabelEn
-			}
-			choices = append(choices, uikit.MenuAction{Label: label, Disabled: toolsDisabled,
-				Run: func() { n.copyMenuTransform(row, generation, kind.Id) }})
+		if n.menuTransformsVersion == nil {
+			n.menuTransformsVersion = ui.NewSignal(uint64(0))
 		}
-		if len(choices) == 0 {
-			label := n.text("native_transform_unavailable")
-			if n.menuTransformsLoading {
-				label = n.text("common_loading")
-			}
-			choices = append(choices, uikit.MenuAction{Label: label, Disabled: true})
-		}
-		actions = append(actions, uikit.MenuAction{Label: n.text("native_transformations"), Disabled: toolsDisabled, Children: choices})
+		actions = append(actions, uikit.MenuAction{
+			Label: n.text("native_transformations"), Disabled: toolsDisabled,
+			ChildrenFor: func() []uikit.MenuAction {
+				n.menuTransformsVersion.Get()
+				choices := make([]uikit.MenuAction, 0, len(n.transformKinds))
+				for _, kind := range n.transformKinds {
+					label := kind.LabelZh
+					if n.language() == "en" {
+						label = kind.LabelEn
+					}
+					choices = append(choices, uikit.MenuAction{Label: label, Disabled: toolsDisabled,
+						Run: func() { n.copyMenuTransform(row, generation, kind.Id) }})
+				}
+				if len(choices) == 0 {
+					label := n.text("native_transform_unavailable")
+					if n.menuTransformsLoading {
+						label = n.text("common_loading")
+					}
+					choices = append(choices, uikit.MenuAction{Label: label, Disabled: true})
+				}
+				return choices
+			},
+		})
 	}
 	if row.Id != 0 {
 		var privacy []uikit.MenuAction

@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	updates "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/updater"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -75,6 +77,7 @@ func (n *nativeMain) checkForUpdates() {
 	if !started {
 		return
 	}
+	n.syncNativeView()
 	request := residentRequest{Operation: "update-check", UpdateChannel: check.Channel, UpdateNow: true}
 	go func() {
 		err := n.shell.resident.send(context.Background(), request, 5*time.Second)
@@ -83,7 +86,7 @@ func (n *nativeMain) checkForUpdates() {
 		}
 		mygo.RunOnMain(func() {
 			if !n.window.IsDestroyed() && n.updater.CheckFailed(check, err) && n.settingsPaneVisible("about") {
-				n.window.Invalidate()
+				n.syncNativeView()
 			}
 		})
 	}()
@@ -106,6 +109,7 @@ func (n *nativeMain) installUpdate(candidate updates.Confirmation) {
 	if !started {
 		return
 	}
+	n.syncNativeView()
 	request := residentRequest{
 		Operation: "install-update", UpdateChannel: candidate.Channel, UpdateVersion: candidate.Version,
 		UpdateArtifact: &candidate.Artifact,
@@ -115,6 +119,7 @@ func (n *nativeMain) installUpdate(candidate updates.Confirmation) {
 		n.window.Update(func() {
 			if !n.window.IsDestroyed() {
 				n.updater.FinishInstallRequest(attempt, err)
+				n.syncNativeView()
 			}
 		})
 	}()
@@ -172,9 +177,11 @@ func parseNativeUpdate(raw json.RawMessage, channel string) (nativeUpdateResult,
 }
 
 func (n *nativeMain) aboutSettings(c *ui.Context, kit uikit.Kit) {
-	ui.Text(c, n.text("build_info")).FontWeight(600)
-	kit.SettingsDisclosure(c, n.text("build_details"), &n.buildDetailsOpen, func() {
-		ui.Column(c).Gap(6).FillWidth().Padding(6).Children(func() { n.aboutBuildDetails(c) })
+	ui.Text(n.text("build_info")).Style(s.FontWeight(600))
+	buildOpen := nativeSettingsValue(n, func() bool { return n.buildDetailsOpen })
+	ui.Watch(buildOpen.Get, func(open, _ bool) { n.buildDetailsOpen = open })
+	kit.SettingsDisclosure(c, n.text("build_details"), buildOpen, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6)).Children(func() { n.aboutBuildDetails(c) })
 	})
 	n.updateSettings(c, kit)
 }
@@ -199,35 +206,49 @@ func (n *nativeMain) aboutBuildDetails(c *ui.Context) {
 	} {
 		n.aboutValue(c, pair[0], pair[1])
 	}
-	profile := n.profile.View()
-	switch {
-	case profile.Schema != 0:
-		n.aboutValue(c, n.text("build_database_schema"), strconv.FormatUint(uint64(profile.Schema), 10))
-	case profile.ReadFailed:
-		ui.Text(c, n.text("build_info_unavailable")).Wrap()
-		if n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("build_info_retry"), Disabled: n.session == nil}).Clicked() {
+	type profileDisplay struct {
+		schema           uint32
+		failed, disabled bool
+	}
+	profile := nativeSettingsValue(n, func() profileDisplay {
+		state := n.profile.View()
+		return profileDisplay{state.Schema, state.ReadFailed, n.session == nil}
+	})
+	ui.DynamicOn(profile.Get, func(state profileDisplay) {
+		switch {
+		case state.schema != 0:
+			n.aboutValue(c, n.text("build_database_schema"), strconv.FormatUint(uint64(state.schema), 10))
+		case state.failed:
+			ui.Text(n.text("build_info_unavailable")).Style(s.Wrap(true))
+			n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("build_info_retry"), Disabled: state.disabled}).
+				OnClick(n.loadProfileSettings)
+		default:
+			ui.Text(n.text("build_info_loading")).Style(s.Wrap(true))
 			n.loadProfileSettings()
 		}
-	default:
-		ui.Text(c, n.text("build_info_loading")).Wrap()
-		n.loadProfileSettings()
-	}
+	})
 	if platform.NativeWayland() {
-		ui.Column(c.Key("wayland-capabilities")).Gap(4).FillWidth().Children(func() {
-			n.aboutWayland(c)
+		ui.Column().Key("wayland-capabilities").Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+			ready := nativeSettingsValue(n, func() bool { return n.waylandPlatformReady })
+			report := nativeSettingsValue(n, func() *application.PlatformReport { return n.waylandPlatform })
+			ui.Dynamic(func() {
+				ready.Get()
+				report.Get()
+				n.aboutWayland(c)
+			})
 		})
 	}
 }
 
 func (n *nativeMain) aboutWayland(c *ui.Context) {
-	ui.Text(c, n.text("wayland_support_title")).FontWeight(600).Wrap()
+	ui.Text(n.text("wayland_support_title")).Style(s.FontWeight(600), s.Wrap(true))
 	report := n.waylandPlatform
 	if report == nil || report.Wayland == nil {
 		message := n.text("platform_capabilities_checking")
 		if n.waylandPlatformReady {
 			message = n.text("platform_capabilities_unavailable")
 		}
-		ui.Text(c, message).Wrap()
+		ui.Text(message).Style(s.Wrap(true))
 		return
 	}
 	if connection := report.Wayland.Connection; connection != nil {
@@ -242,23 +263,23 @@ func (n *nativeMain) aboutWayland(c *ui.Context) {
 	n.aboutValue(c, n.text("wayland_read_write"), access)
 	switch report.Read.Availability.Reason {
 	case "extension_unavailable":
-		ui.Text(c, n.text("wayland_data_control_missing")).Wrap()
+		ui.Text(n.text("wayland_data_control_missing")).Style(s.Wrap(true))
 	case "permission_denied":
-		ui.Text(c, n.text("wayland_data_control_denied")).Wrap()
+		ui.Text(n.text("wayland_data_control_denied")).Style(s.Wrap(true))
 	case "disabled_by_configuration":
-		ui.Text(c, n.text("wayland_data_control_disabled")).Wrap()
+		ui.Text(n.text("wayland_data_control_disabled")).Style(s.Wrap(true))
 	}
 	if report.ResolveSource.Availability.Reason == "protocol_limit" {
 		n.aboutValue(c, n.text("wayland_source_identity"), n.text("wayland_source_unavailable"))
 	}
 	if report.AutoPaste.Availability.Reason == "adapter_unavailable" {
-		ui.Text(c, n.text("wayland_remote_desktop_not_integrated")).Wrap()
+		ui.Text(n.text("wayland_remote_desktop_not_integrated")).Style(s.Wrap(true))
 	}
 	screenshot := n.waylandScreenshotPortalHint()
 	if screenshot == "" {
 		screenshot = n.text("wayland_portal_scope")
 	}
-	ui.Text(c, screenshot).Wrap()
+	ui.Text(screenshot).Style(s.Wrap(true))
 }
 
 // This describes portal support. Settings also checks how the Host can deliver a screenshot.
@@ -277,135 +298,214 @@ func (n *nativeMain) waylandScreenshotPortalHint() string {
 	}
 }
 
-func (n *nativeMain) aboutValue(c *ui.Context, label, value string) {
-	ui.Text(c, label).FontWeight(600).Wrap()
-	ui.Text(c, value).Wrap().Selectable()
+func (n *nativeMain) aboutValue(_ *ui.Context, label, value string) {
+	ui.Text(label).Style(s.FontWeight(600), s.Wrap(true))
+	ui.Text(value).Style(s.Wrap(true)).Selectable()
 }
 
-func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
+type nativeUpdatePanel struct {
+	installed, channelVersion    string
+	support, status, failure     string
+	checkedAt, releaseURL, notes string
+	checking, disabled           bool
+	canInstall, previewMissing   bool
+	progress                     nativeInstallProgress
+}
+
+func (n *nativeMain) readUpdatePanel() nativeUpdatePanel {
 	u := n.updater.View()
 	busy := u.Checking || u.Installing()
+	state := nativeUpdatePanel{
+		checking: u.Checking, progress: u.Progress,
+		disabled:  u.Channel == "" || busy || n.mutating || n.session == nil || n.history.State().ServiceInstanceId == "",
+		installed: buildinfo.Version, channelVersion: u.Result.ChannelVersion,
+		support: n.updaterSupportDescription(u.Support), canInstall: u.CanInstall(),
+		previewMissing: u.Channel == "preview" && u.Result.Status != "unpublished" && slices.Contains(u.Result.UnpublishedChannels, "preview"),
+	}
+	if u.Result.CurrentVersion != "" {
+		state.installed = u.Result.CurrentVersion
+	}
+	if available := u.Result.Available; available != nil {
+		state.releaseURL, state.notes = available.ReleaseURL, available.Notes
+		if state.channelVersion == "" {
+			state.channelVersion = available.Version
+		}
+		if state.notes == "" {
+			state.notes = n.text("updater_no_notes")
+		}
+	}
+	if !u.Checked.IsZero() {
+		state.checkedAt = n.text("updater_checked_at") + " " + u.Checked.Format("15:04:05")
+	}
+	if busy {
+		return state
+	}
 	updateErr := u.CheckError
 	if u.InstallError != nil {
 		updateErr = u.InstallError
 	}
-	disabled := u.Channel == "" || busy || n.mutating || n.session == nil || n.history.State().ServiceInstanceId == ""
-	title := n.text("updater_title")
-	support := n.updaterSupportDescription(u.Support)
-	if !busy && u.Result.Status == "" && updateErr == nil {
-		support += "\n" + n.text("updater_not_checked")
+	if updateErr != nil {
+		state.failure = n.updateError(updateErr)
+	} else if u.Result.Status == "" {
+		state.support += "\n" + n.text("updater_not_checked")
 	}
-	kit.SettingsFieldLabel(c.Key("updater-heading"), title, n.settingsHelpLabel(title), support)
-	auto := n.displayedToggle(protocol.SettingUpdateAutoCheck, u.Automatic)
-	autoLabel := n.text(protocol.SettingUpdateAutoCheckLabel)
-	if kit.SettingsToggleField(c.Key(protocol.SettingUpdateAutoCheck), &auto, autoLabel, n.settingsHelpLabel(autoLabel), n.text("updater_auto_hint"),
-		disabled || n.preferenceBusy(protocol.SettingUpdateAutoCheck)) {
-		n.saveSetting(protocol.SettingUpdateAutoCheck, strconv.FormatBool(auto))
-	}
-	channelLabel := n.text(protocol.SettingUpdateChannelLabel)
-	displayedChannel := n.displayedSetting(protocol.SettingUpdateChannel, u.Channel)
-	channelHint := n.text("updater_stable_hint")
-	if displayedChannel == "preview" {
-		channelHint = n.text("updater_preview_hint")
-	}
-	kit.SettingsField(c.Key(protocol.SettingUpdateChannel), uikit.SettingsFieldOptions{}).Children(func() {
-		kit.SettingsInlineLabel(c, channelLabel, n.settingsHelpLabel(channelLabel), channelHint)
-		setting := protocol.UpdateChannelSetting()
-		options := make([]uikit.SelectOption, 0, len(setting.Values))
-		for _, channel := range setting.Values {
-			options = append(options, uikit.SelectOption{Value: channel, Label: n.text(setting.OptionLabelKeys[channel])})
-		}
-		kit.SettingsChoices(c, channelLabel, displayedChannel, options, true, disabled || n.preferenceBusy(protocol.SettingUpdateChannel), func(channel string) {
-			n.saveSetting(protocol.SettingUpdateChannel, channel)
-		})
-	})
-	current := buildinfo.Version
-	if u.Result.CurrentVersion != "" {
-		current = u.Result.CurrentVersion
-	}
-	kit.UpdateVersionRow(c.Key("updater-current-version"), n.text("updater_current_version"), current)
-	channelVersion := u.Result.ChannelVersion
-	if channelVersion == "" && u.Result.Available != nil {
-		channelVersion = u.Result.Available.Version
-	}
-	if channelVersion != "" {
-		ui.Column(c.Key("updater-channel-version")).FillWidth().Transition(nativeSettingReveal).Children(func() {
-			kit.UpdateVersionRow(c, n.text("updater_channel_version"), channelVersion)
-		})
-	}
-	check := n.text("updater_check_now")
-	if u.Checking {
-		check = n.text("updater_checking")
-	}
-	kit.UpdateActions(c.Key("updater-actions"), func() {
-		if kit.UpdateAction(c.Key("updater-check"), uikit.UpdateCheck, check, disabled).Clicked() {
-			n.checkForUpdates()
-		}
-		label, target := n.text("updater_all_releases"), desktopReleasesURL
-		if available := u.Result.Available; available != nil {
-			label, target = n.text("updater_open_release"), available.ReleaseURL
-			if u.CanInstall() {
-				install := kit.UpdateAction(c.Key("updater-install"), uikit.UpdateInstall, n.text("updater_install"), disabled)
-				install.Transition(nativeSettingReveal)
-				if install.Clicked() {
-					n.updater.RequestConfirmation()
-				}
-			}
-		}
-		if kit.UpdateAction(c.Key("updater-releases"), uikit.UpdateReleases, label, false).Clicked() {
-			n.updater.SetLinkResult(n.shell.OpenURL(target), errUpdateLink)
-		}
-	})
-	n.drawUpdateProgress(c, kit)
-	status := ""
 	switch u.Result.Status {
 	case "current":
-		status = n.text("updater_current")
+		state.status = n.text("updater_current")
 	case "ahead":
-		status = n.text("updater_ahead")
+		state.status = n.text("updater_ahead")
 	case "available":
-		status = n.text("updater_found")
+		state.status = n.text("updater_found")
 		switch u.Support {
 		case "updater_support_package_tools_missing":
-			status += "\n" + n.text("updater_support_package_tools_missing")
+			state.status += "\n" + n.text("updater_support_package_tools_missing")
 		case updateDeb, updateRPM:
 			if u.Result.Available != nil && u.Result.Available.Artifact == nil {
-				status += "\n" + n.text("updater_support_package_signature_missing")
+				state.status += "\n" + n.text("updater_support_package_signature_missing")
 			}
 		}
 	case "unpublished":
-		status = n.text("updater_unpublished")
+		state.status = n.text("updater_unpublished")
 	}
-	previewMissing := u.Channel == "preview" && u.Result.Status != "unpublished" && slices.Contains(u.Result.UnpublishedChannels, "preview")
-	if !busy && (status != "" || updateErr != nil) || !u.Checked.IsZero() || previewMissing {
-		details := nativeSettingReveal
-		details.Height = true
-		ui.Column(c.Key("updater-result")).FillWidth().Gap(4).Clip().Transition(details).Children(func() {
-			if !busy && status != "" {
-				ui.Text(c.Key("updater-status"), status).Wrap()
+	return state
+}
+
+func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
+	state := nativeSettingsValue(n, n.readUpdatePanel)
+	title := n.text("updater_title")
+	ui.DynamicOn(func() string { return state.Get().support }, func(support string) {
+		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), support)
+	})
+	auto := nativeSettingsValue(n, func() bool {
+		return n.displayedToggle(protocol.SettingUpdateAutoCheck, n.updater.View().Automatic)
+	})
+	autoBusy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(protocol.SettingUpdateAutoCheck) })
+	autoLabel := n.text(protocol.SettingUpdateAutoCheckLabel)
+	kit.SettingsToggleField(c, auto, autoLabel, n.settingsHelpLabel(autoLabel), n.text("updater_auto_hint"),
+		func() bool { return state.Get().disabled || autoBusy.Get() }).
+		OnChange(func() { n.saveSetting(protocol.SettingUpdateAutoCheck, strconv.FormatBool(auto.Peek())) })
+	channelLabel := n.text(protocol.SettingUpdateChannelLabel)
+	channel := nativeSettingsValue(n, func() string {
+		return n.displayedSetting(protocol.SettingUpdateChannel, n.updater.View().Channel)
+	})
+	channelBusy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(protocol.SettingUpdateChannel) })
+	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
+		labeledSettingsHelp(c, kit, channelLabel, n.settingsHelpLabel(channelLabel), func() string {
+			hint := n.text("updater_stable_hint")
+			if channel.Get() == "preview" {
+				hint = n.text("updater_preview_hint")
 			}
-			if !u.Checked.IsZero() {
-				ui.Text(c.Key("updater-checked"), n.text("updater_checked_at")+" "+u.Checked.Format("15:04:05")).Wrap()
-			}
-			if !busy && updateErr != nil {
-				ui.Text(c.Key("updater-error"), n.updateError(updateErr)).TextColor(c.Theme().Danger).Wrap()
-			}
-			if previewMissing {
-				ui.Text(c.Key("updater-preview-missing"), n.text("updater_preview_index_missing")).Wrap()
-			}
+			return hint
 		})
-	}
-	if available := u.Result.Available; available != nil {
-		ui.Column(c.Key("updater-release-notes")).FillWidth().Transition(nativeSettingReveal).Children(func() {
-			kit.SettingsDisclosure(c, n.text("updater_release_notes"), &n.updateNotesOpen, func() {
-				notes := available.Notes
-				if notes == "" {
-					notes = n.text("updater_no_notes")
-				}
-				ui.Text(c.Key("release-notes-body"), notes).Wrap().Selectable().Transition(nativeSettingReveal)
+		setting := protocol.UpdateChannelSetting()
+		options := make([]uikit.SelectOption, 0, len(setting.Values))
+		for _, option := range setting.Values {
+			options = append(options, uikit.SelectOption{Value: option, Label: n.text(setting.OptionLabelKeys[option])})
+		}
+		kit.SettingsChoices(c, channelLabel, channel.Get, options, true,
+			func() bool { return state.Get().disabled || channelBusy.Get() },
+			func(selected string) { n.saveSetting(protocol.SettingUpdateChannel, selected) })
+	})
+	ui.DynamicOn(func() string { return state.Get().installed }, func(version string) {
+		kit.UpdateVersionRow(c, n.text("updater_current_version"), version)
+	})
+	ui.Show(func() bool { return state.Get().channelVersion != "" }, func() {
+		ui.Column().Key("updater-channel-version").Style(s.Width(s.Fill), nativeSettingReveal).Children(func() {
+			ui.DynamicOn(func() string { return state.Get().channelVersion }, func(version string) {
+				kit.UpdateVersionRow(c, n.text("updater_channel_version"), version)
 			})
 		})
-	}
+	})
+	n.drawUpdateActions(c, kit, state.Get)
+	n.drawUpdateProgress(c, kit, func() nativeInstallProgress { return state.Get().progress })
+	n.drawUpdateResult(state.Get)
+	notesOpen := nativeSettingsValue(n, func() bool { return n.updateNotesOpen })
+	ui.Watch(notesOpen.Get, func(open, _ bool) { n.updateNotesOpen = open })
+	ui.Show(func() bool { return state.Get().notes != "" }, func() {
+		ui.Column().Key("updater-release-notes").Style(s.Width(s.Fill), nativeSettingReveal).Children(func() {
+			kit.SettingsDisclosure(c, n.text("updater_release_notes"), notesOpen, func() {
+				ui.Text(func() string { return state.Get().notes }).Key("release-notes-body").
+					Style(s.Wrap(true), nativeSettingReveal).Selectable()
+			})
+		})
+	})
+}
+
+func labeledSettingsHelp(c *ui.Context, kit uikit.Kit, label, helpLabel string, description func() string) {
+	open := ui.NewSignal(false)
+	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Basis(108), s.NoShrink(true), s.MaxWidth(s.Percent(100)), s.Gap(4)).
+		Children(func() {
+			ui.Row().Style(s.GapX(6), s.GapY(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
+				kit.SettingsLabel(c, label).Style(s.MinWidth(0), s.Wrap(true))
+				kit.SettingHelp(c, helpLabel, open, "")
+			})
+			ui.Show(open, func() {
+				ui.Text(description).Style(s.Width(s.Fill), s.Wrap(true), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))
+			})
+		})
+}
+
+type nativeUpdateActionState struct {
+	checking, disabled bool
+}
+
+func (n *nativeMain) drawUpdateActions(c *ui.Context, kit uikit.Kit, state func() nativeUpdatePanel) {
+	kit.UpdateActions(c, func() {
+		ui.DynamicOn(func() nativeUpdateActionState {
+			current := state()
+			return nativeUpdateActionState{current.checking, current.disabled}
+		}, func(current nativeUpdateActionState) {
+			label := n.text("updater_check_now")
+			if current.checking {
+				label = n.text("updater_checking")
+			}
+			kit.UpdateAction(c, uikit.UpdateCheck, label, current.disabled).OnClick(n.checkForUpdates)
+		})
+		ui.Show(func() bool { return state().canInstall }, func() {
+			ui.DynamicOn(func() bool { return state().disabled }, func(disabled bool) {
+				kit.UpdateAction(c, uikit.UpdateInstall, n.text("updater_install"), disabled).
+					Style(nativeSettingReveal).OnClick(func() {
+					n.updater.RequestConfirmation()
+					n.syncNativeView()
+				})
+			})
+		})
+		ui.DynamicOn(func() bool { return state().releaseURL != "" }, func(available bool) {
+			label := n.text("updater_all_releases")
+			if available {
+				label = n.text("updater_open_release")
+			}
+			kit.UpdateAction(c, uikit.UpdateReleases, label, false).OnClick(func() {
+				target := state().releaseURL
+				if target == "" {
+					target = desktopReleasesURL
+				}
+				n.updater.SetLinkResult(n.shell.OpenURL(target), errUpdateLink)
+				n.syncNativeView()
+			})
+		})
+	})
+}
+
+func (n *nativeMain) drawUpdateResult(state func() nativeUpdatePanel) {
+	ui.Show(func() bool {
+		current := state()
+		return current.status != "" || current.checkedAt != "" || current.failure != "" || current.previewMissing
+	}, func() {
+		ui.Column().Key("updater-result").Style(s.Width(s.Fill), s.Gap(4), s.Overflow(s.Clip), nativeSettingReveal).Children(func() {
+			status := func() string { return state().status }
+			ui.Show(func() bool { return status() != "" }, func() { ui.Text(status).Style(s.Wrap(true)) })
+			checked := func() string { return state().checkedAt }
+			ui.Show(func() bool { return checked() != "" }, func() { ui.Text(checked).Style(s.Wrap(true)) })
+			failure := func() string { return state().failure }
+			ui.Show(func() bool { return failure() != "" }, func() {
+				ui.Text(failure).Style(s.Wrap(true), s.TextColor(s.Palette.Danger))
+			})
+			ui.Show(func() bool { return state().previewMissing }, func() {
+				ui.Text(n.text("updater_preview_index_missing")).Style(s.Wrap(true))
+			})
+		})
+	})
 }
 
 func (n *nativeMain) updaterSupportDescription(reason string) string {
@@ -429,8 +529,15 @@ func (n *nativeMain) updaterSupportDescription(reason string) string {
 	}
 }
 
-func (n *nativeMain) drawUpdateProgress(c *ui.Context, kit uikit.Kit) {
-	progress := n.updater.View().Progress
+func (n *nativeMain) drawUpdateProgress(c *ui.Context, kit uikit.Kit, current func() nativeInstallProgress) {
+	ui.Show(func() bool { return current().Phase != updateNotInstalling }, func() {
+		ui.Column().Key("updater-progress").Style(s.Width(s.Fill), nativeSettingReveal).Children(func() {
+			ui.DynamicOn(current, func(progress nativeInstallProgress) { n.updateProgressMeter(c, kit, progress) })
+		})
+	})
+}
+
+func (n *nativeMain) updateProgressMeter(c *ui.Context, kit uikit.Kit, progress nativeInstallProgress) {
 	options := uikit.UpdateProgressOptions{Amount: "100%", Fraction: 1, Label: n.text("updater_download_progress")}
 	switch progress.Phase {
 	case updateDownloading:
@@ -451,26 +558,48 @@ func (n *nativeMain) drawUpdateProgress(c *ui.Context, kit uikit.Kit) {
 	default:
 		return
 	}
-	ui.Column(c.Key("updater-progress")).FillWidth().Transition(nativeSettingReveal).Children(func() {
-		kit.UpdateProgress(c, options)
-	})
+	kit.UpdateProgress(c, options)
 }
 
-func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, kit uikit.Kit) {
+type nativeBackgroundUpdate struct {
+	progress nativeInstallProgress
+	failure  string
+	inAbout  bool
+}
+
+func (n *nativeMain) readBackgroundUpdate() nativeBackgroundUpdate {
 	u := n.updater.View()
-	if u.Progress.Phase == updateNotInstalling && u.InstallError == nil {
-		return
+	current := nativeBackgroundUpdate{progress: u.Progress, inAbout: n.settingsPaneVisible("about")}
+	if u.InstallError != nil {
+		current.failure = n.updateError(u.InstallError)
 	}
-	ui.Column(c.Key("background-update")).FillWidth().Padding(4, 8).Transition(nativeSettingReveal).Children(func() {
-		n.drawUpdateProgress(c, kit)
-		if u.InstallError != nil {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Role(ui.RoleStatus).Children(func() {
-				ui.Text(c, n.updateError(u.InstallError)).Grow(1).Wrap().TextColor(c.Theme().Danger)
-				if kit.Button(c, uikit.ButtonOptions{Label: n.text("common_close")}).Clicked() {
-					n.updater.DismissInstallError()
-				}
+	return current
+}
+
+func (n *nativeMain) syncBackgroundUpdate() {
+	if n.presentation != nil {
+		n.presentation.backgroundUpdate.Set(n.readBackgroundUpdate())
+	}
+}
+
+func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, kit uikit.Kit, state func() nativeBackgroundUpdate) {
+	ui.Show(func() bool {
+		current := state()
+		return !current.inAbout && (current.progress.Phase != updateNotInstalling || current.failure != "")
+	}, func() {
+		ui.Column().Key("background-update").Style(s.Width(s.Fill), s.Padding(4, 8), nativeSettingReveal).Children(func() {
+			n.drawUpdateProgress(c, kit, func() nativeInstallProgress { return state().progress })
+			message := func() string { return state().failure }
+			ui.Show(func() bool { return message() != "" }, func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Role(ui.RoleStatus).Children(func() {
+					ui.Text(message).Style(s.Grow(1), s.Wrap(true), s.TextColor(s.Palette.Danger))
+					kit.Button(c, uikit.ButtonOptions{Label: n.text("common_close")}).OnClick(func() {
+						n.updater.DismissInstallError()
+						n.syncNativeView()
+					})
+				})
 			})
-		}
+		})
 	})
 }
 

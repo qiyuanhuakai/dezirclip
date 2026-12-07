@@ -48,15 +48,20 @@ Build with the repository's `pnpm run surface:build` entry. It supplies the
 version, source, state, build ID and Rust target triple through `-ldflags`.
 The builder verifies the original module and patches an isolated copy.
 The MyGo desktop build uses native Go views and excludes the React WebView bundle.
-The toolkit patch manifest records the startup-cleanup safeguard, focus
-handling for non-activating Windows flyouts, Cairo frame flushing on X11,
-and compositor-relative pointer tracking while dragging Wayland layer windows.
+The toolkit patch retains the Windows move cursor and compact panel bounds,
+direct title-bar dragging on X11, compositor-relative dragging and docking
+notifications on Wayland, and additional shortcut keys.
 A temporary modfile selects the verified copy. The helper
 requires the manifest's patch ID at runtime and reports it as `toolkit_patch_id`.
 `--build-info` prints this Go helper's own identity and fixed MyGo identity;
 it does not claim to link Rust Core. Normal UI execution requires
 `source_state=verified_checkout`, the fixed toolkit patch and an exactly
 matching parent/Host build. An ordinary unpatched `go build` cannot start UI.
+
+On Linux, the native edition requires GTK 4.14 or later. Its packages include
+GTK4 layer-shell for supported Wayland compositors. Ubuntu 24.04 provides
+GTK 4.14. Ubuntu 22.04 and Debian 12 ship older GTK releases in their
+standard repositories. The Tauri edition uses GTK 3.
 
 When upgrading the toolkit, update the manifest and refresh the MyGo
 requirements and checksums in this module and the pinned [Deziro UI modules](https://github.com/qiyuanhuakai/deziro-ui). Run `node --test scripts/tests/mygo-surface-patch.node.mjs`

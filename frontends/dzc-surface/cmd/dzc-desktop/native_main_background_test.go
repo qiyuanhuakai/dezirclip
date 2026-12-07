@@ -41,6 +41,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			}
 			n.closeSettings()
 			n.preferences["app.custom_background_opacity"] = "50"
+			n.syncNativeView()
 			tester.Frame()
 			if alpha := sample().A; alpha < 127 || alpha > 128 {
 				t.Fatalf("wallpaper alpha = %d, want 50%%", alpha)
@@ -48,6 +49,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			n.preferences[backgroundSetting] = "replacement.png"
 			pending := n.backgroundKey(n.history.State())
 			n.background.pending = &pending
+			n.syncNativeView()
 			tester.Frame()
 			if alpha := sample().A; alpha < 127 || alpha > 128 {
 				t.Fatalf("loading a replacement blanked the current wallpaper: %v", sample())
@@ -57,6 +59,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			draw.Draw(pixels, pixels.Bounds(), image.NewUniform(nextShade), image.Point{}, draw.Src)
 			n.background.key, n.background.bitmap = pending, ui.NewBitmap(pixels)
 			n.background.pending = nil
+			n.syncNativeView()
 			tester.Frame()
 			tester.Advance(nativeAppearanceMotion / 2)
 			if mixed := sample(); mixed.R <= 5 || mixed.G <= 5 {
@@ -65,7 +68,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			state := n.history.State()
 			state.PrivacyEpoch++
 			setHistoryState(&n.history, state)
-			pending = n.backgroundKey(n.history.State())
+			n.syncNativeView()
 			tester.Frame()
 			if alpha := sample().A; alpha != 0 {
 				t.Fatalf("old wallpaper survived the privacy epoch: %v", sample())
@@ -75,34 +78,25 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 }
 
 func TestNativeBackgroundOpacityPreviewsBeforeSaving(t *testing.T) {
-	n := nativeMain{theme: "liquid-glass", mode: "light", showSettings: true, preferences: map[string]string{
-		"app.language": "en", backgroundSetting: "fixture.png", "app.custom_background_opacity": "20",
+	n := nativeMain{theme: "liquid-glass", mode: "light", showSettings: true, settingsWide: true, settingsSection: "appearance", preferences: map[string]string{
+		"app.language": "en", backgroundSetting: "fixture.png", "app.custom_background_opacity": "20", "app.surface_opacity": "0",
 	}}
 	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3})
 	pixels := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	draw.Draw(pixels, pixels.Bounds(), image.NewUniform(color.RGBA{220, 10, 130, 255}), image.Point{}, draw.Src)
 	n.background = nativeBackground{key: n.backgroundKey(n.history.State()), bitmap: ui.NewBitmap(pixels)}
-	view := ui.NewTester(func(c *ui.Context) {
-		n.mainKit().Apply(c)
-		palette := *c.Theme()
-		palette.Background = ui.Color{}
-		c.SetTheme(&palette)
-		ui.Box(c).Fill().Children(func() {
-			n.drawBackground(c, 0)
-			if n.showSettings {
-				n.drawBackgroundOpacity(c)
-			}
-		})
-	}, 320, 180)
+	const width, height = 720, 1400
+	view := ui.NewTester(n.view, width, height)
 	label, found := view.Find(n.text("background_opacity"))
 	if !found {
 		t.Fatal("missing background opacity slider")
 	}
-	alpha := func() uint8 { return view.Image().RGBAAt(305, 170).A }
+	alpha := func() uint8 { return view.Image().RGBAAt(width-18, height-18).A }
 	before := alpha()
 	y := label.Y + label.H + 8
-	view.Press(246, y)
-	view.Move(272, y)
+	point := ui.Point{X: width - 130, Y: y}
+	view.Press(ui.Point{X: width - 174, Y: y}, 0)
+	view.MoveTo(point)
 	view.Advance(250 * time.Millisecond)
 	if stored := nativeBackgroundOpacity.value(n.preferences); stored != 20 || n.currentBackgroundOpacity() <= stored {
 		t.Fatalf("stored opacity %d, preview %d", stored, n.currentBackgroundOpacity())
@@ -111,7 +105,8 @@ func TestNativeBackgroundOpacityPreviewsBeforeSaving(t *testing.T) {
 		t.Fatalf("drag did not update wallpaper alpha: %d -> %d", before, live)
 	}
 	n.closeSettings()
-	view.Release(272, y)
+	n.syncNativeView()
+	view.Release(point)
 	view.Frame()
 	if n.background.opacityDraft != nil || alpha() != before {
 		t.Fatalf("closing settings kept the preview: alpha %d, want %d", alpha(), before)

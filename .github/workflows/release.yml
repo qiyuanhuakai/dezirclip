@@ -200,10 +200,14 @@ jobs:
         run: |
           packages=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev libgtk-layer-shell0 librsvg2-dev patchelf
             pkg-config libpipewire-0.3-dev libgbm-dev libx11-dev libxi-dev libxrandr-dev
-            libxtst-dev libdbus-1-dev xdg-utils squashfs-tools)
+            libxtst-dev libdbus-1-dev xdg-utils squashfs-tools libgtk-4-dev libwayland-dev
+            wayland-protocols meson ninja-build)
           options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
           sudo apt-get "${options[@]}" update -qq
           sudo apt-get "${options[@]}" install -y --no-install-recommends "${packages[@]}"
+          library_dir="$RUNNER_TEMP/dzc-gtk4-layer-shell"
+          bash scripts/build-mygo-gtk4-layer-shell.sh "$library_dir"
+          printf 'DZC_MYGO_GTK4_LAYER_SHELL=%s\n' "$library_dir" >> "$GITHUB_ENV"
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v5

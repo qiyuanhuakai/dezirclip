@@ -8,6 +8,8 @@ Linux 发布包包含 x86_64 和 aarch64。Tauri 和 MyGo Native 均支持 X11 �
 
 无图形会话时，`dzc list/search/get` 仍可访问数据库。`dzc clipboard read/write` 需要可访问的 X11 会话，或提供 Data Control 的 Wayland 会话。通过 SSH 使用时，命令操作进程能访问的远程图形会话。
 
+从 MyGO v1.0.0-beta.2 开始，MyGo Native 的 Linux 桌面运行时需要 GTK 4.14 或更高版本。Ubuntu 22.04 和 Debian 12 的默认系统库低于该要求。Tauri 继续使用 GTK 3 和 WebKitGTK 4.1，独立 dzc 的兼容基线沿用上文。
+
 ## 安装依赖
 
 以下为源码构建依赖，与 [README](../README.md#linux-dependencies) 保持一致。普通 deb/rpm 安装会由包管理器解析打包声明的运行依赖。Tauri 2 使用 WebKitGTK **4.1**；旧指南中的 `libwebkit2gtk-4.0-dev` 不适用。发行版基础包名参考 [Tauri 2 官方前置依赖](https://v2.tauri.app/start/prerequisites/#linux)。

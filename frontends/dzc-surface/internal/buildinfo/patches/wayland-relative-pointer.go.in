@@ -39,7 +39,7 @@ var (
 	relativeSeatPointerInterface, relativeObserver  ptr
 	relativeRegistryListener                        [2]ptr
 	relativePointerListener                         [1]ptr
-	relativeTick, relativeRelease, relativeUnmap    ptr
+	relativeTick, relativeUnmap                     ptr
 
 	relativeGetDisplay      func(ptr) ptr
 	relativeGetSeat         func(ptr) ptr
@@ -64,25 +64,6 @@ var (
 // its relative motion share a queue. Draining it never dispatches GTK callbacks.
 func initRelativeLayerInput() {
 	relativeOnce.Do(func() {
-		relativeRelease = purego.NewCallback(func(widget, event, id ptr) bool {
-			w := theBackend.window(id)
-			if w != nil && field[uint32](event, 52) == 1 {
-				w.press.hasPressed = false
-				if m := w.layerMove; m != nil {
-					if m.relative == 0 {
-						// With a stationary surface, the release coordinates
-						// use the same origin as the press.
-						dx := field[float64](event, 64) - w.press.rootX
-						dy := field[float64](event, 72) - w.press.rootY
-						w.applyLayerDelta(dx, dy)
-					} else if relativeDispatchPending(relativeDisplay, relativeQueue) >= 0 && m.released {
-						w.applyLayerDelta(m.dx, m.dy)
-					}
-				}
-				w.completeLayerMove()
-			}
-			return false
-		})
 		relativeUnmap = purego.NewCallback(func(widget, id ptr) {
 			if w := theBackend.window(id); w != nil {
 				w.cancelLayerMove()
@@ -98,8 +79,8 @@ func initRelativeLayerInput() {
 func openRelativeLayerInput() {
 	lib, err := open("libwayland-client.so.0")
 	if err != nil || !bind(libGDK, &relativeGetDisplay, "gdk_wayland_display_get_wl_display") ||
-		!bind(libGDK, &relativeGetSeat, "gdk_wayland_device_get_wl_seat") ||
-		!bind(libGDK, &relativeGetSurface, "gdk_wayland_window_get_wl_surface") ||
+		!bind(libGDK, &relativeGetSeat, "gdk_wayland_seat_get_wl_seat") ||
+		!bind(libGDK, &relativeGetSurface, "gdk_wayland_surface_get_wl_surface") ||
 		!bind(libGTK, &relativeRemoveTick, "gtk_widget_remove_tick_callback") ||
 		!bind(lib, &relativeCreateQueue, "wl_display_create_queue") ||
 		!bind(lib, &relativeDestroyQueue, "wl_event_queue_destroy") ||
@@ -176,11 +157,11 @@ func openRelativeLayerInput() {
 		case enterEvent:
 			if m.pressSurface != 0 && field[ptr](args, argumentSize) == m.pressSurface {
 				// The layer has not moved yet. Compare its first Wayland
-				// entry position with the GdkEventButton's local coordinates.
+				// entry position with the GDK button event's local coordinates.
 				x := float64(field[int32](args, 2*argumentSize)) / 256
 				y := float64(field[int32](args, 3*argumentSize)) / 256
-				m.dx += x - field[float64](w.press.event, 24)
-				m.dy += y - field[float64](w.press.event, 32)
+				m.dx += x - w.press.x
+				m.dy += y - w.press.y
 			}
 			m.pressSurface = 0
 		case buttonEvent:
@@ -217,8 +198,8 @@ func openRelativeLayerInput() {
 			return false
 		}
 		var mask uint32
-		gdkWindowGetDevicePosition(gtkWidgetGetWindow(w.win), m.device, nil, nil, &mask)
-		if mask&(1<<8) == 0 {
+		surface := w.gdkSurface()
+		if surface != 0 && gdkSurfaceGetDevicePosition(surface, m.device, nil, nil, &mask) && mask&(1<<8) == 0 {
 			m.tick = 0
 			w.completeLayerMove()
 			return false
@@ -226,6 +207,28 @@ func openRelativeLayerInput() {
 		w.applyLayerDelta(m.dx, m.dy)
 		return w.layerMove == m
 	})
+}
+
+// finishLayerPointer runs before the normal GTK4 button-release handling.
+func (w *window) finishLayerPointer(event ptr) {
+	if !w.layer || gdkButtonEventGetButton(event) != 1 {
+		return
+	}
+	w.press.hasPressed = false
+	w.dragPending = false
+	if m := w.layerMove; m != nil {
+		if m.relative == 0 {
+			// Without relative pointer support the surface stays stationary
+			// until release, so both coordinates share the same origin.
+			var x, y float64
+			if gdkEventGetPosition(event, &x, &y) && !math.IsNaN(x) && !math.IsNaN(y) {
+				w.applyLayerDelta(x-w.press.x, y-w.press.y)
+			}
+		} else if relativeDispatchPending(relativeDisplay, relativeQueue) >= 0 && m.released {
+			w.applyLayerDelta(m.dx, m.dy)
+		}
+	}
+	w.completeLayerMove()
 }
 
 func (w *window) beginLayerMove(edge int32) {
@@ -247,13 +250,12 @@ func (w *window) beginLayerMove(edge int32) {
 	if m.device == 0 {
 		return
 	}
-	nativeSeat := relativeGetSeat(m.device)
+	nativeSeat := relativeGetSeat(seat)
 	if nativeSeat == 0 || relativeGetVersion(nativeSeat) < 3 { // wl_pointer.release
 		return
 	}
-	// GdkEventButton.window owns the coordinates saved with the press.
-	if window := field[ptr](w.press.event, 8); window != 0 {
-		m.pressSurface = relativeGetSurface(window)
+	if surface := gdkEventGetSurface(w.press.event); surface != 0 {
+		m.pressSurface = relativeGetSurface(surface)
 	}
 	wrapper := relativeWrap(nativeSeat)
 	if wrapper == 0 {

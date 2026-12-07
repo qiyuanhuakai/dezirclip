@@ -21,38 +21,58 @@ func (n *nativeMain) themeFileScope() themefiles.Scope {
 	return themefiles.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 }
 
-func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width float32) {
+func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width func() float32) {
 	themes := model.BuiltinThemes()
 	builtins := make([]uikit.SelectOption, 0, len(themes))
 	for _, theme := range themes {
 		builtins = append(builtins, uikit.SelectOption{Value: theme.ID, Label: n.text(theme.LabelKey)})
 	}
-	imported := make([]uikit.SelectOption, 0, len(n.importedThemes))
-	for _, item := range n.importedThemes {
-		imported = append(imported, uikit.SelectOption{Value: "custom:" + item.Id, Label: item.Name})
+	type importedChoices struct {
+		choices [maxImportedThemes]uikit.SelectOption
+		count   int
 	}
-	active := n.theme
-	if active == "" {
-		active = model.DefaultBuiltinTheme
+	imported := nativeSettingsValue(n, func() importedChoices {
+		var result importedChoices
+		result.count = min(len(n.importedThemes), len(result.choices))
+		for i, item := range n.importedThemes[:result.count] {
+			result.choices[i] = uikit.SelectOption{Value: "custom:" + item.Id, Label: item.Name}
+		}
+		return result
+	})
+	active := nativeSettingsValue(n, func() string {
+		value := n.theme
+		if value == "" {
+			value = model.DefaultBuiltinTheme
+		}
+		return n.displayedSetting("app.theme", value)
+	})
+	disabled := nativeSettingsValue(n, func() bool { return n.appearanceChanging() || n.preferenceUnavailable("app.theme") })
+	full := func() bool { return imported.Get().count >= maxImportedThemes }
+	applyToSelected := func(action themefiles.Action) {
+		if selected := n.findImportedTheme(active.Peek()); selected != nil {
+			n.changeThemeFile(action, themefiles.Target{ID: selected.Id, Name: selected.Name})
+		}
 	}
-	full := len(n.importedThemes) >= maxImportedThemes
 	options := uikit.ThemeManagerOptions{
 		Label: n.text("visual_theme"), BuiltinLabel: n.text("theme_builtin", "Built-in themes"), ImportedLabel: n.text("theme_custom", "Imported themes"),
-		Active: n.displayedSetting("app.theme", active), Builtins: builtins, Imported: imported, ImportDisabled: full,
-		Disabled:    n.appearanceChanging() || n.preferenceUnavailable("app.theme"),
+		Active: active.Get, Builtins: builtins, ImportDisabled: full, Disabled: disabled.Get,
+		Imported: func() []uikit.SelectOption {
+			value := imported.Get()
+			return value.choices[:value.count]
+		},
 		ImportLabel: n.text("theme_import"), ExportLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
 		OnChange: func(value string) { n.saveSetting("app.theme", value) },
 		OnImport: func() {
 			n.changeThemeFile(themefiles.Import, themefiles.Target{})
 		},
-	}
-	if selected := n.findImportedTheme(active); selected != nil {
-		target := themefiles.Target{ID: selected.Id, Name: selected.Name}
-		options.OnExport = func() { n.changeThemeFile(themefiles.Export, target) }
-		options.OnRemove = func() { n.changeThemeFile(themefiles.Remove, target) }
-	}
-	if full {
-		options.LimitMessage = n.text("theme_limit_reached")
+		OnExport: func() { applyToSelected(themefiles.Export) },
+		OnRemove: func() { applyToSelected(themefiles.Remove) },
+		LimitMessage: func() string {
+			if full() {
+				return n.text("theme_limit_reached")
+			}
+			return ""
+		},
 	}
 	kit.SettingsThemeManager(c, width, options)
 }
@@ -66,6 +86,7 @@ func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefil
 		return
 	}
 	n.notice = ""
+	n.syncNativeView()
 	session, window, library := n.session, n.window, n.library
 	language := n.language()
 	endDialog := n.shell.beginNativeDialog(window)

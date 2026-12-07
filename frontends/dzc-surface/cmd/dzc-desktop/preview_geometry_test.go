@@ -45,7 +45,8 @@ func TestMediaPreviewFollowsPortraitLandscapeAndSmallImages(t *testing.T) {
 
 func TestGalleryWidthMeasuresFilenames(t *testing.T) {
 	var short, long int
-	ui.NewTester(func(c *ui.Context) {
+	ui.NewTester(func() {
+		c := ui.Current()
 		short = (&previewBody{attachments: []uikit.PreviewAttachment{{Name: "a.txt"}}}).filenameWidth(c.Theme().Font)
 		long = (&previewBody{attachments: []uikit.PreviewAttachment{{Name: "A very long document filename that requires more space than a short file.txt"}}}).filenameWidth(c.Theme().Font)
 	}, 560, 320)
@@ -56,7 +57,8 @@ func TestGalleryWidthMeasuresFilenames(t *testing.T) {
 
 func TestTextPreviewFitsPlainAndStyledParagraphs(t *testing.T) {
 	var short, medium, long, multiline, normal, heading, large, indented int
-	ui.NewTester(func(c *ui.Context) {
+	ui.NewTester(func() {
+		c := ui.Current()
 		plain := func(text string) int {
 			width, _ := (&previewBody{formatted: previewDocument(richtext.NewText(text))}).textSize(c.Theme(), 560, 560)
 			return width
@@ -134,7 +136,7 @@ func TestHoverPreviewFitsAttachmentGalleryRows(t *testing.T) {
 		body := &previewBody{attachments: rows}
 		width, height := body.hoverSize(area, appearance.theme())
 		panel := &pinnedPreview{body: body, ticket: pinPreviewRequest{Appearance: appearance}}
-		view := ui.NewTester(panel.view, width, height)
+		view := ui.NewTester(panel.view, float32(width), float32(height))
 		for _, row := range rows {
 			if bounds, ok := view.Find(row.Name); !ok || bounds.Y+bounds.H > float32(height) {
 				t.Fatalf("%s did not fit in %dx%d: %+v", row.Name, width, height, bounds)
@@ -178,9 +180,9 @@ func TestFittedFilenameGalleryActuallyDrawsNames(t *testing.T) {
 		}
 		body := &previewBody{kind: "files", source: "DezirClip File Drop", attachments: rows}
 		height := uikit.AttachmentFilenameHeight(count)
-		p := &pinnedPreview{body: body, opacity: previewOpacityControl{value: 85, slider: 85},
+		p := &pinnedPreview{body: body, opacity: previewOpacityControl{value: 85},
 			ticket: pinPreviewRequest{Appearance: previewAppearance{Title: "Content preview", Opacity: 85}}}
-		view := ui.NewTester(p.view, 320, height)
+		view := ui.NewTester(p.view, 320, float32(height))
 		for _, row := range rows[:min(count, uikit.AttachmentMaxNameRows)] {
 			rect, found := view.Find(row.Name)
 			if !found || rect.W <= 0 || rect.H <= 0 || rect.Y < 0 || rect.Y+rect.H > float32(height) {
@@ -198,9 +200,9 @@ func TestPinnedVideoFirstFrameUsesFullPortraitViewport(t *testing.T) {
 	draw.Draw(picture, picture.Bounds(), image.NewUniform(color.RGBA{40, 110, 180, 255}), image.Point{}, draw.Src)
 	body := &previewBody{kind: "video", source: "DezirClip", attachments: []uikit.PreviewAttachment{{Name: "portrait.mp4", Bitmap: ui.NewBitmap(picture)}}}
 	width, height := body.preferredSize(mygo.Rectangle{Width: 1920, Height: 1080})
-	p := &pinnedPreview{body: body, opacity: previewOpacityControl{value: 85, slider: 85},
+	p := &pinnedPreview{body: body, opacity: previewOpacityControl{value: 85},
 		ticket: pinPreviewRequest{Appearance: previewAppearance{Title: "Content preview", Language: "en", Opacity: 85, FitLabel: "Fit"}}}
-	frame := ui.NewTester(p.view, width, height).Image()
+	frame := ui.NewTester(p.view, float32(width), float32(height)).Image()
 	_, viewportHeight := p.imageView.ViewportSize()
 	if viewportHeight < 300 || p.imageView.FitZoom() <= 0 || frame.RGBAAt(width/2, height/3).B < 100 {
 		t.Fatalf("video frame did not fill portrait viewport: %+v", p.imageView)

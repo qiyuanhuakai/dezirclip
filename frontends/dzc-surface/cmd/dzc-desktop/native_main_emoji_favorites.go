@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
@@ -19,6 +20,7 @@ func (n *nativeMain) emojiPanel() *nativeEmojiPanel {
 	if n.emoji == nil {
 		n.emoji = &nativeEmojiPanel{}
 	}
+	n.emoji.ensureDisplay(n.emojiTab())
 	return n.emoji
 }
 
@@ -28,60 +30,95 @@ func (n *nativeMain) ensureEmojiFavorites(panel *nativeEmojiPanel) {
 	}
 }
 
-func (n *nativeMain) emojiFavoritesView(c *ui.Context, contentWidth float32, pending bool) {
-	panel := n.emojiPanel()
+func (n *nativeMain) emojiFavoritesView(c *ui.Context, panel *nativeEmojiPanel, width func() float32) {
 	kit := n.mainKit()
+	readOnly := func() bool { return panel.display.status.Get().readOnly }
+	disabled := func() bool {
+		status := panel.display.status.Get()
+		return status.disabled || status.readOnly || status.pending
+	}
 	options := uikit.EmojiFavoritesOptions{
-		ContentWidth: contentWidth, Count: panel.favoriteModel.Count(), Label: n.text("emoji_favorites"),
+		ContentWidth: width, Label: n.text("emoji_favorites"),
+		Count: func() int {
+			panel.display.favorites.Get()
+			return panel.favoriteModel.Count()
+		},
+		Status: func() string {
+			panel.display.favorites.Get()
+			switch {
+			case readOnly():
+				return n.text("native_favorites_read_only")
+			case panel.favoriteModel.Changing() || panel.favoriteModel.Loading():
+				return n.text("common_loading")
+			case panel.favoriteModel.Failed():
+				return n.text("native_favorites_failed")
+			}
+			return ""
+		},
 		AddLabel: n.text("emoji_add_files"), DropLabel: n.text("emoji_fav_drop"),
-		EmptyTitle: n.text("emoji_empty"), Hint: n.text("emoji_fav_tip"),
-		Disabled: n.mutating || n.private || pending,
+		EmptyTitle: n.text("emoji_empty"), Hint: n.text("emoji_fav_tip"), EmptyHint: n.text("emoji_fav_hint"),
+		Disabled: disabled,
 		OnAdd:    func() { n.changeEmojiFavorites("import", nil, true) },
 		OnDrop:   n.importEmojiPaths,
 		Item: func(c *ui.Context, index int, width float32) {
-			n.emojiFavoriteCard(c, kit, panel, panel.favoriteModel.Path(index), width, pending)
+			ui.Dynamic(func() {
+				panel.display.favorites.Get()
+				path := panel.favoriteModel.Path(index)
+				if path != "" {
+					n.emojiFavoriteCard(c, kit, panel, path, width, readOnly())
+				}
+			})
 		},
 	}
-	if options.Count == 0 {
-		options.Hint = n.text("emoji_fav_hint")
-	}
-	switch {
-	case n.private:
-		options.Status = n.text("native_favorites_read_only")
-	case panel.favoriteModel.Changing() || panel.favoriteModel.Loading():
-		options.Status = n.text("common_loading")
-	case panel.favoriteModel.Failed():
-		options.Status = n.text("native_favorites_failed")
-	}
-	kit.EmojiFavorites(c, &panel.favorites, options)
-	if panel.favoriteModel.Failed() && kit.Button(c, uikit.ButtonOptions{
-		Label: n.text("common_retry", "Retry loading favorites"), Disabled: pending,
-	}).Clicked() {
-		n.loadEmojiFavorites(panel)
-	}
+	kit.EmojiFavorites(c, &panel.favorites.list, options)
+	panel.favorites.trackScroll()
+	ui.Show(func() bool {
+		panel.display.favorites.Get()
+		return panel.favoriteModel.Failed()
+	}, func() {
+		kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry", "Retry loading favorites")}).
+			Disabled(func() bool { return panel.display.status.Get().pending }).
+			OnClick(func() { n.loadEmojiFavorites(panel) })
+	})
 }
 
-func (n *nativeMain) emojiFavoriteCard(c *ui.Context, kit uikit.Kit, panel *nativeEmojiPanel, path string, width float32, pending bool) {
+func (n *nativeMain) emojiFavoriteCard(c *ui.Context, kit uikit.Kit, panel *nativeEmojiPanel, path string, width float32, readOnly bool) {
 	name := filepath.Base(path)
-	preview, loaded := panel.thumbnails.Lookup(path)
-	if !loaded && !pending {
-		n.loadEmojiThumbnail(panel, path)
-	}
 	options := uikit.EmojiFavoriteOptions{
-		Name: name, Width: width, Disabled: n.mutating || pending, RemoveLabel: n.text("native_remove_favorite"),
-		OnChoose: func() { n.sendEmoji("image", path) },
-		Preview: func() {
-			if preview != nil {
-				ui.Image(c, preview).Fill().Fit(ui.Contain).PassThrough()
-			} else {
-				ui.Text(c, name).FontSize(11).MaxLines(2).PassThrough()
+		Name: name, Width: width, RemoveLabel: n.text("native_remove_favorite"),
+		Disabled: func() bool {
+			status := panel.display.status.Get()
+			return status.disabled || status.pending
+		},
+		OnChoose: func() {
+			if panel.favoriteModel.Contains(path) {
+				n.sendEmoji("image", path)
 			}
 		},
+		Preview: func() {
+			ui.Dynamic(func() {
+				panel.display.previews.Get()
+				preview, loaded := panel.thumbnails.Lookup(path)
+				if !loaded && !panel.display.status.Get().pending {
+					n.loadEmojiThumbnail(panel, path)
+				}
+				if preview != nil {
+					ui.Image(func() ui.ImageSource { return preview }).Fit(ui.Contain).
+						Style(style.Width(style.Fill), style.Height(style.Fill)).PassThrough(true)
+				} else {
+					ui.Text(name).Style(style.FontSize(11), style.MaxLines(2)).PassThrough(true)
+				}
+			})
+		},
 	}
-	if !n.private {
-		options.OnRemove = func() { n.changeEmojiFavorites("remove", []string{path}, false) }
+	if !readOnly {
+		options.OnRemove = func() {
+			if panel.favoriteModel.Contains(path) {
+				n.changeEmojiFavorites("remove", []string{path}, false)
+			}
+		}
 	}
-	kit.EmojiFavoriteTile(c.Key(path), options)
+	kit.EmojiFavoriteTile(c, options)
 }
 
 func (n *nativeMain) emojiFavoriteScope() emojifavorites.Scope {
@@ -117,6 +154,7 @@ func (n *nativeMain) loadEmojiFavorites(panel *nativeEmojiPanel) {
 	if !ok {
 		return
 	}
+	panel.display.favorites.Notify()
 	session, port := n.session, emojiFavoritePort(n.library)
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 5*time.Second)
@@ -127,7 +165,9 @@ func (n *nativeMain) loadEmojiFavorites(panel *nativeEmojiPanel) {
 				paths, n.preferences["app.emoji_favorites"], err) {
 				return false
 			}
-			return n.showEmoji && n.emojiTab() == "favorites"
+			panel.display.favorites.Notify()
+			n.refreshEmojiPanel()
+			return false
 		})
 	}()
 }
@@ -158,9 +198,15 @@ func (n *nativeMain) loadEmojiThumbnail(panel *nativeEmojiPanel, path string) {
 			}
 			visible := n.showEmoji && panel.visibleTab == "favorites"
 			if n.emojiFavoriteScope() != scope || !panel.favoriteModel.Contains(path) {
-				return panel.thumbnails.Discard(load) && visible
+				if panel.thumbnails.Discard(load) && visible {
+					panel.display.previews.Notify()
+				}
+				return false
 			}
-			return panel.thumbnails.Complete(load, preview) && visible
+			if panel.thumbnails.Complete(load, preview) && visible {
+				panel.display.previews.Notify()
+			}
+			return false
 		})
 	}()
 }
@@ -192,6 +238,8 @@ func (n *nativeMain) changeEmojiFavorites(action string, paths []string, choose 
 		return
 	}
 	n.mutating, n.notice = true, ""
+	panel.display.favorites.Notify()
+	n.refreshEmojiPanel()
 	session, window, port := n.session, n.window, emojiFavoritePort(n.library)
 	language := n.language()
 	go func() {
@@ -215,6 +263,8 @@ func (n *nativeMain) changeEmojiFavorites(action string, paths []string, choose 
 			if n.emoji != panel || !panel.favoriteModel.FinishChange(change, n.emojiFavoriteScope(), order) {
 				return
 			}
+			panel.display.favorites.Notify()
+			n.refreshEmojiPanel()
 			if err != nil {
 				n.notice = n.text("native_favorites_failed")
 			}

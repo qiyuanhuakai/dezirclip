@@ -29,7 +29,7 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 	}
 	form.ClearPreview()
 	form.FinishInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "private preview"}}}, nil)
-	if len(form.restore.Preview()) != 0 || form.CanSubmit() {
+	if len(form.restore.Preview()) != 0 || len(form.preview.Get()) != 0 || form.CanSubmit() || form.canSubmit.Get() {
 		t.Fatal("a late inspection restored the preview or bypassed replacement confirmation")
 	}
 	form.restore.SetConfirmed(true)
@@ -46,12 +46,16 @@ func TestBackupDialogDropsLatePreviewAndResetsReplacementConsent(t *testing.T) {
 		t.Fatal("the replacement file did not start inspection")
 	}
 	form.FinishInspection(request, authority, protocol.BackupInspection{SourceSha256: &sourceSHA256, Encrypted: true}, nil)
-	if form.CanSubmit() || !form.Encrypted() {
+	if form.CanSubmit() || form.canSubmit.Get() || form.confirmed.Get() || !form.Encrypted() || !form.presentation.Get().encrypted {
 		t.Fatal("a new file inherited the previous file's confirmation or format")
 	}
 	form.restore.SetPassphrase("fixture secret")
+	form.syncBindings()
+	if form.passphrase.Get() != "fixture secret" {
+		t.Fatal("encrypted input did not reflect the authorized controller value")
+	}
 	form.Close()
-	if form.restore.Passphrase() != "" || form.CanSubmit() {
+	if form.restore.Passphrase() != "" || form.passphrase.Get() != "" || form.CanSubmit() || form.canSubmit.Get() {
 		t.Fatal("closed backup dialog retained a passphrase or could still submit")
 	}
 }
@@ -95,7 +99,8 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	form.FinishInspection(resumed, authority, protocol.BackupInspection{
 		SourceSha256: &sourceSHA256, Entries: []protocol.BackupPreviewRow{{Content: "backup fixture"}},
 	}, nil)
-	if len(form.restore.Preview()) != 1 || form.restore.Preview()[0] != "backup fixture" {
+	if len(form.restore.Preview()) != 1 || form.restore.Preview()[0] != "backup fixture" ||
+		len(form.preview.Get()) != 1 || form.preview.Get()[0] != "backup fixture" {
 		t.Fatal("refocusing did not restore the matching preview")
 	}
 	if _, ok := form.BeginInspection(authority); ok {
@@ -110,7 +115,8 @@ func TestBackupInspectionConsumesTheSelectedPathOnce(t *testing.T) {
 	form.FinishInspection(resumed, authority, protocol.BackupInspection{
 		SourceSha256: &changedSHA256, Entries: []protocol.BackupPreviewRow{{Content: "changed backup"}},
 	}, nil)
-	if form.CanSubmit() || len(form.restore.Preview()) != 0 || form.importMessage(text) != "native_backup_source_changed" {
+	if form.CanSubmit() || form.canSubmit.Get() || len(form.restore.Preview()) != 0 ||
+		len(form.preview.Get()) != 0 || form.importMessage(text) != "native_backup_source_changed" {
 		t.Fatal("refocusing accepted a backup that changed after inspection")
 	}
 }
