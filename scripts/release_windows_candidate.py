@@ -8,7 +8,8 @@ import subprocess
 import sys
 import uuid
 
-from release_identities import ROOT, TARGETS, WINDOWS_REPLAY_VERSIONS, json_output, native_target, require, run, safe_member, sha
+from release_identities import (ROOT, TARGETS, WINDOWS_REPLAY_VERSIONS, json_output, native_target, require,
+                                require_windows_published_replay, run, safe_member, sha)
 from release_identity_packages import desktop_package_files, require_rehearsal_runtime, unpack, windows_environment
 from release_identity_windows_paths import assert_disposable_windows, owned
 
@@ -145,10 +146,7 @@ def verify(directory, output, target='windows-x86_64'):
                 and receipt['current'].get('source_revision') == receipt['source_revision'],
                 'Windows native rehearsal package identities differ')
     else:
-        previous, current = WINDOWS_REPLAY_VERSIONS[target]
-        require(receipt.get('origin') == 'published-replay' and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
-                and receipt.get('tag') == current and receipt['current'].get('tag') == current
-                and receipt['previous'].get('tag') == previous, 'Invalid read-only replay inputs')
+        require_windows_published_replay(receipt, target, os.environ)
     mygo = receipt['variant'] == 'mygo'
     archives = {}
     members = {}

@@ -8,7 +8,7 @@ from pathlib import Path
 import stat
 import sys
 
-from release_identities import WINDOWS_REPLAY_VERSIONS, native_target
+from release_identities import WINDOWS_REPLAY_VERSIONS, native_target, require_windows_published_replay
 from release_recovery import authority
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -415,10 +415,11 @@ def main():
         target = receipt.get('target')
         require(receipt.get('schema_version') == 1 and receipt.get('origin') == 'published-replay'
                 and receipt.get('variant') == 'tauri' and target in WINDOWS_REPLAY_VERSIONS
-                and receipt.get('tag') == WINDOWS_REPLAY_VERSIONS[target][1] and receipt.get('source_revision') == args.source
+                and receipt.get('source_revision') == args.source
                 and receipt.get('run_id') == int(os.environ['GITHUB_RUN_ID'])
                 and receipt.get('run_attempt') == int(os.environ['GITHUB_RUN_ATTEMPT'])
                 and receipt.get('producer_artifact_id') is None, 'Invalid published replay installer receipt')
+        require_windows_published_replay(receipt, target, os.environ)
         native_target(target)
         context = {'mode': 'published-replay', 'source_revision': args.source,
                    'workflow_source_revision': os.environ['GITHUB_SHA'], 'receipt_sha256': receipt_sha}

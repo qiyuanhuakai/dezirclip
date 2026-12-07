@@ -179,7 +179,8 @@ def windows_environment(logs):
         if name!='LOCALLOW':env[name]=str(path)
     for name in ('GITHUB_ACTIONS','RUNNER_ENVIRONMENT','RUNNER_TEMP','GITHUB_REPOSITORY','GITHUB_REF','GITHUB_REF_NAME',
                  'GITHUB_SHA','GITHUB_EVENT_NAME','GITHUB_WORKFLOW_REF','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT',
-                 'DZC_RELEASE_RECOVERY','DZC_RELEASE_TOOLING_SOURCE'):
+                 'DZC_RELEASE_RECOVERY','DZC_RELEASE_TOOLING_SOURCE', 'DZC_PUBLISHED_REPLAY_TAG',
+                 'DZC_PUBLISHED_REPLAY_RUN', 'DZC_PUBLISHED_REPLAY_ATTEMPT'):
         if name in os.environ:env[name]=os.environ[name]
     database=Path(env['APPDATA'])/'io.github.qiyuanhuakai.dezirclip/clipboard.db';database.parent.mkdir(parents=True,exist_ok=True)
     env['DEZIRCLIP_DB_PATH']=str(database);env['WEBVIEW2_USER_DATA_FOLDER']=str(profile/'webview')

@@ -13,15 +13,15 @@ on:
         default: sync-dual-channel
         options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-release-recovery, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
       tag:
-        description: Original version tag for channel synchronization or verified draft recovery
+        description: Original version tag for verification, explicit ARM64 replay, channel synchronization or draft recovery
         required: false
         type: string
       release-run-id:
-        description: Original Release run ID for rehearsal verification, synchronization, or draft recovery
+        description: Original Release run ID for verification, explicit ARM64 replay, synchronization or draft recovery
         required: false
         type: string
       release-run-attempt:
-        description: Exact original Release attempt for synchronization or draft recovery
+        description: Exact original Release attempt for verification, synchronization or draft recovery
         required: false
         type: string
         default: '1'
@@ -550,8 +550,8 @@ jobs:
 
   verify-windows-candidate:
     name: Verify final Windows installer (${{ matrix.variant }}${{ matrix.target == 'windows-aarch64' && ' ARM64' || '' }})
-    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || inputs.mode == 'replay-windows-arm64' || needs.plan-rehearsed-runtime.result == 'success') }}
-    needs: [publish-desktop-windows-x64, plan-rehearsed-runtime]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && needs.publish-desktop-windows-x64.result == 'success') || inputs.mode == 'replay-windows-candidate' || (inputs.mode == 'replay-windows-arm64' && (!(inputs.tag != '' || inputs.release-run-id != '' || inputs.release-run-attempt != '1') || needs.verify-published-seal.result == 'success')) || needs.plan-rehearsed-runtime.result == 'success') }}
+    needs: [publish-desktop-windows-x64, plan-rehearsed-runtime, verify-published-seal]
     runs-on: ${{ matrix.target == 'windows-aarch64' && 'windows-11-arm' || 'windows-latest' }}
     timeout-minutes: 12
     permissions:
@@ -565,6 +565,9 @@ jobs:
     env:
       VARIANT: ${{ matrix.variant }}
       WINDOWS_RUNTIME_TARGET: ${{ matrix.target }}
+      DZC_PUBLISHED_REPLAY_TAG: ${{ inputs.mode == 'replay-windows-arm64' && inputs.tag || '' }}
+      DZC_PUBLISHED_REPLAY_RUN: ${{ inputs.mode == 'replay-windows-arm64' && inputs.release-run-id || '' }}
+      DZC_PUBLISHED_REPLAY_ATTEMPT: ${{ inputs.mode == 'replay-windows-arm64' && (inputs.tag != '' || inputs.release-run-id != '' || inputs.release-run-attempt != '1') && inputs.release-run-attempt || '' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -599,6 +602,12 @@ jobs:
           run-id: ${{ inputs.release-run-id }}
           artifact-ids: ${{ needs.plan-rehearsed-runtime.outputs[matrix.target == 'windows-aarch64' && 'windows_arm64' || 'windows'] }},${{ needs.plan-rehearsed-runtime.outputs.receipt }}
           path: ${{ runner.temp }}/rehearsal-inputs
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'replay-windows-arm64' && needs.verify-published-seal.result == 'success'
+        with:
+          artifact-ids: ${{ needs.verify-published-seal.outputs.receipt }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/published-replay-seal
       - name: Authenticate the installer and its published predecessor
         shell: pwsh
         env:
@@ -617,6 +626,9 @@ jobs:
             node scripts/updater-release.mjs stage-rehearsed-runtime "$env:REHEARSAL_RUN" "$env:REHEARSAL_ATTEMPT" "$env:WINDOWS_RUNTIME_TARGET" `
               (Join-Path $inputs "desktop-rehearsal-$env:WINDOWS_RUNTIME_TARGET-$env:REHEARSAL_ATTEMPT") `
               (Join-Path $inputs "release-build-rehearsal-$env:REHEARSAL_ATTEMPT/release-build-rehearsal.json") $fixture "$env:VARIANT"
+          } elseif ($env:DZC_PUBLISHED_REPLAY_TAG) {
+            $seal = Join-Path $env:RUNNER_TEMP 'published-replay-seal/verified-published-seal.json'
+            node scripts/updater-release.mjs "$env:RELEASE_MODE" "$env:VARIANT" $fixture $seal
           } else {
             node scripts/updater-release.mjs "$env:RELEASE_MODE" "$env:VARIANT" $fixture
           }
@@ -886,12 +898,14 @@ jobs:
 
   verify-published-seal:
     name: Verify published candidate seal
-    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery')
+    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'verify-published-seal' || inputs.mode == 'replay-release-recovery' || (inputs.mode == 'replay-windows-arm64' && (inputs.tag != '' || inputs.release-run-id != '' || inputs.release-run-attempt != '1')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: read
       contents: read
+    outputs:
+      receipt: ${{ steps.published-proof.outputs.artifact-id }}
     env:
       RELEASE_TAG: ${{ inputs.tag }}
       RELEASE_RUN: ${{ inputs.release-run-id }}
@@ -928,6 +942,7 @@ jobs:
           node scripts/updater-release.mjs verify-published-seal "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" \
             "$RUNNER_TEMP/published-seal-inputs" "$RELEASE_ID" "$REPORT_IDS" > "$RUNNER_TEMP/verified-published-seal.json"
       - uses: actions/upload-artifact@v4
+        id: published-proof
         with:
           name: verified-published-seal-${{ github.run_attempt }}
           path: ${{ runner.temp }}/verified-published-seal.json

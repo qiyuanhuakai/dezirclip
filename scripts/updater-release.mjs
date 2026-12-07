@@ -642,17 +642,80 @@ function publishedWindowsInstaller(tag, variant, publicKey, transport, target) {
   return { name, tag, source_revision: pinned.source, sha256, bytes };
 }
 
+export function sealedArmWindowsInstaller({ tag, originalRun, originalAttempt, receipt }, variant, publicKey, transport = gh) {
+  const validId = id => Number.isSafeInteger(id) && id > 0;
+  if (!windowsVariants.includes(variant) || compareVersions(tag, 'v0.2.0') <= 0
+      || !/^[1-9][0-9]*$/.test(originalRun) || !/^[1-9][0-9]*$/.test(originalAttempt)
+      || receipt?.tag !== tag || String(receipt.run_id) !== originalRun || String(receipt.run_attempt) !== originalAttempt
+      || ![receipt.id, receipt.release_id, receipt.run_id, receipt.run_attempt, receipt.original_seal_job_id].every(validId)
+      || receipt.name !== candidateFilename || !validId(receipt.size) || receipt.size > 64 * 1024
+      || !/^[a-f0-9]{40}$/.test(receipt.source_revision) || !/^[a-f0-9]{64}$/.test(receipt.sha256)) {
+    throw new Error('Invalid verified published Windows ARM64 seal receipt');
+  }
+  const client = githubClient(releaseReviewReadOnly(transport), true);
+  const release = client.releaseByTag(tag);
+  if (release.draft !== false || release.id !== receipt.release_id || release.tag_name !== tag
+      || client.releaseCommit(tag) !== receipt.source_revision) {
+    throw new Error('Published Windows ARM64 release identity changed');
+  }
+  const readAsset = (expected, expectedDigest) => {
+    const matches = release.assets.filter(asset => asset.name === expected.name);
+    const [asset] = matches;
+    if (matches.length !== 1 || !validId(expected.id) || !validId(expected.size)
+        || asset.id !== expected.id || asset.state !== 'uploaded' || asset.size !== expected.size
+        || asset.digest !== 'sha256:' + expectedDigest || asset.updated_at !== expected.updated_at) {
+      throw new Error('Published Windows ARM64 asset differs from the verified seal: ' + expected.name);
+    }
+    const payload = client.downloadAsset(asset);
+    if (payload.length !== expected.size || digest(payload) !== expectedDigest) {
+      throw new Error('Published Windows ARM64 asset bytes differ from the verified seal: ' + expected.name);
+    }
+    return payload;
+  };
+  const seal = JSON.parse(readAsset(receipt, receipt.sha256));
+  if (seal.schema_version !== 1 || seal.policy !== 'dual-desktop-arch-v1' || seal.repository !== repository
+      || seal.tag !== tag || seal.source_revision !== receipt.source_revision || seal.release_id !== receipt.release_id
+      || seal.original_run?.run_id !== receipt.run_id || seal.original_run?.run_attempt !== receipt.run_attempt
+      || !Array.isArray(seal.products)) {
+    throw new Error('Published Windows ARM64 seal identity differs from the original attempt');
+  }
+  const member = name => {
+    const matches = seal.products.filter(asset => asset?.name === name);
+    if (matches.length !== 1 || !/^sha256:[a-f0-9]{64}$/.test(matches[0].digest)) {
+      throw new Error('Published Windows ARM64 seal lacks exact asset identity: ' + name);
+    }
+    const asset = matches[0];
+    return { bytes: readAsset(asset, asset.digest.slice(7)), sha256: asset.digest.slice(7) };
+  };
+  const name = windowsInstaller(tag, variant, windowsArm64);
+  const { bytes, sha256 } = member(name);
+  verifyTauriSignature(bytes, member(name + '.sig').bytes.toString('utf8'), publicKey, tag, name);
+  const { release_id, run_id, run_attempt, id, original_seal_job_id } = receipt;
+  return {
+    current: { name, tag, source_revision: receipt.source_revision, sha256, bytes },
+    publishedSeal: { release_id, run_id, run_attempt, id, sha256: receipt.sha256, original_seal_job_id },
+  };
+}
+
 export function stageWindowsCandidate({ tag, source, runId, attempt, directory, artifactId, variant, destination, publicKey, replay, rehearsal,
-  target = windowsX64 },
+  target = windowsX64, publishedReplay },
   transport = gh) {
+  if (publishedReplay && (!replay || rehearsal || target !== windowsArm64)) {
+    throw new Error('Explicit published replay requires the Windows ARM64 acceptance route');
+  }
   if (!windowsVariants.includes(variant)) throw new Error('Invalid Windows desktop variant');
   if (target !== windowsX64 && !((replay || rehearsal) && target === windowsArm64)) {
     throw new Error('Invalid Windows acceptance target');
   }
-  let current;
+  let current, publishedSeal;
   if (replay) {
-    tag = target === windowsArm64 ? 'v0.3.0-alpha.6' : 'v0.2.0';
-    current = publishedWindowsInstaller(tag, variant, publicKey, transport, target);
+    if (publishedReplay) {
+      ({ current, publishedSeal } = sealedArmWindowsInstaller(publishedReplay, variant, publicKey, transport));
+      tag = current.tag;
+    } else {
+      tag = target === windowsArm64 ? 'v0.3.0-alpha.6' : 'v0.2.0';
+      current = publishedWindowsInstaller(tag, variant, publicKey, transport, target);
+    }
     source = current.source_revision;
     artifactId = null;
   } else {
@@ -686,6 +749,7 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
     target, variant,
     source_revision: source, tag, run_id: Number(runId), run_attempt: Number(attempt), producer_artifact_id: artifactId,
     current: write(current), previous: write(previous),
+    ...(publishedSeal ? { published_seal: publishedSeal } : {}),
     ...(rehearsal ? { rehearsal: rehearsal.provenance } : {}),
   }), { flag: 'wx' });
 }
@@ -1834,7 +1898,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       destination: remaining[0], artifactId: remaining[1], publicKey: config.plugins.updater.pubkey,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
   } else if ((mode === 'replay-windows-candidate' || mode === 'replay-windows-arm64') && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
-    stageWindowsCandidate({ replay: true, variant: version, destination: acceptancePath,
+    const { DZC_PUBLISHED_REPLAY_TAG: tag, DZC_PUBLISHED_REPLAY_RUN: originalRun,
+      DZC_PUBLISHED_REPLAY_ATTEMPT: originalAttempt } = process.env;
+    if (Boolean(runAttempt) !== Boolean(tag || originalRun || originalAttempt) || upgradePath) {
+      throw new Error('Explicit Windows ARM64 replay requires a verified publication receipt and original attempt');
+    }
+    const publishedReplay = runAttempt && { tag, originalRun, originalAttempt, receipt: JSON.parse(readFileSync(runAttempt, 'utf8')) };
+    stageWindowsCandidate({ replay: true, variant: version, destination: acceptancePath, publishedReplay,
       target: mode === 'replay-windows-arm64' ? windowsArm64 : windowsX64,
       publicKey: config.plugins.updater.pubkey, runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
   } else if (mode === 'replay-linux-runtime' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch') {

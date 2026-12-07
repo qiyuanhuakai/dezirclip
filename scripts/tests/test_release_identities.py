@@ -281,6 +281,32 @@ print(json.dumps(proof))
                 malformed=info(role,target);malformed['linked_components'][-1]=copy.deepcopy(malformed['linked_components'][0])
                 with self.assertRaises(ValueError):identity.validate_info(malformed,role,target,REVISION,version=VERSION)
 
+    def test_windows_replay_keeps_historical_pin_and_requires_exact_explicit_arm64_seal(self):
+        target = 'windows-aarch64'
+        previous, pinned = identity.WINDOWS_REPLAY_VERSIONS[target]
+        environment = {'GITHUB_EVENT_NAME': 'workflow_dispatch'}
+        receipt = {'origin': 'published-replay', 'tag': pinned, 'source_revision': REVISION,
+                   'current': {'tag': pinned, 'source_revision': REVISION}, 'previous': {'tag': previous}}
+        identity.require_windows_published_replay(receipt, target, environment)
+        explicit = 'v0.4.0-beta.2'
+        receipt.update(tag=explicit, current={'tag': explicit, 'source_revision': REVISION})
+        with self.assertRaisesRegex(ValueError, 'Invalid pinned'):
+            identity.require_windows_published_replay(receipt, target, environment)
+
+        receipt['published_seal'] = {'release_id': 90, 'run_id': 7001, 'run_attempt': 1, 'id': 10,
+                                     'original_seal_job_id': 9000, 'sha256': DIGEST}
+        environment.update(DZC_PUBLISHED_REPLAY_TAG=explicit, DZC_PUBLISHED_REPLAY_RUN='7001',
+                           DZC_PUBLISHED_REPLAY_ATTEMPT='1')
+        identity.require_windows_published_replay(receipt, target, environment)
+        for name, value in [('DZC_PUBLISHED_REPLAY_TAG', pinned), ('DZC_PUBLISHED_REPLAY_RUN', ''),
+                            ('DZC_PUBLISHED_REPLAY_ATTEMPT', '2')]:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'Invalid verified'):
+                identity.require_windows_published_replay(receipt, target, {**environment, name: value})
+        with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, environment, clear=True):
+            isolated = windows_environment(Path(temporary))
+            for name, value in environment.items():
+                self.assertEqual(isolated.get(name), value)
+
     def test_native_target_rejects_cross_runner_and_wrong_pe_machine(self):
         with patch.dict(os.environ,{},clear=True):
             identity.native_target('windows-aarch64','ARM64','Windows')

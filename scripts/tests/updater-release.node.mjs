@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
-import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
+import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, sealedArmWindowsInstaller, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
 import { rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
@@ -821,6 +821,48 @@ test('published seal verification reconstructs the original bytes and requires t
   assert.throws(() => fixture.verifyPublished(receipt), /Frozen candidate content/);
   fixture.state.product.draft = true;
   assert.throws(() => fixture.recoveryPlan('verify-published-seal'), /successful seal of a public release/);
+  assert.deepEqual(fixture.state.mutations, mutations);
+});
+
+test('explicit Windows ARM64 replay reads both signed installers from the verified original seal', () => {
+  const fixture = sealFixture(undefined, '0.4.0-beta.2');
+  const original = fixture.attach();
+  fixture.sealSucceeded();
+  fixture.publish('publish-dual', original);
+  Object.assign(fixture.state.run, { status: 'completed', conclusion: 'success' });
+  Object.assign(fixture.publisher, { status: 'completed', conclusion: 'success' });
+  const receipt = fixture.verifyPublished(original);
+  const inputs = { tag: receipt.tag, originalRun: String(receipt.run_id), originalAttempt: String(receipt.run_attempt), receipt };
+  const read = (variant, overrides = {}, transport = fixture.transport) =>
+    sealedArmWindowsInstaller({ ...inputs, ...overrides }, variant, fixture.config.plugins.updater.pubkey, transport);
+  const mutations = [...fixture.state.mutations];
+
+  for (const [variant, name] of [
+    ['tauri', 'DezirClip_0.4.0-beta.2_arm64-setup.exe'],
+    ['mygo', 'DezirClip-v0.4.0-beta.2-windows-arm64-MyGo-setup.exe'],
+  ]) {
+    const { current, publishedSeal } = read(variant);
+    const product = fixture.state.product.assets.find(asset => asset.name === name);
+    assert.equal(current.name, name);
+    assert.equal(current.tag, receipt.tag);
+    assert.equal(current.source_revision, receipt.source_revision);
+    assert.equal('sha256:' + current.sha256, product.digest);
+    assert.equal(publishedSeal.id, receipt.id);
+    assert.equal(publishedSeal.run_id, receipt.run_id);
+    assert.equal(publishedSeal.run_attempt, receipt.run_attempt);
+  }
+
+  assert.throws(() => read('tauri', { originalAttempt: '2' }), /Invalid verified published Windows ARM64 seal/);
+  assert.throws(() => sealedArmWindowsInstaller(inputs, 'tauri', publicKey, fixture.transport), /signing key|key identifier/);
+  assert.throws(() => read('tauri', { originalAttempt: '2', receipt: { ...receipt, run_attempt: 2 } }),
+    /seal identity differs from the original attempt/);
+  assert.throws(() => read('tauri', { receipt: { ...receipt, sha256: '0'.repeat(64) } }), /asset differs from the verified seal/);
+  const signature = fixture.state.product.assets.find(asset => asset.name === 'DezirClip_0.4.0-beta.2_arm64-setup.exe.sig');
+  const tampered = (args, binary) => binary && args[1].endsWith('/releases/assets/' + signature.id)
+    ? Buffer.alloc(signature.size) : fixture.transport(args, binary);
+  assert.throws(() => read('tauri', {}, tampered), /asset bytes differ from the verified seal/);
+  fixture.state.product.draft = true;
+  assert.throws(() => read('tauri'), /release identity changed/);
   assert.deepEqual(fixture.state.mutations, mutations);
 });
 

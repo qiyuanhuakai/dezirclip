@@ -22,6 +22,33 @@ def require(ok, message):
     if not ok:
         raise ValueError(message)
 
+def require_windows_published_replay(receipt, target, environment):
+    previous_tag, pinned_tag = WINDOWS_REPLAY_VERSIONS[target]
+    published_seal = receipt.get('published_seal')
+    requested_tag = environment.get('DZC_PUBLISHED_REPLAY_TAG')
+    requested_run = environment.get('DZC_PUBLISHED_REPLAY_RUN')
+    requested_attempt = environment.get('DZC_PUBLISHED_REPLAY_ATTEMPT')
+    candidate_tag = receipt.get('tag')
+    require(receipt.get('origin') == 'published-replay'
+            and environment.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+            and receipt.get('current', {}).get('tag') == candidate_tag
+            and receipt.get('current', {}).get('source_revision') == receipt.get('source_revision')
+            and receipt.get('previous', {}).get('tag') == previous_tag, 'Invalid read-only replay inputs')
+    if published_seal is None:
+        require(not any((requested_tag, requested_run, requested_attempt)) and candidate_tag == pinned_tag,
+                'Invalid pinned Windows replay inputs')
+        return
+    require(target == 'windows-aarch64' and requested_tag == candidate_tag and bool(requested_tag)
+            and isinstance(published_seal, dict)
+            and all(type(published_seal.get(key)) is int and published_seal[key] > 0 for key in (
+                'release_id', 'run_id', 'run_attempt', 'id', 'original_seal_job_id'))
+            and requested_run == str(published_seal['run_id'])
+            and requested_attempt == str(published_seal['run_attempt'])
+            and isinstance(published_seal.get('sha256'), str)
+            and re.fullmatch(r'[a-f0-9]{64}', published_seal['sha256']),
+            'Invalid verified Windows ARM64 replay inputs')
+
+
 def sha(path, *, revision=None):
     digest = hashlib.sha256()
     marker = None
