@@ -54,6 +54,7 @@ dialog.qr-dialog-overlay:not([open]) {
 }
 
 .qr-panel-image img {
+  inline-size: min(256px, 52dvh);
   display: block;
   max-inline-size: 100%;
   block-size: auto;

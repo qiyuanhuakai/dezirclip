@@ -3019,6 +3019,8 @@ try {
     }
   }));
   assert.equal(await qrStylesLoaded(), false, "The main window should defer QR dialog styles");
+  const qrViewport = page.viewportSize();
+  await page.setViewportSize({ width: 352, height: 380 });
   await pinnedHistoryCard.press("Shift+F10", { timeout: 5000 });
   await historyMenu.locator('[data-choice="qrCode"]').press("Enter", { timeout: 5000 });
   await qrCopy.waitFor({ timeout: 5000 });
@@ -3026,6 +3028,12 @@ try {
   assert.ok(await qr.evaluate(dialog => dialog.matches(":modal.deziro-dialog.qr-panel") &&
     dialog.closest('[data-deziro-theme="liquid-glass"]') &&
     dialog.querySelector(".qr-panel-image img")?.naturalWidth > 0));
+  assert.ok(await qrCopy.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    const content = button.closest(".qr-panel-content").getBoundingClientRect();
+    return bounds.top >= content.top && bounds.bottom <= Math.min(content.bottom, innerHeight)
+      && content.top >= 0 && bounds.right <= innerWidth;
+  }), "The Copy SVG action must fit in a short main window before focus moves");
   assert.equal(await qrClose.evaluate(button => button === document.activeElement), true);
   await page.keyboard.press("Tab");
   assert.equal(await qrCopy.evaluate(button => button === document.activeElement), true);
@@ -3034,7 +3042,8 @@ try {
   await page.keyboard.press("Escape");
   await qr.waitFor({ state: "hidden", timeout: 5000 });
   assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
-  console.log("Verified the scoped QR modal, keyboard focus, digest-bound SVG copy, and focus return");
+  await page.setViewportSize(qrViewport);
+  console.log("Verified the scoped QR modal in a short window, keyboard focus, digest-bound SVG copy, and focus return");
 
   for (const imported of [false, true]) {
     const confirmationUrl = new URL("/?dialog-acceptance", page.url());
