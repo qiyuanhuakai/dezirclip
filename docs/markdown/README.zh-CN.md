@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/images/show.png" alt="DezirClip Logo" />
-
 # DezirClip
 
 轻量、快速、常驻后台的跨平台剪贴板管理器，专注于把复制、搜索、粘贴、同步和传输这几件事做顺手。
@@ -18,12 +16,6 @@
 </div>
 
 ---
-
-## 预览
-
-<div align="center">
-  <img src="docs/images/ui预览.png" alt="DezirClip 界面预览" width="860" />
-</div>
 
 ## 简介
 
@@ -133,25 +125,6 @@
 如果 DezirClip 对你有帮助，欢迎赞助支持项目持续更新。
 
 - 打赏后记得备注昵称或称呼，会添加到我们的[打赏名单](https://github.com/qiyuanhuakai/dezirclip/zh/sponsors.html)
-- QQ 群可扫描下方二维码加入
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center">
-        <p><strong>微信赞赏</strong></p>
-        <img src="docs/images/wx.jpeg" alt="微信收款码" width="220" />
-      </td>
-      <td align="center">
-        <p><strong>支付宝赞赏</strong></p>
-        <img src="docs/images/zfb.jpeg" alt="支付宝收款码" width="220" />
-      </td>
-    </tr>
-  </table>
-  <p><strong>QQ 群</strong></p>
-  <img src="docs/images/qq.jpeg" alt="QQ 群二维码" width="220" />
-</div>
-
 ## 开发者
 
 ### Agent Skill

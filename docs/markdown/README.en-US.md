@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/images/show.png" alt="DezirClip Logo" />
-
 # DezirClip
 
 A lightweight cross-platform clipboard manager focused on speed, practical daily workflows, and a polished desktop experience.
@@ -18,12 +16,6 @@ A lightweight cross-platform clipboard manager focused on speed, practical daily
 </div>
 
 ---
-
-## Preview
-
-<div align="center">
-  <img src="docs/images/ui预览.png" alt="DezirClip UI Preview" width="860" />
-</div>
 
 ## Overview
 
@@ -129,25 +121,6 @@ Download the latest installer from [Releases](https://github.com/qiyuanhuakai/de
 If DezirClip is useful to you, sponsorship helps keep the project moving.
 
 - Please leave a name or nickname with your donation so it can be added to the [sponsor list](https://github.com/qiyuanhuakai/dezirclip/zh/sponsors.html)
-- You can also join the QQ group by scanning the QR code below
-
-<div align="center">
-  <table>
-    <tr>
-      <td align="center">
-        <p><strong>WeChat</strong></p>
-        <img src="docs/images/wx.jpeg" alt="WeChat donation QR" width="220" />
-      </td>
-      <td align="center">
-        <p><strong>Alipay</strong></p>
-        <img src="docs/images/zfb.jpeg" alt="Alipay donation QR" width="220" />
-      </td>
-    </tr>
-  </table>
-  <p><strong>QQ Group</strong></p>
-  <img src="docs/images/qq.jpeg" alt="QQ group QR" width="220" />
-</div>
-
 ## Developer
 
 ### Agent Skill
