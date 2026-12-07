@@ -64,9 +64,21 @@ func TestRetainedCharacterTabWaitsForContentAndKeepsSearchMounted(t *testing.T) 
 	if edits != previousEdits || display.query.Peek() != "愛心" {
 		t.Fatal("changing the result tab remounted or reset the search field")
 	}
+	if err := frame.Click("Favorites"); err != nil {
+		t.Fatal(err)
+	}
 	display.visible.Set("favorites")
 	frame.Advance(200 * time.Millisecond)
 	if _, found := frame.Find("Find characters"); found || pages["favorites"] != 1 {
 		t.Fatal("favorites still exposes the character search field")
+	}
+	if err := frame.Click("Emoji"); err != nil {
+		t.Fatal(err)
+	}
+	if display.selected.Peek() != "emoji" {
+		t.Fatal("the Emoji tab did not reactivate after being selected before")
+	}
+	if _, found := frame.AccessByRole(ui.RoleTabPanel, "Emoji"); !found {
+		t.Fatal("the character tab panel did not expose the selected tab's name")
 	}
 }

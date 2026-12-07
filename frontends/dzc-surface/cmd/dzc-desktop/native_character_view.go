@@ -59,11 +59,11 @@ func (display *characterDisplay) drawCharacterPages(tabs controls.TabSelection, 
 		}), style.Enter(style.Opacity(.75))).Children(search)
 	})
 	body := ui.Column().Role(ui.RoleTabPanel).
+		Label(func() string { tab, _ := tabs.Active(); return tab.Label }).
 		Busy(func() bool { return display.status.Get().pending }).
 		Style(style.Width(style.Fill), style.Grow(1), style.Shrink(1), style.MinHeight(0), style.Overflow(style.Clip))
 	ui.Watch(display.selected.Get, func(_, _ string) {
 		_, trigger := tabs.Active()
-		body.LabelledBy(trigger)
 		trigger.Controls(body)
 	})
 	body.Children(func() {
