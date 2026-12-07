@@ -36,6 +36,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -64,7 +65,7 @@ type nativeMain struct {
 	cardTagColors         map[string]string
 	readingTagColors      bool
 	tagColorRevision      uint64
-	list                  uikit.HistoryListState
+	list                  patterns.VirtualListState
 	historyScroll         *ui.ScrollState
 	presentation          *nativePresentation
 	searchWheel           float32

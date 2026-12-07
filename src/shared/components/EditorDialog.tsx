@@ -2,7 +2,7 @@ import { type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 import { DialogView } from "@deziro/ui-react/dialog";
 import { Button } from "@deziro/ui-react/controls";
-import "../../styles/legacy-modal.css";
+import { LegacyModalStyles } from "./LegacyModalStyles";
 import "./editor-dialog.css";
 
 interface EditorDialogProps {
@@ -26,7 +26,7 @@ export const scopedEditorActionClasses = {
 export function EditorDialog({ title, closeLabel, busy, onClose, children, wide, initialFocus, descriptionId,
   scoped = false }: EditorDialogProps) {
   const CloseButton = scoped ? Button : "button";
-  return <DialogView scoped={scoped} className={`${scoped ? "" : "confirm-dialog "}tag-manager-dialog${wide ? " tag-manager-dialog--wide" : ""}`}
+  const dialog = <DialogView scoped={scoped} className={`${scoped ? "" : "confirm-dialog "}tag-manager-dialog${wide ? " tag-manager-dialog--wide" : ""}`}
     busy={busy} onDismiss={onClose} initialFocus={initialFocus} aria-describedby={descriptionId}>
     {titleId => <>
       <div className="tag-manager-dialog-heading">
@@ -37,4 +37,5 @@ export function EditorDialog({ title, closeLabel, busy, onClose, children, wide,
       {children}
     </>}
   </DialogView>;
+  return scoped ? dialog : <LegacyModalStyles>{dialog}</LegacyModalStyles>;
 }

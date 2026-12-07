@@ -320,8 +320,15 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() float32) {
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
+	palette := c.Theme()
+	listTheme := *palette
+	listTheme.Accent, listTheme.SurfaceHover = style.Transparent, style.Transparent
+	listTheme.AccentText = palette.Text
+	loadingLabel := n.text("common_loading", "Loading…")
+	loading := func() bool { presentation.history.Get(); return n.history.Reading() }
 	ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
-		viewport := kit.HistoryListWithPageKey(&n.list, uikit.HistoryListOptions{
+		viewport := patterns.VirtualList(&n.list, patterns.VirtualListOptions{
+			Label: n.text("native_clipboard_history"), ListTheme: &listTheme,
 			Items: func() []any {
 				presentation.history.Get()
 				ids := make([]any, n.history.Count())
@@ -330,15 +337,35 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() 
 				}
 				return ids
 			},
-			Label: n.text("native_clipboard_history"), EmptyLabel: n.text("no_records", "No clipboard entries"),
-			LoadingLabel: n.text("common_loading", "Loading…"), MoreLabel: n.text("tag_load_more", "Load more…"),
-			Loading: func() bool { presentation.history.Get(); return n.history.Reading() },
-			HasMore: func() bool {
-				presentation.history.Get()
-				return n.history.HasMore() && !n.history.Failed()
+			Empty: func() {
+				ui.Text(func() string {
+					if loading() {
+						return loadingLabel
+					}
+					return n.text("no_records", "No clipboard entries")
+				}).Style(style.Padding(16), style.TextColor(palette.TextMuted))
 			},
-			Compact: n.preferences["app.compact_mode"] == "true", NoRowGap: n.tagLibrary != nil,
-			OnLoadMore: n.loadPage,
+			Page: func() patterns.VirtualListPage {
+				page := patterns.VirtualListPage{
+					Key:       patterns.PageKey{Revision: n.history.Generation(), Position: uint64(n.history.Count())},
+					OnRequest: n.loadPage,
+					DrawStatus: func(phase patterns.PagePhase, _ func()) {
+						label := n.text("tag_load_more", "Load more…")
+						if phase == patterns.PageLoading {
+							label = loadingLabel
+						}
+						ui.Row().Style(style.Width(style.Percent(100)), style.Justify(style.Center), style.Padding(20)).Children(func() {
+							ui.Text(label).Style(style.FontSize(12), style.TextColor(palette.TextMuted), style.Opacity(0.6))
+						})
+					},
+				}
+				if loading() {
+					page.Phase = patterns.PageLoading
+				} else if n.history.HasMore() && !n.history.Failed() {
+					page.Phase = patterns.PageReady
+				}
+				return page
+			},
 			Row: func(cell ui.ListRow) {
 				ui.Dynamic(func() {
 					presentation.history.Get()
@@ -355,9 +382,6 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() 
 					})
 				})
 			},
-		}, func() patterns.PageKey {
-			presentation.history.Get()
-			return patterns.PageKey{Revision: n.history.Generation(), Position: uint64(n.history.Count())}
 		})
 		list := n.list.List
 		list.Style(style.Gap(func() float32 {

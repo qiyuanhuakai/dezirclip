@@ -1,13 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Button } from "@deziro/ui-react/controls";
 import { DialogActions, DialogView } from "@deziro/ui-react/dialog";
 import { ThemeRoot, type ResolvedTheme } from "@deziro/ui-react/theme";
 import { confirmationActionClasses } from "./confirmationActionClasses";
 import { invoke } from "../lib/desktopInvoke";
 import { resolveBuiltinTheme } from "../lib/themeRuntime";
-import { restoreImportedThemeOrder } from "../lib/themeStylesheet";
+import { LegacyModalStyles } from "./LegacyModalStyles";
 import "@deziro/ui-react/styles/core.css";
-import "../../styles/legacy-modal.css";
 import "./confirmation-dialog.css";
 
 interface Props {
@@ -24,7 +23,6 @@ interface Props {
 export default function ConfirmDialog({ theme, recipe, title, message, confirmLabel, cancelLabel, onConfirm, onClose }: Props) {
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(restoreImportedThemeOrder, []);
   useEffect(() => {
     if (!document.hasFocus()) void invoke("activate_window_focus").catch(console.error);
   }, []);
@@ -46,13 +44,15 @@ export default function ConfirmDialog({ theme, recipe, title, message, confirmLa
   }
 
   const themeClass = theme.startsWith("custom:") ? undefined : "theme-" + resolveBuiltinTheme(theme);
-  return <DialogView className="modal-overlay confirm-dialog-overlay" onDismiss={onClose}
-    dismissOnBackdrop initialFocus={cancel} aria-describedby={messageId}>
-    {titleId => <div className={["confirm-dialog", themeClass].filter(Boolean).join(" ")}>
-      <div className="confirm-dialog-title" id={titleId}>{title}</div>
-      <div className="confirm-dialog-message" id={messageId}>{message}</div>
-      <DialogActions onCancel={onClose} onConfirm={onConfirm} cancelLabel={cancelLabel} confirmLabel={confirmLabel}
-        cancelRef={cancel} classes={confirmationActionClasses} />
-    </div>}
-  </DialogView>;
+  return <LegacyModalStyles>
+    <DialogView className="modal-overlay confirm-dialog-overlay" onDismiss={onClose}
+      dismissOnBackdrop initialFocus={cancel} aria-describedby={messageId}>
+      {titleId => <div className={["confirm-dialog", themeClass].filter(Boolean).join(" ")}>
+        <div className="confirm-dialog-title" id={titleId}>{title}</div>
+        <div className="confirm-dialog-message" id={messageId}>{message}</div>
+        <DialogActions onCancel={onClose} onConfirm={onConfirm} cancelLabel={cancelLabel} confirmLabel={confirmLabel}
+          cancelRef={cancel} classes={confirmationActionClasses} />
+      </div>}
+    </DialogView>
+  </LegacyModalStyles>;
 }

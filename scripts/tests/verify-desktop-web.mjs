@@ -3109,6 +3109,7 @@ try {
   await page.setViewportSize(qrViewport);
   console.log("Verified the scoped QR modal in a short window, keyboard focus, digest-bound SVG copy, and focus return");
 
+  const legacyModalLink = page.locator('head link[href*="/legacy-modal-"][rel="stylesheet"]');
   for (const imported of [false, true]) {
     const confirmationUrl = new URL("/?dialog-acceptance", page.url());
     if (imported) {
@@ -3117,6 +3118,7 @@ try {
     }
     await page.goto(confirmationUrl.href);
     await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
+    assert.equal(await legacyModalLink.count(), 0, "History must defer compatibility modal styles in both theme paths");
     const clear = page.locator("header").getByRole("button", { name: "Clear History", exact: true });
     const confirmation = page.getByRole("dialog", { name: "Clear History", exact: true });
     await clear.press("Enter");
@@ -3124,11 +3126,13 @@ try {
     await cancel.waitFor({ timeout: 5000 });
     assert.equal(await cancel.evaluate(button => button === document.activeElement), true);
     if (imported) {
+      assert.equal(await legacyModalLink.count(), 1, "An imported theme must load the legacy modal stylesheet");
       await page.waitForFunction(() => {
         const panel = document.querySelector("dialog.confirm-dialog-overlay:modal > .confirm-dialog");
         return panel && getComputedStyle(panel).borderTopLeftRadius === "25px";
       });
     } else {
+      assert.equal(await legacyModalLink.count(), 0, "A built-in confirmation must keep legacy modal styles unloaded");
       assert.ok(await confirmation.evaluate(dialog => dialog.matches(":modal.deziro-dialog.main-confirmation") &&
         dialog.closest('[data-deziro-theme="liquid-glass"]') && dialog.getAttribute("aria-describedby")));
     }
