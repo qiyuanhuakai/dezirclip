@@ -3,7 +3,7 @@ use super::*;
 use dzc_protocol::wire::WindowsPasteTarget;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use ::windows::Win32::{
-    Foundation::{FILETIME, HANDLE, HWND, WAIT_TIMEOUT},
+    Foundation::{FILETIME, HANDLE, HWND, LPARAM, WAIT_TIMEOUT, WPARAM},
     System::Threading::{GetProcessId, GetProcessTimes, OpenProcess, WaitForSingleObject,
         PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE},
     UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId,
@@ -56,7 +56,9 @@ impl WindowsBoundPaste {
     }
 
     pub(super) fn restore_from(&self, peer_pid: u32) -> PlatformResult<()> {
-        use ::windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+        use ::windows::Win32::UI::WindowsAndMessaging::{
+            SendMessageTimeoutW, SetForegroundWindow, SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, WM_NULL,
+        };
         self.check_identity()?;
         if self.check().is_ok() { return Ok(()); }
         let owner = |window: HWND| unsafe {
@@ -67,7 +69,18 @@ impl WindowsBoundPaste {
         if owner(unsafe { GetForegroundWindow() }) != peer_pid { return Err(failed()); }
         // The GUI grants foreground permission to the verified service process.
         if !unsafe { SetForegroundWindow(self.window) }.as_bool() { return Err(failed()); }
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        let timeout = std::time::Duration::from_secs(1);
+        let deadline = std::time::Instant::now() + timeout;
+        self.check_identity()?;
+        // Cross-thread activation is asynchronous. Let the original window
+        // handle its activation before accepting its keyboard focus.
+        let acknowledged = unsafe {
+            SendMessageTimeoutW(
+                self.window, WM_NULL, WPARAM(0), LPARAM(0),
+                SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT, timeout.as_millis() as u32, None,
+            )
+        };
+        if acknowledged.0 == 0 { return Err(failed()); }
         loop {
             if self.check().is_ok() { return Ok(()); }
             // Across input queues, foreground activation can briefly have no HWND.
