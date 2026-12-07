@@ -45,6 +45,11 @@ func containsPoint(r mygo.Rectangle, p mygo.Point) bool {
 	return p.X >= r.X && p.Y >= r.Y && p.X < r.X+r.Width && p.Y < r.Y+r.Height
 }
 
+// GTK4 layer-shell reports a synthetic fullscreen state for panels.
+func toplevelFullScreen(w *mygo.Window) bool {
+	return w.IsFullScreen() && !platform.IsLayerShell(w)
+}
+
 // The main window owns its docking monitor. The resident never polls the cursor.
 type edgeDock struct {
 	dialogs          atomic.Int32
@@ -163,7 +168,7 @@ func (d *edgeDock) tick() {
 	if d.observeLayerMove {
 		parkDelay = 220 * time.Millisecond
 	}
-	if !d.hidden && (!w.IsVisible() || w.IsMinimized() || w.IsMaximized() || w.IsFullScreen() ||
+	if !d.hidden && (!w.IsVisible() || w.IsMinimized() || w.IsMaximized() || toplevelFullScreen(w) ||
 		d.preview.window != nil || time.Since(d.shown) < parkDelay) {
 		return
 	}

@@ -411,7 +411,7 @@ func run() error {
 		}
 		lastSize := physicalSize()
 		observeSize := func() {
-			if !win.IsVisible() || win.IsMinimized() || win.IsMaximized() || win.IsFullScreen() {
+			if !win.IsVisible() || win.IsMinimized() || win.IsMaximized() || toplevelFullScreen(win) {
 				return
 			}
 			size := physicalSize()
