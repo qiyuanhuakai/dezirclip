@@ -331,7 +331,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	actions := []uikit.MenuAction{action(n.text("common_copy"), contentDisabled, history.Copy)}
 	if entryedit.SupportsKind(row.ContentType) {
 		actions = append(actions, uikit.MenuAction{Label: n.text("edit_item"), Disabled: contentDisabled,
-			Run: func() { n.editHistoryEntry(row, generation) }})
+			Run: n.viewAction(func() { n.editHistoryEntry(row, generation) })})
 	}
 	actions = append(actions, uikit.MenuAction{Label: n.text("native_edit_tags"), Disabled: disabled,
 		Run: func() { n.editTags(row, generation) }})
@@ -341,7 +341,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	textTools := texttransform.TextEntry(row.ContentType)
 	if textTools {
 		actions = append(actions, uikit.MenuAction{Label: n.text("native_qr_code"), Disabled: contentDisabled,
-			Run: func() { n.openQR(row, generation) }})
+			Run: n.viewAction(func() { n.openQR(row, generation) })})
 	}
 	if row.ContentType == "image" {
 		if row.Id > 0 && contentVisible {
@@ -351,10 +351,10 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 				label = n.text("ocr_processing")
 			}
 			actions = append(actions, uikit.MenuAction{Label: label, Disabled: !n.eligibleOCR(row, generation) || n.private ||
-				n.ocr.Recognizing() || status == "processing", Run: func() { n.recognizeOCR(row, generation) }})
+				n.ocr.Recognizing() || status == "processing", Run: n.viewAction(func() { n.recognizeOCR(row, generation) })})
 			if status == "done" {
 				actions = append(actions, uikit.MenuAction{Label: n.text("native_ocr_copy"), Disabled: !n.eligibleOCR(row, generation),
-					Run: func() { n.copyOCR(row, generation) }})
+					Run: n.viewAction(func() { n.copyOCR(row, generation) })})
 			}
 		}
 		actions = append(actions, action(n.text("native_copy_base64"), contentDisabled, history.CopyImageAsBase64))
@@ -390,7 +390,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 						label = kind.LabelEn
 					}
 					choices = append(choices, uikit.MenuAction{Label: label, Disabled: toolsDisabled,
-						Run: func() { n.copyMenuTransform(row, generation, kind.Id) }})
+						Run: n.viewAction(func() { n.copyMenuTransform(row, generation, kind.Id) })})
 				}
 				if len(choices) == 0 {
 					label := n.text("native_transform_unavailable")
@@ -406,9 +406,10 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	if row.Id != 0 {
 		var privacy []uikit.MenuAction
 		for _, action := range n.privacyFeedbackActions() {
-			privacy = append(privacy, uikit.MenuAction{Label: action.label, Run: func() { n.openPrivacyFeedback(row, generation, action) }})
+			privacy = append(privacy, uikit.MenuAction{Label: action.label,
+				Run: n.viewAction(func() { n.openPrivacyFeedback(row, generation, action) })})
 		}
-		privacy = append(privacy, uikit.MenuAction{Label: n.text("privacy_rules_manage"), Run: n.showPrivacyRuleManager})
+		privacy = append(privacy, uikit.MenuAction{Label: n.text("privacy_rules_manage"), Run: n.viewAction(n.showPrivacyRuleManager)})
 		actions = append(actions, uikit.MenuAction{Label: n.text("privacy_management"), Disabled: !n.canOpenHistoryDialog() || disabled,
 			Children: privacy})
 	}

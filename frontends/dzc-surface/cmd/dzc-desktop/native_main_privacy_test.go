@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -278,5 +279,45 @@ func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testi
 	index := slices.IndexFunc(revealed, transform)
 	if index < 0 || !revealed[index].Disabled || !isBranch(revealed[index]) {
 		t.Fatalf("text processing must remain a submenu and require the window to be focused: %v", revealed)
+	}
+}
+
+func TestNativeHistoryMenuPublishesQRDialogOnlyForCurrentVisibleEntry(t *testing.T) {
+	n := nativeMain{
+		session: t.Context(), library: &Library{owner: &client.Client{}},
+		presentation: newNativePresentation(),
+	}
+	setHistoryInstance(&n.history, "fixture")
+	row := protocol.DesktopEntry{Id: 17, ContentType: "text", Tags: []string{}}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{row})
+	qrAction := func(entry protocol.DesktopEntry, generation uint64) uikit.MenuAction {
+		for _, action := range n.entryMenuActions(entry, generation, ui.Rect{}) {
+			if action.Label == n.text("native_qr_code") {
+				return action
+			}
+		}
+		t.Fatal("the history menu did not expose the QR action")
+		return uikit.MenuAction{}
+	}
+	generation := n.history.Generation()
+	concealed := row
+	concealed.Tags = nil
+	for _, action := range []uikit.MenuAction{qrAction(concealed, generation), qrAction(row, generation+1)} {
+		if !action.Disabled {
+			t.Fatal("the QR action was enabled for a concealed entry or an obsolete history generation")
+		}
+		action.Run()
+	}
+	if n.qr != nil || n.presentation.dialogs.Peek().qr != nil {
+		t.Fatal("a restricted QR action opened its dialog")
+	}
+	action := qrAction(row, generation)
+	if action.Disabled {
+		t.Fatal("the current visible entry does not allow QR preview")
+	}
+	action.Run()
+	t.Cleanup(n.closeQR)
+	if n.qr == nil || n.presentation.dialogs.Peek().qr != n.qr {
+		t.Fatal("the history menu did not publish the QR dialog")
 	}
 }
