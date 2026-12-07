@@ -13,7 +13,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -89,26 +88,13 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 	})
 }
 
-func (n *nativeMain) emojiTabStrip(c *ui.Context, legacy uikit.Kit, selected string, onSelect func(string)) ui.Element {
-	label := n.text("emoji_panel")
-	disabled := n.preferenceUnavailable("")
-	tabs := []controls.TabOption{
-		{ID: "emoji", Label: n.text("emoji_tab"), Disabled: disabled},
-		{ID: "symbols", Label: n.text("emoji_symbols_tab"), Disabled: disabled},
-		{ID: "favorites", Label: n.text("emoji_favorites"), Disabled: disabled},
+func (n *nativeMain) emojiTabStrip(c *ui.Context, kit uikit.Kit, selected string, onSelect func(string)) ui.Element {
+	tabs := []uikit.CharacterTab{
+		{ID: "emoji", Label: n.text("emoji_tab")},
+		{ID: "symbols", Label: n.text("emoji_symbols_tab")},
+		{ID: "favorites", Label: n.text("emoji_favorites")},
 	}
-	if kit, ok := n.builtinRecipeKit(); ok {
-		kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences)).WithSurfaceOpacity(n.currentSurfaceOpacity())
-		_, trigger := kit.TabStrip(c, controls.TabsOptions{
-			Label: label, Value: selected, Tabs: tabs, OnChange: onSelect,
-		}, true)
-		return trigger
-	}
-	legacyTabs := make([]uikit.CharacterTab, len(tabs))
-	for i, tab := range tabs {
-		legacyTabs[i] = uikit.CharacterTab{ID: tab.ID, Label: tab.Label}
-	}
-	return legacy.CharacterTabStrip(c, label, legacyTabs, selected, disabled, onSelect)
+	return kit.CharacterTabStrip(c, n.text("emoji_panel"), tabs, selected, n.preferenceUnavailable(""), onSelect)
 }
 
 func (n *nativeMain) emojiView(c *ui.Context) {
