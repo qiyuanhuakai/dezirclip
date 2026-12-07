@@ -516,18 +516,19 @@ func run() error {
 					desktopTiming("warm native preparation", wakeStarted)
 					mygo.RunOnMain(func() {
 						if !win.IsDestroyed() && shell.lifecycle.AcceptsWake(wakeGeneration) {
-							switch command {
-							case "settings":
+							if command == "settings" {
 								native.openSettings()
-							case "search":
+							}
+							shell.requestShow(win, reposition, false)
+							// Wake preparation retires temporary search from the previous presentation.
+							if command == "search" {
 								native.showSettings, native.showEmoji = false, false
-								native.requestSearchFocus()
-								native.syncNativeView()
 								if native.tagLibrary != nil {
 									native.closeTagLibrary()
 								}
+								native.requestSearchFocus()
+								native.syncNativeView()
 							}
-							shell.requestShow(win, reposition, false)
 						}
 					})
 				}
