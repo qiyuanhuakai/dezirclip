@@ -2304,7 +2304,7 @@ def check_preview(button, atspi, pin=None):
     print('Verified arrow-key preview stayed beside the selected history while the pointer remained at the screen corner')
 
 
-def check_idle(executable):
+def check_idle(executable, *, native_main=False):
     import gi
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi
@@ -2325,9 +2325,15 @@ def check_idle(executable):
         raise AssertionError(message)
     def visible(): return visible_main_window(process.pid, executable)
     def hide():
-        control = wait(lambda: next((item for item,name,interfaces,_ in mygo_nodes(Atspi,executable)
-                                     if name == 'Hide' and 'Action' in interfaces), None), 'Missing Hide button')
-        assert Atspi.Action.do_action(control, 0)
+        def hide_button():
+            return next((node for node, name, interfaces, _ in mygo_nodes(Atspi, executable)
+                         if name == 'Hide' and (node.get_state_set().contains(Atspi.StateType.FOCUSABLE)
+                                                if native_main else 'Action' in interfaces)), None)
+
+        if native_main:
+            click_native_control(Atspi, hide_button, lambda _: visible(), wait, 'Hide')
+        else:
+            assert Atspi.Action.do_action(wait(hide_button, 'Missing Hide button'), 0)
         wait(lambda: not visible(), 'Manual hide did not hide the main WebView')
     def show():
         assert Atspi.generate_mouse_event(0, 0, 'b2p')
@@ -2638,7 +2644,7 @@ with open(sys.argv[1], 'r+') as document:
             elif '--paste-hotkeys' in sys.argv[3:] or '--middle-paste-hotkeys' in sys.argv[3:]:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:
-                check_idle(desktop)
+                check_idle(desktop, native_main=native_main)
             elif {'--history-performance', '--tauri-history-performance',
                   '--tauri-startup-performance'}.intersection(sys.argv[3:]):
                 startup_only = '--tauri-startup-performance' in sys.argv[3:]
