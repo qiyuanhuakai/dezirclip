@@ -155,6 +155,21 @@ export function startupBudget(deadline, maximum = Infinity, now = () => performa
   assert(Number.isFinite(remaining) && remaining > 0, 'Service startup shared deadline expired');
   return Math.min(maximum, remaining);
 }
+
+export function startStartupChild(deadline, create, retain, now = () => performance.now()) {
+  startupBudget(deadline, Infinity, now);
+  const child = create();
+  retain(child);
+  startupBudget(deadline, Infinity, now);
+  return child;
+}
+
+export async function reserveStartupPort(deadline, reserve = port, now = () => performance.now()) {
+  const remaining = startupBudget(deadline, Infinity, now);
+  const result = await within(reserve(), remaining, 'Private port allocation deadline');
+  startupBudget(deadline, Infinity, now);
+  return result;
+}
 export function exactHostUnavailable(error) {
   try {
     const details = JSON.parse(error.message);
@@ -285,6 +300,29 @@ export class ServiceStartupBridge extends Bridge {
     });
   }
 }
+
+export async function stopServiceNativeFixture({ native, calibration, clipboardProducerConfirmed, report, errors, readCleanup }) {
+  if (!native) return;
+  if (calibration && !clipboardProducerConfirmed) {
+    try {
+      report.clipboard_producer_early_cleanup = await finalizeManagedChild(calibration, 0);
+      const proof = clipboardProducerProof(calibration);
+      report.clipboard_producer_proof = await native.request('confirm-clipboard-producer-closed', proof, 5000);
+    } catch (error) { errors.push('Clipboard producer must exit/close before bootstrap restore: ' + String(error)); }
+  }
+  // Native's retained-original cleanup covers both roots before bootstrap restoration.
+  try {
+    report.native_lifecycle = await stopManagedChild(native, () => native.request('stop'), 15000);
+    assert(report.native_lifecycle.close_confirmed && !report.native_lifecycle.stop_error);
+    assert.equal(native.record.exit_code, 0, 'Original native cleanup exited unsuccessfully');
+    report.native_cleanup = readCleanup();
+    assert(!report.native_cleanup.native_error && !report.native_cleanup.bootstrap_error);
+    assert.deepEqual(report.native_cleanup.native.remaining_owned_processes, []);
+    assert.deepEqual(report.native_cleanup.native.unvalidated_pids, []);
+    assert(report.native_cleanup.native.target_closed && report.native_cleanup.native.alternate_target_closed);
+  } catch (error) { errors.push('Original target cleanup: ' + String(error)); }
+}
+
 export async function runServicePaste(args, env = process.env) {
   validateCiContext(env, process.platform, env.GITHUB_SHA);
   const root = owned(args['output-root'], path.resolve(env.RUNNER_TEMP)); assert(!existsSync(root)); mkdirSync(root);
@@ -300,7 +338,10 @@ export async function runServicePaste(args, env = process.env) {
   let clipboardProducerConfirmed = false;
   let startupDeadline;
   const all = [];
-  const managed = (...values) => { startupBudget(startupDeadline); const process = new Managed(...values); all.push(process); return process; };
+  const managed = (claim, ...values) => startStartupChild(startupDeadline, () => new Managed(...values), child => {
+    all.push(child);
+    claim?.(child);
+  });
   const startupRequest = async (operation, values = {}) => {
     const value = await native.request(operation, values, startupBudget(startupDeadline, 20000)); startupBudget(startupDeadline); return value;
   };
@@ -330,8 +371,7 @@ export async function runServicePaste(args, env = process.env) {
     }
     const childEnv = environment(root), database = path.join(root, 'profile/clipboard.db');
     const seedText = 'Service paste synthetic ' + randomUUID().replaceAll('-', '') + ' complete ordinary text';
-    const seed = managed(paths.client, ['--seed', database], root, 'service-seed', childEnv);
-    startupBudget(startupDeadline);
+    const seed = managed(null, paths.client, ['--seed', database], root, 'service-seed', childEnv);
     seed.child.stdin.end(JSON.stringify({ first: seedText, second: 'Service paste synthetic newer independent row' }) + '\n');
     await completedCommand(seed, startupBudget(startupDeadline, 15000)); startupBudget(startupDeadline);
     const seeded = JSON.parse(seed.stdout.toString('utf8')); report.seed = seeded; startupBudget(startupDeadline);
@@ -339,21 +379,18 @@ export async function runServicePaste(args, env = process.env) {
     assert.equal(expected.target, 'x86_64-pc-windows-msvc');
     const identities = {};
     for (const [key, argv] of [['service', ['--build-info']], ['cli', ['build-info', '--json']]]) {
-      const metadata = managed(paths[key], argv, root, key + '-build-info', childEnv); startupBudget(startupDeadline); metadata.child.stdin.end();
+      const metadata = managed(null, paths[key], argv, root, key + '-build-info', childEnv); metadata.child.stdin.end();
       await completedCommand(metadata, startupBudget(startupDeadline, 10000)); startupBudget(startupDeadline);
       identities[key] = JSON.parse(metadata.stdout.toString('utf8')); validateRole(identities[key], key, expected); startupBudget(startupDeadline);
     }
     report.build_info = identities;
-    const portBudget = startupBudget(startupDeadline);
-    const cdpPort = await within(port(), portBudget, 'Private port allocation deadline'); startupBudget(startupDeadline); report.cdp_port = cdpPort;
-    native = managed(args.python, ['-B', fileURLToPath(new URL('./native-windows-service-paste-target.py', import.meta.url)), '--root', root, '--source', env.GITHUB_SHA, '--port', String(cdpPort)], root, 'service-native-target', childEnv, true);
-    startupBudget(startupDeadline);
+    const cdpPort = await reserveStartupPort(startupDeadline); report.cdp_port = cdpPort;
+    managed(child => { native = child; }, args.python, ['-B', fileURLToPath(new URL('./native-windows-service-paste-target.py', import.meta.url)), '--root', root, '--source', env.GITHUB_SHA, '--port', String(cdpPort)], root, 'service-native-target', childEnv, true);
     const nativeReady = await within(native.ready, startupBudget(startupDeadline, 20000), 'Private target/bootstrap startup deadline'); startupBudget(startupDeadline);
     assert.equal(nativeReady.target_pid, native.child.pid);
     const marker = 'nativeupgradefixturemarker' + randomUUID().replaceAll('-', '') + '-native-a';
     await startupRequest('expect-clipboard-producer');
-    calibration = managed(args.python, ['-B', path.join(repository, 'scripts/tests/native-windows-clipboard.py')], root, 'service-clipboard-calibration', { ...childEnv, DEZIRCLIP_NATIVE_CAPTURE_TEXT: marker });
-    startupBudget(startupDeadline);
+    managed(child => { calibration = child; }, args.python, ['-B', path.join(repository, 'scripts/tests/native-windows-clipboard.py')], root, 'service-clipboard-calibration', { ...childEnv, DEZIRCLIP_NATIVE_CAPTURE_TEXT: marker });
     calibration.child.stdin.end(); await completedCommand(calibration, startupBudget(startupDeadline, 15000)); startupBudget(startupDeadline);
     const producerProof = clipboardProducerProof(calibration);
     report.clipboard_producer_proof = await startupRequest('confirm-clipboard-producer-closed', producerProof);
@@ -361,21 +398,18 @@ export async function runServicePaste(args, env = process.env) {
     report.target_calibration = await startupRequest('target-preflight', { expected_text: marker });
     assert.equal(report.target_calibration.actual_target_text, marker); assert.equal(report.target_calibration.paste_attempts, 1);
     await startupRequest('expect-service-original');
-    service = managed(paths.service, ['--database', database, '--no-capture'], root, 'service-original', childEnv);
-    startupBudget(startupDeadline);
+    managed(child => { service = child; }, paths.service, ['--database', database, '--no-capture'], root, 'service-original', childEnv);
     save(path.join(root, 'service-identity.json'), { pid: service.child.pid, sha256: regular(paths.service).sha256, build: identities.service });
     startupBudget(startupDeadline);
     report.service_original = await startupRequest('bind-service-original', { pid: service.child.pid });
-    client = managed(paths.client, ['--client', database, String(service.child.pid), String(native.child.pid)], root, 'service-client', childEnv, true);
-    startupBudget(startupDeadline);
+    managed(child => { client = child; }, paths.client, ['--client', database, String(service.child.pid), String(native.child.pid)], root, 'service-client', childEnv, true);
     report.service_connection = await within(client.ready, startupBudget(startupDeadline, 25000), 'Authenticated Service readiness deadline'); startupBudget(startupDeadline);
     assert.equal(report.service_connection.peer_pid, service.child.pid); assert.equal(report.service_connection.status.mode, 'service');
     assert.equal(report.service_connection.status.capture_owner, false);
     const capability = report.service_connection.capabilities.platform.windows_bound_paste_target;
     assert.equal(capability.supported, true); assert.equal(capability.version, 1); validateRole(capability.build, 'service', expected);
     await startupRequest('expect-desktop-original');
-    desktop = managed(paths.desktop, [], root, 'service-desktop-original', { ...childEnv, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + cdpPort, WEBVIEW2_USER_DATA_FOLDER: path.join(root, 'webview') });
-    startupBudget(startupDeadline);
+    managed(child => { desktop = child; }, paths.desktop, [], root, 'service-desktop-original', { ...childEnv, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + cdpPort, WEBVIEW2_USER_DATA_FOLDER: path.join(root, 'webview') });
     report.desktop_original = await startupRequest('bind', { pid: desktop.child.pid });
     bridge = new ServiceStartupBridge(); await bridge.connect(cdpPort, report.observations, startupDeadline); startupBudget(startupDeadline);
     report.build_info.desktop = await bridge.invoke('get_build_info', {}, startupBudget(startupDeadline, 20000)); startupBudget(startupDeadline);
@@ -495,27 +529,8 @@ export async function runServicePaste(args, env = process.env) {
     const errors = []; report.cleanup_started_at = new Date().toISOString();
     if (bridge) { try { report.bridge_cleanup = await bridge.finalize(); if (!report.bridge_cleanup.close_confirmed) errors.push('CDP close unconfirmed'); } catch (error) { errors.push(String(error)); } }
     if (client && !client.record.process_exit.observed) client.child.stdin.end();
-    if (calibration && !clipboardProducerConfirmed) {
-      try {
-        report.clipboard_producer_early_cleanup = await finalizeManagedChild(calibration, 0);
-        const proof = clipboardProducerProof(calibration);
-        report.clipboard_producer_proof = await native.request('confirm-clipboard-producer-closed', proof, 5000);
-        clipboardProducerConfirmed = true;
-      } catch (error) { errors.push('Clipboard producer must exit/close before bootstrap restore: ' + String(error)); }
-    }
-    // Native's retained-original cleanup covers both roots before bootstrap restoration.
-    if (native) {
-      try {
-        report.native_lifecycle = await stopManagedChild(native, () => native.request('stop'), 15000);
-        assert(report.native_lifecycle.close_confirmed && !report.native_lifecycle.stop_error);
-        assert.equal(native.record.exit_code, 0, 'Original native cleanup exited unsuccessfully');
-        report.native_cleanup = json(path.join(root, 'service-native-cleanup.json'));
-        assert(!report.native_cleanup.native_error && !report.native_cleanup.bootstrap_error);
-        assert.deepEqual(report.native_cleanup.native.remaining_owned_processes, []);
-        assert.deepEqual(report.native_cleanup.native.unvalidated_pids, []);
-        assert(report.native_cleanup.native.target_closed && report.native_cleanup.native.alternate_target_closed);
-      } catch (error) { errors.push('Original target cleanup: ' + String(error)); }
-    }
+    await stopServiceNativeFixture({ native, calibration, clipboardProducerConfirmed, report, errors,
+      readCleanup: () => json(path.join(root, 'service-native-cleanup.json')) });
     for (const process of all) {
       try {
         if (!process.record.closed_at) { const lifecycle = await finalizeManagedChild(process, 5000); if (!lifecycle.close_confirmed || lifecycle.kill_requested) errors.push(process.label + ': fallback termination/close failure'); }

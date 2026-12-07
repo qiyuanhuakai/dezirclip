@@ -1076,7 +1076,9 @@ Service，十组包管理器安装周期通过。六份运行报告均核对原�
 
 C4 的 Windows Service 启动超时测试现直接调用验收脚本的 `ServiceStartupBridge`。
 测试分别在目标发现、WebSocket 创建和首次 IPC 回执推进时钟，核对超时后不会建立新连接
-或继续发请求，已创建连接也能关闭。Windows 本地执行现有五套脚本契约，65 项通过。
+或继续发请求，已创建连接也能关闭。进程和端口测试验证迟到的启动保留原进程身份，
+端口申请超时会失败。清理测试核对退出凭据先于剪贴板恢复，缺凭据时保留错误并继续清理。
+Windows 本地执行现有五套脚本契约，67 项通过。
 归档 SHA-256 为 `eaa908230ac5bca9cff30c5fd236b463e7c0c45f6d8999b16f9f3da52e2aa6cd`。
 
 - Windows 候选 `1d8afa5a` 的快捷键删除验收每次查询当前窗口的 UI Automation 树。确认编辑区可用后再检查删除按钮消失，同时核对配置恢复和系统快捷键释放。旧树瞬时失效后继续轮询，其他查询错误会退出。Windows PowerShell 5.1 和 PowerShell 7.6 均通过九个模拟检查。托管 Windows 实际通过快捷键录制、保存、同进程隐藏唤醒、移除和截图按钮验收。随后 Surface 夹具调用 `save_setting` 缺少必填的 `expectedHostInstanceId`，整轮失败。[Windows x64 定向验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47586057465)

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
-import { ServiceStartupBridge, assertNoFixtureInput, pollRead, startupBudget, exactHostUnavailable, qualifyServiceHost, clipboardProducerProof, validateServiceIntentHost, freezeStartupIntent } from './native-windows-service-paste.mjs';
+import { ServiceStartupBridge, assertNoFixtureInput, pollRead, startupBudget, exactHostUnavailable,
+  qualifyServiceHost, clipboardProducerProof, validateServiceIntentHost, freezeStartupIntent,
+  startStartupChild, reserveStartupPort, stopServiceNativeFixture } from './native-windows-service-paste.mjs';
 
 const snapshot = () => ({ target: { hwnd: '11', root_hwnd: '11', pid: 17, thread_id: 19, creation_time_100ns: '23' },
   observation_epoch: 2, observation_label: 'stale_original_target_refused',
@@ -190,16 +190,50 @@ test('a discovery or RPC crossing the shared deadline cannot create later socket
   }
 });
 test('a spawn crossing startup deadline preserves its caller role before the postcheck', () => {
-  const source = readFileSync(new URL('./native-windows-service-paste.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const line = source.split('\n').find(value => value.trimStart().startsWith('const managed = (...values) =>'));
-  assert(line); assert.match(source, /native = managed\([^\n]+\);\n    startupBudget\(startupDeadline\);/);
-  let clock = 0;
-  const scope = { startupDeadline: 10, startupBudget: deadline => startupBudget(deadline, Infinity, () => clock),
-    Managed: class { constructor() { clock = 11; this.child = { pid: 17 }; } }, all: [] };
-  vm.runInNewContext(line + '\nlet native; try { native = managed(); startupBudget(startupDeadline); } catch(error) { globalThis.failure = error; } globalThis.original = native;', scope);
-  assert(scope.failure); assert(scope.original); assert.equal(scope.original.child.pid, 17); assert.equal(scope.all[0], scope.original);
-  assert.match(source, /const portBudget = startupBudget\(startupDeadline\);\n    const cdpPort = await within\(port\(\), portBudget/);
-  assert(source.indexOf('report.clipboard_producer_early_cleanup =') < source.indexOf('await stopManagedChild(native'));
+  let clock = 0, native;
+  const child = { pid: 17 };
+  const managed = [];
+  const launch = () => startStartupChild(10, () => {
+    clock = 11;
+    return child;
+  }, retained => {
+    managed.push(retained);
+    native = retained;
+  }, () => clock);
+  assert.throws(launch, /deadline/);
+  assert.equal(native, child);
+  assert.deepEqual(managed, [child]);
+  assert.throws(launch, /deadline/);
+  assert.deepEqual(managed, [child], 'An expired launch must create no additional child');
+});
+test('late port allocation cannot qualify or restart a startup', async () => {
+  let clock = 0, calls = 0;
+  const reserve = async () => { calls++; clock = 11; return 9222; };
+  await assert.rejects(reserveStartupPort(10, reserve, () => clock), /deadline/);
+  assert.equal(calls, 1);
+  await assert.rejects(reserveStartupPort(10, reserve, () => clock), /deadline/);
+  assert.equal(calls, 1);
+});
+test('native cleanup confirms the original clipboard producer before bootstrap restoration', async () => {
+  for (const observed of [true, false]) {
+    const report = {}, errors = [], calls = [];
+    const calibration = { child: { pid: 19 }, record: { pid: 19, closed_at: 'closed',
+      process_exit: { observed }, stdio_close: { observed: true } } };
+    const native = { child: { pid: 23 }, record: { exit_code: 0, closed_at: 'closed',
+      process_exit: { observed: true }, stdio_close: { observed: true } },
+    async request(operation, payload) {
+      calls.push(operation);
+      if (operation === 'confirm-clipboard-producer-closed') assert.equal(payload.pid, calibration.child.pid);
+      return { operation };
+    } };
+    await stopServiceNativeFixture({ native, calibration, report, errors, clipboardProducerConfirmed: false,
+      readCleanup: () => ({ native: { remaining_owned_processes: [], unvalidated_pids: [],
+        target_closed: true, alternate_target_closed: true } }) });
+    assert.deepEqual(calls, observed ? ['confirm-clipboard-producer-closed', 'stop'] : ['stop']);
+    assert.equal(report.native_lifecycle.close_confirmed, true);
+    assert.equal(errors.length, observed ? 0 : 1);
+    if (!observed) assert.match(errors[0], /Clipboard producer must exit\/close/);
+  }
 });
 test('clipboard producer proof requires the same original object exit and stdio close', () => {
   const original = () => ({ child: { pid: 17 }, record: { pid: 17, closed_at: 'closed',
