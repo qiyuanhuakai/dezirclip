@@ -1218,13 +1218,33 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 	} else {
 		t.Fatal("backup fixture did not start inspection")
 	}
-	tester := ui.NewTester(window.view, 250, 300)
-	if err := tester.Click(window.text("data.import.replace")); err != nil {
-		t.Fatal(err)
+	const minWidth, minHeight = 250, 300
+	tester := ui.NewTester(window.view, minWidth, minHeight)
+	replace := window.text("data.import.replace")
+	if err := tester.Click(replace); err != nil {
+		mode, found := tester.Find(window.text("data.import.mode"))
+		if !found {
+			t.Fatal(err)
+		}
+		// The mode choices can wrap inside the scrollable body on a wider font.
+		for range 4 {
+			tester.Scroll(mode.Center(), 0, 24)
+			tester.Advance(250 * time.Millisecond)
+			if err = tester.Click(replace); err == nil {
+				break
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if window.backup.CanSubmit() || !tester.HasText(window.text("native_backup_replace_confirm")) {
+		t.Fatal("replacement mode must require explicit confirmation")
 	}
 	for _, label := range []string{"Cancel", "Import Clipboard History"} {
-		bounds, ok := tester.Find(label)
-		if !ok || bounds.H <= 0 || bounds.Y < 0 || bounds.Y+bounds.H > 300 {
+		button, ok := tester.AccessByRole(ui.RoleButton, label)
+		bounds := button.Bounds
+		if !ok || bounds.H <= 0 || bounds.Y < 0 || bounds.Y+bounds.H > minHeight {
 			t.Errorf("%s is outside the minimum-size backup dialog: %+v", label, bounds)
 		}
 	}
