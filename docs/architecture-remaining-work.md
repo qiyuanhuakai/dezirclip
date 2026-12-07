@@ -1079,6 +1079,12 @@ C4 的 Windows Service 启动超时测试现直接调用验收脚本的 `Service
 或继续发请求，已创建连接也能关闭。进程和端口测试验证迟到的启动保留原进程身份，
 端口申请超时会失败。清理测试核对退出凭据先于剪贴板恢复，缺凭据时保留错误并继续清理。
 Windows 本地执行现有五套脚本契约，67 项通过。
+
+`eb1e7ae0` 的 Windows 和 Linux 源码验收首轮通过，用时 12 分 33 秒。托管 Windows
+报告确认了真实编辑器中的原目标粘贴、两个错误目标拒绝场景、队列、快速粘贴、原剪贴板
+进程退出和 CDP 关闭。报告归档为 `windows-service-eb1e7ae0.zip`，SHA-256 为
+`ed1deb6c48d54e065e928f2fc40dd30d94aaaa29b5747bbf5121fad06c8edf51`。
+[源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47728513543)
 归档 SHA-256 为 `eaa908230ac5bca9cff30c5fd236b463e7c0c45f6d8999b16f9f3da52e2aa6cd`。
 
 - Windows 候选 `1d8afa5a` 的快捷键删除验收每次查询当前窗口的 UI Automation 树。确认编辑区可用后再检查删除按钮消失，同时核对配置恢复和系统快捷键释放。旧树瞬时失效后继续轮询，其他查询错误会退出。Windows PowerShell 5.1 和 PowerShell 7.6 均通过九个模拟检查。托管 Windows 实际通过快捷键录制、保存、同进程隐藏唤醒、移除和截图按钮验收。随后 Surface 夹具调用 `save_setting` 缺少必填的 `expectedHostInstanceId`，整轮失败。[Windows x64 定向验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47586057465)
@@ -1502,6 +1508,14 @@ Verify 首轮通过旧版及独立消费者检查，实际安装打包产物并�
 
 正式发行门禁需要默认分支 push 的 Verify 收据。当前两份收据来自草稿 PR。
 证据归档 `library-ci.zip` 的 SHA-256 为 `8feb0c755e5bde32cdcd97c6a39a58b3e14ea795ef870e38830e834d668262f6`。
+
+组件库 `20b643d` 将六套主题的界面字体栈纳入作者配置。Windows 和 Ubuntu 的首轮
+Verify 检查了 React 控件与弹窗按模式应用字体，以及 Native 在六套主题下应用字体并
+在退出作用域后恢复外层字体。两份保留的 React 包各含 414 个文件，路径和内容一致。
+其收据指向合并检验提交 `dc1b669`，文件树和 `20b643d` 一致。
+证据归档 `library-font-ci.zip` 的 SHA-256 为
+`c0fde0294e0956b00e932c86a055005044c0a0e67f77c4d56708fdff4c26a3e0`。
+[组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47729790732)
 
 #### 组件库发布入口和中断演练
 
@@ -3294,6 +3308,20 @@ ticks 和主缺页增量中位数均为零，渲染进程次缺页增量中位�
 证据包含 40 份执行日志、40 份原始回执、构建指纹和复算工具。固定后台为候选的
 CLI 和 Service，前次 `b6a274c0` 使用的是 `33e57cbb`，两次对照的绝对时延分开记录。
 归档为 `r8-x11-native-c9834d80.zip`，SHA-256 为 `02c26068aaeb0198e8df5618e898f8f4502765f97017d5f67b003055cba27385`。
+
+#### `c9834d80` 的 Tauri X11 采样条件
+
+首组对照使用来自历史 Flatpak 验收的基线程序及候选 DEB，分别采用 full LTO、1 个
+codegen unit 和 thin LTO、8 个 codegen units，均以 `opt-level=s` 编译。
+排队条件出错提前启动第二组，导致首组第 27 至 30 次与它重叠。40 次原始回执和重叠
+记录均保留为诊断材料。证据归档 `r8-x11-tauri-c9834d80.zip` 的 SHA-256 为
+`abfa28d93aa50565b72e31c9902fa75ea7f62d2add80cf7e3f239d345882ada8`。
+
+随后为 `02d378d1` 重建了独立基线 DEB。它与候选均启用 thin LTO、8 个 codegen units
+和 `opt-level=s`。核对两个包内桌面程序的摘要，并共用候选包中的 CLI。串行采样在首组
+结束后启动，首个原始回执的时间对应同一台 WSL2 主机和独立会话。
+[基线打包](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47726386812) ·
+[候选打包](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47721575257)
 
 ### Native 主历史的可见行快照分配
 
