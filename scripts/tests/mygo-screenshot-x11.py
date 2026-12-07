@@ -199,10 +199,17 @@ def check(desktop, helpers, *, native_main=False):
         ]:
             def focused_slider():
                 node = find(label, Atspi.Role.SLIDER)
-                return node and node.get_state_set().contains(Atspi.StateType.FOCUSED)
+                if node:
+                    state = node.get_state_set()
+                    return state.contains(Atspi.StateType.FOCUSED) and state.contains(Atspi.StateType.SENSITIVE)
 
-            click(label, Atspi.Role.SLIDER)
-            wait(focused_slider, f'{label} slider did not receive keyboard focus')
+            # Clicking the track would change the value before this keyboard test starts.
+            wait(lambda: find(label, Atspi.Role.SLIDER), f'{label} slider did not appear')
+            for _ in range(40):
+                if focused_slider():
+                    break
+                keys(Gdk.KEY_Tab)
+            assert focused_slider(), f'{label} slider did not receive keyboard focus'
             keys(shortcut)
             wait(lambda: setting(key) == value, f'{label} was not saved')
             wait(lambda: find(value + unit), f'{label} did not show the saved value')

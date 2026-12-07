@@ -36,7 +36,11 @@
   `v0.3.0-beta.1` 是历史产物。 [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47825382770)
 - 修复 GTK4 文件拖放取消和 Windows UI Automation 滑块、页签后，重新打包了候选 `377f7faa`。
   清单仍包含 18 个桌面包和两份 Arch 构建配方。封存包随后通过双架构 Windows 四种安装器
-  路径与双架构 Linux 的启动和包管理器验收。 [最终打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47828288615/artifacts/16064921637) · [最终包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47830384346)
+  路径与双架构 Linux 的启动和包管理器验收。 [打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47828288615/artifacts/16064921637) · [包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47830384346)
+- 候选 `fc5e10d1` 包含 MyGo 保护条目失焦后重新遮盖及复制被拒绝时的提示修复。真实 X11
+  验收覆盖显式揭示、失焦遮盖、拒绝复制及授权复制。该提交的全套封存桌面包通过双架构
+  Windows 安装与启动，以及双架构 Linux 运行和包管理器验收。
+  [X11 源码作业](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47837151059/job/146691122792) · [打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47836270608) · [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47839131861)
 
 ### Beta.1 收尾
 
