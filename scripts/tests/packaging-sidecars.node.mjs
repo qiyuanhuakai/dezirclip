@@ -81,6 +81,19 @@ function releaseJob(workflow, name) {
   return section[1].split(/\n  [A-Za-z0-9_-]+:/)[0];
 }
 
+function releaseJobNeeds(section) {
+  const line = /^    needs:[ \t]*\[([^\]\r\n]*)\][ \t]*$/m.exec(section);
+  assert.ok(line, "expected inline job dependencies");
+  return { line: line[0], jobs: line[1].split(",").map(job => job.trim()) };
+}
+
+function changeReleaseJobNeeds(workflow, job, change) {
+  const section = releaseJob(workflow, job);
+  const { line, jobs } = releaseJobNeeds(section);
+  const changed = section.replace(line, "    needs: [" + change(jobs).join(", ") + "]");
+  return workflow.replace("\n  " + job + ":" + section, "\n  " + job + ":" + changed);
+}
+
 function assertReleaseSourceRouting(workflow) {
   const create = releaseJob(workflow, "create-release");
   assert.match(create, /^    if: github\.event_name == 'push'$/m);
@@ -121,7 +134,14 @@ function assertReleaseSourceRouting(workflow) {
   }
   const windowsRuntime = releaseJob(workflow, "verify-windows-candidate");
   const linuxRuntime = releaseJob(workflow, "verify-linux-runtime");
-  assert.match(windowsRuntime, /^    needs: \[publish-desktop-windows-x64, plan-rehearsed-runtime\]$/m);
+  assert.deepEqual(releaseJobNeeds(windowsRuntime).jobs.sort(),
+    ["plan-rehearsed-runtime", "publish-desktop-windows-x64", "verify-published-seal"]);
+  const arm64Route = /inputs\.mode == 'replay-windows-arm64' && \(!\(([^()]+)\) \|\| needs\.verify-published-seal\.result == 'success'\)/
+    .exec(windowsRuntime);
+  assert.ok(arm64Route, "explicit Windows ARM64 replay must wait for the published seal");
+  assert.deepEqual(arm64Route[1].split("||").map(input => input.trim()).sort(),
+    ["inputs.release-run-attempt != '1'", "inputs.release-run-id != ''", "inputs.tag != ''"]);
+  assert.match(windowsRuntime, /artifact-ids: \$\{\{ needs\.verify-published-seal\.outputs\.receipt \}\}/);
   assert.match(windowsRuntime, /github\.event_name == 'push' && needs\.publish-desktop-windows-x64\.result == 'success'/);
   assert.match(linuxRuntime, /^    needs: \[publish-desktop, plan-rehearsed-runtime\]$/m);
   assert.match(linuxRuntime, /github\.event_name == 'push' && needs\.publish-desktop\.result == 'success'/);
@@ -130,7 +150,8 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(desktopBuild, /github\.event_name == 'push' && 'release-desktop' \|\| 'desktop-rehearsal'/);
   const desktopUpload = releaseJob(workflow, "upload-desktop");
   assert.match(desktopUpload, /^    if: github\.event_name == 'push'$/m);
-  assert.match(desktopUpload, /^    needs: \[create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64\]$/m);
+  assert.deepEqual(releaseJobNeeds(desktopUpload).jobs.sort(),
+    ["create-release", "publish-desktop", "publish-desktop-windows-arm64", "publish-desktop-windows-x64"]);
   const publishedSeal = releaseJob(workflow, "verify-published-seal");
   const review = releaseJob(workflow, "review-dual-seal");
   const recover = releaseJob(workflow, "recover-dual-release");
@@ -142,7 +163,13 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(publishedSeal, /inputs\.mode == 'verify-published-seal'/);
   assert.match(publishedSeal, /permissions:\n      actions: read\n      contents: read\n/);
   assert.match(publishedSeal, /updater-release\.mjs verify-published-seal "\$RELEASE_TAG" "\$RELEASE_RUN" "\$RELEASE_ATTEMPT"/);
-  assert.match(publishedSeal, /if: github\.event_name == 'workflow_dispatch' && \(inputs\.mode == 'verify-published-seal' \|\| inputs\.mode == 'replay-release-recovery'\)/);
+  const publishedSealCondition = /^    if: github\.event_name == 'workflow_dispatch' && ([^\r\n]+)$/m.exec(publishedSeal);
+  assert.ok(publishedSealCondition, "published seal must be verified on dispatch");
+  assert.deepEqual([...publishedSealCondition[1].matchAll(/inputs\.mode == '([^']+)'/g)].map(mode => mode[1]).sort(),
+    ["replay-release-recovery", "replay-windows-arm64", "verify-published-seal"]);
+  assert.ok(publishedSealCondition[1].includes("inputs.mode == 'replay-windows-arm64' && (" + arm64Route[1] + ")"),
+    "the seal job and ARM64 runtime must agree which replay uses explicit inputs");
+  assert.match(publishedSeal, /receipt: \$\{\{ steps\.published-proof\.outputs\.artifact-id \}\}/);
   assert.match(publishedSeal, /if: inputs\.mode == 'replay-release-recovery'\n[\s\S]*rehearse-release-recovery\.mjs rehearse/);
   for (const job of [review, recover]) {
     assert.match(job, /inputs\.mode == 'resume-dual-draft'/);
@@ -359,8 +386,14 @@ test("release source routing rejects tag mismatch, lost recovery identity or ret
       },
     ]),
     ["publication bypasses interrupted seal review", value => value.replace("    needs: review-dual-seal", "")],
-    ["Windows installer check waits on ARM64 too", value => value.replace("[publish-desktop-windows-x64, plan-rehearsed-runtime]", "[publish-desktop-windows-x64, publish-desktop-windows-arm64, plan-rehearsed-runtime]")],
-    ["loses the Windows ARM64 upload prerequisite", value => value.replace("[create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64]", "[create-release, publish-desktop, publish-desktop-windows-x64]")],
+    ["Windows installer check waits on ARM64 too", value => changeReleaseJobNeeds(value, "verify-windows-candidate",
+      needs => [...needs, "publish-desktop-windows-arm64"])],
+    ["Windows ARM64 replay loses its verified seal prerequisite", value => changeReleaseJobNeeds(value, "verify-windows-candidate",
+      needs => needs.filter(job => job !== "verify-published-seal"))],
+    ["explicit Windows ARM64 replay bypasses seal verification", value => value.replace(
+      "|| needs.verify-published-seal.result == 'success'", "|| true")],
+    ["loses the Windows ARM64 upload prerequisite", value => changeReleaseJobNeeds(value, "upload-desktop",
+      needs => needs.filter(job => job !== "publish-desktop-windows-arm64"))],
     ["candidate read permission elevated", value => value.replace("      contents: read\n      actions: read\n    uses: ./.github/workflows/ci.yml", "      contents: write\n      actions: read\n    uses: ./.github/workflows/ci.yml")],
     ["retired operation", value => value.replace(/^(        options: \[[^\n]+)\]$/m, "$1, resume-existing-alpha2]")],
   ];
