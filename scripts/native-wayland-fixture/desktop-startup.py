@@ -527,14 +527,18 @@ def click_native_control(node, trace, pointer, *, origin=None):
             try:
                 return click_native_bounds(node, trace, pointer, origin=origin, deadline=deadline)
             except GLib.Error as error:
+                message = str(error)
+                missing_component = "No such interface" in message and "org.a11y.atspi.Component" in message
                 if (Gio.DBusError.get_remote_error(error) != "org.freedesktop.DBus.Error.UnknownObject"
-                        and "Object does not exist at path" not in str(error)):
+                        and "Object does not exist at path" not in message and not missing_component):
                     raise
-        # Retained GTK can replace a virtual node during a layout transition.
+        # Retained GTK can remove a virtual node's interfaces during a layout transition.
         # Re-resolve this control within the previously verified application.
         time.sleep(.1)
+        owner.clear_cache()
         node = next((candidate for candidate in descendants(owner)
-                     if candidate.get_role() == role and candidate.get_name() == name), None)
+                     if candidate.get_role() == role and candidate.get_name() == name
+                     and "Component" in candidate.get_interfaces()), None)
     return False
 
 
