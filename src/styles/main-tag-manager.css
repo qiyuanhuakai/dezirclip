@@ -59,6 +59,12 @@
   block-size: 14px;
 }
 
+.tag-manager-theme .tag-manager-toolbar > .tag-manager-icon:not(:disabled):hover {
+  --deziro-rest-shadow: none;
+  --deziro-paint-hover-fill: var(--deziro-recipe-hover-fill, var(--deziro-selected));
+  --deziro-paint-hover-border: var(--deziro-recipe-hover-border, var(--deziro-focus));
+}
+
 .tag-manager-theme :is(.tag-manager-picker-trigger, .tag-manager-text-button) {
   min-block-size: 0;
 }

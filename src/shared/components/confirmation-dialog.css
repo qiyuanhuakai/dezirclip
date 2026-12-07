@@ -2,24 +2,25 @@
 
 .deziro-dialog.main-confirmation {
   margin: auto;
+  box-sizing: border-box;
   inline-size: min(400px, calc(100% - 2rem));
+  overflow: auto;
   font: inherit;
 }
 
-.main-confirmation .deziro-dialog-content h2 {
-  margin-block-end: .625rem;
-  font-size: 1.125rem;
+.deziro-dialog.main-confirmation::backdrop {
+  background: var(--surface-overlay-bg, rgb(0 0 0 / 24%));
 }
 
-.main-confirmation p {
-  margin-block: 0 1rem;
-  color: var(--deziro-text);
+.deziro-dialog.main-confirmation.theme-liquid-glass::backdrop {
+  background: rgb(0 0 0 / 18%);
+}
+
+.main-confirmation :is(.confirm-dialog-title, .confirm-dialog-message) {
+  margin-block-start: 0;
   overflow-wrap: anywhere;
 }
 
-.main-confirmation-actions {
-  display: flex;
+.main-confirmation .confirm-dialog-buttons {
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: .5rem;
 }

@@ -5,20 +5,74 @@
 }
 
 .emoji-panel--themed > .deziro-tabs {
+  --character-tab-edge: var(--deziro-border);
+  --character-tab-selected-fill: var(--deziro-accent);
+  --character-tab-selected-ink: #fff;
+  --character-tab-selected-edge: var(--character-tab-selected-fill);
   flex: none;
   flex-wrap: nowrap;
   gap: 6px;
 }
 
-.emoji-panel--themed > .deziro-tabs > [role="tab"] {
+.emoji-panel--themed[data-deziro-theme="macos"][data-mode="dark"] > .deziro-tabs {
+  --character-tab-selected-fill: rgb(10 132 255 / .28);
+  --character-tab-selected-ink: #a9d7ff;
+  --character-tab-selected-edge: rgb(112 191 255 / .62);
+}
+
+.emoji-panel--themed[data-deziro-theme="liquid-glass"] > .deziro-tabs {
+  --character-tab-edge: rgb(60 60 67 / .12);
+  --character-tab-hover-edge: rgb(60 60 67 / .18);
+  --character-tab-hover-fill: rgb(0 0 0 / .04);
+  --character-tab-selected-fill: rgb(10 132 255 / .14);
+  --character-tab-selected-ink: #0a84ff;
+  --character-tab-selected-edge: rgb(10 132 255 / .40);
+  --character-tab-shadow: inset 0 1px rgb(255 255 255 / .50), inset 0 -1px rgb(0 0 0 / .03);
+}
+
+.emoji-panel--themed[data-deziro-theme="liquid-glass"][data-mode="dark"] > .deziro-tabs {
+  --character-tab-edge: rgb(255 255 255 / .08);
+  --character-tab-hover-edge: rgb(255 255 255 / .14);
+  --character-tab-hover-fill: rgb(255 255 255 / .06);
+  --character-tab-selected-fill: rgb(10 132 255 / .18);
+  --character-tab-selected-ink: #4d9fff;
+  --character-tab-selected-edge: rgb(10 132 255 / .44);
+  --character-tab-shadow: inset 0 1px rgb(255 255 255 / .08), inset 0 -1px rgb(0 0 0 / .15);
+}
+
+.emoji-panel--themed > .deziro-tabs > [role="tab"][aria-selected] {
   flex: 1 1 0;
   min-inline-size: 0;
+  border-color: var(--character-tab-edge);
+  box-shadow: var(--character-tab-shadow, var(--deziro-recipe-default-shadow, none));
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.emoji-panel--themed > .deziro-tabs > [role="tab"]:hover:not([aria-selected="true"]) {
+  background: var(--character-tab-hover-fill, var(--deziro-recipe-hover-fill, var(--deziro-surface)));
+  border-color: var(--character-tab-hover-edge, var(--deziro-recipe-hover-border, var(--character-tab-edge)));
+}
+
+.emoji-panel--themed > .deziro-tabs > [role="tab"][aria-selected="true"] {
+  background: var(--character-tab-selected-fill);
+  color: var(--character-tab-selected-ink);
+  border-color: var(--character-tab-selected-edge);
+}
+
+.emoji-panel--themed > .deziro-tabs > [role="tab"]:focus-visible {
+  outline-offset: 1px;
 }
 
 @media (max-width: 280px) {
-  .emoji-panel--themed > .deziro-tabs > [role="tab"] {
+  .emoji-panel--themed > .deziro-tabs > [role="tab"][aria-selected] {
     padding-inline: 3px;
     font-size: 0.75rem;
+    letter-spacing: normal;
   }
 }
 

@@ -1140,11 +1140,15 @@ try {
   assert.equal(await sharedPanelStylesCount(), 1);
   const emojiTab = emoji.getByRole("tab", { name: "Emoji", exact: true });
   const tabStyle = target => target.evaluate(tab => {
-    const { backgroundColor, borderWidth, borderTopLeftRadius, cursor } = getComputedStyle(tab);
-    return { backgroundColor, borderWidth, borderTopLeftRadius, cursor, width: tab.getBoundingClientRect().width };
+    const { backgroundColor, borderColor, borderWidth, borderTopLeftRadius,
+      boxShadow, color, cursor, textDecorationLine } = getComputedStyle(tab);
+    return { backgroundColor, borderColor, borderWidth, borderTopLeftRadius, boxShadow,
+      color, cursor, textDecorationLine, width: tab.getBoundingClientRect().width };
   });
   const selectedTabStyle = await tabStyle(emojiTab);
-  assert.equal(selectedTabStyle.backgroundColor, "rgb(10, 132, 255)");
+  assert.equal(selectedTabStyle.backgroundColor, "rgba(10, 132, 255, 0.18)");
+  assert.equal(selectedTabStyle.color, "rgb(77, 159, 255)");
+  assert.equal(selectedTabStyle.textDecorationLine, "none");
   assert.equal(selectedTabStyle.borderWidth, "2px");
   assert.equal(selectedTabStyle.borderTopLeftRadius, "9px");
   assert.equal(selectedTabStyle.cursor, "pointer");
@@ -1153,6 +1157,10 @@ try {
   const symbolsTab = emoji.getByRole("tab", { name: "Symbols", exact: true });
   assert.equal(await symbolsTab.evaluate(tab => tab === document.activeElement), true);
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "false");
+  await symbolsTab.hover();
+  const hoveredTabStyle = await tabStyle(symbolsTab);
+  assert.equal(hoveredTabStyle.borderColor, "rgba(255, 255, 255, 0.14)");
+  assert.doesNotMatch(hoveredTabStyle.boxShadow, /0px 0px 0px 1px inset/);
   await page.keyboard.press("Enter");
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "true");
   assert.equal((await tabStyle(symbolsTab)).backgroundColor, selectedTabStyle.backgroundColor);
@@ -1919,6 +1927,16 @@ try {
   await workSuggestion.waitFor({ timeout: 5000 });
   const headerScope = page.locator('.dezirclip-header-theme[data-deziro-theme="liquid-glass"]');
   assert.equal(await headerScope.getByRole("option", { name: "work", exact: true }).count(), 1);
+  const searchIconAlignment = await searchBeforeTagPage.evaluate(input => {
+    const field = input.getBoundingClientRect();
+    const icon = input.parentElement.querySelector(".deziro-search-icon").getBoundingClientRect();
+    return {
+      centerOffset: Math.abs(icon.top + icon.height / 2 - field.top - field.height / 2),
+      labelGap: field.left + parseFloat(getComputedStyle(input).paddingLeft) - icon.right,
+    };
+  });
+  assert.ok(searchIconAlignment.centerOffset <= 1, "the search icon must share the input's vertical center");
+  assert.ok(searchIconAlignment.labelGap > 0, "the search icon must leave room for the placeholder");
   const readHeaderPaint = await headerScope.evaluate(scope => {
     const header = scope.querySelector("header");
     const input = scope.querySelector("input");
@@ -1952,6 +1970,18 @@ try {
   assert.equal(await tagNavigation.evaluate(rail => getComputedStyle(rail).flexDirection), "column");
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
   assert.equal(await tags.locator(".tag-manager-search input").evaluate(input => input.classList.contains("deziro-field-input")), true);
+  const revealTagAction = tags.getByRole("button", { name: "Show all content in this tag", exact: true });
+  const readTagActionPaint = () => revealTagAction.evaluate(button => {
+    const { backgroundColor, borderColor, borderRadius, boxShadow, color, cursor } = getComputedStyle(button);
+    return { backgroundColor, borderColor, borderRadius, boxShadow, color, cursor };
+  });
+  const normalTagAction = await readTagActionPaint();
+  await revealTagAction.hover();
+  const hoveredTagAction = await readTagActionPaint();
+  assert.equal(hoveredTagAction.cursor, "pointer");
+  assert.equal(hoveredTagAction.borderRadius, normalTagAction.borderRadius);
+  assert.notEqual(hoveredTagAction.boxShadow, `${hoveredTagAction.color} 0px 0px 0px 1px inset`,
+    "Tag toolbar hover must use themed paint without the generic ink outline");
   const workTagResult = tags.getByText("Work tag result", { exact: true }).first();
   await workTagResult.click({ button: "right", timeout: 5000 });
   const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
@@ -3114,6 +3144,8 @@ try {
     if (imported) {
       confirmationUrl.searchParams.set("main-shell", "custom");
       confirmationUrl.searchParams.set("use-theme-link", "1");
+    } else {
+      confirmationUrl.searchParams.set("update-mode", "light");
     }
     await page.goto(confirmationUrl.href);
     await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
@@ -3131,6 +3163,15 @@ try {
     } else {
       assert.ok(await confirmation.evaluate(dialog => dialog.matches(":modal.deziro-dialog.main-confirmation") &&
         dialog.closest('[data-deziro-theme="liquid-glass"]') && dialog.getAttribute("aria-describedby")));
+      await page.waitForFunction(() => {
+        const panel = document.querySelector("dialog.main-confirmation:modal");
+        if (!panel) return false;
+        const surface = getComputedStyle(panel);
+        const scrim = getComputedStyle(panel, "::backdrop");
+        return surface.borderTopLeftRadius === "16px" && parseFloat(surface.borderTopWidth) > 0 &&
+          surface.backgroundImage.includes("linear-gradient") && surface.boxShadow !== "none" &&
+          scrim.backgroundColor === "rgba(0, 0, 0, 0.18)" && scrim.backdropFilter === "none";
+      });
     }
     await page.keyboard.press("Escape");
     await confirmation.waitFor({ state: "hidden", timeout: 5000 });

@@ -147,8 +147,8 @@
 
   .dezirclip-header .deziro-search-icon {
     position: absolute;
-    left: 12px;
-    top: 50%;
+    inset-inline-start: 12px !important;
+    inset-block-start: 50% !important;
     transform: translateY(-50%);
     color: var(--header-ink);
     pointer-events: none;
