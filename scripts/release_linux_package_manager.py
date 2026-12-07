@@ -153,6 +153,9 @@ CONTAINER_RECIPES = {
     ),
     'pacman': (
         None,
+        "printf '%s\\n' "
+        "'Server = https://losangeles.mirror.pkgbuild.com/$repo/os/$arch' "
+        "'Server = https://london.mirror.pkgbuild.com/$repo/os/$arch' >> /etc/pacman.d/mirrorlist && "
         'pacman -Syu --noconfirm --needed gtk3 gtk-layer-shell webkit2gtk-4.1 libayatana-appindicator xdg-utils libx11 '
         'libxi libxrandr libxtst gst-plugins-base gst-plugins-good dbus python',
     ),
