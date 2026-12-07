@@ -246,7 +246,12 @@ mod linux {
                         .value32().and_then(|mut ids| ids.next()).ok_or_else(failed)?;
                     let focus = super::super::x11::checked_focus(conn)?;
                     if active != self.client {
-                        if owner(conn, active)? != peer || (focus != self.focus && focus != self.client && owner(conn, focus)? != peer) {
+                        // A window manager can clear the active window while
+                        // transferring focus. Wait for confirmation on the
+                        // original client, even if focus has already arrived.
+                        if (active != x11rb::NONE && owner(conn, active)? != peer)
+                            || (focus != self.focus && focus != self.client && owner(conn, focus)? != peer)
+                        {
                             return Err(failed());
                         }
                         return Ok(false);

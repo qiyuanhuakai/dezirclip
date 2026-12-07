@@ -1,6 +1,6 @@
 """Opt-in history measurements inside the existing private X11 desktop fixture."""
 
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -8,6 +8,8 @@ import re
 import sqlite3
 import subprocess
 import time
+
+from x11_input import X11Input
 
 
 ENTRY = re.compile(r'R8Entry(\d{4})')
@@ -429,7 +431,8 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
     gi.require_version('Atspi', '2.0')
     gi.require_version('Gdk', '3.0')
     gi.require_version('Gtk', '3.0')
-    from gi.repository import Atspi, Gdk, Gtk
+    gi.require_version('GdkX11', '3.0')
+    from gi.repository import Atspi, Gdk, Gtk, GdkX11
 
     cli = desktop.with_name('dzc')
     corpus = [f'R8Action{index:03d} synthetic clipboard payload' for index in range(9)]
@@ -446,7 +449,9 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
         ])
 
     result = {
-        'schema_version': 1,
+        'schema_version': 2,
+        'clipboard_source': 'xclip',
+        'input_driver': 'xtest-main-window-hit',
         'scope': 'tauri-x11-history-actions' if tauri else 'native-x11-history-actions',
         'activation': 'history-row-primary-click',
         'renderer': binary_identity(desktop, None if tauri else ['--build-info']),
@@ -464,6 +469,8 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
     target = Gtk.Window(title='Independent history paste target')
     entry = Gtk.Entry()
     target.add(entry)
+    target.set_default_size(300, 110)
+    target.move(16, 32)
     target.show_all()
     target.present()
     entry.grab_focus()
@@ -482,10 +489,12 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
         return next((item for item, label, interfaces, content in nodes()
                      if 'Component' in interfaces and marker in (label, content.strip())), None)
 
-    def click(item):
+    def pointer_at(item, window):
         bounds = Atspi.Component.get_extents(item, Atspi.CoordType.SCREEN)
         assert bounds.width > 0 and bounds.height > 0
-        assert Atspi.generate_mouse_event(bounds.x + bounds.width//2, bounds.y + bounds.height//2, 'b1c')
+        pointer.move(bounds.x + bounds.width//2, bounds.y + bounds.height//2)
+        actual = pointer.pointer_windows()
+        assert window in actual, f'Click would miss main window {window:#x}; pointer chain {list(map(hex, actual))}'
 
     last_toggle = 0
     def toggle():
@@ -498,13 +507,14 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
     def elapsed(started):
         return round((time.monotonic() - started) * 1000, 2)
 
-    with nullcontext() if tauri else fixture['observed_service_cleanup'](cli):
+    with closing(X11Input()) as pointer, (nullcontext() if tauri else fixture['observed_service_cleanup'](cli)):
         wait(target.is_active, 'independent X11 editor before launch')
         process = subprocess.Popen([desktop] if tauri else [desktop, '--show'], stdout=subprocess.DEVNULL)
         try:
             def visible():
                 if tauri:
-                    return visible_tauri_window(process.pid)
+                    window = visible_tauri_window(process.pid)
+                    return int(window, 16) if window else None
                 return fixture['visible_main_window'](process.pid, desktop)
 
             wait(lambda: visible() and row(corpus[0]), 'main window with seeded history')
@@ -517,8 +527,16 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
             for index, (previous, captured) in enumerate(zip(corpus, corpus[1:])):
                 assert not row(captured), 'New clipboard content already exists in the visible history'
                 start = time.monotonic()
-                clipboard.set_text(captured, -1)
-                wait(lambda: row(captured), 'new clipboard event refreshed visible main history')
+                # A separate owner must be able to answer X11 selection requests
+                # while this process is blocked in an AT-SPI tree scan.
+                subprocess.run(['xclip', '-selection', 'clipboard', '-i'], input=captured.encode(),
+                               stdout=subprocess.DEVNULL, check=True, timeout=2)
+                try:
+                    wait(lambda: row(captured), 'new clipboard event refreshed visible main history')
+                except AssertionError:
+                    print(f'Capture state: row={index}, editor={target.get_window().get_xid():#x}, '
+                          f'focus={pointer.focus():#x}, main_visible={bool(visible())}', flush=True)
+                    raise
                 refresh_ms = elapsed(start)
 
                 paste_row = wait(lambda: row(previous), 'previous history row to paste')
@@ -534,13 +552,19 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
                         paste_ms = elapsed(start)
                     return copy_ms is not None and paste_ms is not None
 
+                window = visible()
+                assert window, 'The history window closed before the action'
+                pointer_at(paste_row, window)
+                focus_before = pointer.focus()
                 start = time.monotonic()
-                click(paste_row)
+                pointer.click_at_pointer()
                 try:
                     wait(delivered, 'clipboard publication and exact paste in independent input')
                 except AssertionError:
                     print(f'Paste state: copied={copy_ms is not None}, target_active={target.is_active()}, '
-                          f'target_length={len(entry.get_text())}, main_visible={bool(visible())}', flush=True)
+                          f'target_length={len(entry.get_text())}, main_visible={bool(visible())}, '
+                          f'row={index}, editor={target.get_window().get_xid():#x}, before={focus_before:#x}, '
+                          f'after={pointer.focus():#x}, main={window:#x}', flush=True)
                     raise
                 if index >= result['warmup_count']:
                     result['samples'].append({'event_refresh_ms': refresh_ms, 'copy_ms': copy_ms, 'paste_ms': paste_ms})

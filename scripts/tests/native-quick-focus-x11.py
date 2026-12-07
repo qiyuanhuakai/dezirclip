@@ -1,5 +1,6 @@
 """A disposable desktop client and two real paste targets on the test X server."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import ctypes
 import json
@@ -9,6 +10,13 @@ import socket
 import struct
 import subprocess
 import sys
+import time
+from tempfile import TemporaryDirectory
+
+
+WINDOW_ATOM = 33
+CLIENT_MESSAGE = 33
+SUBSTRUCTURE_NOTIFY_MASK = 1 << 19
 
 
 class Client:
@@ -44,6 +52,18 @@ class Client:
         return result.get("result")
 
 
+class ClientMessage(ctypes.Structure):
+    _fields_ = [
+        ("type", ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int),
+        ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), ("message_type", ctypes.c_ulong),
+        ("format", ctypes.c_int), ("data", ctypes.c_long * 5),
+    ]
+
+
+class Event(ctypes.Union):
+    _fields_ = [("message", ClientMessage), ("padding", ctypes.c_long * 24)]
+
+
 class DesktopWindow:
     def __init__(self):
         self.x = ctypes.CDLL("libX11.so.6")
@@ -52,13 +72,20 @@ class DesktopWindow:
             "XCreateSimpleWindow":(xid,[display,xid,ctypes.c_int,ctypes.c_int,uint,uint,uint,xid,xid]),
             "XMapWindow":(ctypes.c_int,[display,xid]), "XSetInputFocus":(ctypes.c_int,[display,xid,ctypes.c_int,xid]),
             "XSync":(ctypes.c_int,[display,ctypes.c_int]), "XGetInputFocus":(ctypes.c_int,[display,ctypes.POINTER(xid),ctypes.POINTER(ctypes.c_int)]),
-            "XCloseDisplay":(ctypes.c_int,[display])}
+            "XCloseDisplay":(ctypes.c_int,[display]),
+            "XInternAtom":(xid,[display,ctypes.c_char_p,ctypes.c_int]),
+            "XSelectInput":(ctypes.c_int,[display,xid,ctypes.c_long]),
+            "XChangeProperty":(ctypes.c_int,[display,xid,xid,xid,ctypes.c_int,ctypes.c_int,
+                                              ctypes.POINTER(ctypes.c_ubyte),ctypes.c_int]),
+            "XCheckTypedEvent":(ctypes.c_int,[display,ctypes.c_int,ctypes.POINTER(Event)])}
         for name,(ret,args) in apis.items():
             fn = getattr(self.x,name)
             fn.restype,fn.argtypes=ret,args
         self.display = self.x.XOpenDisplay(None)
         assert self.display
-        self.window = self.x.XCreateSimpleWindow(self.display,self.x.XDefaultRootWindow(self.display),0,0,20,20,0,0,0)
+        self.root = self.x.XDefaultRootWindow(self.display)
+        self.active_atom = self.x.XInternAtom(self.display, b"_NET_ACTIVE_WINDOW", False)
+        self.window = self.x.XCreateSimpleWindow(self.display,self.root,0,0,20,20,0,0,0)
         self.x.XMapWindow(self.display,self.window)
         self.x.XSync(self.display,0)
 
@@ -71,6 +98,27 @@ class DesktopWindow:
         window, revert = ctypes.c_ulong(), ctypes.c_int()
         self.x.XGetInputFocus(self.display,ctypes.byref(window),ctypes.byref(revert))
         return window.value
+
+    def advertise_active(self, window):
+        value = ctypes.c_ulong(window)
+        data = ctypes.cast(ctypes.byref(value), ctypes.POINTER(ctypes.c_ubyte))
+        self.x.XChangeProperty(self.display, self.root, self.active_atom, WINDOW_ATOM, 32, 0, data, 1)
+        self.x.XSync(self.display, False)
+
+    def observe_activation_requests(self):
+        self.x.XSelectInput(self.display, self.root, SUBSTRUCTURE_NOTIFY_MASK)
+        self.x.XSync(self.display, False)
+
+    def wait_for_activation(self, target):
+        event = Event()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            if (self.x.XCheckTypedEvent(self.display, CLIENT_MESSAGE, ctypes.byref(event))
+                    and event.message.message_type == self.active_atom
+                    and event.message.window == target):
+                return
+            time.sleep(.002)
+        raise AssertionError("Service did not request activation of the original target")
 
     def close(self):
         self.x.XCloseDisplay(self.display)
@@ -123,11 +171,54 @@ def run(address, credentials, pid, profile, executable):
             cli.call("desktop.quick.dismiss",{**cli.base,"token":dismiss["token"],"restore":True})
             assert ui.focused() == xid
             selection = begin()
-            assert cli.call("desktop.quick.paste",selection)["performed"]
+            ui.observe_activation_requests()
+            ui.advertise_active(ui.window)
+            with ThreadPoolExecutor(max_workers=1) as requests:
+                paste = requests.submit(cli.call, "desktop.quick.paste", selection)
+                ui.wait_for_activation(xid)
+                ui.advertise_active(0)
+                ui.activate(xid)
+                try:
+                    paste.result(timeout=.06)
+                except TimeoutError:
+                    pass
+                else:
+                    raise AssertionError("Paste completed without the original active-window confirmation")
+                finally:
+                    ui.advertise_active(xid)
+                assert paste.result(timeout=2)["performed"]
             assert original.wait(timeout=5) == 0
             cli.call("desktop.quick.paste",selection,"not_found")
-        print("Verified authorized focus restoration, full target text, foreign focus refusal and one-shot tickets")
+        print("Verified the empty active-window transition, exact target text, foreign focus refusal and one-shot tickets")
+
+
+def verify_service_cli(cli):
+    assert os.environ.get("DZC_TEST_XVFB_SCREEN") == "1"
+    script = Path(__file__).resolve()
+    sys.path.insert(0, str(script.parents[1]))
+    from release_linux_runtime import profile_environment
+
+    with TemporaryDirectory(prefix="dzc-focus-regression-") as temporary:
+        work = Path(temporary)
+        target = work / "x11-paste-target"
+        subprocess.run(["cc", script.parent / "fixtures/x11-paste-target.c", "-lX11", "-o", target], check=True)
+        env = profile_environment(work / "home")
+        runtime = work / "runtime"
+        runtime.mkdir(mode=0o700)
+        env.update(XDG_SESSION_TYPE="x11", XDG_RUNTIME_DIR=str(runtime), GDK_BACKEND="x11")
+        env.pop("WAYLAND_DISPLAY", None)
+        env.pop("WAYLAND_SOCKET", None)
+        subprocess.run([cli, "service", "start", "--json"], env=env, check=True, stdout=subprocess.DEVNULL)
+        try:
+            endpoint = json.loads(subprocess.check_output([cli, "service", "desktop-endpoint"], env=env))
+            subprocess.run([sys.executable, script, endpoint["address"], endpoint["control_path"],
+                            str(endpoint["pid"]), work, target], env=env, check=True, timeout=20)
+        finally:
+            subprocess.run([cli, "service", "stop"], env=env, check=True, stdout=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":
-    run(*sys.argv[1:])
+    if len(sys.argv) == 3 and sys.argv[1] == "--service-cli":
+        verify_service_cli(Path(sys.argv[2]).resolve(strict=True))
+    else:
+        run(*sys.argv[1:])

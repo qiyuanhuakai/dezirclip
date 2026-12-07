@@ -46,9 +46,12 @@ def read_wave_directory(directory, waves, tauri_builds=None, *, actions=False):
         path = directory / f'{position:02d}-{name}.json'
         with path.open(encoding='utf-8') as file:
             case = json.load(file)
-        if case['scope'] != scope or case['schema_version'] != 1:
+        schema = case['schema_version']
+        if case['scope'] != scope or schema not in ((1, 2) if actions else (1,)):
             raise ValueError(f'Unexpected scope or schema in {path.name}')
         if actions:
+            if schema == 2 and (case.get('clipboard_source'), case.get('input_driver')) != ('xclip', 'xtest-main-window-hit'):
+                raise ValueError(f'Unexpected clipboard source or input driver in {path.name}')
             if case['activation'] != 'history-row-primary-click' or case['warmup_count'] != 2 or len(case['samples']) != 6 or any(
                 set(sample) != set(ACTION_METRICS) for sample in case['samples']
             ):
@@ -127,6 +130,9 @@ def compare(directory, waves, tauri_builds=None, *, actions=False):
         raise ValueError('Each timed case must come from its own resident process')
     shared = ACTION_SHARED if actions else SHARED
     matching = {key: same([case[key] for case in all_cases], key) for key in shared}
+    if actions and matching['schema_version'] == 2:
+        matching.update({key: same([case[key] for case in all_cases], key)
+                         for key in ('clipboard_source', 'input_driver')})
     if tauri_builds:
         roles = ('resident', 'renderer', 'network')
     else:

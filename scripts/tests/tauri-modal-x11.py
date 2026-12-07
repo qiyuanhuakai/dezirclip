@@ -7,7 +7,6 @@ dialogs and presses Escape. Each build uses a private display and profile.
 
 import argparse
 from contextlib import closing
-import ctypes
 import hashlib
 import json
 from pathlib import Path
@@ -23,43 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "performance"))
 from release_linux_runtime import owned_process, profile_environment, settings, wait_for
 from webkit_history_heap import Inspector, target_path
-
-
-class X11Input:
-    def __init__(self):
-        self.x11 = ctypes.CDLL("libX11.so.6")
-        self.xtest = ctypes.CDLL("libXtst.so.6")
-        pointer, xid = ctypes.c_void_p, ctypes.c_ulong
-        self.x11.XOpenDisplay.argtypes, self.x11.XOpenDisplay.restype = [ctypes.c_char_p], pointer
-        self.x11.XKeysymToKeycode.argtypes = [pointer, xid]
-        self.x11.XSync.argtypes = [pointer, ctypes.c_int]
-        self.x11.XCloseDisplay.argtypes = [pointer]
-        self.xtest.XTestFakeMotionEvent.argtypes = [pointer, ctypes.c_int, ctypes.c_int, ctypes.c_int, xid]
-        self.xtest.XTestFakeButtonEvent.argtypes = [pointer, ctypes.c_uint, ctypes.c_int, xid]
-        self.xtest.XTestFakeKeyEvent.argtypes = [pointer, ctypes.c_uint, ctypes.c_int, xid]
-        self.display = self.x11.XOpenDisplay(None)
-        if not self.display:
-            raise ValueError("Could not open the private X11 display")
-
-    def click(self, x, y, button=1):
-        if not (self.xtest.XTestFakeMotionEvent(self.display, -1, x, y, 0)
-                and self.xtest.XTestFakeButtonEvent(self.display, button, 1, 0)
-                and self.xtest.XTestFakeButtonEvent(self.display, button, 0, 0)):
-            raise ValueError("Could not send an X11 click")
-        self.x11.XSync(self.display, False)
-
-    def key(self, keysym):
-        code = self.x11.XKeysymToKeycode(self.display, keysym)
-        if not (code and self.xtest.XTestFakeKeyEvent(self.display, code, 1, 0)
-                and self.xtest.XTestFakeKeyEvent(self.display, code, 0, 0)):
-            raise ValueError(f"Could not send X11 key {keysym:#x}")
-        self.x11.XSync(self.display, False)
-
-    def escape(self):
-        self.key(0xFF1B)
-
-    def close(self):
-        self.x11.XCloseDisplay(self.display)
+from x11_input import X11Input
 
 
 def exercise(binary, output, published, history_menus):
