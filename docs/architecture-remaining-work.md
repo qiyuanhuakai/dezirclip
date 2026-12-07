@@ -25,6 +25,20 @@
 
 ### Beta.1 收尾
 
+- `v0.3.0-beta.1` 发布源为 `f388d5da`。首轮 Release 于北京时间 12:14:55 开始，12:32:12
+  公开，12:32:26.737 完成 Preview 索引读回，耗时 17 分 31.737 秒。首轮工作流总耗时
+  17 分 37 秒。同一提交的常规 `master` CI 首轮用时 6 分 52 秒。
+  [正式发布](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.0-beta.1) ·
+  [首轮 Release](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47747900206) ·
+  [常规 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47747919622)
+- 公开发布有 18 个桌面安装包、两份 Arch 构建配方及独立 CLI 归档等共 45 项资产。Windows
+  桌面使用 NSIS，发布不含桌面便携 ZIP 和 Flatpak。公开 Preview 的八条更新记录逐项与
+  对应 Tauri、MyGo 包的签名一致，Stable 仍指向 `0.2.0`，索引字节与发布前一致。
+  Linux 通过 14 个桌面档案运行和 10 个包管理器事务。Windows x64 的两种安装器通过原生
+  安装、升级、启动、重装和卸载。
+- Windows ARM64 的 Tauri 和 MyGo 安装器另用原生 ARM64 runner 完成安装、升级、启动、
+  重装和卸载。该任务先独立复算原始 Release 封存，再读取安装包及签名与原资产摘要作比对。
+  [Windows ARM64 独立验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47750185534)
 - Deziro UI `v0.5.0` 正式包包括 React tarball、Native Go 和 Presets Go。源码和生成内容以
   `7eaf4ef` 为准，Windows 和 Linux 在同一提交通过 Verify。首次发布在两个 Go 模块的干净
   消费者验证通过后遇到 GitHub API 连接中断，使用同一候选继续发布。发布版产品锁定 tarball
@@ -42,6 +56,33 @@
 - 现有隔离恢复演练继续使用真实 Alpha.6 封存输入。真实 GitHub 草稿的正向恢复仍需要一份
   自然中断且通过源码绑定的 Release attempt。低性能 X11 实机拖动、缩略图和库的真实 IME、
   辅助技术组合验收仍需在相应环境实测。
+
+#### Beta.1 源码维护量与 X11 复测
+
+以 `02d378d1` 为基线，使用 `git diff --no-renames --numstat` 复现原分类和计数后核对
+标签源码 `f388d5da`。移动会同时计为增加和删除。组件库单独计数。
+
+| 类别 | 文件数 | 新增行 | 删除行 |
+| --- | ---: | ---: | ---: |
+| React 运行代码和界面资源 | 173 | 10,165 | 3,860 |
+| MyGo Native 运行代码 | 50 | 1,921 | 800 |
+| Rust 运行代码 | 18 | 365 | 103 |
+| 协议 schema 作者输入 | 18 | 158 | 158 |
+| 生成镜像与锁文件 | 7 | 479 | 333 |
+| CI、工具和依赖声明 | 26 | 1,040 | 443 |
+| 性能测量工具 | 5 | 533 | 4 |
+| 测试及合成语料 | 80 | 7,709 | 1,002 |
+| 文档 | 7 | 3,167 | 21 |
+
+Tauri 使用已封存的 Beta.1 Linux x64 DEB、匹配构建参数的 `02d378d1` DEB 和相同的 Beta.1
+CLI。WSL2、Xvfb 和 Openbox 下的窗口先取得焦点，再计时真实历史条目点击和独立输入框
+中的粘贴。五组 ABBA 共每版 60 次有效操作。事件刷新 p95 从 102.04 增至 120.44 毫秒，
+上限 122.04 毫秒，p50 从 46.84 增至 78.34 毫秒。复制 p95 从 66.74 增至 67.54 毫秒，
+粘贴 p95 从 149.27 增至 149.92 毫秒。
+
+Tauri 的独立启动测量同为五组 ABBA，每版 10 次。主窗口映射且同次探测找到搜索与最新条目
+的 p50 从 1466.70 增至 1558.03 毫秒，p95 从 1713.98 降至 1650.12 毫秒。搜索框首次可见
+的 p95 从 1589.48 增至 1650.09 毫秒。计时包含 AT-SPI 观测，场景和较早的全历史夹具分开。
 
 ## 1. 本次决策
 
