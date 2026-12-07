@@ -15,6 +15,7 @@ PHASES = ('visible_resources', 'hidden_initial_resources', 'hidden_resources', '
 SHARED = ('scope', 'schema_version', 'cli', 'rows', 'initial_page_size', 'corpus_sha256', 'poll_ms')
 ACTION_METRICS = ('event_refresh_ms', 'copy_ms', 'paste_ms')
 ACTION_SHARED = ('scope', 'schema_version', 'activation', 'cli', 'corpus_sha256', 'poll_ms', 'warmup_count')
+ACTION_ACTIVATIONS = ('history-row-primary-click', 'focused-history-row-primary-click')
 
 
 def same(values, label):
@@ -52,7 +53,7 @@ def read_wave_directory(directory, waves, tauri_builds=None, *, actions=False):
         if actions:
             if schema == 2 and (case.get('clipboard_source'), case.get('input_driver')) != ('xclip', 'xtest-main-window-hit'):
                 raise ValueError(f'Unexpected clipboard source or input driver in {path.name}')
-            if case['activation'] != 'history-row-primary-click' or case['warmup_count'] != 2 or len(case['samples']) != 6 or any(
+            if case['activation'] not in ACTION_ACTIVATIONS or case['warmup_count'] != 2 or len(case['samples']) != 6 or any(
                 set(sample) != set(ACTION_METRICS) for sample in case['samples']
             ):
                 raise ValueError(f'Incomplete action receipts in {path.name}')
