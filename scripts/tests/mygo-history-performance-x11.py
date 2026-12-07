@@ -85,7 +85,47 @@ def webkit_processes(resident):
     return processes
 
 
-def measure(desktop, home, fixture, *, tauri=False):
+def observe_tauri_startup(resident, start, visible, nodes, latest):
+    first = {}
+    probes = 0
+    scan_total = 0.0
+
+    def mark(phase):
+        first.setdefault(phase, round((time.monotonic() - start) * 1000, 2))
+
+    def check():
+        nonlocal probes, scan_total
+        if 'web_process' not in first and any(role == 'renderer' for _, role in webkit_processes(resident)):
+            mark('web_process')
+        mapped = visible()
+        if mapped:
+            mark('mapped_window')
+        scan_started = time.monotonic()
+        probes += 1
+        search_ready = row_ready = False
+        for _, name, interfaces, text in nodes():
+            if 'Component' not in interfaces:
+                continue
+            if name.rstrip('.…') in ('Search clipboard', '搜索剪切板'):
+                search_ready = True
+                mark('search_field')
+            if text.startswith(latest):
+                row_ready = True
+                mark('latest_row')
+            if search_ready and row_ready:
+                break
+        scan_total += time.monotonic() - scan_started
+        return mapped and search_ready and row_ready and 'web_process' in first
+
+    observe(check, 'mapped Tauri window, WebKit, accessible search and latest row', timeout=14)
+    return {
+        'first_observed_ms': first, 'scan_count': probes,
+        'scan_elapsed_ms': round(scan_total * 1000, 2),
+        'startup_ready_ms': round((time.monotonic() - start) * 1000, 2),
+    }
+
+
+def measure(desktop, home, fixture, *, tauri=False, startup_only=False):
     import gi
     gi.require_version('Atspi', '2.0')
     gi.require_version('Gdk', '3.0')
@@ -174,6 +214,15 @@ def measure(desktop, home, fixture, *, tauri=False):
                 if tauri:
                     return visible_tauri_window(process.pid)
                 return fixture['visible_main_window'](process.pid, desktop)
+
+            if startup_only:
+                assert tauri
+                del result['pagination'], result['search_ms']
+                result['scope'] = 'tauri-x11-startup'
+                result['startup'] = observe_tauri_startup(
+                    process.pid, start, visible, nodes, f'R8Entry{row_count:04d} ')
+                print('history_startup ' + json.dumps(result, separators=(',', ':')), flush=True)
+                return
 
             def ready():
                 return visible() and editor() and row_at(lambda index: index == row_count)

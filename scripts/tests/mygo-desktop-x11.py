@@ -2518,7 +2518,8 @@ if __name__ == '__main__':
             else:
                 env.pop('DZC_MYGO_NATIVE_MAIN', None)
                 env['MYGO_GPU'] = '0'
-            if {'--tauri-history-performance', '--tauri-history-actions-performance'}.intersection(flags):
+            if {'--tauri-history-performance', '--tauri-history-actions-performance',
+                '--tauri-startup-performance'}.intersection(flags):
                 locator = home / 'data/io.github.qiyuanhuakai.dezirclip/datapath.txt'
                 locator.parent.mkdir()
                 locator.write_text(str(home / 'data'))
@@ -2621,9 +2622,12 @@ with open(sys.argv[1], 'r+') as document:
                 check_paste_hotkeys(desktop, middle='--middle-paste-hotkeys' in sys.argv[3:])
             elif '--idle' in sys.argv[3:]:
                 check_idle(desktop)
-            elif {'--history-performance', '--tauri-history-performance'}.intersection(sys.argv[3:]):
+            elif {'--history-performance', '--tauri-history-performance',
+                  '--tauri-startup-performance'}.intersection(sys.argv[3:]):
+                startup_only = '--tauri-startup-performance' in sys.argv[3:]
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure'](
-                    desktop, home, globals(), tauri='--tauri-history-performance' in sys.argv[3:])
+                    desktop, home, globals(), tauri=startup_only or '--tauri-history-performance' in sys.argv[3:],
+                    startup_only=startup_only)
             elif {'--history-actions-performance', '--tauri-history-actions-performance'}.intersection(sys.argv[3:]):
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_actions'](
                     desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:])
