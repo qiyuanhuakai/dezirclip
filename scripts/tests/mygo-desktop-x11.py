@@ -2630,7 +2630,8 @@ with open(sys.argv[1], 'r+') as document:
                     startup_only=startup_only)
             elif {'--history-actions-performance', '--tauri-history-actions-performance'}.intersection(sys.argv[3:]):
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_actions'](
-                    desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:])
+                    desktop, home, globals(), tauri='--tauri-history-actions-performance' in sys.argv[3:],
+                    activate_window='--history-actions-activate-window' in sys.argv[3:])
             elif '--hover-preview-performance' in sys.argv[3:]:
                 runpy.run_path(str(Path(__file__).with_name('mygo-history-performance-x11.py')))['measure_hover_preview'](
                     desktop, home, globals())

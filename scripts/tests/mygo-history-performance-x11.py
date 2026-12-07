@@ -426,7 +426,7 @@ def measure_hover_preview(desktop, home, fixture):
     print('hover_preview_performance ' + json.dumps(report, separators=(',', ':')), flush=True)
 
 
-def measure_actions(desktop, home, fixture, *, tauri=False):
+def measure_actions(desktop, home, fixture, *, tauri=False, activate_window=False):
     import gi
     gi.require_version('Atspi', '2.0')
     gi.require_version('Gdk', '3.0')
@@ -453,7 +453,7 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
         'clipboard_source': 'xclip',
         'input_driver': 'xtest-main-window-hit',
         'scope': 'tauri-x11-history-actions' if tauri else 'native-x11-history-actions',
-        'activation': 'history-row-primary-click',
+        'activation': 'focused-history-row-primary-click' if activate_window else 'history-row-primary-click',
         'renderer': binary_identity(desktop, None if tauri else ['--build-info']),
         'cli': binary_identity(cli, ['build-info', '--json']),
         'corpus_sha256': hashlib.sha256('\n'.join(corpus).encode()).hexdigest(),
@@ -554,6 +554,13 @@ def measure_actions(desktop, home, fixture, *, tauri=False):
 
                 window = visible()
                 assert window, 'The history window closed before the action'
+                if activate_window:
+                    surface = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), window)
+                    assert surface is not None, 'Expected a mapped main window'
+                    surface.focus(Gdk.CURRENT_TIME)
+                    wait(lambda: subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'],
+                                                         text=True, timeout=2).strip().endswith(hex(window)),
+                         'focused main window before timed row activation')
                 pointer_at(paste_row, window)
                 focus_before = pointer.focus()
                 start = time.monotonic()
