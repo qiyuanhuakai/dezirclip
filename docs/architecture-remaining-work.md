@@ -8,7 +8,7 @@
 
 **设计文档的基线：** `7cd1d8fcac516b62fea3e9b07fe2c5c10fb0ac0a`。本次重核与 R5d 相关的 Go/React 控制器、应用层、事件运行时、生成入口和测试挂接；不是一次 alpha.4 全量发布审查。
 
-## 当前验收快照（2026-12-07，北京时间）
+## 当前验收快照（2026-12-08，北京时间）
 
 | 范围 | 已核验 | 仍待核验 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。`e94e7bba` 的双平台源码验收首轮通过，包含双端 Wayland 条目编辑和二维码。 | 所有产品页面的 owner 迁移、最终发行候选的完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。托管任务使用 Alpha.6 原始证据重算封存附件，并在隔离目录实演了封存与通道中断。 | 在真实 GitHub 草稿上从原中断 attempt 完成独立复核及恢复发布。 |
 | R8 桌面性能 | `c9834d80` 的 MyGo 和 Tauri 分别完成 40 次 X11 对照，搜索和翻页 p95 均在预设上限内。Tauri 首次可交互 p95 增加 336 毫秒，隐藏区间资源开销下降。两种前端在 Windows x64 也有较早固定候选的对照。 | 完整操作集、启动差异及最终发行候选的同口径复验。 |
-| Deziro UI | DezirClip 源码锁定正式 React、Native 和 Presets `v0.6.1`。内置弹窗不加载旧全局弹窗样式。MyGo 主历史列表直接消费通用虚拟列表。四目标双桌面包通过封存产物运行验收。 [组件库公网回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47823760910) · [产品包验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47825382770) | 部分主窗口控件仍使用兼容目录。继续保留已导入 CSS。G7 旧入口退役及实机未覆盖情景见 [组件库验收记录](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/verification.md#implementation-status)。 |
+| Deziro UI | DezirClip 源码锁定正式 React、Native 和 Presets `v0.6.1`。内置弹窗不加载旧全局弹窗样式。MyGo 主历史列表直接消费通用虚拟列表。四目标双桌面包通过封存产物运行验收。 [组件库公网回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47823760910) · [产品包验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47868453059) | 部分主窗口控件仍使用兼容目录。继续保留已导入 CSS。G7 旧入口退役及实机未覆盖情景见 [组件库验收记录](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/verification.md#implementation-status)。 |
 | MyGo Native 运行库 | 运行库升级与贴边修复已进入主线 `dcc82c31`。 | 已冻结。 |
 | Darwin 与 SwiftUI | 协议生成和共享测试数据已更新。 | Darwin 实际桌面验收按 SwiftUI 工作另行核对。 |
 
@@ -37,10 +37,25 @@
 - 修复 GTK4 文件拖放取消和 Windows UI Automation 滑块、页签后，重新打包了候选 `377f7faa`。
   清单仍包含 18 个桌面包和两份 Arch 构建配方。封存包随后通过双架构 Windows 四种安装器
   路径与双架构 Linux 的启动和包管理器验收。 [打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47828288615/artifacts/16064921637) · [包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47830384346)
-- 候选 `fc5e10d1` 包含 MyGo 保护条目失焦后重新遮盖及复制被拒绝时的提示修复。真实 X11
-  验收覆盖显式揭示、失焦遮盖、拒绝复制及授权复制。该提交的全套封存桌面包通过双架构
-  Windows 安装与启动，以及双架构 Linux 运行和包管理器验收。
-  [X11 源码作业](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47837151059/job/146691122792) · [打包预演](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47836270608) · [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47839131861)
+- 候选 `54015b55` 修复了 MyGo 保护条目失焦遮盖、复制拒绝提示、构建详情折叠、字符页签
+  往返切换和设置重置确认。Windows 源码和 X11 的完整桌面用例通过，涵盖原窗口内的设置
+  更改、截图、快捷键和资料目录迁移。该提交的四套 Windows 安装器与两种架构的 Linux
+  封存包通过实际安装、启动及包管理器验收。
+  [Windows 与 X11 源码作业](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47847266605) · [打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47847289325/artifacts/16070544623) · [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47849327228)
+- 更新的运行候选 `27d3c320` 修复了 Native 的搜索唤醒、历史菜单、竖屏设置、Wayland 贴边
+  和 GTK4 文件选择器。独立 Sway 验收核对了三边贴靠与恢复、搜索和隐私快捷键、快速粘贴、
+  OCR 复制、备份选择器取消及数据目录迁移。源码候选 `81559a26` 在该运行候选基础上更新
+  Wayland 验收夹具。新版包清单依旧是 18 个桌面包和两份 Arch 构建配方，双架构安装与
+  运行任务全部通过。
+  [打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47859984876/artifacts/16078733177) · [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47862047619)
+- 运行候选 `8c650181` 为紧凑窗口的二维码预览加入滚动区域和可见的底部操作。真实 Wayland
+  指针关闭、过期二维码拒绝写入及当前二维码 SVG 读回均已复验。`51c49db9` 与该运行候选
+  的差异限于 Wayland 测试夹具。封存清单核对了 18 个桌面包、两份 Arch 构建配方，桌面
+  便携 ZIP 和 Flatpak 数量均为零。四个 Windows 安装器和两个 Linux 架构的运行验收通过。
+  [打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47866335352/artifacts/16080532964) · [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47868453059)
+- `51c49db9` 的托管 Sway 作业通过了 Tauri 与 Native 的主桌面及截图启动器场景。另在
+  私有 GTK4/Sway 会话中实测 Native 的数据目录迁移、备份选择器取消和迁移前后历史读回。
+  [托管 Wayland 验收记录](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47866981781/artifacts/16082261502)
 
 ### Beta.1 收尾
 
