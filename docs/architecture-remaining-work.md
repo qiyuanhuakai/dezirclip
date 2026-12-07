@@ -1073,6 +1073,10 @@ Service，十组包管理器安装周期通过。六份运行报告均核对原�
 - C4 的 Linux 用户命名空间前置检查由两个 CI 阶段直接执行，测试导入同一个模块。配置前校验托管执行环境及运行身份。挂载验收读取原作业回执，核对当前值后执行实际 Bubblewrap 用例。本地 Python 3.13 工具门禁的 348 项检查均通过。候选 `fd57c950` 在托管 Linux x64 上通过配置、原回执校验和实际挂载。挂载点不存在时得到预期的只读错误，准备好挂载点时通过。首次触发使用命名模式，后续生成发布输入需要显式布尔参数。命名模式与布尔参数同时选择时被计划入口拒绝。单独传入 `linux_release_inputs=true` 后，定向验收用时 12 分 25 秒并成功上传发布输入，artifact ID 为 `15959069416`。[首次 Linux CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47582622469) · [任务选择](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47584163035) · [显式启用的 Linux CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47584222320)
 
 这两项 C4 验收的本地与托管证据归档于 `c4-installer-and-linux-userns-fd57c950.zip`。
+
+C4 的 Windows Service 启动超时测试现直接调用验收脚本的 `ServiceStartupBridge`。
+测试分别在目标发现、WebSocket 创建和首次 IPC 回执推进时钟，核对超时后不会建立新连接
+或继续发请求，已创建连接也能关闭。Windows 本地执行现有五套脚本契约，65 项通过。
 归档 SHA-256 为 `eaa908230ac5bca9cff30c5fd236b463e7c0c45f6d8999b16f9f3da52e2aa6cd`。
 
 - Windows 候选 `1d8afa5a` 的快捷键删除验收每次查询当前窗口的 UI Automation 树。确认编辑区可用后再检查删除按钮消失，同时核对配置恢复和系统快捷键释放。旧树瞬时失效后继续轮询，其他查询错误会退出。Windows PowerShell 5.1 和 PowerShell 7.6 均通过九个模拟检查。托管 Windows 实际通过快捷键录制、保存、同进程隐藏唤醒、移除和截图按钮验收。随后 Surface 夹具调用 `save_setting` 缺少必填的 `expectedHostInstanceId`，整轮失败。[Windows x64 定向验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47586057465)

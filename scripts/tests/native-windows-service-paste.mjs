@@ -218,33 +218,38 @@ export async function qualifyServiceHost(read, expected, deadline, observations,
   }, startupBudget(deadline, Infinity, now), now, sleep, bound);
   startupBudget(deadline, Infinity, now); return result;
 }
-class ServiceStartupBridge extends Bridge {
-  async connect(port, observations, deadline) {
+export class ServiceStartupBridge extends Bridge {
+  async connect(port, observations, deadline, {
+    now = () => performance.now(), request = fetch, openSocket = address => new WebSocket(address),
+  } = {}) {
+    const remaining = maximum => startupBudget(deadline, maximum, now);
     const readUntil = async (label, read) => {
-      const value = await pollRead(label, read, startupBudget(deadline)); startupBudget(deadline); return value;
+      const value = await pollRead(label, read, remaining(), now);
+      remaining();
+      return value;
     };
     const target = await readUntil('Private main WebView', async () => {
-      const item = { stage: 'service-CDP-discovery', started_monotonic_ms: performance.now() };
+      const item = { stage: 'service-CDP-discovery', started_monotonic_ms: now() };
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
-          signal: AbortSignal.timeout(Math.max(1, Math.floor(startupBudget(deadline, 1500)))) });
+        const response = await request(`http://127.0.0.1:${port}/json/list`, {
+          signal: AbortSignal.timeout(Math.max(1, Math.floor(remaining(1500)))) });
         assert.equal(response.status, 200);
-        const targets = await response.json(); startupBudget(deadline);
+        const targets = await response.json(); remaining();
         item.targets = targets;
         const matching = mainWebviewTargets(targets); assert(matching.length <= 1, 'Multiple main WebViews');
         return matching[0] ?? null;
       } catch (error) {
-        item.error = String(error.message ?? error); startupBudget(deadline);
+        item.error = String(error.message ?? error); remaining();
         // Discovery has no product operation or Host decision to replay.
         if (error instanceof TypeError && error.message === 'fetch failed' || error.name === 'TimeoutError') return null;
         throw error;
-      } finally { item.completed_monotonic_ms = performance.now(); observations.push(item); }
+      } finally { item.completed_monotonic_ms = now(); observations.push(item); }
     });
     const address = new URL(target.webSocketDebuggerUrl);
     assert.equal(address.protocol, 'ws:'); assert(['127.0.0.1', 'localhost', '[::1]'].includes(address.hostname));
-    assert.equal(Number(address.port), port); startupBudget(deadline);
+    assert.equal(Number(address.port), port); remaining();
     this.pending = new Map(); this.sequence = 0;
-    this.socket = new WebSocket(address);
+    this.socket = openSocket(address);
     this.closed = new Promise(resolve => this.socket.addEventListener('close', resolve, { once: true }));
     this.socket.addEventListener('message', event => {
       try {
@@ -260,7 +265,7 @@ class ServiceStartupBridge extends Bridge {
       for (const pending of this.pending.values()) { clearTimeout(pending.timeout); pending.reject(new Error('Service CDP closed')); }
       this.pending.clear();
     });
-    const openBudget = startupBudget(deadline, 10000);
+    const openBudget = remaining(10000);
     await within(new Promise((resolve, reject) => {
       this.socket.addEventListener('open', resolve, { once: true });
       this.socket.addEventListener('error', () => reject(new Error('Service CDP connection failed')), { once: true });
@@ -268,15 +273,15 @@ class ServiceStartupBridge extends Bridge {
     let attempts = 0;
     await readUntil('Actual main Tauri IPC', async () => {
       assert(++attempts <= 384); if (this.startupError) throw this.startupError;
-      const item = { stage: 'service-CDP-IPC-readiness', started_monotonic_ms: performance.now() };
+      const item = { stage: 'service-CDP-IPC-readiness', started_monotonic_ms: now() };
       try {
         const value = await this.command('Runtime.evaluate', {
           expression: '({href:location.href,ready_state:document.readyState,invoke_type:typeof window.__TAURI_INTERNALS__?.invoke})', returnByValue: true,
-        }, startupBudget(deadline, 2000));
-        startupBudget(deadline); assert(!value.exceptionDetails); item.snapshot = value.result?.value;
+        }, remaining(2000));
+        remaining(); assert(!value.exceptionDetails); item.snapshot = value.result?.value;
         return mainBridgeReady(item.snapshot) ? item.snapshot : null;
       } catch (error) { item.error = String(error.message ?? error); throw error; }
-      finally { item.completed_monotonic_ms = performance.now(); observations.push(item); }
+      finally { item.completed_monotonic_ms = now(); observations.push(item); }
     });
   }
 }

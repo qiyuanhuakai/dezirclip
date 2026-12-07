@@ -2,9 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { Bridge } from './native-windows-surface.mjs';
-import { within } from './native-windows-lifecycle.mjs';
-import { assertNoFixtureInput, pollRead, startupBudget, exactHostUnavailable, qualifyServiceHost, clipboardProducerProof, validateServiceIntentHost, freezeStartupIntent } from './native-windows-service-paste.mjs';
+import { ServiceStartupBridge, assertNoFixtureInput, pollRead, startupBudget, exactHostUnavailable, qualifyServiceHost, clipboardProducerProof, validateServiceIntentHost, freezeStartupIntent } from './native-windows-service-paste.mjs';
 
 const snapshot = () => ({ target: { hwnd: '11', root_hwnd: '11', pid: 17, thread_id: 19, creation_time_100ns: '23' },
   observation_epoch: 2, observation_label: 'stale_original_target_refused',
@@ -149,27 +147,41 @@ test('persistent unavailability and late success cannot extend the shared startu
   assert.equal(calls, 0); assert.equal(startupBudget(45000, 20000, () => 44990), 10);
 });
 test('a discovery or RPC crossing the shared deadline cannot create later sockets or commands', async () => {
-  const source = readFileSync(new URL('./native-windows-service-paste.mjs', import.meta.url), 'utf8');
-  const start = source.indexOf('class ServiceStartupBridge extends Bridge {'), end = source.indexOf('\nexport async function runServicePaste', start);
-  assert(start >= 0 && end > start);
   for (const phase of ['discovery', 'open-budget', 'RPC']) {
     let clock = 0, sockets = 0, sends = 0, openListeners = 0;
     class Socket {
       constructor() { sockets++; this.readyState = 0; this.handlers = new Map(); if (phase === 'open-budget') clock = 11; queueMicrotask(() => { this.readyState = 1; this.emit('open'); }); }
       addEventListener(name, callback) { if (name === 'open') openListeners++; const list = this.handlers.get(name) ?? []; list.push(callback); this.handlers.set(name, list); }
       emit(name, event = {}) { for (const callback of this.handlers.get(name) ?? []) callback(event); }
-      send(raw) { sends++; const request = JSON.parse(raw); queueMicrotask(() => { clock = 11; this.emit('message', { data: JSON.stringify({ id: request.id, result: { result: { value: { ready: true } } } }) }); }); }
+      send(raw) {
+        sends++;
+        const request = JSON.parse(raw);
+        assert.equal(request.method, 'Runtime.evaluate');
+        queueMicrotask(() => {
+          clock = 11;
+          const snapshot = { href: 'http://tauri.localhost/', ready_state: 'complete', invoke_type: 'function' };
+          this.emit('message', { data: JSON.stringify({ id: request.id, result: { result: { value: snapshot } } }) });
+        });
+      }
       close() { this.readyState = 3; this.emit('error'); this.emit('close'); }
     }
-    const scope = { Bridge, assert, URL, within, performance: { now: () => clock }, WebSocket: Socket,
-      AbortSignal: { timeout: milliseconds => ({ milliseconds }) }, mainWebviewTargets: targets => targets,
-      mainBridgeReady: value => value.ready,
-      startupBudget: (deadline, maximum) => startupBudget(deadline, maximum, () => clock),
-      pollRead: (label, read, duration) => pollRead(label, read, duration, () => clock, async ms => { clock += ms; }),
-      fetch: async () => { if (phase === 'discovery') clock = 11; return { status: 200, json: async () => [{ webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/fixture' }] }; } };
-    vm.runInNewContext(source.slice(start, end) + '\nglobalThis.Subject = ServiceStartupBridge;', scope);
-    const bridge = new scope.Subject();
-    await assert.rejects(bridge.connect(9222, [], 10), /deadline/);
+    const bridge = new ServiceStartupBridge();
+    const observations = [];
+    await assert.rejects(bridge.connect(9222, observations, 10, {
+      now: () => clock,
+      request: async url => {
+        assert.equal(url, 'http://127.0.0.1:9222/json/list');
+        if (phase === 'discovery') clock = 11;
+        return { status: 200, json: async () => [{ type: 'page', url: 'http://tauri.localhost/',
+          webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/fixture' }] };
+      },
+      openSocket: address => {
+        assert.equal(address.href, 'ws://127.0.0.1:9222/devtools/page/fixture');
+        return new Socket();
+      },
+    }), /deadline/);
+    assert.deepEqual(observations.map(item => item.stage), phase === 'RPC'
+      ? ['service-CDP-discovery', 'service-CDP-IPC-readiness'] : ['service-CDP-discovery']);
     const finalized = await bridge.finalize(); assert.equal(finalized.close_confirmed, true);
     assert.equal(sockets, phase === 'discovery' ? 0 : 1); assert.equal(sends, phase === 'RPC' ? 1 : 0);
     assert.equal(openListeners, phase === 'RPC' ? 1 : 0, 'expired open budget must not create an unhandled opening promise');
