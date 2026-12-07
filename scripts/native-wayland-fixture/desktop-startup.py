@@ -1046,7 +1046,8 @@ def check_edit_conflict(resident, executable, trace, pointer, database, env):
     point_at(pointer, 1279, 719)
 
 
-def check_qr_copy(resident, trace, pointer, database, env, original):
+def check_qr_copy(resident, executable, trace, pointer, database, env, original):
+    native = executable == "dzc-desktop"
     changed = "Private QR source changed after preview"
     with sqlite3.connect(database) as db:
         entry_id, = db.execute("SELECT id FROM clipboard_history WHERE content=?", (original,)).fetchone()
@@ -1060,12 +1061,30 @@ def check_qr_copy(resident, trace, pointer, database, env, original):
         return result.stdout if result.returncode == 0 else None
 
     def press(label):
-        control = wait(resident, lambda: qr_action(label), f"Missing QR action {label}")
+        control = wait(resident, lambda: ready_action(label), f"QR action {label} did not become enabled")
         if not activate_control(control, trace, pointer):
             raise RuntimeError(f"QR action {label} did not run")
 
+    def qr_dialog():
+        return visible_control("QR code", role=Atspi.Role.DIALOG)
+
     def qr_action(label):
-        return visible_control(label, exact=True) or visible_control(label.upper(), exact=True)
+        root = None
+        if native and label != "QR code":
+            root = qr_dialog()
+            if root is None:
+                return None
+        options = {"exact": True, "root": root, "include_offscreen": root is not None}
+        return visible_control(label, **options) or visible_control(label.upper(), **options)
+
+    def ready_action(label):
+        candidate = qr_action(label)
+        if candidate is not None and candidate.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            return candidate
+        return None
+
+    def dismissed():
+        return qr_dialog() is None if native else qr_action("Copy SVG") is None
 
     def open_qr(expected):
         row = wait(resident, lambda: history_row(original) or history_row(changed), "Missing QR source card")
@@ -1074,11 +1093,7 @@ def check_qr_copy(resident, trace, pointer, database, env, original):
         right_click(pointer)
         press("QR code")
         wait(resident, lambda: visible_control(expected), "The QR source summary was not rendered")
-        wait(resident, lambda: copy_ready(), "The QR preview did not become copyable")
-
-    def copy_ready():
-        candidate = qr_action("Copy SVG")
-        return candidate is not None and candidate.get_state_set().contains(Atspi.StateType.SENSITIVE)
+        wait(resident, lambda: ready_action("Copy SVG"), "The QR preview did not become copyable")
 
     original_clipboard = clipboard()
     open_qr(original)
@@ -1087,16 +1102,16 @@ def check_qr_copy(resident, trace, pointer, database, env, original):
     try:
         press("Copy SVG")
         wait(resident, lambda: visible_control("Could not copy this QR code"), "An outdated QR was not rejected")
-        if copy_ready() or clipboard() != original_clipboard:
+        if ready_action("Copy SVG") or clipboard() != original_clipboard:
             raise RuntimeError("The outdated QR remained copyable or changed CLIPBOARD")
         press("Close")
-        wait(resident, lambda: qr_action("Copy SVG") is None, "The outdated QR dialog did not close")
+        wait(resident, dismissed, "The outdated QR dialog did not close")
         open_qr(changed)
         press("Copy SVG")
         wait(resident, lambda: b"<svg" in (clipboard() or b""), "The fresh QR did not reach Wayland CLIPBOARD")
-        wait(resident, copy_ready, "The QR controls remained busy after copying")
+        wait(resident, lambda: ready_action("Copy SVG"), "The QR controls remained busy after copying")
         press("Close")
-        wait(resident, lambda: qr_action("Copy SVG") is None, "The copied QR dialog did not close")
+        wait(resident, dismissed, "The copied QR dialog did not close")
     finally:
         subprocess.run(["/fixture/dzc", "edit", str(entry_id), original], env=env, check=True,
                        stdout=subprocess.DEVNULL, timeout=8)
@@ -1785,7 +1800,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 wait(resident, lambda: visible_control(MARKER), f"{executable} did not return to the main history")
             check_edit_conflict(resident, executable, trace, pointer, database, env)
             result["entry_edit_conflict_and_reopen"] = "passed"
-            check_qr_copy(resident, trace, pointer, database, env, quick_text)
+            check_qr_copy(resident, executable, trace, pointer, database, env, quick_text)
             result["qr_content_binding_and_copy"] = "passed"
             check_quick_copy(resident, executable, trace, pointer, env, quick_text)
             result["quick_copy_without_target"] = "passed"
