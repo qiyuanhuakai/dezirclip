@@ -24,7 +24,7 @@ func (n *nativeMain) currentSurfaceOpacity() int {
 
 func (n *nativeMain) mainKit() uikit.Kit {
 	return n.preset().Kit().WithInterfaceFont(nativeInterfaceFont(n.preferences)).
-		WithMonospaceFont(n.preferences[protocol.SettingFontMono]).
+		WithMonospaceFont(n.mainMonospaceFont()).
 		WithSurfaceOpacity(n.currentSurfaceOpacity())
 }
 

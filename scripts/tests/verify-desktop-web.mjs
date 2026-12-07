@@ -213,8 +213,9 @@ try {
       emitNative("theme-changed", { theme: "scifi", color_mode: "dark" });
       releaseFloatingAppearance();
     };
-    window.__dezirclipSmokeChangeFloatingFont = (family = "Smoke Floating Font") => {
+    window.__dezirclipSmokeChangeFloatingFont = (family = "Smoke Floating Font", monospace = "") => {
       floatingAppearance["app.font_main"] = family;
+      floatingAppearance["app.font_mono"] = monospace;
       emitNative("appearance-changed", "app.font_main");
     };
     const regionCalls = { ready: [], present: [], crop: [], park: [] };
@@ -2595,17 +2596,21 @@ try {
       const scope = page.locator('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]');
       await scope.waitFor({ state: "attached", timeout: 5000 });
       assert.match(await scope.evaluate(element => getComputedStyle(element).fontFamily), /SF Pro Text/);
-      await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont());
+      assert.match(await scope.evaluate(element => getComputedStyle(element).getPropertyValue("--font-mono")), /SF Mono/);
+      await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont("Smoke Floating Font", "Smoke Floating Mono"));
       await page.waitForFunction(() => document.querySelector(".compact-preview-document")?.style.getPropertyValue("--floating-font-override").includes("Smoke Floating Font"),
         undefined, { timeout: 5000 });
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await scope.count(), 1,
         "A font refresh must keep the live theme even while the persisted theme is older");
       assert.match(await scope.evaluate(element => getComputedStyle(element).fontFamily), /Smoke Floating Font/);
+      assert.match(await scope.evaluate(element => getComputedStyle(element).getPropertyValue("--font-mono")), /Smoke Floating Mono/);
       await page.evaluate(() => window.__dezirclipSmokeChangeFloatingFont(""));
       await page.waitForFunction(() => {
         const preview = document.querySelector('.compact-preview-theme[data-deziro-theme="macos"][data-mode="light"]');
-        return preview && getComputedStyle(preview).fontFamily.includes("SF Pro Text");
+        if (!preview) return false;
+        const style = getComputedStyle(preview);
+        return style.fontFamily.includes("SF Pro Text") && style.getPropertyValue("--font-mono").includes("SF Mono");
       }, undefined, { timeout: 5000 });
       console.log("Verified floating appearance starts from the current theme and keeps it across a font refresh");
     }

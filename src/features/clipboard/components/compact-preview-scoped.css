@@ -9,7 +9,7 @@ body.pinned-preview .compact-preview-theme {
 
 .compact-preview-theme {
   --font-main: var(--dc-font-ui);
-  --font-mono: var(--floating-mono-override, "Cascadia Mono", "Noto Sans Mono", monospace);
+  --font-mono: var(--deziro-font-monospace, monospace);
   --text-primary: var(--deziro-text);
   --text-secondary: var(--deziro-muted);
   --border-color: var(--deziro-border);

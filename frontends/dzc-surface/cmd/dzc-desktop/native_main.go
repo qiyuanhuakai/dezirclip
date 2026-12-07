@@ -74,6 +74,7 @@ type nativeMain struct {
 	theme, mode           string
 	importedThemes        []protocol.DesktopThemePackage
 	importedTheme         *nativeTheme
+	builtinRecipe         nativeBuiltinRecipe
 	backgroundFiles       backgroundfiles.Controller
 	themeFiles            themefiles.Controller
 	characterSend         charactersend.Controller

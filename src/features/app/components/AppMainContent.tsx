@@ -282,9 +282,14 @@ const AppMainContent = ({
   const scopedHistory = !legacyHistory || !legacyHistoryReady;
   const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;
   const historyMode = scopedHistory ? appearanceMode ?? getAppliedColorMode() : undefined;
+  const historyMono = useMemo(() => historyTheme && historyMode
+    ? builtinThemeRecipe(historyTheme, historyMode).tokens.monospaceFontFamilies
+      ?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
+    : undefined, [historyMode, historyTheme]);
   const historyStyle = scopedHistory ? {
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
+    "--history-default-mono": historyMono,
     "--history-mono-override": settingsPanelProps.fontMono.trim() ? quoteFamily(settingsPanelProps.fontMono) : undefined,
     "--history-preview-size": `${settingsPanelProps.clipboardItemFontSize}px`,
     "--history-tag-size": `${settingsPanelProps.clipboardTagFontSize}px`,

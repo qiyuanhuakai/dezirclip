@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"strings"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
@@ -74,6 +76,40 @@ func (n *nativeMain) themeBase() string {
 		return "mica"
 	}
 	return n.theme
+}
+
+type nativeBuiltinRecipe struct {
+	id    string
+	theme controls.CompiledTheme
+}
+
+func (n *nativeMain) builtinRecipeKit() (controls.Kit, bool) {
+	if n.importedTheme != nil {
+		return controls.Kit{}, false
+	}
+	id := n.themeBase()
+	if n.builtinRecipe.id != id {
+		n.builtinRecipe = nativeBuiltinRecipe{id: id}
+		if raw, err := presets.ReadRecipe(id); err == nil {
+			n.builtinRecipe.theme, _ = controls.ReadCompiledTheme(bytes.NewReader(raw))
+		}
+	}
+	mode := "light"
+	if n.mode == "dark" {
+		mode = "dark"
+	}
+	kit, err := n.builtinRecipe.theme.Kit(mode)
+	return kit, err == nil
+}
+
+func (n *nativeMain) mainMonospaceFont() string {
+	if font := strings.TrimSpace(n.preferences[protocol.SettingFontMono]); font != "" {
+		return font
+	}
+	if kit, ok := n.builtinRecipeKit(); ok {
+		return kit.MonospaceFont()
+	}
+	return ""
 }
 
 func (n *nativeMain) preset() presets.Preset {

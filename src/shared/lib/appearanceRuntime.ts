@@ -23,6 +23,7 @@ export const quoteFamily = (family: string): string =>
   `"${family.trim().replace(/(["\\])/g, "\\$1")}"`;
 
 export const scopedInterfaceFont = "--deziro-font-family-override";
+export const scopedMonospaceFont = "--deziro-font-monospace-override";
 
 /** Write or clear the font family overrides. Empty values fall back to the theme. */
 export const applyFontOverrides = (fontMain: string, fontMono: string): void => {
@@ -34,7 +35,9 @@ export const applyFontOverrides = (fontMain: string, fontMono: string): void => 
   const interfaceFont = fontMain.trim() ? quoteFamily(fontMain) : undefined;
   writeToken("--font-main", interfaceFont);
   writeToken(scopedInterfaceFont, interfaceFont);
-  writeToken("--font-mono", fontMono.trim() ? quoteFamily(fontMono) : undefined);
+  const monospaceFont = fontMono.trim() ? quoteFamily(fontMono) : undefined;
+  writeToken("--font-mono", monospaceFont);
+  writeToken(scopedMonospaceFont, monospaceFont);
 };
 
 /**

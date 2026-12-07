@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/themes";
 import { readWindowAppearance } from "../../features/settings/controller/windowAppearance";
 import { desktopSettings } from "../desktop/settings";
-import { quoteFamily, scopedInterfaceFont } from "../lib/appearanceRuntime";
+import { quoteFamily, scopedInterfaceFont, scopedMonospaceFont } from "../lib/appearanceRuntime";
 import { builtinThemeRecipe } from "../lib/builtinThemeRecipe";
 import { mediaSystemIsDark, type ThemeMode } from "../lib/themePreference";
 import { setRichTextSnapshotCacheLimit } from "../lib/richTextSnapshot";
@@ -40,7 +40,7 @@ export function useScopedFloatingAppearance() {
   const recipe = useMemo(() => builtinThemeRecipe(theme, mode), [theme, mode]);
   const interfaceFont = overrides.fontMain.trim() ? quoteFamily(overrides.fontMain) : undefined;
   const style = {
-    "--floating-mono-override": overrides.fontMono.trim() ? quoteFamily(overrides.fontMono) : undefined,
+    [scopedMonospaceFont]: overrides.fontMono.trim() ? quoteFamily(overrides.fontMono) : undefined,
     "--clipboard-item-font-size": overrides.clipboardItemSize + "px",
     "--clipboard-tag-font-size": overrides.clipboardTagSize + "px",
     "--floating-font-override": interfaceFont,

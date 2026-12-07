@@ -391,6 +391,27 @@ func TestNativeEmojiAutomaticallyReachesFinalChoices(t *testing.T) {
 	t.Fatalf("scrolling alone did not reach the last emoji %q", symbol)
 }
 
+func TestNativeMonospaceFollowsRecipeAndHostChoice(t *testing.T) {
+	n := nativeMain{theme: "macos", mode: "light", preferences: map[string]string{}}
+	if font := n.mainMonospaceFont(); font != "SF Mono, Cascadia Code, JetBrains Mono, Noto Sans Mono, Consolas, monospace" {
+		t.Fatalf("FlatWhite monospace font: %q", font)
+	}
+	n.preferences[protocol.SettingFontMono] = " Example Mono "
+	if font := n.mainMonospaceFont(); font != "Example Mono" {
+		t.Fatalf("host monospace font: %q", font)
+	}
+	delete(n.preferences, protocol.SettingFontMono)
+	n.mode = "dark"
+	n.theme = "scifi"
+	if font := n.mainMonospaceFont(); font != "JetBrains Mono, Cascadia Code, Noto Sans Mono, Consolas, monospace" {
+		t.Fatalf("Sci-Fi monospace font: %q", font)
+	}
+	n.importedTheme = &nativeTheme{base: "macos"}
+	if font := n.mainMonospaceFont(); font != "" {
+		t.Fatalf("compiled monospace leaked into an imported theme: %q", font)
+	}
+}
+
 func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	n := nativeMain{showEmoji: true, preferences: map[string]string{
 		"app.language": "en", "app.emoji_panel_enabled": "true",
@@ -407,8 +428,8 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	}
 	view := ui.NewTester(n.view, 430, 420)
 	emoji := panel.results["emoji"]
-	if !panel.tabTheme.available || panel.tabTheme.id != "mica" {
-		t.Fatalf("character tabs did not load the embedded Mica recipe: %+v", panel.tabTheme)
+	if _, ok := n.builtinRecipeKit(); !ok {
+		t.Fatal("the embedded Mica recipe was unavailable")
 	}
 	if panel.visibleTab != "emoji" || emoji == nil || len(emoji.matches) == 0 {
 		t.Fatal("emoji did not populate its initial pane")

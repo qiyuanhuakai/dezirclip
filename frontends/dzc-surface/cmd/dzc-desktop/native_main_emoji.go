@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"slices"
 	"strings"
@@ -16,7 +15,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
 type nativeEmojiPanel struct {
@@ -27,13 +25,6 @@ type nativeEmojiPanel struct {
 	visibleTab     string
 	searching      bool
 	results        map[string]*nativeCharacterResults
-	tabTheme       nativeCharacterTabTheme
-}
-
-type nativeCharacterTabTheme struct {
-	id          string
-	light, dark controls.Kit
-	available   bool
 }
 
 type nativeCharacterResults struct {
@@ -98,7 +89,7 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 	})
 }
 
-func (n *nativeMain) emojiTabStrip(c *ui.Context, panel *nativeEmojiPanel, legacy uikit.Kit, selected string, onSelect func(string)) ui.Element {
+func (n *nativeMain) emojiTabStrip(c *ui.Context, legacy uikit.Kit, selected string, onSelect func(string)) ui.Element {
 	label := n.text("emoji_panel")
 	disabled := n.preferenceUnavailable("")
 	tabs := []controls.TabOption{
@@ -106,44 +97,18 @@ func (n *nativeMain) emojiTabStrip(c *ui.Context, panel *nativeEmojiPanel, legac
 		{ID: "symbols", Label: n.text("emoji_symbols_tab"), Disabled: disabled},
 		{ID: "favorites", Label: n.text("emoji_favorites"), Disabled: disabled},
 	}
-	if n.importedTheme == nil {
-		theme := n.themeBase()
-		if panel.tabTheme.id != theme {
-			panel.tabTheme = loadNativeCharacterTabTheme(theme)
-		}
-		if panel.tabTheme.available {
-			kit := panel.tabTheme.light
-			if n.mode == "dark" {
-				kit = panel.tabTheme.dark
-			}
-			kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences)).WithSurfaceOpacity(n.currentSurfaceOpacity())
-			_, trigger := kit.TabStrip(c, controls.TabsOptions{
-				Label: label, Value: selected, Tabs: tabs, OnChange: onSelect,
-			}, true)
-			return trigger
-		}
+	if kit, ok := n.builtinRecipeKit(); ok {
+		kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences)).WithSurfaceOpacity(n.currentSurfaceOpacity())
+		_, trigger := kit.TabStrip(c, controls.TabsOptions{
+			Label: label, Value: selected, Tabs: tabs, OnChange: onSelect,
+		}, true)
+		return trigger
 	}
 	legacyTabs := make([]uikit.CharacterTab, len(tabs))
 	for i, tab := range tabs {
 		legacyTabs[i] = uikit.CharacterTab{ID: tab.ID, Label: tab.Label}
 	}
 	return legacy.CharacterTabStrip(c, label, legacyTabs, selected, disabled, onSelect)
-}
-
-func loadNativeCharacterTabTheme(id string) nativeCharacterTabTheme {
-	result := nativeCharacterTabTheme{id: id}
-	data, err := presets.ReadRecipe(id)
-	if err != nil {
-		return result
-	}
-	theme, err := controls.ReadCompiledTheme(bytes.NewReader(data))
-	if err != nil {
-		return result
-	}
-	light, lightErr := theme.Kit("light")
-	dark, darkErr := theme.Kit("dark")
-	result.light, result.dark, result.available = light, dark, lightErr == nil && darkErr == nil
-	return result
 }
 
 func (n *nativeMain) emojiView(c *ui.Context) {
@@ -155,7 +120,7 @@ func (n *nativeMain) emojiView(c *ui.Context) {
 			panel.thumbnails.Invalidate(nil)
 		}
 		selected := n.emojiTab()
-		trigger := n.emojiTabStrip(c.Key("character-tabs"), panel, kit, selected, func(selection string) {
+		trigger := n.emojiTabStrip(c.Key("character-tabs"), kit, selected, func(selection string) {
 			if selection != selected {
 				panel.nextTab = selection
 				n.saveEmojiTab(panel)
