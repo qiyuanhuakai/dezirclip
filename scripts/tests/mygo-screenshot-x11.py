@@ -205,7 +205,7 @@ def check(desktop, helpers, *, native_main=False):
 
             # Clicking the track would change the value before this keyboard test starts.
             wait(lambda: find(label, Atspi.Role.SLIDER), f'{label} slider did not appear')
-            for _ in range(40):
+            for _ in range(64):
                 if focused_slider():
                     break
                 keys(Gdk.KEY_Tab)
@@ -215,18 +215,20 @@ def check(desktop, helpers, *, native_main=False):
             wait(lambda: find(value + unit), f'{label} did not show the saved value')
         default_font = 'Default (Theme)'
         for label, key in [('Interface font', 'app.font_main'), ('Monospace font', 'app.font_mono')]:
-            def open_font_picker():
-                click(label, Atspi.Role.COMBO_BOX)
-                wait(lambda: find(default_font, Atspi.Role.LIST_ITEM), f'{label} options did not open')
-
-            open_font_picker()
+            click(label, Atspi.Role.COMBO_BOX)
             family = wait(lambda: next((name for node, name, _, _ in helpers['mygo_nodes'](Atspi, desktop)
-                                       if name and name != default_font and node.get_role() == Atspi.Role.LIST_ITEM
+                                       if name.isascii() and name.replace(' ', '').isalnum()
+                                       and node.get_role() == Atspi.Role.LIST_ITEM
                                        and node.get_state_set().contains(Atspi.StateType.SENSITIVE)), None),
                           f'{label} had no installed font options')
+            # Filter the real popup so even a large font catalog leaves the option in view.
+            for character in family.lower():
+                keys(ord(character))
             click(family, Atspi.Role.LIST_ITEM)
-            wait(lambda: setting(key), f'{label} was not saved')
-            open_font_picker()
+            wait(lambda: setting(key) == family, f'{label} was not saved')
+            click(label, Atspi.Role.COMBO_BOX)
+            for character in 'default':
+                keys(ord(character))
             click(default_font, Atspi.Role.LIST_ITEM)
             wait(lambda: setting(key) == '', f'{label} did not reset to its theme default')
         print('Verified native appearance saves typography and independent surface and preview opacity', flush=True)
@@ -331,13 +333,13 @@ def check(desktop, helpers, *, native_main=False):
 
         def switch(label, option, code, changed_label):
             def choice():
-                node = find(option, Atspi.Role.PUSH_BUTTON)
+                node = find(option, Atspi.Role.TOGGLE_BUTTON)
                 if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE):
                     return node
 
             wait(lambda: find(label), f'{label} setting did not render')
             wait(choice, f'{option} was not an available language choice')
-            click(option, Atspi.Role.PUSH_BUTTON)
+            click(option, Atspi.Role.TOGGLE_BUTTON)
             wait(lambda: saved_language() == code, f'{code} was not stored')
             wait(lambda: find(changed_label), 'The saved language did not repaint the window')
 

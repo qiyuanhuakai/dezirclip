@@ -869,8 +869,10 @@ jobs:
         if: matrix.can_test
         run: python scripts/tests/media-preview.py --prebuilt target/debug/examples
 
-      - name: Verify MyGo Native history and clipboard on X11
+      - name: Exercise MyGo Native history and clipboard on X11
         if: runner.os == 'Linux' && matrix.can_test
+        id: mygo-x11
+        continue-on-error: true
         run: |
           cp "artifacts/dzc-desktop/$(rustc --print host-tuple)/dzc-desktop" target/debug/dzc-desktop
           failed=0
@@ -931,6 +933,12 @@ jobs:
           name: native-wayland-desktop-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/dezirclip-wayland-desktop-evidence/
           if-no-files-found: error
+
+      - name: Verify MyGo Native history and clipboard on X11
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.can_test }}
+        env:
+          X11_ACCEPTANCE_OUTCOME: ${{ steps.mygo-x11.outcome }}
+        run: test "$X11_ACCEPTANCE_OUTCOME" = success
 
       - name: Verify MyGo Native paste into an independent Windows editor
         if: runner.os == 'Windows' && matrix.can_test
