@@ -34,6 +34,9 @@
   桌面包无便携 ZIP，全平台无 Flatpak。 [预演清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47822999968/artifacts/16061907453)
 - 同一批封存包在 Windows x64、Windows ARM64 及 Linux 两种架构通过安装与运行验收。公开
   `v0.3.0-beta.1` 是历史产物。 [封存包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47825382770)
+- 修复 GTK4 文件拖放取消和 Windows UI Automation 滑块、页签后，重新打包了候选 `377f7faa`。
+  清单仍包含 18 个桌面包和两份 Arch 构建配方。封存包随后通过双架构 Windows 四种安装器
+  路径与双架构 Linux 的启动和包管理器验收。 [最终打包清单](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47828288615/artifacts/16064921637) · [最终包运行验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47830384346)
 
 ### Beta.1 收尾
 
