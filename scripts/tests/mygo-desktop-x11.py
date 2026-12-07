@@ -469,6 +469,11 @@ def mygo_nodes(atspi, executable):
                 pending.append(app)
         except (GLib.Error, FileNotFoundError, ProcessLookupError):
             continue
+    yield from atspi_nodes(atspi, pending)
+
+
+def atspi_nodes(atspi, pending):
+    from gi.repository import GLib
     for _ in range(400):
         if not pending: return
         item = pending.pop()
@@ -1724,7 +1729,7 @@ def check_reset_settings(desktop, *, native_main=False):
 
                 def enabled(label):
                     node = control(label)
-                    return node if node and node.get_state_set().contains(Atspi.StateType.ENABLED) else None
+                    return node if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE) else None
 
                 for pinned in ('true', 'false'):
                     click(wait(lambda: enabled('Keep on top'), 'Pin control unavailable'))
@@ -1741,7 +1746,7 @@ def check_reset_settings(desktop, *, native_main=False):
                     node = control('View build details', Atspi.Role.TOGGLE_BUTTON)
                     if node:
                         states = node.get_state_set()
-                        if (states.contains(Atspi.StateType.ENABLED) and states.contains(Atspi.StateType.EXPANDABLE)
+                        if (states.contains(Atspi.StateType.SENSITIVE) and states.contains(Atspi.StateType.EXPANDABLE)
                                 and states.contains(Atspi.StateType.EXPANDED) == expanded):
                             return node
 
@@ -1778,7 +1783,7 @@ def check_reset_settings(desktop, *, native_main=False):
                 def preview_opacity():
                     return next((node for node, label, interfaces, _ in mygo_nodes(Atspi, desktop)
                                  if label == 'Preview opacity' and node.get_role() == Atspi.Role.SLIDER
-                                 and 'Value' in interfaces and node.get_state_set().contains(Atspi.StateType.ENABLED)), None)
+                                 and 'Value' in interfaces and node.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
 
                 click_native_control(Atspi, preview_opacity, lambda _: original, wait, 'Preview opacity')
                 for key, value in [(Gdk.KEY_End, 100), (Gdk.KEY_Left, 99), (Gdk.KEY_Home, 0)]:
@@ -1795,7 +1800,7 @@ def check_reset_settings(desktop, *, native_main=False):
                 click(wait(lambda: enabled('Emoji'), 'Emoji panel unavailable'))
                 def character_tab(label):
                     node = control(label, Atspi.Role.PAGE_TAB)
-                    return node if node and node.get_state_set().contains(Atspi.StateType.ENABLED) else None
+                    return node if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE) else None
 
                 for label, tab in [('Symbols', 'symbols'), ('Favorites', 'favorites'), ('Emoji', 'emoji')]:
                     click(wait(lambda: character_tab(label), f'{label} tab unavailable'))
@@ -2371,7 +2376,7 @@ def check_idle(executable, *, native_main=False):
 def check_profile_move(executable, home, *, native_main=False):
     import gi
     gi.require_version('Atspi', '2.0')
-    from gi.repository import Atspi
+    from gi.repository import Atspi, GLib
     assert sys.platform.startswith('linux') and home == Path.home() and Path(os.environ['XDG_DATA_HOME']) == home/'data'
     os.environ.pop('DEZIRCLIP_DB_PATH', None)
     os.environ.pop('TIEZ_DB_PATH', None)
@@ -2424,17 +2429,56 @@ def check_profile_move(executable, home, *, native_main=False):
         press(lambda: button(name), name)
     def labeled(name):
         return next((i for i,n,_,t in nodes() if n == name or t == name), None)
-    def select_target():
-        click('Change')
+
+    def directory_chooser():
+        main = visible_main_window(process.pid, executable)
+        window = active_x11_window()
+        if not main or not window or window == main:
+            return None
+        properties = subprocess.run(['xprop', '-id', str(window), '_NET_WM_PID', '_NET_WM_NAME',
+                                     '_NET_WM_WINDOW_TYPE', 'WM_TRANSIENT_FOR'], capture_output=True, text=True)
+        if (properties.returncode or '_NET_WM_NAME(UTF8_STRING) = "Change Data Path"' not in properties.stdout
+                or '_NET_WM_WINDOW_TYPE_DIALOG' not in properties.stdout
+                or f'WM_TRANSIENT_FOR(WINDOW): window id # {hex(main)}' not in properties.stdout.splitlines()):
+            return None
+        owner = re.search(r'^_NET_WM_PID\(CARDINAL\) = (\d+)$', properties.stdout, re.M)
+        if owner is None:
+            return None
+        # GtkFileDialog may delegate to a separate portal process. Read only the
+        # active chooser confirmed to be transient for this fixture's main window.
+        pid = int(owner.group(1))
+        desktop = Atspi.get_desktop(0)
+        apps = []
+        for index in range(desktop.get_child_count()):
+            with contextlib.suppress(GLib.Error):
+                app = desktop.get_child_at_index(index)
+                if app and app.get_process_id() == pid:
+                    apps.append(app)
+        for node, name, _, _ in atspi_nodes(Atspi, apps):
+            if name == 'Change Data Path' and node.get_role() in (Atspi.Role.DIALOG, Atspi.Role.FILE_CHOOSER, Atspi.Role.FRAME):
+                return window, node
+
+    def select_native_directory():
+        window, dialog = wait(directory_chooser, 'Active directory chooser for the fixture window')
+
+        def choose(labels, role=None):
+            def control():
+                return next((node for node, name, interfaces, text in atspi_nodes(Atspi, [dialog])
+                             if (name in labels or text in labels) and 'Component' in interfaces
+                             and (role is None or node.get_role() == role)
+                             and node.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
+
+            click_native_control(Atspi, control, lambda _: window, wait, '/'.join(labels))
+
+        choose(('Test profiles',))
+        choose(('destination',))
+        choose(('Select', 'Open'), Atspi.Role.PUSH_BUTTON)
+
+    def select_legacy_directory():
         def native_open():
             return button('Open', Atspi.Role.PUSH_BUTTON)
         wait(lambda: labeled('Change Data Path'), 'Directory chooser')
         def click_row(label):
-            if native_main:
-                click_native_control(Atspi, lambda: labeled(label),
-                                     lambda node: active_x11_window(node.get_process_id()), wait, label)
-                return
-
             def visible_row():
                 node = labeled(label)
                 if node:
@@ -2447,6 +2491,13 @@ def check_profile_move(executable, home, *, native_main=False):
         click_row('Test profiles')
         click_row('destination')
         press(native_open, 'Open directory')
+
+    def select_target():
+        click('Change')
+        if native_main:
+            select_native_directory()
+        else:
+            select_legacy_directory()
         click('Confirm')
     def residents():
         for proc in Path('/proc').glob('[0-9]*'):
