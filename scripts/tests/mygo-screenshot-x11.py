@@ -70,11 +70,58 @@ def check(desktop, helpers, *, native_main=False):
         return next((node for node, name, _, text in helpers['mygo_nodes'](Atspi, desktop)
                      if label in (name, text) and (role is None or node.get_role() == role)), None)
 
+    def button_at(button, x, y):
+        assert xtest.XTestFakeMotionEvent(display, -1, x, y, 0)
+        assert xtest.XTestFakeButtonEvent(display, button, True, 0)
+        assert xtest.XTestFakeButtonEvent(display, button, False, 0)
+        x11.XSync(display, False)
+        pump(.12)
+
+    def native_control_point(node):
+        main = helpers['visible_main_window'](process.pid, desktop)
+        active = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1]
+        if not main or active != hex(main):
+            return None
+        info = subprocess.check_output(['xwininfo', '-id', str(main)], text=True)
+        sizes = dict(line.strip().split(':', 1) for line in info.splitlines() if ':' in line)
+        origin_x, origin_y = (int(sizes[key]) for key in ('Absolute upper-left X', 'Absolute upper-left Y'))
+        left, top, right, bottom = 0, 0, int(sizes['Width']), int(sizes['Height'])
+        coord = Atspi.CoordType.WINDOW
+        bounds = Atspi.Component.get_extents(node, coord)
+        if bounds.width <= 0 or bounds.height <= 0:
+            return None
+        parent = node.get_parent()
+        while parent and parent.get_role() not in (Atspi.Role.FRAME, Atspi.Role.APPLICATION):
+            if 'Component' in parent.get_interfaces():
+                clip = Atspi.Component.get_extents(parent, coord)
+                if clip.width > 0 and clip.height > 0:
+                    clipped = (max(left, clip.x), max(top, clip.y),
+                               min(right, clip.x + clip.width), min(bottom, clip.y + clip.height))
+                    if clipped[0] < clipped[2] and clipped[1] < clipped[3]:
+                        left, top, right, bottom = clipped
+            parent = parent.get_parent()
+        x0, y0 = max(left, bounds.x), max(top, bounds.y)
+        x1, y1 = min(right, bounds.x + bounds.width), min(bottom, bounds.y + bounds.height)
+        if x0 < x1 and y0 < y1:
+            return origin_x + (x0+x1)//2, origin_y + (y0+y1)//2
+        if x0 < x1:
+            # Virtual GTK4 components expose bounds, but do not implement ScrollTo.
+            button_at(4 if bounds.y < top else 5, origin_x + (x0+x1)//2, origin_y + (top+bottom)//2)
+        return None
+
     def click(label, role=None):
         def ready():
             node = find(label, role)
             if node and (not native_main or node.get_state_set().contains(Atspi.StateType.SENSITIVE)):
                 return node
+
+        if native_main:
+            def point():
+                node = ready()
+                return native_control_point(node) if node else None
+
+            button_at(1, *wait(point, f'{label} did not scroll into view'))
+            return
 
         node = wait(ready, f'{label} unavailable')
         if 'Action' in node.get_interfaces():
@@ -178,22 +225,19 @@ def check(desktop, helpers, *, native_main=False):
             ('Preview opacity', 'app.preview_opacity', Gdk.KEY_Home, '0', '%'),
             ('Surface opacity', 'app.surface_opacity', Gdk.KEY_End, '100', '%'),
         ]:
-            def ready_slider():
+            def focused_slider():
                 node = find(label, Atspi.Role.SLIDER)
-                if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE):
-                    return node
+                return node and node.get_state_set().contains(Atspi.StateType.FOCUSED)
 
-            slider = wait(ready_slider, f'{label} slider missing')
-            assert Atspi.Component.grab_focus(slider)
+            click(label, Atspi.Role.SLIDER)
+            wait(focused_slider, f'{label} slider did not receive keyboard focus')
             keys(shortcut)
             wait(lambda: setting(key) == value, f'{label} was not saved')
             wait(lambda: find(value + unit), f'{label} did not show the saved value')
         default_font = 'Default (Theme)'
         for label, key in [('Interface font', 'app.font_main'), ('Monospace font', 'app.font_mono')]:
             def open_font_picker():
-                field = wait(lambda: find(label, Atspi.Role.COMBO_BOX), f'{label} picker missing')
-                assert Atspi.Component.grab_focus(field)
-                keys(Gdk.KEY_Return)
+                click(label, Atspi.Role.COMBO_BOX)
                 wait(lambda: find(default_font, Atspi.Role.LIST_ITEM), f'{label} options did not open')
 
             open_font_picker()
