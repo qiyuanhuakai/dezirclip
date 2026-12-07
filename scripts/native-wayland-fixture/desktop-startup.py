@@ -1146,7 +1146,17 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
         raise RuntimeError("The OCR image has no native bounds")
     x, y = history_origin(trace, committed=True)
     if target != image:
-        point_at(pointer, x + bounds.x + bounds.width // 2, y + bounds.y + min(22, bounds.height // 2))
+        listing = target.get_parent()
+        while listing is not None and listing.get_role() != Atspi.Role.LIST_BOX:
+            listing = listing.get_parent()
+        if listing is None:
+            raise RuntimeError("The OCR history card has no list viewport")
+        viewport = Atspi.Component.get_extents(listing, Atspi.CoordType.WINDOW)
+        top = max(bounds.y, viewport.y)
+        bottom = min(bounds.y + bounds.height, viewport.y + viewport.height)
+        if top >= bottom:
+            raise RuntimeError("The collapsed OCR history card is outside the viewport")
+        point_at(pointer, x + bounds.x + bounds.width // 2, y + (top + bottom) // 2)
         time.sleep(.08)
     else:
         point_at(pointer, x + bounds.x + bounds.width // 4, y + bounds.y + bounds.height // 2)
@@ -1804,10 +1814,28 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                         (FIXTURE / f"{identity}-service.log").write_bytes(lifecycle.read_bytes())
 
 
+def native_file_chooser(title, window):
+    if window is None:
+        return None
+    for app in descendants(Atspi.get_desktop(0)):
+        if app.get_role() != Atspi.Role.APPLICATION or app.get_process_id() != window["pid"]:
+            continue
+        for index in range(app.get_child_count()):
+            node = app.get_child_at_index(index)
+            if node is None or node.get_name() != title or not node.get_state_set().contains(Atspi.StateType.SHOWING):
+                continue
+            if node.get_role() == Atspi.Role.FILE_CHOOSER or (
+                    node.get_role() == Atspi.Role.DIALOG and visible_control("Cancel", exact=True, root=node)):
+                # GTK4 exposes its native chooser as a top-level dialog. Match
+                # the exact mapped window so the app's embedded form cannot qualify.
+                return node
+    return None
+
+
 def native_dialog_position(trace, title, label, role):
     dialog = compositor_window(title)
-    chooser = visible_control(title, role=Atspi.Role.FILE_CHOOSER)
-    if dialog is None or chooser is None:
+    chooser = native_file_chooser(title, dialog)
+    if chooser is None:
         return None
     item = visible_control(label, role=role, root=chooser, exact=role == Atspi.Role.PUSH_BUTTON)
     if item is None:
@@ -1880,9 +1908,10 @@ def check_profile_migration(executable, pointer):
                         return button
 
             button = wait(resident, sensitive_button, f"{executable} did not expose {labels}")
-            activated = activate_control(button, trace, pointer)
-            if not activated and native_component(button):
+            if root is None and native_component(button):
                 activated = activate_native_keyboard(button, env)
+            else:
+                activated = activate_control(button, trace, pointer)
             if not activated:
                 raise RuntimeError(f"{executable} did not activate {labels}")
 
@@ -1915,8 +1944,7 @@ def check_profile_migration(executable, pointer):
             click(backup, backup.upper(), include_offscreen=True)
             offset = trace.stat().st_size
             click("Browse File...", "BROWSE FILE...", include_offscreen=True)
-            chooser = wait(resident, lambda: compositor_window(backup) is not None
-                           and visible_control(backup, role=Atspi.Role.FILE_CHOOSER),
+            chooser = wait(resident, lambda: native_file_chooser(backup, compositor_window(backup)),
                            f"{executable} did not map its native backup picker")
             click("Cancel", root=chooser)
             wait(resident, lambda: compositor_window(backup) is None and layer_restored(offset),
@@ -1926,7 +1954,7 @@ def check_profile_migration(executable, pointer):
             position = click_native("Change Data Path", bookmark, Atspi.Role.LABEL)
             wait(resident, lambda: visible_control(destination.name, role=Atspi.Role.TOGGLE_BUTTON),
                  f"{executable} did not navigate to the bookmarked directory at {position}")
-            chooser = wait(resident, lambda: visible_control("Change Data Path", role=Atspi.Role.FILE_CHOOSER),
+            chooser = wait(resident, lambda: native_file_chooser("Change Data Path", compositor_window("Change Data Path")),
                            f"{executable} could not locate the native directory selector")
             click("Open", root=chooser)
             wait(resident, lambda: visible_control(f"move the data to {destination}"),
