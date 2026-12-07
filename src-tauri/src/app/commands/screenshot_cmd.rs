@@ -283,6 +283,10 @@ pub fn clear_region_capture() -> u64 {
 
 pub fn cancel_region_capture(app: &AppHandle) {
     let generation = clear_region_capture();
+    // Cold startup can invalidate a capture before the lazy selector has a window to park.
+    if app.get_webview_window(REGION_SELECT_LABEL).is_none() {
+        return;
+    }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _operation = REGION_WINDOW_OPERATION.lock().await;
@@ -871,6 +875,7 @@ async fn show_portal_region_selector(app: AppHandle, expected: Option<&CaptureAu
     let rect = MonitorRect { x: image.x, y: image.y, width: image.width, height: image.height, is_primary: true };
     tauri::async_runtime::spawn_blocking(move || {
         crate::app::auxiliary_windows::with_window(&app, REGION_SELECT_LABEL, |window, created| {
+            check_region_generation(generation)?;
             #[cfg(target_os = "linux")]
             if created {
                 let selector = window.clone();
