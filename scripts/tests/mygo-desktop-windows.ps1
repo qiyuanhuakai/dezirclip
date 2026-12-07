@@ -509,13 +509,21 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
         [Windows.Automation.PropertyCondition]::new($nameProperty, 'Global Hotkey'))
     $type = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
     $condition = [Windows.Automation.AndCondition]::new($type, $names)
+    $manualEntryCondition = [Windows.Automation.AndCondition]::new($type,
+        [Windows.Automation.PropertyCondition]::new($nameProperty, 'Enter shortcut manually'))
     $recorder = Wait-Until { $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition) } 'Main shortcut recorder unavailable'
     $label = $recorder.Current.Name
     Click-Control $Main (Get-ControlPoint $Root $label ([Windows.Automation.ControlType]::Button) -RequireEnabled)
     $null = Wait-Until {
         $button = $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
-        if (!$button -or !$button.Current.HasKeyboardFocus) { return $false }
-        if ($label -eq '+ Global Hotkey') { return $button.Current.HelpText -eq 'Recording...' }
+        if (!$button) { return $false }
+        if ($label -eq '+ Global Hotkey') {
+            $focused = [Windows.Automation.AutomationElement]::FocusedElement
+            $manual = $Root.FindFirst([Windows.Automation.TreeScope]::Descendants, $manualEntryCondition)
+            return $focused -and ($focused.GetRuntimeId() -join ',') -eq ($button.GetRuntimeId() -join ',') -and
+                $manual -and $manual.Current.IsEnabled -and !$manual.Current.IsOffscreen
+        }
+        if (!$button.Current.HasKeyboardFocus) { return $false }
         $pattern = $null
         $button.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern, [ref]$pattern) -and
             $pattern.Current.ToggleState -eq [Windows.Automation.ToggleState]::On
