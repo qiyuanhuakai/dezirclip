@@ -19,6 +19,11 @@ type windowTargetConnection interface {
 	Close() error
 }
 
+const (
+	windowTargetReauthorizationRequired = 1
+	windowTargetGenerationStep          = 2
+)
+
 // WindowTarget owns the authenticated connection for a single foreground
 // capture. It is independent of the connection blocked on event polling.
 type WindowTarget struct {
@@ -40,9 +45,21 @@ func NewWindowTarget(owner *client.Client) *WindowTarget {
 	}
 }
 
-// Invalidate can be called by the event reader while capture is in flight.
+// Invalidate retires the current focus target without revoking the session.
 func (t *WindowTarget) Invalidate() {
-	t.generation.Add(1)
+	t.generation.Add(windowTargetGenerationStep)
+}
+
+// InvalidateSession also blocks implicit recapture until a show or focus
+// operation succeeds with a fresh authenticated target.
+func (t *WindowTarget) InvalidateSession() {
+	for {
+		generation := t.generation.Load()
+		next := (generation + windowTargetGenerationStep) | windowTargetReauthorizationRequired
+		if t.generation.CompareAndSwap(generation, next) {
+			return
+		}
+	}
 }
 
 func (t *WindowTarget) NeedsCapture() bool {
@@ -53,16 +70,19 @@ func (t *WindowTarget) NeedsCapture() bool {
 func (t *WindowTarget) Capture(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.captureLocked(ctx)
+	return t.captureLocked(ctx, true)
 }
 
-func (t *WindowTarget) captureLocked(ctx context.Context) error {
+func (t *WindowTarget) captureLocked(ctx context.Context, reauthorize bool) error {
 	if t.closed {
 		return net.ErrClosed
 	}
 
-	generation := t.generation.Add(1)
+	generation := t.generation.Add(windowTargetGenerationStep)
 	t.closeConnection()
+	if !reauthorize && generation&windowTargetReauthorizationRequired != 0 {
+		return nil
+	}
 	host, err := t.open(ctx)
 	if err != nil {
 		return err
@@ -71,12 +91,13 @@ func (t *WindowTarget) captureLocked(ctx context.Context) error {
 	allowPrevious := true
 	var result protocol.OperationResult
 	err = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{AllowPrevious: &allowPrevious}, "OperationResult", &result)
-	if err != nil || !result.Performed || generation != t.generation.Load() {
+	authorized := generation &^ windowTargetReauthorizationRequired
+	if err != nil || !result.Performed || !t.generation.CompareAndSwap(generation, authorized) {
 		host.Close()
 		return err
 	}
 	t.host = host
-	t.captured.Store(generation)
+	t.captured.Store(authorized)
 	return nil
 }
 
@@ -90,7 +111,11 @@ func (t *WindowTarget) KeepAlive(ctx context.Context) {
 	}
 	var state protocol.RuntimeState
 	if t.host.Call(ctx, protocol.MethodHealth, struct{}{}, "RuntimeState", &state) != nil {
-		t.Invalidate()
+		if ctx.Err() == nil {
+			t.InvalidateSession()
+		} else {
+			t.Invalidate()
+		}
 		t.closeConnection()
 	}
 }
@@ -98,12 +123,20 @@ func (t *WindowTarget) KeepAlive(ctx context.Context) {
 // PasteSelection and PasteEmoji report whether the target was claimed. A
 // claimed target is consumed even when dispatch fails or its outcome is unknown.
 func (t *WindowTarget) PasteSelection(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
+	return t.pasteSelection(ctx, params, false)
+}
+
+func (t *WindowTarget) PasteNativeHistorySelection(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
+	return t.pasteSelection(ctx, params, t.refreshSelectionTarget)
+}
+
+func (t *WindowTarget) pasteSelection(ctx context.Context, params protocol.DesktopCopyParams, refresh bool) (bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// A Windows history click may keep the editor in the foreground. OnFocus
 	// cannot refresh the earlier summon target in that case.
-	if t.refreshSelectionTarget {
-		if err := t.captureLocked(ctx); err != nil {
+	if refresh {
+		if err := t.captureLocked(ctx, false); err != nil {
 			return false, err
 		}
 	}
@@ -141,7 +174,7 @@ func (t *WindowTarget) paste(dispatch func(windowTargetConnection) error) (bool,
 
 func (t *WindowTarget) pasteLocked(dispatch func(windowTargetConnection) error) (bool, error) {
 	generation := t.captured.Load()
-	if t.host == nil || !t.generation.CompareAndSwap(generation, generation+1) {
+	if t.host == nil || !t.generation.CompareAndSwap(generation, generation+windowTargetGenerationStep) {
 		return false, nil
 	}
 	defer t.closeConnection()

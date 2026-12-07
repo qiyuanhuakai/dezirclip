@@ -82,11 +82,15 @@ func (h *History) Copy(ctx context.Context, id int64, state protocol.RuntimeStat
 func newHistory(actions *client.Client, diagnostics *desktopDiagnostics, dialEvents func(context.Context) (*client.Client, error)) *History {
 	h := &History{actions: actions, target: desktopruntime.NewWindowTarget(actions), diagnostics: diagnostics}
 	h.events = historyhost.NewEventStream(dialEvents, func(err error) {
-		h.target.Invalidate()
+		h.target.InvalidateSession()
 		diagnostics.record("events-reconnect", 0, err)
 	}, func(ctx context.Context, err error) {
 		if err != nil {
-			h.target.Invalidate()
+			if ctx.Err() == nil {
+				h.target.InvalidateSession()
+			} else {
+				h.target.Invalidate()
+			}
 		}
 		diagnostics.eventRead(err)
 		if err == nil {
@@ -106,11 +110,21 @@ func (h *History) Changes(ctx context.Context, cursor *uint64) (protocol.EventsR
 }
 
 func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
+	return h.copyEntry(ctx, params, h.target.PasteSelection)
+}
+
+func (h *History) copyNativeHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
+	return h.copyEntry(ctx, params, h.target.PasteNativeHistorySelection)
+}
+
+func (h *History) copyEntry(ctx context.Context, params protocol.DesktopCopyParams,
+	paste func(context.Context, protocol.DesktopCopyParams) (bool, error),
+) (string, error) {
 	if params.ServiceInstanceId != h.actions.Hello().State.ServiceInstanceId || params.Id == 0 {
 		return "", client.ErrProtocol
 	}
 	if params.Paste {
-		claimed, err := h.target.PasteSelection(ctx, params)
+		claimed, err := paste(ctx, params)
 		if !claimed {
 			return "target_required", nil
 		}

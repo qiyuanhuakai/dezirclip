@@ -62,7 +62,7 @@ func TestWindowTargetCannotPublishCaptureAcrossEventInvalidation(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- target.Capture(t.Context()) }()
 	<-started
-	target.Invalidate()
+	target.InvalidateSession()
 	close(release)
 	if err := <-done; err != nil || !target.NeedsCapture() || !host.closed {
 		t.Fatalf("invalidated target survived capture: error=%v closed=%v", err, host.closed)
@@ -138,7 +138,7 @@ func TestWindowsHistorySelectionCapturesLateForeground(t *testing.T) {
 				t.Fatalf("initial capture returned %v", err)
 			}
 			target.Invalidate()
-			claimed, err := target.PasteSelection(t.Context(), protocol.DesktopCopyParams{})
+			claimed, err := target.PasteNativeHistorySelection(t.Context(), protocol.DesktopCopyParams{})
 			if scenario.lateError != nil {
 				if claimed || !errors.Is(err, scenario.lateError) || late.selection != 0 {
 					t.Fatalf("ineligible foreground accepted: claimed=%v error=%v selections=%d", claimed, err, late.selection)
@@ -150,5 +150,52 @@ func TestWindowsHistorySelectionCapturesLateForeground(t *testing.T) {
 				t.Fatal("the obsolete target was used or a capture connection was retained")
 			}
 		})
+	}
+}
+
+func TestWindowsNativeHistoryRequiresFreshAuthorizationAfterReconnect(t *testing.T) {
+	unavailable := errors.New("foreground target not available")
+	initial := &testWindowTargetHost{}
+	failedCapture := &testWindowTargetHost{captureError: unavailable}
+	authorized := &testWindowTargetHost{}
+	editor := &testWindowTargetHost{}
+	connections := []windowTargetConnection{initial, failedCapture, authorized, editor}
+	target := &WindowTarget{refreshSelectionTarget: true, open: func(context.Context) (windowTargetConnection, error) {
+		if len(connections) == 0 {
+			t.Fatal("opened an unexpected target connection")
+		}
+		host := connections[0]
+		connections = connections[1:]
+		return host, nil
+	}}
+	t.Cleanup(target.Close)
+	params := protocol.DesktopCopyParams{}
+
+	if claimed, err := target.PasteSelection(t.Context(), params); claimed || err != nil || len(connections) != 4 {
+		t.Fatalf("shared paste implicitly captured a target: claimed=%v error=%v", claimed, err)
+	}
+	if err := target.Capture(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	target.InvalidateSession()
+	target.Invalidate() // Ordinary blur cannot clear a transport invalidation.
+	if claimed, err := target.PasteNativeHistorySelection(t.Context(), params); claimed || err != nil || len(connections) != 3 {
+		t.Fatalf("native selection recaptured after reconnect: claimed=%v error=%v", claimed, err)
+	}
+	if err := target.Capture(t.Context()); !errors.Is(err, unavailable) {
+		t.Fatalf("foreground capture returned %v", err)
+	}
+	if claimed, err := target.PasteNativeHistorySelection(t.Context(), params); claimed || err != nil || len(connections) != 2 {
+		t.Fatalf("failed capture reauthorized native selection: claimed=%v error=%v", claimed, err)
+	}
+	if err := target.Capture(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	target.Invalidate()
+	if claimed, err := target.PasteNativeHistorySelection(t.Context(), params); !claimed || err != nil || editor.selection != 1 {
+		t.Fatalf("authorized native selection rejected the late editor: claimed=%v error=%v", claimed, err)
+	}
+	if initial.selection != 0 || !initial.closed || authorized.selection != 0 || !authorized.closed || !failedCapture.closed || !editor.closed {
+		t.Fatal("a previous target was used or retained")
 	}
 }

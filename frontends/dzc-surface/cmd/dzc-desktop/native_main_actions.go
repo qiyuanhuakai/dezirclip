@@ -163,7 +163,7 @@ func (n *nativeMain) dropFiles(paths []string) {
 }
 
 func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
-	outcome, err := n.actions.CopyEntry(ctx, params)
+	outcome, err := n.actions.copyNativeHistoryEntry(ctx, params)
 	if err == nil {
 		return outcome, nil
 	}
