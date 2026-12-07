@@ -122,7 +122,8 @@ class ServiceTarget(base.Native):
 
     def begin_observation_epoch(self, label):
         labels = ('correct_original_target', 'stale_original_target_refused', 'generated_held_target_refused',
-                  'queue_delivery', 'quick_panel_delivery')
+                  'queue_delivery', 'quick_panel_delivery',
+                  'main_history_row_pastes_into_editor_selected_after_show')
         base.require(0 <= self.observation_epoch < len(labels)
                      and label == labels[self.observation_epoch], 'Predeclared observation epoch order required')
         self.pump_messages()

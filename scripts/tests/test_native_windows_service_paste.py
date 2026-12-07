@@ -207,6 +207,29 @@ class ServiceWrapperTests(unittest.TestCase):
                 native.begin_observation_epoch('correct_original_target')
             self.assertEqual(len(kind.saved), 1)
 
+    def test_late_history_click_starts_the_terminal_epoch_after_the_quick_panel(self):
+        from collections import deque
+        with tempfile.TemporaryDirectory() as temporary:
+            kind = wrapper(object, save=lambda path, value: path.write_text(json.dumps(value), encoding='utf-8'))
+            native = kind.__new__(kind)
+            native.root = Path(temporary)
+            native.observation_epoch, native.observation_label = 4, 'queue_delivery'
+            native.focus_messages = deque([{'message': 7}], maxlen=64)
+            native.callback_errors = []
+            native.pump_messages = lambda: None
+            native.focus_snapshot = lambda: {'messages': list(native.focus_messages)}
+            late_case = 'main_history_row_pastes_into_editor_selected_after_show'
+            with self.assertRaisesRegex(RuntimeError, 'epoch order'):
+                native.begin_observation_epoch(late_case)
+            quick = native.begin_observation_epoch('quick_panel_delivery')
+            self.assertEqual(quick['observation_epoch'], 5)
+            late = native.begin_observation_epoch(late_case)
+            self.assertEqual((late['observation_epoch'], late['observation_label']), (6, late_case))
+            boundary = json.loads((native.root / late['archive']['file']).read_text(encoding='utf-8'))
+            self.assertEqual((boundary['previous_epoch'], boundary['previous_label']), (5, 'quick_panel_delivery'))
+            with self.assertRaisesRegex(RuntimeError, 'epoch order'):
+                native.begin_observation_epoch(late_case)
+
     def test_epoch_saturation_or_archive_error_never_clears_events_or_advances(self):
         from collections import deque
         for fault in ['saturation', 'archive']:

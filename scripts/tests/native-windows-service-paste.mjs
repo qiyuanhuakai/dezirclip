@@ -328,7 +328,8 @@ export async function runServicePaste(args, env = process.env) {
   const root = owned(args['output-root'], path.resolve(env.RUNNER_TEMP)); assert(!existsSync(root)); mkdirSync(root);
   mkdirSync(path.join(root, 'candidate')); mkdirSync(path.join(root, 'profile'));
   const report = { schema: 1, kind: 'windows_service_bound_paste_functional', source_revision: env.GITHUB_SHA,
-    eligible_for_comparison: false, declared_cases: ['correct_original_target', 'stale_original_target_refused', 'generated_held_target_refused'],
+    eligible_for_comparison: false, declared_cases: ['correct_original_target', 'stale_original_target_refused',
+      'generated_held_target_refused', 'main_history_row_pastes_into_editor_selected_after_show'],
     cases: [], observations: [], started_at: new Date().toISOString(), status: 'running', inputs: [], limits: [
       'No performance, IME, GPU, heap root cause or Phase 6 acceptance claim.',
       'Foreground checks and SendInput are not OS-atomic; counts alone are not delivery.',
@@ -345,12 +346,12 @@ export async function runServicePaste(args, env = process.env) {
   const startupRequest = async (operation, values = {}) => {
     const value = await native.request(operation, values, startupBudget(startupDeadline, 20000)); startupBudget(startupDeadline); return value;
   };
-  const stage = async (name, action) => {
+  const stage = async (name, observationEpoch, action) => {
     const item = { name, status: 'running', started_at: new Date().toISOString() }; report.cases.push(item);
     try {
       item.observation_epoch = await native.request('begin-observation-epoch', { label: name });
       assert.equal(item.observation_epoch.observation_label, name);
-      assert.equal(item.observation_epoch.observation_epoch, report.cases.length);
+      assert.equal(item.observation_epoch.observation_epoch, observationEpoch);
       item.evidence = await action(); item.status = 'passed';
     } catch (error) { item.status = 'failed'; item.error = String(error.stack ?? error); throw error; }
   };
@@ -427,7 +428,7 @@ export async function runServicePaste(args, env = process.env) {
     report.startup_intent = intent;
     const startupCompleted = performance.now(); startupBudget(startupDeadline, Infinity, () => startupCompleted);
     report.startup.completed_monotonic_ms = startupCompleted;
-    await stage('correct_original_target', async () => {
+    await stage('correct_original_target', 1, async () => {
       await native.request('clear-target'); await native.request('activate-target');
       const before = await native.request('snapshot');
       await bridge.invoke('copy_to_clipboard', { content: seedText, contentType: 'text', paste: true, id: seeded.seeded_ids[0],
@@ -441,7 +442,7 @@ export async function runServicePaste(args, env = process.env) {
       assert.equal(after.focus.foreground_hwnd, Number(after.target.hwnd));
       return { before, after, history: await client.request('snapshot'), actual_full_target_text: true };
     });
-    await stage('stale_original_target_refused', async () => {
+    await stage('stale_original_target_refused', 2, async () => {
       await native.request('clear-target'); await native.request('activate-target');
       const original = await native.request('snapshot'); const historyBefore = await client.request('snapshot');
       const activation = await native.request('activate-alternate'); const before = await native.request('snapshot');
@@ -452,7 +453,7 @@ export async function runServicePaste(args, env = process.env) {
       assert.deepEqual(historyAfter, historyBefore, 'Refused transaction consumed/deleted/reordered history');
       return { original, activation, before, after, result, input: assertNoFixtureInput(before, after), history_before: historyBefore, history_after: historyAfter };
     });
-    await stage('generated_held_target_refused', async () => {
+    await stage('generated_held_target_refused', 3, async () => {
       await native.request('activate-target'); const original = await native.request('snapshot');
       const historyBefore = await client.request('snapshot');
       const generatedText = 'Service paste synthetic generated ' + randomUUID().replaceAll('-', '');
@@ -523,7 +524,7 @@ export async function runServicePaste(args, env = process.env) {
     assert.equal(quickAfter.alternate_text, '');
     assert.equal(quickAfter.focus.foreground_hwnd, Number(quickTarget.hwnd));
     report.quick_acceptance = { observation_epoch: quickEpoch, after: quickAfter, unrelated_focus_refused: true, own_panel_focused: true, original_target_received_full_text: true };
-    await stage('main_history_row_pastes_into_editor_selected_after_show', async () => {
+    await stage('main_history_row_pastes_into_editor_selected_after_show', 6, async () => {
       await native.request('clear-target');
       await native.request('activate-target');
       const initial = await native.request('snapshot');
@@ -531,9 +532,10 @@ export async function runServicePaste(args, env = process.env) {
       await bridge.invoke('focus_clipboard_window');
       const rowId = 'clipboard-item-' + seeded.seeded_ids[0];
       const rowPoint = await pollRead('Opened Tauri main window renders the synthetic history row', async remaining => {
+        if (!await bridge.invoke('plugin:window|is_visible', { label: 'main' }, Math.max(1, remaining))) return null;
         const expression = `(() => {
           const row = document.getElementById(${JSON.stringify(rowId)});
-          if (!document.hasFocus() || !row?.hasAttribute('data-test-clipboard-item')) return null;
+          if (!row?.hasAttribute('data-test-clipboard-item')) return null;
           const { left, top, width, height } = row.getBoundingClientRect();
           const x = left + width / 3, y = top + height / 2;
           const hit = document.elementFromPoint(x, y);
@@ -553,8 +555,8 @@ export async function runServicePaste(args, env = process.env) {
       // Chromium delivers the real card click while the Win32 editor remains
       // foreground, as with a non-activating click on the pinned history.
       const click = { ...rowPoint, button: 'left', clickCount: 1 };
-      await bridge.command('Input.dispatchMouseEvent', { ...click, type: 'mousePressed' });
-      await bridge.command('Input.dispatchMouseEvent', { ...click, type: 'mouseReleased' });
+      await bridge.command('Input.dispatchMouseEvent', { ...click, type: 'mousePressed', buttons: 1 });
+      await bridge.command('Input.dispatchMouseEvent', { ...click, type: 'mouseReleased', buttons: 0 });
       const after = await pollRead('The late foreground editor receives the full history text', async remaining => {
         const value = await native.request('snapshot', {}, Math.max(1, remaining));
         return value.alternate_text === seedText ? value : null;

@@ -52,6 +52,19 @@
     "valid": true
   },
   {
+    "name": "window-target-checks-live-foreground",
+    "schema": "Request",
+    "value": {
+      "request_id": "window-target",
+      "method": "desktop.window.target",
+      "params": {
+        "allow_previous": true,
+        "expected_foreground_before_activation": "123456"
+      }
+    },
+    "valid": true
+  },
+  {
     "name": "zero-id",
     "schema": "Request",
     "value": {
