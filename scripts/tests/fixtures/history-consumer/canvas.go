@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -27,6 +28,7 @@ type launcher struct {
 	active  *canvas
 	held    func() history.ReadOutcome
 	message string
+	changed *ui.Signal[uint64]
 }
 
 type canvas struct {
@@ -36,8 +38,13 @@ type canvas struct {
 	presentation context.Context
 	retire       context.CancelFunc
 	history      history.Controller
-	query        string
+	query        *ui.Signal[string]
 	notice       string
+	changed      *ui.Signal[uint64]
+}
+
+func invalidate(changed *ui.Signal[uint64]) {
+	changed.Update(func(revision uint64) uint64 { return revision + 1 })
 }
 
 func main() {
@@ -48,7 +55,10 @@ func main() {
 		log.Fatal(err)
 	}
 	defer owner.Close()
-	app := &launcher{owner: owner, entries: historyhost.NewEntries(owner), read: historyhost.NewReader(owner)}
+	app := &launcher{
+		owner: owner, entries: historyhost.NewEntries(owner), read: historyhost.NewReader(owner),
+		changed: ui.NewSignal(uint64(0)),
+	}
 	mygo.App.WhenReady(func() {
 		app.window = mygo.NewWindow(mygo.WindowOptions{
 			Title: "History fixture launcher", X: 20, Y: 40, Width: 295, Height: 200, Content: ui.View(app.draw),
@@ -61,12 +71,16 @@ func main() {
 	}
 }
 
-func (a *launcher) draw(c *ui.Context) {
-	ui.Column(c).Fill().Padding(12).Gap(9).Children(func() {
-		if ui.Button(c, "Open history").Disabled(a.active != nil).Clicked() {
-			a.open()
-		}
-		if ui.Button(c, "Deliver retired read").Disabled(a.active == nil || a.held == nil).Clicked() {
+func (a *launcher) draw() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(9)).Children(func() {
+		ui.Button("Open history").Disabled(func() bool {
+			a.changed.Get()
+			return a.active != nil
+		}).OnClick(a.open)
+		ui.Button("Deliver retired read").Disabled(func() bool {
+			a.changed.Get()
+			return a.active == nil || a.held == nil
+		}).OnClick(func() {
 			deliver := a.held
 			a.held = nil
 			if deliver() == history.ReadSuperseded {
@@ -74,17 +88,23 @@ func (a *launcher) draw(c *ui.Context) {
 			} else {
 				a.message = "Retired read was applied"
 			}
-		}
-		ui.Text(c, a.message)
-		if ui.Button(c, "Exit fixture").Clicked() {
-			mygo.App.Quit()
-		}
+			invalidate(a.changed)
+		})
+		ui.Text(func() string {
+			a.changed.Get()
+			return a.message
+		})
+		ui.Button("Exit fixture").OnClick(mygo.App.Quit)
 	})
 }
 
 func (a *launcher) open() {
-	page := &canvas{app: a, stream: historyhost.NewEventStream(a.owner.DesktopConnection, nil, nil)}
+	page := &canvas{
+		app: a, stream: historyhost.NewEventStream(a.owner.DesktopConnection, nil, nil),
+		query: ui.NewSignal(""), changed: ui.NewSignal(uint64(0)),
+	}
 	a.active = page
+	invalidate(a.changed)
 	page.window = mygo.NewWindow(mygo.WindowOptions{
 		Title: "Self-drawn history fixture", X: 330, Y: 55, Width: 660, Height: 465, Content: ui.View(page.draw),
 	})
@@ -92,7 +112,7 @@ func (a *launcher) open() {
 		page.retire()
 		page.history.Retire()
 		a.active = nil
-		a.window.Invalidate()
+		invalidate(a.changed)
 		go page.stream.Close()
 	})
 	page.authorize()
@@ -102,7 +122,7 @@ func (p *canvas) post(presentation context.Context, apply func()) {
 	mygo.RunOnMain(func() {
 		if presentation.Err() == nil && p.presentation == presentation {
 			apply()
-			p.window.Invalidate()
+			invalidate(p.changed)
 		}
 	})
 }
@@ -114,6 +134,7 @@ func (p *canvas) authorize() {
 	p.history.Retire()
 	p.history.StartLoading()
 	p.notice = ""
+	invalidate(p.changed)
 	presentation, cancel := context.WithCancel(context.Background())
 	p.presentation, p.retire = presentation, cancel
 	go func() {
@@ -126,7 +147,7 @@ func (p *canvas) authorize() {
 				p.notice = "Could not authorize history"
 				return
 			}
-			p.history.Reset(state, history.Filter{Query: strings.TrimSpace(p.query)})
+			p.history.Reset(state, history.Filter{Query: strings.TrimSpace(p.query.Peek())})
 			p.load(false)
 			go p.observe(presentation, state.EventSequence)
 		})
@@ -160,6 +181,7 @@ func (p *canvas) load(hold bool) {
 		return
 	}
 	p.notice = ""
+	invalidate(p.changed)
 	go func() {
 		page, err := history.ReadRange(ctx, request, p.app.read)
 		p.post(presentation, func() {
@@ -168,7 +190,7 @@ func (p *canvas) load(hold bool) {
 					return p.history.Finish(request, page, nil, false)
 				}
 				p.notice = "Read held for delivery"
-				p.app.window.Invalidate()
+				invalidate(p.app.changed)
 				return
 			}
 			p.history.Finish(request, page, err, false)
@@ -177,8 +199,8 @@ func (p *canvas) load(hold bool) {
 }
 
 func (p *canvas) edit(composing bool) {
-	query := strings.TrimSpace(p.query)
-	switch p.history.ChangeFilter(history.Filter{Query: query}, p.query, composing, false) {
+	query := p.query.Peek()
+	switch p.history.ChangeFilter(history.Filter{Query: strings.TrimSpace(query)}, query, composing, false) {
 	case history.FilterReadNow:
 		p.load(false)
 	case history.FilterDebounce:
@@ -212,41 +234,48 @@ func (p *canvas) act(action history.RowAction) {
 	}()
 }
 
-func (p *canvas) draw(c *ui.Context) {
-	ui.Column(c).Fill().Padding(14).Gap(7).Children(func() {
-		field := ui.TextInput(c.Key("search"), &p.query).Label("Search history").FillWidth()
-		p.edit(field.Composing())
-		ui.Row(c).Gap(6).Children(func() {
-			if ui.Button(c, "Load older entries").Disabled(!p.history.HasMore() || p.history.Reading()).Clicked() {
-				p.load(false)
-			}
-			if ui.Button(c, "Last row").Disabled(p.history.Count() == 0).Clicked() {
+func (p *canvas) draw() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(14), s.Gap(7)).Children(func() {
+		field := ui.TextInput(p.query)
+		field.Key("search").Label("Search history").Style(s.Width(s.Fill))
+		field.OnChange(func() { p.edit(field.Composing()) })
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			ui.Button("Load older entries").Disabled(func() bool {
+				p.changed.Get()
+				return !p.history.HasMore() || p.history.Reading()
+			}).OnClick(func() { p.load(false) })
+			ui.Button("Last row").Disabled(func() bool {
+				p.changed.Get()
+				return p.history.Count() == 0
+			}).OnClick(func() {
 				p.history.SelectIndex(p.history.Count() - 1)
+				invalidate(p.changed)
+			})
+			noSelection := func() bool {
+				p.changed.Get()
+				return p.history.SelectedID() == 0
 			}
-			if ui.Button(c, "Copy selected").Disabled(p.history.SelectedID() == 0).Clicked() {
-				p.act(history.Copy)
-			}
-			if ui.Button(c, "Pin selected").Disabled(p.history.SelectedID() == 0).Clicked() {
-				p.act(history.TogglePin)
-			}
+			ui.Button("Copy selected").Disabled(noSelection).OnClick(func() { p.act(history.Copy) })
+			ui.Button("Pin selected").Disabled(noSelection).OnClick(func() { p.act(history.TogglePin) })
 		})
-		p.drawRows(c)
-		ui.Text(c, p.status()).Label(p.status())
-		ui.Row(c).Gap(6).Children(func() {
-			if ui.Button(c, "Reload history").Clicked() {
-				p.authorize()
-			}
-			if ui.Button(c, "Hold next read").Disabled(p.history.Reading() || p.history.Count() == 0 || p.app.held != nil).Clicked() {
-				p.load(true)
-			}
-			if ui.Button(c, "Close history").Clicked() {
-				p.window.Close()
-			}
+		ui.Column().Key("painted history").Style(s.Width(s.Fill), s.Grow(1), s.Gap(3)).Children(func() {
+			ui.Dynamic(p.drawRows)
+		})
+		ui.Text(p.status).Label(p.status)
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			ui.Button("Reload history").OnClick(p.authorize)
+			ui.Button("Hold next read").Disabled(func() bool {
+				p.changed.Get()
+				p.app.changed.Get()
+				return p.history.Reading() || p.history.Count() == 0 || p.app.held != nil
+			}).OnClick(func() { p.load(true) })
+			ui.Button("Close history").OnClick(func() { p.window.Close() })
 		})
 	})
 }
 
 func (p *canvas) status() string {
+	p.changed.Get()
 	switch {
 	case p.notice != "":
 		return p.notice
@@ -261,29 +290,30 @@ func (p *canvas) status() string {
 	}
 }
 
-func (p *canvas) drawRows(c *ui.Context) {
+func (p *canvas) drawRows() {
+	p.changed.Get()
 	const visible = 8
 	first := max(0, p.history.SelectedIndex()-visible+1)
-	ui.Column(c.Key("painted history")).FillWidth().Grow(1).Gap(3).Children(func() {
-		for i := first; i < min(p.history.Count(), first+visible); i++ {
-			row := p.history.Row(i)
-			label := row.Preview
-			if row.IsPinned {
-				label = "Pinned · " + label
-			}
-			selected := i == p.history.SelectedIndex()
-			element := ui.ButtonBase(c.Key(strconv.FormatInt(row.Id, 10))).Label(label).
-				FillWidth().Height(30).Selected(selected).Draw(func(painter *ui.Painter, rect ui.Rect) {
-				background, foreground := ui.RGB(227, 235, 244), ui.RGB(23, 42, 61)
-				if selected {
-					background, foreground = ui.RGB(42, 86, 145), ui.RGB(255, 255, 255)
-				}
-				painter.Fill(rect, background, 5)
-				painter.Text(rect.X+12, rect.Y+7, label, 14, foreground)
-			})
-			if element.Clicked() {
-				p.history.SelectIndex(i)
-			}
+	for i := first; i < min(p.history.Count(), first+visible); i++ {
+		row := p.history.Row(i)
+		label := row.Preview
+		if row.IsPinned {
+			label = "Pinned · " + label
 		}
-	})
+		selected := i == p.history.SelectedIndex()
+		background, foreground := s.RGB(227, 235, 244), s.RGB(23, 42, 61)
+		if selected {
+			background, foreground = s.RGB(42, 86, 145), s.RGB(255, 255, 255)
+		}
+		ui.ButtonBase().Key(strconv.FormatInt(row.Id, 10)).Label(label).AccessSelected(selected).
+			Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 12), s.Align(s.Center)).
+			Draw(func(painter *ui.Painter, rect ui.Rect) {
+				painter.Fill(rect, background, 5)
+			}).Children(func() {
+			ui.Text(label).Style(s.FontSize(14), s.TextColor(foreground)).PassThrough(true)
+		}).OnClick(func() {
+			p.history.SelectIndex(i)
+			invalidate(p.changed)
+		})
+	}
 }

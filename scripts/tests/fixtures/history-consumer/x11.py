@@ -15,6 +15,10 @@ gi.require_version("GdkX11", "3.0")
 
 from gi.repository import Atspi, Gdk, GdkX11, GLib, Gtk
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from mygo_x11_input import active_x11_window, native_control_point, press_x11_button
+from x11_input import X11Input
+
 
 HISTORY = "Self-drawn history fixture"
 LAUNCHER = "History fixture launcher"
@@ -65,28 +69,55 @@ def wait_for(predicate, message):
     raise AssertionError(f"{message}: {tree}")
 
 
-def activate(title, label):
-    def enabled():
-        node = control(title, label, "Action")
-        return node if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE) else None
+def window_id(title):
+    info = subprocess.run(["xwininfo", "-name", title], text=True, capture_output=True, timeout=3)
+    return next((int(line.split()[3], 16) for line in info.stdout.splitlines() if "Window id:" in line), None)
 
-    node = wait_for(enabled, f"{title}: {label} was unavailable")
-    assert Atspi.Action.do_action(node, 0), f"Could not activate {label}"
+
+def activate(title, label):
+    window = wait_for(lambda: window_id(title), f"{title}: window was not mapped")
+    if active_x11_window() != window:
+        foreign = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), window)
+        foreign.focus(Gdk.CURRENT_TIME)
+
+    def enabled():
+        node = control(title, label, "Component")
+        if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            return native_control_point(Atspi, node, window, press_x11_button)
+        return None
+
+    press_x11_button(1, *wait_for(enabled, f"{title}: {label} was unavailable"))
+
+
+def key_with_modifier(input_device, keysym, modifier):
+    code = input_device.x11.XKeysymToKeycode(input_device.display, modifier)
+    assert code and input_device.xtest.XTestFakeKeyEvent(input_device.display, code, 1, 0)
+    try:
+        input_device.key(keysym)
+    finally:
+        assert input_device.xtest.XTestFakeKeyEvent(input_device.display, code, 0, 0)
+        input_device.x11.XSync(input_device.display, False)
 
 
 def set_search(text):
-    field = wait_for(lambda: control(HISTORY, "Search history", "EditableText"), "Missing native search")
-    assert Atspi.EditableText.set_text_contents(field, text)
+    activate(HISTORY, "Search history")
+    input_device = X11Input()
+    try:
+        key_with_modifier(input_device, ord("a"), Gdk.KEY_Control_L)
+        for letter in text:
+            if letter.isupper():
+                key_with_modifier(input_device, ord(letter.lower()), Gdk.KEY_Shift_L)
+            else:
+                input_device.key(ord(letter))
+    finally:
+        input_device.close()
 
 
 def painted_selection():
-    info = subprocess.run(["xwininfo", "-name", HISTORY], text=True, capture_output=True, timeout=3)
-    if info.returncode:
+    window = window_id(HISTORY)
+    if not window:
         return False
-    token = next((line.split()[3] for line in info.stdout.splitlines() if "Window id:" in line), "")
-    if not token:
-        return False
-    window = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), int(token, 16))
+    window = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), window)
     if not window:
         return False
     bitmap = Gdk.pixbuf_get_from_window(window, 0, 0, window.get_width(), window.get_height())
