@@ -255,11 +255,11 @@ func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) 
 		Reset: n.text("reset_defaults"), Compact: compact,
 		ResetDisabled: n.settingsResetUnavailable(),
 		OnFeedback:    func() { open(desktopProjectURL + "/issues") },
-		OnReset: func() {
+		OnReset: n.viewAction(func() {
 			if !n.settingsResetUnavailable() {
 				n.preferenceController.RequestReset(preferenceScope(n.history.State()))
 			}
-		},
+		}),
 		OnWebsite: func() { open(desktopProjectURL) },
 	})
 }

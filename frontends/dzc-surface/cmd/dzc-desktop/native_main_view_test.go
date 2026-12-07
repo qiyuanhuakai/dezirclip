@@ -998,6 +998,21 @@ func TestNativeUpdateChannelHelpFollowsTheSelectedChannel(t *testing.T) {
 	}
 }
 
+func TestNativeSettingsFooterPublishesResetConfirmation(t *testing.T) {
+	n := nativeMain{showSettings: true, session: t.Context(), presentation: newNativePresentation()}
+	n.configured(map[string]string{"app.language": "en"})
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture"}, history.Filter{})
+	view := ui.NewTester(func() {
+		n.settingsFooter(ui.Current(), n.mainKit(), true)
+	}, 720, 120)
+	if err := view.Click(n.text("reset_defaults")); err != nil {
+		t.Fatal(err)
+	}
+	if reset := n.presentation.dialogs.Peek().reset; reset == nil || reset != n.preferenceController.ResetConfirmation() {
+		t.Fatal("the settings footer did not publish its reset confirmation")
+	}
+}
+
 func TestNativeSettingsFieldHelpExpandsIndependently(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "appearance",
 		preferences: map[string]string{"app.language": "en"},
