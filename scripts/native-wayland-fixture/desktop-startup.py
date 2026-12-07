@@ -2168,6 +2168,18 @@ def check_screenshot_launchers(executable, portal, pointer):
             resident_crop = select_region(resident, selector_trace_start, baseline + 2, (200, 220), (480, 385))
             print(executable, "resident region screenshot passed", flush=True)
 
+            if executable == "dzc-desktop":
+                lifecycle = database.with_name("desktop-lifecycle-resident.log")
+
+                def capture_released():
+                    events = (json.loads(line) for line in lifecycle.read_text().splitlines(keepends=True)
+                              if line.endswith("\n"))
+                    return sum(event["pid"] == resident.pid and event["event"] == "screenshot-cleared"
+                               for event in events) == 2
+
+                # Clipboard delivery can precede release of the active region capture.
+                wait(resident, capture_released, "MyGo did not release the region capture")
+
             with sqlite3.connect(database) as db:
                 db.execute("UPDATE settings SET value='false' WHERE key='app.screenshot_enabled'")
             start = trace.stat().st_size
