@@ -20,12 +20,32 @@ pub struct RememberedFocus {
 
 impl RememberedFocus {
     pub fn capture_window(peer: &PeerIdentity) -> PlatformResult<Self> {
-        if let Ok(value) = Self::capture(peer) { return Ok(value); }
+        Self::capture_window_matching(peer, None)
+    }
+
+    pub fn capture_window_matching(peer: &PeerIdentity, expected_foreground_before_activation: Option<&str>) -> PlatformResult<Self> {
+        // A pre-activation observation is a constraint on a target captured
+        // by the Host. It does not authorize constructing a target from it.
+        if let Some(expected) = expected_foreground_before_activation {
+            if !cfg!(target_os = "windows") || !expected.parse::<usize>().is_ok_and(|window| {
+                window != 0 && window.to_string() == expected
+            }) {
+                return Err(failed());
+            }
+        }
+        if let Ok(value) = Self::capture(peer) {
+            if expected_foreground_before_activation.is_some_and(|expected| {
+                !value.target.windows.as_ref().is_some_and(|target| target.hwnd == expected)
+            }) {
+                return Err(failed());
+            }
+            return Ok(value);
+        }
         #[cfg(target_os = "windows")]
         {
             let peer_pid = peer.pid().ok_or_else(failed)?;
             let peer = ProcessExit::open(peer).map_err(|_| failed())?;
-            let (windows, original) = super::window_target_tracking::previous(peer_pid, &peer)?;
+            let (windows, original) = super::window_target_tracking::previous(peer_pid, &peer, expected_foreground_before_activation)?;
             Ok(Self { peer_pid, peer, original, target: QueueTarget { windows: Some(windows), x11: None, wayland: None } })
         }
         #[cfg(target_os = "linux")]

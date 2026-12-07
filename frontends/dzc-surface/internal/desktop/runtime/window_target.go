@@ -70,10 +70,10 @@ func (t *WindowTarget) NeedsCapture() bool {
 func (t *WindowTarget) Capture(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.captureLocked(ctx, true)
+	return t.captureLocked(ctx, true, nil)
 }
 
-func (t *WindowTarget) captureLocked(ctx context.Context, reauthorize bool) error {
+func (t *WindowTarget) captureLocked(ctx context.Context, reauthorize bool, expectedForeground *string) error {
 	if t.closed {
 		return net.ErrClosed
 	}
@@ -90,7 +90,9 @@ func (t *WindowTarget) captureLocked(ctx context.Context, reauthorize bool) erro
 	// A desktop with no foreground editor can still show history and copy.
 	allowPrevious := true
 	var result protocol.OperationResult
-	err = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{AllowPrevious: &allowPrevious}, "OperationResult", &result)
+	err = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{
+		AllowPrevious: &allowPrevious, ExpectedForegroundBeforeActivation: expectedForeground,
+	}, "OperationResult", &result)
 	authorized := generation &^ windowTargetReauthorizationRequired
 	if err != nil || !result.Performed || !t.generation.CompareAndSwap(generation, authorized) {
 		host.Close()
@@ -123,20 +125,26 @@ func (t *WindowTarget) KeepAlive(ctx context.Context) {
 // PasteSelection and PasteEmoji report whether the target was claimed. A
 // claimed target is consumed even when dispatch fails or its outcome is unknown.
 func (t *WindowTarget) PasteSelection(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
-	return t.pasteSelection(ctx, params, false)
+	return t.pasteSelection(ctx, params, false, nil)
 }
 
-func (t *WindowTarget) PasteNativeHistorySelection(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
-	return t.pasteSelection(ctx, params, t.refreshSelectionTarget)
+func (t *WindowTarget) PasteNativeHistorySelection(ctx context.Context, params protocol.DesktopCopyParams, expectedForeground *string) (bool, error) {
+	if expectedForeground == nil {
+		return t.PasteSelection(ctx, params)
+	}
+	if !t.refreshSelectionTarget {
+		return false, nil
+	}
+	return t.pasteSelection(ctx, params, true, expectedForeground)
 }
 
-func (t *WindowTarget) pasteSelection(ctx context.Context, params protocol.DesktopCopyParams, refresh bool) (bool, error) {
+func (t *WindowTarget) pasteSelection(ctx context.Context, params protocol.DesktopCopyParams, refresh bool, expectedForeground *string) (bool, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	// A Windows history click may keep the editor in the foreground. OnFocus
 	// cannot refresh the earlier summon target in that case.
 	if refresh {
-		if err := t.captureLocked(ctx, false); err != nil {
+		if err := t.captureLocked(ctx, false, expectedForeground); err != nil {
 			return false, err
 		}
 	}

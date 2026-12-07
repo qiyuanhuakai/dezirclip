@@ -74,10 +74,16 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 		return
 	}
 	n.mutating, n.notice = true, ""
+	expectedForeground, canPaste := n.takeHistoryActivation()
 	n.closePreview()
 	entries := historyhost.NewEntries(n.library.owner)
 	ports := entries.Ports()
-	ports.Copy = n.copyHistoryEntry
+	ports.Copy = func(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
+		if params.Paste && !canPaste {
+			return "target_required", nil
+		}
+		return n.copyHistoryEntry(ctx, params, expectedForeground)
+	}
 	ports.CanAutoPaste = n.canAutoPaste
 	ports.PasteCurrent = n.pasteHistoryClipboard
 	ports.VerifyDeletion = func(ctx context.Context, scope protocol.LibraryStateParams) error {
@@ -162,8 +168,8 @@ func (n *nativeMain) dropFiles(paths []string) {
 	}()
 }
 
-func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
-	outcome, err := n.actions.copyNativeHistoryEntry(ctx, params)
+func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams, expectedForeground *string) (string, error) {
+	outcome, err := n.actions.copyNativeHistoryEntry(ctx, params, expectedForeground)
 	if err == nil {
 		return outcome, nil
 	}

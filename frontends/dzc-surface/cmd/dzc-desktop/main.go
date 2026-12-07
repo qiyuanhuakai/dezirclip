@@ -113,8 +113,10 @@ func (h *History) CopyEntry(ctx context.Context, params protocol.DesktopCopyPara
 	return h.copyEntry(ctx, params, h.target.PasteSelection)
 }
 
-func (h *History) copyNativeHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
-	return h.copyEntry(ctx, params, h.target.PasteNativeHistorySelection)
+func (h *History) copyNativeHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams, expectedForeground *string) (string, error) {
+	return h.copyEntry(ctx, params, func(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
+		return h.target.PasteNativeHistorySelection(ctx, params, expectedForeground)
+	})
 }
 
 func (h *History) copyEntry(ctx context.Context, params protocol.DesktopCopyParams,
@@ -258,6 +260,7 @@ func run() error {
 		options.Content = ui.View(native.view)
 		win := mygo.NewWindow(options)
 		native.window = win
+		native.installHistoryActivation()
 		if platform.NativeWayland() {
 			go func() {
 				probe, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -339,6 +342,7 @@ func run() error {
 			focusChanged.Emit(win, true)
 		})
 		win.OnShow(func() {
+			native.installHistoryActivation()
 			fmt.Fprintln(os.Stdout, "visible")
 			shell.lifecycle.CancelIdle()
 			dock.hidden = false
@@ -349,6 +353,7 @@ func run() error {
 			visibilityChanged.Emit(win, true)
 		})
 		win.OnHide(func() {
+			native.historyActivation = historyActivation{}
 			dock.syncPolling()
 			fmt.Fprintln(os.Stdout, "hidden")
 			native.savePrivacyTexts(true)

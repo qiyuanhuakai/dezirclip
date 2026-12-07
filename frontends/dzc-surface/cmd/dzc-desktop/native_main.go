@@ -42,13 +42,14 @@ import (
 // All state below belongs to the main event thread. Reads stay on worker
 // goroutines and carry a presentation context and a snapshot ticket.
 type nativeMain struct {
-	system  *application.SystemSettings
-	winV    winv.Controller
-	window  *mygo.Window
-	shell   *DesktopShell
-	library *Library
-	actions *History
-	preview *Preview
+	system            *application.SystemSettings
+	winV              winv.Controller
+	window            *mygo.Window
+	shell             *DesktopShell
+	library           *Library
+	actions           *History
+	preview           *Preview
+	historyActivation historyActivation
 
 	session               context.Context
 	stop                  context.CancelFunc

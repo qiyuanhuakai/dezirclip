@@ -19,6 +19,9 @@ fn failed() -> PlatformError { PlatformError::failed(Capability::AutoPaste) }
 fn focus_context(window: usize, root: usize, foreground: usize, focused_root: Option<usize>) -> bool {
     window != 0 && root != 0 && foreground == window && focused_root == Some(root)
 }
+fn observed_focus_consistent(window: usize, root: usize, active: Option<usize>, focused_root: Option<usize>) -> bool {
+    active.is_none_or(|active_window| active_window == window) && focused_root.is_none_or(|focused| focused == root)
+}
 
 pub struct WindowsBoundPaste {
     process: OwnedHandle,
@@ -141,17 +144,42 @@ impl WindowsBoundPaste {
         }
         Ok(())
     }
+    fn gui_input_context(&self) -> PlatformResult<(HWND, Option<usize>)> {
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        unsafe {
+            GetGUIThreadInfo(self.thread, &mut info).map_err(|_| failed())?;
+            let focused_root = if !info.hwndFocus.0.is_null() && IsWindow(Some(info.hwndFocus)).as_bool() {
+                Some(GetAncestor(info.hwndFocus, GA_ROOT).0 as usize)
+            } else {
+                None
+            };
+            Ok((info.hwndActive, focused_root))
+        }
+    }
+
+    // An inactive queue can temporarily have no focus. Reject contradictory
+    // data here, then require a verified active HWND and focused root at delivery.
+    pub(super) fn check_observed_focus(&self) -> PlatformResult<()> {
+        self.check_identity()?;
+        if let Ok((active, focused_root)) = self.gui_input_context() {
+            let active = (!active.0.is_null()).then_some(active.0 as usize);
+            if !observed_focus_consistent(self.window.0 as usize, self.root.0 as usize, active, focused_root) {
+                return Err(failed());
+            }
+        }
+        Ok(())
+    }
+
     fn check(&self) -> PlatformResult<()> {
         self.check_identity()?;
         let handle = HANDLE(self.process.as_raw_handle());
         let mut pid = 0;
         unsafe {
             if !IsWindowVisible(self.window).as_bool() || GetForegroundWindow() != self.window { return Err(failed()); }
-            let mut gui=GUITHREADINFO{cbSize:std::mem::size_of::<GUITHREADINFO>() as u32,..Default::default()};
-            if GetGUIThreadInfo(self.thread,&mut gui).is_err() {return Err(failed());}
-            let focused_root=if !gui.hwndFocus.0.is_null() && IsWindow(Some(gui.hwndFocus)).as_bool() {
-                Some(GetAncestor(gui.hwndFocus,GA_ROOT).0 as usize)
-            } else {None};
+            let (_, focused_root) = self.gui_input_context()?;
             if !focus_context(self.window.0 as usize,self.root.0 as usize,GetForegroundWindow().0 as usize,focused_root)
                 || GetWindowThreadProcessId(self.window,Some(&mut pid)) != self.thread || pid != self.pid
                 || GetAncestor(self.window,GA_ROOT) != self.root
@@ -187,6 +215,15 @@ mod tests {
         }
         assert!(focus_context(10,10,10,Some(10)));
         assert!(!focus_context(10,10,99,Some(10)));
+    }
+
+    #[test]
+    fn background_focus_can_refute_a_sample_but_delivery_still_needs_active_focus() {
+        assert!(!observed_focus_consistent(10, 10, Some(20), Some(20)));
+        assert!(!observed_focus_consistent(20, 20, Some(20), Some(10)));
+        assert!(observed_focus_consistent(20, 20, None, None));
+        assert!(!focus_context(20, 20, 20, None));
+        assert!(focus_context(20, 20, 20, Some(20)));
     }
     #[test]
     fn target_integer_strings_are_canonical_positive_and_bounded() {

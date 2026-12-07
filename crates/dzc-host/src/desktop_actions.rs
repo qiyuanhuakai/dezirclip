@@ -347,6 +347,11 @@ impl Host {
         *slot = None;
         let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
         let request: WindowTargetParams = serde_json::from_value(params).map_err(|_| WireErrorCode::InvalidRequest)?;
+        if request.expected_foreground_before_activation.is_some()
+            && (!cfg!(target_os = "windows") || request.allow_previous != Some(true))
+        {
+            return Err(WireErrorCode::InvalidRequest);
+        }
         #[cfg(target_os = "linux")]
         if dzc_platform::runtime::is_native_wayland() {
             let peer = peer.pid().ok_or(WireErrorCode::PermissionDenied)?;
@@ -357,7 +362,7 @@ impl Host {
         // Only presenting the main window may recover the last external target.
         // Global paste shortcuts must reject our own foreground window upfront.
         let target = if request.allow_previous == Some(true) {
-            dzc_platform::runtime::RememberedFocus::capture_window(peer)
+            dzc_platform::runtime::RememberedFocus::capture_window_matching(peer, request.expected_foreground_before_activation.as_deref())
         } else {
             dzc_platform::runtime::RememberedFocus::capture(peer)
         };
