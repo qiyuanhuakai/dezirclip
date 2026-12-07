@@ -1517,6 +1517,23 @@ Verify 检查了 React 控件与弹窗按模式应用字体，以及 Native 在�
 `c0fde0294e0956b00e932c86a055005044c0a0e67f77c4d56708fdff4c26a3e0`。
 [组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47729790732)
 
+组件库 `95be030f` 支持宿主设置界面字体。React 的局部作用域通过 CSS 变量接收覆盖，
+去掉覆盖后恢复配方字体。Native 的 Kit 为当前作用域建立独立字体配置，并给配方页签
+标签应用该配置。Windows 和 Ubuntu 首轮 Verify 均通过，包含已打包 React 的设置及清除
+测试，以及独立 Go 消费者的作用域隔离测试。两份 React 包的文件路径和内容相同。
+证据归档 `library-host-font-ci.zip` 的 SHA-256 为
+`d107985ec07ad5c2ad6dec6fd9f55121a96357d670f03ec5409b777a2fafacd8`。
+[组件库 Verify](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47730960620)
+
+DezirClip `d9e5c72e` 同时锁定 React、Go 控件和预设到 `95be030f`。WebView 主文档、
+快速粘贴、紧凑预览及截图选择器将保存的界面字体传给各自的局部主题作用域。MyGo
+Native 的内建字符页签将同一选择传给配方控件。生产 WebView 检查覆盖通过设置选字体、
+紧凑预览实时采用覆盖字体，以及清除后回到主题字体。
+双平台源码验收首轮成功，用时 11 分钟，包含 Linux X11、两端 Wayland 和 Windows
+x64 的实际功能检查。证据归档 `host-font-source-d9e5c72e.zip` 的 SHA-256 为
+`d79a44bbb9169b123bb8a2fb64e5a26e7a99d4dc0583d797504fdbedd264ee71`。
+[产品验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47731343639)
+
 #### 组件库发布入口和中断演练
 
 组件库审计提交 `3f23fde` 增加了手动 Release workflow。它只接受默认分支上固定
