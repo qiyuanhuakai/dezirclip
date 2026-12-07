@@ -17,13 +17,24 @@ import { nativeWriterTimeoutMs, waitForNativeProcess } from "./native-process-de
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 
-test("a Git-sourced Deziro UI dependency retains its workspace path in the lockfile", () => {
+test("the Deziro UI dependency has a complete pnpm resolution", () => {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  const revision = deziroReactRevision(manifest.dependencies["@deziro/ui-react"]);
-  if (revision === null) return;
-
+  const dependency = manifest.dependencies["@deziro/ui-react"];
+  const revision = deziroReactRevision(dependency);
   const lock = readFileSync(join(root, "pnpm-lock.yaml"), "utf8");
-  assert.equal(ensureDeziroReactLockPath(lock, revision), lock);
+  if (revision !== null) {
+    assert.equal(ensureDeziroReactLockPath(lock, revision), lock);
+    return;
+  }
+
+  const release = /^https:\/\/github\.com\/qiyuanhuakai\/deziro-ui\/releases\/download\/v(\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?)\/deziro-ui-react-\1\.tgz$/.exec(dependency);
+  assert.ok(release, "expected a React tarball for the matching Deziro UI release tag");
+  const entries = lock.split(/\r?\n/);
+  const index = entries.indexOf(`  '@deziro/ui-react@${dependency}':`);
+  assert.ok(index >= 0, "missing the tarball package entry in the lockfile");
+  assert.match(entries[index + 1], /\bintegrity: sha512-[A-Za-z0-9+/]{86}==[,}]/);
+  assert.ok(entries[index + 1].includes(`tarball: ${dependency}}`));
+  assert.equal(entries[index + 2].trim(), `version: ${release[1]}`);
 });
 
 test("the Deziro React pin normalizes the pnpm Git subpackage resolution", () => {
