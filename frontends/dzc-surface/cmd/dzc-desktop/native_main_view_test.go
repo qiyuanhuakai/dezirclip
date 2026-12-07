@@ -405,6 +405,12 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 	if view.HasText("Details from the authorized reveal") || !view.HasText(hiddenLabel) {
 		t.Fatal("card retained revealed content after focus loss cleared protected rows")
 	}
+	window.session = t.Context()
+	window.rowAction(window.history.Row(0), window.history.Generation(), history.Copy)
+	view.Frame()
+	if !view.HasText("Reveal the sensitive entry first") {
+		t.Fatal("the concealed entry's copy denial was not published to the retained view")
+	}
 }
 
 func TestNativeEmojiAutomaticallyReachesFinalChoices(t *testing.T) {

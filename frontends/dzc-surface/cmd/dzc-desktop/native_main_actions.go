@@ -54,6 +54,7 @@ func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, act
 	reveal := nativeConcealed(row) && action.NeedsContent()
 	if reveal && !n.canUseProtectedRow(row) {
 		n.notice = n.text("privacy_reveal_first", "Reveal the sensitive entry first")
+		n.syncNativeView()
 		return
 	}
 	n.startRowAction(ref, action, reveal, false)
