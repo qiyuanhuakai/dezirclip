@@ -52,3 +52,74 @@ func TestQRDialogClearsItsDecodedImage(t *testing.T) {
 		t.Fatal("closing the adapter retained the image or controller result")
 	}
 }
+
+func TestQRDialogCloseRemainsClickableAfterStaleCopyInCompactWindow(t *testing.T) {
+	const width, height = 300, 280
+	const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>"
+	const message = "Could not copy this QR code. Reopen the preview and try again."
+	form := NewQRDialog(qrpreview.New(t.Context(), protocol.DesktopEntryParams{Id: 17, ServiceInstanceId: "host"}))
+	defer form.Close()
+	posted := make(chan func(), 1)
+	await := func() {
+		t.Helper()
+		select {
+		case apply := <-posted:
+			apply()
+		case <-time.After(3 * time.Second):
+			t.Fatal("QR operation did not post its result")
+		}
+	}
+	form.Load(func(context.Context, protocol.DesktopEntryParams) (protocol.DesktopQrPreview, error) {
+		return protocol.DesktopQrPreview{
+			Image:   "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)),
+			Summary: "Clipboard entry preview\nwith two lines", ContentSha256: "previous-digest",
+		}, nil
+	}, func(apply func()) { posted <- apply })
+	text := func(key string, _ ...string) string {
+		switch key {
+		case "native_qr_code":
+			return "QR code"
+		case "native_qr_copy_svg":
+			return "Copy SVG"
+		case "native_qr_copy_failed":
+			return message
+		case "common_close":
+			return "Close"
+		}
+		return key
+	}
+	view := ui.NewTester(func() {
+		c := ui.Current()
+		kit := uikit.Kit{}
+		kit.Apply(c)
+		form.View(c, kit, text, false, func() {
+			if !form.Controller.Copy(func(context.Context, protocol.DesktopQrCopyParams) error {
+				return qrpreview.ErrChanged
+			}, func(apply func()) {
+				posted <- func() { apply(); form.Publish() }
+			}) {
+				t.Error("the loaded QR preview did not request a copy")
+			}
+		})
+	}, width, height)
+	await()
+	view.Frame()
+	copyButton, found := view.Find("Copy SVG")
+	if !found || copyButton.Center().Y >= height {
+		t.Fatalf("copy is unavailable before feedback: %+v", copyButton)
+	}
+	view.ClickAt(copyButton.Center())
+	await()
+	view.Frame()
+	if form.Controller.State().Feedback != qrpreview.Changed || form.Controller.CanCopy() || !view.HasText(message) {
+		t.Fatal("stale copy should show an error and disable subsequent copies")
+	}
+	closeButton, found := view.Find("Close")
+	if !found || closeButton.X < 0 || closeButton.Y < 0 || closeButton.X+closeButton.W > width || closeButton.Y+closeButton.H > height {
+		t.Fatalf("stale copy feedback moved the Close button outside the viewport: %+v", closeButton)
+	}
+	view.ClickAt(closeButton.Center())
+	if form.Open() {
+		t.Fatal("clicking Close did not dismiss the dialog")
+	}
+}
