@@ -156,6 +156,19 @@
     animation: var(--settings-panel-entrance, none) !important;
   }
 
+  :root[data-deziro-preset-semantic] .settings-view[data-deziro-preset-settings] .numeric-input {
+    background-color: var(--settings-numeric-fill) !important;
+    border-color: var(--settings-numeric-border) !important;
+    border-radius: var(--settings-numeric-radius) !important;
+    box-shadow: var(--settings-numeric-shadow) !important;
+    transition: border-color var(--settings-numeric-duration) ease, box-shadow var(--settings-numeric-duration) ease !important;
+  }
+
+  :root[data-deziro-preset-semantic] .settings-view[data-deziro-preset-settings] .numeric-input:focus {
+    border-color: var(--settings-numeric-focus-border) !important;
+    box-shadow: var(--settings-numeric-focus-shadow) !important;
+  }
+
   .settings-view[data-settings-theme] .settings-layout :is(.settings-pane--cols-2, .settings-pane--cols-3) .group-content:not([hidden]) {
     display: grid;
     align-items: start;
