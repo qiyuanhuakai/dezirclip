@@ -4,14 +4,15 @@ import { createProfileMoveController } from "../../controller/profileMove";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { SettingsTheme } from "../../hooks/settingsTheme";
 import { displayPath } from "../../utils/displayPath";
-import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Download, Upload } from "lucide-react";
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
 import { SettingsSectionCard } from "../SettingsSectionCard";
-import { SettingsDataPath, SettingsDataAction } from "@deziro/ui-react/components/SettingsData";
-import { DialogActions, type DialogActionsProps } from "@deziro/ui-react/dialog";
-import { BackupChoices, BackupDialog as BackupSurface, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
+import { Button, type ButtonProps } from "@deziro/ui-react/controls";
+import { DialogActions, DialogView, type DialogActionsProps } from "@deziro/ui-react/dialog";
+import { BackupChoices, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
 
 import { beginPrivacyAccess, getMainPageStamp, getPrivacyHostInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
@@ -35,6 +36,14 @@ interface ImportModalProps {
     onComplete: (receipt: BackupImportReceipt) => void;
 }
 
+function DataAction({ icon, children, ...props }: ButtonProps & { icon?: "export" | "import" }) {
+    return <Button className="btn-icon btn-icon-data-action" {...props}>
+        {icon === "export" && <Download size={14} aria-hidden="true" />}
+        {icon === "import" && <Upload size={14} aria-hidden="true" />}
+        <span>{children}</span>
+    </Button>;
+}
+
 function BackupDialog({ title, busy, onClose, actions, children }: {
     title: string; busy: boolean; onClose: () => void;
     actions: Omit<DialogActionsProps, "busy" | "classes">;
@@ -42,11 +51,17 @@ function BackupDialog({ title, busy, onClose, actions, children }: {
 }) {
     const theme = useContext(SettingsTheme);
     const appearance = theme === "macos" ? "sheet" : theme === "liquid-glass" ? "glass" : theme ? "plain" : undefined;
-    return <BackupSurface title={title} busy={busy} onClose={onClose} appearance={appearance}
-        footer={<DialogActions {...actions} busy={busy}
-            classes={{ root: "data-modal-actions", cancel: "data-btn data-btn-cancel", confirm: "data-btn data-btn-primary" }} />}>
-        {children}
-    </BackupSurface>;
+    const heading = useRef<HTMLHeadingElement>(null);
+
+    return <DialogView className="data-modal-overlay" data-backup-appearance={appearance}
+        initialFocus={heading} busy={busy} dismissOnBackdrop onDismiss={onClose}>
+        {titleId => <div className="data-modal-content">
+            <h2 ref={heading} className="data-modal-title" id={titleId} tabIndex={-1}>{title}</h2>
+            <div className="data-modal-body">{children}</div>
+            <DialogActions {...actions} busy={busy}
+                classes={{ root: "data-modal-actions", cancel: "data-btn data-btn-cancel", confirm: "data-btn data-btn-primary" }} />
+        </div>}
+    </DialogView>;
 }
 
 const ExportModal = ({ t, onClose, onComplete }: ExportModalProps) => {
@@ -242,40 +257,39 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
         });
     };
 
+    const currentPath = displayPath(receipt?.path ?? dataPath);
+
     return (
         <>
             <SettingsSectionCard title={t("data_management")} collapsed={collapsed} onToggle={onToggle}>
-                <SettingsDataPath label={t("data_path")} path={displayPath(receipt?.path ?? dataPath)}>
-                    {receipt ? (
-                        <SettingsDataAction disabled={busy} onClick={profile.retryRestart}>
-                            {t("common_retry")}
-                        </SettingsDataAction>
-                    ) : <>
-                        <SettingsDataAction disabled={!dataPath || backupDisabled || backupDialog !== null}
-                            onClick={changeDirectory}>
-                            {t("change_app")}
-                        </SettingsDataAction>
-                        <SettingsDataAction disabled={!dataPath || checking || busy} onClick={profile.openFolder}>
-                            {t("open_folder")}
-                        </SettingsDataAction>
-                    </>}
-                </SettingsDataPath>
+                <div className="setting-item column no-border">
+                    <div className="data-path-header">
+                        <span className="item-label data-path-label">{t("data_path")}</span>
+                        <div className="data-path-actions">
+                            {receipt ? (
+                                <DataAction disabled={busy} onClick={profile.retryRestart}>{t("common_retry")}</DataAction>
+                            ) : <>
+                                <DataAction disabled={!dataPath || backupDisabled || backupDialog !== null}
+                                    onClick={changeDirectory}>{t("change_app")}</DataAction>
+                                <DataAction disabled={!dataPath || checking || busy}
+                                    onClick={profile.openFolder}>{t("open_folder")}</DataAction>
+                            </>}
+                        </div>
+                    </div>
+                    <div className="data-panel" title={currentPath}>{currentPath}</div>
+                </div>
                 {busy && <p className="settings-value" role="status">{t("processing")}</p>}
                 {receipt && !busy && !profileError &&
                     <p className="settings-value" role="status">{t("data_move_retry")}</p>}
                 {profileError && <p className="data-error" role="alert">{profileError}</p>}
 
                 <div className="data-actions-row">
-                    <SettingsDataAction icon="export" disabled={backupDisabled}
-                        onClick={() => openBackup("export")}
-                    >
+                    <DataAction icon="export" disabled={backupDisabled} onClick={() => openBackup("export")}>
                         {t("data.export.title")}
-                    </SettingsDataAction>
-                    <SettingsDataAction icon="import" disabled={backupDisabled}
-                        onClick={() => openBackup("import")}
-                    >
+                    </DataAction>
+                    <DataAction icon="import" disabled={backupDisabled} onClick={() => openBackup("import")}>
                         {t("data.import.title")}
-                    </SettingsDataAction>
+                    </DataAction>
                 </div>
                 {privateSession && <p className="settings-value">{t("native_backup_private")}</p>}
                 {completionText && <p className="settings-value" role="status">{completionText}</p>}

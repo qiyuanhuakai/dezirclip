@@ -5,6 +5,12 @@
   margin: 0;
 }
 
+.settings-view .deziro-slider {
+  width: 100%;
+  cursor: pointer;
+  accent-color: var(--accent-color);
+}
+
 .settings-view :is(.settings-capture-actions, .settings-capture-status) .settings-action:disabled {
   opacity: .5;
 }

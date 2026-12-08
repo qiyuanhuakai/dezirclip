@@ -2,7 +2,7 @@ import { createGeneralPreferences } from "../../controller/generalPreferences";
 import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { arrowKeySelectionSetting } from "../../../../shared/protocol/settings";
 import { SettingsField, SettingsToggle } from "../SettingsFields";
-import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
+import { Slider } from "@deziro/ui-react/controls";
 import { NumberField } from "@deziro/ui-react/components/TextField";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode } from "react";
@@ -251,7 +251,7 @@ const GeneralSettingsGroup = ({
                             <span className="item-label">{t('sound_volume') || "Sound Volume"}</span>
                             <span className="item-desc">{soundVolume}%</span>
                         </div>
-                        <SettingsSlider
+                        <Slider
                             min={0}
                             max={100}
                             step="1"

@@ -1,6 +1,6 @@
 import { fontMainSetting, fontMonoSetting } from "../../../../shared/protocol/settings";
 import { SettingsField, SettingsToggleField } from "../SettingsFields";
-import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
+import { Slider } from "@deziro/ui-react/controls";
 import { ChoiceButtons } from "@deziro/ui-react/patterns";
 import { SettingHelp } from "../SettingHelp";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
@@ -250,7 +250,7 @@ const AppearanceSettingsGroup = ({
                         {clipboardItemFontSize}px
                     </span>
                 </div>
-                <SettingsSlider
+                <Slider
                     aria-label={t('clipboard_item_font_size')}
                     aria-valuetext={`${clipboardItemFontSize}px`}
                     min={11}
@@ -275,7 +275,7 @@ const AppearanceSettingsGroup = ({
                         {clipboardTagFontSize}px
                     </span>
                 </div>
-                <SettingsSlider
+                <Slider
                     aria-label={t('clipboard_tag_font_size')}
                     aria-valuetext={`${clipboardTagFontSize}px`}
                     min={8}
@@ -334,7 +334,7 @@ const AppearanceSettingsGroup = ({
                     </div>
                     <span className="settings-range-value">{draftPreviewOpacity ?? previewPreferences.opacity}%</span>
                 </div>
-                <SettingsSlider id="preview-opacity" min={0} max={100}
+                <Slider id="preview-opacity" min={0} max={100}
                     aria-label={t("preview_opacity")} value={draftPreviewOpacity ?? previewPreferences.opacity}
                     aria-valuetext={`${draftPreviewOpacity ?? previewPreferences.opacity}%`}
                     disabled={!previewReady}
@@ -355,7 +355,7 @@ const AppearanceSettingsGroup = ({
                                     <span className="item-label">{t('background_opacity')}</span>
                                     <span className="settings-range-value">{customBackgroundOpacity}%</span>
                                 </div>
-                                <SettingsSlider
+                                <Slider
                                     aria-label={t('background_opacity')}
                                     aria-valuetext={`${customBackgroundOpacity}%`}
                                     min={0}
@@ -377,7 +377,7 @@ const AppearanceSettingsGroup = ({
                             <span className="item-label">{t('surface_opacity') || '界面底板透明度'}</span>
                             <span className="settings-range-value">{surfaceOpacity}%</span>
                         </div>
-                        <SettingsSlider
+                        <Slider
                             aria-label={t('surface_opacity')}
                             aria-valuetext={`${surfaceOpacity}%`}
                             min={0}
