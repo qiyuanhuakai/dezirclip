@@ -480,6 +480,72 @@ func TestNativeSettingsKeepPresentationAcrossPrivacyEpochChanges(t *testing.T) {
 	}
 }
 
+func TestNativeHistoryScrollsToTopWhenClearedSearchPageArrives(t *testing.T) {
+	const filtered = "r8entry0082"
+	session, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	state := protocol.RuntimeState{ServiceInstanceId: "fixture"}
+	n := nativeMain{
+		theme: "mica", mode: "light", session: session, query: filtered,
+		preferences: map[string]string{"app.language": "en", "app.compact_mode": "true"},
+	}
+	row := func(id int64) protocol.DesktopEntry {
+		return protocol.DesktopEntry{Id: id, Preview: "History row", ContentType: "text", SourceApp: "Editor"}
+	}
+	n.history.Reset(state, history.Filter{Query: filtered})
+	setHistoryRows(&n.history, []protocol.DesktopEntry{row(82)})
+	view := ui.NewTester(n.view, 360, 400)
+	view.Frame()
+	if first, _ := n.list.List.Visible(); first != 0 || n.history.Count() != 1 || n.history.IDAt(0) != 82 {
+		t.Fatal("expected the filtered row before clearing the search")
+	}
+
+	// Hold the read until the renderer has processed the empty frame.
+	n.showSettings = true
+	n.setClipboardQuery("")
+	n.editQuery(false)
+	n.showSettings = false
+	view.Frame()
+	if n.history.Count() != 0 {
+		t.Fatal("clearing the query should retire the old result immediately")
+	}
+
+	_, request, started := n.history.BeginRead(session, false)
+	if !started || request.Filter().Query != "" || request.Offset() != 0 {
+		t.Fatal("expected the first unfiltered page after clearing the query")
+	}
+	rows := make([]protocol.DesktopEntry, 0, 40)
+	for id := int64(112); id >= 73; id-- {
+		rows = append(rows, row(id))
+	}
+	if !n.finishHistoryRead(request, history.Page{State: state, Rows: rows, Total: 40}, nil) {
+		t.Fatal("expected the first page to commit to the visible view")
+	}
+	view.Frame()
+	if first, _ := n.list.List.Visible(); first != 0 {
+		t.Fatalf("first visible result after clearing the filter = %d, want 0", first)
+	}
+
+	n.list.List.ScrollTo(10, s.Start)
+	view.Frame()
+	beforeRefresh, _ := n.list.List.Visible()
+	if beforeRefresh == 0 {
+		t.Fatal("expected a scrolled viewport before refreshing history")
+	}
+	n.history.Reflow(state, nil)
+	_, request, started = n.history.BeginRead(session, false)
+	if !started || !request.ReplacesRange() {
+		t.Fatal("expected to refresh the retained history range")
+	}
+	if !n.finishHistoryRead(request, history.Page{State: state, Rows: rows, Total: 40}, nil) {
+		t.Fatal("expected the retained history refresh to commit")
+	}
+	view.Frame()
+	if first, _ := n.list.List.Visible(); first != beforeRefresh {
+		t.Fatalf("first visible result after refreshing = %d, want %d", first, beforeRefresh)
+	}
+}
+
 func fixtureScroll(t *testing.T, offset float32) *ui.ScrollState {
 	t.Helper()
 	scroll := ui.NewScrollState()

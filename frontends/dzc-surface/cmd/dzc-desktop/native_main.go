@@ -67,6 +67,7 @@ type nativeMain struct {
 	tagColorRevision      uint64
 	list                  patterns.VirtualListState
 	historyScroll         *ui.ScrollState
+	resetScrollOnRead     bool
 	presentation          *nativePresentation
 	searchWheel           float32
 	towardsTop            time.Time
@@ -171,6 +172,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.session = nil
 	n.privacySession.Retire()
 	n.history.Retire()
+	n.resetScrollOnRead = false
 	n.cardMedia.Invalidate(nil)
 	n.cardMedia = preview.Cache[nativeCardKey, nativeCardMedia]{}
 	n.ocr.Reset()
@@ -479,6 +481,12 @@ func (n *nativeMain) finishHistoryRead(request history.Request, page history.Pag
 	covered := n.historyCovered()
 	switch n.history.Finish(request, page, err, covered) {
 	case history.ReadCommitted:
+		if n.resetScrollOnRead && request.Offset() == 0 && !request.ReplacesRange() {
+			// The loading frame can consume the earlier reset before the
+			// viewport receives the first rows for the new filter.
+			n.list.Reset()
+			n.resetScrollOnRead = false
+		}
 		n.syncHistoryView()
 		n.revealWhenReady()
 		return !covered
@@ -633,6 +641,7 @@ func (n *nativeMain) editQuery(composing bool) {
 		return
 	}
 	n.resetPreviewSelection()
+	n.resetScrollOnRead = true
 	n.list.Reset()
 	n.syncHistoryView()
 	if change == history.FilterReadNow {
