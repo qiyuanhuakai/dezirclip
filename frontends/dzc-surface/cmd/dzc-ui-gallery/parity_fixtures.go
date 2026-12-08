@@ -8,7 +8,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
 func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool {
@@ -101,7 +100,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		})
 	case "emoji-favorites":
 		windowSize := c.Size()
-		padding := presets.Select(g.theme, g.mode).ShowcasePadding()
+		padding := g.fixturePadding()
 		options := uikit.EmojiFavoritesOptions{
 			ContentWidth: func() float32 { return windowSize.Get().Width - padding[1] - padding[3] },
 			Count:        func() int { return 1 },

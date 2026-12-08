@@ -46,6 +46,18 @@ type gallery struct {
 	bindings                            []string
 }
 
+// fixturePadding matches the Web gallery layout in both color modes.
+func (g *gallery) fixturePadding() [4]float32 {
+	switch g.theme {
+	case "retro":
+		return [4]float32{22, 22, 20, 22}
+	case "liquid-glass", "macos", "scifi":
+		return [4]float32{21, 21, 20, 21}
+	default:
+		return [4]float32{20, 20, 20, 20}
+	}
+}
+
 func (g *gallery) view() {
 	c := ui.Current()
 	preset := presets.Select(g.theme, g.mode)
@@ -63,7 +75,7 @@ func (g *gallery) view() {
 		g.characterPanelFixture(c, kit)
 		return
 	}
-	padding := preset.ShowcasePadding()
+	padding := g.fixturePadding()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(14), s.Background(s.Palette.Background),
 		s.Padding(padding[0], padding[1:]...)).Children(func() {
 		if g.fixture == "gallery" {
@@ -234,7 +246,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		kit.EmojiTabs(c, "Emoji", "Favorites", ui.NewSignal(g.state == "favorites"), nil, nil)
 	case "emoji-grid":
 		size := c.Size()
-		padding := presets.Select(g.theme, g.mode).ShowcasePadding()
+		padding := g.fixturePadding()
 		groups := []uikit.CharacterGroup{{Label: "Frequently used", Choices: []uikit.CharacterChoice{
 				{Value: "😀"}, {Value: "😄"}, {Value: "😂"}, {Value: "🤣"}, {Value: "😊"}, {Value: "😍"},
 				{Value: "😘"}, {Value: "😎"}, {Value: "🤔"}, {Value: "🔥"}, {Value: "✨"}, {Value: "👌"},

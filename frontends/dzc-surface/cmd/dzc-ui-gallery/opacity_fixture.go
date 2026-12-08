@@ -16,7 +16,7 @@ func (g *gallery) opacityFixture(c *ui.Context, preset presets.Preset) {
 	palette := *c.Theme()
 	palette.Background = s.Hex("#6c6c6c")
 	c.SetTheme(&palette)
-	padding := preset.ShowcasePadding()
+	padding := g.fixturePadding()
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(preset.WindowBackground(opacity))).Children(func() {
 		kit.WindowContent(c, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(padding[0], padding[1:]...), s.Gap(16), s.Align(s.Start)).Children(func() {
