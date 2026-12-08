@@ -1,9 +1,9 @@
+import { Camera } from "lucide-react";
+import { Button } from "@deziro/ui-react/controls";
+import { ChoiceButtons, StatusActions } from "@deziro/ui-react/patterns";
 import { createToolSettings, readToolPreferences } from "../../controller/toolSettings";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
-import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
-import { CaptureEngineStatus, CaptureSettingsActions, CaptureSettingsHeading } from "@deziro/ui-react/components/SettingsCapture";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useCallback, useEffect, useState, type ComponentType, useSyncExternalStore } from "react";
 import type { LabelWithHintProps, SettingsPanelProps } from "../SettingsPanel.types";
@@ -81,6 +81,9 @@ const ToolsCaptureSection = ({
     const capturing = state.capture.busy;
     const openingQuickPaste = state.quickPaste.busy;
     const quickPasteError = state.quickPaste.error !== null;
+    const ocrStatus = ocrLoadFailed ? t("ocr_engine_check_failed") : ocrEngineInfo
+        ? `${ocrEngineInfo.engine_name} (${t(ocrEngineInfo.available ? "ocr_engine_available" : "ocr_engine_unavailable")})`
+        : t("common_loading");
 
     const captureNow = (command: "show_region_selector" | "capture_full_screen") => {
         const stamp = getMainPageStamp();
@@ -135,7 +138,9 @@ const ToolsCaptureSection = ({
 
     return (
         <>
-            <CaptureSettingsHeading label={t("capture_settings")} />
+            <div className="setting-item settings-section-title">
+                <div className="item-label-group"><span className="item-label">{t("capture_settings")}</span></div>
+            </div>
             {screenshotHint && <p className="settings-description">{t(screenshotHint)}</p>}
             {screenshotAvailable && <>
             <div className="setting-item">
@@ -150,9 +155,18 @@ const ToolsCaptureSection = ({
                 {portalScreenshot && !portalShortcuts && <p className="settings-description">
                     {t("wayland_screenshot_launchers").replace("{full}", "dezirclip --screenshot").replace("{region}", "dezirclip --screenshot-region")}
                 </p>}
-                <CaptureSettingsActions label={t("capture_now")} region={t("capture_region_now")} full={t("capture_full_now")}
-                    disabled={capturing} error={captureError} onRegion={() => void captureNow("show_region_selector")}
-                    onFull={() => void captureNow("capture_full_screen")} />
+                <div className="setting-item setting-item--detail settings-capture-actions">
+                    <div className="item-label-group"><span className="item-label">{t("capture_now")}</span></div>
+                    <div className="setting-btn-group">
+                        <Button className="btn-icon settings-action" disabled={capturing} onClick={() => captureNow("show_region_selector")}>
+                            <Camera size={14} aria-hidden="true" />{t("capture_region_now")}
+                        </Button>
+                        <Button className="btn-icon settings-action" disabled={capturing} onClick={() => captureNow("capture_full_screen")}>
+                            <Camera size={14} aria-hidden="true" />{t("capture_full_now")}
+                        </Button>
+                    </div>
+                    {captureError && <p role="alert" className="hotkey-recording-error">{captureError}</p>}
+                </div>
             </>}
             </>}
             <NativeFeatureBoundary t={t} available={quickCopy}>
@@ -165,16 +179,16 @@ const ToolsCaptureSection = ({
                 {t("wayland_quick_paste_launcher").replace("{command}", "dezirclip --quick-paste")}
             </p>}
             {hotkeyError && <p role="alert" className="hotkey-recording-error">{hotkeyError}</p>}
-            {quickPasteEnabled && quickCopy && <SettingsField className="settings-capture-actions" detail>
-                <button type="button" className="btn-icon settings-action" disabled={openingQuickPaste} onClick={() => void openQuickPaste()}>
+            {quickPasteEnabled && quickCopy && <div className="setting-item setting-item--detail settings-capture-actions">
+                <Button className="btn-icon settings-action" disabled={openingQuickPaste} onClick={openQuickPaste}>
                     {t("open_quick_paste")}
-                </button>
+                </Button>
                 {quickPasteError && <p role="alert" className="settings-description">{t("quick_paste_open_failed")}</p>}
-            </SettingsField>}
+            </div>}
             {quickPasteEnabled && desktopInteractions && <QuickPasteRendererSetting t={t} renderer={quickPasteRenderer} />}
             {quickPasteEnabled && <div className="setting-item">
                 <span className="item-label">{t(quickPasteLayoutSetting.labelKey)}</span>
-                <SettingsChoices label={t(quickPasteLayoutSetting.labelKey)} value={quickPasteLayout}
+                <ChoiceButtons appearance="desktop" label={t(quickPasteLayoutSetting.labelKey)} value={quickPasteLayout}
                     options={quickPasteLayoutSetting.values.map(value => ({ value, label: t(quickPasteLayoutSetting.optionLabelKeys[value]) }))}
                     onChange={value => { void saveAppSetting(quickPasteLayoutSetting.key.slice("app.".length), value); }} />
             </div>}
@@ -190,7 +204,7 @@ const ToolsCaptureSection = ({
                     const value = appSettings[`app.${key}`];
                     return <div className="setting-item" key={key}>
                         <span className="item-label">{t(key)}</span>
-                        <SettingsChoices label={t(key)} value={options.some(item => item.value === value) ? value : String(fallback)}
+                        <ChoiceButtons appearance="desktop" label={t(key)} value={options.some(item => item.value === value) ? value : String(fallback)}
                             options={options} onChange={next => { void saveAppSetting(key, next); }} />
                     </div>;
                  })}
@@ -200,11 +214,16 @@ const ToolsCaptureSection = ({
                 <SettingsToggle aria-label={t("ocr_enabled")} checked={ocrEnabled}
                     onChange={(e) => { void saveAppSetting("ocr_enabled", String(e.target.checked)); }} />
             </div>
-            <CaptureEngineStatus label={t("ocr_status_label")} available={!ocrLoadFailed && Boolean(ocrEngineInfo?.available)}
-                status={ocrLoadFailed ? t("ocr_engine_check_failed") : ocrEngineInfo
-                    ? `${ocrEngineInfo.engine_name} (${t(ocrEngineInfo.available ? "ocr_engine_available" : "ocr_engine_unavailable")})`
-                    : t("common_loading")}
-                retry={ocrLoading ? t("processing") : t("common_retry")} disabled={ocrLoading} onRetry={() => refreshOcrEngineInfo(true)} />
+            <div className="setting-item settings-capture-status">
+                <div className="item-label-group"><span className="item-label">{t("ocr_status_label")}</span></div>
+                <StatusActions className="tools-engine-status-actions" status={ocrStatus}
+                    positive={!ocrLoadFailed && Boolean(ocrEngineInfo?.available)}>
+                    <Button className="btn-icon settings-action settings-action--compact" disabled={ocrLoading}
+                        onClick={() => refreshOcrEngineInfo(true)}>
+                        {ocrLoading ? t("processing") : t("common_retry")}
+                    </Button>
+                </StatusActions>
+            </div>
         </>
     );
 };

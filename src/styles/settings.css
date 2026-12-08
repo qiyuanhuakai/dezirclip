@@ -1,6 +1,15 @@
 @import "@deziro/ui-react/styles/components/data-settings.css";
 @import "@deziro/ui-react/styles/components/settings.css";
 
+.settings-view :is(.settings-capture-actions, .settings-capture-status) .settings-action:disabled {
+  opacity: .5;
+}
+
+.settings-view .setting-item.quick-paste-renderer-setting > .settings-value {
+  flex: 0 1 auto;
+  color: var(--dc-text-secondary);
+}
+
 .privacy-session-section .switch .cb {
   position: absolute;
   inset: 0;

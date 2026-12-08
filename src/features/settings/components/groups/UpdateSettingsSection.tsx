@@ -1,6 +1,6 @@
 import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
 import { SettingsField } from "@deziro/ui-react/components/SettingsField";
-import { SettingsChoices } from "@deziro/ui-react/components/SettingsChoices";
+import { ChoiceButtons } from "@deziro/ui-react/patterns";
 import { Suspense, lazy, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { SettingHelp, SettingsLabel } from "../SettingHelp";
 import SettingsDisclosure from "@deziro/ui-react/components/SettingsDisclosure";
@@ -53,7 +53,7 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
             <SettingsField className="update-channel-row">
                 <SettingsLabel label={t(updateChannelSetting.labelKey)} hintKey={updateChannelSetting.labelKey}
                     hint={t(state.channel === "stable" ? "updater_stable_hint" : "updater_preview_hint")} />
-                <SettingsChoices segmented label={t(updateChannelSetting.labelKey)} value={state.channel} disabled={disabled}
+                <ChoiceButtons appearance="desktop" segmented label={t(updateChannelSetting.labelKey)} value={state.channel} disabled={disabled}
                     options={updateChannelSetting.values.map(value => ({ value, label: t(updateChannelSetting.optionLabelKeys[value]) }))}
                     onChange={channel => void updater.savePreference({ key: "channel", value: channel })} />
             </SettingsField>

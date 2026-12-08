@@ -1,5 +1,4 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { emit } from "@tauri-apps/api/event";
@@ -14,10 +13,10 @@ interface RendererProps {
 
 export default function QuickPasteRendererSetting(props: RendererProps) {
     if (import.meta.env.MODE === "mygo") {
-        return <SettingsField detail className="quick-paste-renderer-setting">
+        return <div className="setting-item setting-item--detail quick-paste-renderer-setting">
             <div className="item-label-group"><span className="item-label">{props.t("quick_paste_renderer")}</span></div>
             <span className="settings-value">MyGo Native</span>
-        </SettingsField>;
+        </div>;
     }
     return <SelectableRenderer {...props} />;
 }
