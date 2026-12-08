@@ -9,6 +9,7 @@ import { useSettingsLayout } from "../hooks/useSettingsLayout";
 import { DEFAULT_SETTINGS_GROUP, type SettingsGroupId } from "../utils/settingsLayout";
 import { settingsNavigation } from "../../../shared/lib/settingsNavigation";
 import "@deziro/ui-react/styles/preset-select.css";
+import "@deziro/ui-react/styles/preset-settings.css";
 import "../../../styles/settings.css";
 import "../../../styles/main-settings.css";
 import "../../../styles/main-settings-choices.css";

@@ -347,6 +347,7 @@ const AppMainContent = ({
         data-settings-theme={scopedTheme}
         data-settings-mode={scopedTheme ? appearanceMode : undefined}
         data-deziro-preset-select={scopedTheme}
+        data-deziro-preset-settings={scopedTheme}
         data-mode={scopedTheme ? appearanceMode : undefined}
         data-action-theme={scopedTheme}
         data-action-mode={scopedTheme ? appearanceMode : undefined}
