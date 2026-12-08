@@ -3,7 +3,7 @@ import { invoke } from '../../../shared/lib/desktopInvoke';
 import { desktopHistory } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
-import { ArrowDownWideNarrow, Check, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowDownWideNarrow, Check, ChevronDown, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import type { ClipboardEntry, Locale } from '../../../shared/types';
 import { errorMessage } from '../../../shared/lib/errorMessage';
 import { beginPrivacyAccess, getMainSettingsInstance, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
@@ -29,7 +29,7 @@ import EntryEditDialog from '../../clipboard/components/EntryEditDialog';
 import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controller/entryEdit';
 
 import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
-import { TagPickerTrigger, TagSearchField, TagToolbar, TagToolbarTitle } from "@deziro/ui-react/components/TagToolbar";
+import { TagSearchField } from "@deziro/ui-react/components/TagToolbar";
 import "@deziro/ui-react/styles/core.css";
 import "@deziro/ui-react/styles/components/item-context-menu.css";
 import "../../../styles/main-tag-manager.css";
@@ -339,16 +339,23 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
             {collapsed && <Control type="button" className={`${iconClass()} tag-manager-rail-add`} title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></Control>}
         </aside>}
         <section className="tag-manager-content" aria-label={selectedTag ?? t('tag_manager')}>
-            <TagToolbar>
-                {split ? <TagToolbarTitle label={selectedTag ?? t('tags')} />
-                    : <TagPickerTrigger ref={pickerButton} scoped={scoped} current={selectedTag ?? t("tags")}
+            <div className="tag-manager-toolbar">
+                {split ? <span className="tag-manager-current" title={selectedTag ?? t('tags')}>
+                    <Tag size={14} aria-hidden="true" /><span>{selectedTag ?? t('tags')}</span>
+                </span>
+                    : <Control ref={pickerButton} type="button" aria-haspopup="dialog"
+                        className={["tag-manager-current tag-manager-picker-trigger", !scoped && "btn-icon",
+                            !scoped && pickerOpen && "active"].filter(Boolean).join(" ")}
                         aria-label={`${t('tags')}: ${selectedTag ?? t('tags')}`} title={selectedTag ?? t('tags')}
                         aria-expanded={pickerOpen} aria-controls={pickerOpen ? pickerId : undefined}
                         onClick={() => { setMenuOpen(false); setPickerOpen(current => !current); }}
                         onKeyDown={event => {
                             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                             if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setMenuOpen(false); setPickerOpen(true); }
-                        }} />}
+                        }}>
+                        <Tag size={14} aria-hidden="true" /><span>{selectedTag ?? t("tags")}</span>
+                        <ChevronDown size={13} aria-hidden="true" />
+                    </Control>}
                 {!split && pickerOpen && <VirtualPicker id={pickerId} label={t('tag_search_label')} listLabel={t('tags')}
                     trigger={pickerButton} query={tagSearch} items={pickerItems} selected={selectedTag}
                     rowHeight={38} visibleRows={6} busy={library.metadataLoading || tagSearch !== debouncedTagSearch}
@@ -399,7 +406,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                     }}><MoreHorizontal size={17} /></Control>
                 {menuOpen && selectedTag && menuButton.current && <AnchoredMenu id={menuId} label={t('tag_actions')} anchor={menuButton.current}
                     options={menuOptions} align="end" appearance={scoped ? undefined : "desktop"} onDismiss={() => setMenuOpen(false)} onPick={pickMenuAction} />}
-            </TagToolbar>
+            </div>
             <TagSearchField variant="contents" scoped={scoped} ref={searchInput} value={library.query} maxLength={256} disabled={!selectedTag}
                     onChange={event => library.setQuery(event.target.value)} placeholder={t('tag_content_search')} aria-label={t('tag_content_search')}
                     onCompositionStart={() => library.setIsComposing(true)}
