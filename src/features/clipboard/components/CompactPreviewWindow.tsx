@@ -24,7 +24,7 @@ import { isPinnedPreviewLabel } from "../../../shared/lib/previewWindowLabels";
 import { usePreviewPreferences } from "../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../shared/lib/previewPreferenceClient";
 import { PreviewToolbar, PreviewResizeHandles, type PreviewZoom } from "./PreviewToolbar";
-import { PreviewImage } from "./PreviewImage";
+import { ImageViewer } from "@deziro/ui-react/patterns";
 import { PinnedVideoPreview } from "./PinnedVideoPreview";
 import { translations } from "../../../locales";
 
@@ -282,9 +282,9 @@ const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: bo
         }
         if (singleMediaSource) {
             const bounds = previewBoundsRef.current;
-            return <PreviewImage src={singleMediaSource} zoom={pinned ? zoom : "fit"} onZoomChange={setZoom}
-                hoverBounds={pinned && presented ? undefined : { width: bounds.mediaWidth, height: bounds.mediaHeight }}
-                onFitZoom={setFitZoom} onLoad={() => requestResizeRef.current?.()} />;
+            return <ImageViewer src={singleMediaSource} alt="" appearance="desktop" zoom={pinned ? zoom : "fit"} onZoomChange={setZoom}
+                viewportBounds={pinned && presented ? undefined : { width: bounds.mediaWidth, height: bounds.mediaHeight }}
+                onFitZoom={setFitZoom} onReady={() => requestResizeRef.current?.()} />;
         }
         if (["file", "files", "video"].includes(payload.contentType)) {
             return <ClipboardAttachments fileLabel={translations[payload.language ?? "zh"].type_file}
