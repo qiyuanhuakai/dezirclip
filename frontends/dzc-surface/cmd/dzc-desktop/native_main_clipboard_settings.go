@@ -16,6 +16,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 const nativePasteMethodKey = "app.paste_method"
@@ -266,6 +267,19 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 		if recipe := n.portableThemeKit(); recipe != nil {
 			recipe.CommitField(c, draft, controls.FieldOptions{Label: label}, busy.Get, commit).
 				Style(s.Width(112), s.TextAlign(s.End))
+			return
+		}
+		if n.importedTheme == nil {
+			controls.CommitNumberField(c, draft, controls.NumberFieldOptions{
+				Label: label, Appearance: nativerecipes.NumberField(n.themeBase(), n.mode),
+				InterfaceFont: nativeInterfaceFont(n.preferences),
+				SurfaceOpacity: func() int {
+					if presentation := n.presentation; presentation != nil {
+						return presentation.surface.Get().opacity
+					}
+					return n.currentSurfaceOpacity()
+				},
+			}, busy.Get, commit).Style(s.Width(112))
 			return
 		}
 		kit.SettingsNumberField(c, draft, label, busy.Get, commit).Style(s.Width(112))
