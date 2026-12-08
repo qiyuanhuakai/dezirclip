@@ -554,6 +554,9 @@ try {
           { family: "Orchard Sans", is_mono: false, path: "" },
           { family: "Cinder Mono", is_mono: true, path: "" },
         ];
+        if (command === "list_transform_kinds") return [
+          { id: "to_uppercase", label_zh: "转大写", label_en: "To Uppercase" },
+        ];
         if (command === "get_application_catalog") {
           window.__dezirclipSmokeApplicationReads++;
           const defaults = { text: "", rich_text: "", image: "System Viewer", video: "", code: "", url: "" };
@@ -3014,7 +3017,26 @@ try {
     JSON.parse(localStorage.getItem("dezirclip_custom_themes_v1")).length,
     JSON.parse(localStorage.getItem("dezirclip_portable_themes_v2")).map(theme => theme.id),
   ]), [0, ["orchard-paper"]]);
-  console.log("Verified portable theme preview, cancellation, digest-bound import and scoped application");
+  await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  await pinnedHistoryCard.press("Shift+F10");
+  const readPortableMenuPaint = menu => menu.evaluate(popup => {
+    const scope = popup.closest("[data-deziro-theme]");
+    const paint = getComputedStyle(popup);
+    return [scope?.getAttribute("data-deziro-theme"), paint.backgroundColor, paint.borderRadius];
+  });
+  const portableMenuPaint = ["orchard-palette", "rgb(23, 40, 59)", "9px"];
+  assert.deepEqual(await readPortableMenuPaint(historyMenu), portableMenuPaint);
+  for (const branch of ["Text transformations", "Privacy management"]) {
+    await historyMenu.getByRole("menuitem", { name: branch, exact: true }).press("ArrowRight");
+    const submenu = page.getByRole("menu", { name: branch, exact: true });
+    assert.deepEqual(await readPortableMenuPaint(submenu), portableMenuPaint);
+    await page.keyboard.press("Escape");
+    await submenu.waitFor({ state: "detached" });
+  }
+  await page.keyboard.press("Escape");
+  await historyMenu.waitFor({ state: "detached" });
+  assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
+  console.log("Verified portable theme import and paint in both levels of the history context menu");
 
   for (const [pageName, windowLabel, pinned] of [
     ["quick-paste.html", "quick-paste", false],
@@ -3088,13 +3110,24 @@ try {
     }
   }
   assert.ok(updatePaint.size >= 6, "Built-in update confirmations must resolve distinct theme materials");
+  updateUrl.search = "?appearance-files=1&portable-theme-file=1&active-portable-theme=1";
+  for (const [mode, background] of [["light", "rgb(255, 255, 255)"], ["dark", "rgb(23, 40, 59)"]]) {
+    updateUrl.searchParams.set("update-mode", mode);
+    await openUpdateDialog();
+    assert.deepEqual(await updateConfirmation.evaluate(dialog => {
+      const scope = dialog.closest("[data-deziro-theme]");
+      return [scope?.getAttribute("data-deziro-theme"), scope?.getAttribute("data-mode"), getComputedStyle(dialog).backgroundColor];
+    }), ["orchard-palette", mode, background]);
+    await page.keyboard.press("Escape");
+    await updateConfirmation.waitFor({ state: "hidden" });
+  }
   updateUrl.search = "?main-shell=custom";
   await openUpdateDialog();
   assert.equal((await readUpdatePaint())[3], "23px");
   assert.equal(await updateConfirmation.evaluate(dialog => dialog.closest("[data-deziro-theme]") === null), true);
   await page.keyboard.press("Escape");
   await updateConfirmation.waitFor({ state: "hidden" });
-  console.log("Verified scoped update confirmations in twelve theme modes, keyboard cancellation and imported styles");
+  console.log("Verified built-in, portable and imported CSS update confirmations and keyboard cancellation");
 
   updateUrl.search = "?update-theme=mica&history-compact=1";
   await page.mouse.move(378, 498);

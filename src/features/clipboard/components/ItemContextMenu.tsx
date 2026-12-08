@@ -7,8 +7,8 @@ import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
 import { translations } from "../../../locales";
 import { usesEmailSharePortal } from "../../../shared/lib/desktopInvoke";
 import { PRIVACY_RULES_DESTINATION } from "../../../shared/lib/settingsNavigation";
-import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
-import type { BuiltinTheme } from "../../../shared/lib/themePackage";
+import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "@deziro/ui-react/styles/core.css";
@@ -42,7 +42,7 @@ export interface ItemContextMenuProps {
   onPasteOcr?: () => void;
   transformKinds?: TransformKindDto[];
   language?: "zh" | "en" | "tw";
-  theme?: BuiltinTheme;
+  theme?: string;
   ocrRunning?: boolean;
   ocrReady?: boolean;
   onPrivacyFeedback?: (action: PrivacyFeedbackAction) => void;
@@ -54,6 +54,7 @@ export function ItemContextMenu({
   ocrRunning = false, ocrReady, onPrivacyFeedback, theme,
 }: ItemContextMenuProps) {
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
+  const recipe = theme ? selectedThemeRecipe(theme, mode) : undefined;
   useLayoutEffect(restoreImportedThemeOrder, []);
   const labels = translations[language];
   const contentType = entry?.content_type;
@@ -106,15 +107,15 @@ export function ItemContextMenu({
     });
   }
   const menu = <ContextMenu anchor={anchor} point={point} label={labels.native_clipboard_history}
-    appearance={theme ? undefined : "desktop"} options={items} onPick={id => actions.get(id)?.()} onDismiss={onClose} />;
-  if (!theme) return menu;
+    appearance={recipe ? undefined : "desktop"} options={items} onPick={id => actions.get(id)?.()} onDismiss={onClose} />;
+  if (!recipe) return menu;
 
   return <OverlayPortal>
-    <div className="history-menu-scope"
+    <div className="history-menu-scope" data-builtin-menu={theme && isBuiltinTheme(theme) ? "" : undefined}
       onClick={event => event.stopPropagation()}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
       onWheel={event => event.stopPropagation()}>
-      <ThemeRoot theme={builtinThemeRecipe(theme, mode)} overrides={{ fontSize: undefined }}>
+      <ThemeRoot theme={recipe} overrides={{ fontSize: undefined }}>
         {menu}
       </ThemeRoot>
     </div>

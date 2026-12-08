@@ -1082,7 +1082,7 @@ const ClipboardItem = ({
                 <ItemContextMenu
                     anchor={contextMenuState.anchor}
                     point={contextMenuState.point}
-                    theme={scopedCard && isBuiltinTheme(theme) ? theme : undefined}
+                    theme={scopedCard ? theme : undefined}
                     entry={item}
                     onClose={closeContextMenu}
                     onCopy={(withFormat) => onCopy(!!withFormat, false)}

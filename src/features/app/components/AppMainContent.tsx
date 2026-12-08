@@ -360,7 +360,7 @@ const AppMainContent = ({
         <Suspense fallback={<div style={{ minHeight: "240px" }} />}>
           {(showSettings || settingsMounted) && (
             <SettingsVisibility.Provider value={showSettings}>
-              <SettingsTheme.Provider value={scopedTheme}>
+              <SettingsTheme.Provider value={scopedTheme ? theme : undefined}>
                 <OverlayHost>
                   <SettingsPanel {...settingsPanelProps} />
                 </OverlayHost>

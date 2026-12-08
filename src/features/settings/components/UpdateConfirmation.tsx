@@ -3,7 +3,7 @@ import { DialogView } from "@deziro/ui-react/dialog";
 import { ThemeRoot } from "@deziro/ui-react/theme";
 import { useContext, useId, useRef, useSyncExternalStore } from "react";
 import { SettingsTheme } from "../hooks/settingsTheme";
-import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { LegacyModalStyles } from "../../../shared/components/LegacyModalStyles";
 import "@deziro/ui-react/styles/core.css";
@@ -19,8 +19,9 @@ interface UpdateConfirmationProps {
 }
 
 export default function UpdateConfirmation({ title, message, cancelLabel, installLabel, onCancel, onConfirm }: UpdateConfirmationProps) {
-    const theme = useContext(SettingsTheme);
+    const selection = useContext(SettingsTheme);
     const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
+    const theme = selection ? selectedThemeRecipe(selection, mode) : undefined;
     const descriptionId = useId();
     const cancel = useRef<HTMLButtonElement>(null);
     const Action = theme ? Button : "button";
@@ -42,5 +43,5 @@ export default function UpdateConfirmation({ title, message, cancelLabel, instal
         onDismiss={onCancel} initialFocus={cancel} aria-describedby={descriptionId}>
         {titleId => theme ? <div className="deziro-dialog-content">{content(titleId)}</div> : content(titleId)}
     </DialogView>;
-    return theme ? <ThemeRoot theme={builtinThemeRecipe(theme, mode)}>{dialog}</ThemeRoot> : <LegacyModalStyles>{dialog}</LegacyModalStyles>;
+    return theme ? <ThemeRoot theme={theme}>{dialog}</ThemeRoot> : <LegacyModalStyles>{dialog}</LegacyModalStyles>;
 }

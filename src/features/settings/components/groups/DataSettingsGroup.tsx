@@ -9,6 +9,7 @@ import { Download, Upload } from "lucide-react";
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
+import { resolveBuiltinTheme } from "../../../../shared/lib/themeRuntime";
 import { SettingsSectionCard } from "../SettingsSectionCard";
 import { Button, type ButtonProps } from "@deziro/ui-react/controls";
 import { DialogActions, DialogView, type DialogActionsProps } from "@deziro/ui-react/dialog";
@@ -49,7 +50,8 @@ function BackupDialog({ title, busy, onClose, actions, children }: {
     actions: Omit<DialogActionsProps, "busy" | "classes">;
     children: ReactNode;
 }) {
-    const theme = useContext(SettingsTheme);
+    const selection = useContext(SettingsTheme);
+    const theme = selection ? resolveBuiltinTheme(selection) : undefined;
     const appearance = theme === "macos" ? "sheet" : theme === "liquid-glass" ? "glass" : theme ? "plain" : undefined;
     const heading = useRef<HTMLHeadingElement>(null);
 
