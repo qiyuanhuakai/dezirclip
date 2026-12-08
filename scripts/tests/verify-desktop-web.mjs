@@ -1876,7 +1876,20 @@ try {
   const diagnostics = page.getByText("Native Wayland support", { exact: true });
   assert.equal(await diagnostics.isVisible(), false, "protocol diagnostics should stay inside build details");
   await page.getByRole("button", { name: "View build details", exact: true }).click({ timeout: 5000 });
-  const waylandDetails = page.locator(".wayland-capabilities");
+  const waylandDetails = page.locator("[data-deziro-capability-report]");
+  const reportPaint = await waylandDetails.evaluate(report => {
+    const outside = document.createElement("section");
+    outside.className = "wayland-capabilities";
+    outside.setAttribute("aria-hidden", "true");
+    document.body.append(outside);
+    try {
+      return [getComputedStyle(report).paddingTop, getComputedStyle(report).borderTopWidth,
+        getComputedStyle(report.querySelector("dl")).display, getComputedStyle(outside).paddingTop];
+    } finally {
+      outside.remove();
+    }
+  });
+  assert.deepEqual(reportPaint, ["12px", "1px", "grid", "0px"]);
   for (const text of [
     "Copy and save from the focused window",
     "The desktop does not provide the Data Control extension.",

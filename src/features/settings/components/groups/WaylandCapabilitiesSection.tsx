@@ -1,5 +1,5 @@
 import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
-import "@deziro/ui-react/styles/components/wayland.css";
+import "@deziro/ui-react/styles/capability-status.css";
 
 export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => string }) {
   const { report, failed, foregroundClipboard } = usePlatformCapabilities();
@@ -14,7 +14,7 @@ export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => 
     : clipboardReason === "permission_denied" ? "wayland_data_control_denied"
     : clipboardReason === "disabled_by_configuration" ? "wayland_data_control_disabled" : null;
   const inputAdapterMissing = report?.auto_paste.availability.reason === "adapter_unavailable";
-  return <section className="wayland-capabilities" role="status">
+  return <section className="wayland-capabilities" data-deziro-capability-report="" role="status">
     <strong>{t(failed ? "platform_capabilities_unavailable" : "wayland_support_title")}</strong>
     {report?.native_wayland && <>
       <dl>
