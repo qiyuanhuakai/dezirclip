@@ -72,14 +72,15 @@ func (v backupView) choices(label string, value *ui.Signal[string], choices []ui
 		v.legacy.BackupChoices(v.context, label, value, choices, disabled, onChange)
 		return
 	}
+	options := make([]controls.RadioOption, len(choices))
+	for i, choice := range choices {
+		options[i] = controls.RadioOption{Value: choice.Value, Label: choice.Label, Disabled: choice.Disabled}
+	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 		ui.Text(label).Style(style.Wrap(true))
-		ui.RadioGroup(func() {
-			for _, choice := range choices {
-				ui.Radio(value, choice.Value, choice.Label).Key(choice.Value).Disabled(disabled || choice.Disabled).
-					OnChange(onChange).Style(style.Cursor(style.CursorPointer), style.Disabled(style.Cursor(style.CursorDefault)))
-			}
-		}).Label(label).Style(style.Direction(style.Horizontal), style.Wrap(true), style.Gap(8))
+		v.recipe.RadioGroup(v.context, value, controls.RadioGroupOptions{
+			Label: label, Options: options, Disabled: disabled, OnChange: onChange,
+		})
 	})
 }
 
@@ -87,8 +88,7 @@ func (v backupView) confirmation(checked *ui.Signal[bool], label string, disable
 	if v.recipe == nil {
 		return v.legacy.BackupReplaceConfirmation(v.context, checked, label, disabled)
 	}
-	return ui.Checkbox(checked, label).Disabled(disabled).
-		Style(style.Width(style.Fill), style.Cursor(style.CursorPointer), style.Disabled(style.Cursor(style.CursorDefault)))
+	return v.recipe.Checkbox(v.context, checked, controls.CheckboxOptions{Label: label, Disabled: func() bool { return disabled }})
 }
 
 func (v backupView) preview(label string, entries []string) {
