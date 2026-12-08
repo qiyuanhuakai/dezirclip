@@ -12,6 +12,7 @@ import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "@deziro/ui-react/styles/core.css";
+import "@deziro/ui-react/styles/preset-menu.css";
 import "@deziro/ui-react/styles/components/item-context-menu.css";
 import "./history-context-menu.css";
 
@@ -111,7 +112,7 @@ export function ItemContextMenu({
   if (!recipe) return menu;
 
   return <OverlayPortal>
-    <div className="history-menu-scope" data-builtin-menu={theme && isBuiltinTheme(theme) ? "" : undefined}
+    <div className="history-menu-scope" data-deziro-preset-menu={theme && isBuiltinTheme(theme) ? "" : undefined}
       onClick={event => event.stopPropagation()}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
       onWheel={event => event.stopPropagation()}>
