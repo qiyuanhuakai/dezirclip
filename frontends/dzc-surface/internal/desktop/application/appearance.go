@@ -13,8 +13,19 @@ func ImportTheme(ctx context.Context, owner *client.Client, path string, epoch u
 	})
 }
 
-func ImportThemeOwned(ctx context.Context, owner *client.Client, path string, scope protocol.LibraryStateParams) (protocol.DesktopThemePackage, error) {
+func InspectThemeOwned(ctx context.Context, owner *client.Client, path string, scope protocol.LibraryStateParams) (protocol.ThemeInspection, error) {
 	params := protocol.ThemeImportParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Path: path}
+	var inspection protocol.ThemeInspection
+	err := owner.DesktopCall(ctx, protocol.MethodDesktopThemesInspect, params, "ThemeInspection", &inspection)
+	return inspection, err
+}
+
+func ImportThemeOwned(ctx context.Context, owner *client.Client, path string, scope protocol.LibraryStateParams) (protocol.DesktopThemePackage, error) {
+	return ImportInspectedThemeOwned(ctx, owner, path, scope, nil)
+}
+
+func ImportInspectedThemeOwned(ctx context.Context, owner *client.Client, path string, scope protocol.LibraryStateParams, digest *string) (protocol.DesktopThemePackage, error) {
+	params := protocol.ThemeImportParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Path: path, ExpectedSha256: digest}
 	var theme protocol.DesktopThemePackage
 	err := owner.DesktopCall(ctx, protocol.MethodDesktopThemesImport, params, "DesktopThemePackage", &theme)
 	return theme, err

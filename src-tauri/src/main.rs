@@ -325,6 +325,7 @@ fn main() {
             app::commands::get_tag_items_page,
             app::commands::remove_tag_from_all,
             app::commands::get_custom_themes,
+            app::commands::inspect_custom_theme,
             app::commands::import_custom_theme,
             app::commands::delete_custom_theme,
             app::commands::export_custom_theme,

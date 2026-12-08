@@ -1,3 +1,4 @@
+import { themeCatalogFromSettings } from "../lib/themeCatalog";
 import { parsePrivacySnapshot } from "../lib/privacyRuntime";
 import { readResumeAuthority } from "../lib/mainWindowResume";
 import { emit, hostGeneration } from "./events";
@@ -131,9 +132,12 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   clear_clipboard_history: args => library("ClearHistory", args.expectedPrivacyEpoch ?? currentEpoch()),
   get_custom_themes: async () => {
     const preferences = await library<Record<string, string>>("Preferences");
-    return JSON.parse(preferences["app.custom_themes"] || "[]");
+    return themeCatalogFromSettings(preferences);
   },
-  import_custom_theme: args => library("ImportTheme", args.path, currentEpoch()),
+  inspect_custom_theme: args => library("InspectTheme", args.path, currentEpoch()),
+  import_custom_theme: args => typeof args.expectedSha256 === "string"
+    ? library("ImportInspectedTheme", args.path, args.expectedSha256, currentEpoch())
+    : library("ImportTheme", args.path, currentEpoch()),
   export_custom_theme: args => library("ExportTheme", args.id, args.path, currentEpoch()),
   delete_custom_theme: args => library("RemoveTheme", args.id, currentEpoch()),
   copy_to_clipboard: args => window.mygo.call("History.CopyEntry", {

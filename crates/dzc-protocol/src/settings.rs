@@ -224,6 +224,7 @@ pub const DESKTOP_PREFERENCE_KEYS: &[&str] = &[
     "app.persistent",
     "app.persistent_limit",
     "app.persistent_limit_enabled",
+    "app.portable_themes",
     "app.preview_keyboard_enabled",
     "app.preview_opacity",
     "app.privacy_protection",

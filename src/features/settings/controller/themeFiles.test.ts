@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { createThemeFiles } from "./themeFiles";
+import compiled from "@deziro/ui-react/recipes/macos.json";
+import { parseThemePackage } from "../../../shared/lib/themePackage";
 
 function fixture() {
     const controller = createThemeFiles();
@@ -44,6 +46,29 @@ describe("theme file changes", () => {
         expect(ports.importTheme).not.toHaveBeenCalled();
         expect(ports.exportTheme).toHaveBeenCalledWith("current", "/export.json");
         expect(controller.getSnapshot()).toMatchObject({ busy: false, notice: "theme_exported" });
+    });
+
+    it("requires current confirmation before importing the bytes that were previewed", async () => {
+        const { controller, ports } = fixture();
+        const theme = parseThemePackage({
+            format: "dezirclip-theme", version: 2, id: "portable", name: "Portable", base: "macos", recipe: compiled,
+        });
+        const sha256 = "b".repeat(64);
+        const inspected = { ...ports, inspectTheme: async () => ({ theme, sha256 }) };
+        const hidden = controller.change({ kind: "import" }, inspected);
+        await vi.waitFor(() => expect(controller.getSnapshot().preview).toEqual(theme));
+        controller.retire();
+        controller.answerPreview(true);
+        await hidden;
+        expect(ports.importTheme).not.toHaveBeenCalled();
+
+        const confirmed = controller.change({ kind: "import" }, inspected);
+        await vi.waitFor(() => expect(controller.getSnapshot().preview).toEqual(theme));
+        expect(ports.importTheme).not.toHaveBeenCalled();
+        controller.answerPreview(true);
+        await confirmed;
+        expect(ports.importTheme).toHaveBeenCalledExactlyOnceWith("/theme.json", sha256);
+        expect(ports.chooseTheme).toHaveBeenCalledExactlyOnceWith("custom:imported");
     });
 
     it("binds the delete action to the confirmed theme and preserves a newer selection", async () => {

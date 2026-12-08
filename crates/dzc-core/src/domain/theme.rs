@@ -6,6 +6,8 @@ pub const MAX_CUSTOM_THEMES: usize = 32;
 pub const MAX_CSS_DEPTH: usize = 128;
 #[path = "builtin_themes.rs"]
 mod builtin_themes;
+#[path = "theme_recipe.rs"]
+mod portable_recipe;
 pub use builtin_themes::{BUILTIN_THEMES, DEFAULT_BUILTIN_THEME, builtin_windows_backdrop};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -20,7 +22,10 @@ pub struct ThemePackage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub base: String,
+    #[serde(default)]
     pub css: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<serde_json::Value>,
 }
 
 fn check_label(value: &str, maximum: usize, field: &str) -> Result<(), String> {
@@ -222,7 +227,7 @@ impl ThemePackage {
     }
 
     pub fn validate(&mut self) -> Result<(), String> {
-        if self.format != "dezirclip-theme" || self.version != 1 {
+        if self.format != "dezirclip-theme" || !matches!(self.version, 1 | 2) {
             return Err("unsupported theme format or version".into());
         }
         if !valid_theme_id(&self.id) {
@@ -249,7 +254,11 @@ impl ThemePackage {
         if !BUILTIN_THEMES.contains(&self.base.as_str()) {
             return Err("unknown base theme".into());
         }
-        validate_theme_css(&self.css)?;
+        match (self.version, &self.recipe) {
+            (1, None) => validate_theme_css(&self.css)?,
+            (2, Some(recipe)) if self.css.is_empty() => portable_recipe::validate_portable_recipe(recipe)?,
+            _ => return Err("theme must contain either legacy CSS or a portable recipe".into()),
+        }
         if serde_json::to_vec(self)
             .map_err(|error| error.to_string())?
             .len()
@@ -293,8 +302,25 @@ pub fn parse_theme_library(raw: Option<&str>) -> Result<Vec<ThemePackage>, Strin
     Ok(themes)
 }
 
+pub(crate) fn parse_theme_libraries(legacy: Option<&str>, portable: Option<&str>) -> Result<Vec<ThemePackage>, String> {
+    let mut legacy = parse_theme_library(legacy)?;
+    let portable = parse_theme_library(portable)?;
+    if legacy.iter().any(|theme| theme.version != 1) || portable.iter().any(|theme| theme.version != 2) {
+        return Err("theme is in the wrong library".into());
+    }
+    if legacy.len() + portable.len() > MAX_CUSTOM_THEMES {
+        return Err("theme library exceeds 32 themes".into());
+    }
+    let ids: std::collections::HashSet<_> = legacy.iter().map(|theme| theme.id.as_str()).collect();
+    if portable.iter().any(|theme| ids.contains(theme.id.as_str())) {
+        return Err("duplicate theme id in library".into());
+    }
+    legacy.extend(portable);
+    Ok(legacy)
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     pub(super) fn sample() -> ThemePackage {
         ThemePackage {
@@ -306,7 +332,54 @@ mod tests {
             description: None,
             base: "mica".into(),
             css: ":root.light-mode{--dc-accent:#156c44}.dark-mode .dc-tag-grid{grid-template-columns:1fr 1fr}".into(),
+            recipe: None,
         }
+    }
+
+    pub(crate) fn portable_sample() -> ThemePackage {
+        let colors = serde_json::json!({
+            "background":"#ffffff", "surface":"#eeeeee", "popup":"#333333bc",
+            "text":"#000000", "muted":"#777777", "accent":"#123456", "onAccent":"#ffffff",
+            "border":"#777777", "focus":"#223344", "selected":"#eeddff",
+            "success":"#0f803a", "warning":"#876500", "danger":"#a52222",
+        });
+        let mut tokens = colors.clone();
+        for (key, value) in [("radius", 12), ("borderWidth", 1), ("blur", 8)] {
+            tokens[key] = value.into();
+        }
+        let mode = |name: &str| serde_json::json!({
+            "id":"reviewed-source", "mode":name, "tokens": tokens, "colors": colors,
+            "recipes": { "dialog": { "default": { "fill": "popup" } } },
+        });
+        let mut theme = sample();
+        theme.version = 2;
+        theme.id = "reviewed-copy".into();
+        theme.css.clear();
+        theme.recipe = Some(serde_json::json!({
+            "format":"deziro-compiled-theme", "schemaVersion":1, "id":"reviewed-source",
+            "author":"Test author", "license":"NOASSERTION", "name":"Reviewed source", "revision":"1",
+            "modes": {"light":mode("light"), "dark":mode("dark")},
+        }));
+        theme.validate().unwrap();
+        theme
+    }
+
+    #[test]
+    fn an_invalid_mode_cannot_partially_activate_a_portable_theme() {
+        let original = sample();
+        let mut theme = portable_sample();
+        assert_eq!(ThemePackage::parse(&theme.export_bytes().unwrap()).unwrap(), theme);
+        let catalog = serde_json::to_string(&vec![original.clone(), theme.clone()]).unwrap();
+        assert_eq!(parse_theme_library(Some(&catalog)).unwrap()[0], original);
+
+        let mut invalid = theme.clone();
+        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["tokens"]["accent"] = "url(https://invalid.example)".into();
+        assert!(invalid.validate().is_err());
+        let mut invalid = theme.clone();
+        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["dialog"]["default"]["fill"] = "unknown".into();
+        assert!(invalid.validate().is_err());
+        theme.css = ".legacy {color: red}".into();
+        assert!(theme.validate().is_err());
     }
 
     #[test]

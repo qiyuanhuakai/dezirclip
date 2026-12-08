@@ -31,12 +31,13 @@ const clearThemeClasses = (element: HTMLElement) => {
 export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: string) => {
   currentTheme = theme;
   const { base, custom } = resolveThemeSelection(theme, getCustomThemes());
-  applyImportedThemeCss(custom?.css ?? null);
-  const wanted = [custom ? "theme-custom" : `theme-${base}`];
+  const legacy = custom?.version === 1;
+  applyImportedThemeCss(legacy ? custom.css : null);
+  const wanted = [legacy ? "theme-custom" : custom?.version === 2 ? "theme-recipe" : `theme-${base}`];
   // Every classList write on <html>/<body> invalidates style for the whole
   // document, so converge only when the DOM is not already in the target state.
   for (const element of [root, body]) {
-    if (custom) {
+    if (legacy) {
       if (element.dataset.themeFontBase !== base) element.dataset.themeFontBase = base;
     } else if (element.dataset.themeFontBase !== undefined) delete element.dataset.themeFontBase;
     const present = Array.from(element.classList).filter(name => name.startsWith("theme-"));

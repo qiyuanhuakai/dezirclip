@@ -1,18 +1,26 @@
 import { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/themes";
+import type { ResolvedTheme } from "@deziro/ui-react/theme";
 import themeCatalog from "../../../design/themes.json";
 export { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/themes";
 import { validateThemeCss } from "./themeCss";
 
-export type ThemePackage = {
+type ThemeMetadata = {
   format: "dezirclip-theme";
-  version: 1;
   id: string;
   name: string;
   author?: string;
   description?: string;
   base: BuiltinTheme;
-  css: string;
 };
+
+export type PortableThemePackage = ThemeMetadata & {
+  version: 2;
+  css: "";
+  recipe: { modes: Record<"light" | "dark", ResolvedTheme> };
+};
+export type ThemePackage =
+  | (ThemeMetadata & { version: 1; css: string })
+  | PortableThemePackage;
 export const MAX_CUSTOM_THEMES = 32;
 export const MAX_THEME_BYTES = 256 * 1024;
 export const DEFAULT_BUILTIN_THEME = themeCatalog.default as BuiltinTheme;
@@ -41,20 +49,59 @@ export const resolveThemeSelection = (selection: string, catalog: readonly Theme
   return { base: custom?.base ?? (isBuiltinTheme(selection) ? selection : DEFAULT_BUILTIN_THEME), ...(custom ? { custom } : {}) };
 };
 
+const color = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
+const tokenColors = ["background", "surface", "popup", "text", "muted", "accent", "onAccent", "border", "focus", "selected", "success", "warning", "danger"];
+
+function parsePortableRecipe(input: unknown): PortableThemePackage["recipe"] {
+  const recipe = object(input);
+  const modes = object(recipe.modes);
+  if (recipe.format !== "deziro-compiled-theme" || recipe.schemaVersion !== 1 || typeof recipe.id !== "string" ||
+      !ID_PATTERN.test(recipe.id) || Object.keys(modes).length !== 2) throw new Error("Unsupported portable theme recipe");
+  // The native reader validates the full recipe. Guard the palette here too
+  // because the app can read it from its local boot cache before IPC starts.
+  for (const name of ["light", "dark"]) {
+    const mode = object(modes[name]);
+    const tokens = object(mode.tokens);
+    const colors = object(mode.colors);
+    const isLength = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 64;
+    const fontStacks = [tokens.fontFamilies, tokens.monospaceFontFamilies];
+    if (!isLength(tokens.radius) || !isLength(tokens.blur) || !isLength(tokens.borderWidth) ||
+        !fontStacks.every(stack => stack === undefined || (Array.isArray(stack) && stack.length >= 1 && stack.length <= 8 &&
+          stack.every(name => typeof name === "string" && /^[\p{L}\p{N}][\p{L}\p{N} ._'-]{0,95}$/u.test(name))))) {
+      throw new Error("Invalid portable theme dimensions or fonts");
+    }
+    if (mode.mode !== name || mode.id !== recipe.id ||
+        !Object.values(colors).every(value => typeof value === "string" && color.test(value)) ||
+        !tokenColors.every(key => typeof tokens[key] === "string" && tokens[key] === colors[key]) ||
+        (tokens.popupFallback !== undefined && (typeof tokens.popupFallback !== "string" || !color.test(tokens.popupFallback)))) {
+      throw new Error("Invalid portable theme palette");
+    }
+  }
+  return input as PortableThemePackage["recipe"];
+}
+
 export const parseThemePackage = (input: unknown): ThemePackage => {
   const value = object(input);
-  if (Object.keys(value).some(key => !["format", "version", "id", "name", "author", "description", "base", "css"].includes(key))) throw new Error("Unknown theme field");
-  if (value.format !== "dezirclip-theme" || value.version !== 1) throw new Error("Unsupported theme format");
+  if (Object.keys(value).some(key => !["format", "version", "id", "name", "author", "description", "base", "css", "recipe"].includes(key))) throw new Error("Unknown theme field");
+  if (value.format !== "dezirclip-theme" || (value.version !== 1 && value.version !== 2)) throw new Error("Unsupported theme format");
   if (typeof value.id !== "string" || value.id.length > 48 || value.id.trim() !== value.id || !ID_PATTERN.test(value.id)) throw new Error("Invalid theme ID");
   if (typeof value.base !== "string" || !isBuiltinTheme(value.base)) throw new Error("Unknown base theme");
-  if (typeof value.css !== "string" || new TextEncoder().encode(value.css).byteLength > MAX_THEME_BYTES) throw new Error("Invalid theme CSS size");
-  validateThemeCss(value.css);
   const author = optionalText(value.author, 80, "author");
   const description = optionalText(value.description, 240, "description");
-  const result: ThemePackage = {
-    format: "dezirclip-theme", version: 1, id: value.id, name: text(value.name, 80, true, "name"), base: value.base,
-    ...(author === undefined ? {} : { author }), ...(description === undefined ? {} : { description }), css: value.css
+  const metadata: ThemeMetadata = {
+    format: "dezirclip-theme", id: value.id, name: text(value.name, 80, true, "name"), base: value.base,
+    ...(author === undefined ? {} : { author }), ...(description === undefined ? {} : { description }),
   };
+  let result: ThemePackage;
+  if (value.version === 1) {
+    if (value.recipe !== undefined || typeof value.css !== "string" ||
+        new TextEncoder().encode(value.css).byteLength > MAX_THEME_BYTES) throw new Error("Invalid theme CSS");
+    validateThemeCss(value.css);
+    result = { ...metadata, version: 1, css: value.css };
+  } else {
+    if (value.css !== undefined && value.css !== "") throw new Error("Portable theme cannot contain CSS");
+    result = { ...metadata, version: 2, css: "", recipe: parsePortableRecipe(value.recipe) };
+  }
   if (new TextEncoder().encode(JSON.stringify(result)).byteLength > MAX_THEME_BYTES) throw new Error("Theme file is too large");
   return result;
 };

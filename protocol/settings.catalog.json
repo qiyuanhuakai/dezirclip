@@ -84,6 +84,7 @@
     "app.custom_themes",
     "app.hidden_filter_chips",
     "app.hotkey",
+    "app.portable_themes",
     "app.privacy_session_hotkey",
     "app.quick_paste_hotkey",
     "app.quick_paste_renderer",

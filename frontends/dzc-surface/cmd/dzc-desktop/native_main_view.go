@@ -249,6 +249,9 @@ func (n *nativeMain) drawNativeDialogs(c *ui.Context, kit uikit.Kit, dialogs nat
 	if dialogs.backup != nil {
 		n.backupView(c, kit, dialogs.backup)
 	}
+	if dialogs.themePreview != nil {
+		n.drawThemeFilePreview(c, dialogs.themePreview)
+	}
 	if dialogs.editor != nil {
 		n.entryEditorView(c, kit, dialogs.editor)
 	}

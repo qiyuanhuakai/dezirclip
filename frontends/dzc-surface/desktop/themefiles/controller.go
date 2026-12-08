@@ -71,8 +71,12 @@ func (c *Controller) Begin(action Action, target Target, scope Scope) *Request {
 	return c.pending
 }
 
+func (c *Controller) Current(request *Request, scope Scope) bool {
+	return request != nil && c.pending == request && request.scope == scope
+}
+
 func (c *Controller) BeginWrite(request *Request, current Scope, confirmed bool) bool {
-	if !confirmed || request == nil || c.pending != request || c.writing || request.scope != current {
+	if !confirmed || c.writing || !c.Current(request, current) {
 		return false
 	}
 	c.writing = true

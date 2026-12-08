@@ -48,6 +48,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 32768
+        },
+        "expected_sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
         }
       },
       "required": [
@@ -134,7 +138,7 @@
         "version": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1,
+          "maximum": 2,
           "x-wire-integer": "uint32"
         },
         "format": {
@@ -162,6 +166,9 @@
         "css": {
           "type": "string",
           "maxLength": 262144
+        },
+        "recipe": {
+          "type": "object"
         }
       },
       "required": [
@@ -171,6 +178,54 @@
         "base",
         "name",
         "css"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "version": {
+                "const": 1
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "css"
+            ],
+            "not": {
+              "required": [
+                "recipe"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "recipe"
+            ],
+            "properties": {
+              "css": {
+                "const": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ThemeInspection": {
+      "type": "object",
+      "properties": {
+        "theme": {
+          "$ref": "https://dezirclip.local/protocol/v1/theme.schema.json#/$defs/DesktopThemePackage"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "theme",
+        "sha256"
       ],
       "additionalProperties": false
     }

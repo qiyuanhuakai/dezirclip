@@ -61,7 +61,11 @@
 
 ## 将旧主题用于可移植配方
 
-先在设置中导出原始 `.theme.json`。Deziro UI `v0.6.1` 的转换工具可以另存配色、圆角及浅色和深色的候选配方，并列出需要保留或手工迁移的布局、选择器和值。转换结果保存在新文件中，原始导出仍可在两种 DezirClip 桌面版中导入。可移植配方适用于提供配方入口的组件库宿主。 [转换说明](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.1/docs/legacy-theme-migration.md)
+先在设置中导出原始 `.theme.json`。用与应用所用 Deziro UI 版本匹配的审查工具生成单独的报告。报告会列出可转换的配色和尺寸，以及需要保留或手工迁移的布局、选择器和值。将报告里的 `recipe` 对象另存为作者描述，再用 `node scripts/compile-theme.mjs AUTHOR.json OUTPUT.json` 编译。 [转换说明](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.1/docs/legacy-theme-migration.md)
+
+应用内的可移植主题包使用 `format: "dezirclip-theme"` 与 `version: 2`，保留第一版包的 `id`、`name`、`base` 等元数据。在 `recipe` 中放入完整的 `deziro-compiled-theme` 编译结果，`css` 留空或省略。包 ID 使用与已有主题不同的值，便于在同一个目录里保留原始 CSS 主题和转换副本。编译结果中的作者、许可和配方 ID 随包保留。
+
+两版的「导入主题」都会先展示配方的浅色和深色效果。确认后才写入并选中，取消会保留当前主题。配方验证失败或预览后原文件改变时会拒绝导入。原始 CSS 文件和现有导入主题都保留。可移植配方单独保存，因此切回较早版本后仍能读取原有 CSS 主题。
 
 ## 给 Agent 编写主题
 

@@ -1,7 +1,12 @@
-use crate::domain::theme::{parse_theme_library, ThemePackage, MAX_CUSTOM_THEMES};
+use crate::domain::theme::{parse_theme_libraries, ThemePackage, MAX_CUSTOM_THEMES};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
-const LIBRARY_KEY: &str = "app.custom_themes";
+const LEGACY_LIBRARY_KEY: &str = "app.custom_themes";
+const PORTABLE_LIBRARY_KEY: &str = "app.portable_themes";
+
+fn library_key(version: u32) -> &'static str {
+    if version == 1 { LEGACY_LIBRARY_KEY } else { PORTABLE_LIBRARY_KEY }
+}
 
 impl super::clipboard_repo::SqliteClipboardRepository {
     pub(crate) fn custom_themes(&self) -> Result<Vec<ThemePackage>, String> {
@@ -19,20 +24,24 @@ impl super::clipboard_repo::SqliteClipboardRepository {
 }
 
 pub fn load(conn: &Connection) -> Result<Vec<ThemePackage>, String> {
-    let raw: Option<String> = conn
-        .query_row(
+    let read = |key| -> Result<Option<String>, String> {
+        conn.query_row(
             "SELECT value FROM settings WHERE key=?1",
-            [LIBRARY_KEY],
+            [key],
             |row| row.get(0),
         )
         .optional()
-        .map_err(|error| error.to_string())?;
-    parse_theme_library(raw.as_deref())
+        .map_err(|error| error.to_string())
+    };
+    let legacy = read(LEGACY_LIBRARY_KEY)?;
+    let portable = read(PORTABLE_LIBRARY_KEY)?;
+    parse_theme_libraries(legacy.as_deref(), portable.as_deref())
 }
 
-fn save(conn: &Connection, themes: &[ThemePackage]) -> Result<(), String> {
-    let raw = serde_json::to_string(themes).map_err(|error| error.to_string())?;
-    conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![LIBRARY_KEY, raw]).map_err(|error| error.to_string())?;
+fn save(conn: &Connection, themes: &[ThemePackage], version: u32) -> Result<(), String> {
+    let entries: Vec<_> = themes.iter().filter(|theme| theme.version == version).collect();
+    let raw = serde_json::to_string(&entries).map_err(|error| error.to_string())?;
+    conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", params![library_key(version), raw]).map_err(|error| error.to_string())?;
     Ok(())
 }
 
@@ -46,18 +55,26 @@ pub fn upsert(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
     let mut themes = load(&transaction)?;
-    if let Some(index) = themes.iter().position(|item| item.id == theme.id) {
+    let version = theme.version;
+    let previous_version = if let Some(index) = themes.iter().position(|item| item.id == theme.id) {
         if !replace {
             return Err("a theme with this id already exists; edit its id before importing".into());
         }
+        let previous_version = themes[index].version;
         themes[index] = theme;
+        Some(previous_version)
     } else {
         if themes.len() >= MAX_CUSTOM_THEMES {
             return Err("at most 32 custom themes can be saved".into());
         }
         themes.push(theme);
+        None
+    };
+    if let Some(previous) = previous_version.filter(|previous| *previous != version) {
+        save(&transaction, &themes, previous)?;
     }
-    save(&transaction, &themes)?;
+    themes.sort_by_key(|theme| theme.version);
+    save(&transaction, &themes, version)?;
     transaction.commit().map_err(|error| error.to_string())?;
     Ok(themes)
 }
@@ -67,11 +84,8 @@ pub fn remove(conn: &mut Connection, id: &str) -> Result<(Vec<ThemePackage>, boo
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
     let mut themes = load(&transaction)?;
-    let before = themes.len();
-    themes.retain(|theme| theme.id != id);
-    if themes.len() == before {
-        return Err("custom theme not found".into());
-    }
+    let index = themes.iter().position(|theme| theme.id == id).ok_or("custom theme not found")?;
+    let version = themes.remove(index).version;
     let selected: Option<String> = transaction
         .query_row(
             "SELECT value FROM settings WHERE key='app.theme'",
@@ -86,7 +100,7 @@ pub fn remove(conn: &mut Connection, id: &str) -> Result<(Vec<ThemePackage>, boo
             .execute("UPDATE settings SET value='mica' WHERE key='app.theme'", [])
             .map_err(|error| error.to_string())?;
     }
-    save(&transaction, &themes)?;
+    save(&transaction, &themes, version)?;
     transaction.commit().map_err(|error| error.to_string())?;
     Ok((themes, active))
 }
@@ -106,8 +120,38 @@ mod tests {
             css:
                 ":root.light-mode{--dc-accent:#123456}.dark-mode .dc-tag-entry{border-radius:12px}"
                     .into(),
+            recipe: None,
         }
     }
+    #[test]
+    fn portable_import_and_removal_preserve_the_old_reader_bytes() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);").unwrap();
+        let legacy = sample();
+        let raw = serde_json::to_string_pretty(&vec![legacy.clone()]).unwrap();
+        conn.execute("INSERT INTO settings(key,value) VALUES(?1,?2)", params![LEGACY_LIBRARY_KEY, &raw]).unwrap();
+        let mut portable = crate::domain::theme::tests::portable_sample();
+        portable.id = legacy.id.clone();
+        assert!(upsert(&mut conn, portable.clone(), false).is_err(), "IDs are unique across both catalogs");
+        portable.id = "portable".into();
+        let imported = upsert(&mut conn, portable.clone(), false).unwrap();
+        assert_eq!(imported, vec![legacy.clone(), portable.clone()]);
+        let read_legacy = |conn: &Connection| -> String {
+            conn.query_row(
+                "SELECT value FROM settings WHERE key=?1",
+                [LEGACY_LIBRARY_KEY],
+                |row| row.get(0),
+            ).unwrap()
+        };
+        assert_eq!(read_legacy(&conn), raw);
+        assert_eq!(crate::domain::theme::parse_theme_library(Some(&raw)).unwrap(), vec![legacy.clone()]);
+        conn.execute("INSERT INTO settings(key,value) VALUES('app.theme','custom:portable')", []).unwrap();
+        assert_eq!(remove(&mut conn, &portable.id).unwrap(), (vec![legacy], true));
+        let selected: String = conn.query_row("SELECT value FROM settings WHERE key='app.theme'", [], |row| row.get(0)).unwrap();
+        assert_eq!(selected, "mica");
+        assert_eq!(read_legacy(&conn), raw);
+    }
+
     #[test]
     fn limits_and_failed_save_preserve_the_library_and_active_selection() {
         let mut conn = Connection::open_in_memory().unwrap();

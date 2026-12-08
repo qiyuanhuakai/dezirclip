@@ -6,6 +6,7 @@ import { applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntim
 import { readSystemIsDark, mediaSystemIsDark } from "../lib/systemTheme";
 import { getCustomTheme, getCustomThemes, subscribeCustomThemes } from "../lib/themeCatalog";
 import { isBuiltinTheme } from "../lib/themePackage";
+import { portableThemeRecipe } from "../lib/builtinThemeRecipe";
 import { normalizeColorMode } from "../lib/themePreference";
 
 type PlatformInfo = {
@@ -56,11 +57,26 @@ export const useSettingsApply = ({
     const body = document.body;
 
     let disposed = false;
-    const useBuiltInShell = import.meta.env.MODE !== "mygo" && isBuiltinTheme(theme);
+    const portable = getCustomTheme(theme);
+    const shell = isBuiltinTheme(theme) ? theme : portable?.version === 2 ? portable.base : undefined;
+    const useBuiltInShell = import.meta.env.MODE !== "mygo" && shell !== undefined;
+    const paintPortableShell = (mode: "light" | "dark") => {
+      const tokens = portableThemeRecipe(theme, mode)?.tokens;
+      const properties = {
+        "--main-window-fill": tokens?.background,
+        "--main-window-border-color": tokens?.border,
+        "--main-window-radius": tokens ? `${tokens.radius}px` : undefined,
+      };
+      for (const [key, value] of Object.entries(properties)) {
+        if (body.style.getPropertyValue(key) === (value ?? "")) continue;
+        if (value) body.style.setProperty(key, value);
+        else body.style.removeProperty(key);
+      }
+    };
     const applySelectedTheme = () => {
       applyThemeClass(root, body, theme);
       if (useBuiltInShell) {
-        if (body.dataset.dezirclipShell !== theme) body.dataset.dezirclipShell = theme;
+        if (body.dataset.dezirclipShell !== shell) body.dataset.dezirclipShell = shell;
         body.toggleAttribute("data-shell-borderless", !showAppBorder);
       } else if (import.meta.env.MODE !== "mygo") {
         delete body.dataset.dezirclipShell;
@@ -73,6 +89,7 @@ export const useSettingsApply = ({
     const applyExplicitMode = (mode: "light" | "dark") => {
       if (disposed) return;
       applyModeClass(root, body, mode);
+      paintPortableShell(mode);
       if (useBuiltInShell && body.dataset.shellMode !== mode) body.dataset.shellMode = mode;
     };
 

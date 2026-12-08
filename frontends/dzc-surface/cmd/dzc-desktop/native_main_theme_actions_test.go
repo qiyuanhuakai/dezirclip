@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"strconv"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
 func TestNativeAppearanceGroupsThemesInBothSettingsLayouts(t *testing.T) {
@@ -48,5 +50,50 @@ func TestNativeAppearanceGroupsThemesInBothSettingsLayouts(t *testing.T) {
 				t.Fatalf("imported theme actions are missing or misplaced: export=%+v remove=%+v", export, remove)
 			}
 		})
+	}
+}
+
+func TestNativePortableThemePreviewsBothModesAndRestoresTheBuiltIn(t *testing.T) {
+	raw, err := presets.ReadRecipe("macos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := json.RawMessage(raw)
+	entry := protocol.DesktopThemePackage{
+		Format: "dezirclip-theme", Version: 2, Id: "paper", Name: "Imported paper", Base: "mica", Recipe: &recipe,
+	}
+	compiled, err := readPortableTheme(entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview := &nativeThemeFilePreview{inspection: protocol.ThemeInspection{Theme: entry}, recipe: compiled}
+	n := nativeMain{theme: "mica", mode: "dark", preferences: map[string]string{"app.language": "en"}}
+	dialog := ui.NewTester(func() { n.drawThemeFilePreview(ui.Current(), preview) }, 360, 480)
+	for _, label := range []string{entry.Name, n.text("theme_preview_light"), n.text("theme_preview_dark"), n.text("theme_import"), n.text("common_cancel")} {
+		if bounds, ok := dialog.Find(label); !ok || bounds.H <= 0 {
+			t.Fatalf("portable theme preview is missing %q: %v", label, dialog.Texts())
+		}
+	}
+	if n.theme != "mica" {
+		t.Fatal("preview selected the portable theme before confirmation")
+	}
+
+	catalog, err := json.Marshal([]protocol.DesktopThemePackage{entry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.configureThemes("custom:paper", "", string(catalog))
+	n.theme = "custom:paper"
+	n.preferences["app.portable_themes"] = string(catalog)
+	n.mode = "light"
+	light := n.preset().Tokens().Background
+	n.mode = "dark"
+	if dark := n.preset().Tokens().Background; light == dark || n.importedTheme.recipe == nil {
+		t.Fatalf("portable recipe did not reach the selected theme: light=%q dark=%q", light, dark)
+	}
+	n.configureThemes("mica", "[]", "[]")
+	n.theme = "mica"
+	if n.importedTheme != nil || n.preset().Tokens().Background != presets.Select("mica", "dark").Tokens().Background {
+		t.Fatal("built-in palette did not recover after removing the portable theme")
 	}
 }

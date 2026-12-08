@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { startTransition, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Header } from "@deziro/ui-react/patterns";
 import { Button } from "@deziro/ui-react/controls";
 import { ThemeRoot } from "@deziro/ui-react/theme";
@@ -8,8 +8,7 @@ import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabi
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { isDragHandleTarget } from "../../../shared/lib/dragDegradation";
 import HistorySearch, { type HistorySearchProps } from "../../clipboard/components/HistorySearch";
-import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import "./app-header.css";
@@ -143,9 +142,8 @@ export default function AppHeader({
 
   const selectedTheme = searchProps.theme;
   const mode = appearance?.mode;
-  const recipe = useMemo(() => mode && isBuiltinTheme(selectedTheme) ? builtinThemeRecipe(selectedTheme, mode) : null,
-    [selectedTheme, mode]);
-  const scoped = recipe !== null && appearance !== undefined;
+  const recipe = mode ? selectedThemeRecipe(selectedTheme, mode) : undefined;
+  const scoped = recipe !== undefined && appearance !== undefined;
   const Action = scoped ? Button : "button";
   const actionClass = scoped ? "dezirclip-header-action" : "btn-icon btn-icon-scalable btn-icon-size-header";
   const headerStyle = scoped ? {

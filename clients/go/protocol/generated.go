@@ -523,6 +523,7 @@ const (
     MethodDesktopQuickOffer Method = "desktop.quick.offer"
     MethodDesktopThemesList Method = "desktop.themes.list"
     MethodDesktopThemesGet Method = "desktop.themes.get"
+    MethodDesktopThemesInspect Method = "desktop.themes.inspect"
     MethodDesktopThemesImport Method = "desktop.themes.import"
     MethodDesktopThemesExport Method = "desktop.themes.export"
     MethodDesktopThemesRemove Method = "desktop.themes.remove"
@@ -1259,6 +1260,7 @@ type ThemeImportParams struct {
     ServiceInstanceId string `json:"service_instance_id"`
     ExpectedEpoch uint64 `json:"expected_epoch"`
     Path string `json:"path"`
+    ExpectedSha256 *string `json:"expected_sha256,omitempty"`
 }
 
 type ThemeExportParams struct {
@@ -1285,6 +1287,12 @@ type DesktopThemePackage struct {
     Author *string `json:"author,omitempty"`
     Description *string `json:"description,omitempty"`
     Css string `json:"css"`
+    Recipe *json.RawMessage `json:"recipe,omitempty"`
+}
+
+type ThemeInspection struct {
+    Theme DesktopThemePackage `json:"theme"`
+    Sha256 string `json:"sha256"`
 }
 
 type DesktopFont struct {

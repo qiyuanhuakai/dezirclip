@@ -45,7 +45,7 @@ pub use desktop_startup::DesktopStartupPreferences;
 mod startup;
 pub use startup::probe_startup_disable_webview_gpu;
 mod themes;
-pub use themes::{ThemeImportOutcome, ThemeRemovalOutcome};
+pub use themes::{ThemeImportOutcome, ThemeInspection, ThemeRemovalOutcome};
 mod queue;
 pub use queue::PreparedQueueEntry;
 mod privacy_policy;

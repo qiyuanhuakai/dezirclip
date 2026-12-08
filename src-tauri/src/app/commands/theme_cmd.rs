@@ -1,7 +1,7 @@
 use crate::app_state::SettingsState;
-use dzc_core::api::HistoryService;
+use dzc_core::api::{HistoryService, ThemeInspection};
 use crate::error::{AppError, AppResult};
-use dzc_core::domain::theme::{valid_theme_id, ThemePackage, MAX_THEME_BYTES};
+use dzc_core::domain::theme::{valid_theme_id, ThemePackage};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 
@@ -53,22 +53,23 @@ fn save_theme(
 }
 
 #[tauri::command]
+pub async fn inspect_custom_theme(path: String) -> AppResult<ThemeInspection> {
+    tauri::async_runtime::spawn_blocking(move || {
+        HistoryService::inspect_theme_file(std::path::Path::new(&path)).map_err(theme_error)
+    })
+    .await
+    .map_err(|error| AppError::Internal(error.to_string()))?
+}
+
+#[tauri::command]
 pub async fn import_custom_theme(
     app: AppHandle,
     state: State<'_, HistoryService>,
     publication: State<'_, ThemePublicationState>,
     path: String,
+    expected_sha256: Option<String>,
 ) -> AppResult<ThemePackage> {
-    let theme = tauri::async_runtime::spawn_blocking(move || {
-        let bytes = dzc_core::filesystem::read_bounded_regular(
-            std::path::Path::new(&path),
-            MAX_THEME_BYTES,
-        )
-        .map_err(theme_error)?;
-        ThemePackage::parse(&bytes).map_err(theme_error)
-    })
-    .await
-    .map_err(|error| AppError::Internal(error.to_string()))??;
+    let theme = inspect_custom_theme(path).await?.confirm(expected_sha256.as_deref()).map_err(theme_error)?;
     save_theme(&app, &state, &publication, theme)
 }
 
@@ -143,6 +144,7 @@ mod tests {
             description: None,
             base: "mica".into(),
             css: ":root.light-mode{--dc-accent:#123456}".into(),
+            recipe: None,
         }
     }
 

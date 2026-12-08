@@ -5,10 +5,13 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/themefiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -87,14 +90,14 @@ func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefil
 	}
 	n.notice = ""
 	n.syncNativeView()
-	session, window, library := n.session, n.window, n.library
+	session, window := n.session, n.window
 	language := n.language()
 	endDialog := n.shell.beginNativeDialog(window)
 	go func() {
 		path, confirmed, err := pickThemeFile(window, language, request.Action(), request.Target())
 		endDialog()
 		n.update(session, func() {
-			if !n.themeFiles.BeginWrite(request, n.themeFileScope(), confirmed && err == nil) {
+			if !confirmed || err != nil || !n.themeFiles.Current(request, n.themeFileScope()) {
 				result := themefiles.Result{}
 				if err != nil {
 					result.Notice = themefiles.DialogFailed
@@ -102,28 +105,124 @@ func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefil
 				n.finishThemeFile(request, result, language)
 				return
 			}
-			go func() {
-				ctx, cancel := context.WithTimeout(session, 10*time.Second)
-				defer cancel()
-				result := request.Apply(ctx, path, themefiles.Effects{
-					Import: func(ctx context.Context, path string, scope themefiles.Scope) (string, error) {
-						imported, err := application.ImportThemeOwned(ctx, library.owner, path, scope)
-						return imported.Id, err
-					},
-					Choose: func(ctx context.Context, value string, scope themefiles.Scope) error {
-						return library.setSettingOwned(ctx, "app.theme", value, scope)
-					},
-					Export: func(ctx context.Context, id, path string, scope themefiles.Scope) error {
-						return application.ExportThemeOwned(ctx, library.owner, id, path, scope)
-					},
-					Remove: func(ctx context.Context, id string, scope themefiles.Scope) error {
-						return application.RemoveThemeOwned(ctx, library.owner, id, scope)
-					},
-				})
-				n.update(session, func() { n.finishThemeFile(request, result, language) })
-			}()
+			if request.Action() == themefiles.Import {
+				n.inspectThemeFile(request, path, language)
+				return
+			}
+			n.applyThemeFile(request, path, nil, language)
 		})
 	}()
+}
+
+type nativeThemeFilePreview struct {
+	request    *themefiles.Request
+	path       string
+	inspection protocol.ThemeInspection
+	recipe     controls.CompiledTheme
+}
+
+func (n *nativeMain) inspectThemeFile(request *themefiles.Request, path string, language nativeLanguage) {
+	session, library, scope := n.session, n.library, n.themeFileScope()
+	go func() {
+		ctx, cancel := context.WithTimeout(session, 10*time.Second)
+		defer cancel()
+		inspection, err := application.InspectThemeOwned(ctx, library.owner, path, scope)
+		preview := &nativeThemeFilePreview{request: request, path: path, inspection: inspection}
+		if err == nil && inspection.Theme.Version == 2 {
+			preview.recipe, err = readPortableTheme(inspection.Theme)
+		}
+		n.update(session, func() {
+			if !n.themeFiles.Current(request, n.themeFileScope()) || !n.settingsPaneVisible("appearance") {
+				n.finishThemeFile(request, themefiles.Result{}, language)
+				return
+			}
+			if err != nil {
+				n.finishThemeFile(request, themefiles.Result{Notice: themefiles.ImportFailed}, language)
+				return
+			}
+			if inspection.Theme.Version == 2 {
+				n.themePreview = preview
+				n.syncNativeView()
+				return
+			}
+			n.applyThemeFile(request, path, &inspection.Sha256, language)
+		})
+	}()
+}
+
+func (n *nativeMain) applyThemeFile(request *themefiles.Request, path string, digest *string, language nativeLanguage) {
+	if !n.themeFiles.BeginWrite(request, n.themeFileScope(), true) {
+		n.finishThemeFile(request, themefiles.Result{}, language)
+		return
+	}
+	session, library := n.session, n.library
+	go func() {
+		ctx, cancel := context.WithTimeout(session, 10*time.Second)
+		defer cancel()
+		result := request.Apply(ctx, path, themefiles.Effects{
+			Import: func(ctx context.Context, path string, scope themefiles.Scope) (string, error) {
+				imported, err := application.ImportInspectedThemeOwned(ctx, library.owner, path, scope, digest)
+				return imported.Id, err
+			},
+			Choose: func(ctx context.Context, value string, scope themefiles.Scope) error {
+				return library.setSettingOwned(ctx, "app.theme", value, scope)
+			},
+			Export: func(ctx context.Context, id, path string, scope themefiles.Scope) error {
+				return application.ExportThemeOwned(ctx, library.owner, id, path, scope)
+			},
+			Remove: func(ctx context.Context, id string, scope themefiles.Scope) error {
+				return application.RemoveThemeOwned(ctx, library.owner, id, scope)
+			},
+		})
+		n.update(session, func() { n.finishThemeFile(request, result, language) })
+	}()
+}
+
+func (n *nativeMain) answerThemeFilePreview(preview *nativeThemeFilePreview, accepted bool) {
+	if n.themePreview != preview {
+		return
+	}
+	n.themePreview = nil
+	n.syncNativeView()
+	if accepted {
+		n.applyThemeFile(preview.request, preview.path, &preview.inspection.Sha256, n.language())
+	} else {
+		n.finishThemeFile(preview.request, themefiles.Result{}, n.language())
+	}
+}
+
+func (n *nativeMain) drawThemeFilePreview(c *ui.Context, preview *nativeThemeFilePreview) {
+	mode := n.mode
+	if mode != "dark" {
+		mode = "light"
+	}
+	kit, _ := preview.recipe.Kit(mode)
+	light, _ := preview.recipe.Kit("light")
+	dark, _ := preview.recipe.Kit("dark")
+	open := ui.NewSignal(true)
+	kit.Scope(c).Children(func() {
+		kit.Dialog(c, open, preview.inspection.Theme.Name, func() {
+			for _, sample := range []struct {
+				kit   controls.Kit
+				label string
+			}{{light, n.text("theme_preview_light")}, {dark, n.text("theme_preview_dark")}} {
+				sample.kit.Scope(c).Children(func() {
+					sample.kit.Card(c).Children(func() { ui.Text(sample.label) })
+				})
+			}
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				kit.Button(c, controls.ButtonOptions{Label: n.text("common_cancel")}).
+					OnClick(n.viewAction(func() { n.answerThemeFilePreview(preview, false) }))
+				kit.Button(c, controls.ButtonOptions{Label: n.text("theme_import"), Primary: true}).
+					OnClick(n.viewAction(func() { n.answerThemeFilePreview(preview, true) }))
+			})
+		})
+	})
+	ui.Watch(open.Get, func(visible, _ bool) {
+		if !visible {
+			n.answerThemeFilePreview(preview, false)
+		}
+	})
 }
 
 func (n *nativeMain) finishThemeFile(request *themefiles.Request, result themefiles.Result, language nativeLanguage) {

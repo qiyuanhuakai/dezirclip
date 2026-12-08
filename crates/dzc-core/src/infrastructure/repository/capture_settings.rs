@@ -98,21 +98,22 @@ impl SqliteClipboardRepository {
             .map_err(|error| CoreError::from(error.to_string()))
     }
     pub(crate) fn surface_appearance_preferences(&self) -> CoreResult<SurfaceAppearancePreferences> {
-        use crate::domain::theme::{parse_theme_library, BUILTIN_THEMES};
+        use crate::domain::theme::{parse_theme_libraries, BUILTIN_THEMES};
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
-        let (locale, color, opacity, selected, custom): (Option<String>, Option<String>, Option<String>, String, Option<String>) =
+        let (locale, color, opacity, selected, custom, portable): (Option<String>, Option<String>, Option<String>, String, Option<String>, Option<String>) =
             conn.query_row("WITH theme AS (SELECT COALESCE((SELECT value FROM settings WHERE key='app.theme'), '') AS selected)
                 SELECT (SELECT value FROM settings WHERE key='app.language'),
                        (SELECT value FROM settings WHERE key='app.color_mode'),
                        (SELECT value FROM settings WHERE key='app.surface_opacity'),
                        theme.selected,
-                       CASE WHEN substr(theme.selected, 1, 7) = 'custom:' THEN (SELECT value FROM settings WHERE key='app.custom_themes') END
-                FROM theme", [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)))
+                       CASE WHEN substr(theme.selected, 1, 7) = 'custom:' THEN (SELECT value FROM settings WHERE key='app.custom_themes') END,
+                       CASE WHEN substr(theme.selected, 1, 7) = 'custom:' THEN (SELECT value FROM settings WHERE key='app.portable_themes') END
+                FROM theme", [], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))
                 .map_err(|error| CoreError::from(error.to_string()))?;
         drop(conn);
         let defaults = SurfaceAppearancePreferences::default();
         let base = if let Some(id) = selected.strip_prefix("custom:") {
-            parse_theme_library(custom.as_deref()).unwrap_or_default()
+            parse_theme_libraries(custom.as_deref(), portable.as_deref()).unwrap_or_default()
                 .into_iter().find(|theme| theme.id == id).map(|theme| theme.base).unwrap_or_default()
         } else {
             selected

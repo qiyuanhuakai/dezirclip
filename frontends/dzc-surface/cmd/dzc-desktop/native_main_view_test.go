@@ -72,7 +72,7 @@ func TestNativeMainDrawsSavedCustomPalette(t *testing.T) {
 		t.Fatal(err)
 	}
 	window := nativeMain{mode: "light"}
-	window.configureThemes("custom:forest", string(catalog))
+	window.configureThemes("custom:forest", string(catalog), "")
 	window.theme = "custom:forest"
 	window.preferences = map[string]string{"app.custom_themes": string(catalog), "app.surface_opacity": "100"}
 	tester := ui.NewTester(window.view, 360, 400)
@@ -91,7 +91,7 @@ func TestNativeMainDrawsSavedCustomPalette(t *testing.T) {
 			t.Fatalf("%s shell pixel = %v, want opaque %v", test.mode, pixel, test.rgb)
 		}
 	}
-	window.configureThemes("custom:forest", "[]")
+	window.configureThemes("custom:forest", "[]", "")
 	if window.importedTheme != nil || window.preset().Tokens().Background == "#17251c" {
 		t.Fatal("removed theme remained active")
 	}

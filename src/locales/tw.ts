@@ -262,6 +262,8 @@ export const tw = {
         updater_error_settings: "更新偏好儲存失敗，原有設定保持不變，請重試。",
         updater_error_unavailable: "暫時無法取得目前版本或安裝資訊，請點選立即檢查重試。",
         updater_error_link: "無法開啟發佈頁，請稍後重試。",
+        theme_preview_light: "淺色預覽",
+        theme_preview_dark: "深色預覽",
         theme_import: "匯入主題",
         theme_imported: "主題已匯入",
         theme_export: "匯出主題",

@@ -140,6 +140,7 @@
         "desktop.quick.offer",
         "desktop.themes.list",
         "desktop.themes.get",
+        "desktop.themes.inspect",
         "desktop.themes.import",
         "desktop.themes.export",
         "desktop.themes.remove",
@@ -1821,6 +1822,25 @@
             "properties": {
               "params": {
                 "$ref": "https://dezirclip.local/protocol/v1/theme.schema.json#/$defs/ThemeIdParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.themes.inspect"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "https://dezirclip.local/protocol/v1/theme.schema.json#/$defs/ThemeImportParams"
               }
             }
           }

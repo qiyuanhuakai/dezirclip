@@ -266,6 +266,8 @@ export const zh = {
         updater_error_settings: "更新偏好保存失败，原有设置保持不变，请重试。",
         updater_error_unavailable: "暂时无法获取当前版本或安装信息，请点击立即检查重试。",
         updater_error_link: "无法打开发布页，请稍后重试。",
+        theme_preview_light: "浅色预览",
+        theme_preview_dark: "深色预览",
         theme_import: "导入主题",
         theme_imported: "主题已导入",
         theme_export: "导出主题",

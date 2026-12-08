@@ -21,8 +21,7 @@ import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
 import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
-import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import "@deziro/ui-react/styles/core.css";
 import "../../../styles/emoji.css";
@@ -68,7 +67,8 @@ function FavoriteImage({ path, name, generation }: { path: string; name: string;
 
 const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
-  const scoped = isBuiltinTheme(theme);
+  const recipe = selectedThemeRecipe(theme, mode);
+  const scoped = recipe !== undefined;
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
   const [searchCharacters, setSearchCharacters] = useState<Awaited<ReturnType<typeof loadCharacterSearch>> | false | null>(null);
@@ -328,9 +328,9 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
   const tabs: TabOption<EmojiTab>[] = (["emoji", "symbols", "favorites"] as const).map(id => ({
     id, label: labels[id], panel: id === activeTab ? activePanel : null,
   }));
-  if (scoped) {
+  if (recipe) {
     return (
-      <ThemeRoot theme={builtinThemeRecipe(theme, mode)} surfaceOpacity={surfaceOpacity}
+      <ThemeRoot theme={recipe} surfaceOpacity={surfaceOpacity}
         className="emoji-panel emoji-panel--themed" overrides={{ fontSize: undefined }}>
         <Tabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs} focusPanel={false} />
       </ThemeRoot>

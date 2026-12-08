@@ -771,6 +771,8 @@ pub enum Method {
     DesktopThemesList,
     #[serde(rename = "desktop.themes.get")]
     DesktopThemesGet,
+    #[serde(rename = "desktop.themes.inspect")]
+    DesktopThemesInspect,
     #[serde(rename = "desktop.themes.import")]
     DesktopThemesImport,
     #[serde(rename = "desktop.themes.export")]
@@ -1807,6 +1809,8 @@ pub struct ThemeImportParams {
     pub service_instance_id: String,
     pub expected_epoch: u64,
     pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1843,6 +1847,15 @@ pub struct DesktopThemePackage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub css: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThemeInspection {
+    pub theme: DesktopThemePackage,
+    pub sha256: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

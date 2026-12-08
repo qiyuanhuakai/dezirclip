@@ -5,8 +5,7 @@ import { ThemeRoot } from "@deziro/ui-react/theme";
 import { translations } from "../../../locales";
 import type { Locale } from "../../../shared/types";
 import { beginPrivacyAccess, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
-import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import { createQrController, type QrTarget } from "../controller/qrPreview";
@@ -57,7 +56,7 @@ const legacyClasses = {
 export default function QrCodeDialog({ target, language = "zh", theme, onClose }: QrCodeDialogProps) {
   const text = translations[language];
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
-  const recipe = theme && isBuiltinTheme(theme) ? builtinThemeRecipe(theme, mode) : null;
+  const recipe = theme ? selectedThemeRecipe(theme, mode) : undefined;
   const closeButton = useRef<HTMLButtonElement>(null);
   const [controller] = useState(() => createQrController({
     read: entry => invokePrivacyBound("get_history_qr", requestArgs(entry)),

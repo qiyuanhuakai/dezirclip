@@ -51,11 +51,32 @@ try {
     const thumbnails = params.has("thumbnails");
     const appearanceFixture = params.has("appearance-files") ? {
       theme: theme, color: "dark", background: "", files: [], calls: [],
-      importPending: null, rejectImport: false, backgroundSize: 4,
+      importPending: null, rejectImport: false, backgroundSize: 4, inspections: [],
       pickerOpen: false, hideOnPick: false, revealInvalidations: 0,
     } : null;
     window.__dezirclipSmokeAppearanceFiles = appearanceFixture;
-    const fixtureTheme = {
+    const assertAppearanceDigest = value => {
+      if (value !== "a".repeat(64)) throw new Error("Theme import did not preserve the preview digest");
+    };
+    const fixtureRecipeMode = (mode, background, text, accent) => {
+      const colors = {
+        background, surface: background, popup: background, text, muted: "#777777", accent,
+        onAccent: "#ffffff", border: "#777777", focus: accent, selected: accent,
+        success: "#008240", warning: "#a56500", danger: "#c83737",
+      };
+      return { id: "orchard-palette", mode, colors, tokens: { ...colors, radius: 9, blur: 0, borderWidth: 1 }, recipes: {} };
+    };
+    const fixtureTheme = params.has("portable-theme-file") ? {
+      format: "dezirclip-theme", version: 2, id: "orchard-paper", name: "Orchard Paper", base: "mica", css: "",
+      recipe: {
+        format: "deziro-compiled-theme", schemaVersion: 1, id: "orchard-palette",
+        revision: "test", name: "Orchard palette", author: "Fixture", license: "NOASSERTION",
+        modes: {
+          light: fixtureRecipeMode("light", "#ffffff", "#161616", "#456789"),
+          dark: fixtureRecipeMode("dark", "#17283b", "#ffffff", "#acdef1"),
+        },
+      },
+    } : {
       format: "dezirclip-theme", version: 1, id: "orchard-paper", name: "Orchard Paper", base: "mica",
       css: "body.theme-custom .theme-manager-heading .btn-icon { border-radius: 17px !important; }",
     };
@@ -313,8 +334,13 @@ try {
           }
           if ((command === "plugin:dialog|message" || command === "plugin:dialog|ask") &&
             args.title === fixtureTheme.name) return "Yes";
+          if (command === "inspect_custom_theme") {
+            appearance.inspections.push(args.path);
+            return { theme: fixtureTheme, sha256: "a".repeat(64) };
+          }
           if (command === "import_custom_theme") {
-            appearance.calls.push({ action: "import", ...args });
+            assertAppearanceDigest(args.expectedSha256);
+            appearance.calls.push({ action: "import", path: args.path });
             if (appearance.rejectImport) throw new Error("Fixture theme rejected");
             await new Promise(resolve => { appearance.importPending = resolve; });
             appearance.files = [fixtureTheme];
@@ -511,7 +537,8 @@ try {
             ...(appearanceFixture ? {
               "app.theme": appearanceFixture.theme, "app.color_mode": appearanceFixture.color,
               "app.custom_background": appearanceFixture.background,
-              "app.custom_themes": JSON.stringify(appearanceFixture.files),
+              "app.custom_themes": JSON.stringify(appearanceFixture.files.filter(theme => theme.version === 1)),
+              "app.portable_themes": JSON.stringify(appearanceFixture.files.filter(theme => theme.version === 2)),
             } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
@@ -2911,6 +2938,7 @@ try {
   await page.waitForFunction(() => !window.__dezirclipSmokeAppearanceFiles.pickerOpen &&
     document.querySelector(".theme-manager").getAttribute("aria-busy") === "false");
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls), []);
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.inspections), []);
   await page.reload();
   await settings.click();
   await page.getByRole("button", { name: "Appearance", exact: true }).click();
@@ -2956,6 +2984,35 @@ try {
   ]);
   assert.ok(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.revealInvalidations >= 3));
   console.log("Verified theme and background pickers preserve their action on focus loss and retire it on window hide");
+
+  themeFilesURL.searchParams.set("portable-theme-file", "1");
+  await page.goto(themeFilesURL.href);
+  await settings.click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await importTheme.press("Enter");
+  const portablePreview = page.getByRole("dialog", { name: "Orchard Paper" });
+  await portablePreview.waitFor();
+  const lightSample = portablePreview.getByText("Light preview", { exact: true });
+  const darkSample = portablePreview.getByText("Dark preview", { exact: true });
+  assert.equal(await lightSample.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+  assert.equal(await darkSample.evaluate(node => getComputedStyle(node).backgroundColor), "rgb(23, 40, 59)");
+  assert.equal(await legacyHistoryStylesLoaded(), false);
+  await page.keyboard.press("Escape");
+  await portablePreview.waitFor({ state: "detached" });
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls), []);
+  await importTheme.press("Space");
+  await portablePreview.getByRole("button", { name: "Import theme" }).press("Enter");
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeAppearanceFiles.importPending === "function");
+  await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.importPending());
+  await importedChoice.waitFor();
+  await page.waitForFunction(() => document.body.classList.contains("theme-recipe") &&
+    document.body.style.getPropertyValue("--main-window-fill") === "#17283b");
+  assert.equal(await legacyHistoryStylesLoaded(), false);
+  assert.deepEqual(await page.evaluate(() => [
+    JSON.parse(localStorage.getItem("dezirclip_custom_themes_v1")).length,
+    JSON.parse(localStorage.getItem("dezirclip_portable_themes_v2")).map(theme => theme.id),
+  ]), [0, ["orchard-paper"]]);
+  console.log("Verified portable theme preview, cancellation, digest-bound import and scoped application");
 
   await page.setViewportSize({ width: 380, height: 500 });
   const updateUrl = new URL(server.resolvedUrls.local[0]);

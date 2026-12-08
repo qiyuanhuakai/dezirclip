@@ -17,11 +17,10 @@ import { HistoryList } from "../../clipboard/components/HistoryList";
 import { HistoryCardThemeScope } from "../../clipboard/components/historyCardThemeScope";
 import { useLegacyHistoryStyles } from "../../clipboard/hooks/useLegacyHistoryStyles";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
-import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "../../../styles/main-history.css";
 import "../../../styles/history-card-content.css";
@@ -272,21 +271,32 @@ const AppMainContent = ({
   const emojiVisible = showEmojiPanel && !showSettings;
   const sidePanelVisible = tagManagerVisible || emojiVisible;
   const historyVisible = !showSettings && !sidePanelVisible;
-  const scopedTheme = appearanceMode !== undefined && isBuiltinTheme(theme) ? theme : undefined;
+  const themeMode = appearanceMode ?? getAppliedColorMode();
+  const portable = portableThemeRecipe(theme, themeMode);
+  const recipe = selectedThemeRecipe(theme, themeMode);
+  const scopedTheme = appearanceMode !== undefined && recipe ? resolveBuiltinTheme(theme) : undefined;
   const settingsStyle = scopedTheme ? {
+    ...(portable ? {
+      "--settings-ink": portable.tokens.text, "--settings-muted": portable.tokens.muted,
+      "--settings-accent": portable.tokens.accent, "--settings-card-radius": `${portable.tokens.radius}px`,
+    } : {}),
     "--settings-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--settings-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
   } as CSSProperties : undefined;
-  const legacyHistory = import.meta.env.MODE === "mygo" || theme.startsWith("custom:");
+  const legacyHistory = import.meta.env.MODE === "mygo" || (theme.startsWith("custom:") && !portable);
   const legacyHistoryReady = useLegacyHistoryStyles(legacyHistory);
   const scopedHistory = !legacyHistory || !legacyHistoryReady;
   const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;
   const historyMode = scopedHistory ? appearanceMode ?? getAppliedColorMode() : undefined;
-  const historyMono = useMemo(() => historyTheme && historyMode
-    ? builtinThemeRecipe(historyTheme, historyMode).tokens.monospaceFontFamilies
-      ?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
-    : undefined, [historyMode, historyTheme]);
+  const historyMono = scopedHistory && recipe
+    ? recipe.tokens.monospaceFontFamilies?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
+    : undefined;
   const historyStyle = scopedHistory ? {
+    ...(portable ? {
+      "--history-ink": portable.tokens.text, "--history-muted": portable.tokens.muted,
+      "--history-accent": portable.tokens.accent, "--history-card-fill": portable.tokens.surface,
+      "--history-card-border": portable.tokens.border, "--history-card-radius": `${portable.tokens.radius}px`,
+    } : {}),
     "--history-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--history-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
     "--history-default-mono": historyMono,
@@ -309,8 +319,8 @@ const AppMainContent = ({
             data-history-mode={historyMode}
             data-action-theme={historyTheme} data-action-mode={historyMode}
             style={historyStyle}>
-            {scopedTheme && appearanceMode
-              ? <ThemeRoot className="tag-manager-theme" theme={builtinThemeRecipe(scopedTheme, appearanceMode)}
+            {scopedTheme && recipe
+              ? <ThemeRoot className="tag-manager-theme" theme={recipe}
                   overrides={{ fontSize: undefined }}>{tagManager}</ThemeRoot>
               : <OverlayHost>{tagManager}</OverlayHost>}
           </div>

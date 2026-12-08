@@ -49,6 +49,7 @@ type nativeWindowDialogs struct {
 	entryDelete     *nativeTagEntryDeletion
 	tagBatch        *nativeTagBatchConfirmation
 	backup          *native.BackupDialog
+	themePreview    *nativeThemeFilePreview
 	editor          *native.EntryEditor
 	qr              *native.QRDialog
 	privacy         *nativePrivacyDialog
@@ -143,6 +144,7 @@ func (n *nativeMain) syncNativeView() {
 		dialogs.tagDialog, dialogs.entryDelete, dialogs.tagBatch = tags.dialog, tags.entryDelete, tags.batch.pending
 	}
 	if pane == paneSettings {
+		dialogs.themePreview = n.themePreview
 		dialogs.reset = n.preferenceController.ResetConfirmation()
 		dialogs.restartExplorer = n.winV.View(n.winVScope()).Confirming
 		if candidate, pending := n.updater.Confirmation(); pending && n.settingsPaneVisible("about") {

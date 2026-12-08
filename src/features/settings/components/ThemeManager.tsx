@@ -11,6 +11,7 @@ import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../
 import { createThemeFiles } from "../controller/themeFiles";
 import { SettingsTheme } from "../hooks/settingsTheme";
 import AppearanceActionButton from "./AppearanceActionButton";
+import { PortableThemePreview } from "./PortableThemePreview";
 import "@deziro/ui-react/styles/components/theme-manager.css";
 
 type Props = {
@@ -61,13 +62,19 @@ const ThemeManager = ({ t, theme, setTheme, saveAppSetting }: Props) => {
       },
       pickExport: id => save({ defaultPath: `${id}.json`, filters }),
       confirmRemoval: title => ask(t("theme_delete_confirm"), { title, kind: "warning" }),
-      importTheme: async path => parseThemePackage(await invoke<unknown>("import_custom_theme", { path })).id,
+      inspectTheme: async path => {
+        const inspection = await invoke<{ theme: unknown; sha256: string }>("inspect_custom_theme", { path });
+        return { ...inspection, theme: parseThemePackage(inspection.theme) };
+      },
+      importTheme: async (path, expectedSha256) =>
+        parseThemePackage(await invoke<unknown>("import_custom_theme", { path, expectedSha256 })).id,
       exportTheme: (id, path) => invoke<void>("export_custom_theme", { id, path }),
       removeTheme: id => invoke<void>("delete_custom_theme", { id }),
       refreshCatalog: refreshThemes,
       currentTheme: () => currentTheme.current,
       async chooseTheme(value) {
-        if (await choose(value) === false) throw new Error("ThemeSettingNotSaved");
+        if (await saveAppSetting("theme", value) === false) throw new Error("ThemeSettingNotSaved");
+        if (access.isCurrent() && getMainSettingsInstance() === host) setTheme(value);
       },
     });
   };
@@ -101,6 +108,7 @@ const ThemeManager = ({ t, theme, setTheme, saveAppSetting }: Props) => {
     {full && <p className="theme-manager-hint">{t("theme_limit_reached")}</p>}
     {error && <p className="theme-operation-error" role="alert">{error}</p>}
     {view.notice && <p className="theme-manager-hint" role="status">{t(view.notice)}</p>}
+    {view.preview && <PortableThemePreview theme={view.preview} t={t} onAnswer={controller.answerPreview} />}
   </section>;
 };
 

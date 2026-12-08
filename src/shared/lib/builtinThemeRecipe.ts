@@ -5,11 +5,21 @@ import liquidGlass from "@deziro/ui-react/recipes/liquid-glass.json";
 import mica from "@deziro/ui-react/recipes/mica.json";
 import retro from "@deziro/ui-react/recipes/retro.json";
 import sciFi from "@deziro/ui-react/recipes/scifi.json";
-import type { BuiltinTheme } from "./themePackage";
+import { isBuiltinTheme, type BuiltinTheme } from "./themePackage";
+import { getCustomTheme } from "./themeCatalog";
 import type { ThemeMode } from "./themePreference";
 
 const recipes = { acrylic, macos: flatWhite, "liquid-glass": liquidGlass, mica, retro, scifi: sciFi };
 
 export function builtinThemeRecipe(id: BuiltinTheme, mode: ThemeMode): ResolvedTheme {
   return { ...recipes[id].modes[mode], mode };
+}
+
+export function portableThemeRecipe(selection: string, mode: ThemeMode): ResolvedTheme | undefined {
+  const custom = getCustomTheme(selection);
+  return custom?.version === 2 ? custom.recipe.modes[mode] : undefined;
+}
+
+export function selectedThemeRecipe(selection: string, mode: ThemeMode): ResolvedTheme | undefined {
+  return isBuiltinTheme(selection) ? builtinThemeRecipe(selection, mode) : portableThemeRecipe(selection, mode);
 }

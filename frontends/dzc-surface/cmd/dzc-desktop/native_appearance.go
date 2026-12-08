@@ -26,7 +26,7 @@ type appearanceCache struct {
 }
 
 var appearanceSettingKeys = [...]string{
-	"app.theme", "app.color_mode", "app.custom_themes", protocol.SettingFontMain,
+	"app.theme", "app.color_mode", "app.custom_themes", "app.portable_themes", protocol.SettingFontMain,
 	"app.clipboard_item_font_size", "app.surface_opacity", "app.language",
 }
 
@@ -77,7 +77,7 @@ type nativeSurfaceAppearance struct {
 func surfaceThemeSelection(settings map[string]string) (string, *protocol.DesktopThemePackage) {
 	base := settings["app.theme"]
 	if strings.HasPrefix(base, "custom:") {
-		if imported := selectedImportedTheme(importedThemeCatalog(settings["app.custom_themes"]), base); imported != nil {
+		if imported := selectedImportedTheme(importedThemeCatalog(settings["app.custom_themes"], settings["app.portable_themes"]), base); imported != nil {
 			return imported.Base, imported
 		}
 		base = ""
@@ -99,7 +99,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	base, imported := surfaceThemeSelection(settings)
 	preset := presets.Select(base, mode)
 	if imported != nil {
-		preset = presets.Imported(base, mode, imported.Css)
+		preset = importedPreset(imported, mode)
 	}
 	a := theme.Appearance{
 		Mode: mode, Locale: string(mainLanguage(settings["app.language"])), Tokens: preset.Tokens(),
@@ -119,11 +119,12 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {
 	if slices.ContainsFunc(appearanceSettingKeys[:], func(key string) bool {
-		return key != "app.theme" && key != "app.custom_themes" && previous[key] != current[key]
+		return key != "app.theme" && key != "app.custom_themes" && key != "app.portable_themes" && previous[key] != current[key]
 	}) {
 		return true
 	}
-	if previous["app.theme"] == current["app.theme"] && previous["app.custom_themes"] == current["app.custom_themes"] {
+	if previous["app.theme"] == current["app.theme"] && previous["app.custom_themes"] == current["app.custom_themes"] &&
+		previous["app.portable_themes"] == current["app.portable_themes"] {
 		return false
 	}
 	oldBase, oldTheme := surfaceThemeSelection(previous)
@@ -131,7 +132,7 @@ func nativePopupStyleChanged(previous, current map[string]string) bool {
 	if oldBase != newBase || (oldTheme == nil) != (newTheme == nil) {
 		return true
 	}
-	return oldTheme != nil && oldTheme.Css != newTheme.Css
+	return oldTheme != nil && !sameThemePaint(oldTheme, newTheme)
 }
 
 func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, native bool, settingsChanged func(map[string]string)) func() {

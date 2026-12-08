@@ -79,6 +79,7 @@ type nativeMain struct {
 	builtinRecipe         nativeBuiltinRecipe
 	backgroundFiles       backgroundfiles.Controller
 	themeFiles            themefiles.Controller
+	themePreview          *nativeThemeFilePreview
 	characterSend         charactersend.Controller
 	appearanceMotionUntil time.Time
 	appearanceRevision    uint64
@@ -195,6 +196,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.clipboardImporter.Retire()
 	n.backgroundFiles.Cancel()
 	n.themeFiles.Retire()
+	n.themePreview = nil
 	n.characterSend.Retire()
 	if keepView {
 		// Settings are still mounted. The backdrop and other snapshots are
@@ -352,8 +354,9 @@ func (n *nativeMain) configured(settings map[string]string) {
 	mode := n.colorMode(settings)
 	previous := n.preferences
 	oldBase := n.themeBase()
-	if previous == nil || themeName != n.theme || settings["app.custom_themes"] != previous["app.custom_themes"] {
-		n.configureThemes(themeName, settings["app.custom_themes"])
+	if previous == nil || themeName != n.theme || settings["app.custom_themes"] != previous["app.custom_themes"] ||
+		settings["app.portable_themes"] != previous["app.portable_themes"] {
+		n.configureThemes(themeName, settings["app.custom_themes"], settings["app.portable_themes"])
 	}
 	modeChanged := mode != n.mode
 	border := settings["app.show_app_border"] != "false"

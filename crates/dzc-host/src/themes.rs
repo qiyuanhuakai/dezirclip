@@ -1,5 +1,5 @@
 use crate::{Host, Session};
-use dzc_core::api::{CoreError, CoreErrorCode};
+use dzc_core::api::{CoreError, CoreErrorCode, HistoryService};
 use dzc_protocol::wire::*;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -41,10 +41,25 @@ impl Host {
                 .history
                 .custom_theme(string("id")?)
                 .map_err(theme_error)?),
-            Method::DesktopThemesImport => json!(self
-                .history
-                .import_theme_file(path()?)
-                .map_err(theme_error)?),
+            Method::DesktopThemesInspect | Method::DesktopThemesImport => {
+                let inspection =
+                    HistoryService::inspect_theme_file(path()?).map_err(theme_error)?;
+                self.check_library_state(
+                    session,
+                    string("service_instance_id")?,
+                    params["expected_epoch"]
+                        .as_u64()
+                        .ok_or(WireErrorCode::InvalidRequest)?,
+                )?;
+                if method == Method::DesktopThemesInspect {
+                    json!(inspection)
+                } else {
+                    let theme = inspection
+                        .confirm(params["expected_sha256"].as_str())
+                        .map_err(theme_error)?;
+                    json!(self.history.import_theme(theme).map_err(theme_error)?.theme)
+                }
+            }
             Method::DesktopThemesRemove => json!(ThemeRemoved {
                 active_reset: self
                     .history

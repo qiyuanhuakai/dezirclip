@@ -262,6 +262,8 @@ export const en = {
         updater_error_settings: "Update preferences could not be saved. Previous settings are unchanged. Please retry.",
         updater_error_unavailable: "The current version or installation information is unavailable. Use Check now to retry.",
         updater_error_link: "The release page could not be opened. Please retry later.",
+        theme_preview_light: "Light preview",
+        theme_preview_dark: "Dark preview",
         theme_import: "Import theme",
         theme_imported: "Theme imported",
         theme_export: "Export theme",

@@ -1,4 +1,5 @@
 import { errorMessage } from "../../../shared/lib/errorMessage";
+import type { PortableThemePackage, ThemePackage } from "../../../shared/lib/themePackage";
 
 type ThemeTarget = { readonly id: string; readonly name: string };
 type ThemeAction = { kind: "import" } | { kind: "export" | "remove"; theme: ThemeTarget };
@@ -8,7 +9,8 @@ interface ThemeFilePorts {
     pickImport(): Promise<string | null>;
     pickExport(id: string): Promise<string | null>;
     confirmRemoval(name: string): Promise<boolean>;
-    importTheme(path: string): Promise<string>;
+    inspectTheme?(path: string): Promise<{ theme: ThemePackage; sha256: string }>;
+    importTheme(path: string, sha256?: string): Promise<string>;
     exportTheme(id: string, path: string): Promise<void>;
     removeTheme(id: string): Promise<void>;
     refreshCatalog(isCurrent: () => boolean): Promise<void>;
@@ -20,13 +22,15 @@ interface ThemeFileState {
     busy: boolean;
     error: string | null;
     notice: "theme_imported" | "theme_exported" | null;
+    preview: PortableThemePackage | null;
 }
 
-const idle: ThemeFileState = { busy: false, error: null, notice: null };
+const idle: ThemeFileState = { busy: false, error: null, notice: null, preview: null };
 
 export function createThemeFiles() {
     let state = idle;
     let sequence = 0;
+    let confirm: ((accepted: boolean) => void) | undefined;
     const listeners = new Set<() => void>();
     const update = (next: ThemeFileState) => {
         state = next;
@@ -63,7 +67,18 @@ export function createThemeFiles() {
                     case "import": {
                         const path = await ports.pickImport();
                         if (!path || !current()) return;
-                        const id = await ports.importTheme(path);
+                        const inspection = await ports.inspectTheme?.(path);
+                        if (!current()) return;
+                        if (inspection?.theme.version === 2) {
+                            const preview = inspection.theme;
+                            const accepted = await new Promise<boolean>(resolve => {
+                                confirm = resolve;
+                                update({ ...state, preview });
+                            });
+                            if (!accepted || !current()) return;
+                        }
+                        const id = inspection
+                            ? await ports.importTheme(path, inspection.sha256) : await ports.importTheme(path);
                         if (!current()) return;
                         await ports.refreshCatalog(current);
                         if (!current()) return;
@@ -92,12 +107,22 @@ export function createThemeFiles() {
             } catch (reason) {
                 error = errorMessage(reason);
             } finally {
-                if (ticket === sequence) update(current() ? { busy: false, error, notice } : idle);
+                if (ticket === sequence) update(current() ? { ...idle, error, notice } : idle);
             }
+        },
+        answerPreview(accepted: boolean) {
+            const reply = confirm;
+            if (!reply) return;
+            confirm = undefined;
+            update({ ...state, preview: null });
+            reply(accepted);
         },
         retire() {
             sequence++;
+            const reply = confirm;
+            confirm = undefined;
             if (state !== idle) update(idle);
+            reply?.(false);
         },
     };
 }

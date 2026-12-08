@@ -467,7 +467,7 @@ impl Host {
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
                 methods.push("desktop.screen.preferences");
-                methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.import", "desktop.themes.export", "desktop.themes.remove"]);
+                methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.remove"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.extend(["desktop.queue.get", "desktop.queue.status", "desktop.queue.set", "desktop.queue.configure"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -727,7 +727,7 @@ impl Host {
             | Method::DesktopTagsRename | Method::DesktopTagsRemove => self.edit_library(session, request.method, request.params),
             Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource =>
                 self.backup(session, request.method, request.params),
-            Method::DesktopThemesList | Method::DesktopThemesGet | Method::DesktopThemesImport |
+            Method::DesktopThemesList | Method::DesktopThemesGet | Method::DesktopThemesInspect | Method::DesktopThemesImport |
             Method::DesktopThemesExport | Method::DesktopThemesRemove => self.theme_request(session, request.method, request.params),
             Method::DesktopSettingsCaptureGet => {
                 let input: LibraryStateParams = params(request.params)?;

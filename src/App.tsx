@@ -60,8 +60,7 @@ import { PreviewOpacityContext, usePreviewPreferences } from "./shared/hooks/use
 import { beginPrivacyAccess, privacyListGeneration, privacyRevealEpoch, subscribePrivacyInvalidation } from "./shared/lib/privacySession";
 import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
-import { builtinThemeRecipe } from "./shared/lib/builtinThemeRecipe";
-import { isBuiltinTheme } from "./shared/lib/themePackage";
+import { selectedThemeRecipe } from "./shared/lib/builtinThemeRecipe";
 import { restoreImportedThemeOrder } from "./shared/lib/themeStylesheet";
 import "@deziro/ui-react/styles/components/privacy.css";
 import type { ServiceStatus } from "./shared/protocol/wire";
@@ -824,8 +823,7 @@ const App = () => {
   };
 
   const dialogMode = appHeaderProps.appearance?.mode;
-  const dialogRecipe = useMemo(() => dialogMode && isBuiltinTheme(theme)
-    ? builtinThemeRecipe(theme, dialogMode) : undefined, [dialogMode, theme]);
+  const dialogRecipe = dialogMode ? selectedThemeRecipe(theme, dialogMode) : undefined;
   const resumeFailed = mainResume.phase === "failed";
   const resumeUnavailable = resumeFailed || privacyState.phase === "unavailable";
   const ResumeRetry = dialogRecipe ? Button : "button";
