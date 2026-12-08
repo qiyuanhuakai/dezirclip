@@ -181,20 +181,21 @@ func (b *BackupDialog) FinishExport(request *backupexport.Submission, authority 
 	return b.export.FinishExport(request, exportAuthority(authority), err)
 }
 
-func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, busy bool, browse func(string), submit func()) bool {
+func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, busy bool, browse func(string), submit func()) bool {
 	isBusy := func() bool { return busy || b.busy.Get() }
 	title := text("data.export.title")
 	if b.restoring {
 		title = text("data.import.title")
 	}
-	kit.DialogView(c, b.open, uikit.DialogViewOptions{Title: title, Busy: isBusy, Layout: uikit.ScrollableDialog}, func() {
+	skin := backupView{context: c, legacy: kit, recipe: recipe}
+	skin.dialog(b.open, title, isBusy, func() {
 		if b.restoring {
-			b.importFields(c, kit, text, isBusy)
+			b.importFields(skin, text, isBusy)
 		} else {
-			b.exportFields(c, kit, text, isBusy)
+			b.exportFields(skin, text, isBusy)
 		}
 		ui.DynamicOn(isBusy, func(disabled bool) {
-			kit.BackupField(c, uikit.BackupFieldOptions{
+			skin.field(uikit.BackupFieldOptions{
 				Label: text("data.backup.file"), Value: b.path, BrowseLabel: text("browse_file"), ReadOnly: true,
 				Disabled: disabled, OnBrowse: func() {
 					if !isBusy() {
@@ -210,13 +211,13 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 					if b.presentation.Get().passphraseMissing {
 						passphraseError = text("native_backup_password_required")
 					}
-					backupPassword(c, kit, b.passphrase, text("data.import.passphrase_prompt"), passphraseError, isBusy(), func() {
+					skin.password(b.passphrase, text("data.import.passphrase_prompt"), passphraseError, isBusy(), func() {
 						b.restore.SetPassphrase(b.passphrase.Get())
 						b.syncBindings()
 					})
 				})
 			})
-			ui.Dynamic(func() { kit.BackupPreview(c, text("data.import.preview"), b.preview.Get()) })
+			ui.Dynamic(func() { skin.preview(text("data.import.preview"), b.preview.Get()) })
 		}
 		ui.Dynamic(func() {
 			message := b.exportMessage(text)
@@ -224,7 +225,7 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 				message = b.importMessage(text)
 			}
 			if message != "" {
-				kit.BackupError(c, message)
+				skin.error(message)
 			}
 		})
 	}, func() {
@@ -233,7 +234,7 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 			if active {
 				label = text("processing")
 			}
-			kit.DialogActions(c, uikit.ScrollableDialog, controls.DialogActionsOptions{
+			skin.actions(controls.DialogActionsOptions{
 				CancelLabel: text("cancel"), ConfirmLabel: label, Busy: isBusy,
 				ConfirmDisabled: func() bool { return !b.canSubmit.Get() },
 				OnCancel:        func() { b.open.Set(false) },
@@ -248,9 +249,9 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...s
 	return b.open.Get()
 }
 
-func (b *BackupDialog) importFields(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, isBusy func() bool) {
+func (b *BackupDialog) importFields(skin backupView, text func(string, ...string) string, isBusy func() bool) {
 	ui.DynamicOn(isBusy, func(disabled bool) {
-		kit.BackupChoices(c, text("data.import.mode"), b.choice, []uikit.SelectOption{
+		skin.choices(text("data.import.mode"), b.choice, []uikit.SelectOption{
 			{Value: "merge", Label: text("data.import.merge")},
 			{Value: "replace", Label: text("data.import.replace")},
 		}, disabled, func() {
@@ -261,21 +262,21 @@ func (b *BackupDialog) importFields(c *ui.Context, kit uikit.Kit, text func(stri
 	ui.Show(func() bool { return b.choice.Get() == "replace" }, func() {
 		ui.Dynamic(func() {
 			source := b.presentation.Get()
-			kit.BackupReplaceConfirmation(c, b.confirmed, text("native_backup_replace_confirm"), isBusy() || !source.sourceBound).
+			skin.confirmation(b.confirmed, text("native_backup_replace_confirm"), isBusy() || !source.sourceBound).
 				OnChange(func() {
 					b.restore.SetConfirmed(b.confirmed.Get())
 					b.syncBindings()
 				})
 			if source.ready && !source.sourceBound {
-				kit.BackupError(c, text("native_backup_source_unverified"))
+				skin.error(text("native_backup_source_unverified"))
 			}
 		})
 	})
 }
 
-func (b *BackupDialog) exportFields(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, isBusy func() bool) {
+func (b *BackupDialog) exportFields(skin backupView, text func(string, ...string) string, isBusy func() bool) {
 	ui.DynamicOn(isBusy, func(disabled bool) {
-		kit.BackupChoices(c, text("data.export.choose_format"), b.choice, []uikit.SelectOption{
+		skin.choices(text("data.export.choose_format"), b.choice, []uikit.SelectOption{
 			{Value: "json", Label: text("data.export.json")},
 			{Value: "encrypted", Label: text("data.export.encrypted")},
 		}, disabled, func() {
@@ -297,8 +298,8 @@ func (b *BackupDialog) exportFields(c *ui.Context, kit uikit.Kit, text func(stri
 				b.export.SetPassphrases(b.passphrase.Get(), b.repeated.Get())
 				b.syncBindings()
 			}
-			backupPassword(c, kit, b.passphrase, text("data.export.passphrase_prompt"), passphraseError, isBusy(), update)
-			backupPassword(c, kit, b.repeated, text("data.export.confirm_passphrase"), confirmationError, isBusy(), update)
+			skin.password(b.passphrase, text("data.export.passphrase_prompt"), passphraseError, isBusy(), update)
+			skin.password(b.repeated, text("data.export.confirm_passphrase"), confirmationError, isBusy(), update)
 		})
 	})
 }
@@ -333,11 +334,6 @@ func (b *BackupDialog) exportMessage(text func(string, ...string) string) string
 	default:
 		return ""
 	}
-}
-
-func backupPassword(c *ui.Context, kit uikit.Kit, value *ui.Signal[string], label, message string, busy bool, onChange func()) {
-	kit.BackupField(c, uikit.BackupFieldOptions{Label: label, Value: value, Placeholder: "••••••••••••",
-		Error: message, Password: true, Disabled: busy, OnChange: onChange})
 }
 
 func PickBackupFile(window *mygo.Window, title string, text func(string, ...string) string, restoring, encrypted bool) (string, error) {
