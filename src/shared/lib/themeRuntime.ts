@@ -1,11 +1,12 @@
 import { getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
 import { builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection, type BuiltinTheme } from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
-import { loadBuiltinTheme, type ThemeMode } from "@deziro/ui-react/themes";
+import { loadBuiltinTheme } from "@deziro/ui-react/themes";
+import type { ThemeMode } from "@deziro/ui-react/theme-ids";
 import { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 import "@deziro/ui-react/styles/theme-core/custom-theme-fonts.shared.css";
 
-export type { ThemeMode } from "@deziro/ui-react/themes";
+export type { ThemeMode } from "@deziro/ui-react/theme-ids";
 export type { ThemeColorMode } from "./themePreference";
 export { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 

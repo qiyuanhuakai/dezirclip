@@ -1,5 +1,5 @@
-export type { ThemeMode } from "@deziro/ui-react/themes";
-import type { ThemeMode } from "@deziro/ui-react/themes";
+export type { ThemeMode } from "@deziro/ui-react/theme-ids";
+import type { ThemeMode } from "@deziro/ui-react/theme-ids";
 
 export type ThemeColorMode = "light" | "dark" | "system";
 

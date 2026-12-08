@@ -1,7 +1,7 @@
-import { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/themes";
+import { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/theme-ids";
 import type { ResolvedTheme } from "@deziro/ui-react/theme";
 import themeCatalog from "../../../design/themes.json";
-export { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/themes";
+export { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/theme-ids";
 import { validateThemeCss } from "./themeCss";
 
 type ThemeMetadata = {
