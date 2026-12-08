@@ -5,6 +5,10 @@
   display: contents;
 }
 
+.dezirclip-header[data-portable-search] .deziro-search-input {
+  font: bold 14px var(--header-font);
+}
+
 @layer dezirclip-header {
   .dezirclip-header {
     --header-font: var(--header-font-override, var(--header-default-font, "Segoe UI", sans-serif));
@@ -161,6 +165,9 @@
     height: var(--header-input-height);
     min-height: 0 !important;
     padding: 10px 10px 10px 36px !important;
+  }
+
+  .dezirclip-header:not([data-portable-search]) .deziro-search-input {
     font: bold 14px var(--header-font) !important;
     color: var(--header-control-ink) !important;
     background: var(--header-input-fill, var(--deziro-recipe-default-fill, var(--deziro-surface))) !important;
@@ -174,12 +181,12 @@
     color: var(--header-placeholder, var(--deziro-muted));
   }
 
-  .dezirclip-header .deziro-search-input.dropdown-open {
+  .dezirclip-header:not([data-portable-search]) .deziro-search-input.dropdown-open {
     background: var(--header-input-open, var(--header-input-fill, var(--deziro-surface))) !important;
     border-color: var(--header-input-open-border, var(--header-input-border)) !important;
   }
 
-  .dezirclip-header .deziro-search-input:focus {
+  .dezirclip-header:not([data-portable-search]) .deziro-search-input:focus {
     background: var(--header-input-focus-fill, var(--header-input-fill, var(--deziro-surface))) !important;
     border-color: var(--header-input-focus-border, var(--header-accent)) !important;
     box-shadow: var(--header-input-focus-shadow, var(--header-input-shadow, none)) !important;

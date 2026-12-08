@@ -65,8 +65,15 @@ try {
         onAccent: "#ffffff", border: "#777777", focus: accent, selected: accent,
         success: "#008240", warning: "#a56500", danger: "#c83737",
       };
-      return { id: "orchard-palette", mode, colors: { ...colors, notificationAccent: "#498abc" },
-        tokens: { ...colors, radius: 9, blur: 0, borderWidth: 1 }, recipes: {} };
+      return { id: "orchard-palette", mode,
+        colors: { ...colors, notificationAccent: "#498abc", searchFill: "#1f4638", searchHover: "#31574a",
+          searchText: "#e0ffcf", searchBorder: "#7ba189" },
+        tokens: { ...colors, radius: 9, blur: 0, borderWidth: 1 },
+        recipes: { field: {
+          default: { fill: "searchFill", text: "searchText", border: "searchBorder", radius: 13,
+            typography: { weight: 500, lineHeight: 1.5 } },
+          hover: { fill: "searchHover" },
+        } } };
     };
     const fixtureTheme = params.has("portable-theme-file") ? {
       format: "dezirclip-theme", version: 2, id: "orchard-paper", name: "Orchard Paper", base: "mica", css: "",
@@ -3145,6 +3152,8 @@ try {
   await page.goto(lateCatalogURL.href);
   await settings.waitFor();
   await page.waitForFunction(() => document.body.classList.contains("theme-mica"));
+  const portableSearch = page.locator("header [data-clipboard-search] input");
+  assert.ok((await portableSearch.getAttribute("class")).split(" ").includes("search-input"));
   await publishNotices();
   await portableToast.waitFor();
   assert.ok(await page.evaluate(() => window.__dezirclipSmokePublishRecipe()) > 0);
@@ -3155,6 +3164,28 @@ try {
   });
   await page.getByRole("progressbar", { name: "Synthetic export" }).waitFor();
   assert.equal(await legacyNoticesLink.count(), 0, "Notices must stay scoped while a selected theme's catalog is pending");
+  await page.waitForFunction(() => document.querySelector("header [data-clipboard-search] input")
+    ?.closest("[data-deziro-theme]")?.getAttribute("data-deziro-theme") === "orchard-palette");
+  const readSearchPaint = input => {
+    const paint = getComputedStyle(input);
+    return [paint.backgroundColor, paint.color, paint.borderTopColor, paint.borderTopLeftRadius,
+      paint.fontWeight, paint.lineHeight, input.getBoundingClientRect().height];
+  };
+  assert.deepEqual(await portableSearch.evaluate(readSearchPaint),
+    ["rgb(31, 70, 56)", "rgb(224, 255, 207)", "rgb(123, 161, 137)", "13px", "500", "21px", 41]);
+  await portableSearch.hover();
+  assert.equal((await portableSearch.evaluate(readSearchPaint))[0], "rgb(49, 87, 74)");
+  await page.mouse.move(0, 0);
+  await portableSearch.focus();
+  assert.deepEqual(await portableSearch.evaluate(input => {
+    const paint = getComputedStyle(input);
+    return [document.activeElement === input, input.getAttribute("aria-expanded"),
+      paint.backgroundColor, paint.outlineColor, paint.outlineStyle];
+  }), [true, "true", "rgb(31, 70, 56)", "rgb(172, 222, 241)", "solid"]);
+  await portableSearch.press("Escape");
+  assert.equal(await portableSearch.getAttribute("aria-expanded"), "false");
+  assert.ok(await portableSearch.evaluate(input => document.activeElement === input));
+  console.log("Verified the main search follows field paint and focus tokens after a late portable theme catalog");
 
   for (const [pageName, windowLabel, pinned] of [
     ["quick-paste.html", "quick-paste", false],

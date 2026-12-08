@@ -9,8 +9,10 @@ import { invoke } from "../../../shared/lib/desktopInvoke";
 import { isDragHandleTarget } from "../../../shared/lib/dragDegradation";
 import HistorySearch, { type HistorySearchProps } from "../../clipboard/components/HistorySearch";
 import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
+import "@deziro/ui-react/styles/field.css";
 import "./app-header.css";
 
 const dragAttributes = { "data-tauri-drag-region": "deep" };
@@ -144,6 +146,7 @@ export default function AppHeader({
   const mode = appearance?.mode;
   const recipe = mode ? selectedThemeRecipe(selectedTheme, mode) : undefined;
   const scoped = recipe !== undefined && appearance !== undefined;
+  const portableSearch = scoped && !isBuiltinTheme(selectedTheme);
   const Action = scoped ? Button : "button";
   const actionClass = scoped ? "dezirclip-header-action" : "btn-icon btn-icon-scalable btn-icon-size-header";
   const headerStyle = scoped ? {
@@ -153,6 +156,7 @@ export default function AppHeader({
   const header = (
     <Header {...dragRegion} rowAttributes={dragRegion} heading={heading}
       className={scoped ? "dezirclip-header" : undefined} style={headerStyle}
+      data-portable-search={portableSearch || undefined}
       leading={panelOnTop && (
         <Action className={scoped ? "dezirclip-header-back" : "btn-icon"} aria-label={t("common_close")} onClick={closePanel}>
           <ChevronLeft size={18} />
@@ -205,7 +209,7 @@ export default function AppHeader({
               transition={{ duration: 0.2, ease: "circOut" }}
               style={{ flexShrink: 0 }}
             >
-              <HistorySearch {...searchProps} scoped={scoped} />
+              <HistorySearch {...searchProps} scoped={scoped} portable={portableSearch} />
             </motion.div>
           )}
         </AnimatePresence>
