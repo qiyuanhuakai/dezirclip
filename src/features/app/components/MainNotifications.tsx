@@ -3,8 +3,8 @@ import { ProgressToastStack, ToastStack, type ProgressToastItem, type ToastItem 
 import type { ResolvedTheme } from "@deziro/ui-react/theme";
 import { createDeferredStyles, useDeferredStyles } from "../../../shared/hooks/useDeferredStyles";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
-import { builtinThemeRecipe, portableThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
+import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { getCustomTheme } from "../../../shared/lib/themeCatalog";
 import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
 import "../../../styles/main-notifications.css";
 
@@ -65,8 +65,9 @@ export function useNotificationAppearance({
 }: NotificationAppearance, hasNotices: boolean) {
   const colorMode = mode ?? getAppliedColorMode();
   const builtin = resolveBuiltinTheme(theme);
-  const imported = portableThemeRecipe(theme, colorMode);
-  const legacy = import.meta.env.MODE === "mygo" || (!isBuiltinTheme(theme) && !imported);
+  const custom = getCustomTheme(theme);
+  const imported = custom?.version === 2 ? custom.recipe.modes[colorMode] : undefined;
+  const legacy = import.meta.env.MODE === "mygo" || custom?.version === 1;
   const legacyReady = useDeferredStyles(notificationStyles, legacy && hasNotices);
   const scoped = !legacy || !legacyReady;
   const paint = useMemo(() => notificationPalette(builtinThemeRecipe(builtin, colorMode), imported), [builtin, colorMode, imported]);

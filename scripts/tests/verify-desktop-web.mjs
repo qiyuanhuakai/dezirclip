@@ -82,7 +82,13 @@ try {
       format: "dezirclip-theme", version: 1, id: "orchard-paper", name: "Orchard Paper", base: "mica",
       css: "body.theme-custom .theme-manager-heading .btn-icon { border-radius: 17px !important; }",
     };
-    if (activePortableTheme && appearanceFixture) appearanceFixture.files = [fixtureTheme];
+    if (params.has("late-portable-catalog")) {
+      localStorage.removeItem("dezirclip_portable_themes_v2");
+      window.__dezirclipSmokePublishRecipe = () => {
+        appearanceFixture.files = [fixtureTheme];
+        return window.__dezirclipSmokeDispatch("custom-themes-changed", { themes: appearanceFixture.files });
+      };
+    } else if (activePortableTheme && appearanceFixture) appearanceFixture.files = [fixtureTheme];
     const ocrHistory = params.has("ocr-history");
     const pagedHistory = params.has("paged-history");
     const pinReorder = params.has("pin-reorder");
@@ -3132,6 +3138,23 @@ try {
     getComputedStyle(element).getPropertyValue("--deziro-progress-accent").trim()), "#498abc");
   assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
   console.log("Verified portable theme notifications and paint in both levels of the history context menu");
+
+  const lateCatalogURL = new URL(themeFilesURL.href);
+  lateCatalogURL.searchParams.set("active-portable-theme", "1");
+  lateCatalogURL.searchParams.set("late-portable-catalog", "1");
+  await page.goto(lateCatalogURL.href);
+  await settings.waitFor();
+  await page.waitForFunction(() => document.body.classList.contains("theme-mica"));
+  await publishNotices();
+  await portableToast.waitFor();
+  assert.ok(await page.evaluate(() => window.__dezirclipSmokePublishRecipe()) > 0);
+  await page.waitForFunction(() => {
+    const noticeScope = document.querySelector(".app-container[data-notification-theme]");
+    return document.body.classList.contains("theme-recipe") && noticeScope &&
+      getComputedStyle(noticeScope).getPropertyValue("--deziro-progress-accent").trim() === "#498abc";
+  });
+  await page.getByRole("progressbar", { name: "Synthetic export" }).waitFor();
+  assert.equal(await legacyNoticesLink.count(), 0, "Notices must stay scoped while a selected theme's catalog is pending");
 
   for (const [pageName, windowLabel, pinned] of [
     ["quick-paste.html", "quick-paste", false],
