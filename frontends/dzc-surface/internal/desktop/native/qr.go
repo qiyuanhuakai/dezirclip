@@ -123,16 +123,7 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text
 	if recipe == nil {
 		kit.DialogView(c, d.open, uikit.DialogViewOptions{Title: title, Busy: isBusy, Layout: uikit.ScrollableDialog}, body, footer)
 	} else {
-		recipe.Scope(c).Children(func() {
-			recipe.DialogWithOptions(c, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, func() {
-				ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.MaxHeight(func() float32 {
-					return max(0, c.Size().Get().Height-80)
-				})).Children(func() {
-					ui.ScrollView().Style(style.Width(style.Fill), style.MinHeight(0), style.Shrink(1)).Children(body)
-					footer()
-				})
-			})
-		})
+		recipeScrollableDialog(c, *recipe, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, body, footer)
 	}
 	return d.open.Get()
 }
