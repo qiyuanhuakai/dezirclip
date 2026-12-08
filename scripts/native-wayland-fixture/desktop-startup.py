@@ -1994,13 +1994,17 @@ def check_profile_migration(executable, pointer):
                     return Path(value) == destination
                 return False
 
-            # Open Location in the focused chooser, including from GTK3's
-            # Recent view. Keep the same virtual keyboard through Return.
+            # GTK3 needs a browsed folder before Select will accept a path.
+            # Navigate with one virtual keyboard so focus stays in the chooser.
+            keys = ["/fixture/wtype", "-s", "120"]
+            if chooser.get_role() == Atspi.Role.FILE_CHOOSER:
+                keys += ["-M", "alt", "-k", "Home", "-m", "alt", "-s", "350"]
+            keys += ["-M", "ctrl", "-k", "l", "-m", "ctrl", "-s", "120",
+                     "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
+                     "-s", "1400", "-k", "End", "-k", "Return", "-s", "300"]
             if not focused():
                 raise RuntimeError("The private directory selector lost focus")
-            with subprocess.Popen(["/fixture/wtype", "-s", "120", "-M", "ctrl", "-k", "l", "-m", "ctrl",
-                                   "-s", "120", "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
-                                   "-s", "1400", "-k", "End", "-k", "Return", "-s", "300"], env=keyboard_env) as keyboard:
+            with subprocess.Popen(keys, env=keyboard_env) as keyboard:
                 wait(resident, entered_destination, f"{executable} did not enter the destination directory")
                 if keyboard.wait(timeout=5):
                     raise RuntimeError("The private virtual keyboard failed")
