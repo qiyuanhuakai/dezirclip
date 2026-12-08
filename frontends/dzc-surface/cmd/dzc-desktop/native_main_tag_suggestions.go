@@ -20,7 +20,7 @@ func (n *nativeMain) clipboardSearch() *clipboardSearchBindings {
 	if n.searchBindings == nil {
 		n.searchBindings = &clipboardSearchBindings{
 			query: ui.NewSignal(n.query), filter: ui.NewSignal(n.kind),
-			focus: ui.NewSignal(false), visible: ui.NewSignal(false),
+			focus: ui.NewSignal(false), visible: ui.NewSignal(n.clipboardSearchVisible()),
 		}
 	}
 	return n.searchBindings
@@ -30,12 +30,16 @@ func (n *nativeMain) syncClipboardSearch() {
 	if n.searchBindings == nil {
 		return
 	}
-	visible := n.historyHeaderVisible() &&
-		(n.preferences["app.show_search_box"] != "false" || n.temporarySearch || n.query != "")
+	visible := n.clipboardSearchVisible()
 	if !visible {
 		n.tagSuggestions.dismiss()
 	}
 	n.searchBindings.visible.Set(visible)
+}
+
+func (n *nativeMain) clipboardSearchVisible() bool {
+	return n.historyHeaderVisible() &&
+		(n.preferences["app.show_search_box"] != "false" || n.temporarySearch || n.query != "")
 }
 
 func (n *nativeMain) requestSearchFocus() {
@@ -63,9 +67,8 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.
 	bindings := n.clipboardSearch()
 	if n.focusSearch {
 		n.focusSearch = false
-		n.requestSearchFocus()
+		c.Post(n.requestSearchFocus)
 	}
-	n.syncClipboardSearch()
 	ui.Watch(bindings.filter.Get, func(kind, _ string) {
 		if n.kind != kind {
 			n.kind = kind

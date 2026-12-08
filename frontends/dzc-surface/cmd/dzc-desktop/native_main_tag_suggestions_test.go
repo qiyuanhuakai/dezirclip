@@ -41,6 +41,27 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 	}
 }
 
+func TestNativePendingSearchFocusRevealsTheHiddenFieldAfterMount(t *testing.T) {
+	n := nativeMain{
+		focusSearch: true,
+		preferences: map[string]string{
+			"app.language":        "en",
+			"app.show_search_box": "false",
+		},
+	}
+	view := ui.NewTester(func() {
+		c := ui.Current()
+		kit := uikit.Kit{}
+		search := n.bindClipboardSearch(c, kit)
+		ui.Show(n.clipboardSearch().visible.Get, func() { n.drawClipboardSearch(c, kit, search) })
+	}, 380, 160)
+	view.Frame()
+	if !n.temporarySearch || n.focusSearch || !view.Focused(n.text("search_placeholder", "Search clipboard…")) {
+		t.Fatalf("pending focus did not open and focus the field: temporary=%t visible=%t focus=%t labels=%v",
+			n.temporarySearch, n.clipboardSearch().visible.Peek(), n.clipboardSearch().focus.Peek(), view.Texts())
+	}
+}
+
 func portableSearchTestCatalog(t *testing.T) string {
 	t.Helper()
 	raw, err := recipes.Read("macos")
