@@ -124,7 +124,7 @@ func TestNativePortableUpdateChannelUsesOneKeyboardSelection(t *testing.T) {
 	}
 	var requests []string
 	view := ui.NewTester(func() {
-		portableUpdateChannelChoices(ui.Current(), kit, value, "Channel", []uikit.SelectOption{
+		portableSettingChoices(ui.Current(), kit, value, "Channel", []uikit.SelectOption{
 			{Label: "Stable", Value: "stable"}, {Label: "Preview", Value: "preview"},
 		}, busy.Get, func(selected string) { requests = append(requests, selected) })
 	}, 240, 100)

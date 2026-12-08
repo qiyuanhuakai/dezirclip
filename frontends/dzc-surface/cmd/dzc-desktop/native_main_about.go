@@ -21,7 +21,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -406,7 +405,7 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		}
 		disabled := func() bool { return state.Get().disabled || channelBusy.Get() }
 		if recipe := n.portableThemeKit(); recipe != nil {
-			portableUpdateChannelChoices(c, *recipe, channel, channelLabel, options, disabled, func(selected string) {
+			portableSettingChoices(c, *recipe, channel, channelLabel, options, disabled, func(selected string) {
 				n.saveSetting(protocol.SettingUpdateChannel, selected)
 				channel.Set(readChannel())
 				channelBusy.Set(n.preferenceBusy(protocol.SettingUpdateChannel))
@@ -439,17 +438,6 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 			})
 		})
 	})
-}
-
-func portableUpdateChannelChoices(c *ui.Context, kit controls.Kit, value *ui.Signal[string], label string,
-	options []uikit.SelectOption, disabled func() bool, request func(string)) {
-	choices := make([]controls.RadioOption, 0, len(options))
-	for _, option := range options {
-		choices = append(choices, controls.RadioOption{Value: option.Value, Label: option.Label, Disabled: option.Disabled})
-	}
-	kit.RadioGroup(c, value, controls.RadioGroupOptions{
-		Label: label, Options: choices, OnChange: func() { request(value.Peek()) },
-	}).Disabled(disabled).Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 }
 
 func labeledSettingsHelp(c *ui.Context, kit uikit.Kit, label, helpLabel string, description func() string) {

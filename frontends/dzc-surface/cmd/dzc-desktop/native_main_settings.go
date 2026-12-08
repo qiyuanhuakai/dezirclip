@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -479,9 +480,24 @@ func (n *nativeMain) settingChoices(c *ui.Context, kit uikit.Kit, key, label, fa
 			return fallback
 		})
 		disabled := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) })
-		kit.SettingsChoices(c, label, value.Get, options, false, disabled.Get,
-			func(value string) { n.viewAction(func() { n.saveSetting(key, value) })() })
+		request := func(value string) { n.viewAction(func() { n.saveSetting(key, value) })() }
+		if recipe := n.portableThemeKit(); recipe != nil {
+			portableSettingChoices(c, *recipe, value, label, options, disabled.Get, request)
+			return
+		}
+		kit.SettingsChoices(c, label, value.Get, options, false, disabled.Get, request)
 	})
+}
+
+func portableSettingChoices(c *ui.Context, kit controls.Kit, value *ui.Signal[string], label string,
+	options []uikit.SelectOption, disabled func() bool, request func(string)) {
+	choices := make([]controls.RadioOption, 0, len(options))
+	for _, option := range options {
+		choices = append(choices, controls.RadioOption{Value: option.Value, Label: option.Label, Disabled: option.Disabled})
+	}
+	kit.RadioGroup(c, value, controls.RadioGroupOptions{
+		Label: label, Options: choices, OnChange: func() { request(value.Peek()) },
+	}).Disabled(disabled).Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 }
 
 func (n *nativeMain) settingsHelpLabel(label string) string {
