@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { VideoPlayer } from "@deziro/ui-react/components/VideoPlayer";
+import { VideoPlayer } from "@deziro/ui-react/patterns";
 import { beginPrivacyAccess } from "../../../shared/lib/privacySession";
 import type { PreviewRequest } from "./compactPreviewProtocol";
 
@@ -54,7 +54,7 @@ export function PinnedVideoPreview({ request, poster, children }: {
             }
         });
     };
-    return <VideoPlayer key={source?.token ?? "cover"} source={source && (source.url ?? convertFileSrc(source.token, "dzcvideo"))}
+    return <VideoPlayer key={source?.token ?? "cover"} autoPlay source={source && (source.url ?? convertFileSrc(source.token, "dzcvideo"))}
         poster={poster} loading={loading} onOpen={play}
         labels={english
             ? { play: "Play video", pause: "Pause", progress: "Playback position", mute: "Mute", unmute: "Unmute", volume: "Volume", loop: "Loop" }
