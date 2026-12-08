@@ -516,29 +516,50 @@ def native_surface_origin(node, trace):
     return matching[0][:2] if len(matching) == 1 else None
 
 
+def retired_accessible(error):
+    message = str(error)
+    return (Gio.DBusError.get_remote_error(error) == "org.freedesktop.DBus.Error.UnknownObject"
+            or "Object does not exist at path" in message
+            or "The application no longer exists" in message
+            or ("No such interface" in message and "org.a11y.atspi.Component" in message))
+
+
+def find_native_control(pid, name, role):
+    desktop = Atspi.get_desktop(0)
+    for index in range(desktop.get_child_count()):
+        try:
+            app = desktop.get_child_at_index(index)
+            if app is None or app.get_process_id() != pid:
+                continue
+            app.clear_cache()
+            return visible_control(name, exact=True, include_offscreen=True, role=role, root=app)
+        except GLib.Error as error:
+            if not retired_accessible(error):
+                raise
+    return None
+
+
 def click_native_control(node, trace, pointer, *, origin=None):
     """Use the private compositor for GTK4 virtual children without AT-SPI actions."""
-    if not native_component(node):
+    try:
+        if not native_component(node):
+            return False
+        name, role, pid = node.get_name(), node.get_role(), node.get_application().get_process_id()
+    except GLib.Error as error:
+        if not retired_accessible(error):
+            raise
         return False
-    name, role, owner = node.get_name(), node.get_role(), node.get_application()
     deadline = time.monotonic() + 8
     while time.monotonic() < deadline:
         if node is not None:
             try:
                 return click_native_bounds(node, trace, pointer, origin=origin, deadline=deadline)
             except GLib.Error as error:
-                message = str(error)
-                missing_component = "No such interface" in message and "org.a11y.atspi.Component" in message
-                if (Gio.DBusError.get_remote_error(error) != "org.freedesktop.DBus.Error.UnknownObject"
-                        and "Object does not exist at path" not in message and not missing_component):
+                if not retired_accessible(error):
                     raise
-        # Retained GTK can remove a virtual node's interfaces during a layout transition.
-        # Re-resolve this control within the previously verified application.
+        # GTK can replace its virtual tree while the pointer settles.
         time.sleep(.1)
-        owner.clear_cache()
-        node = next((candidate for candidate in descendants(owner)
-                     if candidate.get_role() == role and candidate.get_name() == name
-                     and "Component" in candidate.get_interfaces()), None)
+        node = find_native_control(pid, name, role)
     return False
 
 
@@ -1144,8 +1165,13 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
          "A hover preview is still open before the OCR row check")
     def ready_toggle():
         node = visible_control("Show/Hide OCR Text", exact=True)
-        if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE):
-            return node
+        try:
+            if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                if not native or native_component(node):
+                    return node
+        except GLib.Error as error:
+            if not retired_accessible(error):
+                raise
         return None
 
     def press_toggle(toggle):
