@@ -23,6 +23,9 @@ try {
     const customQuickPaste = params.get("window") === "quick-paste" && !location.pathname.endsWith("/quick-paste.html");
     const customPreview = params.has("custom-preview");
     const shellCase = params.get("main-shell");
+    const holdShellSettings = params.has("hold-shell-settings");
+    let releaseShellSettings;
+    const shellSettingsGate = holdShellSettings ? new Promise(resolve => { releaseShellSettings = resolve; }) : null;
     const updateTheme = params.get("update-theme");
     const colorMode = params.get("update-mode") === "light" ? "light" : "dark";
     const activePortableTheme = params.has("active-portable-theme");
@@ -509,6 +512,10 @@ try {
           return null;
         }
         if (command === "get_settings") {
+          if (shellSettingsGate) {
+            window.__dezirclipSmokeReleaseShellSettings = releaseShellSettings;
+            await shellSettingsGate;
+          }
           if (missingHistoryStyles) await missingHistoryStyles;
           if (mainControls) window.__dezirclipSmokeControlReads++;
           return {
@@ -2810,8 +2817,28 @@ try {
   const shellUrl = new URL(server.resolvedUrls.local[0]);
   const mainRoot = page.locator("#root");
   shellUrl.searchParams.set("main-shell", "windows-mica");
+  shellUrl.searchParams.set("hold-shell-settings", "1");
+  const micaCssAsset = "**/assets/mica-*.css";
+  let blockedMicaCss = false;
+  await page.route(micaCssAsset, route => {
+    blockedMicaCss = true;
+    return route.abort();
+  });
+  try {
+    await page.goto(shellUrl.href, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => typeof window.__dezirclipSmokeReleaseShellSettings === "function");
+    await page.locator('body[data-dezirclip-shell="mica"].dark-mode').waitFor();
+    assert.equal(blockedMicaCss, true);
+    assert.deepEqual(await mainRoot.evaluate(root => {
+      const style = getComputedStyle(root);
+      return [style.backgroundColor, style.borderTopLeftRadius];
+    }), ["rgba(20, 20, 20, 0.65)", "8px"]);
+  } finally {
+    await page.unroute(micaCssAsset);
+  }
+  shellUrl.searchParams.delete("hold-shell-settings");
   await page.goto(shellUrl.href);
-  await page.locator('body[data-dezirclip-shell="mica"][data-shell-platform="windows-11"]').waitFor();
+  await page.locator('body[data-dezirclip-shell="mica"].windows-11').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#root")).backgroundColor === "rgba(20, 20, 20, 0.16)");
   await page.evaluate(() => document.body.style.setProperty("--surface-shell-root-bg", "rgb(255, 0, 0)"));
   assert.deepEqual(await mainRoot.evaluate(root => {

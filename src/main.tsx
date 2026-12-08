@@ -24,9 +24,8 @@ const WindowContent = lazy(async () => {
   return windowContent;
 });
 
-// Theme and colour mode go on <html>/<body> before React renders, so the first
-// paint is already in the user's theme rather than the base stylesheet. The
-// stylesheet itself is still fetched in parallel and not awaited.
+// Apply the saved theme and mode before React renders. The Tauri main shell
+// can paint immediately while compatibility widget styles load in parallel.
 applyBootAppearance(!windowKind && import.meta.env.MODE !== "mygo");
 if (!windowKind && (import.meta.env.MODE === "mygo" || document.body.classList.contains("theme-custom"))) {
   void loadLegacyHistoryStyles();

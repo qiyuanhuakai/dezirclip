@@ -1,5 +1,4 @@
 import "./styles/main-window-layout.css";
-import "./styles/main-window-shell.css";
 import "./styles/desktop-action-paint.css";
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState } from "react";

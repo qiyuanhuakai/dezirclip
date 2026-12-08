@@ -1,5 +1,8 @@
-import { getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
-import { builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection, type BuiltinTheme } from "./themePackage";
+import { getCustomTheme, getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
+import {
+  builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, isBuiltinTheme, resolveThemeSelection,
+  type BuiltinTheme, type ThemePackage,
+} from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
 import { loadBuiltinTheme } from "@deziro/ui-react/themes";
 import type { ThemeMode } from "@deziro/ui-react/theme-ids";
@@ -11,7 +14,7 @@ export type { ThemeColorMode } from "./themePreference";
 export { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 
 let currentTheme: string | null = null;
-let useSemanticPalette = false;
+let useMainWindowAppearance = false;
 
 export const resolveBuiltinTheme = (theme: string): BuiltinTheme =>
   resolveThemeSelection(theme, getCustomThemes()).base;
@@ -30,11 +33,31 @@ const clearThemeClasses = (element: HTMLElement) => {
     .forEach((className) => element.classList.remove(className));
 };
 
+function appliedColorMode(root: HTMLElement): ThemeMode {
+  if (root.classList.contains("dark-mode")) return "dark";
+  if (root.classList.contains("light-mode")) return "light";
+  return mediaSystemIsDark() ? "dark" : "light";
+}
+
+function applyPortableShellPaint(body: HTMLElement, custom: ThemePackage | undefined, mode: ThemeMode) {
+  const tokens = custom?.version === 2 ? custom.recipe.modes[mode].tokens : undefined;
+  const properties = {
+    "--main-window-fill": tokens?.background,
+    "--main-window-border-color": tokens?.border,
+    "--main-window-radius": tokens ? String(tokens.radius) + "px" : undefined,
+  };
+  for (const [key, value] of Object.entries(properties)) {
+    if (body.style.getPropertyValue(key) === (value ?? "")) continue;
+    if (value) body.style.setProperty(key, value);
+    else body.style.removeProperty(key);
+  }
+}
+
 export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: string) => {
   currentTheme = theme;
   const { base, custom } = resolveThemeSelection(theme, getCustomThemes());
   const legacy = custom?.version === 1;
-  const semanticPreset = useSemanticPalette && !custom ? base : undefined;
+  const semanticPreset = useMainWindowAppearance && !custom ? base : undefined;
   if (root.dataset.deziroPresetSemantic !== semanticPreset) {
     if (semanticPreset) root.dataset.deziroPresetSemantic = semanticPreset;
     else delete root.dataset.deziroPresetSemantic;
@@ -52,6 +75,14 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
     clearThemeClasses(element);
     element.classList.add(...wanted);
   }
+  if (useMainWindowAppearance) {
+    const shell = isBuiltinTheme(theme) || custom?.version === 2 ? base : undefined;
+    if (body.dataset.dezirclipShell !== shell) {
+      if (shell) body.dataset.dezirclipShell = shell;
+      else delete body.dataset.dezirclipShell;
+    }
+    applyPortableShellPaint(body, custom, appliedColorMode(root));
+  }
   window.dispatchEvent(new Event("dezirclip-theme-applied"));
 };
 
@@ -68,16 +99,14 @@ export const applyModeClass = (root: HTMLElement, body: HTMLElement, mode: Theme
     body.classList.remove("light-mode", "dark-mode");
     root.classList.add(next);
     body.classList.add(next);
+    if (useMainWindowAppearance && currentTheme !== null) {
+      applyPortableShellPaint(body, getCustomTheme(currentTheme), mode);
+    }
     window.dispatchEvent(new Event("dezirclip-color-mode-applied"));
   }
 };
 
-export const getAppliedColorMode = (): ThemeMode => {
-  const classes = document.documentElement.classList;
-  if (classes.contains("dark-mode")) return "dark";
-  if (classes.contains("light-mode")) return "light";
-  return mediaSystemIsDark() ? "dark" : "light";
-};
+export const getAppliedColorMode = (): ThemeMode => appliedColorMode(document.documentElement);
 
 export const subscribeAppliedColorMode = (listener: () => void) => {
   window.addEventListener("dezirclip-color-mode-applied", listener);
@@ -106,29 +135,9 @@ subscribeCustomThemes(() => {
   void ensureThemeCssLoaded(currentTheme).catch(console.error);
 });
 
-/**
- * Put the saved theme on screen before the app has rendered anything.
- *
- * The theme is already known this early -- localStorage is synchronous, and
- * `App.tsx` writes to it the moment the setting changes -- but nothing was
- * using it that early. The stylesheet was fetched and then dropped, and the
- * `theme-*` class that scopes every rule inside it only arrived much later:
- * after `App` had loaded, mounted, and round-tripped `get_settings`. Measured on
- * this machine the sheet was in hand ~46 ms into a boot while the class landed
- * at ~163 ms, so a recreated webview spent its first ~150 ms painted in the
- * base stylesheet instead of the user's theme.
- *
- * Writing the class here closes that gap, and writing only the class is what
- * matters: merging the stylesheet into the blocking one was measured too and
- * buys nothing, because the sheet was never the thing that arrived late.
- *
- * Both classes are written because the appearance is both of them. A stored
- * explicit light/dark needs no system read at all; only `system` falls back to
- * the media query, and `useSettingsApply` still corrects that afterwards if the
- * native read disagrees.
- */
-export const applyBootAppearance = (useBuiltInSemanticPalette = false) => {
-  useSemanticPalette = useBuiltInSemanticPalette;
+/** Apply the saved appearance before the desktop view renders. */
+export const applyBootAppearance = (useTauriMainShell = false) => {
+  useMainWindowAppearance = useTauriMainShell;
   loadCachedCustomThemes();
   const theme = readBootTheme();
   const mode = resolveThemeMode(normalizeColorMode(readBootColorMode()), mediaSystemIsDark());
@@ -139,8 +148,6 @@ export const applyBootAppearance = (useBuiltInSemanticPalette = false) => {
   applyThemeClass(root, body, theme);
   applyModeClass(root, body, mode);
 
-  // Deliberately not awaited: the fetch starts now and has normally finished
-  // before React commits. Blocking the first paint on 62 KB of theme CSS would
-  // trade a cosmetic gap for a slower window, on the largest themes only.
+  // Compatibility widget styles load independently of the saved shell appearance.
   void ensureThemeCssLoaded(theme).catch(console.error);
 };
