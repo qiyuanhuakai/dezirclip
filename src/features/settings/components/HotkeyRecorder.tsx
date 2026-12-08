@@ -1,9 +1,11 @@
 import { useContext, useEffect, useState } from "react";
 import { invoke } from "../../../shared/lib/desktopInvoke";
-import { HotkeyBinding } from "@deziro/ui-react/components/HotkeyBinding";
+import { Button } from "@deziro/ui-react/controls";
+import { ShortcutKeys } from "@deziro/ui-react/patterns";
 import { useHotkeyRecording } from "../../../shared/hooks/useHotkeyRecording";
-import { hotkeyChord } from "../utils/hotkeyChord";
+import { hotkeyChord, shortcutDisplayKeys } from "../utils/hotkeyChord";
 import { SettingsTheme } from "../hooks/settingsTheme";
+import { SettingHelp } from "./SettingHelp";
 
 interface HotkeyRecorderProps {
     readonly t: (key: string) => string;
@@ -68,17 +70,41 @@ const HotkeyRecorder = ({ t, labelKey, hotkey, recording, setRecording, onHotkey
         record(newHotkey);
     };
 
-    return <HotkeyBinding appearance={scoped ? "scoped" : "desktop"}
-        label={t(labelKey)} value={hotkey} placeholder={placeholder || t("not_set")} unset={!placeholder}
-        recordingLabel={t("waiting_for_input")} recording={recording} busy={saving || (recording && !nativeReady)} disabled={blocked}
-        onClear={onClear} error={recordingError} helpLabel={t("settings_help")} description={description} clearLabel={clearLabel}
-        onClick={event => { startRecording(); event.currentTarget.focus(); }} onKeyDown={handleKeyDown}
-        onMouseDown={event => {
-            if (!recording || blocked || event.button !== 1) return;
-            event.preventDefault();
-            if (allowMiddleMouse) record("MouseMiddle");
-        }}
-        onBlur={() => setRecording(false)} />;
+    const label = t(labelKey);
+    const active = recording && !blocked;
+    const keys = hotkey ? shortcutDisplayKeys(hotkey) : [];
+    const waiting = t("waiting_for_input");
+    const reset = clearLabel ?? "Clear shortcut";
+    return <div className="setting-item setting-item--detail hotkey-recorder">
+        <div className="item-label-group">
+            <div className="settings-label-line">
+                <span className="item-label">{label}</span>
+                {(description || (onClear && hotkey)) && <SettingHelp label={label} helpLabel={t("settings_help")}>
+                    {description}
+                    {onClear && hotkey && <Button
+                        className={scoped ? "hotkey-clear-action" : "btn-icon btn-icon-data-action hotkey-clear-action"}
+                        disabled={blocked || recording} onClick={onClear}>
+                        {scoped ? reset : <span>{reset}</span>}
+                    </Button>}
+                </SettingHelp>}
+            </div>
+        </div>
+        <div className="hotkey-binding">
+            <ShortcutKeys appearance={scoped ? "scoped" : "desktop"} keys={keys} recording={active}
+                placeholder={active ? waiting : placeholder || t("not_set")} unset={!placeholder}
+                role="button" aria-label={label} aria-description={active ? waiting : keys.join("+") || undefined}
+                aria-pressed={active} aria-busy={saving || (recording && !nativeReady)}
+                aria-disabled={blocked} tabIndex={blocked ? -1 : 0}
+                onClick={event => { startRecording(); event.currentTarget.focus(); }} onKeyDown={handleKeyDown}
+                onMouseDown={event => {
+                    if (!recording || blocked || event.button !== 1) return;
+                    event.preventDefault();
+                    if (allowMiddleMouse) record("MouseMiddle");
+                }}
+                onBlur={() => setRecording(false)} />
+        </div>
+        {recordingError && <p className="hotkey-recording-error" role="alert">{recordingError}</p>}
+    </div>;
 };
 
 export default HotkeyRecorder;

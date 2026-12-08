@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { hotkeyChord } from "./hotkeyChord";
+import { hotkeyChord, shortcutDisplayKeys } from "./hotkeyChord";
 
 const event = (key: string, modifiers: Partial<KeyboardEvent> = {}) => ({ key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...modifiers });
+
+describe("settings shortcut display", () => {
+  it("names the system modifier for the display platform", () => {
+    expect(shortcutDisplayKeys("Ctrl+Super+V", "Win32")).toEqual(["Ctrl", "Win", "V"]);
+    expect(shortcutDisplayKeys("Win+V", "Linux x86_64")).toEqual(["Super", "V"]);
+    expect(shortcutDisplayKeys("Meta+V", "MacIntel")).toEqual(["Meta", "V"]);
+  });
+});
 
 describe("settings hotkey serialization", () => {
   it("preserves a named Space key rather than a trimmed empty token", () => {
