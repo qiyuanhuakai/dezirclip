@@ -9,6 +9,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
 const maxImportedThemes = 32
@@ -116,7 +117,7 @@ func (n *nativeMain) builtinRecipeKit() (controls.Kit, bool) {
 	id := n.themeBase()
 	if n.builtinRecipe.id != id {
 		n.builtinRecipe = nativeBuiltinRecipe{id: id}
-		if raw, err := presets.ReadRecipe(id); err == nil {
+		if raw, err := recipes.Read(id); err == nil {
 			n.builtinRecipe.theme, _ = controls.ReadCompiledTheme(bytes.NewReader(raw))
 		}
 	}
