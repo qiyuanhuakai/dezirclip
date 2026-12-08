@@ -11,7 +11,7 @@ import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { useTagLibrary } from '../hooks/useTagLibrary';
-import { AnchoredMenu, Button, Field, type MenuOption } from "@deziro/ui-react/controls";
+import { AnchoredMenu, Button, Field, SearchInput, type MenuOption } from "@deziro/ui-react/controls";
 import { DialogActions } from "@deziro/ui-react/dialog";
 import { EditorDialog, scopedEditorActionClasses } from "../../../shared/components/EditorDialog";
 import { confirmationActionClasses } from "../../../shared/components/confirmationActionClasses";
@@ -29,7 +29,6 @@ import EntryEditDialog from '../../clipboard/components/EntryEditDialog';
 import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controller/entryEdit';
 
 import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
-import { TagSearchField } from "@deziro/ui-react/components/TagToolbar";
 import "@deziro/ui-react/styles/core.css";
 import "@deziro/ui-react/styles/components/item-context-menu.css";
 import "../../../styles/main-tag-manager.css";
@@ -305,6 +304,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
     };
     const pickerItems = useMemo(() => filteredTags.map(tag => ({ ...tag, id: tag.name, label: `${tag.name} · ${tag.count}` })), [filteredTags]);
     const Control = scoped ? Button : "button";
+    const searchAppearance = scoped ? "scoped" : "desktop";
     const iconClass = (active = false) => scoped ? "tag-manager-icon" : `btn-icon${active ? ' active' : ''}`;
     const renderTagRail = () => <Virtuoso ref={tagList} id={tagListId} data={filteredTags} fixedItemHeight={38}
         aria-label={t('tags')} computeItemKey={(_, tag) => tag.name}
@@ -328,7 +328,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
             </div>
             {collapsed ? <Control type="button" className={`${iconClass()} tag-manager-rail-search-toggle`} title={t('tag_search_label')} aria-label={t('tag_search_label')}
                 onClick={() => { setCollapsed(false); requestAnimationFrame(() => tagSearchInput.current?.focus()); }}><Search size={15} /></Control>
-                : <TagSearchField variant="rail" scoped={scoped} ref={tagSearchInput}
+                : <SearchInput appearance={searchAppearance} containerClassName="tag-manager-rail-search" iconSize={13} ref={tagSearchInput}
                     value={tagSearch} onChange={event => setTagSearch(event.target.value)}
                     onCompositionStart={() => setTagSearchComposing(true)}
                     onCompositionEnd={event => { setTagSearch(event.currentTarget.value); setTagSearchComposing(false); }}
@@ -364,7 +364,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                         option: scoped ? "deziro-virtual-picker-option tag-manager-tag" : "item-context-menu__item tag-manager-tag",
                         highlighted: scoped ? undefined : "item-context-menu__item--active",
                         empty: scoped ? undefined : "dc-tag-filter-empty" }}
-                    renderInput={input => <TagSearchField variant="picker" scoped={scoped} {...input} />}
+                    renderInput={input => <SearchInput {...input} appearance={searchAppearance} containerClassName="tag-manager-picker-search" iconSize={13} />}
                     renderOption={tag => <><span className="tag-manager-tag-name item-context-menu__item-label">{tag.name}</span><small>{tag.count}</small></>}
                     empty={<span role="status">{t(library.metadataLoading ? 'common_loading' : library.metadataError ? 'tag_load_failed' : 'tag_no_matching_tags')}</span>}
                     action={<Control type="button" className={iconClass()} title={t('tag_create')} aria-label={t('tag_create')}
@@ -407,7 +407,8 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                 {menuOpen && selectedTag && menuButton.current && <AnchoredMenu id={menuId} label={t('tag_actions')} anchor={menuButton.current}
                     options={menuOptions} align="end" appearance={scoped ? undefined : "desktop"} onDismiss={() => setMenuOpen(false)} onPick={pickMenuAction} />}
             </div>
-            <TagSearchField variant="contents" scoped={scoped} ref={searchInput} value={library.query} maxLength={256} disabled={!selectedTag}
+            <SearchInput appearance={searchAppearance} containerClassName="tag-manager-search" ref={searchInput}
+                    value={library.query} maxLength={256} disabled={!selectedTag}
                     onChange={event => library.setQuery(event.target.value)} placeholder={t('tag_content_search')} aria-label={t('tag_content_search')}
                     onCompositionStart={() => library.setIsComposing(true)}
                     onCompositionEnd={event => { library.setQuery(event.currentTarget.value); library.setIsComposing(false); }}
@@ -416,7 +417,9 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                         if (event.key === 'Escape' && library.query) { event.stopPropagation(); library.setQuery(''); }
                     }}
-                clearLabel={t('tag_clear_search')} onClear={() => library.setQuery('')} />
+                    action={library.query && selectedTag && <Control type="button"
+                        className={scoped ? "tag-manager-clear" : "btn-icon tag-manager-clear"}
+                        aria-label={t('tag_clear_search')} onClick={() => library.setQuery('')}><X size={13} aria-hidden="true" /></Control>} />
             {managementMode && <BatchToolbar className="tag-manager-batch-toolbar"
                 count={t('tag_selected_count').replace('{count}', String(selectedCount))}
                 leading={<Control type="button" className={`${iconClass()} tag-manager-text-button`} aria-pressed={allSelected}

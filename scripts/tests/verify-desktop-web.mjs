@@ -816,6 +816,9 @@ try {
               window.__dezirclipSmokeReleaseTagSearch = () => resolve(response(tagged(212, "Retired tag search result")));
             });
           }
+          if (args.tag === "work" && args.query === "编译") {
+            return response(tagged(214, "Committed tag search result"));
+          }
           return args.tag === "work"
             ? response(tagged(210, "Work tag result"), { ...tagged(213, "••••••"), content: "", tags: ["work", "sensitive"] })
             : response(tagged(211, "Personal tag result"));
@@ -1983,7 +1986,28 @@ try {
   assert.equal(await activeTag.getAttribute("aria-current"), "page");
   assert.equal(await tagNavigation.evaluate(rail => getComputedStyle(rail).flexDirection), "column");
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
-  assert.equal(await tags.locator(".tag-manager-search input").evaluate(input => input.classList.contains("deziro-field-input")), true);
+  const tagContents = tags.getByRole("textbox", { name: "Search this tag's contents", exact: true });
+  const isRoundedTagSearch = input => input.evaluate(field => field.classList.contains("deziro-field-input") &&
+    Number.parseFloat(getComputedStyle(field).borderRadius) > 0);
+  assert.equal(await isRoundedTagSearch(tagContents), true);
+  await tagNavigation.getByRole("button", { name: "Collapse tag navigation", exact: true }).click();
+  await tagNavigation.getByRole("button", { name: "Search tags", exact: true }).click();
+  const railField = tagNavigation.getByRole("textbox", { name: "Search tags", exact: true });
+  await page.waitForFunction(() => document.activeElement?.matches(".tag-manager-rail-search input"));
+  assert.equal(await isRoundedTagSearch(railField), true);
+  await tagContents.focus();
+  await tagContents.dispatchEvent("compositionstart");
+  await tagContents.fill("编译");
+  await tagContents.evaluate(input => input.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "Escape", isComposing: true, bubbles: true, cancelable: true,
+  })));
+  assert.equal(await tagContents.inputValue(), "编译");
+  const committedTagResult = tags.getByText("Committed tag search result", { exact: true }).first();
+  await assert.rejects(() => committedTagResult.waitFor({ timeout: 450 }), { name: "TimeoutError" });
+  await tagContents.dispatchEvent("compositionend");
+  await committedTagResult.waitFor();
+  await tags.getByRole("button", { name: "Clear search", exact: true }).click();
+  assert.equal(await tagContents.inputValue(), "");
   const workTagResult = tags.getByText("Work tag result", { exact: true }).first();
   await workTagResult.click({ button: "right", timeout: 5000 });
   const tagCard = tags.locator("[data-test-clipboard-item]").filter({ hasText: "Work tag result" }).first();
@@ -2034,6 +2058,7 @@ try {
   await picker.press("ArrowDown", { timeout: 5000 });
   const pickerField = tags.getByRole("combobox", { name: "Search tags" });
   await pickerField.waitFor({ timeout: 5000 });
+  assert.equal(await isRoundedTagSearch(pickerField), true);
   assert.equal(await tags.locator(".tag-manager-picker").evaluate(popup => popup.classList.contains("deziro-virtual-picker")), true);
   await pickerField.press("Escape");
   assert.equal(await picker.evaluate(element => element === document.activeElement), true);
