@@ -123,20 +123,36 @@ func TestNativePortableCardActionsKeepTheirFocusAndDispatch(t *testing.T) {
 	}
 }
 
-func TestNativeLegacyCardActionEnterDoesNotPaste(t *testing.T) {
-	n := nativeMain{session: t.Context(), mode: "light", theme: "macos",
-		preferences: map[string]string{"app.language": "en"}, cardTagColors: map[string]string{},
-	}
-	setHistoryInstance(&n.history, "toolbar-fixture")
-	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: "Clipboard fixture", Tags: []string{"Work"}}}, 1)
-	n.history.SelectIndex(0)
+func TestNativeBuiltinCardActionEnterDoesNotPaste(t *testing.T) {
+	for _, mode := range []string{"normal", "compact"} {
+		t.Run(mode, func(t *testing.T) {
+			const rowLabel = "Clipboard fixture"
+			n := nativeMain{session: t.Context(), mode: "light", theme: "macos",
+				preferences: map[string]string{"app.language": "en"}, cardTagColors: map[string]string{},
+			}
+			if mode == "compact" {
+				n.preferences["app.compact_mode"] = "true"
+			}
+			setHistoryInstance(&n.history, "toolbar-fixture")
+			setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: rowLabel, Tags: []string{"Work"}}}, 1)
+			n.history.SelectIndex(0)
 
-	view := ui.NewTester(n.view, 480, 320)
-	if err := view.Focus(n.text("native_edit_tags")); err != nil {
-		t.Fatal(err)
-	}
-	view.Key(0, ui.KeyEnter)
-	if n.tags == nil || n.mutating {
-		t.Fatal("Enter should open the focused tag editor without dispatching the row's Paste action")
+			view := ui.NewTester(n.view, 480, 320)
+			if err := view.Focus(rowLabel); err != nil {
+				t.Fatal(err)
+			}
+			label := n.text("native_edit_tags")
+			if err := view.Focus(label); err != nil {
+				t.Fatal(err)
+			}
+			view.Advance(400 * time.Millisecond)
+			if action, found := view.AccessByRole(ui.RoleButton, label); !found || !action.Focused || action.Disabled || action.Offscreen {
+				t.Fatalf("the toolbar did not keep its focused action visible: %+v", action)
+			}
+			view.Key(0, ui.KeyEnter)
+			if n.tags == nil || n.mutating {
+				t.Fatal("Enter should open the focused tag editor without dispatching the row's Paste action")
+			}
+		})
 	}
 }

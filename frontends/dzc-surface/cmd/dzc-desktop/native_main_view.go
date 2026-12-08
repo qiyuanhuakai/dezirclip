@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (n *nativeMain) currentSurfaceOpacity() int {
@@ -347,10 +348,11 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 }
 
 func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() float32) {
-	if recipe := n.portableThemeKit(); recipe != nil {
-		kit = kit.WithCardActionTheme(*recipe, func() bool {
-			return n.list.List != nil && n.list.List.FocusVisible()
-		})
+	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
+	if n.importedTheme == nil {
+		kit = kit.WithCardActionAppearance(nativerecipes.CardActions(n.themeBase(), n.mode), keyboardFocus)
+	} else if recipe := n.portableThemeKit(); recipe != nil {
+		kit = kit.WithCardActionTheme(*recipe, keyboardFocus)
 	}
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
