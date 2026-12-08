@@ -1,4 +1,4 @@
-import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
+import { SettingsToggle } from "../SettingsFields";
 import { SettingHelp } from "../SettingHelp";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";

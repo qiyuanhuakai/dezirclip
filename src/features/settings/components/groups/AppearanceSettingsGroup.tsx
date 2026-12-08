@@ -1,6 +1,5 @@
 import { fontMainSetting, fontMonoSetting } from "../../../../shared/protocol/settings";
-import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
+import { SettingsField, SettingsToggleField } from "../SettingsFields";
 import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
 import { ChoiceButtons } from "@deziro/ui-react/patterns";
 import { SettingHelp } from "../SettingHelp";
@@ -8,7 +7,7 @@ import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { open, message } from "../../../../shared/desktop/dialog";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import type { Locale } from "../../../../shared/types";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import SettingsComboBox from "../SettingsComboBox";

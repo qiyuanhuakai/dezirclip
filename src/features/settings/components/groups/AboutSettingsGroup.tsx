@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import UpdateSettingsSection from "./UpdateSettingsSection";
 import WaylandCapabilitiesSection from "./WaylandCapabilitiesSection";
-import SettingsDisclosure from "@deziro/ui-react/components/SettingsDisclosure";
+import SettingsDetails from "../SettingsDetails";
 
 interface BuildInfo {
     readonly component_version: string;
@@ -47,7 +47,7 @@ const BuildInfoSection = ({ t }: { readonly t: (key: string) => string }) => {
                 </button>
             </div>}
             {!failed && !info && <p className="update-note" role="status">{t("build_info_loading")}</p>}
-            {info && <SettingsDisclosure className="about-build-details" title={t("build_details")}>
+            {info && <SettingsDetails className="about-build-details" title={t("build_details")}>
                 <dl className="settings-section-grid">
                     {[
                         [t("app_version"), info.component_version],
@@ -63,7 +63,7 @@ const BuildInfoSection = ({ t }: { readonly t: (key: string) => string }) => {
                     </div>)}
                 </dl>
                 <WaylandCapabilitiesSection t={t} />
-            </SettingsDisclosure>}
+            </SettingsDetails>}
         </section>
     );
 };

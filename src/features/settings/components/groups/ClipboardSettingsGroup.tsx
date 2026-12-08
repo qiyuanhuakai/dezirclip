@@ -1,8 +1,7 @@
 import { createClipboardModes } from "../../controller/clipboardModes";
 import { createClipboardLimits } from "../../controller/clipboardLimits";
 import { captureFilesSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../../../../shared/protocol/settings";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
-import { SettingsToggle, SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
+import { SettingsField, SettingsToggle, SettingsToggleField } from "../SettingsFields";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createWinVChange } from "../../controller/winVChange";
@@ -12,7 +11,7 @@ import { getMainPageStamp, getMainSettingsInstance, subscribePrivacyInvalidation
 import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "../../../../shared/desktop/dialog";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import SettingsSelect from "../SettingsSelect";
 import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshot";
 import HotkeyListEditor from "../HotkeyListEditor";

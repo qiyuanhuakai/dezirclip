@@ -1,8 +1,8 @@
-import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
+import { SettingsToggle } from "../SettingsFields";
 import { TextArea } from "@deziro/ui-react/components/TextField";
 import { useId, type ComponentType } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { usePrivacyTextDrafts } from "../../hooks/usePrivacyTextDrafts";
 import { sourceExclusionsKey, customPatternsKey } from "../../controller/privacyTextDrafts";

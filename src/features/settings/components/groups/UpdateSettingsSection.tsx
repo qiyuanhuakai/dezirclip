@@ -1,9 +1,8 @@
-import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
+import { SettingsField, SettingsToggleField } from "../SettingsFields";
 import { ChoiceButtons } from "@deziro/ui-react/patterns";
 import { Suspense, lazy, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { SettingHelp, SettingsLabel } from "../SettingHelp";
-import SettingsDisclosure from "@deziro/ui-react/components/SettingsDisclosure";
+import SettingsDetails from "../SettingsDetails";
 import { UpdateAction, UpdateActions, UpdateProgress, UpdateVersionRow } from "@deziro/ui-react/components/SettingsUpdate";
 import { updater } from "../../utils/updaterClient";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
@@ -97,9 +96,9 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
                     installLabel={t("updater_confirm_install")} onCancel={updater.cancelConfirmation}
                     onConfirm={() => { void updater.confirmInstall(confirmation); }} />
             </Suspense>}
-            {available && <SettingsDisclosure className="update-release-notes" title={t("updater_release_notes")}>
+            {available && <SettingsDetails className="update-release-notes" title={t("updater_release_notes")}>
                 <pre>{available.notes || t("updater_no_notes")}</pre>
-            </SettingsDisclosure>}
+            </SettingsDetails>}
         </section>
     );
 };

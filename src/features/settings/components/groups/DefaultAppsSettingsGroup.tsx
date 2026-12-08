@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
+import { SettingsSectionCard } from "../SettingsSectionCard";
+import { SettingsField } from "../SettingsFields";
 import SettingsComboBox from "../SettingsComboBox";
 import { getClipboardTypeName } from "../../../../shared/lib/clipboardTypeName";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";

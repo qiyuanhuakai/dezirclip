@@ -4,9 +4,13 @@ import type { LabelWithHintProps } from "./SettingsPanel.types";
 
 export const SettingsTranslation = createContext<(key: string) => string>(key => key);
 
-export function SettingHelp({ children, label }: { readonly children: ReactNode; readonly label?: string }) {
+export function SettingHelp({ children, label, helpLabel }: {
+    readonly children: ReactNode;
+    readonly label?: string;
+    readonly helpLabel?: string;
+}) {
     const t = useContext(SettingsTranslation);
-    return <Help label={label} helpLabel={t("settings_help")}>{children}</Help>;
+    return <Help label={label} helpLabel={helpLabel ?? t("settings_help")}>{children}</Help>;
 }
 
 export function SettingsLabel({ label, hint, hintKey, labelStyle }: LabelWithHintProps) {

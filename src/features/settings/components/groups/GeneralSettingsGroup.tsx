@@ -1,15 +1,14 @@
 import { createGeneralPreferences } from "../../controller/generalPreferences";
 import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { arrowKeySelectionSetting } from "../../../../shared/protocol/settings";
-import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
+import { SettingsField, SettingsToggle } from "../SettingsFields";
 import { SettingsSlider } from "@deziro/ui-react/components/SettingsSlider";
-import { SettingsField } from "@deziro/ui-react/components/SettingsField";
 import { NumberField } from "@deziro/ui-react/components/TextField";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import KeyboardPreviewSetting from "./KeyboardPreviewSetting";
 

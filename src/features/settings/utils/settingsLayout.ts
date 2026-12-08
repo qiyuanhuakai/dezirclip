@@ -20,8 +20,14 @@
  * Appearance stays in the published Deziro UI styles -- layout here, paint there.
  */
 
-import { settingsPaneColumns } from "@deziro/ui-react/components/SettingsSectionCard";
-export { PANE_TWO_COLUMNS_MIN_WIDTH, PANE_THREE_COLUMNS_MIN_WIDTH } from "@deziro/ui-react/components/SettingsSectionCard";
+export const PANE_TWO_COLUMNS_MIN_WIDTH = 700;
+export const PANE_THREE_COLUMNS_MIN_WIDTH = 1000;
+
+function settingsPaneColumns(width: number): 1 | 2 | 3 {
+  if (width >= PANE_THREE_COLUMNS_MIN_WIDTH) return 3;
+  if (width >= PANE_TWO_COLUMNS_MIN_WIDTH) return 2;
+  return 1;
+}
 
 export type SettingsGroupId =
   | "general"

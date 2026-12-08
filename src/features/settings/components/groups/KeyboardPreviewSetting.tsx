@@ -1,4 +1,4 @@
-import { SettingsToggleField } from "@deziro/ui-react/components/SettingsToggle";
+import { SettingsToggleField } from "../SettingsFields";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePreviewPreferences } from "../../../../shared/hooks/usePreviewPreferences";
 import { savePreviewPreference } from "../../../../shared/lib/previewPreferenceClient";

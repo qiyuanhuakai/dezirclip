@@ -1,6 +1,10 @@
 @import "@deziro/ui-react/styles/components/data-settings.css";
 @import "@deziro/ui-react/styles/components/settings.css";
 
+.settings-view .settings-group > .group-header h3 {
+  margin: 0;
+}
+
 .settings-view :is(.settings-capture-actions, .settings-capture-status) .settings-action:disabled {
   opacity: .5;
 }

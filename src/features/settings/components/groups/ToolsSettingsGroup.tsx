@@ -1,4 +1,4 @@
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import type { ToolsCaptureSectionProps } from "./ToolsCaptureSection";
 import ToolsCaptureSection from "./ToolsCaptureSection";
 import ToolsCliSection from "./ToolsCliSection";

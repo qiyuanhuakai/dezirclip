@@ -8,7 +8,7 @@ import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore,
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
-import { SettingsSectionCard } from "@deziro/ui-react/components/SettingsSectionCard";
+import { SettingsSectionCard } from "../SettingsSectionCard";
 import { SettingsDataPath, SettingsDataAction } from "@deziro/ui-react/components/SettingsData";
 import { DialogActions, type DialogActionsProps } from "@deziro/ui-react/dialog";
 import { BackupChoices, BackupDialog as BackupSurface, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";

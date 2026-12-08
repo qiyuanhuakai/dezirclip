@@ -3,7 +3,7 @@ import { Button } from "@deziro/ui-react/controls";
 import { ChoiceButtons, StatusActions } from "@deziro/ui-react/patterns";
 import { createToolSettings, readToolPreferences } from "../../controller/toolSettings";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";
-import { SettingsToggle } from "@deziro/ui-react/components/SettingsToggle";
+import { SettingsToggle } from "../SettingsFields";
 import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import { useCallback, useEffect, useState, type ComponentType, useSyncExternalStore } from "react";
 import type { LabelWithHintProps, SettingsPanelProps } from "../SettingsPanel.types";
