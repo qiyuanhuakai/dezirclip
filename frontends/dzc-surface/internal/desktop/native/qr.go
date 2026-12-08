@@ -123,7 +123,7 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text
 	if recipe == nil {
 		kit.DialogView(c, d.open, uikit.DialogViewOptions{Title: title, Busy: isBusy, Layout: uikit.ScrollableDialog}, body, footer)
 	} else {
-		recipeScrollableDialog(c, *recipe, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, body, footer)
+		recipeScrollableDialog(c, *recipe, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, "", body, footer)
 	}
 	return d.open.Get()
 }

@@ -96,8 +96,8 @@ func (e *EntryEditor) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, t
 		})
 	} else {
 		recipeScrollableDialog(c, *recipe, e.open, controls.DialogOptions{
-			Title: title, CloseLabel: closeLabel, Busy: isBusy,
-		}, body, func() {
+			Title: title, Busy: isBusy,
+		}, closeLabel, body, func() {
 			recipeDialogActions(c, *recipe, actions)
 		})
 	}
