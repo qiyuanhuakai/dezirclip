@@ -559,6 +559,7 @@ try {
               "app.custom_background": "shell-sample.png", "app.custom_background_opacity": "100", "app.surface_opacity": "40",
             } : {}),
             ...(shellCase === "windows-mica" ? { "app.surface_opacity": "40" } : {}),
+            ...(params.has("shell-borderless") ? { "app.show_app_border": "false" } : {}),
             ...(appearanceFixture ? {
               "app.theme": appearanceFixture.theme, "app.color_mode": appearanceFixture.color,
               "app.custom_background": appearanceFixture.background,
@@ -2816,53 +2817,42 @@ try {
 
   const shellUrl = new URL(server.resolvedUrls.local[0]);
   const mainRoot = page.locator("#root");
+  const fullThemeRequests = [];
+  const trackFullThemeRequest = request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/assets\/(retro|mica|acrylic|macos|liquid-glass|scifi)-[\w-]+\.css$/.test(path)) fullThemeRequests.push(path);
+  };
+  page.on("request", trackFullThemeRequest);
   shellUrl.searchParams.set("main-shell", "windows-mica");
   shellUrl.searchParams.set("hold-shell-settings", "1");
-  const micaCssAsset = "**/assets/mica-*.css";
-  let blockedMicaCss = false;
-  await page.route(micaCssAsset, route => {
-    blockedMicaCss = true;
-    return route.abort();
-  });
-  try {
-    await page.goto(shellUrl.href, { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => typeof window.__dezirclipSmokeReleaseShellSettings === "function");
-    await page.locator('body[data-dezirclip-shell="mica"].dark-mode').waitFor();
-    assert.equal(blockedMicaCss, true);
-    assert.deepEqual(await mainRoot.evaluate(root => {
-      const style = getComputedStyle(root);
-      return [style.backgroundColor, style.borderTopLeftRadius];
-    }), ["rgba(20, 20, 20, 0.65)", "8px"]);
-  } finally {
-    await page.unroute(micaCssAsset);
-  }
+  await page.goto(shellUrl.href, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => typeof window.__dezirclipSmokeReleaseShellSettings === "function");
+  await page.locator('body[data-dezirclip-shell="mica"].dark-mode').waitFor();
+  assert.deepEqual(await mainRoot.evaluate(root => {
+    const style = getComputedStyle(root);
+    return [style.backgroundColor, style.borderTopLeftRadius];
+  }), ["rgba(20, 20, 20, 0.65)", "8px"]);
+  await page.evaluate(() => window.__dezirclipSmokeReleaseShellSettings());
   shellUrl.searchParams.delete("hold-shell-settings");
-  await page.goto(shellUrl.href);
   await page.locator('body[data-dezirclip-shell="mica"].windows-11').waitFor();
   await page.waitForFunction(() => getComputedStyle(document.querySelector("#root")).backgroundColor === "rgba(20, 20, 20, 0.16)");
   await page.evaluate(() => document.body.style.setProperty("--surface-shell-root-bg", "rgb(255, 0, 0)"));
-  assert.deepEqual(await mainRoot.evaluate(root => {
-    const style = getComputedStyle(root);
-    return [style.backgroundColor, style.backdropFilter, style.borderTopLeftRadius];
-  }), ["rgba(20, 20, 20, 0.16)", "none", "8px"]);
-  const micaCompatibilitySheet = page.locator('link[rel="stylesheet"][href*="/assets/mica-"]');
-  await micaCompatibilitySheet.waitFor({ state: "attached" });
-  const readMicaAppearance = () => mainRoot.evaluate(root => {
+  const micaAppearance = await mainRoot.evaluate(root => {
     const palette = getComputedStyle(document.documentElement);
     const paint = getComputedStyle(root);
     return [palette.getPropertyValue("--dc-surface-window").trim(), palette.getPropertyValue("--dc-accent").trim(),
-      paint.color, paint.fontFamily, paint.backgroundColor, paint.borderRadius];
+      paint.color, paint.fontFamily, paint.backgroundColor, paint.borderRadius, paint.backdropFilter];
   });
-  const micaAppearance = await readMicaAppearance();
   assert.deepEqual(micaAppearance.slice(0, 3), ["#181a20", "#5c91ef", "rgb(246, 247, 251)"]);
   assert.match(micaAppearance[3], /Segoe UI/);
-  await micaCompatibilitySheet.evaluate(sheet => { sheet.disabled = true; });
-  assert.deepEqual(await readMicaAppearance(), micaAppearance, "The main palette must work with the legacy CSS disabled");
-  await micaCompatibilitySheet.evaluate(sheet => { sheet.disabled = false; });
+  assert.deepEqual(micaAppearance.slice(4), ["rgba(20, 20, 20, 0.16)", "8px", "none"]);
 
   shellUrl.searchParams.set("main-shell", "wallpaper");
+  shellUrl.searchParams.set("shell-borderless", "1");
   await page.goto(shellUrl.href);
-  await page.locator('body[data-dezirclip-shell="liquid-glass"].has-custom-bg').waitFor();
+  await page.locator('body[data-dezirclip-shell="liquid-glass"].has-custom-bg.hide-app-border.linux').waitFor();
+  assert.deepEqual(await mainRoot.evaluate(root => [document.documentElement, document.body, root].map(node =>
+    getComputedStyle(node).borderRadius)), ["14px", "14px", "14px"]);
   await page.evaluate(() => document.body.style.setProperty("--glass-shell-bg", "rgb(255, 0, 0)"));
   const wallpaper = await mainRoot.evaluate(root => ({
     image: getComputedStyle(root).backgroundImage,
@@ -2872,9 +2862,7 @@ try {
   assert.match(wallpaper.image, /linear-gradient\(rgba\(25, 28, 38, 0\.4\), rgba\(25, 28, 38, 0\.4\)\), url\("blob:/);
   assert.deepEqual([wallpaper.blur, wallpaper.behind], ["none", "none"]);
 
-  const glassCompatibilitySheet = page.locator('link[rel="stylesheet"][href*="/assets/liquid-glass-"]');
-  await glassCompatibilitySheet.waitFor({ state: "attached" });
-  const scrollbarPaint = await glassCompatibilitySheet.evaluate(link => {
+  const scrollbarPaint = await page.evaluate(() => {
     const scroller = document.createElement("div");
     scroller.style.cssText = "position:fixed; width:40px; height:20px; overflow:scroll;";
     const content = document.createElement("div");
@@ -2889,17 +2877,16 @@ try {
         thumb.backgroundColor, thumb.borderRadius, thumb.borderTopWidth, thumb.backgroundClip];
     };
     try {
-      const withFullTheme = read();
-      link.disabled = true;
-      return [withFullTheme, read()];
+      return read();
     } finally {
-      link.disabled = false;
       scroller.remove();
     }
   });
-  assert.deepEqual(scrollbarPaint[0], ["thin", "rgb(161, 161, 166) rgba(0, 0, 0, 0)", "8px", "8px",
+  assert.deepEqual(scrollbarPaint, ["thin", "rgb(161, 161, 166) rgba(0, 0, 0, 0)", "8px", "8px",
     "rgba(120, 120, 128, 0.2)", "999px", "2px", "content-box"]);
-  assert.deepEqual(scrollbarPaint[1], scrollbarPaint[0], "Liquid Glass scrollbars must keep their paint without the full theme CSS");
+  page.off("request", trackFullThemeRequest);
+  assert.deepEqual(fullThemeRequests, [], "Built-in Tauri windows must omit full compatibility styles");
+  shellUrl.searchParams.delete("shell-borderless");
 
   shellUrl.searchParams.set("main-shell", "custom");
   shellUrl.searchParams.set("use-theme-link", "1");

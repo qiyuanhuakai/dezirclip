@@ -23,6 +23,7 @@ export const supportsCustomBackground = (theme: string): boolean =>
   builtinSupportsCustomBackground(resolveBuiltinTheme(theme));
 
 export const ensureThemeCssLoaded = async (theme: string) => {
+  if (useMainWindowAppearance && isBuiltinTheme(theme)) return;
   if (resolveThemeSelection(theme, getCustomThemes()).custom) return;
   return loadBuiltinTheme(resolveBuiltinTheme(theme));
 };
@@ -148,6 +149,6 @@ export const applyBootAppearance = (useTauriMainShell = false) => {
   applyThemeClass(root, body, theme);
   applyModeClass(root, body, mode);
 
-  // Compatibility widget styles load independently of the saved shell appearance.
+  // Only compatibility documents and unresolved theme selections need the full stylesheet.
   void ensureThemeCssLoaded(theme).catch(console.error);
 };

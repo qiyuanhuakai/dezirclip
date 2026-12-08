@@ -14,6 +14,19 @@
     border-radius: 0 !important;
   }
 
+  :is(html[data-deziro-preset-semantic="macos"], body[data-dezirclip-shell="macos"]) {
+    --main-window-radius: 12px;
+  }
+
+  :is(html[data-deziro-preset-semantic="liquid-glass"], body[data-dezirclip-shell="liquid-glass"]) {
+    --main-window-radius: 14px;
+  }
+
+  html[data-deziro-preset-semantic].linux.hide-app-border,
+  html[data-deziro-preset-semantic] > body[data-dezirclip-shell].linux.hide-app-border {
+    border-radius: var(--main-window-radius, 8px) !important;
+  }
+
   body[data-dezirclip-shell] > #root {
     position: var(--main-window-position, static) !important;
     background: var(--main-window-fill) !important;
@@ -85,7 +98,6 @@
   }
 
   body[data-dezirclip-shell="macos"] {
-    --main-window-radius: 12px;
     --main-window-visual-radius: 0px;
     --main-window-border-width: 1px;
     --main-window-border-color: transparent;
@@ -100,7 +112,6 @@
   }
 
   body[data-dezirclip-shell="liquid-glass"] {
-    --main-window-radius: 14px;
     --main-window-visual-radius: 0px;
     --main-window-position: relative;
     --main-window-border-width: 1px;
