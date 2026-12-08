@@ -11,7 +11,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacyfeedback"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 )
 
 func TestNativePrivacyRuleConfirmationStaysInItsCard(t *testing.T) {
@@ -235,7 +235,7 @@ func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 
 func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
-	isBranch := func(action uikit.MenuAction) bool { return len(action.Children) > 0 || action.ChildrenFor != nil }
+	isBranch := func(action controls.ContextAction) bool { return len(action.Children) > 0 || action.ChildrenFor != nil }
 	assertMenu := func(kind string, pinned bool, requiredRoot, requiredSubmenu []string) {
 		t.Helper()
 		actions := n.entryMenuActions(protocol.DesktopEntry{Id: 17, ContentType: kind, IsPinned: pinned, Tags: []string{}}, 0, ui.Rect{})
@@ -263,13 +263,13 @@ func TestNativeClipboardMenuKeepsOnlyPrivacyAndTextProcessingInSubmenus(t *testi
 	assertMenu("image", false, []string{n.text("native_ocr_recognize"), n.text("native_copy_base64")}, []string{privacy})
 	entry := protocol.DesktopEntry{Id: 18, ContentType: "text"}
 	protected := n.entryMenuActions(entry, 0, ui.Rect{})
-	qr := slices.IndexFunc(protected, func(action uikit.MenuAction) bool {
+	qr := slices.IndexFunc(protected, func(action controls.ContextAction) bool {
 		return action.Label == n.text("native_qr_code")
 	})
 	if qr < 0 || !protected[qr].Disabled || isBranch(protected[qr]) {
 		t.Fatalf("QR for an unrevealed entry must be a disabled root action: %v", protected)
 	}
-	transform := func(action uikit.MenuAction) bool { return action.Label == n.text("native_transformations") }
+	transform := func(action controls.ContextAction) bool { return action.Label == n.text("native_transformations") }
 	if slices.ContainsFunc(protected, transform) {
 		t.Fatal("the menu exposed text processing before revealing the protected entry")
 	}
@@ -290,19 +290,19 @@ func TestNativeHistoryMenuPublishesQRDialogOnlyForCurrentVisibleEntry(t *testing
 	setHistoryInstance(&n.history, "fixture")
 	row := protocol.DesktopEntry{Id: 17, ContentType: "text", Tags: []string{}}
 	setHistoryRows(&n.history, []protocol.DesktopEntry{row})
-	qrAction := func(entry protocol.DesktopEntry, generation uint64) uikit.MenuAction {
+	qrAction := func(entry protocol.DesktopEntry, generation uint64) controls.ContextAction {
 		for _, action := range n.entryMenuActions(entry, generation, ui.Rect{}) {
 			if action.Label == n.text("native_qr_code") {
 				return action
 			}
 		}
 		t.Fatal("the history menu did not expose the QR action")
-		return uikit.MenuAction{}
+		return controls.ContextAction{}
 	}
 	generation := n.history.Generation()
 	concealed := row
 	concealed.Tags = nil
-	for _, action := range []uikit.MenuAction{qrAction(concealed, generation), qrAction(row, generation+1)} {
+	for _, action := range []controls.ContextAction{qrAction(concealed, generation), qrAction(row, generation+1)} {
 		if !action.Disabled {
 			t.Fatal("the QR action was enabled for a concealed entry or an obsolete history generation")
 		}

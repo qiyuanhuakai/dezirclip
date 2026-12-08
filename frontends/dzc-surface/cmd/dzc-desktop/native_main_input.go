@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (n *nativeMain) selectedEntry() (protocol.DesktopEntry, bool) {
@@ -308,7 +309,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 		}
 	})
 	ui.OnCleanup(clear)
-	actions := func() []uikit.MenuAction {
+	actions := func() []controls.ContextAction {
 		if n.entryContext != menu {
 			n.closeMenus()
 			n.entryContext = menu
@@ -320,52 +321,59 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 		}
 		return n.entryMenuActions(row, generation, card.Bounds())
 	}
-	if scoped := n.portableThemeKit(); scoped != nil {
-		scoped.AttachContextMenu(c, card, menu.open, func() []controls.ContextAction {
-			return portableContextActions(actions())
-		})
+	if n.importedTheme == nil {
+		controls.AttachStyledContextMenu(c, card, menu.open, controls.ContextMenuOptions{
+			Appearance: func() theme.ContextMenuAppearance {
+				return nativerecipes.ContextMenu(n.themeBase(), n.mode)
+			},
+			InterfaceFont: nativeInterfaceFont(n.preferences), SurfaceOpacity: n.controlSurfaceOpacity,
+		}, actions)
 		return
 	}
-	kit.AttachContextMenu(c, card, menu.open, actions)
+	if scoped := n.portableThemeKit(); scoped != nil {
+		scoped.AttachContextMenu(c, card, menu.open, actions)
+		return
+	}
+	kit.AttachContextMenu(c, card, menu.open, func() []uikit.MenuAction { return legacyContextActions(actions()) })
 }
 
-func portableContextActions(actions []uikit.MenuAction) []controls.ContextAction {
+func legacyContextActions(actions []controls.ContextAction) []uikit.MenuAction {
 	if actions == nil {
 		return nil
 	}
-	result := make([]controls.ContextAction, len(actions))
+	result := make([]uikit.MenuAction, len(actions))
 	for i, action := range actions {
-		result[i] = controls.ContextAction{
-			Label: action.Label, Disabled: action.Disabled, Run: action.Run, Children: portableContextActions(action.Children),
+		result[i] = uikit.MenuAction{
+			Label: action.Label, Disabled: action.Disabled, Run: action.Run, Children: legacyContextActions(action.Children),
 		}
 		if action.ChildrenFor != nil {
-			result[i].ChildrenFor = func() []controls.ContextAction { return portableContextActions(action.ChildrenFor()) }
+			result[i].ChildrenFor = func() []uikit.MenuAction { return legacyContextActions(action.ChildrenFor()) }
 		}
 	}
 	return result
 }
 
-func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []uikit.MenuAction {
+func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []controls.ContextAction {
 	disabled := n.mutating || n.history.Failed() || n.history.Generation() != generation
 	concealed, protected := nativeConcealed(row), n.protectedBody(row)
 	contentVisible := !concealed || protected != nil
 	contentDisabled := disabled || !contentVisible
-	action := func(label string, unavailable bool, kind history.RowAction) uikit.MenuAction {
-		return uikit.MenuAction{Label: label, Disabled: unavailable, Run: func() { n.rowAction(row, generation, kind) }}
+	action := func(label string, unavailable bool, kind history.RowAction) controls.ContextAction {
+		return controls.ContextAction{Label: label, Disabled: unavailable, Run: func() { n.rowAction(row, generation, kind) }}
 	}
-	actions := []uikit.MenuAction{action(n.text("common_copy"), contentDisabled, history.Copy)}
+	actions := []controls.ContextAction{action(n.text("common_copy"), contentDisabled, history.Copy)}
 	if entryedit.SupportsKind(row.ContentType) {
-		actions = append(actions, uikit.MenuAction{Label: n.text("edit_item"), Disabled: contentDisabled,
+		actions = append(actions, controls.ContextAction{Label: n.text("edit_item"), Disabled: contentDisabled,
 			Run: n.viewAction(func() { n.editHistoryEntry(row, generation) })})
 	}
-	actions = append(actions, uikit.MenuAction{Label: n.text("native_edit_tags"), Disabled: disabled,
+	actions = append(actions, controls.ContextAction{Label: n.text("native_edit_tags"), Disabled: disabled,
 		Run: func() { n.editTags(row, generation) }})
 	if row.ContentType == "rich_text" {
 		actions = append(actions, action(n.text("native_paste_formatted"), contentDisabled, history.PasteFormatted))
 	}
 	textTools := texttransform.TextEntry(row.ContentType)
 	if textTools {
-		actions = append(actions, uikit.MenuAction{Label: n.text("native_qr_code"), Disabled: contentDisabled,
+		actions = append(actions, controls.ContextAction{Label: n.text("native_qr_code"), Disabled: contentDisabled,
 			Run: n.viewAction(func() { n.openQR(row, generation) })})
 	}
 	if row.ContentType == "image" {
@@ -375,17 +383,17 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 			if status == "processing" {
 				label = n.text("ocr_processing")
 			}
-			actions = append(actions, uikit.MenuAction{Label: label, Disabled: !n.eligibleOCR(row, generation) || n.private ||
+			actions = append(actions, controls.ContextAction{Label: label, Disabled: !n.eligibleOCR(row, generation) || n.private ||
 				n.ocr.Recognizing() || status == "processing", Run: n.viewAction(func() { n.recognizeOCR(row, generation) })})
 			if status == "done" {
-				actions = append(actions, uikit.MenuAction{Label: n.text("native_ocr_copy"), Disabled: !n.eligibleOCR(row, generation),
+				actions = append(actions, controls.ContextAction{Label: n.text("native_ocr_copy"), Disabled: !n.eligibleOCR(row, generation),
 					Run: n.viewAction(func() { n.copyOCR(row, generation) })})
 			}
 		}
 		actions = append(actions, action(n.text("native_copy_base64"), contentDisabled, history.CopyImageAsBase64))
 	}
 	actions = append(actions,
-		uikit.MenuAction{Label: n.text("preview_toolbar_title"), Disabled: contentDisabled, Run: func() { n.showPreview(row, generation, bounds) }},
+		controls.ContextAction{Label: n.text("preview_toolbar_title"), Disabled: contentDisabled, Run: func() { n.showPreview(row, generation, bounds) }},
 		action(n.text("common_paste"), contentDisabled, history.Paste))
 	if row.Id > 0 {
 		actions = append(actions, action(n.text("open"), contentDisabled, history.Open))
@@ -395,7 +403,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 		pinLabel = n.text("unpin")
 	}
 	actions = append(actions,
-		uikit.MenuAction{Label: n.text("delete", "Delete entry"), Disabled: disabled,
+		controls.ContextAction{Label: n.text("delete", "Delete entry"), Disabled: disabled,
 			Run: func() { n.requestRowDeletion(row, generation) }},
 		action(pinLabel, disabled, history.TogglePin),
 		action(n.shareLabel(), contentDisabled || row.Id == 0, history.Share))
@@ -404,17 +412,17 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 		if n.menuTransformsVersion == nil {
 			n.menuTransformsVersion = ui.NewSignal(uint64(0))
 		}
-		actions = append(actions, uikit.MenuAction{
+		actions = append(actions, controls.ContextAction{
 			Label: n.text("native_transformations"), Disabled: toolsDisabled,
-			ChildrenFor: func() []uikit.MenuAction {
+			ChildrenFor: func() []controls.ContextAction {
 				n.menuTransformsVersion.Get()
-				choices := make([]uikit.MenuAction, 0, len(n.transformKinds))
+				choices := make([]controls.ContextAction, 0, len(n.transformKinds))
 				for _, kind := range n.transformKinds {
 					label := kind.LabelZh
 					if n.language() == "en" {
 						label = kind.LabelEn
 					}
-					choices = append(choices, uikit.MenuAction{Label: label, Disabled: toolsDisabled,
+					choices = append(choices, controls.ContextAction{Label: label, Disabled: toolsDisabled,
 						Run: n.viewAction(func() { n.copyMenuTransform(row, generation, kind.Id) })})
 				}
 				if len(choices) == 0 {
@@ -422,20 +430,20 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 					if n.menuTransformsLoading {
 						label = n.text("common_loading")
 					}
-					choices = append(choices, uikit.MenuAction{Label: label, Disabled: true})
+					choices = append(choices, controls.ContextAction{Label: label, Disabled: true})
 				}
 				return choices
 			},
 		})
 	}
 	if row.Id != 0 {
-		var privacy []uikit.MenuAction
+		var privacy []controls.ContextAction
 		for _, action := range n.privacyFeedbackActions() {
-			privacy = append(privacy, uikit.MenuAction{Label: action.label,
+			privacy = append(privacy, controls.ContextAction{Label: action.label,
 				Run: n.viewAction(func() { n.openPrivacyFeedback(row, generation, action) })})
 		}
-		privacy = append(privacy, uikit.MenuAction{Label: n.text("privacy_rules_manage"), Run: n.viewAction(n.showPrivacyRuleManager)})
-		actions = append(actions, uikit.MenuAction{Label: n.text("privacy_management"), Disabled: !n.canOpenHistoryDialog() || disabled,
+		privacy = append(privacy, controls.ContextAction{Label: n.text("privacy_rules_manage"), Run: n.viewAction(n.showPrivacyRuleManager)})
+		actions = append(actions, controls.ContextAction{Label: n.text("privacy_management"), Disabled: !n.canOpenHistoryDialog() || disabled,
 			Children: privacy})
 	}
 	return actions

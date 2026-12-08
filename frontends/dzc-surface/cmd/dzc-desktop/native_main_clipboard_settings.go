@@ -272,13 +272,8 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 		if n.importedTheme == nil {
 			controls.CommitNumberField(c, draft, controls.NumberFieldOptions{
 				Label: label, Appearance: nativerecipes.NumberField(n.themeBase(), n.mode),
-				InterfaceFont: nativeInterfaceFont(n.preferences),
-				SurfaceOpacity: func() int {
-					if presentation := n.presentation; presentation != nil {
-						return presentation.surface.Get().opacity
-					}
-					return n.currentSurfaceOpacity()
-				},
+				InterfaceFont:  nativeInterfaceFont(n.preferences),
+				SurfaceOpacity: n.controlSurfaceOpacity,
 			}, busy.Get, commit).Style(s.Width(112))
 			return
 		}

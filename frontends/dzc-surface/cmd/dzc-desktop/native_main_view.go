@@ -22,6 +22,13 @@ func (n *nativeMain) currentSurfaceOpacity() int {
 	return opacityPreference(n.preferences["app.surface_opacity"])
 }
 
+func (n *nativeMain) controlSurfaceOpacity() int {
+	if presentation := n.presentation; presentation != nil {
+		return presentation.surface.Get().opacity
+	}
+	return n.currentSurfaceOpacity()
+}
+
 func (n *nativeMain) mainKit() uikit.Kit {
 	kit := n.preset().Kit().WithInterfaceFont(nativeInterfaceFont(n.preferences)).
 		WithMonospaceFont(n.mainMonospaceFont())
