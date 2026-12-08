@@ -3,7 +3,6 @@ import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { arrowKeySelectionSetting } from "../../../../shared/protocol/settings";
 import { SettingsField, SettingsToggle } from "../SettingsFields";
 import { Slider } from "@deziro/ui-react/controls";
-import { NumberField } from "@deziro/ui-react/components/TextField";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
@@ -216,7 +215,7 @@ const GeneralSettingsGroup = ({
                             label={t('idle_destroy_seconds')}
                             hintKey="idle_destroy_seconds"
                         />
-                        <NumberField
+                        <input className="deziro-text-field numeric-input" type="text" inputMode="numeric" pattern="[0-9]*"
                             aria-label={t('idle_destroy_seconds')}
                             disabled={idle.saving}
                             value={idleDestroyDraft}

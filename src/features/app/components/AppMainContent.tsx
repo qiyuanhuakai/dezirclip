@@ -7,7 +7,6 @@ import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
 import { ArrowUp, Clipboard } from "lucide-react";
 import { Button } from "@deziro/ui-react/controls";
-import { ScrollToTopButton } from "@deziro/ui-react/components/ScrollToTopButton";
 import { OverlayHost, ThemeRoot } from "@deziro/ui-react/theme";
 import { StatusActions } from "@deziro/ui-react/patterns";
 import type { PinnedReorder } from "../../clipboard/controller/mainHistoryView";
@@ -436,12 +435,12 @@ const AppMainContent = ({
                 <button type="button" className="btn-secondary" onClick={loadMoreHistory}>{t("common_retry")}</button>
               </div>
             ))}
-            {showScrollTop && (scopedHistory ? (
-              <Button className="history-list-action history-return-to-top" onClick={onScrollTop}
+            {showScrollTop && (
+              <Button className={scopedHistory ? "history-list-action history-return-to-top" : "btn-icon scroll-top-button"} onClick={onScrollTop}
                 aria-label={t("scroll_to_top")} title={t("scroll_to_top")}>
                 <ArrowUp size={16} aria-hidden="true" />
               </Button>
-            ) : <ScrollToTopButton label={t("scroll_to_top")} onClick={onScrollTop} />)}
+            )}
           </div>
         )}
       </div>

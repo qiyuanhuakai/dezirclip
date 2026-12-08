@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { Trash2 } from "lucide-react";
+import { Button } from "@deziro/ui-react/controls";
 import { InlineConfirmation } from "@deziro/ui-react/patterns";
-import { SettingsRemoveButton } from "@deziro/ui-react/components/RemoveButton";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
 import { beginPrivacyAccess, getMainPageStamp, refreshPrivacyState } from "../../../../shared/lib/privacySession";
@@ -83,7 +84,10 @@ export default function PrivacyRulesManager({ t }: { t: (key: string) => string 
             onRequest={() => { if (!disabled) controller.confirm(rule.id); }}
             onCancel={() => controller.confirm(null)}
             onConfirm={() => { if (!disabled) void controller.remove(rule.id); }}
-            renderConfirm={(button, label) => <SettingsRemoveButton {...button} label={label} />} />
+            renderConfirm={(button, label) => <Button {...button} aria-label={label} title={label}
+              className="btn-icon settings-action settings-remove">
+              <Trash2 size={14} aria-hidden="true" /><span>{label}</span>
+            </Button>} />
         </li>;
       })}</ul>}
     {ready && error && <p role="alert" className="privacy-action-error">{t("privacy_rules_action_failed")}</p>}

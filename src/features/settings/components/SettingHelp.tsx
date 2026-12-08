@@ -1,5 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { SettingHelp as Help } from "@deziro/ui-react/components/SettingHelp";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { CircleHelp } from "lucide-react";
+import { Button } from "@deziro/ui-react/controls";
 import type { LabelWithHintProps } from "./SettingsPanel.types";
 
 export const SettingsTranslation = createContext<(key: string) => string>(key => key);
@@ -10,7 +11,17 @@ export function SettingHelp({ children, label, helpLabel }: {
     readonly helpLabel?: string;
 }) {
     const t = useContext(SettingsTranslation);
-    return <Help label={label} helpLabel={helpLabel ?? t("settings_help")}>{children}</Help>;
+    const [open, setOpen] = useState(false);
+    const id = useId();
+    const title = helpLabel ?? t("settings_help");
+
+    return <span className="setting-help">
+        <Button className="setting-help-button" aria-label={label ? `${title}: ${label}` : title}
+            aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+            <CircleHelp size={15} aria-hidden="true" />
+        </Button>
+        <span id={id} className="setting-help-text" hidden={!open}>{children}</span>
+    </span>;
 }
 
 export function SettingsLabel({ label, hint, hintKey, labelStyle }: LabelWithHintProps) {

@@ -12,7 +12,7 @@ import AppHeader from "./features/app/components/AppHeader";
 import AppMainContent from "./features/app/components/AppMainContent";
 import MainNotifications, { useNotificationAppearance } from "./features/app/components/MainNotifications";
 import MainStatusBars from "./features/app/components/MainStatusBars";
-import { WheelHotZone } from "@deziro/ui-react/components/WheelHotZone";
+import { WheelHotZone } from "./features/app/components/WheelHotZone";
 import { Button } from "@deziro/ui-react/controls";
 import { ThemeRoot } from "@deziro/ui-react/theme";
 import { useAppState } from "./features/app/hooks/useAppState";

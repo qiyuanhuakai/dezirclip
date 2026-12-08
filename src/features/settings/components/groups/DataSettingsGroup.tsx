@@ -12,7 +12,7 @@ import { desktopProfile } from "../../../../shared/desktop/profile";
 import { SettingsSectionCard } from "../SettingsSectionCard";
 import { Button, type ButtonProps } from "@deziro/ui-react/controls";
 import { DialogActions, DialogView, type DialogActionsProps } from "@deziro/ui-react/dialog";
-import { BackupChoices, BackupField, BackupPreview, BackupReplaceConfirmation } from "@deziro/ui-react/components/BackupDialog";
+import { BackupChoices, BackupField, BackupPreview, BackupReplaceConfirmation } from "../BackupFields";
 
 import { beginPrivacyAccess, getMainPageStamp, getPrivacyHostInstance, subscribePrivacyInvalidation } from "../../../../shared/lib/privacySession";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";

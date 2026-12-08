@@ -1,14 +1,21 @@
 import { SettingsField, SettingsToggleField } from "../SettingsFields";
+import { Button } from "@deziro/ui-react/controls";
 import { ChoiceButtons } from "@deziro/ui-react/patterns";
+import { Download, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
 import { Suspense, lazy, useContext, useLayoutEffect, useSyncExternalStore } from "react";
 import { SettingHelp, SettingsLabel } from "../SettingHelp";
 import SettingsDetails from "../SettingsDetails";
-import { UpdateAction, UpdateActions, UpdateProgress, UpdateVersionRow } from "@deziro/ui-react/components/SettingsUpdate";
 import { updater } from "../../utils/updaterClient";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { updateAutoCheckSetting, updateChannelSetting } from "../../../../shared/protocol/settings";
 
 const UpdateConfirmation = lazy(() => import("../UpdateConfirmation"));
+
+function UpdateVersionRow({ label, version }: { readonly label: string; readonly version?: string }) {
+    return <div className="update-version-row">
+        <span>{label}</span><strong>{version ? "v" + version : "—"}</strong>
+    </div>;
+}
 
 const supportKey = (reason: string | undefined): string => {
     switch (reason) {
@@ -33,6 +40,7 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
     const channelVersion = state.channelVersion ?? available?.version;
     const percent = state.total && state.total > 0 ? Math.min(100, Math.floor(state.downloaded / state.total * 100)) : null;
     const installPhase = ["downloading", "verified", "installing"].includes(state.phase);
+    const installProgress = state.phase === "downloading" ? percent : 100;
     const confirmation = state.confirmation;
     const showConfirmation = visible && confirmation !== null && !disabled;
     useLayoutEffect(() => {
@@ -58,25 +66,39 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
             </SettingsField>
             <UpdateVersionRow label={t("updater_current_version")} version={state.currentVersion} />
             {channelVersion && <UpdateVersionRow label={t("updater_channel_version")} version={channelVersion} />}
-            <UpdateActions>
-                <UpdateAction action="check" disabled={disabled}
+            <div className="setting-btn-group update-actions">
+                <Button className="btn-icon settings-action" disabled={disabled}
                     onClick={() => void updater.check()}>
+                    <RefreshCw size={14} aria-hidden="true" />
                     {t(state.phase === "checking" ? "updater_checking" : "updater_check_now")}
-                </UpdateAction>
+                </Button>
                 {available && state.support?.canInstall && (
-                    <UpdateAction action="install" disabled={disabled} onClick={updater.requestConfirmation}>
+                    <Button className="btn-icon settings-action" disabled={disabled} onClick={updater.requestConfirmation}>
+                        <Download size={14} aria-hidden="true" />
                         {t("updater_install")}
-                    </UpdateAction>
+                    </Button>
                 )}
-                <UpdateAction action="releases" onClick={() => void updater.openRelease()}>
+                <Button className="btn-icon settings-action" onClick={() => void updater.openRelease()}>
+                    <ExternalLink size={14} aria-hidden="true" />
                     {t(available ? "updater_open_release" : "updater_all_releases")}
-                </UpdateAction>
-            </UpdateActions>
-            {installPhase && <UpdateProgress
-                status={t(state.phase === "downloading" ? "updater_downloading" : state.phase === "verified" ? "updater_verified" : "updater_installing")}
-                amount={state.phase === "downloading" ? percent === null ? `${(state.downloaded / 1048576).toFixed(1)} MiB` : `${percent}%` : "100%"}
-                percent={state.phase === "downloading" ? percent : 100}
-                label={t("updater_download_progress")} verified={state.verified ? t("updater_verified") : undefined} />}
+                </Button>
+            </div>
+            {installPhase && <div className="update-download" role="status" aria-live="polite">
+                <div className="settings-range-header">
+                    <span>{t(state.phase === "downloading" ? "updater_downloading"
+                        : state.phase === "verified" ? "updater_verified" : "updater_installing")}</span>
+                    <span>{installProgress === null
+                        ? `${(state.downloaded / 1048576).toFixed(1)} MiB` : `${installProgress}%`}</span>
+                </div>
+                <div className={installProgress === null ? "update-progress is-indeterminate" : "update-progress"}
+                    role="progressbar" aria-label={t("updater_download_progress")} aria-valuemin={0}
+                    aria-valuemax={100} aria-valuenow={installProgress ?? undefined}>
+                    <span className="update-progress-fill" style={{ transform: `scaleX(${(installProgress ?? 35) / 100})` }} />
+                </div>
+                {state.verified && <p className="update-verified">
+                    <ShieldCheck size={14} aria-hidden="true" />{t("updater_verified")}
+                </p>}
+            </div>}
             <div className="update-status" role="status" aria-live="polite">
                 {state.phase === "current" && <p>{t("updater_current")}</p>}
                 {state.phase === "ahead" && <p>{t("updater_ahead")}</p>}

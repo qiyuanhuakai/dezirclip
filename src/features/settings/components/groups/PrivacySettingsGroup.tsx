@@ -1,5 +1,4 @@
 import { SettingsToggle } from "../SettingsFields";
-import { TextArea } from "@deziro/ui-react/components/TextField";
 import { useId, type ComponentType } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { SettingsSectionCard } from "../SettingsSectionCard";
@@ -52,7 +51,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                 hintKey="excluded_source_apps"
                 hint={<>{props.t("excluded_source_apps_hint")}<br />{props.t("privacy_rules_legacy_exclusions_hint")}</>}
             />
-            <TextArea className="search-input source-exclusion-input"
+            <textarea className="deziro-text-field search-input source-exclusion-input"
                 aria-label={props.t('excluded_source_apps')}
                 placeholder={props.t('excluded_source_apps_placeholder')}
                 value={exclusions.value} readOnly={drafts.disabled}
@@ -122,7 +121,7 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                 />
             </div>
             {props.privacyRulesOpen && (
-                <div className="privacy-patterns-field"><TextArea className="search-input privacy-patterns-input"
+                <div className="privacy-patterns-field"><textarea className="deziro-text-field search-input privacy-patterns-input"
                     aria-label={props.t("privacy_protection_custom_rules")}
                     placeholder={props.t('privacy_protection_custom_rules_placeholder')}
                     value={rules.value} readOnly={drafts.disabled}

@@ -17,7 +17,6 @@ import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../
 import HotkeyListEditor from "../HotkeyListEditor";
 import HotkeyRecorder from "../HotkeyRecorder";
 import type { SettingsPanelProps } from "../SettingsPanel.types";
-import { NumberField } from "@deziro/ui-react/components/TextField";
 
 interface LabelWithHintProps {
     label: string;
@@ -288,7 +287,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                 label={props.t(persistentLimitSetting.labelKey)}
                                 hintKey={persistentLimitSetting.labelKey}
                             />
-                            <NumberField
+                            <input className="deziro-text-field numeric-input" type="text" inputMode="numeric" pattern="[0-9]*"
                                 aria-label={props.t(persistentLimitSetting.labelKey)}
                                 disabled={limits.persistentSaving}
                                 value={limits.persistentDraft}
@@ -341,7 +340,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                         label={props.t('rich_text_snapshot_cache_limit')}
                         hintKey="rich_text_snapshot_cache_limit"
                     />
-                    <NumberField
+                    <input className="deziro-text-field numeric-input" type="text" inputMode="numeric" pattern="[0-9]*"
                         value={limits.cacheDraft}
                         disabled={limits.cacheSaving}
                         aria-label={props.t('rich_text_snapshot_cache_limit')}
