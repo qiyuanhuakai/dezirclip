@@ -12,8 +12,8 @@ import {
   mediaSystemIsDark, normalizeColorMode, resolveThemeMode, type ThemeColorMode, type ThemeMode,
 } from "./shared/lib/themePreference";
 import { fontMainSetting, fontMonoSetting } from "./shared/protocol/settings";
-import { builtinThemeRecipe } from "./shared/lib/builtinThemeRecipe";
-import { isBuiltinTheme, type BuiltinTheme } from "./shared/lib/themePackage";
+import { builtinThemeRecipe, selectedThemeRecipe } from "./shared/lib/builtinThemeRecipe";
+import { loadCustomThemesFromSettings, replaceCustomThemes } from "./shared/lib/themeCatalog";
 
 type ThemeChange = { theme: string; color_mode: string };
 
@@ -26,14 +26,14 @@ function useRegionAppearance() {
 
   useEffect(() => {
     let active = true;
-    let selected: BuiltinTheme = "mica";
+    let selected = "mica";
     let colorMode: ThemeColorMode = "system";
     let settingsVersion = 0;
     let themeVersion = 0;
     let modeVersion = 0;
     const cleanups: UnlistenFn[] = [];
 
-    const setMode = (mode: ThemeMode) => setTheme(builtinThemeRecipe(selected, mode));
+    const setMode = (mode: ThemeMode) => setTheme(selectedThemeRecipe(selected, mode) ?? builtinThemeRecipe("mica", mode));
     const syncMode = () => {
       const version = ++modeVersion;
       setMode(resolveThemeMode(colorMode, mediaSystemIsDark()));
@@ -44,8 +44,8 @@ function useRegionAppearance() {
       }
     };
     const apply = (id: string, mode: string) => {
-      // Switch documents on the next open if a custom theme was just selected.
-      if (isBuiltinTheme(id)) selected = id;
+      // A legacy CSS theme is handled by the compatibility document on the next open.
+      if (selectedThemeRecipe(id, "light")) selected = id;
       colorMode = normalizeColorMode(mode);
       syncMode();
     };
@@ -55,6 +55,7 @@ function useRegionAppearance() {
       try {
         const settings = await desktopSettings.read();
         if (!active || version !== settingsVersion) return;
+        loadCustomThemesFromSettings(settings);
         setFontMain(settings[fontMainSetting.key] ?? fontMainSetting.seedDefault);
         setFontMono(settings[fontMonoSetting.key] ?? fontMonoSetting.seedDefault);
         if (observedThemeVersion === themeVersion) {
@@ -76,6 +77,11 @@ function useRegionAppearance() {
       if (!active) return;
       themeVersion++;
       apply(payload.theme, payload.color_mode);
+    }));
+    subscribe(listen<{ themes: unknown }>("custom-themes-changed", ({ payload }) => {
+      if (!active) return;
+      try { replaceCustomThemes(payload.themes); }
+      catch (error) { console.warn("[region-select] Invalid theme update", error); }
     }));
     subscribe(listen("appearance-changed", () => { if (active) void refresh(); }));
     const onSystemChange = () => { if (active && colorMode === "system") syncMode(); };

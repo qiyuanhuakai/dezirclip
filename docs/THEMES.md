@@ -61,7 +61,7 @@
 
 ## 将旧主题用于可移植配方
 
-先在设置中导出原始 `.theme.json`。用与应用所用 Deziro UI 版本匹配的审查工具生成单独的报告。报告会列出可转换的配色和尺寸，以及需要保留或手工迁移的布局、选择器和值。将报告里的 `recipe` 对象另存为作者描述，再用 `node scripts/compile-theme.mjs AUTHOR.json OUTPUT.json` 编译。 [转换说明](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.1/docs/legacy-theme-migration.md)
+先在设置中导出原始 `.theme.json`。用与应用所用 Deziro UI 版本匹配的审查工具生成单独的报告。报告会列出可转换的配色和尺寸，以及需要保留或手工迁移的布局、选择器和值。将报告里的 `recipe` 对象另存为作者描述，再用 `node scripts/compile-theme.mjs AUTHOR.json OUTPUT.json` 编译。 [转换说明](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.2/docs/legacy-theme-migration.md)
 
 应用内的可移植主题包使用 `format: "dezirclip-theme"` 与 `version: 2`，保留第一版包的 `id`、`name`、`base` 等元数据。在 `recipe` 中放入完整的 `deziro-compiled-theme` 编译结果，`css` 留空或省略。包 ID 使用与已有主题不同的值，便于在同一个目录里保留原始 CSS 主题和转换副本。编译结果中的作者、许可和配方 ID 随包保留。
 

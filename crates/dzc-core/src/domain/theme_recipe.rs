@@ -57,6 +57,13 @@ fn color(value: &Value) -> bool {
     })
 }
 
+fn opaque_color(value: &Value) -> bool {
+    color(value)
+        && value
+            .as_str()
+            .is_some_and(|hex| hex.len() == 7 || hex[7..].eq_ignore_ascii_case("ff"))
+}
+
 fn color_role(value: &Value, palette: &Fields) -> Check {
     if value
         .as_str()
@@ -99,6 +106,7 @@ fn validate_tokens(value: &Value, colors: &Fields) -> Check {
         "controlHeight",
         "controlPadding",
         "fontSize",
+        "letterSpacing",
         "fontFamilies",
         "monospaceFontFamilies",
         "popupFallback",
@@ -129,6 +137,7 @@ fn validate_tokens(value: &Value, colors: &Fields) -> Check {
         ("controlHeight", 24., 64.),
         ("controlPadding", 0., 32.),
         ("fontSize", 8., 32.),
+        ("letterSpacing", 0., 4.),
         ("tabHeight", 24., 64.),
         ("tabBorderWidth", 0., 8.),
     ] {
@@ -143,11 +152,7 @@ fn validate_tokens(value: &Value, colors: &Fields) -> Check {
         .get("popupFallback")
         .or_else(|| tokens.get("surface"))
     {
-        if !color(fallback)
-            || fallback
-                .as_str()
-                .is_some_and(|v| v.len() == 9 && !v[7..].eq_ignore_ascii_case("ff"))
-        {
+        if !opaque_color(fallback) {
             return Err("invalid portable theme popup fallback".into());
         }
     }
@@ -170,6 +175,9 @@ fn validate_paint(component: &str, state: &str, value: &Value, palette: &Fields)
             "gradient",
             "shadow",
             "backdropBlur",
+            "backdropSaturation",
+            "opaqueFill",
+            "typography",
         ],
     )?;
     for key in ["fill", "text", "border"] {
@@ -177,20 +185,49 @@ fn validate_paint(component: &str, state: &str, value: &Value, palette: &Fields)
             color_role(role, palette)?;
         }
     }
-    for (key, permitted) in [
-        ("radius", true),
-        ("backdropBlur", matches!(component, "dialog" | "menu")),
+    let material = matches!(component, "dialog" | "menu" | "window");
+    for (key, permitted, maximum) in [
+        ("radius", true, 64.),
+        ("backdropBlur", material, 64.),
+        ("backdropSaturation", material, 3.),
     ] {
         if paint.contains_key(key) && (state != "default" || !permitted) {
             return Err(format!("unexpected portable theme paint field {key}"));
         }
-        bounded(paint, key, 0., 64., false)?;
+        bounded(paint, key, 0., maximum, false)?;
+    }
+    if let Some(role) = paint.get("opaqueFill") {
+        if state != "default"
+            || !material
+            || !role
+                .as_str()
+                .and_then(|key| palette.get(key))
+                .is_some_and(opaque_color)
+        {
+            return Err("invalid portable theme opaque fill".into());
+        }
+    }
+    if let Some(text) = paint.get("typography") {
+        let typography = fields(text, &["weight", "lineHeight"])?;
+        if state != "default"
+            || !matches!(
+                component,
+                "button" | "primaryButton" | "tab" | "field" | "dialog" | "menuItem"
+            )
+            || !typography
+                .get("weight")
+                .and_then(Value::as_u64)
+                .is_some_and(|weight| (100..=900).contains(&weight) && weight % 100 == 0)
+        {
+            return Err("invalid portable theme typography".into());
+        }
+        bounded(typography, "lineHeight", 1., 2., true)?;
     }
     if let Some(value) = paint.get("gradient") {
         if paint.contains_key("fill")
             || !matches!(
                 component,
-                "button" | "primaryButton" | "tab" | "menuItem" | "card"
+                "button" | "primaryButton" | "tab" | "menuItem" | "card" | "window"
             )
         {
             return Err("invalid portable theme gradient".into());
@@ -290,6 +327,7 @@ pub(super) fn validate_portable_recipe(recipe: &Value) -> Check {
                     "menu",
                     "menuItem",
                     "card",
+                    "window",
                 ],
             )?;
             for (component, states) in recipes {

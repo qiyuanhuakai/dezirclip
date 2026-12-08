@@ -1,7 +1,9 @@
 /** @vitest-environment node */
 import { describe, expect, it, vi } from "vitest";
+import recipe from "@deziro/ui-react/recipes/macos.json";
+import { replaceCustomThemes } from "../../../shared/lib/themeCatalog";
 import type { ClipboardEntry } from "../../../shared/types";
-import type { PreviewRequest } from "../components/compactPreviewProtocol";
+import { previewDocument, type PreviewRequest } from "../components/compactPreviewProtocol";
 import { createPreviewPresentation } from "./previewPresentation";
 
 function request(id: number, pinned = false): PreviewRequest {
@@ -37,6 +39,21 @@ async function nextPayload(preview: ReturnType<typeof createPreviewPresentation>
     if (!payload) throw new Error("Preview did not load");
     return payload;
 }
+
+it("uses the isolated preview document for portable recipes and retains the CSS compatibility document", () => {
+    replaceCustomThemes([
+        { format: "dezirclip-theme", version: 1, id: "css", name: "CSS", base: "macos", css: ":root{color:#123456}" },
+        { format: "dezirclip-theme", version: 2, id: "portable", name: "Portable", base: "macos", recipe },
+    ]);
+    try {
+        expect(previewDocument("custom:portable")).toBe("compact-preview.html?window=compact-preview");
+        expect(previewDocument("custom:portable", true)).toBe("compact-preview.html?window=compact-preview&pinned=true");
+        expect(previewDocument("custom:css")).toBe("index.html?window=compact-preview");
+        expect(previewDocument("custom:css", true)).toBe("index.html?window=compact-preview&pinned=true");
+    } finally {
+        replaceCustomThemes([]);
+    }
+});
 
 describe("preview presentation ownership", () => {
     it("ignores duplicate pin input and stale presentation or window failures", async () => {

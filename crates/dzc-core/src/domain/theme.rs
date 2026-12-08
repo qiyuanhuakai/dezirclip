@@ -383,6 +383,31 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn accepts_bounded_window_and_text_roles_from_deziro_0_6_2() {
+        let mut theme = portable_sample();
+        let recipe = theme.recipe.as_mut().unwrap();
+        recipe["modes"]["light"]["tokens"]["letterSpacing"] = 0.26.into();
+        recipe["modes"]["light"]["recipes"]["window"] = serde_json::json!({
+            "default": {
+                "gradient": {"from":"background","to":"surface","angle":120},
+                "opaqueFill": "surface",
+                "backdropBlur": 20,
+                "backdropSaturation": 1.6,
+            },
+        });
+        recipe["modes"]["dark"]["recipes"]["button"] = serde_json::json!({
+            "default": {"typography":{"weight":600,"lineHeight":1.2}},
+        });
+        theme.validate().unwrap();
+        let mut invalid = theme.clone();
+        invalid.recipe.as_mut().unwrap()["modes"]["light"]["recipes"]["window"]["default"]["opaqueFill"] = "popup".into();
+        assert!(invalid.validate().is_err());
+        let mut invalid = theme.clone();
+        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["button"]["default"]["typography"]["weight"] = 650.into();
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
     fn preserves_complete_css_and_normalizes_only_metadata() {
         let mut theme = sample();
         theme.name = " 示例 ".into();

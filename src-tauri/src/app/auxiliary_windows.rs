@@ -134,10 +134,15 @@ fn build_window(app: &AppHandle, label: &str, legacy_route: Option<&str>) -> Res
         .map_err(|err| format!("Failed to build auxiliary window '{label}': {err}"))
 }
 
-fn uses_imported_theme(app: &AppHandle) -> bool {
-    app.try_state::<HistoryService>()
-        .and_then(|db| db.desktop_setting("app.theme").ok().flatten())
-        .is_some_and(|theme| theme.starts_with("custom:"))
+fn uses_legacy_theme_document(app: &AppHandle) -> bool {
+    let Some(db) = app.try_state::<HistoryService>() else {
+        return false;
+    };
+    db.desktop_setting("app.theme").ok().flatten().is_some_and(|selection| {
+        selection.strip_prefix("custom:").is_some_and(|id| {
+            db.custom_theme(id).map_or(true, |theme| theme.version == 1)
+        })
+    })
 }
 
 fn sync_scoped_document(
@@ -231,7 +236,7 @@ pub fn with_window<T>(
         .lock()
         .map_err(|err| format!("Auxiliary window lock poisoned: {err}"))?;
     let document = scoped_document(label);
-    let legacy = document.is_some() && uses_imported_theme(app);
+    let legacy = document.is_some() && uses_legacy_theme_document(app);
     let (window, created) = match app.get_webview_window(label) {
         Some(window) => {
             if let Some((path, scoped_route, legacy_route)) = document {

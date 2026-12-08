@@ -1,15 +1,15 @@
 import { useMemo, useState, type CSSProperties } from "react";
-import { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/themes";
 import { readWindowAppearance } from "../../features/settings/controller/windowAppearance";
 import { desktopSettings } from "../desktop/settings";
 import { quoteFamily, scopedInterfaceFont, scopedMonospaceFont } from "../lib/appearanceRuntime";
-import { builtinThemeRecipe } from "../lib/builtinThemeRecipe";
+import { builtinThemeRecipe, selectedThemeRecipe } from "../lib/builtinThemeRecipe";
+import { loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
 import { mediaSystemIsDark, type ThemeMode } from "../lib/themePreference";
 import { setRichTextSnapshotCacheLimit } from "../lib/richTextSnapshot";
 import { useFloatingAppearance } from "./useFloatingAppearance";
 
 export function useScopedFloatingAppearance() {
-  const [theme, setTheme] = useState<BuiltinTheme>("mica");
+  const [theme, setTheme] = useState("mica");
   const [mode, setMode] = useState<ThemeMode>(() => mediaSystemIsDark() ? "dark" : "light");
   const [overrides, setOverrides] = useState(() => readWindowAppearance({}).overrides);
   const [ready, setReady] = useState(false);
@@ -22,22 +22,24 @@ export function useScopedFloatingAppearance() {
       setOverrides(settings);
     },
     async readSettings() {
-      return { settings: await desktopSettings.read() ?? {} };
+      const settings = await desktopSettings.read() ?? {};
+      return { settings, beforePublish: () => loadCustomThemesFromSettings(settings) };
     },
+    customThemesChanged: replaceCustomThemes,
     readFailed(error) {
       console.warn("[appearance] Failed to read scoped floating appearance", error);
       setReady(true);
     },
     async loadStyles() {},
     applyTheme(theme) {
-      // An imported theme takes effect through the compatibility document on the next open.
-      if (isBuiltinTheme(theme)) setTheme(theme);
+      // A legacy CSS theme changes documents the next time the window opens.
+      if (selectedThemeRecipe(theme, "light")) setTheme(theme);
       setReady(true);
     },
     applyMode: setMode,
   }), []);
   const setRingLayout = useFloatingAppearance(adapter);
-  const recipe = useMemo(() => builtinThemeRecipe(theme, mode), [theme, mode]);
+  const recipe = selectedThemeRecipe(theme, mode) ?? builtinThemeRecipe("mica", mode);
   const interfaceFont = overrides.fontMain.trim() ? quoteFamily(overrides.fontMain) : undefined;
   const style = {
     [scopedMonospaceFont]: overrides.fontMono.trim() ? quoteFamily(overrides.fontMono) : undefined,

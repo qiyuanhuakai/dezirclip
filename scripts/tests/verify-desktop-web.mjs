@@ -25,7 +25,8 @@ try {
     const shellCase = params.get("main-shell");
     const updateTheme = params.get("update-theme");
     const colorMode = params.get("update-mode") === "light" ? "light" : "dark";
-    const theme = customRegion ? "custom:smoke-region" : customQuickPaste
+    const activePortableTheme = params.has("active-portable-theme");
+    const theme = activePortableTheme ? "custom:orchard-paper" : customRegion ? "custom:smoke-region" : customQuickPaste
       ? "custom:smoke-quick" : customPreview ? "custom:smoke-preview" : shellCase === "custom"
         ? "custom:smoke-main" : shellCase === "windows-mica" || params.has("drag") ? "mica" : updateTheme ?? "liquid-glass";
     localStorage.setItem("dezirclip_theme", theme);
@@ -50,7 +51,7 @@ try {
     });
     const thumbnails = params.has("thumbnails");
     const appearanceFixture = params.has("appearance-files") ? {
-      theme: theme, color: "dark", background: "", files: [], calls: [],
+      theme: theme, color: colorMode, background: "", files: [], calls: [],
       importPending: null, rejectImport: false, backgroundSize: 4, inspections: [],
       pickerOpen: false, hideOnPick: false, revealInvalidations: 0,
     } : null;
@@ -80,6 +81,7 @@ try {
       format: "dezirclip-theme", version: 1, id: "orchard-paper", name: "Orchard Paper", base: "mica",
       css: "body.theme-custom .theme-manager-heading .btn-icon { border-radius: 17px !important; }",
     };
+    if (activePortableTheme && appearanceFixture) appearanceFixture.files = [fixtureTheme];
     const ocrHistory = params.has("ocr-history");
     const pagedHistory = params.has("paged-history");
     const pinReorder = params.has("pin-reorder");
@@ -3013,6 +3015,34 @@ try {
     JSON.parse(localStorage.getItem("dezirclip_portable_themes_v2")).map(theme => theme.id),
   ]), [0, ["orchard-paper"]]);
   console.log("Verified portable theme preview, cancellation, digest-bound import and scoped application");
+
+  for (const [pageName, windowLabel, pinned] of [
+    ["quick-paste.html", "quick-paste", false],
+    ["region-select.html", null, false],
+    ["compact-preview.html", "compact-preview", false],
+    ["compact-preview.html", "compact-preview", true],
+  ]) {
+    const portableWindow = new URL(pageName, server.resolvedUrls.local[0]);
+    if (windowLabel) portableWindow.searchParams.set("window", windowLabel);
+    if (pinned) portableWindow.searchParams.set("pinned", "true");
+    if (pageName === "region-select.html") portableWindow.searchParams.set("instance", "41");
+    portableWindow.searchParams.set("appearance-files", "1");
+    portableWindow.searchParams.set("portable-theme-file", "1");
+    portableWindow.searchParams.set("active-portable-theme", "1");
+    for (const [mode, background] of [["light", "#ffffff"], ["dark", "#17283b"]]) {
+      portableWindow.searchParams.set("update-mode", mode);
+      await page.goto(portableWindow.href);
+      const scope = page.locator(`[data-deziro-theme="orchard-palette"][data-mode="${mode}"]`).first();
+      await scope.waitFor({ state: "attached" });
+      if (pageName === "region-select.html") {
+        await page.locator('[data-testid="region-select-overlay"][data-ready="true"]').waitFor();
+      }
+      assert.equal(await scope.evaluate(element => getComputedStyle(element).getPropertyValue("--deziro-background").trim()), background);
+      assert.equal(await page.evaluate(() => document.body.classList.contains("theme-custom")), false);
+      assert.equal(await legacyHistoryStylesLoaded(), false);
+    }
+  }
+  console.log("Verified portable theme light and dark settings in Quick Paste, region selection, hover and pinned preview documents");
 
   await page.setViewportSize({ width: 380, height: 500 });
   const updateUrl = new URL(server.resolvedUrls.local[0]);

@@ -9,6 +9,9 @@ export const getCustomThemes = (): readonly ThemePackage[] => themes;
 export const getCustomTheme = (theme: string): ThemePackage | undefined =>
   theme.startsWith("custom:") ? themes.find(item => item.id === theme.slice(7)) : undefined;
 
+export const usesLegacyThemeDocument = (selection: string): boolean =>
+  selection.startsWith("custom:") && getCustomTheme(selection)?.version !== 2;
+
 export const replaceCustomThemes = (input: unknown): void => {
   const next = parseThemeCatalog(input);
   if (JSON.stringify(next) === JSON.stringify(themes)) return;

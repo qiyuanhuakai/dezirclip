@@ -1,3 +1,4 @@
+import { usesLegacyThemeDocument } from "../../../shared/lib/themeCatalog";
 import type { Locale } from "../../../shared/types";
 
 export const COMPACT_PREVIEW_LABEL = "compact-preview";
@@ -22,7 +23,7 @@ export type PreviewLayout = { requestId: string; width: number; height: number }
 export type PreviewMount = { imported: boolean; instance: string | null };
 
 export function previewDocument(theme: string, pinned = false) {
-    const file = theme.startsWith("custom:") ? "index.html" : "compact-preview.html";
+    const file = usesLegacyThemeDocument(theme) ? "index.html" : "compact-preview.html";
     return file + "?window=compact-preview" + (pinned ? "&pinned=true" : "");
 }
 

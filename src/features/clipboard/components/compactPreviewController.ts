@@ -7,6 +7,7 @@ import type { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { beginPrivacyAccess, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { compactPreviewLog } from "../../../shared/lib/compactPreviewLog";
 import { resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
+import { usesLegacyThemeDocument } from "../../../shared/lib/themeCatalog";
 import { createPreviewSessionQueue } from "./compactPreviewSession";
 import { pickPreviewPosition, type CompactPreviewRect } from "./compactPreviewPosition";
 import { COMPACT_PREVIEW_LABEL, previewDocument, type PreviewMount, type PreviewRequest, type PreviewLayout } from "./compactPreviewProtocol";
@@ -314,7 +315,7 @@ async function ensureWindow(theme: string): Promise<WebviewWindow> {
             }
         });
         preview = owned;
-        if (created) previewMountTarget = { imported: theme.startsWith("custom:"), instance: null };
+        if (created) previewMountTarget = { imported: usesLegacyThemeDocument(theme), instance: null };
         return owned;
     })().finally(() => { creating = null; });
     return creating;
@@ -424,7 +425,7 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
         const window = await ensureWindow(options.theme);
         await sessions.run(id, [
             async () => {
-                const imported = options.theme.startsWith("custom:");
+                const imported = usesLegacyThemeDocument(options.theme);
                 if (previewMountTarget?.imported === imported) return;
                 const instance = await invoke<string | null>("prepare_compact_preview_document", { imported });
                 if (preview === window) previewMountTarget = { imported, instance };
