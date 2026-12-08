@@ -108,6 +108,11 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		var trayVisible bool
 		var setTrayVisible func(bool) error
 		pinnedCount := 0
+		var pinnedStyle nativeSurfaceAppearance
+		updatePinnedStyle := func(resolved nativeSurfaceAppearance) {
+			pinnedStyle = resolved
+			refreshPinnedAppearance(owner, resolved)
+		}
 		var commands io.WriteCloser
 		publishRegionLayer := func(active bool) {
 			if commands != nil {
@@ -715,7 +720,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									}
 									restartMovedProfile(reply)
 								case "pin-preview":
-									err := openPinnedPreview(owner, request.Preview, func() {
+									err := openPinnedPreview(owner, request.Preview, pinnedStyle, func() {
 										pinnedCount--
 										if canQuitIdle() {
 											mygo.App.Quit()
@@ -939,7 +944,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 		startupSettings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
 		updateLanguage = mainLanguage(startupSettings["app.language"])
-		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, true, configureAutomaticUpdate)
+		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, true, updatePinnedStyle, configureAutomaticUpdate)
 		refreshSearch(startupSettings)
 		refreshPaste(startupSettings)
 		refreshPrivacyShortcut(startupSettings)

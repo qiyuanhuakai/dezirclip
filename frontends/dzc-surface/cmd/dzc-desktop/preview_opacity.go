@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -94,11 +95,31 @@ func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, 
 			}
 		}
 	}
-	a.kit().ViewerToolbar(c, options)
+	a.drawToolbar(c, options)
 	if o.failure == nil {
 		o.failure = ui.NewSignal(o.failed)
 	}
 	ui.Show(o.failure, func() { ui.Text(a.Failed).Style(style.Wrap(true), style.TextColor(style.Palette.TextMuted)) })
+}
+
+func (a previewAppearance) drawToolbar(c *ui.Context, options uikit.ViewerToolbarOptions) {
+	if a.toolbarKit == nil {
+		a.kit().ViewerToolbar(c, options)
+		return
+	}
+	portable := controls.ViewerToolbarOptions{
+		Title: options.Title, DragLabel: options.DragLabel, OpacityLabel: options.OpacityLabel,
+		Movable: options.Movable, Opacity: options.Opacity, OnOpacityChange: options.OnOpacityChange,
+	}
+	for _, action := range options.Actions {
+		portable.Actions = append(portable.Actions, controls.ViewerToolbarAction(action))
+	}
+	if zoom := options.Zoom; zoom != nil {
+		portable.Zoom = &controls.ViewerMagnification{
+			Labels: controls.ViewerZoomLabels(zoom.Labels), Scale: zoom.Scale, Fit: zoom.Fit, Change: zoom.Change,
+		}
+	}
+	a.toolbarKit.ViewerToolbar(c, portable)
 }
 
 func (o *previewOpacityControl) save() {

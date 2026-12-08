@@ -183,6 +183,7 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	}
 	return previewAppearance{
 		Language: language, BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
+		toolbarKit:   n.portableThemeKit(),
 		Title:        n.text("preview_toolbar_title"),
 		Pin:          n.text("preview_toolbar_pin"),
 		Close:        n.text("preview_toolbar_close"),

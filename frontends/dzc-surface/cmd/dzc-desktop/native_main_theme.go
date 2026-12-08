@@ -125,7 +125,7 @@ func (n *nativeMain) builtinRecipeKit() (controls.Kit, bool) {
 	return kit, err == nil
 }
 
-func (n *nativeMain) portableFormKit() *controls.Kit {
+func (n *nativeMain) portableThemeKit() *controls.Kit {
 	if n.importedTheme == nil || n.importedTheme.recipe == nil {
 		return nil
 	}

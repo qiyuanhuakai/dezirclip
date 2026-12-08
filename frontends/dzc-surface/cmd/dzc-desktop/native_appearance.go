@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"math"
 	"os"
@@ -69,11 +70,12 @@ func opacityPreference(values ...string) int {
 }
 
 type nativeSurfaceAppearance struct {
-	base       string
-	quickPaste theme.Appearance
-	pickerKit  *controls.Kit
-	preview    theme.Appearance
-	preset     presets.Preset
+	base         string
+	quickPaste   theme.Appearance
+	pickerKit    *controls.Kit
+	recipeDigest [sha256.Size]byte
+	preview      theme.Appearance
+	preset       presets.Preset
 }
 
 func surfaceThemeSelection(settings map[string]string) (string, *protocol.DesktopThemePackage) {
@@ -104,12 +106,14 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 		preset = importedPreset(imported, mode)
 	}
 	var pickerKit *controls.Kit
+	var recipeDigest [sha256.Size]byte
 	font := nativeInterfaceFont(settings)
 	if imported != nil && imported.Version == 2 {
 		if recipe, err := readPortableTheme(*imported); err == nil {
 			if kit, err := recipe.Kit(mode); err == nil {
 				kit = kit.WithInterfaceFont(font)
 				pickerKit = &kit
+				recipeDigest = sha256.Sum256(*imported.Recipe)
 			}
 		}
 	}
@@ -126,7 +130,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
 	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"])) / 100
-	return nativeSurfaceAppearance{base: base, quickPaste: a, pickerKit: pickerKit, preview: preview, preset: preset}
+	return nativeSurfaceAppearance{base: base, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
 }
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {
@@ -147,7 +151,7 @@ func nativePopupStyleChanged(previous, current map[string]string) bool {
 	return oldTheme != nil && !sameThemePaint(oldTheme, newTheme)
 }
 
-func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, native bool, settingsChanged func(map[string]string)) func() {
+func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, native bool, previewChanged func(nativeSurfaceAppearance), settingsChanged func(map[string]string)) func() {
 	var latest map[string]string
 	var previousSystemDark bool
 	applied := false
@@ -160,9 +164,9 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		latest = settings
 		systemDark := settings["app.color_mode"] != "light" && settings["app.color_mode"] != "dark" && mygo.Theme.IsDark()
 		popupChanged := !applied || previousSystemDark != systemDark || nativePopupStyleChanged(previous, settings)
-		previewChanged := opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"]) !=
+		opacityChanged := opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"]) !=
 			opacityPreference(previous["app.preview_opacity"], previous["app.surface_opacity"])
-		if !popupChanged && !previewChanged {
+		if !popupChanged && !opacityChanged {
 			return
 		}
 		applied, previousSystemDark = true, systemDark
@@ -175,7 +179,7 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 				panel.SetScopedAppearance(resolved.quickPaste, legacy, *resolved.pickerKit, resolved.base)
 			}
 		}
-		refreshPinnedAppearance(owner, resolved.preview, resolved.base)
+		previewChanged(resolved)
 	}
 	apply(startup)
 	settingsChanged(startup)
@@ -242,7 +246,7 @@ func restoreWebViewAppearance(owner *client.Client, panel *quickpaste.Panel, set
 	}
 	a.Tokens.Background = resolved.quickPaste.Tokens.Background
 	panel.SetAppearance(a, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
-	refreshPinnedAppearance(owner, resolved.preview, resolved.base)
+	refreshPinnedAppearance(owner, resolved)
 }
 
 func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appearance theme.Appearance) {
@@ -259,7 +263,7 @@ func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appeara
 	appearance.Locale = settings["app.language"]
 	appearance.Tokens.Background = resolved.quickPaste.Tokens.Background
 	panel.SetAppearance(appearance, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
-	refreshPinnedAppearance(owner, resolved.preview, resolved.base)
+	refreshPinnedAppearance(owner, resolved)
 	path := nativeAppearancePath(owner)
 	if path == "" {
 		return

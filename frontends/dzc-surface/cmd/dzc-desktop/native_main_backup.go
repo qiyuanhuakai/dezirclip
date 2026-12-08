@@ -52,7 +52,7 @@ func (n *nativeMain) dataSettings(c *ui.Context) {
 }
 
 func (n *nativeMain) backupView(c *ui.Context, kit uikit.Kit, form *native.BackupDialog) {
-	recipe := n.portableFormKit()
+	recipe := n.portableThemeKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.backup != form {
 			return

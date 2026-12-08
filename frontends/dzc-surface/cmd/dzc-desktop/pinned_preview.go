@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"reflect"
 	"time"
@@ -11,7 +12,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -35,26 +35,33 @@ type pinnedPreview struct {
 	opacity      previewOpacityControl
 	video        pinnedVideo
 	presentation *pinnedPreviewView
+	recipeDigest [sha256.Size]byte
 }
 
 // Accessed only on the native event thread.
 var pinnedWindows = make(map[*pinnedPreview]struct{})
 
-func refreshPinnedAppearance(owner *client.Client, appearance theme.Appearance, base string) {
+func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (materialChanged, skinChanged bool) {
+	a := &p.ticket.Appearance
+	appearance := resolved.preview
+	dark := appearance.Mode == "dark"
+	materialChanged = a.BaseTheme != resolved.base || a.Dark != dark
+	old := a.Palette
+	skinChanged = materialChanged || old == nil || !reflect.DeepEqual(old.Tokens, appearance.Tokens) ||
+		p.recipeDigest != resolved.recipeDigest
+	a.Palette, a.BaseTheme, a.Background, a.Dark = &appearance, resolved.base, nil, dark
+	a.toolbarKit, p.recipeDigest = resolved.pickerKit, resolved.recipeDigest
+	return materialChanged, skinChanged
+}
+
+func refreshPinnedAppearance(owner *client.Client, resolved nativeSurfaceAppearance) {
 	for preview := range pinnedWindows {
 		if preview.owner == owner && !preview.window.IsDestroyed() {
-			materialChanged := preview.ticket.Appearance.BaseTheme != base ||
-				preview.ticket.Appearance.Dark != (appearance.Mode == "dark")
-			old := preview.ticket.Appearance.Palette
-			skinChanged := materialChanged || old == nil || !reflect.DeepEqual(old.Tokens, appearance.Tokens)
-			preview.ticket.Appearance.Palette = &appearance
-			preview.ticket.Appearance.BaseTheme = base
-			preview.ticket.Appearance.Background = nil
-			preview.ticket.Appearance.Dark = appearance.Mode == "dark"
+			materialChanged, skinChanged := preview.applyAppearance(resolved)
 			if materialChanged {
 				preview.ticket.Appearance.applyMaterial(preview.window)
 			}
-			preview.opacity.applyPreference(int(appearance.Opacity*100 + .5))
+			preview.opacity.applyPreference(int(resolved.preview.Opacity*100 + .5))
 			if skinChanged && preview.presentation != nil {
 				preview.presentation.appearance.Notify()
 			}
@@ -62,12 +69,15 @@ func refreshPinnedAppearance(owner *client.Client, appearance theme.Appearance, 
 	}
 }
 
-func openPinnedPreview(owner *client.Client, ticket *pinPreviewRequest, closed func()) error {
+func openPinnedPreview(owner *client.Client, ticket *pinPreviewRequest, resolved nativeSurfaceAppearance, closed func()) error {
 	if ticket == nil || ticket.Params.Id <= 0 || ticket.Params.ServiceInstanceId != owner.Hello().State.ServiceInstanceId ||
 		ticket.Bounds.Width <= 0 || ticket.Bounds.Height <= 0 {
 		return errors.New("InvalidPreview")
 	}
 	p := &pinnedPreview{owner: owner, ticket: *ticket}
+	if resolved.preview.Valid() {
+		p.applyAppearance(resolved)
+	}
 	frame := ticket.Bounds
 	area := mygo.Screen.DisplayMatching(frame).WorkArea
 	if area.Width < 1 || area.Height < 1 {
@@ -86,7 +96,7 @@ func openPinnedPreview(owner *client.Client, ticket *pinPreviewRequest, closed f
 			p.conceal()
 		}
 	})
-	ticket.Appearance.applyMaterial(p.window)
+	p.ticket.Appearance.applyMaterial(p.window)
 	p.window.SetAlwaysOnTop(true)
 	p.window.SetPosition(max(area.X, min(frame.X, area.X+area.Width-width)), max(area.Y, min(frame.Y, area.Y+area.Height-height)))
 	p.window.ShowInactive()

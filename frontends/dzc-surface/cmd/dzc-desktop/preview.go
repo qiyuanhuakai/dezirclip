@@ -19,6 +19,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	surfaceTheme "github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -141,6 +142,7 @@ type previewAppearance struct {
 	Opacity                                                         int
 	Dark                                                            bool
 	Background                                                      *struct{ R, G, B uint8 }
+	toolbarKit                                                      *controls.Kit
 }
 
 func (a previewAppearance) theme() *ui.Theme {

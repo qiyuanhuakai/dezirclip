@@ -82,7 +82,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 }
 
 func (n *nativeMain) entryEditorView(c *ui.Context, kit uikit.Kit, form *native.EntryEditor) {
-	recipe := n.portableFormKit()
+	recipe := n.portableThemeKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.editor != form {
 			return
