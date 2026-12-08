@@ -17,23 +17,15 @@
 }
 
 .app-container[data-notification-theme] {
-  --deziro-notification-ink: #373737;
-  --deziro-notification-fill: rgba(255, 255, 255, .8);
+  --deziro-notification-fill: rgba(var(--notification-background-rgb), calc(var(--notification-fill-opacity, .8) * var(--notification-background-alpha, 1)));
   --deziro-notification-radius: 12px;
-  --deziro-notification-border: #373737;
-  --deziro-notification-shadow: 0 16px 48px rgba(0, 0, 0, .2);
+  --deziro-notification-border: rgba(var(--notification-border-rgb), calc(var(--notification-border-opacity, 1) * var(--notification-border-alpha, 1)));
+  --deziro-notification-shadow: 0 16px 48px rgba(var(--notification-shadow-rgb), calc(.2 * var(--notification-shadow-alpha, 1)));
   --deziro-notification-font: var(--notification-font-mono, var(--notification-default-mono));
   --deziro-notification-ui-font: var(--notification-font-main, var(--notification-default-ui));
-  --deziro-progress-muted: #707070;
-  --deziro-progress-track: #f3f3f3;
-  --deziro-progress-accent: #487bdb;
-  --deziro-progress-error: #dc3545;
+  --deziro-progress-track: rgba(var(--notification-track-rgb), calc(var(--notification-track-opacity, 1) * var(--notification-track-alpha, 1)));
   --notification-default-mono: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", Consolas, "Courier New", monospace;
   --notification-default-ui: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
-}
-
-.app-container[data-notification-theme][data-notification-mode="dark"] {
-  --deziro-notification-border: #000;
 }
 
 .app-container[data-notification-theme="retro"] {
@@ -42,11 +34,8 @@
 }
 
 .app-container[data-notification-theme="retro"][data-notification-mode="dark"] {
-  --deziro-notification-ink: #ededed;
-  --deziro-notification-fill: #171717;
-  --deziro-notification-shadow: 0 18px 42px rgba(0, 0, 0, .58);
-  --deziro-progress-muted: #a0a0a0;
-  --deziro-progress-track: #454545;
+  --notification-fill-opacity: 1;
+  --deziro-notification-shadow: 0 18px 42px rgba(var(--notification-shadow-rgb), calc(.58 * var(--notification-shadow-alpha, 1)));
 }
 
 .app-container:is([data-notification-theme="mica"], [data-notification-theme="acrylic"]) {
@@ -56,53 +45,41 @@
 }
 
 .app-container:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-notification-mode="light"] {
-  --deziro-notification-border: transparent;
-}
-
-.app-container:is([data-notification-theme="mica"], [data-notification-theme="acrylic"])[data-notification-mode="dark"] {
-  --deziro-notification-ink: #f6f7fb;
-  --deziro-progress-muted: #c7ccd8;
+  --notification-border-opacity: 0;
 }
 
 .app-container[data-notification-theme="mica"][data-notification-mode="dark"] {
-  --deziro-notification-fill: rgba(24, 26, 32, .88);
-  --deziro-notification-shadow: 0 22px 54px rgba(0, 0, 0, .46), inset 0 1px rgba(255, 255, 255, .08);
-  --deziro-progress-border: rgba(255, 255, 255, .14);
-  --deziro-progress-track: rgba(255, 255, 255, .1);
+  --notification-fill-opacity: .88;
+  --notification-track-opacity: .1;
+  --deziro-notification-shadow: 0 22px 54px rgba(var(--notification-shadow-rgb), calc(.46 * var(--notification-shadow-alpha, 1))),
+    inset 0 1px rgba(var(--notification-highlight-rgb), calc(.08 * var(--notification-highlight-alpha, 1)));
+  --deziro-progress-border: rgba(var(--notification-progress-border-rgb), calc(.14 * var(--notification-progress-border-alpha, 1)));
 }
 
 .app-container[data-notification-theme="acrylic"][data-notification-mode="dark"] {
-  --deziro-notification-fill: rgba(20, 22, 28, .82);
-  --deziro-notification-shadow: 0 24px 60px rgba(0, 0, 0, .52), inset 0 1px rgba(255, 255, 255, .06);
-  --deziro-progress-border: rgba(255, 255, 255, .13);
-  --deziro-progress-track: rgba(255, 255, 255, .09);
+  --notification-fill-opacity: .82;
+  --notification-track-opacity: .09;
+  --deziro-notification-shadow: 0 24px 60px rgba(var(--notification-shadow-rgb), calc(.52 * var(--notification-shadow-alpha, 1))),
+    inset 0 1px rgba(var(--notification-highlight-rgb), calc(.06 * var(--notification-highlight-alpha, 1)));
+  --deziro-progress-border: rgba(var(--notification-progress-border-rgb), calc(.13 * var(--notification-progress-border-alpha, 1)));
 }
 
 .app-container:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"]) {
-  --deziro-notification-ink: #1d1d1f;
-  --deziro-progress-accent: #0a84ff;
   --notification-default-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", "Noto Sans Mono", Consolas, monospace;
   --notification-default-ui: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
 }
 
-.app-container:is([data-notification-theme="macos"], [data-notification-theme="liquid-glass"])[data-notification-mode="dark"] {
-  --deziro-notification-ink: #f5f5f7;
-}
-
 .app-container[data-notification-theme="macos"] {
-  --deziro-progress-track: rgba(255, 255, 255, .64);
+  --notification-track-opacity: .64;
 }
 
 .app-container[data-notification-theme="macos"][data-notification-mode="light"] {
-  --deziro-notification-fill: rgba(255, 255, 255, .88);
-  --deziro-notification-border: rgba(60, 60, 67, .24);
-  --deziro-progress-muted: #636366;
+  --notification-fill-opacity: .88;
+  --notification-border-opacity: .24;
 }
 
 .app-container[data-notification-theme="macos"][data-notification-mode="dark"] {
-  --deziro-notification-fill: rgba(44, 46, 54, .8);
-  --deziro-progress-border: rgba(255, 255, 255, .14);
-  --deziro-progress-muted: #a8abb4;
+  --deziro-progress-border: rgba(var(--notification-progress-border-rgb), calc(.14 * var(--notification-progress-border-alpha, 1)));
 }
 
 .app-container[data-notification-theme="liquid-glass"] {
@@ -114,26 +91,29 @@
   --deziro-progress-close-hover: var(--deziro-notification-ink);
   --deziro-progress-close-radius: 6px;
   --deziro-progress-track-radius: 999px;
+  --notification-glass-floor: rgba(var(--notification-background-rgb), calc(var(--notification-glass-floor-opacity) * var(--notification-background-alpha, 1)));
   --deziro-notification-fill: linear-gradient(var(--notification-glass-floor), var(--notification-glass-floor)),
-    rgba(var(--notification-glass-rgb), calc(var(--notification-glass-alpha) * var(--notification-opacity-scale, 1)));
+    rgba(var(--notification-background-rgb), calc(var(--notification-glass-alpha) * var(--notification-opacity-scale, 1) * var(--notification-background-alpha, 1)));
 }
 
 .app-container[data-notification-theme="liquid-glass"][data-notification-mode="light"] {
-  --notification-glass-floor: rgba(255, 255, 255, .62);
-  --notification-glass-rgb: 255, 255, 255;
+  --notification-glass-floor-opacity: .62;
   --notification-glass-alpha: .26;
-  --deziro-notification-border: rgba(60, 60, 67, .1);
-  --deziro-notification-shadow: 0 8px 28px rgba(20, 30, 60, .14), inset 0 1px rgba(255, 255, 255, .7), inset 0 -1px rgba(20, 30, 60, .05);
-  --deziro-progress-track: rgba(120, 120, 128, .14);
+  --notification-border-opacity: .1;
+  --notification-track-opacity: .14;
+  --deziro-notification-shadow: 0 8px 28px rgba(var(--notification-shadow-rgb), calc(.14 * var(--notification-shadow-alpha, 1))),
+    inset 0 1px rgba(var(--notification-highlight-rgb), calc(.7 * var(--notification-highlight-alpha, 1))),
+    inset 0 -1px rgba(var(--notification-shadow-rgb), calc(.05 * var(--notification-shadow-alpha, 1)));
 }
 
 .app-container[data-notification-theme="liquid-glass"][data-notification-mode="dark"] {
-  --notification-glass-floor: rgba(35, 38, 48, .72);
-  --notification-glass-rgb: 35, 38, 48;
+  --notification-glass-floor-opacity: .72;
   --notification-glass-alpha: .28;
-  --deziro-notification-border: rgba(255, 255, 255, .07);
-  --deziro-notification-shadow: 0 8px 28px rgba(0, 0, 0, .32), inset 0 1px rgba(255, 255, 255, .1), inset 0 -1px rgba(0, 0, 0, .2);
-  --deziro-progress-track: rgba(120, 120, 128, .18);
+  --notification-border-opacity: .07;
+  --notification-track-opacity: .18;
+  --deziro-notification-shadow: 0 8px 28px rgba(var(--notification-shadow-rgb), calc(.32 * var(--notification-shadow-alpha, 1))),
+    inset 0 1px rgba(var(--notification-highlight-rgb), calc(.1 * var(--notification-highlight-alpha, 1))),
+    inset 0 -1px rgba(var(--notification-shadow-rgb), calc(.2 * var(--notification-shadow-alpha, 1)));
 }
 
 .app-container[data-notification-theme="scifi"] {
@@ -142,18 +122,11 @@
 }
 
 .app-container[data-notification-theme="scifi"][data-notification-mode="light"] {
-  --deziro-notification-ink: #0a2746;
-  --deziro-notification-border: rgba(45, 233, 184, .4);
-  --deziro-progress-muted: #3f6d95;
-  --deziro-progress-track: rgba(128, 255, 219, .36);
-  --deziro-progress-accent: #2de9b8;
+  --notification-border-opacity: .4;
+  --notification-track-opacity: .36;
 }
 
 .app-container[data-notification-theme="scifi"][data-notification-mode="dark"] {
-  --deziro-notification-ink: #dcfbff;
-  --deziro-notification-fill: rgba(30, 30, 30, .8);
-  --deziro-progress-border: rgba(45, 233, 255, .38);
-  --deziro-progress-muted: #7fc5df;
-  --deziro-progress-track: rgba(118, 255, 246, .25);
-  --deziro-progress-accent: #2de9ff;
+  --notification-track-opacity: .25;
+  --deziro-progress-border: rgba(var(--notification-progress-border-rgb), calc(.38 * var(--notification-progress-border-alpha, 1)));
 }

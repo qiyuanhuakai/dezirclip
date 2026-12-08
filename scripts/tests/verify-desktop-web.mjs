@@ -65,7 +65,8 @@ try {
         onAccent: "#ffffff", border: "#777777", focus: accent, selected: accent,
         success: "#008240", warning: "#a56500", danger: "#c83737",
       };
-      return { id: "orchard-palette", mode, colors, tokens: { ...colors, radius: 9, blur: 0, borderWidth: 1 }, recipes: {} };
+      return { id: "orchard-palette", mode, colors: { ...colors, notificationAccent: "#498abc" },
+        tokens: { ...colors, radius: 9, blur: 0, borderWidth: 1 }, recipes: {} };
     };
     const fixtureTheme = params.has("portable-theme-file") ? {
       format: "dezirclip-theme", version: 2, id: "orchard-paper", name: "Orchard Paper", base: "mica", css: "",
@@ -3121,7 +3122,16 @@ try {
   await page.keyboard.press("Escape");
   await historyMenu.waitFor({ state: "detached" });
   assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
-  console.log("Verified portable theme import and paint in both levels of the history context menu");
+  await publishNotices();
+  const portableNotices = page.locator(".app-container[data-notification-theme]");
+  const portableToast = portableNotices.locator(".deziro-toast").first();
+  await portableToast.waitFor();
+  assert.equal(await legacyNoticesLink.count(), 0, "A reviewed portable theme must keep legacy notification styles unloaded");
+  assert.equal(await portableToast.evaluate(element => getComputedStyle(element).color), "rgb(255, 255, 255)");
+  assert.equal(await portableNotices.evaluate(element =>
+    getComputedStyle(element).getPropertyValue("--deziro-progress-accent").trim()), "#498abc");
+  assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
+  console.log("Verified portable theme notifications and paint in both levels of the history context menu");
 
   for (const [pageName, windowLabel, pinned] of [
     ["quick-paste.html", "quick-paste", false],
