@@ -340,6 +340,11 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 }
 
 func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() float32) {
+	if recipe := n.portableThemeKit(); recipe != nil {
+		kit = kit.WithCardActionTheme(*recipe, func() bool {
+			return n.list.List != nil && n.list.List.FocusVisible()
+		})
+	}
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
 	palette := c.Theme()
