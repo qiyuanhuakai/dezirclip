@@ -825,7 +825,7 @@ try {
           return [row(81, "Ordinary row for keyboard check", false), pinned];
         }
         if (command === "get_all_tags_info" && tagLibrary) return { work: 4, [personalTag]: 2 };
-        if (command === "get_tag_colors" && tagLibrary) return {};
+        if (command === "get_tag_colors") return {};
         if (command === "get_privacy_entry" && tagLibrary && args.id === 82) {
           if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch || args.reveal !== false)
             throw new Error("Wrong entry editor read authority");
@@ -2871,6 +2871,35 @@ try {
   }));
   assert.match(wallpaper.image, /linear-gradient\(rgba\(25, 28, 38, 0\.4\), rgba\(25, 28, 38, 0\.4\)\), url\("blob:/);
   assert.deepEqual([wallpaper.blur, wallpaper.behind], ["none", "none"]);
+
+  const glassCompatibilitySheet = page.locator('link[rel="stylesheet"][href*="/assets/liquid-glass-"]');
+  await glassCompatibilitySheet.waitFor({ state: "attached" });
+  const scrollbarPaint = await glassCompatibilitySheet.evaluate(link => {
+    const scroller = document.createElement("div");
+    scroller.style.cssText = "position:fixed; width:40px; height:20px; overflow:scroll;";
+    const content = document.createElement("div");
+    content.style.height = "60px";
+    scroller.append(content);
+    document.body.append(scroller);
+    const read = () => {
+      const scrollerStyle = getComputedStyle(scroller);
+      const bar = getComputedStyle(scroller, "::-webkit-scrollbar");
+      const thumb = getComputedStyle(scroller, "::-webkit-scrollbar-thumb");
+      return [scrollerStyle.scrollbarWidth, scrollerStyle.scrollbarColor, bar.width, bar.height,
+        thumb.backgroundColor, thumb.borderRadius, thumb.borderTopWidth, thumb.backgroundClip];
+    };
+    try {
+      const withFullTheme = read();
+      link.disabled = true;
+      return [withFullTheme, read()];
+    } finally {
+      link.disabled = false;
+      scroller.remove();
+    }
+  });
+  assert.deepEqual(scrollbarPaint[0], ["thin", "rgb(161, 161, 166) rgba(0, 0, 0, 0)", "8px", "8px",
+    "rgba(120, 120, 128, 0.2)", "999px", "2px", "content-box"]);
+  assert.deepEqual(scrollbarPaint[1], scrollbarPaint[0], "Liquid Glass scrollbars must keep their paint without the full theme CSS");
 
   shellUrl.searchParams.set("main-shell", "custom");
   shellUrl.searchParams.set("use-theme-link", "1");

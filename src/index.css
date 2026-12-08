@@ -8,6 +8,7 @@
 @import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
 @import "./styles/main-window-shell.css";
 @import "@deziro/ui-react/styles/components/scrollbar.css";
+@import "@deziro/ui-react/styles/preset-scrollbar.css";
 @import "@deziro/ui-react/styles/components/privacy-native-copy.css";
 
 /* Preserve the window drag override even when the document paints the shell itself. */
