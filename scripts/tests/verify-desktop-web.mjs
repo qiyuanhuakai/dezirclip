@@ -531,6 +531,7 @@ try {
                 ".data-modal-content { background: rgb(37, 57, 77); border-radius: 19px; }" +
                 ".settings-update-dialog { border-radius: 23px !important; }" +
                 ".emoji-btn { color: rgb(111, 22, 77); }" +
+                ".dc-tag-filter-option[data-tag='work'] { background: rgb(39, 64, 81); }" +
                 ".settings-rail-item { cursor: crosshair; }",
             }]) } : {}),
             ...(shellCase === "wallpaper" ? {
@@ -1917,6 +1918,16 @@ try {
   await searchBeforeTagPage.press("ArrowDown");
   await page.waitForFunction(id => document.activeElement?.getAttribute("aria-activedescendant") === id,
     await earlySuggestion.getAttribute("id"));
+  assert.deepEqual(await earlySuggestion.evaluate(option => [option.getAttribute("aria-selected"), option.className,
+    option.closest('[role="listbox"]').id]), ["true", "dc-tag-filter-option dc-tag-filter-active",
+    await searchBeforeTagPage.getAttribute("aria-controls")]);
+  await searchBeforeTagPage.dispatchEvent("compositionstart");
+  await searchBeforeTagPage.evaluate(input => input.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "Enter", isComposing: true, bubbles: true, cancelable: true,
+  })));
+  assert.equal(await searchBeforeTagPage.inputValue(), "wor");
+  assert.equal(await searchBeforeTagPage.getAttribute("aria-expanded"), "true");
+  await searchBeforeTagPage.dispatchEvent("compositionend");
   await searchBeforeTagPage.press("Enter");
   assert.equal(await searchBeforeTagPage.inputValue(), "tag:work");
   assert.deepEqual(await tagStyleOwners(), [true, false, false]);
@@ -2838,6 +2849,14 @@ try {
   assert.equal(await customCard.evaluate(card => getComputedStyle(card).backgroundColor), "rgb(71, 64, 57)");
   assert.equal(await customCard.locator(".content-preview").evaluate(content => getComputedStyle(content).letterSpacing), "1px");
   assert.equal(await page.locator("header").evaluate(header => getComputedStyle(header).backgroundColor), "rgb(43, 37, 58)");
+  await searchBeforeTagPage.fill("wor");
+  await earlySuggestion.waitFor();
+  assert.deepEqual(await earlySuggestion.evaluate(option => [option.className, option.parentElement.className,
+    getComputedStyle(option).backgroundColor]), ["dc-tag-filter-option", "dc-tag-filter-row", "rgb(39, 64, 81)"]);
+  await earlySuggestion.click();
+  assert.equal(await searchBeforeTagPage.inputValue(), "tag:work");
+  assert.equal(await searchBeforeTagPage.evaluate(input => input === document.activeElement), true);
+  await searchBeforeTagPage.fill("");
   await historyEdit.press("Enter", { timeout: 5000 });
   await editorInput.waitFor({ timeout: 5000 });
   assert.equal(await editorInput.inputValue(), "Pinned row for keyboard check");

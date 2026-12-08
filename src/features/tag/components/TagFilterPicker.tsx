@@ -1,7 +1,7 @@
 import { desktopHistory } from '../../../shared/desktop/history';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
-import { TagSuggestion, TagSuggestions, TagSuggestionRetry, TagSuggestionStatus } from '@deziro/ui-react/components/TagSuggestions';
+import { Tag } from 'lucide-react';
 import { getTagColor } from '../../../shared/lib/utils';
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { beginPrivacyAccess, privacyListGeneration, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
@@ -79,22 +79,32 @@ export default function TagFilterPicker({ ref, id, tags, colors, query, isCompos
         },
     }), [active, filtered, id, onClose, onSelect]);
 
-    return <TagSuggestions label={t('tags')} count={filtered.length} onBlur={event => {
+    const label = t('tags');
+    return <div className="dc-tag-filter-picker" onBlur={event => {
         if (event.relatedTarget !== inputRef.current && !event.currentTarget.contains(event.relatedTarget)) onClose();
     }} onKeyDown={event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); inputRef.current?.focus(); onClose(); }
     }}>
-        {catalogError && <TagSuggestionRetry onMouseDown={event => event.preventDefault()}
+        <div className="dc-tag-filter-heading">
+            <span><Tag size={13} aria-hidden="true" />{label}</span>
+            <small>{filtered.length}</small>
+        </div>
+        {catalogError && <button type="button" className="dc-tag-filter-retry" onMouseDown={event => event.preventDefault()}
             onClick={() => { setRevision(value => value + 1); inputRef.current?.focus(); }}>
             {t('tag_load_failed')} · {t('common_retry')}
-        </TagSuggestionRetry>}
+        </button>}
         {filtered.length ? <div className={`dc-tag-filter-size-${Math.min(filtered.length, 6)}`}>
-            <Virtuoso ref={list} id={id} role="listbox" tabIndex={-1} aria-label={t('tags')} className="dc-tag-virtual-list" data={filtered} fixedItemHeight={36}
-                computeItemKey={(_, tag) => tag} itemContent={(index, tag) => <TagSuggestion id={`${id}-${index}`}
-                    tag={tag} color={colors[tag] || getTagColor(tag, theme)} active={active === index}
-                    onMouseDown={event => event.preventDefault()} onClick={() => onSelect(tag)} />} />
-        </div> : <TagSuggestionStatus id={id} role="listbox" aria-label={t('tags')}>
+            <Virtuoso ref={list} id={id} role="listbox" tabIndex={-1} aria-label={label} className="dc-tag-virtual-list" data={filtered} fixedItemHeight={36}
+                computeItemKey={(_, tag) => tag} itemContent={(index, tag) => <div className="dc-tag-filter-row">
+                    <button id={`${id}-${index}`} type="button" role="option" aria-selected={active === index} tabIndex={-1}
+                        className={active === index ? "dc-tag-filter-option dc-tag-filter-active" : "dc-tag-filter-option"} data-tag={tag}
+                        onMouseDown={event => event.preventDefault()} onClick={() => onSelect(tag)}>
+                        <span className="dc-tag-dot" style={{ backgroundColor: colors[tag] || getTagColor(tag, theme) }} />
+                        <span>{tag}</span>
+                    </button>
+                </div>} />
+        </div> : <div id={id} className="dc-tag-filter-empty" role="listbox" aria-label={label}>
             {t(catalog === null && !catalogError ? 'common_loading' : 'tag_no_matching_tags')}
-        </TagSuggestionStatus>}
-    </TagSuggestions>;
+        </div>}
+    </div>;
 }
