@@ -1,5 +1,5 @@
 import { fontMainSetting, fontMonoSetting } from "../../../shared/protocol/settings";
-import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
+import type { EmojiTab } from "../../emoji/types";
 import { useCallback, useState, type SetStateAction } from "react";
 import { updateRecordingTarget, type RecordingTarget } from "../../../shared/lib/recordingTarget";
 import type { Locale } from "../../../shared/types";

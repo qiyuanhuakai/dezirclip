@@ -1,4 +1,4 @@
-import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
+import type { EmojiTab } from "../emoji/types";
 import type { Dispatch, SetStateAction } from "react";
 import type { Locale } from "../../shared/types";
 

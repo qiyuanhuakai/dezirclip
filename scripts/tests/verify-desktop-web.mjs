@@ -1226,6 +1226,16 @@ try {
       for (const name of ["--bg-element", "--text-primary", "--border-dark"]) document.body.style.removeProperty(name);
     });
   }
+  await characterSearch.fill("U+1CC00");
+  const codeTile = emoji.getByRole("button", { name: "\u{1CC00}", exact: true });
+  await codeTile.locator(".emoji-glyph-description").getByText("U+1CC00", { exact: true }).waitFor();
+  assert.match(await codeTile.getAttribute("aria-description"), /U\+1CC00/);
+  await emojiTab.click();
+  await characterSearch.fill("中国国旗");
+  const flagTile = emoji.getByRole("button", { name: "🇨🇳", exact: true });
+  const flagSprite = flagTile.locator(".emoji-glyph-sprite");
+  await flagSprite.waitFor();
+  assert.match(await flagSprite.evaluate(sprite => getComputedStyle(sprite).backgroundImage), /flags-[^/]+\.png/);
   const url = new URL(page.url());
   url.searchParams.set("os", "windows");
   await page.goto(url.href);
@@ -2846,7 +2856,12 @@ try {
   assert.equal(await characterStylesLoaded(), false);
   await page.getByTitle("Stickers", { exact: true }).click();
   const importedCharacters = page.locator(".emoji-panel");
-  await importedCharacters.getByRole("searchbox").waitFor();
+  const importedCharacterSearch = importedCharacters.getByRole("searchbox");
+  await importedCharacterSearch.waitFor();
+  assert.deepEqual(await importedCharacterSearch.evaluate(field => {
+    const wrapper = getComputedStyle(field.parentElement);
+    return [field.classList.contains("search-input"), wrapper.marginTop, wrapper.paddingInline];
+  }), [true, "0px", "0px"]);
   assert.equal(await importedCharacters.getAttribute("data-deziro-theme"), null);
   await page.waitForFunction(() => {
     const glyph = document.querySelector(".emoji-btn");

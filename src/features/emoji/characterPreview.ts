@@ -1,4 +1,4 @@
-import type { CharacterPreview } from "@deziro/ui-react/components/EmojiPicker";
+import type { CharacterPreview } from "@deziro/ui-react/patterns";
 import flagAtlas from "../../../assets/catalogs/character-previews/flags.png";
 import manifest from "../../../assets/catalogs/character-previews/previews.json";
 import "./characterPreview.css";

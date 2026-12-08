@@ -1,6 +1,6 @@
 import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
 import { SettingsTheme } from "../../settings/hooks/settingsTheme";
-import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
+import type { EmojiTab } from "../../emoji/types";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, CSSProperties, RefObject, ReactNode } from "react";
 import { Reorder, useDragControls } from "framer-motion";

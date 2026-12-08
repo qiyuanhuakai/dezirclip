@@ -1,5 +1,5 @@
 import { fontMainSetting, fontMonoSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../protocol/settings";
-import type { EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
+import type { EmojiTab } from "../../features/emoji/types";
 import { useEffect, useRef } from "react";
 import { invoke } from "../lib/desktopInvoke";
 import type { MutableRefObject } from "react";

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
-import { CharacterPanel, CharacterSearch, CharacterTabs, EmojiGrid, type EmojiTab } from "@deziro/ui-react/components/EmojiPicker";
-import { Tabs, type TabOption } from "@deziro/ui-react/controls";
+import { CharacterTabs } from "@deziro/ui-react/components/EmojiPicker";
+import { SearchInput, Tabs, type TabOption } from "@deziro/ui-react/controls";
+import { CharacterGrid } from "@deziro/ui-react/patterns";
 import { ThemeRoot } from "@deziro/ui-react/theme";
 import { captureFavoriteAccess, desktopResources } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
@@ -21,6 +22,7 @@ import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
 import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
+import { emojiTabs, type EmojiTab } from "../types";
 import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import "@deziro/ui-react/styles/core.css";
@@ -94,9 +96,9 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
   let remaining = limit;
   const visibleGroups = matches.flatMap(group => {
     if (remaining <= 0 || !group.entries.length) return [];
-    const emojis = group.entries.slice(0, remaining);
-    remaining -= emojis.length;
-    return [{ name: t(`emoji_group_${group.id.toLowerCase()}`), emojis }];
+    const characters = group.entries.slice(0, remaining);
+    remaining -= characters.length;
+    return [{ name: t(`emoji_group_${group.id.toLowerCase()}`), characters }];
   });
   const [isDragging, setIsDragging] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
@@ -258,13 +260,20 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
     };
   }, [isDragging]);
 
+  const searchLabel = t("emoji_search");
+  const updateQuery = (value: string) => {
+    setQuery(value);
+    setLimit(characterPageSize);
+  };
   const activePanel = (
     <>
       {sendNotice !== "idle" && <div role="status">{t(sendNotice)}</div>}
       {activeTab !== "favorites" && <>
-        <CharacterSearch scoped={scoped} value={query} label={t("emoji_search")}
-          onChange={value => { setQuery(value); setLimit(characterPageSize); }} />
-        <EmojiGrid groups={visibleGroups}
+        <SearchInput appearance={scoped ? "scoped" : "desktop"} containerClassName="emoji-search"
+          type="text" role="searchbox" aria-label={searchLabel} placeholder={searchLabel} value={query}
+          onChange={event => updateQuery(event.currentTarget.value)}
+          onCompositionEnd={scoped ? event => updateQuery(event.currentTarget.value) : undefined} />
+        <CharacterGrid appearance="desktop" groups={visibleGroups}
           empty={searchCharacters === null ? t("common_loading") : searchCharacters ? t("emoji_search_empty") : t("emoji_catalog_load_failed")}
           key={`${activeTab}:${query}`}
           onSelect={value => handleSend(value, "text")}
@@ -325,7 +334,7 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
     </>
   );
   const labels = { emoji: t("emoji_tab"), symbols: t("emoji_symbols_tab"), favorites: t("emoji_favorites") };
-  const tabs: TabOption<EmojiTab>[] = (["emoji", "symbols", "favorites"] as const).map(id => ({
+  const tabs: TabOption<EmojiTab>[] = emojiTabs.map(id => ({
     id, label: labels[id], panel: id === activeTab ? activePanel : null,
   }));
   if (recipe) {
@@ -337,9 +346,9 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
     );
   }
   return (
-    <CharacterPanel>
+    <div className="emoji-panel">
       <CharacterTabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs} />
-    </CharacterPanel>
+    </div>
   );
 };
 
