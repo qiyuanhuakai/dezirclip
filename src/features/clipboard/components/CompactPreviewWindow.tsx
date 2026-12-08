@@ -1,4 +1,3 @@
-import { PreviewText } from "@deziro/ui-react/components/PreviewText";
 import { ClipboardAttachments } from "./ClipboardAttachments";
 import { attachmentTiles } from "../../../shared/lib/attachmentPreview";
 import { useEffect, useLayoutEffect, useMemo, useState, useRef, useSyncExternalStore } from "react";
@@ -373,7 +372,7 @@ const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: bo
                     onLoad={() => requestResizeRef.current?.()} onError={() => setRichImageFallbackFailed(true)} />}</>
             );
         }
-        return <PreviewText text={payload.content || payload.preview || ""} />;
+        return <div className="preview-text">{payload.content || payload.preview || ""}</div>;
     }, [payload, effectiveRichImageFallbackSrc, effectiveRichTextSnapshotSrc, richPreviewData.cleanHtml, richPresentation, pinned, playable, zoom, presented, singleMediaSource]);
 
     const language = request?.language ?? "zh";

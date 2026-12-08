@@ -1,12 +1,12 @@
 import type { Window as TauriWindow } from "@tauri-apps/api/window";
 import { Blend, Pin, X } from "lucide-react";
 import { ViewerAction, ViewerMagnification, ViewerPercentage, ViewerToolbar, type ViewerZoom } from "@deziro/ui-react/patterns";
-import { PreviewResizeHandles as ResizeHandles } from "@deziro/ui-react/components/PreviewToolbar";
 import { translations } from "../../../locales";
 import type { Locale } from "../../../shared/types";
 
 export type PreviewZoom = ViewerZoom;
 export type PreviewResizeDirection = Parameters<TauriWindow["startResizeDragging"]>[0];
+const resizeDirections = ["North", "NorthEast", "East", "SouthEast", "South", "SouthWest", "West", "NorthWest"] as const;
 
 interface PreviewToolbarProps {
     language: Locale;
@@ -46,5 +46,14 @@ export function PreviewToolbar({ language, pinned, pinPending, opacity, image, z
 }
 
 export function PreviewResizeHandles({ language, onResize }: { language: Locale; onResize: (direction: PreviewResizeDirection) => void }) {
-    return <ResizeHandles label={translations[language].preview_toolbar_resize} onResize={onResize} />;
+    const label = translations[language].preview_toolbar_resize;
+    return <div className="preview-resize-handles" aria-hidden="true">
+        {resizeDirections.map(direction => <div key={direction} className={`preview-resize-handle preview-resize-${direction.toLowerCase()}`}
+            title={label} onPointerDown={event => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onResize(direction);
+            }} />)}
+    </div>;
 }

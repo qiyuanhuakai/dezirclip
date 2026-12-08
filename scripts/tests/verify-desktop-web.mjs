@@ -383,6 +383,7 @@ try {
             if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch)
               throw new Error("Stale window preview request");
             if (params.has("attachments")) return attachmentEntry(args.id);
+            if (params.has("plain-preview")) return row(args.id, "Plain preview <b>literal</b>\nSecond line", false);
             const tile = document.createElement("canvas");
             tile.width = 32;
             tile.height = 24;
@@ -390,7 +391,7 @@ try {
             return { ...image(args.id), content: tile.toDataURL("image/png"), source_app: "Synthetic drawing" };
           }
           if (command === "plugin:event|emit_to" || command === "plugin:window|close"
-            || command === "plugin:window|start_dragging") {
+            || command === "plugin:window|start_dragging" || command === "plugin:window|start_resize_dragging") {
             window.__dezirclipPreviewCalls.push({ command, ...args });
             return null;
           }
@@ -2714,6 +2715,23 @@ try {
       await page.evaluate(() => window.__dezirclipSmokeDispatch("compact-preview-presented", { requestId: "preview-smoke" }));
       const title = toolbar.locator("[data-draggable]");
       assert.equal(await title.evaluate(element => getComputedStyle(element).cursor), "move");
+      const handles = page.locator(".preview-resize-handle");
+      const directions = ["North", "NorthEast", "East", "SouthEast", "South", "SouthWest", "West", "NorthWest"];
+      assert.deepEqual(await handles.evaluateAll(elements => elements.map(handle => {
+        const { cursor, pointerEvents, touchAction } = getComputedStyle(handle);
+        return [cursor, pointerEvents, touchAction];
+      })), ["n", "ne", "e", "se", "s", "sw", "w", "nw"].map(direction => [`${direction}-resize`, "auto", "none"]));
+      assert.equal(await handles.first().evaluate(handle => handle.dispatchEvent(new PointerEvent("pointerdown", {
+        button: 2, bubbles: true, cancelable: true,
+      }))), true);
+      assert.deepEqual(await handles.evaluateAll(elements => elements.map(handle => handle.dispatchEvent(new PointerEvent("pointerdown", {
+        button: 0, bubbles: true, cancelable: true,
+      })))), directions.map(() => false));
+      const resizeCalls = () => page.evaluate(() => window.__dezirclipPreviewCalls
+        .filter(call => call.command === "plugin:window|start_resize_dragging").map(call => [call.label, call.value]));
+      await page.waitForFunction(count => window.__dezirclipPreviewCalls.filter(call =>
+        call.command === "plugin:window|start_resize_dragging").length >= count, directions.length);
+      assert.deepEqual(await resizeCalls(), directions.map(direction => ["pinned-preview-01234567-89ab-cdef-0123-456789abcdef", direction]));
       const actual = zoom.getByRole("button", { name: "Actual size (100%)" });
       await actual.press("Enter");
       assert.equal(await zoom.getByRole("status").textContent(), "100%");
@@ -2724,6 +2742,7 @@ try {
       await toolbar.getByRole("button", { name: "Close preview" }).press("Enter");
       await page.waitForFunction(() => window.__dezirclipPreviewCalls.some(call => call.command === "plugin:window|close"));
     } else {
+      assert.equal(await page.locator(".preview-resize-handle").count(), 0);
       assert.equal(await zoom.count(), 0);
       const pin = toolbar.getByRole("button", { name: "Pin this preview" });
       await pin.press("Enter");
@@ -2732,6 +2751,13 @@ try {
         call.event === "compact-preview-pin" && call.payload.requestId === "preview-smoke"));
     }
   }
+  const plainPreview = new URL("/compact-preview.html?window=compact-preview&plain-preview=1", server.resolvedUrls.local[0]);
+  await page.goto(plainPreview.href);
+  await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
+  const plainPreviewText = page.locator(".preview-text");
+  await plainPreviewText.waitFor();
+  assert.deepEqual(await plainPreviewText.evaluate(node => [node.textContent, node.childElementCount, getComputedStyle(node).whiteSpace]),
+    ["Plain preview <b>literal</b>\nSecond line", 0, "pre-wrap"]);
   const importedPreview = new URL("/index.html?window=compact-preview&custom-preview=1", server.resolvedUrls.local[0]);
   await page.goto(importedPreview.href);
   await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
@@ -2754,7 +2780,7 @@ try {
   }, undefined, { timeout: 5000 });
   assert.deepEqual(await legacyWindowStyleMarkers(), [".preview-resize-handles", ".compact-popover-portal"]);
   assert.equal(await mainWindowStylesLoaded(), false);
-  console.log("Verified isolated hover and pinned preview controls, theme transitions and the imported CSS route");
+  console.log("Verified isolated hover and pinned preview controls, resize directions, plain text and imported CSS");
 
   const shellUrl = new URL(server.resolvedUrls.local[0]);
   const mainRoot = page.locator("#root");
