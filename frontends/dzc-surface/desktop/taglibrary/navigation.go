@@ -41,3 +41,10 @@ func ParseTagQuery(query string) (string, bool) {
 	prefix, tag, found := strings.Cut(strings.TrimSpace(query), ":")
 	return strings.TrimSpace(tag), found && strings.EqualFold(prefix, "tag")
 }
+
+func MatchesName(name, query string) bool {
+	if tag, ok := ParseTagQuery(query); ok {
+		query = tag
+	}
+	return strings.Contains(strings.ToLower(name), strings.ToLower(strings.TrimSpace(query)))
+}

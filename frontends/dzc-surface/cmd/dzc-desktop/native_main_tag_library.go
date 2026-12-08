@@ -100,7 +100,7 @@ func (rail *nativeTagRail) names(query string, catalog *taglibrary.Catalog) []st
 	if rail.query != query || rail.revision != catalog.Revision() {
 		rail.query, rail.revision = query, catalog.Revision()
 		rail.matches = slices.DeleteFunc(slices.Collect(catalog.Snapshot().Names()), func(name string) bool {
-			return !uikit.MatchesTagName(name, query)
+			return !taglibrary.MatchesName(name, query)
 		})
 	}
 	return rail.matches
@@ -360,7 +360,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 				Label: n.text("tags"), SearchLabel: n.text("tag_search_label"), CreateLabel: n.text("tag_create"),
 				EmptyLabel: n.text("tag_no_matching_tags"), Selected: view.selected.Get, Choices: options, OnCreate: create,
 				Match: func(choice patterns.PickerChoice, query string) bool {
-					return uikit.MatchesTagName(choice.Label, query)
+					return taglibrary.MatchesName(choice.Label, query)
 				},
 				OnChoose: func(name string) { n.chooseLibraryTag(tags, name) },
 			})
