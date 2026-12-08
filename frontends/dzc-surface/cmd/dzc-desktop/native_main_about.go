@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -385,9 +386,10 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		func() bool { return state.Get().disabled || autoBusy.Get() }).
 		OnChange(func() { n.saveSetting(protocol.SettingUpdateAutoCheck, strconv.FormatBool(auto.Peek())) })
 	channelLabel := n.text(protocol.SettingUpdateChannelLabel)
-	channel := nativeSettingsValue(n, func() string {
+	readChannel := func() string {
 		return n.displayedSetting(protocol.SettingUpdateChannel, n.updater.View().Channel)
-	})
+	}
+	channel := nativeSettingsValue(n, readChannel)
 	channelBusy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(protocol.SettingUpdateChannel) })
 	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
 		labeledSettingsHelp(c, kit, channelLabel, n.settingsHelpLabel(channelLabel), func() string {
@@ -402,9 +404,17 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		for _, option := range setting.Values {
 			options = append(options, uikit.SelectOption{Value: option, Label: n.text(setting.OptionLabelKeys[option])})
 		}
-		kit.SettingsChoices(c, channelLabel, channel.Get, options, true,
-			func() bool { return state.Get().disabled || channelBusy.Get() },
-			func(selected string) { n.saveSetting(protocol.SettingUpdateChannel, selected) })
+		disabled := func() bool { return state.Get().disabled || channelBusy.Get() }
+		if recipe := n.portableThemeKit(); recipe != nil {
+			portableUpdateChannelChoices(c, *recipe, channel, channelLabel, options, disabled, func(selected string) {
+				n.saveSetting(protocol.SettingUpdateChannel, selected)
+				channel.Set(readChannel())
+				channelBusy.Set(n.preferenceBusy(protocol.SettingUpdateChannel))
+			})
+		} else {
+			kit.SettingsChoices(c, channelLabel, channel.Get, options, true, disabled,
+				func(selected string) { n.saveSetting(protocol.SettingUpdateChannel, selected) })
+		}
 	})
 	ui.DynamicOn(func() string { return state.Get().installed }, func(version string) {
 		kit.UpdateVersionRow(c, n.text("updater_current_version"), version)
@@ -429,6 +439,17 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 			})
 		})
 	})
+}
+
+func portableUpdateChannelChoices(c *ui.Context, kit controls.Kit, value *ui.Signal[string], label string,
+	options []uikit.SelectOption, disabled func() bool, request func(string)) {
+	choices := make([]controls.RadioOption, 0, len(options))
+	for _, option := range options {
+		choices = append(choices, controls.RadioOption{Value: option.Value, Label: option.Label, Disabled: option.Disabled})
+	}
+	kit.RadioGroup(c, value, controls.RadioGroupOptions{
+		Label: label, Options: choices, OnChange: func() { request(value.Peek()) },
+	}).Disabled(disabled).Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 }
 
 func labeledSettingsHelp(c *ui.Context, kit uikit.Kit, label, helpLabel string, description func() string) {
