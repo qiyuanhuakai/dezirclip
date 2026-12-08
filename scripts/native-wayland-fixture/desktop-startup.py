@@ -1977,27 +1977,7 @@ def check_profile_migration(executable, pointer):
                 subprocess.run(["/fixture/swaymsg", f"[con_id={window_id}] focus"],
                                check=True, capture_output=True, timeout=4)
             wait(resident, focused, f"{executable} directory selector did not gain focus")
-            rect = window["rect"]
-            point_at(pointer, rect["x"] + rect["width"] // 2, rect["y"] + 10)
-            change_left_button(pointer, True)
-            change_left_button(pointer, False)
             keyboard_env = {**env, "WAYLAND_DEBUG": ""}
-            if chooser.get_role() == Atspi.Role.FILE_CHOOSER:
-                # GTK3 leaves Select disabled in the initial Recent view.
-                # Enter the fixture's mounted folder before opening Location.
-                place = wait(resident, lambda: visible_control(FIXTURE.name, role=Atspi.Role.LABEL, root=chooser),
-                             f"{executable} picker did not expose the private fixture folder")
-                box = Atspi.Component.get_extents(place, Atspi.CoordType.WINDOW)
-                frame = Atspi.Component.get_extents(chooser, Atspi.CoordType.WINDOW)
-                client = window["window_rect"]
-                offset_x = max(0, frame.width - client["width"]) // 2
-                offset_y = max(0, frame.height - client["height"]) // 2
-                point_at(pointer, rect["x"] + client["x"] + box.x + box.width // 2 - offset_x,
-                         rect["y"] + client["y"] + box.y + box.height // 2 - offset_y)
-                change_left_button(pointer, True)
-                change_left_button(pointer, False)
-                wait(resident, lambda: visible_control(profile.name, root=chooser),
-                     f"{executable} picker did not open the private fixture folder")
 
             def location():
                 for node in descendants(chooser):
@@ -2014,13 +1994,17 @@ def check_profile_migration(executable, pointer):
                     return Path(value) == destination
                 return False
 
-            # Keep a single virtual keyboard through entry and Return so GTK
-            # does not lose the text field's focus during device switching.
+            # GTK3 needs a browsed folder before Select will accept a path.
+            # Navigate with one virtual keyboard so focus stays in the chooser.
+            keys = ["/fixture/wtype", "-s", "120"]
+            if chooser.get_role() == Atspi.Role.FILE_CHOOSER:
+                keys += ["-M", "alt", "-k", "Home", "-m", "alt", "-s", "350"]
+            keys += ["-M", "ctrl", "-k", "l", "-m", "ctrl", "-s", "120",
+                     "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
+                     "-s", "1400", "-k", "End", "-k", "Return", "-s", "300"]
             if not focused():
                 raise RuntimeError("The private directory selector lost focus")
-            with subprocess.Popen(["/fixture/wtype", "-s", "120", "-M", "ctrl", "-k", "l", "-m", "ctrl",
-                                   "-s", "120", "-M", "ctrl", "-k", "a", "-m", "ctrl", str(destination),
-                                   "-s", "1400", "-k", "End", "-k", "Return", "-s", "300"], env=keyboard_env) as keyboard:
+            with subprocess.Popen(keys, env=keyboard_env) as keyboard:
                 wait(resident, entered_destination, f"{executable} did not enter the destination directory")
                 if keyboard.wait(timeout=5):
                     raise RuntimeError("The private virtual keyboard failed")
