@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -307,7 +308,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 		}
 	})
 	ui.OnCleanup(clear)
-	kit.AttachContextMenu(c, card, menu.open, func() []uikit.MenuAction {
+	actions := func() []uikit.MenuAction {
 		if n.entryContext != menu {
 			n.closeMenus()
 			n.entryContext = menu
@@ -318,7 +319,30 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 			}
 		}
 		return n.entryMenuActions(row, generation, card.Bounds())
-	})
+	}
+	if scoped := n.portableThemeKit(); scoped != nil {
+		scoped.AttachContextMenu(c, card, menu.open, func() []controls.ContextAction {
+			return portableContextActions(actions())
+		})
+		return
+	}
+	kit.AttachContextMenu(c, card, menu.open, actions)
+}
+
+func portableContextActions(actions []uikit.MenuAction) []controls.ContextAction {
+	if actions == nil {
+		return nil
+	}
+	result := make([]controls.ContextAction, len(actions))
+	for i, action := range actions {
+		result[i] = controls.ContextAction{
+			Label: action.Label, Disabled: action.Disabled, Run: action.Run, Children: portableContextActions(action.Children),
+		}
+		if action.ChildrenFor != nil {
+			result[i].ChildrenFor = func() []controls.ContextAction { return portableContextActions(action.ChildrenFor()) }
+		}
+	}
+	return result
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []uikit.MenuAction {
