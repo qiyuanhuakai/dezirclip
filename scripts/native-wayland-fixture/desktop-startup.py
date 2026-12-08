@@ -1142,14 +1142,31 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None,
          "A hover preview is still open before the OCR row check")
-    toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR result toggle")
+    def ready_toggle():
+        node = visible_control("Show/Hide OCR Text", exact=True)
+        if node and node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+            return node
+        return None
+
+    def press_toggle(toggle):
+        if not native:
+            return activate_control(toggle, trace, pointer)
+        origin = history_origin(trace, committed=True)
+        if click_native_control(toggle, trace, pointer, origin=origin):
+            return True
+        # A virtual disclosure can be keyboard reachable before its row
+        # exposes a usable pointer rectangle after the Settings transition.
+        toggle = wait(resident, ready_toggle, "Missing keyboard-reachable OCR toggle")
+        return activate_native_keyboard(toggle, env)
+
+    toggle = wait(resident, ready_toggle, "Missing OCR result toggle")
     if visible_control(text) is not None:
         raise RuntimeError("OCR starts expanded")
-    if not activate_control(toggle, trace, pointer):
+    if not press_toggle(toggle):
         raise RuntimeError("OCR cannot be expanded")
     wait(resident, lambda: visible_control(text), "Expanded OCR returned no stored text")
-    toggle = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True), "Missing OCR collapse toggle")
-    if not activate_control(toggle, trace, pointer):
+    toggle = wait(resident, ready_toggle, "Missing OCR collapse toggle")
+    if not press_toggle(toggle):
         raise RuntimeError("OCR cannot be collapsed")
     wait(resident, lambda: visible_control(text) is None, "Collapsed OCR still exposes its text")
 
