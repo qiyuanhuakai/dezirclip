@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -46,6 +47,7 @@ type Panel struct {
 	appearance      *theme.Appearance
 	baseTheme       string
 	kit             uikit.Kit
+	scopedKit       *controls.Kit
 	ringLayout      bool
 	ringDock        string
 	ring            *ringMenu

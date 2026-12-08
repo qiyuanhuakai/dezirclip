@@ -103,4 +103,35 @@ func TestNativePopupAppearanceUpdatesImportedThemeOnSystemModeChange(t *testing.
 		dark.quickPaste.Mode != "dark" || dark.preview.Tokens.Background != "#242838" || dark.preview.Tokens.Accent != "#aabfdf" {
 		t.Fatalf("imported appearance did not follow the system mode: light=%+v dark=%+v", light, dark)
 	}
+	if light.pickerKit != nil || dark.pickerKit != nil {
+		t.Fatal("legacy CSS must retain the compatibility picker")
+	}
+}
+
+func TestNativeQuickPasteOnlyScopesValidPortableThemes(t *testing.T) {
+	raw, err := presets.ReadRecipe("macos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := json.RawMessage(raw)
+	entry := protocol.DesktopThemePackage{Format: "dezirclip-theme", Version: 2, Id: "paper", Name: "Paper", Base: "mica", Recipe: &recipe}
+	settings := map[string]string{"app.theme": "custom:paper", "app.color_mode": "system"}
+	setCatalog := func() {
+		data, err := json.Marshal([]protocol.DesktopThemePackage{entry})
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings["app.portable_themes"] = string(data)
+	}
+	setCatalog()
+	for _, dark := range []bool{false, true} {
+		if popup := resolveNativeSurfaceAppearance(settings, dark); popup.pickerKit == nil {
+			t.Fatalf("portable recipe did not reach the picker for dark=%t", dark)
+		}
+	}
+	recipe = json.RawMessage(`{}`)
+	setCatalog()
+	if popup := resolveNativeSurfaceAppearance(settings, false); popup.pickerKit != nil || popup.base != "mica" {
+		t.Fatalf("invalid recipe should keep the base picker: %+v", popup)
+	}
 }

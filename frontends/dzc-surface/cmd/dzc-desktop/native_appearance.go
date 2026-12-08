@@ -16,6 +16,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
@@ -70,6 +71,7 @@ func opacityPreference(values ...string) int {
 type nativeSurfaceAppearance struct {
 	base       string
 	quickPaste theme.Appearance
+	pickerKit  *controls.Kit
 	preview    theme.Appearance
 	preset     presets.Preset
 }
@@ -101,11 +103,21 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	if imported != nil {
 		preset = importedPreset(imported, mode)
 	}
+	var pickerKit *controls.Kit
+	font := nativeInterfaceFont(settings)
+	if imported != nil && imported.Version == 2 {
+		if recipe, err := readPortableTheme(*imported); err == nil {
+			if kit, err := recipe.Kit(mode); err == nil {
+				kit = kit.WithInterfaceFont(font)
+				pickerKit = &kit
+			}
+		}
+	}
 	a := theme.Appearance{
 		Mode: mode, Locale: string(mainLanguage(settings["app.language"])), Tokens: preset.Tokens(),
 		Opacity: float64(opacityPreference(settings["app.surface_opacity"])) / 100,
 	}
-	if font := nativeInterfaceFont(settings); font != "" {
+	if font != "" {
 		a.Tokens.FontFamilies = []string{font}
 	}
 	if tint := preset.SurfaceTint(); tint != "" {
@@ -114,7 +126,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
 	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"])) / 100
-	return nativeSurfaceAppearance{base: base, quickPaste: a, preview: preview, preset: preset}
+	return nativeSurfaceAppearance{base: base, quickPaste: a, pickerKit: pickerKit, preview: preview, preset: preset}
 }
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {
@@ -156,7 +168,12 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		applied, previousSystemDark = true, systemDark
 		resolved := resolveNativeSurfaceAppearance(settings, systemDark)
 		if popupChanged {
-			panel.SetAppearance(resolved.quickPaste, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
+			legacy := resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings))
+			if resolved.pickerKit == nil {
+				panel.SetAppearance(resolved.quickPaste, legacy, resolved.base)
+			} else {
+				panel.SetScopedAppearance(resolved.quickPaste, legacy, *resolved.pickerKit, resolved.base)
+			}
 		}
 		refreshPinnedAppearance(owner, resolved.preview, resolved.base)
 	}

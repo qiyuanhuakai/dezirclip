@@ -1,10 +1,13 @@
 package quickpaste
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
@@ -16,6 +19,7 @@ type panelScene struct {
 	display           string
 	ring, unavailable bool
 	appearance        *theme.Appearance
+	scopedKit         *controls.Kit
 }
 
 type pickerStatus struct {
@@ -50,6 +54,7 @@ func (p *Panel) syncScene() {
 	p.visual.scene.Set(panelScene{
 		display: p.model.Display, ring: p.ringLayout,
 		unavailable: p.local != nil && p.local.unavailable, appearance: p.appearance,
+		scopedKit: p.scopedKit,
 	})
 }
 
@@ -152,7 +157,7 @@ func (p *Panel) drawScene(scene panelScene) {
 		case scene.ring:
 			p.drawRing(pickerTint(background), scene.display)
 		default:
-			p.drawLinear(kit, tokens, background, scene.display)
+			p.drawLinear(kit, scene.scopedKit, tokens, background, scene.display)
 		}
 	})
 }
@@ -161,11 +166,36 @@ func (p *Panel) actionButton(kit uikit.Kit, key string, action func()) {
 	kit.Button(ui.Current(), uikit.ButtonOptions{Label: p.word(key)}).OnClick(action)
 }
 
-func (p *Panel) drawLinear(kit uikit.Kit, tokens theme.Tokens, background style.Color, display string) {
-	kit.QuickPastePanel(background).Children(func() {
+func (p *Panel) drawLinear(kit uikit.Kit, scoped *controls.Kit, tokens theme.Tokens, background style.Color, display string) {
+	c := ui.Current()
+	var panel ui.Element
+	if scoped == nil {
+		panel = kit.QuickPastePanel(background)
+	} else {
+		panel = scoped.Scope(c).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(8),
+			style.Dynamic(func() style.Attr {
+				palette := scoped.Theme(c)
+				fill := pickerTint(background)
+				if c.Preferences().HighContrast {
+					fill = palette.Background
+				}
+				return style.Of(style.Background(fill), style.Radius(palette.Radius), style.BorderWidth(1), style.BorderColor(palette.Border))
+			}))
+	}
+	panel.Children(func() {
 		var list *ui.ListElement[patterns.PickerResult, any]
-		appearance := kit.PickerStyle()
-		input := patterns.PickerQuery(p.visual.query, p.word("search"), appearance)
+		var appearance patterns.PickerStyle
+		var input *ui.TextInputElement
+		label := p.word("search")
+		if scoped == nil {
+			appearance = kit.PickerStyle()
+			input = patterns.PickerQuery(p.visual.query, label, appearance)
+		} else {
+			palette := scoped.Theme(c)
+			appearance = patterns.PickerStyle{Radius: palette.Radius, Selection: palette.Selection,
+				Transition: time.Duration(tokens.TransitionMs) * time.Millisecond}
+			input = scoped.SearchField(ui.Current(), p.visual.query, controls.SearchFieldOptions{Label: label, Placeholder: label})
+		}
 		input.AutoFocus()
 		type queryState struct {
 			text      string
@@ -240,7 +270,12 @@ func (p *Panel) drawLinear(kit uikit.Kit, tokens theme.Tokens, background style.
 			}
 			if status.err != "" {
 				ui.Text(status.err).Style(style.TextColor(style.Palette.Danger))
-				p.actionButton(kit, "retry", func() { p.query(0) })
+				retry := func() { p.query(0) }
+				if scoped == nil {
+					p.actionButton(kit, "retry", retry)
+				} else {
+					scoped.Button(ui.Current(), controls.ButtonOptions{Label: p.word("retry")}).OnClick(retry)
+				}
 			}
 			if status.loading && count > 0 {
 				ui.Text(p.word("loading")).Style(style.FontSize(float32(tokens.FontSize-2)), style.TextColor(style.Palette.TextMuted))

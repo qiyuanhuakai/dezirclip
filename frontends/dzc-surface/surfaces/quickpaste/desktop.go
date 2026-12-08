@@ -13,6 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -98,11 +99,22 @@ func (p *Panel) SetShortcutRecorder(record func(string) bool) { p.local.record =
 func (p *Panel) SetAppearanceRefresher(refresh func()) { p.local.refreshAppearance = refresh }
 
 func (p *Panel) SetAppearance(appearance theme.Appearance, kit uikit.Kit, base string) {
+	p.setAppearance(appearance, kit, nil, base)
+}
+
+// SetScopedAppearance uses the compiled recipe for the linear picker.
+// The unavailable view and window palette keep the compatibility appearance.
+func (p *Panel) SetScopedAppearance(appearance theme.Appearance, fallback uikit.Kit, kit controls.Kit, base string) {
+	p.setAppearance(appearance, fallback, &kit, base)
+}
+
+func (p *Panel) setAppearance(appearance theme.Appearance, kit uikit.Kit, scoped *controls.Kit, base string) {
 	if !appearance.Valid() {
 		return
 	}
 	materialChanged := p.baseTheme != base || p.mode != appearance.Mode
 	p.baseTheme = base
+	p.scopedKit = scoped
 	p.applyAppearance(appearance, kit)
 	if p.window != nil && !p.window.IsDestroyed() {
 		if materialChanged {

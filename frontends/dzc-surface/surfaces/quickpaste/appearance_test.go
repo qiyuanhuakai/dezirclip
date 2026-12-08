@@ -1,6 +1,7 @@
 package quickpaste
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"image/png"
@@ -12,6 +13,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	presets "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -80,6 +82,75 @@ func TestPanelUsesCurrentPresetAndPreservesReadableOpacity(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestPortablePickerPaintsTheRecipeAndRestoresLegacyCSS(t *testing.T) {
+	raw, err := presets.ReadRecipe("macos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	mode := document["modes"].(map[string]any)["light"].(map[string]any)
+	mode["colors"].(map[string]any)["pickerField"] = "#137f42"
+	mode["recipes"].(map[string]any)["field"] = map[string]any{"default": map[string]any{"fill": "pickerField"}}
+	raw, err = json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe, err := controls.ReadCompiledTheme(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kit, err := recipe.Kit("light")
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := presets.Imported("macos", "light", ":root {--dc-surface-window:#f5e5d8;--dc-surface-input:#443366}")
+	appearance := theme.Appearance{Mode: "light", Locale: "en", Opacity: 1, Tokens: legacy.Tokens()}
+	p := &Panel{}
+	p.model.Visible, p.model.Display, p.model.Session = true, "picker", "picker"
+	for i, label := range []string{"First item", "Second item"} {
+		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
+	}
+	p.SetAppearance(appearance, legacy.Kit(), "macos")
+	tester := ui.NewTester(p.view, 560, 440)
+	baseline := tester.Image()
+	p.SetScopedAppearance(appearance, legacy.Kit(), kit, "macos")
+	tester.Frame()
+	field, found := tester.Find(p.word("search"))
+	if !found || field.W < 500 || !tester.Focused(p.word("search")) {
+		t.Fatalf("scoped query missing, too narrow or unfocused: %+v", field)
+	}
+	if got := tester.Image().RGBAAt(int(field.X+field.W*.75), int(field.Y+field.H*.5)); got.R != 0x13 || got.G != 0x7f || got.B != 0x42 {
+		t.Fatalf("scope ignored the authored field fill: %v", got)
+	}
+	p.SetAppearance(appearance, legacy.Kit(), "macos")
+	tester.Frame()
+	if !bytes.Equal(baseline.Pix, tester.Image().Pix) {
+		t.Fatal("leaving the scoped recipe changed the imported CSS appearance")
+	}
+	p.SetScopedAppearance(appearance, legacy.Kit(), kit, "macos")
+	tester.Frame()
+	tester.Key(0, ui.KeyDown)
+	if p.model.Selected != 1 || !tester.Focused(p.word("search")) {
+		t.Fatalf("scoped picker selection lost keyboard focus or selected the wrong row: %d", p.model.Selected)
+	}
+	tester.Compose("中文", 2)
+	if !p.model.Composing || p.model.CanSelect() || p.model.RawQuery != "" {
+		t.Fatal("scoped query did not keep uncommitted IME text out of search and selection")
+	}
+	tester.Key(0, ui.KeyEnter)
+	if !p.model.Composing || p.model.PendingAction != "" {
+		t.Fatal("Enter during composition acted on a result")
+	}
+	tester.Compose("", 0)
+	tester.Type("query")
+	if p.model.Composing || p.model.RawQuery != "query" {
+		t.Fatalf("search field did not deliver its query: %q", p.model.RawQuery)
 	}
 }
 
