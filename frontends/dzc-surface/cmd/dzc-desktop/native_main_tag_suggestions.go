@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 type clipboardSearchBindings struct {
@@ -76,10 +78,21 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.
 		}
 	})
 	label := n.text("search_placeholder", "Search clipboard…")
+	render := compatibilityTagSuggestions(kit)
+	if n.importedTheme == nil {
+		render = func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
+			controls.StyledTagSuggestions(c, input, open, options, controls.TagSuggestionsStyle{
+				Appearance: func() theme.TagSuggestionsAppearance {
+					return nativerecipes.TagSuggestions(n.themeBase(), n.mode)
+				},
+				InterfaceFont: nativeInterfaceFont(n.preferences), SurfaceOpacity: n.controlSurfaceOpacity,
+			})
+		}
+	}
 	return controls.SearchFieldOptions{
 		Label: label, Placeholder: label, Focus: bindings.focus,
 		OnEdit: n.clipboardQueryEdited, OnKey: n.searchKey, OnFocus: n.clipboardQueryFocus,
-		Popup: func(input ui.Element) { n.tagSuggestionsView(c, input, compatibilityTagSuggestions(kit)) },
+		Popup: func(input ui.Element) { n.tagSuggestionsView(c, input, render) },
 	}
 }
 
