@@ -11,6 +11,7 @@ export type { ThemeColorMode } from "./themePreference";
 export { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 
 let currentTheme: string | null = null;
+let useSemanticPalette = false;
 
 export const resolveBuiltinTheme = (theme: string): BuiltinTheme =>
   resolveThemeSelection(theme, getCustomThemes()).base;
@@ -33,6 +34,11 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
   currentTheme = theme;
   const { base, custom } = resolveThemeSelection(theme, getCustomThemes());
   const legacy = custom?.version === 1;
+  const semanticPreset = useSemanticPalette && !custom ? base : undefined;
+  if (root.dataset.deziroPresetSemantic !== semanticPreset) {
+    if (semanticPreset) root.dataset.deziroPresetSemantic = semanticPreset;
+    else delete root.dataset.deziroPresetSemantic;
+  }
   applyImportedThemeCss(legacy ? custom.css : null);
   const wanted = [legacy ? "theme-custom" : custom?.version === 2 ? "theme-recipe" : `theme-${base}`];
   // Every classList write on <html>/<body> invalidates style for the whole
@@ -121,7 +127,8 @@ subscribeCustomThemes(() => {
  * the media query, and `useSettingsApply` still corrects that afterwards if the
  * native read disagrees.
  */
-export const applyBootAppearance = () => {
+export const applyBootAppearance = (useBuiltInSemanticPalette = false) => {
+  useSemanticPalette = useBuiltInSemanticPalette;
   loadCachedCustomThemes();
   const theme = readBootTheme();
   const mode = resolveThemeMode(normalizeColorMode(readBootColorMode()), mediaSystemIsDark());

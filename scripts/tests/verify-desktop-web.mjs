@@ -2818,6 +2818,20 @@ try {
     const style = getComputedStyle(root);
     return [style.backgroundColor, style.backdropFilter, style.borderTopLeftRadius];
   }), ["rgba(20, 20, 20, 0.16)", "none", "8px"]);
+  const micaCompatibilitySheet = page.locator('link[rel="stylesheet"][href*="/assets/mica-"]');
+  await micaCompatibilitySheet.waitFor({ state: "attached" });
+  const readMicaAppearance = () => mainRoot.evaluate(root => {
+    const palette = getComputedStyle(document.documentElement);
+    const paint = getComputedStyle(root);
+    return [palette.getPropertyValue("--dc-surface-window").trim(), palette.getPropertyValue("--dc-accent").trim(),
+      paint.color, paint.fontFamily, paint.backgroundColor, paint.borderRadius];
+  });
+  const micaAppearance = await readMicaAppearance();
+  assert.deepEqual(micaAppearance.slice(0, 3), ["#181a20", "#5c91ef", "rgb(246, 247, 251)"]);
+  assert.match(micaAppearance[3], /Segoe UI/);
+  await micaCompatibilitySheet.evaluate(sheet => { sheet.disabled = true; });
+  assert.deepEqual(await readMicaAppearance(), micaAppearance, "The main palette must work with the legacy CSS disabled");
+  await micaCompatibilitySheet.evaluate(sheet => { sheet.disabled = false; });
 
   shellUrl.searchParams.set("main-shell", "wallpaper");
   await page.goto(shellUrl.href);
@@ -2855,6 +2869,7 @@ try {
   assert.equal(await legacyHistoryStylesLoaded(), true, "Imported history must load compatibility styles");
   await page.waitForFunction(() => document.body.classList.contains("theme-custom") &&
     getComputedStyle(document.querySelector("#root")).backgroundColor === "rgb(26, 40, 61)");
+  assert.equal(await page.locator("html[data-deziro-preset-semantic]").count(), 0);
   assert.equal(await page.locator("body[data-dezirclip-shell]").count(), 0);
   assert.equal(await mainRoot.evaluate(root => getComputedStyle(root).borderTopLeftRadius), "18px");
   assert.equal(await page.locator(".dezirclip-header-theme").count(), 0);
@@ -3111,6 +3126,7 @@ try {
   await importedChoice.waitFor();
   await page.waitForFunction(() => document.body.classList.contains("theme-recipe") &&
     document.body.style.getPropertyValue("--main-window-fill") === "#17283b");
+  assert.equal(await page.locator("html[data-deziro-preset-semantic]").count(), 0);
   assert.equal(await legacyHistoryStylesLoaded(), false);
   assert.deepEqual(await page.evaluate(() => [
     JSON.parse(localStorage.getItem("dezirclip_custom_themes_v1")).length,
