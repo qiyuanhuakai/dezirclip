@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -132,7 +133,15 @@ func (picker *nativeTagSuggestions) move(key ui.Key) bool {
 	return true
 }
 
-func (picker *nativeTagSuggestions) mount(c *ui.Context, kit uikit.Kit, input ui.Element, options uikit.TagSuggestionsOptions) {
+type tagSuggestionRenderer func(*ui.Context, ui.Element, *ui.Signal[bool], controls.SearchSuggestionsOptions)
+
+func compatibilityTagSuggestions(kit uikit.Kit) tagSuggestionRenderer {
+	return func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
+		kit.TagSuggestions(c, input, open, uikit.TagSuggestionsOptions(options))
+	}
+}
+
+func (picker *nativeTagSuggestions) mount(c *ui.Context, input ui.Element, options controls.SearchSuggestionsOptions, render tagSuggestionRenderer) {
 	view := picker.presentation()
 	options.Names, options.Active = view.names.Get, view.active
 	options.Status, options.Retry = view.status.Get, view.retry.Get
@@ -157,7 +166,7 @@ func (picker *nativeTagSuggestions) mount(c *ui.Context, kit uikit.Kit, input ui
 			}
 		})
 	}
-	kit.TagSuggestions(c, input, view.open, options)
+	render(c, input, view.open, options)
 	ui.OnCleanup(func() {
 		picker.list = nil
 		picker.focused = false

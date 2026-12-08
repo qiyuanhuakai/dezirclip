@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -84,7 +85,7 @@ func TestRetainedSearchShowsTagPopupWithoutRemountingHeader(t *testing.T) {
 			},
 			OnQueryKey: func(key ui.TextKey) bool { return picker.key(key, &catalog, selectTag) },
 			QueryPopup: func(input ui.Element) {
-				picker.mount(c, kit, input, uikit.TagSuggestionsOptions{Label: "Tags"})
+				picker.mount(c, input, controls.SearchSuggestionsOptions{Label: "Tags"}, compatibilityTagSuggestions(kit))
 			},
 		})
 		ui.Button("Outside").Style(style.Width(130))

@@ -76,7 +76,7 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.
 	return controls.SearchFieldOptions{
 		Label: label, Placeholder: label, Focus: bindings.focus,
 		OnEdit: n.clipboardQueryEdited, OnKey: n.searchKey, OnFocus: n.clipboardQueryFocus,
-		Popup: func(input ui.Element) { n.tagSuggestionsView(c, kit, input) },
+		Popup: func(input ui.Element) { n.tagSuggestionsView(c, input, compatibilityTagSuggestions(kit)) },
 	}
 }
 
@@ -91,6 +91,7 @@ func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, option
 	if n.importedTheme != nil && n.importedTheme.recipe != nil {
 		if kit, ok := n.builtinRecipeKit(); ok {
 			kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences))
+			options.Popup = func(input ui.Element) { n.tagSuggestionsView(c, input, kit.SearchSuggestions) }
 			kit.Scope(c).Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 				kit.SearchField(c, state.query, options)
 				kit.FilterGroup(c, state.filter, filters)
@@ -198,9 +199,9 @@ func (n *nativeMain) refreshTagSuggestions() {
 	picker.setVisible(len(picker.matches) != 0 || explicitTag || strings.TrimSpace(picker.query) == "" || catalog.Failed())
 }
 
-func (n *nativeMain) tagSuggestionsView(c *ui.Context, kit uikit.Kit, input ui.Element) {
+func (n *nativeMain) tagSuggestionsView(c *ui.Context, input ui.Element, render tagSuggestionRenderer) {
 	picker := &n.tagSuggestions
-	picker.mount(c, kit, input, uikit.TagSuggestionsOptions{
+	picker.mount(c, input, controls.SearchSuggestionsOptions{
 		Label: n.text("tags"), Color: n.cardTagColor,
 		OnSelect: func(name string) {
 			if n.canShowTagSuggestions() && slices.Contains(picker.matches, name) {
@@ -212,7 +213,7 @@ func (n *nativeMain) tagSuggestionsView(c *ui.Context, kit uikit.Kit, input ui.E
 			n.refreshTagSuggestions()
 			n.requestSearchFocus()
 		},
-	})
+	}, render)
 }
 
 func (n *nativeMain) selectSuggestedTag(name string) string {

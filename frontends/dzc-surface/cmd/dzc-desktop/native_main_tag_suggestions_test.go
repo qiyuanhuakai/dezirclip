@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"image/color"
 	"testing"
 
@@ -40,7 +41,8 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 	}
 }
 
-func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
+func portableSearchTestCatalog(t *testing.T) string {
+	t.Helper()
 	raw, err := recipes.Read("macos")
 	if err != nil {
 		t.Fatal(err)
@@ -51,8 +53,13 @@ func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
 	}
 	for _, mode := range document["modes"].(map[string]any) {
 		data := mode.(map[string]any)
-		data["colors"].(map[string]any)["searchTestFill"] = "#a055dd"
-		data["recipes"].(map[string]any)["field"].(map[string]any)["default"].(map[string]any)["fill"] = "searchTestFill"
+		colors, paint := data["colors"].(map[string]any), data["recipes"].(map[string]any)
+		colors["searchTestFill"] = "#a055dd"
+		colors["suggestionsTestFill"] = "#182f47"
+		colors["suggestionTestSelection"] = "#23ad80"
+		paint["field"].(map[string]any)["default"].(map[string]any)["fill"] = "searchTestFill"
+		paint["menu"] = map[string]any{"default": map[string]any{"fill": "suggestionsTestFill", "opaqueFill": "suggestionsTestFill", "backdropBlur": 0}}
+		paint["menuItem"] = map[string]any{"selected": map[string]any{"fill": "suggestionTestSelection"}}
 	}
 	compiledSource, err := json.Marshal(document)
 	if err != nil {
@@ -66,10 +73,15 @@ func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return string(catalog)
+}
+
+func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
+	catalog := portableSearchTestCatalog(t)
 	for _, mode := range []string{"light", "dark"} {
 		t.Run(mode, func(t *testing.T) {
 			n := nativeMain{mode: mode, preferences: map[string]string{"app.language": "en"}}
-			n.configureThemes("custom:search-test", "", string(catalog))
+			n.configureThemes("custom:search-test", "", catalog)
 			n.theme = "custom:search-test"
 			if n.importedTheme == nil || n.importedTheme.recipe == nil {
 				t.Fatal("portable test theme did not compile")
@@ -103,5 +115,63 @@ func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
 				t.Fatalf("selected filter did not clear: %q", n.kind)
 			}
 		})
+	}
+}
+
+func TestPortableTagSuggestionsUseMenuPaintAndKeepTheSearchEditor(t *testing.T) {
+	session, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	n := nativeMain{session: session, mode: "light", query: "tag:work", preferences: map[string]string{"app.language": "en"}}
+	n.configureThemes("custom:search-test", "", portableSearchTestCatalog(t))
+	n.theme = "custom:search-test"
+	if n.importedTheme == nil || n.importedTheme.recipe == nil {
+		t.Fatal("portable test theme did not compile")
+	}
+	names := map[string]uint64{"Personal": 1}
+	for index := range 12 {
+		names[fmt.Sprintf("Work %02d", index)] = 1
+	}
+	seedTagCatalog(t, &n.tagCatalog, names)
+	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
+	var caption string
+	tester := ui.NewTester(func() {
+		c, legacy := ui.Current(), n.mainKit()
+		legacy.Apply(c)
+		options := n.bindClipboardSearch(c, legacy)
+		caption = options.Label
+		n.drawClipboardSearch(c, legacy, options)
+	}, 420, 340)
+	if err := tester.Click(caption); err != nil {
+		t.Fatal(err)
+	}
+	field, hasField := tester.AccessByRole(ui.RoleTextField, caption)
+	list, hasList := tester.AccessByRole(ui.RoleList, n.text("tags"))
+	leftInset := list.Bounds.X - field.Bounds.X
+	rightInset := field.Bounds.X + field.Bounds.W - list.Bounds.X - list.Bounds.W
+	if !hasField || !hasList || leftInset < 0 || leftInset > 14 || rightInset < 0 || rightInset > 14 ||
+		list.Bounds.Y < field.Bounds.Y+field.Bounds.H || list.Bounds.Y+list.Bounds.H > 340 {
+		t.Fatalf("suggestions escaped the search field or viewport: field=%+v list=%+v", field.Bounds, list.Bounds)
+	}
+	menuPoint := list.Bounds
+	if got := tester.Image().RGBAAt(int(menuPoint.X-3), int(menuPoint.Y+menuPoint.H/2)); got != (color.RGBA{0x18, 0x2f, 0x47, 0xff}) {
+		t.Fatalf("portable suggestions ignored the menu surface: %v", got)
+	}
+	if tester.HasText("Personal") || tester.HasText("Work 11") {
+		t.Fatal("the initial viewport included a filtered-out or unloaded suggestion")
+	}
+	tester.Key(0, ui.KeyDown)
+	tester.Key(0, ui.KeyEnd)
+	tester.Frame()
+	active, found := tester.AccessByRole(ui.RoleButton, "Work 11")
+	if !found || n.tagSuggestions.presentation().active.Peek() != "Work 11" || !tester.Focused(caption) {
+		t.Fatal("End did not scroll to the last matching tag while keeping focus in search")
+	}
+	point := active.Bounds
+	if got := tester.Image().RGBAAt(int(point.X+point.W-12), int(point.Y+point.H/2)); got != (color.RGBA{0x23, 0xad, 0x80, 0xff}) {
+		t.Fatalf("the active option ignored its selected menuItem role: %v", got)
+	}
+	tester.Key(0, ui.KeyEnter)
+	if n.query != "tag:Work 11" || n.tagSuggestions.presentation().open.Peek() || !tester.Focused(caption) {
+		t.Fatalf("tag choice did not update the focused query: %q", n.query)
 	}
 }
