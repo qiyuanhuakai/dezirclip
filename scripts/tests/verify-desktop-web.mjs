@@ -825,7 +825,7 @@ try {
           return [row(81, "Ordinary row for keyboard check", false), pinned];
         }
         if (command === "get_all_tags_info" && tagLibrary) return { work: 4, [personalTag]: 2 };
-        if (command === "get_tag_colors" && tagLibrary) return {};
+        if (command === "get_tag_colors") return {};
         if (command === "get_privacy_entry" && tagLibrary && args.id === 82) {
           if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch || args.reveal !== false)
             throw new Error("Wrong entry editor read authority");
