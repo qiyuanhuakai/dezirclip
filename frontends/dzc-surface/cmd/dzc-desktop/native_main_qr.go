@@ -43,11 +43,12 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 }
 
 func (n *nativeMain) qrView(c *ui.Context, kit uikit.Kit, form *native.QRDialog) {
+	recipe := n.portableDialogKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.qr != form {
 			return
 		}
-		if !open || !n.qrAuthorized(form) || !form.View(c, kit, n.text, n.mutating, func() { n.copyQR(form) }) {
+		if !open || !n.qrAuthorized(form) || !form.View(c, kit, recipe, n.text, n.mutating, func() { n.copyQR(form) }) {
 			n.closeQR()
 		}
 	})

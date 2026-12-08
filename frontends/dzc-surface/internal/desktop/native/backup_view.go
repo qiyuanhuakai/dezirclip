@@ -124,10 +124,5 @@ func (v backupView) actions(options controls.DialogActionsOptions) {
 		v.legacy.DialogActions(v.context, uikit.ScrollableDialog, options)
 		return
 	}
-	ui.Row().Style(style.Width(style.Fill), style.Shrink(0), style.Gap(6), style.Wrap(true), style.Justify(style.End)).Children(func() {
-		v.recipe.Button(v.context, controls.ButtonOptions{Label: options.CancelLabel}).Disabled(options.Busy).
-			OnClick(options.OnCancel)
-		v.recipe.Button(v.context, controls.ButtonOptions{Label: options.ConfirmLabel, Primary: true}).
-			Disabled(func() bool { return options.Busy() || options.ConfirmDisabled() }).OnClick(options.OnConfirm)
-	})
+	recipeDialogActions(v.context, *v.recipe, options)
 }

@@ -12,7 +12,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -53,14 +52,7 @@ func (n *nativeMain) dataSettings(c *ui.Context) {
 }
 
 func (n *nativeMain) backupView(c *ui.Context, kit uikit.Kit, form *native.BackupDialog) {
-	var recipe *controls.Kit
-	if n.importedTheme != nil && n.importedTheme.recipe != nil {
-		if scoped, ok := n.builtinRecipeKit(); ok {
-			scoped = scoped.WithInterfaceFont(nativeInterfaceFont(n.preferences)).WithMonospaceFont(n.preferences[protocol.SettingFontMono]).
-				WithSurfaceOpacity(n.currentSurfaceOpacity())
-			recipe = &scoped
-		}
-	}
+	recipe := n.portableDialogKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.backup != form {
 			return

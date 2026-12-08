@@ -125,6 +125,20 @@ func (n *nativeMain) builtinRecipeKit() (controls.Kit, bool) {
 	return kit, err == nil
 }
 
+func (n *nativeMain) portableDialogKit() *controls.Kit {
+	if n.importedTheme == nil || n.importedTheme.recipe == nil {
+		return nil
+	}
+	kit, ok := n.builtinRecipeKit()
+	if !ok {
+		return nil
+	}
+	kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences)).
+		WithMonospaceFont(n.preferences[protocol.SettingFontMono]).
+		WithSurfaceOpacity(n.currentSurfaceOpacity())
+	return &kit
+}
+
 func (n *nativeMain) mainMonospaceFont() string {
 	if font := strings.TrimSpace(n.preferences[protocol.SettingFontMono]); font != "" {
 		return font

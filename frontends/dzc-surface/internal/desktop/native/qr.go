@@ -54,13 +54,13 @@ func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) 
 	d.Publish()
 }
 
-func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...string) string, busy bool, copySVG func()) bool {
+func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, busy bool, copySVG func()) bool {
 	isBusy := func() bool {
 		d.changed.Get()
 		return busy || d.Controller.State().Copying
 	}
 	title := text("native_qr_code")
-	kit.DialogView(c, d.open, uikit.DialogViewOptions{Title: title, Busy: isBusy, Layout: uikit.ScrollableDialog}, func() {
+	body := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 			ui.DynamicOn(d.changed.Get, func(_ uint64) {
 				state := d.Controller.State()
@@ -79,7 +79,8 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...strin
 				}
 			})
 		})
-	}, func() {
+	}
+	footer := func() {
 		ui.Column().Style(style.Width(style.Fill), style.Shrink(0)).Children(func() {
 			ui.DynamicOn(func() qrpreview.Feedback {
 				d.changed.Get()
@@ -94,7 +95,7 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...strin
 					ui.Text(text("tag_copied")).Style(style.Wrap(true), style.TextColor(c.Theme().TextMuted))
 				}
 			})
-			kit.DialogActions(c, uikit.ScrollableDialog, controls.DialogActionsOptions{
+			actions := controls.DialogActionsOptions{
 				CancelLabel: text("common_close"), ConfirmLabel: text("native_qr_copy_svg"),
 				Busy: isBusy,
 				ConfirmDisabled: func() bool {
@@ -111,9 +112,28 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, text func(string, ...strin
 						copySVG()
 					}
 				},
+			}
+			if recipe == nil {
+				kit.DialogActions(c, uikit.ScrollableDialog, actions)
+			} else {
+				recipeDialogActions(c, *recipe, actions)
+			}
+		})
+	}
+	if recipe == nil {
+		kit.DialogView(c, d.open, uikit.DialogViewOptions{Title: title, Busy: isBusy, Layout: uikit.ScrollableDialog}, body, footer)
+	} else {
+		recipe.Scope(c).Children(func() {
+			recipe.DialogWithOptions(c, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Gap(8), style.MaxHeight(func() float32 {
+					return max(0, c.Size().Get().Height-80)
+				})).Children(func() {
+					ui.ScrollView().Style(style.Width(style.Fill), style.MinHeight(0), style.Shrink(1)).Children(body)
+					footer()
+				})
 			})
 		})
-	})
+	}
 	return d.open.Get()
 }
 
