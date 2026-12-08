@@ -131,15 +131,12 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, kit uikit.Kit, base, borde
 func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceOpacity bool) {
 	presentation := n.presentation
 	var tagQueryFocused bool
-	header := uikit.HeaderOptions{Chrome: func() uikit.HeaderChrome { return n.nativeHeaderChrome(presentation.chrome.Get()) }}
-	n.bindClipboardSearch(c, kit, &header)
-	header.Filters = []uikit.HeaderFilter{
-		{ID: "text", Label: n.text("type_text")}, {ID: "image", Label: n.text("native_images")},
-		{ID: "file", Label: n.text("native_files")}, {ID: "url", Label: n.text("type_url")},
-		{ID: "code", Label: n.text("type_code")}, {ID: "video", Label: n.text("type_video")},
-		{ID: "rich_text", Label: n.text("type_rich_text")},
-	}
-	kit.Header(c, header)
+	search := n.bindClipboardSearch(c, kit)
+	kit.HeaderWithBody(c, func() uikit.HeaderChrome { return n.nativeHeaderChrome(presentation.chrome.Get()) }, func() {
+		ui.Show(n.clipboardSearch().visible.Get, func() {
+			n.drawClipboardSearch(c, kit, search)
+		})
+	})
 	size := c.Size()
 	ui.Watch(func() bool { return size.Get().Width >= nativeSplitWidth }, func(wide, _ bool) {
 		n.settingsWide = wide

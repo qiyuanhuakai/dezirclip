@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"image/color"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
 func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
@@ -20,10 +23,9 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
 	tester := ui.NewTester(func() {
 		c, kit := ui.Current(), uikit.Kit{Mode: "light"}
-		header := uikit.HeaderOptions{Title: "DezirClip"}
-		n.bindClipboardSearch(c, kit, &header)
-		header.Placeholder = "Search clipboard"
-		kit.Header(c, header)
+		search := n.bindClipboardSearch(c, kit)
+		search.Label, search.Placeholder = "Search clipboard", "Search clipboard"
+		n.drawClipboardSearch(c, kit, search)
 	}, 260, 310)
 	if err := tester.Click("Search clipboard"); err != nil {
 		t.Fatal(err)
@@ -35,5 +37,71 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 	tester.Key(0, ui.KeyEnter)
 	if n.query != "tag:Work Notes" || n.tagSuggestions.presentation().open.Peek() {
 		t.Fatalf("query = %q, popup open = %t", n.query, n.tagSuggestions.presentation().open.Peek())
+	}
+}
+
+func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
+	raw, err := recipes.Read("macos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]any
+	if err := json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range document["modes"].(map[string]any) {
+		data := mode.(map[string]any)
+		data["colors"].(map[string]any)["searchTestFill"] = "#a055dd"
+		data["recipes"].(map[string]any)["field"].(map[string]any)["default"].(map[string]any)["fill"] = "searchTestFill"
+	}
+	compiledSource, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := json.RawMessage(compiledSource)
+	entry := protocol.DesktopThemePackage{
+		Format: "dezirclip-theme", Version: 2, Id: "search-test", Name: "Search test", Base: "mica", Recipe: &source,
+	}
+	catalog, err := json.Marshal([]protocol.DesktopThemePackage{entry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			n := nativeMain{mode: mode, preferences: map[string]string{"app.language": "en"}}
+			n.configureThemes("custom:search-test", "", string(catalog))
+			n.theme = "custom:search-test"
+			if n.importedTheme == nil || n.importedTheme.recipe == nil {
+				t.Fatal("portable test theme did not compile")
+			}
+			var caption string
+			view := ui.NewTester(func() {
+				c, kit := ui.Current(), n.mainKit()
+				kit.Apply(c)
+				search := n.bindClipboardSearch(c, kit)
+				caption = search.Label
+				n.drawClipboardSearch(c, kit, search)
+			}, 420, 170)
+			field, ok := view.AccessByRole(ui.RoleTextField, caption)
+			if !ok {
+				t.Fatalf("portable search field is missing: %q", caption)
+			}
+			point := field.Bounds
+			if pixel := view.Image().RGBAAt(int(point.X+point.W-8), int(point.Center().Y)); pixel != (color.RGBA{0xa0, 0x55, 0xdd, 0xff}) {
+				t.Fatalf("search field did not use its portable recipe fill: %v", pixel)
+			}
+			if err := view.Click(n.text("type_text")); err != nil {
+				t.Fatal(err)
+			}
+			if n.kind != "text" {
+				t.Fatalf("filter did not reach the search controller: %q", n.kind)
+			}
+			if err := view.Click(n.text("type_text")); err != nil {
+				t.Fatal(err)
+			}
+			if n.kind != "" {
+				t.Fatalf("selected filter did not clear: %q", n.kind)
+			}
+		})
 	}
 }

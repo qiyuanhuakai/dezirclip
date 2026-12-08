@@ -4,8 +4,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -57,25 +59,51 @@ func (n *nativeMain) setClipboardQuery(value string) {
 	n.syncClipboardSearch()
 }
 
-func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit, header *uikit.HeaderOptions) {
+func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.SearchFieldOptions {
 	bindings := n.clipboardSearch()
 	if n.focusSearch {
 		n.focusSearch = false
 		n.requestSearchFocus()
 	}
 	n.syncClipboardSearch()
-	header.Query, header.Filter, header.FocusQuery = bindings.query, bindings.filter, bindings.focus
-	header.ShowSearch = bindings.visible.Get
-	header.Placeholder = n.text("search_placeholder", "Search clipboard…")
-	header.OnQueryEdit = n.clipboardQueryEdited
-	header.OnQueryKey = n.searchKey
-	header.QueryFocus = n.clipboardQueryFocus
-	header.QueryPopup = func(input ui.Element) { n.tagSuggestionsView(c, kit, input) }
 	ui.Watch(bindings.filter.Get, func(kind, _ string) {
 		if n.kind != kind {
 			n.kind = kind
 			n.editQuery(n.tagSuggestions.composing)
 		}
+	})
+	label := n.text("search_placeholder", "Search clipboard…")
+	return controls.SearchFieldOptions{
+		Label: label, Placeholder: label, Focus: bindings.focus,
+		OnEdit: n.clipboardQueryEdited, OnKey: n.searchKey, OnFocus: n.clipboardQueryFocus,
+		Popup: func(input ui.Element) { n.tagSuggestionsView(c, kit, input) },
+	}
+}
+
+func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, options controls.SearchFieldOptions) {
+	state := n.clipboardSearch()
+	filters := []controls.FilterOption{
+		{ID: "text", Label: n.text("type_text")}, {ID: "image", Label: n.text("native_images")},
+		{ID: "file", Label: n.text("native_files")}, {ID: "url", Label: n.text("type_url")},
+		{ID: "code", Label: n.text("type_code")}, {ID: "video", Label: n.text("type_video")},
+		{ID: "rich_text", Label: n.text("type_rich_text")},
+	}
+	if n.importedTheme != nil && n.importedTheme.recipe != nil {
+		if kit, ok := n.builtinRecipeKit(); ok {
+			kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences))
+			kit.Scope(c).Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+				kit.SearchField(c, state.query, options)
+				kit.FilterGroup(c, state.filter, filters)
+			})
+			return
+		}
+	}
+	appearance := legacy.ClipboardSearchAppearance(c)
+	frame := ui.Column()
+	appearance.Frame(frame)
+	frame.Children(func() {
+		controls.SearchField(state.query, options, appearance.Field)
+		controls.FilterGroup(state.filter, filters, appearance.Filters)
 	})
 }
 
