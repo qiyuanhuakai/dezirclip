@@ -6,6 +6,7 @@
 @import "@deziro/ui-react/styles/theme-core/acrylic.shell.shared.css";
 @import "@deziro/ui-react/styles/components/buttons.css";
 @import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
+@import "./styles/main-window-shell.css";
 @import "@deziro/ui-react/styles/components/scrollbar.css";
 @import "@deziro/ui-react/styles/components/privacy-native-copy.css";
 

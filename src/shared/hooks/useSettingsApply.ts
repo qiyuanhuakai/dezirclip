@@ -5,8 +5,6 @@ import { applyModeClass, applyThemeClass, ensureThemeCssLoaded, resolveThemeMode
 import { applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntime";
 import { readSystemIsDark, mediaSystemIsDark } from "../lib/systemTheme";
 import { getCustomTheme, getCustomThemes, subscribeCustomThemes } from "../lib/themeCatalog";
-import { isBuiltinTheme } from "../lib/themePackage";
-import { portableThemeRecipe } from "../lib/builtinThemeRecipe";
 import { normalizeColorMode } from "../lib/themePreference";
 
 type PlatformInfo = {
@@ -57,40 +55,10 @@ export const useSettingsApply = ({
     const body = document.body;
 
     let disposed = false;
-    const portable = getCustomTheme(theme);
-    const shell = isBuiltinTheme(theme) ? theme : portable?.version === 2 ? portable.base : undefined;
-    const useBuiltInShell = import.meta.env.MODE !== "mygo" && shell !== undefined;
-    const paintPortableShell = (mode: "light" | "dark") => {
-      const tokens = portableThemeRecipe(theme, mode)?.tokens;
-      const properties = {
-        "--main-window-fill": tokens?.background,
-        "--main-window-border-color": tokens?.border,
-        "--main-window-radius": tokens ? `${tokens.radius}px` : undefined,
-      };
-      for (const [key, value] of Object.entries(properties)) {
-        if (body.style.getPropertyValue(key) === (value ?? "")) continue;
-        if (value) body.style.setProperty(key, value);
-        else body.style.removeProperty(key);
-      }
-    };
-    const applySelectedTheme = () => {
-      applyThemeClass(root, body, theme);
-      if (useBuiltInShell) {
-        if (body.dataset.dezirclipShell !== shell) body.dataset.dezirclipShell = shell;
-        body.toggleAttribute("data-shell-borderless", !showAppBorder);
-      } else if (import.meta.env.MODE !== "mygo") {
-        delete body.dataset.dezirclipShell;
-        delete body.dataset.shellMode;
-        delete body.dataset.shellPlatform;
-        body.removeAttribute("data-shell-borderless");
-      }
-    };
+    const applySelectedTheme = () => applyThemeClass(root, body, theme);
 
     const applyExplicitMode = (mode: "light" | "dark") => {
-      if (disposed) return;
-      applyModeClass(root, body, mode);
-      paintPortableShell(mode);
-      if (useBuiltInShell && body.dataset.shellMode !== mode) body.dataset.shellMode = mode;
+      if (!disposed) applyModeClass(root, body, mode);
     };
 
     const applySystemMode = async () => {
@@ -141,16 +109,11 @@ export const useSettingsApply = ({
         body.classList.toggle("windows-11", !!info?.is_windows_11);
         root.classList.toggle("linux", !!info?.is_linux);
         body.classList.toggle("linux", !!info?.is_linux);
-        if (useBuiltInShell) {
-          body.dataset.shellPlatform = info?.is_windows_11 ? "windows-11"
-            : info?.is_windows_10 ? "windows-10" : info?.is_linux ? "linux" : "";
-        }
       })
       .catch(() => {
         if (disposed) return;
         root.classList.remove("windows-10", "windows-11", "linux");
         body.classList.remove("windows-10", "windows-11", "linux");
-        if (useBuiltInShell) delete body.dataset.shellPlatform;
       });
     root.classList.toggle("hide-app-border", !showAppBorder);
     body.classList.toggle("hide-app-border", !showAppBorder);
