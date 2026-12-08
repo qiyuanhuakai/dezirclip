@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastemethod"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -241,27 +242,33 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 	busy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(key) })
 	draft := ui.NewSignal(saved.Peek())
 	ui.Watch(saved.Get, func(value, _ string) { draft.Set(value) })
+	commit := func(value string) {
+		previous := saved.Peek()
+		limit, valid := nativeBoundedNumber(value, minimum, maximum)
+		if !valid || limit == previous || n.preferenceUnavailable(key) {
+			draft.Set(previous)
+			return
+		}
+		draft.Set(limit)
+		n.savePreference(key, limit, 4*time.Second, func(ctx context.Context, epoch uint64) error {
+			return n.library.SetSetting(ctx, key, limit, epoch)
+		}, func(err error) {
+			if err != nil && draft.Peek() == limit {
+				draft.Set(saved.Peek())
+			}
+		})
+		n.syncSettingsView()
+	}
 	kit := n.mainKit()
 	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: key == "app.idle_destroy_seconds"}).
 		Style(nativeSettingReveal).Children(func() {
 		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), hint)
-		kit.SettingsNumberField(c, draft, label, busy.Get, func(value string) {
-			previous := saved.Peek()
-			limit, valid := nativeBoundedNumber(value, minimum, maximum)
-			if !valid || limit == previous || n.preferenceUnavailable(key) {
-				draft.Set(previous)
-				return
-			}
-			draft.Set(limit)
-			n.savePreference(key, limit, 4*time.Second, func(ctx context.Context, epoch uint64) error {
-				return n.library.SetSetting(ctx, key, limit, epoch)
-			}, func(err error) {
-				if err != nil && draft.Peek() == limit {
-					draft.Set(saved.Peek())
-				}
-			})
-			n.syncSettingsView()
-		}).Style(s.Width(112))
+		if recipe := n.portableFormKit(); recipe != nil {
+			recipe.CommitField(c, draft, controls.FieldOptions{Label: label}, busy.Get, commit).
+				Style(s.Width(112), s.TextAlign(s.End))
+			return
+		}
+		kit.SettingsNumberField(c, draft, label, busy.Get, commit).Style(s.Width(112))
 	})
 }
 

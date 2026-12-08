@@ -43,7 +43,7 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 }
 
 func (n *nativeMain) qrView(c *ui.Context, kit uikit.Kit, form *native.QRDialog) {
-	recipe := n.portableDialogKit()
+	recipe := n.portableFormKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.qr != form {
 			return
