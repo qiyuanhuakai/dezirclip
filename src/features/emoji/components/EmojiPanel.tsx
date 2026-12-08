@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
-import { CharacterTabs } from "@deziro/ui-react/components/EmojiPicker";
-import { SearchInput, Tabs, type TabOption } from "@deziro/ui-react/controls";
+import { SearchInput, Tabs, TabsView, type TabOption } from "@deziro/ui-react/controls";
 import { CharacterGrid } from "@deziro/ui-react/patterns";
 import { ThemeRoot } from "@deziro/ui-react/theme";
+import { Plus, X } from "lucide-react";
 import { captureFavoriteAccess, desktopResources } from "../../../shared/desktop/resources";
 import { copyHistorySelection } from "../../../shared/lib/copyHistorySelection";
 import { subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -17,7 +17,6 @@ import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabilities";
 import type { FavoriteFileDrop } from "../../app/hooks/useNativeFileDrop";
 import { open } from "../../../shared/desktop/dialog";
-import { EmojiAddTile, EmojiFavoritesPanel, EmojiFavoriteTile } from "@deziro/ui-react/components/EmojiFavoriteTiles";
 import { schedulePreview } from "../../../shared/lib/previewQueue";
 import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
 import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
@@ -265,6 +264,11 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
     setQuery(value);
     setLimit(characterPageSize);
   };
+  const emptyFavoritesTitle = hasFavorites ? undefined : t("emoji_empty");
+  const favoritesHint = t(hasFavorites ? "emoji_fav_tip" : "emoji_fav_hint");
+  const favoritesStatus = selectingImages ? t("common_loading") : favoriteImportFailed ? t("native_favorites_failed") : undefined;
+  const addFavoriteLabel = t("emoji_add_files") || "添加表情";
+  const dropFavoriteLabel = t("emoji_fav_drop");
   const activePanel = (
     <>
       {sendNotice !== "idle" && <div role="status">{t(sendNotice)}</div>}
@@ -282,12 +286,7 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
       </>}
 
       {activeTab === "favorites" && (
-        <EmojiFavoritesPanel
-          emptyTitle={hasFavorites ? undefined : t("emoji_empty")}
-          hint={t(hasFavorites ? "emoji_fav_tip" : "emoji_fav_hint")}
-          status={selectingImages ? t("common_loading") : favoriteImportFailed ? t("native_favorites_failed") : undefined}
-          dragging={isDragging}
-          dropLabel={t("emoji_fav_drop")}
+        <div className="emoji-fav-region"
           onClick={() => setDeleteTarget(null)}
           onContextMenu={(e) => {
             if ((e.target as HTMLElement).closest(".emoji-fav-card")) return;
@@ -308,28 +307,39 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
             void handleDomDropDataTransfer(e.dataTransfer);
           }}
         >
-            <EmojiAddTile label={t("emoji_add_files") || "添加表情"} disabled={selectingImages} onAdd={() => void handleSelectFiles()} />
-            {favorites.map((path) => {
-              const name = path.split(/[/\\]/).pop() || path;
-              const isDeleteVisible = deleteTarget === path;
-              return (
-                <EmojiFavoriteTile
-                  key={path}
-                  name={name}
-                  removeLabel={t("delete") || "删除"}
-                  removeVisible={isDeleteVisible}
-                  onRevealRemove={() => setDeleteTarget(path)}
-                  onRemove={() => {
+          <div className="emoji-content">
+            <div className="emoji-fav-grid">
+              <div className="emoji-fav-card emoji-fav-add">
+                <button type="button" className="emoji-fav-preview emoji-fav-add-btn" title={addFavoriteLabel}
+                  disabled={selectingImages} onClick={event => { event.stopPropagation(); void handleSelectFiles(); }}>
+                  <Plus size={18} /><span>{addFavoriteLabel}</span>
+                </button>
+              </div>
+              {favorites.map(path => {
+                const name = path.split(/[/\\]/).pop() || path;
+                return <div key={path} className="emoji-fav-card" data-delete-visible={deleteTarget === path} onContextMenu={event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDeleteTarget(path);
+                }}>
+                  <button type="button" className="btn-icon emoji-fav-remove" title={t("delete") || "删除"} onClick={event => {
+                    event.stopPropagation();
                     const access = captureFavoriteAccess();
                     if (access) void favoriteController.remove(path, access);
-                  }}
-                  onChoose={() => handleSend(path, "image")}
-                >
-                  <FavoriteImage path={path} name={name} generation={privacy.generation} />
-                </EmojiFavoriteTile>
-              );
-            })}
-        </EmojiFavoritesPanel>
+                  }}><X size={12} /></button>
+                  <button type="button" className="emoji-fav-preview" title={name} onClick={() => handleSend(path, "image")}>
+                    <FavoriteImage path={path} name={name} generation={privacy.generation} />
+                  </button>
+                </div>;
+              })}
+            </div>
+            {!isDragging && (emptyFavoritesTitle && !favoritesStatus ? <div className="emoji-fav-empty">
+              <div className="emoji-empty-title">{emptyFavoritesTitle}</div>
+              <div className="emoji-empty-desc">{favoritesHint}</div>
+            </div> : <div className="emoji-fav-tip" role={favoritesStatus ? "status" : undefined}>{favoritesStatus || favoritesHint}</div>)}
+          </div>
+          {isDragging && dropFavoriteLabel && <div className="emoji-fav-drop-hint" role="status">{dropFavoriteLabel}</div>}
+        </div>
       )}
     </>
   );
@@ -347,7 +357,10 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
   }
   return (
     <div className="emoji-panel">
-      <CharacterTabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs} />
+      <TabsView label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs}
+        listClassName="emoji-tabs" panelClassName="emoji-tab-panel" focusPanel={false}
+        renderTab={({ key, ...button }, selected) =>
+          <button key={key} {...button} className={`btn-icon emoji-tab${selected ? " active" : ""}`} />} />
     </div>
   );
 };
