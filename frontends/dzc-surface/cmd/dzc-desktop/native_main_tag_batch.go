@@ -175,10 +175,11 @@ func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTa
 			n.syncNativeView()
 		}
 	})
-	kit.Confirmation(c, dialog.open, uikit.ConfirmationOptions{
-		DialogViewOptions: uikit.DialogViewOptions{Title: n.text("tag_batch_delete_title"), CloseLabel: n.text("common_close"), Busy: n.tagActionBusy},
-		Message:           dialog.message, CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
-		Confirm: func() { n.deleteTagBatch(tags, dialog) },
+	n.nativeConfirmation(c, kit, dialog.open, uikit.EditorDialog, controls.ConfirmationOptions{
+		DialogOptions: controls.DialogOptions{Title: n.text("tag_batch_delete_title"), Busy: n.tagActionBusy},
+		CloseLabel:    n.text("common_close"), Message: dialog.message,
+		CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
+		OnConfirm: func() { n.deleteTagBatch(tags, dialog) },
 	})
 }
 

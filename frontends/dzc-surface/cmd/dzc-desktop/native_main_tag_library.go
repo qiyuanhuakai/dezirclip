@@ -469,10 +469,11 @@ func (n *nativeMain) tagEntryDeleteDialog(c *ui.Context, kit uikit.Kit, tags *na
 			n.closeTagEntryDeletion(tags, dialog)
 		}
 	})
-	kit.Confirmation(c, dialog.open, uikit.ConfirmationOptions{
-		DialogViewOptions: uikit.DialogViewOptions{Title: n.text("confirm_delete"), CloseLabel: n.text("common_close"), Busy: n.tagActionBusy},
-		Message:           n.text("confirm_delete_desc"), CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
-		Confirm: func() { n.confirmTagEntryDelete(tags, dialog) },
+	n.nativeConfirmation(c, kit, dialog.open, uikit.EditorDialog, controls.ConfirmationOptions{
+		DialogOptions: controls.DialogOptions{Title: n.text("confirm_delete"), Busy: n.tagActionBusy},
+		CloseLabel:    n.text("common_close"), Message: n.text("confirm_delete_desc"),
+		CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
+		OnConfirm: func() { n.confirmTagEntryDelete(tags, dialog) },
 	})
 }
 
