@@ -57,10 +57,10 @@ func (v backupView) password(value *ui.Signal[string], label, message string, di
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 		caption := ui.Text(label).Style(style.Wrap(true))
-		// The generic Field in the 0.6.2 Native SDK cannot mask its value.
-		edit := ui.TextInput(value).Password(true).Placeholder(placeholder).ReadOnly(disabled)
-		field := edit.Element.Label(label).LabelledBy(caption).Disabled(disabled).
-			Invalid(message != "").OnChange(onChange).Style(style.Width(style.Fill), style.Font(v.recipe.MonospaceFont()))
+		field := v.recipe.PasswordField(v.context, value, controls.FieldOptions{
+			Label: label, Placeholder: placeholder, Error: message,
+			ReadOnly: disabled, Disabled: disabled, Monospace: true,
+		}).LabelledBy(caption).OnChange(onChange).Style(style.Width(style.Fill))
 		if message != "" {
 			field.ErrorMessage(v.error(message))
 		}
