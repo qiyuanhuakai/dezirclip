@@ -5,9 +5,11 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -209,9 +211,11 @@ func (n *nativeMain) drawOCREngine(c *ui.Context, kit uikit.Kit) {
 		if current.loading {
 			retry = n.text("processing")
 		}
-		kit.CaptureEngineStatus(c, uikit.CaptureEngineStatusOptions{
-			Label: n.text("ocr_status_label"), Status: status, Available: available, Retry: retry,
-			Disabled: !current.canProbe || current.loading, OnRetry: probe,
+		kit.SettingsField(c, uikit.SettingsFieldOptions{}).Style(s.ColumnSpan(-1)).Children(func() {
+			kit.SettingsDetailLabel(c, n.text("ocr_status_label"))
+			patterns.StatusActions(status, available, func() {
+				kit.CompactSettingsAction(c, retry, !current.canProbe || current.loading).OnClick(probe)
+			})
 		})
 	})
 }

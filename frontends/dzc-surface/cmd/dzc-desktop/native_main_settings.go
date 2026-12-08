@@ -491,7 +491,9 @@ func (n *nativeMain) settingsHelpLabel(label string) string {
 var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
 func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
-	kit.CaptureSettingsHeading(c, n.text("capture_settings"))
+	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
+		kit.SettingsLabel(c, n.text("capture_settings")).Style(s.Wrap(true))
+	})
 	hint := nativeSettingsValue(n, n.screenshotSettingsHint)
 	ui.Show(func() bool { return hint.Get() == "" }, func() {
 		n.screenshotSettings(c, kit)
