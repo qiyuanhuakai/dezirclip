@@ -17,6 +17,7 @@ import { HistoryCardThemeScope } from "../../clipboard/components/historyCardThe
 import { useLegacyHistoryStyles } from "../../clipboard/hooks/useLegacyHistoryStyles";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import { portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
@@ -286,6 +287,7 @@ const AppMainContent = ({
   const legacyHistoryReady = useLegacyHistoryStyles(legacyHistory);
   const scopedHistory = !legacyHistory || !legacyHistoryReady;
   const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;
+  const builtinHistory = scopedHistory && isBuiltinTheme(theme);
   const historyMode = scopedHistory ? appearanceMode ?? getAppliedColorMode() : undefined;
   const historyMono = scopedHistory && recipe
     ? recipe.tokens.monospaceFontFamilies?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
@@ -307,7 +309,7 @@ const AppMainContent = ({
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
     settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
   const tagManager = tagManagerVisible ? <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
-    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={scopedTheme !== undefined}
+    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={portable !== undefined}
     tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview} onCompactModeChange={onCompactModeChange} /> : null;
 
   return (
@@ -315,11 +317,12 @@ const AppMainContent = ({
       <Suspense fallback={<div className="main-panel-view" />}>
         {tagManager && (
           <div className="main-panel-view history-theme" data-history-theme={historyTheme}
+            data-history-builtin={builtinHistory || undefined}
             data-history-mode={historyMode}
             data-action-theme={historyTheme} data-action-mode={historyMode}
             style={historyStyle}>
-            {scopedTheme && recipe
-              ? <ThemeRoot className="tag-manager-theme" theme={recipe}
+            {portable
+              ? <ThemeRoot className="tag-manager-theme" theme={portable}
                   overrides={{ fontSize: undefined }}>{tagManager}</ThemeRoot>
               : <OverlayHost>{tagManager}</OverlayHost>}
           </div>
@@ -375,6 +378,7 @@ const AppMainContent = ({
       <div
         className="list-view history-theme"
         data-history-theme={historyTheme}
+        data-history-builtin={builtinHistory || undefined}
         data-history-mode={historyMode}
         data-action-theme={historyTheme}
         data-action-mode={historyMode}

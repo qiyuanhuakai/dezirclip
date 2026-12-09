@@ -219,6 +219,58 @@
     --history-action-selected-ink: var(--history-ink);
   }
 
+  .history-theme[data-history-builtin][data-history-theme="macos"] .deziro-item-card[data-compact] .history-card-action {
+    backdrop-filter: var(--compact-btn-backdrop);
+    -webkit-backdrop-filter: var(--compact-btn-backdrop);
+  }
+
+  .history-theme[data-history-builtin]:is([data-history-theme="macos"], [data-history-theme="scifi"]) .history-card-action:active:not([aria-pressed="true"]) {
+    --history-action-pressed-shadow: var(--history-action-hover-shadow);
+  }
+
+  .history-theme[data-history-builtin]:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .deziro-item-card:not([data-compact]) {
+    --history-action-selected-shadow: var(--modern-btn-active-shadow);
+  }
+
+  .history-theme[data-history-builtin]:is([data-history-theme="mica"], [data-history-theme="acrylic"]) .deziro-item-card[data-compact] {
+    --history-action-fill: transparent;
+    --history-action-ink: var(--compact-btn-color);
+    --history-action-hover-fill: var(--compact-btn-hover-bg);
+    --history-action-hover-ink: var(--compact-btn-hover-color);
+    --history-action-hover-shadow: var(--compact-btn-hover-shadow);
+    --history-action-hover-position: var(--compact-btn-hover-transform);
+    --history-action-selected-fill: transparent;
+    --history-action-selected-ink: var(--accent-color);
+    --history-action-selected-shadow: var(--compact-btn-active-shadow);
+
+    & .history-card-action {
+      border: var(--compact-btn-border) !important;
+      backdrop-filter: var(--compact-btn-backdrop);
+      -webkit-backdrop-filter: var(--compact-btn-backdrop);
+    }
+
+    & .history-card-action[aria-pressed="true"] {
+      border: var(--compact-btn-active-border) !important;
+      --history-action-position: translate(2px, 2px);
+    }
+  }
+
+  .history-theme[data-history-builtin][data-history-theme="retro"] {
+    & .history-card-action[aria-pressed="true"] {
+      --history-action-position: var(--desktop-action-pressed-transform);
+    }
+
+    & .deziro-item-card[data-compact] {
+      --history-action-selected-shadow: 2px 2px color-mix(in srgb, var(--shadow-color) 65%, transparent);
+    }
+
+    & .deziro-item-card:not([data-compact]) {
+      --history-action-selected-border: var(--desktop-action-border);
+      --history-action-hover-shadow: var(--history-action-shadow);
+      --history-action-pressed-shadow: var(--history-action-shadow);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .history-theme[data-history-theme] :is(.deziro-item-card-actions, .history-card-action) {
       transition: none !important;
