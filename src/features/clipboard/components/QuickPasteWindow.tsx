@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, type PointerEvent } from "react";
+import { useState, useEffect, useRef, useCallback, type MouseEvent, type PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -32,6 +32,10 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
   const layerDrag = useRef<{ pointerId: number; x: number; y: number; revision: string } | null>(null);
   const applyPlacement = useCallback((placement: QuickPastePlacement) => {
     clearTimeout(ringLeaveTimer.current);
+    const focused = document.activeElement;
+    if (focused instanceof HTMLInputElement && focused.classList.contains("quick-paste-window__search-input")) {
+      focused.blur();
+    }
     placementRevision.current = placement.revision;
     ringDragging.current = false;
     layerDrag.current = null;
@@ -48,6 +52,15 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
     setDock(nextDock ?? "");
     controller.setRingSlots(nextDock ?? "", slots);
   }, [controller]);
+
+  const focusSearch = (event: MouseEvent<HTMLInputElement>) => {
+    const revision = placementRevision.current;
+    if (!event.nativeEvent.isTrusted || event.button !== 0 || revision === null) return;
+    const input = event.currentTarget;
+    void invoke("focus_quick_paste_search", { revision }).then(() => {
+      if (placementRevision.current === revision && input.isConnected) input.focus({ preventScroll: true });
+    }, error => console.warn("Could not focus quick paste search", error));
+  };
 
   useEffect(() => { setRingLayout(ring); }, [ring, setRingLayout]);
   const previewLabel = (entry: ClipboardEntry) => {
@@ -246,7 +259,6 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
             id: entry.id, label: previewLabel(entry), detail: entry.source_app, entry,
           }))}
           activeIndex={activeIndex}
-          autoFocus
           beforeQuery={<>
             <PrivacyStatusBanner t={t} scoped={scoped} />
             {manualPaste && <div role="status" className="quick-paste-window__hint">{t("quick_paste_copy_only")}</div>}
@@ -266,7 +278,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
             detail: "quick-paste-window__item-meta",
             empty: "quick-paste-window__empty",
           }}
-          inputAttributes={{ "data-testid": "quick-paste-search" }}
+          inputAttributes={{ "data-testid": "quick-paste-search", onClick: focusSearch }}
           listAttributes={{ "data-testid": "quick-paste-list" }}
           rowAttributes={{ "data-testid": "quick-paste-item" }}
           emptyAttributes={{ "data-testid": "quick-paste-empty" }}

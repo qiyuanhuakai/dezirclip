@@ -53,6 +53,7 @@ impl LayerApi {
 }
 
 const OVERLAY: c_int = 3;
+const KEYBOARD_NONE: c_int = 0;
 const KEYBOARD_EXCLUSIVE: c_int = 1;
 const KEYBOARD_ON_DEMAND: c_int = 2;
 const LEFT: c_int = 0;
@@ -140,8 +141,10 @@ impl LayerPanel {
 
     /// Must be called on the GTK main thread, before first presentation.
     pub(crate) fn prepare(webview: &tauri::WebviewWindow) -> Option<Self> {
-        let bind_ring_pointer = webview.label() == "quick-paste" && Self::existing(webview).is_none();
-        let panel = Self::initialize(webview, KEYBOARD_EXCLUSIVE)?;
+        let quick_paste = webview.label() == "quick-paste";
+        let bind_ring_pointer = quick_paste && Self::existing(webview).is_none();
+        let keyboard = if quick_paste { KEYBOARD_NONE } else { KEYBOARD_EXCLUSIVE };
+        let panel = Self::initialize(webview, keyboard)?;
         if bind_ring_pointer {
             use tauri::{Emitter, Manager};
             let app = webview.app_handle().clone();
@@ -161,8 +164,22 @@ impl LayerPanel {
                 }
                 gtk::glib::Propagation::Proceed
             });
+            let api = panel.api;
+            if unsafe { (api.protocol_version)() } >= 4 {
+                panel.window.connect_focus_in_event(move |window, _| {
+                    // Initial focus requires a compositor grant, but a user
+                    // who clicks another app must be able to leave the search.
+                    unsafe { (api.keyboard)(window.upcast_ref::<gtk::Window>().as_ptr(), KEYBOARD_ON_DEMAND) };
+                    gtk::glib::Propagation::Proceed
+                });
+            }
         }
         Some(panel)
+    }
+
+    pub(crate) fn set_quick_paste_keyboard(&self, enabled: bool) {
+        let keyboard = if enabled { KEYBOARD_EXCLUSIVE } else { KEYBOARD_NONE };
+        unsafe { (self.api.keyboard)(self.pointer(), keyboard) };
     }
 
     pub(crate) fn prepare_history(webview: &tauri::WebviewWindow) -> Option<Self> {
@@ -346,24 +363,6 @@ impl LayerPanel {
         unsafe {
             (self.api.margin)(window, LEFT, x);
             (self.api.margin)(window, TOP, y);
-        }
-    }
-
-    pub(crate) fn place_ring_tab(&self, x: i32, y: i32, width: i32, height: i32, tucked: bool) {
-        if tucked {
-            // KWin may retain the seat focus on a mapped layer when its
-            // interactivity changes. Unmap and restore on the same output.
-            let monitor = self.window.window().and_then(|surface| self.window.display().monitor_at_window(&surface));
-            self.window.hide();
-            if let Some(monitor) = monitor {
-                unsafe { (self.api.monitor)(self.pointer(), monitor.as_ptr()) };
-            }
-            unsafe { (self.api.keyboard)(self.pointer(), 0) };
-            self.place(x, y, width, height);
-            self.window.show();
-        } else {
-            unsafe { (self.api.keyboard)(self.pointer(), KEYBOARD_EXCLUSIVE) };
-            self.place(x, y, width, height);
         }
     }
 

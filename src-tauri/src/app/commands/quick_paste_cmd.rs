@@ -5,7 +5,7 @@
 //! paste one with a single click. It is distinct from the main window so the
 //! main clipboard list can stay hidden until the user explicitly opens it.
 //!
-//! Four commands are exposed:
+//! The overlay window lifecycle and entry delivery use these commands:
 //!
 //! - [`show_quick_paste`] — bring the overlay up near the current cursor and
 //!   hide the main window so it does not steal focus.
@@ -111,7 +111,8 @@ pub async fn show_quick_paste(app: AppHandle) -> Result<(), String> {
     if !app.state::<crate::app_state::SettingsState>().quick_paste_enabled.load(Ordering::Acquire) {return Err("QuickPasteDisabled".into());}
     let Some(ticket)=show_surface(&app,false).await? else {return Ok(());};
     tauri::async_runtime::spawn_blocking(move || {
-        crate::app::auxiliary_windows::with_window(&app, QUICK_PASTE_LABEL, |window, _created| {
+        crate::app::auxiliary_windows::with_window(&app, QUICK_PASTE_LABEL, |window, created| {
+            if created { bind_quick_paste_focus_loss(window); }
             show_quick_paste_window(&app, window,&ticket)
         })
     })
@@ -126,6 +127,7 @@ pub async fn toggle_quick_paste(app: AppHandle) -> Result<(), String> {
     let Some(ticket)=show_surface(&app,true).await? else {return Ok(());};
     tauri::async_runtime::spawn_blocking(move || {
         crate::app::auxiliary_windows::with_window(&app, QUICK_PASTE_LABEL, |window, created| {
+            if created { bind_quick_paste_focus_loss(window); }
             if !created && window.is_visible().unwrap_or(false) {
                 hide_quick_paste(app.clone())
             } else {
@@ -140,7 +142,7 @@ pub async fn toggle_quick_paste(app: AppHandle) -> Result<(), String> {
 async fn show_surface(app:&AppHandle,toggle:bool)->Result<Option<crate::app::surface_supervisor::SurfaceFallback>,String> {
     use crate::app::surface_supervisor::{self,SurfaceSupervisor};
     if dzc_platform::runtime::is_native_wayland() || !surface_supervisor::enabled(app) {
-        return Ok(Some(surface_supervisor::SurfaceFallback::original_tauri(app, surface_supervisor::route_ticket(app)).await?));
+        return Ok(Some(surface_supervisor::SurfaceFallback::original_tauri(surface_supervisor::route_ticket(app))?));
     }
     let manager=app.state::<SurfaceSupervisor>();
     let closing=toggle && manager.is_open();
@@ -200,7 +202,7 @@ fn show_quick_paste_window(app: &AppHandle, window: &tauri::WebviewWindow,ticket
             .map_err(|_| "QuickPasteRequestCancelled".to_string())??;
         #[cfg(target_os = "linux")]
         if !dzc_platform::runtime::is_native_wayland() {
-            finish_x11_presentation(app, window, ticket).await?;
+            wait_for_x11_visibility(app, window, ticket).await?;
         }
         Ok(())
     });
@@ -213,7 +215,7 @@ fn show_quick_paste_window(app: &AppHandle, window: &tauri::WebviewWindow,ticket
             // Expiry/context failure may clean this route, but a newer request
             // owns the reused label and must never be hidden by this callback.
             if crate::app::surface_supervisor::route_current(&handle, revision) {
-                let _ = window.set_focusable(false);
+                let _ = set_quick_paste_focusable(&window, false);
                 let _ = window.hide();
             }
         });
@@ -221,43 +223,12 @@ fn show_quick_paste_window(app: &AppHandle, window: &tauri::WebviewWindow,ticket
     result
 }
 
-/// Tao queues GTK visibility, but set_focus synchronously ignores a still-hidden
-/// window. Observe the real GTK state from the worker before one focus request.
-/// Every UI reply shares the original deadline; no blocking getter runs here.
+/// Tao queues GTK visibility. Wait for the passive window to map before asking
+/// its frontend to refresh for this presentation.
 #[cfg(target_os = "linux")]
-async fn finish_x11_presentation(app: &AppHandle, window: &tauri::WebviewWindow,
+async fn wait_for_x11_visibility(app: &AppHandle, window: &tauri::WebviewWindow,
     ticket: &crate::app::surface_supervisor::SurfaceFallback) -> Result<(), String> {
-    wait_for_quick_paste_state(app, window, ticket, false).await?;
-    let (send, receive) = tokio::sync::oneshot::channel();
-    let handle = app.clone();
-    let window = window.clone();
-    let ticket = ticket.clone();
-    let deadline = ticket.deadline();
-    let observed_window = window.clone();
-    let observed_ticket = ticket.clone();
-    app.run_on_main_thread(move || {
-        let result = (|| {
-            if send.is_closed() || !ticket.current(&handle)
-                || !window.is_visible().map_err(|error| error.to_string())? {
-                return Err("QuickPasteRequestCancelled".into());
-            }
-            if send.is_closed() || !ticket.current(&handle) { return Err("QuickPasteRequestCancelled".into()); }
-            crate::infrastructure::surface_focus::present_tauri_with_time(
-                &window, ticket.request_timestamp()?, deadline,
-                || !send.is_closed() && ticket.current(&handle))
-        })();
-        let _ = send.send(result);
-    }).map_err(|error| error.to_string())?;
-    tokio::time::timeout_at(tokio::time::Instant::from_std(deadline), receive)
-        .await.map_err(|_| "QuickPasteRequestCancelled".to_string())?
-        .map_err(|_| "QuickPasteRequestCancelled".to_string())??;
-    // A queued focus request is not an acknowledgement from the window manager.
-    wait_for_quick_paste_state(app, &observed_window, &observed_ticket, true).await
-}
-
-#[cfg(target_os = "linux")]
-async fn wait_for_quick_paste_state(app: &AppHandle, window: &tauri::WebviewWindow,
-    ticket: &crate::app::surface_supervisor::SurfaceFallback, focused: bool) -> Result<(), String> {
+    use gtk::prelude::WidgetExt;
     wait_for_native_presentation(ticket.deadline(), || {
         let (send, receive) = tokio::sync::oneshot::channel();
         let handle = app.clone();
@@ -268,10 +239,9 @@ async fn wait_for_quick_paste_state(app: &AppHandle, window: &tauri::WebviewWind
                 if send.is_closed() || !ticket.current(&handle) {
                     return Err("QuickPasteRequestCancelled".into());
                 }
-                let ready = window.is_visible().map_err(|error| error.to_string())?
-                    && (!focused || window.is_focused().map_err(|error| error.to_string())?);
+                let ready = window.gtk_window().map_err(|error| error.to_string())?.is_mapped();
                 if send.is_closed() || !ticket.current(&handle) { return Err("QuickPasteRequestCancelled".into()); }
-                if ready && focused { let _ = handle.emit_to(QUICK_PASTE_LABEL, "quick-paste-shown", ()); }
+                if ready { let _ = handle.emit_to(QUICK_PASTE_LABEL, "quick-paste-shown", ()); }
                 Ok(ready)
             })();
             let _ = send.send(result);
@@ -399,7 +369,7 @@ pub fn tuck_quick_paste_ring(
     };
     #[cfg(target_os = "linux")]
     if let Some(layer) = layer {
-        layer.place_ring_tab(target.x, target.y, target.width, target.height, tucked);
+        layer.place(target.x, target.y, target.width, target.height);
         *saved = expanded;
         return Ok(true);
     }
@@ -564,7 +534,7 @@ fn show_quick_paste_window_on_ui(
     if !copy_only {
         let _ = window.set_always_on_top(true);
     }
-    let _ = window.set_focusable(true);
+    set_quick_paste_focusable(window, false)?;
     if !ticket.current(app) {return Err("QuickPasteRequestCancelled".into());}
     crate::app::webview_memory::restore_window_memory(window, "quick-paste-show");
     if let Err(error) = window.show() {
@@ -581,9 +551,6 @@ fn show_quick_paste_window_on_ui(
     }
     #[cfg(target_os = "linux")]
     if !dzc_platform::runtime::is_native_wayland() { return Ok(()); }
-    if !layer_drag {
-        window.set_focus().map_err(|e| format!("Failed to focus quick-paste window: {e}"))?;
-    }
     // Tell the panel it is on screen.
     //
     // A capture is only pushed to the frontend while the main window is on
@@ -594,6 +561,116 @@ fn show_quick_paste_window_on_ui(
     // the database held the last time its webview was built.
     let _ = app.emit_to(QUICK_PASTE_LABEL, "quick-paste-shown", ());
     Ok(())
+}
+
+fn set_quick_paste_focusable(window: &tauri::WebviewWindow, focusable: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use crate::infrastructure::windows_ext::WindowExt;
+        use windows::Win32::Foundation::HWND;
+        let hwnd = HWND(window.hwnd().map_err(|error| error.to_string())?.0);
+        if focusable {
+            WindowExt::allow_activation(hwnd)?;
+        } else {
+            WindowExt::prevent_activation(hwnd)?;
+        }
+    }
+    window.set_focusable(focusable).map_err(|error| error.to_string())?;
+    // Parking can be initiated by a worker. A hidden layer releases focus on
+    // unmap; prepare() resets its keyboard mode before its next presentation.
+    #[cfg(target_os = "linux")]
+    if gtk::is_initialized_main_thread() {
+        use gtk::prelude::GtkWindowExt;
+        window.gtk_window().map_err(|error| error.to_string())?.set_focus_on_map(false);
+        if let Some(layer) = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(window) {
+            layer.set_quick_paste_keyboard(focusable);
+        }
+    }
+    Ok(())
+}
+
+fn bind_quick_paste_focus_loss(window: &tauri::WebviewWindow) {
+    let overlay = window.clone();
+    window.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Focused(false)) && !overlay.is_focused().unwrap_or(false) {
+            let _ = set_quick_paste_focusable(&overlay, false);
+        }
+    });
+}
+
+fn focus_quick_paste(window: &tauri::WebviewWindow) -> Result<(), String> {
+    if !window.is_visible().map_err(|error| error.to_string())? {
+        return Err("QuickPasteRequestCancelled".into());
+    }
+    if window.is_focused().unwrap_or(false) {
+        return Ok(());
+    }
+    set_quick_paste_focusable(window, true)?;
+    #[cfg(target_os = "linux")]
+    if crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(window).is_some() {
+        // Changing the keyboard mode asks the compositor for seat focus.
+        // Presenting a layer as a regular GTK toplevel can remap it.
+        return Ok(());
+    }
+    if let Err(error) = window.set_focus() {
+        let _ = set_quick_paste_focusable(window, false);
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn focus_quick_paste_search(window: tauri::WebviewWindow, revision: String) -> Result<(), String> {
+    if window.label() != QUICK_PASTE_LABEL {
+        return Err("QuickPasteWindowRequired".into());
+    }
+    let revision = revision.parse().map_err(|_| "QuickPasteRequestCancelled")?;
+    let app = window.app_handle();
+    if !crate::app::surface_supervisor::route_current(app, revision)
+        || crate::app::surface_supervisor::quick_paste_presentation(app).ring
+    {
+        return Err("QuickPasteRequestCancelled".into());
+    }
+    focus_quick_paste(&window)
+}
+
+#[cfg(target_os = "linux")]
+async fn focus_for_wayland_clipboard(window: &tauri::WebviewWindow, revision: u64) -> Result<(), String> {
+    let app = window.app_handle();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    let mut request_focus = true;
+    let result = wait_for_native_presentation(deadline, || {
+        let window = window.clone();
+        let (send, receive) = tokio::sync::oneshot::channel();
+        let request = std::mem::take(&mut request_focus);
+        let queued = app.run_on_main_thread(move || {
+            let result = (|| {
+                if send.is_closed() || !crate::app::surface_supervisor::route_current(window.app_handle(), revision)
+                    || !window.is_visible().unwrap_or(false) {
+                    return Err("QuickPasteRequestCancelled".into());
+                }
+                if request { focus_quick_paste(&window)?; }
+                window.is_focused().map_err(|error| error.to_string())
+            })();
+            let _ = send.send(result);
+        });
+        async move {
+            queued.map_err(|error| error.to_string())?;
+            receive.await.map_err(|_| "QuickPasteRequestCancelled".to_owned())?
+        }
+    }).await;
+    if result.is_err() { release_wayland_clipboard_focus(window, revision); }
+    result
+}
+
+#[cfg(target_os = "linux")]
+fn release_wayland_clipboard_focus(window: &tauri::WebviewWindow, revision: u64) {
+    let overlay = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if crate::app::surface_supervisor::route_current(overlay.app_handle(), revision) {
+            let _ = set_quick_paste_focusable(&overlay, false);
+        }
+    });
 }
 
 /// Park the quick-paste overlay for reuse until the configured idle timeout.
@@ -609,11 +686,11 @@ pub(crate) fn hide_tauri_quick_paste(app: &AppHandle) -> Result<(), String> {
     match app.get_webview_window(QUICK_PASTE_LABEL) {
         Some(window) => {
             crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
-            let _ = window.set_focusable(false);
             crate::app::webview_memory::lower_window_memory(&window, "quick-paste-hide");
             window
                 .hide()
                 .map_err(|e| format!("Failed to hide quick-paste window: {e}"))?;
+            let _ = set_quick_paste_focusable(&window, false);
             Ok(())
         }
         None => Ok(()),
@@ -690,9 +767,22 @@ pub async fn paste_quick_paste_selection(
     // The paste pipeline hides the overlay before it returns to its caller.
     crate::app::auxiliary_windows::record_activity(QUICK_PASTE_LABEL);
     if foreground {
-        clipboard_ops::copy_foreground_clipboard_entry(
-            window, entry_id, expected_host_instance_id, None, with_format, None,
-        ).await?;
+        #[cfg(target_os = "linux")]
+        let temporary_focus = if window.is_focused().unwrap_or(false) {
+            None
+        } else {
+            let revision = presentation_revision.ok_or("QuickPasteRequestCancelled")?;
+            focus_for_wayland_clipboard(&window, revision).await?;
+            Some(revision)
+        };
+        let delivery = clipboard_ops::copy_foreground_clipboard_entry(
+            window.clone(), entry_id, expected_host_instance_id, None, with_format, None,
+        ).await;
+        #[cfg(target_os = "linux")]
+        if delivery.is_err() {
+            if let Some(revision) = temporary_focus { release_wayland_clipboard_focus(&window, revision); }
+        }
+        delivery?;
         require_presentation()?;
         #[cfg(target_os = "linux")]
         if let Some((instance, epoch)) = queue_state {
@@ -745,7 +835,7 @@ mod tests {
             observations.set(observations.get() + 1);
             std::future::ready(Ok(observations.get() == 2))
         })).unwrap();
-        assert_eq!(observations.get(), 2, "queued show alone must not authorize focus");
+        assert_eq!(observations.get(), 2, "a queued show is not native visibility");
     }
 
     #[test]
