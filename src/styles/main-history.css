@@ -224,7 +224,7 @@
     -webkit-backdrop-filter: var(--compact-btn-backdrop);
   }
 
-  .history-theme[data-history-builtin]:is([data-history-theme="macos"], [data-history-theme="scifi"]) .history-card-action:active:not([aria-pressed="true"]) {
+  .history-theme[data-history-builtin]:is([data-history-theme="macos"], [data-history-theme="scifi"]) .history-card-action:hover:active:not([aria-pressed="true"]) {
     --history-action-pressed-shadow: var(--history-action-hover-shadow);
   }
 
@@ -251,7 +251,24 @@
 
     & .history-card-action[aria-pressed="true"] {
       border: var(--compact-btn-active-border) !important;
+    }
+  }
+
+  .history-theme[data-history-builtin]:is([data-history-theme="retro"], [data-history-theme="mica"], [data-history-theme="acrylic"]) .deziro-item-card[data-compact] {
+    --history-action-pressed-shadow: var(--history-action-shadow);
+
+    & .history-card-action:not(:disabled):hover {
+      --history-action-pressed-position: var(--history-action-hover-position);
+      --history-action-pressed-shadow: var(--history-action-hover-shadow);
+    }
+
+    & .history-card-action[aria-pressed="true"] {
       --history-action-position: translate(2px, 2px);
+      --history-action-pressed-shadow: var(--history-action-selected-shadow);
+    }
+
+    & .history-card-action[aria-pressed="true"]:not(:disabled):hover {
+      --history-action-position: var(--history-action-hover-position);
     }
   }
 
@@ -261,6 +278,7 @@
     }
 
     & .deziro-item-card[data-compact] {
+      --history-action-hover-ink: var(--compact-btn-hover-color);
       --history-action-selected-shadow: 2px 2px color-mix(in srgb, var(--shadow-color) 65%, transparent);
     }
 
