@@ -43,7 +43,7 @@ func dockingAvailable() bool {
 	return !nativeWaylandRequested() || platform.SupportsLayerOutput()
 }
 
-func showDockedMain(w *mygo.Window, bounds mygo.Rectangle) {
+func showDockedMain(w *mygo.Window, bounds mygo.Rectangle, _ bool) {
 	display := mygo.Screen.DisplayMatching(bounds)
 	point := mygo.Point{X: bounds.X, Y: bounds.Y}
 	if nativeWaylandRequested() {

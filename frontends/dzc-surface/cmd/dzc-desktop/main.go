@@ -244,6 +244,7 @@ func run() error {
 		options.Content = ui.View(native.view)
 		win := mygo.NewWindow(options)
 		native.window = win
+		shell.passivePointer = platform.EnablePassivePointer(win)
 		if platform.NativeWayland() {
 			go func() {
 				probe, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -281,7 +282,7 @@ func run() error {
 		preview.main = win
 		dock := &shell.dock
 		dock.window, dock.preview, dock.history = win, preview, history
-		dock.show = func() { shell.requestShow(win, false, true) }
+		dock.show = func() { shell.requestShow(win, false, true, false) }
 		dock.observeWaylandMoves()
 		dock.configure(settings.EdgeDocking == "true")
 		win.OnBlur(func() {
@@ -403,7 +404,7 @@ func run() error {
 		history.target.Capture(ctx)
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
-		shell.requestShow(win, platform.NativeWayland(), false)
+		shell.requestShow(win, platform.NativeWayland(), false, false)
 		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()
 			size := platform.ScaledSize(width, height, mainWindowScale(win))
@@ -500,7 +501,7 @@ func run() error {
 					mygo.RunOnMain(func() { win.Close() })
 					continue
 				}
-				if command == "toggle" && platform.WindowFocused(win) {
+				if command == "toggle" && (platform.WindowFocused(win) || shell.passivePointer && win.IsVisible()) {
 					mygo.RunOnMain(func() { shell.hideMain(win) })
 					continue
 				}
@@ -519,7 +520,7 @@ func run() error {
 							if command == "settings" {
 								native.openSettings()
 							}
-							shell.requestShow(win, reposition, false)
+							shell.requestShow(win, reposition, false, command == "settings" || command == "search")
 							// Wake preparation retires temporary search from the previous presentation.
 							if command == "search" {
 								native.showSettings, native.showEmoji = false, false

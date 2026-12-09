@@ -50,6 +50,7 @@ func (p *Panel) prepareDesktopWindow() {
 	p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 快速粘贴", Width: 560, Height: 440,
 		MinWidth: ringTabThickness, MinHeight: ringTabThickness,
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, DisableShadow: p.ringLayout, Content: ui.View(p.view)})
+	p.passivePointer = platform.EnablePassivePointer(p.window)
 	p.applyMaterial()
 	window := p.window
 	window.OnMove(func() { p.scheduleRingDock(window) })
@@ -250,8 +251,12 @@ func (p *Panel) openDesktop(request uint64, shortcut string) {
 			p.syncRingGeometry()
 			p.syncScene()
 			p.local.shown = time.Now()
-			p.window.Show()
-			p.window.Focus()
+			if p.passivePointer {
+				p.window.ShowInactive()
+			} else {
+				p.window.Show()
+				p.window.Focus()
+			}
 			if host != nil {
 				p.watchDesktopDisplay(host, ticket)
 			}

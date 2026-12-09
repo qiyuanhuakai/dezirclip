@@ -361,6 +361,7 @@ func (n *nativeMain) openPrivacyFeedback(row protocol.DesktopEntry, generation u
 	if confirmation == nil {
 		return
 	}
+	n.focusForInteraction()
 	n.resetPreviewSelection()
 	n.notice = ""
 	session, library := n.session, n.library

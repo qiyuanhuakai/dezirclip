@@ -93,6 +93,14 @@ func (n *nativeMain) activateSelectedHistory() {
 	n.selectedAction(history.Paste)
 }
 
+// The history pane remains passive on Windows. An explicit action that
+// requires keyboard input or foreground-protected content can activate it.
+func (n *nativeMain) focusForInteraction() {
+	if n.shell != nil && n.shell.passivePointer && n.window != nil && n.window.IsVisible() && !n.window.IsFocused() {
+		n.window.Focus()
+	}
+}
+
 func (n *nativeMain) selectedAction(action history.RowAction) {
 	if row, ok := n.selectedEntry(); ok {
 		n.rowAction(row, n.history.Generation(), action)

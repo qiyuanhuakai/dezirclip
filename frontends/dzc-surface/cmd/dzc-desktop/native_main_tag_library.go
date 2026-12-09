@@ -134,6 +134,7 @@ func (n *nativeMain) openTagLibrary() {
 	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating {
 		return
 	}
+	n.focusForInteraction()
 	n.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Open()}
 	n.tagSuggestions.dismiss()
 	if n.selectInitialTag() {

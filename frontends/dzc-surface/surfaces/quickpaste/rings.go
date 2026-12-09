@@ -64,7 +64,9 @@ func (p *Panel) scheduleRingDock(window *mygo.Window) {
 			}
 			if p.ringDragBlur {
 				p.ringDragBlur = false
-				window.Focus()
+				if !p.passivePointer {
+					window.Focus()
+				}
 			}
 			bounds := window.ContentBounds()
 			x, y := ringGripOrigin(float32(bounds.Width), float32(bounds.Height), p.ringDock)

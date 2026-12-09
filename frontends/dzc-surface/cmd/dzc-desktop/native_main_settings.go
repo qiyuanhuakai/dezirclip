@@ -54,6 +54,7 @@ func (n *nativeMain) syncSettingsView() {
 const nativeSplitWidth = 560
 
 func (n *nativeMain) openSettings() {
+	n.focusForInteraction()
 	if n.showSettings {
 		return
 	}

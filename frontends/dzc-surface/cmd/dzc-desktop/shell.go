@@ -25,6 +25,8 @@ type DesktopShell struct {
 	pointerPositioning uint64    // The pending probe belongs to this reveal request.
 	refreshMemory      func()
 	nativePrepare      func(uint64)
+	passivePointer     bool
+	focusOnResume      bool
 	keepMainAlive      func() bool
 	idleCloseDelay     func() (time.Duration, bool)
 	dock               edgeDock

@@ -37,10 +37,19 @@ function windowsPatches(source) {
 		return
 	}
 	var pt point`);
+  surface = replacePatch(surface, 'func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() {',
+    'func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() || s.w.passivePointer && !s.w.IsFocused() {');
 
   const windowFile = 'internal/windows/window.go';
   let window = source(windowFile, '179097c8f0d1e8e5b7f7596b954d54be39cb01bbd1710b362013ff721a88e871');
-  window = replacePatch(window, '\tparent *window\n', '\tparent *window\n\tdragCursor uintptr\n');
+  window = replacePatch(window, '\tparent *window\n', '\tparent *window\n\tdragCursor uintptr\n\tpassivePointer bool\n');
+  window = replacePatch(window, 'if m == wmMouseActivate && !w.focusable() {',
+    'if m == wmMouseActivate && (!w.focusable() || w.passivePointer && !w.IsFocused()) {');
+  window = replacePatch(window, 'func (w *window) focusable() bool {', `func (w *window) SetPassivePointer() {
+	w.passivePointer = true
+}
+
+func (w *window) focusable() bool {`);
   window = replacePatch(window, '\tcase wmMove:\n', `\tcase 0x0216: // WM_MOVING
 		if w.dragCursor != 0 {
 			procSetCursor.Call(w.dragCursor)
@@ -269,7 +278,7 @@ func (w *window) applyLayerMove(dx, dy int) {
     ['internal/linux/dezirclip_relative_pointer.go', Buffer.from(relativeSource)]];
 }
 
-function layerMoveObserver(source) {
+function windowPolicies(source) {
   const file = 'window.go';
   const window = replacePatch(source(file, 'fa874340b0bf1586542e401a5d7e5ada3c1d87d6d010441d115638e52129a630'),
     'func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }',
@@ -281,6 +290,18 @@ func (w *Window) SetLayerMoveEnded(fn func()) bool {
 	return get(w, func(native platform.Window) bool {
 		layer, ok := native.(interface{ SetLayerMoveEnded(func()) bool })
 		return ok && layer.SetLayerMoveEnded(fn)
+	})
+}
+
+// SetPassivePointer keeps mouse presses from activating an inactive window.
+// The window still receives mouse events and can be focused explicitly.
+func (w *Window) SetPassivePointer() bool {
+	return get(w, func(native platform.Window) bool {
+		passive, ok := native.(interface{ SetPassivePointer() })
+		if ok {
+			passive.SetPassivePointer()
+		}
+		return ok
 	})
 }`);
   return [file, Buffer.from(window)];
@@ -358,7 +379,7 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
     if (sha256(bytes) !== digest) throw new Error(`Unreviewed MyGo source: ${path}`);
     return bytes.toString('utf8');
   }
-  const changes = new Map([layerMoveObserver(verifiedSource),
+  const changes = new Map([windowPolicies(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
     ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
     disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource)]);

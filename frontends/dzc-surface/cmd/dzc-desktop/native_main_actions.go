@@ -22,6 +22,7 @@ func (n *nativeMain) hideWindow() {
 
 func (n *nativeMain) openClearHistory() {
 	if n.session != nil && !n.mutating && n.history.RequestClear() {
+		n.focusForInteraction()
 		n.resetPreviewSelection()
 	}
 }

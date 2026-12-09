@@ -21,6 +21,7 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 	if reveal && !n.canUseProtectedRow(row) {
 		return
 	}
+	n.focusForInteraction()
 	n.resetPreviewSelection()
 	n.notice = ""
 	session, state := n.session, n.history.State()
