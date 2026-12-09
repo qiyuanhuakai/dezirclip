@@ -104,3 +104,92 @@ func TestWindowTargetDoesNotRetryAfterDispatchFailure(t *testing.T) {
 		t.Fatalf("recaptured target failed: claimed=%v error=%v", claimed, err)
 	}
 }
+
+type foregroundTestHost struct {
+	testWindowTargetHost
+	target          protocol.WindowsPasteTarget
+	paste           protocol.DesktopCopyParams
+	lookups, pastes int
+	afterLookup     func()
+}
+
+func (h *foregroundTestHost) Call(ctx context.Context, method protocol.Method, params any, schema string, dst any) error {
+	switch method {
+	case protocol.MethodDesktopPasteTarget:
+		h.lookups++
+		dst.(*protocol.QueueTarget).Windows = &h.target
+		if h.afterLookup != nil {
+			h.afterLookup()
+		}
+		return nil
+	case protocol.MethodDesktopWindowPaste:
+		h.pastes++
+		h.paste = params.(protocol.DesktopCopyParams)
+		dst.(*protocol.OperationResult).Performed = true
+		return nil
+	default:
+		return h.testWindowTargetHost.Call(ctx, method, params, schema, dst)
+	}
+}
+
+func TestForegroundSelectionUsesCurrentBWithoutRestoringStaleA(t *testing.T) {
+	const editorB = 20
+	for _, scenario := range []struct {
+		name          string
+		reported      string
+		change        bool
+		invalidate    bool
+		wantDelivered bool
+	}{
+		{name: "only current B is passed to the Host", reported: "20", wantDelivered: true},
+		{name: "Host reported a different editor", reported: "30"},
+		{name: "foreground changed after lookup", reported: "20", change: true},
+		{name: "event authority invalidated during lookup", reported: "20", invalidate: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			previous := &testWindowTargetHost{}
+			current := &foregroundTestHost{target: protocol.WindowsPasteTarget{
+				Hwnd: scenario.reported, RootHwnd: scenario.reported, Pid: 200, ThreadId: 201, CreationTime100ns: "99",
+			}}
+			connections := []windowTargetConnection{previous, current}
+			target := &WindowTarget{open: func(context.Context) (windowTargetConnection, error) {
+				if len(connections) == 0 {
+					return nil, errors.New("must not retry with another Host connection")
+				}
+				conn := connections[0]
+				connections = connections[1:]
+				return conn, nil
+			}}
+			t.Cleanup(target.Close)
+			if err := target.Capture(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			foreground := uintptr(editorB)
+			current.afterLookup = func() {
+				if scenario.change {
+					foreground = 30
+				}
+				if scenario.invalidate {
+					target.Invalidate()
+				}
+			}
+			params := protocol.DesktopCopyParams{Id: 7, ServiceInstanceId: "synthetic", ExpectedEpoch: 4, Paste: true}
+			send := target.ForegroundSelection(editorB, func() uintptr { return foreground })
+			err := send(t.Context(), params)
+			if scenario.wantDelivered {
+				if err != nil || current.pastes != 1 || current.paste.ExpectedPasteTarget != &current.target ||
+					current.paste.Id != params.Id || current.paste.ExpectedEpoch != params.ExpectedEpoch {
+					t.Fatalf("current paste did not preserve the exact target and selection: %+v, error=%v", current.paste, err)
+				}
+			} else if !errors.Is(err, errForegroundChanged) || current.pastes != 0 {
+				t.Fatalf("changed target dispatched a paste: count=%d error=%v", current.pastes, err)
+			}
+			if !previous.closed || previous.selection != 0 || current.selection != 0 || current.lookups != 1 || !current.closed {
+				t.Fatalf("foreground route reused the old handoff: previous=%+v current=%+v", previous, current)
+			}
+			if err := send(t.Context(), params); !errors.Is(err, errForegroundChanged) {
+				t.Fatalf("gesture could be reused: %v", err)
+			}
+		})
+	}
+}

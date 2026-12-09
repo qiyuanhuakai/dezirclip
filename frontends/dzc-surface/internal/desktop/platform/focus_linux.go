@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
+func ExternalForeground() uintptr { return 0 }
+
 // A resident's X11 keyboard grab temporarily clears the renderer's GTK
 // active flag. The window manager's active window remains stable.
 var x11MainActive = sync.OnceValue(func() func(uintptr) (bool, bool) {

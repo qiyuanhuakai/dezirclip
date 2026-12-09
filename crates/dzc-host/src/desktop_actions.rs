@@ -383,14 +383,40 @@ impl Host {
     pub(crate) fn paste_from_window(&self, session: &Session, request: DesktopCopyParams) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         session.require(Permission::ClipboardPaste)?;
-        if !request.paste || request.expected_paste_target.is_some() || request.id == 0 {
+        if !request.paste || request.id == 0 {
             return Err(WireErrorCode::InvalidRequest);
         }
         let state = self.snapshot()?;
         if state.privacy_epoch != request.expected_epoch { return Err(WireErrorCode::PrivacyEpochChanged); }
-        let input = self.take_window_target(session)?;
+        let input = match request.expected_paste_target.as_ref() {
+            None => self.take_window_target(session)?,
+            Some(target) => self.current_window_target(session, target)?,
+        };
         if !crate::same_surface_state(&state, &self.snapshot()?) { return Err(WireErrorCode::HistoryRevisionChanged); }
         self.desktop_copy_bound(session, request, Some((input, state)))
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn current_window_target(&self, session: &Session, target: &WindowsPasteTarget) -> Result<dzc_platform::runtime::QueueInputTarget, WireErrorCode> {
+        #[cfg(target_os = "windows")]
+        {
+            use dzc_platform::{ipc::ProcessExit, runtime::QueueInputTarget};
+            // A current-window request cannot restore or reuse a cached destination.
+            *session.window_target.lock().map_err(|_| WireErrorCode::Unavailable)? = None;
+            let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
+            let peer_pid = peer.pid().ok_or(WireErrorCode::PermissionDenied)?;
+            let observer = ProcessExit::open(peer).map_err(|_| WireErrorCode::Unavailable)?;
+            if target.pid == peer_pid || observer.shares_executable(target.pid).map_err(|_| WireErrorCode::Unavailable)? {
+                return Err(WireErrorCode::Unavailable);
+            }
+            QueueInputTarget::prepare(&QueueTarget { windows: Some(target.clone()), x11: None, wayland: None })
+                .map_err(|_| WireErrorCode::Unavailable)
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let _ = (session, target);
+            Err(WireErrorCode::InvalidRequest)
+        }
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -805,6 +831,36 @@ mod queue_completion_tests {
     }
     fn used(id:i64,state:&RuntimeState)->Value {
         serde_json::json!({"id":id,"service_instance_id":state.service_instance_id,"expected_epoch":state.privacy_epoch,"reveal":false,"action":"used"})
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn current_window_paste_rejects_the_desktop_peer_before_copying() {
+        let original = crate::fixtures::synthetic_host();
+        let actions = Arc::new(Actions::default());
+        let host = Host::new(crate::HostOptions {
+            mode: HostMode::Service,
+            history: original.history.clone(),
+            directory: original.directory.clone(),
+            actions: actions.clone(),
+        }).unwrap();
+        let mut owner = session(&host, ClientRole::Desktop);
+        let peer = dzc_platform::ipc::current_identity().unwrap();
+        let mut target = crate::fixtures::windows_target();
+        target.pid = peer.pid().unwrap();
+        owner.peer = Some(peer);
+        let state = host.snapshot().unwrap();
+        let response = call(&host, &owner, Method::DesktopWindowPaste, serde_json::json!({
+            "id": 1,
+            "service_instance_id": state.service_instance_id,
+            "expected_epoch": state.privacy_epoch,
+            "reveal": false,
+            "paste": true,
+            "expected_paste_target": target,
+        }));
+        assert_eq!(response.error.unwrap().code, WireErrorCode::Unavailable);
+        assert_eq!(actions.copies.load(Ordering::SeqCst), 0);
+        assert_eq!(actions.pastes.load(Ordering::SeqCst), 0);
     }
 
     #[cfg(target_os = "linux")]

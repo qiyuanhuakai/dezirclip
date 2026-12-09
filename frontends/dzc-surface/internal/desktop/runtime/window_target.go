@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"net"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -10,6 +12,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
+
+var errForegroundChanged = errors.New("paste foreground changed")
 
 type windowTargetConnection interface {
 	Call(context.Context, protocol.Method, any, string, any) error
@@ -92,6 +96,54 @@ func (t *WindowTarget) PasteSelection(ctx context.Context, params protocol.Deskt
 	return t.paste(func(host windowTargetConnection) error {
 		return host.PasteWindowSelection(ctx, params)
 	})
+}
+
+// ForegroundSelection binds one direct click in a passive window. The local
+// handle can only reject a changed destination; the Host supplies the complete
+// identity and must still verify it before sending input.
+func (t *WindowTarget) ForegroundSelection(hwnd uintptr, foreground func() uintptr) func(context.Context, protocol.DesktopCopyParams) error {
+	generation := t.generation.Load()
+	return func(ctx context.Context, params protocol.DesktopCopyParams) error {
+		t.mu.Lock()
+		accepted := !t.closed && t.generation.CompareAndSwap(generation, generation+1)
+		if accepted {
+			t.closeConnection()
+		}
+		t.mu.Unlock()
+		if !accepted {
+			return errForegroundChanged
+		}
+		if hwnd == 0 || foreground() != hwnd {
+			return errForegroundChanged
+		}
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		host, err := t.open(ctx)
+		if err != nil {
+			return err
+		}
+		defer host.Close()
+		scope := protocol.LibraryStateParams{ServiceInstanceId: params.ServiceInstanceId, ExpectedEpoch: params.ExpectedEpoch}
+		var target protocol.QueueTarget
+		if err := host.Call(ctx, protocol.MethodDesktopPasteTarget, scope, "QueueTarget", &target); err != nil {
+			return err
+		}
+		if target.Windows == nil || target.Windows.Hwnd != strconv.FormatUint(uint64(hwnd), 10) ||
+			foreground() != hwnd || t.generation.Load() != generation+1 {
+			return errForegroundChanged
+		}
+		// This request cannot restore focus. The Host rechecks the supplied
+		// identity at preparation and delivery and retains the configured paste method.
+		params.ExpectedPasteTarget = target.Windows
+		var result protocol.OperationResult
+		if err := host.Call(ctx, protocol.MethodDesktopWindowPaste, params, "OperationResult", &result); err != nil {
+			return err
+		}
+		if !result.Performed {
+			return client.ErrProtocol
+		}
+		return nil
+	}
 }
 
 func (t *WindowTarget) PasteEmoji(ctx context.Context, params protocol.WindowEmojiParams) (bool, error) {

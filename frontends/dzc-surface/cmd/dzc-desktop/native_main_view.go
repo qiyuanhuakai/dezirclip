@@ -554,9 +554,13 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 		n.hover.reset()
 		n.closePreview()
 	})
+	var pasteForeground historyPasteSelection
+	passivePointer := n.shell != nil && n.shell.passivePointer && n.window != nil
 	options.Activate = n.viewAction(func() {
+		paste := pasteForeground
+		pasteForeground = nil
 		if !n.fileGesture.takeClick(row.Id) {
-			n.rowAction(row, generation, history.Paste)
+			n.rowActionWithPaste(row, generation, history.Paste, paste)
 			n.resetPreviewSelection()
 		}
 	})
@@ -580,6 +584,30 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 		n.pinDropTarget(c, card, row, generation)
 	}
 	n.entryMenu(c, kit, card, row, generation)
+	if passivePointer {
+		var pressed bool
+		var foreground uintptr
+		card.OnPointer(func(event ui.PointerEvent) {
+			if event.Button != 0 {
+				return
+			}
+			switch event.Kind {
+			case ui.PointerPress:
+				pressed = !platform.WindowFocused(n.window)
+				foreground = platform.ExternalForeground()
+			case ui.PointerRelease:
+				if pressed {
+					pasteForeground = n.actions.target.ForegroundSelection(foreground, platform.ExternalForeground)
+					// The card's click follows this release in the same input turn.
+					c.Post(func() { pasteForeground = nil })
+				}
+				pressed = false
+			case ui.PointerCancel:
+				pressed = false
+				pasteForeground = nil
+			}
+		})
+	}
 	if nativeFileCard(row) && contentVisible {
 		card.OnPointer(func(event ui.PointerEvent) { n.fileCardPointer(event, row, generation) })
 	}

@@ -488,7 +488,7 @@ func (n *nativeMain) confirmTagEntryDelete(tags *nativeTagLibrary, dialog *nativ
 		n.syncNativeView()
 		return
 	}
-	n.startRowAction(dialog.ref, history.Delete, false, true)
+	n.startRowAction(dialog.ref, history.Delete, false, true, nil)
 	n.syncNativeView()
 }
 

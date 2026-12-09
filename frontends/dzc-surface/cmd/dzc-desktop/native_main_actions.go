@@ -14,6 +14,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
+type historyPasteSelection func(context.Context, protocol.DesktopCopyParams) error
+
 func (n *nativeMain) hideWindow() {
 	if n.window != nil {
 		n.shell.hideMain(n.window)
@@ -48,8 +50,16 @@ func (n *nativeMain) clearHistory(confirmation *history.ClearConfirmation) {
 }
 
 func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, action history.RowAction) {
+	n.rowActionWithPaste(row, generation, action, nil)
+}
+
+func (n *nativeMain) rowActionWithPaste(row protocol.DesktopEntry, generation uint64, action history.RowAction, paste historyPasteSelection) {
 	ref := n.history.Reference(row.Id, generation)
 	if !n.history.IsCurrent(ref) || n.session == nil || n.mutating || n.history.Failed() {
+		return
+	}
+	if paste == nil && (action == history.Paste || action == history.PasteFormatted) &&
+		n.shell != nil && n.shell.passivePointer && n.window != nil && !platform.WindowFocused(n.window) {
 		return
 	}
 	reveal := nativeConcealed(row) && action.NeedsContent()
@@ -58,10 +68,10 @@ func (n *nativeMain) rowAction(row protocol.DesktopEntry, generation uint64, act
 		n.syncNativeView()
 		return
 	}
-	n.startRowAction(ref, action, reveal, false)
+	n.startRowAction(ref, action, reveal, false, paste)
 }
 
-func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowAction, reveal, confirmedDelete bool) {
+func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowAction, reveal, confirmedDelete bool, paste historyPasteSelection) {
 	session := n.session
 	if session == nil || n.mutating {
 		return
@@ -80,6 +90,17 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 	entries := historyhost.NewEntries(n.library.owner)
 	ports := entries.Ports()
 	ports.Copy = n.copyHistoryEntry
+	if paste != nil {
+		ports.Copy = func(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
+			if !params.Paste {
+				return n.copyHistoryEntry(ctx, params)
+			}
+			if err := paste(ctx, params); err != nil {
+				return "", err
+			}
+			return "completed", nil
+		}
+	}
 	ports.CanAutoPaste = n.canAutoPaste
 	ports.PasteCurrent = n.pasteHistoryClipboard
 	ports.VerifyDeletion = func(ctx context.Context, scope protocol.LibraryStateParams) error {
