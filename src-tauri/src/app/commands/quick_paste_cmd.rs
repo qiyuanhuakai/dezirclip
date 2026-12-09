@@ -582,8 +582,10 @@ fn set_quick_paste_focusable(window: &tauri::WebviewWindow, focusable: bool) -> 
     if gtk::is_initialized_main_thread() {
         use gtk::prelude::GtkWindowExt;
         window.gtk_window().map_err(|error| error.to_string())?.set_focus_on_map(false);
-        if let Some(layer) = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(window) {
-            layer.set_quick_paste_keyboard(focusable);
+        if !focusable {
+            if let Some(layer) = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(window) {
+                layer.set_quick_paste_keyboard(false, false);
+            }
         }
     }
     Ok(())
@@ -598,7 +600,7 @@ fn bind_quick_paste_focus_loss(window: &tauri::WebviewWindow) {
     });
 }
 
-fn focus_quick_paste(window: &tauri::WebviewWindow) -> Result<(), String> {
+fn focus_quick_paste(window: &tauri::WebviewWindow, #[cfg(target_os = "linux")] search: bool) -> Result<(), String> {
     if !window.is_visible().map_err(|error| error.to_string())? {
         return Err("QuickPasteRequestCancelled".into());
     }
@@ -607,9 +609,10 @@ fn focus_quick_paste(window: &tauri::WebviewWindow) -> Result<(), String> {
     }
     set_quick_paste_focusable(window, true)?;
     #[cfg(target_os = "linux")]
-    if crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(window).is_some() {
+    if let Some(layer) = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(window) {
         // Changing the keyboard mode asks the compositor for seat focus.
         // Presenting a layer as a regular GTK toplevel can remap it.
+        layer.set_quick_paste_keyboard(true, search);
         return Ok(());
     }
     if let Err(error) = window.set_focus() {
@@ -631,7 +634,7 @@ pub fn focus_quick_paste_search(window: tauri::WebviewWindow, revision: String) 
     {
         return Err("QuickPasteRequestCancelled".into());
     }
-    focus_quick_paste(&window)
+    focus_quick_paste(&window, #[cfg(target_os = "linux")] true)
 }
 
 #[cfg(target_os = "linux")]
@@ -649,7 +652,7 @@ async fn focus_for_wayland_clipboard(window: &tauri::WebviewWindow, revision: u6
                     || !window.is_visible().unwrap_or(false) {
                     return Err("QuickPasteRequestCancelled".into());
                 }
-                if request { focus_quick_paste(&window)?; }
+                if request { focus_quick_paste(&window, false)?; }
                 window.is_focused().map_err(|error| error.to_string())
             })();
             let _ = send.send(result);
@@ -668,7 +671,11 @@ fn release_wayland_clipboard_focus(window: &tauri::WebviewWindow, revision: u64)
     let overlay = window.clone();
     let _ = window.run_on_main_thread(move || {
         if crate::app::surface_supervisor::route_current(overlay.app_handle(), revision) {
-            let _ = set_quick_paste_focusable(&overlay, false);
+            if let Some(layer) = crate::infrastructure::linux_api::layer_panel::LayerPanel::existing(&overlay) {
+                layer.release_quick_paste_keyboard();
+            } else {
+                let _ = set_quick_paste_focusable(&overlay, false);
+            }
         }
     });
 }
