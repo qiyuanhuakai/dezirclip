@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
@@ -97,7 +98,7 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.
 	}
 }
 
-func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, options controls.SearchFieldOptions) {
+func (n *nativeMain) drawClipboardSearch(c *ui.Context, toolbar *patterns.Toolbar, options controls.SearchFieldOptions) {
 	state := n.clipboardSearch()
 	filters := []controls.FilterOption{
 		{ID: "text", Label: n.text("type_text")}, {ID: "image", Label: n.text("native_images")},
@@ -116,13 +117,7 @@ func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, option
 			return
 		}
 	}
-	appearance := legacy.ClipboardSearchAppearance(c)
-	frame := ui.Column()
-	appearance.Frame(frame)
-	frame.Children(func() {
-		controls.SearchField(state.query, options, appearance.Field)
-		controls.FilterGroup(state.filter, filters, appearance.Filters)
-	})
+	toolbar.Search(c, state.query, options, state.filter, filters)
 }
 
 func (n *nativeMain) clipboardQueryEdited(composing bool) {

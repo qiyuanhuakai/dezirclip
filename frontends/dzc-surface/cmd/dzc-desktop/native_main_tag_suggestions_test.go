@@ -26,7 +26,7 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 		c, kit := ui.Current(), uikit.Kit{Mode: "light"}
 		search := n.bindClipboardSearch(c, kit)
 		search.Label, search.Placeholder = "Search clipboard", "Search clipboard"
-		n.drawClipboardSearch(c, kit, search)
+		n.drawClipboardSearch(c, n.mainToolbar(kit), search)
 	}, 260, 310)
 	if err := tester.Click("Search clipboard"); err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestNativePendingSearchFocusRevealsTheHiddenFieldAfterMount(t *testing.T) {
 		c := ui.Current()
 		kit := uikit.Kit{}
 		search := n.bindClipboardSearch(c, kit)
-		ui.Show(n.clipboardSearch().visible.Get, func() { n.drawClipboardSearch(c, kit, search) })
+		ui.Show(n.clipboardSearch().visible.Get, func() { n.drawClipboardSearch(c, n.mainToolbar(kit), search) })
 	}, 380, 160)
 	view.Frame()
 	if !n.temporarySearch || n.focusSearch || !view.Focused(n.text("search_placeholder", "Search clipboard…")) {
@@ -113,7 +113,7 @@ func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
 				kit.Apply(c)
 				search := n.bindClipboardSearch(c, kit)
 				caption = search.Label
-				n.drawClipboardSearch(c, kit, search)
+				n.drawClipboardSearch(c, n.mainToolbar(kit), search)
 			}, 420, 170)
 			field, ok := view.AccessByRole(ui.RoleTextField, caption)
 			if !ok {
@@ -160,7 +160,7 @@ func TestPortableTagSuggestionsUseMenuPaintAndKeepTheSearchEditor(t *testing.T) 
 		legacy.Apply(c)
 		options := n.bindClipboardSearch(c, legacy)
 		caption = options.Label
-		n.drawClipboardSearch(c, legacy, options)
+		n.drawClipboardSearch(c, n.mainToolbar(legacy), options)
 	}, 420, 340)
 	if err := tester.Click(caption); err != nil {
 		t.Fatal(err)

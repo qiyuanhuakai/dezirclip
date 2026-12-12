@@ -15,7 +15,8 @@ func TestRetainedCharacterTabWaitsForContentAndKeepsSearchMounted(t *testing.T) 
 	edits := 0
 	frame := ui.NewTester(func() {
 		ui.Text("Window header")
-		display.draw(ui.Current(), uikit.Kit{Mode: "light"}, characterViewOptions{
+		kit := uikit.Kit{Mode: "light"}
+		display.draw(ui.Current(), kit, kit.Toolbar(), characterViewOptions{
 			label: "Characters", searchLabel: "Find characters", motion: 160 * time.Millisecond,
 			tabs: []uikit.CharacterTab{
 				{ID: "emoji", Label: "Emoji"},

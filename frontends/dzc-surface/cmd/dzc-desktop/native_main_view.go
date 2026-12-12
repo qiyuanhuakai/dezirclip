@@ -139,13 +139,21 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, kit uikit.Kit, base, borde
 	})
 }
 
+func (n *nativeMain) mainToolbar(legacy uikit.Kit) *patterns.Toolbar {
+	if n.importedTheme != nil {
+		return legacy.Toolbar()
+	}
+	return patterns.NewToolbar(nativerecipes.Toolbar(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+}
+
 func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceOpacity bool) {
 	presentation := n.presentation
 	var tagQueryFocused bool
 	search := n.bindClipboardSearch(c, kit)
-	kit.HeaderWithBody(c, func() uikit.HeaderChrome { return n.nativeHeaderChrome(presentation.chrome.Get()) }, func() {
+	toolbar := n.mainToolbar(kit)
+	toolbar.Header(c, func() patterns.ToolbarOptions { return n.nativeHeaderChrome(presentation.chrome.Get()) }, func() {
 		ui.Show(n.clipboardSearch().visible.Get, func() {
-			n.drawClipboardSearch(c, kit, search)
+			n.drawClipboardSearch(c, toolbar, search)
 		})
 	})
 	size := c.Size()
@@ -155,7 +163,7 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 		n.syncBackgroundUpdate()
 	})
 	n.drawBackgroundUpdate(c, kit, presentation.backgroundUpdate.Get)
-	kit.WindowContent(c, func() {
+	toolbar.WindowContent(c, func() {
 		ui.Dynamic(func() {
 			switch presentation.pane.Get() {
 			case paneSettings:
@@ -166,11 +174,11 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 				}
 				n.settingsView(c, kit, opacity)
 			case paneEmoji:
-				n.emojiView(c)
+				n.emojiView(c, kit, toolbar)
 			case paneTags:
-				n.tagLibraryView(c, kit, &tagQueryFocused)
+				n.tagLibraryView(c, kit, toolbar, &tagQueryFocused)
 			default:
-				n.historyView(c, kit, func() float32 { return size.Get().Width })
+				n.historyView(c, kit, toolbar, func() float32 { return size.Get().Width })
 			}
 		})
 	})
@@ -191,10 +199,10 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 	ui.Dynamic(func() { n.drawNativeDialogs(c, kit, presentation.dialogs.Get()) })
 }
 
-func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) uikit.HeaderChrome {
-	pinIcon, pinLabel := "pin", n.text("native_keep_on_top")
+func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.ToolbarOptions {
+	pinIcon, pinLabel := controls.Glyph("Pin"), n.text("native_keep_on_top")
 	if state.pinned {
-		pinIcon = "unpin"
+		pinIcon = controls.Glyph("PinOff")
 	}
 	if platform.NativeWayland() {
 		pinLabel = n.text("wayland_keep_window_visible")
@@ -202,12 +210,12 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) uikit.HeaderCh
 			pinLabel = n.text("unpin")
 		}
 	}
-	pin := uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: state.pinned, Disabled: state.lockPin, Run: n.viewAction(n.togglePin)}
-	close := uikit.HeaderAction{Icon: "hide", Label: n.text("hide"), Run: n.viewAction(n.hideWindow)}
-	chrome := uikit.HeaderChrome{Title: "DezirClip", Actions: []uikit.HeaderAction{pin}, Draggable: true}
+	pin := patterns.ToolbarAction{Icon: pinIcon, Label: pinLabel, Active: state.pinned, Disabled: state.lockPin, Run: n.viewAction(n.togglePin)}
+	close := patterns.ToolbarAction{Icon: controls.Glyph("X"), Label: n.text("hide"), Run: n.viewAction(n.hideWindow)}
+	chrome := patterns.ToolbarOptions{Title: "DezirClip", Actions: []patterns.ToolbarAction{pin}, Draggable: true}
 	back := func(title string, disabled bool, run func()) {
 		chrome.Title = title
-		chrome.Back = &uikit.HeaderAction{Icon: "back", Label: n.text("native_back"), Disabled: disabled, Run: n.viewAction(run)}
+		chrome.Leading = &patterns.ToolbarAction{Icon: controls.Glyph("ChevronLeft"), Label: n.text("native_back"), Disabled: disabled, Run: n.viewAction(run)}
 	}
 	switch state.pane {
 	case paneSettings:
@@ -218,17 +226,17 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) uikit.HeaderCh
 	case paneTags:
 		back(n.text("tag_manager", "Tag manager"), state.busy, n.closeTagLibrary)
 	default:
-		chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "clear", Label: n.text("clear_history"),
+		chrome.Actions = append(chrome.Actions, patterns.ToolbarAction{Icon: controls.Glyph("Trash2"), Label: n.text("clear_history"),
 			Disabled: state.lockClear, Run: n.viewAction(n.openClearHistory)})
 		if state.showTags {
-			chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "tag", Label: n.text("tags"),
+			chrome.Actions = append(chrome.Actions, patterns.ToolbarAction{Icon: controls.Glyph("Tag"), Label: n.text("tags"),
 				Disabled: state.busy, Run: n.viewAction(n.openTagLibrary)})
 		}
 		if state.showEmoji {
-			chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "emoji", Label: n.text("emoji_tab"),
+			chrome.Actions = append(chrome.Actions, patterns.ToolbarAction{Icon: controls.Glyph("Smile"), Label: n.text("emoji_tab"),
 				Disabled: state.busy, Run: n.viewAction(n.openEmoji)})
 		}
-		chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "settings", Label: n.text("settings"), Run: n.viewAction(n.openSettings)})
+		chrome.Actions = append(chrome.Actions, patterns.ToolbarAction{Icon: controls.Glyph("Settings"), Label: n.text("settings"), Run: n.viewAction(n.openSettings)})
 	}
 	chrome.Actions = append(chrome.Actions, close)
 	return chrome
@@ -320,7 +328,7 @@ func (n *nativeMain) nativeConfirmation(c *ui.Context, legacy uikit.Kit, open *u
 	})
 }
 
-func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width func() float32) {
+func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, width func() float32) {
 	state := n.presentation.status
 	ui.Show(func() bool { return state.Get().private }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(4, 8), style.Align(style.Center)).Children(func() {
@@ -337,7 +345,7 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width func() floa
 				OnClick(n.viewAction(n.importForegroundClipboard))
 		})
 	})
-	n.drawHistoryRows(c, kit, func() float32 {
+	n.drawHistoryRows(c, kit, toolbar, func() float32 {
 		value := width()
 		if n.presentation.surface.Get().bordered {
 			value -= 2
@@ -347,10 +355,10 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, width func() floa
 }
 
 func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
-	n.drawHistoryRows(c, kit, func() float32 { return width })
+	n.drawHistoryRows(c, kit, n.mainToolbar(kit), func() float32 { return width })
 }
 
-func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() float32) {
+func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, width func() float32) {
 	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
 	if n.importedTheme == nil {
 		kit = kit.WithCardActionAppearance(nativerecipes.CardActions(n.themeBase(), n.mode), keyboardFocus)
@@ -488,7 +496,7 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, width func() 
 		})
 		if n.preferences["app.show_scroll_top_button"] != "false" {
 			ui.Show(func() bool { return n.historyScroll.Y() > 0 }, func() {
-				kit.ScrollToTopButton(c, n.text("scroll_to_top", "Scroll to top")).
+				toolbar.ScrollToTopButton(c, n.text("scroll_to_top", "Scroll to top")).
 					Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).
 					OnClick(func() { list.ScrollTo(0, style.Start) })
 			})

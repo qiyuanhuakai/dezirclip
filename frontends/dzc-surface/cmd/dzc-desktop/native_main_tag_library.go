@@ -166,7 +166,7 @@ func (n *nativeMain) closeTagLibrary() {
 	n.editQuery(false)
 }
 
-func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, queryFocused *bool) {
+func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, queryFocused *bool) {
 	tags := n.tagLibrary
 	if tags == nil {
 		return
@@ -209,11 +209,12 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, queryFocused *
 		updateFocus := func() { *queryFocused = contentFocus || railFocus || pickerOpen }
 		contents := func() {
 			n.tagLibraryControls(c, kit, tags, wide, func(open bool) { pickerOpen = open; updateFocus() })
-			field := kit.TagSearch(c, uikit.TagSearchOptions{
-				Variant: uikit.TagContentsSearch, Query: view.query, Label: n.text("tag_content_search", "Search tagged entries…"),
+			field := toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{
+				Placement: patterns.ContentSearch, Query: view.query, Label: n.text("tag_content_search", "Search tagged entries…"),
 				ClearLabel: n.text("tag_clear_search", "Clear search"), OnKey: n.searchKey,
+				DisabledWhen: func() bool { return view.selected.Get() == "" },
 			})
-			field.Disabled(func() bool { return view.selected.Get() == "" }).OnFocus(func(focused bool) {
+			field.OnFocus(func(focused bool) {
 				contentFocus = focused
 				updateFocus()
 			})
@@ -232,7 +233,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, queryFocused *
 					}
 					return width
 				}
-				n.historyView(c, kit, historyWidth)
+				n.historyView(c, kit, toolbar, historyWidth)
 			})
 		}
 		if !wide {
@@ -241,7 +242,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, queryFocused *
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(gap),
 			style.Padding(0, padding, padding), style.Align(style.Stretch)).Children(func() {
-			n.tagLibraryRail(c, kit, tags, func(focused bool) { railFocus = focused; updateFocus() })
+			n.tagLibraryRail(c, kit, toolbar, tags, func(focused bool) { railFocus = focused; updateFocus() })
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.MinHeight(0), style.Gap(5)).Children(contents)
 		})
 	})
@@ -263,7 +264,7 @@ func (n *nativeMain) chooseLibraryTag(tags *nativeTagLibrary, name string) {
 	n.syncNativeView()
 }
 
-func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary, focus func(bool)) {
+func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, tags *nativeTagLibrary, focus func(bool)) {
 	view := tags.view
 	setCollapsed := func(collapsed bool) { tags.railCollapsed = collapsed; view.collapsed.Set(collapsed) }
 	ui.Column().Style(style.Width(func() float32 { return nativeTagRailWidth(view.collapsed.Get()) }),
@@ -287,7 +288,7 @@ func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, tags *nativeTa
 				})
 				return
 			}
-			field := kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagRailSearch, Query: view.name, Label: n.text("tag_search_label", "Find a tag")})
+			field := toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{Placement: patterns.RailSearch, Query: view.name, Label: n.text("tag_search_label", "Find a tag")})
 			field.OnFocus(focus)
 			if tags.focusRailSearch {
 				tags.focusRailSearch = false

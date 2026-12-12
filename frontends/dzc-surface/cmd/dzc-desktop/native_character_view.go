@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -36,7 +37,7 @@ type characterViewOptions struct {
 	page               func(tab string, width func() float32)
 }
 
-func (display *characterDisplay) draw(c *ui.Context, kit uikit.Kit, options characterViewOptions) {
+func (display *characterDisplay) draw(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, options characterViewOptions) {
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
 	size := root.Size()
 	root.Children(func() {
@@ -44,7 +45,7 @@ func (display *characterDisplay) draw(c *ui.Context, kit uikit.Kit, options char
 			selection := kit.CharacterTabStrip(c, options.label, options.tabs, display.selected,
 				func() bool { return display.status.Get().disabled }, options.onSelect)
 			display.drawCharacterPages(selection, options.motion, func() {
-				kit.CharacterSearch(c, display.query, options.searchLabel, options.onEdit)
+				toolbar.PanelSearch(display.query, controls.SearchFieldOptions{Label: options.searchLabel, Placeholder: options.searchLabel, OnEdit: options.onEdit})
 			}, func(tab string) { options.page(tab, width) })
 		})
 	})

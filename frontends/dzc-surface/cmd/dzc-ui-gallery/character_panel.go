@@ -3,6 +3,7 @@ package main
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -30,7 +31,7 @@ func (g *gallery) characterPanelFixture(c *ui.Context, kit uikit.Kit) {
 			kit.CharacterTabs(c, []uikit.CharacterTab{
 				{ID: "emoji", Label: "Emoji"}, {ID: "symbols", Label: "Symbols"}, {ID: "favorites", Label: "Favorites"},
 			}, ui.NewSignal("symbols"), nil, func(string) {})
-			kit.CharacterSearch(c, g.query, "Search symbols", nil)
+			g.toolbar.PanelSearch(g.query, controls.SearchFieldOptions{Label: "Search symbols", Placeholder: "Search symbols"})
 			kit.CharacterList(c, &g.characterList, contentWidth, func() []uikit.CharacterGroup { return groups },
 				"Symbols", "No results", nil, nil)
 		})

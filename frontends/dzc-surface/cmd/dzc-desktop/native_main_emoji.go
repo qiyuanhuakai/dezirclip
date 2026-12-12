@@ -114,11 +114,11 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 	})
 }
 
-func (n *nativeMain) emojiView(c *ui.Context) {
+func (n *nativeMain) emojiView(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar) {
 	panel := n.emojiPanel()
 	n.refreshEmojiPanel()
-	display, kit := panel.display, n.mainKit()
-	display.draw(c, kit, characterViewOptions{
+	display := panel.display
+	display.draw(c, kit, toolbar, characterViewOptions{
 		label: n.text("emoji_panel"), searchLabel: n.text("emoji_search"), motion: nativeAppearanceMotion,
 		tabs: []uikit.CharacterTab{
 			{ID: "emoji", Label: n.text("emoji_tab")},

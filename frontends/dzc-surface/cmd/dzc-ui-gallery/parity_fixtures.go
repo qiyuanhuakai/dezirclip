@@ -264,10 +264,10 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 					Choices: []uikit.TagChoice{{ID: "work", Label: "Work", Count: 4}}})
 			}, nil, nil)
 			ui.Column().Style(s.Width(156)).Children(func() {
-				kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagRailSearch, Query: rail, Label: "Find a tag"})
+				g.toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{Placement: patterns.RailSearch, Query: rail, Label: "Find a tag"})
 			})
-			kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagPickerSearch, Query: picker, Label: "Find tags"})
-			kit.TagSearch(c, uikit.TagSearchOptions{Variant: uikit.TagContentsSearch, Query: contents,
+			g.toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{Placement: patterns.PopupSearch, Query: picker, Label: "Find tags"})
+			g.toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{Placement: patterns.ContentSearch, Query: contents,
 				Label: "Search tagged entries", ClearLabel: "Clear search"})
 		})
 	case "tag-toolbar":

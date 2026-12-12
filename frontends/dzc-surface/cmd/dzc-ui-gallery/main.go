@@ -24,6 +24,7 @@ const longApplicationLabel = "Example Windows application with a very long displ
 
 type gallery struct {
 	form                                *patterns.Form
+	toolbar                             *patterns.Toolbar
 	characterList                       patterns.VirtualListState
 	tagSuggestionOpen                   bool
 	tagSuggestionActive                 int
@@ -69,6 +70,7 @@ func (g *gallery) view() {
 		return
 	}
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
+	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		g.opacityFixture(c, preset)
 		return
@@ -161,8 +163,8 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 				options.Status = func() string { return "No matching tags" }
 				options.Retry = func() string { return "Retry loading tags" }
 			}
-			kit.ClipboardSearch(c, uikit.HeaderOptions{Query: g.query, Placeholder: "Search clipboard",
-				QueryPopup: func(anchor ui.Element) { kit.TagSuggestions(c, anchor, open, options) }})
+			g.toolbar.Search(c, g.query, controls.SearchFieldOptions{Label: "Search clipboard", Placeholder: "Search clipboard",
+				Popup: func(anchor ui.Element) { kit.TagSuggestions(c, anchor, open, options) }}, nil, nil)
 		})
 	case "settings-rail":
 		section := ui.NewSignal("appearance")
@@ -243,10 +245,10 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "scroll-to-top":
 		ui.Column().Style(s.Width(s.Fill), s.Height(136)).Children(func() {
 			ui.Text("Clipboard history").Style(s.FontSize(16))
-			kit.ScrollToTopButton(c, "Scroll to top").Style(s.Position(s.Absolute), s.Right(16), s.Bottom(16))
+			g.toolbar.ScrollToTopButton(c, "Scroll to top").Style(s.Position(s.Absolute), s.Right(16), s.Bottom(16))
 		})
 	case "character-search":
-		kit.CharacterSearch(c, g.query, "Search symbols", nil)
+		g.toolbar.PanelSearch(g.query, controls.SearchFieldOptions{Label: "Search symbols", Placeholder: "Search symbols"})
 	case "emoji-tabs":
 		kit.EmojiTabs(c, "Emoji", "Favorites", ui.NewSignal(g.state == "favorites"), nil, nil)
 	case "emoji-grid":
@@ -259,36 +261,32 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		kit.CharacterList(c, &g.characterList, func() float32 { return size.Get().Width - padding[1] - padding[3] },
 			func() []uikit.CharacterGroup { return groups }, "Emoji", "No results", nil, nil)
 	case "clipboard-search":
-		kit.ClipboardSearch(c, uikit.HeaderOptions{
-			Query: g.query, Placeholder: "搜索剪切板...", Filter: g.filter,
-			Filters: []uikit.HeaderFilter{
-				{ID: "text", Label: "文本"}, {ID: "image", Label: "图片"}, {ID: "file", Label: "文件"}, {ID: "url", Label: "URL"},
-				{ID: "code", Label: "代码"}, {ID: "video", Label: "视频"}, {ID: "rich_text", Label: "富文本"},
-			},
+		g.toolbar.Search(c, g.query, controls.SearchFieldOptions{Label: "搜索剪切板...", Placeholder: "搜索剪切板..."}, g.filter, []controls.FilterOption{
+			{ID: "text", Label: "文本"}, {ID: "image", Label: "图片"}, {ID: "file", Label: "文件"}, {ID: "url", Label: "URL"},
+			{ID: "code", Label: "代码"}, {ID: "video", Label: "视频"}, {ID: "rich_text", Label: "富文本"},
 		})
 	case "app-header":
 		pinned, settings := ui.NewSignal(g.state == "pinned"), ui.NewSignal(g.state == "settings")
-		kit.Header(c, uikit.HeaderOptions{
-			Query: g.query, Filter: g.filter, Placeholder: "Search clipboard...",
-			Filters:    []uikit.HeaderFilter{{ID: "text", Label: "Text"}, {ID: "image", Label: "Image"}, {ID: "file", Label: "File"}},
-			ShowSearch: func() bool { return !settings.Get() },
-			Chrome: func() uikit.HeaderChrome {
-				pin := uikit.HeaderAction{Icon: "pin", Label: "Pin", Active: pinned.Get(), Run: func() { pinned.Set(!pinned.Peek()) }}
-				if pin.Active {
-					pin.Icon = "unpin"
-				}
-				chrome := uikit.HeaderChrome{Title: "DezirClip", Actions: []uikit.HeaderAction{pin}}
-				if settings.Get() {
-					chrome.Title = "Settings"
-					chrome.Back = &uikit.HeaderAction{Icon: "back", Label: "Back", Run: func() { settings.Set(false) }}
-				} else {
-					chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "clear", Label: "Clear History"},
-						uikit.HeaderAction{Icon: "tag", Label: "Tag Manager"}, uikit.HeaderAction{Icon: "emoji", Label: "Emoji"},
-						uikit.HeaderAction{Icon: "settings", Label: "Settings", Run: func() { settings.Set(true) }})
-				}
-				chrome.Actions = append(chrome.Actions, uikit.HeaderAction{Icon: "hide", Label: "Hide"})
-				return chrome
-			},
+		g.toolbar.Header(c, func() patterns.ToolbarOptions {
+			pin := patterns.ToolbarAction{Icon: controls.Glyph("Pin"), Label: "Pin", Active: pinned.Get(), Run: func() { pinned.Set(!pinned.Peek()) }}
+			if pin.Active {
+				pin.Icon = controls.Glyph("PinOff")
+			}
+			chrome := patterns.ToolbarOptions{Title: "DezirClip", Actions: []patterns.ToolbarAction{pin}}
+			if settings.Get() {
+				chrome.Title = "Settings"
+				chrome.Leading = &patterns.ToolbarAction{Icon: controls.Glyph("ChevronLeft"), Label: "Back", Run: func() { settings.Set(false) }}
+			} else {
+				chrome.Actions = append(chrome.Actions, patterns.ToolbarAction{Icon: controls.Glyph("Trash2"), Label: "Clear History"},
+					patterns.ToolbarAction{Icon: controls.Glyph("Tag"), Label: "Tag Manager"}, patterns.ToolbarAction{Icon: controls.Glyph("Smile"), Label: "Emoji"},
+					patterns.ToolbarAction{Icon: controls.Glyph("Settings"), Label: "Settings", Run: func() { settings.Set(true) }})
+			}
+			chrome.Actions = append(chrome.Actions, patterns.ToolbarAction{Icon: controls.Glyph("X"), Label: "Hide"})
+			return chrome
+		}, func() {
+			ui.Show(func() bool { return !settings.Get() }, func() {
+				g.toolbar.Search(c, g.query, controls.SearchFieldOptions{Label: "Search clipboard...", Placeholder: "Search clipboard..."}, g.filter, []controls.FilterOption{{ID: "text", Label: "Text"}, {ID: "image", Label: "Image"}, {ID: "file", Label: "File"}})
+			})
 		})
 	case "history-tags":
 		tagSize := float32(10)
@@ -488,6 +486,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		return tester.Click("Setting help: Interface font")
 	}
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
+	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		return tester.Click("Color mode")
 	}
@@ -726,6 +725,7 @@ func run() error {
 	}
 	g.groupOpen = ui.NewSignal(g.state == "expanded")
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
+	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		g.groupOpen.Set(true)
 		g.choice.Set("system")
@@ -785,6 +785,16 @@ func run() error {
 		tester.Advance(settle)
 		if *inspect {
 			var result any = tester.Texts()
+			if g.fixture == "character-search" {
+				field, ok := tester.AccessByRole(ui.RoleTextField, "Search symbols")
+				if !ok || field.Value != g.query.Peek() {
+					return fmt.Errorf("character search input missing or stale: %q", field.Value)
+				}
+				result = struct {
+					Texts []string
+					Query string
+				}{[]string{field.Name}, field.Value}
+			}
 			if g.fixture == "settings-toggle-help" && g.state == "narrow" {
 				label, _ := tester.Find("Move pasted entries to top")
 				description, _ := tester.Find("After pasting, move the item to the top of the list.")
