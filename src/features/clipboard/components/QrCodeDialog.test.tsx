@@ -1,8 +1,7 @@
-import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, screen, waitFor } from "@testing-library/react";
 import QrCodeDialog from "./QrCodeDialog";
 import type { QrTarget } from "../controller/qrPreview";
-import qrDialogCss from "./qrDialogCssLoader.mjs";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -110,8 +109,6 @@ describe("QrCodeDialog", () => {
 });
 
 describe("QrCodeDialog computed styles", () => {
-  let styleEl: HTMLStyleElement;
-
   function resolveVar(
     expression: string,
     vars: Record<string, string>
@@ -133,26 +130,19 @@ describe("QrCodeDialog computed styles", () => {
       .trim();
   }
 
-  beforeAll(() => {
-    styleEl = document.createElement("style");
-    styleEl.textContent = qrDialogCss;
-    document.head.appendChild(styleEl);
-  });
-
-  afterAll(() => {
-    styleEl.remove();
-  });
-
-  beforeEach(() => {
+  afterEach(() => {
     document.documentElement.style.removeProperty("--radius-window");
   });
 
-  it("button borderRadius follows --radius-window (14px liquid-glass)", () => {
+  it("button borderRadius follows --radius-window (14px liquid-glass)", async () => {
+    mockInvoke.mockImplementation(async command => command === "get_history_qr"
+      ? { image: MOCK_DATA_URL, summary: "Radius sample", content_sha256: DIGEST } : null);
     document.documentElement.style.setProperty("--radius-window", "14px");
     const target = makeTarget();
     const { container } = render(
       <QrCodeDialog target={target} onClose={vi.fn()} />
     );
+    await screen.findByText("Radius sample");
     const btn = container.querySelector(
       ".qr-dialog__btn"
     ) as HTMLElement | null;
