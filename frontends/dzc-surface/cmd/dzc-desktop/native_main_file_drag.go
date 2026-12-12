@@ -78,6 +78,11 @@ func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint
 	n.fileGesture.cancel = cancel
 	n.presentation.fileDragActive.Set(true)
 	n.shell.dock.dialogs.Add(1)
+	// GTK delivers Escape to the X11 drag source. Ordinary file clicks
+	// stay passive until motion has crossed the drag threshold.
+	if n.shell.passivePointer && !n.shell.passiveReveal {
+		window.Focus()
+	}
 	go func() {
 		defer cancel()
 		err := n.library.dragFiles(drag, window, protocol.FileDragParams{

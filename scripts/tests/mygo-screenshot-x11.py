@@ -291,16 +291,11 @@ def check(desktop, helpers, *, native_main=False):
         target.present()
         wait(target.is_active, 'Independent window did not acquire focus')
         wait(lambda: find('Reveal sensitive entry') and not find(secret), 'Protected content survived focus loss')
+        # A title-bar click is passive. Explicitly request keyboard navigation
+        # while the other application still owns the keyboard.
+        keys(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8)
+        wait(lambda: active_window() == main, 'The native window did not regain focus through its shortcut')
         target.hide()
-        info = subprocess.check_output(['xwininfo', '-id', main], text=True)
-        sizes = dict(line.strip().split(':', 1) for line in info.splitlines() if ':' in line)
-        x = int(sizes['Absolute upper-left X']) + int(sizes['Width'])//2
-        y = int(sizes['Absolute upper-left Y']) + 15
-        xtest.XTestFakeMotionEvent(display, -1, x, y, 0)
-        xtest.XTestFakeButtonEvent(display, 1, True, 0)
-        xtest.XTestFakeButtonEvent(display, 1, False, 0)
-        x11.XSync(display, False)
-        wait(lambda: active_window() == main, 'The native window did not regain focus')
         assert not find(secret), 'Refocusing resurrected protected content'
 
         clipboard.set_text(marker, -1)
