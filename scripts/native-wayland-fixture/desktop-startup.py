@@ -1747,7 +1747,26 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                     wait(resident, lambda: visible_control(general, exact=True),
                          f"{executable} {stage} --settings did not open Settings")
                     if executable == "dzc-desktop":
-                        button = wait(resident, lambda: visible_control(close, exact=True), f"Missing {close} action")
+                        # The retained accessibility tree can publish Back before
+                        # the compositor has remapped the layer on a warm show.
+                        def ready_back():
+                            button = visible_control(close, exact=True)
+                            if button is None:
+                                return None
+                            try:
+                                if not button.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                                    return None
+                                if "Action" not in button.get_interfaces():
+                                    bounds = Atspi.Component.get_extents(button, Atspi.CoordType.WINDOW)
+                                    if bounds.width <= 0 or bounds.height <= 0 or native_surface_origin(button, trace) is None:
+                                        return None
+                                return button
+                            except GLib.Error as error:
+                                if not retired_accessible(error):
+                                    raise
+                                return None
+
+                        button = wait(resident, ready_back, f"Missing mapped {close} action")
                         accepted = activate_control(button, trace, pointer)
                     else:
                         accepted = activate_row(close)

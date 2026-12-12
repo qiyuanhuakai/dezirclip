@@ -359,12 +359,11 @@ def check_native_panels(marker, desktop, service_pid, target, editor, paste_row,
             chord(0xffe3, 0xffe1, ord('v'))
             deadline = time.monotonic() + 6
             while True:
-                active = subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1]
-                props = subprocess.run(['xprop', '-id', active, '_NET_WM_NAME', '_NET_WM_PID'], capture_output=True, text=True)
-                if '_NET_WM_NAME(UTF8_STRING) = "DezirClip 快速粘贴"' in props.stdout and props.stdout.split()[-1] == str(desktop.pid):
-                    panel_id = int(active, 16)
+                panel_id = visible_quick_panel(desktop.pid)
+                if panel_id:
+                    assert focus() == original, 'Positioned quick paste took keyboard focus'
                     break
-                assert time.monotonic() < deadline, 'Positioned quick paste did not become the active native window'
+                assert time.monotonic() < deadline, 'Positioned quick paste did not become visible'
                 pump()
                 time.sleep(.025)
             panel = GdkX11.X11Window.foreign_new_for_display(screen.get_display(), panel_id)
@@ -375,9 +374,15 @@ def check_native_panels(marker, desktop, service_pid, target, editor, paste_row,
             edge_gap = work.x+work.width-left-pw if lower else left-work.x
             pointer_gap = py-top-ph if lower else top-py
             assert 8 <= edge_gap <= 24 and 8 <= pointer_gap <= 20, (lower, left, top, pw, ph, px, py)
+            click_quick_search(desktop.pid)
+            deadline = time.monotonic() + 6
+            while active_x11_window() != panel_id:
+                assert time.monotonic() < deadline, 'Search did not take focus'
+                pump()
+                time.sleep(.025)
             chord(0xff1b)
             deadline = time.monotonic() + 6
-            while 'IsUnMapped' not in subprocess.check_output(['xwininfo', '-id', str(panel_id)], text=True):
+            while visible_quick_panel(desktop.pid):
                 assert time.monotonic() < deadline, 'Positioned quick paste did not dismiss'
                 pump()
                 time.sleep(.025)
@@ -391,6 +396,12 @@ def check_native_panels(marker, desktop, service_pid, target, editor, paste_row,
             time.sleep(.025)
         chord(0xffe3, 0xffe1, ord('v'))
         deadline = time.monotonic() + 6
+        while not visible_quick_panel(desktop.pid):
+            assert time.monotonic() < deadline, 'Quick paste did not become visible'
+            pump()
+            time.sleep(.025)
+        assert focus() == original
+        click_quick_search(desktop.pid)
         while focus() in (0, 1, original):
             assert time.monotonic() < deadline, 'Native quick panel did not acquire input focus'
             pump()
@@ -1396,6 +1407,10 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, 
             wait_for(alternate.is_active, f'Independent editor did not regain focus before {label}')
             shortcut((Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F9))
             if title:
+                if key == 'app.quick_paste_hotkey':
+                    wait_for(lambda: visible_quick_panel(resident), 'Reassigned quick paste did not appear')
+                    assert alternate.is_active()
+                    click_quick_search(resident)
                 panel_pid = wait_for(lambda: active_native_panel(title), f'{label} did not open its native panel')
                 assert panel_pid == resident
                 shortcut((Gdk.KEY_Escape,))
@@ -1935,6 +1950,47 @@ def check_cli_tools(desktop):
             resident.wait(timeout=20)
 
 
+def visible_quick_panel(pid):
+    clients = subprocess.check_output(['xprop', '-root', '_NET_CLIENT_LIST'], text=True)
+    for xid in re.findall(r'0x[0-9a-fA-F]+', clients):
+        props = subprocess.run(['xprop', '-id', xid, '_NET_WM_NAME', '_NET_WM_PID'], capture_output=True, text=True)
+        if '_NET_WM_NAME(UTF8_STRING) = "DezirClip 快速粘贴"' in props.stdout and props.stdout.split()[-1] == str(pid):
+            info = subprocess.run(['xwininfo', '-id', xid], capture_output=True, text=True)
+            if 'IsViewable' in info.stdout:
+                return int(xid, 16)
+    return None
+
+
+def quick_panel_rect(Atspi, item, pid):
+    from gi.repository import Gdk, GdkX11
+    xid = visible_quick_panel(pid)
+    assert xid
+    panel = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), xid)
+    _, x, y = panel.get_origin()
+    rect = Atspi.Component.get_extents(item, Atspi.CoordType.WINDOW)
+    rect.x += x
+    rect.y += y
+    return rect
+
+
+def click_quick_search(pid):
+    import gi
+    gi.require_version('Atspi', '2.0')
+    from gi.repository import Atspi
+    executable = Path(f'/proc/{pid}/exe').resolve(strict=True)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        for node, _, interfaces, _ in mygo_nodes(Atspi, executable):
+            if (node.get_process_id() == pid and node.get_role() in (Atspi.Role.TEXT, Atspi.Role.ENTRY)
+                    and 'Text' in interfaces and node.get_state_set().contains(Atspi.StateType.SHOWING)):
+                rect = quick_panel_rect(Atspi, node, pid)
+                if rect.width > 0 and rect.height > 0:
+                    assert Atspi.generate_mouse_event(rect.x + rect.width // 2, rect.y + rect.height // 2, 'b1c')
+                    return
+        time.sleep(.04)
+    raise AssertionError('Quick Paste search field not available')
+
+
 def check_quick_paste_picker(desktop):
     import gi
     gi.require_version('Gtk', '3.0')
@@ -1981,11 +2037,12 @@ def check_quick_paste_picker(desktop):
         for item, name, _, _ in mygo_nodes(Atspi, desktop):
             if name in matching | {decoy} and item.get_role() == Atspi.Role.PUSH_BUTTON:
                 if item.get_state_set().contains(Atspi.StateType.SHOWING):
-                    rows[name] = Atspi.Component.get_extents(item, Atspi.CoordType.SCREEN)
+                    rows[name] = quick_panel_rect(Atspi, item, resident.pid)
         return rows
 
     def focused_query(value):
-        return any('EditableText' in interfaces and text == value
+        return any(item.get_role() in (Atspi.Role.TEXT, Atspi.Role.ENTRY)
+                   and 'Text' in interfaces and text == value
                    and item.get_state_set().contains(Atspi.StateType.FOCUSED)
                    for item, _, interfaces, text in mygo_nodes(Atspi, desktop))
 
@@ -1994,8 +2051,10 @@ def check_quick_paste_picker(desktop):
         editor.grab_focus()
         wait(window.is_active, 'The original editor did not regain focus')
         shortcut(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v)
-        wait(lambda: focused_query(''), 'The picker did not focus its empty query')
         wait(lambda: decoy in matching_rows(), 'The unfiltered picker was not ready')
+        assert window.is_active() and editor.has_focus(), 'Showing the picker took input from the editor'
+        click_quick_search(resident.pid)
+        wait(lambda: focused_query('') and not window.is_active(), 'Explicit search click did not acquire focus')
         for char in query:
             shortcut(ord(char))
         wait(lambda: focused_query(query), 'The picker query did not receive real X11 input')
@@ -2007,6 +2066,20 @@ def check_quick_paste_picker(desktop):
 
     try:
         wait(lambda: tray_item(resident.pid, '退出', activate=False), 'The resident did not register its shortcuts')
+        window.present()
+        editor.grab_focus()
+        wait(lambda: window.is_active() and editor.has_focus(), 'The external editor did not receive keyboard focus')
+        losses = []
+        shortcut(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v)
+        row = wait(lambda: matching_rows().get(decoy), 'Passive picker did not show the synthetic row')
+        # XGrabKey sends NotifyGrab/NotifyUngrab even with an unchanged focus window.
+        assert window.is_active() and editor.has_focus(), 'Showing Quick Paste interrupted external editing'
+        handler = editor.connect('focus-out-event', lambda *_: losses.append(True))
+        assert Atspi.generate_mouse_event(row.x + row.width // 2, row.y + row.height // 2, 'b1c')
+        wait(lambda: editor.get_text() == decoy, 'Passive pointer paste did not reach the original editor')
+        assert window.is_active() and not losses, 'Clicking a Quick Paste row interrupted external editing'
+        editor.disconnect(handler)
+        editor.set_text('')
         keyboard_rows = filter_files()
         expected = max(keyboard_rows, key=lambda label: keyboard_rows[label].y)
         shortcut(Gdk.KEY_Down)

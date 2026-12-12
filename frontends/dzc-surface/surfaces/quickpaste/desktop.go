@@ -50,7 +50,7 @@ func (p *Panel) prepareDesktopWindow() {
 	p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 快速粘贴", Width: 560, Height: 440,
 		MinWidth: ringTabThickness, MinHeight: ringTabThickness,
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, DisableShadow: p.ringLayout, Content: ui.View(p.view)})
-	p.passivePointer = platform.EnablePassivePointer(p.window)
+	p.passivePointer = platform.EnablePassivePanel(p.window)
 	p.applyMaterial()
 	window := p.window
 	window.OnMove(func() { p.scheduleRingDock(window) })
@@ -346,6 +346,12 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 	host, ticket := p.local.connection, p.local.ticket
 	id, state := action.EntryID, action.State
 	window := p.window
+	// A Wayland session without a data-control manager requires a focused
+	// client for a clipboard offer. Only an explicit selection may request it.
+	foreground := id != 0 && ticket.ForegroundCopy != nil && *ticket.ForegroundCopy
+	if foreground && !window.IsFocused() {
+		window.Focus()
+	}
 	// Keep the panel open until Rust confirms delivery. For auto-paste Rust
 	// also restores the target. A blur during delivery must not issue a second action.
 	go func() {
@@ -353,7 +359,6 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 		defer cancel()
 		var err error
 		var data transfer.Data
-		foreground := id != 0 && ticket.ForegroundCopy != nil && *ticket.ForegroundCopy
 		switch {
 		case id == 0:
 			err = host.DismissQuickPaste(ctx, ticket, restore)
@@ -362,6 +367,15 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 			offer, err = host.QuickClipboardOffer(ctx, ticket, state, id)
 			if err == nil {
 				data, err = platform.DecodeClipboardOffer(offer)
+				// Layer-shell grants keyboard focus asynchronously. Recheck the
+				// visible window, display and ticket on the UI thread before writing.
+				deadline := time.Now().Add(350 * time.Millisecond)
+				for err == nil && ctx.Err() == nil && time.Now().Before(deadline) && window.IsVisible() && !window.IsFocused() {
+					time.Sleep(10 * time.Millisecond)
+				}
+				if err == nil {
+					err = ctx.Err()
+				}
 			}
 		default:
 			err = host.PasteQuickSelection(ctx, ticket, state, id)

@@ -574,6 +574,11 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     $Form.Activate()
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Editor did not regain foreground before shortcut activation'
+    $handle = $Main.MainWindowHandle
+    if ([MyGoInput]::IsWindowVisible($handle)) {
+        [Windows.Forms.SendKeys]::SendWait('^+{F9}')
+        $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'Main shortcut did not dismiss the visible passive window'
+    }
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
     $null = Wait-Until { [MyGoInput]::IsWindowVisible($Main.MainWindowHandle) -and $Editor.Focused -and
         [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'New main shortcut did not show the passive library'

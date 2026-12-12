@@ -891,6 +891,7 @@ jobs:
           check_x11 idle env DEZIRCLIP_DISABLE_LINUX_SERVICES=window_tracker,edge_docking /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --idle
           check_x11 quick-focus env DZC_TEST_XVFB_SCREEN=1 xvfb-run -a -s '-screen 0 640x480x24' dbus-run-session -- \
             /usr/bin/python3 scripts/tests/native-quick-focus-x11.py --service-cli target/debug/dzc
+          check_x11 quick-paste-picker /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --quick-paste-picker
           check_x11 paste-hotkeys /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --paste-hotkeys
           check_x11 middle-paste-hotkeys env DEZIRCLIP_DISABLE_LINUX_SERVICES=window_tracker,edge_docking /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --middle-paste-hotkeys
           check_x11 reset-settings /usr/bin/python3 scripts/tests/mygo-desktop-x11.py target/debug/dzc-desktop --reset-settings

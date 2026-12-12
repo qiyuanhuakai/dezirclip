@@ -216,7 +216,9 @@ func (p *Panel) changeRingTuck(tucked bool) {
 	} else if !tucked && p.ringExpanded != nil {
 		bounds := *p.ringExpanded
 		p.ringExpanded = nil
-		platform.RestoreLayerKeyboardFocus(p.window)
+		if !p.passivePointer {
+			platform.RestoreLayerKeyboardFocus(p.window)
+		}
 		p.window.SetContentBounds(bounds)
 	}
 	p.pointerKnown = false

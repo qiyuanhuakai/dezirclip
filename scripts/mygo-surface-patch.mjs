@@ -46,6 +46,9 @@ function windowsPatches(source) {
   window = replacePatch(window, 'if m == wmMouseActivate && !w.focusable() {',
     'if m == wmMouseActivate && (!w.focusable() || w.passivePointer && !w.IsFocused()) {');
   window = replacePatch(window, 'func (w *window) focusable() bool {', `func (w *window) SetPassivePointer() {
+	// MA_NOACTIVATE alone can still clear the external foreground between
+	// physical button down and up. Explicit Focus uses SetForegroundWindow.
+	w.setExStyle(wsExNoActivate, true)
 	w.passivePointer = true
 }
 
@@ -256,9 +259,50 @@ function linuxPatches(source) {
 	}
 `, '');
 
+  window = replacePatch(window, '\tnoUserTime bool', '\tnoUserTime bool\n\tpassivePanel bool\n\tpanelEditing bool');
+  window = replacePatch(window, 'func (w *window) ShowInactive() {', `func (w *window) ShowInactive() {
+	if w.passivePanel {
+		w.panelEditing = false
+		w.keepX11Input()
+	}`);
+  window = replacePatch(window, 'func (w *window) Focus() {', `// With the input hint off, WM_TAKE_FOCUS still advertises a globally
+// active client. Leave all other GDK protocols in place.
+func (w *window) panelTakeFocus(id uint64, allow bool) {
+	protocols := xCardinals(id, "WM_PROTOCOLS")
+	take := xatom("WM_TAKE_FOCUS")
+	index := slices.Index(protocols, take)
+	if allow && index < 0 {
+		xAppendAtoms(id, "WM_PROTOCOLS", "ATOM", take)
+	} else if !allow && index >= 0 {
+		xSetAtoms(id, "WM_PROTOCOLS", "ATOM", slices.Delete(protocols, index, index+1))
+	}
+}
+
+func (w *window) SetPassivePanel() bool {
+	w.passivePanel = w.b.onX11 || w.layer
+	return w.passivePanel
+}
+
+func (w *window) Focus() {
+	if w.passivePanel && !w.panelEditing {
+		w.panelEditing = true
+		if id := w.xid(); id != 0 {
+			w.panelTakeFocus(id, true)
+			xSetInput(id, true)
+		}
+	}`);
+  window = replacePatch(window, 'return w.opts.Focusable && !(w.trayFlyout()',
+    'return w.opts.Focusable && (!w.passivePanel || w.panelEditing) && !(w.trayFlyout()');
+
+  window = replacePatch(window, 'func (w *window) x11Mapped(id uint64) {', `func (w *window) x11Mapped(id uint64) {
+	if w.passivePanel && !w.panelEditing {
+		w.panelTakeFocus(id, false)
+	}`);
   const layerFile = 'internal/linux/layer.go';
   let layer = replacePatch(source(layerFile, '77986e1e3d252772e78a04981b0e40c6e1a4be17cc631f2c01779296eaf015fe'),
     '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
+  layer = replacePatch(layer, 'layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)',
+    'layerMode(w.opts.Focusable && (!w.passivePanel || take), take, w.overlay, old, w.b.onKWin)');
   layer = replacePatch(layer, `	m := monitorAt(x, y)
 	var g gdkRectangle
 	gdkMonitorGetGeometry(m, &g)
@@ -313,6 +357,15 @@ func (w *Window) SetLayerMoveEnded(fn func()) bool {
 	return get(w, func(native platform.Window) bool {
 		layer, ok := native.(interface{ SetLayerMoveEnded(func()) bool })
 		return ok && layer.SetLayerMoveEnded(fn)
+	})
+}
+
+// SetPassivePanel leaves X11 and layer-shell input with the previous editor
+// until an explicit Focus. The next ShowInactive resets that permission.
+func (w *Window) SetPassivePanel() bool {
+	return get(w, func(native platform.Window) bool {
+		panel, ok := native.(interface{ SetPassivePanel() bool })
+		return ok && panel.SetPassivePanel()
 	})
 }
 

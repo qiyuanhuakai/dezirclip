@@ -12,6 +12,16 @@ func EnablePassivePointer(w *mygo.Window) bool {
 	return ok && pointer.SetPassivePointer()
 }
 
+// EnablePassivePanel additionally supports standalone Linux Quick Paste.
+// The managed helper negotiates its focus policy with the desktop supervisor.
+func EnablePassivePanel(w *mygo.Window) bool {
+	if EnablePassivePointer(w) {
+		return true
+	}
+	panel, ok := any(w).(interface{ SetPassivePanel() bool })
+	return ok && panel.SetPassivePanel()
+}
+
 // FocusEditablePointer is attached only to an editable control. An explicit
 // primary press requests real window focus before the control handles input.
 func FocusEditablePointer(w *mygo.Window, event ui.PointerEvent) {
