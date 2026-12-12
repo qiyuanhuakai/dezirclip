@@ -77,7 +77,7 @@ func (n *nativeMain) emojiFavoritesView(c *ui.Context, kit *patterns.Characters,
 		panel.display.favorites.Get()
 		return panel.favoriteModel.Failed()
 	}, func() {
-		n.mainDialogs().Button(c, controls.CommandOptions{Label: n.text("common_retry", "Retry loading favorites")}).
+		n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry", "Retry loading favorites")}).
 			Disabled(func() bool { return panel.display.status.Get().pending }).
 			OnClick(func() { n.loadEmojiFavorites(panel) })
 	})

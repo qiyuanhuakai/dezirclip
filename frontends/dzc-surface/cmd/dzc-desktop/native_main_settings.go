@@ -16,7 +16,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
@@ -27,6 +26,7 @@ type nativeSettingsPane struct {
 
 type nativeSettingsView struct {
 	form        *patterns.Form
+	inputs      *patterns.Inputs
 	section     *ui.Signal[string]
 	bindings    map[uint64]func()
 	nextBinding uint64
@@ -150,7 +150,25 @@ func (n *nativeMain) settingsForm() *patterns.Form {
 	return form
 }
 
-func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *int) {
+// Keep input paint local to the mounted settings pane. A font or theme
+// change mounts a new pane, while opacity remains a live binding.
+func (n *nativeMain) mainInputs() *patterns.Inputs {
+	if view := n.settingsUI; view != nil && view.inputs != nil {
+		return view.inputs
+	}
+	var inputs *patterns.Inputs
+	if n.importedTheme != nil {
+		inputs = n.mainKit().Inputs()
+	} else {
+		inputs = patterns.NewInputs(nativerecipes.Inputs(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+	}
+	if n.settingsUI != nil {
+		n.settingsUI.inputs = inputs
+	}
+	return inputs
+}
+
+func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 	if n.settingsScroll == nil {
 		n.settingsScroll = ui.NewScrollState()
 	}
@@ -183,7 +201,7 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 	panes := []nativeSettingsPane{
 		{patterns.FormSection{ID: "general", Label: n.text("general_settings", "General")}, func() { n.generalSettings(c) }},
 		{patterns.FormSection{ID: "clipboard", Label: n.text("clipboard_settings")}, func() { n.clipboardSettings(c) }},
-		{patterns.FormSection{ID: "privacy", Label: n.text("privacy_settings")}, func() { n.privacySettings(c, kit) }},
+		{patterns.FormSection{ID: "privacy", Label: n.text("privacy_settings")}, func() { n.privacySettings(c) }},
 		{patterns.FormSection{ID: "appearance", Label: n.text("appearance_settings")}, func() {
 			n.appearanceSettings(c, cardWidth, surfaceOpacity)
 		}},
@@ -481,11 +499,11 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	n.globalShortcutSettings(c)
 }
 
-func (n *nativeMain) privacySettings(c *ui.Context, kit uikit.Kit) {
-	n.drawPrivacySession(c, kit)
+func (n *nativeMain) privacySettings(c *ui.Context) {
+	n.drawPrivacySession(c)
 	n.drawPrivacyRules(c)
 	n.booleanSettingWithHelp(c, "app.privacy_protection", n.text("privacy_protection"), n.text("privacy_protection_hint"), true)
-	n.drawPrivacyDetection(c, kit)
+	n.drawPrivacyDetection(c)
 }
 
 func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, surfaceOpacity *int) {

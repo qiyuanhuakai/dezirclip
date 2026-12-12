@@ -6,7 +6,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 // EntryEditor adapts the controller snapshot to MyGo's retained input fields.
@@ -41,7 +40,7 @@ func (e *EntryEditor) Publish() {
 	e.presentation.Set(editorPresentation{phase: state.Phase, feedback: state.Feedback, saving: state.Saving})
 }
 
-func (e *EntryEditor) View(c *ui.Context, dialogs *patterns.Dialogs, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, private, busy bool, save func()) bool {
+func (e *EntryEditor) View(c *ui.Context, dialogs *patterns.Dialogs, kit *patterns.Inputs, recipe *controls.Kit, text func(string, ...string) string, private, busy bool, save func()) bool {
 	model := e.Controller
 	isBusy := func() bool { return busy || e.presentation.Get().saving }
 	if model.State().Phase == entryedit.Closed {
@@ -120,7 +119,7 @@ func editorFeedbackMessage(feedback entryedit.Feedback, text func(string, ...str
 	}
 }
 
-func (e *EntryEditor) fields(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, initial entryedit.Draft, private bool, busy func() bool) {
+func (e *EntryEditor) fields(c *ui.Context, kit *patterns.Inputs, recipe *controls.Kit, text func(string, ...string) string, initial entryedit.Draft, private bool, busy func() bool) {
 	first := e.content == nil
 	if first {
 		e.kind = ui.NewSignal(initial.Kind)
@@ -132,7 +131,7 @@ func (e *EntryEditor) fields(c *ui.Context, kit uikit.Kit, recipe *controls.Kit,
 	if !e.Controller.Editing() {
 
 		if recipe == nil {
-			kit.Select(c, e.kind, text("native_entry_type"), []uikit.SelectOption{
+			kit.Select(c, e.kind, text("native_entry_type"), []patterns.SelectOption{
 				{Value: "text", Label: text("type_text")},
 				{Value: "code", Label: text("type_code")},
 			}, false).Disabled(busy).OnChange(changed)

@@ -15,10 +15,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) drawPrivacySession(c *ui.Context) {
 	ui.Column().Style(style.ColumnSpan(-1), style.Gap(8)).Children(func() {
 		private := nativeSettingsValue(n, func() bool { return n.private })
 		expires := nativeSettingsValue(n, func() int64 {
@@ -249,7 +248,7 @@ func (n *nativeMain) schedulePrivacyText(draft *privacytexts.Draft, field *ui.Te
 	})
 }
 
-func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) drawSourceExclusions(c *ui.Context) {
 	label := n.text("excluded_source_apps")
 	hint := n.text("excluded_source_apps_hint") + "\n" + n.text("privacy_rules_legacy_exclusions_hint")
 	draft := &n.sourceExclusions
@@ -262,15 +261,15 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
 			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
 		}, patterns.FullWidthTextArea)
 		n.bindPrivacyText(sourceExclusionsSetting, draft, binding, field, 0)
-		n.drawPrivacyTextRetry(c, kit, draft, binding, disabled)
+		n.drawPrivacyTextRetry(c, draft, binding, disabled)
 	})
 }
 
-func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, kit uikit.Kit, draft *privacytexts.Draft, binding *nativePrivacyText, disabled bool) {
+func (n *nativeMain) drawPrivacyTextRetry(c *ui.Context, draft *privacytexts.Draft, binding *nativePrivacyText, disabled bool) {
 	ui.Show(binding.failed, func() {
 		ui.Column().Key("privacy-text-error").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 			ui.Text(n.text("privacy_rules_save_failed")).Style(style.TextColor(c.Theme().Danger))
-			kit.Button(c, uikit.ButtonOptions{
+			n.mainInputs().Button(c, controls.CommandOptions{
 				Label: n.text("common_retry"), Disabled: disabled || n.history.State().ServiceInstanceId != binding.instance,
 			}).OnClick(func() {
 				if !disabled && n.history.State().ServiceInstanceId == binding.instance && binding.instance == draft.Instance {
@@ -706,8 +705,8 @@ func (n *nativeMain) removePrivacyRule(id string) {
 	}()
 }
 
-func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
-	n.drawSourceExclusions(c, kit)
+func (n *nativeMain) drawPrivacyDetection(c *ui.Context) {
+	n.drawSourceExclusions(c)
 	detectionLabel := n.text("privacy_protection_kinds")
 	open := ui.NewSignal(n.privacyKindsOpen)
 	ui.Watch(open.Get, func(current, _ bool) { n.privacyKindsOpen = current })
@@ -764,10 +763,10 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 			})
 		})
 	})
-	n.drawCustomPrivacyRules(c, kit)
+	n.drawCustomPrivacyRules(c)
 }
 
-func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context) {
 	label := n.text("privacy_protection_custom_rules")
 	row := ui.Column().Key(customPrivacySetting).
 		Style(style.ColumnSpan(-1), style.Width(style.Fill), style.MinWidth(0), style.Gap(5))
@@ -784,7 +783,7 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 				}, patterns.IndentedTextArea)
 				field.Element.Tooltip(n.text("privacy_rules_custom_patterns_hint"))
 				n.bindPrivacyText(customPrivacySetting, draft, binding, field, privacyTextDelay)
-				n.drawPrivacyTextRetry(c, kit, draft, binding, disabled)
+				n.drawPrivacyTextRetry(c, draft, binding, disabled)
 			})
 		})
 	})

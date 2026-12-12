@@ -8,8 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeFontChoices struct {
@@ -56,7 +56,7 @@ func (n *nativeMain) typographySettings(c *ui.Context) {
 		case current.failed:
 			ui.Row().Key("font-load-error").Style(s.ColumnSpan(-1), s.Gap(8), s.Wrap(true), nativeSettingReveal).Children(func() {
 				ui.Text(n.text("common_error")).Style(s.TextColor(s.Palette.TextMuted))
-				n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).OnClick(n.viewAction(n.findFonts))
+				n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry")}).OnClick(n.viewAction(n.findFonts))
 			})
 		default:
 			ui.Text(n.text("native_loading_fonts")).Key("font-load-status").
@@ -104,24 +104,24 @@ func (n *nativeMain) findFonts() {
 }
 
 func (n *nativeMain) fontSetting(c *ui.Context, key, label, hint, fallback string, choices []string) {
-	kit := n.mainKit()
+	kit := n.mainInputs()
 	system := n.text("font_default_option")
-	options := make([]uikit.SelectOption, 1, len(choices)+2)
-	options[0] = uikit.SelectOption{Label: system}
+	options := make([]patterns.SelectOption, 1, len(choices)+2)
+	options[0] = patterns.SelectOption{Label: system}
 	selected := nativeSettingsValue(n, func() string { return n.displayedSetting(key, fallback) })
 	unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) })
 	value := selected.Peek()
 	found := value == ""
 	for _, family := range choices {
-		options = append(options, uikit.SelectOption{Value: family, Label: family, FontFamily: family})
+		options = append(options, patterns.SelectOption{Value: family, Label: family, FontFamily: family})
 		found = found || family == value
 	}
 	if !found {
-		options = append(options, uikit.SelectOption{Value: value, Label: value, FontFamily: value})
+		options = append(options, patterns.SelectOption{Value: value, Label: value, FontFamily: value})
 	}
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key(key).Children(func() {
 		n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		kit.SearchSelect(c, uikit.SearchSelectOptions{
+		kit.SearchSelect(c, patterns.SearchSelectOptions{
 			Label: label, Placeholder: system, NoMatches: n.text("no_matching_fonts"),
 			Value: selected, Choices: options, DisabledWhen: unavailable.Get,
 			OnChange: func(value string) { n.viewAction(func() { n.saveFont(key, value) })() },
@@ -134,7 +134,7 @@ func (n *nativeMain) saveFont(key, selected string) {
 }
 
 func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, label, hint string, saved int) int {
-	kit := n.mainKit()
+	kit := n.mainInputs()
 	row := n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: setting == nativeBackgroundOpacity}).Key(setting.key)
 	switch setting.key {
 	case "app.sound_volume", nativeBackgroundOpacity.key, nativeSurfaceOpacity.key:

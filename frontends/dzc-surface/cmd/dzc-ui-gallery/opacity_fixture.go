@@ -5,21 +5,21 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (g *gallery) opacityFixture(c *ui.Context, preset presets.Preset) {
 	opacity, _ := strconv.Atoi(g.state)
-	kit := preset.Kit().WithSurfaceOpacity(opacity)
+	g.inputs = patterns.NewInputs(nativerecipes.Inputs(g.theme, g.mode), "", func() int { return opacity })
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", func() int { return opacity })
 	opacityValue := func() int { return opacity }
 	g.cards = patterns.NewCards(nativerecipes.Cards(g.theme, g.mode), patterns.CardHost{SurfaceOpacity: opacityValue})
 	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", opacityValue)
-	kit.Apply(c)
-	palette := *c.Theme()
+	palette := *controls.NewKit(preset.Tokens(), g.mode == "dark").Theme(c)
+	palette.SurfaceHover, palette.SurfacePressed = palette.Selection, palette.Selection
 	palette.Background = s.Hex("#6c6c6c")
 	c.SetTheme(&palette)
 	padding := g.fixturePadding()
@@ -29,8 +29,8 @@ func (g *gallery) opacityFixture(c *ui.Context, preset presets.Preset) {
 				ui.Column().Style(s.Width(246)).Children(func() {
 					g.form.Section(c, "Appearance", g.groupOpen, nil, func() {
 						g.form.Label(c, "Color theme")
-						kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Color mode", NoMatches: "No matches", Value: g.choice,
-							Choices: []uikit.SelectOption{
+						g.inputs.SearchSelect(c, patterns.SearchSelectOptions{Label: "Color mode", NoMatches: "No matches", Value: g.choice,
+							Choices: []patterns.SelectOption{
 								{Value: "system", Label: "System"}, {Value: "light", Label: "Light"},
 								{Value: "dark", Label: "Dark"}, {Value: "disabled", Label: "Unavailable", Disabled: true},
 							},

@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 func (g *gallery) themeManagerFixture(c *ui.Context) {
@@ -40,7 +39,7 @@ func (g *gallery) themeManagerFixture(c *ui.Context) {
 	})
 }
 
-func (g *gallery) backgroundSettingsFixture(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) backgroundSettingsFixture(c *ui.Context) {
 	options := patterns.FileChoiceOptions{Label: "Custom background", ChooseLabel: "Choose background", ClearLabel: "Clear background"}
 	if g.state == "saved" {
 		options.ChooseLabel = "Change background"
@@ -54,7 +53,7 @@ func (g *gallery) backgroundSettingsFixture(c *ui.Context, kit uikit.Kit) {
 					g.form.Label(c, "Background opacity").Style(s.Grow(1))
 					ui.Text(func() string { return fmt.Sprintf("%.0f%%", opacity.Get()) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})
-				kit.Slider(opacity, 0, 100, 1, "Background opacity").Style(s.Width(s.Fill))
+				g.inputs.Slider(opacity, 0, 100, 1, "Background opacity").Style(s.Width(s.Fill))
 			})
 		})
 	})

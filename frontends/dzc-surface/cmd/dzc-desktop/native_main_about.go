@@ -23,7 +23,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeInstallProgress = updates.Progress
@@ -222,7 +221,7 @@ func (n *nativeMain) aboutBuildDetails(c *ui.Context) {
 			n.aboutValue(c, n.text("build_database_schema"), strconv.FormatUint(uint64(state.schema), 10))
 		case state.failed:
 			ui.Text(n.text("build_info_unavailable")).Style(s.Wrap(true))
-			n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("build_info_retry"), Disabled: state.disabled}).
+			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("build_info_retry"), Disabled: state.disabled}).
 				OnClick(n.loadProfileSettings)
 		default:
 			ui.Text(n.text("build_info_loading")).Style(s.Wrap(true))
@@ -601,7 +600,7 @@ func (n *nativeMain) syncBackgroundUpdate() {
 	}
 }
 
-func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, kit uikit.Kit, state func() nativeBackgroundUpdate) {
+func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, state func() nativeBackgroundUpdate) {
 	ui.Show(func() bool {
 		current := state()
 		return !current.inAbout && (current.progress.Phase != updateNotInstalling || current.failure != "")
@@ -612,7 +611,7 @@ func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, kit uikit.Kit, state fu
 			ui.Show(func() bool { return message() != "" }, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Role(ui.RoleStatus).Children(func() {
 					ui.Text(message).Style(s.Grow(1), s.Wrap(true), s.TextColor(s.Palette.Danger))
-					kit.Button(c, uikit.ButtonOptions{Label: n.text("common_close")}).OnClick(func() {
+					n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_close")}).OnClick(func() {
 						n.updater.DismissInstallError()
 						n.syncNativeView()
 					})

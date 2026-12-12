@@ -162,7 +162,7 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 		n.syncSettingsView()
 		n.syncBackgroundUpdate()
 	})
-	n.drawBackgroundUpdate(c, kit, presentation.backgroundUpdate.Get)
+	n.drawBackgroundUpdate(c, presentation.backgroundUpdate.Get)
 	toolbar.WindowContent(c, func() {
 		ui.Dynamic(func() {
 			switch presentation.pane.Get() {
@@ -172,7 +172,7 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 					value := presentation.surface.Peek().opacity
 					opacity = &value
 				}
-				n.settingsView(c, kit, opacity)
+				n.settingsView(c, opacity)
 			case paneEmoji:
 				n.emojiView(c, n.mainCharacters(), toolbar)
 			case paneTags:
@@ -189,14 +189,14 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 	ui.Show(func() bool { return presentation.status.Get().failed && presentation.pane.Get() == paneHistory }, func() {
 		ui.Row().Style(style.Padding(8), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Text(n.text("native_service_unavailable")).Style(style.Grow(1), style.TextColor(style.Palette.Danger))
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).OnClick(n.viewAction(func() { n.prepare(n.resume) }))
+			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry")}).OnClick(n.viewAction(func() { n.prepare(n.resume) }))
 		})
 	})
 	ui.Dynamic(func() {
 		presentation.pane.Get()
 		n.historyShortcuts(&tagQueryFocused)
 	})
-	ui.Dynamic(func() { n.drawNativeDialogs(c, kit, presentation.dialogs.Get()) })
+	ui.Dynamic(func() { n.drawNativeDialogs(c, presentation.dialogs.Get()) })
 }
 
 func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.ToolbarOptions {
@@ -250,7 +250,7 @@ func (n *nativeMain) mainDialogs() *patterns.Dialogs {
 	return patterns.NewDialogs(nativerecipes.Dialog(base, n.mode), nativerecipes.ScrollDialog(base, n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 }
 
-func (n *nativeMain) drawNativeDialogs(c *ui.Context, kit uikit.Kit, dialogs nativeWindowDialogs) {
+func (n *nativeMain) drawNativeDialogs(c *ui.Context, dialogs nativeWindowDialogs) {
 	if request := dialogs.clear; request != nil {
 		n.confirmNativeCommand(c, n.mainDialogs(), n.text("clear_confirm_title"), n.text("clear_confirm_message"), n.text("common_cancel"),
 			n.text("common_confirm"), n.viewAction(func() { n.clearHistory(request) }),
@@ -277,7 +277,7 @@ func (n *nativeMain) drawNativeDialogs(c *ui.Context, kit uikit.Kit, dialogs nat
 		n.drawThemeFilePreview(c, dialogs.themePreview)
 	}
 	if dialogs.editor != nil {
-		n.entryEditorView(c, kit, dialogs.editor)
+		n.entryEditorView(c, n.mainInputs(), dialogs.editor)
 	}
 	if dialogs.qr != nil {
 		n.qrView(c, n.mainDialogs(), dialogs.qr)
@@ -341,14 +341,14 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, toolbar *patterns
 	ui.Show(func() bool { return state.Get().private }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(4, 8), style.Align(style.Center)).Children(func() {
 			ui.Text(n.text("privacy_session_active")).Style(style.TextColor(style.Palette.TextMuted), style.Grow(1), style.Wrap(true))
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("privacy_session_end")}).
+			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("privacy_session_end")}).
 				Disabled(func() bool { value := state.Get(); return !value.connected || value.busy }).
 				OnClick(n.viewAction(func() { n.changePrivateSession(false) }))
 		})
 	})
 	ui.Show(func() bool { value := state.Get(); return value.canImport && !value.private }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("wayland_import_clipboard")}).
+			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("wayland_import_clipboard")}).
 				Disabled(func() bool { value := state.Get(); return value.importBusy || !value.connected }).
 				OnClick(n.viewAction(n.importForegroundClipboard))
 		})

@@ -31,13 +31,13 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 	case "theme-manager":
 		g.themeManagerFixture(c)
 	case "background-settings":
-		g.backgroundSettingsFixture(c, kit)
+		g.backgroundSettingsFixture(c)
 	case "settings-field":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			g.form.Row(c, patterns.FormRowOptions{Stacked: true}).Children(func() {
 				g.form.FieldLabel(c, "Interface font", "Setting help: Interface font", "Use the theme font by default.")
 				font := ui.NewSignal("example")
-				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: font, Choices: []uikit.SelectOption{
+				g.inputs.SearchSelect(c, patterns.SearchSelectOptions{Label: "Interface font", Value: font, Choices: []patterns.SelectOption{
 					{Label: "Default font"}, {Value: "example", Label: "Example Sans"},
 				}})
 			})
@@ -53,7 +53,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 				g.form.Label(c, "Start hidden")
 				g.form.Label(c, "Open near pointer")
 				path := ui.NewSignal("C:/Example/Clipboard")
-				ui.Column().Style(s.ColumnSpan(-1)).Children(func() { kit.TextField(c, path, "Data path") })
+				ui.Column().Style(s.ColumnSpan(-1)).Children(func() { g.inputs.TextField(c, path, "Data path") })
 			})
 			break
 		}
@@ -194,20 +194,20 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		ui.Column().Style(s.Width(350), s.Gap(6), s.Padding(6, 0)).Children(func() {
 			g.form.Label(c, "Interface font")
 			value := ui.NewSignal("Georgia")
-			georgia := uikit.SelectOption{Value: "Georgia", Label: "Georgia", FontFamily: "Georgia, serif"}
-			courier := uikit.SelectOption{Value: "Courier New", Label: "Courier New", FontFamily: "Courier New, monospace"}
-			options := []uikit.SelectOption{{Label: "Default font"}}
+			georgia := patterns.SelectOption{Value: "Georgia", Label: "Georgia", FontFamily: "Georgia, serif"}
+			courier := patterns.SelectOption{Value: "Courier New", Label: "Courier New", FontFamily: "Courier New, monospace"}
+			options := []patterns.SelectOption{{Label: "Default font"}}
 			if g.state == "keyboard-long" {
 				options = append(options, courier)
 				for i := range 30 {
 					label := fmt.Sprintf("Example family %02d", i)
-					options = append(options, uikit.SelectOption{Value: label, Label: label})
+					options = append(options, patterns.SelectOption{Value: label, Label: label})
 				}
 				options = append(options, georgia)
 			} else {
 				options = append(options, georgia, courier)
 			}
-			kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: value,
+			g.inputs.SearchSelect(c, patterns.SearchSelectOptions{Label: "Interface font", Value: value,
 				Choices: options})
 		})
 	case "preview-text":
@@ -223,34 +223,34 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 	case "search-select":
 		scope := ui.Column().Style(s.Width(385), s.Gap(12))
 		label := "Images"
-		var choices []uikit.SelectOption
+		var choices []patterns.SelectOption
 		if g.state == "app-inherited" || g.state == "app-same-name" {
 			label = "Code"
-			choices = []uikit.SelectOption{{Label: "Follow text setting (Example Editor)"},
+			choices = []patterns.SelectOption{{Label: "Follow text setting (Example Editor)"},
 				{Value: "C:/Apps/CodeEditor.exe", Label: "Code Editor (C:/Apps/CodeEditor.exe)"},
 				{Value: "D:/Portable/CodeEditor.exe", Label: "Code Editor (D:/Portable/CodeEditor.exe)"}}
 		} else {
-			choices = []uikit.SelectOption{{Label: "System default (Example Browser)"}}
+			choices = []patterns.SelectOption{{Label: "System default (Example Browser)"}}
 			if g.state == "long-options" {
 				scope.Style(s.Width(260), s.Margin(0, 0, 0, 150))
-				choices = append(choices, uikit.SelectOption{Value: "/example/long", Label: longApplicationLabel})
+				choices = append(choices, patterns.SelectOption{Value: "/example/long", Label: longApplicationLabel})
 			}
-			choices = append(choices, uikit.SelectOption{Value: "/example/photo-viewer", Label: "Photo Viewer"},
-				uikit.SelectOption{Value: "/example/archive", Label: "Archive Manager"})
+			choices = append(choices, patterns.SelectOption{Value: "/example/photo-viewer", Label: "Photo Viewer"},
+				patterns.SelectOption{Value: "/example/archive", Label: "Archive Manager"})
 			if g.state == "accented-app" {
-				choices = append(choices, uikit.SelectOption{Value: "/example/Café/Éditeur", Label: "Café Éditeur"})
+				choices = append(choices, patterns.SelectOption{Value: "/example/Café/Éditeur", Label: "Café Éditeur"})
 			}
 		}
 		scope.Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6, 0)).Children(func() {
 				g.form.Label(c, "Interface font")
 				font := ui.NewSignal("Example Sans")
-				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", NoMatches: "No matching fonts", Value: font,
-					Choices: []uikit.SelectOption{{Label: "Default font"}, {Value: "Example Sans", Label: "Example Sans"}, {Value: "Example Serif", Label: "Example Serif"}}})
+				g.inputs.SearchSelect(c, patterns.SearchSelectOptions{Label: "Interface font", NoMatches: "No matching fonts", Value: font,
+					Choices: []patterns.SelectOption{{Label: "Default font"}, {Value: "Example Sans", Label: "Example Sans"}, {Value: "Example Serif", Label: "Example Serif"}}})
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6, 0)).Children(func() {
 				g.form.Label(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8))
-				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: label, NoMatches: "No matching applications", Value: g.choice,
+				g.inputs.SearchSelect(c, patterns.SearchSelectOptions{Label: label, NoMatches: "No matching applications", Value: g.choice,
 					Choices: choices})
 			})
 		})

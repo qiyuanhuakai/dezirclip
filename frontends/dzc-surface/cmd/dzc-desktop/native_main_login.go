@@ -8,8 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeLoginState struct {
@@ -33,7 +33,7 @@ func (n *nativeMain) loginSettings(c *ui.Context) {
 			c.Post(n.viewAction(func() { n.loadLogin("") }))
 		}
 	})
-	kit := n.mainKit()
+	kit := n.mainInputs()
 	n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, enabled, n.text("autostart"), "", "", func() bool {
 		status := state.Get()
 		return !status.known || status.pending || busy.Get()
@@ -47,7 +47,7 @@ func (n *nativeMain) loginSettings(c *ui.Context) {
 	ui.Show(func() bool { return state.Get().failed }, func() {
 		ui.Row().Key("login-failure").Style(s.Gap(6), s.Wrap(true), nativeSettingReveal).Children(func() {
 			ui.Text(n.text("native_autostart_failed")).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).
+			kit.Button(c, controls.CommandOptions{Label: n.text("common_retry")}).
 				Disabled(func() bool { return state.Get().pending }).
 				OnClick(n.viewAction(func() { n.loadLogin("") }))
 		})

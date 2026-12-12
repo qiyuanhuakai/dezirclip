@@ -24,6 +24,7 @@ import (
 const longApplicationLabel = "Example Windows application with a very long display name for editing and browsing images"
 
 type gallery struct {
+	inputs   *patterns.Inputs
 	cards    *patterns.Cards
 	commands theme.CardActionsAppearance
 
@@ -80,6 +81,7 @@ func (g *gallery) dialogStyles() *patterns.Dialogs {
 func (g *gallery) view() {
 	c := ui.Current()
 	preset := presets.Select(g.theme, g.mode)
+	g.inputs = patterns.NewInputs(nativerecipes.Inputs(g.theme, g.mode), "", nil)
 	if g.fixture == "quick-paste-panel" || g.fixture == "quick-paste-rings" {
 		g.quickPasteFixture(c, preset)
 		return
@@ -129,12 +131,12 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 			})
 		}
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			labeled("Entry name", func() { kit.TextField(c, ui.NewSignal(g.entryName), "Clipboard entry name").Style(s.Width(330)) })
+			labeled("Entry name", func() { g.inputs.TextField(c, ui.NewSignal(g.entryName), "Clipboard entry name").Style(s.Width(330)) })
 			labeled("Search terms", func() {
-				kit.TextField(c, ui.NewSignal(g.searchTerms), "Search entries").Placeholder("Filter by name").Style(s.Width(330))
+				g.inputs.TextField(c, ui.NewSignal(g.searchTerms), "Search entries").Placeholder("Filter by name").Style(s.Width(330))
 			})
-			labeled("Idle timeout", func() { kit.NumberField(c, ui.NewSignal(g.idle), "Seconds").Style(s.Width(112)) })
-			labeled("Notes", func() { kit.TextArea(c, ui.NewSignal(g.notes), "Entry notes").Style(s.Width(330), s.Height(60)) })
+			labeled("Idle timeout", func() { g.inputs.NumberField(c, ui.NewSignal(g.idle), "Seconds").Style(s.Width(112)) })
+			labeled("Notes", func() { g.inputs.TextArea(c, ui.NewSignal(g.notes), "Entry notes").Style(s.Width(330), s.Height(60)) })
 		})
 	case "context-menu":
 		anchor := ui.ButtonBase().Label("Clipboard entry").Style(s.Width(185), s.Height(32))
@@ -229,7 +231,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		opacity := ui.NewSignal(g.previewOpacity)
 		ui.Column().Style(s.Width(s.Fill), s.Padding(6, 0)).Children(func() {
 			ui.Dynamic(func() { g.form.Label(c, fmt.Sprintf("Opacity %.0f%%", opacity.Get())) })
-			kit.Slider(opacity, 0, 100, 1, "Opacity").Style(s.Width(s.Percent(100)))
+			g.inputs.Slider(opacity, 0, 100, 1, "Opacity").Style(s.Width(s.Percent(100)))
 		})
 	case "hotkey-binding":
 		keys := g.form.Shortcuts("")
@@ -329,7 +331,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 			Marked: g.state == "pinned", Compact: strings.HasPrefix(g.state, "compact"),
 			Actions: g.cardCommands(c, active)})
 	case "select":
-		kit.Select(c, g.choice, "Color mode", []uikit.SelectOption{
+		g.inputs.Select(c, g.choice, "Color mode", []patterns.SelectOption{
 			{Value: "system", Label: "System"},
 			{Value: "light", Label: "Light"},
 			{Value: "dark", Label: "Dark"},

@@ -208,7 +208,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patte
 		contentFocus, railFocus, pickerOpen := false, false, false
 		updateFocus := func() { *queryFocused = contentFocus || railFocus || pickerOpen }
 		contents := func() {
-			n.tagLibraryControls(c, kit, toolbar, tags, wide, func(open bool) { pickerOpen = open; updateFocus() })
+			n.tagLibraryControls(c, toolbar, tags, wide, func(open bool) { pickerOpen = open; updateFocus() })
 			field := toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{
 				Placement: patterns.ContentSearch, Query: view.query, Label: n.text("tag_content_search", "Search tagged entries…"),
 				ClearLabel: n.text("tag_clear_search", "Clear search"), OnKey: n.searchKey,
@@ -331,7 +331,7 @@ func (n *nativeMain) tagRailAdd(c *ui.Context, toolbar *patterns.Toolbar, tags *
 		OnClick(func() { n.startTagDialog(tags, tagedit.Create) })
 }
 
-func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, tags *nativeTagLibrary, wide bool, pickerFocus func(bool)) {
+func (n *nativeMain) tagLibraryControls(c *ui.Context, toolbar *patterns.Toolbar, tags *nativeTagLibrary, wide bool, pickerFocus func(bool)) {
 	view := tags.view
 	toolbar.Navigation(c, func() {
 		if wide {
@@ -431,7 +431,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, toolbar *p
 		})
 	})
 	ui.Show(func() bool { return view.catalog.Get().failed }, func() {
-		kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry", "Retry loading tags")}).OnClick(n.viewAction(n.loadTagCatalog))
+		n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry", "Retry loading tags")}).OnClick(n.viewAction(n.loadTagCatalog))
 	})
 	ui.Show(func() bool { return !view.catalog.Get().failed && view.selected.Get() == "" }, func() {
 		ui.Text(func() string {

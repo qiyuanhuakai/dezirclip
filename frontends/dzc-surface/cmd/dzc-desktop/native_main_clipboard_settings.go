@@ -16,7 +16,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
@@ -163,14 +162,14 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 				c.Post(n.loadQueueCount)
 			}
 		})
-		kit := n.mainKit()
+		kit := n.mainInputs()
 		ui.Dynamic(func() {
 			current := queue.Get()
 			switch {
 			case current.Failed:
 				ui.Column().Style(s.ColumnSpan(-1), s.Gap(6), nativeSettingReveal).Children(func() {
 					ui.Text(n.text("sequential_paste_queue_read_failed")).Style(s.TextColor(s.Palette.Danger), s.Wrap(true))
-					kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).Disabled(busy.Get).
+					kit.Button(c, controls.CommandOptions{Label: n.text("common_retry")}).Disabled(busy.Get).
 						OnClick(n.loadQueueCount)
 				})
 			case current.Count > 0:
@@ -178,7 +177,7 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 					Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 					label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(current.Count), 10))
 					n.settingsForm().Label(c, label).Style(s.Grow(1), s.Wrap(true))
-					kit.Button(c, uikit.ButtonOptions{
+					kit.Button(c, controls.CommandOptions{
 						Label: n.text("sequential_paste_clear_queue")}).Disabled(func() bool { return busy.Get() || !queue.Get().CanClear }).OnClick(n.viewAction(n.clearNativePasteQueue))
 				})
 			}
@@ -261,7 +260,6 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 		})
 		n.syncSettingsView()
 	}
-	kit := n.mainKit()
 	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: key == "app.idle_destroy_seconds"}).
 		Style(nativeSettingReveal).Children(func() {
 		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), hint)
@@ -278,7 +276,7 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 			}, busy.Get, commit).Style(s.Width(112))
 			return
 		}
-		kit.SettingsNumberField(c, draft, label, busy.Get, commit).Style(s.Width(112))
+		controls.BindFieldCommit(c, n.mainInputs().NumberField(c, draft, label), draft, busy.Get, commit).Style(s.Width(112))
 	})
 }
 

@@ -96,7 +96,7 @@ func TestNativePrivacyFeedbackWaitsForTheHostDecision(t *testing.T) {
 func TestNativePrivacyExclusionsStayInlineAndCustomRulesExpand(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
 	view := ui.NewTester(func() {
-		n.drawPrivacyDetection(ui.Current(), n.mainKit())
+		n.drawPrivacyDetection(ui.Current())
 	}, 390, 430)
 	if _, ok := view.Find(n.text("excluded_source_apps")); !ok {
 		t.Fatal("application exclusions should have a direct input")
@@ -212,7 +212,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 func TestNativeCustomPrivacyPatternsUseAnInlineAutosaveDraft(t *testing.T) {
 	n := nativeMain{session: context.Background(), preferences: map[string]string{"app.language": "en"}}
 	setHistoryInstance(&n.history, "profile-a")
-	view := ui.NewTester(func() { n.drawCustomPrivacyRules(ui.Current(), n.mainKit()) }, 390, 245)
+	view := ui.NewTester(func() { n.drawCustomPrivacyRules(ui.Current()) }, 390, 245)
 	label := n.text("privacy_protection_custom_rules")
 	if err := view.Click(label); err != nil {
 		t.Fatal(err)

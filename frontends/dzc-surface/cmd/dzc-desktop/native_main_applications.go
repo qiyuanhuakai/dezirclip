@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/defaultapps"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 // The Host may scan installed applications for up to ten seconds before saving.
@@ -34,7 +34,7 @@ func (n *nativeMain) defaultAppsSettings(c *ui.Context) {
 				Style(s.ColumnSpan(-1), s.Gap(6), s.Wrap(true), s.Align(s.Center), nativeSettingReveal).Children(func() {
 				ui.Text(n.text("native_application_lookup_failed")).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
 				ui.DynamicOn(busy.Get, func(disabled bool) {
-					n.mainKit().Button(c, uikit.ButtonOptions{Label: n.text("common_retry"), Disabled: disabled}).
+					n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry"), Disabled: disabled}).
 						OnClick(func() { n.loadApplications(true) })
 				})
 			})
@@ -65,17 +65,17 @@ func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 	})
 	selected := nativeSettingsValue(n, func() string { return n.displayedSetting(key, "") })
 	unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) || n.applicationSelectionPending() })
-	kit := n.mainKit()
+	kit := n.mainInputs()
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: kind == "url"}).Key(key).Children(func() {
 		n.settingsForm().Label(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8), s.MarginBottom(8))
 		ui.DynamicOn(choices.Get, func(current nativeApplicationChoices) {
 			row := n.applications.Row(kind, current.selected, current.textPath,
 				n.text("system_default"), n.text("default_app_follow_text"))
-			options := make([]uikit.SelectOption, 0, len(row.Choices))
+			options := make([]patterns.SelectOption, 0, len(row.Choices))
 			for _, choice := range row.Choices {
-				options = append(options, uikit.SelectOption{Value: choice.Value, Label: choice.Label})
+				options = append(options, patterns.SelectOption{Value: choice.Value, Label: choice.Label})
 			}
-			kit.SearchSelect(c, uikit.SearchSelectOptions{
+			kit.SearchSelect(c, patterns.SearchSelectOptions{
 				Label: label, Placeholder: n.text("not_configured"), NoMatches: n.text("no_matching_apps"),
 				Value: selected, Choices: options, DisabledWhen: unavailable.Get,
 				OnChange: func(value string) {

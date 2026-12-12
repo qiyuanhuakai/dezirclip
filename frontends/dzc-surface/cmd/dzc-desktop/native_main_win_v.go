@@ -9,8 +9,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 func (n *nativeMain) winVScope() winv.Scope {
@@ -28,7 +28,7 @@ func (n *nativeMain) canRemoveMainShortcut(binding string) bool {
 	return n.preferences[winv.Setting] != "true"
 }
 
-func (n *nativeMain) winVSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) winVSettings(c *ui.Context) {
 	if runtime.GOOS != "windows" || n.system == nil {
 		return
 	}
@@ -55,7 +55,7 @@ func (n *nativeMain) winVSettings(c *ui.Context, kit uikit.Kit) {
 				func(binding string) bool { return mainShortcutName(binding) == winv.Binding })
 		}))
 		ui.Show(func() bool { return state.Get().Failed }, func() {
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry")}).
+			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("common_retry")}).
 				Style(nativeSettingReveal).Disabled(func() bool { return state.Get().Loading || disabled.Get() }).
 				OnClick(n.viewAction(n.loadWinVStatus))
 		})

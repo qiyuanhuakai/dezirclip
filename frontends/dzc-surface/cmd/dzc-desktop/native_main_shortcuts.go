@@ -13,7 +13,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeShortcutForm struct {
@@ -99,7 +98,7 @@ func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 			})
 		}
 	})
-	n.winVSettings(c, n.mainKit())
+	n.winVSettings(c)
 }
 
 func (n *nativeMain) shortcutSetting(c *ui.Context, key, label, fallback string) {
@@ -248,7 +247,7 @@ func (n *nativeMain) shortcutBinding(c *ui.Context, keys patterns.Shortcuts, key
 				Label: label, Placeholder: placeholder, Value: value, Disabled: disabled,
 			}).Tooltip(n.text("hotkey_click_hint")).OnClick(n.viewAction(func() { n.openShortcut(key) }))
 		case current.manual:
-			n.drawTypedShortcut(c, n.mainKit(), form)
+			n.drawTypedShortcut(c, n.mainInputs(), form)
 		default:
 			listening := nativeSettingsValue(n, func() bool { return form.listening })
 			ui.DynamicOn(listening.Get, func(ready bool) {
@@ -320,7 +319,7 @@ func (n *nativeMain) recordShortcutInput(field ui.Element, form *nativeShortcutF
 	})
 }
 
-func (n *nativeMain) drawTypedShortcut(c *ui.Context, kit uikit.Kit, form *nativeShortcutForm) {
+func (n *nativeMain) drawTypedShortcut(c *ui.Context, kit *patterns.Inputs, form *nativeShortcutForm) {
 	field := kit.TextField(c, form.typed, n.text("native_shortcut_input"))
 	field.Style(s.MinWidth(136)).OnKey(func(event ui.KeyEvent) bool {
 		if event.Key != ui.KeyEscape || event.Mods != 0 {

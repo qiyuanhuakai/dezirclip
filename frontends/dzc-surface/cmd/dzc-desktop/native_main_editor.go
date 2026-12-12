@@ -10,7 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func (n *nativeMain) canOpenHistoryDialog() bool {
@@ -83,7 +83,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 	})
 }
 
-func (n *nativeMain) entryEditorView(c *ui.Context, kit uikit.Kit, form *native.EntryEditor) {
+func (n *nativeMain) entryEditorView(c *ui.Context, kit *patterns.Inputs, form *native.EntryEditor) {
 	recipe := n.portableThemeKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.editor != form {
