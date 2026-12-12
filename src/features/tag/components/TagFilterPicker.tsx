@@ -29,13 +29,13 @@ interface TagFilterPickerProps {
 export default function TagFilterPicker({ ref, id, tags, colors, query, isComposing, theme, inputRef, t, onSelect, onClose }: TagFilterPickerProps) {
     const privacy = usePrivacySession();
     const list = useRef<VirtuosoHandle>(null);
-    const [active, setActive] = useState(-1);
+    const [activeTag, setActiveTag] = useState<string | null>(null);
     const [catalog, setCatalog] = useState<string[] | null>(null);
     const [catalogError, setCatalogError] = useState(false);
     const [revision, setRevision] = useState(0);
     const debouncedQuery = useDebounce(query, 300, !isComposing);
     const listGeneration = privacyListGeneration();
-    useEffect(() => subscribePrivacyInvalidation(scope => { if (scope === 'all') { setCatalog(null); setActive(-1); } }), []);
+    useEffect(() => subscribePrivacyInvalidation(scope => { if (scope === 'all') { setCatalog(null); setActiveTag(null); } }), []);
     useEffect(() => {
         let disposed = false;
         if (privacy.phase !== 'ready') return;
@@ -44,11 +44,26 @@ export default function TagFilterPicker({ ref, id, tags, colors, query, isCompos
         }).catch(() => { if (!disposed) setCatalogError(true); });
         return () => { disposed = true; };
     }, [revision, privacy.phase, listGeneration]);
+    const candidates = catalog ?? tags;
     const filtered = useMemo(() => {
-        return privacy.phase === 'ready' ? (catalog ?? tags).filter(tag => matchesTagName(tag, debouncedQuery)) : [];
-    }, [catalog, tags, debouncedQuery, privacy.phase]);
-    useEffect(() => { setActive(-1); }, [query]);
-    useEffect(() => { setActive(-1); list.current?.scrollToIndex(0); }, [filtered]);
+        return privacy.phase === 'ready' ? candidates.filter(tag => matchesTagName(tag, debouncedQuery)) : [];
+    }, [candidates, debouncedQuery, privacy.phase]);
+    // A late catalog may insert rows before the highlighted history tag.
+    // Keep the exact tag selected, never the replacement at its old index.
+    const active = activeTag === null ? -1 : filtered.indexOf(activeTag);
+    useEffect(() => { setActiveTag(null); }, [query]);
+    useEffect(() => {
+        if (activeTag !== null && active < 0) setActiveTag(null);
+    }, [activeTag, active]);
+    useEffect(() => {
+        if (active < 0) {
+            list.current?.scrollToIndex(0);
+            return;
+        }
+        const target = document.getElementById(`${id}-${active}`);
+        if (target) target.scrollIntoView({ block: 'nearest' });
+        else list.current?.scrollToIndex({ index: active, align: 'start' });
+    }, [active, filtered, id]);
     useEffect(() => {
         const input = inputRef.current;
         if (active >= 0) input?.setAttribute('aria-activedescendant', `${id}-${active}`);
@@ -71,13 +86,10 @@ export default function TagFilterPicker({ ref, id, tags, colors, query, isCompos
                 const next = event.key === 'Home' ? 0 : event.key === 'End' ? filtered.length - 1
                     : active < 0 ? event.key === 'ArrowDown' ? 0 : filtered.length - 1
                         : Math.max(0, Math.min(filtered.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1)));
-                setActive(next);
-                const target = document.getElementById(`${id}-${next}`);
-                if (target) target.scrollIntoView({ block: 'nearest' });
-                else list.current?.scrollToIndex({ index: next, align: 'start' });
+                setActiveTag(filtered[next]);
             }
         },
-    }), [active, filtered, id, onClose, onSelect]);
+    }), [active, filtered, onClose, onSelect]);
 
     const label = t('tags');
     return <div className="dc-tag-filter-picker" onBlur={event => {
