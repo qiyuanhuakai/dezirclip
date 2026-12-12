@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 )
 
 type nativeCardIcons struct {
@@ -18,7 +18,7 @@ type nativeCardIcons struct {
 
 // Only the leading slot watches completions. A row waiting for one of the
 // bounded read slots retries while mounted, without rebuilding its actions.
-func (n *nativeMain) cardSourceIcon(c *ui.Context, row protocol.DesktopEntry) func() {
+func (n *nativeMain) cardSourceIcon(row protocol.DesktopEntry) func() {
 	key, kind := nativeCardKey{row.Id, row.Timestamp}, row.ContentType
 	if n.cardIcons.ready == nil {
 		n.cardIcons.ready = ui.NewSignal(uint64(0))
@@ -36,7 +36,7 @@ func (n *nativeMain) cardSourceIcon(c *ui.Context, row protocol.DesktopEntry) fu
 				if icon != nil {
 					ui.Image(func() ui.ImageSource { return icon }).Fit(ui.Contain).Style(style.Width(16), style.Height(16)).PassThrough(true)
 				} else {
-					uikit.PreviewMetadataIcon(c, kind)
+					controls.MetadataIcon(kind)
 				}
 			})
 		})
@@ -60,10 +60,14 @@ func (n *nativeMain) loadCardIcon(key nativeCardKey) {
 			icon = previewSourceImage(*source)
 		}
 		n.updateIfChanged(session, func() bool {
-			if n.cardIcons.cache.Complete(load, icon) {
-				n.cardIcons.ready.Notify()
-			}
+			n.cardIcons.complete(load, icon)
 			return false
 		})
 	}()
+}
+
+func (icons *nativeCardIcons) complete(load *preview.Load[nativeCardKey], icon ui.ImageSource) {
+	if icons.cache.Complete(load, icon) {
+		icons.ready.Notify()
+	}
 }

@@ -347,22 +347,22 @@ func readPreview(ctx context.Context, host preview.SnapshotHost, params protocol
 	return &previewBody{attachments: attachments, sourceIcon: sourceIcon, source: row.SourceApp, text: text, bitmap: bitmap, formatted: formatted, kind: row.ContentType, timestamp: row.Timestamp}, state, nil
 }
 
-func (body *previewBody) metadata(c *ui.Context, language string) {
+func (body *previewBody) metadata(language string) {
 	ui.Row().Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
 		meta := style.Of(style.SingleLine(true), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		uikit.PreviewMetadataIcon(c, body.kind)
+		controls.MetadataIcon(body.kind)
 		ui.Text(body.kind).Style(meta)
 		if body.source != "" {
 			icon := body.iconValue()
 			ui.Show(func() bool { return icon.Get() != nil }, func() {
 				ui.Image(icon).Fit(ui.Contain).Style(style.Width(14), style.Height(14))
 			}, func() {
-				uikit.PreviewMetadataIcon(c, "application")
+				controls.MetadataIcon("application")
 			})
 			ui.Text(body.source).Style(meta, style.Grow(1))
 		}
 		if body.timestamp > 0 {
-			uikit.PreviewMetadataIcon(c, "clock")
+			controls.MetadataIcon("clock")
 			ui.Text(concisePreviewTime(body.timestamp, time.Now(), language)).Style(meta)
 		}
 	})
@@ -527,7 +527,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 				options := appearance.hoverToolbarOptions(false, pinPreview, closePreview)
 				options.Actions[0].DisabledWhen = pinning.Get
 				opacity.drawToolbar(c, appearance, options)
-				body.metadata(c, appearance.Language)
+				body.metadata(appearance.Language)
 				ui.Show(failed, func() { ui.Text(appearance.Failed).Style(style.Wrap(true)) })
 				body.draw(c)
 			})

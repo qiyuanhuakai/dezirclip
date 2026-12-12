@@ -57,3 +57,31 @@ func TestSettingsWheelLeavesShortRailScrollable(t *testing.T) {
 		t.Fatal("scrolling up did not give navigation priority")
 	}
 }
+
+func TestSettingsWheelOverSectionBodyAndFooter(t *testing.T) {
+	for _, section := range []string{"general", "clipboard", "privacy", "appearance", "applications", "data", "tools", "about"} {
+		t.Run(section, func(t *testing.T) {
+			n := nativeMain{theme: "liquid-glass", mode: "light", showSettings: true, settingsSection: section, preferences: map[string]string{"app.language": "en"}}
+			view := ui.NewTester(n.view, 670, 430)
+			view.Advance(time.Second)
+			detail := n.settingsScroll
+			wheel := func(point ui.Point, dy float32) {
+				view.MoveTo(point)
+				view.Wheel(point, 0, dy, false, 0)
+				view.Advance(350 * time.Millisecond)
+			}
+			wheel(ui.Point{X: 335, Y: 164}, 63)
+			if detail.MaxY() > 0 && detail.Y() <= 0 {
+				t.Fatal("wheel over the section did not move the detail view")
+			}
+			footer, ok := view.Find(n.text("feedback"))
+			if !ok {
+				t.Fatal("missing footer")
+			}
+			wheel(footer.Center(), -63)
+			if detail.Y() != 0 {
+				t.Fatalf("reverse wheel over the footer left offset %v", detail.Y())
+			}
+		})
+	}
+}

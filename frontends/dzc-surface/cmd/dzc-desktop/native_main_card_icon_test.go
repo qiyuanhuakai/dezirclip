@@ -10,11 +10,28 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
+var sourceIconMarker = color.RGBA{R: 233, G: 7, B: 189, A: 255}
+
+func sourceIconBitmap() ui.ImageSource {
+	pixels := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	draw.Draw(pixels, pixels.Bounds(), image.NewUniform(sourceIconMarker), image.Point{}, draw.Src)
+	return ui.NewBitmap(pixels)
+}
+
+func sourceIconPixelCount(frame *image.RGBA) int {
+	count := 0
+	for y := range frame.Bounds().Dy() {
+		for x := range frame.Bounds().Dx() {
+			if frame.RGBAAt(x, y) == sourceIconMarker {
+				count++
+			}
+		}
+	}
+	return count
+}
+
 func TestNativeHistorySourceIconPaint(t *testing.T) {
 	const marker = "Editor"
-	fill := color.RGBA{R: 233, G: 7, B: 189, A: 255}
-	pixels := image.NewRGBA(image.Rect(0, 0, 16, 16))
-	draw.Draw(pixels, pixels.Bounds(), image.NewUniform(fill), image.Point{}, draw.Src)
 	for _, tc := range []struct {
 		name      string
 		compact   bool
@@ -35,17 +52,9 @@ func TestNativeHistorySourceIconPaint(t *testing.T) {
 			}
 			setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 42, Timestamp: tc.timestamp, SourceApp: marker, Preview: "Fixture", Tags: tc.tags, ContentType: "text"}})
 			key := nativeCardKey{42, 17}
-			n.cardIcons.cache.Complete(n.cardIcons.cache.Begin(t.Context(), key), ui.NewBitmap(pixels))
+			n.cardIcons.cache.Complete(n.cardIcons.cache.Begin(t.Context(), key), sourceIconBitmap())
 			v := ui.NewTester(n.view, 360, 440)
-			frame := v.Image()
-			count := 0
-			for y := range frame.Bounds().Dy() {
-				for x := range frame.Bounds().Dx() {
-					if frame.RGBAAt(x, y) == fill {
-						count++
-					}
-				}
-			}
+			count := sourceIconPixelCount(v.Image())
 			if (count > 0) != tc.expect || tc.expect && count < 100 {
 				t.Fatalf("painted %d icon pixels", count)
 			}
@@ -54,5 +63,28 @@ func TestNativeHistorySourceIconPaint(t *testing.T) {
 				t.Fatal("icon retained after row invalidation")
 			}
 		})
+	}
+}
+
+func TestNativeCardIconArrivesAfterFirstPaint(t *testing.T) {
+	n := nativeMain{session: t.Context(), library: &Library{}}
+	setHistoryInstance(&n.history, "icons")
+	row := protocol.DesktopEntry{Id: 43, Timestamp: 19, ContentType: "text", SourceApp: "Editor", Tags: []string{}}
+	key := nativeCardKey{row.Id, row.Timestamp}
+	// Reserve the actual read slot before mounting. The slot is completed on
+	// the UI thread below, without starting another request or a live service.
+	load := n.cardIcons.cache.Begin(t.Context(), key)
+	builds := 0
+	view := ui.NewTester(func() {
+		builds++
+		n.cardSourceIcon(row)()
+	}, 48, 40)
+	if sourceIconPixelCount(view.Image()) > 0 {
+		t.Fatal("unresolved source already painted")
+	}
+	n.cardIcons.complete(load, sourceIconBitmap())
+	view.Frame()
+	if sourceIconPixelCount(view.Image()) < 100 || builds != 1 {
+		t.Fatalf("source icon did not replace the fallback locally, root builds %d", builds)
 	}
 }

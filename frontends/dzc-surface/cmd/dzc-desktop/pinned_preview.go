@@ -158,7 +158,7 @@ func (p *pinnedPreview) view() {
 					a.kit().Button(c, uikit.ButtonOptions{Label: a.Retry}).Disabled(view.loading).OnClick(func() { p.refresh(true) })
 					return
 				}
-				body.metadata(c, a.Language)
+				body.metadata(a.Language)
 				if p.drawVideo(c, a, a.kit()) {
 					return
 				}

@@ -535,7 +535,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 		Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
 	}
 	if !compact && !nativeConcealed(row) {
-		options.Leading = n.cardSourceIcon(c, row)
+		options.Leading = n.cardSourceIcon(row)
 	}
 	if batch != nil {
 		tags := n.tagLibrary
