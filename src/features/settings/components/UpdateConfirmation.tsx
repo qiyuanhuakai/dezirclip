@@ -1,7 +1,8 @@
+import { requestMainEditorFocus } from "../../../shared/lib/focus";
 import { Button } from "@deziro/ui-react/controls";
 import { DialogView } from "@deziro/ui-react/dialog";
 import { ThemeRoot } from "@deziro/ui-react/theme";
-import { useContext, useId, useRef, useSyncExternalStore } from "react";
+import { useContext, useId, useRef, useEffect, useSyncExternalStore } from "react";
 import { SettingsTheme } from "../hooks/settingsTheme";
 import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
@@ -23,6 +24,7 @@ export default function UpdateConfirmation({ title, message, cancelLabel, instal
     const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
     const theme = selection ? selectedThemeRecipe(selection, mode) : undefined;
     const descriptionId = useId();
+    useEffect(requestMainEditorFocus, []);
     const cancel = useRef<HTMLButtonElement>(null);
     const Action = theme ? Button : "button";
     const actionClass = theme ? undefined : "btn-icon settings-action";

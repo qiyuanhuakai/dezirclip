@@ -219,10 +219,7 @@ const GeneralSettingsGroup = ({
                             aria-label={t('idle_destroy_seconds')}
                             disabled={idle.saving}
                             value={idleDestroyDraft}
-                            onFocus={(e) => {
-                                e.target.select();
-                                invoke("focus_clipboard_window").catch(console.error);
-                            }}
+                            onFocus={event => event.currentTarget.select()}
                             onChange={(e) => preferences.editIdle(e.target.value)}
                             onBlur={(e) => commitIdleDestroy(e.target.value)}
                             onKeyDown={(e) => {

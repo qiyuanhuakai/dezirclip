@@ -58,6 +58,10 @@ pub(super) fn show_settings(app: &AppHandle) {
             let _ = show_window.show();
             crate::app::idle_destroyer::notify_main_window_shown(&handle);
             LAST_SHOW_TIMESTAMP.store(now_millis(), Ordering::Relaxed);
+            #[cfg(windows)]
+            if let Ok(hwnd) = show_window.hwnd() {
+                let _ = crate::infrastructure::windows_ext::WindowExt::allow_activation(windows::Win32::Foundation::HWND(hwnd.0));
+            }
             let _ = show_window.set_focus();
             let _ = handle.emit("open-settings-panel", ());
         });

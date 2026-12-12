@@ -1,4 +1,5 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
+import { requestMainEditorFocus } from "../../../shared/lib/focus";
 import { Button } from "@deziro/ui-react/controls";
 import { DialogView } from "@deziro/ui-react/dialog";
 import { ThemeRoot } from "@deziro/ui-react/theme";
@@ -11,6 +12,7 @@ export function PortableThemePreview({ theme, t, onAnswer }: {
   t(key: string): string;
   onAnswer(accepted: boolean): void;
 }) {
+  useEffect(requestMainEditorFocus, []);
   const cancel = useRef<HTMLButtonElement>(null);
   const modes = theme.recipe.modes;
   return <ThemeRoot theme={modes[getAppliedColorMode()]}>

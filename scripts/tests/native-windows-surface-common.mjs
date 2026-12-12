@@ -82,10 +82,18 @@ export function verifyNativePanel(observation, helper, expectedPid = null) {
   if (expectedPid !== null) assert.equal(process[0].pid, expectedPid, 'Warm show must reuse the actual process');
   const visible = observation.windows.filter(item => item.pid === process[0].pid && item.visible);
   assert.equal(visible.length, 1, 'Exactly one actual native Surface window must be visible');
-  assert.equal(observation.foreground?.pid, process[0].pid, 'The actual Surface must own foreground');
+  verifyPassiveTarget(observation);
   assert(visible[0].rect?.width > 0 && visible[0].rect?.height > 0);
   return { pid: process[0].pid, creation_time_100ns: process[0].creation_time_100ns,
     hwnd: visible[0].hwnd, rect: visible[0].rect };
+}
+
+function verifyPassiveTarget(observation) {
+  assert(Number.isSafeInteger(observation.target_hwnd) && observation.target_hwnd > 0);
+  assert(Number.isSafeInteger(observation.edit_hwnd) && observation.edit_hwnd > 0);
+  assert.equal(observation.foreground?.hwnd, observation.target_hwnd, 'The original target must retain foreground');
+  assert.equal(observation.target_focus?.foreground_hwnd, observation.target_hwnd, 'Foreground must agree with the input focus sample');
+  assert.equal(observation.target_focus?.own_thread_focus_hwnd, observation.edit_hwnd, 'The original editor must retain keyboard input');
 }
 
 export function verifyNativeTauriPanel(observation, desktopPid) {
@@ -96,8 +104,7 @@ export function verifyNativeTauriPanel(observation, desktopPid) {
   assert.equal(panel.title, '');
   assert.equal(panel.class_name, 'Tauri Window');
   assert(panel.rect?.width > 0 && panel.rect?.height > 0);
-  assert.equal(observation.foreground?.pid, desktopPid, 'The actual Tauri panel must own foreground');
-  assert.equal(observation.foreground?.hwnd, panel.hwnd, 'Another Desktop window cannot substitute for the panel');
+  verifyPassiveTarget(observation);
   return panel;
 }
 

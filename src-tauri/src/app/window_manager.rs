@@ -114,9 +114,7 @@ fn position_window_at_cursor_linux(window: &tauri::WebviewWindow, w: i32, h: i32
 #[cfg(windows)]
 use windows::Win32::Foundation::{HWND, POINT};
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
-};
+use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 fn hide_compact_preview_window(app: &AppHandle) {
     if let Some(preview) = app.get_webview_window("compact-preview") {
@@ -590,14 +588,7 @@ pub fn toggle_window(app: &AppHandle) {
             #[cfg(target_os = "windows")]
             {
                 if let Ok(hwnd_raw) = show_window.hwnd() {
-                    unsafe {
-                        let ex_style = GetWindowLongPtrW(HWND(hwnd_raw.0), GWL_EXSTYLE);
-                        let _ = SetWindowLongPtrW(
-                            HWND(hwnd_raw.0),
-                            GWL_EXSTYLE,
-                            ex_style | WS_EX_NOACTIVATE.0 as isize,
-                        );
-                    }
+                    let _ = WindowExt::prevent_activation(HWND(hwnd_raw.0));
                     // Tauri owns the show itself: routing visibility through a raw
                     // `ShowWindow` left tao's own state behind, and the next hotkey
                     // press then read the window as still visible and only ever
@@ -739,8 +730,15 @@ pub fn notify_main_window_painted(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn activate_window_focus(app_handle: AppHandle) -> Result<(), String> {
-    crate::app::surface_supervisor::invalidate(&app_handle,"disabled");
     let window = app_handle.get_webview_window("main").ok_or("MainWindowUnavailable")?;
+    if !window.is_visible().map_err(|error| error.to_string())? { return Ok(()); }
+    #[cfg(windows)]
+    if WindowExt::get_foreground_window() == HWND(window.hwnd().map_err(|error| error.to_string())?.0) {
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    if window.is_focused().unwrap_or(false) { return Ok(()); }
+    crate::app::surface_supervisor::invalidate(&app_handle, "disabled");
     window.set_focusable(true).map_err(|error| error.to_string())?;
     #[cfg(windows)]
     {
@@ -756,21 +754,27 @@ pub fn activate_window_focus(app_handle: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn hide_window_cmd(app_handle: AppHandle) -> Result<(), String> {
+    let was_focused = app_handle.get_webview_window("main")
+        .is_some_and(|window| window.is_focused().unwrap_or(false));
+    hide_main_window(&app_handle, was_focused)
+}
+
+pub(crate) fn hide_main_window(app_handle: &AppHandle, restore_focus: bool) -> Result<(), String> {
     // Outside the `if let` on purpose: a hide is the user closing the window, so
     // it has to reach a show that is still waiting even when there is no window
     // to hide yet.
     idle_destroyer::cancel_pending_show();
     if let Some(window) = app_handle.get_webview_window("main") {
         #[cfg(target_os = "windows")]
-        WindowExt::release_win_keys();
+        if restore_focus { WindowExt::release_win_keys(); }
         let _ = window.set_focusable(false);
         let _ = window.hide();
         webview_memory::lower_window_memory(&window, "command-hide");
         idle_destroyer::mark_hidden();
-        hide_compact_preview_window(&app_handle);
+        hide_compact_preview_window(app_handle);
         NAVIGATION_ENABLED.store(false, Ordering::SeqCst);
         NAVIGATION_MODE_ACTIVE.store(false, Ordering::SeqCst);
-        let _ = restore_last_focus(app_handle.clone());
+        if restore_focus { let _ = restore_last_focus(app_handle.clone()); }
     }
     Ok(())
 }
@@ -829,11 +833,7 @@ pub fn focus_clipboard_window(app_handle: AppHandle) -> Result<(), String> {
             #[cfg(windows)]
             {
                 if let Ok(hwnd_raw) = show_window.hwnd() {
-                    unsafe {
-                        let ex_style = GetWindowLongPtrW(HWND(hwnd_raw.0), GWL_EXSTYLE);
-                        let next = ex_style & !(WS_EX_NOACTIVATE.0 as isize);
-                        let _ = SetWindowLongPtrW(HWND(hwnd_raw.0), GWL_EXSTYLE, next);
-                    }
+                    let _ = WindowExt::allow_activation(HWND(hwnd_raw.0));
                     let _ = show_window.set_focus();
                     WindowExt::force_focus_window(HWND(hwnd_raw.0));
                     return;
@@ -863,6 +863,7 @@ pub fn restore_last_focus(_app_handle: AppHandle) -> Result<(), String> {
     std::thread::spawn(|| {
         #[cfg(windows)]
         {
+            if !WindowExt::can_restore_last_focus() { return; }
             let last_hwnd_val = LAST_ACTIVE_HWND.load(Ordering::Relaxed);
             if last_hwnd_val == 0 {
                 return;
