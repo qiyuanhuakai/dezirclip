@@ -75,11 +75,11 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		disabled := func() bool { return g.state == "disabled" }
 		ui.Column().Style(s.Width(width), s.Gap(8)).Children(func() {
 			g.form.Label(c, "Color mode")
-			kit.SettingsChoices(c, "Color mode", g.colorChoice.Get, []uikit.SelectOption{
+			g.form.Choices(c, "Color mode", g.colorChoice.Get, []controls.RadioOption{
 				{Value: "system", Label: system}, {Value: "light", Label: "Light"}, {Value: "dark", Label: "Dark"},
 			}, false, disabled, g.colorChoice.Set)
 			g.form.Label(c, "Update channel")
-			kit.SettingsChoices(c, "Update channel", g.channelChoice.Get, []uikit.SelectOption{
+			g.form.Choices(c, "Update channel", g.channelChoice.Get, []controls.RadioOption{
 				{Value: "stable", Label: stable}, {Value: "preview", Label: preview},
 			}, true, disabled, g.channelChoice.Set)
 		})

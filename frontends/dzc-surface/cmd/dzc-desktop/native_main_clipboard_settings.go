@@ -22,13 +22,13 @@ import (
 
 const nativePasteMethodKey = "app.paste_method"
 
-func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
-	options := []uikit.SelectOption{
+func (n *nativeMain) pasteMethodSetting(c *ui.Context) {
+	options := []controls.RadioOption{
 		{Value: "shift_insert", Label: n.text("paste_method_shift_insert")},
 		{Value: "ctrl_v", Label: n.text("paste_method_ctrl_v")},
 	}
 	if runtime.GOOS == "windows" {
-		options = append(options, uikit.SelectOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
+		options = append(options, controls.RadioOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
 	}
 	selected := nativeSettingsValue(n, func() string {
 		saved := n.displayedSetting(nativePasteMethodKey, "shift_insert")
@@ -42,7 +42,7 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 	label := n.text("paste_method")
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Children(func() {
 		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
-		kit.SettingsChoices(c, label, selected.Get, options, false, locked.Get, func(value string) {
+		n.settingsForm().Choices(c, label, selected.Get, options, false, locked.Get, func(value string) {
 			if value == selected.Peek() {
 				return
 			}

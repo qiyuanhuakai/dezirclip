@@ -182,7 +182,7 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 	}
 	panes := []nativeSettingsPane{
 		{patterns.FormSection{ID: "general", Label: n.text("general_settings", "General")}, func() { n.generalSettings(c) }},
-		{patterns.FormSection{ID: "clipboard", Label: n.text("clipboard_settings")}, func() { n.clipboardSettings(c, kit) }},
+		{patterns.FormSection{ID: "clipboard", Label: n.text("clipboard_settings")}, func() { n.clipboardSettings(c) }},
 		{patterns.FormSection{ID: "privacy", Label: n.text("privacy_settings")}, func() { n.privacySettings(c, kit) }},
 		{patterns.FormSection{ID: "appearance", Label: n.text("appearance_settings")}, func() {
 			n.appearanceSettings(c, kit, cardWidth, surfaceOpacity)
@@ -462,7 +462,7 @@ func (n *nativeMain) soundSettings(c *ui.Context) {
 	})
 }
 
-func (n *nativeMain) clipboardSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	n.retentionSettings(c)
 	n.booleanSettingWithHelp(c, "app.deduplicate", n.text("merge_duplicates", "Merge duplicate entries"), n.text("merge_duplicates_hint"), true)
 	n.booleanSettings(c, nativeBooleanSetting{protocol.SettingCaptureFiles, n.text(protocol.SettingCaptureFilesLabel, "Capture copied files"), protocol.SettingCaptureFilesSeedDefault})
@@ -476,7 +476,7 @@ func (n *nativeMain) clipboardSettings(c *ui.Context, kit uikit.Kit) {
 		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste", "Delete entries after pasting"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste", "Move pasted entries to top"), n.text("move_to_top_after_paste_hint"), true)
-		n.pasteMethodSetting(c, kit)
+		n.pasteMethodSetting(c)
 	}
 	n.sequentialSettings(c)
 	n.globalShortcutSettings(c)
@@ -493,10 +493,10 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, kit uikit.Kit, width func
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key("theme").Style(s.ColumnSpan(-1)).Children(func() {
 		n.themeSettings(c, kit, width)
 	})
-	n.settingChoices(c, kit, "app.color_mode", n.text("color_mode", "Color mode"), "system", []uikit.SelectOption{
+	n.settingChoices(c, "app.color_mode", n.text("color_mode", "Color mode"), "system", []controls.RadioOption{
 		{Value: "system", Label: n.text("mode_system")}, {Value: "light", Label: n.text("mode_light")}, {Value: "dark", Label: n.text("mode_dark")},
 	})
-	n.settingChoices(c, kit, "app.language", n.text("language"), string(n.language()), []uikit.SelectOption{
+	n.settingChoices(c, "app.language", n.text("language"), string(n.language()), []controls.RadioOption{
 		{Value: "zh", Label: "简体"}, {Value: "tw", Label: "繁體"}, {Value: "en", Label: "English"},
 	})
 	n.booleanSettingWithHelp(c, "app.show_app_border", n.text("show_app_border", "Show window border"), n.text("show_app_border_hint"), true)
@@ -519,7 +519,7 @@ func (n *nativeMain) resetOpacityPreviews() {
 	n.surfaceOpacityDraft, n.background.opacityDraft = nil, nil
 }
 
-func (n *nativeMain) settingChoices(c *ui.Context, kit uikit.Kit, key, label, fallback string, options []uikit.SelectOption) {
+func (n *nativeMain) settingChoices(c *ui.Context, key, label, fallback string, options []controls.RadioOption) {
 	row := n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: key == "app.language"}).Key(key)
 	switch key {
 	case nativeQuickPasteLayout.Key, "app.quick_paste_full_sectors", "app.quick_paste_half_sectors":
@@ -539,18 +539,14 @@ func (n *nativeMain) settingChoices(c *ui.Context, kit uikit.Kit, key, label, fa
 			portableSettingChoices(c, *recipe, value, label, options, disabled.Get, request)
 			return
 		}
-		kit.SettingsChoices(c, label, value.Get, options, false, disabled.Get, request)
+		n.settingsForm().Choices(c, label, value.Get, options, false, disabled.Get, request)
 	})
 }
 
 func portableSettingChoices(c *ui.Context, kit controls.Kit, value *ui.Signal[string], label string,
-	options []uikit.SelectOption, disabled func() bool, request func(string)) {
-	choices := make([]controls.RadioOption, 0, len(options))
-	for _, option := range options {
-		choices = append(choices, controls.RadioOption{Value: option.Value, Label: option.Label, Disabled: option.Disabled})
-	}
+	options []controls.RadioOption, disabled func() bool, request func(string)) {
 	kit.RadioGroup(c, value, controls.RadioGroupOptions{
-		Label: label, Options: choices, OnChange: func() { request(value.Peek()) },
+		Label: label, Options: options, OnChange: func() { request(value.Peek()) },
 	}).Disabled(disabled).Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)))
 }
 
@@ -695,21 +691,21 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 					})
 			})
 		}
-		layoutChoices := make([]uikit.SelectOption, 0, len(nativeQuickPasteLayout.Values))
+		layoutChoices := make([]controls.RadioOption, 0, len(nativeQuickPasteLayout.Values))
 		for _, value := range nativeQuickPasteLayout.Values {
-			layoutChoices = append(layoutChoices, uikit.SelectOption{Value: value, Label: n.text(nativeQuickPasteLayout.OptionLabelKeys[value])})
+			layoutChoices = append(layoutChoices, controls.RadioOption{Value: value, Label: n.text(nativeQuickPasteLayout.OptionLabelKeys[value])})
 		}
-		n.settingChoices(c, kit, nativeQuickPasteLayout.Key, n.text(nativeQuickPasteLayout.LabelKey), "list", layoutChoices)
+		n.settingChoices(c, nativeQuickPasteLayout.Key, n.text(nativeQuickPasteLayout.LabelKey), "list", layoutChoices)
 		ring := nativeSettingsValue(n, func() bool { return n.displayedSetting(nativeQuickPasteLayout.Key, "list") == "ring" })
 		ui.Show(ring, func() {
-			options := make([]uikit.SelectOption, 0, 10)
+			options := make([]controls.RadioOption, 0, 10)
 			for count := 3; count <= 12; count++ {
 				value := strconv.Itoa(count)
-				options = append(options, uikit.SelectOption{Value: value, Label: value})
+				options = append(options, controls.RadioOption{Value: value, Label: value})
 			}
-			n.settingChoices(c, kit, "app.quick_paste_full_sectors", n.text("quick_paste_full_sectors"), "8", options)
+			n.settingChoices(c, "app.quick_paste_full_sectors", n.text("quick_paste_full_sectors"), "8", options)
 			if !platform.NativeWayland() || platform.SupportsLayerOutput() {
-				n.settingChoices(c, kit, "app.quick_paste_half_sectors", n.text("quick_paste_half_sectors"), "5", options[:6])
+				n.settingChoices(c, "app.quick_paste_half_sectors", n.text("quick_paste_half_sectors"), "5", options[:6])
 			}
 		})
 		if !platform.NativeWayland() {

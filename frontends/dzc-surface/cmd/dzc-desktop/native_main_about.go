@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -400,9 +401,9 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 			return hint
 		})
 		setting := protocol.UpdateChannelSetting()
-		options := make([]uikit.SelectOption, 0, len(setting.Values))
+		options := make([]controls.RadioOption, 0, len(setting.Values))
 		for _, option := range setting.Values {
-			options = append(options, uikit.SelectOption{Value: option, Label: n.text(setting.OptionLabelKeys[option])})
+			options = append(options, controls.RadioOption{Value: option, Label: n.text(setting.OptionLabelKeys[option])})
 		}
 		disabled := func() bool { return state.Get().disabled || channelBusy.Get() }
 		if recipe := n.portableThemeKit(); recipe != nil {
@@ -412,7 +413,7 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 				channelBusy.Set(n.preferenceBusy(protocol.SettingUpdateChannel))
 			})
 		} else {
-			kit.SettingsChoices(c, channelLabel, channel.Get, options, true, disabled,
+			n.settingsForm().Choices(c, channelLabel, channel.Get, options, true, disabled,
 				func(selected string) { n.saveSetting(protocol.SettingUpdateChannel, selected) })
 		}
 	})

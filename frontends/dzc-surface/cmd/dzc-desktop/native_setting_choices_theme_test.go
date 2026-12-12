@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
@@ -43,11 +43,11 @@ func TestNativePortableSettingsChoicesRetainStateWhileSaving(t *testing.T) {
 		kit := n.mainKit()
 		kit.Apply(c)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Gap(4)).Children(func() {
-			n.settingChoices(c, kit, "app.color_mode", n.text("color_mode"), "system", []uikit.SelectOption{
+			n.settingChoices(c, "app.color_mode", n.text("color_mode"), "system", []controls.RadioOption{
 				{Value: "system", Label: n.text("mode_system")}, {Value: "light", Label: n.text("mode_light")},
 				{Value: "dark", Label: n.text("mode_dark")},
 			})
-			n.settingChoices(c, kit, "app.language", n.text("language"), string(n.language()), []uikit.SelectOption{
+			n.settingChoices(c, "app.language", n.text("language"), string(n.language()), []controls.RadioOption{
 				{Value: "zh", Label: "简体"}, {Value: "tw", Label: "繁體"}, {Value: "en", Label: "English"},
 			})
 			n.quickPasteSettings(c, kit)

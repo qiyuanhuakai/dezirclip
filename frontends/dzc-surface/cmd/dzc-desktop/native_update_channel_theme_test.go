@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
@@ -124,7 +124,7 @@ func TestNativePortableUpdateChannelUsesOneKeyboardSelection(t *testing.T) {
 	}
 	var requests []string
 	view := ui.NewTester(func() {
-		portableSettingChoices(ui.Current(), kit, value, "Channel", []uikit.SelectOption{
+		portableSettingChoices(ui.Current(), kit, value, "Channel", []controls.RadioOption{
 			{Label: "Stable", Value: "stable"}, {Label: "Preview", Value: "preview"},
 		}, busy.Get, func(selected string) { requests = append(requests, selected) })
 	}, 240, 100)
