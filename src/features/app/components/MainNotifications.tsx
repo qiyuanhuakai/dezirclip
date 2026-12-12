@@ -67,7 +67,7 @@ export function useNotificationAppearance({
   const builtin = resolveBuiltinTheme(theme);
   const custom = getCustomTheme(theme);
   const imported = custom?.version === 2 ? custom.recipe.modes[colorMode] : undefined;
-  const legacy = import.meta.env.MODE === "mygo" || custom?.version === 1;
+  const legacy = custom?.version === 1;
   const legacyReady = useDeferredStyles(notificationStyles, legacy && hasNotices);
   const scoped = !legacy || !legacyReady;
   const paint = useMemo(() => notificationPalette(builtinThemeRecipe(builtin, colorMode), imported), [builtin, colorMode, imported]);

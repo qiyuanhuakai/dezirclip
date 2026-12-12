@@ -24,10 +24,10 @@ const WindowContent = lazy(async () => {
   return windowContent;
 });
 
-// Apply the saved theme and mode before React renders. The Tauri main shell
+// Apply the saved theme and mode before React renders. The desktop main shell
 // can paint immediately while compatibility widget styles load in parallel.
-applyBootAppearance(!windowKind && import.meta.env.MODE !== "mygo");
-if (!windowKind && (import.meta.env.MODE === "mygo" || document.body.classList.contains("theme-custom"))) {
+applyBootAppearance(!windowKind);
+if (!windowKind && document.body.classList.contains("theme-custom")) {
   void loadLegacyHistoryStyles();
 }
 installPrivacyNativeCopyGuard();

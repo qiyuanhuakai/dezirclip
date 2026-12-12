@@ -757,7 +757,7 @@ const App = () => {
 
   const appHeaderProps = {
     t,
-    appearance: settingsLoaded && import.meta.env.MODE !== "mygo"
+    appearance: settingsLoaded
       ? { mode: resolvedThemeMode, surfaceOpacity, fontMain, compactMode } : undefined,
     showSettings,
     setShowSettings,

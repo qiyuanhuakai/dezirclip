@@ -283,7 +283,7 @@ const AppMainContent = ({
     "--settings-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--settings-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
   } as CSSProperties : undefined;
-  const legacyHistory = import.meta.env.MODE === "mygo" || (theme.startsWith("custom:") && !portable);
+  const legacyHistory = theme.startsWith("custom:") && !portable;
   const legacyHistoryReady = useLegacyHistoryStyles(legacyHistory);
   const scopedHistory = !legacyHistory || !legacyHistoryReady;
   const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;

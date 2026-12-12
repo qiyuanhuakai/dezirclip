@@ -1,5 +1,5 @@
-import { nativeSurfaceAppearance } from "@deziro/ui-react/native-appearance";
-export { nativeSurfaceAppearance };
+import { getAppliedColorMode, getAppliedTheme } from "../lib/themeRuntime";
+import { nativeSurfaceAppearance } from "./nativeSurfaceAppearance";
 import { createLatestAppearanceSender } from "./latestAppearanceSender";
 
 export function observeNativeAppearance() {
@@ -14,7 +14,7 @@ export function observeNativeAppearance() {
   const schedule = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const appearance = nativeSurfaceAppearance();
+      const appearance = nativeSurfaceAppearance(getAppliedTheme(), getAppliedColorMode());
       sender.offer(appearance);
     }, 150);
   };
