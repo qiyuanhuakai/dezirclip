@@ -149,6 +149,25 @@ class NativeWaylandGuards(unittest.TestCase):
         self.assertEqual(startup.click_native_control.call_args_list, [
             mock.call(node, "trace", "pointer", origin=full[:2]) for node in (stale, live)])
 
+    def test_ocr_toggle_rechecks_position_before_switching_to_keyboard(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        resolve = mock.Mock(return_value="new")
+        startup.history_origin = mock.Mock(side_effect=[(0, 0), (10, 20)])
+        startup.click_native_control = mock.Mock(side_effect=[False, True])
+        startup.activate_native_keyboard = mock.Mock(return_value=True)
+        args = (resident, "old", resolve, "trace", "pointer", {})
+        self.assertTrue(startup.activate_ocr_toggle(*args))
+        self.assertEqual(startup.click_native_control.call_args_list, [
+            mock.call("old", "trace", "pointer", origin=(0, 0)),
+            mock.call("new", "trace", "pointer", origin=(10, 20))])
+        startup.activate_native_keyboard.assert_not_called()
+        startup.history_origin = mock.Mock(return_value=(10, 20))
+        startup.click_native_control = mock.Mock(return_value=False)
+        self.assertTrue(startup.activate_ocr_toggle(*args))
+        startup.activate_native_keyboard.assert_called_once_with("new", {}, resolve=resolve)
+
     def test_retired_ocr_control_requires_reacquisition_and_a_live_desktop(self):
         startup = self.load_startup()
         retired = RuntimeError("atspi_error: Process is defunct (1)")

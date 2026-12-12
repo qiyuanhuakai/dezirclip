@@ -688,13 +688,18 @@ def activate_mapped_native(resident, label, trace, pointer, *, ring_rect=None):
     return wait(resident, try_activate, f"Missing mapped native action: {label}")
 
 
-def activate_native_keyboard(node, env):
+def activate_native_keyboard(node, env, *, resolve=None):
     # Some controls inside scroll views can be reached by keyboard even when
     # their virtual geometry cannot identify an exposed pointer target.
     keyboard_env = {**env, "WAYLAND_DEBUG": ""}
     keyboard = subprocess.Popen(["/fixture/wtype", "-s", "45000"], env=keyboard_env)
     try:
         for _ in range(64):
+            if resolve is not None:
+                node = resolve()
+                if node is None:
+                    time.sleep(.05)
+                    continue
             node.clear_cache()
             if node.get_state_set().contains(Atspi.StateType.FOCUSED):
                 subprocess.run(["/fixture/wtype", "-s", "120", "-k", "Return", "-s", "220"],
@@ -1226,6 +1231,21 @@ def check_qr_copy(resident, executable, trace, pointer, database, env, original)
     point_at(pointer, 1279, 719)
 
 
+def activate_ocr_toggle(resident, toggle, ready_toggle, trace, pointer, env):
+    # A refresh after returning from Settings can replace the first OCR row
+    # before its bounds are usable. False means no pointer press was sent.
+    for attempt in range(3):
+        if attempt:
+            toggle = wait(resident, ready_toggle, "Missing remapped OCR toggle")
+        origin = history_origin(trace, committed=True)
+        if click_native_control(toggle, trace, pointer, origin=origin):
+            return True
+        time.sleep(.1)
+    # A clipped virtual control may only be reachable by keyboard. Tab can
+    # scroll the viewport and replace the accessible again before Return.
+    return activate_native_keyboard(toggle, env, resolve=ready_toggle)
+
+
 def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     text = "Synthetic OCR clipboard proof 0842"
     seeded = subprocess.run(
@@ -1260,13 +1280,7 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     def press_toggle(toggle):
         if not native:
             return activate_control(toggle, trace, pointer)
-        origin = history_origin(trace, committed=True)
-        if click_native_control(toggle, trace, pointer, origin=origin):
-            return True
-        # A virtual disclosure can be keyboard reachable before its row
-        # exposes a usable pointer rectangle after the Settings transition.
-        toggle = wait(resident, ready_toggle, "Missing keyboard-reachable OCR toggle")
-        return activate_native_keyboard(toggle, env)
+        return activate_ocr_toggle(resident, toggle, ready_toggle, trace, pointer, env)
 
     toggle = wait(resident, ready_toggle, "Missing OCR result toggle")
     if visible_control(text) is not None:
