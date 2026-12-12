@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
@@ -48,7 +48,7 @@ func TestNativePortableConfirmationRetainsActionsInAShortWindow(t *testing.T) {
 	view := ui.NewTester(func() {
 		c := ui.Current()
 		ui.Button("Open confirmation").OnClick(func() { open.Set(true) })
-		n.nativeConfirmation(c, n.mainKit(), open, uikit.EditorDialog, controls.ConfirmationOptions{
+		n.nativeConfirmation(c, n.mainDialogs(), open, patterns.EditorDialog, controls.ConfirmationOptions{
 			DialogOptions: controls.DialogOptions{Title: "Delete selected entries", Busy: busy.Get},
 			CloseLabel:    "Close confirmation", CancelLabel: "Cancel", ConfirmLabel: "Delete",
 			Message:   strings.Repeat("Review the selected entries before continuing. 请先检查所选项目。\n", 14),

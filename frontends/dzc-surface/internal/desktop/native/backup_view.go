@@ -4,19 +4,19 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 // backupView keeps a single product form for the reviewed recipe and CSS catalogs.
 type backupView struct {
 	context *ui.Context
-	legacy  uikit.Kit
+	dialogs *patterns.Dialogs
 	recipe  *controls.Kit
 }
 
 func (v backupView) dialog(open *ui.Signal[bool], title string, busy func() bool, body, footer func()) {
 	if v.recipe == nil {
-		v.legacy.DialogView(v.context, open, uikit.DialogViewOptions{Title: title, Busy: busy, Layout: uikit.ScrollableDialog}, body, footer)
+		v.dialogs.DialogView(v.context, open, patterns.DialogViewOptions{Title: title, Busy: busy, Layout: patterns.ScrollableDialog}, body, footer)
 		return
 	}
 	c := v.context
@@ -31,9 +31,9 @@ func (v backupView) dialog(open *ui.Signal[bool], title string, busy func() bool
 	})
 }
 
-func (v backupView) field(options uikit.BackupFieldOptions) {
+func (v backupView) field(options patterns.DialogFieldOptions) {
 	if v.recipe == nil {
-		v.legacy.BackupField(v.context, options)
+		v.dialogs.Field(v.context, options)
 		return
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
@@ -51,7 +51,7 @@ func (v backupView) field(options uikit.BackupFieldOptions) {
 func (v backupView) password(value *ui.Signal[string], label, message string, disabled bool, onChange func()) {
 	const placeholder = "••••••••••••"
 	if v.recipe == nil {
-		v.legacy.BackupField(v.context, uikit.BackupFieldOptions{Label: label, Value: value, Placeholder: placeholder,
+		v.dialogs.Field(v.context, patterns.DialogFieldOptions{Label: label, Value: value, Placeholder: placeholder,
 			Error: message, Password: true, Disabled: disabled, OnChange: onChange})
 		return
 	}
@@ -67,33 +67,29 @@ func (v backupView) password(value *ui.Signal[string], label, message string, di
 	})
 }
 
-func (v backupView) choices(label string, value *ui.Signal[string], choices []uikit.SelectOption, disabled bool, onChange func()) {
+func (v backupView) choices(label string, value *ui.Signal[string], choices []controls.RadioOption, disabled bool, onChange func()) {
 	if v.recipe == nil {
-		v.legacy.BackupChoices(v.context, label, value, choices, disabled, onChange)
+		v.dialogs.Choices(v.context, label, value, choices, disabled, onChange)
 		return
-	}
-	options := make([]controls.RadioOption, len(choices))
-	for i, choice := range choices {
-		options[i] = controls.RadioOption{Value: choice.Value, Label: choice.Label, Disabled: choice.Disabled}
 	}
 	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
 		ui.Text(label).Style(style.Wrap(true))
 		v.recipe.RadioGroup(v.context, value, controls.RadioGroupOptions{
-			Label: label, Options: options, Disabled: disabled, OnChange: onChange,
+			Label: label, Options: choices, Disabled: disabled, OnChange: onChange,
 		})
 	})
 }
 
 func (v backupView) confirmation(checked *ui.Signal[bool], label string, disabled bool) ui.Element {
 	if v.recipe == nil {
-		return v.legacy.BackupReplaceConfirmation(v.context, checked, label, disabled)
+		return v.dialogs.Check(v.context, checked, label, disabled)
 	}
 	return v.recipe.Checkbox(v.context, checked, controls.CheckboxOptions{Label: label, Disabled: func() bool { return disabled }})
 }
 
 func (v backupView) preview(label string, entries []string) {
 	if v.recipe == nil {
-		v.legacy.BackupPreview(v.context, label, entries)
+		v.dialogs.Preview(v.context, label, entries)
 		return
 	}
 	if len(entries) == 0 {
@@ -113,7 +109,7 @@ func (v backupView) preview(label string, entries []string) {
 
 func (v backupView) error(message string) ui.Element {
 	if v.recipe == nil {
-		v.legacy.BackupError(v.context, message)
+		v.dialogs.Error(v.context, message)
 		return ui.Element{}
 	}
 	return ui.Text(message).Style(style.Wrap(true), style.TextColor(style.Palette.Danger))
@@ -121,7 +117,7 @@ func (v backupView) error(message string) ui.Element {
 
 func (v backupView) actions(options controls.DialogActionsOptions) {
 	if v.recipe == nil {
-		v.legacy.DialogActions(v.context, uikit.ScrollableDialog, options)
+		v.dialogs.DialogActions(v.context, patterns.ScrollableDialog, options)
 		return
 	}
 	recipeDialogActions(v.context, *v.recipe, options)

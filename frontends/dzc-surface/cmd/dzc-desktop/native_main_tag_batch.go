@@ -11,7 +11,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeTagBatch struct {
@@ -165,7 +164,7 @@ func (n *nativeMain) confirmTagBatch(batch *nativeTagBatch) {
 	n.syncNativeView()
 }
 
-func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
+func (n *nativeMain) tagBatchDialog(c *ui.Context, kit *patterns.Dialogs, tags *nativeTagLibrary) {
 	batch := &tags.batch
 	dialog := batch.pending
 	ui.Watch(dialog.open.Get, func(open, _ bool) {
@@ -176,7 +175,7 @@ func (n *nativeMain) tagBatchDialog(c *ui.Context, kit uikit.Kit, tags *nativeTa
 			n.syncNativeView()
 		}
 	})
-	n.nativeConfirmation(c, kit, dialog.open, uikit.EditorDialog, controls.ConfirmationOptions{
+	n.nativeConfirmation(c, kit, dialog.open, patterns.EditorDialog, controls.ConfirmationOptions{
 		DialogOptions: controls.DialogOptions{Title: n.text("tag_batch_delete_title"), Busy: n.tagActionBusy},
 		CloseLabel:    n.text("common_close"), Message: dialog.message,
 		CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),

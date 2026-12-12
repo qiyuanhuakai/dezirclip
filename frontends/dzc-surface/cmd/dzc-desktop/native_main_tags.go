@@ -10,7 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 type nativeTagEditor struct {
@@ -49,7 +49,7 @@ func (n *nativeMain) closeTagEditor(editor *nativeTagEditor) {
 	}
 }
 
-func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeTagEditor) {
+func (n *nativeMain) tagEditorView(c *ui.Context, kit *patterns.Dialogs, editor *nativeTagEditor) {
 	form := editor.form
 	if !form.BoundTo(n.history.State()) {
 		n.closeTagEditor(editor)
@@ -66,7 +66,7 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 			n.closeTagEditor(editor)
 		}
 	})
-	kit.DialogView(c, editor.open, uikit.DialogViewOptions{
+	kit.DialogView(c, editor.open, patterns.DialogViewOptions{
 		Title: n.text("native_edit_tags"), CloseLabel: n.text("common_close"), Busy: busy,
 	}, func() {
 		tags := ui.NewMemoFunc(func() []string {
@@ -82,7 +82,7 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 						ui.Row().Key(name).Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(6)).Children(func() {
 							ui.Text(name).Style(style.Grow(1), style.Wrap(false))
 							label := strings.ReplaceAll(n.text("native_remove_named_tag"), "{tag}", name)
-							kit.Button(c, uikit.ButtonOptions{Label: n.text("native_remove")}).Label(label).Disabled(busy).OnClick(func() {
+							kit.Button(c, controls.CommandOptions{Label: n.text("native_remove")}).Label(label).Disabled(busy).OnClick(func() {
 								if n.tags != editor || n.mutating || !form.BoundTo(n.history.State()) {
 									return
 								}
@@ -94,7 +94,7 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 				})
 			})
 		})
-		input := kit.TagNameField(c, editor.name, n.text("tag_name"), busy)
+		input := kit.NameField(c, editor.name, n.text("tag_name"), busy)
 		add := func(name string) {
 			if n.tags != editor || n.mutating || !editor.open.Peek() || !form.BoundTo(n.history.State()) {
 				return
@@ -119,11 +119,11 @@ func (n *nativeMain) tagEditorView(c *ui.Context, kit uikit.Kit, editor *nativeT
 			Hidden(func() bool { return message() == "" })
 		ui.Row().Style(style.Gap(6), style.Justify(style.End)).Children(func() {
 			disabled := func() bool { return busy() || strings.TrimSpace(editor.name.Get()) == "" }
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("native_add_tag")}).Disabled(disabled).OnClick(func() {
+			kit.Button(c, controls.CommandOptions{Label: n.text("native_add_tag")}).Disabled(disabled).OnClick(func() {
 				add(editor.name.Peek())
 				input.Focus()
 			})
-			kit.Button(c, uikit.ButtonOptions{Label: n.text("common_save")}).Disabled(busy).
+			kit.Button(c, controls.CommandOptions{Label: n.text("common_save")}).Disabled(busy).
 				OnClick(func() { n.saveTags(editor) })
 		})
 	}, nil)

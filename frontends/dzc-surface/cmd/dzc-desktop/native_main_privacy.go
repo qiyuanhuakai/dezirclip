@@ -408,7 +408,7 @@ func (n *nativeMain) showPrivacyRuleManager() {
 	}
 }
 
-func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nativePrivacyDialog) {
+func (n *nativeMain) privacyDialogView(c *ui.Context, kit *patterns.Dialogs, dialog *nativePrivacyDialog) {
 	confirmation := dialog.confirmation
 	ui.DynamicOn(dialog.open.Get, func(open bool) {
 		if n.privacyDialog != dialog {
@@ -424,7 +424,7 @@ func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nat
 			}
 			return n.mutating
 		}
-		kit.DialogView(c, dialog.open, uikit.DialogViewOptions{Title: n.text("privacy_feedback_title"), Busy: busy}, func() {
+		kit.DialogView(c, dialog.open, patterns.DialogViewOptions{Title: n.text("privacy_feedback_title"), Busy: busy}, func() {
 			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(func() float32 {
 				return max(72, c.Size().Get().Height-146)
 			})).Children(func() {
@@ -454,7 +454,7 @@ func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nat
 			})
 		}, func() {
 			ui.Row().Style(style.Gap(6), style.Wrap(true), style.Justify(style.End)).Children(func() {
-				kit.Button(c, uikit.ButtonOptions{Label: n.text("common_cancel")}).Disabled(busy).OnClick(func() {
+				kit.Button(c, controls.CommandOptions{Label: n.text("common_cancel")}).Disabled(busy).OnClick(func() {
 					if !busy() {
 						dialog.open.Set(false)
 					}
@@ -463,7 +463,7 @@ func (n *nativeMain) privacyDialogView(c *ui.Context, kit uikit.Kit, dialog *nat
 					dialog.changed.Get()
 					return !confirmation.Loading() && !confirmation.Failed()
 				}, func() {
-					kit.Button(c, uikit.ButtonOptions{Label: n.text("common_confirm"), Primary: true}).Disabled(busy).
+					kit.Button(c, controls.CommandOptions{Label: n.text("common_confirm"), Primary: true}).Disabled(busy).
 						OnClick(func() { n.commitPrivacyDialog(dialog) })
 				})
 			})

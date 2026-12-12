@@ -13,7 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func (n *nativeMain) backupAuthority() backuprestore.Authority {
@@ -52,7 +52,7 @@ func (n *nativeMain) dataSettings(c *ui.Context) {
 	})
 }
 
-func (n *nativeMain) backupView(c *ui.Context, kit uikit.Kit, form *native.BackupDialog) {
+func (n *nativeMain) backupView(c *ui.Context, kit *patterns.Dialogs, form *native.BackupDialog) {
 	recipe := n.portableThemeKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.backup != form {

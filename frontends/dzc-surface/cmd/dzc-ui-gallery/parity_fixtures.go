@@ -485,16 +485,17 @@ func (g *gallery) backupDialogFixture(c *ui.Context, kit uikit.Kit) {
 		exportFormat = "encrypted"
 	}
 	mode, format := ui.NewSignal(importMode), ui.NewSignal(exportFormat)
-	kit.BackupDialog(c, open, title, nil, func() {
+	dialogs := g.dialogStyles()
+	dialogs.DialogView(c, open, patterns.DialogViewOptions{Title: title, Layout: patterns.ScrollableDialog}, func() {
 		if restoring {
-			kit.BackupChoices(c, "Import mode", mode, []uikit.SelectOption{
+			dialogs.Choices(c, "Import mode", mode, []controls.RadioOption{
 				{Value: "merge", Label: "Merge entries"}, {Value: "replace", Label: "Replace existing entries"},
 			}, false, func() { confirmed.Set(false) })
 			ui.Show(func() bool { return mode.Get() == "replace" }, func() {
-				kit.BackupReplaceConfirmation(c, confirmed, "Confirm replacing clipboard history", false)
+				dialogs.Check(c, confirmed, "Confirm replacing clipboard history", false)
 			})
 		} else {
-			kit.BackupChoices(c, "Export format", format, []uikit.SelectOption{
+			dialogs.Choices(c, "Export format", format, []controls.RadioOption{
 				{Value: "json", Label: "JSON (plain text)"}, {Value: "encrypted", Label: "Encrypted backup"},
 			}, false, nil)
 			ui.Show(func() bool { return format.Get() == "encrypted" }, func() {
@@ -503,24 +504,24 @@ func (g *gallery) backupDialogFixture(c *ui.Context, kit uikit.Kit) {
 				if g.state == "error" {
 					message = "Passphrase must be at least 12 characters"
 				}
-				kit.BackupField(c, uikit.BackupFieldOptions{Label: "Encryption passphrase", Value: first,
+				dialogs.Field(c, patterns.DialogFieldOptions{Label: "Encryption passphrase", Value: first,
 					Placeholder: "••••••••••••", Password: true, Error: message})
-				kit.BackupField(c, uikit.BackupFieldOptions{Label: "Confirm passphrase", Value: second,
+				dialogs.Field(c, patterns.DialogFieldOptions{Label: "Confirm passphrase", Value: second,
 					Placeholder: "••••••••••••", Password: true})
 			})
 		}
-		kit.BackupField(c, uikit.BackupFieldOptions{Label: "File path", Value: file, ReadOnly: true, BrowseLabel: "Browse"})
+		dialogs.Field(c, patterns.DialogFieldOptions{Label: "File path", Value: file, ReadOnly: true, BrowseLabel: "Browse"})
 		if encryptedImport {
 			passphrase := ui.NewSignal("")
-			kit.BackupField(c, uikit.BackupFieldOptions{Label: "Decryption passphrase", Value: passphrase,
+			dialogs.Field(c, patterns.DialogFieldOptions{Label: "Decryption passphrase", Value: passphrase,
 				Placeholder: "••••••••••••", Password: true})
 		} else if restoring {
-			kit.BackupPreview(c, "Preview entries", []string{"Release checklist", "Example screenshot", "Draft notes"})
+			dialogs.Preview(c, "Preview entries", []string{"Release checklist", "Example screenshot", "Draft notes"})
 		}
 	}, func() {
 		disabled := func() bool { return file.Get() == "" || (mode.Get() == "replace" && !confirmed.Get()) }
 		ui.DynamicOn(disabled, func(blocked bool) {
-			kit.BackupActions(c, "Cancel", title, false, blocked, nil, nil)
+			dialogs.DialogActions(c, patterns.ScrollableDialog, controls.DialogActionsOptions{CancelLabel: "Cancel", ConfirmLabel: title, ConfirmDisabled: func() bool { return blocked }})
 		})
 	})
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backupexport"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 // BackupDialog adapts the export and restore controllers to the native window.
@@ -181,13 +181,13 @@ func (b *BackupDialog) FinishExport(request *backupexport.Submission, authority 
 	return b.export.FinishExport(request, exportAuthority(authority), err)
 }
 
-func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, busy bool, browse func(string), submit func()) bool {
+func (b *BackupDialog) View(c *ui.Context, kit *patterns.Dialogs, recipe *controls.Kit, text func(string, ...string) string, busy bool, browse func(string), submit func()) bool {
 	isBusy := func() bool { return busy || b.busy.Get() }
 	title := text("data.export.title")
 	if b.restoring {
 		title = text("data.import.title")
 	}
-	skin := backupView{context: c, legacy: kit, recipe: recipe}
+	skin := backupView{context: c, dialogs: kit, recipe: recipe}
 	skin.dialog(b.open, title, isBusy, func() {
 		if b.restoring {
 			b.importFields(skin, text, isBusy)
@@ -195,7 +195,7 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, 
 			b.exportFields(skin, text, isBusy)
 		}
 		ui.DynamicOn(isBusy, func(disabled bool) {
-			skin.field(uikit.BackupFieldOptions{
+			skin.field(patterns.DialogFieldOptions{
 				Label: text("data.backup.file"), Value: b.path, BrowseLabel: text("browse_file"), ReadOnly: true,
 				Disabled: disabled, OnBrowse: func() {
 					if !isBusy() {
@@ -251,7 +251,7 @@ func (b *BackupDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, 
 
 func (b *BackupDialog) importFields(skin backupView, text func(string, ...string) string, isBusy func() bool) {
 	ui.DynamicOn(isBusy, func(disabled bool) {
-		skin.choices(text("data.import.mode"), b.choice, []uikit.SelectOption{
+		skin.choices(text("data.import.mode"), b.choice, []controls.RadioOption{
 			{Value: "merge", Label: text("data.import.merge")},
 			{Value: "replace", Label: text("data.import.replace")},
 		}, disabled, func() {
@@ -276,7 +276,7 @@ func (b *BackupDialog) importFields(skin backupView, text func(string, ...string
 
 func (b *BackupDialog) exportFields(skin backupView, text func(string, ...string) string, isBusy func() bool) {
 	ui.DynamicOn(isBusy, func(disabled bool) {
-		skin.choices(text("data.export.choose_format"), b.choice, []uikit.SelectOption{
+		skin.choices(text("data.export.choose_format"), b.choice, []controls.RadioOption{
 			{Value: "json", Label: text("data.export.json")},
 			{Value: "encrypted", Label: text("data.export.encrypted")},
 		}, disabled, func() {

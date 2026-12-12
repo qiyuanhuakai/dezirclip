@@ -72,7 +72,7 @@ func TestNativePrivacyFeedbackWaitsForTheHostDecision(t *testing.T) {
 	view := ui.NewTester(func() {
 		c := ui.Current()
 		if dialog := n.privacyDialog; dialog != nil {
-			n.privacyDialogView(c, n.mainKit(), dialog)
+			n.privacyDialogView(c, n.mainDialogs(), dialog)
 		}
 	}, 470, 430)
 	if _, found := view.Find(n.text("common_confirm")); found {

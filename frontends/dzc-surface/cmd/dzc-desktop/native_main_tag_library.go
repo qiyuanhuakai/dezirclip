@@ -470,14 +470,14 @@ func (n *nativeMain) closeTagEntryDeletion(tags *nativeTagLibrary, dialog *nativ
 	}
 }
 
-func (n *nativeMain) tagEntryDeleteDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
+func (n *nativeMain) tagEntryDeleteDialog(c *ui.Context, kit *patterns.Dialogs, tags *nativeTagLibrary) {
 	dialog := tags.entryDelete
 	ui.Watch(dialog.open.Get, func(open, _ bool) {
 		if !open {
 			n.closeTagEntryDeletion(tags, dialog)
 		}
 	})
-	n.nativeConfirmation(c, kit, dialog.open, uikit.EditorDialog, controls.ConfirmationOptions{
+	n.nativeConfirmation(c, kit, dialog.open, patterns.EditorDialog, controls.ConfirmationOptions{
 		DialogOptions: controls.DialogOptions{Title: n.text("confirm_delete"), Busy: n.tagActionBusy},
 		CloseLabel:    n.text("common_close"), Message: n.text("confirm_delete_desc"),
 		CancelLabel: n.text("common_cancel"), ConfirmLabel: n.text("common_delete"),
@@ -518,7 +518,7 @@ func (n *nativeMain) closeTagDialog(tags *nativeTagLibrary, dialog *nativeTagDia
 	}
 }
 
-func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
+func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit *patterns.Dialogs, tags *nativeTagLibrary) {
 	dialog := tags.dialog
 	form := dialog.form
 	if !form.BoundTo(n.history.State(), tags.Selected) {
@@ -537,12 +537,12 @@ func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *native
 	case tagedit.Remove:
 		title, confirm = n.text("tag_remove"), n.text("tag_remove", "Remove")
 	}
-	kit.DialogView(c, dialog.open, uikit.DialogViewOptions{Title: title, CloseLabel: n.text("common_close"), Busy: n.tagActionBusy}, func() {
+	kit.DialogView(c, dialog.open, patterns.DialogViewOptions{Title: title, CloseLabel: n.text("common_close"), Busy: n.tagActionBusy}, func() {
 		if form.Action() == tagedit.Remove {
 			message := n.text("native_remove_tag_message")
 			ui.Text(strings.ReplaceAll(message, "{tag}", form.Original())).Style(style.Wrap(true))
 		} else {
-			input := kit.TagNameField(c, dialog.value, n.text("tag_name"), n.tagActionBusy)
+			input := kit.NameField(c, dialog.value, n.text("tag_name"), n.tagActionBusy)
 			controls.RequestDialogFocus(input.Element)
 		}
 		message := func() string { dialog.changed.Get(); return n.tagEditMessage(form.Feedback()) }
@@ -552,7 +552,7 @@ func (n *nativeMain) tagLibraryDialog(c *ui.Context, kit uikit.Kit, tags *native
 			disabled := func() bool {
 				return n.tagActionBusy() || form.Action() != tagedit.Remove && strings.TrimSpace(dialog.value.Get()) == ""
 			}
-			kit.Button(c, uikit.ButtonOptions{Label: confirm}).Disabled(disabled).
+			kit.Button(c, controls.CommandOptions{Label: confirm}).Disabled(disabled).
 				OnClick(func() { n.commitTagDialog(tags, dialog) })
 		})
 	}, nil)

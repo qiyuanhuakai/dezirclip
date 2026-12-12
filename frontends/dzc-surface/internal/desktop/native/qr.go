@@ -9,7 +9,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 // QRDialog adapts the QR controller to MyGo's presentation and image decoder.
@@ -54,7 +54,7 @@ func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) 
 	d.Publish()
 }
 
-func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, busy bool, copySVG func()) bool {
+func (d *QRDialog) View(c *ui.Context, kit *patterns.Dialogs, recipe *controls.Kit, text func(string, ...string) string, busy bool, copySVG func()) bool {
 	isBusy := func() bool {
 		d.changed.Get()
 		return busy || d.Controller.State().Copying
@@ -114,14 +114,14 @@ func (d *QRDialog) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text
 				},
 			}
 			if recipe == nil {
-				kit.DialogActions(c, uikit.ScrollableDialog, actions)
+				kit.DialogActions(c, patterns.ScrollableDialog, actions)
 			} else {
 				recipeDialogActions(c, *recipe, actions)
 			}
 		})
 	}
 	if recipe == nil {
-		kit.DialogView(c, d.open, uikit.DialogViewOptions{Title: title, Busy: isBusy, Layout: uikit.ScrollableDialog}, body, footer)
+		kit.DialogView(c, d.open, patterns.DialogViewOptions{Title: title, Busy: isBusy, Layout: patterns.ScrollableDialog}, body, footer)
 	} else {
 		recipeScrollableDialog(c, *recipe, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, "", body, footer)
 	}

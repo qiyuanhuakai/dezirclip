@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -40,7 +41,7 @@ func (e *EntryEditor) Publish() {
 	e.presentation.Set(editorPresentation{phase: state.Phase, feedback: state.Feedback, saving: state.Saving})
 }
 
-func (e *EntryEditor) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, private, busy bool, save func()) bool {
+func (e *EntryEditor) View(c *ui.Context, dialogs *patterns.Dialogs, kit uikit.Kit, recipe *controls.Kit, text func(string, ...string) string, private, busy bool, save func()) bool {
 	model := e.Controller
 	isBusy := func() bool { return busy || e.presentation.Get().saving }
 	if model.State().Phase == entryedit.Closed {
@@ -87,12 +88,12 @@ func (e *EntryEditor) View(c *ui.Context, kit uikit.Kit, recipe *controls.Kit, t
 	}
 	closeLabel := text("common_close")
 	if recipe == nil {
-		kit.DialogView(c, e.open, uikit.DialogViewOptions{Title: title, CloseLabel: closeLabel, Busy: isBusy}, func() {
+		dialogs.DialogView(c, e.open, patterns.DialogViewOptions{Title: title, CloseLabel: closeLabel, Busy: isBusy}, func() {
 			ui.ScrollView().Style(style.Width(style.Fill), style.MaxHeight(func() float32 {
 				return max(72, c.Size().Get().Height-130)
 			})).Children(body)
 		}, func() {
-			kit.DialogActions(c, uikit.EditorDialog, actions)
+			dialogs.DialogActions(c, patterns.EditorDialog, actions)
 		})
 	} else {
 		recipeScrollableDialog(c, *recipe, e.open, controls.DialogOptions{

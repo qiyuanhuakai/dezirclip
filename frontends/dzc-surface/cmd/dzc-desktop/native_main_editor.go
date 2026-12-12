@@ -89,7 +89,7 @@ func (n *nativeMain) entryEditorView(c *ui.Context, kit uikit.Kit, form *native.
 		if n.editor != form {
 			return
 		}
-		if !open || !n.entryEditorAuthorized(form) || !form.View(c, kit, recipe, n.text, n.private, n.mutating, func() { n.saveHistoryEntry(form) }) {
+		if !open || !n.entryEditorAuthorized(form) || !form.View(c, n.mainDialogs(), kit, recipe, n.text, n.private, n.mutating, func() { n.saveHistoryEntry(form) }) {
 			n.closeEntryEditor()
 		}
 	})

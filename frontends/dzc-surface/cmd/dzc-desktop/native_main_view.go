@@ -242,28 +242,36 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.Toolb
 	return chrome
 }
 
+func (n *nativeMain) mainDialogs() *patterns.Dialogs {
+	if n.importedTheme != nil {
+		return n.mainKit().Dialogs()
+	}
+	base := n.themeBase()
+	return patterns.NewDialogs(nativerecipes.Dialog(base, n.mode), nativerecipes.ScrollDialog(base, n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+}
+
 func (n *nativeMain) drawNativeDialogs(c *ui.Context, kit uikit.Kit, dialogs nativeWindowDialogs) {
 	if request := dialogs.clear; request != nil {
-		n.confirmNativeCommand(c, kit, n.text("clear_confirm_title"), n.text("clear_confirm_message"), n.text("common_cancel"),
+		n.confirmNativeCommand(c, n.mainDialogs(), n.text("clear_confirm_title"), n.text("clear_confirm_message"), n.text("common_cancel"),
 			n.text("common_confirm"), n.viewAction(func() { n.clearHistory(request) }),
 			n.viewAction(func() { n.history.CancelClear(request) }))
 	}
 	if dialogs.tags != nil {
-		n.tagEditorView(c, kit, dialogs.tags)
+		n.tagEditorView(c, n.mainDialogs(), dialogs.tags)
 	}
 	if tags := n.tagLibrary; tags != nil {
 		if dialogs.entryDelete != nil {
-			n.tagEntryDeleteDialog(c, kit, tags)
+			n.tagEntryDeleteDialog(c, n.mainDialogs(), tags)
 		}
 		if dialogs.tagDialog != nil {
-			n.tagLibraryDialog(c, kit, tags)
+			n.tagLibraryDialog(c, n.mainDialogs(), tags)
 		}
 		if dialogs.tagBatch != nil {
-			n.tagBatchDialog(c, kit, tags)
+			n.tagBatchDialog(c, n.mainDialogs(), tags)
 		}
 	}
 	if dialogs.backup != nil {
-		n.backupView(c, kit, dialogs.backup)
+		n.backupView(c, n.mainDialogs(), dialogs.backup)
 	}
 	if dialogs.themePreview != nil {
 		n.drawThemeFilePreview(c, dialogs.themePreview)
@@ -272,31 +280,31 @@ func (n *nativeMain) drawNativeDialogs(c *ui.Context, kit uikit.Kit, dialogs nat
 		n.entryEditorView(c, kit, dialogs.editor)
 	}
 	if dialogs.qr != nil {
-		n.qrView(c, kit, dialogs.qr)
+		n.qrView(c, n.mainDialogs(), dialogs.qr)
 	}
 	if dialogs.privacy != nil {
-		n.privacyDialogView(c, kit, dialogs.privacy)
+		n.privacyDialogView(c, n.mainDialogs(), dialogs.privacy)
 	}
 	if reset := dialogs.reset; reset != nil {
-		n.confirmNativeCommand(c, kit, n.text("reset_defaults"), n.text("reset_confirm"), n.text("common_cancel"),
+		n.confirmNativeCommand(c, n.mainDialogs(), n.text("reset_defaults"), n.text("reset_confirm"), n.text("common_cancel"),
 			n.text("common_confirm"), n.viewAction(func() { n.confirmSettingsReset(reset) }),
 			n.viewAction(func() { n.preferenceController.CancelReset(reset) }))
 	}
 	if dialogs.restartExplorer {
-		n.confirmNativeCommand(c, kit, n.text("restart_explorer_title"), n.text("restart_explorer_confirm"), n.text("common_cancel"),
+		n.confirmNativeCommand(c, n.mainDialogs(), n.text("restart_explorer_title"), n.text("restart_explorer_confirm"), n.text("common_cancel"),
 			n.text("common_confirm"), n.viewAction(n.confirmWinV), n.viewAction(n.winV.CancelConfirmation))
 	}
 	if candidate, pending := n.updater.Confirmation(); pending && dialogs.updateVersion != "" {
-		n.confirmNativeCommand(c, kit, n.text("updater_confirm_title")+" v"+dialogs.updateVersion, n.text("updater_confirm_message"),
+		n.confirmNativeCommand(c, n.mainDialogs(), n.text("updater_confirm_title")+" v"+dialogs.updateVersion, n.text("updater_confirm_message"),
 			n.text("updater_cancel"), n.text("updater_confirm_install"), n.viewAction(func() { n.installUpdate(candidate) }),
 			n.viewAction(n.updater.CancelConfirmation))
 	}
 }
 
-func (n *nativeMain) confirmNativeCommand(c *ui.Context, kit uikit.Kit, title, message, cancel, accept string, confirm, dismiss func()) {
+func (n *nativeMain) confirmNativeCommand(c *ui.Context, kit *patterns.Dialogs, title, message, cancel, accept string, confirm, dismiss func()) {
 	open := ui.NewSignal(true)
 	confirmed := false
-	n.nativeConfirmation(c, kit, open, uikit.ConfirmationDialog, controls.ConfirmationOptions{
+	n.nativeConfirmation(c, kit, open, patterns.ConfirmationDialog, controls.ConfirmationOptions{
 		DialogOptions: controls.DialogOptions{Title: title},
 		Message:       message, CancelLabel: cancel, ConfirmLabel: accept,
 		OnConfirm: func() {
@@ -314,13 +322,13 @@ func (n *nativeMain) confirmNativeCommand(c *ui.Context, kit uikit.Kit, title, m
 
 // nativeConfirmation applies portable paint to imported recipes and retains
 // the established catalog layouts for built-in themes and CSS imports.
-func (n *nativeMain) nativeConfirmation(c *ui.Context, legacy uikit.Kit, open *ui.Signal[bool], layout uikit.DialogLayout, options controls.ConfirmationOptions) {
+func (n *nativeMain) nativeConfirmation(c *ui.Context, dialogs *patterns.Dialogs, open *ui.Signal[bool], layout patterns.DialogLayout, options controls.ConfirmationOptions) {
 	if kit := n.portableThemeKit(); kit != nil {
 		kit.Confirmation(c, open, options)
 		return
 	}
-	legacy.Confirmation(c, open, uikit.ConfirmationOptions{
-		DialogViewOptions: uikit.DialogViewOptions{
+	dialogs.Confirmation(c, open, patterns.ConfirmationOptions{
+		DialogViewOptions: patterns.DialogViewOptions{
 			Title: options.Title, CloseLabel: options.CloseLabel, Busy: options.Busy, Layout: layout,
 		},
 		Message: options.Message, CancelLabel: options.CancelLabel, ConfirmLabel: options.ConfirmLabel,

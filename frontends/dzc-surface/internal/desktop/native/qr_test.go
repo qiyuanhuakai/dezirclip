@@ -31,7 +31,7 @@ func TestQRDialogClearsItsDecodedImage(t *testing.T) {
 		context := ui.Current()
 		kit := uikit.Kit{}
 		kit.Apply(context)
-		form.View(context, kit, nil, func(key string, _ ...string) string { return key }, false, func() {})
+		form.View(context, kit.Dialogs(), nil, func(key string, _ ...string) string { return key }, false, func() {})
 	}, 420, 360)
 	if !view.HasText("common_loading") {
 		t.Fatal("QR dialog did not render its pending result")
@@ -92,7 +92,7 @@ func TestQRDialogCloseRemainsClickableAfterStaleCopyInCompactWindow(t *testing.T
 		c := ui.Current()
 		kit := uikit.Kit{}
 		kit.Apply(c)
-		form.View(c, kit, nil, text, false, func() {
+		form.View(c, kit.Dialogs(), nil, text, false, func() {
 			if !form.Controller.Copy(func(context.Context, protocol.DesktopQrCopyParams) error {
 				return qrpreview.ErrChanged
 			}, func(apply func()) {

@@ -10,7 +10,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
@@ -43,7 +43,7 @@ func (n *nativeMain) openQR(row protocol.DesktopEntry, generation uint64) {
 	})
 }
 
-func (n *nativeMain) qrView(c *ui.Context, kit uikit.Kit, form *native.QRDialog) {
+func (n *nativeMain) qrView(c *ui.Context, kit *patterns.Dialogs, form *native.QRDialog) {
 	recipe := n.portableThemeKit()
 	ui.DynamicOn(form.Open, func(open bool) {
 		if n.qr != form {

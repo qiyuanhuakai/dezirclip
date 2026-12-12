@@ -73,6 +73,10 @@ func (g *gallery) cardCommands(c *ui.Context, active bool) *patterns.CardCommand
 	}, &g.commands, "", nil)
 }
 
+func (g *gallery) dialogStyles() *patterns.Dialogs {
+	return patterns.NewDialogs(nativerecipes.Dialog(g.theme, g.mode), nativerecipes.ScrollDialog(g.theme, g.mode), "", nil)
+}
+
 func (g *gallery) view() {
 	c := ui.Current()
 	preset := presets.Select(g.theme, g.mode)
@@ -358,24 +362,27 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "toast":
 		kit.Toast(c, "Copied to clipboard")
 	case "confirm":
-		kit.ConfirmDialog(c, g.dialog, "Clear history", "Clear all unpinned entries?", "Cancel", "Clear", func() {})
+		g.dialogStyles().Confirmation(c, g.dialog, patterns.ConfirmationOptions{
+			DialogViewOptions: patterns.DialogViewOptions{Title: "Clear history", Layout: patterns.ConfirmationDialog},
+			Message:           "Clear all unpinned entries?", CancelLabel: "Cancel", ConfirmLabel: "Clear", Confirm: func() { g.dialog.Set(false) },
+		})
 	case "tag-dialog":
+		dialogs := g.dialogStyles()
 		if strings.HasPrefix(g.state, "delete-") {
-			kit.TagConfirmation(c, g.dialog, uikit.TagConfirmationOptions{
-				Title: "Delete this entry?", Message: "Are you sure you want to delete this record?", CloseLabel: "Close",
-				CancelLabel: "Cancel", ConfirmLabel: "Delete", Busy: func() bool { return g.state == "delete-busy" },
-				Confirm: func() { g.dialog.Set(false) },
+			dialogs.Confirmation(c, g.dialog, patterns.ConfirmationOptions{
+				DialogViewOptions: patterns.DialogViewOptions{Title: "Delete this entry?", CloseLabel: "Close", Busy: func() bool { return g.state == "delete-busy" }},
+				Message:           "Are you sure you want to delete this record?", CancelLabel: "Cancel", ConfirmLabel: "Delete", Confirm: func() { g.dialog.Set(false) },
 			})
 			return
 		}
 		busy := func() bool { return g.state == "busy" }
-		kit.Dialog(c, g.dialog, "Create tag", "Close", busy, func() {
-			field := kit.TagNameField(c, g.query, "Name", busy)
+		dialogs.DialogView(c, g.dialog, patterns.DialogViewOptions{Title: "Create tag", CloseLabel: "Close", Busy: busy}, func() {
+			field := dialogs.NameField(c, g.query, "Name", busy)
 			if g.focusTagName {
 				field.AutoFocus()
 				g.focusTagName = false
 			}
-		})
+		}, nil)
 	default:
 		ui.Text("Unknown component: " + name)
 	}
