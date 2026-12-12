@@ -631,6 +631,30 @@ func TestNativeTagLibrarySelectsFirstCatalogChoiceOnEntry(t *testing.T) {
 	}
 }
 
+func TestNativeNarrowTagPickerClick(t *testing.T) {
+	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time", Selected: "goal"}}, preferences: map[string]string{"app.language": "en"}}
+	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"goal": 1, "sensitive": 160, "密码": 0})
+	view := ui.NewTester(n.view, 430, 650)
+	for _, name := range []string{"sensitive", "密码", "goal"} {
+		if err := view.Click(n.text("tags") + ": " + n.tagLibrary.Selected); err != nil {
+			t.Fatal(err)
+		}
+		if !view.Focused(n.text("tag_search_label")) {
+			t.Fatal("picker not open")
+		}
+		row, ok := view.Find(name)
+		if !ok {
+			t.Fatalf("missing option %q: %v", name, view.Texts())
+		}
+		view.MoveTo(row.Center())
+		view.ClickAt(row.Center())
+		view.Frame()
+		if n.tagLibrary.Selected != name || view.Focused(n.text("tag_search_label")) {
+			t.Fatalf("clicking %q at %v selected %q, visible %v", name, row, n.tagLibrary.Selected, view.Texts())
+		}
+	}
+}
+
 func TestNativeNarrowTagPickerFiltersChoices(t *testing.T) {
 	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
 	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Personal": 1, "Work": 3})

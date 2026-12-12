@@ -18,6 +18,33 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
+func TestHistoryKeyboardFocusStaysOnCard(t *testing.T) {
+	n := nativeMain{theme: "liquid-glass", mode: "light", preferences: map[string]string{"app.language": "en", "app.compact_mode": "true"}}
+	setHistoryRows(&n.history, []protocol.DesktopEntry{
+		{Id: 1, ContentType: "text", Preview: "First entry"},
+		{Id: 2, ContentType: "text", Preview: "Next entry"},
+	})
+	view := ui.NewTester(n.view, 440, 450)
+	label := n.text("native_clipboard_history")
+	r, ok := view.Find(label)
+	if !ok {
+		t.Fatal("missing history viewport")
+	}
+	x, y := int(r.Center().X), int(r.Y)-2
+	before := view.Image().RGBAAt(x, y)
+	if err := view.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	view.Key(0, ui.KeyDown)
+	view.Frame()
+	if !n.list.List.FocusVisible() || n.history.SelectedIndex() != 1 {
+		t.Fatal("keyboard focus or selection lost")
+	}
+	if got := view.Image().RGBAAt(x, y); got != before {
+		t.Fatalf("history focus painted outside the list: %v -> %v", before, got)
+	}
+}
+
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
 	state := protocol.RuntimeState{ServiceInstanceId: "thumbnail-fixture", PrivacyEpoch: 2, HistoryRevision: 5}
 	n := nativeMain{}
