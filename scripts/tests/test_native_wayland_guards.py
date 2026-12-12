@@ -15,6 +15,37 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeWaylandGuards(unittest.TestCase):
+    def test_startup_isolates_cold_launches_and_preserves_the_shared_budget(self):
+        command = ["/usr/bin/dbus-run-session", "--", "desktop-startup.py"]
+        for layer_shell in (False, True):
+            with self.subTest(layer_shell=layer_shell), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                cases = ["history", "search"]
+                if layer_shell:
+                    cases.extend(["privacy", "settings", "ring"])
+                    (root / "wtype").touch()
+                sessions = []
+
+                def run(label, args, env, timeout):
+                    sessions.append(args)
+                    self.assertEqual(timeout, (120 if layer_shell else 95) - len(sessions))
+                    MODULE.save(root / (label + ".json"), {args[-1]: args[-2]})
+
+                with mock.patch.object(MODULE.time, "monotonic", side_effect=range(12)):
+                    result = MODULE.verify_desktop_startup(root, run, command, {}, layer_shell)
+                expected = [[*command, "--startup", app, case]
+                            for app in ("dezirclip", "dzc-desktop") for case in cases]
+                if layer_shell:
+                    expected.append([*command, "--startup", "dzc-desktop", "sequence"])
+                    self.assertEqual(result["dzc-desktop"]["sequence"], "dzc-desktop")
+                self.assertEqual(sessions, expected)
+                self.assertEqual(json.loads((root / "desktop-startup.json").read_text()), result)
+                for app in ("dezirclip", "dzc-desktop"):
+                    self.assertEqual(result[app]["history"], app)
+                    self.assertEqual(result[app]["system_search_launcher"], {"search": app})
+                    if layer_shell:
+                        self.assertEqual(result[app]["quick_ring_docking"], {"ring": app})
+
     def test_profile_migrations_have_separate_sessions_and_both_are_required(self):
         command = ["/usr/bin/dbus-run-session", "--", "desktop-startup.py"]
         good = {"backup_picker_cancel": True, "profile_restart": True}

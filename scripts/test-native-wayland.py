@@ -155,6 +155,35 @@ def require_focused_editor_results(desktops):
                 raise RuntimeError(f"{edition} must pass {case}")
 
 
+def verify_desktop_startup(root, run, desktop_command, env, require_layer_shell):
+    # Keep cold launches on separate accessibility buses. A dead renderer's
+    # registry entries can mask the next app. Resident operations stay together.
+    deadline = time.monotonic() + (120 if require_layer_shell else 95)
+    launchers = {"search": "system_search_launcher"}
+    if require_layer_shell:
+        launchers.update(privacy="system_privacy_launcher", settings="system_settings_launcher",
+                         ring="quick_ring_docking")
+
+    def launch(edition, case):
+        label = f"desktop-startup-{edition}-{case}"
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(f"Desktop startup timed out before {label}")
+        run(label, [*desktop_command, "--startup", edition, case], env, timeout=remaining)
+        return json.loads((root / (label + ".json")).read_text())
+
+    results = {}
+    for edition in ("dezirclip", "dzc-desktop"):
+        desktop = launch(edition, "history")
+        for case, key in launchers.items():
+            desktop[key] = launch(edition, case)
+        if edition == "dzc-desktop" and (root / "wtype").is_file():
+            desktop.update(launch(edition, "sequence"))
+        results[edition] = desktop
+    save(root / "desktop-startup.json", results)
+    return results
+
+
 def verify_profile_migrations(root, run, desktop_command, env):
     # A renderer restart may leave defunct objects in the AT-SPI registry.
     # Both editions must exercise their own full restart on a fresh bus.
@@ -226,10 +255,9 @@ def inside():
         if config["desktop_only"]:
             verify_capabilities(env)
         if config["desktop_startup"]:
-            desktop_timeout = 120 if config["require_layer_shell"] else 95
             desktop_command = ["/usr/bin/dbus-run-session", "--", "/usr/bin/python3", "/fixture/desktop-startup.py"]
-            run("desktop-startup", desktop_command, env, timeout=desktop_timeout)
-            report["desktop_startup"] = json.loads((root / "desktop-startup.json").read_text())
+            report["desktop_startup"] = verify_desktop_startup(
+                root, run, desktop_command, env, config["require_layer_shell"])
             if config["require_layer_shell"]:
                 require_focused_editor_results(report["desktop_startup"])
                 for edition in ("dezirclip", "dzc-desktop"):

@@ -740,6 +740,8 @@ def check_quick_ring(resident, executable, trace, pointer, env, text):
         return wait(resident, lambda: quick_ring_geometry(trace) == rect and ring_entry(),
                     f"{executable} {description}")
 
+    # Establish the ring's accessibility tree before registering the GTK editor.
+    expanded(full, "did not open a centered full ring")
     keyboard = subprocess.Popen(["/fixture/wtype", "-s", "60000"], env=env)
     editor = subprocess.Popen(["/usr/bin/python3", "-c", """
 import gi
@@ -754,7 +756,6 @@ entry.grab_focus()
 Gtk.main()
 """], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        expanded(full, "did not open a centered full ring")
         wait(resident, lambda: visible_control("Quick Paste focus editor"),
              "The independent focus fixture did not open")
         results = {}
@@ -2340,36 +2341,17 @@ def screenshot_launcher_results(pointer):
             for edition in ("dezirclip", "dzc-desktop")}
 
 
-def desktop_startup_results(pointer):
-    require_layer_shell = json.loads((FIXTURE / "plan.json").read_text())["require_layer_shell"]
+def desktop_startup_result(pointer, edition, case):
     portal = start_portal(ShortcutPortal) if (FIXTURE / "wtype").is_file() else None
-    results = {"dezirclip": check_desktop("dezirclip", pointer, portal)}
-    results["dezirclip"]["system_search_launcher"] = check_desktop("dezirclip", pointer, portal, scenario="search")
-    if require_layer_shell:
-        results["dezirclip"]["system_privacy_launcher"] = check_desktop(
-            "dezirclip", pointer, portal, scenario="privacy")
-        results["dezirclip"]["system_settings_launcher"] = check_desktop(
-            "dezirclip", pointer, portal, scenario="settings")
-        results["dezirclip"]["quick_ring_docking"] = check_desktop(
-            "dezirclip", pointer, portal, scenario="ring")
+    scenario = None if case == "history" else case
+    if edition == "dezirclip":
+        return check_desktop(edition, pointer, portal, scenario=scenario)
     tray_bus, tray_items = register_tray_host()
     try:
-        results["dzc-desktop"] = check_desktop("dzc-desktop", pointer, portal, tray_items)
-        results["dzc-desktop"]["system_search_launcher"] = check_desktop(
-            "dzc-desktop", pointer, portal, tray_items, scenario="search")
-        if require_layer_shell:
-            results["dzc-desktop"]["system_privacy_launcher"] = check_desktop(
-                "dzc-desktop", pointer, portal, tray_items, scenario="privacy")
-            results["dzc-desktop"]["system_settings_launcher"] = check_desktop(
-                "dzc-desktop", pointer, portal, scenario="settings")
-            results["dzc-desktop"]["quick_ring_docking"] = check_desktop(
-                "dzc-desktop", pointer, portal, tray_items, scenario="ring")
-        if portal is not None:
-            results["dzc-desktop"].update(check_desktop("dzc-desktop", pointer, portal, scenario="sequence"))
-            print("dzc-desktop sequential and history paste into focused editor passed", flush=True)
+        items = tray_items if case in ("history", "search", "ring") else None
+        return check_desktop(edition, pointer, portal, items, scenario=scenario)
     finally:
         tray_bus.close_sync(None)
-    return results
 
 
 if __name__ == "__main__":
@@ -2388,8 +2370,14 @@ if __name__ == "__main__":
             return check_profile_migration(edition, pointer)
     elif sys.argv[1:] == ["--screenshot-launchers"]:
         scenario, exercise, pointer_log = "screenshot-launchers", screenshot_launcher_results, "screenshot-pointer.stderr.log"
-    elif not sys.argv[1:]:
-        scenario, exercise, pointer_log = "desktop-startup", desktop_startup_results, "pointer.stderr.log"
+    elif (len(sys.argv) == 4 and sys.argv[1] == "--startup" and sys.argv[2] in ("dezirclip", "dzc-desktop")
+          and sys.argv[3] in ("history", "search", "privacy", "settings", "ring", "sequence")):
+        edition, case = sys.argv[2:]
+        scenario = f"desktop-startup-{edition}-{case}"
+        pointer_log = scenario + "-pointer.stderr.log"
+
+        def exercise(pointer):
+            return desktop_startup_result(pointer, edition, case)
     else:
         raise SystemExit("Unknown private Wayland desktop scenario")
     with (FIXTURE / pointer_log).open("wb") as errors:
