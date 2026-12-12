@@ -166,28 +166,28 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		g.backupDialogFixture(c, kit)
 	case "settings-update":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
-			kit.UpdateVersionRow(c, "Installed version", "0.2.0-beta.4")
-			kit.UpdateVersionRow(c, "Channel version", "0.2.0-beta.5")
-			options := uikit.UpdateProgressOptions{Label: "Update download progress", Status: "Downloading update…", Amount: "42%", Fraction: 0.42}
+			g.form.ValuePair(c, "Installed version", "v0.2.0-beta.4")
+			g.form.ValuePair(c, "Channel version", "v0.2.0-beta.5")
+			options := patterns.ProgressOptions{Symbol: controls.Glyph("ShieldCheck"), Label: "Update download progress", Status: "Downloading update…", Amount: "42%", Fraction: 0.42}
 			switch g.state {
 			case "installing":
 				options.Status, options.Amount, options.Fraction = "Installing and restarting…", "100%", 1
-				options.Verified = "Official update signature verified"
+				options.Note = "Official update signature verified"
 			case "unknown-size":
 				options.Amount, options.Fraction = "2.5 MiB", -1
 			}
-			kit.UpdateProgress(c, options)
+			g.form.Progress(c, options)
 		})
 	case "settings-update-actions":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			busy := g.state == "busy"
-			kit.UpdateActions(c, func() {
-				kit.UpdateAction(c, uikit.UpdateCheck, "Check now", busy)
-				kit.UpdateAction(c, uikit.UpdateInstall, "Install update", busy)
-				kit.UpdateAction(c, uikit.UpdateReleases, "Open release page", false)
+			g.form.Commands(c, func() {
+				g.form.Command(c, controls.Glyph("RefreshCw"), "Check now", busy)
+				g.form.Command(c, controls.Glyph("Download"), "Install update", busy)
+				g.form.Command(c, controls.Glyph("ExternalLink"), "Open release page", false)
 			})
 			if busy {
-				kit.UpdateProgress(c, uikit.UpdateProgressOptions{
+				g.form.Progress(c, patterns.ProgressOptions{Symbol: controls.Glyph("ShieldCheck"),
 					Label: "Update download progress", Status: "Downloading update…", Amount: "42%", Fraction: 0.42,
 				})
 			}
@@ -326,23 +326,31 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(8, 0)).Children(func() {
 					g.form.Label(c, "Application exclusions")
 					value := ui.NewSignal("Example Editor\nExample Browser")
-					kit.SourceExclusionField(c, value, "Excluded applications", "").ReadOnly(true)
+					g.form.ResizableTextArea(c, value, controls.FieldOptions{Label: "Excluded applications"}, patterns.FullWidthTextArea).Element.ReadOnly(true)
 				})
 			}
 			count := 2
-			kit.PrivacyRulesHeading(c, "Privacy rules", &count)
+			g.form.ListHeading(c, "Privacy rules", &count)
 			if exclusionsFirst {
 				drawExclusions()
 			}
-			kit.PrivacyRuleGrid(c, 2, func() {
-				kit.PrivacyRuleCard(c, uikit.PrivacyRuleCardOptions{
-					Title: "Allowed content", Source: "Example Editor", Scope: "Applies only to matching content.",
-					Identifier: "ID a13b4108", Created: "Created 2026-08-18 10:24", RemoveLabel: "Revoke exception",
+			g.form.CardGrid(c, 2, func() {
+				g.form.InformationCard(c, patterns.InformationCardOptions{
+					Title: "Allowed content", Detail: "Example Editor", Description: "Applies only to matching content.",
+					Metadata: []string{"ID a13b4108", "Created 2026-08-18 10:24"},
+					Actions: func() {
+						g.form.InlineConfirmation(c, controls.InlineConfirmationOptions{TriggerLabel: "Revoke exception", DialogActionsOptions: controls.DialogActionsOptions{ConfirmLabel: "Revoke exception"}})
+					},
 				})
-				kit.PrivacyRuleCard(c, uikit.PrivacyRuleCardOptions{
-					Title: "Ignore source", Source: "Example Browser", Scope: "Applies to this application's future entries.",
-					Identifier: "ID b27c5419", Created: "Created 2026-08-18 11:35", RemoveLabel: "Remove rule",
-					Confirming: func() bool { return true }, ConfirmLabel: "Remove privacy rule", Prompt: "Remove the rule for Example Browser?", CancelLabel: "Cancel",
+				g.form.InformationCard(c, patterns.InformationCardOptions{
+					Title: "Ignore source", Detail: "Example Browser", Description: "Applies to this application's future entries.",
+					Metadata: []string{"ID b27c5419", "Created 2026-08-18 11:35"},
+					Actions: func() {
+						g.form.InlineConfirmation(c, controls.InlineConfirmationOptions{
+							Open: func() bool { return true }, TriggerLabel: "Remove rule", Label: "Remove privacy rule", Prompt: "Remove the rule for Example Browser?",
+							DialogActionsOptions: controls.DialogActionsOptions{ConfirmLabel: "Remove rule", CancelLabel: "Cancel"},
+						})
+					},
 				})
 			})
 			if !exclusionsFirst {
@@ -355,19 +363,19 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			width = 290
 		}
 		panel := ui.Column().Style(s.Width(width), s.Gap(8))
-		options := []uikit.PrivacyDetectionOption{
-			{Value: "phone", Label: "Phone numbers", Checked: ui.NewSignal(true)},
-			{Value: "id", Label: "Identity numbers", Checked: ui.NewSignal(false)},
-			{Value: "email", Label: "Email addresses", Checked: ui.NewSignal(true)},
-			{Value: "secrets", Label: "Secrets", Checked: ui.NewSignal(false)},
-			{Value: "password", Label: "Strong passwords", Checked: ui.NewSignal(true)},
+		options := []controls.SwitchOption{
+			{ID: "phone", Label: "Phone numbers", Checked: ui.NewSignal(true)},
+			{ID: "id", Label: "Identity numbers", Checked: ui.NewSignal(false)},
+			{ID: "email", Label: "Email addresses", Checked: ui.NewSignal(true)},
+			{ID: "secrets", Label: "Secrets", Checked: ui.NewSignal(false)},
+			{ID: "password", Label: "Strong passwords", Checked: ui.NewSignal(true)},
 		}
-		patterns := ui.NewSignal("EXAMPLE-[0-9]+\nproject_[a-z]+")
+		expressions := ui.NewSignal("EXAMPLE-[0-9]+\nproject_[a-z]+")
 		panel.Children(func() {
 			g.form.Label(c, "Privacy detection")
-			kit.PrivacyDetectionOptions(c, options, false, nil)
+			g.form.SwitchGroup(c, controls.SwitchGroupOptions{Options: options})
 			g.form.Label(c, "Custom detection patterns")
-			kit.PrivacyPatternsField(c, patterns, "Patterns", "One pattern per line")
+			g.form.ResizableTextArea(c, expressions, controls.FieldOptions{Label: "Patterns", Placeholder: "One pattern per line"}, patterns.IndentedTextArea)
 		})
 	case "settings-remove":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {

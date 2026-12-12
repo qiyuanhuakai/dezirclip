@@ -258,9 +258,9 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key(sourceExclusionsSetting).
 		Style(style.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		field := kit.SettingsResizableTextArea(c, binding.value, controls.FieldOptions{
+		field := n.settingsForm().ResizableTextArea(c, binding.value, controls.FieldOptions{
 			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
-		}, uikit.FullWidthTextArea)
+		}, patterns.FullWidthTextArea)
 		n.bindPrivacyText(sourceExclusionsSetting, draft, binding, field, 0)
 		n.drawPrivacyTextRetry(c, kit, draft, binding, disabled)
 	})
@@ -599,14 +599,14 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 }
 
 func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
-	kit := n.mainKit()
+	form := n.settingsForm()
 	rules := n.privacyRules.View()
 	var count *int
 	if rules.Started && !rules.Loading && !rules.Failed {
 		total := len(rules.Rules)
 		count = &total
 	}
-	kit.SettingsListHeading(c, n.text("privacy_rules_title"), count)
+	form.ListHeading(c, n.text("privacy_rules_title"), count)
 	switch {
 	case !rules.Started || rules.Loading:
 		ui.Text(n.text("privacy_rules_loading")).Style(style.TextColor(c.Theme().TextMuted))
@@ -616,10 +616,10 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 	case len(rules.Rules) == 0:
 		ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
 	default:
-		kit.SettingsCardGrid(c, columns, func() {
+		form.CardGrid(c, columns, func() {
 			for _, rule := range rules.Rules {
 				ui.Column().Key(rule.Id).Style(style.Width(style.Fill)).Children(func() {
-					n.drawPrivacyRule(c, kit, rule)
+					n.drawPrivacyRule(c, form, rule)
 				})
 			}
 		})
@@ -630,7 +630,7 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 	}
 }
 
-func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol.PolicyRuleValue) {
+func (n *nativeMain) drawPrivacyRule(c *ui.Context, form *patterns.Form, rule protocol.PolicyRuleValue) {
 	var name, scope string
 	switch rule.Kind {
 	case "exact_exception":
@@ -657,14 +657,14 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, kit uikit.Kit, rule protocol
 			n.privacyRules.confirmation.Set(n.privacyRules.View().Confirmation)
 		}
 	}
-	kit.SettingsInformationCard(c, uikit.SettingsInformationCardOptions{
+	form.InformationCard(c, patterns.InformationCardOptions{
 		Title: name, Detail: source, Description: scope,
 		Metadata: []string{
 			n.text("privacy_rule_identifier") + " " + rule.Id[:min(8, len(rule.Id))],
 			n.text("privacy_rule_created") + " " + stamp,
 		},
 		Actions: func() {
-			kit.SettingsInlineConfirmation(c, controls.InlineConfirmationOptions{
+			form.InlineConfirmation(c, controls.InlineConfirmationOptions{
 				Open: func() bool { return n.privacyRules.confirmation.Get() == rule.Id }, Label: n.text("privacy_rule_delete_title"),
 				Prompt:       strings.ReplaceAll(prompt, "{source}", source),
 				TriggerLabel: remove, OnRequest: func() { confirm(rule.Id) },
@@ -738,7 +738,7 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 			})
 		}
 		ui.Column().Key("privacy-detection-options").Style(style.Width(style.Fill)).Children(func() {
-			kit.SettingsSwitchGroup(c, controls.SwitchGroupOptions{
+			n.settingsForm().SwitchGroup(c, controls.SwitchGroupOptions{
 				Label: detectionLabel, Options: options, Disabled: n.preferenceUnavailable(key),
 				OnChange: func(value string, checked bool) {
 					reconcile := func() {
@@ -779,9 +779,9 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 	row.Children(func() {
 		n.settingsForm().Disclosure(c, label, open, func() {
 			ui.Column().Key("privacy-pattern-editor").Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
-				field := kit.SettingsResizableTextArea(c, binding.value, controls.FieldOptions{
+				field := n.settingsForm().ResizableTextArea(c, binding.value, controls.FieldOptions{
 					Label: label, Placeholder: n.text("privacy_protection_custom_rules_placeholder"), ReadOnly: disabled,
-				}, uikit.IndentedTextArea)
+				}, patterns.IndentedTextArea)
 				field.Element.Tooltip(n.text("privacy_rules_custom_patterns_hint"))
 				n.bindPrivacyText(customPrivacySetting, draft, binding, field, privacyTextDelay)
 				n.drawPrivacyTextRetry(c, kit, draft, binding, disabled)

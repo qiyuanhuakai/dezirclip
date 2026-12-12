@@ -190,7 +190,7 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 		{patterns.FormSection{ID: "applications", Label: n.text("default_apps")}, func() { n.defaultAppsSettings(c) }},
 		{patterns.FormSection{ID: "data", Label: n.text("data_management")}, func() { n.dataSettings(c) }},
 		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c) }},
-		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c, kit) }},
+		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c) }},
 	}
 	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
 		n.settingsAccordion(c, panes)

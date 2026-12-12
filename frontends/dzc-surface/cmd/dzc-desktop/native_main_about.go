@@ -178,14 +178,14 @@ func parseNativeUpdate(raw json.RawMessage, channel string) (nativeUpdateResult,
 	return nativeUpdateResult{}, client.ErrProtocol
 }
 
-func (n *nativeMain) aboutSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) aboutSettings(c *ui.Context) {
 	ui.Text(n.text("build_info")).Style(s.FontWeight(600))
 	buildOpen := ui.NewSignal(n.buildDetailsOpen)
 	ui.Watch(buildOpen.Get, func(open, _ bool) { n.buildDetailsOpen = open })
 	n.settingsForm().Disclosure(c, n.text("build_details"), buildOpen, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6)).Children(func() { n.aboutBuildDetails(c) })
 	})
-	n.updateSettings(c, kit)
+	n.updateSettings(c)
 }
 
 func (n *nativeMain) aboutBuildDetails(c *ui.Context) {
@@ -372,7 +372,15 @@ func (n *nativeMain) readUpdatePanel() nativeUpdatePanel {
 	return state
 }
 
-func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
+func updateVersionLabel(version string) string {
+	if version == "" {
+		return "—"
+	}
+	return "v" + version
+}
+
+func (n *nativeMain) updateSettings(c *ui.Context) {
+	form := n.settingsForm()
 	state := nativeSettingsValue(n, n.readUpdatePanel)
 	title := n.text("updater_title")
 	ui.DynamicOn(func() string { return state.Get().support }, func(support string) {
@@ -418,17 +426,17 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 		}
 	})
 	ui.DynamicOn(func() string { return state.Get().installed }, func(version string) {
-		kit.UpdateVersionRow(c, n.text("updater_current_version"), version)
+		form.ValuePair(c, n.text("updater_current_version"), updateVersionLabel(version))
 	})
 	ui.Show(func() bool { return state.Get().channelVersion != "" }, func() {
 		ui.Column().Key("updater-channel-version").Style(s.Width(s.Fill), nativeSettingReveal).Children(func() {
 			ui.DynamicOn(func() string { return state.Get().channelVersion }, func(version string) {
-				kit.UpdateVersionRow(c, n.text("updater_channel_version"), version)
+				form.ValuePair(c, n.text("updater_channel_version"), updateVersionLabel(version))
 			})
 		})
 	})
-	n.drawUpdateActions(c, kit, state.Get)
-	n.drawUpdateProgress(c, kit, func() nativeInstallProgress { return state.Get().progress })
+	n.drawUpdateActions(c, form, state.Get)
+	n.drawUpdateProgress(c, form, func() nativeInstallProgress { return state.Get().progress })
 	n.drawUpdateResult(state.Get)
 	notesOpen := nativeSettingsValue(n, func() bool { return n.updateNotesOpen })
 	ui.Watch(notesOpen.Get, func(open, _ bool) { n.updateNotesOpen = open })
@@ -460,8 +468,8 @@ type nativeUpdateActionState struct {
 	checking, disabled bool
 }
 
-func (n *nativeMain) drawUpdateActions(c *ui.Context, kit uikit.Kit, state func() nativeUpdatePanel) {
-	kit.UpdateActions(c, func() {
+func (n *nativeMain) drawUpdateActions(c *ui.Context, form *patterns.Form, state func() nativeUpdatePanel) {
+	form.Commands(c, func() {
 		ui.DynamicOn(func() nativeUpdateActionState {
 			current := state()
 			return nativeUpdateActionState{current.checking, current.disabled}
@@ -470,11 +478,11 @@ func (n *nativeMain) drawUpdateActions(c *ui.Context, kit uikit.Kit, state func(
 			if current.checking {
 				label = n.text("updater_checking")
 			}
-			kit.UpdateAction(c, uikit.UpdateCheck, label, current.disabled).OnClick(n.checkForUpdates)
+			form.Command(c, controls.Glyph("RefreshCw"), label, current.disabled).OnClick(n.checkForUpdates)
 		})
 		ui.Show(func() bool { return state().canInstall }, func() {
 			ui.DynamicOn(func() bool { return state().disabled }, func(disabled bool) {
-				kit.UpdateAction(c, uikit.UpdateInstall, n.text("updater_install"), disabled).
+				form.Command(c, controls.Glyph("Download"), n.text("updater_install"), disabled).
 					Style(nativeSettingReveal).OnClick(func() {
 					n.updater.RequestConfirmation()
 					n.syncNativeView()
@@ -486,7 +494,7 @@ func (n *nativeMain) drawUpdateActions(c *ui.Context, kit uikit.Kit, state func(
 			if available {
 				label = n.text("updater_open_release")
 			}
-			kit.UpdateAction(c, uikit.UpdateReleases, label, false).OnClick(func() {
+			form.Command(c, controls.Glyph("ExternalLink"), label, false).OnClick(func() {
 				target := state().releaseURL
 				if target == "" {
 					target = desktopReleasesURL
@@ -540,16 +548,16 @@ func (n *nativeMain) updaterSupportDescription(reason string) string {
 	}
 }
 
-func (n *nativeMain) drawUpdateProgress(c *ui.Context, kit uikit.Kit, current func() nativeInstallProgress) {
+func (n *nativeMain) drawUpdateProgress(c *ui.Context, form *patterns.Form, current func() nativeInstallProgress) {
 	ui.Show(func() bool { return current().Phase != updateNotInstalling }, func() {
 		ui.Column().Key("updater-progress").Style(s.Width(s.Fill), nativeSettingReveal).Children(func() {
-			ui.DynamicOn(current, func(progress nativeInstallProgress) { n.updateProgressMeter(c, kit, progress) })
+			ui.DynamicOn(current, func(progress nativeInstallProgress) { n.updateProgressMeter(c, form, progress) })
 		})
 	})
 }
 
-func (n *nativeMain) updateProgressMeter(c *ui.Context, kit uikit.Kit, progress nativeInstallProgress) {
-	options := uikit.UpdateProgressOptions{Amount: "100%", Fraction: 1, Label: n.text("updater_download_progress")}
+func (n *nativeMain) updateProgressMeter(c *ui.Context, form *patterns.Form, progress nativeInstallProgress) {
+	options := patterns.ProgressOptions{Symbol: controls.Glyph("ShieldCheck"), Amount: "100%", Fraction: 1, Label: n.text("updater_download_progress")}
 	switch progress.Phase {
 	case updateDownloading:
 		options.Status = n.text("updater_downloading")
@@ -561,15 +569,15 @@ func (n *nativeMain) updateProgressMeter(c *ui.Context, kit uikit.Kit, progress 
 			options.Amount = fmt.Sprintf("%.1f MiB", float64(progress.Downloaded)/(1024*1024))
 		}
 	case updateVerified, updateInstalling:
-		options.Verified = n.text("updater_verified")
-		options.Status = options.Verified
+		options.Note = n.text("updater_verified")
+		options.Status = options.Note
 		if progress.Phase == updateInstalling {
 			options.Status = n.text("updater_installing")
 		}
 	default:
 		return
 	}
-	kit.UpdateProgress(c, options)
+	form.Progress(c, options)
 }
 
 type nativeBackgroundUpdate struct {
@@ -599,7 +607,7 @@ func (n *nativeMain) drawBackgroundUpdate(c *ui.Context, kit uikit.Kit, state fu
 		return !current.inAbout && (current.progress.Phase != updateNotInstalling || current.failure != "")
 	}, func() {
 		ui.Column().Key("background-update").Style(s.Width(s.Fill), s.Padding(4, 8), nativeSettingReveal).Children(func() {
-			n.drawUpdateProgress(c, kit, func() nativeInstallProgress { return state().progress })
+			n.drawUpdateProgress(c, n.settingsForm(), func() nativeInstallProgress { return state().progress })
 			message := func() string { return state().failure }
 			ui.Show(func() bool { return message() != "" }, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Role(ui.RoleStatus).Children(func() {

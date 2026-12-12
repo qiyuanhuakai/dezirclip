@@ -53,7 +53,7 @@ func TestNativePortableUpdateChannelKeepsHelpOpenWhileSaving(t *testing.T) {
 		kit := window.mainKit()
 		kit.Apply(c)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Gap(4)).Children(func() {
-			window.updateSettings(c, kit)
+			window.updateSettings(c)
 		})
 	}, width, 410)
 	settings := protocol.UpdateChannelSetting()
