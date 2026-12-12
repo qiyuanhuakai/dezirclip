@@ -342,7 +342,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, card ui.Element, row protocol.Desk
 		scoped.AttachContextMenu(c, card, menu.open, actions)
 		return
 	}
-	n.importedKit().AttachContextMenu(c, card, menu.open, actions)
+	n.importedStyles().AttachContextMenu(c, card, menu.open, actions)
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []controls.ContextAction {

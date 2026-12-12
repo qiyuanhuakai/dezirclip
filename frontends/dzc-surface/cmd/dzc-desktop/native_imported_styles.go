@@ -1,24 +1,15 @@
 package main
 
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
-)
+import "github.com/qiyuanhuakai/deziro-ui/packages/ui-native/csscompat"
 
-// importedKit adapts saved CSS and the base styles of portable themes.
-// Built-in themes use typed recipes directly.
-func (n *nativeMain) importedKit() uikit.Kit {
-	kit := n.preset().Kit().WithInterfaceFont(nativeInterfaceFont(n.preferences)).
-		WithMonospaceFont(n.mainMonospaceFont())
+// Only saved CSS and the base styles of portable themes need this adapter.
+func (n *nativeMain) importedStyles() csscompat.Styles {
+	options := csscompat.Options{InterfaceFont: nativeInterfaceFont(n.preferences), MonospaceFont: n.mainMonospaceFont()}
 	if presentation := n.presentation; presentation != nil {
-		return kit.WithSurfaceOpacityReader(func() int { return presentation.surface.Get().opacity })
+		options.SurfaceOpacity = func() int { return presentation.surface.Get().opacity }
+	} else {
+		opacity := n.currentSurfaceOpacity()
+		options.Opacity = &opacity
 	}
-	return kit.WithSurfaceOpacity(n.currentSurfaceOpacity())
-}
-
-func compatibilityTagSuggestions(kit uikit.Kit) tagSuggestionRenderer {
-	return func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
-		kit.TagSuggestions(c, input, open, uikit.TagSuggestionsOptions(options))
-	}
+	return n.preset().CSSStyles(options)
 }

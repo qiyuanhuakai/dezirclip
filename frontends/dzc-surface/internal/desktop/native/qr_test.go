@@ -9,7 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func TestQRDialogClearsItsDecodedImage(t *testing.T) {
@@ -29,9 +30,8 @@ func TestQRDialogClearsItsDecodedImage(t *testing.T) {
 	}, func(apply func()) { posted <- apply })
 	view := ui.NewTester(func() {
 		context := ui.Current()
-		kit := uikit.Kit{}
-		kit.Apply(context)
-		form.View(context, kit.Dialogs(), nil, func(key string, _ ...string) string { return key }, false, func() {})
+		dialogs := patterns.NewDialogs(nativerecipes.Dialog("mica", "light"), nativerecipes.ScrollDialog("mica", "light"), "", nil)
+		form.View(context, dialogs, nil, func(key string, _ ...string) string { return key }, false, func() {})
 	}, 420, 360)
 	if !view.HasText("common_loading") {
 		t.Fatal("QR dialog did not render its pending result")
@@ -90,9 +90,8 @@ func TestQRDialogCloseRemainsClickableAfterStaleCopyInCompactWindow(t *testing.T
 	}
 	view := ui.NewTester(func() {
 		c := ui.Current()
-		kit := uikit.Kit{}
-		kit.Apply(c)
-		form.View(c, kit.Dialogs(), nil, text, false, func() {
+		dialogs := patterns.NewDialogs(nativerecipes.Dialog("mica", "light"), nativerecipes.ScrollDialog("mica", "light"), "", nil)
+		form.View(c, dialogs, nil, text, false, func() {
 			if !form.Controller.Copy(func(context.Context, protocol.DesktopQrCopyParams) error {
 				return qrpreview.ErrChanged
 			}, func(apply func()) {

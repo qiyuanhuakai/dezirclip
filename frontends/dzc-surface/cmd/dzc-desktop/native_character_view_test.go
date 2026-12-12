@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func TestRetainedCharacterTabWaitsForContentAndKeepsSearchMounted(t *testing.T) {
@@ -15,10 +15,10 @@ func TestRetainedCharacterTabWaitsForContentAndKeepsSearchMounted(t *testing.T) 
 	edits := 0
 	frame := ui.NewTester(func() {
 		ui.Text("Window header")
-		kit := uikit.Kit{Mode: "light"}
-		display.draw(ui.Current(), kit.Characters(), kit.Toolbar(), characterViewOptions{
+		window := &nativeMain{}
+		display.draw(ui.Current(), window.mainCharacters(), window.mainToolbar(), characterViewOptions{
 			label: "Characters", searchLabel: "Find characters", motion: 160 * time.Millisecond,
-			tabs: []uikit.CharacterTab{
+			tabs: []patterns.CharacterTab{
 				{ID: "emoji", Label: "Emoji"},
 				{ID: "symbols", Label: "Symbols"},
 				{ID: "favorites", Label: "Favorites"},

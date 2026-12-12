@@ -10,7 +10,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func seedTagCatalog(t *testing.T, catalog *taglibrary.Catalog, counts map[string]uint64) {
@@ -65,28 +67,37 @@ func TestRetainedSearchShowsTagPopupWithoutRemountingHeader(t *testing.T) {
 	}
 	tester := ui.NewTester(func() {
 		headerMounted++
-		kit := uikit.Kit{Mode: "light"}
+		window := &nativeMain{}
 		c := ui.Current()
-		kit.Header(c, uikit.HeaderOptions{
-			Title: "Clipboard", Query: query, ShowSearch: show.Get, FocusQuery: focus,
-			Placeholder: "Search clipboard",
-			Actions:     []uikit.HeaderAction{{Icon: "hide", Label: "Hide"}},
-			OnQueryEdit: func(composing bool) {
-				edits++
-				picker.composing = composing
-				if !composing {
-					picker.refresh(query.Peek(), &catalog)
-				}
-			},
-			QueryFocus: func(focused bool) {
-				if focused {
-					picker.setVisible(true)
-				}
-			},
-			OnQueryKey: func(key ui.TextKey) bool { return picker.key(key, &catalog, selectTag) },
-			QueryPopup: func(input ui.Element) {
-				picker.mount(c, input, controls.SearchSuggestionsOptions{Label: "Tags"}, compatibilityTagSuggestions(kit))
-			},
+		toolbar := window.mainToolbar()
+		toolbar.Header(c, func() patterns.ToolbarOptions {
+			return patterns.ToolbarOptions{
+				Title: "Clipboard", Actions: []patterns.ToolbarAction{{Icon: controls.Glyph("X"), Label: "Hide"}},
+			}
+		}, func() {
+			ui.Show(show.Get, func() {
+				toolbar.Search(c, query, controls.SearchFieldOptions{
+					Label: "Search clipboard", Placeholder: "Search clipboard", Focus: focus,
+					OnEdit: func(composing bool) {
+						edits++
+						picker.composing = composing
+						if !composing {
+							picker.refresh(query.Peek(), &catalog)
+						}
+					},
+					OnFocus: func(focused bool) {
+						if focused {
+							picker.setVisible(true)
+						}
+					},
+					OnKey: func(key ui.TextKey) bool { return picker.key(key, &catalog, selectTag) },
+					Popup: func(input ui.Element) {
+						picker.mount(c, input, controls.SearchSuggestionsOptions{Label: "Tags"}, func(c *ui.Context, anchor ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
+							controls.StyledTagSuggestions(c, anchor, open, options, controls.TagSuggestionsStyle{Appearance: func() theme.TagSuggestionsAppearance { return nativerecipes.TagSuggestions("mica", "light") }})
+						})
+					},
+				}, nil, nil)
+			})
 		})
 		ui.Button("Outside").Style(style.Width(130))
 		ui.Shortcut(ui.Ctrl, ui.KeyF, func() { show.Set(true); focus.Set(true) })

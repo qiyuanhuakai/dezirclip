@@ -81,7 +81,7 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context) controls.SearchFieldOpti
 	label := n.text("search_placeholder", "Search clipboard…")
 	var render tagSuggestionRenderer
 	if n.importedTheme != nil {
-		render = compatibilityTagSuggestions(n.importedKit())
+		render = n.importedStyles().TagSuggestions
 	} else {
 		render = func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
 			controls.StyledTagSuggestions(c, input, open, options, controls.TagSuggestionsStyle{

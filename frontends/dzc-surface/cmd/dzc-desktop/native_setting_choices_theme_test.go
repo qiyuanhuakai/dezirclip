@@ -40,8 +40,7 @@ func TestNativePortableSettingsChoicesRetainStateWhileSaving(t *testing.T) {
 		mounts++
 		c := ui.Current()
 		n.settingsUI = &nativeSettingsView{section: ui.NewSignal(n.settingsSection), bindings: make(map[uint64]func())}
-		kit := n.importedKit()
-		kit.Apply(c)
+		n.applyWindowTheme(c, n.preset().Tokens())
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Gap(4)).Children(func() {
 			n.settingChoices(c, "app.color_mode", n.text("color_mode"), "system", []controls.RadioOption{
 				{Value: "system", Label: n.text("mode_system")}, {Value: "light", Label: n.text("mode_light")},

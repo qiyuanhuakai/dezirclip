@@ -108,8 +108,8 @@ func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
 			}
 			var caption string
 			view := ui.NewTester(func() {
-				c, kit := ui.Current(), n.importedKit()
-				kit.Apply(c)
+				c := ui.Current()
+				n.applyWindowTheme(c, n.preset().Tokens())
 				search := n.bindClipboardSearch(c)
 				caption = search.Label
 				n.drawClipboardSearch(c, n.mainToolbar(), search)
@@ -155,8 +155,8 @@ func TestPortableTagSuggestionsUseMenuPaintAndKeepTheSearchEditor(t *testing.T) 
 	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
 	var caption string
 	tester := ui.NewTester(func() {
-		c, legacy := ui.Current(), n.importedKit()
-		legacy.Apply(c)
+		c := ui.Current()
+		n.applyWindowTheme(c, n.preset().Tokens())
 		options := n.bindClipboardSearch(c)
 		caption = options.Label
 		n.drawClipboardSearch(c, n.mainToolbar(), options)

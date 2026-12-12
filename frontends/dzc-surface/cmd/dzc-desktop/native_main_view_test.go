@@ -22,7 +22,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 var backupTestAuthority = backuprestore.Authority{HostInstanceID: "fixture", Epoch: 4}
@@ -376,7 +375,7 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 		Preview: "Short clipboard summary", Tags: []string{}}
 	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
 	key := nativeCardKey{row.Id, row.Timestamp}
-	window.cardMedia.Complete(window.cardMedia.Begin(t.Context(), key), nativeCardMedia{rich: uikit.ParseHistoryRichText(richText)})
+	window.cardMedia.Complete(window.cardMedia.Begin(t.Context(), key), nativeCardMedia{rich: patterns.ParseItemCardRichText(richText)})
 	view := ui.NewTester(window.view, 400, 350)
 	if !view.HasText("Details from the original entry") {
 		t.Fatalf("card did not draw its cached formatting: %v", view.Texts())
@@ -789,7 +788,7 @@ func TestNativeMainUsesSavedInterfaceFont(t *testing.T) {
 		var active string
 		ui.NewTester(func() {
 			c := ui.Current()
-			window.importedKit().Apply(c)
+			window.applyWindowTheme(c, window.preset().Tokens())
 			active = c.Theme().Font
 		}, 360, 400)
 		return active
@@ -1085,8 +1084,7 @@ func TestNativeSurfaceOpacityDragUpdatesThemedControls(t *testing.T) {
 	window.syncNativeView()
 	view := ui.NewTester(func() {
 		c := ui.Current()
-		kit := window.importedKit()
-		kit.Apply(c)
+		window.applyWindowTheme(c, window.preset().Tokens())
 		palette := *c.Theme()
 		palette.Background = style.Color{}
 		c.SetTheme(&palette)

@@ -52,6 +52,13 @@ func animateNativeChange(element ui.Element, _ string, revision uint64, displaye
 		style.Enter(style.Opacity(.88)))
 }
 
+func (n *nativeMain) applyWindowTheme(c *ui.Context, tokens theme.Tokens) {
+	if font := strings.TrimSpace(nativeInterfaceFont(n.preferences)); font != "" {
+		tokens.FontFamilies = []string{font}
+	}
+	c.SetTheme(theme.Window(tokens, n.mode == "dark"))
+}
+
 func (n *nativeMain) view() {
 	c := ui.Current()
 	if pointer, ok := any(c).(interface{ SetEditorPress(func()) }); ok {
@@ -76,10 +83,7 @@ func (n *nativeMain) view() {
 		ui.DynamicOn(presentation.appearance.Get, func(appearance nativeWindowAppearance) {
 			preset := n.preset()
 			tokens := preset.Tokens()
-			if font := strings.TrimSpace(nativeInterfaceFont(n.preferences)); font != "" {
-				tokens.FontFamilies = []string{font}
-			}
-			c.SetTheme(theme.Window(tokens, n.mode == "dark"))
+			n.applyWindowTheme(c, tokens)
 			base, border := c.Theme().Background, c.Theme().Border
 			var radius float32
 			if runtime.GOOS == "linux" && appearance.base != "retro" {
@@ -137,7 +141,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 
 func (n *nativeMain) mainToolbar() *patterns.Toolbar {
 	if n.importedTheme != nil {
-		return n.importedKit().Toolbar()
+		return n.importedStyles().Toolbar()
 	}
 	return patterns.NewToolbar(nativerecipes.Toolbar(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 }
@@ -240,7 +244,7 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.Toolb
 
 func (n *nativeMain) mainDialogs() *patterns.Dialogs {
 	if n.importedTheme != nil {
-		return n.importedKit().Dialogs()
+		return n.importedStyles().Dialogs()
 	}
 	base := n.themeBase()
 	return patterns.NewDialogs(nativerecipes.Dialog(base, n.mode), nativerecipes.ScrollDialog(base, n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
@@ -366,7 +370,7 @@ type nativeHistoryCards struct {
 func (n *nativeMain) historyCards() nativeHistoryCards {
 	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
 	if n.importedTheme != nil {
-		kit := n.importedKit()
+		kit := n.importedStyles()
 		if recipe := n.portableThemeKit(); recipe != nil {
 			kit = kit.WithCardActionTheme(*recipe, keyboardFocus)
 		}

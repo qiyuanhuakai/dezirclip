@@ -140,7 +140,7 @@ func (n *nativeMain) settingsForm() *patterns.Form {
 	}
 	var form *patterns.Form
 	if n.importedTheme != nil {
-		form = n.importedKit().Form()
+		form = n.importedStyles().Form()
 	} else {
 		form = patterns.NewForm(nativerecipes.Form(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 	}
@@ -158,7 +158,7 @@ func (n *nativeMain) mainInputs() *patterns.Inputs {
 	}
 	var inputs *patterns.Inputs
 	if n.importedTheme != nil {
-		inputs = n.importedKit().Inputs()
+		inputs = n.importedStyles().Inputs()
 	} else {
 		inputs = patterns.NewInputs(nativerecipes.Inputs(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 	}

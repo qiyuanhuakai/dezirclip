@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func TestCharacterFlagPreviews(t *testing.T) {
@@ -27,7 +27,7 @@ func TestCharacterFlagPreviews(t *testing.T) {
 }
 
 func TestCharacterSymbolPreviewKeepsOriginalText(t *testing.T) {
-	entries := []uikit.CharacterChoice{
+	entries := []patterns.CharacterChoice{
 		{Value: "\U0001D11E", Name: "Musical Symbol G Clef"},
 		{Value: "\U0001CC00", Name: "Up-pointing Go-kart"},
 	}

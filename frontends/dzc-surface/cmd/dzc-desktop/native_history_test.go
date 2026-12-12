@@ -15,7 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func TestNativeHiddenThumbnailReuseRequiresCurrentPublicHistory(t *testing.T) {
@@ -142,19 +142,19 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 	if !(<-loaded)() {
 		t.Fatal("fixture did not load OCR")
 	}
-	kit := uikit.Kit{}
+	cards := n.historyCards().Cards
 	body := ui.NewSignal[*nativeProtectedBody](nil)
 	revision := ui.NewSignal(row.Timestamp)
 	activations := 0
 	view := ui.NewTester(func() {
 		c := ui.Current()
-		kit.Apply(c)
+		n.applyWindowTheme(c, n.preset().Tokens())
 		ui.Dynamic(func() {
 			current := row
 			current.Timestamp = revision.Get()
-			badge, details := n.cardOCR(c, kit.Cards(), current, body.Get(), n.history.Generation())
-			kit.HistoryCard(c, uikit.HistoryCardOptions{
-				Summary: "Fixture image", Time: "12:30", MetaTrailing: badge, Details: details,
+			badge, details := n.cardOCR(c, cards, current, body.Get(), n.history.Generation())
+			cards.ItemCard(c, patterns.ContentCardOptions{
+				Summary: "Fixture image", Detail: "12:30", MetaTrailing: badge, Details: details,
 				Activate: func() { activations++ },
 			})
 		})
