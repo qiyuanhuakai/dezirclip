@@ -55,6 +55,8 @@ DezirClip `v0.3.0-beta.9` 锁定这三个公开版本，使用冻结的 pnpm 依
 beta.8 遇到此错误会重新查找控件，仍要求应用存活、OCR 文字能展开和收起，且复制结果正确。
 [beta.8 的 Wayland 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48991048847/job/150685505405)通过了 OCR 流程，随后重新打开设置时未能向返回键发出点击，该候选也未发布。beta.9 的测试只在尚未发出点击时重新获取控件，保留返回历史列表及同一渲染进程的检查。
 [Windows 源码预检](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48992598632/job/150690406320)在查找表情面板控件时遇到 `ElementNotAvailableException`。测试在原窗口内重新定位已失效的子控件，点击和粘贴只执行一次。
+[下一次 Wayland 预检](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48994467687/job/150696352605)发现，定位用的透明图层销毁后出现 GTK 对象路径断言，紧接着主渲染进程崩溃。
+每个进程现在只保留一个定位窗口，采样后立即隐藏，同时到达的请求共享一次结果。隔离桌面增加两次交替定位，要求历史窗口位置正确、原渲染进程不变，且没有残留的可见图层。
 
 本轮不做 A22 性能对照和 macOS 实机验收。下方按日期保留历史记录。
 

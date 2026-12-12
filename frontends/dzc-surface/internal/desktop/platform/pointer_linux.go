@@ -181,42 +181,71 @@ func CenterQuickPaste(window *mygo.Window) {
 	}
 }
 
-// ProbeLayerPointer reads the pointer only while it belongs to an overlay
-// selected by the compositor. The overlay never requests keyboard focus.
+// The GTK thread owns one transparent probe per renderer. Destroying a
+// short-lived toplevel while AT-SPI is registering its object path can crash
+// GTK. Unmap the layer immediately after sampling and reuse its window.
+var layerPointerProbe struct {
+	window  *mygo.Window
+	pending []func(mygo.Point, mygo.Rectangle, bool)
+}
+
+// ProbeLayerPointer samples the compositor-selected output without keyboard
+// focus. Call on the UI thread. Overlapping requests share one pointer sample.
 func ProbeLayerPointer(complete func(mygo.Point, mygo.Rectangle, bool)) bool {
 	if !SupportsLayerPointerProbe() {
 		return false
 	}
+	state := &layerPointerProbe
+	if len(state.pending) != 0 {
+		state.pending = append(state.pending, complete)
+		return true
+	}
 	api := layerShell()
-	probe := mygo.NewWindow(mygo.WindowOptions{
-		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
-		Content: ui.View(func() {}),
-	})
-	if !IsLayerShell(probe) {
-		probe.Close()
-		return false
+	probe := state.window
+	if probe == nil || probe.IsDestroyed() {
+		probe = mygo.NewWindow(mygo.WindowOptions{
+			Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableShadow: true,
+			Content: ui.View(func() {}),
+		})
+		if !IsLayerShell(probe) {
+			probe.Close()
+			return false
+		}
+		handle := probe.NativeHandle()
+		api.layer(handle, 3) // Overlay is above other panels on this output.
+		api.zone(handle, -1)
+		api.keyboardMode(handle, layerKeyboardNone)
+		for edge := range int32(4) {
+			api.anchor(handle, edge, 1)
+		}
+		_ = probe.SetBackgroundColor("#00000000")
+		state.window = probe
 	}
-	handle := probe.NativeHandle()
-	api.layer(handle, 3) // Overlay is above other panels on this output.
-	api.zone(handle, -1)
-	api.keyboardMode(handle, layerKeyboardNone)
-	for edge := range int32(4) {
-		api.anchor(handle, edge, 1)
-	}
-	_ = probe.SetBackgroundColor("#00000000")
-	api.show(handle)
+	state.pending = append(state.pending, complete)
+	api.show(probe.NativeHandle())
 
 	deadline := time.Now().Add(120 * time.Millisecond)
 	var inspect func()
 	inspect = func() {
-		local, over := pointerOnWaylandSurface(handle, nil)
-		if !over && time.Now().Before(deadline) {
-			time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
-			return
+		var cursor mygo.Point
+		var output mygo.Rectangle
+		var over bool
+		if !probe.IsDestroyed() {
+			cursor, over = pointerOnWaylandSurface(probe.NativeHandle(), nil)
+			if !over && time.Now().Before(deadline) {
+				time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
+				return
+			}
+			output = mygo.Screen.DisplayMatching(probe.Bounds()).Bounds
+			cursor.X += output.X
+			cursor.Y += output.Y
+			probe.Hide()
 		}
-		output := mygo.Screen.DisplayMatching(probe.Bounds()).Bounds
-		probe.Close()
-		complete(mygo.Point{X: output.X + local.X, Y: output.Y + local.Y}, output, over)
+		callbacks := state.pending
+		state.pending = nil
+		for _, callback := range callbacks {
+			callback(cursor, output, over)
+		}
 	}
 	time.AfterFunc(16*time.Millisecond, func() { mygo.RunOnMain(inspect) })
 	return true

@@ -1839,6 +1839,17 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 resident_position = (850 - width // 2, 620 - height - 12)
                 wait(resident, lambda: history_origin(trace, committed=True) == resident_position,
                      f"{executable} did not reopen above the pointer near the bottom of the output")
+                if executable == "dzc-desktop":
+                    # Exercise both sides again while AT-SPI observes the same
+                    # renderer. The invisible pointer probe must unmap each time.
+                    for px, py, position in ((325, 110, cold_position), (850, 620, resident_position)):
+                        hide_main()
+                        point_at(pointer, px, py)
+                        subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
+                        if wait(resident, lambda: history_surface(trace), "Missing history after pointer probe") != original:
+                            raise RuntimeError("Pointer probe replaced the original renderer")
+                        wait(resident, lambda: history_origin(trace, committed=True) == position,
+                             f"Repeated pointer probe did not position history at {position}")
                 set_general_toggle(resident, executable, database, "app.follow_mouse", "Follow Mouse Position",
                                    False, trace, pointer)
                 hide_main()
