@@ -250,16 +250,22 @@ function Get-ControlPoint($root, [string]$Name, [Windows.Automation.ControlType]
             [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty, $Type))
     }
     return Wait-Until {
-        $row = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
-        if ($row -and $row.Current.IsOffscreen) {
-            $scroll = $null
-            if ($row.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() }
-        }
-        if ($row -and (!$RequireEnabled -or $row.Current.IsEnabled) -and !$row.Current.IsOffscreen -and !$row.Current.BoundingRectangle.IsEmpty) {
-            $bounds = $row.Current.BoundingRectangle
-            if ($bounds.Width -gt 0 -and $bounds.Height -gt 0) {
-                return [System.Drawing.Point]::new([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+        try {
+            $row = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if ($row -and $row.Current.IsOffscreen) {
+                $scroll = $null
+                if ($row.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) { $scroll.ScrollIntoView() }
             }
+            if ($row -and (!$RequireEnabled -or $row.Current.IsEnabled) -and !$row.Current.IsOffscreen -and !$row.Current.BoundingRectangle.IsEmpty) {
+                $bounds = $row.Current.BoundingRectangle
+                if ($bounds.Width -gt 0 -and $bounds.Height -gt 0) {
+                    return [System.Drawing.Point]::new([int]($bounds.Left + $bounds.Width / 2), [int]($bounds.Top + $bounds.Height / 2))
+                }
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] {
+            # The renderer replaced a descendant during layout. Resolve it
+            # again under the same root before the caller sends any input.
+            return $null
         }
     } "Control missing from the main-window accessibility tree: $Name"
 }
