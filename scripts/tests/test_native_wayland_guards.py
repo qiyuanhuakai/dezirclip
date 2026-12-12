@@ -15,7 +15,7 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeWaylandGuards(unittest.TestCase):
-    def test_retired_ocr_control_requires_reacquisition_and_a_live_desktop(self):
+    def load_startup(self):
         spec = importlib.util.spec_from_file_location(
             "wayland_startup", ROOT / "native-wayland-fixture/desktop-startup.py")
         startup = importlib.util.module_from_spec(spec)
@@ -25,6 +25,30 @@ class NativeWaylandGuards(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"gi": mock.Mock(), "gi.repository": repo}):
             spec.loader.exec_module(startup)
 
+        return startup
+
+    def test_native_back_reacquires_a_replaced_node_only_until_dispatch(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        stale, current = mock.Mock(), mock.Mock()
+        for node in (stale, current):
+            node.get_interfaces.return_value = ["Component"]
+        startup.visible_control = mock.Mock(side_effect=[stale, current])
+        startup.click_native_control = mock.Mock(side_effect=[False, True])
+        self.assertTrue(startup.activate_mapped_native(resident, "Back", "trace", "pointer"))
+        self.assertEqual(startup.click_native_control.call_args_list, [
+            mock.call(stale, "trace", "pointer"), mock.call(current, "trace", "pointer")])
+
+        current.get_interfaces.return_value = ["Action"]
+        startup.visible_control = mock.Mock(return_value=current)
+        startup.Atspi.Action.do_action.return_value = False
+        with self.assertRaisesRegex(RuntimeError, "Native action rejected"):
+            startup.activate_mapped_native(resident, "Back", "trace", "pointer")
+        startup.Atspi.Action.do_action.assert_called_once_with(current, 0)
+
+    def test_retired_ocr_control_requires_reacquisition_and_a_live_desktop(self):
+        startup = self.load_startup()
         retired = RuntimeError("atspi_error: Process is defunct (1)")
         retired.domain, retired.message = "atspi_error", "Process is defunct"
         node = mock.Mock()

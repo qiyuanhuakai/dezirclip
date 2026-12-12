@@ -628,6 +628,34 @@ def activate_control(node, trace, pointer, *, origin=None):
     return click_native_control(node, trace, pointer, origin=origin)
 
 
+def activate_mapped_native(resident, label, trace, pointer):
+    """Reacquire remapped GTK controls until one input is actually sent."""
+    def try_activate():
+        node = visible_control(label, exact=True)
+        if node is None:
+            return False
+        try:
+            if not node.get_state_set().contains(Atspi.StateType.SENSITIVE):
+                return False
+            action = "Action" in node.get_interfaces()
+        except GLib.Error as error:
+            if not retired_accessible(error):
+                raise
+            return False
+
+        if action:
+            # A dispatched action must never be replayed, even on rejection.
+            if not Atspi.Action.do_action(node, 0):
+                raise RuntimeError(f"Native action rejected: {label}")
+            return True
+        # The renderer can replace a control after we found its rectangle.
+        # False means no button press was sent. Resolve the new node and
+        # layer origin on the next pass, with the resident still alive.
+        return click_native_control(node, trace, pointer)
+
+    return wait(resident, try_activate, f"Missing mapped native action: {label}")
+
+
 def activate_native_keyboard(node, env):
     # Some controls inside scroll views can be reached by keyboard even when
     # their virtual geometry cannot identify an exposed pointer target.
@@ -1751,9 +1779,12 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 return result
 
             def hide_main():
-                hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
-                if not activate_control(hide, trace, pointer):
-                    raise RuntimeError(f"{executable} did not accept the Hide action")
+                if executable == "dzc-desktop":
+                    activate_mapped_native(resident, "Hide", trace, pointer)
+                else:
+                    hide = wait(resident, lambda: visible_control("Hide", exact=True), f"{executable} has no Hide control")
+                    if not activate_control(hide, trace, pointer):
+                        raise RuntimeError(f"{executable} did not accept the Hide action")
                 wait(resident, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
                      f"{executable} window stayed mapped after Hide")
 
@@ -1765,27 +1796,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                     wait(resident, lambda: visible_control(general, exact=True),
                          f"{executable} {stage} --settings did not open Settings")
                     if executable == "dzc-desktop":
-                        # The retained accessibility tree can publish Back before
-                        # the compositor has remapped the layer on a warm show.
-                        def ready_back():
-                            button = visible_control(close, exact=True)
-                            if button is None:
-                                return None
-                            try:
-                                if not button.get_state_set().contains(Atspi.StateType.SENSITIVE):
-                                    return None
-                                if "Action" not in button.get_interfaces():
-                                    bounds = Atspi.Component.get_extents(button, Atspi.CoordType.WINDOW)
-                                    if bounds.width <= 0 or bounds.height <= 0 or native_surface_origin(button, trace) is None:
-                                        return None
-                                return button
-                            except GLib.Error as error:
-                                if not retired_accessible(error):
-                                    raise
-                                return None
-
-                        button = wait(resident, ready_back, f"Missing mapped {close} action")
-                        accepted = activate_control(button, trace, pointer)
+                        accepted = activate_mapped_native(resident, close, trace, pointer)
                     else:
                         accepted = activate_row(close)
                     if not accepted:
