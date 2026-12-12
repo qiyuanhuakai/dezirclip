@@ -50,13 +50,14 @@ Windows 全主题对照按组件、状态、主题和明暗模式去重，共 1,
 主标签与 Native、Presets 模块标签均指向该提交。独立示例分别解析发布的 MIT、预设和 CSS 兼容依赖，未使用本地组件库替换。
 [公开 React 归档](https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz)的 SHA-256 为
 `319e511bf9d0ce9d268dbaf5956cf798cbe79eb884b2fe72a1b822d9e66bc846`。
-DezirClip `v0.3.0-beta.9` 锁定这三个公开版本，使用冻结的 pnpm 依赖和只读 Go 模块测试。
+DezirClip `v0.3.0-beta.10` 锁定这三个公开版本，使用冻结的 pnpm 依赖和只读 Go 模块测试。
 [beta.7 的 Wayland 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48989203328/job/150679646707)在读取 OCR 控件的进程号时遇到失效的 AT-SPI 对象。该候选未发布。
 beta.8 遇到此错误会重新查找控件，仍要求应用存活、OCR 文字能展开和收起，且复制结果正确。
 [beta.8 的 Wayland 验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48991048847/job/150685505405)通过了 OCR 流程，随后重新打开设置时未能向返回键发出点击，该候选也未发布。beta.9 的测试只在尚未发出点击时重新获取控件，保留返回历史列表及同一渲染进程的检查。
 [Windows 源码预检](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48992598632/job/150690406320)在查找表情面板控件时遇到 `ElementNotAvailableException`。测试在原窗口内重新定位已失效的子控件，点击和粘贴只执行一次。
 [下一次 Wayland 预检](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48994467687/job/150696352605)发现，定位用的透明图层销毁后出现 GTK 对象路径断言，紧接着主渲染进程崩溃。
 每个进程现在只保留一个定位窗口，采样后立即隐藏，同时到达的请求共享一次结果。隔离桌面增加两次交替定位，要求历史窗口位置正确、原渲染进程不变，且没有残留的可见图层。
+[beta.9 的发布验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49000104682/job/150714583428)通过了连续定位，随后在 Tauri 迁移并重启后未能读取 MyGo 的源目录窗口。beta.10 为两个迁移场景分别启动独立的 D-Bus 会话，两次都须取消备份目录选择并重启到迁移后的目录。
 
 本轮不做 A22 性能对照和 macOS 实机验收。下方按日期保留历史记录。
 

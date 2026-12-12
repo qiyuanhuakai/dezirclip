@@ -2340,10 +2340,6 @@ def screenshot_launcher_results(pointer):
             for edition in ("dezirclip", "dzc-desktop")}
 
 
-def profile_migration_results(pointer):
-    return {edition: check_profile_migration(edition, pointer) for edition in ("dezirclip", "dzc-desktop")}
-
-
 def desktop_startup_results(pointer):
     require_layer_shell = json.loads((FIXTURE / "plan.json").read_text())["require_layer_shell"]
     portal = start_portal(ShortcutPortal) if (FIXTURE / "wtype").is_file() else None
@@ -2383,8 +2379,13 @@ if __name__ == "__main__":
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
     Atspi.init()
-    if sys.argv[1:] == ["--profile-migration"]:
-        scenario, exercise, pointer_log = "profile-migration", profile_migration_results, "profile-pointer.stderr.log"
+    if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dezirclip", "dzc-desktop"):
+        edition = sys.argv[2]
+        scenario = "profile-migration-" + edition
+        pointer_log = scenario + "-pointer.stderr.log"
+
+        def exercise(pointer):
+            return check_profile_migration(edition, pointer)
     elif sys.argv[1:] == ["--screenshot-launchers"]:
         scenario, exercise, pointer_log = "screenshot-launchers", screenshot_launcher_results, "screenshot-pointer.stderr.log"
     elif not sys.argv[1:]:

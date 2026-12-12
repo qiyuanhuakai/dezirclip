@@ -15,6 +15,29 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeWaylandGuards(unittest.TestCase):
+    def test_profile_migrations_have_separate_sessions_and_both_are_required(self):
+        command = ["/usr/bin/dbus-run-session", "--", "desktop-startup.py"]
+        good = {"backup_picker_cancel": True, "profile_restart": True}
+        editions = ("dezirclip", "dzc-desktop")
+        for failed in (None, *editions):
+            with self.subTest(failed=failed), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                sessions = []
+
+                def run(label, args, env, timeout):
+                    sessions.append(args)
+                    status = good if args[-1] != failed else {**good, "profile_restart": False}
+                    MODULE.save(root / (label + ".json"), status)
+
+                if failed:
+                    with self.assertRaisesRegex(RuntimeError, failed):
+                        MODULE.verify_profile_migrations(root, run, command, {})
+                    self.assertFalse((root / "profile-migration.json").exists())
+                else:
+                    result = MODULE.verify_profile_migrations(root, run, command, {})
+                    self.assertEqual(result, dict.fromkeys(editions, good))
+                    self.assertEqual(sessions, [[*command, "--profile-migration", app] for app in editions])
+
     def load_startup(self):
         spec = importlib.util.spec_from_file_location(
             "wayland_startup", ROOT / "native-wayland-fixture/desktop-startup.py")

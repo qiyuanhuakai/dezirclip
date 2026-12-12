@@ -155,6 +155,20 @@ def require_focused_editor_results(desktops):
                 raise RuntimeError(f"{edition} must pass {case}")
 
 
+def verify_profile_migrations(root, run, desktop_command, env):
+    # A renderer restart may leave defunct objects in the AT-SPI registry.
+    # Both editions must exercise their own full restart on a fresh bus.
+    results = {}
+    for edition in ("dezirclip", "dzc-desktop"):
+        label = "profile-migration-" + edition
+        run(label, [*desktop_command, "--profile-migration", edition], env, timeout=55)
+        results[edition] = json.loads((root / (label + ".json")).read_text())
+        if results[edition] != {"backup_picker_cancel": True, "profile_restart": True}:
+            raise RuntimeError(f"{edition} must cancel the native backup picker and restart on a migrated profile")
+    save(root / "profile-migration.json", results)
+    return results
+
+
 def inside():
     root = Path("/fixture")
     runtime = root / "runtime"
@@ -248,12 +262,7 @@ def inside():
                 if screenshots != {"dezirclip": {**expected, "cold_region": [240, 150]}, "dzc-desktop": expected}:
                     raise RuntimeError("Screenshot launchers must cover cold full, resident region and disabled capture in both editions, plus cold region in Tauri")
                 report["screenshot_launchers"] = screenshots
-                run("profile-migration", [*desktop_command, "--profile-migration"], env, timeout=55)
-                profile_migration = json.loads((root / "profile-migration.json").read_text())
-                expected_profile = {"backup_picker_cancel": True, "profile_restart": True}
-                if profile_migration != {"dezirclip": expected_profile, "dzc-desktop": expected_profile}:
-                    raise RuntimeError("Both desktops must cancel the native backup picker and restart on a migrated profile")
-                report["profile_migration"] = profile_migration
+                report["profile_migration"] = verify_profile_migrations(root, run, desktop_command, env)
         if config["desktop_only"]:
             report["status"] = "passed"
             return
