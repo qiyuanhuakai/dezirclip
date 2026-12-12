@@ -148,7 +148,13 @@ def history_surface(log):
     return None
 
 
-def wait(process, condition, description):
+def connect_accessibility():
+    Atspi.init()
+    if Atspi.get_desktop(0) is None:
+        raise RuntimeError("The private accessibility registry is unavailable")
+
+
+def wait(process, condition, description, *, accessibility=True):
     deadline = time.monotonic() + 15
     context = GLib.MainContext.default()
     while time.monotonic() < deadline:
@@ -159,6 +165,9 @@ def wait(process, condition, description):
         result = condition()
         if result:
             return result
+        if not accessibility:
+            time.sleep(.05)
+            continue
         # A probe or retired surface can leave an empty cached children list
         # even for a newly presented window. Refresh only after a missed poll.
         for app in children(Atspi.get_desktop(0)):
@@ -168,6 +177,8 @@ def wait(process, condition, description):
                 if not retired_accessible(error):
                     raise
         time.sleep(.1)
+    if not accessibility:
+        raise RuntimeError(description)
     controls = [(node.get_role_name(), node.get_name()) for node in descendants(Atspi.get_desktop(0))
                 if node.get_state_set().contains(Atspi.StateType.SHOWING) and node.get_name()]
     raise RuntimeError(f"{description}; visible controls: {controls[:50]}")
@@ -743,6 +754,13 @@ def check_quick_ring(resident, executable, trace, pointer, env, text):
         return wait(resident, lambda: quick_ring_geometry(trace) == rect and ring_entry(),
                     f"{executable} {description}")
 
+    if executable == "dzc-desktop":
+        # The first GTK layer is a transient pointer probe. Subscribing while
+        # it is retired can leave libatspi with a disposed application cache.
+        # Attach to the live ring, then require the actual actionable entry.
+        wait(resident, lambda: quick_ring_geometry(trace) == full,
+             "Native Quick Paste did not map the full ring", accessibility=False)
+        connect_accessibility()
     # Establish the ring's accessibility tree before registering the GTK editor.
     expanded(full, "did not open a centered full ring")
     keyboard = subprocess.Popen(["/fixture/wtype", "-s", "60000"], env=env)
@@ -2366,7 +2384,8 @@ if __name__ == "__main__":
             or (FIXTURE / "runtime/dezirclip-isolated-wayland-fixture").read_text()
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
-    Atspi.init()
+    if sys.argv[1:] != ["--startup", "dzc-desktop", "ring"]:
+        connect_accessibility()
     if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dezirclip", "dzc-desktop"):
         edition = sys.argv[2]
         scenario = "profile-migration-" + edition

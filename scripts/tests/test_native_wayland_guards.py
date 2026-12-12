@@ -119,6 +119,20 @@ class NativeWaylandGuards(unittest.TestCase):
             startup.activate_mapped_native(resident, "Back", "trace", "pointer")
         startup.Atspi.Action.do_action.assert_called_once_with(current, 0)
 
+    def test_wait_for_mapping_does_not_initialize_the_accessibility_client(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        mapped = mock.Mock(side_effect=[False, True])
+        self.assertTrue(startup.wait(resident, mapped, "full ring", accessibility=False))
+        startup.Atspi.get_desktop.assert_not_called()
+        startup.connect_accessibility()
+        startup.Atspi.init.assert_called_once_with()
+        startup.Atspi.get_desktop.assert_called_once_with(0)
+        resident.poll.return_value = 1
+        with self.assertRaisesRegex(RuntimeError, "desktop exited"):
+            startup.wait(resident, mapped, "full ring", accessibility=False)
+
     def test_ring_rechecks_full_geometry_after_replacing_an_unclicked_row(self):
         startup = self.load_startup()
         resident = mock.Mock()
