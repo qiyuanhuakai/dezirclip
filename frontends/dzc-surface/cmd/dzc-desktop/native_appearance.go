@@ -172,12 +172,7 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		applied, previousSystemDark = true, systemDark
 		resolved := resolveNativeSurfaceAppearance(settings, systemDark)
 		if popupChanged {
-			legacy := resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings))
-			if resolved.pickerKit == nil {
-				panel.SetAppearance(resolved.quickPaste, legacy, resolved.base)
-			} else {
-				panel.SetScopedAppearance(resolved.quickPaste, legacy, *resolved.pickerKit, resolved.base)
-			}
+			panel.SetAppearance(resolved.quickPaste, resolved.preset.Picker(), nativeInterfaceFont(settings), resolved.pickerKit, resolved.base)
 		}
 		previewChanged(resolved)
 	}
@@ -245,7 +240,7 @@ func restoreWebViewAppearance(owner *client.Client, panel *quickpaste.Panel, set
 		}
 	}
 	a.Tokens.Background = resolved.quickPaste.Tokens.Background
-	panel.SetAppearance(a, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
+	panel.SetAppearance(a, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.base)
 	refreshPinnedAppearance(owner, resolved)
 }
 
@@ -262,7 +257,7 @@ func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appeara
 	}
 	appearance.Locale = settings["app.language"]
 	appearance.Tokens.Background = resolved.quickPaste.Tokens.Background
-	panel.SetAppearance(appearance, resolved.preset.Kit().WithInterfaceFont(nativeInterfaceFont(settings)), resolved.base)
+	panel.SetAppearance(appearance, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.base)
 	refreshPinnedAppearance(owner, resolved)
 	path := nativeAppearancePath(owner)
 	if path == "" {

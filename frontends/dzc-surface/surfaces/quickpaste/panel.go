@@ -22,9 +22,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
@@ -48,8 +47,7 @@ type Panel struct {
 	opacity         float64
 	appearance      *theme.Appearance
 	baseTheme       string
-	kit             uikit.Kit
-	scopedKit       *controls.Kit
+	picker          patterns.PickerSurface
 	ringLayout      bool
 	ringDock        string
 	ring            *ringMenu
@@ -667,7 +665,7 @@ func (p *Panel) applyDisplayTheme(locale string, display protocol.SurfaceTheme) 
 	if tint := preset.SurfaceTint(); tint != "" {
 		tokens.Background = tint
 	}
-	p.SetAppearance(theme.Appearance{Mode: display.Mode, Locale: locale, Opacity: display.Opacity, Tokens: tokens}, preset.Kit(), base)
+	p.SetAppearance(theme.Appearance{Mode: display.Mode, Locale: locale, Opacity: display.Opacity, Tokens: tokens}, preset.Picker(), "", nil, base)
 }
 
 func (p *Panel) applyMaterial() {

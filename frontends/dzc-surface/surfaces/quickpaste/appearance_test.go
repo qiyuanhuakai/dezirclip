@@ -15,7 +15,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	presets "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
@@ -31,7 +30,7 @@ func TestPanelVisualFixture(t *testing.T) {
 		panel := &Panel{mode: mode, locale: "en", opacity: .85}
 		tokens := theme.Select(mode)
 		tokens.FontFamilies = []string{"Segoe UI"}
-		panel.applyAppearance(theme.Appearance{Mode: mode, Locale: "en", Opacity: .85, Tokens: tokens}, uikit.NewKit(mode, tokens, nil))
+		panel.SetAppearance(theme.Appearance{Mode: mode, Locale: "en", Opacity: .85, Tokens: tokens}, theme.PickerAppearance{Radius: float32(tokens.Radius)}, "", nil, "")
 		panel.model.Visible, panel.model.Display, panel.model.Session = true, "visual", "visual"
 		panel.model.Selected = 0
 		for i, value := range []string{"[image]", "https://github.com/qiyuanhuakai/dezirclip", "A rich text note with formatting and a long readable preview", "Design notes for the native clipboard panel", "A short note"} {
@@ -116,10 +115,10 @@ func TestPortablePickerPaintsTheRecipeAndRestoresLegacyCSS(t *testing.T) {
 	for i, label := range []string{"First item", "Second item"} {
 		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
 	}
-	p.SetAppearance(appearance, legacy.Kit(), "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", nil, "macos")
 	tester := ui.NewTester(p.view, 560, 440)
 	baseline := tester.Image()
-	p.SetScopedAppearance(appearance, legacy.Kit(), kit, "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", &kit, "macos")
 	tester.Frame()
 	field, found := tester.Find(p.word("search"))
 	if !found || field.W < 500 || !tester.Focused(p.word("search")) {
@@ -128,12 +127,12 @@ func TestPortablePickerPaintsTheRecipeAndRestoresLegacyCSS(t *testing.T) {
 	if got := tester.Image().RGBAAt(int(field.X+field.W*.75), int(field.Y+field.H*.5)); got.R != 0x13 || got.G != 0x7f || got.B != 0x42 {
 		t.Fatalf("scope ignored the authored field fill: %v", got)
 	}
-	p.SetAppearance(appearance, legacy.Kit(), "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", nil, "macos")
 	tester.Frame()
 	if !bytes.Equal(baseline.Pix, tester.Image().Pix) {
 		t.Fatal("leaving the scoped recipe changed the imported CSS appearance")
 	}
-	p.SetScopedAppearance(appearance, legacy.Kit(), kit, "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", &kit, "macos")
 	tester.Frame()
 	tester.Key(0, ui.KeyDown)
 	if p.model.Selected != 1 || !tester.Focused(p.word("search")) {
@@ -373,6 +372,44 @@ func TestDoubleRingDocksToTheActiveDisplay(t *testing.T) {
 		bounds, dock := ringBounds(mygo.Point{X: input.x, Y: input.y}, area)
 		if bounds.X != input.wantX || bounds.Width != input.wantWidth || bounds.Y != input.wantY || bounds.Height != input.wantHeight || dock != input.dock {
 			t.Fatalf("cursor %d: wrong bounds %v and dock %q", input.x, bounds, dock)
+		}
+	}
+}
+
+func TestPassivePanelFocusFollowsExplicitQueryClick(t *testing.T) {
+	for _, id := range []string{"retro", "mica", "acrylic", "macos", "liquid-glass", "scifi"} {
+		for _, mode := range []string{"light", "dark"} {
+			t.Run(id+"/"+mode, func(t *testing.T) {
+				p := &Panel{passivePointer: true}
+				p.model.Visible, p.model.Display, p.model.Session = true, "passive", "passive"
+				title := "Draft document"
+				p.model.Entries = []protocol.EntrySummary{{Id: 1, Kind: "text", Preview: &title, PrivacyVisibility: "ordinary"}}
+				p.applyDisplayTheme("en", protocol.SurfaceTheme{Name: &id, Mode: mode, Opacity: .65})
+				frame := ui.NewTester(p.view, 560, 440)
+				frame.Frame()
+				label := p.word("search")
+				row, ok := frame.Find(title)
+				if !ok {
+					t.Fatal("result missing")
+				}
+				frame.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+				frame.Frame()
+				if frame.Focused(label) {
+					t.Fatal("opening the panel or hovering a row focused search")
+				}
+				if err := frame.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				frame.Frame()
+				if !frame.Focused(label) {
+					t.Fatal("explicit search click did not focus the field")
+				}
+				frame.Compose("文", 1)
+				if !p.model.Composing || p.model.CanSelect() {
+					t.Fatal("composition must suspend result selection")
+				}
+				frame.Compose("", 0)
+			})
 		}
 	}
 }

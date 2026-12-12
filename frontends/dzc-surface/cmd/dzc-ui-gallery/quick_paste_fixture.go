@@ -5,8 +5,10 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (g *gallery) quickPasteFixture(c *ui.Context, preset presets.Preset) {
@@ -14,31 +16,33 @@ func (g *gallery) quickPasteFixture(c *ui.Context, preset presets.Preset) {
 	if g.fixture == "quick-paste-rings" {
 		opacity = 65
 	}
-	kit := preset.Kit()
-	kit.Apply(c)
-	palette := *c.Theme()
+	tokens := preset.Tokens()
+	picker := patterns.NewPickerSurface(nativerecipes.Picker(g.theme, g.mode), tokens, "", nil)
+	palette := *controls.NewKit(tokens, g.mode == "dark").Theme(c)
+	palette.SurfaceHover, palette.SurfacePressed = palette.Selection, palette.Selection
 	palette.Background = style.Hex("#6c6c6c")
 	c.SetTheme(&palette)
 	if g.fixture == "quick-paste-rings" {
-		g.quickPasteRingFixture(kit, preset.WindowBackground(94))
+		g.quickPasteRingFixture(preset.WindowBackground(94))
 		return
 	}
-	kit.QuickPastePanel(preset.WindowBackground(100).Alpha(float32(opacity) / 100)).Children(func() {
-		kit.QuickPasteSearch(g.query, "Search clipboard…")
+	picker.Panel(c, preset.WindowBackground(100).Alpha(float32(opacity)/100), 12, 8).Children(func() {
+		picker.Query(c, g.query, "Search clipboard…")
+		look := picker.Style(c)
 		ui.Column().Style(style.Width(style.Percent(100))).Children(func() {
-			kit.QuickPasteRow("Release checklist", "Editor", func() bool { return true })
-			kit.QuickPasteRow("Design notes", "Browser", func() bool { return false })
-			kit.QuickPasteRow("Preview package ready for testing", "Terminal", func() bool { return false })
+			patterns.PickerRow(patterns.PickerItem{Label: "Release checklist", Detail: "Editor"}, func() bool { return true }, look)
+			patterns.PickerRow(patterns.PickerItem{Label: "Design notes", Detail: "Browser"}, func() bool { return false }, look)
+			patterns.PickerRow(patterns.PickerItem{Label: "Preview package ready for testing", Detail: "Terminal"}, func() bool { return false }, look)
 		})
 	})
 }
 
-func (g *gallery) quickPasteRingFixture(kit uikit.Kit, tint style.Color) {
+func (g *gallery) quickPasteRingFixture(tint style.Color) {
 	dock := g.state
 	if dock == "full" {
 		dock = ""
 	}
-	categories := []uikit.QuickPasteRingItem{
+	categories := []patterns.RadialItem{
 		{Key: "text", Label: "Text", Active: func() bool { return true }},
 		{Key: "image", Label: "Image", CompactLabel: "Img"},
 		{Key: "file", Label: "File"},
@@ -47,7 +51,7 @@ func (g *gallery) quickPasteRingFixture(kit uikit.Kit, tint style.Color) {
 		{Key: "video", Label: "Video", CompactLabel: "Vid"},
 		{Key: "rich", Label: "Rich text", CompactLabel: "Rich"},
 	}
-	entries := []uikit.QuickPasteRingItem{
+	entries := []patterns.RadialItem{
 		{Key: "release", Label: "Release notes", Detail: "Editor", Active: func() bool { return true }},
 		{Key: "design", Label: "Design notes", Detail: "Browser"},
 		{Key: "report", Label: "Report.pdf", Detail: "Explorer"},
@@ -59,5 +63,9 @@ func (g *gallery) quickPasteRingFixture(kit uikit.Kit, tint style.Color) {
 	if dock != "" {
 		slots = 5
 	}
-	kit.QuickPasteRings(dock, slots, tint, categories, func() []uikit.QuickPasteRingItem { return entries })
+	patterns.RadialMenu(patterns.RadialMenuOptions{
+		Dock: patterns.RadialDock(dock), Fill: tint,
+		Inner: patterns.RadialBand{Items: func() []patterns.RadialItem { return categories }, Slots: len(categories)},
+		Outer: patterns.RadialBand{Items: func() []patterns.RadialItem { return entries }, Slots: slots},
+	})
 }

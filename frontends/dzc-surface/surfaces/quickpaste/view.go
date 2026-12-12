@@ -1,16 +1,12 @@
 package quickpaste
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 // panelScene changes when a different display or appearance is mounted. The
@@ -19,7 +15,6 @@ type panelScene struct {
 	display           string
 	ring, unavailable bool
 	appearance        *theme.Appearance
-	scopedKit         *controls.Kit
 }
 
 type pickerStatus struct {
@@ -54,7 +49,6 @@ func (p *Panel) syncScene() {
 	p.visual.scene.Set(panelScene{
 		display: p.model.Display, ring: p.ringLayout,
 		unavailable: p.local != nil && p.local.unavailable, appearance: p.appearance,
-		scopedKit: p.scopedKit,
 	})
 }
 
@@ -109,11 +103,6 @@ func (p *Panel) ensureRing() *ringMenu {
 	return p.ring
 }
 
-func pickerTint(background style.Color) style.Color {
-	background.A = uint8(0.82*255 + 0.18*float32(background.A) + 0.5)
-	return background
-}
-
 func (p *Panel) view() {
 	p.ensureView()
 	transparent := ui.LightTheme()
@@ -132,9 +121,11 @@ func (p *Panel) view() {
 
 func (p *Panel) drawScene(scene panelScene) {
 	tokens := theme.Select(p.mode)
-	kit := uikit.Kit{Mode: p.mode}
+	picker := p.picker
 	if scene.appearance != nil {
-		tokens, kit = scene.appearance.Tokens, p.kit
+		tokens = scene.appearance.Tokens
+	} else {
+		picker = patterns.NewPickerSurface(theme.PickerAppearance{Radius: float32(tokens.Radius)}, tokens, "", nil)
 	}
 	t := ui.LightTheme()
 	if p.mode == "dark" {
@@ -148,54 +139,26 @@ func (p *Panel) drawScene(scene panelScene) {
 	ui.Themed(t).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		switch {
 		case scene.unavailable:
-			kit.FloatingPanel(ui.Current(), pickerTint(background), float32(tokens.Padding), 12).
+			picker.Panel(ui.Current(), background, float32(tokens.Padding), 12).
 				Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Text(p.word("unavailable"))
-				p.actionButton(kit, "close", func() { p.dismiss("cancel") })
+				picker.Action(ui.Current(), p.word("close")).OnClick(func() { p.dismiss("cancel") })
 			})
 			ui.Shortcut(0, ui.KeyEscape, func() { p.dismiss("cancel") })
 		case scene.ring:
-			p.drawRing(pickerTint(background), scene.display)
+			p.drawRing(patterns.PickerTint(background), scene.display)
 		default:
-			p.drawLinear(kit, scene.scopedKit, tokens, background, scene.display)
+			p.drawLinear(picker, tokens, background, scene.display)
 		}
 	})
 }
 
-func (p *Panel) actionButton(kit uikit.Kit, key string, action func()) {
-	kit.Button(ui.Current(), uikit.ButtonOptions{Label: p.word(key)}).OnClick(action)
-}
-
-func (p *Panel) drawLinear(kit uikit.Kit, scoped *controls.Kit, tokens theme.Tokens, background style.Color, display string) {
+func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, background style.Color, display string) {
 	c := ui.Current()
-	var panel ui.Element
-	if scoped == nil {
-		panel = kit.QuickPastePanel(background)
-	} else {
-		panel = scoped.Scope(c).Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Gap(8),
-			style.Dynamic(func() style.Attr {
-				palette := scoped.Theme(c)
-				fill := pickerTint(background)
-				if c.Preferences().HighContrast {
-					fill = palette.Background
-				}
-				return style.Of(style.Background(fill), style.Radius(palette.Radius), style.BorderWidth(1), style.BorderColor(palette.Border))
-			}))
-	}
-	panel.Children(func() {
+	picker.Panel(c, background, 12, 8).Children(func() {
 		var list *ui.ListElement[patterns.PickerResult, any]
-		var appearance patterns.PickerStyle
-		var input *ui.TextInputElement
-		label := p.word("search")
-		if scoped == nil {
-			appearance = kit.PickerStyle()
-			input = patterns.PickerQuery(p.visual.query, label, appearance)
-		} else {
-			palette := scoped.Theme(c)
-			appearance = patterns.PickerStyle{Radius: palette.Radius, Selection: palette.Selection,
-				Transition: time.Duration(tokens.TransitionMs) * time.Millisecond}
-			input = scoped.SearchField(ui.Current(), p.visual.query, controls.SearchFieldOptions{Label: label, Placeholder: label})
-		}
+		appearance := picker.Style(ui.Current())
+		input := picker.Query(ui.Current(), p.visual.query, p.word("search"))
 		if p.passivePointer {
 			input.OnPointer(func(event ui.PointerEvent) { platform.FocusEditablePointer(p.window, event) })
 		} else {
@@ -274,12 +237,7 @@ func (p *Panel) drawLinear(kit uikit.Kit, scoped *controls.Kit, tokens theme.Tok
 			}
 			if status.err != "" {
 				ui.Text(status.err).Style(style.TextColor(style.Palette.Danger))
-				retry := func() { p.query(0) }
-				if scoped == nil {
-					p.actionButton(kit, "retry", retry)
-				} else {
-					scoped.Button(ui.Current(), controls.ButtonOptions{Label: p.word("retry")}).OnClick(retry)
-				}
+				picker.Action(ui.Current(), p.word("retry")).OnClick(func() { p.query(0) })
 			}
 			if status.loading && count > 0 {
 				ui.Text(p.word("loading")).Style(style.FontSize(float32(tokens.FontSize-2)), style.TextColor(style.Palette.TextMuted))

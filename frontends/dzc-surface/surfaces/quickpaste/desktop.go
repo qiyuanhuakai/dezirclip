@@ -14,8 +14,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type desktopPresenter struct {
@@ -99,36 +99,20 @@ func (p *Panel) SetShortcutRecorder(record func(string) bool) { p.local.record =
 
 func (p *Panel) SetAppearanceRefresher(refresh func()) { p.local.refreshAppearance = refresh }
 
-func (p *Panel) SetAppearance(appearance theme.Appearance, kit uikit.Kit, base string) {
-	p.setAppearance(appearance, kit, nil, base)
-}
-
-// SetScopedAppearance uses the compiled recipe for the linear picker.
-// The unavailable view and window palette keep the compatibility appearance.
-func (p *Panel) SetScopedAppearance(appearance theme.Appearance, fallback uikit.Kit, kit controls.Kit, base string) {
-	p.setAppearance(appearance, fallback, &kit, base)
-}
-
-func (p *Panel) setAppearance(appearance theme.Appearance, kit uikit.Kit, scoped *controls.Kit, base string) {
+// SetAppearance keeps the per-window picker styles alongside the palette.
+func (p *Panel) SetAppearance(appearance theme.Appearance, look theme.PickerAppearance, font string, recipe *controls.Kit, base string) {
 	if !appearance.Valid() {
 		return
 	}
 	materialChanged := p.baseTheme != base || p.mode != appearance.Mode
 	p.baseTheme = base
-	p.scopedKit = scoped
-	p.applyAppearance(appearance, kit)
-	if p.window != nil && !p.window.IsDestroyed() {
-		if materialChanged {
-			p.applyMaterial()
-		}
-	}
-}
-
-func (p *Panel) applyAppearance(appearance theme.Appearance, kit uikit.Kit) {
 	p.appearance = &appearance
-	p.kit = kit.WithSurfaceOpacity(int(appearance.Opacity*100 + .5))
+	p.picker = patterns.NewPickerSurface(look, appearance.Tokens, font, recipe)
 	p.mode, p.locale, p.opacity = appearance.Mode, appearance.Locale, appearance.Opacity
 	p.syncScene()
+	if materialChanged && p.window != nil && !p.window.IsDestroyed() {
+		p.applyMaterial()
+	}
 }
 
 func (p *Panel) HasShortcut() bool { return p.local != nil && p.local.shortcut != "" }
