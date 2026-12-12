@@ -208,7 +208,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patte
 		contentFocus, railFocus, pickerOpen := false, false, false
 		updateFocus := func() { *queryFocused = contentFocus || railFocus || pickerOpen }
 		contents := func() {
-			n.tagLibraryControls(c, kit, tags, wide, func(open bool) { pickerOpen = open; updateFocus() })
+			n.tagLibraryControls(c, kit, toolbar, tags, wide, func(open bool) { pickerOpen = open; updateFocus() })
 			field := toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{
 				Placement: patterns.ContentSearch, Query: view.query, Label: n.text("tag_content_search", "Search tagged entries…"),
 				ClearLabel: n.text("tag_clear_search", "Clear search"), OnKey: n.searchKey,
@@ -225,7 +225,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patte
 				}
 			})
 			ui.Show(func() bool { return view.selected.Get() != "" }, func() {
-				n.tagBatchToolbar(c, kit, tags)
+				n.tagBatchToolbar(c, toolbar, tags)
 				historyWidth := func() float32 {
 					width := size.Get().Width
 					if wide {
@@ -242,7 +242,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patte
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(gap),
 			style.Padding(0, padding, padding), style.Align(style.Stretch)).Children(func() {
-			n.tagLibraryRail(c, kit, toolbar, tags, func(focused bool) { railFocus = focused; updateFocus() })
+			n.tagLibraryRail(c, toolbar, tags, func(focused bool) { railFocus = focused; updateFocus() })
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.MinHeight(0), style.Gap(5)).Children(contents)
 		})
 	})
@@ -264,24 +264,24 @@ func (n *nativeMain) chooseLibraryTag(tags *nativeTagLibrary, name string) {
 	n.syncNativeView()
 }
 
-func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, tags *nativeTagLibrary, focus func(bool)) {
+func (n *nativeMain) tagLibraryRail(c *ui.Context, toolbar *patterns.Toolbar, tags *nativeTagLibrary, focus func(bool)) {
 	view := tags.view
 	setCollapsed := func(collapsed bool) { tags.railCollapsed = collapsed; view.collapsed.Set(collapsed) }
 	ui.Column().Style(style.Width(func() float32 { return nativeTagRailWidth(view.collapsed.Get()) }),
 		style.Shrink(0), style.MinHeight(0), style.Gap(4)).Children(func() {
 		ui.DynamicOn(view.collapsed.Get, func(collapsed bool) {
-			icon, toggle := "back", n.text("tag_collapse_navigation")
+			icon, toggle := controls.Glyph("ChevronLeft"), n.text("tag_collapse_navigation")
 			if collapsed {
-				icon, toggle = "forward", n.text("tag_expand_navigation")
+				icon, toggle = controls.Glyph("ChevronRight"), n.text("tag_expand_navigation")
 			}
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				kit.TagToolbarButton(c, uikit.HeaderAction{Icon: icon, Label: toggle}).OnClick(func() { setCollapsed(!collapsed) })
+				toolbar.NavigationButton(c, patterns.ToolbarAction{Icon: icon, Label: toggle}).OnClick(func() { setCollapsed(!collapsed) })
 				if !collapsed {
-					n.tagRailAdd(c, kit, tags)
+					n.tagRailAdd(c, toolbar, tags)
 				}
 			})
 			if collapsed {
-				kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "search", Label: n.text("tag_search_label")}).OnClick(func() {
+				toolbar.NavigationButton(c, patterns.ToolbarAction{Icon: controls.Glyph("Search"), Label: n.text("tag_search_label")}).OnClick(func() {
 					n.focusForInteraction()
 					tags.focusRailSearch, n.focusList = true, false
 					setCollapsed(false)
@@ -296,12 +296,12 @@ func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, toolbar *patte
 			}
 			ui.OnCleanup(func() { focus(false) })
 		})
-		n.tagRailChoices(c, kit, tags)
-		ui.Show(view.collapsed.Get, func() { n.tagRailAdd(c, kit, tags) })
+		n.tagRailChoices(c, toolbar, tags)
+		ui.Show(view.collapsed.Get, func() { n.tagRailAdd(c, toolbar, tags) })
 	})
 }
 
-func (n *nativeMain) tagRailChoices(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
+func (n *nativeMain) tagRailChoices(c *ui.Context, toolbar *patterns.Toolbar, tags *nativeTagLibrary) {
 	view := tags.view
 	names := func() []string {
 		view.catalog.Get()
@@ -315,8 +315,8 @@ func (n *nativeMain) tagRailChoices(c *ui.Context, kit uikit.Kit, tags *nativeTa
 			ui.Themed(appearance).Style(style.Background(style.Transparent)).Children(func() {
 				ui.Dynamic(func() {
 					view.catalog.Get()
-					choice := uikit.TagChoice{ID: name, Label: name, Count: n.tagCatalog.Snapshot().Count(name)}
-					kit.TagRailChoice(c, choice, view.selected.Get() == name, view.collapsed.Get()).
+					choice := patterns.PickerItem{Label: name, Detail: strconv.FormatUint(n.tagCatalog.Snapshot().Count(name), 10)}
+					toolbar.RailChoice(c, choice, view.selected.Get() == name, view.collapsed.Get()).
 						OnClick(func() { n.chooseLibraryTag(tags, name) })
 				})
 			})
@@ -326,20 +326,20 @@ func (n *nativeMain) tagRailChoices(c *ui.Context, kit uikit.Kit, tags *nativeTa
 	})
 }
 
-func (n *nativeMain) tagRailAdd(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
-	kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "add", Label: n.text("tag_create")}).Disabled(n.tagActionBusy).
+func (n *nativeMain) tagRailAdd(c *ui.Context, toolbar *patterns.Toolbar, tags *nativeTagLibrary) {
+	toolbar.NavigationButton(c, patterns.ToolbarAction{Icon: controls.Glyph("Plus"), Label: n.text("tag_create")}).Disabled(n.tagActionBusy).
 		OnClick(func() { n.startTagDialog(tags, tagedit.Create) })
 }
 
-func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary, wide bool, pickerFocus func(bool)) {
+func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, tags *nativeTagLibrary, wide bool, pickerFocus func(bool)) {
 	view := tags.view
-	kit.TagToolbar(c, func() {
+	toolbar.Navigation(c, func() {
 		if wide {
 			ui.DynamicOn(view.selected.Get, func(label string) {
 				if label == "" {
 					label = n.text("tags")
 				}
-				kit.TagToolbarTitle(c, label)
+				toolbar.NavigationTitle(c, controls.Glyph("Tag"), label)
 			})
 			return
 		}
@@ -358,7 +358,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 			if !state.busy {
 				create = func() { n.startTagDialog(tags, tagedit.Create) }
 			}
-			_, open := kit.LibraryPicker(c, uikit.LibraryPickerOptions{
+			_, open := toolbar.NavigationPicker(c, patterns.NavigationPickerOptions{Icon: controls.Glyph("Tag"),
 				Label: n.text("tags"), SearchLabel: n.text("tag_search_label"), CreateLabel: n.text("tag_create"),
 				EmptyLabel: n.text("tag_no_matching_tags"), Selected: view.selected.Get, Choices: options, OnCreate: create,
 				Match: func(choice patterns.PickerChoice, query string) bool {
@@ -377,32 +377,33 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 	}, nil, func() {
 		ui.Dynamic(func() {
 			actions, selected, busy := view.actions.Get(), view.selected.Get() != "", n.tagActionBusy()
-			layoutIcon, layoutLabel := "collapse", n.text("tag_mode_simple", "Compact view")
+			layoutIcon, layoutLabel := controls.Glyph("ListCollapse"), n.text("tag_mode_simple", "Compact view")
 			if actions.compact {
-				layoutIcon, layoutLabel = "list", n.text("tag_mode_detailed", "Detailed view")
+				layoutIcon, layoutLabel = controls.Glyph("List"), n.text("tag_mode_detailed", "Detailed view")
 			}
-			manageIcon, manageLabel := "manage", n.text("tag_manage")
+			manageIcon, manageLabel := controls.Glyph("ListChecks"), n.text("tag_manage")
 			if actions.managing {
-				manageIcon, manageLabel = "done", n.text("tag_manage_done")
+				manageIcon, manageLabel = controls.Glyph("Check"), n.text("tag_manage_done")
 			}
-			revealIcon, revealLabel := "reveal", n.text("tag_reveal_all")
+			revealIcon, revealLabel := controls.Glyph("Eye"), n.text("tag_reveal_all")
 			if actions.revealing {
-				revealIcon, revealLabel = "conceal", n.text("tag_hide_all")
+				revealIcon, revealLabel = controls.Glyph("EyeOff"), n.text("tag_hide_all")
 			}
-			makeButton := func(action uikit.HeaderAction) {
-				kit.TagToolbarButton(c, action).OnClick(n.viewAction(action.Run))
+			makeButton := func(action patterns.ToolbarAction) {
+				action.Run = n.viewAction(action.Run)
+				toolbar.NavigationButton(c, action)
 			}
-			makeButton(uikit.HeaderAction{Icon: layoutIcon, Label: layoutLabel, Active: actions.compact, Disabled: busy, Run: func() {
+			makeButton(patterns.ToolbarAction{Icon: layoutIcon, Label: layoutLabel, Active: actions.compact, Disabled: busy, Run: func() {
 				n.saveSetting("app.compact_mode", fmt.Sprint(!actions.compact))
 			}})
-			makeButton(uikit.HeaderAction{Icon: revealIcon, Label: revealLabel, Active: actions.revealing, Disabled: busy || !actions.canReveal, Run: func() {
+			makeButton(patterns.ToolbarAction{Icon: revealIcon, Label: revealLabel, Active: actions.revealing, Disabled: busy || !actions.canReveal, Run: func() {
 				n.clearProtectedRows()
 				if !actions.revealing {
 					n.disclosure.StartBatch(n.protectionScope(n.history.Generation()))
 				}
 				n.syncHistoryView()
 			}})
-			makeButton(uikit.HeaderAction{Icon: manageIcon, Label: manageLabel, Active: actions.managing, Disabled: !selected || busy, Run: func() {
+			makeButton(patterns.ToolbarAction{Icon: manageIcon, Label: manageLabel, Active: actions.managing, Disabled: !selected || busy, Run: func() {
 				if !actions.revealing {
 					n.clearProtectedRows()
 				}
@@ -412,16 +413,16 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 				n.resetPreviewInteraction()
 				n.syncHistoryView()
 			}})
-			makeButton(uikit.HeaderAction{Icon: "add", Label: n.text("add_item", "Add entry"), Disabled: !selected || busy || actions.managing,
+			makeButton(patterns.ToolbarAction{Icon: controls.Glyph("Plus"), Label: n.text("add_item", "Add entry"), Disabled: !selected || busy || actions.managing,
 				Run: func() { n.addHistoryEntry(tags.Selected) }})
-			kit.TagToolbarMenu(c, &n.menu, uikit.HeaderAction{Icon: "more", Label: n.text("tag_actions", "Tag actions"),
-				Disabled: !selected || actions.managing || busy}, func() []uikit.MenuAction {
+			toolbar.NavigationMenu(c, &n.menu, patterns.ToolbarAction{Icon: controls.Glyph("Ellipsis"), Label: n.text("tag_actions", "Tag actions"),
+				Disabled: !selected || actions.managing || busy}, func() []controls.ContextAction {
 				sort, sortLabel := "count", n.text("sort_usage")
 				if tags.Sort == "count" {
 					sort, sortLabel = "time", n.text("sort_time")
 				}
 				edit := !tagedit.IsReserved(tags.Selected)
-				return []uikit.MenuAction{
+				return []controls.ContextAction{
 					{Label: sortLabel, Run: n.viewAction(func() { tags.Sort = sort; n.editQuery(false) })},
 					{Label: n.text("tag_rename"), Disabled: !edit, Run: func() { n.startTagDialog(tags, tagedit.Rename) }},
 					{Label: n.text("tag_remove"), Disabled: !edit, Run: func() { n.startTagDialog(tags, tagedit.Remove) }},

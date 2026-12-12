@@ -343,23 +343,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 		scoped.AttachContextMenu(c, card, menu.open, actions)
 		return
 	}
-	kit.AttachContextMenu(c, card, menu.open, func() []uikit.MenuAction { return legacyContextActions(actions()) })
-}
-
-func legacyContextActions(actions []controls.ContextAction) []uikit.MenuAction {
-	if actions == nil {
-		return nil
-	}
-	result := make([]uikit.MenuAction, len(actions))
-	for i, action := range actions {
-		result[i] = uikit.MenuAction{
-			Label: action.Label, Disabled: action.Disabled, Run: action.Run, Children: legacyContextActions(action.Children),
-		}
-		if action.ChildrenFor != nil {
-			result[i].ChildrenFor = func() []uikit.MenuAction { return legacyContextActions(action.ChildrenFor()) }
-		}
-	}
-	return result
+	kit.AttachContextMenu(c, card, menu.open, actions)
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []controls.ContextAction {

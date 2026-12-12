@@ -259,9 +259,9 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 	case "tag-search":
 		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
 			rail, picker, contents := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("Release notes")
-			kit.TagToolbar(c, func() {
-				kit.TagNavigation(c, uikit.TagNavigationOptions{Label: "Tags", SearchLabel: "Find tags", Selected: func() string { return "work" },
-					Choices: []uikit.TagChoice{{ID: "work", Label: "Work", Count: 4}}})
+			g.toolbar.Navigation(c, func() {
+				g.toolbar.NavigationPicker(c, patterns.NavigationPickerOptions{Icon: controls.Glyph("Tag"), Label: "Tags", SearchLabel: "Find tags", Selected: func() string { return "work" },
+					Choices: []patterns.PickerChoice{{ID: "work", PickerItem: patterns.PickerItem{Label: "Work", Detail: "4"}}}})
 			}, nil, nil)
 			ui.Column().Style(s.Width(156)).Children(func() {
 				g.toolbar.NavigationSearch(c, patterns.NavigationSearchOptions{Placement: patterns.RailSearch, Query: rail, Label: "Find a tag"})
@@ -271,11 +271,11 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 				Label: "Search tagged entries", ClearLabel: "Clear search"})
 		})
 	case "tag-toolbar":
-		kit.TagToolbar(c, func() {
-			kit.TagToolbarTitle(c, "Work")
-		}, []uikit.HeaderAction{
-			{Icon: "collapse", Label: "Compact view"}, {Icon: "conceal", Label: "Hide entries", Active: true},
-			{Icon: "manage", Label: "Manage"}, {Icon: "add", Label: "Add entry"}, {Icon: "more", Label: "Tag actions"},
+		g.toolbar.Navigation(c, func() {
+			g.toolbar.NavigationTitle(c, controls.Glyph("Tag"), "Work")
+		}, []patterns.ToolbarAction{
+			{Icon: controls.Glyph("ListCollapse"), Label: "Compact view"}, {Icon: controls.Glyph("EyeOff"), Label: "Hide entries", Active: true},
+			{Icon: controls.Glyph("ListChecks"), Label: "Manage"}, {Icon: controls.Glyph("Plus"), Label: "Add entry"}, {Icon: controls.Glyph("Ellipsis"), Label: "Tag actions"},
 		}, nil)
 	case "tag-history-entry":
 		width := float32(360)
@@ -313,9 +313,9 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 						label = "Clear all matching entries"
 					}
 				}
-				kit.TagBatchToolbar(c, uikit.TagBatchToolbarOptions{
-					SelectLabel: label, CountLabel: count, DeleteLabel: "Delete",
-					AllSelected: allSelected, DeleteDisabled: !allSelected, OnSelect: func() { selected.Set(!allSelected) },
+				g.toolbar.SelectionToolbar(c, controls.BatchToolbarOptions{
+					SelectLabel: label, CountLabel: func() string { return count }, ActionLabel: "Delete",
+					AllSelected: func() bool { return allSelected }, ActionDisabled: func() bool { return !allSelected }, OnSelect: func() { selected.Set(!allSelected) },
 				})
 			})
 		})

@@ -36,8 +36,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 // All state below belongs to the main event thread. Reads stay on worker
@@ -101,7 +101,7 @@ type nativeMain struct {
 	settingsScroll        *ui.ScrollState
 	settingsStackScroll   *ui.ScrollState
 	settingsUI            *nativeSettingsView
-	menu                  uikit.ContextMenu
+	menu                  controls.MenuState
 	entryContext          *nativeEntryMenu
 	menuTransformsLoading bool
 	menuTransformsVersion *ui.Signal[uint64]

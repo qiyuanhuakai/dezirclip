@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagbatch"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -102,7 +103,7 @@ func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.KeyEvent) bool 
 	return false
 }
 
-func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeTagLibrary) {
+func (n *nativeMain) tagBatchToolbar(c *ui.Context, toolbar *patterns.Toolbar, tags *nativeTagLibrary) {
 	batch := &tags.batch
 	read := func() {
 		tags.watch()
@@ -125,7 +126,7 @@ func (n *nativeMain) tagBatchToolbar(c *ui.Context, kit uikit.Kit, tags *nativeT
 	}
 	ui.Show(enabled, func() {
 		ui.DynamicOn(label, func(selectLabel string) {
-			kit.SelectionToolbar(c, controls.BatchToolbarOptions{
+			toolbar.SelectionToolbar(c, controls.BatchToolbarOptions{
 				SelectLabel: selectLabel, CountLabel: func() string {
 					return strings.ReplaceAll(n.text("tag_selected_count"), "{count}", strconv.FormatUint(count(), 10))
 				},
