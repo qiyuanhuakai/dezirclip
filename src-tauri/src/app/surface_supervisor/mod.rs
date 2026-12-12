@@ -660,10 +660,7 @@ impl SurfaceSupervisor {
         // Capture before helper startup can create any native window.
         let target = Arc::new(Target::capture()?);
         request.target = Some(target.clone());
-        let capture_generation = self.revision.clone();
-        target.prepare_request_time(move || {
-            revision != u64::MAX && capture_generation.load(Ordering::Acquire) == revision
-        }).await?;
+        if !self.request_current(revision) { return Err("SurfaceDisplayCancelled".into()); }
         let presentation = quick_paste_presentation(app);
         let (rect, scale, dock) = geometry(app, presentation.ring)?;
         let _serial = self.serial.lock().await;
@@ -705,7 +702,7 @@ impl SurfaceSupervisor {
             shown: false,
         });
         request.display = Some(display.clone());
-        let focus_deadline = target.presentation_deadline(TIMEOUT)?;
+        let focus_deadline = Instant::now() + TIMEOUT;
         let (handoff_send, handoff_receive) = oneshot::channel();
         let handoff_app = app.clone();
         let handoff_process = process.clone();
@@ -795,51 +792,26 @@ impl SurfaceSupervisor {
         }
         #[cfg(target_os = "linux")]
         {
-            // Shown acknowledges native visibility. Public success also requires
-            // actual foreground ownership within this same presentation deadline.
-            let activation_target = target.clone();
-            process.trace("activation_prepare", None);
-            let activation_process = process.clone();
-            let activation_generation = self.revision.clone();
-            let activation = tokio::time::timeout(focus_deadline.saturating_duration_since(Instant::now()), tauri::async_runtime::spawn_blocking(move || {
-                activation_target.prepare_managed_activation(activation_process.pid, focus_deadline, move || {
-                    !activation_process.cancelled.load(Ordering::Acquire) && activation_generation.load(Ordering::Acquire) == revision
-                })
+            // Never ask the WM to activate the helper. Revalidate the same mapped
+            // child, the authenticated state and the original editor within one budget.
+            let deadline = tokio::time::Instant::from_std(focus_deadline);
+            let observed = process.clone();
+            let generation = self.revision.clone();
+            process.trace("passive_visibility_wait", None);
+            let panel = tokio::time::timeout_at(deadline, tauri::async_runtime::spawn_blocking(move || {
+                crate::infrastructure::linux_api::surface_activation::wait_mapped(observed.pid, focus_deadline, Arc::new(move || {
+                    !observed.cancelled.load(Ordering::Acquire) && generation.load(Ordering::Acquire) == revision
+                }))
             })).await.map_err(|_| "SurfaceFocusUnavailable".to_owned())?.map_err(error)??;
             self.valid(&process, revision)?;
-            tokio::time::timeout(focus_deadline.saturating_duration_since(Instant::now()), process.access.check(&shown.state))
+            tokio::time::timeout_at(deadline, process.access.check(&shown.state))
                 .await.map_err(|_| "SurfaceFocusUnavailable".to_owned())??;
             self.valid(&process, revision)?;
-            let activation_target = target.clone();
-            process.trace("activation_send", None);
-            let activation_process = process.clone();
-            let activation_generation = self.revision.clone();
-            tokio::time::timeout(focus_deadline.saturating_duration_since(Instant::now()), tauri::async_runtime::spawn_blocking(move || {
-                activation_target.activate_managed_once(activation, activation_process.pid, focus_deadline, move || {
-                    !activation_process.cancelled.load(Ordering::Acquire) && activation_generation.load(Ordering::Acquire) == revision
-                })
-            })).await.map_err(|_| "SurfaceFocusUnavailable".to_owned())?.map_err(error)??;
-            self.valid(&process, revision)?;
-            let focus_target = target.clone();
-            process.trace("activation_focus_wait", None);
-            let focus_process = process.clone();
+            let observed = process.clone();
             let generation = self.revision.clone();
-            tokio::time::timeout(focus_deadline.saturating_duration_since(Instant::now()), tauri::async_runtime::spawn_blocking(move || {
-                focus_target.wait_managed_focus(focus_process.pid, focus_deadline, || {
-                    !focus_process.cancelled.load(Ordering::Acquire) && generation.load(Ordering::Acquire) == revision
-                })
-            })).await.map_err(|_| "SurfaceFocusUnavailable".to_owned())?.map_err(error)??;
-            self.valid(&process, revision)?;
-            tokio::time::timeout(focus_deadline.saturating_duration_since(Instant::now()), process.access.check(&shown.state))
-                .await.map_err(|_| "SurfaceFocusUnavailable".to_owned())??;
-            self.valid(&process, revision)?;
-            let focus_target = target.clone();
-            process.trace("activation_focus_recheck", None);
-            let focus_process = process.clone();
-            let generation = self.revision.clone();
-            tokio::time::timeout(focus_deadline.saturating_duration_since(Instant::now()), tauri::async_runtime::spawn_blocking(move || {
-                focus_target.wait_managed_focus(focus_process.pid, focus_deadline, || {
-                    !focus_process.cancelled.load(Ordering::Acquire) && generation.load(Ordering::Acquire) == revision
+            tokio::time::timeout_at(deadline, tauri::async_runtime::spawn_blocking(move || {
+                target.verify_passive_panel(panel, observed.pid, focus_deadline, || {
+                    !observed.cancelled.load(Ordering::Acquire) && generation.load(Ordering::Acquire) == revision
                 })
             })).await.map_err(|_| "SurfaceFocusUnavailable".to_owned())?.map_err(error)??;
             self.valid(&process, revision)?;
