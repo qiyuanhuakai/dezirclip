@@ -850,6 +850,18 @@ class Native:
             require(time.monotonic() < deadline, 'Single owned click did not focus its editor: ' + json.dumps({**receipt, 'after': after}))
             time.sleep(.01)
 
+    def click_search(self, request):
+        require(request.get('role') == 'search', 'Only search may be activated')
+        if request.get('pid') != self.desktop:
+            return self.click_surface_control(request)
+        hwnd = request.get('panel_hwnd')
+        panels = [w for w in self.observe()['windows'] if w['pid'] == self.desktop and w['visible']
+                  and w['class_name'] == 'Tauri Window']
+        require(len(panels) == 1 and panels[0]['hwnd'] == hwnd and panels[0]['title'] == ''
+                and panels[0].get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE,
+                'Only the original visible Quick Paste panel may be clicked')
+        return self.click_desktop_point(hwnd, request)
+
     def click_surface_control(self, request):
         pid, hwnd = request.get('pid'), request.get('panel_hwnd')
         role, name = request.get('role'), request.get('name')
@@ -860,7 +872,7 @@ class Native:
                     and len(name) <= 128, 'Only the original synthetic QA row can be clicked')
         else:
             name = 'Search\u2026'
-        observed = self.accessibility(pid, hwnd)
+        observed = self.accessibility(pid, hwnd, passive_search=role == 'search')
         require(observed['hwnd'] == hwnd, 'Observed Surface HWND changed')
         control_type = 'ControlType.Edit' if role == 'search' else 'ControlType.Button'
         matches = [item for item in observed['elements'] if item['name'] == name
@@ -877,12 +889,15 @@ class Native:
         owned = [w for w in self.observe()['windows'] if w['pid'] == self.desktop and w['visible']
                  and w['title'] == 'DezirClip' and w['class_name'] == 'Tauri Window']
         require(len(owned) == 1 and owned[0]['hwnd'] == hwnd, 'Only the visible bound main window may be clicked')
+        return self.click_desktop_point(hwnd, request)
+
+    def click_desktop_point(self, hwnd, request):
         rect = W.RECT()
-        require(self.user.GetClientRect(hwnd, ctypes.byref(rect)), 'Missing main client rectangle')
+        require(self.user.GetClientRect(hwnd, ctypes.byref(rect)), 'Missing Desktop client rectangle')
         coords = [request.get(k) for k in ('x', 'y')]
         require(all(type(v) in (int, float) and 0 < v < 1 for v in coords), 'Invalid sampled control point')
         point = W.POINT(round(coords[0] * rect.right), round(coords[1] * rect.bottom))
-        require(self.user.ClientToScreen(hwnd, ctypes.byref(point)), 'Missing main screen coordinates')
+        require(self.user.ClientToScreen(hwnd, ctypes.byref(point)), 'Missing Desktop screen coordinates')
         return self.click_owned_panel(self.desktop, hwnd, [point.x, point.y], 'dezirclip.exe')
 
     def click_owned_panel(self, pid, hwnd, point, executable):
@@ -986,7 +1001,7 @@ class Native:
                 'input_monotonic_ns': str(input_monotonic_ns), 'input_returned_monotonic_ns': str(input_returned_monotonic_ns),
                 'keyboard_initial': initial_keyboard, 'keyboard_before': keyboard_before, 'keyboard_after': keyboard_after}
 
-    def accessibility(self, pid, panel_hwnd=None):
+    def accessibility(self, pid, panel_hwnd=None, *, passive_search=False):
         observation = self.observe()
         if self.performance_mode and pid == self.desktop:
             windows = [w for w in observation['windows'] if w['pid'] == self.desktop and w['visible'] and w['class_name'] == 'Tauri Window']
@@ -1003,9 +1018,10 @@ class Native:
             require(window is not None, 'No visible window for the original owned Surface UIA query')
             require(any(p['pid'] == pid and Path(p['image']).resolve() == (self.root / 'candidate/dzc-surface.exe').resolve() for p in observation['processes']), 'UIA is limited to the actual owned Surface')
             if self.performance_mode:
-                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == panel_hwnd
+                foreground = int(self.target) if passive_search else panel_hwnd
+                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == foreground
                         and window.get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE,
-                        'UIA requires the original foreground Surface panel')
+                        'UIA requires the original Surface panel and expected foreground')
         script = r'''[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient
 $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([long]$env:DZC_QA_UIA_HWND))
@@ -1224,6 +1240,7 @@ def main():
                 elif operation == 'activate-target': value = native.activate()
                 elif operation == 'activate-alternate': value = native.activate(alternate=True)
                 elif operation == 'click-alternate': value = native.click_alternate()
+                elif operation == 'click-search' and args.performance: value = native.click_search(request)
                 elif operation == 'click-main-control' and not args.performance: value = native.click_main_control(request)
                 elif operation == 'click-surface-control' and not args.performance: value = native.click_surface_control(request)
                 elif operation == 'target-text':

@@ -1645,8 +1645,16 @@ mod tests {
             .split_once("\n}\n")
             .expect("a top-level function body ends with `}` in column zero")
             .0;
+        assert!(hide.contains("hide_main_window(&app_handle, was_focused)"));
+        let shared_hide = source
+            .split_once("pub(crate) fn hide_main_window")
+            .expect("explicit and passive hides share one cancellation path")
+            .1
+            .split_once("if let Some(window)")
+            .expect("the shared hide must handle a missing window")
+            .0;
         assert!(
-            hide.contains("cancel_pending_show()"),
+            shared_hide.contains("cancel_pending_show()"),
             "hiding a window that is still waiting for its first paint has to abandon that show"
         );
     }

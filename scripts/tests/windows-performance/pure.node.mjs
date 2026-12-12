@@ -131,6 +131,21 @@ test('each history receipt binds the read-only Host to the original desktop, epo
   }
 });
 
+test('passive reveal retains the editor until an explicit search click', () => {
+  for (const renderer of ['tauri', 'mygo']) {
+    const active = panelObservation(renderer);
+    const passive = { ...active, foreground: { hwnd: 7, pid: 30 }, target_hwnd: 7, edit_hwnd: 8,
+      target_focus: { foreground_hwnd: 7, own_thread_focus_hwnd: 8 } };
+    const reveal = value => verifyPanel(value, renderer, desktop, helper, null, 'editor');
+    const first = reveal(passive);
+    assert.throws(() => reveal(active));
+    assert.throws(() => reveal({ ...passive, target_focus: { ...passive.target_focus, own_thread_focus_hwnd: 9 } }));
+    assert.throws(() => verifyPanel(passive, renderer, desktop, helper, first));
+    assert.throws(() => verifyPanel({ ...active, foreground: { hwnd: 2, pid: 30 } }, renderer, desktop, helper, first));
+    verifyPanel(active, renderer, desktop, helper, first);
+  }
+});
+
 test('panel timing requires native foreground, matching geometry, warm identity and a hidden main', () => {
   for (const renderer of ['tauri', 'mygo']) {
     const observed = panelObservation(renderer);

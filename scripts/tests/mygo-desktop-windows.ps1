@@ -33,7 +33,9 @@ public sealed class MyGoPasteTargetTextBox : System.Windows.Forms.TextBox {
         if (tracked) Record(handled ? "preprocess-handled" : "preprocess-unhandled", message.Msg, message.WParam);
         return handled;
     }
+    public int FocusLosses { get; private set; }
     protected override void WndProc(ref System.Windows.Forms.Message message) {
+        if (message.Msg == 0x8) FocusLosses++;
         bool tracked = message.Msg == 0x7 || message.Msg == 0x8 || message.Msg == 0x100 || message.Msg == 0x101 || message.Msg == 0x302;
         if (tracked) Record("dispatch-before", message.Msg, message.WParam);
         base.WndProc(ref message);
@@ -360,17 +362,24 @@ function Click-WindowPoint([IntPtr]$Window, $point) {
     [MyGoInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
-function Get-ResidentPanel($Resident, [string]$Title) {
+function Get-ResidentPanel($Resident, [string]$Title, [IntPtr]$KeepForeground = [IntPtr]::Zero) {
     return Wait-Until {
-        $window = [MyGoInput]::GetForegroundWindow()
+        $window = [MyGoInput]::WindowWithTitle($Title)
+        if (!$window -or ![MyGoInput]::IsWindowVisible($window)) { return $null }
         [uint32]$ownerId = 0
         $null = [MyGoInput]::GetWindowThreadProcessId($window, [ref]$ownerId)
-        if ($ownerId -eq $Resident.Id) {
-            $caption = [Text.StringBuilder]::new(128)
-            $null = [MyGoInput]::GetWindowText($window, $caption, $caption.Capacity)
-            if ($caption.ToString() -ceq $Title) { return $window }
+        $expected = if ($KeepForeground -eq [IntPtr]::Zero) { $window } else { $KeepForeground }
+        if (!$Resident.HasExited -and $ownerId -eq $Resident.Id -and [MyGoInput]::GetForegroundWindow() -eq $expected) {
+            return $window
         }
-    } "Resident did not focus $Title" 12
+    } "Resident did not present $Title with the expected foreground" 12
+}
+
+function Focus-QuickPasteSearch([IntPtr]$Panel) {
+    $root = [Windows.Automation.AutomationElement]::FromHandle($Panel)
+    $search = Get-ControlPoint $root ([regex]::Unescape('Search\u2026')) ([Windows.Automation.ControlType]::Edit) -RequireEnabled
+    Click-WindowPoint $Panel $search
+    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $Panel } 'Explicit search click did not acquire keyboard focus'
 }
 
 function Test-RegisteredCli($root, $cli) {
@@ -401,7 +410,13 @@ function Test-ResidentPanel($Resident, [string]$Shortcut, [string]$Title, $Edito
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Independent editor did not regain foreground'
     [Windows.Forms.SendKeys]::SendWait($Shortcut)
-    $panel = Get-ResidentPanel $Resident $Title
+    if ($Shortcut -eq '^+v') {
+        $panel = Get-ResidentPanel $Resident $Title $Form.Handle
+        if (!$Editor.Focused) { throw 'Quick Paste took keyboard focus from the editor' }
+        Focus-QuickPasteSearch $panel
+    } else {
+        $panel = Get-ResidentPanel $Resident $Title
+    }
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($panel) } "Resident did not dismiss $Title" 8
 }
@@ -416,7 +431,7 @@ function Test-QuickPastePosition($Resident, $Editor, $Form) {
         $y = if ($lower) { $work.Bottom - 40 } else { $work.Top + 40 }
         if (![MyGoInput]::SetCursorPos($x, $y)) { throw 'Cannot move the pointer for quick-paste placement' }
         [Windows.Forms.SendKeys]::SendWait('^+v')
-        $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34'))
+        $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $Form.Handle
         $bounds = New-Object MyGoInput+Rect
         if (![MyGoInput]::GetWindowRect($panel, [ref]$bounds)) { throw 'Cannot read the native quick-paste position' }
         if ($bounds.left -lt $work.Left -or $bounds.top -lt $work.Top -or $bounds.right -gt $work.Right -or $bounds.bottom -gt $work.Bottom) {
@@ -427,6 +442,7 @@ function Test-QuickPastePosition($Resident, $Editor, $Form) {
         if ($edgeGap -lt 8 -or $edgeGap -gt 24 -or $pointerGap -lt 8 -or $pointerGap -gt 20) {
             throw "Quick paste did not follow the pointer: lower=$lower edge=$edgeGap gap=$pointerGap"
         }
+        Focus-QuickPasteSearch $panel
         [Windows.Forms.SendKeys]::SendWait('{ESC}')
         $null = Wait-Until { ![MyGoInput]::IsWindowVisible($panel) } 'Positioned quick paste did not dismiss'
     }
@@ -444,8 +460,9 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
         $Form.Activate()
         $null = $Editor.Focus()
         $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Quick paste target did not gain focus'
+        $losses = $Editor.FocusLosses
         [Windows.Forms.SendKeys]::SendWait('^+v')
-        $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34'))
+        $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $Form.Handle
         $root = [Windows.Automation.AutomationElement]::FromHandle($panel)
         $point = Get-ControlPoint $root $Marker
         if (![MyGoInput]::SetCursorPos($point.X, $point.Y)) { throw 'Could not hover the native row' }
@@ -453,10 +470,14 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
         if ($Editor.Text -ne '') { throw 'Hover submitted a paste' }
         $delivery = [Diagnostics.Stopwatch]::StartNew()
         if ($method -eq 'click') { Click-WindowPoint $panel $point }
-        else { [Windows.Forms.SendKeys]::SendWait('{ENTER}') }
+        else {
+            Focus-QuickPasteSearch $panel
+            [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        }
         $null = Wait-Until {
             $Editor.Text -ceq $Marker -and $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle -and ![MyGoInput]::IsWindowVisible($panel)
         } "Native quick-paste $method failed to deliver once and restore focus" 3
+        if ($method -eq 'click' -and $Editor.FocusLosses -ne $losses) { throw 'Pointer paste interrupted external editing' }
         Write-Output "Native quick-paste $method delivered once in $($delivery.ElapsedMilliseconds) ms"
     }
     # Add more than one protocol page to this disposable profile. The last row
@@ -470,7 +491,7 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Scroll paste target did not gain focus'
     [Windows.Forms.SendKeys]::SendWait('^+v')
-    $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34'))
+    $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $Form.Handle
     $root = [Windows.Automation.AutomationElement]::FromHandle($panel)
     $null = Get-ControlPoint $root 'MyGo scroll fixture 000'
     $button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,
@@ -1306,9 +1327,10 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Write-Host 'Verified the native title bar physically moves the window'
         if ([MyGoInput]::GetForegroundWindow() -ne $main.MainWindowHandle) { throw 'The native main window is no longer foreground' }
         [Windows.Forms.SendKeys]::SendWait('^+v')
-        $panel = Get-ResidentPanel $resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34'))
+        $panel = Get-ResidentPanel $resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $main.MainWindowHandle
         $panelRoot = [Windows.Automation.AutomationElement]::FromHandle($panel)
         $null = Get-ControlPoint $panelRoot $marker
+        Focus-QuickPasteSearch $panel
         [Windows.Forms.SendKeys]::SendWait('{ESC}')
         $null = Wait-Until { ![MyGoInput]::IsWindowVisible($panel) } 'Quick Paste opened from the native main window but did not dismiss'
         Write-Host 'Verified Quick Paste from the native main window'

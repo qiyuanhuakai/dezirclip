@@ -74,18 +74,17 @@ export function verifyHistoryReceipt(receipt, desktop, host, expected, rows, ori
   })), rows, originalIds);
 }
 
-export function verifyPanel(observation, renderer, desktop, helper, previous = null) {
+export function verifyPanel(observation, renderer, desktop, helper, previous = null, focus = 'search') {
   assert(!observation.windows.some(window => window.pid === desktop.pid && window.title === 'DezirClip' && window.visible),
     'The retained main WebView must remain hidden during comparison');
   let panel;
-  if (renderer === 'mygo') panel = verifyNativePanel(observation, helper, previous?.pid ?? null);
+  if (renderer === 'mygo') panel = verifyNativePanel(observation, helper, previous?.pid ?? null, focus);
   else {
     verifyOriginalDesktop(observation, desktop);
-    const actual = verifyNativeTauriPanel(observation, desktop.pid);
+    const actual = verifyNativeTauriPanel(observation, desktop.pid, focus);
     panel = { pid: desktop.pid, creation_time_100ns: desktop.creation_time_100ns,
       hwnd: actual.hwnd, rect: actual.rect };
   }
-  assert.equal(observation.foreground?.hwnd, panel.hwnd, 'The original panel must own the foreground window');
   const observed = observation.windows.find(item => item.pid === panel.pid && item.hwnd === panel.hwnd);
   assert.deepEqual(observed?.client_size, { width: 480, height: 360 }, 'The original panel must have a 480x360 client area');
   if (previous) for (const field of ['pid', 'creation_time_100ns', 'hwnd']) assert.equal(panel[field], previous[field]);
@@ -135,7 +134,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
   const report = { schema_version: 1, kind: 'phase6_windows_comparison_arm_v1', source_revision: expected.source_revision,
     renderer, arm_index: armIndex, status: 'running', observations: [], trials: [], resources: {}, query_normalizations: [],
     query_method: 'same-query-v4',
-    limits: ['Native visible plus actual foreground is an observed polling endpoint, not first interactive frame.',
+    limits: ['Native visibility with the original editor still focused is an observed polling endpoint, not first interactive frame.',
       'First invocation follows Desktop startup/settings; Tauri may be prebuilt while MyGo may start a new helper. Neither is whole-application cold startup.',
       'Activation proxy percentiles cannot establish the first-interactive-frame improvement threshold.',
       'Query gets a fixed 700 ms setup settle; no search-ready latency is measured.',
@@ -238,7 +237,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
       const index = showIndex++; let previousSample = null;
       await request('activate-target');
       const input = await request('keys', { role: 'target', key: 'hotkey' });
-      const result = await boundedPoll('Actual panel visible and foreground', async budget => {
+      const result = await boundedPoll('Passive panel visible with original editor focused', async budget => {
         const observedAt = performance.now();
         const observation = await request('observe', {}, budget);
         report.observations.push({ stage: 'show', show_index: index, purpose, observation,
@@ -246,11 +245,27 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
           native_sample_interval_ms: previousSample === null ? null
             : Number(BigInt(observation.observed_monotonic_ns) - previousSample) / 1e6 });
         previousSample = BigInt(observation.observed_monotonic_ns);
-        const panel = verifyPanel(observation, renderer, report.desktop_original, helper, first);
+        const panel = verifyPanel(observation, renderer, report.desktop_original, helper, first, 'editor');
         return { panel, observation };
       }, activeDeadline, 12000, LATENCY_POLL_MS);
       first ??= result.panel;
-      return { ...result, native_visible_focus_ms: latencyMs(input, result.observation), input, purpose };
+      const { panel } = result;
+      const control = { pid: panel.pid, panel_hwnd: panel.hwnd, role: 'search' };
+      if (renderer === 'tauri') {
+        const center = await boundedPoll('Visible search input', async budget => {
+          const { snapshot } = await readTauriQuery(port, panel, Math.min(budget, 8000));
+          return snapshot.document_visible && snapshot.input?.visible && !snapshot.input.disabled
+            ? snapshot.input.center : null;
+        }, activeDeadline);
+        Object.assign(control, center);
+      }
+      const click = await request('click-search', control, 10000);
+      const focused = await boundedPoll('Explicit search click activates the same panel', async budget => {
+        const observation = await request('observe', {}, budget);
+        verifyPanel(observation, renderer, report.desktop_original, helper, panel);
+        return observation;
+      }, activeDeadline);
+      return { ...result, native_visible_passive_ms: latencyMs(input, result.observation), input, purpose, click, focused };
     };
     const hidden = async panel => boundedPoll('Panel hidden and original target foreground', async budget => {
       const observation = await request('observe', {}, budget);
@@ -306,7 +321,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
         return value.text === selected.content ? value : null;
       }, activeDeadline, 12000, LATENCY_POLL_MS);
       await hidden(shown.panel);
-      report.trials.push({ trial, warmup: trial < WARMUPS, native_visible_focus_ms: shown.native_visible_focus_ms,
+      report.trials.push({ trial, warmup: trial < WARMUPS, native_visible_passive_ms: shown.native_visible_passive_ms,
         enter_to_exact_target_ms: latencyMs(enter, target), native_paste_attempts: 1,
         selected_content_sha256: sha(Buffer.from(selected.content)), shown, enter, target, target_observations: targetObservations });
       await readHistory(String(trial));
@@ -360,7 +375,7 @@ async function runArm(args, expected, renderer, rows, cohortRoot, armIndex) {
       'The original main window must stay hidden through final Host verification');
     const measured = report.trials.filter(trial => !trial.warmup);
     assert.equal(measured.length, MEASURED);
-    report.timing = Object.fromEntries(['native_visible_focus_ms', 'enter_to_exact_target_ms'].map(field => [field,
+    report.timing = Object.fromEntries(['native_visible_passive_ms', 'enter_to_exact_target_ms'].map(field => [field,
       { p50: percentile(measured.map(trial => trial[field]), 0.5), p95: percentile(measured.map(trial => trial[field]), 0.95) }]));
     report.status = 'passed';
   } catch (error) { report.status = 'failed'; report.error = String(error.stack ?? error); }
