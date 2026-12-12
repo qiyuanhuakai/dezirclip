@@ -308,7 +308,7 @@ const AppMainContent = ({
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
     settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
   const tagManager = tagManagerVisible ? <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
-    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={portable !== undefined}
+    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={recipe !== undefined}
     tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview} onCompactModeChange={onCompactModeChange} /> : null;
 
   return (
@@ -317,11 +317,13 @@ const AppMainContent = ({
         {tagManager && (
           <div className="main-panel-view history-theme" data-history-theme={historyTheme}
             data-history-builtin={builtinHistory || undefined}
+            data-deziro-preset-menu={builtinHistory || undefined}
             data-history-mode={historyMode}
             data-action-theme={historyTheme} data-action-mode={historyMode}
             style={historyStyle}>
-            {portable
-              ? <ThemeRoot className="tag-manager-theme" theme={portable}
+            {recipe
+              ? <ThemeRoot className={builtinHistory ? "tag-manager-theme desktop-toolbar-theme" : "tag-manager-theme"}
+                  theme={recipe}
                   overrides={{ fontSize: undefined }}>{tagManager}</ThemeRoot>
               : <OverlayHost>{tagManager}</OverlayHost>}
           </div>

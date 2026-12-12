@@ -10,7 +10,9 @@
 }
 
 @layer dezirclip-header {
-  .dezirclip-header {
+  /* The tag library uses the same desktop controls below the header. */
+  .dezirclip-header,
+  [data-history-builtin] .tag-manager {
     --header-font: var(--header-font-override, var(--header-default-font, "Segoe UI", sans-serif));
     --header-ink: var(--deziro-text);
     --header-control-ink: var(--header-ink);
@@ -31,6 +33,9 @@
     --header-picked-ink: var(--deziro-on-accent);
     --header-picked-border: var(--header-accent);
     --header-picked-shadow: none;
+  }
+
+  .dezirclip-header {
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
@@ -173,6 +178,10 @@
 
   .dezirclip-header:not([data-portable-search]) .deziro-search-input {
     font: bold 14px var(--header-font) !important;
+  }
+
+  [data-history-builtin] .tag-manager .deziro-search-input,
+  .dezirclip-header:not([data-portable-search]) .deziro-search-input {
     color: var(--header-control-ink) !important;
     background: var(--header-input-fill, var(--deziro-recipe-default-fill, var(--deziro-surface))) !important;
     border: var(--header-input-border-width) solid var(--header-input-border) !important;
@@ -190,6 +199,7 @@
     border-color: var(--header-input-open-border, var(--header-input-border)) !important;
   }
 
+  [data-history-builtin] .tag-manager .deziro-search-input:focus,
   .dezirclip-header:not([data-portable-search]) .deziro-search-input:focus {
     background: var(--header-input-focus-fill, var(--header-input-fill, var(--deziro-surface))) !important;
     border-color: var(--header-input-focus-border, var(--header-accent)) !important;
@@ -253,7 +263,7 @@
     font-family: var(--header-font) !important;
   }
 
-  .dezirclip-header-theme:is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"]) .dezirclip-header {
+  .desktop-toolbar-theme:is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"]) > :is(.dezirclip-header, .tag-manager) {
     --header-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
     --header-accent: #487bdb;
     --header-title-size: 20px;
@@ -268,7 +278,7 @@
     --header-picker-fill: color-mix(in srgb, var(--header-picker-surface) calc(92% + var(--header-opacity) * 8%), transparent);
   }
 
-  .dezirclip-header-theme:is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"])[data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme:is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"])[data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-ink: #f6f7fb;
     --header-control-ink: #e8e8e8;
     --header-button-border: rgba(255, 255, 255, .12);
@@ -277,7 +287,7 @@
     --header-button-hover-border: rgba(255, 255, 255, .2);
   }
 
-  .dezirclip-header-theme[data-deziro-theme="mica"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="mica"] > :is(.dezirclip-header, .tag-manager) {
     --header-button-fill: rgba(255, 255, 255, .4);
     --header-button-hover: rgba(255, 255, 255, .7);
     --header-input-fill: rgba(255, 255, 255, .75);
@@ -285,7 +295,7 @@
     --header-picker-border: #9ca5b4;
   }
 
-  .dezirclip-header-theme[data-deziro-theme="mica"][data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="mica"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-button-fill: rgba(255, 255, 255, .05);
     --header-button-hover: rgba(255, 255, 255, .12);
     --header-input-fill: rgba(255, 255, 255, .18);
@@ -295,7 +305,7 @@
     --header-picker-shadow: 0 22px 54px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .08);
   }
 
-  .dezirclip-header-theme[data-deziro-theme="acrylic"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="acrylic"] > :is(.dezirclip-header, .tag-manager) {
     --header-button-fill: rgba(255, 255, 255, .32);
     --header-button-hover: rgba(255, 255, 255, .62);
     --header-input-fill: rgba(255, 255, 255, .65);
@@ -304,7 +314,7 @@
     --header-picker-ink: #28364b;
   }
 
-  .dezirclip-header-theme[data-deziro-theme="acrylic"][data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="acrylic"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-button-fill: rgba(255, 255, 255, .04);
     --header-button-hover: rgba(255, 255, 255, .10);
     --header-input-fill: rgba(255, 255, 255, .14);
@@ -315,7 +325,7 @@
     --header-picker-shadow: 0 24px 60px rgba(0, 0, 0, .52), inset 0 1px 0 rgba(255, 255, 255, .06);
   }
 
-  .dezirclip-header-theme:is([data-deziro-theme="macos"], [data-deziro-theme="liquid-glass"]) .dezirclip-header {
+  .desktop-toolbar-theme:is([data-deziro-theme="macos"], [data-deziro-theme="liquid-glass"]) > :is(.dezirclip-header, .tag-manager) {
     --header-default-font: "SF Pro Text", "SF Pro Display", "PingFang SC", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
     --header-accent: #0a84ff;
     --header-button-border-width: 2px;
@@ -325,7 +335,7 @@
     --header-option-radius: 5.4px;
   }
 
-  .dezirclip-header-theme[data-deziro-theme="macos"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="macos"] > :is(.dezirclip-header, .tag-manager) {
     --header-fill: rgba(255, 255, 255, .56);
     --header-border: rgba(60, 60, 67, .20);
     --header-filter: blur(16px);
@@ -344,7 +354,7 @@
     --header-picker-shadow: 0 8px 20px rgba(15, 18, 26, .16);
   }
 
-  .dezirclip-header-theme[data-deziro-theme="macos"][data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="macos"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-ink: #f5f5f7;
     --header-fill: rgba(44, 46, 54, .56);
     --header-border: rgba(255, 255, 255, .12);
@@ -364,7 +374,7 @@
     --header-picker-shadow: 0 8px 20px rgba(0, 0, 0, .35);
   }
 
-  .dezirclip-header-theme[data-deziro-theme="liquid-glass"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="liquid-glass"] > :is(.dezirclip-header, .tag-manager) {
     --header-ink: #1d1d1f;
     --header-scale: calc(var(--header-opacity) / .65);
     --header-fill: rgb(255 255 255 / calc(.4 * var(--header-scale)));
@@ -389,7 +399,7 @@
     --header-picker-shadow: 0 8px 32px rgba(20, 30, 60, .18), inset 0 1px rgba(255, 255, 255, .3);
   }
 
-  .dezirclip-header-theme[data-deziro-theme="liquid-glass"][data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="liquid-glass"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-ink: #f5f5f7;
     --header-fill: rgb(30 33 42 / calc(.62 * var(--header-scale)));
     --header-border: rgba(255, 255, 255, .08);
@@ -409,7 +419,7 @@
     --header-picker-ink: #f4f7ff;
   }
 
-  .dezirclip-header-theme[data-deziro-theme="retro"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="retro"] > :is(.dezirclip-header, .tag-manager) {
     --header-default-font: "Cascadia Mono", "JetBrains Mono", "Noto Sans Mono", "Courier New", Courier, monospace, sans-serif;
     --header-fill: #dcdcdc;
     --header-ink: #373737;
@@ -446,7 +456,7 @@
     --header-transition: 100ms;
   }
 
-  .dezirclip-header-theme[data-deziro-theme="retro"][data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="retro"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-fill: #202020;
     --header-ink: #ededed;
     --header-title-ink: #1f1f1f;
@@ -460,7 +470,7 @@
     --header-picker-shadow: 0 18px 42px rgba(0, 0, 0, .58);
   }
 
-  .dezirclip-header-theme[data-deziro-theme="scifi"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="scifi"] > :is(.dezirclip-header, .tag-manager) {
     --header-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
     --header-ink: #0a2746;
     --header-accent: #2de9b8;
@@ -494,7 +504,7 @@
     --header-picker-border: #5c9aab;
   }
 
-  .dezirclip-header-theme[data-deziro-theme="scifi"][data-mode="dark"] .dezirclip-header {
+  .desktop-toolbar-theme[data-deziro-theme="scifi"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager) {
     --header-ink: #dcfbff;
     --header-accent: #2de9ff;
     --header-accent-hover: #74f4ff;

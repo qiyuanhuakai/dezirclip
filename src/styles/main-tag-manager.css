@@ -140,3 +140,102 @@
   border-color: var(--deziro-border);
   border-radius: var(--deziro-radius);
 }
+
+/* The saved CSS renderer and user-authored portable recipes own their paint. */
+[data-history-builtin] .tag-manager-theme .tag-manager {
+  --header-opacity: var(--history-opacity);
+  --header-font-override: var(--history-font-override);
+  color: var(--header-ink);
+  font-family: var(--header-font);
+}
+
+[data-history-builtin] .tag-manager-theme {
+  & :is(.tag-manager-icon, .tag-manager-picker-trigger, .tag-manager-clear, .tag-manager-rail .tag-manager-tag) {
+    background: var(--desktop-action-fill);
+    border: var(--desktop-action-border-width) solid var(--desktop-action-border);
+    color: var(--desktop-action-ink);
+    border-radius: var(--desktop-action-radius, 0);
+    box-shadow: var(--desktop-action-shadow);
+    transition: var(--desktop-action-transition);
+
+    &:enabled:hover {
+      background: var(--desktop-action-hover-fill);
+      border-color: var(--desktop-action-hover-border);
+      box-shadow: var(--desktop-action-hover-shadow);
+      transform: var(--desktop-action-hover-transform);
+    }
+
+    &:is([aria-current="page"], [aria-pressed="true"], [aria-expanded="true"]) {
+      background: var(--header-picked-fill);
+      border-color: var(--header-picked-border);
+      color: var(--header-picked-ink);
+      box-shadow: var(--header-picked-shadow);
+      transform: none;
+    }
+
+    &:enabled:active {
+      transform: var(--desktop-action-pressed-transform);
+      box-shadow: var(--desktop-action-pressed-shadow);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
+
+  & .tag-manager-icon:not(.tag-manager-text-button) {
+    justify-content: center;
+  }
+
+  & .tag-manager-batch-delete:not([aria-pressed="true"]) {
+    color: var(--deziro-danger);
+  }
+
+  & .tag-manager-rail .tag-manager-icon {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  & .tag-manager-picker-tools .tag-manager-icon {
+    inline-size: 30px;
+    block-size: 30px;
+  }
+
+  & .tag-manager-search .deziro-search-input {
+    padding: 6px 27px 6px 29px;
+  }
+
+  & .tag-manager-rail-search .deziro-search-input {
+    padding: 6px 4px 6px 25px;
+  }
+
+  & .tag-manager-picker-search .deziro-search-input {
+    padding: 5px 7px 5px 28px;
+  }
+
+  & .deziro-search-input {
+    font-weight: 700;
+  }
+
+  /* The recipe field already shows focus through its border and halo. */
+  @media (forced-colors: none) {
+    & .deziro-search-input:focus-visible {
+      outline: none;
+    }
+  }
+
+  & .tag-manager-picker {
+    padding: 7px;
+    border: 1px solid var(--header-picker-border, var(--deziro-border));
+    border-radius: var(--deziro-preset-menu-radius, var(--header-picker-radius));
+    background: var(--header-picker-fill, var(--deziro-popup));
+    box-shadow: var(--header-picker-shadow);
+    color: var(--header-picker-ink);
+    font: 12px/1.5 var(--header-font);
+  }
+
+  & .tag-manager-picker .tag-manager-tag {
+    padding-inline: 12px;
+    border-radius: var(--header-option-radius);
+  }
+}

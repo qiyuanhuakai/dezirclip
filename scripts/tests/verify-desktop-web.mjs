@@ -2155,7 +2155,7 @@ try {
   await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
   assert.ok(await historyMenu.evaluate(menu => {
     const host = menu.closest(".history-menu-scope")?.parentElement;
-    return menu.matches(".deziro-choice-popup") && host?.matches(".main-panel-view.history-theme > [data-deziro-overlay-host]") &&
+    return menu.matches(".deziro-choice-popup") && host?.matches('.main-panel-view.history-theme > .tag-manager-theme[data-deziro-theme="liquid-glass"] > [data-deziro-overlay-host]') &&
       host.parentElement.querySelector(".tag-manager") !== null;
   }), "The tagged card menu must use the tag page's overlay host");
   await page.keyboard.press("Escape");
@@ -2195,7 +2195,16 @@ try {
   const pickerField = tags.getByRole("combobox", { name: "Search tags" });
   await pickerField.waitFor({ timeout: 5000 });
   assert.equal(await isRoundedTagSearch(pickerField), true);
-  assert.equal(await tags.locator(".tag-manager-picker.item-context-menu").count(), 1);
+  const tagPicker = tags.locator(".tag-manager-picker.deziro-virtual-picker");
+  assert.equal(await tagPicker.count(), 1);
+  const selectedOption = tagPicker.getByRole("option", { selected: true });
+  const otherOption = tagPicker.getByRole("option", { name: "personal · 2", exact: true });
+  assert.equal(await tagPicker.evaluate(panel => getComputedStyle(panel).borderRadius), "16px");
+  const selectedRadius = await selectedOption.evaluate(option => parseFloat(getComputedStyle(option).borderRadius));
+  await otherOption.hover();
+  assert.ok(selectedRadius > 0);
+  assert.equal(await otherOption.evaluate(option => parseFloat(getComputedStyle(option).borderRadius)), selectedRadius);
+  assert.notEqual(await otherOption.evaluate(option => getComputedStyle(option).backgroundColor), "rgba(0, 0, 0, 0)");
   await pickerField.press("Escape");
   assert.equal(await picker.evaluate(element => element === document.activeElement), true);
   await picker.press("ArrowDown");
@@ -2229,7 +2238,7 @@ try {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await rename.getByLabel("Tag name").fill("Retired draft");
-  assert.equal(await rename.evaluate(dialog => dialog.matches(":modal.confirm-dialog")), true);
+  assert.equal(await rename.evaluate(dialog => dialog.matches(":modal.deziro-dialog")), true);
   await page.waitForFunction(() => !document.documentElement.classList.contains("is-dragging"));
   assert.equal(await rename.evaluate(dialog => getComputedStyle(dialog, "::backdrop").backdropFilter), "none");
   await page.evaluate(() => window.__dezirclipSmokeReplaceTagHost());

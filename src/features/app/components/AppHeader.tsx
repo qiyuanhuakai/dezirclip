@@ -216,7 +216,7 @@ export default function AppHeader({
     </Header>
   );
   return scoped ? (
-    <ThemeRoot theme={recipe} className="dezirclip-header-theme"
+    <ThemeRoot theme={recipe} className="dezirclip-header-theme desktop-toolbar-theme"
       density={appearance.compactMode ? "compact" : "comfortable"} surfaceOpacity={appearance.surfaceOpacity}
       overrides={{ fontSize: undefined }}>
       {header}

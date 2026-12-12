@@ -31,6 +31,7 @@ import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controlle
 import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
 import "@deziro/ui-react/styles/core.css";
 import "@deziro/ui-react/styles/components/item-context-menu.css";
+import "@deziro/ui-react/styles/preset-menu.css";
 import "../../../styles/main-tag-manager.css";
 
 const QrCodeDialog = lazy(() => import('../../clipboard/components/QrCodeDialog'));
@@ -372,7 +373,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                         highlighted: scoped ? undefined : "item-context-menu__item--active",
                         empty: scoped ? undefined : "dc-tag-filter-empty" }}
                     renderInput={input => <SearchInput {...input} appearance={searchAppearance} containerClassName="tag-manager-picker-search" iconSize={13} />}
-                    renderOption={tag => <><span className="tag-manager-tag-name item-context-menu__item-label">{tag.name}</span><small>{tag.count}</small></>}
+                    renderOption={tag => <><span className={scoped ? "tag-manager-tag-name" : "tag-manager-tag-name item-context-menu__item-label"}>{tag.name}</span><small>{tag.count}</small></>}
                     empty={<span role="status">{t(library.metadataLoading ? 'common_loading' : library.metadataError ? 'tag_load_failed' : 'tag_no_matching_tags')}</span>}
                     action={<Control type="button" className={iconClass()} title={t('tag_create')} aria-label={t('tag_create')}
                         onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></Control>}
