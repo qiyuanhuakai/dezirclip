@@ -61,7 +61,7 @@ import { isSensitiveEntry } from "./shared/lib/privacyRuntime";
 import { clearRichTextSnapshots } from "./shared/lib/richTextSnapshot";
 import { selectedThemeRecipe } from "./shared/lib/builtinThemeRecipe";
 import { restoreImportedThemeOrder } from "./shared/lib/themeStylesheet";
-import "@deziro/ui-react/styles/components/privacy.css";
+import "./features/settings/styles/privacy.css";
 import type { ServiceStatus } from "./shared/protocol/wire";
 import type { ClipboardEntry } from "./shared/types";
 import type { VirtualListHandle } from "@deziro/ui-react/patterns";

@@ -6,7 +6,7 @@ import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { usePrivacySession } from "../../../../shared/hooks/usePrivacySession";
 import { beginPrivacyAccess, getMainPageStamp, refreshPrivacyState } from "../../../../shared/lib/privacySession";
 import { createPrivacyRules, type PrivacyRule, type RuleAccess } from "../../controller/privacyRules";
-import "@deziro/ui-react/styles/components/privacy.css";
+import "../../styles/privacy.css";
 
 function captureRuleAccess(): RuleAccess | null {
   const access = beginPrivacyAccess();

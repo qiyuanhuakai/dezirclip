@@ -1,11 +1,12 @@
 {
   "default": "mica",
+  "cssEntry": "styles/preset-semantic.css",
   "themes": [
-    {"id": "retro", "labelKey": "theme_retro", "cssEntry": "styles/themes/retro.css"},
-    {"id": "mica", "labelKey": "theme_mica", "cssEntry": "styles/themes/mica.css", "windowsBackdrop": "mica", "customBackground": true},
-    {"id": "acrylic", "labelKey": "theme_acrylic", "cssEntry": "styles/themes/acrylic.css", "windowsBackdrop": "acrylic", "customBackground": true},
-    {"id": "liquid-glass", "labelKey": "theme_liquid_glass", "cssEntry": "styles/themes/liquid-glass.css", "customBackground": true},
-    {"id": "macos", "labelKey": "theme_macos", "cssEntry": "styles/themes/macos.css"},
-    {"id": "scifi", "labelKey": "theme_scifi", "cssEntry": "styles/themes/scifi.css"}
+    {"id": "retro", "labelKey": "theme_retro", "recipeEntry": "recipes/retro.json"},
+    {"id": "mica", "labelKey": "theme_mica", "recipeEntry": "recipes/mica.json", "windowsBackdrop": "mica", "customBackground": true},
+    {"id": "acrylic", "labelKey": "theme_acrylic", "recipeEntry": "recipes/acrylic.json", "windowsBackdrop": "acrylic", "customBackground": true},
+    {"id": "liquid-glass", "labelKey": "theme_liquid_glass", "recipeEntry": "recipes/liquid-glass.json", "customBackground": true},
+    {"id": "macos", "labelKey": "theme_macos", "recipeEntry": "recipes/macos.json"},
+    {"id": "scifi", "labelKey": "theme_scifi", "recipeEntry": "recipes/scifi.json"}
   ]
 }

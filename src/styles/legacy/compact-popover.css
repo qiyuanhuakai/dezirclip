@@ -1,0 +1,120 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+/* Hover Detail Popover */
+/* Original class kept for reference or non-portal usage if any */
+.compact-popover {
+    display: none;
+}
+
+.compact-popover-portal {
+    position: fixed;
+    width: 320px;
+    max-width: 80vw;
+    background: var(--compact-popover-bg);
+    border: 1px solid var(--compact-popover-border);
+    box-shadow: var(--compact-popover-shadow);
+    border-radius: var(--radius-window, 8px);
+    padding: 12px;
+    z-index: 99999;
+    line-height: 1.5;
+    pointer-events: auto;
+    color: var(--compact-popover-color);
+}
+
+/* Popover Content Styling */
+.popover-meta {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* Popover Content Styling */
+.popover-meta .meta-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1;
+}
+
+.popover-meta .meta-dot {
+    opacity: 0.3;
+    font-size: 10px;
+}
+
+/* Force icon sizes in popover header */
+.popover-meta .meta-row svg {
+    width: 12px !important;
+    height: 12px !important;
+    opacity: 0.8;
+}
+
+.popover-meta .meta-row span {
+    opacity: 0.9;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.popover-divider {
+    height: 1px;
+    background: var(--border-color, rgba(0, 0, 0, 0.1));
+    margin: 4px 0 8px 0;
+    opacity: 1;
+}
+
+/* Hide divider in modern theme as requested */
+
+.compact-popover-portal:not(.retro) .popover-divider {
+    display: none;
+}
+
+.popover-content {
+    font-size: 13px;
+    color: var(--text-primary);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 300px;
+    overflow: hidden;
+    font-family: var(--font-main);
+}
+
+.preview-text {
+    color: var(--text-primary);
+    font-family: var(--font-main);
+    font-size: var(--clipboard-item-font-size);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* Retro Theme Specific Styling for Popover */
+.compact-popover-portal.retro {
+    background: var(--compact-popover-retro-bg);
+    border: 3px solid var(--compact-popover-retro-border);
+    box-shadow: var(--compact-popover-retro-shadow);
+    border-radius: 0;
+    color: var(--compact-popover-retro-color);
+}
+
+.compact-popover-portal.retro .popover-divider {
+    display: block;
+    height: 2px;
+    background: var(--compact-popover-retro-divider);
+    margin: 6px 0 10px 0;
+    border-bottom: none;
+}
+
+.compact-popover-portal.retro .popover-meta {
+    color: var(--compact-popover-retro-meta);
+}
+
+.compact-popover-portal.retro .popover-meta .meta-row span,
+.compact-popover-portal.retro .popover-meta .meta-row svg {
+    color: var(--compact-popover-retro-meta-strong) !important;
+    opacity: 1;
+}

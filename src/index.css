@@ -1,17 +1,17 @@
 @import "./styles/tokens.css";
-@import "@deziro/ui-react/styles/theme-core/custom-theme-fonts.shared.css";
+@import "./styles/shell/imported-fonts.css";
 @import "@deziro/ui-react/styles/preset-semantic.css";
 @import "./styles/app-shell.css";
-@import "@deziro/ui-react/styles/theme-core/modern-mica-acrylic.shared.css";
-@import "@deziro/ui-react/styles/theme-core/mica.shell.shared.css";
-@import "@deziro/ui-react/styles/theme-core/acrylic.shell.shared.css";
+@import "./styles/shell/windows-material.css";
+@import "./styles/shell/mica.css";
+@import "./styles/shell/acrylic.css";
 @import "@deziro/ui-react/styles/components/buttons.css";
-@import "@deziro/ui-react/styles/components/interaction.css" layer(window-interaction);
+@import "./styles/shell/drag-material.css" layer(window-interaction);
 @import "./styles/main-window-shell.css";
 @import "@deziro/ui-react/styles/desktop-widgets.css";
-@import "@deziro/ui-react/styles/components/scrollbar.css";
+@import "./styles/shell/scrollbar.css";
 @import "@deziro/ui-react/styles/preset-scrollbar.css";
-@import "@deziro/ui-react/styles/components/privacy-native-copy.css";
+@import "./styles/privacy-native-copy.css";
 
 /* Preserve the window drag override even when the document paints the shell itself. */
 @layer window-interaction {

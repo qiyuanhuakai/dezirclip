@@ -1,38 +1,59 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUILTIN_THEMES } from "@deziro/ui-react/theme-ids";
 
 // Vite already supplies PostCSS for the production CSS build.
 const require = createRequire(import.meta.url);
 const postcss = createRequire(require.resolve("vite"))("postcss");
-const root = dirname(fileURLToPath(import.meta.resolve("@deziro/ui-react/styles/base.css")));
-const styleRoot = join(root, "styles");
+const root = fileURLToPath(new URL("../src/", import.meta.url));
+const publicStyles = new Set([
+  "core", "field", "capability-status", "desktop-widgets", "desktop-shell", "preset-semantic",
+  "preset-scrollbar", "preset-menu", "preset-settings", "preset-select",
+  "components/buttons", "components/header-layout", "components/desktop-select",
+  "components/shortcut-keys", "components/viewer-toolbar",
+].map(name => "styles/" + name + ".css"));
+const publicEntries = new Set([
+  ...publicStyles, ...BUILTIN_THEMES.map(id => "recipes/" + id + ".json"),
+  "controls", "dialog", "patterns", "theme", "theme-ids", "attachment-layout",
+  "fuzzy", "preview-image-geometry", "scroll-coalesce",
+]);
 
-function files(directory) {
-  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+// Audit the CSS the product owns and the public entries it actually uses.
+// Package-internal files and the old global theme bundles need not be shipped.
+function* sources(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
-    return entry.isDirectory() ? files(path) : path.endsWith(".css") ? [path] : [];
-  });
+    if (entry.isDirectory()) yield* sources(path);
+    else if (/\.(?:css|[cm]?[jt]sx?)$/.test(path)) yield path;
+  }
+}
+const files = new Map();
+for (const path of sources(root)) {
+  const name = relative(root, path).replaceAll("\\", "/");
+  const source = readFileSync(path, "utf8");
+  if (name.endsWith(".css")) files.set(name, path);
+  for (const match of source.matchAll(/["'`]@deziro\/ui-react(?:\/([^"'\s`]*))?["'`]/g)) {
+    const entry = match[1];
+    if (!publicEntries.has(entry)) throw new Error(name + " imports unsupported Deziro UI entry " + match[0]);
+    if (publicStyles.has(entry)) files.set(entry, fileURLToPath(import.meta.resolve("@deziro/ui-react/" + entry)));
+  }
 }
 
 const definitions = new Set();
 const references = new Map();
 const results = [];
-const compatibilityPalettes = new Map();
 const scopedPalettes = new Map();
-const compatibilityPaletteSelector = /^:root\.(dark-mode\.)?theme-([\w-]+):where\(:not\(\[data-deziro-preset-semantic\]\)\)$/;
 const scopedPaletteSelector = /^:root(\.dark-mode)?\[data-deziro-preset-semantic="([\w-]+)"\]$/;
 const componentPolicyViolations = [];
-const cleanComponents = new Set(["styles/components/tags.css", "styles/components/theme-manager.css"]);
+const cleanComponents = new Set(["features/settings/styles/theme-manager.css", "styles/main-tag-manager.css"]);
 const paletteKeys = [
   "surface-window", "surface-panel", "surface-raised", "surface-input", "surface-hover", "surface-active",
   "text-primary", "text-secondary", "text-muted", "text-on-accent", "border", "border-strong",
   "accent", "accent-hover", "accent-soft", "success", "warning", "danger", "info", "radius",
 ].map((name) => `--dc-${name}`);
-for (const path of files(styleRoot)) {
-  const name = relative(root, path).replaceAll("\\", "/");
+for (const [name, path] of files) {
   const sheet = postcss.parse(readFileSync(path, "utf8"), { from: path });
   const result = { file: name, rules: 0, declarations: 0, important: 0,
     unscopedImportant: 0, backdropDeclarations: 0, activeBackdropRules: 0,
@@ -47,15 +68,13 @@ for (const path of files(styleRoot)) {
     if (rule.nodes.some((node) => node.type === "decl" && /^(?:-webkit-)?backdrop-filter$/.test(node.prop)
       && node.value.trim() !== "none")) result.activeBackdropRules += 1;
     // These are static rule candidates, not a count of painted DOM layers.
-    if (name === "styles/preset-semantic.css" || name.startsWith("styles/themes/")) {
-      const scoped = name === "styles/preset-semantic.css";
-      const match = (scoped ? scopedPaletteSelector : compatibilityPaletteSelector).exec(rule.selector);
-      if (match) {
-        const palettes = scoped ? scopedPalettes : compatibilityPalettes;
-        const declarations = rule.nodes.filter((node) => node.type === "decl");
-        palettes.set(`${match[2]}/${match[1] ? "dark" : "light"}`,
-          new Map(declarations.map((node) => [node.prop, node.value])));
-      }
+    if (name === "styles/preset-semantic.css") {
+      const match = scopedPaletteSelector.exec(rule.selector);
+      if (!match) return;
+      const key = match[2] + "/" + (match[1] ? "dark" : "light");
+      if (scopedPalettes.has(key) || !BUILTIN_THEMES.includes(match[2])) throw new Error("Unexpected palette " + key);
+      const declarations = rule.nodes.filter(node => node.type === "decl");
+      scopedPalettes.set(key, new Map(declarations.map(node => [node.prop, node.value])));
     }
   });
   sheet.walkDecls((declaration) => {
@@ -85,33 +104,24 @@ const sums = (selected) => Object.fromEntries([
 ].map((key) => [key, selected.reduce((sum, entry) => sum + entry[key], 0)]));
 
 const invalidPaletteMappings = [];
-const paletteDifferences = [];
 for (const theme of BUILTIN_THEMES) {
   for (const mode of ["light", "dark"]) {
-    const name = `${theme}/${mode}`;
-    const compatibility = compatibilityPalettes.get(name);
-    const scoped = scopedPalettes.get(name);
-    for (const [source, palette] of [["compatibility", compatibility], ["scoped", scoped]]) {
-      const tokens = paletteKeys.filter((key) => !palette?.has(key)
-        || !(key === "--dc-radius" ? /^(?:\d|1\d|2[0-4])px$/ : /^#[\da-f]{6}$/i).test(palette.get(key)));
-      if (tokens.length) invalidPaletteMappings.push({ name, source, tokens });
-    }
-    if (compatibility && scoped) {
-      const tokens = paletteKeys.filter((key) => compatibility.get(key)?.toLowerCase() !== scoped.get(key)?.toLowerCase());
-      if (tokens.length) paletteDifferences.push({ name, tokens });
-    }
+    const name = theme + "/" + mode;
+    const palette = scopedPalettes.get(name);
+    const tokens = paletteKeys.filter(key => !palette?.has(key)
+      || !(key === "--dc-radius" ? /^(?:\d|1\d|2[0-4])px$/ : /^#[\da-f]{6}$/i).test(palette.get(key)));
+    if (tokens.length) invalidPaletteMappings.push({ name, tokens });
   }
 }
 
 const report = {
   totals: sums(results),
-  themes: sums(results.filter((entry) => entry.file.includes("/themes/"))),
-  core: sums(results.filter((entry) => entry.file.includes("/theme-core/"))),
-  components: sums(results.filter((entry) => entry.file.includes("/components/"))),
+  themes: sums(results.filter((entry) => entry.file.startsWith("styles/preset-"))),
+  core: sums(results.filter((entry) => /^styles\/(shell|tokens)\//.test(entry.file))),
+  components: sums(results.filter((entry) => entry.file.startsWith("features/") || entry.file.includes("/components/"))),
   undefinedSemanticTokens: [...references].filter(([name]) => !definitions.has(name))
     .map(([name, paths]) => ({ name, files: [...paths] })),
   invalidPaletteMappings,
-  paletteDifferences,
   componentPolicyViolations,
   files: results,
 };
@@ -125,8 +135,8 @@ if (process.argv.includes("--json")) {
 } else {
   console.log(JSON.stringify({ totals: report.totals, themes: report.themes,
     core: report.core, components: report.components, change: report.change,
-    undefinedSemanticTokens: report.undefinedSemanticTokens, invalidPaletteMappings, paletteDifferences,
+    undefinedSemanticTokens: report.undefinedSemanticTokens, invalidPaletteMappings,
     componentPolicyViolations }, null, 2));
 }
-if (process.argv.includes("--check") && (report.undefinedSemanticTokens.length || invalidPaletteMappings.length || paletteDifferences.length
+if (process.argv.includes("--check") && (report.undefinedSemanticTokens.length || invalidPaletteMappings.length
   || componentPolicyViolations.length || report.totals.legacyTagRules)) process.exitCode = 1;

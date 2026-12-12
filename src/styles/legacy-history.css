@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 @import "./legacy-history-card-layout.css";
-@import "@deziro/ui-react/styles/components/clipboard-item.css";
-@import "@deziro/ui-react/styles/components/compact-history.css";
-@import "@deziro/ui-react/styles/components/history-tags.css";
-@import "@deziro/ui-react/styles/components/item-context-menu.css";
-@import "@deziro/ui-react/styles/components/navigation-rail.css";
+@import "./legacy/clipboard-item.css";
+@import "./legacy/compact-history.css";
+@import "./legacy/history-tags.css";
+@import "./legacy/item-context-menu.css";
+@import "./navigation-rail.css";
 
 /* Keep long menus scrollable in short windows regardless of CSS arrival order. */
 .item-context-menu {

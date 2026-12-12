@@ -1,5 +1,5 @@
-@import "@deziro/ui-react/styles/components/compact-preview.css";
-@import "@deziro/ui-react/styles/components/rich-text-content.css";
+@import "../styles/compact-preview.css";
+@import "../styles/rich-text-content.css";
 
 .compact-preview-document,
 body.pinned-preview .compact-preview-theme {

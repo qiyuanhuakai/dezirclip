@@ -8,7 +8,7 @@ import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCap
 import { getMainSettingsInstance, refreshPrivacyState, setPrivacySession } from "../../../../shared/lib/privacySession";
 import { captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { createPrivacySessionShortcut } from "../../controller/privacySessionShortcut";
-import "@deziro/ui-react/styles/components/privacy.css";
+import "../../styles/privacy.css";
 import HotkeyRecorder from "../HotkeyRecorder";
 
 export function PrivacySessionSection({ t, appSettings }: {

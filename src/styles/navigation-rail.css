@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.settings-rail {
+  display: none;
+}
+
+/* Each group is wrapped in a slot that carries the `hidden` flag. In the narrow
+   layout the slot is `display: contents` so the accordion lays out exactly as it
+   did before the wrapper existed; in the split layout it is an ordinary block the
+   pane can hide. The `[hidden]` rule is spelled out because the author-level
+   `display` above would otherwise beat the user-agent `[hidden]` rule. */
+.settings-group-slot {
+  display: contents;
+}
+
+.settings-layout--split .settings-group-slot {
+  display: block;
+}
+
+.settings-layout--split .settings-group-slot[hidden] {
+  display: none;
+}
+
+.settings-split-row {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.settings-rail {
+  --settings-rail-width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: var(--settings-rail-width);
+  flex: 0 0 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* Sized against `.setting-item` on purpose: same 34px row and same 14px label, so
+   the rail reads as part of the settings rather than a chrome strip bolted on. */
+.settings-rail-item {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  flex-shrink: 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--bg-element);
+  border: 2px solid var(--border-dark);
+  border-radius: 4px;
+  box-shadow: 2px 2px 0 0 var(--shadow-color);
+  min-height: 34px;
+  padding: 8px 12px;
+  cursor: pointer;
+  transition: background 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
+}
+
+.settings-rail-item:hover {
+  background: var(--bg-input);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 0 var(--shadow-color);
+}
+
+.settings-rail-item.is-active {
+  /* Retro's own "selected" idiom, same as `.segment-btn.active`. */
+  background: var(--text-primary);
+  color: var(--bg-window);
+  transform: none;
+  box-shadow: 2px 2px 0 0 var(--shadow-color);
+}

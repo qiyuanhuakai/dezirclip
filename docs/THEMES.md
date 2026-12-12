@@ -79,4 +79,27 @@ dzc theme validate /absolute/path/to/my.theme.json --json
 
 此命令在本次改造后的版本提供。旧 CLI 请使用匹配的新发布包或源码构建。校验通过不等于视觉质量合格，仍需检查历史、标签、设置、菜单、确认框、Quick Paste、窄窗口以及亮暗模式。
 
-公共变量及派生材质位于 [Deziro UI 的语义变量](https://github.com/qiyuanhuakai/deziro-ui/blob/main/packages/ui-react/src/styles/tokens/semantic.tokens.css)；内置主题保持各自的材质/装饰，新的控件消费共享契约。优先完善共享控件变量，不继续为每个新控件复制六套覆盖规则。性能和 `!important` 审计范围见[验证记录](./tag-theme-performance.md)。
+公共变量及派生材质位于 [DezirClip 的语义变量](../src/styles/tokens/semantic.css)。内置主题保持各自的材质/装饰，新的控件消费共享契约。优先完善共享控件变量，不继续为每个新控件复制六套覆盖规则。性能和 `!important` 审计范围见[验证记录](./tag-theme-performance.md)。
+
+## 桌面样式的归属和验证
+
+[主题目录](../design/themes.json) 的每项指定公开的编译配方。网页端通过同一份
+`preset-semantic.css` 选择配色，窗口背景和透明度由宿主控制。更新设计数据后，
+运行 `pnpm run surface:tokens` 生成产品的 CSS 变量及 Rust、Go 主题目录。
+`node scripts/audit-theme-css.mjs --check` 检查产品源码的公共入口、六个主题两种模式的
+语义变量、未定义的颜色和选择器。组件库内的作者源与编译输出由组件库的
+`compile-builtin-themes.mjs --check` 核对。
+
+- [窗口外壳](../src/styles/shell) 和 [桌面变量](../src/styles/tokens) 随 DezirClip 分发。
+  剪贴板、设置和字符面板的页面布局分别在对应的 `src/features/*/styles` 中。
+- [旧主题样式](../src/styles/legacy) 供导入 CSS 的兼容页面使用。保留原文件、类名及用户样式的优先级。
+  旧页面的全局样式不具备局部主题隔离保证。
+- 公共组件与配方继续使用 Deziro UI。桌面按需使用独立的按钮、选择框、顶栏、预览工具栏和快捷键样式。
+  主题审核覆盖产品消费的样式，不再统计依赖包内未使用的旧主题和演示页面。跨范围的历史总数不可直接比较。
+
+上述页面、窗口和兼容样式来自
+[Deziro UI React v0.6.5](https://github.com/qiyuanhuakai/deziro-ui/tree/v0.6.5/packages/ui-react/src/styles)，
+最初从 DezirClip 提取，沿用 GPL-3.0-only 和
+[上游署名](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.6.5/packages/ui-react/NOTICE)。
+平白、液态玻璃、科幻由 qiyuanhuakai 原创，复古、Mica、Acrylic 包含
+[tiez-clipboard](https://github.com/jimuzhe/tiez-clipboard) 的派生样式。

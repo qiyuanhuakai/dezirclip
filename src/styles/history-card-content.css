@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-@import "@deziro/ui-react/styles/components/rich-text-preview.css";
+@import "../features/clipboard/styles/rich-text-preview.css";
 
 .rich-text-preview td {
   border-color: var(--utility-rich-text-td-border);

@@ -1,3 +1,3 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-@import "@deziro/ui-react/styles/theme-core/macos-dialog.shared.css";
-@import "@deziro/ui-react/styles/components/modal.css";
+@import "./legacy/flatwhite-dialog.css";
+@import "./legacy/modal.css";

@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+.quick-paste-ring {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.quick-paste-ring button,
+.quick-paste-ring__empty-sector {
+    position: absolute;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    color: var(--dc-text-primary);
+    background: var(--floating-texture), var(--floating-fill);
+    font: 600 13px var(--dc-font-ui);
+}
+
+.quick-paste-ring__empty-sector {
+    opacity: .42;
+    pointer-events: none;
+}
+
+.quick-paste-ring button {
+    cursor: pointer;
+    transition: background-color .14s ease, color .14s ease;
+}
+
+.quick-paste-ring button:hover,
+.quick-paste-ring button:focus-visible {
+    background: var(--dc-surface-hover);
+}
+
+.quick-paste-ring button[aria-pressed="true"] {
+    background: var(--dc-accent);
+    color: var(--dc-text-on-accent);
+}
+
+.quick-paste-ring button:focus-visible .quick-paste-ring__label {
+    text-decoration: underline;
+}
+
+.quick-paste-ring__label {
+    position: absolute;
+    display: grid;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    pointer-events: none;
+}
+
+.quick-paste-ring__label span,
+.quick-paste-ring__label small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.quick-paste-ring button.quick-paste-ring__category { font-size: 12px; }
+.quick-paste-ring:is(.quick-paste-ring--left, .quick-paste-ring--right, .quick-paste-ring--top) .quick-paste-ring__category { font-size: 10px; }
+.quick-paste-ring__label small { opacity: .82; font-size: 10px; font-weight: 400; }
+
+@media (prefers-reduced-motion: reduce) {
+    .quick-paste-ring button { transition: none; }
+}

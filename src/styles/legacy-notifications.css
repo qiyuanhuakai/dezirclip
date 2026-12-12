@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-@import "@deziro/ui-react/styles/components/progress-toast.css";
-@import "@deziro/ui-react/styles/components/toast.css";
+@import "./legacy/progress-toast.css";
+@import "./legacy/toast.css";
 
 .toast-item {
   border-color: var(--utility-toast-border);

@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+@import "./rich-text-content.css";
+
+.history-rich-preview {
+  max-height: 64px;
+  overflow: hidden;
+  margin-top: 4px;
+  font: var(--clipboard-item-font-size) / 1.4 var(--font-main);
+  color: var(--text-primary);
+  position: relative;
+  pointer-events: none;
+  mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+}
+
+.history-rich-preview--compact {
+  max-height: 40px;
+}
+
+.history-rich-preview > .rich-text-preview {
+  margin-top: 0;
+}
+
+.history-rich-preview :is(code, pre, kbd, samp, tt) {
+  font-family: var(--font-mono);
+  font-size: inherit;
+}
+
+.history-rich-preview pre {
+  margin: 0;
+  line-height: inherit;
+}

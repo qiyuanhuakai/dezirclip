@@ -1,4 +1,4 @@
-@import "@deziro/ui-react/styles/components/emoji.css";
+@import "../features/emoji/styles/character-panel.css";
 
 .emoji-search.search-container {
   margin-top: 0;

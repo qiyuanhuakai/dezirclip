@@ -30,7 +30,7 @@
   border: 1px solid var(--dc-border, ButtonBorder);
   border-radius: var(--dc-radius-md, 8px);
   color: var(--dc-text-primary, CanvasText);
-  background: var(--dc-bg-primary, Canvas);
+  background: var(--dc-surface-raised, Canvas);
   font: 12px var(--dc-font-ui);
 }
 

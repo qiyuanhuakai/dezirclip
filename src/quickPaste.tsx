@@ -4,7 +4,7 @@ import { ThemeRoot } from "@deziro/ui-react/theme";
 import QuickPasteWindow from "./features/clipboard/components/QuickPasteWindow";
 import { useScopedFloatingAppearance } from "./shared/hooks/useScopedFloatingAppearance";
 import { installPrivacyNativeCopyGuard } from "./shared/lib/privacyNativeCopy";
-import "@deziro/ui-react/styles/components/privacy-native-copy.css";
+import "./styles/privacy-native-copy.css";
 import "./styles/floating-window-material.css";
 import "./features/clipboard/components/quick-paste-scoped.css";
 

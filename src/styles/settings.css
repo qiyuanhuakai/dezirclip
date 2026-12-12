@@ -1,5 +1,5 @@
-@import "@deziro/ui-react/styles/components/data-settings.css";
-@import "@deziro/ui-react/styles/components/settings.css";
+@import "../features/settings/styles/data-settings.css";
+@import "../features/settings/styles/settings-layout.css";
 
 .settings-view .settings-group > .group-header h3 {
   margin: 0;

@@ -1,5 +1,5 @@
-@import "@deziro/ui-react/styles/components/QuickPasteWindow.css";
-@import "@deziro/ui-react/styles/components/quick-paste-rings.css";
+@import "../styles/quick-paste-window.css";
+@import "../styles/quick-paste-rings.css";
 
 .quick-paste-window__hint {
   flex: 0 0 auto;

@@ -12,7 +12,7 @@ import { createThemeFiles } from "../controller/themeFiles";
 import { SettingsTheme } from "../hooks/settingsTheme";
 import AppearanceActionButton from "./AppearanceActionButton";
 import { PortableThemePreview } from "./PortableThemePreview";
-import "@deziro/ui-react/styles/components/theme-manager.css";
+import "../styles/theme-manager.css";
 
 type Props = {
   t: (key: string) => string;

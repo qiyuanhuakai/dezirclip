@@ -11,7 +11,7 @@ import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import { requestMainEditorFocus } from "../../../shared/lib/focus";
 import { createQrController, type QrTarget } from "../controller/qrPreview";
 import "@deziro/ui-react/styles/core.css";
-import "@deziro/ui-react/styles/components/QrCodeDialog.css";
+import "../styles/qr-code-dialog.css";
 import "./qr-dialog.css";
 
 interface QrCodeDialogProps {
