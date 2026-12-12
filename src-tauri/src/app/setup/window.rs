@@ -1,5 +1,4 @@
 use super::tray;
-use crate::app::window_manager::{release_win_keys, restore_last_focus};
 use crate::app_state::SettingsState;
 use crate::global_state::*;
 use dzc_core::api::{DesktopStartupPreferences, HistoryService};
@@ -9,7 +8,7 @@ use tauri::{App, AppHandle, Manager};
 #[cfg(target_os = "windows")]
 use windows::Win32::Foundation::{HWND, POINT};
 #[cfg(target_os = "windows")]
-use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, WS_EX_NOACTIVATE};
+use crate::infrastructure::windows_ext::WindowExt;
 
 static WINDOW_SIZE_SAVE_PENDING: AtomicBool = AtomicBool::new(false);
 static LAST_WINDOW_SIZE_EVENT_MS: AtomicU64 = AtomicU64::new(0);
@@ -57,28 +56,13 @@ pub(super) fn setup_main_window(app: &App, s: &DesktopStartupPreferences, backgr
         if !native_wayland {
             let _ = window.set_always_on_top(effective_pinned);
         }
+        #[cfg(not(windows))]
         let _ = window.set_focusable(!effective_pinned);
-
         #[cfg(windows)]
-        if let Ok(hwnd) = window.hwnd() {
-            unsafe {
-                let ex_style = windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(
-                    HWND(hwnd.0),
-                    GWL_EXSTYLE,
-                );
-                if effective_pinned {
-                    let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
-                        HWND(hwnd.0),
-                        GWL_EXSTYLE,
-                        ex_style | WS_EX_NOACTIVATE.0 as isize,
-                    );
-                } else {
-                    let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowLongPtrW(
-                        HWND(hwnd.0),
-                        GWL_EXSTYLE,
-                        ex_style & !(WS_EX_NOACTIVATE.0 as isize),
-                    );
-                }
+        {
+            let _ = window.set_focusable(false);
+            if let Ok(hwnd) = window.hwnd() {
+                let _ = WindowExt::prevent_activation(HWND(hwnd.0));
             }
         }
     }
@@ -152,6 +136,17 @@ pub fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                     }
                 }
             } else {
+                // A passive history click must leave the current input active.
+                // Search, editing and keyboard dialogs explicitly enable focus.
+                #[cfg(windows)]
+                if let Ok(hwnd) = window.hwnd() {
+                    let _ = window.set_focusable(false);
+                    let _ = WindowExt::prevent_activation(HWND(hwnd.0));
+                }
+                #[cfg(target_os = "linux")]
+                if !dzc_platform::runtime::is_native_wayland() && !window.is_focused().unwrap_or(true) {
+                    let _ = window.set_focusable(false);
+                }
                 handle_blur(window);
             }
         }
@@ -338,8 +333,6 @@ fn handle_blur(window: &tauri::Window) {
             }
             crate::app::idle_destroyer::mark_hidden();
             crate::app::window_manager::disable_main_navigation();
-            release_win_keys();
-            let _ = restore_last_focus(w.app_handle().clone());
         });
     });
 }

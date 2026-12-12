@@ -8,6 +8,7 @@ import { beginPrivacyAccess, invokePrivacyBound, subscribePrivacyInvalidation } 
 import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
+import { requestMainEditorFocus } from "../../../shared/lib/focus";
 import { createQrController, type QrTarget } from "../controller/qrPreview";
 import "@deziro/ui-react/styles/core.css";
 import "@deziro/ui-react/styles/components/QrCodeDialog.css";
@@ -69,6 +70,7 @@ export default function QrCodeDialog({ target, language = "zh", theme, onClose }
 
   useEffect(() => {
     if (!target.access.isCurrent()) { onClose(); return; }
+    requestMainEditorFocus();
     const stop = subscribePrivacyInvalidation(scope => {
       if (scope === "all" || target.protected) {
         controller.close();

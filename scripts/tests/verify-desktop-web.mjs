@@ -1193,20 +1193,23 @@ try {
   ]);
   assert.ok(catalog.ok(), "the packaged character catalog must load");
   const emoji = page.locator(".emoji-panel");
-  assert.equal(await emoji.getAttribute("data-deziro-theme"), "liquid-glass");
-  assert.equal(await emoji.getAttribute("data-mode"), "dark");
+  assert.ok(await emoji.evaluate(panel => Boolean(panel.closest("body.theme-liquid-glass.dark-mode"))));
   assert.equal(await characterStylesLoaded(), true);
   assert.equal(await sharedPanelStylesCount(), 1);
   const emojiTab = emoji.getByRole("tab", { name: "Emoji", exact: true });
   const tabStyle = target => target.evaluate(tab => {
-    const { backgroundColor, borderWidth, borderTopLeftRadius, cursor } = getComputedStyle(tab);
-    return { backgroundColor, borderWidth, borderTopLeftRadius, cursor, width: tab.getBoundingClientRect().width };
+    const { backgroundColor, borderWidth, borderTopLeftRadius, boxShadow, color, cursor, fontSize, fontWeight } = getComputedStyle(tab);
+    return { backgroundColor, borderWidth, borderTopLeftRadius, boxShadow, color, cursor, fontSize, fontWeight, width: tab.getBoundingClientRect().width };
   });
   const selectedTabStyle = await tabStyle(emojiTab);
   assert.equal(selectedTabStyle.backgroundColor, "rgb(10, 132, 255)");
   assert.equal(selectedTabStyle.borderWidth, "2px");
   assert.equal(selectedTabStyle.borderTopLeftRadius, "9px");
   assert.equal(selectedTabStyle.cursor, "pointer");
+  assert.equal(selectedTabStyle.color, "rgb(255, 255, 255)");
+  assert.equal(selectedTabStyle.fontSize, "11px");
+  assert.equal(selectedTabStyle.fontWeight, "900");
+  assert.match(selectedTabStyle.boxShadow, /inset/);
   await emojiTab.focus();
   await page.keyboard.press("ArrowRight");
   const symbolsTab = emoji.getByRole("tab", { name: "Symbols", exact: true });
@@ -1214,6 +1217,10 @@ try {
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "false");
   await page.keyboard.press("Enter");
   assert.equal(await symbolsTab.getAttribute("aria-selected"), "true");
+  await page.waitForFunction(color => {
+    const selected = document.querySelector('.emoji-panel [role="tab"][aria-selected="true"]');
+    return selected && getComputedStyle(selected).backgroundColor === color;
+  }, selectedTabStyle.backgroundColor, { timeout: 3000 });
   assert.equal((await tabStyle(symbolsTab)).backgroundColor, selectedTabStyle.backgroundColor);
   assert.ok(Math.abs((await tabStyle(symbolsTab)).width - selectedTabStyle.width) <= 1);
   const characterViewport = page.viewportSize();
@@ -1226,30 +1233,12 @@ try {
   assert.deepEqual(wrappedLabels, []);
   await page.setViewportSize(characterViewport);
   const characterSearch = emoji.getByRole("searchbox");
+  assert.deepEqual(await characterSearch.evaluate(input => {
+    const style = getComputedStyle(input);
+    return [style.backgroundColor, style.borderRadius, style.padding, style.boxShadow.includes("inset")];
+  }), ["rgba(45, 48, 58, 0.88)", "10px", "10px 10px 10px 36px", true]);
   await characterSearch.fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
-  assert.equal(await characterSearch.evaluate(input => input.classList.contains("deziro-field-input")), true);
-  const readCharacterPaint = () => emoji.evaluate(panel => [
-    [".deziro-search-input", "backgroundColor", "borderTopColor", "color"],
-    [".emoji-group-title", "borderBottomColor", "color"],
-    [".emoji-btn", "borderTopLeftRadius", "color"],
-  ].map(([selector, ...properties]) => {
-    const style = getComputedStyle(panel.querySelector(selector));
-    return properties.map(property => style[property]);
-  }));
-  const characterPaint = await readCharacterPaint();
-  await page.evaluate(() => {
-    document.body.style.setProperty("--bg-element", "#ff00ff");
-    document.body.style.setProperty("--text-primary", "#ff00ff");
-    document.body.style.setProperty("--border-dark", "#ff00ff");
-  });
-  try {
-    assert.deepEqual(await readCharacterPaint(), characterPaint);
-  } finally {
-    await page.evaluate(() => {
-      for (const name of ["--bg-element", "--text-primary", "--border-dark"]) document.body.style.removeProperty(name);
-    });
-  }
   await characterSearch.fill("U+1CC00");
   const codeTile = emoji.getByRole("button", { name: "\u{1CC00}", exact: true });
   await codeTile.locator(".emoji-glyph-description").getByText("U+1CC00", { exact: true }).waitFor();
@@ -1280,6 +1269,18 @@ try {
   await page.getByRole("button", { name: "General Settings", exact: true }).click({ timeout: 5000 });
   await queueStatus.waitFor({ state: "hidden", timeout: 5000 });
   await silentStart.waitFor({ state: "attached", timeout: 5000 });
+  const settingsHelp = page.locator(".setting-help-button:visible").first();
+  await settingsHelp.waitFor();
+  const footerLink = page.locator(".settings-footer-link").first();
+  assert.deepEqual(await footerLink.evaluate(link => {
+    const style = getComputedStyle(link);
+    return [style.fontSize, style.padding, style.borderRadius, parseFloat(style.height) < 26];
+  }), ["11px", "2px 4px", "0px", true]);
+  assert.deepEqual(await settingsHelp.evaluate(button => {
+    const style = getComputedStyle(button);
+    return [style.width, style.height, style.borderWidth, style.borderRadius,
+      style.backgroundColor, button.querySelector("svg").getBoundingClientRect().width];
+  }), ["24px", "24px", "0px", "50%", "rgba(0, 0, 0, 0)", 15]);
   await restartAsAdmin.waitFor({ state: "attached", timeout: 5000 });
   for (const name of ["Show Search Box", "Show Back-to-Top Button", "Stickers Toggle", "Arrow Key Selection"]) {
     await page.getByRole("checkbox", { name, exact: true }).waitFor({ state: "attached", timeout: 5000 });
@@ -1470,7 +1471,7 @@ try {
     { key: "app.font_mono", value: "Cinder Mono" },
   ]);
   await page.waitForFunction(() => {
-    const header = document.querySelector(".dezirclip-header-theme");
+    const header = document.querySelector("header");
     return header && getComputedStyle(header).fontFamily.includes("Orchard Sans");
   }, undefined, { timeout: 5000 });
   assert.equal(await page.evaluate(() => window.__dezirclipSmokeApplicationReads), 0,
@@ -2009,21 +2010,10 @@ try {
   await searchBeforeTagPage.fill("wor");
   const workSuggestion = header.getByRole("option", { name: "work", exact: true });
   await workSuggestion.waitFor({ timeout: 5000 });
-  const headerScope = page.locator('.dezirclip-header-theme[data-deziro-theme="liquid-glass"]');
-  assert.equal(await headerScope.getByRole("option", { name: "work", exact: true }).count(), 1);
-  const readHeaderPaint = await headerScope.evaluate(scope => {
-    const header = scope.querySelector("header");
-    const input = scope.querySelector("input");
-    const readPaint = () => [getComputedStyle(header).backgroundColor, getComputedStyle(input).backgroundColor];
-    const before = readPaint();
-    const properties = ["--bg-toolbar", "--lg-input-bg"];
-    const previous = properties.map(property => document.body.style.getPropertyValue(property));
-    properties.forEach(property => document.body.style.setProperty(property, "rgb(255, 0, 0)"));
-    const after = readPaint();
-    properties.forEach((property, index) => document.body.style.setProperty(property, previous[index]));
-    return { before, after };
-  });
-  assert.deepEqual(readHeaderPaint.after, readHeaderPaint.before);
+  assert.deepEqual(await header.getByTitle("Hide", { exact: true }).evaluate(button => {
+    const style = getComputedStyle(button);
+    return [style.borderWidth, style.borderRadius, style.fontWeight, style.boxShadow.includes("inset")];
+  }), ["2px", "9px", "400", true]);
   await searchBeforeTagPage.press("ArrowDown");
   assert.equal(await searchBeforeTagPage.getAttribute("aria-activedescendant"), await workSuggestion.getAttribute("id"));
   await searchBeforeTagPage.press("Enter");
@@ -2044,7 +2034,7 @@ try {
   assert.equal(await tagNavigation.evaluate(rail => getComputedStyle(rail).flexDirection), "column");
   assert.deepEqual(await loadedSettingsStyles(), [false, false]);
   const tagContents = tags.getByRole("textbox", { name: "Search this tag's contents", exact: true });
-  const isRoundedTagSearch = input => input.evaluate(field => field.classList.contains("deziro-field-input") &&
+  const isRoundedTagSearch = input => input.evaluate(field =>
     Number.parseFloat(getComputedStyle(field).borderRadius) > 0);
   assert.equal(await isRoundedTagSearch(tagContents), true);
   await tagNavigation.getByRole("button", { name: "Collapse tag navigation", exact: true }).click();
@@ -2076,8 +2066,8 @@ try {
   await historyMenu.getByRole("menuitem", { name: "编辑标签", exact: true }).waitFor({ timeout: 5000 });
   assert.ok(await historyMenu.evaluate(menu => {
     const host = menu.closest(".history-menu-scope")?.parentElement;
-    return menu.matches(".deziro-choice-popup") && host?.matches(".tag-manager-theme > [data-deziro-overlay-host]") &&
-      host.previousElementSibling?.matches(".tag-manager");
+    return menu.matches(".deziro-choice-popup") && host?.matches(".main-panel-view.history-theme > [data-deziro-overlay-host]") &&
+      host.parentElement.querySelector(".tag-manager") !== null;
   }), "The tagged card menu must use the tag page's overlay host");
   await page.keyboard.press("Escape");
   await historyMenu.waitFor({ state: "hidden", timeout: 5000 });
@@ -2116,7 +2106,7 @@ try {
   const pickerField = tags.getByRole("combobox", { name: "Search tags" });
   await pickerField.waitFor({ timeout: 5000 });
   assert.equal(await isRoundedTagSearch(pickerField), true);
-  assert.equal(await tags.locator(".tag-manager-picker").evaluate(popup => popup.classList.contains("deziro-virtual-picker")), true);
+  assert.equal(await tags.locator(".tag-manager-picker.item-context-menu").count(), 1);
   await pickerField.press("Escape");
   assert.equal(await picker.evaluate(element => element === document.activeElement), true);
   await picker.press("ArrowDown");
@@ -2150,13 +2140,9 @@ try {
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await rename.getByLabel("Tag name").fill("Retired draft");
-  assert.equal(await rename.evaluate(dialog => dialog.classList.contains("deziro-dialog")), true);
+  assert.equal(await rename.evaluate(dialog => dialog.matches(":modal.confirm-dialog")), true);
   await page.waitForFunction(() => !document.documentElement.classList.contains("is-dragging"));
-  const reduceTransparency = await page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches);
-  assert.deepEqual(await rename.evaluate(dialog => [
-    getComputedStyle(dialog).backdropFilter,
-    getComputedStyle(dialog, "::backdrop").backdropFilter,
-  ]), [reduceTransparency ? "none" : "blur(8px)", "none"]);
+  assert.equal(await rename.evaluate(dialog => getComputedStyle(dialog, "::backdrop").backdropFilter), "none");
   await page.evaluate(() => window.__dezirclipSmokeReplaceTagHost());
   await rename.waitFor({ state: "hidden", timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeTagWrites), []);
@@ -3289,8 +3275,31 @@ try {
 
   await page.setViewportSize({ width: 380, height: 500 });
   const updateUrl = new URL(server.resolvedUrls.local[0]);
-  const openUpdateDialog = async () => {
+  // v0.2.0 desktop measurements. Reuse the existing theme/mode visits so
+  // removing a theme sheet cannot silently revert these controls to Retro.
+  const characterBorders = {
+    retro: ["2px", "0px", "3px", "0px"],
+    mica: ["1px", "6px", "1px", "10px"],
+    acrylic: ["1px", "6px", "1px", "10px"],
+    macos: ["2px", "9px", "1px", "10px"],
+    "liquid-glass": ["2px", "9px", "1px", "10px"],
+    scifi: ["1px", "9px", "1px", "10px"],
+  };
+  const openUpdateDialog = async (theme) => {
     await page.goto(updateUrl.href);
+    if (theme) {
+      await page.getByTitle("Stickers", { exact: true }).click();
+      await characterSearch.waitFor({ timeout: 5000 });
+      const borders = await emoji.evaluate(panel => {
+        const frame = node => {
+          const style = getComputedStyle(node);
+          return [style.borderTopWidth, style.borderTopLeftRadius];
+        };
+        return [...frame(panel.querySelector('[role="tab"][aria-selected="true"]')), ...frame(panel.querySelector("input"))];
+      });
+      assert.deepEqual(borders, characterBorders[theme], updateUrl.search);
+      await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+    }
     await settings.click();
     await page.locator(".about-settings-group").getByRole("button", { name: "About", exact: true }).click();
     await page.getByRole("button", { name: "Check now", exact: true }).press("Enter");
@@ -3306,7 +3315,7 @@ try {
     for (const mode of ["light", "dark"]) {
       updateUrl.searchParams.set("update-theme", theme);
       updateUrl.searchParams.set("update-mode", mode);
-      await openUpdateDialog();
+      await openUpdateDialog(theme);
       assert.deepEqual(await updateConfirmation.evaluate(dialog => {
         const scope = dialog.closest("[data-deziro-theme]");
         const bounds = dialog.getBoundingClientRect();
@@ -3473,9 +3482,13 @@ try {
         return panel && getComputedStyle(panel).borderTopLeftRadius === "25px";
       });
     } else {
-      assert.equal(await legacyModalLink.count(), 0, "A built-in confirmation must keep legacy modal styles unloaded");
-      assert.ok(await confirmation.evaluate(dialog => dialog.matches(":modal.deziro-dialog.main-confirmation") &&
-        dialog.closest('[data-deziro-theme="liquid-glass"]') && dialog.getAttribute("aria-describedby")));
+      assert.equal(await legacyModalLink.count(), 1);
+      assert.ok(await confirmation.evaluate(dialog => dialog.matches(":modal.confirm-dialog-overlay") &&
+        dialog.querySelector(".confirm-dialog.theme-liquid-glass") && dialog.getAttribute("aria-describedby")));
+      assert.deepEqual(await cancel.evaluate(button => {
+        const style = getComputedStyle(button);
+        return [style.fontSize, style.padding, style.borderRadius, style.borderWidth];
+      }), ["14px", "8px 18px", "10px", "1px"], "Liquid Glass must retain the v0.2.0 confirmation sizing");
     }
     await page.keyboard.press("Escape");
     await confirmation.waitFor({ state: "hidden", timeout: 5000 });
@@ -3490,6 +3503,31 @@ try {
     ]);
   }
   console.log("Verified safe clear-history focus, cancellation, and one authorized confirmation in both theme paths");
+
+  await page.goto(new URL("/?dialog-acceptance", page.url()).href);
+  const focusSearch = page.locator("[data-clipboard-search] input").first();
+  await focusSearch.waitFor();
+  await page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke.bind(window.__TAURI_INTERNALS__);
+    window.__editorFocusFixture = { focused: true, calls: 0 };
+    document.hasFocus = () => window.__editorFocusFixture.focused;
+    window.__TAURI_INTERNALS__.invoke = (command, ...args) => {
+      if (command !== "activate_window_focus") return invoke(command, ...args);
+      window.__editorFocusFixture.calls++;
+      window.__editorFocusFixture.focused = true;
+      return Promise.resolve();
+    };
+  });
+  await page.locator(".clipboard-search-types button").first().click();
+  assert.equal(await page.evaluate(() => window.__editorFocusFixture.calls), 0);
+  await focusSearch.click();
+  await page.waitForFunction(() => window.__editorFocusFixture.calls === 1);
+  await page.evaluate(() => { window.__editorFocusFixture.focused = false; });
+  await page.locator("header").getByRole("button", { name: "Clear History", exact: true }).click();
+  await page.getByRole("dialog", { name: "Clear History", exact: true }).waitFor();
+  await page.waitForFunction(() => window.__editorFocusFixture.calls === 2);
+  await page.keyboard.press("Escape");
+  console.log("Verified a passive history control, explicit text entry, and explicit confirmation focus");
 
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");

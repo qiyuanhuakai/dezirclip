@@ -291,10 +291,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                                 aria-label={props.t(persistentLimitSetting.labelKey)}
                                 disabled={limits.persistentSaving}
                                 value={limits.persistentDraft}
-                                onFocus={(e) => {
-                                    e.target.select();
-                                    invoke("focus_clipboard_window").catch(console.error);
-                                }}
+                                onFocus={event => event.currentTarget.select()}
                                 onChange={(e) => clipboardLimits.editPersistent(e.target.value)}
                                 onBlur={() => savePersistentLimit()}
                                 onKeyDown={(e) => {

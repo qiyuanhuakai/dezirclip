@@ -19,6 +19,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/historyhost"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
@@ -37,6 +38,7 @@ type outgoing struct {
 type Panel struct {
 	local           *desktopPresenter
 	window          *mygo.Window
+	passivePointer  bool
 	model           quickpaste.Controller
 	init            *protocol.SurfaceInitialize
 	initializing    bool
@@ -119,6 +121,7 @@ func Run() error {
 	p := &Panel{out: make(chan outgoing, 16), requests: make(map[string]bool), displays: make(map[string]bool), mode: "light", locale: "en", opacity: 1}
 	mygo.App.WhenReady(func() {
 		p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip", Width: 560, Height: 440, Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, Content: ui.View(p.view)})
+		p.passivePointer = platform.EnablePassivePointer(p.window)
 		p.window.OnClose(func(e *mygo.CloseEvent) {
 			if p.stopping {
 				return
@@ -411,7 +414,11 @@ func (p *Panel) connectDisplay(ctx context.Context, show protocol.SurfaceShow, b
 		p.model.State = state
 		p.window.SetBounds(mygo.Rectangle{X: bounds.X, Y: bounds.Y, Width: bounds.Width, Height: bounds.Height})
 		p.syncScene()
-		p.window.Show()
+		if p.passivePointer {
+			p.window.ShowInactive()
+		} else {
+			p.window.Show()
+		}
 		if !p.window.IsVisible() {
 			p.fail(requestID, "show_failed")
 			accepted <- false

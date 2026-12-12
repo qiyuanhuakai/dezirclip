@@ -26,7 +26,10 @@ foreach ($mode in @('left-click', 'menu', 'pinned-reactivation')) {
             if ($popup -eq [IntPtr]::Zero) { throw 'Tray show menu item missing' }
             Click-WindowPoint $popup ([Drawing.Point]::new(($showRect.left+$showRect.right)/2, ($showRect.top+$showRect.bottom)/2))
         }
-        $null = Wait-Until { [MyGoInput]::IsWindowVisible($handle) -and [MyGoInput]::GetForegroundWindow() -eq $handle } 'Tray did not restore the main window'
+        $null = Wait-Until {
+            $active = [MyGoInput]::GetForegroundWindow()
+            [MyGoInput]::IsWindowVisible($handle) -and ($active -eq $handle -or ($active -eq $form.Handle -and $edit.Focused))
+        } 'Tray did not restore the main window and leave the taskbar'
         $title = Get-ControlPoint $root 'DezirClip' ([Windows.Automation.ControlType]::Text)
         $before = [MyGoInput+Rect]::new()
         $null = [MyGoInput]::GetWindowRect($handle, [ref]$before)

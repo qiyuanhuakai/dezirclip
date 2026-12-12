@@ -1,6 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 @layer window-interaction, dezirclip-settings;
 
+button.settings-footer-card:not(.deziro-button) {
+  appearance: none;
+  color: inherit;
+  font: inherit;
+}
+
 @layer dezirclip-settings {
   .settings-view[data-settings-theme] {
     --settings-ui-font: var(--settings-font-override, var(--settings-default-font));

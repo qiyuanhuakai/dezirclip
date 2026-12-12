@@ -35,6 +35,7 @@ func (n *nativeMain) editTags(row protocol.DesktopEntry, generation uint64) {
 	if !n.canOpenHistoryDialog() || !n.history.IsCurrent(n.history.Reference(row.Id, generation)) {
 		return
 	}
+	n.focusForInteraction()
 	n.resetPreviewSelection()
 	n.tags = newNativeTagEditor(tagedit.NewEntryForm(n.history.State(), row))
 	n.syncNativeView()

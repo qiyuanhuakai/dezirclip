@@ -281,6 +281,7 @@ func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, tags *nativeTa
 			})
 			if collapsed {
 				kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "search", Label: n.text("tag_search_label")}).OnClick(func() {
+					n.focusForInteraction()
 					tags.focusRailSearch, n.focusList = true, false
 					setCollapsed(false)
 				})
@@ -364,7 +365,12 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 				},
 				OnChoose: func(name string) { n.chooseLibraryTag(tags, name) },
 			})
-			ui.Watch(open.Get, func(value, _ bool) { pickerFocus(value) })
+			ui.Watch(open.Get, func(value, _ bool) {
+				if value {
+					n.focusForInteraction()
+				}
+				pickerFocus(value)
+			})
 			ui.OnCleanup(func() { pickerFocus(false) })
 		})
 	}, nil, func() {
@@ -487,7 +493,7 @@ func (n *nativeMain) confirmTagEntryDelete(tags *nativeTagLibrary, dialog *nativ
 		n.syncNativeView()
 		return
 	}
-	n.startRowAction(dialog.ref, history.Delete, false, true)
+	n.startRowAction(dialog.ref, history.Delete, false, true, nil)
 	n.syncNativeView()
 }
 

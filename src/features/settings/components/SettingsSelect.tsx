@@ -1,11 +1,11 @@
 import type { FocusEvent, PointerEvent } from "react";
 import { Select, type SelectProps } from "@deziro/ui-react/controls";
 import "@deziro/ui-react/styles/components/desktop-select.css";
-import { invoke } from "../../../shared/lib/desktopInvoke";
+import { requestMainEditorFocus } from "../../../shared/lib/focus";
 
 function activateTrigger(event: FocusEvent<HTMLDivElement> | PointerEvent<HTMLDivElement>) {
   if (event.currentTarget.contains(event.target as Node)) {
-    void invoke("activate_window_focus").catch(console.error);
+    requestMainEditorFocus();
   }
 }
 

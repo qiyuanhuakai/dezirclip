@@ -22,10 +22,13 @@ export const DOM_QUERY_EXPRESSION = `(() => {
     return right > left && bottom > top;
   };
   const inputs = [...document.querySelectorAll('[data-testid="quick-paste-search"]')];
+  const box = inputs.length === 1 ? inputs[0].getBoundingClientRect() : null;
+  const center = box && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === inputs[0]
+    ? { x: (box.x + box.width / 2) / innerWidth, y: (box.y + box.height / 2) / innerHeight } : null;
   const rows = [...document.querySelectorAll('[data-testid="quick-paste-item"]')];
   return { href: location.href, top_level: top === window, ready_state: document.readyState,
     document_visible: document.visibilityState === 'visible', input_count: inputs.length,
-    input: inputs.length === 1 ? { value: String(inputs[0].value).slice(0, 513), visible: visible(inputs[0]), disabled: inputs[0].disabled } : null,
+    input: inputs.length === 1 ? { center, value: String(inputs[0].value).slice(0, 513), visible: visible(inputs[0]), disabled: inputs[0].disabled } : null,
     row_count: rows.length, rows: rows.slice(0, 101).map(row => ({ visible: visible(row),
       content: (row.querySelector('.quick-paste-window__item-preview')?.textContent ?? '').slice(0, 4097) })) };
 })()`;

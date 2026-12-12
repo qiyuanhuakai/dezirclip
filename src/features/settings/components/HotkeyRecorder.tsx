@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { invoke } from "../../../shared/lib/desktopInvoke";
+import { requestMainEditorFocus } from "../../../shared/lib/focus";
 import { Button } from "@deziro/ui-react/controls";
 import { ShortcutKeys } from "@deziro/ui-react/patterns";
 import { useHotkeyRecording } from "../../../shared/hooks/useHotkeyRecording";
@@ -47,7 +47,7 @@ const HotkeyRecorder = ({ t, labelKey, hotkey, recording, setRecording, onHotkey
         if (blocked) return;
         setRecordingError(null);
         setRecording(true);
-        invoke("focus_clipboard_window").catch(console.error);
+        requestMainEditorFocus();
     };
     const handleKeyDown = (e: React.KeyboardEvent) => {
         if (blocked || e.repeat) return;

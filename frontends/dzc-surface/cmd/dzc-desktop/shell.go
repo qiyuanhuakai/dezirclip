@@ -25,6 +25,9 @@ type DesktopShell struct {
 	pointerPositioning uint64    // The pending probe belongs to this reveal request.
 	refreshMemory      func()
 	nativePrepare      func(uint64)
+	passivePointer     bool
+	passiveReveal      bool
+	focusOnResume      bool
 	keepMainAlive      func() bool
 	idleCloseDelay     func() (time.Duration, bool)
 	dock               edgeDock
@@ -165,7 +168,14 @@ func (d fileDialog) nativeFilters() []mygo.FileFilter {
 
 func (s *DesktopShell) beginNativeDialog(window *mygo.Window) func() {
 	s.dock.dialogs.Add(1)
-	mygo.RunOnMain(func() { platform.SetHistoryBehindDialog(window, true) })
+	mygo.RunOnMain(func() {
+		// X11 transfers focus to the transient, then back to its parent.
+		// Keep the parent eligible throughout an explicit modal interaction.
+		if s.passivePointer && !s.passiveReveal && window.IsVisible() && !window.IsFocused() {
+			window.Focus()
+		}
+		platform.SetHistoryBehindDialog(window, true)
+	})
 	return func() {
 		mygo.RunOnMain(func() { platform.SetHistoryBehindDialog(window, false) })
 		s.dock.dialogs.Add(-1)

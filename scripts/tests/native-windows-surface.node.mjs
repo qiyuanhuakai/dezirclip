@@ -15,8 +15,10 @@ const proof = { schema_version: 1, kind: 'surface-build', identity_verification:
   toolkit_patch: structuredClone(MYGO_TOOLKIT) };
 const helper = 'C:/fixture/candidate/dzc-surface.exe';
 const status = { renderer: 'mygo', managed_pid: 20, session_id: 'actual-session', visible: true, last_error: null };
+const passiveTarget = { target_hwnd: 70, edit_hwnd: 71, foreground: { pid: 40, hwnd: 70 },
+  target_focus: { foreground_hwnd: 70, own_thread_focus_hwnd: 71 } };
 const observation = { processes: [{ pid: 20, running: true, image: helper, creation_time_100ns: 100 }],
-  windows: [{ hwnd: 30, pid: 20, visible: true, rect: { x: -100, y: 200, width: 560, height: 440 } }], foreground: { pid: 20 } };
+  windows: [{ hwnd: 30, pid: 20, visible: true, rect: { x: -100, y: 200, width: 560, height: 440 } }], ...passiveTarget };
 
 test('native fixture setting writes carry the original Host and privacy epoch', () => {
   const state = { service_instance_id: 'fixture-host', privacy_epoch: 0 };
@@ -99,14 +101,14 @@ test('main destruction requires a live original Desktop and actual HWND absence,
   assert.throws(() => verifyMainDestroyed({ ...destroyed, processes: [] }, 10, 50));
 });
 
-test('Tauri fallback requires the real panel and its foreground, not a status flag or another window', () => {
+test('Tauri fallback keeps the original editor focused while showing the real panel', () => {
   const panel = { pid: 10, hwnd: 50, visible: true, title: '', class_name: 'Tauri Window', rect: { width: 480, height: 360 } };
-  const actual = { processes: [{ pid: 10, running: true }], windows: [panel], foreground: { pid: 10, hwnd: 50 } };
+  const actual = { processes: [{ pid: 10, running: true }], windows: [panel], ...passiveTarget };
   assert.equal(verifyNativeTauriPanel(actual, 10), panel);
   assert.equal(verifyNativeTauriPanel({ ...actual, windows: [panel,
     { pid: 10, hwnd: 49, visible: true, title: '', class_name: 'Tao Thread Event Target', rect: { width: 16, height: 16 } }] }, 10), panel);
-  for (const patch of [{ processes: [] }, { windows: [] }, { foreground: { pid: 10, hwnd: 51 } },
-    { foreground: { pid: 20, hwnd: 50 } }, { windows: [panel, { ...panel, hwnd: 51 }] }]) {
+  for (const patch of [{ processes: [] }, { windows: [] }, { foreground: { pid: 10, hwnd: 50 } },
+    { target_focus: { ...passiveTarget.target_focus, own_thread_focus_hwnd: 72 } }, { windows: [panel, { ...panel, hwnd: 51 }] }]) {
     assert.throws(() => verifyNativeTauriPanel({ ...actual, ...patch }, 10));
   }
   for (const patch of [{ visible: false }, { title: 'DezirClip' }, { class_name: 'Other' }, { rect: { width: 0, height: 360 } }]) {

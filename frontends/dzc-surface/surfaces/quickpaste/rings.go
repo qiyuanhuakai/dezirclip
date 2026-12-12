@@ -64,7 +64,9 @@ func (p *Panel) scheduleRingDock(window *mygo.Window) {
 			}
 			if p.ringDragBlur {
 				p.ringDragBlur = false
-				window.Focus()
+				if !p.passivePointer {
+					window.Focus()
+				}
 			}
 			bounds := window.ContentBounds()
 			x, y := ringGripOrigin(float32(bounds.Width), float32(bounds.Height), p.ringDock)
@@ -214,7 +216,9 @@ func (p *Panel) changeRingTuck(tucked bool) {
 	} else if !tucked && p.ringExpanded != nil {
 		bounds := *p.ringExpanded
 		p.ringExpanded = nil
-		platform.RestoreLayerKeyboardFocus(p.window)
+		if !p.passivePointer {
+			platform.RestoreLayerKeyboardFocus(p.window)
+		}
 		p.window.SetContentBounds(bounds)
 	}
 	p.pointerKnown = false

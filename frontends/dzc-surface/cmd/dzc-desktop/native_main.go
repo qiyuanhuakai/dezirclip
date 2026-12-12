@@ -56,6 +56,7 @@ type nativeMain struct {
 	resume                uint64
 	history               history.Controller
 	cardMedia             preview.Cache[nativeCardKey, nativeCardMedia]
+	cardIcons             nativeCardIcons
 	cardThumbnails        nativeCardThumbnails
 	ocr                   ocr.Controller
 	ocrEngine             *protocol.OcrEngineInfo
@@ -173,6 +174,8 @@ func (n *nativeMain) retireSession(keepView bool) {
 	n.privacySession.Retire()
 	n.history.Retire()
 	n.resetScrollOnRead = false
+	n.cardIcons.cache.Invalidate(nil)
+	n.cardIcons = nativeCardIcons{}
 	n.cardMedia.Invalidate(nil)
 	n.cardMedia = preview.Cache[nativeCardKey, nativeCardMedia]{}
 	n.ocr.Reset()

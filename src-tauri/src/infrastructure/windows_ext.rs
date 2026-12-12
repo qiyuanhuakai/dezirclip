@@ -58,13 +58,24 @@ impl WindowExt {
     }
 
     pub fn allow_activation(hwnd: HWND) -> Result<(), String> {
+        Self::set_mouse_activation(hwnd, true)
+    }
+
+    pub fn prevent_activation(hwnd: HWND) -> Result<(), String> {
+        Self::set_mouse_activation(hwnd, false)
+    }
+
+    fn set_mouse_activation(hwnd: HWND, enabled: bool) -> Result<(), String> {
         unsafe {
             SetLastError(WIN32_ERROR(0));
             let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let error = GetLastError();
             if style == 0 && error.0 != 0 { return Err(format!("MainWindowActivationFailed: {}", error.0)); }
+            let flag = WS_EX_NOACTIVATE.0 as isize;
+            let next = if enabled { style & !flag } else { style | flag };
+            if next == style { return Ok(()); }
             SetLastError(WIN32_ERROR(0));
-            let previous = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style & !(WS_EX_NOACTIVATE.0 as isize));
+            let previous = SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
             let error = GetLastError();
             if previous == 0 && error.0 != 0 { return Err(format!("MainWindowActivationFailed: {}", error.0)); }
         }
@@ -74,6 +85,14 @@ impl WindowExt {
     /// 获取当前前台窗口句柄
     pub fn get_foreground_window() -> HWND {
         unsafe { GetForegroundWindow() }
+    }
+
+    pub fn can_restore_last_focus() -> bool {
+        let foreground = Self::get_foreground_window();
+        if foreground.0.is_null() { return true; }
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(foreground, Some(&mut pid)); }
+        pid == std::process::id()
     }
 
     /// 检查窗口是否可见

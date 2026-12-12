@@ -13,7 +13,7 @@ var prepareShow = mygo.NewEvent[uint64]("main-window-prepare-show")
 
 // The request survives listener installation and is retired only after a fresh
 // history page has committed against the same Host and privacy epoch.
-func (s *DesktopShell) requestShow(w *mygo.Window, reposition, docked bool) {
+func (s *DesktopShell) requestShow(w *mygo.Window, reposition, docked, keyboard bool) {
 	if s.dock.hidden {
 		reposition, docked = false, true
 	}
@@ -24,6 +24,7 @@ func (s *DesktopShell) requestShow(w *mygo.Window, reposition, docked bool) {
 		s.dock.history.target.Capture(context.Background())
 	}
 	request := s.lifecycle.BeginResume(reposition, docked)
+	s.focusOnResume = keyboard
 	if s.refreshMemory != nil {
 		s.refreshMemory()
 	}
@@ -72,18 +73,25 @@ func (s *DesktopShell) completeResume(ctx context.Context, w *mygo.Window, reque
 			done <- false
 			return
 		}
-		if w.IsMinimized() {
+		active := !s.passiveReveal || s.focusOnResume
+		if active && w.IsMinimized() {
 			w.Restore()
 		}
 		s.dock.hidden = false
 		s.dock.shown = time.Now()
 		if parked := s.dock.parked; docked && parked.Width > 0 && parked.Height > 0 {
-			showDockedMain(w, parked)
+			showDockedMain(w, parked, active)
 		} else {
 			restoreMainPosition(w, docked)
-			w.Show()
+			if active {
+				w.Show()
+			} else {
+				w.ShowInactive()
+			}
 		}
-		w.Focus()
+		if active {
+			w.Focus()
+		}
 		stage := "React preparation and show"
 		if s.nativePrepare != nil {
 			stage = "Native preparation and show"

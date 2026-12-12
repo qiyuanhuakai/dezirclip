@@ -1,8 +1,9 @@
 import "./styles/main-window-layout.css";
 import "./styles/desktop-action-paint.css";
 import { isSuperShortcutModifier } from "./shared/lib/shortcutKeys";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useCallback, useState, type PointerEvent } from "react";
 import { invoke } from "./shared/lib/desktopInvoke";
+import { requestMainEditorFocus } from "./shared/lib/focus";
 import { listen } from "@tauri-apps/api/event";
 import { useProgress } from "./features/shared/hooks/useProgress";
 
@@ -21,7 +22,6 @@ import { useDebounce } from "./shared/hooks/useDebounce";
 import { useHistoryFetch } from "./shared/hooks/useHistoryFetch";
 import { HISTORY_PAGE_SIZE } from "./features/app/constants/pagination";
 import { useHotkeyConfig } from "./shared/hooks/useHotkeyConfig";
-import { useInputFocus } from "./shared/hooks/useInputFocus";
 import { useSearchScroll } from "./shared/hooks/useSearchScroll";
 import { useSettingsApply } from "./shared/hooks/useSettingsApply";
 import { useSettingsInit } from "./shared/hooks/useSettingsInit";
@@ -75,6 +75,18 @@ const EntryEditDialog = lazy(async () => {
   restoreImportedThemeOrder();
   return editor;
 });
+
+function activateEditableControl(event: PointerEvent<HTMLElement>) {
+  if (event.button !== 0 || !(event.target instanceof Element)) return;
+  if (event.target instanceof HTMLElement && event.target.isContentEditable) {
+    requestMainEditorFocus();
+    return;
+  }
+  const control = event.target.closest("input, textarea, select, [role=combobox]");
+  if (!control || control.matches(":disabled, [readonly], [aria-disabled=true]")) return;
+  if (control instanceof HTMLInputElement && ["button", "checkbox", "color", "file", "hidden", "radio", "range", "reset", "submit"].includes(control.type)) return;
+  requestMainEditorFocus();
+}
 
 const App = () => {
   const privacyState = usePrivacySession();
@@ -218,7 +230,7 @@ const App = () => {
   const effectiveShowTagManager = showTagManager && tagManagerEnabled;
 
   const debouncedSearch = useDebounce(search, 300, !isComposing);
-  const searchInputRef = useInputFocus<HTMLInputElement>();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const tagColors = useTagColors();
   const { toasts: progressToasts, dismiss: dismissProgress } = useProgress();
   const virtualListRef = useRef<VirtualListHandle | null>(null);
@@ -837,7 +849,7 @@ const App = () => {
 
   return (
     <PreviewOpacityContext value={previewPreferences.opacity}>
-    <div className="app-container" {...notices.container}>
+    <div className="app-container" {...notices.container} onPointerDownCapture={activateEditableControl}>
       <AppHeader {...appHeaderProps} />
       <MainStatusBars t={t} theme={theme} mode={appHeaderProps.appearance?.mode} fontMain={fontMain} surfaceOpacity={surfaceOpacity}
         clipboardImport={clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active

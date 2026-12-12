@@ -97,10 +97,14 @@ describe("QrCodeDialog", () => {
 
   it("displays an error when the Host cannot generate the preview", async () => {
     const target = makeTarget();
-    mockInvoke.mockRejectedValueOnce("InvalidRequest");
+    mockInvoke.mockImplementation(async command => {
+      if (command === "get_history_qr") throw new Error("InvalidRequest");
+      return null;
+    });
     render(<QrCodeDialog target={target} onClose={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByRole("alert")).toBeInTheDocument());
+    expect(mockInvoke).toHaveBeenCalledWith("activate_window_focus");
     expect(screen.getByText("复制 SVG")).toBeDisabled();
   });
 });

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { invoke } from '../../../shared/lib/desktopInvoke';
 import { desktopHistory } from '../../../shared/desktop/history';
 import { emit } from '@tauri-apps/api/event';
 import { Virtuoso, type VirtuosoHandle } from 'react-virtuoso';
 import { ArrowDownWideNarrow, Check, ChevronDown, ChevronLeft, ChevronRight, Edit2, Eye, EyeOff, List, ListChecks, ListCollapse, LoaderCircle, MoreHorizontal, Plus, Search, Tag, Trash2, X } from 'lucide-react';
 import type { ClipboardEntry, Locale } from '../../../shared/types';
 import { errorMessage } from '../../../shared/lib/errorMessage';
+import { requestMainEditorFocus } from '../../../shared/lib/focus';
 import { beginPrivacyAccess, getMainSettingsInstance, subscribePrivacyInvalidation } from '../../../shared/lib/privacySession';
 import { isSensitiveEntry } from '../../../shared/lib/privacyRuntime';
 import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabilities';
@@ -316,8 +316,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                 : <><span className="tag-manager-tag-name">{tag.name}</span><small>{tag.count}</small></>}
         </Control></div>} />;
 
-    return <div ref={root} className={`tag-manager${split && collapsed ? ' tag-manager--collapsed' : ''}`} onKeyDown={handleKeyboard}
-        onPointerDownCapture={() => { void invoke('activate_window_focus').catch(console.error); }}>
+    return <div ref={root} className={`tag-manager${split && collapsed ? ' tag-manager--collapsed' : ''}`} onKeyDown={handleKeyboard}>
         {split && <aside className={scoped ? "tag-manager-rail" : "settings-rail tag-manager-rail"} aria-label={t('tags')}>
             <div className="tag-manager-rail-tools">
                 <Control type="button" className={iconClass()} onClick={() => setCollapsed(current => !current)}
@@ -327,7 +326,11 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                 {!collapsed && <Control type="button" className={iconClass()} title={t('tag_create')} aria-label={t('tag_create')} onClick={() => openDialog({ kind: 'createTag' })}><Plus size={16} /></Control>}
             </div>
             {collapsed ? <Control type="button" className={`${iconClass()} tag-manager-rail-search-toggle`} title={t('tag_search_label')} aria-label={t('tag_search_label')}
-                onClick={() => { setCollapsed(false); requestAnimationFrame(() => tagSearchInput.current?.focus()); }}><Search size={15} /></Control>
+                onClick={() => {
+                    requestMainEditorFocus();
+                    setCollapsed(false);
+                    requestAnimationFrame(() => tagSearchInput.current?.focus());
+                }}><Search size={15} /></Control>
                 : <SearchInput appearance={searchAppearance} containerClassName="tag-manager-rail-search" iconSize={13} ref={tagSearchInput}
                     value={tagSearch} onChange={event => setTagSearch(event.target.value)}
                     onCompositionStart={() => setTagSearchComposing(true)}
@@ -348,7 +351,11 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                             !scoped && pickerOpen && "active"].filter(Boolean).join(" ")}
                         aria-label={`${t('tags')}: ${selectedTag ?? t('tags')}`} title={selectedTag ?? t('tags')}
                         aria-expanded={pickerOpen} aria-controls={pickerOpen ? pickerId : undefined}
-                        onClick={() => { setMenuOpen(false); setPickerOpen(current => !current); }}
+                        onClick={() => {
+                            if (!pickerOpen) requestMainEditorFocus();
+                            setMenuOpen(false);
+                            setPickerOpen(!pickerOpen);
+                        }}
                         onKeyDown={event => {
                             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                             if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setMenuOpen(false); setPickerOpen(true); }

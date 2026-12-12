@@ -2,7 +2,6 @@ import { SettingsToggle } from "../SettingsFields";
 import { useId, type ComponentType } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { SettingsSectionCard } from "../SettingsSectionCard";
-import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { usePrivacyTextDrafts } from "../../hooks/usePrivacyTextDrafts";
 import { sourceExclusionsKey, customPatternsKey } from "../../controller/privacyTextDrafts";
 import {
@@ -55,7 +54,6 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                 aria-label={props.t('excluded_source_apps')}
                 placeholder={props.t('excluded_source_apps_placeholder')}
                 value={exclusions.value} readOnly={drafts.disabled}
-                onFocus={() => invoke('focus_clipboard_window').catch(console.error)}
                 onCompositionStart={() => drafts.startComposition(sourceExclusionsKey)}
                 onCompositionEnd={event => drafts.edit(sourceExclusionsKey, event.currentTarget.value, true)}
                 onChange={event => drafts.edit(sourceExclusionsKey, event.currentTarget.value)}
@@ -125,9 +123,6 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
                     aria-label={props.t("privacy_protection_custom_rules")}
                     placeholder={props.t('privacy_protection_custom_rules_placeholder')}
                     value={rules.value} readOnly={drafts.disabled}
-                    onFocus={() => {
-                        if (import.meta.env.MODE !== "mygo") void invoke("focus_clipboard_window").catch(console.error);
-                    }}
                     onCompositionStart={() => drafts.startComposition(customPatternsKey)}
                     onCompositionEnd={event => drafts.edit(customPatternsKey, event.currentTarget.value, true)}
                     onBlur={() => drafts.finish(customPatternsKey)}

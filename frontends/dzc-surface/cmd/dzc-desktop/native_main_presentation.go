@@ -153,6 +153,11 @@ func (n *nativeMain) syncNativeView() {
 	} else if n.winV.View(n.winVScope()).Confirming {
 		n.winV.CancelConfirmation()
 	}
+	// Only the transition into a keyboard dialog may acquire native focus.
+	// Preference refreshes and a later blur must leave another editor alone.
+	if dialogs != (nativeWindowDialogs{}) && p.dialogs.Peek() == (nativeWindowDialogs{}) {
+		n.focusForInteraction()
+	}
 	p.dialogs.Set(dialogs)
 	if index := n.history.SelectedIndex(); index >= 0 && index < n.history.Count() {
 		p.selected.Set(n.history.IDAt(index))

@@ -100,7 +100,7 @@ func (n *nativeMain) showHoveredRow() {
 		!n.window.IsVisible() || n.history.Generation() != h.history {
 		return
 	}
-	if !platform.WindowFocused(n.window) && (!n.pinned || nativeConcealed(row)) {
+	if !platform.WindowFocused(n.window) && (nativeConcealed(row) || !n.pinned && (n.shell == nil || !n.shell.passivePointer)) {
 		return
 	}
 	n.showPreview(row, h.history, h.bounds)

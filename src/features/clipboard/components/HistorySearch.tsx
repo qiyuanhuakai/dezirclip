@@ -1,12 +1,10 @@
 import { lazy, type RefObject } from "react";
 import { FilterGroup, SearchField } from "@deziro/ui-react/patterns";
 import { getClipboardTypeName } from "../../../shared/lib/clipboardTypeName";
-import { invoke } from "../../../shared/lib/desktopInvoke";
 import "./history-search.css";
 
 const TagFilterPicker = lazy(() => import("../../tag/components/TagFilterPicker"));
 const contentTypeIds = ["text", "image", "file", "url", "code", "video", "rich_text"];
-const activate = () => { void invoke("activate_window_focus").catch(console.error); };
 
 export interface HistorySearchProps {
   scoped?: boolean;
@@ -40,7 +38,7 @@ export default function HistorySearch({ t, allTags, tagColors = {}, theme, searc
     : portable ? "deziro-field-input deziro-search-input deziro-field-paint" : undefined;
   return <div className={scoped ? "dezirclip-search" : "search-container"} data-clipboard-search>
     <SearchField label={t("search_placeholder")} query={search} onQueryChange={setSearch}
-      inputRef={searchInputRef} onActivate={activate} onInteract={() => setEditingTagsId(null)}
+      inputRef={searchInputRef} onInteract={() => setEditingTagsId(null)}
       onCompositionChange={setIsComposing} className={scoped ? "deziro-search-field" : "clipboard-search-field"}
       inputClassName={inputClassName} iconClassName={scoped ? undefined : "search-icon"}
       suggestions={{

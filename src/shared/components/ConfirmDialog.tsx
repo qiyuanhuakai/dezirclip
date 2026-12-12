@@ -2,8 +2,9 @@ import { useEffect, useId, useRef } from "react";
 import { Button } from "@deziro/ui-react/controls";
 import { DialogActions, DialogView } from "@deziro/ui-react/dialog";
 import { ThemeRoot, type ResolvedTheme } from "@deziro/ui-react/theme";
+import { isBuiltinTheme } from "@deziro/ui-react/theme-ids";
 import { confirmationActionClasses } from "./confirmationActionClasses";
-import { invoke } from "../lib/desktopInvoke";
+import { requestMainEditorFocus } from "../lib/focus";
 import { resolveBuiltinTheme } from "../lib/themeRuntime";
 import { LegacyModalStyles } from "./LegacyModalStyles";
 import "@deziro/ui-react/styles/core.css";
@@ -23,11 +24,9 @@ interface Props {
 export default function ConfirmDialog({ theme, recipe, title, message, confirmLabel, cancelLabel, onConfirm, onClose }: Props) {
   const messageId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!document.hasFocus()) void invoke("activate_window_focus").catch(console.error);
-  }, []);
+  useEffect(requestMainEditorFocus, []);
 
-  if (recipe) {
+  if (recipe && !isBuiltinTheme(theme)) {
     return <ThemeRoot theme={recipe} overrides={{ fontSize: undefined }}>
       <DialogView scoped className="main-confirmation" onDismiss={onClose}
         dismissOnBackdrop initialFocus={cancel} aria-describedby={messageId}>

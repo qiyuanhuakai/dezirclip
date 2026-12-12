@@ -37,10 +37,22 @@ function windowsPatches(source) {
 		return
 	}
 	var pt point`);
+  surface = replacePatch(surface, 'func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() {',
+    'func (s *surface) takeKeyboard() {\n\tif !s.w.focusable() || s.w.passivePointer && !s.w.IsFocused() {');
 
   const windowFile = 'internal/windows/window.go';
   let window = source(windowFile, '179097c8f0d1e8e5b7f7596b954d54be39cb01bbd1710b362013ff721a88e871');
-  window = replacePatch(window, '\tparent *window\n', '\tparent *window\n\tdragCursor uintptr\n');
+  window = replacePatch(window, '\tparent *window\n', '\tparent *window\n\tdragCursor uintptr\n\tpassivePointer bool\n');
+  window = replacePatch(window, 'if m == wmMouseActivate && !w.focusable() {',
+    'if m == wmMouseActivate && (!w.focusable() || w.passivePointer && !w.IsFocused()) {');
+  window = replacePatch(window, 'func (w *window) focusable() bool {', `func (w *window) SetPassivePointer() {
+	// MA_NOACTIVATE alone can still clear the external foreground between
+	// physical button down and up. Explicit Focus uses SetForegroundWindow.
+	w.setExStyle(wsExNoActivate, true)
+	w.passivePointer = true
+}
+
+func (w *window) focusable() bool {`);
   window = replacePatch(window, '\tcase wmMove:\n', `\tcase 0x0216: // WM_MOVING
 		if w.dragCursor != 0 {
 			procSetCursor.Call(w.dragCursor)
@@ -156,6 +168,29 @@ type accessRangeSetter func(float64)
   return [[providerFile, Buffer.from(provider)], [accessFile, Buffer.from(access)], [basesFile, Buffer.from(bases)]];
 }
 
+// The retained tree knows which control the pointer actually hit, including
+// nested SDK fields. Never activate a window for programmatic widget focus.
+function editorPointerPatches(source) {
+  const engineFile = 'ui/engine.go';
+  const engine = replacePatch(source(engineFile, 'f3e62da12a2d7a133b555c2192871cd0f4a3e8ce35d6d8470e9cd247261d0468'),
+    'type Context struct {', `// SetEditorPress installs a window-local callback for primary presses in editable fields.
+func (c *Context) SetEditorPress(fn func()) { c.editorPress = fn }
+
+type Context struct {
+	editorPress func()`);
+  const inputFile = 'ui/input.go';
+  const input = replacePatch(source(inputFile, 'acdf4755c4dc49f3ac89fd79597ff31b42cd59c56426140b7a9ffd89ed8318d1'),
+    '	e.pointerTo(target, PointerPress, p, button, clicks)', `	if button == 0 && e.ctx.editorPress != nil && e.n(target).flags&flagTextInput != 0 {
+		if x := e.ext[target]; x != nil {
+			if ro, ok := x.widget.(interface{ isReadOnly() bool }); !ok || !ro.isReadOnly() {
+				e.handle(e.ctx.editorPress)
+			}
+		}
+	}
+	e.pointerTo(target, PointerPress, p, button, clicks)`);
+  return [[engineFile, Buffer.from(engine)], [inputFile, Buffer.from(input)]];
+}
+
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
   // GTK4 presents textures directly. Only retain the layer drag release
@@ -224,9 +259,57 @@ function linuxPatches(source) {
 	}
 `, '');
 
+  window = replacePatch(window, '\tnoUserTime bool', '\tnoUserTime bool\n\tpassivePanel bool\n\tpanelEditing bool');
+  window = replacePatch(window, 'func (w *window) ShowInactive() {', `func (w *window) ShowInactive() {
+	if w.passivePanel {
+		w.panelEditing = false
+		w.keepX11Input()
+	}`);
+  window = replacePatch(window, 'func (w *window) Focus() {', `// With the input hint off, WM_TAKE_FOCUS still advertises a globally
+// active client. Leave all other GDK protocols in place.
+func (w *window) panelTakeFocus(id uint64, allow bool) {
+	protocols := xCardinals(id, "WM_PROTOCOLS")
+	take := xatom("WM_TAKE_FOCUS")
+	index := slices.Index(protocols, take)
+	if allow && index < 0 {
+		xAppendAtoms(id, "WM_PROTOCOLS", "ATOM", take)
+	} else if !allow && index >= 0 {
+		xSetAtoms(id, "WM_PROTOCOLS", "ATOM", slices.Delete(protocols, index, index+1))
+	}
+}
+
+func (w *window) SetPassivePanel() bool {
+	w.passivePanel = w.b.onX11 || w.layer
+	if w.b.onX11 && w.panelEditing {
+		w.panelEditing = false
+		if id := w.xid(); id != 0 {
+			w.panelTakeFocus(id, false)
+			xSetInput(id, false)
+		}
+	}
+	return w.passivePanel
+}
+
+func (w *window) Focus() {
+	if w.passivePanel && !w.panelEditing {
+		w.panelEditing = true
+		if id := w.xid(); id != 0 {
+			w.panelTakeFocus(id, true)
+			xSetInput(id, true)
+		}
+	}`);
+  window = replacePatch(window, 'return w.opts.Focusable && !(w.trayFlyout()',
+    'return w.opts.Focusable && (!w.passivePanel || w.panelEditing) && !(w.trayFlyout()');
+
+  window = replacePatch(window, 'func (w *window) x11Mapped(id uint64) {', `func (w *window) x11Mapped(id uint64) {
+	if w.passivePanel && !w.panelEditing {
+		w.panelTakeFocus(id, false)
+	}`);
   const layerFile = 'internal/linux/layer.go';
   let layer = replacePatch(source(layerFile, '77986e1e3d252772e78a04981b0e40c6e1a4be17cc631f2c01779296eaf015fe'),
     '\tgtkLayerInitForWindow(w.win)', '\tinitRelativeLayerInput()\n\tgtkLayerInitForWindow(w.win)');
+  layer = replacePatch(layer, 'layerMode(w.opts.Focusable, take, w.overlay, old, w.b.onKWin)',
+    'layerMode(w.opts.Focusable && (!w.passivePanel || take), take, w.overlay, old, w.b.onKWin)');
   layer = replacePatch(layer, `	m := monitorAt(x, y)
 	var g gdkRectangle
 	gdkMonitorGetGeometry(m, &g)
@@ -269,7 +352,7 @@ func (w *window) applyLayerMove(dx, dy int) {
     ['internal/linux/dezirclip_relative_pointer.go', Buffer.from(relativeSource)]];
 }
 
-function layerMoveObserver(source) {
+function windowPolicies(source) {
   const file = 'window.go';
   const window = replacePatch(source(file, 'fa874340b0bf1586542e401a5d7e5ada3c1d87d6d010441d115638e52129a630'),
     'func (w *Window) NativeHandle() uintptr { return get(w, platform.Window.Handle) }',
@@ -281,6 +364,27 @@ func (w *Window) SetLayerMoveEnded(fn func()) bool {
 	return get(w, func(native platform.Window) bool {
 		layer, ok := native.(interface{ SetLayerMoveEnded(func()) bool })
 		return ok && layer.SetLayerMoveEnded(fn)
+	})
+}
+
+// SetPassivePanel leaves X11 and layer-shell input with the previous editor
+// until an explicit Focus. The next ShowInactive resets that permission.
+func (w *Window) SetPassivePanel() bool {
+	return get(w, func(native platform.Window) bool {
+		panel, ok := native.(interface{ SetPassivePanel() bool })
+		return ok && panel.SetPassivePanel()
+	})
+}
+
+// SetPassivePointer keeps mouse presses from activating an inactive window.
+// The window still receives mouse events and can be focused explicitly.
+func (w *Window) SetPassivePointer() bool {
+	return get(w, func(native platform.Window) bool {
+		passive, ok := native.(interface{ SetPassivePointer() })
+		if ok {
+			passive.SetPassivePointer()
+		}
+		return ok
 	})
 }`);
   return [file, Buffer.from(window)];
@@ -358,9 +462,9 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
     if (sha256(bytes) !== digest) throw new Error(`Unreviewed MyGo source: ${path}`);
     return bytes.toString('utf8');
   }
-  const changes = new Map([layerMoveObserver(verifiedSource),
+  const changes = new Map([windowPolicies(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
-    ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
+    ...editorPointerPatches(verifiedSource), ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
     disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');

@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 #[cfg(target_os = "windows")]
 use crate::app::commands::hotkey_cmd::parse_hotkey_list;
 #[cfg(target_os = "windows")]
-use crate::app::window_manager::{hide_window_cmd, toggle_window};
+use crate::app::window_manager::{hide_main_window, toggle_window};
 #[cfg(target_os = "windows")]
 use crate::app_state::SettingsState;
 use crate::global_state::*;
@@ -335,8 +335,9 @@ pub unsafe extern "system" fn mouse_proc(n_code: i32, w_param: WPARAM, l_param: 
                                     if WINDOW_PINNED.load(Ordering::Relaxed) {
                                         // Pinned: Just reset focusable state to ensure we don't retain focus
                                         let _ = window.set_focusable(false);
+                                        let _ = WindowExt::prevent_activation(main_hwnd);
                                     } else {
-                                        let _ = hide_window_cmd(handle.clone());
+                                        let _ = hide_main_window(handle, false);
                                     }
                                 }
                             }

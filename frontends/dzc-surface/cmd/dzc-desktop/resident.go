@@ -462,7 +462,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			if err := grantMainFocus(mainPID); err != nil {
 				log.Printf("New main activation permission unavailable: %v", err)
 			}
-			if command == "settings" || command == "search" {
+			if command == "settings" || command == "search" || command == "tray-show" {
 				if _, err := io.WriteString(input, command+"\n"); err != nil {
 					log.Printf("Main window unavailable: %v", err)
 					reopen = command

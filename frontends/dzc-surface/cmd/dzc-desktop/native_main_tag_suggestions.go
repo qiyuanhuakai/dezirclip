@@ -45,6 +45,7 @@ func (n *nativeMain) clipboardSearchVisible() bool {
 }
 
 func (n *nativeMain) requestSearchFocus() {
+	n.focusForInteraction()
 	if tags := n.tagLibrary; tags != nil {
 		if tags.view != nil {
 			tags.view.focus.Set(true)

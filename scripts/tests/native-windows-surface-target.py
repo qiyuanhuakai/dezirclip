@@ -850,6 +850,80 @@ class Native:
             require(time.monotonic() < deadline, 'Single owned click did not focus its editor: ' + json.dumps({**receipt, 'after': after}))
             time.sleep(.01)
 
+    def click_search(self, request):
+        require(request.get('role') == 'search', 'Only search may be activated')
+        if request.get('pid') != self.desktop:
+            return self.click_surface_control(request)
+        hwnd = request.get('panel_hwnd')
+        panels = [w for w in self.observe()['windows'] if w['pid'] == self.desktop and w['visible']
+                  and w['class_name'] == 'Tauri Window']
+        require(len(panels) == 1 and panels[0]['hwnd'] == hwnd and panels[0]['title'] == ''
+                and panels[0].get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE,
+                'Only the original visible Quick Paste panel may be clicked')
+        return self.click_desktop_point(hwnd, request)
+
+    def click_surface_control(self, request):
+        pid, hwnd = request.get('pid'), request.get('panel_hwnd')
+        role, name = request.get('role'), request.get('name')
+        require(type(pid) is int and pid > 0 and type(hwnd) is int and hwnd > 0, 'Observed Surface identity required')
+        require(role in ('search', 'fixture-row'), 'Click requires a known Surface control')
+        if role == 'fixture-row':
+            require(isinstance(name, str) and name.startswith('Native Surface ') and name.endswith(' synthetic payload')
+                    and len(name) <= 128, 'Only the original synthetic QA row can be clicked')
+        else:
+            name = 'Search\u2026'
+        observed = self.accessibility(pid, hwnd, passive_search=role == 'search')
+        require(observed['hwnd'] == hwnd, 'Observed Surface HWND changed')
+        control_type = 'ControlType.Edit' if role == 'search' else 'ControlType.Button'
+        matches = [item for item in observed['elements'] if item['name'] == name
+                   and item['control_type'] == control_type and item['enabled'] and not item['offscreen']]
+        require(len(matches) == 1, 'Exact accessible Surface control unavailable')
+        bounds = matches[0]['bounds']
+        require(bounds['width'] >= 2 and bounds['height'] >= 2, 'Accessible Surface control has no click area')
+        point = [round(bounds['x'] + bounds['width'] / 2), round(bounds['y'] + bounds['height'] / 2)]
+        return self.click_owned_panel(pid, hwnd, point, 'dzc-surface.exe')
+
+    def click_main_control(self, request):
+        hwnd = request.get('main_hwnd')
+        require(type(hwnd) is int and hwnd > 0 and self.desktop, 'Original Desktop binding required')
+        owned = [w for w in self.observe()['windows'] if w['pid'] == self.desktop and w['visible']
+                 and w['title'] == 'DezirClip' and w['class_name'] == 'Tauri Window']
+        require(len(owned) == 1 and owned[0]['hwnd'] == hwnd, 'Only the visible bound main window may be clicked')
+        return self.click_desktop_point(hwnd, request)
+
+    def click_desktop_point(self, hwnd, request):
+        rect = W.RECT()
+        require(self.user.GetClientRect(hwnd, ctypes.byref(rect)), 'Missing Desktop client rectangle')
+        coords = [request.get(k) for k in ('x', 'y')]
+        require(all(type(v) in (int, float) and 0 < v < 1 for v in coords), 'Invalid sampled control point')
+        point = W.POINT(round(coords[0] * rect.right), round(coords[1] * rect.bottom))
+        require(self.user.ClientToScreen(hwnd, ctypes.byref(point)), 'Missing Desktop screen coordinates')
+        return self.click_owned_panel(self.desktop, hwnd, [point.x, point.y], 'dezirclip.exe')
+
+    def click_owned_panel(self, pid, hwnd, point, executable):
+        virtual = [self.user.GetSystemMetrics(index) for index in (76, 77, 78, 79)]
+        absolute = absolute_mouse_point(*point, *virtual)
+        process = self.process(pid)
+        require(process['running'] and process.get('original_handle_retained') is True
+                and Path(process['image']).resolve() == (self.root / 'candidate' / executable).resolve(),
+                'Window process identity changed before the click')
+        metadata = self.click_window_metadata(hwnd)
+        hit = self.click_window_metadata(self.user.WindowFromPoint(W.POINT(*point)))
+        before = self.focus_snapshot()
+        require(metadata['pid'] == pid and metadata['visible'] and metadata['enabled'] and not metadata['iconic']
+                and hit['root_hwnd'] == hwnd and (hit['pid'] == pid or pid == self.desktop and any(
+                    p['pid'] == hit['pid'] and p['running'] for p in self.tree())), 'Pointer must hit the bound panel or its WebView child')
+        require(before['foreground_hwnd'] == int(self.target) and before['own_thread_focus_hwnd'] == int(self.edit),
+                'Click requires the actual original editor to retain focus before input')
+        inputs = (self.Input * 3)()
+        inputs[0].mi = self.Mouse(*absolute, 0, 0x8000 | 0x4000 | 0x0001, 0, 0)
+        inputs[1].mi = self.Mouse(0, 0, 0, 0x0002, 0, 0)
+        inputs[2].mi = self.Mouse(0, 0, 0, 0x0004, 0, 0)
+        input_monotonic_ns = str(time.monotonic_ns())
+        sent = self.user.SendInput(3, inputs, ctypes.sizeof(self.Input))
+        require(sent == 3, 'Owned pointer click was incomplete')
+        return {'before': before, 'hit': hit, 'point': point, 'sent': sent, 'input_monotonic_ns': input_monotonic_ns}
+
     def target_text(self):
         text = ctypes.create_unicode_buffer(4097)
         self.user.GetWindowTextW(self.edit, text, len(text))
@@ -927,7 +1001,7 @@ class Native:
                 'input_monotonic_ns': str(input_monotonic_ns), 'input_returned_monotonic_ns': str(input_returned_monotonic_ns),
                 'keyboard_initial': initial_keyboard, 'keyboard_before': keyboard_before, 'keyboard_after': keyboard_after}
 
-    def accessibility(self, pid, panel_hwnd=None):
+    def accessibility(self, pid, panel_hwnd=None, *, passive_search=False):
         observation = self.observe()
         if self.performance_mode and pid == self.desktop:
             windows = [w for w in observation['windows'] if w['pid'] == self.desktop and w['visible'] and w['class_name'] == 'Tauri Window']
@@ -944,9 +1018,10 @@ class Native:
             require(window is not None, 'No visible window for the original owned Surface UIA query')
             require(any(p['pid'] == pid and Path(p['image']).resolve() == (self.root / 'candidate/dzc-surface.exe').resolve() for p in observation['processes']), 'UIA is limited to the actual owned Surface')
             if self.performance_mode:
-                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == panel_hwnd
+                foreground = int(self.target) if passive_search else panel_hwnd
+                require(panel_hwnd == window['hwnd'] and observation['foreground'].get('hwnd') == foreground
                         and window.get('client_size') == PERFORMANCE_PANEL_CLIENT_SIZE,
-                        'UIA requires the original foreground Surface panel')
+                        'UIA requires the original Surface panel and expected foreground')
         script = r'''[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName UIAutomationClient
 $root = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]([long]$env:DZC_QA_UIA_HWND))
@@ -963,7 +1038,9 @@ foreach ($item in $items) {
     $value = $pattern.Current.Value
     if ($value.Length -gt 128) { throw 'Owned input value exceeded bound' }
   }
-  $rows += @{ name=$name; value=$value; control_type=$item.Current.ControlType.ProgrammaticName; enabled=$item.Current.IsEnabled; offscreen=$item.Current.IsOffscreen }
+  $bounds = $item.Current.BoundingRectangle
+  $rows += @{ name=$name; value=$value; control_type=$item.Current.ControlType.ProgrammaticName; enabled=$item.Current.IsEnabled; offscreen=$item.Current.IsOffscreen;
+              bounds=@{ x=$bounds.X; y=$bounds.Y; width=$bounds.Width; height=$bounds.Height } }
 }
 ConvertTo-Json -InputObject $rows -Depth 5 -Compress
 '''
@@ -1163,6 +1240,9 @@ def main():
                 elif operation == 'activate-target': value = native.activate()
                 elif operation == 'activate-alternate': value = native.activate(alternate=True)
                 elif operation == 'click-alternate': value = native.click_alternate()
+                elif operation == 'click-search' and args.performance: value = native.click_search(request)
+                elif operation == 'click-main-control' and not args.performance: value = native.click_main_control(request)
+                elif operation == 'click-surface-control' and not args.performance: value = native.click_surface_control(request)
                 elif operation == 'target-text':
                     value = {'text': native.target_text(), 'target_focus': native.focus_snapshot()}
                     if args.performance:

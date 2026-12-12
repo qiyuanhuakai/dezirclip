@@ -42,7 +42,7 @@
         "skipTaskbar": true,
         "visible": false,
         "focus": false,
-        "focusable": true,
+        "focusable": false,
         "shadow": false
       },
       {

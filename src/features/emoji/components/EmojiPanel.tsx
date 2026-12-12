@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type RefObject, useSyncExternalStore } from "react";
 import { SearchInput, Tabs, TabsView, type TabOption } from "@deziro/ui-react/controls";
 import { CharacterGrid } from "@deziro/ui-react/patterns";
+import { isBuiltinTheme } from "@deziro/ui-react/theme-ids";
 import { ThemeRoot } from "@deziro/ui-react/theme";
 import { Plus, X } from "lucide-react";
 import { captureFavoriteAccess, desktopResources } from "../../../shared/desktop/resources";
@@ -22,7 +23,7 @@ import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
 import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
 import { emojiTabs, type EmojiTab } from "../types";
-import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { portableThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import "@deziro/ui-react/styles/core.css";
 import "../../../styles/emoji.css";
@@ -68,8 +69,7 @@ function FavoriteImage({ path, name, generation }: { path: string; name: string;
 
 const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
-  const recipe = selectedThemeRecipe(theme, mode);
-  const scoped = recipe !== undefined;
+  const recipe = portableThemeRecipe(theme, mode);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
   const [searchCharacters, setSearchCharacters] = useState<Awaited<ReturnType<typeof loadCharacterSearch>> | false | null>(null);
@@ -273,10 +273,10 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
     <>
       {sendNotice !== "idle" && <div role="status">{t(sendNotice)}</div>}
       {activeTab !== "favorites" && <>
-        <SearchInput appearance={scoped ? "scoped" : "desktop"} containerClassName="emoji-search"
+        <SearchInput appearance={recipe ? "scoped" : "desktop"} containerClassName="emoji-search"
           type="text" role="searchbox" aria-label={searchLabel} placeholder={searchLabel} value={query}
           onChange={event => updateQuery(event.currentTarget.value)}
-          onCompositionEnd={scoped ? event => updateQuery(event.currentTarget.value) : undefined} />
+          onCompositionEnd={recipe || isBuiltinTheme(theme) ? event => updateQuery(event.currentTarget.value) : undefined} />
         <CharacterGrid appearance="desktop" groups={visibleGroups}
           empty={searchCharacters === null ? t("common_loading") : searchCharacters ? t("emoji_search_empty") : t("emoji_catalog_load_failed")}
           key={`${activeTab}:${query}`}
@@ -347,22 +347,19 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
   const tabs: TabOption<EmojiTab>[] = emojiTabs.map(id => ({
     id, label: labels[id], panel: id === activeTab ? activePanel : null,
   }));
-  if (recipe) {
-    return (
-      <ThemeRoot theme={recipe} surfaceOpacity={surfaceOpacity}
-        className="emoji-panel emoji-panel--themed" overrides={{ fontSize: undefined }}>
-        <Tabs label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs} focusPanel={false} />
-      </ThemeRoot>
-    );
-  }
-  return (
-    <div className="emoji-panel">
-      <TabsView label={t("emoji_panel")} value={activeTab} onChange={handleTabChange} tabs={tabs}
-        listClassName="emoji-tabs" panelClassName="emoji-tab-panel" focusPanel={false}
-        renderTab={({ key, ...button }, selected) =>
-          <button key={key} {...button} className={`btn-icon emoji-tab${selected ? " active" : ""}`} />} />
-    </div>
+  const tabProps = { label: t("emoji_panel"), value: activeTab, onChange: handleTabChange, tabs, focusPanel: false };
+  const panel = recipe ? <Tabs {...tabProps} /> : (
+    <TabsView {...tabProps} listClassName="emoji-tabs" panelClassName="emoji-tab-panel"
+      renderTab={({ key, ...button }, selected) =>
+        <button key={key} {...button} aria-label={typeof button.children === "string" ? button.children : undefined}
+          className={"btn-icon emoji-tab" + (selected ? " active" : "")} />} />
   );
+  return recipe ? (
+    <ThemeRoot theme={recipe} surfaceOpacity={surfaceOpacity}
+      className="emoji-panel emoji-panel--themed" overrides={{ fontSize: undefined }}>
+      {panel}
+    </ThemeRoot>
+  ) : <div className="emoji-panel">{panel}</div>;
 };
 
 export default EmojiPanel;

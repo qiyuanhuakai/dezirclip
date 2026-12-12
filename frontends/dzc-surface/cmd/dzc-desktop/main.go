@@ -244,6 +244,8 @@ func run() error {
 		options.Content = ui.View(native.view)
 		win := mygo.NewWindow(options)
 		native.window = win
+		shell.passiveReveal = platform.EnablePassivePointer(win)
+		shell.passivePointer = shell.passiveReveal || !platform.NativeWayland() && platform.EnablePassivePanel(win)
 		if platform.NativeWayland() {
 			go func() {
 				probe, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -281,7 +283,7 @@ func run() error {
 		preview.main = win
 		dock := &shell.dock
 		dock.window, dock.preview, dock.history = win, preview, history
-		dock.show = func() { shell.requestShow(win, false, true) }
+		dock.show = func() { shell.requestShow(win, false, true, false) }
 		dock.observeWaylandMoves()
 		dock.configure(settings.EdgeDocking == "true")
 		win.OnBlur(func() {
@@ -306,8 +308,12 @@ func run() error {
 				win.Invalidate()
 			}
 			focusChanged.Emit(win, false)
-			// X11 passive shortcut grabs briefly blur GTK without switching apps.
-			// Only an actual active-window loss cancels the native recording.
+			// GTK can report blur before the WM publishes _NET_ACTIVE_WINDOW.
+			// Disable click activation now, without revoking keyboard focus.
+			if shell.passivePointer && !shell.passiveReveal && shell.dock.dialogs.Load() == 0 {
+				platform.EnablePassivePanel(win)
+			}
+			// A passive shortcut grab alone must not cancel recording.
 			if !platform.WindowFocused(win) {
 				if native.shortcut != nil {
 					native.cancelShortcut()
@@ -403,7 +409,7 @@ func run() error {
 		history.target.Capture(ctx)
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
-		shell.requestShow(win, platform.NativeWayland(), false)
+		shell.requestShow(win, platform.NativeWayland(), false, false)
 		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()
 			size := platform.ScaledSize(width, height, mainWindowScale(win))
@@ -481,6 +487,7 @@ func run() error {
 					mygo.RunOnMain(trayState.cancel)
 					continue
 				}
+				trayShow := command == "tray-show"
 				if value, found := strings.CutPrefix(command, "tray-show:"); found {
 					request, err := strconv.ParseUint(value, 10, 64)
 					if err != nil {
@@ -491,6 +498,9 @@ func run() error {
 					if !<-accepted {
 						continue
 					}
+					trayShow = true
+				}
+				if trayShow {
 					command = "show"
 				} else if command == "show" || command == "toggle" || command == "settings" || command == "search" || command == "rebuild" {
 					mygo.RunOnMain(trayState.cancel)
@@ -500,7 +510,7 @@ func run() error {
 					mygo.RunOnMain(func() { win.Close() })
 					continue
 				}
-				if command == "toggle" && platform.WindowFocused(win) {
+				if command == "toggle" && (platform.WindowFocused(win) || shell.passiveReveal && win.IsVisible()) {
 					mygo.RunOnMain(func() { shell.hideMain(win) })
 					continue
 				}
@@ -519,7 +529,10 @@ func run() error {
 							if command == "settings" {
 								native.openSettings()
 							}
-							shell.requestShow(win, reposition, false)
+							// Explorer can still own the foreground after a tray click.
+							// Enter keyboard mode only if there is no editor to preserve.
+							keyboard := command == "settings" || command == "search" || trayShow && platform.TrayOwnsFocus()
+							shell.requestShow(win, reposition, false, keyboard)
 							// Wake preparation retires temporary search from the previous presentation.
 							if command == "search" {
 								native.showSettings, native.showEmoji = false, false

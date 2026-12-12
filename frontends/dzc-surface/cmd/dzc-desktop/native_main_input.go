@@ -94,6 +94,14 @@ func (n *nativeMain) activateSelectedHistory() {
 	n.selectedAction(history.Paste)
 }
 
+// An inactive history pane leaves the current editor focused. An explicit action that
+// requires keyboard input or foreground-protected content can activate it.
+func (n *nativeMain) focusForInteraction() {
+	if n.shell != nil && n.shell.passivePointer && n.window != nil && n.window.IsVisible() && !n.window.IsFocused() {
+		n.window.Focus()
+	}
+}
+
 func (n *nativeMain) selectedAction(action history.RowAction) {
 	if row, ok := n.selectedEntry(); ok {
 		n.rowAction(row, n.history.Generation(), action)
@@ -311,6 +319,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 	ui.OnCleanup(clear)
 	actions := func() []controls.ContextAction {
 		if n.entryContext != menu {
+			n.focusForInteraction()
 			n.closeMenus()
 			n.entryContext = menu
 			n.hover.reset()

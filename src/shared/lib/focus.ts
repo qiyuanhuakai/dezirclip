@@ -1,9 +1,11 @@
 import { invoke } from "./desktopInvoke";
 
-export async function focusClipboardWindow(): Promise<void> {
-  await invoke("focus_clipboard_window");
-}
+let activationPending = false;
 
-export async function restoreLastFocus(): Promise<void> {
-  await invoke("restore_last_focus");
+export function requestMainEditorFocus() {
+  // WebView2 may report document focus while an external HWND still owns input.
+  // Let the native window decide whether activation is necessary.
+  if (activationPending) return;
+  activationPending = true;
+  void invoke("activate_window_focus").catch(console.error).finally(() => { activationPending = false; });
 }

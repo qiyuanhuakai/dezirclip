@@ -7,6 +7,7 @@ import { displayPath } from "../../utils/displayPath";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Download, Upload } from "lucide-react";
 import { ask, message, open, save } from "../../../../shared/desktop/dialog";
+import { requestMainEditorFocus } from "../../../../shared/lib/focus";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { desktopProfile } from "../../../../shared/desktop/profile";
 import { resolveBuiltinTheme } from "../../../../shared/lib/themeRuntime";
@@ -226,7 +227,7 @@ const DataSettingsGroup = ({ t, collapsed, onToggle, dataPath }: DataSettingsGro
         if (privateSession) setBackupDialog(null);
     }, [privateSession]);
     useEffect(() => {
-        if (backupDialog && !document.hasFocus()) void invoke("activate_window_focus").catch(console.error);
+        if (backupDialog) requestMainEditorFocus();
     }, [backupDialog]);
 
     const openBackup = (mode: "export" | "import") => {

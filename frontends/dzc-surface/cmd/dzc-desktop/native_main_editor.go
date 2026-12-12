@@ -46,6 +46,7 @@ func (n *nativeMain) addHistoryEntry(tag string) {
 	if !n.canOpenHistoryDialog() || n.showSettings || n.showEmoji {
 		return
 	}
+	n.focusForInteraction()
 	n.resetPreviewSelection()
 	ports := historyhost.BindEditor(n.library.reader())
 	n.editor = native.NewEntryEditor(entryedit.NewAddition(n.session, n.history.State(), tag, ports))
@@ -61,6 +62,7 @@ func (n *nativeMain) editHistoryEntry(row protocol.DesktopEntry, generation uint
 		n.notice = n.text("privacy_reveal_first")
 		return
 	}
+	n.focusForInteraction()
 	n.resetPreviewSelection()
 	session := n.session
 	ports := historyhost.BindEditor(n.library.reader())

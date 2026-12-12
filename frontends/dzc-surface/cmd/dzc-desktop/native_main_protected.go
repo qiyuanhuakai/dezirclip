@@ -101,6 +101,9 @@ func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, man
 	if n.session == nil || generation != n.history.Generation() || n.history.Failed() || n.mutating || !nativeConcealed(row) {
 		return
 	}
+	if manual {
+		n.focusForInteraction()
+	}
 	key := protectedRowKey(row)
 	focused := n.window != nil && platform.WindowFocused(n.window)
 	request, outcome := n.disclosure.Begin(n.session, key, n.protectionScope(generation), focused, manual)

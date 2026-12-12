@@ -196,7 +196,11 @@ func (p *Panel) drawLinear(kit uikit.Kit, scoped *controls.Kit, tokens theme.Tok
 				Transition: time.Duration(tokens.TransitionMs) * time.Millisecond}
 			input = scoped.SearchField(ui.Current(), p.visual.query, controls.SearchFieldOptions{Label: label, Placeholder: label})
 		}
-		input.AutoFocus()
+		if p.passivePointer {
+			input.OnPointer(func(event ui.PointerEvent) { platform.FocusEditablePointer(p.window, event) })
+		} else {
+			input.AutoFocus()
+		}
 		type queryState struct {
 			text      string
 			composing bool

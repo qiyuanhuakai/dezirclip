@@ -330,22 +330,13 @@ pub fn set_window_pinned(app_handle: AppHandle, state: State<'_, HistoryService>
     }
     if let Some(window) = app_handle.get_webview_window("main") {
         let _ = window.set_always_on_top(pinned);
-        let _ = window.set_focusable(false);
-        #[cfg(windows)]
-        {
-            use windows::Win32::Foundation::HWND;
-            use windows::Win32::UI::WindowsAndMessaging::{
-                GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
-            };
+        if !window.is_focused().unwrap_or(false) {
+            let _ = window.set_focusable(false);
+            #[cfg(windows)]
             if let Ok(hwnd) = window.hwnd() {
-                unsafe {
-                    let ex_style = GetWindowLongPtrW(HWND(hwnd.0), GWL_EXSTYLE);
-                    let _ = SetWindowLongPtrW(
-                        HWND(hwnd.0),
-                        GWL_EXSTYLE,
-                        ex_style | WS_EX_NOACTIVATE.0 as isize,
-                    );
-                }
+                use crate::infrastructure::windows_ext::WindowExt;
+                use windows::Win32::Foundation::HWND;
+                let _ = WindowExt::prevent_activation(HWND(hwnd.0));
             }
         }
     }

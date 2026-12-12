@@ -73,11 +73,15 @@ func restoreMainPosition(w *mygo.Window, docked bool) {
 	moveWindow.Call(w.NativeHandle(), 0, uintptr(point.X), uintptr(point.Y), 0, 0, 0x0001|0x0004|0x0010)
 }
 
-func showDockedMain(w *mygo.Window, bounds mygo.Rectangle) {
+func showDockedMain(w *mygo.Window, bounds mygo.Rectangle, active bool) {
 	// The saved Win32 frame uses physical pixels. Move it without resizing.
 	moveWindow.Call(w.NativeHandle(), 0, uintptr(bounds.X), uintptr(bounds.Y), 0, 0, 0x0001|0x0004|0x0010)
 	restoreMainPosition(w, true)
-	w.Show()
+	if active {
+		w.Show()
+	} else {
+		w.ShowInactive()
+	}
 }
 
 func readDockPointer() (mygo.Point, bool, bool) {

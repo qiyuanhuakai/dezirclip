@@ -135,8 +135,22 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       evidence.observed_hotkey_to_native_visible_ms = performance.now() - started;
       evidence.first_interactive_frame_measured = false; return evidence;
     };
+    const focusSurfaceSearch = async panel => {
+      await poll('Exact native search is exposed before pointer input', async () => {
+        const result = await native.request('accessibility', { pid: panel.pid });
+        return result.elements.some(item => item.name === 'Search…' && item.control_type === 'ControlType.Edit'
+          && item.enabled && !item.offscreen);
+      });
+      const click = await native.request('click-surface-control', { pid: panel.pid, panel_hwnd: panel.hwnd, role: 'search' });
+      const result = await poll('Explicit search click focuses the managed panel', async () => {
+        const observed = await native.request('observe');
+        return observed.foreground.hwnd === panel.hwnd && observed.foreground.pid === panel.pid ? observed : null;
+      });
+      return { click, observation: result };
+    };
     first = await stage('actual_hotkey_cold_native_show', () => activateAndShow());
     await stage('actual_escape_restores_target', async () => {
+      await focusSurfaceSearch(first);
       await native.request('keys', { role: 'surface', key: 'escape' });
       const observation = await poll('Escape hide and actual target foreground', async () => {
         const status = await bridge.invoke('get_quick_paste_surface_status'), observed = await native.request('observe');
@@ -148,13 +162,13 @@ export async function runSurfaceAcceptance(args, env = process.env) {
     for (let cycle = 0; cycle < 2; cycle++) await stage('warm_show_hide_reuse_' + (cycle + 1), async () => {
       const shown = await activateAndShow(first.pid); assert.equal(shown.hwnd, first.hwnd); assert.equal(shown.session_id, first.session_id);
       assert.equal(shown.creation_time_100ns, first.creation_time_100ns);
-      await native.request('keys', { role: 'surface', key: 'hotkey' });
+      await native.request('keys', { role: 'target', key: 'hotkey' });
       await poll('Actual hotkey hide', async () => !(await bridge.invoke('is_quick_paste_visible'))
         && !(await native.request('observe')).windows.some(w => w.pid === first.pid && w.visible));
       return shown;
     });
     await stage('external_blur_does_not_restore_previous_target', async () => {
-      await activateAndShow(first.pid);
+      await focusSurfaceSearch(await activateAndShow(first.pid));
       const alternate = await native.request('click-alternate');
       const result = await poll('External blur hides without taking focus back', async () => {
         const status = await bridge.invoke('get_quick_paste_surface_status'), observation = await native.request('observe');
@@ -166,7 +180,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       return { ...result, delayed, external_focus_preserved: true };
     });
     await stage('native_search_selection_and_real_target_paste', async () => {
-      await native.request('clear-target'); await activateAndShow(first.pid);
+      await native.request('clear-target'); await focusSurfaceSearch(await activateAndShow(first.pid));
       await native.request('keys', { role: 'surface', key: 'select-all' }); await native.request('keys', { role: 'surface', text: query });
       const accessibility = await poll('Actual accessible matching result', async () => {
         const result = await native.request('accessibility', { pid: first.pid });
@@ -199,6 +213,29 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       return { entry_id: id, actual_target_text: body, accessibility, observation_after: after,
         selection_to_target_text_ms: performance.now() - selectedAt, native_paste_attempts: 1, stored_record_retained: true };
     });
+    await stage('passive_native_pointer_selection_into_original_editor', async () => {
+      await native.request('clear-target');
+      const panel = await activateAndShow(first.pid);
+      await poll('Synthetic row is exposed for pointer selection', async () => {
+        const visible = await native.request('accessibility', { pid: panel.pid });
+        return visible.elements.some(item => item.name === body && item.control_type === 'ControlType.Button'
+          && item.enabled && !item.offscreen);
+      });
+      const click = await native.request('click-surface-control', {
+        pid: panel.pid, panel_hwnd: panel.hwnd, role: 'fixture-row', name: body,
+      });
+      const after = await poll('Pointer selection pastes exactly once into the original editor', async () => {
+        const target = await native.request('target-text');
+        if (target.text !== body || await bridge.invoke('is_quick_paste_visible')) return null;
+        assert.equal(target.target_focus.foreground_hwnd, target.target_focus.target_hwnd);
+        assert.equal(target.target_focus.own_thread_focus_hwnd, target.target_focus.edit_hwnd);
+        return target;
+      });
+      assert(!after.target_focus.messages.some(message => message.message === 0x0008 && message.hwnd === after.target_focus.edit_hwnd
+        && BigInt(message.observed_monotonic_ns) >= BigInt(click.input_monotonic_ns)),
+      'Selecting a row by pointer must never take the editor keyboard focus');
+      return { entry_id: id, click, after };
+    });
     await stage('protected_content_is_unavailable_and_not_consumed', async () => {
       const previous = first;
       await bridge.invoke('focus_clipboard_window');
@@ -221,6 +258,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       assert(before.some(item => item.id === protectedId && item.tags?.includes('sensitive')));
       await native.request('clear-target'); first = await activateAndShow();
       assert.notEqual(first.session_id, previous.session_id, 'Main revocation must create a fresh Surface session');
+      await focusSurfaceSearch(first);
       await native.request('keys', { role: 'surface', key: 'select-all' });
       await native.request('keys', { role: 'surface', text: protectedQuery });
       const accessibility = await poll('Actual restricted search has no protected result', async () => {
@@ -301,7 +339,7 @@ export async function runSurfaceAcceptance(args, env = process.env) {
         return !observed.windows.some(window => window.hwnd === tauri.panel.hwnd && window.visible) ? observed : null;
       });
       await native.request('activate-target'); await native.request('keys', { role: 'target', key: 'hotkey' });
-      const tauriWarm = await poll('Reused Tauri panel is visible and actually foreground', async () => {
+      const tauriWarm = await poll('Reused Tauri panel is visible while the editor remains foreground', async () => {
         if (!await bridge.invoke('is_quick_paste_visible')) return null;
         const observed = await native.request('observe');
         const panel = verifyNativeTauriPanel(observed, desktop.child.pid);
@@ -329,6 +367,49 @@ export async function runSurfaceAcceptance(args, env = process.env) {
       await bridge.invoke('hide_quick_paste'); await saveSetting('app.quick_paste_renderer', 'tauri');
       assert(!existsSync(helper)); renameSync(movedHelper, helper); movedHelper = null;
       assert.equal(regular(helper).sha256, proof.sha256); return result;
+    });
+    await stage('inactive_tauri_history_click_preserves_edit_and_search_takes_focus', async () => {
+      await bridge.invoke('set_window_pinned', { pinned: true });
+      await bridge.invoke('focus_clipboard_window');
+      const marker = 'Rename probe ' + token;
+      const item = await bridge.invoke('add_manual_item', { content: marker, contentType: 'text', tags: [],
+        expectedPrivacyEpoch: settingsState.privacy_epoch, expectedHostInstanceId: settingsState.service_instance_id, confirmPersistence: false });
+      assert(Number.isSafeInteger(item) && item !== 0);
+      const main = await poll('Original visible main window', async () => (await native.request('observe')).windows.find(
+        w => w.visible && w.pid === desktop.child.pid && w.title === 'DezirClip' && w.class_name === 'Tauri Window'));
+      const read = async expression => {
+        const result = await bridge.command('Runtime.evaluate', { expression, returnByValue: true });
+        if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+        return result.result?.value;
+      };
+      const clickControl = async (selector, expected) => {
+        const point = await poll('Visible unoccluded fixture control', () => read(`(() => {
+          const el = document.querySelector(${JSON.stringify(selector)});
+          if (!el || !el.textContent.includes(${JSON.stringify(expected)})) return null;
+          const box = el.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          if (!hit || !el.contains(hit) || hit.closest("button")) return null;
+          return { x: x / innerWidth, y: y / innerHeight };
+        })()`));
+        return native.request('click-main-control', { main_hwnd: main.hwnd, ...point });
+      };
+      await native.request('activate-target');
+      await native.request('clear-target');
+      const click = await clickControl('#clipboard-item-' + item + '[data-test-clipboard-item]', marker);
+      const after = await poll('Main row pastes the exact marker in the still-active editor', async () => {
+        const result = await native.request('target-text');
+        return result.text === marker ? result : null;
+      });
+      assert.equal(after.target_focus.foreground_hwnd, after.target_focus.target_hwnd);
+      assert.equal(after.target_focus.own_thread_focus_hwnd, after.target_focus.edit_hwnd);
+      assert(!after.target_focus.messages.some(m => m.message === 0x0008 && m.hwnd === after.target_focus.edit_hwnd
+        && BigInt(m.observed_monotonic_ns) >= BigInt(click.input_monotonic_ns)), 'The edit control cannot lose focus even briefly');
+      const search = await clickControl('[data-clipboard-search] input', '');
+      await poll('Explicit search receives both OS and DOM focus', async () =>
+        (await native.request('observe')).foreground.hwnd === main.hwnd &&
+        read('document.activeElement?.matches("[data-clipboard-search] input")'));
+      await bridge.invoke('set_window_pinned', { pinned: false });
+      return { click, after, search };
     });
     report.desktop_build_info_after = await bridge.invoke('get_build_info');
     assert.deepEqual(report.desktop_build_info_after, report.desktop_build_info_before);
@@ -361,9 +442,9 @@ export async function runSurfaceAcceptance(args, env = process.env) {
           } catch { return null; }
         });
       };
-      const escapeWithoutMain = async pid => {
-        await native.request('keys', { role: 'surface', key: 'escape' });
-        return poll('Native Escape hides and restores target without main', async () => {
+      const toggleWithoutMain = async pid => {
+        await native.request('keys', { role: 'target', key: 'hotkey' });
+        return poll('Native shortcut hides and preserves the target without main', async () => {
           const observed = await native.request('observe');
           verifyMainDestroyed(observed, desktop.child.pid, main[0].hwnd);
           return !observed.windows.some(window => window.pid === pid && window.visible)
@@ -371,10 +452,10 @@ export async function runSurfaceAcceptance(args, env = process.env) {
         });
       };
       const cold = await activateWithoutMain();
-      const coldHidden = await escapeWithoutMain(cold.pid);
+      const coldHidden = await toggleWithoutMain(cold.pid);
       const warm = await activateWithoutMain(cold.pid);
       assert.equal(warm.hwnd, cold.hwnd); assert.equal(warm.creation_time_100ns, cold.creation_time_100ns);
-      const warmHidden = await escapeWithoutMain(warm.pid);
+      const warmHidden = await toggleWithoutMain(warm.pid);
       assert.deepEqual(canarySnapshot(canary.directory), canary);
       return { original_main: main[0], destroyed, cold, coldHidden, warm, warmHidden,
         inspection: 'Independent actual Win32 process/window/foreground observations after the main CDP bridge was destroyed.' };

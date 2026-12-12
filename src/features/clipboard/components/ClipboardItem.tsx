@@ -8,6 +8,7 @@ import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
 import { lazy, Suspense, useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
 import { motion } from "framer-motion";
+import { requestMainEditorFocus } from "../../../shared/lib/focus";
 import { derivedCopySource, invoke } from "../../../shared/lib/desktopInvoke";
 import { startNativeFileDrag } from "../../../shared/lib/nativeFileDrag";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
@@ -714,8 +715,8 @@ const ClipboardItem = ({
         return () => setIgnoreBlurSafe(false);
     }, [menuOpen, privacyFeedbackPending, metadataActionPending]);
     useEffect(() => {
-        if (menuOpen && !document.hasFocus() && import.meta.env.MODE !== "mygo") {
-            void invoke("activate_window_focus").catch(() => undefined);
+        if (menuOpen && import.meta.env.MODE !== "mygo") {
+            requestMainEditorFocus();
         }
     }, [menuOpen]);
 
@@ -1032,12 +1033,7 @@ const ClipboardItem = ({
                                     setLocalTagInput(val);
                                     onTagInput(val);
                                 }}
-                                onMouseDown={() => {
-                                    invoke('activate_window_focus').catch(console.error);
-                                }}
-                                onFocus={() => {
-                                    invoke('activate_window_focus').catch(console.error);
-                                }}
+                                onFocus={requestMainEditorFocus}
                                 onChange={(e) => {
                                     const val = e.target.value;
                                     setLocalTagInput(val);
