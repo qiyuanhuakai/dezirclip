@@ -600,6 +600,13 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 				return fmt.Errorf("submenu trigger absent: %s", label)
 			}
 			if g.state == "privacy" {
+				// Pointer-opened menus may start without a focused row.
+				if !tester.Focused("Copy") {
+					tester.Key(0, ui.KeyDown)
+				}
+				if !tester.Focused("Copy") {
+					return fmt.Errorf("keyboard did not reach the first context action")
+				}
 				tester.Key(0, ui.KeyDown)
 				tester.Key(0, ui.KeyDown)
 				tester.Key(0, ui.KeyRight)
