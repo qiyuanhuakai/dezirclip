@@ -3246,8 +3246,31 @@ try {
 
   await page.setViewportSize({ width: 380, height: 500 });
   const updateUrl = new URL(server.resolvedUrls.local[0]);
-  const openUpdateDialog = async () => {
+  // v0.2.0 desktop measurements. Reuse the existing theme/mode visits so
+  // removing a theme sheet cannot silently revert these controls to Retro.
+  const characterBorders = {
+    retro: ["2px", "0px", "3px", "0px"],
+    mica: ["1px", "6px", "1px", "10px"],
+    acrylic: ["1px", "6px", "1px", "10px"],
+    macos: ["2px", "9px", "1px", "10px"],
+    "liquid-glass": ["2px", "9px", "1px", "10px"],
+    scifi: ["1px", "9px", "1px", "10px"],
+  };
+  const openUpdateDialog = async (theme) => {
     await page.goto(updateUrl.href);
+    if (theme) {
+      await page.getByTitle("Stickers", { exact: true }).click();
+      await characterSearch.waitFor({ timeout: 5000 });
+      const borders = await emoji.evaluate(panel => {
+        const frame = node => {
+          const style = getComputedStyle(node);
+          return [style.borderTopWidth, style.borderTopLeftRadius];
+        };
+        return [...frame(panel.querySelector('[role="tab"][aria-selected="true"]')), ...frame(panel.querySelector("input"))];
+      });
+      assert.deepEqual(borders, characterBorders[theme], updateUrl.search);
+      await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+    }
     await settings.click();
     await page.locator(".about-settings-group").getByRole("button", { name: "About", exact: true }).click();
     await page.getByRole("button", { name: "Check now", exact: true }).press("Enter");
@@ -3263,7 +3286,7 @@ try {
     for (const mode of ["light", "dark"]) {
       updateUrl.searchParams.set("update-theme", theme);
       updateUrl.searchParams.set("update-mode", mode);
-      await openUpdateDialog();
+      await openUpdateDialog(theme);
       assert.deepEqual(await updateConfirmation.evaluate(dialog => {
         const scope = dialog.closest("[data-deziro-theme]");
         const bounds = dialog.getBoundingClientRect();
