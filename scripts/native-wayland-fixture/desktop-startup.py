@@ -446,11 +446,13 @@ def check_privacy_session(resident, executable, database, trace, pointer, portal
 def check_quick_copy(resident, executable, trace, pointer, env, text):
     def open_action(label):
         role = Atspi.Role.PUSH_BUTTON if executable == "dezirclip" else None
-        control = wait(resident, lambda: visible_control(label, exact=True, include_offscreen=True, role=role),
-                       f"{executable} did not expose {label}")
+        def resolve():
+            return visible_control(label, exact=True, include_offscreen=True, role=role)
+
+        control = wait(resident, resolve, f"{executable} did not expose {label}")
         activated = activate_control(control, trace, pointer)
         if not activated and executable == "dzc-desktop" and label == "Open Quick Paste":
-            activated = activate_native_keyboard(control, env)
+            activated = activate_native_keyboard(resolve, env)
         if not activated:
             raise RuntimeError(f"{executable} did not accept {label}")
 
@@ -688,20 +690,28 @@ def activate_mapped_native(resident, label, trace, pointer, *, ring_rect=None):
     return wait(resident, try_activate, f"Missing mapped native action: {label}")
 
 
-def activate_native_keyboard(node, env, *, resolve=None):
+def activate_native_keyboard(resolve, env):
     # Some controls inside scroll views can be reached by keyboard even when
     # their virtual geometry cannot identify an exposed pointer target.
     keyboard_env = {**env, "WAYLAND_DEBUG": ""}
     keyboard = subprocess.Popen(["/fixture/wtype", "-s", "45000"], env=keyboard_env)
     try:
         for _ in range(64):
-            if resolve is not None:
+            # A refresh or tab traversal can replace the original accessible.
+            # Resolve the same control again before deciding to send Return.
+            try:
                 node = resolve()
-                if node is None:
-                    time.sleep(.05)
-                    continue
-            node.clear_cache()
-            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                if node is not None:
+                    node.clear_cache()
+                    focused = node.get_state_set().contains(Atspi.StateType.FOCUSED)
+            except GLib.Error as error:
+                if not retired_accessible(error):
+                    raise
+                node = None
+            if node is None:
+                time.sleep(.05)
+                continue
+            if focused:
                 subprocess.run(["/fixture/wtype", "-s", "120", "-k", "Return", "-s", "220"],
                                env=keyboard_env, check=True, timeout=5)
                 return True
@@ -1243,7 +1253,7 @@ def activate_ocr_toggle(resident, toggle, ready_toggle, trace, pointer, env):
         time.sleep(.1)
     # A clipped virtual control may only be reachable by keyboard. Tab can
     # scroll the viewport and replace the accessible again before Return.
-    return activate_native_keyboard(toggle, env, resolve=ready_toggle)
+    return activate_native_keyboard(ready_toggle, env)
 
 
 def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
@@ -2069,7 +2079,7 @@ def check_profile_migration(executable, pointer):
 
             button = wait(resident, sensitive_button, f"{executable} did not expose {labels}")
             if root is None and native_component(button):
-                activated = activate_native_keyboard(button, env)
+                activated = activate_native_keyboard(sensitive_button, env)
             else:
                 activated = activate_control(button, trace, pointer)
             if not activated:

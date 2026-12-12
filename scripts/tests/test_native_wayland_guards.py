@@ -149,6 +149,17 @@ class NativeWaylandGuards(unittest.TestCase):
         self.assertEqual(startup.click_native_control.call_args_list, [
             mock.call(node, "trace", "pointer", origin=full[:2]) for node in (stale, live)])
 
+    def test_native_keyboard_only_activates_the_live_focused_control_once(self):
+        startup = self.load_startup()
+        old, new = mock.Mock(), mock.Mock()
+        old.get_state_set.return_value.contains.return_value = False
+        new.get_state_set.return_value.contains.return_value = True
+        resolve = mock.Mock(side_effect=[old, None, new])
+        with mock.patch.object(startup, "subprocess") as commands:
+            self.assertTrue(startup.activate_native_keyboard(resolve, {}))
+        self.assertEqual([call.args[0][4] for call in commands.run.call_args_list], ["Tab", "Return"])
+        commands.Popen.return_value.terminate.assert_called_once()
+
     def test_ocr_toggle_rechecks_position_before_switching_to_keyboard(self):
         startup = self.load_startup()
         resident = mock.Mock()
@@ -166,7 +177,7 @@ class NativeWaylandGuards(unittest.TestCase):
         startup.history_origin = mock.Mock(return_value=(10, 20))
         startup.click_native_control = mock.Mock(return_value=False)
         self.assertTrue(startup.activate_ocr_toggle(*args))
-        startup.activate_native_keyboard.assert_called_once_with("new", {}, resolve=resolve)
+        startup.activate_native_keyboard.assert_called_once_with(resolve, {})
 
     def test_retired_ocr_control_requires_reacquisition_and_a_live_desktop(self):
         startup = self.load_startup()
