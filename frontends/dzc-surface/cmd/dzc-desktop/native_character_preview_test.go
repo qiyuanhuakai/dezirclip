@@ -27,16 +27,17 @@ func TestCharacterFlagPreviews(t *testing.T) {
 }
 
 func TestCharacterSymbolPreviewKeepsOriginalText(t *testing.T) {
-	entries := []patterns.CharacterChoice{
-		{Value: "\U0001D11E", Name: "Musical Symbol G Clef"},
-		{Value: "\U0001CC00", Name: "Up-pointing Go-kart"},
-	}
-	browse := previewCharacterChoices(entries, "symbols", false)
-	if len(browse) != 1 || browse[0].Value != entries[0].Value || browse[0].Preview.Font == "" {
-		t.Fatalf("unexpected browsable symbols: %+v", browse)
-	}
-	results := previewCharacterChoices(entries, "symbols", true)
-	if len(results) != 2 || results[1].Value != entries[1].Value || results[1].Preview.Code != "U+1CC00" {
-		t.Fatalf("search failed to preserve the original symbol: %+v", results)
+	for _,group:=range searchCharacters("symbols","") {
+		entries:=make([]patterns.CharacterChoice,len(group.Entries))
+		for i,entry:=range group.Entries { entries[i]=patterns.CharacterChoice{Value:entry.Value} }
+		for _,searching:=range []bool{false,true} {
+			results:=previewCharacterChoices(entries,"symbols",searching)
+			if len(results)!=len(entries) { t.Fatalf("missing glyphs in %s", group.ID) }
+			for i,entry:=range entries {
+				if results[i].Value!=entry.Value || results[i].Preview==nil || results[i].Preview.Font=="" {
+					t.Fatalf("no offline glyph for %q",entry.Value)
+				}
+			}
+		}
 	}
 }

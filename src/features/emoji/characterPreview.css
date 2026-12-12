@@ -21,3 +21,15 @@
   src: url("../../../assets/catalogs/character-previews/text.ttf") format("truetype");
   font-display: block;
 }
+
+@font-face {
+  font-family: "DezirClip Basic Preview";
+  src: url("../../../assets/catalogs/character-previews/basic.otf") format("opentype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "DezirClip Extended Preview";
+  src: url("../../../assets/catalogs/character-previews/extended.otf") format("opentype");
+  font-display: block;
+}

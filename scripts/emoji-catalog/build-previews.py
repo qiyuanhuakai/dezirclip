@@ -1,4 +1,5 @@
 """Build offline Unicode previews for both renderers from pinned artwork and fonts."""
+import hashlib
 import io
 import json
 import tarfile
@@ -19,6 +20,11 @@ FONTS = (
     ("Music", "notomusic", "NotoMusic-Regular.ttf"),
     ("Math", "notosansmath", "NotoSansMath-Regular.ttf"),
     ("Text", "notosans", "NotoSans%5Bwdth%2Cwght%5D.ttf"),
+)
+UNIFONT = "17.0.03"
+FALLBACK = (
+    ("Basic", "unifont", "26071c5a97533cefdcbc6b0645e7ee279413049079f09f592b26916ca6c21bf5"),
+    ("Extended", "unifont_upper", "fa308674dacccda2e7a3fbebf2597cad07fe5a722c89ccad416d06f1dbe054d1"),
 )
 COLUMNS, TILE = 16, 48
 
@@ -54,6 +60,57 @@ def build_flags(values):
     atlas.save(OUTPUT / "flags.png", optimize=True)
 
 
+def preview_subset(font, label, points):
+    chars = points.intersection(font.getBestCmap())
+    points.difference_update(chars)
+    options = subset.Options()
+    options.name_IDs = ["*"]
+    crop = subset.Subsetter(options=options)
+    crop.populate(unicodes=chars)
+    crop.subset(font)
+    family = f"DezirClip {label} Preview"
+    internal_name = family.replace(" ", "")
+    names = font["name"]
+    for name_id, value in {
+        1: family, 2: "Regular", 3: internal_name + "-Regular",
+        4: family, 6: internal_name, 16: family, 17: "Regular",
+    }.items():
+        names.removeNames(nameID=name_id)
+        names.setName(value, name_id, 3, 1, 0x409)
+        names.setName(value, name_id, 1, 0, 0)
+    for name_id in (18, 20, 21, 22, 25):
+        names.removeNames(nameID=name_id)
+    asset = label.lower() + (".otf" if "CFF " in font else ".ttf")
+    if "CFF " in font:
+        cff = font["CFF "].cff
+        cff.fontNames[0] = internal_name + "-Regular"
+        cff.topDictIndex[0].FamilyName = family
+        cff.topDictIndex[0].FullName = family
+    font.recalcTimestamp = False
+    font.save(OUTPUT / asset)
+    return {"asset": asset, "family": family, "characters": "".join(map(chr, sorted(chars)))}
+
+
+def fallback_fonts(points):
+    # Only fill gaps left by the proportional Noto fonts.
+    manifest = []
+    for label, stem, digest in FALLBACK:
+        data = download(f"https://unifoundry.com/pub/unifont/unifont-{UNIFONT}/font-builds/{stem}-{UNIFONT}.otf")
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError(f"Unexpected font digest for {stem}")
+        font = TTFont(io.BytesIO(data))
+        if not points.intersection(font.getBestCmap()):
+            continue
+        notice = font["name"].getDebugName(0)
+        manifest.append(preview_subset(font, label, points))
+        # Preserve the upstream attribution with the same SIL OFL 1.1 terms.
+        terms = (OUTPUT / "TEXT-OFL.txt").read_text(encoding="utf-8").split("\n\n", 1)[1]
+        write_license(f"{label.upper()}-OFL.txt", (notice + "\n\n" + terms).encode("utf-8"))
+    if points:
+        raise ValueError(f"Missing previews for {len(points)} symbols")
+    return manifest
+
+
 def build_fonts(points):
     manifest = []
     for label, directory, filename in FONTS:
@@ -61,30 +118,9 @@ def build_fonts(points):
         font = TTFont(io.BytesIO(download(f"{base}/{filename}")))
         if "fvar" in font:
             font = instantiateVariableFont(font, {axis.axisTag: axis.defaultValue for axis in font["fvar"].axes})
-        chars = points.intersection(font.getBestCmap())
-        options = subset.Options()
-        options.name_IDs = ["*"]
-        crop = subset.Subsetter(options=options)
-        crop.populate(unicodes=chars)
-        crop.subset(font)
-        family = f"DezirClip {label} Preview"
-        internal_name = family.replace(" ", "")
-        names = font["name"]
-        for name_id, value in {
-            1: family, 2: "Regular", 3: internal_name + "-Regular",
-            4: family, 6: internal_name, 16: family, 17: "Regular",
-        }.items():
-            names.removeNames(nameID=name_id)
-            names.setName(value, name_id, 3, 1, 0x409)
-            names.setName(value, name_id, 1, 0, 0)
-        for name_id in (18, 20, 21, 22, 25):
-            names.removeNames(nameID=name_id)
-        asset = label.lower() + ".ttf"
-        font.recalcTimestamp = False
-        font.save(OUTPUT / asset)
+        manifest.append(preview_subset(font, label, points))
         write_license(f"{label.upper()}-OFL.txt", download(f"{base}/OFL.txt"))
-        manifest.append({"asset": asset, "family": family, "characters": "".join(map(chr, sorted(chars)))})
-        points.difference_update(chars)
+    manifest.extend(fallback_fonts(points))
     return manifest
 
 

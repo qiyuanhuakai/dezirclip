@@ -19,10 +19,11 @@ describe("character previews", () => {
     }
   });
 
-  it("keeps symbols with unavailable glyphs in search", () => {
+  it("has offline previews for every catalog symbol, including search results", () => {
     const value = "\u{1CC00}";
-    expect(hasSymbolPreview(value)).toBe(false);
-    expect(symbolPreview(value)).toEqual({ type: "code", code: "U+1CC00" });
+    const symbols = catalogData.symbols.flatMap(group => group.entries.map(entry => entry.value));
+    expect(symbols.filter(symbol => !hasSymbolPreview(symbol))).toEqual([]);
+    for (const glyph of ["「", "」", value]) expect(symbolPreview(glyph).type).toBe("font");
     const matches = searchCharacters("symbols", "U+1CC00").flatMap(group => group.entries);
     expect(matches.some(entry => entry.value === value)).toBe(true);
   });
