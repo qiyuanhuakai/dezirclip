@@ -428,7 +428,7 @@ function Test-ResidentPanel($Resident, [string]$Shortcut, [string]$Title, $Edito
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Independent editor did not regain foreground'
     [Windows.Forms.SendKeys]::SendWait($Shortcut)
-    if ($Shortcut -eq '^+v') {
+    if ($Shortcut -eq '^+v' -and !$LegacyCloseAfterPaste) {
         $panel = Get-ResidentPanel $Resident $Title $Form.Handle
         if (!$Editor.Focused) { throw 'Quick Paste took keyboard focus from the editor' }
         Focus-QuickPasteSearch $panel
@@ -1844,15 +1844,21 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Write-Output 'Verified native buttons copy the full display and present the resident region selector'
         return
     }
-    $form.Activate()
-    $null = $edit.Focus()
-    $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Paste target did not acquire focus after showing the library'
-    $losses = $edit.FocusLosses
+    if ($LegacyCloseAfterPaste) {
+        # The pinned alpha.9 installer activates its WebView and Quick Paste.
+        # Check that it restores the original editor after pasting.
+        $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $main.MainWindowHandle } 'Legacy WebView did not activate before paste'
+    } else {
+        $form.Activate()
+        $null = $edit.Focus()
+        $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Paste target did not acquire focus after showing the library'
+        $losses = $edit.FocusLosses
+    }
     Click-Control $main (Get-ControlPoint $root $marker)
     $null = Wait-Until {
         $edit.Text -ceq $marker -and $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle
     } 'Click did not paste the exact history text into the original editor'
-    if ($edit.FocusLosses -ne $losses) { throw 'Clicking the history row interrupted external editing' }
+    if (!$LegacyCloseAfterPaste -and $edit.FocusLosses -ne $losses) { throw 'Clicking the history row interrupted external editing' }
     $clipboardSequence = [MyGoInput]::GetClipboardSequenceNumber()
     $null = Wait-Until { [MyGoInput]::CheckClipboardText($marker, $clipboardSequence, $form.Handle) } 'Clipboard remained locked after delivery' 3
     if (!$LegacyCloseAfterPaste) {
