@@ -8,6 +8,18 @@
 
 **设计文档的基线：** `7cd1d8fcac516b62fea3e9b07fe2c5c10fb0ac0a`。本次重核与 R5d 相关的 Go/React 控制器、应用层、事件运行时、生成入口和测试挂接；不是一次 alpha.4 全量发布审查。
 
+## Deziro UI 与桌面端候选验收（2026-12-12，北京时间）
+
+- MyGo Native 的主程序、组件对照页和测试都已移除对 `ui-native/uikit` 的直接导入及
+  `Preset.Kit` 调用。内置主题走独立的组件接口，导入的 CSS 经兼容适配器加载。
+  最后一轮接口迁移在 Windows 和 WSL 上分别对照了 264 个组件状态和 384 个设置状态的像素与辅助功能树。
+- 普通卡片的来源图标异步到达后只更新图标区域。八个设置分区覆盖展开、正文和页脚的滚动，
+  侧栏可以先滚动自身，到边界后再交给正文。六种主题的明暗两种模式、三种窗口宽度合计模拟了
+  17,712 次可滚动区域的滚轮输入。测试使用合成图像与输入，系统图标是否可用仍取决于来源应用。
+- Tauri 的内置控件以 v0.2.0 为外观回归基线。仍在使用的 Web 样式入口和旧 CSS 主题须保持可用。
+  组件库旧入口的破坏性移除、Windows 讲述人对按钮的朗读和 GTK 异步剪贴板生命周期仍需单独验收。
+  详见[迁移记录](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/g7-consumer-acceptance.md)与[实机边界](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/verification.md#implementation-status)。
+
 ## 当前验收快照（2026-12-08，北京时间）
 
 | 范围 | 已核验 | 仍待核验 |
