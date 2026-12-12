@@ -619,6 +619,10 @@ mod linux_owner;
 
 #[cfg(test)]
 mod tests {
+    // BoundExport registers leases in the process-wide ACTIVE list. A test
+    // calling revoke() would otherwise close another test's live attachment.
+    static BOUND_EXPORTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[cfg(target_os = "windows")]
     #[test]
     fn attachment_reader_can_deny_write_and_delete_sharing() {
@@ -684,6 +688,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn named_email_export_revokes_duplicate_names_without_affecting_existing_readers() {
+        let _leases = BOUND_EXPORTS.lock().unwrap();
         use dzc_core::api::{HistoryService, PrivacySessionCommand, SensitiveAccess};
         use std::os::unix::fs::PermissionsExt;
 
@@ -784,6 +789,7 @@ mod tests {
     }
     #[test]
     fn external_editor_reads_the_bound_handle_and_revoke_stops_following_it() {
+        let _leases = BOUND_EXPORTS.lock().unwrap();
         use dzc_core::api::{
             HistoryService, PrivacySessionCommand, SensitiveAccess,
         };
