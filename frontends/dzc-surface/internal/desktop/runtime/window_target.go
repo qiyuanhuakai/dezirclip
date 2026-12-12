@@ -128,7 +128,22 @@ func (t *WindowTarget) ForegroundSelection(hwnd uintptr, foreground func() uintp
 		if err := host.Call(ctx, protocol.MethodDesktopPasteTarget, scope, "QueueTarget", &target); err != nil {
 			return err
 		}
-		if target.Windows == nil || target.Windows.Hwnd != strconv.FormatUint(uint64(hwnd), 10) ||
+		if target.X11 != nil && target.Windows == nil && target.Wayland == nil {
+			// Capture only the current X11 focus, never the previous window.
+			// The Host verifies its owner and consumes the capture once.
+			if uintptr(*target.X11) != hwnd || foreground() != hwnd {
+				return errForegroundChanged
+			}
+			var captured protocol.OperationResult
+			if err := host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{}, "OperationResult", &captured); err != nil {
+				return err
+			}
+			if !captured.Performed || foreground() != hwnd || t.generation.Load() != generation+1 {
+				return errForegroundChanged
+			}
+			return host.PasteWindowSelection(ctx, params)
+		}
+		if target.Windows == nil || target.X11 != nil || target.Wayland != nil || target.Windows.Hwnd != strconv.FormatUint(uint64(hwnd), 10) ||
 			foreground() != hwnd || t.generation.Load() != generation+1 {
 			return errForegroundChanged
 		}

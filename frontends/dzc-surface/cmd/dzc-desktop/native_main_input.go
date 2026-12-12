@@ -93,7 +93,7 @@ func (n *nativeMain) activateSelectedHistory() {
 	n.selectedAction(history.Paste)
 }
 
-// The history pane remains passive on Windows. An explicit action that
+// An inactive history pane leaves the current editor focused. An explicit action that
 // requires keyboard input or foreground-protected content can activate it.
 func (n *nativeMain) focusForInteraction() {
 	if n.shell != nil && n.shell.passivePointer && n.window != nil && n.window.IsVisible() && !n.window.IsFocused() {

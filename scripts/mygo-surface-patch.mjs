@@ -280,6 +280,13 @@ func (w *window) panelTakeFocus(id uint64, allow bool) {
 
 func (w *window) SetPassivePanel() bool {
 	w.passivePanel = w.b.onX11 || w.layer
+	if w.b.onX11 && w.panelEditing {
+		w.panelEditing = false
+		if id := w.xid(); id != 0 {
+			w.panelTakeFocus(id, false)
+			xSetInput(id, false)
+		}
+	}
 	return w.passivePanel
 }
 

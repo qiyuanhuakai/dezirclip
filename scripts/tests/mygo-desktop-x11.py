@@ -1962,9 +1962,13 @@ def visible_quick_panel(pid):
 
 
 def quick_panel_rect(Atspi, item, pid):
-    from gi.repository import Gdk, GdkX11
     xid = visible_quick_panel(pid)
     assert xid
+    return x11_control_rect(Atspi, item, xid)
+
+
+def x11_control_rect(Atspi, item, xid):
+    from gi.repository import Gdk, GdkX11
     panel = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), xid)
     _, x, y = panel.get_origin()
     rect = Atspi.Component.get_extents(item, Atspi.CoordType.WINDOW)
@@ -1996,7 +2000,7 @@ def check_quick_paste_picker(desktop):
     gi.require_version('Gtk', '3.0')
     gi.require_version('Gdk', '3.0')
     gi.require_version('Atspi', '2.0')
-    from gi.repository import Atspi, Gdk, Gtk
+    from gi.repository import Atspi, Gdk, GLib, Gtk
 
     cli = desktop.with_name('dzc')
     query = 'picker' + secrets.token_hex(5)
@@ -2006,7 +2010,7 @@ def check_quick_paste_picker(desktop):
         subprocess.run([cli, 'add', value], check=True, stdout=subprocess.DEVNULL)
     with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
-            ('app.silent_start', 'true'), ('app.quick_paste_enabled', 'true'),
+            ('app.silent_start', 'true'), ('app.quick_paste_enabled', 'true'), ('app.window_pinned', 'true'),
             ('app.quick_paste_hotkey', 'Ctrl+Shift+V'), ('app.quick_paste_layout', 'list'),
             ('app.hotkey', 'Ctrl+Shift+F8'), ('app.update_auto_check', 'false'),
         ])
@@ -2023,7 +2027,12 @@ def check_quick_paste_picker(desktop):
             while Gtk.events_pending():
                 Gtk.main_iteration_do(False)
             assert resident.poll() is None, 'Native resident exited'
-            result = check()
+            try:
+                result = check()
+            except GLib.Error as error:
+                if not any(part in str(error) for part in ('No such interface', 'UnknownObject', 'does not exist at path')):
+                    raise
+                result = None
             if result:
                 return result
             time.sleep(.04)
@@ -2095,6 +2104,43 @@ def check_quick_paste_picker(desktop):
         wait(lambda: editor.get_text() == target and window.is_active(), 'Pointer selection did not paste into the original editor')
         assert not visible_main_window(resident.pid, desktop), 'Quick Paste opened the main window'
         print('Verified native Quick Paste search, keyboard selection and pointer click in the original GTK editor', flush=True)
+        shortcut(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8)
+        main = wait(lambda: visible_main_window(resident.pid, desktop), 'MyGo main did not appear')
+        def main_control(search=False):
+            for node, name, interfaces, text in mygo_nodes(Atspi, desktop):
+                if node.get_process_id() == resident.pid or not node.get_state_set().contains(Atspi.StateType.SHOWING):
+                    continue
+                if search:
+                    if node.get_role() not in (Atspi.Role.TEXT, Atspi.Role.ENTRY) or 'Text' not in interfaces:
+                        continue
+                elif decoy not in name and decoy not in text:
+                    continue
+                rect = x11_control_rect(Atspi, node, main)
+                if rect.width > 0 and rect.height > 0:
+                    return rect
+
+        wait(main_control, 'No native main row')
+        alternate = Gtk.Window(title='Second independent editor')
+        other = Gtk.Entry()
+        alternate.add(other)
+        alternate.move(12, 12)
+        alternate.show_all()
+        alternate.present()
+        other.grab_focus()
+        wait(lambda: alternate.is_active() and other.has_focus(), 'Second editor not focused')
+        losses.clear()
+        other.connect('focus-out-event', lambda *_: losses.append(True))
+        row = wait(main_control, 'Main row disappeared after changing targets')
+        assert Atspi.generate_mouse_event(row.x + row.width // 2, row.y + row.height // 2, 'b1c')
+        wait(lambda: other.get_text() == decoy, f'Pinned row missed second editor: {row.x} {row.y} {row.width} {row.height}')
+        assert not losses and alternate.is_active() and editor.get_text() == target
+        search = wait(lambda: main_control(True), 'Pinned main search not exposed')
+        assert Atspi.generate_mouse_event(search.x + search.width // 2, search.y + search.height // 2, 'b1c')
+        wait(lambda: not alternate.is_active(), 'Main search did not take focus')
+        shortcut(Gdk.KEY_z)
+        wait(lambda: focused_query('z'), 'Main search did not receive typing')
+        alternate.destroy()
+        print('Verified inactive pinned history targets the new editor without blur and search takes input', flush=True)
     finally:
         window.destroy()
         with observed_service_cleanup(cli):

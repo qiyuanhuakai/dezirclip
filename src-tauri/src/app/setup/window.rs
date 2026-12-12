@@ -143,6 +143,10 @@ pub fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                     let _ = window.set_focusable(false);
                     let _ = WindowExt::prevent_activation(HWND(hwnd.0));
                 }
+                #[cfg(target_os = "linux")]
+                if !dzc_platform::runtime::is_native_wayland() && !window.is_focused().unwrap_or(true) {
+                    let _ = window.set_focusable(false);
+                }
                 handle_blur(window);
             }
         }

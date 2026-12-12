@@ -26,6 +26,7 @@ type DesktopShell struct {
 	refreshMemory      func()
 	nativePrepare      func(uint64)
 	passivePointer     bool
+	passiveReveal      bool
 	focusOnResume      bool
 	keepMainAlive      func() bool
 	idleCloseDelay     func() (time.Duration, bool)

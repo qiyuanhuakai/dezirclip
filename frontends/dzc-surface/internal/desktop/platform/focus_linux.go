@@ -9,7 +9,35 @@ import (
 
 func TrayOwnsFocus() bool { return false }
 
-func ExternalForeground() uintptr { return 0 }
+var x11InputFocus = sync.OnceValue(func() func(uintptr, *uint64, *int32) int32 {
+	var get func(uintptr, *uint64, *int32) int32
+	if !bindNativeSymbols(x11Library(), nativeBinding{"XGetInputFocus", &get}) {
+		return nil
+	}
+	return get
+})
+
+// The X11 keyboard destination can be a child of _NET_ACTIVE_WINDOW.
+// Match the exact XID observed by the Host, even for nested editors.
+func ExternalForeground(w *mygo.Window) uintptr {
+	var focus uint64
+	mygo.RunOnMain(func() {
+		gtk, x11, get := gtk4Window(), x11Gdk(), x11InputFocus()
+		if w == nil || w.IsDestroyed() || gtk == nil || x11 == nil || get == nil {
+			return
+		}
+		surface := gtk.nativeSurface(w.NativeHandle())
+		if surface == 0 {
+			return
+		}
+		connection, root := x11.connection(gtk.surfaceDisplay(surface))
+		var revert int32
+		if connection == 0 || get(connection, &focus, &revert) == 0 || focus <= 1 || focus == root || focus == x11.xid(surface) {
+			focus = 0
+		}
+	})
+	return uintptr(focus)
+}
 
 // A resident's X11 keyboard grab temporarily clears the renderer's GTK
 // active flag. The window manager's active window remains stable.

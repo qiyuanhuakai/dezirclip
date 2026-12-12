@@ -39,7 +39,7 @@ func WindowFocused(w *mygo.Window) bool { return w.IsFocused() }
 
 // ExternalForeground is a local observation used only to reject a changed
 // selection. The Host supplies and validates the full window identity.
-func ExternalForeground() uintptr {
+func ExternalForeground(_ *mygo.Window) uintptr {
 	hwnd, _, _ := getForegroundWindow.Call()
 	if hwnd == 0 {
 		return 0

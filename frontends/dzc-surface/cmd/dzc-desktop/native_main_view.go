@@ -593,6 +593,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 	if passivePointer {
 		var pressed bool
 		var foreground uintptr
+		current := func() uintptr { return platform.ExternalForeground(n.window) }
 		card.OnPointer(func(event ui.PointerEvent) {
 			if event.Button != 0 {
 				return
@@ -600,10 +601,12 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 			switch event.Kind {
 			case ui.PointerPress:
 				pressed = !platform.WindowFocused(n.window)
-				foreground = platform.ExternalForeground()
+				if pressed {
+					foreground = current()
+				}
 			case ui.PointerRelease:
 				if pressed {
-					pasteForeground = n.actions.target.ForegroundSelection(foreground, platform.ExternalForeground)
+					pasteForeground = n.actions.target.ForegroundSelection(foreground, current)
 					// The card's click follows this release in the same input turn.
 					c.Post(func() { pasteForeground = nil })
 				}

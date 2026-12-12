@@ -244,7 +244,8 @@ func run() error {
 		options.Content = ui.View(native.view)
 		win := mygo.NewWindow(options)
 		native.window = win
-		shell.passivePointer = platform.EnablePassivePointer(win)
+		shell.passiveReveal = platform.EnablePassivePointer(win)
+		shell.passivePointer = shell.passiveReveal || !platform.NativeWayland() && platform.EnablePassivePanel(win)
 		if platform.NativeWayland() {
 			go func() {
 				probe, cancel := context.WithTimeout(ctx, 4*time.Second)
@@ -307,8 +308,12 @@ func run() error {
 				win.Invalidate()
 			}
 			focusChanged.Emit(win, false)
-			// X11 passive shortcut grabs briefly blur GTK without switching apps.
-			// Only an actual active-window loss cancels the native recording.
+			// GTK can report blur before the WM publishes _NET_ACTIVE_WINDOW.
+			// Disable click activation now, without revoking keyboard focus.
+			if shell.passivePointer && !shell.passiveReveal {
+				platform.EnablePassivePanel(win)
+			}
+			// A passive shortcut grab alone must not cancel recording.
 			if !platform.WindowFocused(win) {
 				if native.shortcut != nil {
 					native.cancelShortcut()
@@ -505,7 +510,7 @@ func run() error {
 					mygo.RunOnMain(func() { win.Close() })
 					continue
 				}
-				if command == "toggle" && (platform.WindowFocused(win) || shell.passivePointer && win.IsVisible()) {
+				if command == "toggle" && (platform.WindowFocused(win) || shell.passiveReveal && win.IsVisible()) {
 					mygo.RunOnMain(func() { shell.hideMain(win) })
 					continue
 				}

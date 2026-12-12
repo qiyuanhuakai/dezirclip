@@ -108,6 +108,7 @@ func TestWindowTargetDoesNotRetryAfterDispatchFailure(t *testing.T) {
 type foregroundTestHost struct {
 	testWindowTargetHost
 	target          protocol.WindowsPasteTarget
+	xid             *uint32
 	paste           protocol.DesktopCopyParams
 	lookups, pastes int
 	afterLookup     func()
@@ -117,7 +118,11 @@ func (h *foregroundTestHost) Call(ctx context.Context, method protocol.Method, p
 	switch method {
 	case protocol.MethodDesktopPasteTarget:
 		h.lookups++
-		dst.(*protocol.QueueTarget).Windows = &h.target
+		if h.xid != nil {
+			dst.(*protocol.QueueTarget).X11 = h.xid
+		} else {
+			dst.(*protocol.QueueTarget).Windows = &h.target
+		}
 		if h.afterLookup != nil {
 			h.afterLookup()
 		}
@@ -129,6 +134,39 @@ func (h *foregroundTestHost) Call(ctx context.Context, method protocol.Method, p
 		return nil
 	default:
 		return h.testWindowTargetHost.Call(ctx, method, params, schema, dst)
+	}
+}
+
+func TestPassiveX11SelectionRequiresSameInputWindowThroughCapture(t *testing.T) {
+	for _, scenario := range []struct {
+		name     string
+		reported uint32
+		change   bool
+		want     int
+	}{
+		{"same input", 20, false, 1},
+		{"different child window", 21, false, 0},
+		{"focus changed during capture", 20, true, 0},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			current := uintptr(20)
+			host := &foregroundTestHost{xid: &scenario.reported}
+			host.beforeCapture = func() {
+				if scenario.change {
+					current++
+				}
+			}
+			target := &WindowTarget{open: func(context.Context) (windowTargetConnection, error) { return host, nil }}
+			paste := target.ForegroundSelection(current, func() uintptr { return current })
+			params := protocol.DesktopCopyParams{Id: 7, ServiceInstanceId: "synthetic", ExpectedEpoch: 4, Paste: true}
+			err := paste(t.Context(), params)
+			if (err == nil) != (scenario.want == 1) || host.selection != scenario.want || !host.closed {
+				t.Fatalf("selection=%d, closed=%v, error=%v", host.selection, host.closed, err)
+			}
+			if !errors.Is(paste(t.Context(), params), errForegroundChanged) || host.selection != scenario.want {
+				t.Fatal("a consumed pointer release was reused")
+			}
+		})
 	}
 }
 

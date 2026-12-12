@@ -73,7 +73,7 @@ func (s *DesktopShell) completeResume(ctx context.Context, w *mygo.Window, reque
 			done <- false
 			return
 		}
-		active := !s.passivePointer || s.focusOnResume
+		active := !s.passiveReveal || s.focusOnResume
 		if active && w.IsMinimized() {
 			w.Restore()
 		}
