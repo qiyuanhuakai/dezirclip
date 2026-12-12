@@ -347,12 +347,15 @@ function Test-SymbolPaste($main, $root, $edit, $form, $cli, [string]$serviceInst
 }
 
 function Click-Control($main, $point) {
-    $foreground = [MyGoInput]::GetForegroundWindow()
-    if ($foreground -ne $main.MainWindowHandle -and ($foreground -ne $form.Handle -or !$edit.Focused)) {
-        throw 'Neither the fixture editor nor the owned main window has keyboard input'
+    # Tray dismissal can leave the shell or no window in front. Bind mouse
+    # input to the visible process and hit-test the actual point before down.
+    $window = $main.MainWindowHandle
+    [uint32]$ownerId = 0
+    $null = [MyGoInput]::GetWindowThreadProcessId($window, [ref]$ownerId)
+    if ($ownerId -ne $main.Id -or $main.HasExited -or ![MyGoInput]::IsWindowVisible($window)) {
+        throw 'Main click requires the visible original process'
     }
-    if ($main.HasExited -or ![MyGoInput]::IsWindowVisible($main.MainWindowHandle)) { throw 'Main click requires the visible original process' }
-    Click-WindowPoint $main.MainWindowHandle $point
+    Click-WindowPoint $window $point
 }
 
 function Focus-MainSearch($main, $root) {
