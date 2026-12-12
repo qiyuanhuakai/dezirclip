@@ -271,7 +271,9 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "character-search":
 		g.toolbar.PanelSearch(g.query, controls.SearchFieldOptions{Label: "Search symbols", Placeholder: "Search symbols"})
 	case "emoji-tabs":
-		kit.EmojiTabs(c, "Emoji", "Favorites", ui.NewSignal(g.state == "favorites"), nil, nil)
+		kit.CharacterTabs(c, []uikit.CharacterTab{
+			{ID: "emoji", Label: "Emoji"}, {ID: "symbols", Label: "Symbols"}, {ID: "favorites", Label: "Favorites"},
+		}, g.emojiTab, nil, nil)
 	case "emoji-grid":
 		size := c.Size()
 		padding := g.fixturePadding()
