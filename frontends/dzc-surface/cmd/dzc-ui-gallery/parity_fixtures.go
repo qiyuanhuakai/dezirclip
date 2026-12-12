@@ -7,7 +7,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool {
@@ -26,41 +29,41 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		g.backgroundSettingsFixture(c, kit)
 	case "settings-field":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
-			kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true}).Children(func() {
-				kit.SettingsFieldLabel(c, "Interface font", "Setting help: Interface font", "Use the theme font by default.")
+			g.form.Row(c, patterns.FormRowOptions{Stacked: true}).Children(func() {
+				g.form.FieldLabel(c, "Interface font", "Setting help: Interface font", "Use the theme font by default.")
 				font := ui.NewSignal("example")
 				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", Value: font, Choices: []uikit.SelectOption{
 					{Label: "Default font"}, {Value: "example", Label: "Example Sans"},
 				}})
 			})
-			kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
-				kit.SettingsInlineLabel(c, "Idle timeout", "", "")
+			g.form.Row(c, patterns.FormRowOptions{}).Children(func() {
+				g.form.InlineLabel(c, "Idle timeout", "", "")
 				timeout := ui.NewSignal("30")
-				kit.SettingsNumberField(c, timeout, "Idle timeout", nil, nil).Style(s.Width(112))
+				controls.CommitNumberField(c, timeout, controls.NumberFieldOptions{Label: "Idle timeout", Appearance: nativerecipes.NumberField(g.theme, g.mode)}, nil, nil).Style(s.Width(112))
 			})
 		})
 	case "settings-section-card":
 		if g.state == "wide" {
-			kit.SettingsSectionGrid(c, "General settings", func() float32 { return 700 }, func() {
-				kit.SettingsLabel(c, "Start hidden")
-				kit.SettingsLabel(c, "Open near pointer")
+			g.form.Section(c, "General settings", nil, func() int { return 2 }, func() {
+				g.form.Label(c, "Start hidden")
+				g.form.Label(c, "Open near pointer")
 				path := ui.NewSignal("C:/Example/Clipboard")
 				ui.Column().Style(s.ColumnSpan(-1)).Children(func() { kit.TextField(c, path, "Data path") })
 			})
 			break
 		}
 		if strings.HasPrefix(g.state, "stack") {
-			uikit.SettingsSectionStack(c, func() {
-				kit.SettingsSectionCard(c, "General settings", g.groupOpen, func() {
-					kit.SettingsLabel(c, "Keep clipboard history")
+			patterns.FormStack(c, func() {
+				g.form.Section(c, "General settings", g.groupOpen, nil, func() {
+					g.form.Label(c, "Keep clipboard history")
 				})
-				kit.SettingsSectionCard(c, "Clipboard settings", ui.NewSignal(false), func() {})
-				kit.SettingsSectionCard(c, "Privacy settings", ui.NewSignal(false), func() {})
+				g.form.Section(c, "Clipboard settings", ui.NewSignal(false), nil, func() {})
+				g.form.Section(c, "Privacy settings", ui.NewSignal(false), nil, func() {})
 			})
 			break
 		}
-		kit.SettingsSectionCard(c, "General settings", g.groupOpen, func() {
-			kit.SettingsLabel(c, "Keep clipboard history")
+		g.form.Section(c, "General settings", g.groupOpen, nil, func() {
+			g.form.Label(c, "Keep clipboard history")
 		})
 	case "settings-choices":
 		width := float32(330)
@@ -71,11 +74,11 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		}
 		disabled := func() bool { return g.state == "disabled" }
 		ui.Column().Style(s.Width(width), s.Gap(8)).Children(func() {
-			kit.SettingsLabel(c, "Color mode")
+			g.form.Label(c, "Color mode")
 			kit.SettingsChoices(c, "Color mode", g.colorChoice.Get, []uikit.SelectOption{
 				{Value: "system", Label: system}, {Value: "light", Label: "Light"}, {Value: "dark", Label: "Dark"},
 			}, false, disabled, g.colorChoice.Set)
-			kit.SettingsLabel(c, "Update channel")
+			g.form.Label(c, "Update channel")
 			kit.SettingsChoices(c, "Update channel", g.channelChoice.Get, []uikit.SelectOption{
 				{Value: "stable", Label: stable}, {Value: "preview", Label: preview},
 			}, true, disabled, g.channelChoice.Set)
@@ -186,7 +189,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		})
 	case "font-select":
 		ui.Column().Style(s.Width(350), s.Gap(6), s.Padding(6, 0)).Children(func() {
-			kit.SettingsLabel(c, "Interface font")
+			g.form.Label(c, "Interface font")
 			value := ui.NewSignal("Georgia")
 			georgia := uikit.SelectOption{Value: "Georgia", Label: "Georgia", FontFamily: "Georgia, serif"}
 			courier := uikit.SelectOption{Value: "Courier New", Label: "Courier New", FontFamily: "Courier New, monospace"}
@@ -237,13 +240,13 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		}
 		scope.Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6, 0)).Children(func() {
-				kit.SettingsLabel(c, "Interface font")
+				g.form.Label(c, "Interface font")
 				font := ui.NewSignal("Example Sans")
 				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: "Interface font", NoMatches: "No matching fonts", Value: font,
 					Choices: []uikit.SelectOption{{Label: "Default font"}, {Value: "Example Sans", Label: "Example Sans"}, {Value: "Example Serif", Label: "Example Serif"}}})
 			})
 			ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6, 0)).Children(func() {
-				kit.SettingsLabel(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8))
+				g.form.Label(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8))
 				kit.SearchSelect(c, uikit.SearchSelectOptions{Label: label, NoMatches: "No matching applications", Value: g.choice,
 					Choices: choices})
 			})
@@ -316,7 +319,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		ui.Column().Style(s.Width(490)).Children(func() {
 			drawExclusions := func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(8, 0)).Children(func() {
-					kit.SettingsLabel(c, "Application exclusions")
+					g.form.Label(c, "Application exclusions")
 					value := ui.NewSignal("Example Editor\nExample Browser")
 					kit.SourceExclusionField(c, value, "Excluded applications", "").ReadOnly(true)
 				})
@@ -356,19 +359,19 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		}
 		patterns := ui.NewSignal("EXAMPLE-[0-9]+\nproject_[a-z]+")
 		panel.Children(func() {
-			kit.SettingsLabel(c, "Privacy detection")
+			g.form.Label(c, "Privacy detection")
 			kit.PrivacyDetectionOptions(c, options, false, nil)
-			kit.SettingsLabel(c, "Custom detection patterns")
+			g.form.Label(c, "Custom detection patterns")
 			kit.PrivacyPatternsField(c, patterns, "Patterns", "One pattern per line")
 		})
 	case "settings-remove":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-				kit.SettingsLabel(c, "Custom background").Style(s.Grow(1))
+				g.form.Label(c, "Custom background").Style(s.Grow(1))
 				kit.SettingsRemoveButton(c, "Remove background", true, false)
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-				kit.SettingsLabel(c, "Custom theme").Style(s.Grow(1))
+				g.form.Label(c, "Custom theme").Style(s.Grow(1))
 				kit.SettingsRemoveButton(c, "Remove theme", false, false)
 			})
 		})

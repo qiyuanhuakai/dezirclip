@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
@@ -39,8 +40,8 @@ func (n *nativeMain) pasteMethodSetting(c *ui.Context, kit uikit.Kit) {
 	})
 	locked := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(nativePasteMethodKey) })
 	label := n.text("paste_method")
-	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
-		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
+	n.settingsForm().Row(c, patterns.FormRowOptions{}).Children(func() {
+		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
 		kit.SettingsChoices(c, label, selected.Get, options, false, locked.Get, func(value string) {
 			if value == selected.Peek() {
 				return
@@ -173,10 +174,10 @@ func (n *nativeMain) sequentialSettings(c *ui.Context) {
 						OnClick(n.loadQueueCount)
 				})
 			case current.Count > 0:
-				kit.SettingsField(c, uikit.SettingsFieldOptions{}).
+				n.settingsForm().Row(c, patterns.FormRowOptions{}).
 					Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 					label := strings.ReplaceAll(n.text("sequential_paste_queue_count"), "{count}", strconv.FormatUint(uint64(current.Count), 10))
-					kit.SettingsLabel(c, label).Style(s.Grow(1), s.Wrap(true))
+					n.settingsForm().Label(c, label).Style(s.Grow(1), s.Wrap(true))
 					kit.Button(c, uikit.ButtonOptions{
 						Label: n.text("sequential_paste_clear_queue")}).Disabled(func() bool { return busy.Get() || !queue.Get().CanClear }).OnClick(n.viewAction(n.clearNativePasteQueue))
 				})
@@ -261,9 +262,9 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 		n.syncSettingsView()
 	}
 	kit := n.mainKit()
-	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: key == "app.idle_destroy_seconds"}).
+	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: key == "app.idle_destroy_seconds"}).
 		Style(nativeSettingReveal).Children(func() {
-		kit.SettingsInlineLabel(c, label, n.settingsHelpLabel(label), hint)
+		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), hint)
 		if recipe := n.portableThemeKit(); recipe != nil {
 			recipe.CommitField(c, draft, controls.FieldOptions{Label: label}, busy.Get, commit).
 				Style(s.Width(112), s.TextAlign(s.End))

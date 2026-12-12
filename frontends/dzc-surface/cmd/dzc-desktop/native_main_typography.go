@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -118,8 +119,8 @@ func (n *nativeMain) fontSetting(c *ui.Context, key, label, hint, fallback strin
 	if !found {
 		options = append(options, uikit.SelectOption{Value: value, Label: value, FontFamily: value})
 	}
-	kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true}).Key(key).Children(func() {
-		kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint)
+	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key(key).Children(func() {
+		n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint)
 		kit.SearchSelect(c, uikit.SearchSelectOptions{
 			Label: label, Placeholder: system, NoMatches: n.text("no_matching_fonts"),
 			Value: selected, Choices: options, DisabledWhen: unavailable.Get,
@@ -134,7 +135,7 @@ func (n *nativeMain) saveFont(key, selected string) {
 
 func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, label, hint string, saved int) int {
 	kit := n.mainKit()
-	row := kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true, Last: setting == nativeBackgroundOpacity}).Key(setting.key)
+	row := n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: setting == nativeBackgroundOpacity}).Key(setting.key)
 	switch setting.key {
 	case "app.sound_volume", nativeBackgroundOpacity.key, nativeSurfaceOpacity.key:
 		row.Style(nativeSettingReveal)
@@ -198,7 +199,7 @@ func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, lab
 	}
 	row.Children(func() {
 		ui.Row().Style(s.Width(s.Percent(100)), s.Gap(8), s.Align(s.Center)).Children(func() {
-			kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint).Style(s.Grow(1))
+			n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint).Style(s.Grow(1))
 			ui.Text(func() string { return strconv.Itoa(int(draft.Get())) + setting.unit }).
 				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})

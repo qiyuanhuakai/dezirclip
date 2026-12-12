@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -374,14 +375,14 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 	state := nativeSettingsValue(n, n.readUpdatePanel)
 	title := n.text("updater_title")
 	ui.DynamicOn(func() string { return state.Get().support }, func(support string) {
-		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), support)
+		n.settingsForm().FieldLabel(c, title, n.settingsHelpLabel(title), support)
 	})
 	auto := nativeSettingsValue(n, func() bool {
 		return n.displayedToggle(protocol.SettingUpdateAutoCheck, n.updater.View().Automatic)
 	})
 	autoBusy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(protocol.SettingUpdateAutoCheck) })
 	autoLabel := n.text(protocol.SettingUpdateAutoCheckLabel)
-	kit.SettingsToggleField(c, auto, autoLabel, n.settingsHelpLabel(autoLabel), n.text("updater_auto_hint"),
+	n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, auto, autoLabel, n.settingsHelpLabel(autoLabel), n.text("updater_auto_hint"),
 		func() bool { return state.Get().disabled || autoBusy.Get() }).
 		OnChange(func() { n.saveSetting(protocol.SettingUpdateAutoCheck, strconv.FormatBool(auto.Peek())) })
 	channelLabel := n.text(protocol.SettingUpdateChannelLabel)
@@ -390,8 +391,8 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 	}
 	channel := nativeSettingsValue(n, readChannel)
 	channelBusy := nativeSettingsValue(n, func() bool { return n.preferenceBusy(protocol.SettingUpdateChannel) })
-	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Children(func() {
-		labeledSettingsHelp(c, kit, channelLabel, n.settingsHelpLabel(channelLabel), func() string {
+	n.settingsForm().Row(c, patterns.FormRowOptions{}).Children(func() {
+		n.labeledSettingsHelp(c, channelLabel, n.settingsHelpLabel(channelLabel), func() string {
 			hint := n.text("updater_stable_hint")
 			if channel.Get() == "preview" {
 				hint = n.text("updater_preview_hint")
@@ -440,13 +441,13 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 	})
 }
 
-func labeledSettingsHelp(c *ui.Context, kit uikit.Kit, label, helpLabel string, description func() string) {
+func (n *nativeMain) labeledSettingsHelp(c *ui.Context, label, helpLabel string, description func() string) {
 	open := ui.NewSignal(false)
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Basis(108), s.NoShrink(true), s.MaxWidth(s.Percent(100)), s.Gap(4)).
 		Children(func() {
 			ui.Row().Style(s.GapX(6), s.GapY(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
-				kit.SettingsLabel(c, label).Style(s.MinWidth(0), s.Wrap(true))
-				kit.SettingHelp(c, helpLabel, open, "")
+				n.settingsForm().Label(c, label).Style(s.MinWidth(0), s.Wrap(true))
+				n.settingsForm().Help(c, helpLabel, open, "")
 			})
 			ui.Show(open, func() {
 				ui.Text(description).Style(s.Width(s.Fill), s.Wrap(true), s.LineHeight(1.5), s.TextColor(s.Palette.TextMuted))

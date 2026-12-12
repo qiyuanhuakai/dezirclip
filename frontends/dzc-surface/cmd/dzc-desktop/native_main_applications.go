@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/defaultapps"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -65,8 +66,8 @@ func (n *nativeMain) applicationSetting(c *ui.Context, kind, label string) {
 	selected := nativeSettingsValue(n, func() string { return n.displayedSetting(key, "") })
 	unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) || n.applicationSelectionPending() })
 	kit := n.mainKit()
-	kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true, Last: kind == "url"}).Key(key).Children(func() {
-		kit.SettingsLabel(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8), s.MarginBottom(8))
+	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: kind == "url"}).Key(key).Children(func() {
+		n.settingsForm().Label(c, strings.ToUpper(label)).Style(s.FontSize(11), s.Opacity(0.8), s.MarginBottom(8))
 		ui.DynamicOn(choices.Get, func(current nativeApplicationChoices) {
 			row := n.applications.Row(kind, current.selected, current.textPath,
 				n.text("system_default"), n.text("default_app_follow_text"))

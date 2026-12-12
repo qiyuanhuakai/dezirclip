@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -1142,7 +1143,7 @@ func TestNativePortraitSettingsRemainOpenWhenTheirBodyPublishes(t *testing.T) {
 	n.presentation = newNativePresentation()
 	const heading, body = "Data Management", "Profile path"
 	panes := []nativeSettingsPane{{
-		SettingsSection: uikit.SettingsSection{ID: "data", Label: heading},
+		FormSection: patterns.FormSection{ID: "data", Label: heading},
 		draw: func() {
 			n.syncNativeView()
 			ui.Text(body)

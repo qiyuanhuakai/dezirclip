@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/privacytexts"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -28,7 +29,7 @@ func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 		})
 		n.privacyRules.privateActive = private
 		label := n.text("privacy_session_title")
-		kit.SettingsToggleField(c, private, label, n.settingsHelpLabel(label), n.text("privacy_session_hint"), func() bool {
+		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, private, label, n.settingsHelpLabel(label), n.text("privacy_session_hint"), func() bool {
 			return n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating
 		}).OnChange(func() {
 			wanted := private.Get()
@@ -254,9 +255,9 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context, kit uikit.Kit) {
 	draft := &n.sourceExclusions
 	binding := n.privacyText(draft, sourceExclusionsSetting)
 	disabled := n.session == nil || draft.Instance == "" || n.mutating
-	kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true}).Key(sourceExclusionsSetting).
+	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key(sourceExclusionsSetting).
 		Style(style.ColumnSpan(-1)).Children(func() {
-		kit.SettingsFieldLabel(c, label, n.settingsHelpLabel(label), hint)
+		n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint)
 		field := kit.SettingsResizableTextArea(c, binding.value, controls.FieldOptions{
 			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
 		}, uikit.FullWidthTextArea)

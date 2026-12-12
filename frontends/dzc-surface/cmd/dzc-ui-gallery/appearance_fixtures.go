@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -44,10 +45,10 @@ func (g *gallery) backgroundSettingsFixture(c *ui.Context, kit uikit.Kit) {
 	}
 	ui.Column().Style(s.Width(330)).Children(func() {
 		kit.SettingsBackground(c, options, func() {
-			kit.SettingsField(c, uikit.SettingsFieldOptions{Stacked: true, Last: true}).Children(func() {
+			g.form.Row(c, patterns.FormRowOptions{Stacked: true, Last: true}).Children(func() {
 				opacity := ui.NewSignal(65.0)
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-					kit.SettingsLabel(c, "Background opacity").Style(s.Grow(1))
+					g.form.Label(c, "Background opacity").Style(s.Grow(1))
 					ui.Text(func() string { return fmt.Sprintf("%.0f%%", opacity.Get()) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				})
 				kit.Slider(opacity, 0, 100, 1, "Background opacity").Style(s.Width(s.Fill))

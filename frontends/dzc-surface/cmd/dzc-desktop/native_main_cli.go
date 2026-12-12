@@ -17,16 +17,16 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 		n.runCLITool(clitools.Read)
 	}
 	info := nativeSettingsValue(n, n.cli.Info)
-	n.cliHeading(c, kit, n.text("dzc_cli"), n.text("dzc_cli_hint"))
+	n.cliHeading(c, n.text("dzc_cli"), n.text("dzc_cli_hint"))
 	ui.Show(func() bool { return info.Get().Path != "" }, func() {
-		cliValue(c, kit, n.text("cli_path"), func() string { return profileDisplayPath(info.Get().Path) }, true)
+		n.cliValue(c, kit, n.text("cli_path"), func() string { return profileDisplayPath(info.Get().Path) }, true)
 	})
 	ui.Show(func() bool { return info.Get().Version != "" }, func() {
-		cliValue(c, kit, n.text("cli_version"), func() string { return info.Get().Version }, false)
+		n.cliValue(c, kit, n.text("cli_version"), func() string { return info.Get().Version }, false)
 	})
 	status := nativeSettingsValue(n, n.cliStatus)
 	busy := nativeSettingsValue(n, n.cli.Busy)
-	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Key("cli-status").
+	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Key("cli-status").
 		Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		kit.SettingsDetailLabel(c, n.text("cli_path_status"))
 		ui.DynamicOn(status.Get, func(current nativeCLIStatus) {
@@ -45,29 +45,29 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 		current := info.Get()
 		return current.PathConflict && current.PathCLI != ""
 	}, func() {
-		cliValue(c, kit, n.text("cli_path_active_path"), func() string { return profileDisplayPath(info.Get().PathCLI) }, true)
+		n.cliValue(c, kit, n.text("cli_path_active_path"), func() string { return profileDisplayPath(info.Get().PathCLI) }, true)
 		ui.Show(func() bool { return info.Get().PathVersion != "" }, func() {
-			cliValue(c, kit, n.text("cli_path_active_version"), func() string { return info.Get().PathVersion }, false)
+			n.cliValue(c, kit, n.text("cli_path_active_version"), func() string { return info.Get().PathVersion }, false)
 		})
 	})
 	notice := nativeSettingsValue(n, n.cliNotice)
 	ui.Show(func() bool { return notice.Get() != "" }, func() {
-		kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true, Last: true}).Key("cli-notice").
+		n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true, Last: true}).Key("cli-notice").
 			Style(s.ColumnSpan(-1)).Children(func() { cliDetailText(notice.Get).Role(ui.RoleStatus) })
 	})
-	n.cliHeading(c, kit, n.text("agent_skill"), n.text("agent_skill_hint"))
+	n.cliHeading(c, n.text("agent_skill"), n.text("agent_skill_hint"))
 	n.cliGuide(c, kit, n.text("skill_cli"), "dzc-cli", func() string { return profileDisplayPath(info.Get().CLIGuide) }, clitools.OpenCLI)
 	n.cliGuide(c, kit, n.text("skill_theme"), "dezirclip-theme", func() string { return profileDisplayPath(info.Get().ThemeGuide) }, clitools.OpenTheme)
 }
 
-func (n *nativeMain) cliHeading(c *ui.Context, kit uikit.Kit, title, description string) {
-	kit.SettingsField(c, uikit.SettingsFieldOptions{}).Key(title).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
-		kit.SettingsFieldLabel(c, title, n.settingsHelpLabel(title), description).Style(s.Grow(1))
+func (n *nativeMain) cliHeading(c *ui.Context, title, description string) {
+	n.settingsForm().Row(c, patterns.FormRowOptions{}).Key(title).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
+		n.settingsForm().FieldLabel(c, title, n.settingsHelpLabel(title), description).Style(s.Grow(1))
 	})
 }
 
-func cliValue(c *ui.Context, kit uikit.Kit, label string, value func() string, path bool) {
-	row := kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Key(label).Style(s.MinHeight(34))
+func (n *nativeMain) cliValue(c *ui.Context, kit uikit.Kit, label string, value func() string, path bool) {
+	row := n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Key(label).Style(s.MinHeight(34))
 	if path {
 		row.Style(s.ColumnSpan(-1))
 	}
@@ -86,10 +86,10 @@ func cliValue(c *ui.Context, kit uikit.Kit, label string, value func() string, p
 func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, label, fallback string, path func() string, action clitools.Action) {
 	open := n.text("open_skill_folder")
 	unavailable := nativeSettingsValue(n, func() bool { return !n.cli.CanOpen(action) })
-	kit.SettingsField(c, uikit.SettingsFieldOptions{Detail: true}).Key(fallback).
+	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Key(fallback).
 		Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		ui.Column().Style(s.MinWidth(0), s.Grow(1)).Children(func() {
-			kit.SettingsLabel(c, label).Style(s.Wrap(true))
+			n.settingsForm().Label(c, label).Style(s.Wrap(true))
 			ui.Show(func() bool { return path() != "" }, func() {
 				cliDetailText(path).Tooltip(path).Selectable()
 			}, func() { cliDetailText(func() string { return fallback }) })

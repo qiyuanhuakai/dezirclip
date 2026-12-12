@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -33,7 +34,7 @@ func (n *nativeMain) loginSettings(c *ui.Context) {
 		}
 	})
 	kit := n.mainKit()
-	kit.SettingsToggleField(c, enabled, n.text("autostart"), "", "", func() bool {
+	n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, enabled, n.text("autostart"), "", "", func() bool {
 		status := state.Get()
 		return !status.known || status.pending || busy.Get()
 	}).OnChange(n.viewAction(func() {

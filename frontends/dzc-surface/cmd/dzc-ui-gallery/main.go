@@ -16,11 +16,13 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 const longApplicationLabel = "Example Windows application with a very long display name for editing and browsing images"
 
 type gallery struct {
+	form                                *patterns.Form
 	characterList                       patterns.VirtualListState
 	tagSuggestionOpen                   bool
 	tagSuggestionActive                 int
@@ -65,6 +67,7 @@ func (g *gallery) view() {
 		g.quickPasteFixture(c, preset)
 		return
 	}
+	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		g.opacityFixture(c, preset)
 		return
@@ -97,7 +100,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "text-fields":
 		labeled := func(label string, field func()) {
 			ui.Column().Style(s.Gap(3)).Children(func() {
-				kit.SettingsLabel(c, label)
+				g.form.Label(c, label)
 				field()
 			})
 		}
@@ -113,12 +116,12 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		anchor := ui.ButtonBase().Label("Clipboard entry").Style(s.Width(185), s.Height(32))
 		anchor.Children(func() { ui.Text("Clipboard entry").Style(s.FontSize(14), s.SingleLine(true)).PassThrough(true) })
 		kit.AttachContextMenu(c, anchor, ui.NewSignal(false), func() []uikit.MenuAction {
-				return []uikit.MenuAction{
-					{Label: "Copy"},
-					{Label: "Text processing", Children: []uikit.MenuAction{{Label: "Uppercase"}, {Label: "Lowercase"}, {Label: "Trim spaces"}}},
-					{Label: "Privacy", Children: []uikit.MenuAction{{Label: "Ignore this source"}, {Label: "Protect this source"}, {Label: "Manage rules"}}},
-					{Label: "Delete"},
-				}
+			return []uikit.MenuAction{
+				{Label: "Copy"},
+				{Label: "Text processing", Children: []uikit.MenuAction{{Label: "Uppercase"}, {Label: "Lowercase"}, {Label: "Trim spaces"}}},
+				{Label: "Privacy", Children: []uikit.MenuAction{{Label: "Ignore this source"}, {Label: "Protect this source"}, {Label: "Manage rules"}}},
+				{Label: "Delete"},
+			}
 		})
 	case "attachment-preview":
 		g.attachmentGallery(c, kit)
@@ -165,44 +168,44 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		if g.state == "selected" {
 			section.Set("updates")
 		}
-		sections := []uikit.SettingsSection{
+		sections := []patterns.FormSection{
 			{ID: "appearance", Label: "Appearance"}, {ID: "general", Label: "General"}, {ID: "updates", Label: "Software updates"},
 		}
 		if g.state == "long-label" {
-			sections = append(sections, uikit.SettingsSection{ID: "applications", Label: "Default Applications and File Associations"})
+			sections = append(sections, patterns.FormSection{ID: "applications", Label: "Default Applications and File Associations"})
 		}
-		kit.SettingsRail(c, "Settings", section.Get, sections, section.Set)
+		g.form.Rail(c, "Settings", section.Get, sections, section.Set)
 	case "settings-footer":
 		kit.SettingsFooter(c, uikit.SettingsFooterOptions{
 			ProductName: "DezirClip 0.2", Feedback: "Feedback", Reset: "Reset defaults", Website: "Official website",
 			Compact: g.state == "compact",
 		})
 	case "settings-toggle":
-		kit.SettingsToggle(c, g.settingEnabled, "Keep clipboard history")
+		g.form.Toggle(c, g.settingEnabled, "Keep clipboard history")
 	case "settings-toggle-help":
 		width := float32(330)
 		if g.state == "narrow" {
 			width = 150
 		}
 		ui.Column().Style(s.Width(width), s.Gap(8)).Children(func() {
-			kit.SettingsToggleField(c, g.settingEnabled, "Move pasted entries to top", "Setting help: Move pasted entries to top",
+			g.form.ToggleField(c, patterns.FormRowOptions{}, g.settingEnabled, "Move pasted entries to top", "Setting help: Move pasted entries to top",
 				"After pasting, move the item to the top of the list.", nil)
 			winV := ui.NewSignal(false)
-			kit.SettingsToggleField(c, winV, "Use Win+V", "Setting help: Use Win+V", "Use Win+V to open DezirClip.", func() bool { return true })
+			g.form.ToggleField(c, patterns.FormRowOptions{}, winV, "Use Win+V", "Setting help: Use Win+V", "Use Win+V to open DezirClip.", func() bool { return true })
 		})
 	case "settings-keyboard-preview":
 		fields := ui.Column().Style(s.Width(330), s.Gap(8))
 		preview := ui.NewSignal(g.state == "enabled")
 		fields.Children(func() {
-			kit.SettingsToggleField(c, g.settingEnabled, "Arrow key selection", "Setting help: Arrow key selection",
+			g.form.ToggleField(c, patterns.FormRowOptions{}, g.settingEnabled, "Arrow key selection", "Setting help: Arrow key selection",
 				"Use arrow keys to select clipboard entries.", nil)
-			kit.SettingsDetailToggle(c, preview, "Preview keyboard selection", "Setting help: Preview keyboard selection",
+			g.form.ToggleField(c, patterns.FormRowOptions{Detail: true}, preview, "Preview keyboard selection", "Setting help: Preview keyboard selection",
 				"Show the selected item's preview when using arrow keys.", func() bool { return !g.settingEnabled.Get() })
 		})
 	case "settings-slider":
 		opacity := ui.NewSignal(g.previewOpacity)
 		ui.Column().Style(s.Width(s.Fill), s.Padding(6, 0)).Children(func() {
-			ui.Dynamic(func() { kit.SettingsLabel(c, fmt.Sprintf("Opacity %.0f%%", opacity.Get())) })
+			ui.Dynamic(func() { g.form.Label(c, fmt.Sprintf("Opacity %.0f%%", opacity.Get())) })
 			kit.Slider(opacity, 0, 100, 1, "Opacity").Style(s.Width(s.Percent(100)))
 		})
 	case "hotkey-binding":
@@ -248,9 +251,9 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		size := c.Size()
 		padding := g.fixturePadding()
 		groups := []uikit.CharacterGroup{{Label: "Frequently used", Choices: []uikit.CharacterChoice{
-				{Value: "😀"}, {Value: "😄"}, {Value: "😂"}, {Value: "🤣"}, {Value: "😊"}, {Value: "😍"},
-				{Value: "😘"}, {Value: "😎"}, {Value: "🤔"}, {Value: "🔥"}, {Value: "✨"}, {Value: "👌"},
-			}}}
+			{Value: "😀"}, {Value: "😄"}, {Value: "😂"}, {Value: "🤣"}, {Value: "😊"}, {Value: "😍"},
+			{Value: "😘"}, {Value: "😎"}, {Value: "🤔"}, {Value: "🔥"}, {Value: "✨"}, {Value: "👌"},
+		}}}
 		kit.CharacterList(c, &g.characterList, func() float32 { return size.Get().Width - padding[1] - padding[3] },
 			func() []uikit.CharacterGroup { return groups }, "Emoji", "No results", nil, nil)
 	case "clipboard-search":
@@ -332,7 +335,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "disclosure":
 		kit.SettingsDisclosure(c, "Software updates", g.disclosure, func() { ui.Text("Preview channel").Style(s.FontSize(16)) })
 	case "help":
-		kit.SettingHelp(c, "Setting help: Software updates", g.help, "Updates are checked when the app starts.")
+		g.form.Help(c, "Setting help: Software updates", g.help, "Updates are checked when the app starts.")
 	case "progress":
 		ui.Show(g.visible, func() { kit.ProgressToast(c, "Importing", 0.6, g.state, func() { g.visible.Set(false) }) })
 	case "toast":
@@ -400,7 +403,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("missing update check action")
 		}
-		tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
+		tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 		return nil
 	}
 	if g.fixture == "hotkey-optional" {
@@ -426,8 +429,8 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		x, y := before.X+before.W-5, before.Y+before.H-5
 		const delta = 40
 		tester.Press(ui.Point{X: x, Y: y}, 0)
-		tester.MoveTo(ui.Point{X: x-24, Y: y+delta})
-		tester.Release(ui.Point{X: x-24, Y: y+delta})
+		tester.MoveTo(ui.Point{X: x - 24, Y: y + delta})
+		tester.Release(ui.Point{X: x - 24, Y: y + delta})
 		after, found := tester.Find(label)
 		dw, dh := after.W-before.W, after.H-before.H
 		if !found || dw < -0.5 || dw > 0.5 || dh < delta-0.5 || dh > delta+0.5 {
@@ -476,12 +479,13 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("missing data settings hover target %q", label)
 		}
-		tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
+		tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 		return nil
 	}
 	if g.fixture == "settings-field" && g.state == "expanded" {
 		return tester.Click("Setting help: Interface font")
 	}
+	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		return tester.Click("Color mode")
 	}
@@ -501,7 +505,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			if !ok {
 				return fmt.Errorf("favorite add tile is missing")
 			}
-			tester.MoveTo(ui.Point{X: target.X+target.W/2, Y: target.Y+target.H/2})
+			tester.MoveTo(ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2})
 			return nil
 		}
 		if g.state != "default" {
@@ -533,7 +537,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 					return fmt.Errorf("keyboard did not focus the first privacy action")
 				}
 			} else {
-				tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
+				tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 			}
 			if later, _ := tester.Find("Delete"); previous != later {
 				return fmt.Errorf("opening a submenu moved the following root item")
@@ -556,7 +560,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if err := tester.Click("图片"); err != nil {
 			return err
 		}
-	if g.filter.Peek() != "image" {
+		if g.filter.Peek() != "image" {
 			return fmt.Errorf("image filter did not become selected")
 		}
 		return nil
@@ -574,7 +578,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("the current font selection is missing")
 		}
-		tester.ClickAt(ui.Point{X: value.X+value.W/2, Y: value.Y+value.H/2})
+		tester.ClickAt(ui.Point{X: value.X + value.W/2, Y: value.Y + value.H/2})
 		if _, found := tester.Find("Courier New"); !found {
 			return fmt.Errorf("the font menu did not show the font choices")
 		}
@@ -644,7 +648,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			if !ok {
 				return fmt.Errorf("history card is absent")
 			}
-			tester.MoveTo(ui.Point{X: bounds.X+40, Y: bounds.Y+bounds.H/2})
+			tester.MoveTo(ui.Point{X: bounds.X + 40, Y: bounds.Y + bounds.H/2})
 			tester.Advance(duration)
 		}
 		pin, ok := tester.Find("Pin")
@@ -652,9 +656,9 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			return fmt.Errorf("toolbar was absent in %s", g.state)
 		}
 		if g.state != "compact-hover" {
-			tester.MoveTo(ui.Point{X: pin.X+pin.W/2, Y: pin.Y+pin.H/2})
+			tester.MoveTo(ui.Point{X: pin.X + pin.W/2, Y: pin.Y + pin.H/2})
 			if strings.HasSuffix(g.state, "pressed") {
-				tester.Press(ui.Point{X: pin.X+pin.W/2, Y: pin.Y+pin.H/2}, 0)
+				tester.Press(ui.Point{X: pin.X + pin.W/2, Y: pin.Y + pin.H/2}, 0)
 			}
 			tester.Advance(duration)
 		}
@@ -664,11 +668,11 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 			return fmt.Errorf("input target is absent")
 		}
 		if g.state == "southeast" {
-			tester.Press(ui.Point{X: bounds.X+bounds.W-4, Y: bounds.Y+bounds.H-4}, 0)
-			tester.Release(ui.Point{X: bounds.X+bounds.W-4, Y: bounds.Y+bounds.H-4})
+			tester.Press(ui.Point{X: bounds.X + bounds.W - 4, Y: bounds.Y + bounds.H - 4}, 0)
+			tester.Release(ui.Point{X: bounds.X + bounds.W - 4, Y: bounds.Y + bounds.H - 4})
 		} else {
-			tester.MoveTo(ui.Point{X: bounds.X+20, Y: bounds.Y+20})
-			tester.Scroll(ui.Point{X: bounds.X+20, Y: bounds.Y+20}, 0, 52)
+			tester.MoveTo(ui.Point{X: bounds.X + 20, Y: bounds.Y + 20})
+			tester.Scroll(ui.Point{X: bounds.X + 20, Y: bounds.Y + 20}, 0, 52)
 		}
 	case "expanded":
 		if g.fixture == "disclosure" {
@@ -686,7 +690,7 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		if !ok {
 			return fmt.Errorf("hover target %q is absent", label)
 		}
-		tester.MoveTo(ui.Point{X: bounds.X+bounds.W/2, Y: bounds.Y+bounds.H/2})
+		tester.MoveTo(ui.Point{X: bounds.X + bounds.W/2, Y: bounds.Y + bounds.H/2})
 	case "focus":
 		tester.Key(0, ui.KeyTab)
 	case "popup":
@@ -719,6 +723,7 @@ func run() error {
 		g.choice.Set("")
 	}
 	g.groupOpen = ui.NewSignal(g.state == "expanded")
+	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		g.groupOpen.Set(true)
 		g.choice.Set("system")

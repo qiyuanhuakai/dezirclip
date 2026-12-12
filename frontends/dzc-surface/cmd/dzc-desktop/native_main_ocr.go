@@ -211,7 +211,7 @@ func (n *nativeMain) drawOCREngine(c *ui.Context, kit uikit.Kit) {
 		if current.loading {
 			retry = n.text("processing")
 		}
-		kit.SettingsField(c, uikit.SettingsFieldOptions{}).Style(s.ColumnSpan(-1)).Children(func() {
+		n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.ColumnSpan(-1)).Children(func() {
 			kit.SettingsDetailLabel(c, n.text("ocr_status_label"))
 			patterns.StatusActions(status, available, func() {
 				kit.CompactSettingsAction(c, retry, !current.canProbe || current.loading).OnClick(probe)

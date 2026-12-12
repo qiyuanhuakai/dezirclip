@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/winv"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -48,7 +49,7 @@ func (n *nativeMain) winVSettings(c *ui.Context, kit uikit.Kit) {
 	})
 	ui.Column().Key(winv.Setting).Style(s.ColumnSpan(-1), s.Gap(6)).Children(func() {
 		label := n.text("use_win_v_shortcut")
-		kit.SettingsToggleField(c, enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"),
+		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, enabled, label, n.settingsHelpLabel(label), n.text("use_win_v_shortcut_hint"),
 			func() bool { return !state.Get().Known || disabled.Get() }).OnChange(n.viewAction(func() {
 			n.winV.RequestChange(n.winVScope(), enabled.Peek(), n.preferences[mainShortcutSetting], n.preferences[winv.Setting] == "true",
 				func(binding string) bool { return mainShortcutName(binding) == winv.Binding })
