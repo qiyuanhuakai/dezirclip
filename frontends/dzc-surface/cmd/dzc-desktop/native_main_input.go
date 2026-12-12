@@ -318,6 +318,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 	ui.OnCleanup(clear)
 	actions := func() []uikit.MenuAction {
 		if n.entryContext != menu {
+			n.focusForInteraction()
 			n.closeMenus()
 			n.entryContext = menu
 			n.hover.reset()

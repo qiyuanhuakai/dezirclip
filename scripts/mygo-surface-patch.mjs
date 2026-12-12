@@ -165,6 +165,29 @@ type accessRangeSetter func(float64)
   return [[providerFile, Buffer.from(provider)], [accessFile, Buffer.from(access)], [basesFile, Buffer.from(bases)]];
 }
 
+// The retained tree knows which control the pointer actually hit, including
+// nested SDK fields. Never activate a window for programmatic widget focus.
+function editorPointerPatches(source) {
+  const engineFile = 'ui/engine.go';
+  const engine = replacePatch(source(engineFile, 'f3e62da12a2d7a133b555c2192871cd0f4a3e8ce35d6d8470e9cd247261d0468'),
+    'type Context struct {', `// SetEditorPress installs a window-local callback for primary presses in editable fields.
+func (c *Context) SetEditorPress(fn func()) { c.editorPress = fn }
+
+type Context struct {
+	editorPress func()`);
+  const inputFile = 'ui/input.go';
+  const input = replacePatch(source(inputFile, 'acdf4755c4dc49f3ac89fd79597ff31b42cd59c56426140b7a9ffd89ed8318d1'),
+    '	e.pointerTo(target, PointerPress, p, button, clicks)', `	if button == 0 && e.ctx.editorPress != nil && e.n(target).flags&flagTextInput != 0 {
+		if x := e.ext[target]; x != nil {
+			if ro, ok := x.widget.(interface{ isReadOnly() bool }); !ok || !ro.isReadOnly() {
+				e.handle(e.ctx.editorPress)
+			}
+		}
+	}
+	e.pointerTo(target, PointerPress, p, button, clicks)`);
+  return [[engineFile, Buffer.from(engine)], [inputFile, Buffer.from(input)]];
+}
+
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
   // GTK4 presents textures directly. Only retain the layer drag release
@@ -381,7 +404,7 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   }
   const changes = new Map([windowPolicies(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
-    ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
+    ...editorPointerPatches(verifiedSource), ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
     disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');

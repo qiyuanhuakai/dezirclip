@@ -127,7 +127,11 @@ func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallb
 }
 
 func (n *nativeMain) openShortcut(key string) {
-	if !n.shortcutAvailable() || n.window == nil || !platform.WindowFocused(n.window) {
+	if !n.shortcutAvailable() || n.window == nil {
+		return
+	}
+	n.focusForInteraction()
+	if !platform.WindowFocused(n.window) {
 		return
 	}
 	n.shortcutErrKey, n.shortcutErrText = "", ""

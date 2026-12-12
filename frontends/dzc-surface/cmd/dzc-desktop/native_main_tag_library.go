@@ -134,7 +134,6 @@ func (n *nativeMain) openTagLibrary() {
 	if n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating {
 		return
 	}
-	n.focusForInteraction()
 	n.tagLibrary = &nativeTagLibrary{Navigation: taglibrary.Open()}
 	n.tagSuggestions.dismiss()
 	if n.selectInitialTag() {
@@ -282,6 +281,7 @@ func (n *nativeMain) tagLibraryRail(c *ui.Context, kit uikit.Kit, tags *nativeTa
 			})
 			if collapsed {
 				kit.TagToolbarButton(c, uikit.HeaderAction{Icon: "search", Label: n.text("tag_search_label")}).OnClick(func() {
+					n.focusForInteraction()
 					tags.focusRailSearch, n.focusList = true, false
 					setCollapsed(false)
 				})
@@ -365,7 +365,12 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, kit uikit.Kit, tags *nati
 				},
 				OnChoose: func(name string) { n.chooseLibraryTag(tags, name) },
 			})
-			ui.Watch(open.Get, func(value, _ bool) { pickerFocus(value) })
+			ui.Watch(open.Get, func(value, _ bool) {
+				if value {
+					n.focusForInteraction()
+				}
+				pickerFocus(value)
+			})
 			ui.OnCleanup(func() { pickerFocus(false) })
 		})
 	}, nil, func() {

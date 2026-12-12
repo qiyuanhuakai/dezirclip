@@ -61,7 +61,6 @@ func (viewport *nativeCharacterViewport) reset() {
 }
 
 func (n *nativeMain) openEmoji() {
-	n.focusForInteraction()
 	n.resetPreviewSelection()
 	panel := n.emojiPanel()
 	panel.query, panel.visibleTab = "", ""

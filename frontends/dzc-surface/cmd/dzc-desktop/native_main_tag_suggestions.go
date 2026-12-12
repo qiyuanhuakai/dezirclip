@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
@@ -87,11 +86,6 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.
 
 func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, options controls.SearchFieldOptions) {
 	state := n.clipboardSearch()
-	focusSearch := func(input *ui.TextInputElement) {
-		if n.shell != nil && n.shell.passivePointer {
-			input.OnPointer(func(event ui.PointerEvent) { platform.FocusEditablePointer(n.window, event) })
-		}
-	}
 	filters := []controls.FilterOption{
 		{ID: "text", Label: n.text("type_text")}, {ID: "image", Label: n.text("native_images")},
 		{ID: "file", Label: n.text("native_files")}, {ID: "url", Label: n.text("type_url")},
@@ -103,7 +97,7 @@ func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, option
 			kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences))
 			options.Popup = func(input ui.Element) { n.tagSuggestionsView(c, input, kit.SearchSuggestions) }
 			kit.Scope(c).Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
-				focusSearch(kit.SearchField(c, state.query, options))
+				kit.SearchField(c, state.query, options)
 				kit.FilterGroup(c, state.filter, filters)
 			})
 			return
@@ -113,7 +107,7 @@ func (n *nativeMain) drawClipboardSearch(c *ui.Context, legacy uikit.Kit, option
 	frame := ui.Column()
 	appearance.Frame(frame)
 	frame.Children(func() {
-		focusSearch(controls.SearchField(state.query, options, appearance.Field))
+		controls.SearchField(state.query, options, appearance.Field)
 		controls.FilterGroup(state.filter, filters, appearance.Filters)
 	})
 }

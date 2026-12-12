@@ -54,6 +54,9 @@ func animateNativeChange(element ui.Element, _ string, revision uint64, displaye
 
 func (n *nativeMain) view() {
 	c := ui.Current()
+	if pointer, ok := any(c).(interface{ SetEditorPress(func()) }); ok {
+		pointer.SetEditorPress(n.focusForInteraction)
+	}
 	if n.presentation == nil {
 		n.presentation = newNativePresentation()
 	}
