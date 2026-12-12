@@ -121,7 +121,7 @@ func Run() error {
 	p := &Panel{out: make(chan outgoing, 16), requests: make(map[string]bool), displays: make(map[string]bool), mode: "light", locale: "en", opacity: 1}
 	mygo.App.WhenReady(func() {
 		p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip", Width: 560, Height: 440, Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, Content: ui.View(p.view)})
-		p.passivePointer = platform.EnablePassivePointer(p.window)
+		p.passivePointer = platform.EnablePassivePanel(p.window)
 		p.window.OnClose(func(e *mygo.CloseEvent) {
 			if p.stopping {
 				return

@@ -528,7 +528,8 @@ def retired_accessible(error):
     return (Gio.DBusError.get_remote_error(error) == "org.freedesktop.DBus.Error.UnknownObject"
             or "Object does not exist at path" in message
             or "The application no longer exists" in message
-            or ("No such interface" in message and "org.a11y.atspi.Component" in message))
+            or ("No such interface" in message and any(
+                interface in message for interface in ("org.a11y.atspi.Component", "org.a11y.atspi.Accessible"))))
 
 
 def find_native_control(pid, name, role):
@@ -1686,13 +1687,19 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
 
                 def recording_ready():
                     for node in descendants(Atspi.get_desktop(0)):
-                        if node.get_name() != recorder_label or (recorder_role is not None and node.get_role() != recorder_role):
-                            continue
-                        state = node.get_state_set()
-                        if not state.contains(Atspi.StateType.BUSY) and (
-                                state.contains(Atspi.StateType.PRESSED)
-                                or "Recording..." in (node.get_description() or "").splitlines()):
-                            return True
+                        try:
+                            if node.get_name() != recorder_label or (recorder_role is not None and node.get_role() != recorder_role):
+                                continue
+                            state = node.get_state_set()
+                            if not state.contains(Atspi.StateType.BUSY) and (
+                                    state.contains(Atspi.StateType.PRESSED)
+                                    or "Recording..." in (node.get_description() or "").splitlines()):
+                                return True
+                        except GLib.Error as error:
+                            # GTK may replace the recorder after its label was read.
+                            if not retired_accessible(error):
+                                raise
+                            return False
                     if recorder_role is not None:
                         manual = visible_control("Enter shortcut manually", exact=True)
                         return manual is not None and manual.get_state_set().contains(Atspi.StateType.SENSITIVE)

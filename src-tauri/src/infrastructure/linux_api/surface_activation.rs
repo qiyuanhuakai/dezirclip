@@ -1,4 +1,4 @@
-//! Request-bound application activation. The WM may refuse every request.
+//! Read-only panel discovery and guarded restoration of the original paste target.
 use std::io::{self, IoSlice};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -6,12 +6,10 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::Instant;
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{Atom, AtomEnum, ClientMessageEvent, ConnectionExt, CreateWindowAux, EventMask, MapState, PropMode, Property, Window, WindowClass};
-use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{Atom, AtomEnum, ClientMessageEvent, ConnectionExt, EventMask, MapState, Window};
 use x11rb::reexports::x11rb_protocol::{parse_display::{parse_display, ConnectAddress, ParsedDisplay}, xauth::get_auth};
 use x11rb::rust_connection::{DefaultStream, PollMode, RustConnection, Stream};
 use x11rb::utils::RawFdContainer;
-use x11rb::wrapper::ConnectionExt as _;
 
 type Current = Arc<dyn Fn() -> bool + Send + Sync>;
 type XConnection = RustConnection<DeadlineStream>;
@@ -213,38 +211,6 @@ fn atom(connection: &XConnection, name: &[u8]) -> Result<Atom, String> {
     Ok(value)
 }
 
-fn request_event(event: &x11rb::protocol::xproto::PropertyNotifyEvent, window: Window, property: Atom) -> Option<u32> {
-    (event.window == window && event.atom == property && event.state == Property::NEW_VALUE
-        && event.response_type & 0x80 == 0 && event.time != 0).then_some(event.time)
-}
-
-/// Server-clock sample at explicit request start, not an invented key-event time.
-pub(crate) fn request_time(deadline: Instant, current: Current) -> Result<u32, String> {
-    let (connection, screen) = connection(deadline, current.clone())?;
-    let root = connection.setup().roots[screen].root;
-    let window = connection.generate_id().map_err(|_| "SurfaceActivationUnavailable")?;
-    connection.create_window(0, window, root, 0, 0, 1, 1, 0, WindowClass::INPUT_ONLY, 0,
-        &CreateWindowAux::new().event_mask(EventMask::PROPERTY_CHANGE)).map_err(|_| "SurfaceActivationUnavailable")?
-        .check().map_err(|_| "SurfaceActivationUnavailable")?;
-    let property = atom(&connection, b"_DZC_SURFACE_REQUEST_TIME")?;
-    connection.change_property8(PropMode::REPLACE, window, property, AtomEnum::INTEGER, &[0])
-        .map_err(|_| "SurfaceActivationUnavailable")?;
-    connection.flush().map_err(|_| "SurfaceActivationUnavailable")?;
-    loop {
-        active(deadline, current.as_ref()).map_err(|_| "SurfaceActivationUnavailable")?;
-        match connection.poll_for_event().map_err(|_| "SurfaceActivationUnavailable")? {
-            Some(Event::PropertyNotify(event)) if request_event(&event, window, property).is_some() => {
-                    active(deadline, current.as_ref()).map_err(|_| "SurfaceActivationUnavailable")?;
-                    // This dedicated connection owns only the unmapped probe. Its
-                    // default Destroy close-down releases it on every return/error.
-                    return Ok(event.time);
-                }
-            Some(_) => {}
-            None => connection.stream().poll(PollMode::Readable).map_err(|_| "SurfaceActivationUnavailable")?,
-        }
-    }
-}
-
 fn numbers(connection: &XConnection, window: Window, property: Atom, expected_type: Atom, limit: u32) -> Result<Vec<u32>, String> {
     let reply = connection.get_property(false, window, property, expected_type, 0, limit)
         .map_err(|_| "SurfaceActivationUnavailable")?.reply().map_err(|_| "SurfaceActivationUnavailable")?;
@@ -256,15 +222,13 @@ fn numbers(connection: &XConnection, window: Window, property: Atom, expected_ty
     Ok(values)
 }
 
-pub(crate) struct Prepared {
+pub(crate) struct MappedPanel {
     connection: XConnection,
     root: Window,
     window: Window,
     pid_atom: Atom,
-    active_atom: Atom,
     clients_atom: Atom,
     pid: u32,
-    timestamp: u32,
     deadline: Instant,
     current: Current,
 }
@@ -295,47 +259,30 @@ fn mapped_client(connection: &XConnection, root: Window, clients_atom: Atom, pid
     unique_client(matches)
 }
 
-/// Resolve one exact mapped client without activating it. The owner rechecks
-/// Host state after this lookup and before consuming the one-shot request.
-pub(crate) fn prepare(pid: u32, timestamp: u32, deadline: Instant, current: Current) -> Result<Prepared, String> {
-    crate::infrastructure::surface_focus::application_activation_data(timestamp)?;
+/// GTK visibility can precede mapping. Observe one exact child without a focus request.
+pub(crate) fn wait_mapped(pid: u32, deadline: Instant, current: Current) -> Result<MappedPanel, String> {
     let (connection, screen) = connection(deadline, current.clone())?;
     let root = connection.setup().roots[screen].root;
     let clients_atom = atom(&connection, b"_NET_CLIENT_LIST")?;
     let pid_atom = atom(&connection, b"_NET_WM_PID")?;
-    let active_atom = atom(&connection, b"_NET_ACTIVE_WINDOW")?;
     let window = loop {
         active(deadline, current.as_ref()).map_err(|_| "SurfaceActivationUnavailable")?;
         if let Some(window) = mapped_client(&connection, root, clients_atom, pid_atom, pid)? { break window; }
-        // GTK's visible ACK can precede the WM managing the client. Discovery is
-        // read-only and spends the same presentation budget; activation is once.
         std::thread::sleep(deadline.saturating_duration_since(Instant::now()).min(std::time::Duration::from_millis(20)));
     };
-    if numbers(&connection, window, pid_atom, AtomEnum::CARDINAL.into(), 1)? != [pid]
-        || connection.get_window_attributes(window).map_err(|_| "SurfaceActivationUnavailable")?
-            .reply().map_err(|_| "SurfaceActivationUnavailable")?.map_state != MapState::VIEWABLE {
-        return Err("SurfaceActivationUnavailable".into());
-    }
-    Ok(Prepared { connection, root, window, pid_atom, active_atom, clients_atom, pid, timestamp, deadline, current })
+    Ok(MappedPanel { connection, root, window, pid_atom, clients_atom, pid, deadline, current })
 }
 
-impl Prepared {
-    /// Consumed once. No retries, direct focus writes or root-property writes.
-    pub(crate) fn send(self, context: impl Fn() -> Result<(), String>) -> Result<(), String> {
+impl MappedPanel {
+    /// Recheck the same XID after the supervisor has validated its service state.
+    pub(crate) fn verify(self) -> Result<(), String> {
         if mapped_client(&self.connection, self.root, self.clients_atom, self.pid_atom, self.pid)? != Some(self.window)
             || numbers(&self.connection, self.window, self.pid_atom, AtomEnum::CARDINAL.into(), 1)? != [self.pid]
             || self.connection.get_window_attributes(self.window).map_err(|_| "SurfaceActivationUnavailable")?
                 .reply().map_err(|_| "SurfaceActivationUnavailable")?.map_state != MapState::VIEWABLE {
             return Err("SurfaceActivationUnavailable".into());
         }
-        context()?;
         active(self.deadline, self.current.as_ref()).map_err(|_| "SurfaceDisplayCancelled")?;
-        let event = ClientMessageEvent::new(32, self.window, self.active_atom,
-            crate::infrastructure::surface_focus::application_activation_data(self.timestamp)?);
-        self.connection.send_event(false, self.root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, event)
-            .map_err(|_| "SurfaceActivationUnavailable")?
-            .check().map_err(|_| "SurfaceActivationUnavailable")?;
-        self.connection.flush().map_err(|_| "SurfaceActivationUnavailable")?;
         Ok(())
     }
 }
@@ -475,17 +422,6 @@ mod tests {
         assert_eq!(unique_client([24]).unwrap(), Some(24));
         assert!(unique_client([24, 25]).is_err());
         assert!(unique_client([24, 24]).is_err());
-    }
-    #[test]
-    fn only_the_owned_real_property_event_provides_request_time() {
-        use x11rb::protocol::xproto::{PropertyNotifyEvent, PROPERTY_NOTIFY_EVENT};
-        let event = PropertyNotifyEvent { response_type: PROPERTY_NOTIFY_EVENT, sequence: 0, window: 24, atom: 31, time: 123, state: Property::NEW_VALUE };
-        assert_eq!(request_event(&event, 24, 31), Some(123));
-        assert_eq!(request_event(&event, 25, 31), None);
-        assert_eq!(request_event(&event, 24, 32), None);
-        assert_eq!(request_event(&PropertyNotifyEvent { response_type: event.response_type | 0x80, ..event }, 24, 31), None);
-        assert_eq!(request_event(&PropertyNotifyEvent { state: Property::DELETE, ..event }, 24, 31), None);
-        assert_eq!(request_event(&PropertyNotifyEvent { time: 0, ..event }, 24, 31), None);
     }
     #[test]
     fn a_context_check_that_uses_up_the_deadline_cannot_authorize_io() {

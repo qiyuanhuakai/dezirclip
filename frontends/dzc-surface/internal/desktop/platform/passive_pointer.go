@@ -12,8 +12,8 @@ func EnablePassivePointer(w *mygo.Window) bool {
 	return ok && pointer.SetPassivePointer()
 }
 
-// EnablePassivePanel additionally supports standalone Linux Quick Paste.
-// The managed helper negotiates its focus policy with the desktop supervisor.
+// EnablePassivePanel also keeps Linux panels inactive until explicit text input.
+// Standalone and supervised Quick Paste use the same pointer policy.
 func EnablePassivePanel(w *mygo.Window) bool {
 	if EnablePassivePointer(w) {
 		return true

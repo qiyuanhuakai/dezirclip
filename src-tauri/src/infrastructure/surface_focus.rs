@@ -12,13 +12,13 @@ enum Foreground {
     External,
 }
 #[cfg(any(target_os = "linux", test))]
-fn focused(original_valid: bool, child_valid: bool, foreground: Foreground) -> Result<bool, String> {
+fn editor_focused(original_valid: bool, child_valid: bool, foreground: Foreground) -> Result<bool, String> {
     if !original_valid { return Err("SurfaceTargetChanged".into()); }
     if !child_valid { return Err("SurfaceProcessUnavailable".into()); }
     match foreground {
-        Foreground::Managed => Ok(true),
-        Foreground::Target | Foreground::Owned | Foreground::Absent => Ok(false),
-        Foreground::External => Err("SurfaceFocusChanged".into()),
+        Foreground::Target => Ok(true),
+        Foreground::Owned | Foreground::Absent => Ok(false),
+        Foreground::Managed | Foreground::External => Err("SurfaceFocusChanged".into()),
     }
 }
 #[cfg(any(target_os = "linux", test))]
@@ -153,15 +153,6 @@ fn register(current: &mut Option<Process>, identity: Process) -> Result<(), Stri
 fn matching(expected: Option<Process>, actual: Option<Process>) -> bool {
     expected.is_some() && expected == actual
 }
-fn presentation_budget(budget: Duration, capture_elapsed: Duration) -> Result<Duration, String> {
-    budget.checked_sub(capture_elapsed).filter(|remaining| !remaining.is_zero())
-        .ok_or_else(|| "SurfaceFocusUnavailable".into())
-}
-#[cfg(any(target_os = "linux", test))]
-pub(crate) fn application_activation_data(request_time: u32) -> Result<[u32; 5], String> {
-    if request_time == 0 { return Err("SurfaceActivationUnavailable".into()); }
-    Ok([1, request_time, 0, 0, 0])
-}
 pub struct ManagedChild(Process);
 impl ManagedChild {
     pub fn register(pid: u32) -> Result<Self, String> {
@@ -202,13 +193,6 @@ pub fn configure_spawn(command: &mut std::process::Command) {
     }
 }
 
-#[cfg(target_os = "linux")]
-#[derive(Debug)]
-struct RequestClock { timestamp: u32, elapsed: Duration }
-#[cfg(target_os = "linux")]
-pub struct ManagedActivation {
-    prepared: Option<crate::infrastructure::linux_api::surface_activation::Prepared>,
-}
 #[derive(Debug)]
 pub struct Target {
     window: usize,
@@ -217,8 +201,6 @@ pub struct Target {
     process: Process,
     #[cfg(target_os = "windows")]
     thread: u32,
-    #[cfg(target_os = "linux")]
-    request_clock: std::sync::OnceLock<RequestClock>,
 }
 /// Presentation-only context: it cannot be passed to the paste/restore APIs.
 #[cfg(target_os = "linux")]
@@ -246,44 +228,6 @@ impl dzc_platform::windows_input::InputTarget for Target {
 impl Target {
     pub fn capture() -> Result<Self, String> {
         native::capture()
-    }
-    pub async fn prepare_request_time(self: &std::sync::Arc<Self>, current: impl Fn() -> bool + Send + Sync + 'static) -> Result<(), String> {
-        if !current() { return Err("SurfaceDisplayCancelled".into()); }
-        #[cfg(target_os = "windows")]
-        { Ok(()) }
-        #[cfg(target_os = "linux")]
-        {
-            let started = Instant::now();
-            let deadline = started + Duration::from_millis(250);
-            let current: std::sync::Arc<dyn Fn() -> bool + Send + Sync> = std::sync::Arc::new(current);
-            let worker_current = current.clone();
-            let target = self.clone();
-            let worker = tauri::async_runtime::spawn_blocking(move || -> Result<u32, String> {
-                if !worker_current() { return Err("SurfaceDisplayCancelled".into()); }
-                if Instant::now() >= deadline { return Err("SurfaceActivationUnavailable".into()); }
-                let timestamp = crate::infrastructure::linux_api::surface_activation::request_time(deadline, worker_current.clone())?;
-                if !worker_current() { return Err("SurfaceDisplayCancelled".into()); }
-                if Instant::now() >= deadline { return Err("SurfaceActivationUnavailable".into()); }
-                if !target.presentation_current() { return Err("SurfaceFocusChanged".into()); }
-                Ok(timestamp)
-            });
-            let timestamp = tokio::time::timeout_at(tokio::time::Instant::from_std(deadline), worker).await
-                .map_err(|_| "SurfaceActivationUnavailable".to_owned())?
-                .map_err(|_| "SurfaceActivationUnavailable".to_owned())??;
-            if !current() { return Err("SurfaceDisplayCancelled".into()); }
-            if Instant::now() >= deadline { return Err("SurfaceActivationUnavailable".into()); }
-            let elapsed = started.elapsed();
-            if elapsed >= Duration::from_millis(250) { return Err("SurfaceActivationUnavailable".into()); }
-            self.request_clock.set(RequestClock { timestamp, elapsed }).map_err(|_| "SurfaceActivationUnavailable".to_owned())?;
-            Ok(())
-        }
-    }
-    pub fn presentation_deadline(&self, budget: Duration) -> Result<Instant, String> {
-        #[cfg(target_os = "linux")]
-        let elapsed = self.request_clock.get().ok_or("SurfaceActivationUnavailable")?.elapsed;
-        #[cfg(target_os = "windows")]
-        let elapsed = Duration::ZERO;
-        Ok(Instant::now() + presentation_budget(budget, elapsed)?)
     }
     pub fn restore_if(&self, deadline: Instant, current: impl Fn() -> bool + Send + Sync + 'static,
         diagnostic: impl FnMut(RestoreForeground)) -> Result<(), String> {
@@ -332,26 +276,10 @@ impl Target {
         native::managed_passive_window(self, pid)
     }
     #[cfg(target_os = "linux")]
-    pub fn wait_managed_focus(&self, pid: u32, deadline: Instant, current: impl Fn() -> bool) -> Result<(), String> {
-        wait_for_focus(deadline, current, || native::managed_focus(self, pid), Instant::now, std::thread::sleep)
-    }
-    #[cfg(target_os = "linux")]
-    pub fn prepare_managed_activation(&self, pid: u32, deadline: Instant, current: impl Fn() -> bool + Send + Sync + 'static) -> Result<ManagedActivation, String> {
-        let current: std::sync::Arc<dyn Fn() -> bool + Send + Sync> = std::sync::Arc::new(current);
-        authorize_if(pid, || current(), || is_managed_child(pid), || self.presentation_current(), || Ok(()))?;
-        if native::managed_focus(self, pid)? { return Ok(ManagedActivation { prepared: None }); }
-        if Instant::now() >= deadline { return Err("SurfaceFocusUnavailable".into()); }
-        let timestamp = self.request_clock.get().ok_or("SurfaceActivationUnavailable")?.timestamp;
-        let prepared = crate::infrastructure::linux_api::surface_activation::prepare(pid, timestamp, deadline, current)?;
-        Ok(ManagedActivation { prepared: Some(prepared) })
-    }
-    #[cfg(target_os = "linux")]
-    pub fn activate_managed_once(&self, activation: ManagedActivation, pid: u32, deadline: Instant, current: impl Fn() -> bool) -> Result<(), String> {
-        if let Some(prepared) = activation.prepared {
-            if Instant::now() >= deadline { return Err("SurfaceFocusUnavailable".into()); }
-            prepared.send(|| authorize_if(pid, &current, || is_managed_child(pid), || self.presentation_current(), || Ok(())))?;
-        }
-        Ok(())
+    pub(crate) fn verify_passive_panel(&self, panel: crate::infrastructure::linux_api::surface_activation::MappedPanel,
+        pid: u32, deadline: Instant, current: impl Fn() -> bool) -> Result<(), String> {
+        authorize_if(pid, &current, || is_managed_child(pid), || self.presentation_current(), || panel.verify())?;
+        wait_for_focus(deadline, current, || native::managed_editor_focus(self, pid), Instant::now, std::thread::sleep)
     }
 }
 #[cfg(target_os = "windows")]
@@ -562,7 +490,6 @@ mod native {
         Ok(Target {
             window,
             process: identity(window)?,
-            request_clock: std::sync::OnceLock::new(),
         })
     }
     pub(super) fn capture_presentation() -> Result<PresentationTarget, String> {
@@ -576,15 +503,13 @@ mod native {
         // Only an owned-origin handoff may also return to the already recorded
         // external target. Never learn a new external window while waiting.
         let previous_external = if ours(process.pid) {
-            identity(remembered).ok().map(|process| Target { window: remembered, process,
-                request_clock: std::sync::OnceLock::new() })
+            identity(remembered).ok().map(|process| Target { window: remembered, process })
         } else { None };
         if tracker::surface_active_window().ok() != Some(window)
             || presentation_identity(window).ok() != Some(process) {
             return Err("SurfaceFocusChanged".into());
         }
-        Ok(PresentationTarget { origin: Some(Target { window, process,
-            request_clock: std::sync::OnceLock::new() }), previous_external })
+        Ok(PresentationTarget { origin: Some(Target { window, process }), previous_external })
     }
     pub(super) fn presentation_context_current(context: &PresentationTarget) -> bool {
         let Ok(window) = tracker::surface_active_window() else { return false; };
@@ -612,19 +537,29 @@ mod native {
         identity(target.window).ok() == Some(target.process)
             && (tracker::surface_active_window().ok() == Some(0) || context_current(target))
     }
-    pub(super) fn managed_focus(target: &Target, pid: u32) -> Result<bool, String> {
+    pub(super) fn managed_editor_focus(target: &Target, pid: u32) -> Result<bool, String> {
         let window = tracker::surface_active_window().unwrap_or(0);
         let actual = tracker::surface_window_pid(window).ok();
         let foreground = if window == 0 { Foreground::Absent }
-            else if actual == Some(pid) && tracker::surface_has_input_focus(window, pid).unwrap_or(false) { Foreground::Managed }
-            else if actual == Some(pid) { Foreground::Owned }
-            else if window == target.window { Foreground::Target }
+            else if actual == Some(pid) { Foreground::Managed }
+            else if window == target.window && is_current(target) { Foreground::Target }
+            else if window == target.window { Foreground::Absent }
             else if actual.is_some_and(ours) { Foreground::Owned }
             else { Foreground::External };
-        focused(identity(target.window).ok() == Some(target.process), is_managed_child(pid), foreground)
+        editor_focused(identity(target.window).ok() == Some(target.process), is_managed_child(pid), foreground)
     }
     pub(super) fn restore(target: &Target, deadline: Instant, allowed: std::sync::Arc<dyn Fn() -> bool + Send + Sync>,
         mut diagnostic: impl FnMut(RestoreForeground)) -> Result<(), String> {
+        // The usual passive click leaves focus on a child of the editor.
+        // A redundant XSetInputFocus on its top-level can close inline rename.
+        if !allowed() { return Err("SurfaceDisplayCancelled".into()); }
+        if Instant::now() >= deadline { return Err("SurfaceFocusRestoreFailed".into()); }
+        if is_current(target) {
+            diagnostic(RestoreForeground::Target);
+            if !allowed() { return Err("SurfaceDisplayCancelled".into()); }
+            if Instant::now() >= deadline { return Err("SurfaceFocusRestoreFailed".into()); }
+            return Ok(());
+        }
         let window = u32::try_from(target.window).map_err(|_| "SurfaceTargetUnavailable")?;
         crate::infrastructure::linux_api::surface_activation::restore_once(window, deadline, allowed.clone(), || {
             if !allowed() { return Err("SurfaceDisplayCancelled".into()); }
@@ -778,20 +713,6 @@ mod tests {
         assert!(observations.get() > 16);
     }
     #[test]
-    fn timestamp_capture_consumes_the_existing_presentation_budget() {
-        let budget = Duration::from_secs(5);
-        assert_eq!(presentation_budget(budget, Duration::from_millis(250)).unwrap(), Duration::from_millis(4750));
-        assert_eq!(presentation_budget(budget, Duration::ZERO).unwrap(), budget);
-        assert!(presentation_budget(budget, budget).is_err());
-        assert!(presentation_budget(budget, budget + Duration::from_nanos(1)).is_err());
-    }
-    #[test]
-    fn activation_is_an_application_request_with_only_the_captured_server_time() {
-        assert_eq!(application_activation_data(12345).unwrap(), [1, 12345, 0, 0, 0]);
-        assert_eq!(application_activation_data(u32::MAX).unwrap(), [1, u32::MAX, 0, 0, 0]);
-        assert_eq!(application_activation_data(0).unwrap_err(), "SurfaceActivationUnavailable");
-    }
-    #[test]
     fn only_a_current_exact_child_and_original_context_receive_one_foreground_grant() {
         for invalid in 0..6 {
             let grants = std::cell::Cell::new(0);
@@ -814,25 +735,21 @@ mod tests {
             || Err("SurfaceFocusGrantDenied".into())).unwrap_err(), "SurfaceFocusGrantDenied");
     }
     #[test]
-    fn native_visibility_or_transient_absence_is_not_a_focus_acknowledgement() {
-        for state in [Foreground::Target, Foreground::Owned, Foreground::Absent] {
-            assert!(!focused(true, true, state).unwrap());
+    fn only_the_original_editor_can_confirm_passive_presentation() {
+        for state in [Foreground::Owned, Foreground::Absent] {
+            assert!(!editor_focused(true, true, state).unwrap());
         }
-        assert!(focused(true, true, Foreground::Managed).unwrap());
-        assert_eq!(focused(true, true, Foreground::External).unwrap_err(), "SurfaceFocusChanged");
-        assert!(focused(false, true, Foreground::Managed).is_err());
-        assert!(focused(true, false, Foreground::Managed).is_err());
+        assert!(editor_focused(true, true, Foreground::Target).unwrap());
+        for state in [Foreground::Managed, Foreground::External] {
+            assert_eq!(editor_focused(true, true, state).unwrap_err(), "SurfaceFocusChanged");
+        }
+        assert!(editor_focused(false, true, Foreground::Target).is_err());
+        assert!(editor_focused(true, false, Foreground::Target).is_err());
     }
     #[test]
     fn a_cancelled_or_expired_focus_wait_never_queries_native_state() {
-        let target = Target { window: 1, #[cfg(target_os = "windows")] root_window: 1,
-            process: Process { pid: 2, started: 3 },
-            #[cfg(target_os = "windows")] thread: 4,
-            #[cfg(target_os = "linux")] request_clock: std::sync::OnceLock::new() };
-        #[cfg(target_os = "linux")]
-        let wait = |deadline, current| target.wait_managed_focus(10, deadline, || current);
-        #[cfg(target_os = "windows")]
-        let wait = |deadline, current| target.wait_managed_passive_window(10, deadline, || current);
+        let wait = |deadline, current| wait_for_focus(deadline, || current, || panic!("unexpected native query"),
+            Instant::now, std::thread::sleep);
         assert_eq!(wait(Instant::now() + Duration::from_secs(5), false).unwrap_err(), "SurfaceDisplayCancelled");
         assert_eq!(wait(Instant::now(), true).unwrap_err(), "SurfaceFocusUnavailable");
     }
