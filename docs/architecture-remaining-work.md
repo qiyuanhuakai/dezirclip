@@ -10,7 +10,7 @@
 
 ## Deziro UI 与桌面端候选验收（2026-12-12，北京时间）
 
-- `v0.3.0-beta.6` 之后的候选源码锁定 Deziro UI React、Native 和 Presets
+- `v0.3.0-beta.6` 之后的首轮修复锁定 Deziro UI React、Native 和 Presets
   [v0.6.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.6.5)。
   [公共包回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/48978272127)与
   [产品源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48979821737)分别执行。
@@ -27,10 +27,34 @@
   侧栏可以先滚动自身，到边界后再交给正文。六种主题的明暗两种模式、三种窗口宽度合计模拟了
   17,712 次可滚动区域的滚轮输入。测试使用合成图像与输入，系统图标是否可用仍取决于来源应用。
 - Tauri 的内置控件以 v0.2.0 为外观回归基线。仍在使用的 Web 样式入口和旧 CSS 主题须保持可用。
-  组件库旧入口的破坏性移除、Windows 讲述人对按钮的朗读和 GTK 异步剪贴板生命周期仍需单独验收。
-  详见[迁移记录](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/g7-consumer-acceptance.md)与[实机边界](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/verification.md#implementation-status)。
+  [4331dc44](https://github.com/qiyuanhuakai/dezirclip/commit/4331dc44c34f3ba9ee0bd8beb03062571e7686f5)
+  已将页面样式和自定义主题兼容层移回产品，限制引入的组件库样式入口。与 `7b5deca1` 对照，
+  25 个生产 CSS 文件中有 24 个逐字节一致，另一个文件修复了分页错误提示使用未声明颜色变量的问题。
+  Windows 讲述人对 Native 按钮的朗读和 GTK 异步剪贴板代理仍属实验能力。
+  详见[迁移记录](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.1/docs/g7-consumer-acceptance.md)与[实机边界](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.1/docs/verification.md#implementation-status)。
 
-## 当前验收快照（2026-12-08，北京时间）
+### G1–G7 迁移验收范围
+
+| 阶段 | 桌面端接入与验证 |
+| --- | --- |
+| G1–G2 | [公开入口与许可](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.1/docs/library-inventory.md)分开列出 React、MIT Native 基础包和 GPL 预设。独立示例验证并列及嵌套主题、浮层、焦点和滚动位置。页面布局由宿主管理，样式重置按需加载。 |
+| G3–G4 | 字段、菜单、弹窗和选择控件覆盖键盘、输入法、禁用状态和主题切换。六套主题各有浅色及深色配方，独立示例验证自定义第七主题。[旧主题适配](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.1/docs/legacy-theme-migration.md)保留原始 CSS 并报告无法转换的规则。 |
+| G5–G7 | [迁移前的最后一轮产品检查](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48982712708)通过后，组件库在 [0.7 迁移指南](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.1/docs/migration-0.7.md)列明已移除的入口和替代用法。产品测试要求 React 发布归档与两个 Go 模块的版本一致。 |
+
+[v0.7.1 源码验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/48987222445)对应 `798b9e3f3cf20863421b989d10661b07554e4c18`。
+Windows 和 Ubuntu 的独立消费者覆盖文件架、分页、弹窗和嵌套菜单，Web 另验 200% 缩放、窄窗 RTL 布局及 136 个对比度样本。
+Windows 全主题对照按组件、状态、主题和明暗模式去重，共 1,080 项通过。全量运行中断后，使用原构建单独复验平白和科幻各 180 项。
+对照检查文本、交互状态和像素差异阈值，允许字体渲染有差别。
+
+[组件库发布与公开下载回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/48988599346)使用上述验证的第一轮归档。
+主标签与 Native、Presets 模块标签均指向该提交。独立示例分别解析发布的 MIT、预设和 CSS 兼容依赖，未使用本地组件库替换。
+[公开 React 归档](https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz)的 SHA-256 为
+`319e511bf9d0ce9d268dbaf5956cf798cbe79eb884b2fe72a1b822d9e66bc846`。
+DezirClip `v0.3.0-beta.7` 锁定这三个公开版本，使用冻结的 pnpm 依赖和只读 Go 模块测试。
+
+本轮不做 A22 性能对照和 macOS 实机验收。下方按日期保留历史记录。
+
+## 历史验收快照（2026-12-08，北京时间）
 
 | 范围 | 已核验 | 仍待核验 |
 | --- | --- | --- |
@@ -38,7 +62,7 @@
 | R5d、U4、U5、U6 | Go 主历史、React 主历史编排及关键授权动作已接生产。独立无窗口客户端和 X11 自绘客户端均连接了真实 Service。Native 已迁入敏感内容、拖入及转换复制等独立控制器。`e94e7bba` 的双平台源码验收首轮通过，包含双端 Wayland 条目编辑和二维码。 | 所有产品页面的 owner 迁移、最终发行候选的完整产品路径验收。 |
 | C1、C4、C6 | 三处旧必跑测试已有执行核对。Windows WebView 夹具的关键环境、启动和清理用例已改用行为验收。托管任务使用 Alpha.6 原始证据重算封存附件，并在隔离目录实演了封存与通道中断。 | 在真实 GitHub 草稿上从原中断 attempt 完成独立复核及恢复发布。 |
 | R8 桌面性能 | `c9834d80` 的 MyGo 和 Tauri 分别完成 40 次 X11 对照，搜索和翻页 p95 均在预设上限内。Tauri 首次可交互 p95 增加 336 毫秒，隐藏区间资源开销下降。两种前端在 Windows x64 也有较早固定候选的对照。 | 完整操作集、启动差异及最终发行候选的同口径复验。 |
-| Deziro UI | DezirClip 源码锁定正式 React、Native 和 Presets `v0.6.1`。内置弹窗不加载旧全局弹窗样式。MyGo 主历史列表直接消费通用虚拟列表。四目标双桌面包通过封存产物运行验收。 [组件库公网回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47823760910) · [产品包验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47868453059) | 部分主窗口控件仍使用兼容目录。继续保留已导入 CSS。G7 旧入口退役及实机未覆盖情景见 [组件库验收记录](https://github.com/qiyuanhuakai/deziro-ui/blob/main/docs/verification.md#implementation-status)。 |
+| Deziro UI | DezirClip 源码锁定正式 React、Native 和 Presets `v0.6.1`。内置弹窗不加载旧全局弹窗样式。MyGo 主历史列表直接消费通用虚拟列表。四目标双桌面包通过封存产物运行验收。 [组件库公网回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/47823760910) · [产品包验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47868453059) | 部分主窗口控件仍使用兼容目录。继续保留已导入 CSS。G7 旧入口退役及实机未覆盖情景见 [组件库验收记录](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.1/docs/verification.md#implementation-status)。 |
 | MyGo Native 运行库 | 运行库升级与贴边修复已进入主线 `dcc82c31`。 | 已冻结。 |
 | Darwin 与 SwiftUI | 协议生成和共享测试数据已更新。 | Darwin 实际桌面验收按 SwiftUI 工作另行核对。 |
 

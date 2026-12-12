@@ -2656,6 +2656,26 @@ try {
   await screenshotRecorder.press("Space");
   await screenshotRecorder.and(page.locator('[data-recording][aria-busy="false"]')).waitFor();
   assert.equal(await screenshotRecorder.evaluate(element => document.activeElement === element), true);
+  const darkRecording = await screenshotRecorder.locator(".deziro-keycap").evaluate(cap => {
+    const view = cap.closest(".settings-view");
+    const { settingsTheme, settingsMode } = view.dataset;
+    const transition = cap.style.transition;
+    try {
+      cap.style.transition = "none";
+      view.dataset.settingsMode = "dark";
+      return ["mica", "acrylic"].map(theme => {
+        view.dataset.settingsTheme = theme;
+        const paint = getComputedStyle(cap);
+        return [paint.backgroundColor, paint.borderTopColor];
+      });
+    } finally {
+      Object.assign(view.dataset, { settingsTheme, settingsMode });
+      cap.style.transition = transition;
+    }
+  });
+  for (const paint of darkRecording) {
+    assert.deepEqual(paint, ["rgba(255, 255, 255, 0.12)", "rgba(255, 255, 255, 0.2)"]);
+  }
   await screenshotRecorder.press("Escape");
   await screenshotRecorder.and(page.locator('[aria-pressed="false"]')).waitFor();
   await page.getByRole("button", { name: "Clipboard", exact: true }).click();

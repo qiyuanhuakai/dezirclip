@@ -35,6 +35,14 @@ test("the Deziro UI dependency has a complete pnpm resolution", () => {
   assert.match(entries[index + 1], /\bintegrity: sha512-[A-Za-z0-9+/]{86}==[,}]/);
   assert.ok(entries[index + 1].includes(`tarball: ${dependency}}`));
   assert.equal(entries[index + 2].trim(), `version: ${release[1]}`);
+
+  const goModule = readFileSync(join(root, "frontends/dzc-surface/go.mod"), "utf8");
+  const requirements = goModule.split(/\r?\n/).map(line => line.trim().split(/\s+/));
+  for (const name of ["ui-native", "ui-presets"]) {
+    const path = "github.com/qiyuanhuakai/deziro-ui/packages/" + name;
+    const versions = requirements.filter(([target]) => target === path).map(([, version]) => version);
+    assert.deepEqual(versions, ["v" + release[1]], name + " must match the released React archive");
+  }
 });
 
 test("the Deziro React pin normalizes the pnpm Git subpackage resolution", () => {

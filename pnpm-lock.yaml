@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@deziro/ui-react':
-        specifier: https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.6.5/deziro-ui-react-0.6.5.tgz
-        version: https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.6.5/deziro-ui-react-0.6.5.tgz(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+        specifier: https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz
+        version: https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@tauri-apps/api':
         specifier: ^2.12.4
         version: 2.12.4
@@ -232,9 +232,9 @@ packages:
     resolution: {integrity: sha512-QxULHAm7cNu72w97JUNCBFODFaXpbDg+dP8b/oWFAZ2MTRppA3U00Y2L1HqaS4J6yBqxwa/Y3nMBaxVKbB/NsA==}
     engines: {node: '>=20.19.0'}
 
-  '@deziro/ui-react@https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.6.5/deziro-ui-react-0.6.5.tgz':
-    resolution: {integrity: sha512-jPnK+mSwZPhFNXh1CIJurFA9LFSGC+DZngilqbOnOTTmVZiBvjLL/0afT9n+fjKzaNyaQmW08t2FncUT0F9+tw==, tarball: https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.6.5/deziro-ui-react-0.6.5.tgz}
-    version: 0.6.5
+  '@deziro/ui-react@https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz':
+    resolution: {integrity: sha512-8RRDjwzT+UhCfEjqQdddLHmOKR71scA3Anvn3fe3XFDDPus8Cbe3Eoa0EuhzycdikIGFc3FEHtRlEGn+LJdZGQ==, tarball: https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz}
+    version: 0.7.1
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
@@ -1596,7 +1596,7 @@ snapshots:
 
   '@csstools/css-tokenizer@4.0.0': {}
 
-  '@deziro/ui-react@https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.6.5/deziro-ui-react-0.6.5.tgz(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
+  '@deziro/ui-react@https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz(@types/react@19.2.15)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
       framer-motion: 12.39.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       fuse.js: 7.4.2

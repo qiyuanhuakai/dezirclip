@@ -46,6 +46,11 @@
   --deziro-keycap-weight: 600;
 }
 
+.settings-view:is([data-settings-theme="mica"], [data-settings-theme="acrylic"])[data-settings-mode="dark"] {
+  --deziro-keycap-fill: rgba(255, 255, 255, .12);
+  --deziro-keycap-border: rgba(255, 255, 255, .2);
+}
+
 .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"], [data-settings-theme="scifi"]) {
   --deziro-shortcut-alignment: center;
   --deziro-shortcut-gap: 8px;

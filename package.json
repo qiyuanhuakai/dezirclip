@@ -1,7 +1,7 @@
 {
   "name": "dezirclip",
   "private": true,
-  "version": "0.3.0-beta.6",
+  "version": "0.3.0-beta.7",
   "packageManager": "pnpm@11.0.9",
   "type": "module",
   "scripts": {
@@ -29,7 +29,7 @@
     "build:portable": "tauri build --no-bundle --features portable && pnpm run tauri:prepare-sidecars --portable --release --phase portable && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-portable.ps1"
   },
   "dependencies": {
-    "@deziro/ui-react": "https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.6.5/deziro-ui-react-0.6.5.tgz",
+    "@deziro/ui-react": "https://github.com/qiyuanhuakai/deziro-ui/releases/download/v0.7.1/deziro-ui-react-0.7.1.tgz",
     "@tauri-apps/api": "^2.12.4",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",
