@@ -136,15 +136,6 @@ def mapped_layers(log):
 def history_surface(log):
     row = visible_control(MARKER)
     if row is None:
-        # AT-SPI can cache the empty list of children from the hidden window.
-        # Ask for fresh application roots on the next poll after remapping.
-        if mapped_layers(log):
-            for app in children(Atspi.get_desktop(0)):
-                try:
-                    app.clear_cache()
-                except GLib.Error as error:
-                    if not retired_accessible(error):
-                        raise
         return None
     layers = mapped_layers(log)
     toplevel = main_window()
@@ -168,6 +159,14 @@ def wait(process, condition, description):
         result = condition()
         if result:
             return result
+        # A probe or retired surface can leave an empty cached children list
+        # even for a newly presented window. Refresh only after a missed poll.
+        for app in children(Atspi.get_desktop(0)):
+            try:
+                app.clear_cache()
+            except GLib.Error as error:
+                if not retired_accessible(error):
+                    raise
         time.sleep(.1)
     controls = [(node.get_role_name(), node.get_name()) for node in descendants(Atspi.get_desktop(0))
                 if node.get_state_set().contains(Atspi.StateType.SHOWING) and node.get_name()]

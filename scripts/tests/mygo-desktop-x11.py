@@ -2030,7 +2030,11 @@ def check_quick_paste_picker(desktop):
             try:
                 result = check()
             except GLib.Error as error:
-                if not any(part in str(error) for part in ('No such interface', 'UnknownObject', 'does not exist at path')):
+                # Filtering replaces the virtual search and result nodes. Scan
+                # the live application again without sending another key.
+                retired = error.domain == 'atspi_error' and error.message in (
+                    'The application no longer exists', 'Process is defunct')
+                if not retired and not any(part in str(error) for part in ('No such interface', 'UnknownObject', 'does not exist at path')):
                     raise
                 result = None
             if result:

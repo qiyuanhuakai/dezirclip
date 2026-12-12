@@ -38,9 +38,11 @@ class NativeWaylandGuards(unittest.TestCase):
         row = mock.Mock()
         row.get_application.return_value.get_process_id.return_value = 92
         startup.visible_control = mock.Mock(side_effect=[None, row])
-        self.assertIsNone(startup.history_surface("trace"))
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        result = startup.wait(resident, lambda: startup.history_surface("trace"), "History unavailable")
         app.clear_cache.assert_called_once_with()
-        self.assertEqual(startup.history_surface("trace")["pid"], 92)
+        self.assertEqual(result["pid"], 92)
         self.assertEqual(startup.visible_control.call_args_list, [mock.call(startup.MARKER)] * 2)
 
     def test_native_back_reacquires_a_replaced_node_only_until_dispatch(self):

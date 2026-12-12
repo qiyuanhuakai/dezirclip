@@ -393,6 +393,10 @@ export async function runSurfaceAcceptance(args, env = process.env) {
         })()`));
         return native.request('click-main-control', { main_hwnd: main.hwnd, ...point });
       };
+      // focus_clipboard_window schedules activation after the WebView draws.
+      // Finish that transition before giving the editor its one activation.
+      await poll('Main window completed its initial activation', async () =>
+        (await native.request('observe')).foreground?.hwnd === main.hwnd);
       await native.request('activate-target');
       await native.request('clear-target');
       const click = await clickControl('#clipboard-item-' + item + '[data-test-clipboard-item]', marker);
