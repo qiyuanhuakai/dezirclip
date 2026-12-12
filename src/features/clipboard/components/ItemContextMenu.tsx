@@ -7,13 +7,12 @@ import type { PrivacyFeedbackAction } from "../../../shared/lib/privacySession";
 import { translations } from "../../../locales";
 import { usesEmailSharePortal } from "../../../shared/lib/desktopInvoke";
 import { PRIVACY_RULES_DESTINATION } from "../../../shared/lib/settingsNavigation";
-import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { builtinThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
-import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
+import { getAppliedColorMode, resolveBuiltinTheme, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "@deziro/ui-react/styles/core.css";
 import "@deziro/ui-react/styles/preset-menu.css";
-import "@deziro/ui-react/styles/components/item-context-menu.css";
 import "./history-context-menu.css";
 
 const privacyActions = ["not_sensitive", "exact_exception", "ignore_source", "protect_source"] as const satisfies readonly PrivacyFeedbackAction[];
@@ -55,7 +54,9 @@ export function ItemContextMenu({
   ocrRunning = false, ocrReady, onPrivacyFeedback, theme,
 }: ItemContextMenuProps) {
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
-  const recipe = theme ? selectedThemeRecipe(theme, mode) : undefined;
+  // A scoped card may be using its base preset while imported CSS is unavailable.
+  const selected = theme ? selectedThemeRecipe(theme, mode) : undefined;
+  const recipe = selected ?? (theme ? builtinThemeRecipe(resolveBuiltinTheme(theme), mode) : undefined);
   useLayoutEffect(restoreImportedThemeOrder, []);
   const labels = translations[language];
   const contentType = entry?.content_type;
@@ -112,7 +113,7 @@ export function ItemContextMenu({
   if (!recipe) return menu;
 
   return <OverlayPortal>
-    <div className="history-menu-scope" data-deziro-preset-menu={theme && isBuiltinTheme(theme) ? "" : undefined}
+    <div className="history-menu-scope" data-deziro-preset-menu={theme && (!selected || isBuiltinTheme(theme)) ? "" : undefined}
       onClick={event => event.stopPropagation()}
       onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}
       onWheel={event => event.stopPropagation()}>

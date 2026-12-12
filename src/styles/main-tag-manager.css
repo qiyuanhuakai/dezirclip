@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 @import "../features/tag/components/tag-manager-layout.css";
-@import "@deziro/ui-react/styles/components/navigation-rail.css";
 
 .tag-manager-theme {
   block-size: 100%;

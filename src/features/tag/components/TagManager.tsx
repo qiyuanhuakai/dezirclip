@@ -12,6 +12,8 @@ import { usePlatformCapabilities } from '../../../shared/hooks/usePlatformCapabi
 import { usePrivacySession } from '../../../shared/hooks/usePrivacySession';
 import { useTagLibrary } from '../hooks/useTagLibrary';
 import { AnchoredMenu, Button, Field, SearchInput, type MenuOption } from "@deziro/ui-react/controls";
+import { OverlayHost, ThemeRoot, type ResolvedTheme } from "@deziro/ui-react/theme";
+import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { DialogActions } from "@deziro/ui-react/dialog";
 import { EditorDialog, scopedEditorActionClasses } from "../../../shared/components/EditorDialog";
 import { confirmationActionClasses } from "../../../shared/components/confirmationActionClasses";
@@ -30,7 +32,6 @@ import { entryEditTarget, type EntryEditTarget } from '../../clipboard/controlle
 
 import { BatchToolbar, VirtualPicker } from "@deziro/ui-react/patterns";
 import "@deziro/ui-react/styles/core.css";
-import "@deziro/ui-react/styles/components/item-context-menu.css";
 import "@deziro/ui-react/styles/preset-menu.css";
 import "../../../styles/main-tag-manager.css";
 
@@ -39,7 +40,7 @@ const QrCodeDialog = lazy(() => import('../../clipboard/components/QrCodeDialog'
 interface TagManagerProps {
     t: (key: string) => string;
     theme: string;
-    scoped?: boolean;
+    recipe?: ResolvedTheme;
     language?: Locale;
     compactMode?: boolean;
     isWindowPinned?: boolean;
@@ -69,7 +70,7 @@ function reviewNoticeText(message: TagReviewNotice, t: (key: string) => string):
     }
 }
 
-export default function TagManager({ t, theme, scoped = false, language = 'zh', compactMode = false, isWindowPinned = false,
+export default function TagManager({ t, theme, recipe, language = 'zh', compactMode = false, isWindowPinned = false,
     privacyProtection = true, tagColors, richTextSnapshotPreview = false, onCompactModeChange }: TagManagerProps) {
     const library = useTagLibrary();
     const capabilities = usePlatformCapabilities();
@@ -304,6 +305,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
         }
     };
     const pickerItems = useMemo(() => filteredTags.map(tag => ({ ...tag, id: tag.name, label: `${tag.name} · ${tag.count}` })), [filteredTags]);
+    const scoped = recipe !== undefined;
     const Control = scoped ? Button : "button";
     const searchAppearance = scoped ? "scoped" : "desktop";
     const iconClass = (active = false) => scoped ? "tag-manager-icon" : `btn-icon${active ? ' active' : ''}`;
@@ -317,7 +319,7 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
                 : <><span className="tag-manager-tag-name">{tag.name}</span><small>{tag.count}</small></>}
         </Control></div>} />;
 
-    return <div ref={root} className={`tag-manager${split && collapsed ? ' tag-manager--collapsed' : ''}`} onKeyDown={handleKeyboard}>
+    const panel = <div ref={root} className={`tag-manager${split && collapsed ? ' tag-manager--collapsed' : ''}`} onKeyDown={handleKeyboard}>
         {split && <aside className={scoped ? "tag-manager-rail" : "settings-rail tag-manager-rail"} aria-label={t('tags')}>
             <div className="tag-manager-rail-tools">
                 <Control type="button" className={iconClass()} onClick={() => setCollapsed(current => !current)}
@@ -493,4 +495,9 @@ export default function TagManager({ t, theme, scoped = false, language = 'zh', 
             <QrCodeDialog target={qrEntry} language={language} theme={scoped ? theme : undefined} onClose={closeQr} />
         </Suspense>}
     </div>;
+
+    // Keep the manager and its draft state mounted if deferred CSS arrives mid-edit.
+    if (!recipe) return <OverlayHost>{panel}</OverlayHost>;
+    return <ThemeRoot className={isBuiltinTheme(theme) ? "tag-manager-theme desktop-toolbar-theme" : "tag-manager-theme"}
+        theme={recipe} overrides={{ fontSize: undefined }}>{panel}</ThemeRoot>;
 }

@@ -985,7 +985,9 @@ try {
     }));
     const layout = selectors.has('.history-item[data-reordering="true"]');
     const content = selectors.has(".history-item.compact .item-actions");
-    if (layout !== content) throw new Error("Legacy card layout and content styles must load together");
+    if (layout !== content || layout !== selectors.has(".item-context-menu__item--has-submenu")) {
+      throw new Error("Legacy cards and context menus must load together");
+    }
     return layout;
   });
   assert.equal(await legacyHistoryStylesLoaded(), false, "Built-in history should start without compatibility styles");
@@ -2197,6 +2199,7 @@ try {
   assert.equal(await isRoundedTagSearch(pickerField), true);
   const tagPicker = tags.locator(".tag-manager-picker.deziro-virtual-picker");
   assert.equal(await tagPicker.count(), 1);
+  assert.equal(await legacyHistoryStylesLoaded(), false, "The scoped picker must not load the legacy menu");
   const selectedOption = tagPicker.getByRole("option", { selected: true });
   const otherOption = tagPicker.getByRole("option", { name: "personal · 2", exact: true });
   assert.equal(await tagPicker.evaluate(panel => getComputedStyle(panel).borderRadius), "16px");
@@ -3524,12 +3527,22 @@ try {
   console.log("Verified compact history action visibility, Tab access and Enter routing");
 
   await page.route(compatibilityAsset, route => route.abort("failed"));
-  updateUrl.search = "?main-shell=custom&legacy-css-failure=1";
+  updateUrl.search = "?main-shell=custom&legacy-css-failure=1&tag-library";
   await page.goto(updateUrl.href);
   const missingStyleCard = page.locator(".list-view[data-history-theme='mica'] .deziro-item-card.pinned");
   await missingStyleCard.waitFor({ timeout: 5000 });
   await missingStyleCard.getByRole("button", { name: "Tags", exact: true }).press("Enter");
   await missingStyleCard.getByRole("textbox", { name: "Add tag" }).waitFor({ timeout: 5000 });
+  await missingStyleCard.click({ button: "right", timeout: 5000 });
+  await historyMenu.waitFor({ timeout: 5000 });
+  assert.ok(await historyMenu.evaluate(menu => menu.matches(".deziro-choice-popup") &&
+    !!menu.closest('[data-deziro-theme="mica"]')));
+  await page.keyboard.press("Escape");
+  await tagManagerButton.click({ timeout: 5000 });
+  await picker.press("ArrowDown", { timeout: 5000 });
+  await tagPicker.waitFor({ timeout: 5000 });
+  assert.equal(await tagPicker.evaluate(panel => !!panel.closest('[data-deziro-theme="mica"]')), true);
+  await page.keyboard.press("Escape");
   assert.equal(await legacyHistoryStylesLoaded(), false);
   await page.unroute(compatibilityAsset);
   console.log("Verified usable scoped history when an imported theme stylesheet cannot load");

@@ -10,6 +10,16 @@
 
 ## Deziro UI 与桌面端候选验收（2026-12-12，北京时间）
 
+- `v0.3.0-beta.6` 之后的候选源码锁定 Deziro UI React、Native 和 Presets
+  [v0.6.5](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.6.5)。
+  [公共包回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/48978272127)与
+  [产品源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/48979821737)分别执行。
+  MyGo 回归覆盖窄窗标签列表的指针选取和主列表焦点线。两端离线字形覆盖目录中 7,577 个不同符号，
+  其中 3,416 个使用补充字体。选择后仍复制原字符。
+- Tauri 生产构建的浏览器测试核对标题、标签下拉与菜单、OCR 文本展开、设置操作和数据路径的主题。
+  悬浮及固定预览用模拟 Host 返回的图标验证请求所属实例、隐私会话和渲染尺寸。
+  实际可用的图标由平台提供，取不到时显示通用应用标记。
+  以上是源码与浏览器验收范围，已发布的 beta.6 安装包不包含这批修复。
 - MyGo Native 的主程序、组件对照页和测试都已移除对 `ui-native/uikit` 的直接导入及
   `Preset.Kit` 调用。内置主题走独立的组件接口，导入的 CSS 经兼容适配器加载。
   最后一轮接口迁移在 Windows 和 WSL 上分别对照了 264 个组件状态和 384 个设置状态的像素与辅助功能树。

@@ -3,3 +3,10 @@
 @import "@deziro/ui-react/styles/components/clipboard-item.css";
 @import "@deziro/ui-react/styles/components/compact-history.css";
 @import "@deziro/ui-react/styles/components/history-tags.css";
+@import "@deziro/ui-react/styles/components/item-context-menu.css";
+@import "@deziro/ui-react/styles/components/navigation-rail.css";
+
+/* Keep long menus scrollable in short windows regardless of CSS arrival order. */
+.item-context-menu {
+  max-height: min(480px, calc(100vh - 16px));
+}

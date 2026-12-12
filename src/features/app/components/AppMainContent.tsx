@@ -7,7 +7,7 @@ import { Reorder, useDragControls } from "framer-motion";
 import type { DragControls } from "framer-motion";
 import { ArrowUp, Clipboard } from "lucide-react";
 import { Button } from "@deziro/ui-react/controls";
-import { OverlayHost, ThemeRoot } from "@deziro/ui-react/theme";
+import { OverlayHost } from "@deziro/ui-react/theme";
 import { StatusActions } from "@deziro/ui-react/patterns";
 import type { PinnedReorder } from "../../clipboard/controller/mainHistoryView";
 import type { FavoriteFileDrop } from "../hooks/useNativeFileDrop";
@@ -19,7 +19,7 @@ import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
-import { portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { builtinThemeRecipe, portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import "../../../styles/main-history.css";
 import "../../../styles/history-card-content.css";
@@ -286,10 +286,11 @@ const AppMainContent = ({
   const legacyHistoryReady = useLegacyHistoryStyles(legacyHistory);
   const scopedHistory = !legacyHistory || !legacyHistoryReady;
   const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;
-  const builtinHistory = !!recipe && !portable;
-  const historyMode = scopedHistory ? appearanceMode ?? getAppliedColorMode() : undefined;
-  const historyMono = scopedHistory && recipe
-    ? recipe.tokens.monospaceFontFamilies?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
+  const historyRecipe = recipe ?? (historyTheme ? builtinThemeRecipe(historyTheme, themeMode) : undefined);
+  const builtinHistory = scopedHistory && !portable;
+  const historyMode = scopedHistory ? themeMode : undefined;
+  const historyMono = historyRecipe
+    ? historyRecipe.tokens.monospaceFontFamilies?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
     : undefined;
   const historyStyle = scopedHistory ? {
     ...(portable ? {
@@ -307,8 +308,8 @@ const AppMainContent = ({
   const historyLayoutKey = JSON.stringify([theme, scopedHistory, compactMode, settingsPanelProps.colorMode,
     settingsPanelProps.clipboardItemFontSize, settingsPanelProps.clipboardTagFontSize,
     settingsPanelProps.fontMain, settingsPanelProps.fontMono]);
-  const tagManager = tagManagerVisible ? <TagManager t={t} theme={theme} language={language} compactMode={compactMode}
-    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} scoped={recipe !== undefined}
+  const tagManager = tagManagerVisible ? <TagManager t={t} theme={portable ? theme : historyTheme ?? theme} language={language} compactMode={compactMode}
+    isWindowPinned={isWindowPinned} privacyProtection={privacyProtection} recipe={historyRecipe}
     tagColors={tagColors} richTextSnapshotPreview={richTextSnapshotPreview} onCompactModeChange={onCompactModeChange} /> : null;
 
   return (
@@ -321,11 +322,7 @@ const AppMainContent = ({
             data-history-mode={historyMode}
             data-action-theme={historyTheme} data-action-mode={historyMode}
             style={historyStyle}>
-            {recipe
-              ? <ThemeRoot className={builtinHistory ? "tag-manager-theme desktop-toolbar-theme" : "tag-manager-theme"}
-                  theme={recipe}
-                  overrides={{ fontSize: undefined }}>{tagManager}</ThemeRoot>
-              : <OverlayHost>{tagManager}</OverlayHost>}
+            {tagManager}
           </div>
         )}
       </Suspense>
