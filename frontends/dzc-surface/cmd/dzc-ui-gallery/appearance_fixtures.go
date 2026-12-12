@@ -47,11 +47,11 @@ func (g *gallery) backgroundSettingsFixture(c *ui.Context) {
 	}
 	ui.Column().Style(s.Width(330)).Children(func() {
 		g.form.FileChoice(c, options, func() {
-			g.form.Row(c, patterns.FormRowOptions{Stacked: true, Last: true}).Children(func() {
+			g.form.Row(c, patterns.FormRowOptions{Stacked: true, Last: true}).Style(s.Gap(0)).Children(func() {
 				opacity := ui.NewSignal(65.0)
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 					g.form.Label(c, "Background opacity").Style(s.Grow(1))
-					ui.Text(func() string { return fmt.Sprintf("%.0f%%", opacity.Get()) }).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					ui.Text(func() string { return fmt.Sprintf("%.0f%%", opacity.Get()) }).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 				g.inputs.Slider(opacity, 0, 100, 1, "Background opacity").Style(s.Width(s.Fill))
 			})

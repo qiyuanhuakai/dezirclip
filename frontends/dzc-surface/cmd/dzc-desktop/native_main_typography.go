@@ -135,7 +135,7 @@ func (n *nativeMain) saveFont(key, selected string) {
 
 func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, label, hint string, saved int) int {
 	kit := n.mainInputs()
-	row := n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: setting == nativeBackgroundOpacity}).Key(setting.key)
+	row := n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true, Last: setting == nativeBackgroundOpacity}).Style(s.Gap(0)).Key(setting.key)
 	switch setting.key {
 	case "app.sound_volume", nativeBackgroundOpacity.key, nativeSurfaceOpacity.key:
 		row.Style(nativeSettingReveal)
@@ -201,7 +201,7 @@ func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, lab
 		ui.Row().Style(s.Width(s.Percent(100)), s.Gap(8), s.Align(s.Center)).Children(func() {
 			n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint).Style(s.Grow(1))
 			ui.Text(func() string { return strconv.Itoa(int(draft.Get())) + setting.unit }).
-				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 		kit.Slider(draft, float64(setting.minimum), float64(setting.maximum), 1, label).
 			Style(s.Width(s.Percent(100))).Disabled(disabled).
