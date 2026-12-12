@@ -61,7 +61,7 @@ func (n *nativeMain) drawPrivacySession(c *ui.Context, kit uikit.Kit) {
 			if platform.NativeWayland() {
 				description = n.text("wayland_privacy_session_hotkey_hint")
 			}
-			n.shortcutSettingWithOptions(c, key, shortcut, "", uikit.HotkeyRowOptions{
+			n.shortcutSettingWithOptions(c, key, shortcut, "", patterns.ShortcutRowOptions{
 				HelpLabel: n.settingsHelpLabel(shortcut), Description: description,
 				ClearLabel: n.text("privacy_session_hotkey_clear"),
 				OnClear:    func() { n.saveNativeShortcut(key, "") },

@@ -209,33 +209,35 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 			kit.Slider(opacity, 0, 100, 1, "Opacity").Style(s.Width(s.Percent(100)))
 		})
 	case "hotkey-binding":
+		keys := g.form.Shortcuts("")
 		chord := "Ctrl+Shift+V"
 		draw := func() {
-			options := uikit.HotkeyRowOptions{}
+			options := patterns.ShortcutRowOptions{}
 			if g.state == "conflict" {
 				options.Error = "This shortcut is already in use."
 			}
-			kit.HotkeyRowWithOptions(c, "Quick Paste", options, func() {
-				kit.HotkeyBinding(c, "Quick Paste", chord, "Press a shortcut", g.state == "recording", false)
+			keys.Row(c, "Quick Paste", options, func() {
+				keys.Binding(c, patterns.ShortcutBindingOptions{Label: "Quick Paste", Value: func() string { return chord }, Placeholder: "Press a shortcut", Recording: func() bool { return g.state == "recording" }})
 			})
 		}
 		if g.state == "narrow" {
 			chord = "Ctrl+Alt+Shift+Super+NumpadSubtract"
-			kit = kit.WithHotkeyPlatform("windows")
+			keys = g.form.Shortcuts("windows")
 			ui.Column().Style(s.Width(230)).Children(draw)
 		} else {
 			draw()
 		}
 	case "hotkey-optional":
+		keys := g.form.Shortcuts("")
 		const label = "Privacy session shortcut"
 		area := ui.Column().Style(s.Width(s.Fill))
 		value := ui.NewSignal("Ctrl+Alt+P")
 		area.Children(func() {
-			options := uikit.HotkeyRowOptions{HelpLabel: "Setting help: " + label,
+			options := patterns.ShortcutRowOptions{HelpLabel: "Setting help: " + label,
 				Description: "Leave empty to keep this shortcut disabled.", ClearLabel: "Clear shortcut",
 				CanClear: func() bool { return value.Get() != "" }, OnClear: func() { value.Set("") }}
-			kit.HotkeyRowWithOptions(c, label, options, func() {
-				kit.HotkeyBindingWithOptions(c, uikit.HotkeyBindingOptions{Label: label, Value: value.Get, Placeholder: "Not set"})
+			keys.Row(c, label, options, func() {
+				keys.Binding(c, patterns.ShortcutBindingOptions{Label: label, Value: value.Get, Placeholder: "Not set"})
 			})
 		})
 	case "scroll-to-top":

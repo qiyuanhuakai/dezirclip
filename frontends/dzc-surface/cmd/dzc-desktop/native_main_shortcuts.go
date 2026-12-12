@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/shortcutsettings"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -66,21 +67,21 @@ func (n *nativeMain) globalShortcutSettings(c *ui.Context) {
 
 func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 	label := n.text("global_hotkey")
-	kit := n.mainKit()
+	keys := n.settingsForm().Shortcuts("")
 	saved := nativeSettingsValue(n, func() string { return n.shortcutValue(mainShortcutSetting, "") })
 	canRemoveWinV := nativeSettingsValue(n, func() bool { return n.canRemoveMainShortcut("Super+V") })
 	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
 	bindings := func() []string { return nativeMainChords(saved.Get()) }
 	ui.Column().Key(mainShortcutSetting).Style(s.ColumnSpan(-1)).Children(func() {
-		kit.HotkeyListEditor(c, label, func() {
-			n.shortcutBinding(c, kit, mainShortcutSetting, "+ "+label, "+ "+label, func() string { return "" }, disabled.Get)
+		keys.ListEditor(c, label, func() {
+			n.shortcutBinding(c, keys, mainShortcutSetting, "+ "+label, "+ "+label, func() string { return "" }, disabled.Get)
 		}, func() {
-			n.shortcutControls(c, kit, mainShortcutSetting)
-			kit.HotkeyListWithOptions(c, uikit.HotkeyListOptions{
+			n.shortcutControls(c, mainShortcutSetting)
+			keys.List(c, patterns.ShortcutListOptions{
 				ReadValues: bindings, Placeholder: n.text("not_set"), RemoveLabel: n.text("delete"),
 				DisabledWhen: disabled.Get, CanRemove: func(chord string) bool {
 					canRemoveWinV.Get()
-					return n.canRemoveMainShortcut(chord)
+					return len(bindings()) > 1 && n.canRemoveMainShortcut(chord)
 				},
 				OnRemove: func(chord string) {
 					updated := slices.DeleteFunc(bindings(), func(value string) bool { return value == chord })
@@ -89,7 +90,7 @@ func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 				},
 			})
 			message := nativeSettingsValue(n, func() string { return n.shortcutFeedback(mainShortcutSetting) })
-			ui.DynamicOn(message.Get, func(text string) { kit.HotkeyError(c, text) })
+			ui.DynamicOn(message.Get, func(text string) { keys.Error(c, text) })
 		})
 		if platform.NativeWayland() {
 			ui.Show(func() bool { return slices.Contains(bindings(), "MouseMiddle") }, func() {
@@ -98,31 +99,31 @@ func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 			})
 		}
 	})
-	n.winVSettings(c, kit)
+	n.winVSettings(c, n.mainKit())
 }
 
 func (n *nativeMain) shortcutSetting(c *ui.Context, key, label, fallback string) {
-	n.shortcutSettingWithOptions(c, key, label, fallback, uikit.HotkeyRowOptions{})
+	n.shortcutSettingWithOptions(c, key, label, fallback, patterns.ShortcutRowOptions{})
 }
 
-func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallback string, options uikit.HotkeyRowOptions) {
+func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallback string, options patterns.ShortcutRowOptions) {
 	value := nativeSettingsValue(n, func() string { return n.shortcutValue(key, fallback) })
 	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
 	message := nativeSettingsValue(n, func() string { return n.shortcutFeedback(key) })
 	options.DisabledWhen = disabled.Get
 	options.ErrorText = message.Get
 	options.CanClear = func() bool { return value.Get() != "" }
-	kit := n.mainKit()
+	keys := n.settingsForm().Shortcuts("")
 	row := ui.Column().Key(key).Style(s.MinWidth(0))
 	switch key {
 	case "app.screenshot_hotkey", "app.screenshot_full_hotkey", "app.quick_paste_hotkey", "app.sequential_hotkey":
 		row.Style(nativeSettingReveal)
 	}
 	row.Children(func() {
-		kit.HotkeyRowWithOptions(c, label, options, func() {
-			n.shortcutBinding(c, kit, key, label, n.text("not_set"), value.Get, disabled.Get)
+		keys.Row(c, label, options, func() {
+			n.shortcutBinding(c, keys, key, label, n.text("not_set"), value.Get, disabled.Get)
 		})
-		n.shortcutControls(c, kit, key)
+		n.shortcutControls(c, key)
 	})
 }
 
@@ -237,17 +238,17 @@ func (n *nativeMain) shortcutInput(key string) nativeShortcutInput {
 	return nativeShortcutInput{form: form, manual: form.manual}
 }
 
-func (n *nativeMain) shortcutBinding(c *ui.Context, kit uikit.Kit, key, label, placeholder string, value func() string, disabled func() bool) {
+func (n *nativeMain) shortcutBinding(c *ui.Context, keys patterns.Shortcuts, key, label, placeholder string, value func() string, disabled func() bool) {
 	input := nativeSettingsValue(n, func() nativeShortcutInput { return n.shortcutInput(key) })
 	ui.DynamicOn(input.Get, func(current nativeShortcutInput) {
 		form := current.form
 		switch {
 		case form == nil:
-			kit.HotkeyBindingWithOptions(c, uikit.HotkeyBindingOptions{
+			keys.Binding(c, patterns.ShortcutBindingOptions{
 				Label: label, Placeholder: placeholder, Value: value, Disabled: disabled,
 			}).Tooltip(n.text("hotkey_click_hint")).OnClick(n.viewAction(func() { n.openShortcut(key) }))
 		case current.manual:
-			n.drawTypedShortcut(c, kit, form)
+			n.drawTypedShortcut(c, n.mainKit(), form)
 		default:
 			listening := nativeSettingsValue(n, func() bool { return form.listening })
 			ui.DynamicOn(listening.Get, func(ready bool) {
@@ -255,7 +256,7 @@ func (n *nativeMain) shortcutBinding(c *ui.Context, kit uikit.Kit, key, label, p
 				if ready {
 					status = n.text("waiting_for_input")
 				}
-				field := kit.HotkeyBinding(c, label, "", status, true, false).
+				field := keys.Binding(c, patterns.ShortcutBindingOptions{Label: label, Placeholder: status, Recording: func() bool { return true }}).
 					Tooltip(n.text("hotkey_recording_esc"))
 				n.recordShortcutInput(field, form)
 				c.Post(func() { field.Focus() })
@@ -264,7 +265,7 @@ func (n *nativeMain) shortcutBinding(c *ui.Context, kit uikit.Kit, key, label, p
 	})
 }
 
-func (n *nativeMain) shortcutControls(c *ui.Context, kit uikit.Kit, key string) {
+func (n *nativeMain) shortcutControls(c *ui.Context, key string) {
 	input := nativeSettingsValue(n, func() nativeShortcutInput { return n.shortcutInput(key) })
 	ui.DynamicOn(input.Get, func(current nativeShortcutInput) {
 		form := current.form

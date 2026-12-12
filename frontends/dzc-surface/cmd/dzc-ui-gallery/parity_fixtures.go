@@ -89,17 +89,17 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			}, true, disabled, g.channelChoice.Set)
 		})
 	case "hotkey-list":
-		kit = kit.WithHotkeyPlatform("linux")
+		keys := g.form.Shortcuts("linux")
 		if g.state == "win-v" {
-			kit = kit.WithHotkeyPlatform("windows")
+			keys = g.form.Shortcuts("windows")
 		}
 		bindings := ui.NewSignalFunc(g.bindings, slices.Equal)
-		kit.HotkeyListEditor(c, "Global hotkey", func() {
-			kit.HotkeyBinding(c, "+ Global hotkey", "", "+ Global hotkey", false, false)
+		keys.ListEditor(c, "Global hotkey", func() {
+			keys.Binding(c, patterns.ShortcutBindingOptions{Label: "+ Global hotkey", Placeholder: "+ Global hotkey"})
 		}, func() {
-			kit.HotkeyListWithOptions(c, uikit.HotkeyListOptions{
+			keys.List(c, patterns.ShortcutListOptions{
 				ReadValues: bindings.Get, Placeholder: "Not set", RemoveLabel: "Delete",
-				CanRemove: func(value string) bool { return g.state != "win-v" || value != "Super+V" },
+				CanRemove: func(value string) bool { return len(bindings.Get()) > 1 && (g.state != "win-v" || value != "Super+V") },
 				OnRemove: func(value string) {
 					next := slices.DeleteFunc(slices.Clone(bindings.Peek()), func(binding string) bool { return value == binding })
 					bindings.Set(next)
