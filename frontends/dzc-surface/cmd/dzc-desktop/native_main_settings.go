@@ -168,6 +168,24 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 	})
 }
 
+// Keep the rail independently scrollable in short windows. Once it reaches
+// an edge, a wheel left over the selected heading scrolls the open section.
+func (n *nativeMain) settingsWheel(event ui.ScrollEvent, rail *ui.ScrollState) bool {
+	if event.Mods != 0 || event.DY == 0 || n.settingsScroll == nil {
+		return false
+	}
+	if rail != nil && ((event.DY > 0 && rail.Y() < rail.MaxY()) || (event.DY < 0 && rail.Y() > 0)) {
+		return false
+	}
+	detail := n.settingsScroll
+	y := min(detail.MaxY(), max(float32(0), detail.Y()+event.DY))
+	if y == detail.Y() {
+		return false
+	}
+	detail.ScrollTo(detail.X(), y)
+	return true
+}
+
 func (n *nativeMain) settingsSplit(c *ui.Context, kit uikit.Kit, panes []nativeSettingsPane, active *ui.Signal[string], width func() float32) {
 	const horizontalInset, splitGap = 8, 12
 	ui.Row().Key("settings-split").Style(s.Width(s.Percent(100)), s.Grow(1), s.Shrink(1), s.MinHeight(0),
@@ -176,7 +194,10 @@ func (n *nativeMain) settingsSplit(c *ui.Context, kit uikit.Kit, panes []nativeS
 		for _, pane := range panes {
 			sections = append(sections, pane.SettingsSection)
 		}
-		ui.ScrollView().Style(s.Shrink(0), s.Height(s.Percent(100)), s.MinHeight(0)).Children(func() {
+		rail := ui.NewScrollState()
+		ui.ScrollView().TrackScroll(rail).OnScroll(func(event ui.ScrollEvent) bool {
+			return n.settingsWheel(event, rail)
+		}).Style(s.Shrink(0), s.Height(s.Percent(100)), s.MinHeight(0)).Children(func() {
 			kit.SettingsRail(c, n.text("native_settings_sections"), active.Get, sections, func(id string) {
 				n.settingsSection = id
 				active.Set(id)
@@ -204,7 +225,9 @@ func (n *nativeMain) settingsSplit(c *ui.Context, kit uikit.Kit, panes []nativeS
 			}
 		})
 	})
-	ui.Box().Key("settings-footer").Style(s.Width(s.Percent(100)), s.Padding(0, horizontalInset, 8)).
+	ui.Box().Key("settings-footer").OnScroll(func(event ui.ScrollEvent) bool {
+		return n.settingsWheel(event, nil)
+	}).Style(s.Width(s.Percent(100)), s.Padding(0, horizontalInset, 8)).
 		Children(func() { n.settingsFooter(c, kit, true) })
 }
 

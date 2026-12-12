@@ -525,6 +525,9 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, kit, row, protected, compact, float32(itemSize)),
 		Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
 	}
+	if !compact && !nativeConcealed(row) {
+		options.Leading = n.cardSourceIcon(c, row)
+	}
 	if batch != nil {
 		tags := n.tagLibrary
 		toggle := func() { n.toggleTagBatchRow(batch, row.Id, generation) }

@@ -247,14 +247,15 @@ func (n *nativeMain) invalidateCardMedia(affected map[int64]struct{}) {
 	if affected != nil && len(affected) == 0 {
 		return
 	}
-	if affected == nil {
-		n.cardMedia.Invalidate(nil)
-		return
+	var match func(nativeCardKey) bool
+	if affected != nil {
+		match = func(key nativeCardKey) bool {
+			_, changed := affected[key.id]
+			return changed
+		}
 	}
-	n.cardMedia.Invalidate(func(key nativeCardKey) bool {
-		_, changed := affected[key.id]
-		return changed
-	})
+	n.cardMedia.Invalidate(match)
+	n.cardIcons.cache.Invalidate(match)
 }
 
 func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, bool) {
