@@ -39,10 +39,10 @@ func (n *nativeMain) profileSettings(c *ui.Context) {
 		}
 		return profileDisplayPath(state.Directory)
 	}
-	kit := n.mainKit()
-	kit.SettingsDataPath(c, n.text("data_path"), path, func() {
+	formActions := n.settingsForm()
+	formActions.Readout(c, n.text("data_path"), path, func() {
 		ui.Show(func() bool { return profile.Get().RestartPending }, func() {
-			kit.SettingsDataAction(c, n.text("common_retry"), "", false).
+			formActions.Action(c, n.text("common_retry"), nil, false).
 				Disabled(func() bool { return profile.Get().Busy }).OnClick(func() {
 				if n.profile.BeginRestart() {
 					n.notice = n.text("processing")
@@ -52,13 +52,13 @@ func (n *nativeMain) profileSettings(c *ui.Context) {
 			})
 		}, func() {
 			ui.Show(func() bool { return profile.Get().ReadFailed }, func() {
-				kit.SettingsDataAction(c, n.text("common_retry"), "", false).
+				formActions.Action(c, n.text("common_retry"), nil, false).
 					Disabled(func() bool { return !ready.Get() || mutating.Get() }).OnClick(n.loadProfileSettings)
 			})
 			disabled := func() bool { return !ready.Get() || mutating.Get() || profile.Get().Directory == "" }
-			kit.SettingsDataAction(c, n.text("change_app"), "", false).
+			formActions.Action(c, n.text("change_app"), nil, false).
 				Disabled(func() bool { return disabled() || private.Get() }).OnClick(n.chooseProfileDirectory)
-			kit.SettingsDataAction(c, n.text("open_folder"), "", false).
+			formActions.Action(c, n.text("open_folder"), nil, false).
 				Disabled(disabled).OnClick(n.openProfileDirectory)
 		})
 	})

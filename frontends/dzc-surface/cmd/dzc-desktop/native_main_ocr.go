@@ -173,7 +173,7 @@ type nativeOCREngineStatus struct {
 	canProbe, loading, failed bool
 }
 
-func (n *nativeMain) drawOCREngine(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) drawOCREngine(c *ui.Context) {
 	snapshot := nativeSettingsValue(n, func() nativeOCREngineStatus {
 		return nativeOCREngineStatus{
 			engine: n.ocrEngine, loading: n.ocrEngineLoading, failed: n.ocrEngineFailed,
@@ -212,9 +212,9 @@ func (n *nativeMain) drawOCREngine(c *ui.Context, kit uikit.Kit) {
 			retry = n.text("processing")
 		}
 		n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.ColumnSpan(-1)).Children(func() {
-			kit.SettingsDetailLabel(c, n.text("ocr_status_label"))
+			n.settingsForm().DetailLabel(c, n.text("ocr_status_label"))
 			patterns.StatusActions(status, available, func() {
-				kit.CompactSettingsAction(c, retry, !current.canProbe || current.loading).OnClick(probe)
+				n.settingsForm().CompactAction(c, retry, !current.canProbe || current.loading).OnClick(probe)
 			})
 		})
 	})

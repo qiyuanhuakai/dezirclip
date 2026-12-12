@@ -9,33 +9,32 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/clitools"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
-func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) cliSettings(c *ui.Context) {
 	if n.cli.NeedsLoad() {
 		n.runCLITool(clitools.Read)
 	}
 	info := nativeSettingsValue(n, n.cli.Info)
 	n.cliHeading(c, n.text("dzc_cli"), n.text("dzc_cli_hint"))
 	ui.Show(func() bool { return info.Get().Path != "" }, func() {
-		n.cliValue(c, kit, n.text("cli_path"), func() string { return profileDisplayPath(info.Get().Path) }, true)
+		n.cliValue(c, n.text("cli_path"), func() string { return profileDisplayPath(info.Get().Path) }, true)
 	})
 	ui.Show(func() bool { return info.Get().Version != "" }, func() {
-		n.cliValue(c, kit, n.text("cli_version"), func() string { return info.Get().Version }, false)
+		n.cliValue(c, n.text("cli_version"), func() string { return info.Get().Version }, false)
 	})
 	status := nativeSettingsValue(n, n.cliStatus)
 	busy := nativeSettingsValue(n, n.cli.Busy)
 	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Key("cli-status").
 		Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
-		kit.SettingsDetailLabel(c, n.text("cli_path_status"))
+		n.settingsForm().DetailLabel(c, n.text("cli_path_status"))
 		ui.DynamicOn(status.Get, func(current nativeCLIStatus) {
 			patterns.StatusActions(current.Value, current.Available, func() {
 				if current.Action == "" {
 					return
 				}
 				ui.DynamicOn(busy.Get, func(disabled bool) {
-					kit.CompactSettingsAction(c, current.Action, disabled).
+					n.settingsForm().CompactAction(c, current.Action, disabled).
 						OnClick(func() { n.runCLITool(current.Operation) })
 				})
 			})
@@ -45,9 +44,9 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 		current := info.Get()
 		return current.PathConflict && current.PathCLI != ""
 	}, func() {
-		n.cliValue(c, kit, n.text("cli_path_active_path"), func() string { return profileDisplayPath(info.Get().PathCLI) }, true)
+		n.cliValue(c, n.text("cli_path_active_path"), func() string { return profileDisplayPath(info.Get().PathCLI) }, true)
 		ui.Show(func() bool { return info.Get().PathVersion != "" }, func() {
-			n.cliValue(c, kit, n.text("cli_path_active_version"), func() string { return info.Get().PathVersion }, false)
+			n.cliValue(c, n.text("cli_path_active_version"), func() string { return info.Get().PathVersion }, false)
 		})
 	})
 	notice := nativeSettingsValue(n, n.cliNotice)
@@ -56,8 +55,8 @@ func (n *nativeMain) cliSettings(c *ui.Context, kit uikit.Kit) {
 			Style(s.ColumnSpan(-1)).Children(func() { cliDetailText(notice.Get).Role(ui.RoleStatus) })
 	})
 	n.cliHeading(c, n.text("agent_skill"), n.text("agent_skill_hint"))
-	n.cliGuide(c, kit, n.text("skill_cli"), "dzc-cli", func() string { return profileDisplayPath(info.Get().CLIGuide) }, clitools.OpenCLI)
-	n.cliGuide(c, kit, n.text("skill_theme"), "dezirclip-theme", func() string { return profileDisplayPath(info.Get().ThemeGuide) }, clitools.OpenTheme)
+	n.cliGuide(c, n.text("skill_cli"), "dzc-cli", func() string { return profileDisplayPath(info.Get().CLIGuide) }, clitools.OpenCLI)
+	n.cliGuide(c, n.text("skill_theme"), "dezirclip-theme", func() string { return profileDisplayPath(info.Get().ThemeGuide) }, clitools.OpenTheme)
 }
 
 func (n *nativeMain) cliHeading(c *ui.Context, title, description string) {
@@ -66,13 +65,13 @@ func (n *nativeMain) cliHeading(c *ui.Context, title, description string) {
 	})
 }
 
-func (n *nativeMain) cliValue(c *ui.Context, kit uikit.Kit, label string, value func() string, path bool) {
+func (n *nativeMain) cliValue(c *ui.Context, label string, value func() string, path bool) {
 	row := n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Key(label).Style(s.MinHeight(34))
 	if path {
 		row.Style(s.ColumnSpan(-1))
 	}
 	row.Children(func() {
-		kit.SettingsDetailLabel(c, label)
+		n.settingsForm().DetailLabel(c, label)
 		if path {
 			ui.Column().Style(s.Width(180), s.MaxWidth(s.Percent(100)), s.Grow(1.17), s.NoShrink(true)).Children(func() {
 				cliDetailText(value).Style(s.Width(s.Fill)).Tooltip(value).Selectable()
@@ -83,7 +82,7 @@ func (n *nativeMain) cliValue(c *ui.Context, kit uikit.Kit, label string, value 
 	})
 }
 
-func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, label, fallback string, path func() string, action clitools.Action) {
+func (n *nativeMain) cliGuide(c *ui.Context, label, fallback string, path func() string, action clitools.Action) {
 	open := n.text("open_skill_folder")
 	unavailable := nativeSettingsValue(n, func() bool { return !n.cli.CanOpen(action) })
 	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Key(fallback).
@@ -95,7 +94,7 @@ func (n *nativeMain) cliGuide(c *ui.Context, kit uikit.Kit, label, fallback stri
 			}, func() { cliDetailText(func() string { return fallback }) })
 		})
 		ui.DynamicOn(unavailable.Get, func(disabled bool) {
-			kit.SettingsFolderAction(c, open+": "+label, open, disabled).OnClick(func() { n.runCLITool(action) })
+			n.settingsForm().FolderAction(c, open+": "+label, open, disabled).OnClick(func() { n.runCLITool(action) })
 		})
 	})
 }

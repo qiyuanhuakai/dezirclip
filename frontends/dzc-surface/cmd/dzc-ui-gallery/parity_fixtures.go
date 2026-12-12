@@ -18,13 +18,18 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 	case "cli-settings":
 		g.cliSettingsFixture(c, kit)
 	case "capture-actions":
-		g.captureActionsFixture(c, kit)
+		g.captureActionsFixture(c)
 	case "capture-engine":
-		g.captureEngineFixture(c, kit)
+		g.captureEngineFixture(c)
 	case "fixed-capture-renderer":
-		ui.Column().Style(s.Width(330)).Children(func() { kit.FixedCaptureRenderer(c, "Quick Paste interface", "MyGo Native") })
+		ui.Column().Style(s.Width(330)).Children(func() {
+			g.form.Row(c, patterns.FormRowOptions{Detail: true}).Children(func() {
+				g.form.DetailLabel(c, "Quick Paste interface")
+				ui.Text("MyGo Native").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Wrap(true))
+			})
+		})
 	case "theme-manager":
-		g.themeManagerFixture(c, kit)
+		g.themeManagerFixture(c)
 	case "background-settings":
 		g.backgroundSettingsFixture(c, kit)
 	case "settings-field":
@@ -123,13 +128,13 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		})
 	case "settings-data":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
-			kit.SettingsDataPath(c, "Data storage path", func() string { return "C:/Example/Documents/Clipboard/profile.db" }, func() {
-				kit.SettingsDataAction(c, "Change", "", false)
-				kit.SettingsDataAction(c, "Open", "", false)
+			g.form.Readout(c, "Data storage path", func() string { return "C:/Example/Documents/Clipboard/profile.db" }, func() {
+				g.form.Action(c, "Change", nil, false)
+				g.form.Action(c, "Open", nil, false)
 			})
-			kit.SettingsDataActions(c, func() {
-				kit.SettingsDataAction(c, "Export data", "export", false)
-				kit.SettingsDataAction(c, "Import data", "import", false)
+			g.form.Actions(c, func() {
+				g.form.Action(c, "Export data", controls.Glyph("Download"), false)
+				g.form.Action(c, "Import data", controls.Glyph("Upload"), false)
 			})
 		})
 	case "history-typography":
@@ -368,11 +373,11 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				g.form.Label(c, "Custom background").Style(s.Grow(1))
-				kit.SettingsRemoveButton(c, "Remove background", true, false)
+				g.form.RemoveButton(c, "Remove background", true, false)
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				g.form.Label(c, "Custom theme").Style(s.Grow(1))
-				kit.SettingsRemoveButton(c, "Remove theme", false, false)
+				g.form.RemoveButton(c, "Remove theme", false, false)
 			})
 		})
 	default:

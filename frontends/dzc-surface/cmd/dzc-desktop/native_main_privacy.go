@@ -612,7 +612,7 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 		ui.Text(n.text("privacy_rules_loading")).Style(style.TextColor(c.Theme().TextMuted))
 	case rules.Failed:
 		ui.Text(n.text("privacy_rules_load_failed")).Style(style.TextColor(c.Theme().Danger))
-		kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).OnClick(n.loadPrivacyRules)
+		n.settingsForm().Action(c, n.text("privacy_retry"), nil, n.mutating).OnClick(n.loadPrivacyRules)
 	case len(rules.Rules) == 0:
 		ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
 	default:
@@ -626,7 +626,7 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 	}
 	if rules.ActionFailed {
 		ui.Text(n.text("privacy_rules_action_failed")).Style(style.TextColor(c.Theme().Danger))
-		kit.SettingsDataAction(c, n.text("privacy_retry"), "", n.mutating).OnClick(n.loadPrivacyRules)
+		n.settingsForm().Action(c, n.text("privacy_retry"), nil, n.mutating).OnClick(n.loadPrivacyRules)
 	}
 }
 
@@ -711,7 +711,7 @@ func (n *nativeMain) drawPrivacyDetection(c *ui.Context, kit uikit.Kit) {
 	detectionLabel := n.text("privacy_protection_kinds")
 	open := ui.NewSignal(n.privacyKindsOpen)
 	ui.Watch(open.Get, func(current, _ bool) { n.privacyKindsOpen = current })
-	kit.SettingsDisclosure(c, detectionLabel, open, func() {
+	n.settingsForm().Disclosure(c, detectionLabel, open, func() {
 		const key = "app.privacy_protection_kinds"
 		readSelection := func() []string {
 			raw := n.displayedSetting(key, "phone,idcard,email,secret,password")
@@ -777,7 +777,7 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context, kit uikit.Kit) {
 	open := ui.NewSignal(n.privacyCustomOpen)
 	ui.Watch(open.Get, func(current, _ bool) { n.privacyCustomOpen = current })
 	row.Children(func() {
-		kit.SettingsDisclosure(c, label, open, func() {
+		n.settingsForm().Disclosure(c, label, open, func() {
 			ui.Column().Key("privacy-pattern-editor").Style(style.Width(style.Fill), style.Gap(5)).Children(func() {
 				field := kit.SettingsResizableTextArea(c, binding.value, controls.FieldOptions{
 					Label: label, Placeholder: n.text("privacy_protection_custom_rules_placeholder"), ReadOnly: disabled,

@@ -182,7 +182,7 @@ func (n *nativeMain) aboutSettings(c *ui.Context, kit uikit.Kit) {
 	ui.Text(n.text("build_info")).Style(s.FontWeight(600))
 	buildOpen := ui.NewSignal(n.buildDetailsOpen)
 	ui.Watch(buildOpen.Get, func(open, _ bool) { n.buildDetailsOpen = open })
-	kit.SettingsDisclosure(c, n.text("build_details"), buildOpen, func() {
+	n.settingsForm().Disclosure(c, n.text("build_details"), buildOpen, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6)).Children(func() { n.aboutBuildDetails(c) })
 	})
 	n.updateSettings(c, kit)
@@ -434,7 +434,7 @@ func (n *nativeMain) updateSettings(c *ui.Context, kit uikit.Kit) {
 	ui.Watch(notesOpen.Get, func(open, _ bool) { n.updateNotesOpen = open })
 	ui.Show(func() bool { return state.Get().notes != "" }, func() {
 		ui.Column().Key("updater-release-notes").Style(s.Width(s.Fill), nativeSettingReveal).Children(func() {
-			kit.SettingsDisclosure(c, n.text("updater_release_notes"), notesOpen, func() {
+			n.settingsForm().Disclosure(c, n.text("updater_release_notes"), notesOpen, func() {
 				ui.Text(func() string { return state.Get().notes }).Key("release-notes-body").
 					Style(s.Wrap(true), nativeSettingReveal).Selectable()
 			})

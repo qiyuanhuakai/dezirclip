@@ -999,7 +999,7 @@ func TestNativeSettingsFooterPublishesResetConfirmation(t *testing.T) {
 	n.configured(map[string]string{"app.language": "en"})
 	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "fixture"}, history.Filter{})
 	view := ui.NewTester(func() {
-		n.settingsFooter(ui.Current(), n.mainKit(), true)
+		n.settingsFooter(ui.Current(), true)
 	}, 720, 120)
 	if err := view.Click(n.text("reset_defaults")); err != nil {
 		t.Fatal(err)
@@ -1091,7 +1091,7 @@ func TestNativeSurfaceOpacityDragUpdatesThemedControls(t *testing.T) {
 		palette.Background = style.Color{}
 		c.SetTheme(&palette)
 		window.drawSurfaceOpacity(c, window.currentSurfaceOpacity())
-		kit.SettingsDataAction(c, "Material sample", "", false)
+		window.settingsForm().Action(c, "Material sample", nil, false)
 	}, 320, 180)
 	label, found := view.Find("Surface opacity")
 	if !found {
@@ -1149,7 +1149,7 @@ func TestNativePortraitSettingsRemainOpenWhenTheirBodyPublishes(t *testing.T) {
 			ui.Text(body)
 		},
 	}}
-	view := ui.NewTester(func() { n.settingsAccordion(ui.Current(), n.mainKit(), panes) }, 360, 600)
+	view := ui.NewTester(func() { n.settingsAccordion(ui.Current(), panes) }, 360, 600)
 	if n.settingsPaneVisible("data") || view.HasText(body) {
 		t.Fatal("the portrait data pane should start collapsed")
 	}

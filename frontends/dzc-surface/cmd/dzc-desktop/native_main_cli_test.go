@@ -26,7 +26,7 @@ func TestNativeCLISettingsDistinguishCurrentAndConflictingCopies(t *testing.T) {
 	}
 	setInfo(&info, nil)
 	n.settingsUI = &nativeSettingsView{section: ui.NewSignal("tools"), bindings: make(map[uint64]func())}
-	view := ui.NewTester(func() { n.cliSettings(ui.Current(), n.mainKit()) }, 360, 720)
+	view := ui.NewTester(func() { n.cliSettings(ui.Current()) }, 360, 720)
 	assertText := func(key string, exists bool) {
 		t.Helper()
 		if view.HasText(n.text(key)) != exists {

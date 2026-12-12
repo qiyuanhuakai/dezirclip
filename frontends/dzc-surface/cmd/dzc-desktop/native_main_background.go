@@ -15,7 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backgroundfiles"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 const (
@@ -210,7 +210,7 @@ func (n *nativeMain) animateBackground() {
 	b.timer = timer
 }
 
-func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) backgroundSettings(c *ui.Context) {
 	if !model.BuiltinSupportsCustomBackground(n.themeBase()) {
 		return
 	}
@@ -224,15 +224,15 @@ func (n *nativeMain) backgroundSettings(c *ui.Context, kit uikit.Kit) {
 	}
 	ui.Column().Key("background").Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 		ui.Show(func() bool { return path.Get() != "" }, func() {
-			n.backgroundControls(c, kit, n.text("change_background"), filename, disabled.Get)
+			n.backgroundControls(c, n.text("change_background"), filename, disabled.Get)
 		}, func() {
-			n.backgroundControls(c, kit, n.text("choose_background"), filename, disabled.Get)
+			n.backgroundControls(c, n.text("choose_background"), filename, disabled.Get)
 		})
 	})
 }
 
-func (n *nativeMain) backgroundControls(c *ui.Context, kit uikit.Kit, label string, filename func() string, disabled func() bool) {
-	kit.SettingsBackground(c, uikit.SettingsBackgroundOptions{
+func (n *nativeMain) backgroundControls(c *ui.Context, label string, filename func() string, disabled func() bool) {
+	n.settingsForm().FileChoice(c, patterns.FileChoiceOptions{
 		Label: n.text("custom_background"), ChooseLabel: label, ClearLabel: n.text("clear_background"), Filename: filename,
 		Disabled: disabled,
 		OnChoose: func() { n.chooseBackground(label) },

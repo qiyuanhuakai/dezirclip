@@ -12,6 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/backuprestore"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -33,14 +34,14 @@ func (n *nativeMain) dataSettings(c *ui.Context) {
 		return n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating || n.private
 	})
 	private := nativeSettingsValue(n, func() bool { return n.private })
-	kit := n.mainKit()
-	kit.SettingsDataActions(c, func() {
-		kit.SettingsDataAction(c, n.text("data.export.title"), "export", false).
+	formActions := n.settingsForm()
+	formActions.Actions(c, func() {
+		formActions.Action(c, n.text("data.export.title"), controls.Glyph("Download"), false).
 			Disabled(unavailable).OnClick(n.viewAction(func() {
 			n.backup = native.NewBackupExportDialog(n.backupAuthority())
 			n.notice = ""
 		}))
-		kit.SettingsDataAction(c, n.text("data.import.title"), "import", false).
+		formActions.Action(c, n.text("data.import.title"), controls.Glyph("Upload"), false).
 			Disabled(unavailable).OnClick(n.viewAction(func() {
 			n.backup = native.NewBackupRestoreDialog()
 			n.notice = ""

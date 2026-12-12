@@ -185,17 +185,17 @@ func (n *nativeMain) settingsView(c *ui.Context, kit uikit.Kit, surfaceOpacity *
 		{patterns.FormSection{ID: "clipboard", Label: n.text("clipboard_settings")}, func() { n.clipboardSettings(c) }},
 		{patterns.FormSection{ID: "privacy", Label: n.text("privacy_settings")}, func() { n.privacySettings(c, kit) }},
 		{patterns.FormSection{ID: "appearance", Label: n.text("appearance_settings")}, func() {
-			n.appearanceSettings(c, kit, cardWidth, surfaceOpacity)
+			n.appearanceSettings(c, cardWidth, surfaceOpacity)
 		}},
 		{patterns.FormSection{ID: "applications", Label: n.text("default_apps")}, func() { n.defaultAppsSettings(c) }},
 		{patterns.FormSection{ID: "data", Label: n.text("data_management")}, func() { n.dataSettings(c) }},
-		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c, kit) }},
+		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c) }},
 		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c, kit) }},
 	}
 	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
-		n.settingsAccordion(c, kit, panes)
+		n.settingsAccordion(c, panes)
 	}, func() {
-		n.settingsSplit(c, kit, panes, view.section, func() float32 { return viewport.Get().Width })
+		n.settingsSplit(c, panes, view.section, func() float32 { return viewport.Get().Width })
 	})
 }
 
@@ -217,7 +217,7 @@ func (n *nativeMain) settingsWheel(event ui.ScrollEvent, rail *ui.ScrollState) b
 	return true
 }
 
-func (n *nativeMain) settingsSplit(c *ui.Context, kit uikit.Kit, panes []nativeSettingsPane, active *ui.Signal[string], width func() float32) {
+func (n *nativeMain) settingsSplit(c *ui.Context, panes []nativeSettingsPane, active *ui.Signal[string], width func() float32) {
 	const horizontalInset, splitGap = 8, 12
 	ui.Row().Key("settings-split").Style(s.Width(s.Percent(100)), s.Grow(1), s.Shrink(1), s.MinHeight(0),
 		s.Align(s.Stretch), s.Gap(splitGap), s.Padding(12, horizontalInset)).Children(func() {
@@ -259,10 +259,10 @@ func (n *nativeMain) settingsSplit(c *ui.Context, kit uikit.Kit, panes []nativeS
 	ui.Box().Key("settings-footer").OnScroll(func(event ui.ScrollEvent) bool {
 		return n.settingsWheel(event, nil)
 	}).Style(s.Width(s.Percent(100)), s.Padding(0, horizontalInset, 8)).
-		Children(func() { n.settingsFooter(c, kit, true) })
+		Children(func() { n.settingsFooter(c, true) })
 }
 
-func (n *nativeMain) settingsAccordion(c *ui.Context, kit uikit.Kit, panes []nativeSettingsPane) {
+func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane) {
 	if n.settingsOpen == nil {
 		n.settingsOpen = make(map[string]*ui.Signal[bool], len(panes))
 	}
@@ -292,29 +292,29 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, kit uikit.Kit, panes []nat
 						n.retireInactiveSettings()
 					})
 				}
-				n.settingsFooter(c, kit, false)
+				n.settingsFooter(c, false)
 			})
 		})
 	})
 }
 
-func (n *nativeMain) settingsFooter(c *ui.Context, kit uikit.Kit, compact bool) {
+func (n *nativeMain) settingsFooter(c *ui.Context, compact bool) {
 	open := func(address string) {
 		if err := n.shell.OpenURL(address); err != nil {
 			n.notice = n.text("common_error")
 		}
 	}
-	kit.SettingsFooter(c, uikit.SettingsFooterOptions{
-		ProductName: "DezirClip", Feedback: n.text("feedback"), Website: n.text("official_website"),
-		Reset: n.text("reset_defaults"), Compact: compact,
-		ResetDisabled: n.settingsResetUnavailable(),
-		OnFeedback:    func() { open(desktopProjectURL + "/issues") },
-		OnReset: n.viewAction(func() {
+	website := func() { open(desktopProjectURL) }
+	n.settingsForm().Footer(c, "DezirClip", compact, []patterns.FormCommand{
+		{Label: n.text("feedback"), Icon: controls.Glyph("MessageSquare"), Run: func() { open(desktopProjectURL + "/issues") }},
+		{Label: n.text("reset_defaults"), Icon: controls.Glyph("RotateCcw"), Disabled: n.settingsResetUnavailable(), Run: n.viewAction(func() {
 			if !n.settingsResetUnavailable() {
 				n.preferenceController.RequestReset(preferenceScope(n.history.State()))
 			}
-		}),
-		OnWebsite: func() { open(desktopProjectURL) },
+		})},
+	}, []patterns.FormCommand{
+		{Label: n.text("official_website"), Run: website},
+		{Label: "GitHub", Icon: controls.Glyph("Github"), Run: website},
 	})
 }
 
@@ -373,7 +373,6 @@ func (n *nativeMain) settingEnabled(key string, initial bool) bool {
 }
 
 func (n *nativeMain) generalSettings(c *ui.Context) {
-	kit := n.mainKit()
 	n.loginSettings(c)
 	const trayKey = "app.hide_tray_icon"
 	hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
@@ -410,17 +409,17 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	n.settingsForm().ToggleField(c, patterns.FormRowOptions{Detail: true}, preview, label, n.settingsHelpLabel(label), n.text("preview_keyboard_enabled_hint"), previewUnavailable.Get).
 		Key(previewKey).OnChange(n.viewAction(func() { n.saveSetting(previewKey, strconv.FormatBool(preview.Peek())) }))
 	if runtime.GOOS == "windows" {
-		n.adminRestartSetting(c, kit)
+		n.adminRestartSetting(c)
 	}
 }
 
-func (n *nativeMain) adminRestartSetting(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) adminRestartSetting(c *ui.Context) {
 	label := n.text("restart_as_admin")
 	unavailable := nativeSettingsValue(n, func() bool { return n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating })
 	failed := nativeSettingsValue(n, func() bool { return n.adminRestartFailed })
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Key("restart-as-admin").Children(func() {
 		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), n.text("restart_as_admin_hint"))
-		kit.SettingsDataAction(c, n.text("restart"), "", unavailable.Peek()).Disabled(unavailable).OnClick(n.viewAction(func() {
+		n.settingsForm().Action(c, n.text("restart"), nil, unavailable.Peek()).Disabled(unavailable).OnClick(n.viewAction(func() {
 			n.restartingAdmin, n.mutating, n.adminRestartFailed = true, true, false
 			window := n.window
 			go func() {
@@ -489,9 +488,9 @@ func (n *nativeMain) privacySettings(c *ui.Context, kit uikit.Kit) {
 	n.drawPrivacyDetection(c, kit)
 }
 
-func (n *nativeMain) appearanceSettings(c *ui.Context, kit uikit.Kit, width func() float32, surfaceOpacity *int) {
+func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, surfaceOpacity *int) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key("theme").Style(s.ColumnSpan(-1)).Children(func() {
-		n.themeSettings(c, kit, width)
+		n.themeSettings(c, width)
 	})
 	n.settingChoices(c, "app.color_mode", n.text("color_mode", "Color mode"), "system", []controls.RadioOption{
 		{Value: "system", Label: n.text("mode_system")}, {Value: "light", Label: n.text("mode_light")}, {Value: "dark", Label: n.text("mode_dark")},
@@ -504,7 +503,7 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, kit uikit.Kit, width func
 	n.typographySettings(c)
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"], n.preferences["app.surface_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
-	n.backgroundSettings(c, kit)
+	n.backgroundSettings(c)
 	if surfaceOpacity != nil {
 		*surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity)
 	}
@@ -556,20 +555,20 @@ func (n *nativeMain) settingsHelpLabel(label string) string {
 
 var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
-func (n *nativeMain) toolsSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) toolsSettings(c *ui.Context) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().Label(c, n.text("capture_settings")).Style(s.Wrap(true))
 	})
 	hint := nativeSettingsValue(n, n.screenshotSettingsHint)
 	ui.Show(func() bool { return hint.Get() == "" }, func() {
-		n.screenshotSettings(c, kit)
+		n.screenshotSettings(c)
 	}, func() {
 		ui.Text(hint).Key("screenshot-capability").Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1))
 	})
-	n.quickPasteSettings(c, kit)
+	n.quickPasteSettings(c)
 	n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
-	n.drawOCREngine(c, kit)
-	n.cliSettings(c, kit)
+	n.drawOCREngine(c)
+	n.cliSettings(c)
 }
 
 type nativeScreenshotCapability uint8
@@ -634,7 +633,9 @@ func (n *nativeMain) probeWaylandScreenshot() {
 	}()
 }
 
-func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
+var captureIcon = controls.Glyph("Camera")
+
+func (n *nativeMain) screenshotSettings(c *ui.Context) {
 	n.panelCheckbox(c, "screenshot", "app.screenshot_enabled",
 		n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"))
 	enabled := nativeSettingsValue(n, func() bool { return n.nativePanelDetailsVisible("app.screenshot_enabled") })
@@ -654,17 +655,16 @@ func (n *nativeMain) screenshotSettings(c *ui.Context, kit uikit.Kit) {
 		message := nativeSettingsValue(n, n.screenshotError)
 		ui.Column().Key("capture-now").Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 			ui.Dynamic(func() {
-				kit.CaptureSettingsActions(c, uikit.CaptureSettingsActionsOptions{
-					Label: n.text("capture_now"), Region: n.text("capture_region_now"), Full: n.text("capture_full_now"),
-					Disabled: disabled.Get(), OnRegion: n.viewAction(func() { n.captureScreenshot(false) }),
-					OnFull: n.viewAction(func() { n.captureScreenshot(true) }), Error: message.Get(),
+				n.settingsForm().CommandRow(c, n.text("capture_now"), message.Get(), []patterns.FormCommand{
+					{Label: n.text("capture_region_now"), Icon: captureIcon, Disabled: disabled.Get(), Run: n.viewAction(func() { n.captureScreenshot(false) })},
+					{Label: n.text("capture_full_now"), Icon: captureIcon, Disabled: disabled.Get(), Run: n.viewAction(func() { n.captureScreenshot(true) })},
 				})
 			})
 		})
 	})
 }
 
-func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
+func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 	n.panelCheckbox(c, "quick-paste", "app.quick_paste_enabled",
 		n.text("quick_paste_enabled"), n.text("quick_paste_enabled_hint"))
 	enabled := nativeSettingsValue(n, func() bool { return n.nativePanelDetailsVisible("app.quick_paste_enabled") })
@@ -676,9 +676,9 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 			ui.Text(hint).Key("quick-paste-launcher").Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1))
 		})
 		if platform.NativeWayland() {
-			kit.SettingsDataActions(c, func() {
+			n.settingsForm().Actions(c, func() {
 				unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable("app.quick_paste_enabled") })
-				kit.SettingsDataAction(c, n.text("open_quick_paste"), "", unavailable.Peek()).Key("open-quick-paste").
+				n.settingsForm().Action(c, n.text("open_quick_paste"), nil, unavailable.Peek()).Key("open-quick-paste").
 					Disabled(unavailable).
 					OnClick(func() {
 						if n.session != nil {
@@ -711,7 +711,7 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context, kit uikit.Kit) {
 		if !platform.NativeWayland() {
 			ui.Column().Key("quick-paste-renderer").Style(s.MinWidth(0), nativeSettingReveal).Children(func() {
 				n.settingsForm().Row(c, patterns.FormRowOptions{Detail: true}).Children(func() {
-					kit.SettingsDetailLabel(c, n.text("quick_paste_renderer"))
+					n.settingsForm().DetailLabel(c, n.text("quick_paste_renderer"))
 					ui.Text("MyGo Native").Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				})
 			})

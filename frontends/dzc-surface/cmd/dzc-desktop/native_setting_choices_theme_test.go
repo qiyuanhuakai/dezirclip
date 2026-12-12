@@ -50,7 +50,7 @@ func TestNativePortableSettingsChoicesRetainStateWhileSaving(t *testing.T) {
 			n.settingChoices(c, "app.language", n.text("language"), string(n.language()), []controls.RadioOption{
 				{Value: "zh", Label: "简体"}, {Value: "tw", Label: "繁體"}, {Value: "en", Label: "English"},
 			})
-			n.quickPasteSettings(c, kit)
+			n.quickPasteSettings(c)
 		})
 	}, 260, 650)
 	radio := func(label string) ui.AccessInfo {

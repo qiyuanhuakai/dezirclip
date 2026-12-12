@@ -277,13 +277,13 @@ func (n *nativeMain) shortcutControls(c *ui.Context, kit uikit.Kit, key string) 
 			mode := n.text("native_shortcut_type")
 			if current.manual {
 				mode = n.text("native_shortcut_record")
-				kit.SettingsDataAction(c, n.text("common_save"), "", false).
+				n.settingsForm().Action(c, n.text("common_save"), nil, false).
 					Disabled(func() bool { return !listening.Get() || typedShortcutChord(form.typed.Get()) == "" }).
 					OnClick(n.viewAction(func() { n.captureNativeShortcut(form, typedShortcutChord(form.typed.Peek())) }))
 			}
-			kit.SettingsDataAction(c, mode, "", false).Disabled(func() bool { return !listening.Get() }).
+			n.settingsForm().Action(c, mode, nil, false).Disabled(func() bool { return !listening.Get() }).
 				OnClick(n.viewAction(func() { form.manual = !form.manual }))
-			kit.SettingsDataAction(c, n.text("common_cancel"), "", false).
+			n.settingsForm().Action(c, n.text("common_cancel"), nil, false).
 				OnClick(n.viewAction(n.cancelShortcut))
 		})
 	})

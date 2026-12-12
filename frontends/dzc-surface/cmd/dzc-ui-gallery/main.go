@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -176,10 +177,9 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		}
 		g.form.Rail(c, "Settings", section.Get, sections, section.Set)
 	case "settings-footer":
-		kit.SettingsFooter(c, uikit.SettingsFooterOptions{
-			ProductName: "DezirClip 0.2", Feedback: "Feedback", Reset: "Reset defaults", Website: "Official website",
-			Compact: g.state == "compact",
-		})
+		g.form.Footer(c, "DezirClip 0.2", g.state == "compact", []patterns.FormCommand{
+			{Label: "Feedback", Icon: controls.Glyph("MessageSquare")}, {Label: "Reset defaults", Icon: controls.Glyph("RotateCcw")},
+		}, []patterns.FormCommand{{Label: "Official website"}, {Label: "GitHub", Icon: controls.Glyph("Github")}})
 	case "settings-toggle":
 		g.form.Toggle(c, g.settingEnabled, "Keep clipboard history")
 	case "settings-toggle-help":
@@ -333,7 +333,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		}
 		kit.SearchHistory(c, entries, "No recent searches", g.query.Set)
 	case "disclosure":
-		kit.SettingsDisclosure(c, "Software updates", g.disclosure, func() { ui.Text("Preview channel").Style(s.FontSize(16)) })
+		g.form.Disclosure(c, "Software updates", g.disclosure, func() { ui.Text("Preview channel").Style(s.FontSize(16)) })
 	case "help":
 		g.form.Help(c, "Setting help: Software updates", g.help, "Updates are checked when the app starts.")
 	case "progress":

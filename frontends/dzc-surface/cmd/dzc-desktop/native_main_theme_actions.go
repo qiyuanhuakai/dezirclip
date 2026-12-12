@@ -12,7 +12,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func (n *nativeMain) appearanceChanging() bool {
@@ -24,21 +24,21 @@ func (n *nativeMain) themeFileScope() themefiles.Scope {
 	return themefiles.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 }
 
-func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width func() float32) {
+func (n *nativeMain) themeSettings(c *ui.Context, width func() float32) {
 	themes := model.BuiltinThemes()
-	builtins := make([]uikit.SelectOption, 0, len(themes))
+	builtins := make([]controls.RadioOption, 0, len(themes))
 	for _, theme := range themes {
-		builtins = append(builtins, uikit.SelectOption{Value: theme.ID, Label: n.text(theme.LabelKey)})
+		builtins = append(builtins, controls.RadioOption{Value: theme.ID, Label: n.text(theme.LabelKey)})
 	}
 	type importedChoices struct {
-		choices [maxImportedThemes]uikit.SelectOption
+		choices [maxImportedThemes]controls.RadioOption
 		count   int
 	}
 	imported := nativeSettingsValue(n, func() importedChoices {
 		var result importedChoices
 		result.count = min(len(n.importedThemes), len(result.choices))
 		for i, item := range n.importedThemes[:result.count] {
-			result.choices[i] = uikit.SelectOption{Value: "custom:" + item.Id, Label: item.Name}
+			result.choices[i] = controls.RadioOption{Value: "custom:" + item.Id, Label: item.Name}
 		}
 		return result
 	})
@@ -56,19 +56,19 @@ func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width func() fl
 			n.changeThemeFile(action, themefiles.Target{ID: selected.Id, Name: selected.Name})
 		}
 	}
-	options := uikit.ThemeManagerOptions{
-		Label: n.text("visual_theme"), BuiltinLabel: n.text("theme_builtin", "Built-in themes"), ImportedLabel: n.text("theme_custom", "Imported themes"),
-		Active: active.Get, Builtins: builtins, ImportDisabled: full, Disabled: disabled.Get,
-		Imported: func() []uikit.SelectOption {
+	options := patterns.ChoiceLibraryOptions{
+		Label: n.text("visual_theme"), DefaultLabel: n.text("theme_builtin", "Built-in themes"), CustomLabel: n.text("theme_custom", "Imported themes"),
+		Active: active.Get, Defaults: builtins, AddDisabled: full, Disabled: disabled.Get,
+		Custom: func() []controls.RadioOption {
 			value := imported.Get()
 			return value.choices[:value.count]
 		},
-		ImportLabel: n.text("theme_import"), ExportLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
+		AddLabel: n.text("theme_import"), ShareLabel: n.text("theme_export"), RemoveLabel: n.text("theme_delete"),
 		OnChange: func(value string) { n.saveSetting("app.theme", value) },
-		OnImport: func() {
+		OnAdd: func() {
 			n.changeThemeFile(themefiles.Import, themefiles.Target{})
 		},
-		OnExport: func() { applyToSelected(themefiles.Export) },
+		OnShare:  func() { applyToSelected(themefiles.Export) },
 		OnRemove: func() { applyToSelected(themefiles.Remove) },
 		LimitMessage: func() string {
 			if full() {
@@ -77,7 +77,7 @@ func (n *nativeMain) themeSettings(c *ui.Context, kit uikit.Kit, width func() fl
 			return ""
 		},
 	}
-	kit.SettingsThemeManager(c, width, options)
+	n.settingsForm().ChoiceLibrary(c, width, options)
 }
 
 func (n *nativeMain) changeThemeFile(action themefiles.Action, selected themefiles.Target) {
