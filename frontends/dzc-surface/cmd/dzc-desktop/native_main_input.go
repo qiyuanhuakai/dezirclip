@@ -14,7 +14,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
@@ -304,7 +303,7 @@ func (n *nativeMain) closeMenus() bool {
 	return active
 }
 
-func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, row protocol.DesktopEntry, generation uint64) {
+func (n *nativeMain) entryMenu(c *ui.Context, card ui.Element, row protocol.DesktopEntry, generation uint64) {
 	menu := &nativeEntryMenu{open: ui.NewSignal(false)}
 	clear := func() {
 		if n.entryContext == menu {
@@ -343,7 +342,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, kit uikit.Kit, card ui.Element, ro
 		scoped.AttachContextMenu(c, card, menu.open, actions)
 		return
 	}
-	kit.AttachContextMenu(c, card, menu.open, actions)
+	n.importedKit().AttachContextMenu(c, card, menu.open, actions)
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []controls.ContextAction {

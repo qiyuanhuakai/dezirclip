@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeTagSuggestionView struct {
@@ -134,12 +133,6 @@ func (picker *nativeTagSuggestions) move(key ui.Key) bool {
 }
 
 type tagSuggestionRenderer func(*ui.Context, ui.Element, *ui.Signal[bool], controls.SearchSuggestionsOptions)
-
-func compatibilityTagSuggestions(kit uikit.Kit) tagSuggestionRenderer {
-	return func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
-		kit.TagSuggestions(c, input, open, uikit.TagSuggestionsOptions(options))
-	}
-}
 
 func (picker *nativeTagSuggestions) mount(c *ui.Context, input ui.Element, options controls.SearchSuggestionsOptions, render tagSuggestionRenderer) {
 	view := picker.presentation()

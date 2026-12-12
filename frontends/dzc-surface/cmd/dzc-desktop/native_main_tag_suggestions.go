@@ -10,7 +10,6 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
@@ -67,7 +66,7 @@ func (n *nativeMain) setClipboardQuery(value string) {
 	n.syncClipboardSearch()
 }
 
-func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.SearchFieldOptions {
+func (n *nativeMain) bindClipboardSearch(c *ui.Context) controls.SearchFieldOptions {
 	bindings := n.clipboardSearch()
 	if n.focusSearch {
 		n.focusSearch = false
@@ -80,8 +79,10 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context, kit uikit.Kit) controls.
 		}
 	})
 	label := n.text("search_placeholder", "Search clipboard…")
-	render := compatibilityTagSuggestions(kit)
-	if n.importedTheme == nil {
+	var render tagSuggestionRenderer
+	if n.importedTheme != nil {
+		render = compatibilityTagSuggestions(n.importedKit())
+	} else {
 		render = func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
 			controls.StyledTagSuggestions(c, input, open, options, controls.TagSuggestionsStyle{
 				Appearance: func() theme.TagSuggestionsAppearance {

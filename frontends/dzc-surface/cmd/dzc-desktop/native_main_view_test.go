@@ -789,7 +789,7 @@ func TestNativeMainUsesSavedInterfaceFont(t *testing.T) {
 		var active string
 		ui.NewTester(func() {
 			c := ui.Current()
-			window.mainKit().Apply(c)
+			window.importedKit().Apply(c)
 			active = c.Theme().Font
 		}, 360, 400)
 		return active
@@ -1085,7 +1085,7 @@ func TestNativeSurfaceOpacityDragUpdatesThemedControls(t *testing.T) {
 	window.syncNativeView()
 	view := ui.NewTester(func() {
 		c := ui.Current()
-		kit := window.mainKit()
+		kit := window.importedKit()
 		kit.Apply(c)
 		palette := *c.Theme()
 		palette.Background = style.Color{}

@@ -9,14 +9,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
-func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool {
+func (g *gallery) parityFixture(c *ui.Context, name string) bool {
 	switch name {
 	case "cli-settings":
-		g.cliSettingsFixture(c, kit)
+		g.cliSettingsFixture(c)
 	case "capture-actions":
 		g.captureActionsFixture(c)
 	case "capture-engine":
@@ -161,7 +160,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			Rich:    patterns.ParseItemCardRichText(html),
 		})
 	case "backup-dialog":
-		g.backupDialogFixture(c, kit)
+		g.backupDialogFixture(c)
 	case "settings-update":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {
 			g.form.ValuePair(c, "Installed version", "v0.2.0-beta.4")
@@ -460,10 +459,10 @@ func (g *gallery) historyPreviewStatusFixture(c *ui.Context) {
 	})
 }
 
-func (g *gallery) backupDialogFixture(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) backupDialogFixture(c *ui.Context) {
 	if g.state == "glass" {
 		ui.Column().Style(s.Padding(112, 0, 0)).Children(func() {
-			g.parityFixture(c, kit, "settings-data")
+			g.parityFixture(c, "settings-data")
 		})
 	}
 	replacing := strings.HasPrefix(g.state, "replace")

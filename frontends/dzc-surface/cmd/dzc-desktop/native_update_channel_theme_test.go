@@ -50,7 +50,7 @@ func TestNativePortableUpdateChannelKeepsHelpOpenWhileSaving(t *testing.T) {
 		builds++
 		c := ui.Current()
 		window.settingsUI = &nativeSettingsView{section: ui.NewSignal("about"), bindings: make(map[uint64]func())}
-		kit := window.mainKit()
+		kit := window.importedKit()
 		kit.Apply(c)
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Gap(4)).Children(func() {
 			window.updateSettings(c)

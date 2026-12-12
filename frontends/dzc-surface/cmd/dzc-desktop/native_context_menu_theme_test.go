@@ -45,10 +45,9 @@ func TestNativePortableHistoryMenuKeepsItsPrivacySubmenuAndRootActions(t *testin
 	setHistoryRows(&n.history, []protocol.DesktopEntry{row})
 	view := ui.NewTester(func() {
 		c := ui.Current()
-		kit := n.mainKit()
 		anchor := ui.ButtonBase().Label("Clipboard entry").Style(style.Width(120), style.Height(36),
 			style.Position(style.Absolute), style.Right(8), style.Bottom(8)).AutoFocus()
-		n.entryMenu(c, kit, anchor, row, n.history.Generation())
+		n.entryMenu(c, anchor, row, n.history.Generation())
 	}, 305, 206)
 	if err := view.RightClick("Clipboard entry"); err != nil || !n.menuActive() {
 		t.Fatalf("the real history menu did not open: %v", err)

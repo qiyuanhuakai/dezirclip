@@ -16,7 +16,6 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
@@ -78,6 +77,14 @@ func (g *gallery) dialogStyles() *patterns.Dialogs {
 	return patterns.NewDialogs(nativerecipes.Dialog(g.theme, g.mode), nativerecipes.ScrollDialog(g.theme, g.mode), "", nil)
 }
 
+func (g *gallery) feedback() *patterns.Feedback {
+	return patterns.NewFeedback(nativerecipes.Feedback(g.theme, g.mode), "", nil)
+}
+
+func (g *gallery) searchTools() *patterns.SearchTools {
+	return patterns.NewSearchTools(nativerecipes.SearchTools(g.theme, g.mode), "", nil)
+}
+
 func (g *gallery) view() {
 	c := ui.Current()
 	preset := presets.Select(g.theme, g.mode)
@@ -98,8 +105,7 @@ func (g *gallery) view() {
 		g.opacityFixture(c, preset)
 		return
 	}
-	kit := preset.Kit()
-	kit.Apply(c)
+	c.SetTheme(theme.Window(preset.Tokens(), g.mode == "dark"))
 	if g.fixture == "character-panel" {
 		g.characterPanelFixture(c, g.characters())
 		return
@@ -109,17 +115,17 @@ func (g *gallery) view() {
 		s.Padding(padding[0], padding[1:]...)).Children(func() {
 		if g.fixture == "gallery" {
 			for _, name := range []string{"select", "search-bar", "filters", "highlight", "search-history", "disclosure", "help"} {
-				g.renderFixture(kit, name)
+				g.renderFixture(name)
 			}
 			return
 		}
-		g.renderFixture(kit, g.fixture)
+		g.renderFixture(g.fixture)
 	})
 }
 
-func (g *gallery) renderFixture(kit uikit.Kit, name string) {
+func (g *gallery) renderFixture(name string) {
 	c := ui.Current()
-	if g.parityFixture(c, kit, name) {
+	if g.parityFixture(c, name) {
 		return
 	}
 	switch name {
@@ -141,11 +147,13 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "context-menu":
 		anchor := ui.ButtonBase().Label("Clipboard entry").Style(s.Width(185), s.Height(32))
 		anchor.Children(func() { ui.Text("Clipboard entry").Style(s.FontSize(14), s.SingleLine(true)).PassThrough(true) })
-		kit.AttachContextMenu(c, anchor, ui.NewSignal(false), func() []uikit.MenuAction {
-			return []uikit.MenuAction{
+		controls.AttachStyledContextMenu(c, anchor, ui.NewSignal(false), controls.ContextMenuOptions{
+			Appearance: func() theme.ContextMenuAppearance { return nativerecipes.ContextMenu(g.theme, g.mode) },
+		}, func() []controls.ContextAction {
+			return []controls.ContextAction{
 				{Label: "Copy"},
-				{Label: "Text processing", Children: []uikit.MenuAction{{Label: "Uppercase"}, {Label: "Lowercase"}, {Label: "Trim spaces"}}},
-				{Label: "Privacy", Children: []uikit.MenuAction{{Label: "Ignore this source"}, {Label: "Protect this source"}, {Label: "Manage rules"}}},
+				{Label: "Text processing", Children: []controls.ContextAction{{Label: "Uppercase"}, {Label: "Lowercase"}, {Label: "Trim spaces"}}},
+				{Label: "Privacy", Children: []controls.ContextAction{{Label: "Ignore this source"}, {Label: "Protect this source"}, {Label: "Manage rules"}}},
 				{Label: "Delete"},
 			}
 		})
@@ -176,7 +184,7 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 			if index := g.tagSuggestionActive; index >= 0 && index < len(names) {
 				active.Set(names[index])
 			}
-			options := uikit.TagSuggestionsOptions{
+			options := controls.SearchSuggestionsOptions{
 				Label: "Tags", Names: func() []string { return names }, Active: active,
 				Color:    func(tag string) s.Color { return colors[tag] },
 				OnSelect: func(tag string) { g.query.Set("tag:" + tag); open.Set(false) },
@@ -187,7 +195,11 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 				options.Retry = func() string { return "Retry loading tags" }
 			}
 			g.toolbar.Search(c, g.query, controls.SearchFieldOptions{Label: "Search clipboard", Placeholder: "Search clipboard",
-				Popup: func(anchor ui.Element) { kit.TagSuggestions(c, anchor, open, options) }}, nil, nil)
+				Popup: func(anchor ui.Element) {
+					controls.StyledTagSuggestions(c, anchor, open, options, controls.TagSuggestionsStyle{
+						Appearance: func() theme.TagSuggestionsAppearance { return nativerecipes.TagSuggestions(g.theme, g.mode) },
+					})
+				}}, nil, nil)
 		})
 	case "settings-rail":
 		section := ui.NewSignal("appearance")
@@ -342,29 +354,31 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		if g.state == "error" {
 			message = "Search unavailable"
 		}
-		kit.SearchBar(c, uikit.SearchOptions{Query: g.query, Mode: g.searchMode,
-			Modes: []uikit.SearchMode{{ID: "fts", Label: "FTS5"}, {ID: "fuzzy", Label: "模糊"}, {ID: "regex", Label: "正则"}},
-			Label: "Search", Placeholder: "搜索剪贴板内容...", ClearLabel: "清除", Error: message, Results: 1, Loading: g.state == "loading"})
+		g.searchTools().SearchBar(c, patterns.SearchOptions{Query: g.query, Mode: g.searchMode,
+			Modes: []patterns.SearchMode{{ID: "fts", Label: "FTS5"}, {ID: "fuzzy", Label: "模糊"}, {ID: "regex", Label: "正则"}},
+			Label: "Search", Placeholder: "搜索剪贴板内容...", ClearLabel: "清除", Error: message, Results: 1, Loading: g.state == "loading"}, func(count int) string { return fmt.Sprintf("找到 %d 条结果", count) })
 	case "filters":
-		kit.Filters(c, []uikit.FilterOption{
+		g.searchTools().Filters(c, []patterns.FilterOption{
 			{ID: "text", Label: "Text", Count: 7}, {ID: "image", Label: "Image", Count: 2}, {ID: "file", Label: "File", Count: 1},
 		}, g.active, "All", "Clear")
 	case "highlight":
-		kit.MatchHighlight(c, "Clipboard history", "history")
+		g.searchTools().MatchHighlight(c, "Clipboard history", "history")
 	case "search-history":
 		var entries []string
 		if g.state != "empty" {
 			entries = []string{"Clipboard", "Documents"}
 		}
-		kit.SearchHistory(c, entries, "No recent searches", g.query.Set)
+		g.searchTools().SearchHistory(c, entries, "No recent searches", g.query.Set)
 	case "disclosure":
 		g.form.Disclosure(c, "Software updates", g.disclosure, func() { ui.Text("Preview channel").Style(s.FontSize(16)) })
 	case "help":
 		g.form.Help(c, "Setting help: Software updates", g.help, "Updates are checked when the app starts.")
 	case "progress":
-		ui.Show(g.visible, func() { kit.ProgressToast(c, "Importing", 0.6, g.state, func() { g.visible.Set(false) }) })
+		ui.Show(g.visible, func() {
+			g.feedback().ProgressToast(c, "Importing", 0.6, g.state, "Dismiss", func() { g.visible.Set(false) })
+		})
 	case "toast":
-		kit.Toast(c, "Copied to clipboard")
+		g.feedback().Toast(c, "Copied to clipboard")
 	case "confirm":
 		g.dialogStyles().Confirmation(c, g.dialog, patterns.ConfirmationOptions{
 			DialogViewOptions: patterns.DialogViewOptions{Title: "Clear history", Layout: patterns.ConfirmationDialog},

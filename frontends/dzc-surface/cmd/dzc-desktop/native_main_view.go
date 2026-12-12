@@ -2,6 +2,7 @@ package main
 
 import (
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -12,7 +13,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
@@ -28,15 +29,6 @@ func (n *nativeMain) controlSurfaceOpacity() int {
 		return presentation.surface.Get().opacity
 	}
 	return n.currentSurfaceOpacity()
-}
-
-func (n *nativeMain) mainKit() uikit.Kit {
-	kit := n.preset().Kit().WithInterfaceFont(nativeInterfaceFont(n.preferences)).
-		WithMonospaceFont(n.mainMonospaceFont())
-	if presentation := n.presentation; presentation != nil {
-		return kit.WithSurfaceOpacityReader(func() int { return presentation.surface.Get().opacity })
-	}
-	return kit.WithSurfaceOpacity(n.currentSurfaceOpacity())
 }
 
 const nativeAppearanceMotion = 160 * time.Millisecond
@@ -82,12 +74,16 @@ func (n *nativeMain) view() {
 			})
 		}
 		ui.DynamicOn(presentation.appearance.Get, func(appearance nativeWindowAppearance) {
-			preset, kit := n.preset(), n.mainKit()
-			kit.Apply(c)
+			preset := n.preset()
+			tokens := preset.Tokens()
+			if font := strings.TrimSpace(nativeInterfaceFont(n.preferences)); font != "" {
+				tokens.FontFamilies = []string{font}
+			}
+			c.SetTheme(theme.Window(tokens, n.mode == "dark"))
 			base, border := c.Theme().Background, c.Theme().Border
 			var radius float32
 			if runtime.GOOS == "linux" && appearance.base != "retro" {
-				radius = float32(preset.Tokens().Radius)
+				radius = float32(tokens.Radius)
 			}
 			hasMaterial := preset.SurfaceTint() != ""
 			if hasMaterial || radius > 0 {
@@ -95,7 +91,7 @@ func (n *nativeMain) view() {
 				palette.Background = style.Transparent
 				c.SetTheme(&palette)
 			}
-			n.drawNativeSurface(c, kit, base, border, radius, hasMaterial, func(state nativeWindowSurface) style.Color {
+			n.drawNativeSurface(c, base, border, radius, hasMaterial, func(state nativeWindowSurface) style.Color {
 				if n.windows11 && state.bitmap == nil {
 					return preset.SystemBackdropBackground(state.opacity)
 				}
@@ -105,7 +101,7 @@ func (n *nativeMain) view() {
 	})
 }
 
-func (n *nativeMain) drawNativeSurface(c *ui.Context, kit uikit.Kit, base, border style.Color, radius float32, material bool,
+func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, radius float32, material bool,
 	tint func(nativeWindowSurface) style.Color) {
 	presentation := n.presentation
 	backgroundScope := ui.NewMemo(func() historyScope { return presentation.surface.Get().scope })
@@ -134,23 +130,23 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, kit uikit.Kit, base, borde
 				return style.BorderWidth(0)
 			}))
 		main.Children(func() {
-			n.drawNativeContent(c, kit, material)
+			n.drawNativeContent(c, material)
 		})
 	})
 }
 
-func (n *nativeMain) mainToolbar(legacy uikit.Kit) *patterns.Toolbar {
+func (n *nativeMain) mainToolbar() *patterns.Toolbar {
 	if n.importedTheme != nil {
-		return legacy.Toolbar()
+		return n.importedKit().Toolbar()
 	}
 	return patterns.NewToolbar(nativerecipes.Toolbar(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 }
 
-func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceOpacity bool) {
+func (n *nativeMain) drawNativeContent(c *ui.Context, hasSurfaceOpacity bool) {
 	presentation := n.presentation
 	var tagQueryFocused bool
-	search := n.bindClipboardSearch(c, kit)
-	toolbar := n.mainToolbar(kit)
+	search := n.bindClipboardSearch(c)
+	toolbar := n.mainToolbar()
 	toolbar.Header(c, func() patterns.ToolbarOptions { return n.nativeHeaderChrome(presentation.chrome.Get()) }, func() {
 		ui.Show(n.clipboardSearch().visible.Get, func() {
 			n.drawClipboardSearch(c, toolbar, search)
@@ -176,9 +172,9 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 			case paneEmoji:
 				n.emojiView(c, n.mainCharacters(), toolbar)
 			case paneTags:
-				n.tagLibraryView(c, kit, toolbar, &tagQueryFocused)
+				n.tagLibraryView(c, toolbar, &tagQueryFocused)
 			default:
-				n.historyView(c, kit, toolbar, func() float32 { return size.Get().Width })
+				n.historyView(c, toolbar, func() float32 { return size.Get().Width })
 			}
 		})
 	})
@@ -244,7 +240,7 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.Toolb
 
 func (n *nativeMain) mainDialogs() *patterns.Dialogs {
 	if n.importedTheme != nil {
-		return n.mainKit().Dialogs()
+		return n.importedKit().Dialogs()
 	}
 	base := n.themeBase()
 	return patterns.NewDialogs(nativerecipes.Dialog(base, n.mode), nativerecipes.ScrollDialog(base, n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
@@ -336,7 +332,7 @@ func (n *nativeMain) nativeConfirmation(c *ui.Context, dialogs *patterns.Dialogs
 	})
 }
 
-func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, width func() float32) {
+func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
 	state := n.presentation.status
 	ui.Show(func() bool { return state.Get().private }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(4, 8), style.Align(style.Center)).Children(func() {
@@ -353,7 +349,7 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, toolbar *patterns
 				OnClick(n.viewAction(n.importForegroundClipboard))
 		})
 	})
-	n.drawHistoryRows(c, kit, toolbar, func() float32 {
+	n.drawHistoryRows(c, toolbar, func() float32 {
 		value := width()
 		if n.presentation.surface.Get().bordered {
 			value -= 2
@@ -362,18 +358,15 @@ func (n *nativeMain) historyView(c *ui.Context, kit uikit.Kit, toolbar *patterns
 	})
 }
 
-func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
-	n.drawHistoryRows(c, kit, n.mainToolbar(kit), func() float32 { return width })
-}
-
 type nativeHistoryCards struct {
 	*patterns.Cards
 	commands func(*ui.Context, []patterns.ToolbarAction) *patterns.CardCommands
 }
 
-func (n *nativeMain) historyCards(kit uikit.Kit) nativeHistoryCards {
+func (n *nativeMain) historyCards() nativeHistoryCards {
 	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
 	if n.importedTheme != nil {
+		kit := n.importedKit()
 		if recipe := n.portableThemeKit(); recipe != nil {
 			kit = kit.WithCardActionTheme(*recipe, keyboardFocus)
 		}
@@ -387,8 +380,8 @@ func (n *nativeMain) historyCards(kit uikit.Kit) nativeHistoryCards {
 	}}
 }
 
-func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, width func() float32) {
-	cards := n.historyCards(kit)
+func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
+	cards := n.historyCards()
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
 	palette := c.Theme()
@@ -449,7 +442,7 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, toolbar *patt
 						row.Get()
 						busy.Get()
 						presentation.historyLayout.Get()
-						n.drawHistoryRow(c, kit, cards, cell, width())
+						n.drawHistoryRow(c, cards, cell, width())
 					})
 				})
 			},
@@ -541,7 +534,7 @@ func (n *nativeMain) historyIndex(item any) int {
 	return -1
 }
 
-func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cards nativeHistoryCards, cell ui.ListRow, width float32) {
+func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cell ui.ListRow, width float32) {
 	index, generation := cell.Index(), n.history.Generation()
 	if index < 0 || index >= n.history.Count() {
 		return
@@ -630,7 +623,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cards nativeHi
 	if reorderPins && row.Id > 0 && row.IsPinned {
 		n.pinDropTarget(c, card, row, generation)
 	}
-	n.entryMenu(c, kit, card, row, generation)
+	n.entryMenu(c, card, row, generation)
 	if passivePointer {
 		var pressed bool
 		var foreground uintptr

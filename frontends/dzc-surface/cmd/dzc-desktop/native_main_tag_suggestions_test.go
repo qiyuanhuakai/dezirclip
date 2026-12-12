@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
@@ -23,10 +22,10 @@ func TestNativeSearchTagPopupSelectsUsingKeyboard(t *testing.T) {
 	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"other": 1, "Work Notes": 1, "Workspace": 1})
 	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
 	tester := ui.NewTester(func() {
-		c, kit := ui.Current(), uikit.Kit{Mode: "light"}
-		search := n.bindClipboardSearch(c, kit)
+		c := ui.Current()
+		search := n.bindClipboardSearch(c)
 		search.Label, search.Placeholder = "Search clipboard", "Search clipboard"
-		n.drawClipboardSearch(c, n.mainToolbar(kit), search)
+		n.drawClipboardSearch(c, n.mainToolbar(), search)
 	}, 260, 310)
 	if err := tester.Click("Search clipboard"); err != nil {
 		t.Fatal(err)
@@ -51,9 +50,9 @@ func TestNativePendingSearchFocusRevealsTheHiddenFieldAfterMount(t *testing.T) {
 	}
 	view := ui.NewTester(func() {
 		c := ui.Current()
-		kit := uikit.Kit{}
-		search := n.bindClipboardSearch(c, kit)
-		ui.Show(n.clipboardSearch().visible.Get, func() { n.drawClipboardSearch(c, n.mainToolbar(kit), search) })
+
+		search := n.bindClipboardSearch(c)
+		ui.Show(n.clipboardSearch().visible.Get, func() { n.drawClipboardSearch(c, n.mainToolbar(), search) })
 	}, 380, 160)
 	view.Frame()
 	if !n.temporarySearch || n.focusSearch || !view.Focused(n.text("search_placeholder", "Search clipboard…")) {
@@ -109,11 +108,11 @@ func TestNativeSearchUsesPortablePaintAndKeepsTheBoundFilters(t *testing.T) {
 			}
 			var caption string
 			view := ui.NewTester(func() {
-				c, kit := ui.Current(), n.mainKit()
+				c, kit := ui.Current(), n.importedKit()
 				kit.Apply(c)
-				search := n.bindClipboardSearch(c, kit)
+				search := n.bindClipboardSearch(c)
 				caption = search.Label
-				n.drawClipboardSearch(c, n.mainToolbar(kit), search)
+				n.drawClipboardSearch(c, n.mainToolbar(), search)
 			}, 420, 170)
 			field, ok := view.AccessByRole(ui.RoleTextField, caption)
 			if !ok {
@@ -156,11 +155,11 @@ func TestPortableTagSuggestionsUseMenuPaintAndKeepTheSearchEditor(t *testing.T) 
 	setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "fixture"})
 	var caption string
 	tester := ui.NewTester(func() {
-		c, legacy := ui.Current(), n.mainKit()
+		c, legacy := ui.Current(), n.importedKit()
 		legacy.Apply(c)
-		options := n.bindClipboardSearch(c, legacy)
+		options := n.bindClipboardSearch(c)
 		caption = options.Label
-		n.drawClipboardSearch(c, n.mainToolbar(legacy), options)
+		n.drawClipboardSearch(c, n.mainToolbar(), options)
 	}, 420, 340)
 	if err := tester.Click(caption); err != nil {
 		t.Fatal(err)

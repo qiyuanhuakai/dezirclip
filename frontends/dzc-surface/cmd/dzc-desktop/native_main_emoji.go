@@ -116,7 +116,7 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 
 func (n *nativeMain) mainCharacters() *patterns.Characters {
 	if n.importedTheme != nil {
-		return n.mainKit().Characters()
+		return n.importedKit().Characters()
 	}
 	return patterns.NewCharacters(nativerecipes.Characters(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 }

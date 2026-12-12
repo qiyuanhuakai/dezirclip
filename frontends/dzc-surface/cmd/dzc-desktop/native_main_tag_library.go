@@ -16,7 +16,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeTagLibrary struct {
@@ -166,7 +165,7 @@ func (n *nativeMain) closeTagLibrary() {
 	n.editQuery(false)
 }
 
-func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, queryFocused *bool) {
+func (n *nativeMain) tagLibraryView(c *ui.Context, toolbar *patterns.Toolbar, queryFocused *bool) {
 	tags := n.tagLibrary
 	if tags == nil {
 		return
@@ -233,7 +232,7 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, kit uikit.Kit, toolbar *patte
 					}
 					return width
 				}
-				n.historyView(c, kit, toolbar, historyWidth)
+				n.historyView(c, toolbar, historyWidth)
 			})
 		}
 		if !wide {
