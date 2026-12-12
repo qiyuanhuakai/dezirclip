@@ -310,7 +310,7 @@ func run() error {
 			focusChanged.Emit(win, false)
 			// GTK can report blur before the WM publishes _NET_ACTIVE_WINDOW.
 			// Disable click activation now, without revoking keyboard focus.
-			if shell.passivePointer && !shell.passiveReveal {
+			if shell.passivePointer && !shell.passiveReveal && shell.dock.dialogs.Load() == 0 {
 				platform.EnablePassivePanel(win)
 			}
 			// A passive shortcut grab alone must not cancel recording.
