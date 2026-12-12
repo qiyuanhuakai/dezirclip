@@ -63,6 +63,10 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
     if (semanticPreset) root.dataset.deziroPresetSemantic = semanticPreset;
     else delete root.dataset.deziroPresetSemantic;
   }
+  if (root.dataset.deziroDesktopWidgets !== semanticPreset) {
+    if (semanticPreset) root.dataset.deziroDesktopWidgets = semanticPreset;
+    else delete root.dataset.deziroDesktopWidgets;
+  }
   applyImportedThemeCss(legacy ? custom.css : null);
   const wanted = [legacy ? "theme-custom" : custom?.version === 2 ? "theme-recipe" : `theme-${base}`];
   // Every classList write on <html>/<body> invalidates style for the whole
