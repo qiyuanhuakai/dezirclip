@@ -525,15 +525,33 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
     if (![MyGoInput]::GetWindowRect($panel, [ref]$bounds)) { throw 'Cannot locate the quick-paste viewport' }
     $null = [MyGoInput]::SetCursorPos(($bounds.left+$bounds.right)/2, ($bounds.top+$bounds.bottom)/2)
     $target = 'MyGo scroll fixture 055'
-    $row = Wait-Until {
-        $item = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,
-            [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $target))
-        if ($item -and !$item.Current.IsOffscreen) { return $item }
+    # The first visible rectangle can be clipped and still moving while wheel
+    # events drain. Resolve the row again on each poll and click only once.
+    $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $target)
+    $sample = @{ Rect = $null; Matches = 0 }
+    $point = Wait-Until {
+        try {
+            $item = $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+            if ($item -and !$item.Current.IsOffscreen) {
+                $r = $item.Current.BoundingRectangle
+                if (!$r.IsEmpty -and $r.Width -gt 0 -and $r.Height -gt 0) {
+                    if ($sample.Matches -gt 0 -and $r.Equals($sample.Rect)) { $sample.Matches++ }
+                    else { $sample.Rect = $r; $sample.Matches = 1 }
+                    if ($sample.Matches -ge 3) {
+                        return [Drawing.Point]::new($r.Left+$r.Width/2, $r.Top+$r.Height/2)
+                    }
+                    return $null
+                }
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] {
+            $sample.Matches = 0
+            return $null
+        }
+        $sample.Matches = 0
         [MyGoInput]::mouse_event(0x800, 0, 0, ([uint32]::MaxValue - 119), [UIntPtr]::Zero)
         return $null
-    } 'Wheel scrolling did not automatically load the second page' 15
-    $r = $row.Current.BoundingRectangle
-    Click-WindowPoint $panel ([Drawing.Point]::new($r.Left+$r.Width/2, $r.Top+$r.Height/2))
+    } 'Wheel scrolling did not load and settle the second page' 15
+    Click-WindowPoint $panel $point
     $null = Wait-Until { $Editor.Text -ceq $target -and $Editor.Focused -and ![MyGoInput]::IsWindowVisible($panel) } 'Appended row did not paste once into the original target' 3
     Write-Output 'Verified wheel-only pagination across 50 rows, no Load more button, and single-click paste of an appended row'
 }

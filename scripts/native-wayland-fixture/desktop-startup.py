@@ -646,9 +646,11 @@ def activate_control(node, trace, pointer, *, origin=None):
     return click_native_control(node, trace, pointer, origin=origin)
 
 
-def activate_mapped_native(resident, label, trace, pointer):
+def activate_mapped_native(resident, label, trace, pointer, *, ring_rect=None):
     """Reacquire remapped GTK controls until one input is actually sent."""
     def try_activate():
+        if ring_rect is not None and quick_ring_geometry(trace) != ring_rect:
+            return False
         node = visible_control(label, exact=True)
         if node is None:
             return False
@@ -669,7 +671,8 @@ def activate_mapped_native(resident, label, trace, pointer):
         # The renderer can replace a control after we found its rectangle.
         # False means no button press was sent. Resolve the new node and
         # layer origin on the next pass, with the resident still alive.
-        return click_native_control(node, trace, pointer)
+        origin = None if ring_rect is None else ring_rect[:2]
+        return click_native_control(node, trace, pointer, origin=origin)
 
     return wait(resident, try_activate, f"Missing mapped native action: {label}")
 
@@ -786,8 +789,11 @@ Gtk.main()
             expanded(full, f"did not return to a centered full ring from {edge}")
             results[edge] = {"half": half, "tab": tab, "focus_returned": True}
 
-        entry = expanded(full, "lost the history item")
-        assert activate_control(entry, trace, pointer, origin=full[:2]), f"{executable} rejected the ring entry action"
+        if executable == "dzc-desktop":
+            activate_mapped_native(resident, text, trace, pointer, ring_rect=full)
+        else:
+            entry = expanded(full, "lost the history item")
+            assert activate_control(entry, trace, pointer, origin=full[:2]), f"{executable} rejected the ring entry action"
 
         def copied():
             result = subprocess.run(

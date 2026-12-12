@@ -110,7 +110,7 @@ class NativeWaylandGuards(unittest.TestCase):
         startup.click_native_control = mock.Mock(side_effect=[False, True])
         self.assertTrue(startup.activate_mapped_native(resident, "Back", "trace", "pointer"))
         self.assertEqual(startup.click_native_control.call_args_list, [
-            mock.call(stale, "trace", "pointer"), mock.call(current, "trace", "pointer")])
+            mock.call(stale, "trace", "pointer", origin=None), mock.call(current, "trace", "pointer", origin=None)])
 
         current.get_interfaces.return_value = ["Action"]
         startup.visible_control = mock.Mock(return_value=current)
@@ -118,6 +118,22 @@ class NativeWaylandGuards(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Native action rejected"):
             startup.activate_mapped_native(resident, "Back", "trace", "pointer")
         startup.Atspi.Action.do_action.assert_called_once_with(current, 0)
+
+    def test_ring_rechecks_full_geometry_after_replacing_an_unclicked_row(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        full = (420, 140, 440, 440)
+        startup.quick_ring_geometry = mock.Mock(side_effect=[full, (0, 140, 224, 440), full])
+        stale, live = mock.Mock(), mock.Mock()
+        for node in (stale, live):
+            node.get_interfaces.return_value = ["Component"]
+        startup.visible_control = mock.Mock(side_effect=[stale, live])
+        startup.click_native_control = mock.Mock(side_effect=[False, True])
+        self.assertTrue(startup.activate_mapped_native(resident, "row", "trace", "pointer", ring_rect=full))
+        self.assertEqual(startup.quick_ring_geometry.call_count, 3)
+        self.assertEqual(startup.click_native_control.call_args_list, [
+            mock.call(node, "trace", "pointer", origin=full[:2]) for node in (stale, live)])
 
     def test_retired_ocr_control_requires_reacquisition_and_a_live_desktop(self):
         startup = self.load_startup()
