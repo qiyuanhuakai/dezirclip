@@ -555,7 +555,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cards nativeHi
 		Heading: row.SourceApp, Detail: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 		Placeholder: placeholder, Marked: row.IsPinned, Compact: compact, Muted: !contentVisible,
 		Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
-		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, kit, cards.Cards, row, protected, compact, float32(itemSize)),
+		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, cards.Cards, row, protected, compact, float32(itemSize)),
 		Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
 	}
 	if !compact && !nativeConcealed(row) {

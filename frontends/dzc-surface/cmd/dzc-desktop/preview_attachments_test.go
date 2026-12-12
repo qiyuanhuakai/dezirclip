@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func TestAttachmentPreviewVisualFixture(t *testing.T) {
@@ -53,7 +53,7 @@ func TestAttachmentPreviewVisualFixture(t *testing.T) {
 	}
 	for _, content := range []struct {
 		label string
-		rows  []uikit.PreviewAttachment
+		rows  []patterns.PreviewAttachment
 	}{{"files", rows}, {"media", media}} {
 		for _, dark := range []bool{false, true} {
 			mode := "light"

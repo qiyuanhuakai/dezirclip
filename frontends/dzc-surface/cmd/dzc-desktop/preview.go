@@ -20,14 +20,14 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	surfaceTheme "github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
-func parsePreviewAttachments(markup, names string) []uikit.PreviewAttachment {
-	return preview.ParseAttachments(markup, names, func(name string, thumbnail []byte) uikit.PreviewAttachment {
-		row := uikit.PreviewAttachment{Name: name}
+func parsePreviewAttachments(markup, names string) []patterns.PreviewAttachment {
+	return preview.ParseAttachments(markup, names, func(name string, thumbnail []byte) patterns.PreviewAttachment {
+		row := patterns.PreviewAttachment{Name: name}
 		if len(thumbnail) != 0 {
 			// Keep the rendered pixels without retaining the parser's buffer.
 			row.Bitmap, _ = ui.DecodeBitmapScaled(thumbnail, 0)
@@ -188,46 +188,50 @@ func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.El
 	if len(liveOpacity) != 0 {
 		opacity = liveOpacity[0]
 	}
-	return a.kit().FloatingPanelShade(c, func() style.Color {
+	var frame surfaceTheme.FloatingPanelAppearance
+	if a.BaseTheme != "" {
+		frame = nativerecipes.FloatingPanel(a.BaseTheme, a.viewerMode())
+	}
+	return controls.FloatingPanelShade(c, frame, func() style.Color {
 		return background.Alpha(float32(max(0, min(100, opacity()))) / 100)
 	}, 10, 6)
 }
 
-func (a previewAppearance) kit() uikit.Kit {
-	if a.BaseTheme != "" {
-		mode := "light"
-		if a.Dark {
-			mode = "dark"
-		}
-		kit := presets.Select(a.BaseTheme, mode).Kit()
-		if a.Palette != nil && a.Palette.Valid() && len(a.Palette.Tokens.FontFamilies) > 0 {
-			kit = kit.WithInterfaceFont(a.Palette.Tokens.FontFamilies[0])
-		}
-		return kit
+func (a previewAppearance) controls() controls.Kit {
+	if a.toolbarKit != nil {
+		return *a.toolbarKit
 	}
 	if a.Palette != nil && a.Palette.Valid() {
-		return uikit.NewKit(a.Palette.Mode, a.Palette.Tokens, nil)
+		return controls.NewKit(a.Palette.Tokens, a.Dark)
 	}
-	if a.Dark {
-		return uikit.Kit{Mode: "dark"}
-	}
-	return uikit.Kit{Mode: "light"}
+	return controls.Kit{}
 }
 
-func (a previewAppearance) toolbarOptions(pinned bool, actions ...uikit.ViewerToolbarAction) uikit.ViewerToolbarOptions {
+func (a previewAppearance) viewerMode() string {
+	if a.Dark {
+		return "dark"
+	}
+	return "light"
+}
+
+func (a previewAppearance) viewerAppearance() surfaceTheme.ViewerAppearance {
+	return nativerecipes.Viewer(a.BaseTheme, a.viewerMode())
+}
+
+func (a previewAppearance) toolbarOptions(pinned bool, actions ...controls.ViewerToolbarAction) controls.ViewerToolbarOptions {
 	title := a.Title
 	if title == "" {
 		title = "DezirClip"
 	}
-	return uikit.ViewerToolbarOptions{
+	return controls.ViewerToolbarOptions{
 		Title: title, DragLabel: a.Drag, OpacityLabel: a.OpacityLabel, Movable: pinned, Actions: actions,
 	}
 }
 
-func (a previewAppearance) hoverToolbarOptions(pending bool, onPin, onClose func()) uikit.ViewerToolbarOptions {
+func (a previewAppearance) hoverToolbarOptions(pending bool, onPin, onClose func()) controls.ViewerToolbarOptions {
 	return a.toolbarOptions(false,
-		uikit.ViewerToolbarAction{Label: a.Pin, Icon: "pin", Disabled: pending, Run: onPin},
-		uikit.ViewerToolbarAction{Label: a.Close, Icon: "close", Run: onClose},
+		controls.ViewerToolbarAction{Label: a.Pin, Icon: "pin", Disabled: pending, Run: onPin},
+		controls.ViewerToolbarAction{Label: a.Close, Icon: "close", Run: onClose},
 	)
 }
 
@@ -271,7 +275,7 @@ type previewBody struct {
 	sourceIcon     ui.ImageSource
 	sourceIconView *ui.Signal[ui.ImageSource]
 	formatted      *richtext.Document
-	attachments    []uikit.PreviewAttachment
+	attachments    []patterns.PreviewAttachment
 	kind           string
 	timestamp      int64
 }
@@ -283,7 +287,7 @@ func readPreview(ctx context.Context, host preview.SnapshotHost, params protocol
 	}
 	var bitmap *ui.Bitmap
 	var formatted *richtext.Document
-	var attachments []uikit.PreviewAttachment
+	var attachments []patterns.PreviewAttachment
 	text := row.Content
 	if row.ContentType == "image" {
 		header, encoded, ok := strings.Cut(text, ",")
@@ -379,11 +383,11 @@ func (body *previewBody) draw(c *ui.Context) {
 	if bitmap := body.mediaBitmap(); bitmap != nil {
 		ui.Image(bitmap).Fit(ui.Contain).Style(style.Width(style.Fill), style.Height(style.Fill))
 	} else if len(body.attachments) > 0 {
-		uikit.AttachmentPreview(c, body.attachments)
+		patterns.AttachmentPreview(c, body.attachments)
 	} else if body.formatted != nil {
 		drawRichPreview(c, body.formatted)
 	} else {
-		uikit.PreviewText(c, body.text)
+		controls.TextViewport(c, body.text)
 	}
 }
 

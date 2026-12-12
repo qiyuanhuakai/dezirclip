@@ -17,7 +17,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func TestMediaPreviewFollowsPortraitLandscapeAndSmallImages(t *testing.T) {
@@ -33,7 +33,7 @@ func TestMediaPreviewFollowsPortraitLandscapeAndSmallImages(t *testing.T) {
 			t.Fatalf("small image stretched: %dx%d", width, height)
 		}
 		bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, size[0]/10, size[1]/10)))
-		body := &previewBody{attachments: []uikit.PreviewAttachment{{Name: "portrait.mp4", Bitmap: bitmap}}}
+		body := &previewBody{attachments: []patterns.PreviewAttachment{{Name: "portrait.mp4", Bitmap: bitmap}}}
 		if body.mediaBitmap() == nil {
 			t.Fatal("single video frame must use image viewport")
 		}
@@ -47,8 +47,8 @@ func TestGalleryWidthMeasuresFilenames(t *testing.T) {
 	var short, long int
 	ui.NewTester(func() {
 		c := ui.Current()
-		short = (&previewBody{attachments: []uikit.PreviewAttachment{{Name: "a.txt"}}}).filenameWidth(c.Theme().Font)
-		long = (&previewBody{attachments: []uikit.PreviewAttachment{{Name: "A very long document filename that requires more space than a short file.txt"}}}).filenameWidth(c.Theme().Font)
+		short = (&previewBody{attachments: []patterns.PreviewAttachment{{Name: "a.txt"}}}).filenameWidth(c.Theme().Font)
+		long = (&previewBody{attachments: []patterns.PreviewAttachment{{Name: "A very long document filename that requires more space than a short file.txt"}}}).filenameWidth(c.Theme().Font)
 	}, 560, 320)
 	if short != 320 || long <= short {
 		t.Fatalf("widths do not follow filenames: %d %d", short, long)
@@ -129,9 +129,9 @@ func TestHoverPreviewFitsAttachmentGalleryRows(t *testing.T) {
 	appearance := previewAppearance{Title: "Content preview", Opacity: 65}
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 30, 30)))
 	for _, count := range []int{2, 9} {
-		rows := make([]uikit.PreviewAttachment, count)
+		rows := make([]patterns.PreviewAttachment, count)
 		for i := range rows {
-			rows[i] = uikit.PreviewAttachment{Name: fmt.Sprintf("File %d.png", i), Bitmap: bitmap}
+			rows[i] = patterns.PreviewAttachment{Name: fmt.Sprintf("File %d.png", i), Bitmap: bitmap}
 		}
 		body := &previewBody{attachments: rows}
 		width, height := body.hoverSize(area, appearance.theme())
@@ -174,22 +174,22 @@ func TestNativeHoverRetainsPreviewWhileCrossingAnotherCard(t *testing.T) {
 
 func TestFittedFilenameGalleryActuallyDrawsNames(t *testing.T) {
 	for _, count := range []int{1, 2, 6, 30} {
-		rows := make([]uikit.PreviewAttachment, count)
+		rows := make([]patterns.PreviewAttachment, count)
 		for i := range rows {
 			rows[i].Name = fmt.Sprintf("document-%d.txt", i)
 		}
 		body := &previewBody{kind: "files", source: "DezirClip File Drop", attachments: rows}
-		height := uikit.AttachmentFilenameHeight(count)
+		height := patterns.AttachmentFilenameHeight(count)
 		p := &pinnedPreview{body: body, opacity: previewOpacityControl{value: 85},
 			ticket: pinPreviewRequest{Appearance: previewAppearance{Title: "Content preview", Opacity: 85}}}
 		view := ui.NewTester(p.view, 320, float32(height))
-		for _, row := range rows[:min(count, uikit.AttachmentMaxNameRows)] {
+		for _, row := range rows[:min(count, patterns.AttachmentMaxNameRows)] {
 			rect, found := view.Find(row.Name)
 			if !found || rect.W <= 0 || rect.H <= 0 || rect.Y < 0 || rect.Y+rect.H > float32(height) {
 				t.Fatalf("%d files: %s missing or clipped at height %d: %+v", count, row.Name, height, rect)
 			}
 		}
-		if view.HasText("…") != (count > uikit.AttachmentMaxNameRows) {
+		if view.HasText("…") != (count > patterns.AttachmentMaxNameRows) {
 			t.Fatalf("%d files: incorrect overflow", count)
 		}
 	}
@@ -198,7 +198,7 @@ func TestFittedFilenameGalleryActuallyDrawsNames(t *testing.T) {
 func TestPinnedVideoFirstFrameUsesFullPortraitViewport(t *testing.T) {
 	picture := image.NewRGBA(image.Rect(0, 0, 320, 960))
 	draw.Draw(picture, picture.Bounds(), image.NewUniform(color.RGBA{40, 110, 180, 255}), image.Point{}, draw.Src)
-	body := &previewBody{kind: "video", source: "DezirClip", attachments: []uikit.PreviewAttachment{{Name: "portrait.mp4", Bitmap: ui.NewBitmap(picture)}}}
+	body := &previewBody{kind: "video", source: "DezirClip", attachments: []patterns.PreviewAttachment{{Name: "portrait.mp4", Bitmap: ui.NewBitmap(picture)}}}
 	width, height := body.preferredSize(mygo.Rectangle{Width: 1920, Height: 1080})
 	p := &pinnedPreview{body: body, opacity: previewOpacityControl{value: 85},
 		ticket: pinPreviewRequest{Appearance: previewAppearance{Title: "Content preview", Language: "en", Opacity: 85, FitLabel: "Fit"}}}

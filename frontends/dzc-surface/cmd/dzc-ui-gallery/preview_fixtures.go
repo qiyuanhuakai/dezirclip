@@ -9,8 +9,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 var picture = samplePicture(160, 96)
@@ -33,25 +34,27 @@ func samplePicture(width, height int) *ui.Bitmap {
 	return ui.NewBitmap(bitmap)
 }
 
-func (g *gallery) previewToolbar(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) previewToolbar(c *ui.Context) {
 	opacity := ui.NewSignal(g.previewOpacity)
 	pinned := ui.NewSignal(g.previewPinned)
 	pin := func(value bool) {
 		g.previewPinned = value
 		pinned.Set(value)
 	}
+	viewer := controls.NewViewer(nativerecipes.Viewer(g.theme, g.mode), "")
 	ui.Dynamic(func() {
-		var image *uikit.PreviewImage
-		if pinned.Get() {
-			image = &g.previewImage
+		close := func() { pin(false) }
+		bar := controls.ViewerToolbarOptions{
+			Title: "Content preview", OpacityLabel: "Preview opacity", DragLabel: "Move preview",
+			Movable: pinned.Get(), Opacity: opacity, OnOpacityChange: func(value float64) { g.previewOpacity = value },
 		}
-		kit.PreviewToolbar(c, uikit.PreviewToolbarOptions{
-			Title: "Content preview", PinLabel: "Pin preview", CloseLabel: "Close preview", OpacityLabel: "Preview opacity", DragLabel: "Move preview",
-			Pinned: pinned.Get(), Opacity: opacity, Image: image,
-			ImageLabels: uikit.ImageZoomLabels{In: "Zoom in", Out: "Zoom out", Actual: "Actual size", Fit: "Fit image", FitLabel: "Fit"},
-			OnPin:       func() { pin(true) }, OnClose: func() { pin(false) },
-			OnOpacityChange: func(value float64) { g.previewOpacity = value },
-		})
+		if pinned.Get() {
+			bar.Actions = []controls.ViewerToolbarAction{{Icon: "pin", Label: "Close preview", Active: true, Run: close}}
+			bar.Zoom = g.previewImage.Magnification(controls.ViewerZoomLabels{In: "Zoom in", Out: "Zoom out", Actual: "Actual size", Fit: "Fit image", FitLabel: "Fit"})
+		} else {
+			bar.Actions = []controls.ViewerToolbarAction{{Icon: "pin", Label: "Pin preview", Run: func() { pin(true) }}, {Icon: "close", Label: "Close preview", Run: close}}
+		}
+		viewer.Toolbar(c, bar)
 	})
 }
 
@@ -62,8 +65,8 @@ func (g *gallery) imageViewport(c *ui.Context) {
 	})
 }
 
-func (g *gallery) attachmentGallery(c *ui.Context, kit uikit.Kit) {
-	files := []uikit.PreviewAttachment{
+func (g *gallery) attachmentGallery(c *ui.Context) {
+	files := []patterns.PreviewAttachment{
 		{Name: "Project.png"}, {Name: "Screenshot.png"}, {Name: "Notes.pdf"}, {Name: "Planning.xlsx"},
 		{Name: "Desktop.zip"}, {Name: "Summary.txt"}, {Name: "Log.txt"},
 	}
@@ -79,7 +82,7 @@ func (g *gallery) attachmentGallery(c *ui.Context, kit uikit.Kit) {
 	}
 	ui.Column().Style(style.Width(width), style.Align(style.Stretch)).Children(func() {
 		g.cards.ItemCard(c, patterns.ContentCardOptions{Summary: "Attachment card", Compact: compact, Width: width, Media: func(contentWidth float32) {
-			kit.AttachmentGallery(c, files, uikit.AttachmentGalleryOptions{
+			g.cards.AttachmentGallery(c, files, patterns.AttachmentGalleryOptions{
 				Label: "Attachments", Width: contentWidth, Compact: compact, Expanded: expanded,
 			})
 		}})
@@ -186,7 +189,7 @@ func (g *gallery) inputRegion(c *ui.Context, wheel bool) {
 	panel.Children(func() {
 		if wheel {
 			wheelCount := ui.NewSignal(g.wheelCount)
-			uikit.WheelHotZone(c, func(ui.ScrollEvent) {
+			controls.WheelHotZone(c, func(ui.ScrollEvent) {
 				g.wheelCount++
 				wheelCount.Set(g.wheelCount)
 			}, func() {
@@ -203,7 +206,7 @@ func (g *gallery) inputRegion(c *ui.Context, wheel bool) {
 		selected := ui.NewSignal(string(g.resizeDirection))
 		ui.Text("Resize preview").Style(style.FontSize(16))
 		ui.Text(selected).Style(style.FontSize(16))
-		uikit.PreviewResizeHandles(c, "Resize preview", func(direction uikit.PreviewResizeDirection) {
+		controls.ResizeHandles(c, "Resize preview", func(direction controls.ResizeDirection) {
 			g.resizeDirection = direction
 			selected.Set(string(direction))
 		})

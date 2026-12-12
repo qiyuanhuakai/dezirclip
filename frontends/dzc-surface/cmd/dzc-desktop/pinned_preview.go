@@ -12,7 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 )
 
 // Only the selection and its authority cross the pipe. Each pinned native window
@@ -31,7 +31,7 @@ type pinnedPreview struct {
 	body         *previewBody
 	loading      bool
 	sized        bool
-	imageView    uikit.PreviewImage
+	imageView    controls.ImageViewport
 	opacity      previewOpacityControl
 	video        pinnedVideo
 	presentation *pinnedPreviewView
@@ -113,7 +113,7 @@ func (p *pinnedPreview) conceal() {
 		p.cancel = nil
 	}
 	p.body = nil
-	p.imageView = uikit.PreviewImage{}
+	p.imageView = controls.ImageViewport{}
 	p.loading = false
 	p.syncView()
 }
@@ -155,11 +155,11 @@ func (p *pinnedPreview) view() {
 				body := view.body.Get()
 				if body == nil {
 					ui.Text(a.Concealed).Style(style.Wrap(true))
-					a.kit().Button(c, uikit.ButtonOptions{Label: a.Retry}).Disabled(view.loading).OnClick(func() { p.refresh(true) })
+					a.controls().Button(c, controls.ButtonOptions{Label: a.Retry}).Disabled(view.loading).OnClick(func() { p.refresh(true) })
 					return
 				}
 				body.metadata(a.Language)
-				if p.drawVideo(c, a, a.kit()) {
+				if p.drawVideo(c, a) {
 					return
 				}
 				if bitmap := body.mediaBitmap(); bitmap != nil {
@@ -180,16 +180,11 @@ func (p *pinnedPreview) drawToolbar(c *ui.Context, a previewAppearance, view *pi
 		return body != nil && body.mediaBitmap() != nil && view.player.Get() == nil
 	})
 	ui.Dynamic(func() {
-		options := a.toolbarOptions(true, uikit.ViewerToolbarAction{
+		options := a.toolbarOptions(true, controls.ViewerToolbarAction{
 			Label: a.Close, Icon: "pin", Active: true, Run: func() { p.window.Update(p.window.Close) },
 		})
 		if canZoom.Get() {
-			options.Zoom = &uikit.ViewerMagnification{
-				Labels: uikit.ImageZoomLabels{In: a.ZoomIn, Out: a.ZoomOut, Actual: a.Actual, Fit: a.Fit, FitLabel: a.FitLabel},
-				Scale:  func() float32 { scale, _ := p.imageView.Zoom(); return scale },
-				Fit:    func() bool { _, fit := p.imageView.Zoom(); return fit },
-				Change: p.imageView.SetZoom,
-			}
+			options.Zoom = p.imageView.Magnification(controls.ViewerZoomLabels{In: a.ZoomIn, Out: a.ZoomOut, Actual: a.Actual, Fit: a.Fit, FitLabel: a.FitLabel})
 		}
 		p.opacity.drawToolbar(c, a, options)
 	})

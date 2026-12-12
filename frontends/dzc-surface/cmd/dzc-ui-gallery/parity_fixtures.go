@@ -217,7 +217,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		}
 		c.SetTheme(&appearance)
 		ui.Column().Style(s.Width(365), s.Height(90)).Children(func() {
-			uikit.PreviewText(c, "Read the clipboard preview.\nThe second line stays visible.")
+			controls.TextViewport(c, "Read the clipboard preview.\nThe second line stays visible.")
 		})
 	case "search-select":
 		scope := ui.Column().Style(s.Width(385), s.Gap(12))

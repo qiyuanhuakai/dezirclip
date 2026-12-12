@@ -38,13 +38,13 @@ type gallery struct {
 	emojiTab                            *ui.Signal[string]
 	historyList                         patterns.VirtualListState
 	historySelected                     int
-	previewImage                        uikit.PreviewImage
+	previewImage                        controls.ImageViewport
 	previewOpacity                      float64
 	previewPinned                       bool
 	ocrExpanded                         bool
 	backupReplaceConfirmed              bool
 	wheelCount                          int
-	resizeDirection                     uikit.PreviewResizeDirection
+	resizeDirection                     controls.ResizeDirection
 	dialog, disclosure, help, visible   *ui.Signal[bool]
 	focusTagName                        bool
 	active                              *ui.Set[string]
@@ -145,13 +145,13 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 			}
 		})
 	case "attachment-preview":
-		g.attachmentGallery(c, kit)
+		g.attachmentGallery(c)
 	case "history-image":
 		g.historyImages(c)
 	case "history-ocr":
 		g.historyOCR(c)
 	case "preview-toolbar":
-		g.previewToolbar(c, kit)
+		g.previewToolbar(c)
 	case "preview-image":
 		g.imageViewport(c)
 	case "preview-resize-handles", "wheel-hot-zone":

@@ -9,7 +9,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 // All control state belongs to the UI thread. While one write is pending,
@@ -79,7 +78,7 @@ func (o *previewOpacityControl) reload() {
 	}()
 }
 
-func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, options uikit.ViewerToolbarOptions) {
+func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, options controls.ViewerToolbarOptions) {
 	if options.OpacityLabel != "" {
 		options.Opacity = o.sliderValue()
 		options.OnOpacityChange = func(value float64) {
@@ -102,24 +101,16 @@ func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, 
 	ui.Show(o.failure, func() { ui.Text(a.Failed).Style(style.Wrap(true), style.TextColor(style.Palette.TextMuted)) })
 }
 
-func (a previewAppearance) drawToolbar(c *ui.Context, options uikit.ViewerToolbarOptions) {
-	if a.toolbarKit == nil {
-		a.kit().ViewerToolbar(c, options)
+func (a previewAppearance) drawToolbar(c *ui.Context, options controls.ViewerToolbarOptions) {
+	if a.toolbarKit != nil || a.BaseTheme == "" {
+		a.controls().ViewerToolbar(c, options)
 		return
 	}
-	portable := controls.ViewerToolbarOptions{
-		Title: options.Title, DragLabel: options.DragLabel, OpacityLabel: options.OpacityLabel,
-		Movable: options.Movable, Opacity: options.Opacity, OnOpacityChange: options.OnOpacityChange,
+	font := ""
+	if a.Palette != nil && a.Palette.Valid() && len(a.Palette.Tokens.FontFamilies) > 0 {
+		font = a.Palette.Tokens.FontFamilies[0]
 	}
-	for _, action := range options.Actions {
-		portable.Actions = append(portable.Actions, controls.ViewerToolbarAction(action))
-	}
-	if zoom := options.Zoom; zoom != nil {
-		portable.Zoom = &controls.ViewerMagnification{
-			Labels: controls.ViewerZoomLabels(zoom.Labels), Scale: zoom.Scale, Fit: zoom.Fit, Change: zoom.Change,
-		}
-	}
-	a.toolbarKit.ViewerToolbar(c, portable)
+	controls.NewViewer(a.viewerAppearance(), font).Toolbar(c, options)
 }
 
 func (o *previewOpacityControl) save() {

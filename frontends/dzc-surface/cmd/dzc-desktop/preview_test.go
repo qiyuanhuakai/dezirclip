@@ -249,53 +249,57 @@ func TestPinnedOpacityRefreshPreservesPendingSliderWrite(t *testing.T) {
 }
 
 func TestPinnedPreviewSharesToolbarWithWorkingOpacityAndZoom(t *testing.T) {
-	for _, width := range []int{280, 320, 480} {
-		t.Run(strconv.Itoa(width), func(t *testing.T) {
-			p := &pinnedPreview{
-				ticket: pinPreviewRequest{Appearance: previewAppearance{
-					BaseTheme: "macos", Title: "Clipboard content preview", Close: "Close preview", OpacityLabel: "Preview opacity",
-					ImageZoom: "Image zoom", ZoomOut: "Zoom out", ZoomIn: "Zoom in", Fit: "Fit image", FitLabel: "Fit", Actual: "Actual size",
-				}},
-				opacity: previewOpacityControl{value: 65},
-				body:    &previewBody{bitmap: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 260, 190)))},
+	for _, id := range []string{"acrylic", "mica", "macos", "liquid-glass", "retro", "scifi"} {
+		for _, mode := range []string{"light", "dark"} {
+			for _, width := range []int{280, 320, 480} {
+				t.Run(id+"/"+mode+"/"+strconv.Itoa(width), func(t *testing.T) {
+					p := &pinnedPreview{
+						ticket: pinPreviewRequest{Appearance: previewAppearance{
+							BaseTheme: id, Dark: mode == "dark", Title: "Clipboard content preview", Close: "Close preview", OpacityLabel: "Preview opacity",
+							ImageZoom: "Image zoom", ZoomOut: "Zoom out", ZoomIn: "Zoom in", Fit: "Fit image", FitLabel: "Fit", Actual: "Actual size",
+						}},
+						opacity: previewOpacityControl{value: 65},
+						body:    &previewBody{bitmap: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 260, 190)))},
+					}
+					view := ui.NewTester(p.view, float32(width), 250)
+					for _, label := range []string{"Preview opacity", "Zoom out", "Zoom in", "Fit image", "Actual size", "Close preview"} {
+						box, ok := view.Find(label)
+						if !ok || box.X < 0 || box.X+box.W > float32(width) {
+							t.Fatalf("%s is clipped in the toolbar at width %d: %+v", label, width, box)
+						}
+					}
+					actual, _ := view.Find("Actual size")
+					closeButton, _ := view.Find("Close preview")
+					if actual.Y < closeButton.Y+closeButton.H && closeButton.Y < actual.Y+actual.H &&
+						actual.X < closeButton.X+closeButton.W && closeButton.X < actual.X+actual.W {
+						t.Fatalf("Actual size and Close preview overlap at width %d: %+v and %+v", width, actual, closeButton)
+					}
+					if err := view.Click("Actual size"); err != nil {
+						t.Fatal(err)
+					}
+					if scale, fit := p.imageView.Zoom(); fit || scale != 1 {
+						t.Fatalf("Actual size should render at 100%%, got %v and fit=%t", scale, fit)
+					}
+					slider, _ := view.Find("Preview opacity")
+					view.ClickAt(ui.Point{X: slider.X + slider.W/3, Y: slider.Y + slider.H/2})
+					if p.opacity.value < 20 || p.opacity.value > 45 {
+						t.Fatalf("toolbar slider did not control preview opacity: %d", p.opacity.value)
+					}
+					alpha := view.Image().RGBAAt(20, 235).A
+					if alpha != uint8(math.Round(float64(p.opacity.value*255)/100)) {
+						t.Fatalf("preview background alpha is %d at %d%% opacity", alpha, p.opacity.value)
+					}
+					if scale, fit := p.imageView.Zoom(); fit || scale != 1 {
+						t.Fatal("changing panel opacity replaced the image zoom state")
+					}
+					if err := view.Click("Fit image"); err != nil {
+						t.Fatal(err)
+					}
+					if _, fit := p.imageView.Zoom(); !fit {
+						t.Fatal("Fit image did not restore automatic sizing")
+					}
+				})
 			}
-			view := ui.NewTester(p.view, float32(width), 250)
-			for _, label := range []string{"Preview opacity", "Zoom out", "Zoom in", "Fit image", "Actual size", "Close preview"} {
-				box, ok := view.Find(label)
-				if !ok || box.X < 0 || box.X+box.W > float32(width) {
-					t.Fatalf("%s is clipped in the toolbar at width %d: %+v", label, width, box)
-				}
-			}
-			actual, _ := view.Find("Actual size")
-			closeButton, _ := view.Find("Close preview")
-			if actual.Y < closeButton.Y+closeButton.H && closeButton.Y < actual.Y+actual.H &&
-				actual.X < closeButton.X+closeButton.W && closeButton.X < actual.X+actual.W {
-				t.Fatalf("Actual size and Close preview overlap at width %d: %+v and %+v", width, actual, closeButton)
-			}
-			if err := view.Click("Actual size"); err != nil {
-				t.Fatal(err)
-			}
-			if scale, fit := p.imageView.Zoom(); fit || scale != 1 {
-				t.Fatalf("Actual size should render at 100%%, got %v and fit=%t", scale, fit)
-			}
-			slider, _ := view.Find("Preview opacity")
-			view.ClickAt(ui.Point{X: slider.X + slider.W/3, Y: slider.Y + slider.H/2})
-			if p.opacity.value < 20 || p.opacity.value > 45 {
-				t.Fatalf("toolbar slider did not control preview opacity: %d", p.opacity.value)
-			}
-			alpha := view.Image().RGBAAt(20, 235).A
-			if alpha != uint8(math.Round(float64(p.opacity.value*255)/100)) {
-				t.Fatalf("preview background alpha is %d at %d%% opacity", alpha, p.opacity.value)
-			}
-			if scale, fit := p.imageView.Zoom(); fit || scale != 1 {
-				t.Fatal("changing panel opacity replaced the image zoom state")
-			}
-			if err := view.Click("Fit image"); err != nil {
-				t.Fatal(err)
-			}
-			if _, fit := p.imageView.Zoom(); !fit {
-				t.Fatal("Fit image did not restore automatic sizing")
-			}
-		})
+		}
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func (body *previewBody) mediaBitmap() *ui.Bitmap {
@@ -59,11 +59,11 @@ func (body *previewBody) filenameWidth(family string) int {
 func (body *previewBody) hoverSize(area mygo.Rectangle, theme *ui.Theme) (int, int) {
 	maxWidth, maxHeight := min(560, area.Width), min(560, area.Height)
 	if fitted := body.filenameWidth(theme.Font); fitted > 0 {
-		return min(maxWidth, fitted), min(maxHeight, uikit.AttachmentFilenameHeight(len(body.attachments)))
+		return min(maxWidth, fitted), min(maxHeight, patterns.AttachmentFilenameHeight(len(body.attachments)))
 	}
 	if len(body.attachments) > 1 {
 		width := min(480, maxWidth)
-		return width, min(maxHeight, uikit.AttachmentGalleryHeight(width, len(body.attachments)))
+		return width, min(maxHeight, patterns.AttachmentGalleryHeight(width, len(body.attachments)))
 	}
 	if body.formatted != nil && body.mediaBitmap() == nil && len(body.attachments) == 0 {
 		return body.textSize(theme, maxWidth, maxHeight)

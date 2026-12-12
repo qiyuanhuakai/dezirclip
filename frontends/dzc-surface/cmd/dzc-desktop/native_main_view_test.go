@@ -34,7 +34,7 @@ func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
 	load := window.cardMedia.Begin(t.Context(), nativeCardKey{1, 1})
-	window.cardMedia.Complete(load, nativeCardMedia{attachments: []uikit.PreviewAttachment{
+	window.cardMedia.Complete(load, nativeCardMedia{attachments: []patterns.PreviewAttachment{
 		{Name: "First.png", Bitmap: bitmap}, {Name: "Second.png", Bitmap: bitmap},
 		{Name: "Notes.pdf"}, {Name: "Archive.zip"}, {Name: "Planning.xlsx"},
 	}})
@@ -703,7 +703,7 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 	})
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 160, 96)))
 	load := n.cardMedia.Begin(t.Context(), nativeCardKey{1, 1})
-	n.cardMedia.Complete(load, nativeCardMedia{attachments: []uikit.PreviewAttachment{
+	n.cardMedia.Complete(load, nativeCardMedia{attachments: []patterns.PreviewAttachment{
 		{Name: "Picture.png", Bitmap: bitmap}, {Name: "Notes.pdf"},
 	}})
 	for _, width := range []int{360, 740} {

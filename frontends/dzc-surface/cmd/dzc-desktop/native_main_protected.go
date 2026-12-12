@@ -10,13 +10,12 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeProtectedBody struct {
 	summary     string
 	image       ui.ImageSource
-	attachments []uikit.PreviewAttachment
+	attachments []patterns.PreviewAttachment
 	rich        *patterns.ItemCardRichText
 	ocrStatus   string
 }

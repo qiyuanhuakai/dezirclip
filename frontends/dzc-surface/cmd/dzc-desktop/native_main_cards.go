@@ -16,7 +16,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type nativeCardKey struct {
@@ -111,7 +110,7 @@ func (n *nativeMain) cardPresentation(row protocol.DesktopEntry, body *nativePro
 
 type nativeCardMedia struct {
 	image       ui.ImageSource
-	attachments []uikit.PreviewAttachment
+	attachments []patterns.PreviewAttachment
 	rich        *patterns.ItemCardRichText
 	summary     string
 	failed      bool
@@ -187,7 +186,7 @@ func (n *nativeMain) cardRichText(row protocol.DesktopEntry, protected *nativePr
 	return preview.rich
 }
 
-func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, cards *patterns.Cards, row protocol.DesktopEntry, protected *nativeProtectedBody, compact bool, textSize float32) func(float32) {
+func (n *nativeMain) cardBody(c *ui.Context, cards *patterns.Cards, row protocol.DesktopEntry, protected *nativeProtectedBody, compact bool, textSize float32) func(float32) {
 	if nativeConcealed(row) && protected == nil {
 		return nil
 	}
@@ -199,7 +198,7 @@ func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, cards *patterns.Card
 			n.imageCardBody(c, cards, row, protected, width, compact)
 			return
 		}
-		var files []uikit.PreviewAttachment
+		var files []patterns.PreviewAttachment
 		if protected != nil {
 			files = protected.attachments
 		} else if row.HtmlContent != nil && *row.HtmlContent != "" {
@@ -214,7 +213,7 @@ func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, cards *patterns.Card
 		if len(files) == 0 {
 			return
 		}
-		kit.AttachmentGallery(c, files, uikit.AttachmentGalleryOptions{
+		cards.AttachmentGallery(c, files, patterns.AttachmentGalleryOptions{
 			Label: n.text("type_file"), Width: width, TextSize: textSize,
 			Compact: compact, Video: row.ContentType == "video",
 		})

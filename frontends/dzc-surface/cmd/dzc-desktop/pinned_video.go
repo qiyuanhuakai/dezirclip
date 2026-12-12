@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 )
 
 type pinnedVideo struct {
@@ -76,17 +76,18 @@ func (p *pinnedPreview) playVideo() {
 	}()
 }
 
-func (p *pinnedPreview) drawVideo(c *ui.Context, a previewAppearance, kit uikit.Kit) bool {
+func (p *pinnedPreview) drawVideo(c *ui.Context, a previewAppearance) bool {
 	if p.ticket.Params.Reveal || !p.body.hasLocalVideo() {
 		return false
 	}
-	labels := uikit.VideoLabels{
+	surface := a.controls().VideoSurface(c)
+	labels := controls.VideoLabels{
 		Play: "播放视频", Pause: "暂停", Progress: "播放进度", Mute: "静音", Unmute: "取消静音",
 		Loop: "循环", Volume: "音量",
 	}
 	failure := "无法播放此视频。请检查文件是否仍在原路径，以及系统是否支持该格式。"
 	if a.Language == "en" {
-		labels = uikit.VideoLabels{Play: "Play video", Pause: "Pause", Progress: "Playback position", Mute: "Mute",
+		labels = controls.VideoLabels{Play: "Play video", Pause: "Pause", Progress: "Playback position", Mute: "Mute",
 			Unmute: "Unmute", Loop: "Loop", Volume: "Volume"}
 		failure = "Unable to play this video. Check that the file still exists and the system supports its format."
 	}
@@ -101,7 +102,7 @@ func (p *pinnedPreview) drawVideo(c *ui.Context, a previewAppearance, kit uikit.
 					p.syncView()
 				}
 			})
-			kit.PinnedVideo(c, player, labels)
+			surface.Player(c, player, labels)
 			return
 		}
 		ui.Show(view.videoError, func() {
@@ -111,7 +112,7 @@ func (p *pinnedPreview) drawVideo(c *ui.Context, a previewAppearance, kit uikit.
 		if bitmap != nil {
 			poster = func(c *ui.Context) { p.imageView.Draw(c, bitmap, a.ImageZoom) }
 		}
-		kit.VideoCover(c, labels.Play, view.videoBusy.Get, poster, p.playVideo)
+		surface.Cover(c, labels.Play, view.videoBusy.Get, poster, p.playVideo)
 	})
 	return true
 }
