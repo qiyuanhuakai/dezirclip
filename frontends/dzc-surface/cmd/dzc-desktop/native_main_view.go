@@ -358,13 +358,29 @@ func (n *nativeMain) historyRows(c *ui.Context, kit uikit.Kit, width float32) {
 	n.drawHistoryRows(c, kit, n.mainToolbar(kit), func() float32 { return width })
 }
 
-func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, width func() float32) {
+type nativeHistoryCards struct {
+	*patterns.Cards
+	commands func(*ui.Context, []patterns.ToolbarAction) *patterns.CardCommands
+}
+
+func (n *nativeMain) historyCards(kit uikit.Kit) nativeHistoryCards {
 	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
-	if n.importedTheme == nil {
-		kit = kit.WithCardActionAppearance(nativerecipes.CardActions(n.themeBase(), n.mode), keyboardFocus)
-	} else if recipe := n.portableThemeKit(); recipe != nil {
-		kit = kit.WithCardActionTheme(*recipe, keyboardFocus)
+	if n.importedTheme != nil {
+		if recipe := n.portableThemeKit(); recipe != nil {
+			kit = kit.WithCardActionTheme(*recipe, keyboardFocus)
+		}
+		return nativeHistoryCards{kit.Cards(), kit.CardCommands}
 	}
+	id, mode := n.themeBase(), n.mode
+	host := patterns.CardHost{InterfaceFont: nativeInterfaceFont(n.preferences), MonospaceFont: n.mainMonospaceFont(), SurfaceOpacity: n.controlSurfaceOpacity}
+	actions := nativerecipes.CardActions(id, mode)
+	return nativeHistoryCards{patterns.NewCards(nativerecipes.Cards(id, mode), host), func(c *ui.Context, items []patterns.ToolbarAction) *patterns.CardCommands {
+		return patterns.StyledCardCommands(c, items, &actions, host.InterfaceFont, keyboardFocus)
+	}}
+}
+
+func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, width func() float32) {
+	cards := n.historyCards(kit)
 	presentation := n.presentation
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
 	palette := c.Theme()
@@ -425,7 +441,7 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, kit uikit.Kit, toolbar *patt
 						row.Get()
 						busy.Get()
 						presentation.historyLayout.Get()
-						n.drawHistoryRow(c, kit, cell, width())
+						n.drawHistoryRow(c, kit, cards, cell, width())
 					})
 				})
 			},
@@ -517,7 +533,7 @@ func (n *nativeMain) historyIndex(item any) int {
 	return -1
 }
 
-func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRow, width float32) {
+func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cards nativeHistoryCards, cell ui.ListRow, width float32) {
 	index, generation := cell.Index(), n.history.Generation()
 	if index < 0 || index >= n.history.Count() {
 		return
@@ -535,11 +551,11 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 	contentVisible := !nativeConcealed(row) || protected != nil
 	compact := n.preferences["app.compact_mode"] == "true"
 	itemSize, tagSize := nativeItemSize.value(n.preferences), nativeTagSize.value(n.preferences)
-	options := uikit.ItemCardOptions{
+	options := patterns.ContentCardOptions{
 		Heading: row.SourceApp, Detail: time.UnixMilli(row.Timestamp).Format("15:04"), Summary: summary,
 		Placeholder: placeholder, Marked: row.IsPinned, Compact: compact, Muted: !contentVisible,
 		Match: n.history.Filter().Query, TextSize: float32(itemSize), Width: width,
-		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, kit, row, protected, compact, float32(itemSize)),
+		Rich: n.cardRichText(row, protected), Media: n.cardBody(c, kit, cards.Cards, row, protected, compact, float32(itemSize)),
 		Badges: n.cardTags(row.Tags), BadgeSize: float32(tagSize),
 	}
 	if !compact && !nativeConcealed(row) {
@@ -553,7 +569,7 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 			selectionLabel = placeholder
 		}
 		ui.Column().Style(style.Width(style.Fill)).OnShortcut(0, ui.KeyEnter, toggle).Children(func() {
-			kit.SelectableItemCard(c, options, controls.RowSelection{
+			cards.SelectableItemCard(c, options, controls.RowSelection{
 				TargetLabel: selectionLabel, Label: n.text("tag_select_entry") + ": " + selectionLabel,
 				Checked:    func() bool { tags.watch(); return batch.model.Includes(row.Id) },
 				Disabled:   func() bool { n.presentation.status.Get(); return row.Id <= 0 || !n.tagBatchReady(batch) },
@@ -564,8 +580,8 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 		})
 		return
 	}
-	options.Actions = n.historyCardActions(row, generation, contentVisible)
-	status, details := n.cardOCR(c, kit, row, protected, generation)
+	options.Actions = cards.commands(c, n.historyCardActions(row, generation, contentVisible))
+	status, details := n.cardOCR(c, cards.Cards, row, protected, generation)
 	first := 0
 	if n.list.List != nil {
 		first, _ = n.list.List.Visible()
@@ -590,9 +606,9 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 	var card ui.Element
 	buildCard := func() {
 		if n.tagLibrary != nil {
-			card = kit.InsetItemCard(c, options)
+			card = cards.InsetItemCard(c, options)
 		} else {
-			card = kit.ItemCard(c, options)
+			card = cards.ItemCard(c, options)
 		}
 	}
 	var hoverTarget ui.Element
@@ -659,14 +675,14 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, kit uikit.Kit, cell ui.ListRo
 	})
 }
 
-func (n *nativeMain) historyCardActions(row protocol.DesktopEntry, generation uint64, visible bool) []uikit.HeaderAction {
-	pinIcon, pinLabel := "pin", n.text("pin", "Pin entry")
+func (n *nativeMain) historyCardActions(row protocol.DesktopEntry, generation uint64, visible bool) []patterns.ToolbarAction {
+	pinIcon, pinLabel := controls.Glyph("Pin"), n.text("pin", "Pin entry")
 	if row.IsPinned {
-		pinIcon, pinLabel = "unpin", n.text("unpin", "Unpin entry")
+		pinIcon, pinLabel = controls.Glyph("PinOff"), n.text("unpin", "Unpin entry")
 	}
-	actions := make([]uikit.HeaderAction, 0, 6)
+	actions := make([]patterns.ToolbarAction, 0, 6)
 	if entryedit.SupportsKind(row.ContentType) && visible {
-		actions = append(actions, uikit.HeaderAction{Icon: "edit", Label: n.text("edit_item"),
+		actions = append(actions, patterns.ToolbarAction{Icon: controls.Glyph("Pencil"), Label: n.text("edit_item"),
 			Disabled: !n.canOpenHistoryDialog(), Run: n.viewAction(func() { n.editHistoryEntry(row, generation) })})
 	}
 	if nativeConcealed(row) {
@@ -675,13 +691,13 @@ func (n *nativeMain) historyCardActions(row protocol.DesktopEntry, generation ui
 		actions = append(actions, action)
 	}
 	return append(actions,
-		uikit.HeaderAction{Icon: "open", Label: n.text("open"), Disabled: n.mutating || !visible || row.Id <= 0,
+		patterns.ToolbarAction{Icon: controls.Glyph("ExternalLink"), Label: n.text("open"), Disabled: n.mutating || !visible || row.Id <= 0,
 			Run: n.viewAction(func() { n.rowAction(row, generation, history.Open) })},
-		uikit.HeaderAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
+		patterns.ToolbarAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
 			Run: n.viewAction(func() { n.rowAction(row, generation, history.TogglePin) })},
-		uikit.HeaderAction{Icon: "tag", Label: n.text("native_edit_tags"), Active: len(row.Tags) != 0, Disabled: !n.canOpenHistoryDialog(),
+		patterns.ToolbarAction{Icon: controls.Glyph("Tag"), Label: n.text("native_edit_tags"), Active: len(row.Tags) != 0, Disabled: !n.canOpenHistoryDialog(),
 			Run: n.viewAction(func() { n.editTags(row, generation) })},
-		uikit.HeaderAction{Icon: "hide", Label: n.text("delete", "Delete entry"), Disabled: n.mutating,
+		patterns.ToolbarAction{Icon: controls.Glyph("X"), Label: n.text("delete", "Delete entry"), Disabled: n.mutating,
 			Run: n.viewAction(func() { n.requestRowDeletion(row, generation) })},
 	)
 }

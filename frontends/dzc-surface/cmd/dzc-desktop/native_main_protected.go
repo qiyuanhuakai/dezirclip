@@ -8,6 +8,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -15,7 +17,7 @@ type nativeProtectedBody struct {
 	summary     string
 	image       ui.ImageSource
 	attachments []uikit.PreviewAttachment
-	rich        *uikit.HistoryRichText
+	rich        *patterns.ItemCardRichText
 	ocrStatus   string
 }
 
@@ -80,13 +82,14 @@ func (n *nativeMain) pruneProtectedRows(first, last int) {
 	}
 }
 
-func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation uint64) uikit.HeaderAction {
-	icon, label := "reveal", n.text("native_reveal_sensitive")
-	if n.disclosure.Active(protectedRowKey(row), n.protectionScope(generation)) {
-		icon, label = "conceal", n.text("native_hide_sensitive")
+func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation uint64) patterns.ToolbarAction {
+	icon, label := controls.Glyph("Eye"), n.text("native_reveal_sensitive")
+	revealed := n.disclosure.Active(protectedRowKey(row), n.protectionScope(generation))
+	if revealed {
+		icon, label = controls.Glyph("EyeOff"), n.text("native_hide_sensitive")
 	}
-	return uikit.HeaderAction{
-		Icon: icon, Label: label, Active: icon == "conceal", Disabled: n.mutating || n.history.Failed(),
+	return patterns.ToolbarAction{
+		Icon: icon, Label: label, Active: revealed, Disabled: n.mutating || n.history.Failed(),
 		Run: func() { n.revealRow(row, generation, true) },
 	}
 }
@@ -172,7 +175,7 @@ func newProtectedBody(row protocol.DesktopEntry, language nativeLanguage) *nativ
 		body.attachments = parsePreviewAttachments(markup, row.Preview)
 	case "rich_text":
 		if row.HtmlContent != nil {
-			body.rich = uikit.ParseHistoryRichText(*row.HtmlContent)
+			body.rich = patterns.ParseItemCardRichText(*row.HtmlContent)
 		}
 	}
 	return body

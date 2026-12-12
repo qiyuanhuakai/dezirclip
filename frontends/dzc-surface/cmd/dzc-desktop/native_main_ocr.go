@@ -10,7 +10,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/ocr"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 func (n *nativeMain) ocrStatus(row protocol.DesktopEntry, body *nativeProtectedBody) string {
@@ -54,33 +53,33 @@ func (n *nativeMain) recognizeOCR(row protocol.DesktopEntry, generation uint64) 
 	}
 }
 
-func (n *nativeMain) cardOCR(c *ui.Context, kit uikit.Kit, row protocol.DesktopEntry, body *nativeProtectedBody, generation uint64) (statusSlot, detailSlot func()) {
+func (n *nativeMain) cardOCR(c *ui.Context, cards *patterns.Cards, row protocol.DesktopEntry, body *nativeProtectedBody, generation uint64) (statusSlot, detailSlot func()) {
 	protected := nativeConcealed(row)
 	if row.Id <= 0 || row.ContentType != "image" || protected && body == nil {
 		return nil, nil
 	}
 	status := n.ocrStatus(row, body)
 	var label string
-	tone := uikit.ItemStatusNeutral
+	tone := patterns.ItemStatusNeutral
 	switch status {
 	case "processing":
-		label, tone = n.text("ocr_processing"), uikit.ItemStatusPending
+		label, tone = n.text("ocr_processing"), patterns.ItemStatusPending
 	case "failed":
-		label, tone = n.text("ocr_failed_label"), uikit.ItemStatusNegative
+		label, tone = n.text("ocr_failed_label"), patterns.ItemStatusNegative
 	case "unsupported":
 		label = n.text("ocr_unsupported_label")
 	case "done":
-		label, tone = n.text("ocr_done_label"), uikit.ItemStatusPositive
+		label, tone = n.text("ocr_done_label"), patterns.ItemStatusPositive
 	default:
 		return nil, nil
 	}
-	drawStatus := func() { kit.ItemCardStatus(c, label, tone) }
+	drawStatus := func() { cards.ItemCardStatus(c, label, tone) }
 	if status != "done" {
 		return drawStatus, nil
 	}
 	source := n.ocrSource(row)
 	form := n.ocr.Preview(source)
-	result := uikit.ItemCardTextDetailsOptions{
+	result := patterns.ItemCardTextDetailsOptions{
 		Label: label, TriggerLabel: n.text("ocr_toggle_label"), Expanded: func() bool { return form.Expanded },
 		Selectable: !protected,
 		OnToggle: func() {
@@ -103,7 +102,7 @@ func (n *nativeMain) cardOCR(c *ui.Context, kit uikit.Kit, row protocol.DesktopE
 	default:
 		result.Text = form.Text
 	}
-	return drawStatus, func() { kit.ItemCardTextDetails(c, result) }
+	return drawStatus, func() { cards.ItemCardTextDetails(c, result) }
 }
 
 func (n *nativeMain) openOCRPreview(row protocol.DesktopEntry, generation uint64) {

@@ -138,9 +138,9 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			})
 		})
 	case "history-typography":
-		g.historyTypographyFixture(c, kit)
+		g.historyTypographyFixture(c)
 	case "history-preview-status":
-		g.historyPreviewStatusFixture(c, kit)
+		g.historyPreviewStatusFixture(c)
 	case "history-rich-text":
 		html := `<p><strong>Release checklist</strong> <em>from the editor</em></p>
 <p><u>Review notes</u> and <a href="#details">open the draft.</a></p>
@@ -153,14 +153,11 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		if g.state == "code-inline" {
 			html = `<p><strong>Release checklist</strong> <code>pnpm run build</code></p>`
 		}
-		if g.state == "code-custom" {
-			kit = kit.WithInterfaceFont("Georgia").WithMonospaceFont("Courier New")
-		}
-		kit.HistoryCard(c, uikit.HistoryCardOptions{
-			Source: "Editor", Time: "12:30", Summary: "Formatted clipboard card",
-			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
+		g.cards.ItemCard(c, patterns.ContentCardOptions{
+			Heading: "Editor", Detail: "12:30", Summary: "Formatted clipboard card",
+			Actions: g.cardCommands(c, false),
 			Compact: g.state == "compact" || g.state == "code-compact",
-			Rich:    uikit.ParseHistoryRichText(html),
+			Rich:    patterns.ParseItemCardRichText(html),
 		})
 	case "backup-dialog":
 		g.backupDialogFixture(c, kit)
@@ -285,16 +282,20 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 		area := ui.Column().Style(s.Width(width))
 		area.Children(func() {
 			for i, name := range []string{"Project notes", "Release checklist"} {
-				options := uikit.HistoryCardOptions{Source: "Editor", Time: "12:30", Summary: name,
+				options := patterns.ContentCardOptions{Heading: "Editor", Detail: "12:30", Summary: name,
 					Width: width, Compact: g.state == "compact",
-					Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}}}
-				var selection *uikit.TagHistorySelection
+					Actions: g.cardCommands(c, false)}
+				var selection *controls.RowSelection
 				if g.state != "browse" {
 					selected := ui.NewSignal(i != 0)
-					selection = &uikit.TagHistorySelection{Label: "Select entry: " + name, Checked: selected.Get,
+					selection = &controls.RowSelection{TargetLabel: name, Label: "Select entry: " + name, Checked: selected.Get,
 						OnToggle: func() { selected.Set(!selected.Peek()) }}
 				}
-				kit.TagHistoryEntry(c, options, selection)
+				if selection == nil {
+					g.cards.InsetItemCard(c, options)
+				} else {
+					g.cards.SelectableItemCard(c, options, *selection)
+				}
 			}
 		})
 	case "tag-batch-toolbar":
@@ -400,15 +401,14 @@ var historyTypographySamples = []struct{ name, body string }{
 	{"concealed", "Sensitive content hidden"},
 }
 
-func (g *gallery) historyTypographyFixture(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) historyTypographyFixture(c *ui.Context) {
 	size := float32(13)
 	switch {
 	case g.state == "small":
 		size = 11
 	case strings.HasSuffix(g.state, "large"):
 		size = 18
-	case g.state == "custom":
-		kit = kit.WithInterfaceFont("Georgia").WithMonospaceFont("Courier New")
+
 	}
 	compact := strings.HasPrefix(g.state, "compact")
 	gap := float32(4)
@@ -421,10 +421,10 @@ func (g *gallery) historyTypographyFixture(c *ui.Context, kit uikit.Kit) {
 			if sample.name == "wrapped" && strings.HasSuffix(g.state, "token") {
 				summary = strings.Repeat("Ab09", 66)
 			}
-			kit.HistoryCard(c, uikit.HistoryCardOptions{
-				Source: "Editor", Time: "12:30", Summary: summary, TextSize: size,
-				Compact: compact, Concealed: sample.name == "concealed",
-				Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
+			g.cards.ItemCard(c, patterns.ContentCardOptions{
+				Heading: "Editor", Detail: "12:30", Summary: summary, TextSize: size,
+				Compact: compact, Muted: sample.name == "concealed",
+				Actions: g.cardCommands(c, false),
 			}).Label(sample.name)
 		}
 	})
@@ -438,7 +438,7 @@ var historyPreviewStatusSamples = []struct{ name, label string }{
 	{"pinned", ""},
 }
 
-func (g *gallery) historyPreviewStatusFixture(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) historyPreviewStatusFixture(c *ui.Context) {
 	compact := g.state == "compact"
 	gap := float32(4)
 	if compact {
@@ -450,10 +450,10 @@ func (g *gallery) historyPreviewStatusFixture(c *ui.Context, kit uikit.Kit) {
 			if sample.label == "" {
 				summary = "A clipboard preview keeps the same width when a card is pinned."
 			}
-			kit.HistoryCard(c, uikit.HistoryCardOptions{
-				Source: "Editor", Time: "12:30", Summary: summary, Placeholder: sample.label,
-				Compact: compact, Pinned: sample.name == "pinned",
-				Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
+			g.cards.ItemCard(c, patterns.ContentCardOptions{
+				Heading: "Editor", Detail: "12:30", Summary: summary, Placeholder: sample.label,
+				Compact: compact, Marked: sample.name == "pinned",
+				Actions: g.cardCommands(c, false),
 			}).Label(sample.name)
 		}
 	})

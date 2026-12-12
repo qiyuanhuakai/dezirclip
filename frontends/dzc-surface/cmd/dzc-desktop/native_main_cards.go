@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"math"
 	"strings"
 	"time"
@@ -14,7 +13,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/tagedit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -111,7 +112,7 @@ func (n *nativeMain) cardPresentation(row protocol.DesktopEntry, body *nativePro
 type nativeCardMedia struct {
 	image       ui.ImageSource
 	attachments []uikit.PreviewAttachment
-	rich        *uikit.ItemCardRichText
+	rich        *patterns.ItemCardRichText
 	summary     string
 	failed      bool
 }
@@ -172,7 +173,7 @@ const (
 	historyRichImageDimension = 480
 )
 
-func (n *nativeMain) cardRichText(row protocol.DesktopEntry, protected *nativeProtectedBody) *uikit.ItemCardRichText {
+func (n *nativeMain) cardRichText(row protocol.DesktopEntry, protected *nativeProtectedBody) *patterns.ItemCardRichText {
 	if row.ContentType != "rich_text" {
 		return nil
 	}
@@ -186,7 +187,7 @@ func (n *nativeMain) cardRichText(row protocol.DesktopEntry, protected *nativePr
 	return preview.rich
 }
 
-func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, row protocol.DesktopEntry, protected *nativeProtectedBody, compact bool, textSize float32) func(float32) {
+func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, cards *patterns.Cards, row protocol.DesktopEntry, protected *nativeProtectedBody, compact bool, textSize float32) func(float32) {
 	if nativeConcealed(row) && protected == nil {
 		return nil
 	}
@@ -195,7 +196,7 @@ func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, row protocol.Desktop
 	}
 	return func(width float32) {
 		if row.ContentType == "image" {
-			n.imageCardBody(c, kit, row, protected, width, compact)
+			n.imageCardBody(c, cards, row, protected, width, compact)
 			return
 		}
 		var files []uikit.PreviewAttachment
@@ -220,8 +221,8 @@ func (n *nativeMain) cardBody(c *ui.Context, kit uikit.Kit, row protocol.Desktop
 	}
 }
 
-func (n *nativeMain) imageCardBody(c *ui.Context, kit uikit.Kit, row protocol.DesktopEntry, protected *nativeProtectedBody, width float32, compact bool) {
-	options := uikit.HistoryImageOptions{Width: width, Compact: compact, Label: n.text("native_image_thumbnail")}
+func (n *nativeMain) imageCardBody(c *ui.Context, cards *patterns.Cards, row protocol.DesktopEntry, protected *nativeProtectedBody, width float32, compact bool) {
+	options := patterns.CardImageOptions{Width: width, Compact: compact, Label: n.text("native_image_thumbnail")}
 	if row.IsExternal && !row.FilePreviewExists {
 		options.Missing = n.text("image_deleted")
 	} else {
@@ -236,7 +237,7 @@ func (n *nativeMain) imageCardBody(c *ui.Context, kit uikit.Kit, row protocol.De
 			options.Unavailable = n.text("clipboard_image_preview_unavailable")
 		}
 	}
-	kit.HistoryImage(c, options)
+	cards.CardImage(c, options)
 }
 
 func (n *nativeMain) canLoadCardPreview(row protocol.DesktopEntry) bool {
@@ -299,7 +300,7 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 				preview.image = decodePreviewSource(result.Content, historyImageEncodedLimit)
 			case result.HtmlContent == nil:
 			case row.ContentType == "rich_text":
-				preview.rich = uikit.ParseItemCardRichText(*result.HtmlContent)
+				preview.rich = patterns.ParseItemCardRichText(*result.HtmlContent)
 			default:
 				preview.attachments = parsePreviewAttachments(*result.HtmlContent, result.Preview)
 			}
@@ -314,16 +315,16 @@ func (n *nativeMain) mediaForCard(row protocol.DesktopEntry) (nativeCardMedia, b
 	return nativeCardMedia{}, false
 }
 
-func (n *nativeMain) cardTags(labels []string) []uikit.ItemCardBadge {
+func (n *nativeMain) cardTags(labels []string) []patterns.ItemCardBadge {
 	if len(labels) == 0 {
 		return nil
 	}
 	if n.cardTagColors == nil && !n.readingTagColors && n.session != nil {
 		n.loadCardTagColors()
 	}
-	results := make([]uikit.ItemCardBadge, 0, len(labels))
+	results := make([]patterns.ItemCardBadge, 0, len(labels))
 	for _, name := range labels {
-		results = append(results, uikit.ItemCardBadge{Name: name, Color: n.cardTagColor(name)})
+		results = append(results, patterns.ItemCardBadge{Name: name, Color: n.cardTagColor(name)})
 	}
 	return results
 }

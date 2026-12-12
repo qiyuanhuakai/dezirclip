@@ -152,7 +152,7 @@ func TestNativeHistoryOCRUsesTheCurrentAuthorizedImage(t *testing.T) {
 		ui.Dynamic(func() {
 			current := row
 			current.Timestamp = revision.Get()
-			badge, details := n.cardOCR(c, kit, current, body.Get(), n.history.Generation())
+			badge, details := n.cardOCR(c, kit.Cards(), current, body.Get(), n.history.Generation())
 			kit.HistoryCard(c, uikit.HistoryCardOptions{
 				Summary: "Fixture image", Time: "12:30", MetaTrailing: badge, Details: details,
 				Activate: func() { activations++ },

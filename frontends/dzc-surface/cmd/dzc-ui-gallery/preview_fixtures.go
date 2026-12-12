@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
@@ -48,7 +49,7 @@ func (g *gallery) previewToolbar(c *ui.Context, kit uikit.Kit) {
 			Title: "Content preview", PinLabel: "Pin preview", CloseLabel: "Close preview", OpacityLabel: "Preview opacity", DragLabel: "Move preview",
 			Pinned: pinned.Get(), Opacity: opacity, Image: image,
 			ImageLabels: uikit.ImageZoomLabels{In: "Zoom in", Out: "Zoom out", Actual: "Actual size", Fit: "Fit image", FitLabel: "Fit"},
-			OnPin: func() { pin(true) }, OnClose: func() { pin(false) },
+			OnPin:       func() { pin(true) }, OnClose: func() { pin(false) },
 			OnOpacityChange: func(value float64) { g.previewOpacity = value },
 		})
 	})
@@ -77,7 +78,7 @@ func (g *gallery) attachmentGallery(c *ui.Context, kit uikit.Kit) {
 		width = 220
 	}
 	ui.Column().Style(style.Width(width), style.Align(style.Stretch)).Children(func() {
-		kit.HistoryCard(c, uikit.HistoryCardOptions{Summary: "Attachment card", Compact: compact, Width: width, Media: func(contentWidth float32) {
+		g.cards.ItemCard(c, patterns.ContentCardOptions{Summary: "Attachment card", Compact: compact, Width: width, Media: func(contentWidth float32) {
 			kit.AttachmentGallery(c, files, uikit.AttachmentGalleryOptions{
 				Label: "Attachments", Width: contentWidth, Compact: compact, Expanded: expanded,
 			})
@@ -110,11 +111,11 @@ func inspectMediaCards(fixture string, tester *ui.Tester) any {
 	}{tester.Texts(), cards}
 }
 
-func (g *gallery) historyImages(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) historyImages(c *ui.Context) {
 	compact := strings.HasPrefix(g.state, "compact")
 	ui.Column().Style(style.Width(220), style.Gap(4), style.Align(style.Stretch)).Children(func() {
 		for _, sample := range historyPictures {
-			options := uikit.HistoryImageOptions{Label: sample.label, Source: sample.bitmap, Compact: compact}
+			options := patterns.CardImageOptions{Label: sample.label, Source: sample.bitmap, Compact: compact}
 			switch {
 			case strings.HasSuffix(g.state, "missing"):
 				options.Source, options.Missing = nil, "Image deleted"
@@ -123,12 +124,12 @@ func (g *gallery) historyImages(c *ui.Context, kit uikit.Kit) {
 			case strings.HasSuffix(g.state, "pending"):
 				options.Source = nil
 			}
-			kit.HistoryCard(c, uikit.HistoryCardOptions{
-				Source: "Editor", Time: "12:30", Summary: sample.label, Width: 220, Compact: compact,
-				Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
+			g.cards.ItemCard(c, patterns.ContentCardOptions{
+				Heading: "Editor", Detail: "12:30", Summary: sample.label, Width: 220, Compact: compact,
+				Actions: g.cardCommands(c, false),
 				Media: func(width float32) {
 					options.Width = width
-					kit.HistoryImage(c, options)
+					g.cards.CardImage(c, options)
 				},
 			})
 			if options.Source == nil {
@@ -138,36 +139,40 @@ func (g *gallery) historyImages(c *ui.Context, kit uikit.Kit) {
 	})
 }
 
-func (g *gallery) historyOCR(c *ui.Context, kit uikit.Kit) {
+func (g *gallery) historyOCR(c *ui.Context) {
 	const width = 330
 	compact := g.state == "compact-expanded"
-	badge := uikit.HistoryOCRBadgeOptions{Label: "OCR text", Status: "done"}
+	label, tone := "OCR text", patterns.ItemStatusPositive
 	expanded := ui.NewSignal(g.ocrExpanded)
-	result := &uikit.HistoryOCRResultOptions{Label: "OCR text", ToggleLabel: "Toggle OCR text",
+	result := &patterns.ItemCardTextDetailsOptions{Label: "OCR text", Selectable: true, TriggerLabel: "Toggle OCR text",
 		Text: "Invoice 0842\nTotal: 86.40", Expanded: expanded.Get,
 		OnToggle: func() {
 			g.ocrExpanded = !g.ocrExpanded
 			expanded.Set(g.ocrExpanded)
 		}}
 	if g.state == "processing" {
-		badge = uikit.HistoryOCRBadgeOptions{Label: "Recognizing text…", Status: "processing"}
+		label, tone = "Recognizing text…", patterns.ItemStatusPending
 		result = nil
 	}
 	if g.state == "failed" {
-		badge = uikit.HistoryOCRBadgeOptions{Label: "OCR failed", Status: "failed"}
+		label, tone = "OCR failed", patterns.ItemStatusNegative
 		result = nil
 	}
 	if g.state == "unsupported" {
-		badge = uikit.HistoryOCRBadgeOptions{Label: "OCR unavailable", Status: "unsupported"}
+		label, tone = "OCR unavailable", patterns.ItemStatusNeutral
 		result = nil
 	}
+	var details func()
+	if result != nil {
+		details = func() { g.cards.ItemCardTextDetails(c, *result) }
+	}
 	ui.Column().Style(style.Width(width), style.Align(style.Stretch)).Children(func() {
-		kit.HistoryCard(c, uikit.HistoryCardOptions{
-			Source: "Editor", Time: "12:30", Summary: "Invoice image", Width: width, Compact: compact,
-			OCRBadge: &badge, OCRResult: result,
-			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
+		g.cards.ItemCard(c, patterns.ContentCardOptions{
+			Heading: "Editor", Detail: "12:30", Summary: "Invoice image", Width: width, Compact: compact,
+			MetaTrailing: func() { g.cards.ItemCardStatus(c, label, tone) }, Details: details,
+			Actions: g.cardCommands(c, false),
 			Media: func(contentWidth float32) {
-				kit.HistoryImage(c, uikit.HistoryImageOptions{
+				g.cards.CardImage(c, patterns.CardImageOptions{
 					Width: contentWidth, Compact: compact, Source: picture, Label: "Invoice image",
 				})
 			},

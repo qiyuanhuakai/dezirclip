@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 type nativePinSource struct {
@@ -35,7 +35,7 @@ func (n *nativeMain) canReorderVisiblePins() bool {
 	return false
 }
 
-func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, generation uint64, enabled bool, onDrag func()) *uikit.ItemCardReorder {
+func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, generation uint64, enabled bool, onDrag func()) *patterns.ItemCardReorder {
 	if !enabled || row.Id <= 0 || !row.IsPinned {
 		return nil
 	}
@@ -44,7 +44,7 @@ func (n *nativeMain) pinReorderGrip(row protocol.DesktopEntry, index int, genera
 	if focus {
 		n.pinFocus = nativePinSource{}
 	}
-	return &uikit.ItemCardReorder{
+	return &patterns.ItemCardReorder{
 		Label: n.text("native_pin_reorder"),
 		Value: source, Disabled: n.mutating || n.history.Failed(), Focus: focus,
 		OnDrag: onDrag,

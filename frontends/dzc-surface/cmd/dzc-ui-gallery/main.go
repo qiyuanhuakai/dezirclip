@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
@@ -23,6 +24,9 @@ import (
 const longApplicationLabel = "Example Windows application with a very long display name for editing and browsing images"
 
 type gallery struct {
+	cards    *patterns.Cards
+	commands theme.CardActionsAppearance
+
 	form                                *patterns.Form
 	toolbar                             *patterns.Toolbar
 	characterList                       patterns.VirtualListState
@@ -32,7 +36,7 @@ type gallery struct {
 	choice, query, searchMode, filter   *ui.Signal[string]
 	settingEnabled                      *ui.Signal[bool]
 	emojiTab                            *ui.Signal[string]
-	historyList                         uikit.HistoryListState
+	historyList                         patterns.VirtualListState
 	historySelected                     int
 	previewImage                        uikit.PreviewImage
 	previewOpacity                      float64
@@ -62,6 +66,14 @@ func (g *gallery) fixturePadding() [4]float32 {
 	}
 }
 
+func (g *gallery) cardCommands(c *ui.Context, active bool) *patterns.CardCommands {
+	return patterns.StyledCardCommands(c, []patterns.ToolbarAction{
+		{Icon: controls.Glyph("Pin"), Label: "Pin", Active: active},
+		{Icon: controls.Glyph("Tag"), Label: "Tags"},
+		{Icon: controls.Glyph("X"), Label: "Delete"},
+	}, &g.commands, "", nil)
+}
+
 func (g *gallery) view() {
 	c := ui.Current()
 	preset := presets.Select(g.theme, g.mode)
@@ -70,6 +82,12 @@ func (g *gallery) view() {
 		return
 	}
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
+	g.commands = nativerecipes.CardActions(g.theme, g.mode)
+	host := patterns.CardHost{}
+	if (g.fixture == "history-typography" && g.state == "custom") || (g.fixture == "history-rich-text" && g.state == "code-custom") {
+		host.InterfaceFont, host.MonospaceFont = "Georgia", "Courier New"
+	}
+	g.cards = patterns.NewCards(nativerecipes.Cards(g.theme, g.mode), host)
 	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		g.opacityFixture(c, preset)
@@ -129,9 +147,9 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "attachment-preview":
 		g.attachmentGallery(c, kit)
 	case "history-image":
-		g.historyImages(c, kit)
+		g.historyImages(c)
 	case "history-ocr":
-		g.historyOCR(c, kit)
+		g.historyOCR(c)
 	case "preview-toolbar":
 		g.previewToolbar(c, kit)
 	case "preview-image":
@@ -139,12 +157,12 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "preview-resize-handles", "wheel-hot-zone":
 		g.inputRegion(c, name == "wheel-hot-zone")
 	case "history-card-meta":
-		kit.HistoryCard(c, uikit.HistoryCardOptions{
-			Source: "Editor", Time: "12:30", Pinned: true, Body: func() {},
-			Actions: []uikit.HeaderAction{{Icon: "tag", Label: "Tags"}},
+		g.cards.ItemCard(c, patterns.ContentCardOptions{
+			Heading: "Editor", Detail: "12:30", Marked: true, Media: func(float32) {},
+			Actions: patterns.StyledCardCommands(c, []patterns.ToolbarAction{{Icon: controls.Glyph("Tag"), Label: "Tags"}}, &g.commands, "", nil),
 		})
 	case "history-list":
-		g.renderHistoryList(c, kit)
+		g.renderHistoryList(c)
 	case "tag-suggestions":
 		ui.Column().Style(s.Width(346)).Children(func() {
 			names := []string{"Design", "Documents", "Work"}
@@ -293,18 +311,18 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 		if g.state == "large" {
 			tagSize = 15
 		}
-		kit.HistoryCard(c, uikit.HistoryCardOptions{Source: "Editor", Time: "12:30", Summary: "Saved from Editor",
-			Compact: g.state == "compact", TagSize: tagSize,
-			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin"}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}},
-			Tags: []uikit.HistoryTag{
+		g.cards.ItemCard(c, patterns.ContentCardOptions{Heading: "Editor", Detail: "12:30", Summary: "Saved from Editor",
+			Compact: g.state == "compact", BadgeSize: tagSize,
+			Actions: g.cardCommands(c, false),
+			Badges: []patterns.ItemCardBadge{
 				{Name: "Work", Color: s.RGB(36, 94, 214)}, {Name: "Reference", Color: s.RGB(124, 55, 124)},
 			}})
 	case "history-card":
 		active := strings.Contains(g.state, "active")
-		kit.HistoryCard(c, uikit.HistoryCardOptions{Source: "Editor", Time: "12:30",
+		g.cards.ItemCard(c, patterns.ContentCardOptions{Heading: "Editor", Detail: "12:30",
 			Summary: "Copied from the active editor", Selected: g.state == "selected",
-			Pinned: g.state == "pinned", Compact: strings.HasPrefix(g.state, "compact"),
-			Actions: []uikit.HeaderAction{{Icon: "pin", Label: "Pin", Active: active}, {Icon: "tag", Label: "Tags"}, {Icon: "hide", Label: "Delete"}}})
+			Marked: g.state == "pinned", Compact: strings.HasPrefix(g.state, "compact"),
+			Actions: g.cardCommands(c, active)})
 	case "select":
 		kit.Select(c, g.choice, "Color mode", []uikit.SelectOption{
 			{Value: "system", Label: "System"},
@@ -486,6 +504,12 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		return tester.Click("Setting help: Interface font")
 	}
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
+	g.commands = nativerecipes.CardActions(g.theme, g.mode)
+	host := patterns.CardHost{}
+	if (g.fixture == "history-typography" && g.state == "custom") || (g.fixture == "history-rich-text" && g.state == "code-custom") {
+		host.InterfaceFont, host.MonospaceFont = "Georgia", "Courier New"
+	}
+	g.cards = patterns.NewCards(nativerecipes.Cards(g.theme, g.mode), host)
 	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		return tester.Click("Color mode")
@@ -726,6 +750,12 @@ func run() error {
 	}
 	g.groupOpen = ui.NewSignal(g.state == "expanded")
 	g.form = patterns.NewForm(nativerecipes.Form(g.theme, g.mode), "", nil)
+	g.commands = nativerecipes.CardActions(g.theme, g.mode)
+	host := patterns.CardHost{}
+	if (g.fixture == "history-typography" && g.state == "custom") || (g.fixture == "history-rich-text" && g.state == "code-custom") {
+		host.InterfaceFont, host.MonospaceFont = "Georgia", "Courier New"
+	}
+	g.cards = patterns.NewCards(nativerecipes.Cards(g.theme, g.mode), host)
 	g.toolbar = patterns.NewToolbar(nativerecipes.Toolbar(g.theme, g.mode), "", nil)
 	if g.fixture == "surface-opacity" {
 		g.groupOpen.Set(true)
