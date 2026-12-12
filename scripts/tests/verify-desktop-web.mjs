@@ -14,6 +14,12 @@ try {
   const channel = process.env.PLAYWRIGHT_CHROMIUM_CHANNEL ?? (existsSync("/usr/bin/google-chrome") ? "chrome" : undefined);
   browser = await chromium.launch({ channel });
   const page = await browser.newPage();
+  const fullThemeRequests = [];
+  const trackFullThemeRequest = request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/assets\/(retro|mica|acrylic|macos|liquid-glass|scifi)-[\w-]+\.css$/.test(path)) fullThemeRequests.push(path);
+  };
+  page.on("request", trackFullThemeRequest);
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   await page.addInitScript(() => {
     const params = new URLSearchParams(location.search);
@@ -103,6 +109,9 @@ try {
     const pagedHistory = params.has("paged-history");
     const pinReorder = params.has("pin-reorder");
     const tagLibrary = params.has("tag-library");
+    const tagCatalog = params.has("late-tag-catalog") ? new Promise(resolve => {
+      window.__dezirclipSmokeReleaseTagCatalog = resolve;
+    }) : null;
     const quickPaste = params.get("window") === "quick-paste";
     const compactPreview = params.get("window") === "compact-preview";
     const pinnedPreview = compactPreview && params.has("pinned");
@@ -822,10 +831,14 @@ try {
         if (command === "get_clipboard_history") {
           if (thumbnails) return Array.from({ length: 36 }, (_, index) => image(2000 + index));
           const pinned = row(82, "Pinned row for keyboard check", true);
+          if (tagCatalog) pinned.tags = ["work"];
           if (params.has("history-compact")) pinned.tags = ["Ideation for the next release", "Desktop interface", "待处理"];
           return [row(81, "Ordinary row for keyboard check", false), pinned];
         }
-        if (command === "get_all_tags_info" && tagLibrary) return { work: 4, [personalTag]: 2 };
+        if (command === "get_all_tags_info" && tagLibrary) {
+          if (tagCatalog) await tagCatalog;
+          return { work: 4, [personalTag]: 2 };
+        }
         if (command === "get_tag_colors") return {};
         if (command === "get_privacy_entry" && tagLibrary && args.id === 82) {
           if (args.expectedHostInstanceId !== hostInstance || args.expectedEpoch !== epoch || args.reveal !== false)
@@ -1829,12 +1842,27 @@ try {
       }), ["rgba(0, 0, 0, 0)", "none", "none", "none"]);
     }
   }
-  await page.goto(url.href);
+  const importedQuickURL = new URL(url);
+  importedQuickURL.searchParams.set("hold-shell-settings", "1");
+  await page.goto(importedQuickURL.href);
+  await page.waitForFunction(() => !!window.__dezirclipSmokeReleaseShellSettings);
+  assert.equal(await page.locator("html").getAttribute("data-deziro-preset-semantic"), "mica",
+    "A missing custom theme must use the default palette while its catalog loads");
+  await page.evaluate(() => window.__dezirclipSmokeReleaseShellSettings());
   await page.waitForFunction(() => window.__dezirclipSmokeQuickReady === true);
   await quickSearch.waitFor();
   await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
   assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(12, 34, 56)");
   assert.equal(await mainWindowStylesLoaded(), false, "Imported-theme Quick Paste must omit history layout");
+  const preset = page.locator("html[data-deziro-preset-semantic], html[data-deziro-desktop-widgets]");
+  assert.equal(await preset.count(), 0);
+  await page.evaluate(() => window.__dezirclipSmokeRegionTheme("macos", "light"));
+  await page.waitForFunction(() => document.documentElement.dataset.deziroPresetSemantic === "macos");
+  assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).borderRadius), "12px");
+  await page.evaluate(() => window.__dezirclipSmokeRegionTheme("custom:smoke-quick", "dark"));
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
+  assert.equal(await preset.count(), 0);
+  assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(12, 34, 56)");
   console.log("Verified the isolated Quick Paste document in both modes of all six themes and the imported CSS route");
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control&defer-import";
@@ -1923,6 +1951,24 @@ try {
     "only a newly confirmed release may be sent to the installer");
   assert.equal(await installUpdate.count(), 0, "an installation failure must require another check");
   const tagsURL = new URL(page.url());
+  tagsURL.search = "?tag-library&late-tag-catalog";
+  await page.goto(tagsURL.href);
+  await page.getByText("Pinned row for keyboard check", { exact: true }).first().waitFor({ timeout: 5000 });
+  const pendingTagSearch = page.locator("header").getByPlaceholder("Search clipboard...");
+  await pendingTagSearch.click();
+  const localTag = page.locator("header").getByRole("option", { name: "work", exact: true });
+  await localTag.waitFor({ timeout: 5000 });
+  await pendingTagSearch.press("ArrowDown");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-activedescendant"));
+  const localId = await localTag.getAttribute("id");
+  await page.evaluate(() => window.__dezirclipSmokeReleaseTagCatalog());
+  await page.locator("header").getByRole("option", { name: "personal", exact: true }).waitFor({ timeout: 5000 });
+  await page.waitForFunction(oldId => {
+    const id = document.activeElement?.getAttribute("aria-activedescendant");
+    return id && id !== oldId && document.getElementById(id)?.dataset.tag === "work";
+  }, localId, { timeout: 5000 });
+  await pendingTagSearch.press("Enter");
+  assert.equal(await pendingTagSearch.inputValue(), "tag:work");
   tagsURL.search = "?tag-library";
   await page.goto(tagsURL.href);
   const header = page.locator("header").filter({ has: page.getByRole("button", { name: "Hide", exact: true }) });
@@ -2802,6 +2848,15 @@ try {
     const style = getComputedStyle(panel);
     return [style.borderTopWidth, style.padding, getComputedStyle(panel.querySelector(".popover-content")).fontSize];
   }), ["1px", "12px", "13px"]);
+  // Refresh the still-visible CSS window before the host opens the scoped document.
+  for (const [name, radius] of [["macos", "12px"], ["liquid-glass", "14px"], ["scifi", "12px"]]) {
+    await page.evaluate(theme => window.__dezirclipSmokeRegionTheme(theme, "dark"), name);
+    await page.waitForFunction(theme => document.documentElement.dataset.deziroPresetSemantic === theme, name);
+    assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).borderRadius), radius);
+  }
+  await page.evaluate(() => window.__dezirclipSmokeRegionTheme("custom:smoke-preview", "light"));
+  await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
+  assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(32, 54, 76)");
   importedPreview.searchParams.set("use-theme-link", "1");
   await page.goto(importedPreview.href);
   await page.waitForFunction(() => window.__dezirclipMountPreview(), undefined, { timeout: 5000 });
@@ -2816,12 +2871,6 @@ try {
 
   const shellUrl = new URL(server.resolvedUrls.local[0]);
   const mainRoot = page.locator("#root");
-  const fullThemeRequests = [];
-  const trackFullThemeRequest = request => {
-    const path = new URL(request.url()).pathname;
-    if (/\/assets\/(retro|mica|acrylic|macos|liquid-glass|scifi)-[\w-]+\.css$/.test(path)) fullThemeRequests.push(path);
-  };
-  page.on("request", trackFullThemeRequest);
   shellUrl.searchParams.set("main-shell", "windows-mica");
   shellUrl.searchParams.set("hold-shell-settings", "1");
   await page.goto(shellUrl.href, { waitUntil: "domcontentloaded" });
@@ -2883,8 +2932,6 @@ try {
   });
   assert.deepEqual(scrollbarPaint, ["thin", "rgb(161, 161, 166) rgba(0, 0, 0, 0)", "8px", "8px",
     "rgba(120, 120, 128, 0.2)", "999px", "2px", "content-box"]);
-  page.off("request", trackFullThemeRequest);
-  assert.deepEqual(fullThemeRequests, [], "Built-in Tauri windows must omit full compatibility styles");
   shellUrl.searchParams.delete("shell-borderless");
 
   shellUrl.searchParams.set("main-shell", "custom");
@@ -3529,6 +3576,7 @@ try {
   await page.keyboard.press("Escape");
   console.log("Verified a passive history control, explicit text entry, and explicit confirmation focus");
 
+  assert.deepEqual(fullThemeRequests, [], "No desktop route should request a full legacy built-in theme");
   assert.deepEqual(errors, []);
   console.log("The production WebView checks platform-specific settings, privacy session, feedback and settings draft controls, queue revision conflicts, native and Layer Shell drag materials, thumbnail reuse and epoch renewal, clipboard history, keyboard selection, Quick Paste settings and list/ring actions, backup dialog typography and password errors, character search, exclusive file drop routing, update confirmation, tag selection and bulk disclosure.");
 } catch (error) {

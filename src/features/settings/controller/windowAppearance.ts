@@ -26,11 +26,10 @@ export function readWindowAppearance(settings: Record<string, string>) {
 }
 
 type AppearanceSettings = ReturnType<typeof readWindowAppearance>;
-type ThemeRequest = { selection: ThemeSelection; stylesApplied: boolean; failed: boolean };
+type ThemeRequest = { selection: ThemeSelection; themeApplied: boolean; failed: boolean };
 
 export interface WindowAppearancePorts {
   applyOverrides(settings: AppearanceSettings["overrides"]): void;
-  loadStyles(theme: string): Promise<unknown>;
   applyTheme(theme: string): void;
   applyMode(mode: ThemeMode): void;
   readSystemIsDark(): Promise<boolean>;
@@ -82,15 +81,13 @@ export function createWindowAppearance(ports: WindowAppearancePorts) {
 
   const select = (selection: ThemeSelection) => {
     if (!active || (sameSelection(current?.selection, selection) && !current?.failed)) return;
-    const request: ThemeRequest = { selection, stylesApplied: false, failed: false };
+    const request: ThemeRequest = { selection, themeApplied: false, failed: false };
     current = request;
     void (async () => {
       await applyMode(request);
       if (!isCurrent(request)) return;
-      await ports.loadStyles(selection.theme);
-      if (!isCurrent(request)) return;
       ports.applyTheme(selection.theme);
-      request.stylesApplied = true;
+      request.themeApplied = true;
       await applyMaterial(request);
     })().catch(error => report(request, error));
   };
@@ -118,7 +115,7 @@ export function createWindowAppearance(ports: WindowAppearancePorts) {
       if (!active || next === ring) return;
       ring = next;
       const request = current;
-      if (request?.stylesApplied) void applyMaterial(request).catch(error => report(request, error));
+      if (request?.themeApplied) void applyMaterial(request).catch(error => report(request, error));
     },
     stop() {
       active = false;

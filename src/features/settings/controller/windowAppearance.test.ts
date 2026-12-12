@@ -11,7 +11,6 @@ function hold<T>() {
 function fixture(material = true) {
   const ports = {
     applyOverrides: vi.fn(),
-    loadStyles: vi.fn(async (_theme: string) => {}),
     applyTheme: vi.fn(),
     applyMode: vi.fn(),
     readSystemIsDark: vi.fn(async () => false),
@@ -34,7 +33,7 @@ it("keeps a live theme while independently refreshing older settings values", as
   expect(ports.applyOverrides).toHaveBeenCalledWith(expect.objectContaining({
     fontMain: "Updated font", surfaceOpacity: 42, snapshotCacheLimit: 64,
   }));
-  expect(ports.loadStyles.mock.calls).toEqual([["scifi"]]);
+  expect(ports.applyTheme.mock.calls).toEqual([["scifi"]]);
   expect(ports.applyMode.mock.calls).toEqual([["dark"]]);
   expect(ports.readSystemIsDark).not.toHaveBeenCalled();
 
@@ -43,19 +42,15 @@ it("keeps a live theme while independently refreshing older settings values", as
   await vi.waitFor(() => expect(ports.applyTheme).toHaveBeenLastCalledWith("macos"));
 });
 
-it("ignores a slower stylesheet or system mode after a different theme takes over", async () => {
+it("ignores a pending theme or slower system mode after a different theme takes over", async () => {
   const { appearance, ports } = fixture(false);
-  const css = hold<void>();
   const system = hold<boolean>();
-  ports.loadStyles.mockReturnValueOnce(css.done);
   ports.readSystemIsDark.mockReturnValueOnce(system.done);
-  appearance.acceptTheme("old-css", "light");
-  await vi.waitFor(() => expect(ports.loadStyles).toHaveBeenCalledWith("old-css"));
+  appearance.acceptTheme("old", "light");
   appearance.acceptTheme("old-system", "system");
   appearance.acceptTheme("new", "dark");
   await vi.waitFor(() => expect(ports.applyTheme).toHaveBeenCalledExactlyOnceWith("new"));
   system.resolve(false);
-  css.resolve();
   await Promise.resolve();
   await Promise.resolve();
   expect(ports.applyTheme).toHaveBeenCalledExactlyOnceWith("new");
@@ -86,15 +81,17 @@ it("applies native materials in order and refreshes them for ring layout changes
 
 it("discards appearance effects after the window stops", async () => {
   const { appearance, ports } = fixture();
-  const css = hold<void>();
-  ports.loadStyles.mockReturnValueOnce(css.done);
-  appearance.acceptTheme("mica", "light");
-  await vi.waitFor(() => expect(ports.loadStyles).toHaveBeenCalledTimes(1));
+  const system = hold<boolean>();
+  ports.readSystemIsDark.mockReturnValueOnce(system.done);
+  appearance.acceptTheme("mica", "system");
+  expect(ports.readSystemIsDark).toHaveBeenCalledTimes(1);
   appearance.stop();
-  css.resolve();
+  system.resolve(false);
   appearance.acceptTheme("scifi", "dark");
   appearance.acceptSettings(readWindowAppearance({}));
   await Promise.resolve();
+  await Promise.resolve();
+  expect(ports.applyMode).not.toHaveBeenCalled();
   expect(ports.applyOverrides).not.toHaveBeenCalled();
   expect(ports.applyTheme).not.toHaveBeenCalled();
   expect(ports.applyMaterial).not.toHaveBeenCalled();

@@ -57,7 +57,7 @@ Generated files, inline tests and historical evidence are counted separately fro
 The Tauri region selector, Quick Paste, and hover and pinned previews use standalone documents for built-in themes. User-imported CSS themes continue to use the query routes. Hidden auxiliary windows switch documents on the next open and wait for the current instance to acknowledge readiness.
 
 ### Theme preloading before React hydration
-`main.tsx` applies the saved theme and color mode before React renders. The theme runtime reads `dezirclip_theme` with the legacy `tiez_theme` fallback and starts loading the selected theme through Deziro UI's public theme entry.
+`main.tsx` applies the saved theme and color mode before React renders. The theme runtime reads `dezirclip_theme` with the legacy `tiez_theme` fallback and selects the built-in palette from the entry stylesheet. Imported CSS is applied separately and stays last when a window loads its layout.
 
 ### Feature-sliced frontend, no global state library
 Each feature owns its hooks. No Redux/Zustand/Jotai. Cross-feature state flows via props or custom events emitted from Tauri (`app.emit(...)` ↔ `listen(...)` on the frontend).

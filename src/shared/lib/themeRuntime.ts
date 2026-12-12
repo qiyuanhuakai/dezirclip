@@ -4,7 +4,6 @@ import {
   type BuiltinTheme, type ThemePackage,
 } from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
-import { loadBuiltinTheme } from "@deziro/ui-react/themes";
 import type { ThemeMode } from "@deziro/ui-react/theme-ids";
 import { mediaSystemIsDark, normalizeColorMode, resolveThemeMode } from "./themePreference";
 
@@ -20,12 +19,6 @@ export const resolveBuiltinTheme = (theme: string): BuiltinTheme =>
 
 export const supportsCustomBackground = (theme: string): boolean =>
   builtinSupportsCustomBackground(resolveBuiltinTheme(theme));
-
-export const ensureThemeCssLoaded = async (theme: string) => {
-  if (useMainWindowAppearance) return;
-  if (resolveThemeSelection(theme, getCustomThemes()).custom) return;
-  return loadBuiltinTheme(resolveBuiltinTheme(theme));
-};
 
 const clearThemeClasses = (element: HTMLElement) => {
   Array.from(element.classList)
@@ -57,7 +50,7 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
   currentTheme = theme;
   const { base, custom } = resolveThemeSelection(theme, getCustomThemes());
   const legacy = custom?.version === 1;
-  const semanticPreset = useMainWindowAppearance && !custom ? base : undefined;
+  const semanticPreset = custom ? undefined : base;
   if (root.dataset.deziroPresetSemantic !== semanticPreset) {
     if (semanticPreset) root.dataset.deziroPresetSemantic = semanticPreset;
     else delete root.dataset.deziroPresetSemantic;
@@ -137,7 +130,6 @@ const readBootColorMode = (): string => {
 subscribeCustomThemes(() => {
   if (currentTheme === null) return;
   applyThemeClass(document.documentElement, document.body, currentTheme);
-  void ensureThemeCssLoaded(currentTheme).catch(console.error);
 });
 
 /** Apply the saved appearance before the desktop view renders. */
@@ -152,7 +144,4 @@ export const applyBootAppearance = (useMainShell = false) => {
   // both elements exist by the time this is called.
   applyThemeClass(root, body, theme);
   applyModeClass(root, body, mode);
-
-  // Only auxiliary compatibility documents need the full stylesheet.
-  void ensureThemeCssLoaded(theme).catch(console.error);
 };

@@ -22,6 +22,12 @@
     --main-window-radius: 14px;
   }
 
+  /* A CSS-theme window may still be open while the built-in theme takes
+     over. Only that transition uses this shell's radius in a floating view. */
+  html[data-deziro-preset-semantic] > body:is(.quick-paste, .compact-preview) {
+    --radius-window: var(--main-window-radius, 8px);
+  }
+
   html[data-deziro-preset-semantic].linux.hide-app-border,
   html[data-deziro-preset-semantic] > body[data-dezirclip-shell].linux.hide-app-border {
     border-radius: var(--main-window-radius, 8px) !important;

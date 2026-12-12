@@ -15,7 +15,7 @@ function loadWindow(windowKind: string | null) {
   }
 }
 
-// Start the selected view's stylesheet requests before the boot theme CSS.
+// Restore the user's stylesheet after the selected view loads its layout.
 const windowKind = new URLSearchParams(window.location.search).get("window");
 const imports = loadWindow(windowKind);
 const WindowContent = lazy(async () => {
@@ -24,8 +24,7 @@ const WindowContent = lazy(async () => {
   return windowContent;
 });
 
-// Apply the saved theme and mode before React renders. The desktop main shell
-// can paint immediately while compatibility widget styles load in parallel.
+// The entry stylesheet supplies the built-in palette before React renders.
 applyBootAppearance(!windowKind);
 if (!windowKind && document.body.classList.contains("theme-custom")) {
   void loadLegacyHistoryStyles();

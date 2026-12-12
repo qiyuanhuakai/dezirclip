@@ -1,5 +1,5 @@
 import { applyClipboardFontSizes, applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntime";
-import { applyModeClass, applyThemeClass, ensureThemeCssLoaded } from "../lib/themeRuntime";
+import { applyModeClass, applyThemeClass } from "../lib/themeRuntime";
 import { setRichTextSnapshotCacheLimit } from "../lib/richTextSnapshot";
 import { getCustomThemes, loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
 import { desktopSettings } from "../desktop/settings";
@@ -40,7 +40,6 @@ const legacyAppearance: Parameters<typeof useFloatingAppearance>[0] = {
     };
   },
   customThemesChanged: replaceCustomThemes,
-  loadStyles: ensureThemeCssLoaded,
   applyTheme: theme => applyThemeClass(document.documentElement, document.body, theme),
   applyMode: mode => applyModeClass(document.documentElement, document.body, mode),
 };

@@ -30,7 +30,6 @@ export function useScopedFloatingAppearance() {
       console.warn("[appearance] Failed to read scoped floating appearance", error);
       setReady(true);
     },
-    async loadStyles() {},
     applyTheme(theme) {
       // A legacy CSS theme changes documents the next time the window opens.
       if (selectedThemeRecipe(theme, "light")) setTheme(theme);

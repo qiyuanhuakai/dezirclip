@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUILTIN_THEMES } from '@deziro/ui-react/themes';
+import { BUILTIN_THEMES } from '@deziro/ui-react/theme-ids';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const tokens = JSON.parse(readFileSync(resolve(root, 'design/tokens.json'), 'utf8'));

@@ -14,7 +14,7 @@ export type PlatformInfo = {
 
 type ThemeChangedPayload = { theme: string; color_mode: string };
 
-type FloatingAppearance = Pick<WindowAppearancePorts, "applyOverrides" | "loadStyles" | "applyTheme" | "applyMode"> & {
+type FloatingAppearance = Pick<WindowAppearancePorts, "applyOverrides" | "applyTheme" | "applyMode"> & {
   platform?(info: PlatformInfo): void;
   readSettings: () => Promise<{ settings: Record<string, string>; beforePublish?: () => void }>;
   customThemesChanged?(themes: unknown): void;
@@ -41,7 +41,6 @@ export function useFloatingAppearance(adapter: FloatingAppearance) {
 
     const controller = createWindowAppearance({
       applyOverrides: adapter.applyOverrides,
-      loadStyles: adapter.loadStyles,
       applyTheme: adapter.applyTheme,
       applyMode: adapter.applyMode,
       readSystemIsDark,

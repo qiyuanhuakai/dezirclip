@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The CSS-theme preview can receive a preset before it is reopened in
+   the dedicated preview document. Imported themes own their own paint. */
+[data-deziro-preset-semantic="macos"] .compact-preview-window {
+  --compact-popover-border: var(--macos-history-border);
+  --compact-popover-color: var(--text-primary);
+}
+
+[data-deziro-preset-semantic="liquid-glass"] .compact-preview-window {
+  --compact-popover-border: rgba(60, 60, 67, 0.16);
+  -webkit-backdrop-filter: var(--lg-backdrop-filter);
+  backdrop-filter: var(--lg-backdrop-filter);
+}
+
+[data-deziro-preset-semantic="liquid-glass"].dark-mode .compact-preview-window {
+  --compact-popover-border: rgba(255, 255, 255, 0.10);
+}
+
+[data-deziro-preset-semantic="scifi"] .compact-preview-window {
+  --floating-radius: 12px;
+  --compact-popover-border: color-mix(in srgb, var(--border-dark) 72%, transparent);
+}
+
+[data-deziro-preset-semantic="scifi"].light-mode .compact-preview-window {
+  --compact-popover-border: rgba(45, 160, 150, 0.30);
+}
+
+:is([data-deziro-preset-semantic="macos"], [data-deziro-preset-semantic="liquid-glass"]).dark-mode
+  .compact-preview-window .popover-divider {
+  display: none;
+}

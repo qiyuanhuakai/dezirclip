@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { invoke } from "../lib/desktopInvoke";
 import { getCurrentWindow } from "../lib/desktopWindow";
-import { applyModeClass, applyThemeClass, ensureThemeCssLoaded, resolveThemeMode } from "../lib/themeRuntime";
+import { applyModeClass, applyThemeClass, resolveThemeMode } from "../lib/themeRuntime";
 import { applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntime";
 import { readSystemIsDark, mediaSystemIsDark } from "../lib/systemTheme";
 import { getCustomTheme, getCustomThemes, subscribeCustomThemes } from "../lib/themeCatalog";
@@ -55,7 +55,6 @@ export const useSettingsApply = ({
     const body = document.body;
 
     let disposed = false;
-    const applySelectedTheme = () => applyThemeClass(root, body, theme);
 
     const applyExplicitMode = (mode: "light" | "dark") => {
       if (!disposed) applyModeClass(root, body, mode);
@@ -82,24 +81,7 @@ export const useSettingsApply = ({
       return mediaSystemIsDark() !== lastSystemIsDark.current;
     };
 
-    let ensureDisposed = false;
-    let ensureFallbackTimer: number | null = window.setTimeout(() => {
-      if (ensureDisposed) return;
-      applySelectedTheme();
-    }, 200);
-
-    ensureThemeCssLoaded(theme)
-      .catch((err) => {
-        if (!ensureDisposed) console.error(err);
-      })
-      .finally(() => {
-        if (ensureDisposed) return;
-        if (ensureFallbackTimer !== null) {
-          window.clearTimeout(ensureFallbackTimer);
-          ensureFallbackTimer = null;
-        }
-        applySelectedTheme();
-      });
+    applyThemeClass(root, body, theme);
     invoke<PlatformInfo>("get_platform_info")
       .then((info) => {
         if (disposed) return;
@@ -196,11 +178,6 @@ export const useSettingsApply = ({
 
     return () => {
       disposed = true;
-      ensureDisposed = true;
-      if (ensureFallbackTimer !== null) {
-        window.clearTimeout(ensureFallbackTimer);
-        ensureFallbackTimer = null;
-      }
       if (unlistenThemeChanged) unlistenThemeChanged();
       unsubscribeCatalog();
       if (cleanupMedia) cleanupMedia();
