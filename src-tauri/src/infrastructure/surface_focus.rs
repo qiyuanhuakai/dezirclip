@@ -276,7 +276,7 @@ impl Target {
         native::managed_passive_window(self, pid)
     }
     #[cfg(target_os = "linux")]
-    pub fn verify_passive_panel(&self, panel: crate::infrastructure::linux_api::surface_activation::MappedPanel,
+    pub(crate) fn verify_passive_panel(&self, panel: crate::infrastructure::linux_api::surface_activation::MappedPanel,
         pid: u32, deadline: Instant, current: impl Fn() -> bool) -> Result<(), String> {
         authorize_if(pid, &current, || is_managed_child(pid), || self.presentation_current(), || panel.verify())?;
         wait_for_focus(deadline, current, || native::managed_editor_focus(self, pid), Instant::now, std::thread::sleep)
