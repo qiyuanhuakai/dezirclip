@@ -330,6 +330,7 @@ function Test-SymbolPaste($main, $root, $edit, $form, $cli, [string]$serviceInst
     Click-Control $main (Get-ControlPoint $root $panelLabel)
     Click-Control $main (Get-ControlPoint $root 'Symbols')
     Click-Control $main (Get-ControlPoint $root 'Search by name or meaning')
+    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $main.MainWindowHandle } 'Symbol search did not acquire focus'
     [Windows.Forms.SendKeys]::SendWait('slnted equal')
     $symbol = [string][char]0x2a7d
     Click-Control $main (Get-ControlPoint $root $symbol ([Windows.Automation.ControlType]::Button) -RequireEnabled)
@@ -346,8 +347,22 @@ function Test-SymbolPaste($main, $root, $edit, $form, $cli, [string]$serviceInst
 }
 
 function Click-Control($main, $point) {
-    if ([MyGoInput]::GetForegroundWindow() -ne $main.MainWindowHandle) { throw 'MyGo main window lost focus before click' }
+    $foreground = [MyGoInput]::GetForegroundWindow()
+    if ($foreground -ne $main.MainWindowHandle -and ($foreground -ne $form.Handle -or !$edit.Focused)) {
+        throw 'Neither the fixture editor nor the owned main window has keyboard input'
+    }
+    if ($main.HasExited -or ![MyGoInput]::IsWindowVisible($main.MainWindowHandle)) { throw 'Main click requires the visible original process' }
     Click-WindowPoint $main.MainWindowHandle $point
+}
+
+function Focus-MainSearch($main, $root) {
+    $name = [Windows.Automation.AutomationElement]::NameProperty
+    $condition = [Windows.Automation.OrCondition]::new(
+        [Windows.Automation.PropertyCondition]::new($name, 'Search clipboard...'),
+        [Windows.Automation.PropertyCondition]::new($name, [regex]::Unescape('Search clipboard\u2026')))
+    $inputField = Wait-Until { $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition) } 'Missing main search field'
+    Click-Control $main (Get-ControlPoint $root $inputField.Current.Name)
+    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $main.MainWindowHandle } 'Main search did not take keyboard focus'
 }
 
 function Click-WindowPoint([IntPtr]$Window, $point) {
@@ -557,7 +572,8 @@ function Test-MainHotkeys($Main, $Root, $Resident, [string]$Executable, $Editor,
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Editor did not regain foreground before shortcut activation'
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
-    $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $Main.MainWindowHandle } 'New main shortcut did not activate the WebView'
+    $null = Wait-Until { [MyGoInput]::IsWindowVisible($Main.MainWindowHandle) -and $Editor.Focused -and
+        [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'New main shortcut did not show the passive library'
     [Windows.Forms.SendKeys]::SendWait('^+{F9}')
     $handle = $Main.MainWindowHandle
     $null = Wait-Until { ![MyGoInput]::IsWindowVisible($handle) } 'New main shortcut did not hide the foreground WebView'
@@ -657,13 +673,15 @@ function Test-WinVTakeover($Main) {
 }
 
 function Open-HoverPreview($root, $main, [string]$marker) {
+    $beforePreview = [MyGoInput]::GetForegroundWindow()
+    if ($beforePreview -ne $form.Handle -and $beforePreview -ne $main.MainWindowHandle) { throw 'Unexpected foreground before preview' }
     $point = Get-ControlPoint $root $marker
     if (![MyGoInput]::SetCursorPos($point.X, $point.Y)) { throw 'Could not hover the preview fixture' }
     $preview = Wait-Until {
         $handle = [MyGoInput]::WindowWithTitle([regex]::Unescape('DezirClip \u60ac\u6d6e\u9884\u89c8'))
         if ($handle -and [MyGoInput]::IsWindowVisible($handle)) { return $handle }
     } 'Native hover preview did not open'
-    if ([MyGoInput]::GetForegroundWindow() -ne $main.MainWindowHandle) { throw 'Preview took keyboard focus' }
+    if ([MyGoInput]::GetForegroundWindow() -ne $beforePreview) { throw 'Preview took keyboard focus' }
     return $preview
 }
 
@@ -930,6 +948,12 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
                 } | Select-Object -First 1
             } 'Main window did not reopen after automatic OCR'
         }
+        $null = Wait-Until {
+            $Main.Refresh()
+            [MyGoInput]::IsWindowVisible($Main.MainWindowHandle)
+        } 'Tray did not show the OCR window'
+        $tree = [Windows.Automation.AutomationElement]::FromHandle($Main.MainWindowHandle)
+        Focus-MainSearch $Main $tree
         $window = Wait-Until {
             $Main.Refresh()
             $handle = $Main.MainWindowHandle
@@ -1325,7 +1349,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             Write-Host 'Verified cursor restoration when dragging the native title bar'
         }
         Write-Host 'Verified the native title bar physically moves the window'
-        if ([MyGoInput]::GetForegroundWindow() -ne $main.MainWindowHandle) { throw 'The native main window is no longer foreground' }
+        Focus-MainSearch $main $root
         [Windows.Forms.SendKeys]::SendWait('^+v')
         $panel = Get-ResidentPanel $resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $main.MainWindowHandle
         $panelRoot = [Windows.Automation.AutomationElement]::FromHandle($panel)
@@ -1539,7 +1563,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         return
     }
     if ($MiddleShortcut) {
-        $null = Wait-Until { [MyGoInput]::GetForegroundWindow() -eq $main.MainWindowHandle } 'Main window did not acquire foreground'
+        Focus-MainSearch $main $root
         $previousMainId = $main.Id
         $null = $main.Handle
         [MyGoInput]::mouse_event(0x20, 0, 0, 0, [UIntPtr]::Zero)
@@ -1812,10 +1836,15 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Write-Output 'Verified native buttons copy the full display and present the resident region selector'
         return
     }
+    $form.Activate()
+    $null = $edit.Focus()
+    $null = Wait-Until { $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle } 'Paste target did not acquire focus after showing the library'
+    $losses = $edit.FocusLosses
     Click-Control $main (Get-ControlPoint $root $marker)
     $null = Wait-Until {
         $edit.Text -ceq $marker -and $edit.Focused -and [MyGoInput]::GetForegroundWindow() -eq $form.Handle
     } 'Click did not paste the exact history text into the original editor'
+    if ($edit.FocusLosses -ne $losses) { throw 'Clicking the history row interrupted external editing' }
     $clipboardSequence = [MyGoInput]::GetClipboardSequenceNumber()
     $null = Wait-Until { [MyGoInput]::CheckClipboardText($marker, $clipboardSequence, $form.Handle) } 'Clipboard remained locked after delivery' 3
     if (!$LegacyCloseAfterPaste) {

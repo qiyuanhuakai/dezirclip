@@ -351,7 +351,8 @@ const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeT
   const panel = recipe ? <Tabs {...tabProps} /> : (
     <TabsView {...tabProps} listClassName="emoji-tabs" panelClassName="emoji-tab-panel"
       renderTab={({ key, ...button }, selected) =>
-        <button key={key} {...button} className={"btn-icon emoji-tab" + (selected ? " active" : "")} />} />
+        <button key={key} {...button} aria-label={typeof button.children === "string" ? button.children : undefined}
+          className={"btn-icon emoji-tab" + (selected ? " active" : "")} />} />
   );
   return recipe ? (
     <ThemeRoot theme={recipe} surfaceOpacity={surfaceOpacity}
