@@ -27,9 +27,11 @@ NATIVE_ACTION_ROLES = {
     Atspi.Role.MENU_ITEM, Atspi.Role.PAGE_TAB, Atspi.Role.PUSH_BUTTON, Atspi.Role.RADIO_BUTTON,
     Atspi.Role.TOGGLE_BUTTON,
 }
+# The resident and its main child write WAYLAND_DEBUG to the same stream.
+# A sibling line can interrupt the namespace after both IDs are complete.
 LAYER_SURFACE = re.compile(
     r"zwlr_layer_shell_v1[@#]\d+\.get_layer_surface\(new id "
-    r"(zwlr_layer_surface_v1[@#]\d+), (wl_surface[@#]\d+), .*?, \"([^\"]+)\"\)"
+    r"(zwlr_layer_surface_v1[@#]\d+), (wl_surface[@#]\d+), [^\n]*?, \"([^\"\n\[]+)(?:\"\)|(?=\[\d+\.))"
 )
 SURFACE_EVENT = re.compile(r"(wl_surface[@#]\d+|zwlr_layer_surface_v1[@#]\d+)\.(attach|commit|destroy)\(([^)]*)\)")
 
@@ -443,8 +445,13 @@ def check_quick_copy(resident, executable, trace, pointer, env, text):
          f"{executable} did not show its copy-only Quick Paste in English")
     row = wait(resident, lambda: visible_control(text, exact=True, role=Atspi.Role.PUSH_BUTTON),
                f"{executable} did not render the actionable Quick Paste row")
-    geometry = quick_ring_geometry(trace) if native_component(row) else None
-    if not activate_control(row, trace, pointer, origin=geometry[:2] if geometry else None):
+    origin = None
+    if native_component(row):
+        # Settings can remain mapped behind the picker. Never use its origin
+        # for a picker row, even while the picker is still being configured.
+        origin = wait(resident, lambda: native_surface_origin(row, trace, match_size=True),
+                      f"{executable} did not map a layer matching the Quick Paste frame")
+    if not activate_control(row, trace, pointer, origin=origin):
         raise RuntimeError(f"{executable} did not accept the Quick Paste row")
 
     def copied():
@@ -498,7 +505,7 @@ def move_relative(pointer, dx, dy):
     pointer_reply(pointer, b"fixture-pointer-moved")
 
 
-def native_surface_origin(node, trace):
+def native_surface_origin(node, trace, *, match_size=False):
     frame = node
     while frame is not None and frame.get_role() != Atspi.Role.FRAME:
         frame = frame.get_parent()
@@ -509,7 +516,7 @@ def native_surface_origin(node, trace):
     roles = mapped_layer_roles(trace)
     log = trace.read_text(errors="replace")
     layers = [box for role, _ in roles if (box := layer_geometry(log, role))]
-    if len(layers) == 1:
+    if len(layers) == 1 and not match_size:
         return layers[0][:2]
     rect = Atspi.Component.get_extents(frame, Atspi.CoordType.WINDOW)
     matching = [box for box in layers if box[2:] == (rect.width, rect.height)]

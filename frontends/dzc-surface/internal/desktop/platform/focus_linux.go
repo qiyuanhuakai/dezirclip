@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo"
 )
 
+func TrayOwnsFocus() bool { return false }
+
 func ExternalForeground() uintptr { return 0 }
 
 // A resident's X11 keyboard grab temporarily clears the renderer's GTK

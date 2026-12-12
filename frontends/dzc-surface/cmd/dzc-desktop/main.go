@@ -482,6 +482,7 @@ func run() error {
 					mygo.RunOnMain(trayState.cancel)
 					continue
 				}
+				trayShow := command == "tray-show"
 				if value, found := strings.CutPrefix(command, "tray-show:"); found {
 					request, err := strconv.ParseUint(value, 10, 64)
 					if err != nil {
@@ -492,6 +493,9 @@ func run() error {
 					if !<-accepted {
 						continue
 					}
+					trayShow = true
+				}
+				if trayShow {
 					command = "show"
 				} else if command == "show" || command == "toggle" || command == "settings" || command == "search" || command == "rebuild" {
 					mygo.RunOnMain(trayState.cancel)
@@ -520,7 +524,10 @@ func run() error {
 							if command == "settings" {
 								native.openSettings()
 							}
-							shell.requestShow(win, reposition, false, command == "settings" || command == "search")
+							// Explorer can still own the foreground after a tray click.
+							// Enter keyboard mode only if there is no editor to preserve.
+							keyboard := command == "settings" || command == "search" || trayShow && platform.TrayOwnsFocus()
+							shell.requestShow(win, reposition, false, keyboard)
 							// Wake preparation retires temporary search from the previous presentation.
 							if command == "search" {
 								native.showSettings, native.showEmoji = false, false
