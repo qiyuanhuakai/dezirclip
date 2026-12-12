@@ -15,6 +15,33 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeWaylandGuards(unittest.TestCase):
+    def test_retired_ocr_control_requires_reacquisition_and_a_live_desktop(self):
+        spec = importlib.util.spec_from_file_location(
+            "wayland_startup", ROOT / "native-wayland-fixture/desktop-startup.py")
+        startup = importlib.util.module_from_spec(spec)
+        repo = mock.MagicMock()
+        repo.GLib.Error = RuntimeError
+        repo.GLib.MainContext.default.return_value.pending.return_value = False
+        with mock.patch.dict(sys.modules, {"gi": mock.Mock(), "gi.repository": repo}):
+            spec.loader.exec_module(startup)
+
+        retired = RuntimeError("atspi_error: Process is defunct (1)")
+        retired.domain, retired.message = "atspi_error", "Process is defunct"
+        node = mock.Mock()
+        node.get_interfaces.return_value = ["Component"]
+        node.get_application.return_value.get_process_id.side_effect = retired
+        self.assertFalse(startup.click_native_control(node, None, None))
+        resident = mock.Mock()
+        resident.poll.return_value = 1
+        lookup = mock.Mock()
+        with self.assertRaisesRegex(RuntimeError, "desktop exited"):
+            startup.wait(resident, lookup, "Missing OCR toggle")
+        lookup.assert_not_called()
+
+        retired.message = "Unexpected transport failure"
+        with self.assertRaises(RuntimeError):
+            startup.click_native_control(node, None, None)
+
     def test_focused_editor_proof_requires_both_actions_from_each_desktop(self):
         editions = ("dezirclip", "dzc-desktop")
         cases = ("sequential_paste_into_focused_editor", "history_paste_into_focused_editor")

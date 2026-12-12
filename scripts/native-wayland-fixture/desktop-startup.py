@@ -525,6 +525,10 @@ def native_surface_origin(node, trace, *, match_size=False):
 
 def retired_accessible(error):
     message = str(error)
+    # GTK can retire an OCR row between discovery and the application's PID
+    # lookup. Reacquire the node through wait(), which also checks the resident.
+    if error.domain == "atspi_error" and error.message == "Process is defunct":
+        return True
     return (Gio.DBusError.get_remote_error(error) == "org.freedesktop.DBus.Error.UnknownObject"
             or "Object does not exist at path" in message
             or "The application no longer exists" in message
