@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/characterassets"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 type characterPreviewManifest struct {
@@ -59,14 +59,14 @@ var flagAtlas = sync.OnceValue(func() flagAtlasImage {
 	return atlas
 })
 
-var flagPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
+var flagPreviews = sync.OnceValue(func() map[string]*patterns.CharacterPreview {
 	manifest := characterPreviews()
-	flags := make(map[string]*uikit.CharacterPreview, len(manifest.Flags))
+	flags := make(map[string]*patterns.CharacterPreview, len(manifest.Flags))
 	for i, value := range manifest.Flags {
 		x := i % manifest.Columns * manifest.Tile
 		y := i / manifest.Columns * manifest.Tile
 		bounds := image.Rect(x, y, x+manifest.Tile, y+manifest.Tile)
-		flags[value] = &uikit.CharacterPreview{Bitmap: sync.OnceValue(func() *ui.Bitmap {
+		flags[value] = &patterns.CharacterPreview{Bitmap: sync.OnceValue(func() *ui.Bitmap {
 			if atlas := flagAtlas(); atlas != nil {
 				return ui.NewBitmap(atlas.SubImage(bounds))
 			}
@@ -76,8 +76,8 @@ var flagPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
 	return flags
 })
 
-var symbolPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
-	symbols := make(map[string]*uikit.CharacterPreview)
+var symbolPreviews = sync.OnceValue(func() map[string]*patterns.CharacterPreview {
+	symbols := make(map[string]*patterns.CharacterPreview)
 	for _, font := range characterPreviews().Fonts {
 		data, err := fs.ReadFile(characterassets.Files(), "previews/"+font.Asset)
 		if err == nil {
@@ -87,7 +87,7 @@ var symbolPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
 			log.Printf("Character preview font %s: %v", font.Family, err)
 			continue
 		}
-		preview := &uikit.CharacterPreview{Font: font.Family}
+		preview := &patterns.CharacterPreview{Font: font.Family}
 		for _, value := range font.Characters {
 			symbols[string(value)] = preview
 		}
@@ -95,8 +95,8 @@ var symbolPreviews = sync.OnceValue(func() map[string]*uikit.CharacterPreview {
 	return symbols
 })
 
-func previewCharacterChoices(entries []uikit.CharacterChoice, tab string, searching bool) []uikit.CharacterChoice {
-	choices := make([]uikit.CharacterChoice, 0, len(entries))
+func previewCharacterChoices(entries []patterns.CharacterChoice, tab string, searching bool) []patterns.CharacterChoice {
+	choices := make([]patterns.CharacterChoice, 0, len(entries))
 	if tab == "emoji" {
 		flags := flagPreviews()
 		for _, entry := range entries {
@@ -116,7 +116,7 @@ func previewCharacterChoices(entries []uikit.CharacterChoice, tab string, search
 			for _, value := range entry.Value {
 				codes = append(codes, fmt.Sprintf("U+%04X", value))
 			}
-			entry.Preview = &uikit.CharacterPreview{Code: strings.Join(codes, " ")}
+			entry.Preview = &patterns.CharacterPreview{Code: strings.Join(codes, " ")}
 		}
 		choices = append(choices, entry)
 	}

@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 )
 
 type characterDisplayState struct {
@@ -30,14 +29,14 @@ func newCharacterDisplay(query, selected, visible string) *characterDisplay {
 
 type characterViewOptions struct {
 	label, searchLabel string
-	tabs               []uikit.CharacterTab
+	tabs               []patterns.CharacterTab
 	motion             time.Duration
 	onSelect           func(string)
 	onEdit             func(bool)
 	page               func(tab string, width func() float32)
 }
 
-func (display *characterDisplay) draw(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar, options characterViewOptions) {
+func (display *characterDisplay) draw(c *ui.Context, kit *patterns.Characters, toolbar *patterns.Toolbar, options characterViewOptions) {
 	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
 	size := root.Size()
 	root.Children(func() {

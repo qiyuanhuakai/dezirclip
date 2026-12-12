@@ -11,8 +11,8 @@ import (
 	"sync"
 
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/characterassets"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/searchtext"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -24,11 +24,11 @@ type characterCatalog struct {
 type characterGroup struct {
 	ID      string
 	Entries []catalogCharacter
-	choices []uikit.CharacterChoice
+	choices []patterns.CharacterChoice
 }
 
 type catalogCharacter struct {
-	uikit.CharacterChoice
+	patterns.CharacterChoice
 	Keywords     []string
 	Aliases      []string
 	glyph        string
@@ -69,7 +69,7 @@ var emojiCatalog = sync.OnceValue(func() characterCatalog {
 	for _, groups := range [][]characterGroup{catalog.Emoji, catalog.Symbols} {
 		for groupIndex := range groups {
 			group := &groups[groupIndex]
-			group.choices = make([]uikit.CharacterChoice, len(group.Entries))
+			group.choices = make([]patterns.CharacterChoice, len(group.Entries))
 			for i := range group.Entries {
 				entry := &group.Entries[i]
 				entry.glyph = normalizeCharacterSearch(entry.Value)

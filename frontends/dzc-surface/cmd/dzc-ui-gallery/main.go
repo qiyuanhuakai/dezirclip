@@ -99,7 +99,7 @@ func (g *gallery) view() {
 	kit := preset.Kit()
 	kit.Apply(c)
 	if g.fixture == "character-panel" {
-		g.characterPanelFixture(c, kit)
+		g.characterPanelFixture(c, g.characters())
 		return
 	}
 	padding := g.fixturePadding()
@@ -271,18 +271,18 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 	case "character-search":
 		g.toolbar.PanelSearch(g.query, controls.SearchFieldOptions{Label: "Search symbols", Placeholder: "Search symbols"})
 	case "emoji-tabs":
-		kit.CharacterTabs(c, []uikit.CharacterTab{
+		g.characters().CharacterTabs(c, []patterns.CharacterTab{
 			{ID: "emoji", Label: "Emoji"}, {ID: "symbols", Label: "Symbols"}, {ID: "favorites", Label: "Favorites"},
 		}, g.emojiTab, nil, nil)
 	case "emoji-grid":
 		size := c.Size()
 		padding := g.fixturePadding()
-		groups := []uikit.CharacterGroup{{Label: "Frequently used", Choices: []uikit.CharacterChoice{
+		groups := []patterns.CharacterGroup{{Label: "Frequently used", Choices: []patterns.CharacterChoice{
 			{Value: "😀"}, {Value: "😄"}, {Value: "😂"}, {Value: "🤣"}, {Value: "😊"}, {Value: "😍"},
 			{Value: "😘"}, {Value: "😎"}, {Value: "🤔"}, {Value: "🔥"}, {Value: "✨"}, {Value: "👌"},
 		}}}
-		kit.CharacterList(c, &g.characterList, func() float32 { return size.Get().Width - padding[1] - padding[3] },
-			func() []uikit.CharacterGroup { return groups }, "Emoji", "No results", nil, nil)
+		g.characters().CharacterList(c, &g.characterList, func() float32 { return size.Get().Width - padding[1] - padding[3] },
+			func() []patterns.CharacterGroup { return groups }, "Emoji", "No results", nil, nil)
 	case "clipboard-search":
 		g.toolbar.Search(c, g.query, controls.SearchFieldOptions{Label: "搜索剪切板...", Placeholder: "搜索剪切板..."}, g.filter, []controls.FilterOption{
 			{ID: "text", Label: "文本"}, {ID: "image", Label: "图片"}, {ID: "file", Label: "文件"}, {ID: "url", Label: "URL"},
@@ -391,6 +391,21 @@ func (g *gallery) renderFixture(kit uikit.Kit, name string) {
 }
 
 func (g *gallery) prepare(tester *ui.Tester) error {
+	if g.fixture == "emoji-tabs" {
+		active := "Emoji"
+		if g.state == "symbols" {
+			active = "Symbols"
+		} else if g.state == "favorites" {
+			active = "Favorites"
+		}
+		for _, label := range []string{"Emoji", "Symbols", "Favorites"} {
+			tab, ok := tester.AccessByRole(ui.RoleTab, label)
+			if !ok || tab.Selected != (active == label) {
+				return fmt.Errorf("wrong character tab label or state for %s", label)
+			}
+		}
+		return nil
+	}
 	var hoverLabel string
 	switch g.fixture + "/" + g.state {
 	case "preview-toolbar/hover":

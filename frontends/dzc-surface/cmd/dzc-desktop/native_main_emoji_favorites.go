@@ -13,7 +13,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/emojifavorites"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 )
 
 func (n *nativeMain) emojiPanel() *nativeEmojiPanel {
@@ -30,14 +31,14 @@ func (n *nativeMain) ensureEmojiFavorites(panel *nativeEmojiPanel) {
 	}
 }
 
-func (n *nativeMain) emojiFavoritesView(c *ui.Context, panel *nativeEmojiPanel, width func() float32) {
-	kit := n.mainKit()
+func (n *nativeMain) emojiFavoritesView(c *ui.Context, kit *patterns.Characters, panel *nativeEmojiPanel, width func() float32) {
+
 	readOnly := func() bool { return panel.display.status.Get().readOnly }
 	disabled := func() bool {
 		status := panel.display.status.Get()
 		return status.disabled || status.readOnly || status.pending
 	}
-	options := uikit.EmojiFavoritesOptions{
+	options := patterns.FavoritesOptions{
 		ContentWidth: width, Label: n.text("emoji_favorites"),
 		Count: func() int {
 			panel.display.favorites.Get()
@@ -70,21 +71,21 @@ func (n *nativeMain) emojiFavoritesView(c *ui.Context, panel *nativeEmojiPanel, 
 			})
 		},
 	}
-	kit.EmojiFavorites(c, &panel.favorites.list, options)
+	kit.Favorites(c, &panel.favorites.list, options)
 	panel.favorites.trackScroll()
 	ui.Show(func() bool {
 		panel.display.favorites.Get()
 		return panel.favoriteModel.Failed()
 	}, func() {
-		kit.Button(c, uikit.ButtonOptions{Label: n.text("common_retry", "Retry loading favorites")}).
+		n.mainDialogs().Button(c, controls.CommandOptions{Label: n.text("common_retry", "Retry loading favorites")}).
 			Disabled(func() bool { return panel.display.status.Get().pending }).
 			OnClick(func() { n.loadEmojiFavorites(panel) })
 	})
 }
 
-func (n *nativeMain) emojiFavoriteCard(c *ui.Context, kit uikit.Kit, panel *nativeEmojiPanel, path string, width float32, readOnly bool) {
+func (n *nativeMain) emojiFavoriteCard(c *ui.Context, kit *patterns.Characters, panel *nativeEmojiPanel, path string, width float32, readOnly bool) {
 	name := filepath.Base(path)
-	options := uikit.EmojiFavoriteOptions{
+	options := patterns.FavoriteOptions{
 		Name: name, Width: width, RemoveLabel: n.text("native_remove_favorite"),
 		Disabled: func() bool {
 			status := panel.display.status.Get()
@@ -118,7 +119,7 @@ func (n *nativeMain) emojiFavoriteCard(c *ui.Context, kit uikit.Kit, panel *nati
 			}
 		}
 	}
-	kit.EmojiFavoriteTile(c, options)
+	kit.FavoriteTile(c, options)
 }
 
 func (n *nativeMain) emojiFavoriteScope() emojifavorites.Scope {

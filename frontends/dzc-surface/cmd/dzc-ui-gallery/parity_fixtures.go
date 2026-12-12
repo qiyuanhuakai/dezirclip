@@ -107,14 +107,15 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			})
 		})
 	case "emoji-favorites":
+		characters := g.characters()
 		windowSize := c.Size()
 		padding := g.fixturePadding()
-		options := uikit.EmojiFavoritesOptions{
+		options := patterns.FavoritesOptions{
 			ContentWidth: func() float32 { return windowSize.Get().Width - padding[1] - padding[3] },
 			Count:        func() int { return 1 },
 			Label:        "Favorites", AddLabel: "Add emoji", Hint: "Drag to add emoji", DropLabel: "Drop images here",
 			Dragging: func() bool { return g.state == "drop" }, Item: func(c *ui.Context, _ int, width float32) {
-				kit.EmojiFavoriteTile(c, uikit.EmojiFavoriteOptions{
+				characters.FavoriteTile(c, patterns.FavoriteOptions{
 					Name: "Example image", RemoveLabel: "Delete favorite", Width: width,
 					OnRemove: func() {},
 					Preview:  func() { ui.Text("🌿").PassThrough(true) },
@@ -124,7 +125,7 @@ func (g *gallery) parityFixture(c *ui.Context, kit uikit.Kit, name string) bool 
 			options.Count, options.EmptyTitle, options.EmptyHint = func() int { return 0 }, "No emoji yet", "Click or drag images to add quickly"
 		}
 		ui.Column().Style(s.Width(s.Fill), s.Height(220)).Children(func() {
-			kit.EmojiFavorites(c, &g.characterList, options)
+			characters.Favorites(c, &g.characterList, options)
 		})
 	case "settings-data":
 		ui.Column().Style(s.Width(330), s.Gap(8)).Children(func() {

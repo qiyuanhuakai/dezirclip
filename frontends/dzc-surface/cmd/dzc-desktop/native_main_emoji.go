@@ -15,7 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/uikit"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 type nativeEmojiPanel struct {
@@ -35,7 +35,7 @@ type nativeEmojiPanel struct {
 type nativeCharacterResults struct {
 	query    string
 	matches  []characterGroup
-	groups   []uikit.CharacterGroup
+	groups   []patterns.CharacterGroup
 	language nativeLanguage
 }
 
@@ -114,13 +114,20 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 	})
 }
 
-func (n *nativeMain) emojiView(c *ui.Context, kit uikit.Kit, toolbar *patterns.Toolbar) {
+func (n *nativeMain) mainCharacters() *patterns.Characters {
+	if n.importedTheme != nil {
+		return n.mainKit().Characters()
+	}
+	return patterns.NewCharacters(nativerecipes.Characters(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+}
+
+func (n *nativeMain) emojiView(c *ui.Context, kit *patterns.Characters, toolbar *patterns.Toolbar) {
 	panel := n.emojiPanel()
 	n.refreshEmojiPanel()
 	display := panel.display
 	display.draw(c, kit, toolbar, characterViewOptions{
 		label: n.text("emoji_panel"), searchLabel: n.text("emoji_search"), motion: nativeAppearanceMotion,
-		tabs: []uikit.CharacterTab{
+		tabs: []patterns.CharacterTab{
 			{ID: "emoji", Label: n.text("emoji_tab")},
 			{ID: "symbols", Label: n.text("emoji_symbols_tab")},
 			{ID: "favorites", Label: n.text("emoji_favorites")},
@@ -139,7 +146,7 @@ func (n *nativeMain) emojiView(c *ui.Context, kit uikit.Kit, toolbar *patterns.T
 		},
 		page: func(tab string, width func() float32) {
 			if tab == "favorites" {
-				n.emojiFavoritesView(c, panel, width)
+				n.emojiFavoritesView(c, kit, panel, width)
 			} else {
 				n.drawEmojiResults(c, kit, panel, tab, width)
 			}
@@ -192,7 +199,7 @@ func (panel *nativeEmojiPanel) ensureDisplay(tab string) {
 	}
 }
 
-func (n *nativeMain) drawEmojiResults(c *ui.Context, kit uikit.Kit, panel *nativeEmojiPanel, tab string, width func() float32) {
+func (n *nativeMain) drawEmojiResults(c *ui.Context, kit *patterns.Characters, panel *nativeEmojiPanel, tab string, width func() float32) {
 	if panel.characters == nil {
 		panel.characters = make(map[string]*nativeCharacterViewport, 2)
 	}
@@ -201,16 +208,16 @@ func (n *nativeMain) drawEmojiResults(c *ui.Context, kit uikit.Kit, panel *nativ
 		viewport = &nativeCharacterViewport{}
 		panel.characters[tab] = viewport
 	}
-	groups := func() []uikit.CharacterGroup {
+	groups := func() []patterns.CharacterGroup {
 		results := panel.current.Get()
 		if results == nil {
 			return nil
 		}
 		if language := n.language(); results.language != language || results.groups == nil {
 			results.language = language
-			results.groups = make([]uikit.CharacterGroup, 0, len(results.matches))
+			results.groups = make([]patterns.CharacterGroup, 0, len(results.matches))
 			for _, group := range results.matches {
-				results.groups = append(results.groups, uikit.CharacterGroup{Label: n.emojiGroupName(group.ID), Choices: group.choices})
+				results.groups = append(results.groups, patterns.CharacterGroup{Label: n.emojiGroupName(group.ID), Choices: group.choices})
 			}
 		}
 		return results.groups

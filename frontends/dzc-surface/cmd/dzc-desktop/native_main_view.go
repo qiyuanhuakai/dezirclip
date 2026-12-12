@@ -174,7 +174,7 @@ func (n *nativeMain) drawNativeContent(c *ui.Context, kit uikit.Kit, hasSurfaceO
 				}
 				n.settingsView(c, kit, opacity)
 			case paneEmoji:
-				n.emojiView(c, kit, toolbar)
+				n.emojiView(c, n.mainCharacters(), toolbar)
 			case paneTags:
 				n.tagLibraryView(c, kit, toolbar, &tagQueryFocused)
 			default:
