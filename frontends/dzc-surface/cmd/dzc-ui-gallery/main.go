@@ -619,8 +619,9 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 	if g.fixture == "settings-slider" && g.state == "keyboard" {
 		tester.Key(0, ui.KeyTab)
 		tester.Key(0, ui.KeyRight)
-		if g.previewOpacity != 73 {
-			return fmt.Errorf("slider keyboard step = %.0f, expected 73", g.previewOpacity)
+		tester.Frame()
+		if !tester.HasText("Opacity 73%") {
+			return fmt.Errorf("slider did not display 73%% after one keyboard step, got %v", tester.Texts())
 		}
 		return nil
 	}
