@@ -36,15 +36,25 @@ LAYER_SURFACE = re.compile(
 SURFACE_EVENT = re.compile(r"(wl_surface[@#]\d+|zwlr_layer_surface_v1[@#]\d+)\.(attach|commit|destroy)\(([^)]*)\)")
 
 
-def descendants(node):
+def children(node):
     try:
-        for index in range(node.get_child_count()):
-            child = node.get_child_at_index(index)
-            if child is not None:
-                yield child
-                yield from descendants(child)
+        count = node.get_child_count()
     except GLib.Error:
         return
+    for index in range(count):
+        try:
+            child = node.get_child_at_index(index)
+        except GLib.Error:
+            # A retired popup must not hide live siblings later in the tree.
+            continue
+        if child is not None:
+            yield child
+
+
+def descendants(node):
+    for child in children(node):
+        yield child
+        yield from descendants(child)
 
 
 def native_component(node):
@@ -126,6 +136,15 @@ def mapped_layers(log):
 def history_surface(log):
     row = visible_control(MARKER)
     if row is None:
+        # AT-SPI can cache the empty list of children from the hidden window.
+        # Ask for fresh application roots on the next poll after remapping.
+        if mapped_layers(log):
+            for app in children(Atspi.get_desktop(0)):
+                try:
+                    app.clear_cache()
+                except GLib.Error as error:
+                    if not retired_accessible(error):
+                        raise
         return None
     layers = mapped_layers(log)
     toplevel = main_window()

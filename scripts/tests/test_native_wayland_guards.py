@@ -27,6 +27,22 @@ class NativeWaylandGuards(unittest.TestCase):
 
         return startup
 
+    def test_remapped_history_requires_live_marker_beyond_retired_sibling(self):
+        startup = self.load_startup()
+        desktop = startup.Atspi.get_desktop.return_value
+        app = mock.Mock()
+        desktop.get_child_count.return_value = 2
+        desktop.get_child_at_index.side_effect = [RuntimeError("retired popup"), app]
+        startup.mapped_layers = mock.Mock(return_value=["DezirClip MyGo"])
+        startup.main_window = mock.Mock(return_value=None)
+        row = mock.Mock()
+        row.get_application.return_value.get_process_id.return_value = 92
+        startup.visible_control = mock.Mock(side_effect=[None, row])
+        self.assertIsNone(startup.history_surface("trace"))
+        app.clear_cache.assert_called_once_with()
+        self.assertEqual(startup.history_surface("trace")["pid"], 92)
+        self.assertEqual(startup.visible_control.call_args_list, [mock.call(startup.MARKER)] * 2)
+
     def test_native_back_reacquires_a_replaced_node_only_until_dispatch(self):
         startup = self.load_startup()
         resident = mock.Mock()
