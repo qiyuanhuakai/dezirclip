@@ -15,6 +15,8 @@ import { isRamImageSource } from "../../../shared/lib/privacyRuntime";
 import { getRichTextSnapshotDataUrl } from "../../../shared/lib/richTextSnapshot";
 import { getRichPreviewData } from "../../../shared/lib/richPreviewState";
 import { richPreviewPresentation } from "../../../shared/lib/richPreviewPresentation";
+import { getHistorySourceAppIcon } from "../../../shared/lib/sourceAppIcon";
+import type { PreviewPayload } from "../controller/previewContent";
 import { getContentTypeIcon } from "../../../shared/lib/contentTypeIcon";
 import { usePrivacySession } from "../../../shared/hooks/usePrivacySession";
 import { prepareOwnedPreview, invokePrivacyBound, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
@@ -31,6 +33,19 @@ import { translations } from "../../../locales";
 import { compactPreviewLog, richPreviewFailureLog } from "../../../shared/lib/compactPreviewLog";
 
 const getIcon = (type: string) => getContentTypeIcon(type);
+
+function PreviewSourceIcon({ entry }: { entry: PreviewPayload }) {
+    const [icon, setIcon] = useState<string | null>(null);
+    useEffect(() => {
+        let current = true;
+        void getHistorySourceAppIcon({
+            id: entry.id, host_instance_id: entry.expectedHostInstanceId, timestamp: entry.timestamp ?? 0,
+        }).then(src => { if (current) setIcon(src); });
+        return () => { current = false; };
+    }, [entry]);
+    return icon ? <img src={icon} alt="" width={14} height={14} draggable={false} onError={() => setIcon(null)} />
+        : <AppWindow size={14} aria-hidden="true" />;
+}
 
 const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: boolean }) => {
     const pinned = isPinnedPreviewLabel(getCurrentWindow().label);
@@ -406,7 +421,7 @@ const CompactPreviewWindow = ({ appearanceReady = true }: { appearanceReady?: bo
                     </div>
                     <div className="meta-dot">•</div>
                     <div className="meta-row">
-                        <AppWindow size={14} />
+                        <PreviewSourceIcon key={payload.requestId} entry={payload} />
                         <span>{payload?.sourceApp || "Unknown"}</span>
                     </div>
                     <div className="meta-dot">•</div>

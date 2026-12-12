@@ -8,7 +8,7 @@ import { usePlatformCapabilities } from "../../../shared/hooks/usePlatformCapabi
 import { invoke } from "../../../shared/lib/desktopInvoke";
 import { isDragHandleTarget } from "../../../shared/lib/dragDegradation";
 import HistorySearch, { type HistorySearchProps } from "../../clipboard/components/HistorySearch";
-import { portableThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import "@deziro/ui-react/styles/field.css";
@@ -143,7 +143,8 @@ export default function AppHeader({
 
   const selectedTheme = searchProps.theme;
   const mode = appearance?.mode;
-  const recipe = mode ? portableThemeRecipe(selectedTheme, mode) : undefined;
+  const recipe = mode ? selectedThemeRecipe(selectedTheme, mode) : undefined;
+  const portable = !!mode && !!portableThemeRecipe(selectedTheme, mode);
   const scoped = recipe !== undefined && appearance !== undefined;
   const Action = scoped ? Button : "button";
   const actionClass = scoped ? "dezirclip-header-action" : "btn-icon btn-icon-scalable btn-icon-size-header";
@@ -154,7 +155,7 @@ export default function AppHeader({
   const header = (
     <Header {...dragRegion} rowAttributes={dragRegion} heading={heading}
       className={scoped ? "dezirclip-header" : undefined} style={headerStyle}
-      data-portable-search={scoped || undefined}
+      data-portable-search={portable || undefined}
       leading={panelOnTop && (
         <Action className={scoped ? "dezirclip-header-back" : "btn-icon"} aria-label={t("common_close")} onClick={closePanel}>
           <ChevronLeft size={18} />
@@ -207,7 +208,7 @@ export default function AppHeader({
               transition={{ duration: 0.2, ease: "circOut" }}
               style={{ flexShrink: 0 }}
             >
-              <HistorySearch {...searchProps} scoped={scoped} portable={scoped} />
+              <HistorySearch {...searchProps} scoped={scoped} portable={portable} />
             </motion.div>
           )}
         </AnimatePresence>

@@ -405,6 +405,14 @@ try {
         }
         if (compactPreview) {
           if (command === "plugin:window|get_all_windows") return ["main", windowLabel];
+          if (command === "get_source_app_icon") {
+            if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch)
+              throw new Error("Stale preview icon request");
+            const icon = document.createElement("canvas");
+            icon.width = icon.height = 14;
+            icon.getContext("2d").fillRect(0, 0, 14, 14);
+            return icon.toDataURL("image/png");
+          }
           if (command === "get_history_resource_preview" || command === "get_privacy_entry") {
             if (args.expectedHostInstanceId !== "web-smoke" || args.expectedEpoch !== epoch)
               throw new Error("Stale window preview request");
@@ -472,6 +480,7 @@ try {
           return null;
         }
         if (command === "set_navigation_mode") window.__dezirclipSmokeNavigationActive = args.active;
+        if (command === "get_data_path") return "/fixture/data/clipboard/storage";
         if (command === "is_quick_paste_surface_helper_installed") return params.get("os") === "windows";
         if (command === "save_setting" && (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch)) {
           throw new Error("Fixture rejected a preference write without the current Host and epoch");
@@ -1110,8 +1119,18 @@ try {
     .evaluate(element => element === document.activeElement), true);
   await page.keyboard.press("Escape");
   assert.equal(await quickRenderer.evaluate(element => element === document.activeElement), true);
+  const checkGlassActions = async selector => {
+    const actions = page.locator(selector);
+    await actions.first().waitFor({ timeout: 5000 });
+    assert.ok(await actions.evaluateAll(nodes => nodes.length > 0 && nodes.every(button => {
+      const style = getComputedStyle(button);
+      return style.borderRadius === "9px" && style.borderWidth === "2px" && style.boxShadow.includes("inset") &&
+        style.color === "rgb(245, 245, 247)" && style.backgroundColor === "rgba(40, 43, 54, 0.92)";
+    })), selector);
+  };
   const cliStatus = page.getByRole("status").filter({ hasText: /^dzc \(/ });
   await cliStatus.getByText("dzc (not on PATH)", { exact: true }).waitFor({ timeout: 5000 });
+  await checkGlassActions(".tools-action-row button");
   await page.getByRole("button", { name: "Add to PATH", exact: true }).press("Enter");
   const retryCliStatus = page.locator(".tools-path-status-actions").getByRole("button", { name: "Retry", exact: true });
   await retryCliStatus.waitFor({ timeout: 5000 });
@@ -1134,6 +1153,11 @@ try {
   await page.waitForFunction(() => window.__dezirclipSmokeLayouts.length === 2, undefined, { timeout: 5000 });
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeLayouts), ["ring", "list"]);
   await page.getByRole("button", { name: "Data Management", exact: true }).click({ timeout: 5000 });
+  await checkGlassActions(".data-path-actions button");
+  assert.deepEqual(await page.locator(".data-panel").first().evaluate(panel => {
+    const style = getComputedStyle(panel);
+    return [panel.textContent.includes("storage"), style.backgroundColor, style.borderRadius, style.borderWidth];
+  }), [true, "rgba(25, 28, 38, 0.78)", "10px", "1px"]);
   await page.getByRole("button", { name: "Export Clipboard History", exact: true }).click({ timeout: 5000 });
   const backup = page.getByRole("dialog", { name: "Export Clipboard History" });
   assert.equal(await backup.getAttribute("data-backup-appearance"), "glass");
@@ -1196,6 +1220,14 @@ try {
   await restore.waitFor({ state: "detached", timeout: 5000 });
   await page.getByText("DB Path", { exact: true }).waitFor({ timeout: 5000 });
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+  const checkGlassTitle = async () => {
+    const title = page.locator("header .header-title");
+    assert.deepEqual(await title.evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.backgroundColor, style.textTransform, style.padding, style.color];
+    }), ["rgba(0, 0, 0, 0)", "none", "0px", "rgb(245, 245, 247)"]);
+  };
+  await checkGlassTitle();
   const characterStylesLoaded = () => page.evaluate(() => Array.from(document.styleSheets).some(sheet =>
     Array.from(sheet.cssRules).some(rule => rule.selectorText === ".emoji-grid")));
   assert.equal(await characterStylesLoaded(), false, "history and Settings should defer character styles");
@@ -1207,6 +1239,7 @@ try {
   assert.ok(catalog.ok(), "the packaged character catalog must load");
   const emoji = page.locator(".emoji-panel");
   assert.ok(await emoji.evaluate(panel => Boolean(panel.closest("body.theme-liquid-glass.dark-mode"))));
+  await checkGlassTitle();
   assert.equal(await characterStylesLoaded(), true);
   assert.equal(await sharedPanelStylesCount(), 1);
   const emojiTab = emoji.getByRole("tab", { name: "Emoji", exact: true });
@@ -1252,10 +1285,18 @@ try {
   }), ["rgba(45, 48, 58, 0.88)", "10px", "10px 10px 10px 36px", true]);
   await characterSearch.fill("slnted equal");
   await emoji.getByRole("button", { name: "⩽", exact: true }).first().waitFor({ timeout: 5000 });
-  await characterSearch.fill("U+1CC00");
-  const codeTile = emoji.getByRole("button", { name: "\u{1CC00}", exact: true });
-  await codeTile.locator(".emoji-glyph-description").getByText("U+1CC00", { exact: true }).waitFor();
-  assert.match(await codeTile.getAttribute("aria-description"), /U\+1CC00/);
+  for (const [code, glyph, family] of [["300C", "「", "Basic"], ["300D", "」", "Basic"], ["1CC00", "\u{1CC00}", "Extended"]]) {
+    await characterSearch.fill("U+" + code);
+    const tile = emoji.getByRole("button", { name: glyph, exact: true });
+    await tile.waitFor({ timeout: 5000 });
+    assert.equal(await tile.textContent(), glyph);
+    assert.equal(await tile.evaluate(async (button, expected) => {
+      const span = button.querySelector("span[style]");
+      if (!span || !getComputedStyle(span).fontFamily.includes(expected)) return false;
+      const faces = await document.fonts.load('18px "' + expected + '"', span.textContent);
+      return faces.length === 1 && faces[0].status === "loaded";
+    }, "DezirClip " + family + " Preview"), true);
+  }
   await emojiTab.click();
   await characterSearch.fill("中国国旗");
   const flagTile = emoji.getByRole("button", { name: "🇨🇳", exact: true });
@@ -1902,6 +1943,7 @@ try {
   await page.getByRole("checkbox", { name: "Silent Start", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
   assert.equal(await followMouse.count(), 0, "ordinary Wayland windows cannot follow the global pointer");
   await page.getByRole("button", { name: "About", exact: true }).click({ timeout: 5000 });
+  await checkGlassActions(".update-actions button");
   const diagnostics = page.getByText("Native Wayland support", { exact: true });
   assert.equal(await diagnostics.isVisible(), false, "protocol diagnostics should stay inside build details");
   await page.getByRole("button", { name: "View build details", exact: true }).click({ timeout: 5000 });
@@ -2050,6 +2092,7 @@ try {
   await tagManagerButton.click({ timeout: 5000 });
   await searchBeforeTagPage.waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await header.locator(".header-title").textContent(), "Tag Manager");
+  await checkGlassTitle();
   assert.equal(await titleActions.count(), 2, "Pin and Hide remain available on the tag page");
   await header.getByRole("button", { name: "Close", exact: true }).click();
   assert.equal(await searchBeforeTagPage.inputValue(), "keep this query");
@@ -2394,6 +2437,10 @@ try {
     return element.dispatchEvent(new Event("copy", { bubbles: true, cancelable: true }));
   });
   await ordinaryToggle.waitFor({ timeout: 5000 });
+  assert.deepEqual(await ordinaryToggle.evaluate(button => {
+    const style = getComputedStyle(button);
+    return [style.borderWidth, style.backgroundColor, style.boxShadow, style.minHeight, style.cursor];
+  }), ["0px", "rgba(0, 0, 0, 0)", "none", "0px", "pointer"]);
   await page.evaluate(() => window.__dezirclipSmokeNavigate("down"));
   await page.waitForFunction(() => window.__dezirclipSmokeNavigationActive === true, undefined, { timeout: 5000 });
   await ordinaryToggle.press("Enter", { timeout: 5000 });
@@ -2544,6 +2591,8 @@ try {
   console.log("Verified Host settings refresh does not write back, explicit controls save once, and a pending volume draft survives a refresh");
 
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
+  await checkGlassActions(".settings-capture-actions button");
+  await checkGlassActions(".tools-engine-status-actions button");
   const toolToggles = [
     ["Screenshot", "app.screenshot_enabled"], ["Quick Paste", "app.quick_paste_enabled"],
     ["OCR Text Recognition", "app.ocr_enabled"],
@@ -2769,6 +2818,10 @@ try {
     const zoom = toolbar.getByRole("group");
     await page.waitForFunction(() => window.__dezirclipPreviewCalls.some(call => call.event === "compact-preview-mounted" &&
       call.payload.imported === false && call.payload.instance === "41"));
+    await page.waitForFunction(() => {
+      const icon = document.querySelector(".popover-meta .meta-row img");
+      return icon?.complete && icon.naturalWidth === 14 && icon.getBoundingClientRect().width === 14;
+    }, undefined, { timeout: 5000 });
     const documentIsolation = await page.evaluate(() => ({
       html: document.documentElement.className,
       body: document.body.className,
@@ -3258,7 +3311,9 @@ try {
   await settings.waitFor();
   await page.waitForFunction(() => document.body.classList.contains("theme-mica"));
   const portableSearch = page.locator("header [data-clipboard-search] input");
-  assert.ok((await portableSearch.getAttribute("class")).split(" ").includes("search-input"));
+  assert.ok(await portableSearch.evaluate(input =>
+    input.matches('.dezirclip-header-theme[data-deziro-theme="mica"] .deziro-search-input') &&
+    !input.classList.contains("deziro-field-paint")));
   await publishNotices();
   await portableToast.waitFor();
   assert.ok(await page.evaluate(() => window.__dezirclipSmokePublishRecipe()) > 0);

@@ -66,7 +66,7 @@ export function createPreviewContentController(pinned: boolean, ports: PreviewCo
                 throw new Error("PreviewRequestSuperseded");
             }
             ports.show({
-                ...request, protectedContent: isSensitiveEntry(entry), contentType: entry.content_type,
+                ...request, expectedHostInstanceId: entry.host_instance_id, protectedContent: isSensitiveEntry(entry), contentType: entry.content_type,
                 content: entry.content, preview: entry.preview, htmlContent: entry.html_content,
                 sourceApp: entry.source_app, timestamp: entry.timestamp,
             });

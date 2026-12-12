@@ -107,6 +107,10 @@
       opacity var(--header-transition, 150ms), transform var(--header-transition, 150ms);
   }
 
+  .dezirclip-header:not([data-portable-search]) :is(.dezirclip-header-action, .dezirclip-header-back) {
+    font-weight: 400 !important;
+  }
+
   .dezirclip-header .dezirclip-header-action {
     width: 32px;
     height: 32px;

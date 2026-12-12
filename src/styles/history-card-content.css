@@ -146,6 +146,9 @@
   }
 
   & .history-ocr-trigger {
+    appearance: none;
+    min-height: 0;
+    box-shadow: none;
     display: flex;
     align-items: center;
     gap: 4px;
@@ -154,7 +157,7 @@
     border-radius: var(--desktop-action-radius, 0px);
     background: transparent;
     color: var(--history-muted);
-    font: 9px var(--history-ui-font);
+    font: 11px/1.4 var(--history-ui-font);
     cursor: pointer;
   }
 

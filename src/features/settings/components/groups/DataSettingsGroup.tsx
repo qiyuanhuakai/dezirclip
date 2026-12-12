@@ -39,7 +39,8 @@ interface ImportModalProps {
 }
 
 function DataAction({ icon, children, ...props }: ButtonProps & { icon?: "export" | "import" }) {
-    return <Button className="btn-icon btn-icon-data-action" {...props}>
+    const themed = useContext(SettingsTheme);
+    return <Button className={themed ? "settings-data-action" : "btn-icon btn-icon-data-action"} {...props}>
         {icon === "export" && <Download size={14} aria-hidden="true" />}
         {icon === "import" && <Upload size={14} aria-hidden="true" />}
         <span>{children}</span>
