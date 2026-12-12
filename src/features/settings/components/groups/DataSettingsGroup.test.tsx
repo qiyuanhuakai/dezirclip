@@ -93,11 +93,13 @@ describe("DataSettingsGroup", () => {
 
   it("shows a password field for detected encryption even at a JSON filename", async () => {
     mockOpen.mockResolvedValueOnce("/tmp/renamed.json");
-    mockInvoke.mockResolvedValueOnce({ encrypted: true, entries: [] });
+    mockInvoke.mockImplementation(async command =>
+      command === "inspect_backup_file" ? { encrypted: true, entries: [] } : null);
     render(<DataSettingsGroup {...defaultProps} />);
     await openBackup("data.import.title");
     fireEvent.click(screen.getByRole("button", { name: "browse_file" }));
     expect(await screen.findByLabelText("data.import.passphrase_prompt")).toHaveAttribute("type", "password");
+    expect(mockInvoke).toHaveBeenCalledWith("activate_window_focus");
     expect(mockInvoke).toHaveBeenCalledWith("inspect_backup_file", { path: "/tmp/renamed.json", expectedEpoch: 3, expectedHostInstanceId: "current-host" });
   });
 
