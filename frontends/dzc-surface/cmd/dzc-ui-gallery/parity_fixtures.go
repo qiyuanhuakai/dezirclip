@@ -476,7 +476,7 @@ func (g *gallery) backupDialogFixture(c *ui.Context, kit uikit.Kit) {
 		path = "C:/Example/clipboard.dzc"
 	}
 	open, file := ui.NewSignal(true), ui.NewSignal(path)
-	confirmed := ui.NewSignal(g.backupReplaceConfirmed)
+	confirmed := ui.NewSignal(false)
 	importMode, exportFormat := "merge", "json"
 	if replacing {
 		importMode = "replace"

@@ -42,7 +42,6 @@ type gallery struct {
 	previewOpacity                      float64
 	previewPinned                       bool
 	ocrExpanded                         bool
-	backupReplaceConfirmed              bool
 	wheelCount                          int
 	resizeDirection                     controls.ResizeDirection
 	dialog, disclosure, help, visible   *ui.Signal[bool]
@@ -479,11 +478,31 @@ func (g *gallery) prepare(tester *ui.Tester) error {
 		return nil
 	}
 	if g.fixture == "backup-dialog" && g.state == "replace-confirmed" {
-		if err := tester.Click("Confirm replacing clipboard history"); err != nil {
+		const label = "Confirm replacing clipboard history"
+		check := func(confirmed bool) error {
+			tester.Frame()
+			field, ok := tester.AccessNamed(label)
+			if !ok || field.Checked != confirmed {
+				return fmt.Errorf("expected replacement checkbox checked=%t", confirmed)
+			}
+			for _, node := range tester.AccessAll() {
+				if node.Role == ui.RoleButton && node.Name == "Import clipboard history" {
+					if node.Disabled == confirmed {
+						return fmt.Errorf("import button disabled=%t after confirmation=%t", node.Disabled, confirmed)
+					}
+					return nil
+				}
+			}
+			return fmt.Errorf("missing import button")
+		}
+		if err := check(false); err != nil {
 			return err
 		}
-		if !g.backupReplaceConfirmed {
-			return fmt.Errorf("replacement confirmation did not change")
+		if err := tester.Click(label); err != nil {
+			return err
+		}
+		if err := check(true); err != nil {
+			return err
 		}
 		tester.MoveTo(ui.Point{X: 4, Y: 4})
 		return nil
