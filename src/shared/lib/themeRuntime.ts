@@ -1,6 +1,6 @@
 import { getCustomTheme, getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
 import {
-  builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, isBuiltinTheme, resolveThemeSelection,
+  builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection,
   type BuiltinTheme, type ThemePackage,
 } from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
@@ -22,7 +22,7 @@ export const supportsCustomBackground = (theme: string): boolean =>
   builtinSupportsCustomBackground(resolveBuiltinTheme(theme));
 
 export const ensureThemeCssLoaded = async (theme: string) => {
-  if (useMainWindowAppearance && isBuiltinTheme(theme)) return;
+  if (useMainWindowAppearance) return;
   if (resolveThemeSelection(theme, getCustomThemes()).custom) return;
   return loadBuiltinTheme(resolveBuiltinTheme(theme));
 };
@@ -80,7 +80,7 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
     element.classList.add(...wanted);
   }
   if (useMainWindowAppearance) {
-    const shell = isBuiltinTheme(theme) || custom?.version === 2 ? base : undefined;
+    const shell = legacy ? undefined : base;
     if (body.dataset.dezirclipShell !== shell) {
       if (shell) body.dataset.dezirclipShell = shell;
       else delete body.dataset.dezirclipShell;
@@ -153,6 +153,6 @@ export const applyBootAppearance = (useMainShell = false) => {
   applyThemeClass(root, body, theme);
   applyModeClass(root, body, mode);
 
-  // Only compatibility documents and unresolved theme selections need the full stylesheet.
+  // Only auxiliary compatibility documents need the full stylesheet.
   void ensureThemeCssLoaded(theme).catch(console.error);
 };

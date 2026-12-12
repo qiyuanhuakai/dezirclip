@@ -25,6 +25,9 @@ describe("native preview palette", () => {
         }
       }
     }
+    for (const missing of ["unknown", "custom:missing"]) {
+      expect(nativeSurfaceAppearance(missing, "light")).toEqual(nativeSurfaceAppearance("mica", "light"));
+    }
     expect(getStyle).not.toHaveBeenCalled();
     expect(canvas).not.toHaveBeenCalled();
   });
@@ -48,6 +51,8 @@ describe("native preview palette", () => {
   });
 
   it("still resolves imported document colors and clamps legacy dimensions", () => {
+    replaceCustomThemes([{ format: "dezirclip-theme", version: 1, id: "legacy", name: "Legacy", base: "mica",
+      css: ":root.theme-custom { --accent-color: rgb(44 77 88); }" }]);
     document.documentElement.style.setProperty("--accent-color", "rgb(44 77 88)");
     document.documentElement.style.setProperty("--radius-md", "90px");
     vi.stubGlobal("CSS", { supports: () => true });

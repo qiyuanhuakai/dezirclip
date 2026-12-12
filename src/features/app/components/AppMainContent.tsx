@@ -17,7 +17,6 @@ import { HistoryCardThemeScope } from "../../clipboard/components/historyCardThe
 import { useLegacyHistoryStyles } from "../../clipboard/hooks/useLegacyHistoryStyles";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
-import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import { portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
@@ -283,11 +282,11 @@ const AppMainContent = ({
     "--settings-opacity": Math.min(100, Math.max(0, settingsPanelProps.surfaceOpacity)) / 100,
     "--settings-font-override": settingsPanelProps.fontMain.trim() ? quoteFamily(settingsPanelProps.fontMain) : undefined,
   } as CSSProperties : undefined;
-  const legacyHistory = theme.startsWith("custom:") && !portable;
+  const legacyHistory = !recipe;
   const legacyHistoryReady = useLegacyHistoryStyles(legacyHistory);
   const scopedHistory = !legacyHistory || !legacyHistoryReady;
   const historyTheme = scopedHistory ? resolveBuiltinTheme(theme) : undefined;
-  const builtinHistory = scopedHistory && isBuiltinTheme(theme);
+  const builtinHistory = !!recipe && !portable;
   const historyMode = scopedHistory ? appearanceMode ?? getAppliedColorMode() : undefined;
   const historyMono = scopedHistory && recipe
     ? recipe.tokens.monospaceFontFamilies?.map(family => family === "monospace" ? family : quoteFamily(family)).join(", ")
