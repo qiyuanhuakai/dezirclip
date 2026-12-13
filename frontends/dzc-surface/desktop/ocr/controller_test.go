@@ -84,3 +84,13 @@ func TestOCRRecognizeAndCopyUseHostWithoutAnOpenPreview(t *testing.T) {
 		t.Fatal("a retired copy updated the next presentation")
 	}
 }
+
+func TestSessionImageOCRBindsNegativeIDToHost(t *testing.T) {
+	src := Source{ID: -42, Host: "original", Epoch: 7}
+	if !eligible(context.Background(), src) || src.params().Id != -42 || src.params().ServiceInstanceId != "original" {
+		t.Fatal("session image did not retain its Host identity")
+	}
+	if eligible(context.Background(), Source{ID: -42}) || eligible(context.Background(), Source{Host: "original"}) {
+		t.Fatal("accepted an unbound session image")
+	}
+}

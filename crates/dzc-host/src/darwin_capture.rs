@@ -19,7 +19,12 @@ struct CaptureOwner {
 }
 
 impl CaptureOwner {
-    fn follow_up(&self, host: &Host, capture: &dzc_core::capture::StoredCapture) {
+    fn follow_up(
+        &self,
+        host: &Host,
+        capture: &dzc_core::capture::StoredCapture,
+        ocr_enabled: bool,
+    ) {
         host.play_feedback(dzc_platform::sound::Cue::Copy);
         if let Some(ticket) = &capture.privacy_ticket {
             match host.queue.capture(&host.history, capture.entry.id, ticket) {
@@ -37,6 +42,23 @@ impl CaptureOwner {
                 }
                 _ => {}
             }
+        }
+        if !capture.persistent && ocr_enabled && capture.entry.content_type == "image" {
+            let (Some(ticket), Ok(work)) = (capture.privacy_ticket, self.begin_work()) else {
+                return;
+            };
+            let observer = self.host.clone();
+            let id = capture.entry.id;
+            let timestamp = capture.entry.timestamp;
+            // Queue only an identity. Re-read under the original ticket once a
+            // worker is ready, so removed images are never retained by jobs.
+            tokio::task::spawn_blocking(move || {
+                let _work = work;
+                if let Some(host) = observer.upgrade() {
+                    let _ = host.recognize_session_capture(id, timestamp, ticket);
+                }
+            });
+            return;
         }
         if capture.ocr_target.is_none() || capture.privacy_ticket.is_none() {
             return;
@@ -114,7 +136,7 @@ impl HostLifecycle for CaptureOwner {
         let store = host.history.capture_store(&host.directory);
         match CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host)) {
             CaptureOutcome::Stored(stored) => {
-                self.follow_up(&host, &stored);
+                self.follow_up(&host, &stored, context.settings.ocr_enabled);
                 Ok(true)
             }
             CaptureOutcome::Skipped(CaptureSkip::PrivacyEpochChanged)
@@ -268,7 +290,7 @@ impl DarwinCapture {
             if let CaptureOutcome::Stored(stored) =
                 CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host))
             {
-                owner.follow_up(&host, &stored);
+                owner.follow_up(&host, &stored, context.settings.ocr_enabled);
             }
         }));
     }

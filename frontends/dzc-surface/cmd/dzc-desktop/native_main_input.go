@@ -369,7 +369,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 			Run: n.viewAction(func() { n.openQR(row, generation) })})
 	}
 	if row.ContentType == "image" {
-		if row.Id > 0 && contentVisible {
+		if nativeOCRSource(row.Id) && contentVisible {
 			status := n.ocrStatus(row, protected)
 			label := n.text("native_ocr_recognize")
 			if status == "processing" {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"strings"
 	"time"
 
@@ -22,8 +23,12 @@ func (n *nativeMain) ocrStatus(row protocol.DesktopEntry, body *nativeProtectedB
 	return n.ocr.Status(n.ocrSource(row), stored)
 }
 
+func nativeOCRSource(id int64) bool {
+	return id > 0 || runtime.GOOS == "darwin" && id < 0
+}
+
 func (n *nativeMain) eligibleOCR(row protocol.DesktopEntry, generation uint64) bool {
-	return n.session != nil && generation == n.history.Generation() && row.Id > 0 &&
+	return n.session != nil && generation == n.history.Generation() && nativeOCRSource(row.Id) &&
 		row.ContentType == "image" && !n.history.Failed() && !n.mutating && !n.hasHistoryDialog() &&
 		(!nativeConcealed(row) || n.canUseProtectedRow(row))
 }
@@ -55,7 +60,7 @@ func (n *nativeMain) recognizeOCR(row protocol.DesktopEntry, generation uint64) 
 
 func (n *nativeMain) cardOCR(c *ui.Context, cards *patterns.Cards, row protocol.DesktopEntry, body *nativeProtectedBody, generation uint64) (statusSlot, detailSlot func()) {
 	protected := nativeConcealed(row)
-	if row.Id <= 0 || row.ContentType != "image" || protected && body == nil {
+	if !nativeOCRSource(row.Id) || row.ContentType != "image" || protected && body == nil {
 		return nil, nil
 	}
 	status := n.ocrStatus(row, body)

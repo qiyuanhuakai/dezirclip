@@ -62,6 +62,18 @@ impl Host {
         Ok(SelectedCopy { id, permit, session_entry })
     }
 
+    fn selected_ocr_payload(&self, selection: &SelectedCopy, now: i64) -> Result<ClipboardPayload, WireErrorCode> {
+        if let Some(entry) = &selection.session_entry {
+            if entry.content_type != "image" || entry.ocr_status.as_deref() != Some("done") {
+                return Err(WireErrorCode::SensitiveAccessDenied);
+            }
+            let text = entry.ocr_text.as_ref().filter(|text| !text.trim().is_empty())
+                .ok_or(WireErrorCode::SensitiveAccessDenied)?;
+            return self.selected_clipboard_payload(selection, Some(text.clone()), now);
+        }
+        self.history.ocr_text_payload_authorized(selection.id, &selection.permit, now).map_err(denied)
+    }
+
     fn selected_clipboard_payload(
         &self, selection: &SelectedCopy, derived_text: Option<String>, now: i64,
     ) -> Result<ClipboardPayload, WireErrorCode> {
@@ -116,7 +128,7 @@ impl Host {
         let now = crate::router::now_ms()?;
         let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
         let mut payload = match derived {
-            Some(DerivedText::Ocr) => self.history.ocr_text_payload_authorized(request.id, &selection.permit, now).map_err(denied)?,
+            Some(DerivedText::Ocr) => self.selected_ocr_payload(&selection, now)?,
             operation => {
                 let selected = self.selected_clipboard_payload(&selection, request.derived_text, now)?;
                 match operation {
@@ -570,7 +582,7 @@ impl Host {
         let permit = &selection.permit;
         let ocr = matches!(derived, Some(DerivedText::Ocr));
         let mut payload = if ocr {
-            self.history.ocr_text_payload_authorized(request.id, permit, now).map_err(denied)?
+            self.selected_ocr_payload(&selection, now)?
         } else {
             self.selected_clipboard_payload(&selection, request.derived_text, now)?
         };

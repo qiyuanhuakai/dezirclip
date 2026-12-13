@@ -233,11 +233,6 @@ func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {
 }
 
 func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.RuntimeState, path string) error {
-	// OCR on stored images uses the original capture ticket. Enable history
-	// only in the disposable test profile, after testing in-memory previews.
-	if err := n.library.SetSetting(ctx, "app.persistent", "true", state.PrivacyEpoch); err != nil {
-		return fmt.Errorf("enable persistent history: %w", err)
-	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -253,47 +248,64 @@ func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.Runtim
 	if application.CopyCapturedPNG(ctx, owner, stale, data) == nil {
 		return fmt.Errorf("stale capture authority accepted")
 	}
-	if err := application.CopyCapturedPNG(ctx, owner, scope, data); err != nil {
-		return fmt.Errorf("screenshot delivery: %w", err)
-	}
-	fmt.Println("verified generated PNG and rejection after privacy change")
+	// Test the default in-memory history first. Only the disposable
+	// runner profile enables saving in order to exercise the second path.
 	var row int64
-	for ctx.Err() == nil {
-		mygo.RunOnMain(func() {
-			for i := 0; i < n.history.Count(); i++ {
-				entry := n.history.Row(i)
-				if entry.ContentType == "image" && entry.SourceApp == "DezirClip Screenshot" {
-					row = entry.Id
-					break
+	for _, persistent := range []bool{false, true} {
+		if persistent {
+			if err := n.library.SetSetting(ctx, "app.persistent", "true", state.PrivacyEpoch); err != nil {
+				return fmt.Errorf("enable persistent history: %w", err)
+			}
+		}
+		if err := application.CopyCapturedPNG(ctx, owner, scope, data); err != nil {
+			return fmt.Errorf("screenshot delivery: %w", err)
+		}
+		fmt.Println("verified generated PNG and rejection after privacy change")
+		row = 0
+		for ctx.Err() == nil {
+			mygo.RunOnMain(func() {
+				for i := 0; i < n.history.Count(); i++ {
+					entry := n.history.Row(i)
+					if entry.ContentType == "image" && entry.SourceApp == "DezirClip Screenshot" && (entry.Id > 0) == persistent {
+						row = entry.Id
+						break
+					}
 				}
+			})
+			if row != 0 {
+				break
 			}
-		})
-		if row != 0 {
-			break
+			time.Sleep(80 * time.Millisecond)
 		}
-		time.Sleep(80 * time.Millisecond)
-	}
-	if row == 0 {
-		return fmt.Errorf("generated screenshot missing from history")
-	}
-	params := protocol.ManualOcrParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Id: row}
-	for _, manual := range []bool{false, true} {
-		for {
-			text, err := n.library.reader().OcrText(ctx, manual, params)
-			if err != nil {
-				return fmt.Errorf("OCR manual=%v: %w", manual, err)
-			}
-			if !manual && (text.Status == "pending" || text.Status == "processing") && ctx.Err() == nil {
-				time.Sleep(100 * time.Millisecond)
-				continue
-			}
-			if text.Status != "done" || text.Text == nil || !strings.Contains(strings.ToUpper(*text.Text), "VISION") {
-				return fmt.Errorf("expected recognized image text manual=%v status=%s", manual, text.Status)
-			}
-			break
+		if row == 0 {
+			return fmt.Errorf("generated screenshot missing from history")
 		}
+		params := protocol.ManualOcrParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Id: row}
+		for _, manual := range []bool{false, true} {
+			for {
+				text, err := n.library.reader().OcrText(ctx, manual, params)
+				if err != nil {
+					return fmt.Errorf("OCR manual=%v: %w", manual, err)
+				}
+				if !manual && (text.Status == "pending" || text.Status == "processing") && ctx.Err() == nil {
+					time.Sleep(100 * time.Millisecond)
+					continue
+				}
+				if text.Status != "done" || text.Text == nil || !strings.Contains(strings.ToUpper(*text.Text), "VISION") {
+					return fmt.Errorf("expected recognized image text manual=%v status=%s", manual, text.Status)
+				}
+				break
+			}
+		}
+		if err := application.CopyOCRText(ctx, owner, params); err != nil {
+			return fmt.Errorf("copy recognized text persistent=%t: %w", persistent, err)
+		}
+		copied, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
+		if err != nil || !strings.Contains(strings.ToUpper(string(copied)), "VISION") {
+			return fmt.Errorf("missing recognized text on pasteboard: %v", err)
+		}
+		fmt.Printf("verified automatic and manual Apple Vision OCR and copying, persistent=%t\n", persistent)
 	}
-	fmt.Println("verified automatic and manual Apple Vision OCR")
 	icon, err := n.library.reader().SourceIcon(ctx, protocol.DesktopEntryParams{Id: row, ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch})
 	if err != nil || icon == nil || !strings.HasPrefix(*icon, "data:image/png;base64,") {
 		return fmt.Errorf("screenshot source icon: %v", err)
