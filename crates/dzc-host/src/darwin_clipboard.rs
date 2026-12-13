@@ -1,5 +1,5 @@
 //! Bridges Host copy requests to the Darwin helper's main thread.
-use crate::{HostActions, wire::WireErrorCode};
+use crate::{wire::WireErrorCode, HostActions};
 use dzc_core::{
     api::RuntimeSnapshot,
     ports::{ClipboardAuthorization, ClipboardPayload},
@@ -8,13 +8,12 @@ use dzc_platform::{
     darwin_clipboard::MainThreadClipboard,
     file_exports::{self, PrivateFileExport},
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::{
     io,
     sync::{
-        Arc,
         atomic::{AtomicU64, Ordering},
-        mpsc as reply,
+        mpsc as reply, Arc, Mutex,
     },
     thread::{self, ThreadId},
 };
@@ -30,10 +29,33 @@ struct ClipboardRequest {
     completed: reply::SyncSender<Result<(), WireErrorCode>>,
 }
 
+// Only the pasteboard change count crosses threads. A privacy transition
+// retires the previous count even if it happens between two capture ticks.
+#[derive(Clone, Copy, Default)]
+struct CaptureBoundary {
+    epoch: u64,
+    selection: Option<isize>,
+}
+
+impl CaptureBoundary {
+    fn advance(&mut self, epoch: u64) {
+        if epoch > self.epoch {
+            self.epoch = epoch;
+            self.selection = None;
+        }
+    }
+
+    fn record(&mut self, epoch: u64, selection: isize) {
+        if self.epoch == epoch && self.selection.is_none() {
+            self.selection = Some(selection);
+        }
+    }
+}
+
 struct ClipboardActions {
     writes: mpsc::Sender<ClipboardRequest>,
     main_thread: ThreadId,
-    privacy_epoch: Arc<AtomicU64>,
+    boundary: Arc<Mutex<CaptureBoundary>>,
     revocation: Arc<AtomicU64>,
 }
 
@@ -44,7 +66,7 @@ pub struct DarwinClipboardPump {
     writes: mpsc::Receiver<ClipboardRequest>,
     owned_selection: Option<isize>,
     private: Option<PrivateSelection>,
-    privacy_epoch: Arc<AtomicU64>,
+    boundary: Arc<Mutex<CaptureBoundary>>,
     revocation: Arc<AtomicU64>,
 }
 
@@ -64,7 +86,7 @@ impl DarwinClipboardPump {
     pub fn open() -> io::Result<(Self, Arc<dyn HostActions>)> {
         let clipboard = MainThreadClipboard::open()?;
         let (sender, writes) = mpsc::channel(1);
-        let privacy_epoch = Arc::new(AtomicU64::new(0));
+        let boundary = Arc::new(Mutex::new(CaptureBoundary::default()));
         let revocation = Arc::new(AtomicU64::new(0));
         Ok((
             Self {
@@ -73,12 +95,12 @@ impl DarwinClipboardPump {
                 owned_selection: None,
                 private: None,
                 revocation: revocation.clone(),
-                privacy_epoch: privacy_epoch.clone(),
+                boundary: boundary.clone(),
             },
             Arc::new(ClipboardActions {
                 writes: sender,
                 main_thread: thread::current().id(),
-                privacy_epoch,
+                boundary,
                 revocation,
             }),
         ))
@@ -92,12 +114,15 @@ impl DarwinClipboardPump {
         self.owned_selection == Some(selection)
     }
 
-    pub(crate) fn privacy_epoch(&self) -> u64 {
-        self.privacy_epoch.load(Ordering::Acquire)
+    pub(crate) fn capture_boundary(&self) -> Option<(u64, Option<isize>)> {
+        let boundary = self.boundary.lock().ok()?;
+        Some((boundary.epoch, boundary.selection))
     }
 
     pub(crate) fn observe_privacy_epoch(&self, epoch: u64) {
-        self.privacy_epoch.fetch_max(epoch, Ordering::AcqRel);
+        if let Ok(mut boundary) = self.boundary.lock() {
+            boundary.advance(epoch);
+        }
     }
 
     fn clear_private(&mut self) {
@@ -228,8 +253,26 @@ impl HostActions for ClipboardActions {
     }
 
     fn privacy_changed(&self, snapshot: &RuntimeSnapshot) {
-        self.privacy_epoch
-            .fetch_max(snapshot.privacy_epoch, Ordering::AcqRel);
+        if let Ok(mut boundary) = self.boundary.lock() {
+            boundary.advance(snapshot.privacy_epoch);
+        }
+    }
+
+    fn prepare_capture_before_reply(&self) {
+        // A user can copy immediately after a successful resume. Sampling
+        // only on the next 150 ms tick would discard this first new copy.
+        // The server runs the hook on the main thread after worker dispatch.
+        let epoch = match self.boundary.lock() {
+            Ok(boundary) if boundary.selection.is_none() => boundary.epoch,
+            _ => return,
+        };
+        let Ok(clipboard) = MainThreadClipboard::open() else {
+            return;
+        };
+        let selection = clipboard.change_count();
+        if let Ok(mut boundary) = self.boundary.lock() {
+            boundary.record(epoch, selection);
+        }
     }
 
     fn stop_helpers(&self) -> Result<(), WireErrorCode> {
@@ -255,5 +298,26 @@ impl ClipboardActions {
             })
             .map_err(|_| WireErrorCode::Unavailable)?;
         result.recv().map_err(|_| WireErrorCode::Unavailable)?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reply_marks_the_selection_once_for_its_own_epoch() {
+        let mut boundary = CaptureBoundary::default();
+        boundary.advance(3);
+        boundary.record(3, 15);
+        boundary.advance(3);
+        boundary.record(3, 16);
+        assert_eq!(boundary.selection, Some(15));
+        boundary.advance(4);
+        boundary.record(3, 17);
+        assert_eq!(boundary.selection, None);
+        boundary.record(4, 18);
+        boundary.advance(3);
+        assert_eq!(boundary.selection, Some(18));
     }
 }

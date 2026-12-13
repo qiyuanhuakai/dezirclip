@@ -31,6 +31,8 @@ pub trait HostActions: Send + Sync {
     fn revoke_private_exports(&self) -> Result<(), WireErrorCode>;
     fn queue_changed(&self, _count: usize) {}
     fn privacy_changed(&self, _snapshot: &api::RuntimeSnapshot) {}
+    #[cfg(target_os = "macos")]
+    fn prepare_capture_before_reply(&self) {}
 }
 
 impl Host {

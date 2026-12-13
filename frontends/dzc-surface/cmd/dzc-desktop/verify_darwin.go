@@ -298,6 +298,11 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err := verifyDarwinQueue(ctx, n, state); err != nil {
 		return err
 	}
+	current, err = n.library.Status(ctx)
+	if err != nil {
+		return err
+	}
+	state = current.State
 	for _, action := range []string{"installed-apps", "default-apps"} {
 		raw, err := client.PackageTool(ctx, action)
 		if err != nil || len(raw) <= 2 {
@@ -557,9 +562,28 @@ func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.Runtim
 	if err != nil || status.Count != 0 || !status.Preferences.Sequential || status.Preferences.PasteMethod != "cmd_v" {
 		return fmt.Errorf("initial queue status: %v", err)
 	}
-	copy := exec.CommandContext(ctx, "/usr/bin/pbcopy")
-	copy.Stdin = strings.NewReader("DezirClip queue sample")
-	if err := copy.Run(); err != nil {
+	put := func(text string) error {
+		cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")
+		cmd.Stdin = strings.NewReader(text)
+		return cmd.Run()
+	}
+	const private = "DezirClip excluded queue sample"
+	const first = "DezirClip first copy after resume"
+	// Do not wait for a sampling tick between the resume ACK and pbcopy.
+	// The content from privacy mode must be skipped, but this new copy
+	// must enter both history and the sequential queue exactly once.
+	if _, err := n.library.SetPrivacy(ctx, protocol.PrivacySetParams{Active: true}); err != nil {
+		return err
+	}
+	if err := put(private); err != nil {
+		return err
+	}
+	resumed, err := n.library.SetPrivacy(ctx, protocol.PrivacySetParams{})
+	if err != nil {
+		return err
+	}
+	scope.ExpectedEpoch = resumed.State.PrivacyEpoch
+	if err := put(first); err != nil {
 		return err
 	}
 	for attempts := 0; attempts < 60 && status.Count == 0; attempts++ {
@@ -571,6 +595,14 @@ func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.Runtim
 	if status.Count != 1 {
 		return fmt.Errorf("expected one item queued, got %d", status.Count)
 	}
+	history := &History{actions: n.library.owner}
+	if page, err := history.List(ctx, private, 0); err != nil || len(page.Rows) != 0 {
+		return fmt.Errorf("private content visible after resume: %v", err)
+	}
+	if page, err := history.List(ctx, first, 0); err != nil || len(page.Rows) != 1 || page.Rows[0].Preview != first {
+		return fmt.Errorf("first copy missing or duplicated after resume: %v", err)
+	}
+	fmt.Println("verified first copy after privacy resume without recording private content")
 	unbound := "00000000-0000-4000-8000-000000000000"
 	var step protocol.QueueStepResult
 	err = n.library.owner.DesktopCall(ctx, protocol.MethodDesktopQueueNext, protocol.QueueNextParams{

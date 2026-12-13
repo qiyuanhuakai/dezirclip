@@ -1,13 +1,13 @@
 //! Sample only changed pasteboard selections and commit through Core's capture policy.
-use crate::{Host, HostLifecycle, darwin_clipboard::DarwinClipboardPump, router::now_ms, wire::*};
+use crate::{darwin_clipboard::DarwinClipboardPump, router::now_ms, wire::*, Host, HostLifecycle};
 use dzc_core::capture::{
     CaptureContext, CaptureEngine, CaptureEvent, CaptureFrame, CaptureOutcome, CaptureSkip,
     CaptureSource, EventSink,
 };
 use dzc_platform::ipc::CaptureLease;
 use std::sync::{
-    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
 };
 use tokio::task::JoinHandle;
 
@@ -192,10 +192,12 @@ impl DarwinCapture {
         if !self.owner.capture_active() {
             return;
         }
+        let Some((epoch, baseline)) = pump.capture_boundary() else {
+            return;
+        };
         let clipboard = pump.native_clipboard();
         let selection = clipboard.change_count();
-        let epoch = pump.privacy_epoch();
-        if !self.selection_is_ready(selection, epoch, pump.owns_selection(selection)) {
+        if !self.selection_is_ready(selection, epoch, baseline, pump.owns_selection(selection)) {
             return;
         }
         // A copy request may hold this guard while it awaits the main thread.
@@ -295,9 +297,20 @@ impl DarwinCapture {
         }));
     }
 
-    fn selection_is_ready(&mut self, selection: isize, epoch: u64, owned: bool) -> bool {
-        if self.epoch != epoch || owned {
+    fn selection_is_ready(
+        &mut self,
+        selection: isize,
+        epoch: u64,
+        baseline: Option<isize>,
+        owned: bool,
+    ) -> bool {
+        if self.epoch != epoch {
             self.epoch = epoch;
+            // A selection present when privacy changed is never eligible.
+            // Without a confirmed count, skip this first sample as before.
+            self.selection = baseline.unwrap_or(selection);
+        }
+        if owned {
             self.selection = selection;
             return false;
         }
@@ -361,17 +374,23 @@ mod tests {
             })),
         };
 
-        assert!(!capture.selection_is_ready(11, 4, false));
-        assert!(!capture.selection_is_ready(12, 4, false));
+        assert!(!capture.selection_is_ready(11, 4, None, false));
+        assert!(!capture.selection_is_ready(12, 4, None, false));
         assert_eq!(capture.selection, 10);
         complete.send(()).unwrap();
         capture.pending.as_mut().unwrap().await.unwrap();
-        assert!(capture.selection_is_ready(12, 4, false));
+        assert!(capture.selection_is_ready(12, 4, None, false));
 
-        assert!(!capture.selection_is_ready(13, 4, true));
-        assert!(!capture.selection_is_ready(13, 4, false));
-        assert!(!capture.selection_is_ready(14, 5, false));
-        assert!(!capture.selection_is_ready(14, 5, false));
-        assert!(capture.selection_is_ready(15, 5, false));
+        assert!(!capture.selection_is_ready(13, 4, None, true));
+        assert!(!capture.selection_is_ready(13, 4, None, false));
+        assert!(!capture.selection_is_ready(14, 5, None, false));
+        assert!(!capture.selection_is_ready(14, 5, None, false));
+        assert!(capture.selection_is_ready(15, 5, None, false));
+
+        // No sampling tick occurred between privacy changing and the copy.
+        assert!(!capture.selection_is_ready(16, 6, Some(16), false));
+        assert!(capture.selection_is_ready(18, 7, Some(17), false));
+        assert_eq!(capture.selection, 17);
+        assert!(!capture.selection_is_ready(19, 8, Some(18), true));
     }
 }
