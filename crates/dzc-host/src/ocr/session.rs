@@ -268,10 +268,9 @@ mod tests {
                 now_ms().unwrap(),
             )
             .unwrap();
-        assert!(
-            host.commit_session_ocr(&row, &ticket, "done", Some("old".into()))
-                .is_err()
-        );
+        assert!(host
+            .commit_session_ocr(&row, &ticket, "done", Some("old".into()))
+            .is_err());
         assert!(host.session_image(row.id).unwrap().ocr_text.is_none());
         host.session.lock().unwrap().clear();
         assert_eq!(

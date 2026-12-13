@@ -103,7 +103,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		return objc.ID(objc.GetClass("NSRunningApplication")).Send(
 			objc.RegisterName("runningApplicationWithProcessIdentifier:"), int32(pid))
 	}
-	if err := wait("external AppKit editor active after showing history", func() bool {
+	activateEditor := func() bool {
 		target := editor()
 		if target != 0 && objc.Send[bool](target, objc.RegisterName("isActive")) && !n.window.IsFocused() {
 			return true
@@ -115,7 +115,8 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			target.Send(objc.RegisterName("activateWithOptions:"), uintptr(0))
 		}
 		return false
-	}); err != nil {
+	}
+	if err := wait("external AppKit editor active after showing history", activateEditor); err != nil {
 		return err
 	}
 	// Dispatch only once, through the non-activating panel's AppKit content.
@@ -254,9 +255,15 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}); err != nil {
 		return err
 	}
+	if err := wait("editor active before quick paste", activateEditor); err != nil {
+		return err
+	}
 	selection, err = host.BeginQuickPaste(ctx, selection.State)
 	if err != nil {
 		return err
+	}
+	if manual := selection.ManualCopy != nil && *selection.ManualCopy; manual == canPaste {
+		return fmt.Errorf("quick paste ticket did not reflect the active editor and paste permissions")
 	}
 	if err := host.PasteQuickSelection(ctx, selection, selection.State, selected); err != nil {
 		return fmt.Errorf("quick selection: %w", err)
@@ -265,20 +272,15 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		return fmt.Errorf("quick selection reused a consumed ticket")
 	}
 	fmt.Println("verified quick selection and rejection of a reused ticket")
-	if err := n.shell.ShowQuickPaste(ctx); err != nil {
-		return err
-	}
-	if err := wait("quick paste panel", func() bool {
-		for _, w := range mygo.Windows() {
-			if w.Title() == "DezirClip "+n.language().trayLabels()[2] && w.IsVisible() {
-				return true
-			}
+	if canPaste {
+		if err := wait("quick selection delivered once to the AppKit editor", func() bool {
+			value, err := os.ReadFile(editorResult)
+			return err == nil && string(value) == sample+sample
+		}); err != nil {
+			return err
 		}
-		return false
-	}); err != nil {
-		return err
 	}
-	if err := n.shell.ShowQuickPaste(ctx); err != nil {
+	if err := verifyQuickLayouts(ctx, n, state.PrivacyEpoch, wait); err != nil {
 		return err
 	}
 	if path := os.Getenv("DZC_TEST_SCREENSHOT"); path != "" {
@@ -350,6 +352,44 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	return wait("settings returns to history", func() bool {
 		return !n.showSettings && n.settingsUI == nil && n.list.List != nil && n.history.Count() > 0
 	})
+}
+
+func verifyQuickLayouts(ctx context.Context, n *nativeMain, epoch uint64, wait func(string, func() bool) error) error {
+	panel := func() *mygo.Window {
+		for _, w := range mygo.Windows() {
+			if w.Title() == "DezirClip "+n.language().trayLabels()[2] && w.IsVisible() {
+				return w
+			}
+		}
+		return nil
+	}
+	for _, layout := range []string{"list", "ring"} {
+		if err := n.library.SetSetting(ctx, nativeQuickPasteLayout.Key, layout, epoch); err != nil {
+			return fmt.Errorf("save quick layout %s: %w", layout, err)
+		}
+		if err := n.shell.ShowQuickPaste(ctx); err != nil {
+			return err
+		}
+		if err := wait("passive quick paste "+layout, func() bool {
+			window := panel()
+			if window == nil || !window.IsPanel() || window.IsFocused() {
+				return false
+			}
+			if layout == "ring" {
+				return !window.HasShadow() && !hasGlassMaterial(window)
+			}
+			return hasGlassMaterial(window)
+		}); err != nil {
+			return err
+		}
+		if err := n.shell.ShowQuickPaste(ctx); err != nil {
+			return err
+		}
+		if err := wait("dismiss quick paste "+layout, func() bool { return panel() == nil }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Verify the AppKit backing material, not just a saved theme identifier.

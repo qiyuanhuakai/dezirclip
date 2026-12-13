@@ -1,7 +1,7 @@
 use dzc_core::capture::CaptureSource;
 use serde::{Deserialize, Serialize};
 use std::{
-    ffi::{CStr, CString, c_char},
+    ffi::{c_char, CStr, CString},
     io,
     process::Command,
 };

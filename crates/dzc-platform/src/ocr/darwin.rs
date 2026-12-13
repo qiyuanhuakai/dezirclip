@@ -1,6 +1,6 @@
 use super::OcrError;
 use std::{
-    ffi::{CStr, c_char},
+    ffi::{c_char, CStr},
     io::Cursor,
 };
 
@@ -45,11 +45,9 @@ impl OcrService {
 mod tests {
     #[test]
     fn rejects_invalid_images_before_entering_vision() {
-        assert!(
-            super::OcrService::new()
-                .unwrap()
-                .recognize(b"invalid")
-                .is_err()
-        );
+        assert!(super::OcrService::new()
+            .unwrap()
+            .recognize(b"invalid")
+            .is_err());
     }
 }
