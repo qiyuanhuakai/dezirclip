@@ -35,14 +35,14 @@
 | `windows-performance` | 构建 Windows 比较用产物，对同一份产物执行功能验收和 ABBA 采样 |
 | `windows-crash` | 选择 `windows_crash_target=service-startup` 或 `surface`。只有 `surface` 可选 `windows_crash_build_profile=debug` |
 
-[MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-universal-<attempt>`。tag 发布通过同一工作流构建，桌面上传必须等它通过。应用只带 MyGo 和同包 Rust helper。独立 CLI 及自动更新清单仍覆盖 Windows 和 Linux 原有的四个目标。
+[MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-<arch>-<attempt>`。tag 发布通过同一工作流构建，桌面上传必须等它通过。应用只带 MyGo 和同包 Rust helper。独立 CLI 和 Tauri 保持四个目标。MyGo 更新清单另含 `darwin-x86_64` 和 `darwin-aarch64`。
 
-[打包脚本](../scripts/bundle-macos.sh) 合并 arm64 和 x86_64，先签 helper 再签应用。解压最终 ZIP 后检查签名、架构、版本和提交。macOS 26 ARM64 托管机使用临时钥匙串和独立配置启动这个应用。只有 GitHub 托管机执行会写系统剪贴板的界面验收。
+[打包脚本](../scripts/bundle-macos.sh) 在 Intel 和 Apple 芯片托管机上分别构建，先签 helper 再签应用。只读挂载 DMG 后检查签名、架构、版本和提交。使用临时钥匙串和独立配置启动 DMG 中复制出的应用。分支使用一次性签名密钥，发布任务使用正式更新密钥。Ubuntu 上传任务再读取 HFS+ 内的两个 Mach-O 和 Info.plist。只有 GitHub 托管机执行会写系统剪贴板的界面验收。
 
 - [应用内验收](../frontends/dzc-surface/cmd/dzc-desktop/verify_darwin.go) 检查系统复制、搜索、悬停和固定预览、快速粘贴、顺序队列、字体切换与应用列表。测试会在历史窗口显示后切换至[独立 AppKit 编辑器](../scripts/macos-paste-editor.swift)，向历史卡片发送窗口内的按下和释放事件。有辅助功能权限时核对编辑器实际收到的文本，再撤销目标检查手动复制。无权限时核对系统剪贴板和复制提示。顺序粘贴会在退出隐私模式后立即复制，确认第一条新内容只入队一次、之前的私密内容不进入历史。快速粘贴会复核编辑器收到了几次文本、已消费的选择凭据是否被拒绝，并确认列表和双环都不抢焦点。列表需要显示主题材质，点击搜索框后应获得键盘焦点。双环不得留下整块矩形玻璃或阴影。日志会注明运行器实际走过的路径。
 - [菜单栏测试](../frontends/dzc-surface/cmd/dzc-desktop/verify_menu_darwin.go) 在应用内派发左键、右键和 Control 点击事件，核对简中、繁中、英文及跟随系统时的五项菜单标题，在图标重建前后分别通过可见的状态栏按钮隐藏和重新显示窗口，并从重建后的原生菜单执行「设置」项，核对窗口焦点和八个设置分区。
 - 截图样件由 AppKit 在内存中绘制。验收覆盖图片投递、原始授权过期后的拒绝、内存与持久历史中的自动和手动 Vision 识别、复制结果、来源图标、拖放文件及撤回导出权限。
-- 临时签名不包含 Developer ID 身份或 Apple 公证。此作业不覆盖 Intel 运行、macOS 13 实跑、真实屏幕取景、实体鼠标或首次授权弹窗。
+- 临时签名不包含 Developer ID 身份或 Apple 公证。此作业不覆盖 macOS 13 实跑、真实屏幕取景、实体鼠标或首次授权弹窗。
 
 Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正式 Rust helper 与 macOS 托管任务实际运行的二进制相同。随附回执记录提交、运行次数、系统版本、目标版本和每个文件的 SHA-256。复验可用 `ditto -x -k DezirClipHostProduction.zip <dir>` 解包，再用 `codesign --verify --deep --strict` 和回执核对。GitHub 已停止提供 macOS 13 托管运行器，最低版本运行证据来自实际 macOS 13 主机。 [GitHub runner 退役公告](https://github.com/actions/runner-images/issues/13046)
 
@@ -167,15 +167,15 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 | MyGo rpm | x86_64/aarch64，各带 `.sig` | 4 |
 | standalone CLI | 四目标 archive，各带 `.sha256` | 8 |
 | Arch Linux x86_64 | Tauri 和 MyGo 各有一个 pacman 包和一个 AUR 配方归档 | 4 |
-| MyGo macOS | Universal `.app.zip`，手动安装 | 1 |
-| 合计 | 33 个桌面文件 + 8 个 standalone 文件 + 4 个 Arch 文件 | **45** |
+| MyGo macOS | Intel / Apple 芯片各一个 DMG 和对应 `.sig` | 4 |
+| 合计 | 36 个桌面文件 + 8 个 standalone 文件 + 4 个 Arch 文件 | **48** |
 
-含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，引入 macOS 构建前的发布目录接受 44 项产品资产。包含 macOS 构建的运行必须提供 45 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
+含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，引入 macOS 构建前的发布目录接受 44 项产品资产。原 Universal ZIP 运行提供 45 项产品资产。双 DMG 运行必须提供 48 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
 
 ### 在封存前保留合格的预览版草稿
 
 需要独立复核时，用标题恰为 `review-before-seal` 的附注预览标签。普通标签和稳定版仍自动发布。工作流从 GitHub 远程标签对象读首行并核对目标提交。检出步骤有时会把本地标签直接指向提交，不能用它判断附注内容。
-原工作流照常验证源码、构建、签名、上传和运行验收。只有封存与公开任务会暂停。检查原 attempt 已成功、两项确实跳过，草稿仍未公开且已上传 45 个产品资产（含 macOS）。
+原工作流照常验证源码、构建、签名、上传和运行验收。只有封存与公开任务会暂停。检查原 attempt 已成功、两项确实跳过，草稿仍未公开且已上传对应版本的完整产品资产（双 DMG 为 48 项）。
 使用 `gh workflow run release.yml --ref master -f mode=resume-dual-draft -f tag=<原标签> -f release-run-id=<原运行号> -f release-run-attempt=<原尝试号>`。原始前置失败时不得恢复。
 
 手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存上传附件后被取消或失败，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。该路径要求原源码、产品及运行验收全部成功。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
@@ -235,7 +235,7 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
 | 组件和桌面验收 | [当前完成表](architecture-remaining-work.md#当前完成表2026-12-13北京时间)区分本次标签的验证、历史平台证据和本轮取消的性能对照。 |
 
-源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。含 macOS 的产品目录包含 45 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
+源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。双 DMG 产品目录包含 48 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
 
 手动 `replay-windows-arm64` 使用托管 ARM64 Windows 重放两套公开签名安装包从
 `v0.2.0` 到 `v0.3.0-alpha.6` 的安装、升级、启动、重装和卸载，并核对旧数据。

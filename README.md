@@ -25,7 +25,7 @@ Open **Settings → Appearance → Language** to choose English, 简体, 繁體,
 | Download name | Contains `MyGo`. Arch package `dezirclip-mygo-bin` | Starts with `DezirClip` without `MyGo`. Arch package `dezirclip-bin` |
 | Windows | x64 and ARM64 NSIS installers | x64 and ARM64 NSIS installers |
 | Linux | x64 and ARM64 AppImage, DEB, and RPM | x64 and ARM64 AppImage, DEB, and RPM |
-| macOS | Universal preview for Apple silicon and Intel | Unavailable |
+| macOS | Separate DMGs for Apple silicon and Intel | Unavailable |
 
 The screenshots show the same theme and sample data. Both editions use the same local history for your account. You only need to install one.
 
@@ -36,7 +36,7 @@ Choose the stable release for everyday use, or a **Pre-release** to try new feat
 | System | Download | Installation |
 | --- | --- | --- |
 | Windows | `setup.exe` for your processor | Run the installer and follow the prompts. |
-| macOS | `DezirClip-MyGo_<version>_universal.app.zip` | Unzip it and drag `DezirClip.app` to Applications. Quit the app before replacing it to update. |
+| macOS | `*_aarch64.dmg` for Apple silicon or `*_x86_64.dmg` for Intel | Open the DMG, drag `DezirClip.app` to Applications, eject the disk image and launch the installed app. |
 | Debian, Ubuntu, and derivatives | `.deb` | Open in Software Center or run `sudo apt install ./package.deb` with the downloaded filename. |
 | Fedora, openSUSE, and other RPM distributions | `.rpm` | Use your distribution's software center or package manager. |
 | Other compatible Linux distributions | `.AppImage` | Make the file executable and launch it. If it fails to mount, check FUSE or use a distribution package. |
@@ -52,7 +52,7 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 - **Linux Tauri** requires GTK 3 and WebKitGTK 4.1.
 - **Linux MyGo Native** builds using MyGo `v1.0.0-beta.2` require **GTK 4.14 or later**. The default GTK versions in Ubuntu 22.04 and Debian 12 are too old. Check the release notes for older builds.
 - **Linux desktop packages** are built on Ubuntu 24.04. See [standalone CLI compatibility](./docs/dzc-standalone.md) for the separate `dzc` requirements.
-- **macOS** targets macOS 13 and later. Startup has been tested on Apple silicon with macOS 26. Intel and macOS 13 still need testing on hardware. The preview is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it.
+- **macOS** targets macOS 13 and later. macOS 13 still needs testing on hardware. The preview is ad hoc signed and has not been notarized by Apple. Gatekeeper may block it.
 - **Other platforms** have no mobile or 32-bit packages.
 
 ### Using DezirClip on macOS
@@ -64,7 +64,11 @@ These controls are available in the MyGo Native preview starting with v0.3.0-bet
 - **Preview and reuse** entries by hovering over a card or pinning its preview. Quick Paste offers a list and a two-ring layout. Change its layout and shortcut in **Settings → Tools**.
 - **Capture a region or the main display** from Tools. Allow Screen Recording when prompted. Apple Vision recognizes text locally, including images kept only in memory. Clipboard formats include text, HTML with a text alternative, PNG, JPEG, TIFF and local file URLs.
 
-You may see a Keychain prompt at first launch. Closing the window keeps capture running. If the app exclusion list contains any entries, automatic capture pauses because the clipboard cannot reliably identify its writer. Clear the list only if you want to resume recording from all apps. To update, quit DezirClip and replace the app in Applications.
+You may see a Keychain prompt at first launch. Closing the window keeps capture running. If the app exclusion list contains any entries, automatic capture pauses because the clipboard cannot reliably identify its writer. Clear the list only if you want to resume recording from all apps. Liquid Glass uses the system glass material on macOS 26 and falls back to system blur on earlier releases.
+
+When upgrading from beta.13 or an older ZIP build, quit the app and replace it manually once. The DMG builds support automatic checks and confirmed installation in Settings → About. Install in a writable `/Applications` or `~/Applications` folder before updating.
+
+If the history key is unavailable after updating, keep the original data folder and login keychain. Check that the macOS prompt names `dzc-darwin-host` and `org.dezirclip.history-key.v1`. Choose Always Allow only if you trust this build. If you moved the original data, quit the app, back up both folders separately and restore the entire original `~/Library/Application Support/DezirClip` folder. Keep files from different histories separate.
 
 ### Linux X11 and Wayland
 

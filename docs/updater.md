@@ -8,7 +8,11 @@
 
 身份采集、Windows 升级、AppImage 候选和 helper 均从同一份受版本控制的 `package.json` 获取候选版本。旧版升级基线的包哈希、源码和 schema 是独立的历史身份约束，不随版本脚本重写；增加新基线仍须绑定真实已发布制品。
 
-桌面更新使用官方 Tauri 2 Updater。v0.2 的首批原位更新制品仅包含 Windows NSIS 和 Linux AppImage，支持 x86_64 与 aarch64。`dzc-core`、独立 CLI、MCP 和捕获服务不因此联网，也不增加后台进程。P1-A 提供后端与发布门槛，P1-C 在“设置 → 关于 → 软件更新”接入自动检查偏好、通道、手动检查及确认安装界面。
+MyGo macOS 在设置中自动检查或手动检查更新，用户确认后安装。Stable 和 Preview 复用 Windows / Linux 的 GitHub 索引与更新公钥。旧索引若没有任何 Darwin 条目视为 macOS 尚未发布，缺一个架构则拒绝。下载目标限当前架构的 `DezirClip-MyGo_<version>_<arch>.dmg`，校验签名、受信任版本和文件名后才只读挂载。安装前会核对应用标识、版本、代码签名和主程序与 helper 的架构。
+
+应用从有写入权限的 `/Applications` 或 `~/Applications` 运行时可以更新。旧 Host 释放配置锁后，在同一文件系统原子交换应用目录。新窗口确认显示后清理旧版，启动提前失败则恢复原版。启动超时仍保留旧包，避免与可能已运行的新进程争用历史库。临时签名的 helper 变更时，钥匙串可能要求用户重新授权。未授权时保留原历史库，后台读取继续禁止弹出钥匙串界面。
+
+Tauri 桌面更新使用官方 Tauri 2 Updater。v0.2 的首批原位更新制品仅包含 Windows NSIS 和 Linux AppImage，支持 x86_64 与 aarch64。`dzc-core`、独立 CLI、MCP 和捕获服务不因此联网，也不增加后台进程。P1-A 提供后端与发布门槛，P1-C 在“设置 → 关于 → 软件更新”接入自动检查偏好、通道、手动检查及确认安装界面。
 
 四个平台同时提供 Tauri 与 MyGo Native。两个桌面共用 Stable 和 Preview 索引以及签名公钥，并使用各自的制品映射。Tauri 使用 `platforms`，MyGo Native 使用 `mygo_platforms`。MyGo 在本机用 Rust CLI 比较版本和筛选架构，安装前由 Go 核对完整制品、版本和文件名的签名。只有用户确认后才安装并重启。已经安装的旧版 MyGo 可先从发布页手动覆盖安装一次。
 

@@ -23,7 +23,7 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 | 下载时怎么认 | 文件名含 `MyGo`，Arch 包名为 `dezirclip-mygo-bin` | 文件名为 `DezirClip`，Arch 包名为 `dezirclip-bin` |
 | Windows | x64、ARM64 的 NSIS 安装包 | x64、ARM64 的 NSIS 安装包 |
 | Linux | x64、ARM64 的 AppImage、DEB 和 RPM | x64、ARM64 的 AppImage、DEB 和 RPM |
-| macOS | Universal 应用，含 Apple 芯片和 Intel 两种架构 | 暂未提供 |
+| macOS | Apple 芯片和 Intel 各有一个 DMG | 暂未提供 |
 
 上图使用同一主题和示例数据。两个版本都可以访问当前系统用户的同一份本地剪贴板历史。选择一个适合系统环境的版本安装即可。
 
@@ -34,7 +34,7 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 | 系统 | 下载内容 | 安装方式 |
 | --- | --- | --- |
 | Windows | 对应架构的 `setup.exe` | 双击运行安装向导 |
-| macOS | `DezirClip-MyGo_<版本>_universal.app.zip` | 解压后将 `DezirClip.app` 拖入「应用程序」。更新时退出应用并替换旧版。 |
+| macOS | Apple 芯片选 `*_aarch64.dmg`，Intel 选 `*_x86_64.dmg` | 打开 DMG，将 `DezirClip.app` 拖入「应用程序」，推出磁盘映像后启动。 |
 | Debian、Ubuntu 及衍生版 | `.deb` | 用软件中心打开，或运行 `sudo apt install ./下载的文件.deb` |
 | Fedora、openSUSE 等 RPM 发行版 | `.rpm` | 用发行版的软件中心或包管理器安装 |
 | 其他兼容的 Linux 发行版 | `.AppImage` | 赋予执行权限后运行。无法挂载时检查 FUSE，或改用对应的发行版安装包。 |
@@ -50,7 +50,7 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 - **Linux Tauri** 需要 GTK 3 和 WebKitGTK 4.1。
 - **Linux MyGo Native** 在采用 MyGO `v1.0.0-beta.2` 的版本中需要 **GTK 4.14 或更高版本**。Ubuntu 22.04、Debian 12 的默认 GTK 低于这个要求。安装旧版时请查看对应版本的发布说明。
 - **发行版基线** Linux 桌面包基于 Ubuntu 24.04 构建。独立 `dzc` 的 Linux 兼容范围单独列在 CLI 安装指南中。 [独立 CLI 兼容性](./docs/dzc-standalone.md)
-- **macOS** 编译目标为 macOS 13 及以上。已在 macOS 26 的 Apple 芯片环境验证启动。Intel 与最低系统版本仍待实机验证。预览包使用临时签名，未经 Apple 公证，系统可能阻止打开。
+- **macOS** 编译目标为 macOS 13 及以上。macOS 13 仍待实机验证。预览包使用临时签名，未经 Apple 公证，系统可能阻止打开。
 - **其他平台** 暂无移动端和 32 位系统安装包。
 
 ### macOS 使用说明
@@ -62,7 +62,11 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 - **预览与快速粘贴**　悬停卡片可查看详情，也可以固定预览。快速粘贴支持列表和双环，在「设置 → 工具」中切换布局和快捷键。
 - **截图与文字识别**　在「工具」中截取选区或主屏幕，按提示允许屏幕录制。Apple Vision 在本机识别图片文字，仅保存在内存里的图片也能识别。剪贴板支持文本、带纯文本的 HTML、PNG、JPEG、TIFF 和本地文件地址。
 
-首次启动时可能出现钥匙串访问提示。关闭窗口后应用会继续记录剪贴板。由于系统无法可靠确认剪贴板来源，应用排除列表非空时会暂停自动记录。仅在希望恢复记录所有应用时清空此列表。更新时请退出 DezirClip 并替换「应用程序」中的旧版。
+首次启动时可能出现钥匙串访问提示。关闭窗口后应用会继续记录剪贴板。由于系统无法可靠确认剪贴板来源，应用排除列表非空时会暂停自动记录。仅在希望恢复记录所有应用时清空此列表。液态玻璃主题在 macOS 26 上使用系统玻璃材质，旧系统回退到系统模糊效果。
+
+从 beta.13 及更早的 ZIP 版升级时，先退出应用并手动替换一次。DMG 版在「设置 → 关于」中支持自动检查和确认安装。请使用可写的 `/Applications` 或 `~/Applications` 目录，不要从挂载的 DMG 内更新。
+
+更新后若提示无法读取历史密钥，请保留原数据目录和登录钥匙串。核对系统提示中的 `dzc-darwin-host` 和 `org.dezirclip.history-key.v1`，信任当前版本后选择「始终允许」。若已将旧数据移出，请退出应用，分别备份新旧目录后恢复原来的完整 `~/Library/Application Support/DezirClip` 目录。不要混用两份历史库的文件。
 
 ### Linux X11 与 Wayland
 
