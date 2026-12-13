@@ -8,6 +8,8 @@ struct ActiveLease {
 }
 const MAX_TOTAL: usize = 32 * 1024 * 1024;
 pub(crate) struct Exports {
+    #[cfg(target_os = "macos")]
+    guard: Option<crate::darwin_export::Owner>,
     #[cfg(target_os = "windows")]
     guardian: Option<crate::export_guard::Guardian>,
     handles: Vec<File>,
@@ -21,6 +23,8 @@ impl Exports {
         Self {
             #[cfg(target_os = "windows")]
             guardian: None,
+            #[cfg(target_os = "macos")]
+            guard: None,
             handles: Vec::new(),
             paths: Vec::new(),
             directory: None,
@@ -34,7 +38,7 @@ impl Exports {
         Self::create_with_access(files, false)
     }
     fn attachment(files: Vec<ClipboardFile>) -> Result<Self, String> {
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         { Self::create_with_access(files, false) }
         #[cfg(target_os = "windows")]
         {
@@ -56,6 +60,12 @@ impl Exports {
     fn create_with_access(files: Vec<ClipboardFile>, writable: bool) -> Result<Self, String> {
         validate_files(&files)?;
         let mut exports = Self::empty();
+        #[cfg(target_os = "macos")]
+        {
+            let (owner,path) = crate::darwin_export::Owner::start().map_err(|_| "PrivateExportRejected")?;
+            exports.directory = Some(path);
+            exports.guard = Some(owner);
+        }
         #[cfg(target_os = "windows")]
         {
             let directory =
@@ -79,6 +89,17 @@ impl Exports {
                 let handle = unsafe { File::from_raw_fd(fd) };
                 let path = String::new();
                 (handle, path)
+            };
+            #[cfg(target_os = "macos")]
+            let (handle, path) = {
+                use std::os::unix::fs::{DirBuilderExt,OpenOptionsExt};
+                let directory = exports.directory.as_ref().ok_or("PrivateExportRejected")?.join(index.to_string());
+                std::fs::DirBuilder::new().mode(0o700).create(&directory).map_err(|_| "PrivateExportRejected")?;
+                let path = directory.join(&file.name);
+                let handle=std::fs::OpenOptions::new().read(true).write(true).create_new(true)
+                    .mode(if writable {0o600}else{0o400}).custom_flags(libc::O_NOFOLLOW)
+                    .open(&path).map_err(|_|"PrivateExportRejected")?;
+                (handle,path.to_str().ok_or("PrivateExportRejected")?.to_owned())
             };
             #[cfg(target_os = "windows")]
             let (handle, path) = {
@@ -223,7 +244,7 @@ impl Exports {
         let mut bytes = vec![0; size as usize];
         let mut offset = 0usize;
         while offset < bytes.len() {
-            #[cfg(target_os = "linux")]
+            #[cfg(unix)]
             let count = {
                 use std::os::unix::fs::FileExt;
                 file.read_at(&mut bytes[offset..], offset as u64)
@@ -567,6 +588,7 @@ fn close_exports(lease: &mut Option<Exports>) -> Result<(), String> {
 pub(crate) fn revoke() -> Result<(), String> {
     revoke_matching(false)
 }
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn revoke_clipboard() -> Result<(), String> {
     revoke_matching(true)
 }

@@ -11,6 +11,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The export watcher is a child of the Host executable itself, never the
+/// launcher. It has no profile, grants, endpoint, or paths from its parent.
+pub fn require_export_owner() -> io::Result<()> {
+    let pid = unsafe { libc::getppid() };
+    let exe = fs::canonicalize(std::env::current_exe()?)?;
+    if pid <= 1
+        || parent_executable(pid)? != exe
+        || !exe.ends_with("Contents/Helpers/dzc-darwin-host")
+        || unsafe { libc::getppid() } != pid
+    {
+        return Err(denied("invalid export parent"));
+    }
+    Ok(())
+}
+
 pub fn require_bundled_launcher() -> io::Result<()> {
     for descriptor in [libc::STDIN_FILENO, libc::STDOUT_FILENO] {
         let mut metadata = MaybeUninit::<libc::stat>::uninit();

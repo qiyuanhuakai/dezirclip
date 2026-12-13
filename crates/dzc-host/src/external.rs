@@ -7,7 +7,7 @@ use dzc_core::api::{
     CaptureTicket, ClipboardEntry, HistoryService, PrivacyAccessIntent, PrivacyReadPermit,
     SensitiveAccess,
 };
-use dzc_platform::runtime::PrivateFileExport;
+use dzc_platform::file_exports::PrivateFileExport;
 use dzc_protocol::wire::{EventData, EventKind, ExternalOpenParams, WireErrorCode};
 use std::{
     sync::{
@@ -229,7 +229,7 @@ fn launch_entry(
         history.external_files_authorized(row.id, permit, now_ms()?)
     }
     .map_err(privacy_error)?;
-    let lease = dzc_platform::runtime::private_file_export(export)
+    let lease = dzc_platform::file_exports::private_file_export(export)
         .map_err(|_| WireErrorCode::Unavailable)?;
     let path = lease
         .paths()

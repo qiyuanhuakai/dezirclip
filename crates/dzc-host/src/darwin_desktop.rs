@@ -27,7 +27,8 @@ pub async fn serve_darwin_desktop(
         tokio::select! {
             result = &mut server => break result,
             true = clipboard.process_next_write() => {},
-            _ = interval.tick(), if capture.is_some() && drain.is_none() => {
+            _ = interval.tick(), if drain.is_none() => {
+                clipboard.expire_private();
                 if let Some(capture) = &mut capture {
                     capture.sample(&host, &clipboard);
                 }

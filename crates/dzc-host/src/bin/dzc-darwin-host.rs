@@ -20,6 +20,10 @@ fn main() -> std::io::Result<()> {
 
     let mut args = std::env::args_os().skip(1);
     let first = args.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new("--own-exports")) && args.len() == 0 {
+        dzc_platform::darwin_launcher::require_export_owner()?;
+        return dzc_platform::darwin_export::watch();
+    }
     if first.as_deref() == Some(std::ffi::OsStr::new("desktop-tools")) {
         require_bundled_launcher()?;
         let action = args.next();

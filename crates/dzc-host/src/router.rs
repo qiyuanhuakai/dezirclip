@@ -79,7 +79,6 @@ pub struct Host {
     font_scan: Mutex<()>,
     pub(crate) background_read: Mutex<()>,
     application_selection: Mutex<()>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) external: crate::external::ExternalEdits,
     stopped: AtomicBool,
     pub(crate) snapshots: crate::desktop::Snapshots,
@@ -144,7 +143,7 @@ impl Host {
             #[cfg(any(target_os = "linux", target_os = "windows"))] font_scan: Mutex::new(()),
             background_read: Mutex::new(()),
             application_selection: Mutex::new(()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] external: crate::external::ExternalEdits::new(_owner.clone()),
+            external: crate::external::ExternalEdits::new(_owner.clone()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] hotkey: Mutex::new(None),
             #[cfg(any(target_os = "linux", target_os = "windows"))] recording: Default::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))] queue: Default::default(),
@@ -447,13 +446,10 @@ impl Host {
                 }
                 methods.push("desktop.appearance.background");
                 methods.extend(["desktop.applications.select", "desktop.history.source_icon"]);
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.history.open");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.history.share");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.files.drag");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.actions.can_copy() { methods.push("desktop.files.drop"); }
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardCopy) && self.can_record_without_clipboard() {
@@ -757,7 +753,6 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("capture_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHistoryOpen => {
                 self.open_history_item(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed: true })
@@ -767,7 +762,6 @@ impl Host {
                 let performed = self.share_history_item(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrop => {
                 self.drop_files(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed: true })
@@ -779,7 +773,6 @@ impl Host {
             }
             #[cfg(not(target_os = "linux"))]
             Method::DesktopFilesImport => Err(WireErrorCode::UnsupportedCapability),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrag => result("FileDragResult", self.drag_files(session, params(request.params)?)?),
             Method::DesktopApplicationsSelect => {
                 let input: ApplicationSelection = params(request.params)?;

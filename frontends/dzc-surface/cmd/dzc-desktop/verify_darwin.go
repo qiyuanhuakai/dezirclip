@@ -246,5 +246,37 @@ func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.Runtim
 		}
 	}
 	fmt.Println("verified automatic and manual Apple Vision OCR")
+	icon, err := n.library.reader().SourceIcon(ctx, protocol.DesktopEntryParams{Id: row, ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch})
+	if err != nil || icon == nil || !strings.HasPrefix(*icon, "data:image/png;base64,") {
+		return fmt.Errorf("screenshot source icon: %v", err)
+	}
+	if err := application.DropFiles(ctx, owner, protocol.FileDropParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Paths: []string{path}}); err != nil {
+		return fmt.Errorf("file drop: %w", err)
+	}
+	paramsDrag := protocol.FileDragParams{Id: row, ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch}
+	paths, err := application.DragFilePaths(ctx, owner, paramsDrag)
+	if err != nil || len(paths) != 1 || paths[0] == path {
+		return fmt.Errorf("prepare file drag: %v", err)
+	}
+	info, err := os.Stat(paths[0])
+	if err != nil || info.Size() == 0 || info.Mode().Perm()&0077 != 0 {
+		return fmt.Errorf("invalid attachment lease: %v", err)
+	}
+	if _, err := n.library.SetPrivacy(ctx, protocol.PrivacySetParams{Active: true}); err != nil {
+		return fmt.Errorf("enter privacy: %w", err)
+	}
+	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
+		return fmt.Errorf("old attachment remains readable after privacy change")
+	}
+	if _, err := application.DragFilePaths(ctx, owner, paramsDrag); err == nil {
+		return fmt.Errorf("stale file grant survived epoch change")
+	}
+	if _, err := os.Stat(path); err != nil {
+		return fmt.Errorf("original file lost: %w", err)
+	}
+	if _, err := n.library.SetPrivacy(ctx, protocol.PrivacySetParams{}); err != nil {
+		return fmt.Errorf("leave privacy: %w", err)
+	}
+	fmt.Println("verified source icon, file drop and drag export revocation")
 	return nil
 }

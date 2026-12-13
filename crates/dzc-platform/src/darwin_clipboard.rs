@@ -8,7 +8,7 @@ use dzc_core::{
 };
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeString};
 use objc2_app_kit::{NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardWriting};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 use std::{io, marker::PhantomData, rc::Rc};
@@ -57,20 +57,50 @@ impl MainThreadClipboard {
         })
     }
 
+    /// Compose all representations and privacy markers before taking the
+    /// pasteboard, so readers cannot observe an unmarked intermediate value.
     pub fn write_payload(&mut self, payload: &ClipboardPayload) -> io::Result<isize> {
         autoreleasepool(|_| {
-            let board = &self.pasteboard;
+            let (payload, auth) = match payload {
+                ClipboardPayload::Private {
+                    payload,
+                    authorization,
+                } => (&**payload, Some(authorization)),
+                other => (other, None),
+            };
+            let make_item = || -> io::Result<Retained<NSPasteboardItem>> {
+                let item = NSPasteboardItem::new();
+                if auth.is_some() {
+                    for tag in [
+                        "org.nspasteboard.ConcealedType",
+                        "org.nspasteboard.TransientType",
+                    ] {
+                        if !item.setData_forType(&NSData::with_bytes(&[]), &NSString::from_str(tag))
+                        {
+                            return Err(io::Error::other("Cannot set pasteboard privacy markers"));
+                        }
+                    }
+                }
+                Ok(item)
+            };
             let failed = || io::Error::other("pasteboard write failed");
-            let count = match payload {
-                ClipboardPayload::Text(text) => return self.write_text_owned(text),
-                ClipboardPayload::Html { html, text } => {
-                    let count = self.write_text_owned(text)?;
-                    if !board.setData_forType(Some(&NSData::with_bytes(html.as_bytes())), unsafe {
-                        NSPasteboardTypeHTML
+            let mut items = Vec::new();
+            match payload {
+                ClipboardPayload::Text(text) | ClipboardPayload::Html { text, .. } => {
+                    let item = make_item()?;
+                    if !item.setString_forType(&NSString::from_str(text), unsafe {
+                        NSPasteboardTypeString
                     }) {
                         return Err(failed());
                     }
-                    count
+                    if let ClipboardPayload::Html { html, .. } = payload {
+                        if !item.setData_forType(&NSData::with_bytes(html.as_bytes()), unsafe {
+                            NSPasteboardTypeHTML
+                        }) {
+                            return Err(failed());
+                        }
+                    }
+                    items.push(item);
                 }
                 ClipboardPayload::Image { bytes, mime } => {
                     let kind = match mime.as_str() {
@@ -82,37 +112,53 @@ impl MainThreadClipboard {
                         "image/bmp" => "com.microsoft.bmp",
                         _ => return Err(io::ErrorKind::Unsupported.into()),
                     };
-                    let count = board.clearContents();
-                    if !board.setData_forType(
-                        Some(&NSData::with_bytes(bytes)),
-                        &NSString::from_str(kind),
-                    ) {
+                    let item = make_item()?;
+                    if !item.setData_forType(&NSData::with_bytes(bytes), &NSString::from_str(kind))
+                    {
                         return Err(failed());
                     }
-                    count
+                    items.push(item);
                 }
-                ClipboardPayload::Files(files)
-                    if !files.is_empty()
-                        && files.iter().all(|p| std::path::Path::new(p).is_absolute()) =>
-                {
-                    let urls: Vec<_> = files
-                        .iter()
-                        .map(|p| NSURL::fileURLWithPath(&NSString::from_str(p)))
-                        .collect();
-                    let objects: Vec<&ProtocolObject<dyn NSPasteboardWriting>> = urls
-                        .iter()
-                        .map(|url| ProtocolObject::from_ref(&**url))
-                        .collect();
-                    let count = board.clearContents();
-                    if !board.writeObjects(&NSArray::from_slice(&objects)) {
-                        return Err(failed());
+                ClipboardPayload::Files(files) if !files.is_empty() => {
+                    for path in files {
+                        let url = url::Url::from_file_path(path)
+                            .map_err(|_| io::ErrorKind::InvalidInput)?;
+                        let item = make_item()?;
+                        if !item.setString_forType(&NSString::from_str(url.as_str()), unsafe {
+                            NSPasteboardTypeFileURL
+                        }) {
+                            return Err(failed());
+                        }
+                        items.push(item);
                     }
-                    count
                 }
-                // Private native leases require revocable exports.
                 _ => return Err(io::ErrorKind::Unsupported.into()),
-            };
+            }
+            let objects: Vec<&ProtocolObject<dyn NSPasteboardWriting>> = items
+                .iter()
+                .map(|item| ProtocolObject::from_ref(&**item))
+                .collect();
+            if auth.is_some_and(|authorization| !authorization.is_current()) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            let count = self.pasteboard.clearContents();
+            if !self.pasteboard.writeObjects(&NSArray::from_slice(&objects)) {
+                return Err(failed());
+            }
+            if auth.is_some_and(|authorization| !authorization.is_current()) {
+                self.clear_if_owned(count);
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
             Ok(count)
+        })
+    }
+
+    /// Never clear a selection another application has already replaced.
+    pub fn clear_if_owned(&mut self, count: isize) {
+        autoreleasepool(|_| {
+            if self.pasteboard.changeCount() == count {
+                self.pasteboard.clearContents();
+            }
         })
     }
 

@@ -76,8 +76,10 @@ pub fn set_diagnostic_sink(sink: fn(&str)) {
     encryption::set_diagnostic_sink(sink);
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 mod private_files;
+pub mod file_exports;
+#[cfg(target_os = "macos")]
+pub mod darwin_export;
 
 #[cfg(all(feature = "native-screen", any(target_os = "windows", target_os = "linux")))]
 pub mod screenshot;

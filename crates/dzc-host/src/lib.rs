@@ -3,7 +3,6 @@ mod authorization;
 mod events;
 #[cfg(test)]
 mod fixtures;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub mod external;
 mod router;
 mod server;
@@ -21,7 +20,6 @@ mod backup;
 mod tools;
 mod themes;
 mod desktop_actions;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod file_transfer;
 mod desktop_policy;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
