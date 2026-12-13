@@ -133,6 +133,26 @@ def mapped_layers(log):
     return [namespace for _, namespace in mapped_layer_roles(log)]
 
 
+def native_history_mapped(trace):
+    # The full-output pointer probe uses the same namespace and may even
+    # reuse the same object ID as the next history surface. Only inspect
+    # requests from the current mapping, after a buffer has been committed.
+    roles = mapped_layer_roles(trace)
+    if not roles:
+        return main_window() is not None
+    if len(roles) != 1:
+        return False
+    role, namespace = roles[0]
+    if namespace != "DezirClip MyGo":
+        return False
+    log = trace.read_text(errors="replace")
+    mapping = next((m for m in reversed(list(LAYER_SURFACE.finditer(log))) if m[1] == role), None)
+    if mapping is None:
+        return False
+    anchors = re.findall(re.escape(role) + r"\.set_anchor\((\d+)\)", log[mapping.end():])
+    return bool(anchors) and anchors[-1] != "15"
+
+
 def history_surface(log):
     row = visible_control(MARKER)
     if row is None:
@@ -1880,7 +1900,16 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
 
             if tray_items is not None:
                 wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
-            original = wait(resident, lambda: history_surface(trace), f"{executable} did not render history on a native Wayland surface")
+            def presented_history(description, *, cold=False):
+                if executable == "dzc-desktop" and scenario is None:
+                    # Do not let the temporary pointer window populate the
+                    # accessibility cache with an empty GTK tree.
+                    wait(resident, lambda: native_history_mapped(trace), description, accessibility=False)
+                    if cold:
+                        connect_accessibility()
+                return wait(resident, lambda: history_surface(trace), description)
+
+            original = presented_history(f"{executable} did not render history on a native Wayland surface", cold=True)
             follow_mouse = None
             if scenario is None and original["surface_role"] == "layer-shell":
                 role, _ = mapped_layer_roles(trace)[0]
@@ -1899,7 +1928,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
 
             subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=8)
-            reopened = wait(resident, lambda: history_surface(trace), f"{executable} repeat launch did not reveal its history")
+            reopened = presented_history(f"{executable} repeat launch did not reveal its history")
             if reopened != original:
                 raise RuntimeError(f"{executable} repeat launch did not reuse the original renderer")
             if scenario is None and original["surface_role"] == "layer-shell":
@@ -1913,7 +1942,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                         hide_main()
                         point_at(pointer, px, py)
                         subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
-                        if wait(resident, lambda: history_surface(trace), "Missing history after pointer probe") != original:
+                        if presented_history("Missing history after pointer probe") != original:
                             raise RuntimeError("Pointer probe replaced the original renderer")
                         wait(resident, lambda: history_origin(trace, committed=True) == position,
                              f"Repeated pointer probe did not position history at {position}")
@@ -1922,7 +1951,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 hide_main()
                 point_at(pointer, 325, 110)
                 subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=8)
-                wait(resident, lambda: history_surface(trace), f"{executable} did not reopen with follow disabled")
+                presented_history(f"{executable} did not reopen with follow disabled")
                 if history_origin(trace, committed=True) != resident_position:
                     raise RuntimeError(f"{executable} changed position with follow disabled")
                 follow_mouse = {"cold": list(cold_position), "resident": list(resident_position), "disabled_preserved": True}
@@ -2413,7 +2442,7 @@ if __name__ == "__main__":
             or (FIXTURE / "runtime/dezirclip-isolated-wayland-fixture").read_text()
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
-    if sys.argv[1:] != ["--startup", "dzc-desktop", "ring"]:
+    if sys.argv[1:] not in (["--startup", "dzc-desktop", "ring"], ["--startup", "dzc-desktop", "history"]):
         connect_accessibility()
     if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dezirclip", "dzc-desktop"):
         edition = sys.argv[2]

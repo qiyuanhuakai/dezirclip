@@ -158,7 +158,7 @@ def require_focused_editor_results(desktops):
 def verify_desktop_startup(root, run, desktop_command, env, require_layer_shell):
     # Keep cold launches on separate accessibility buses. A dead renderer's
     # registry entries can mask the next app. Resident operations stay together.
-    deadline = time.monotonic() + (120 if require_layer_shell else 95)
+    deadline = time.monotonic() + (150 if require_layer_shell else 95)
     launchers = {"search": "system_search_launcher"}
     if require_layer_shell:
         launchers.update(privacy="system_privacy_launcher", settings="system_settings_launcher",
@@ -166,7 +166,9 @@ def verify_desktop_startup(root, run, desktop_command, env, require_layer_shell)
 
     def launch(edition, case):
         label = f"desktop-startup-{edition}-{case}"
-        remaining = deadline - time.monotonic()
+        # The independent editor and sequential paste run in their own
+        # session. Do not starve them after ten successful cold launches.
+        remaining = 30 if case == "sequence" else deadline - time.monotonic()
         if remaining <= 0:
             raise RuntimeError(f"Desktop startup timed out before {label}")
         run(label, [*desktop_command, "--startup", edition, case], env, timeout=remaining)

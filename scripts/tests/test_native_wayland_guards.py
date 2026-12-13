@@ -28,7 +28,8 @@ class NativeWaylandGuards(unittest.TestCase):
 
                 def run(label, args, env, timeout):
                     sessions.append(args)
-                    self.assertEqual(timeout, (120 if layer_shell else 95) - len(sessions))
+                    expected_budget = (150 if layer_shell else 95) - len(sessions)
+                    self.assertEqual(timeout, 30 if args[-1] == "sequence" else expected_budget)
                     MODULE.save(root / (label + ".json"), {args[-1]: args[-2]})
 
                 with mock.patch.object(MODULE.time, "monotonic", side_effect=range(12)):
@@ -80,6 +81,23 @@ class NativeWaylandGuards(unittest.TestCase):
             spec.loader.exec_module(startup)
 
         return startup
+
+    def test_native_history_ignores_pointer_probe_and_waits_for_a_committed_buffer(self):
+        startup = self.load_startup()
+        startup.main_window = mock.Mock(return_value=None)
+        trace = mock.Mock()
+        create = ('zwlr_layer_shell_v1@35.get_layer_surface(new id zwlr_layer_surface_v1@48, '
+                  'wl_surface@36, nil, 3, "DezirClip MyGo")\n')
+        commit = "wl_surface@36.attach(wl_buffer@66, 0, 0)\nwl_surface@36.commit()\n"
+        history = create + "zwlr_layer_surface_v1@48.set_anchor(5)\n"
+        probe = create + "zwlr_layer_surface_v1@48.set_anchor(15)\n" + commit
+        destroyed = "zwlr_layer_surface_v1@48.destroy()\n"
+        previous = history + commit + destroyed
+        for pending in (previous, previous + probe, previous + probe + destroyed + history):
+            trace.read_text.return_value = pending
+            self.assertFalse(startup.native_history_mapped(trace))
+        trace.read_text.return_value = previous + probe + destroyed + history + commit
+        self.assertTrue(startup.native_history_mapped(trace))
 
     def test_remapped_history_requires_live_marker_beyond_retired_sibling(self):
         startup = self.load_startup()
