@@ -430,9 +430,10 @@ jobs:
   # Installer checks consume their own platform's artifacts. The complete
   # inventory still depends on all three producer jobs.
   # A skipped matrix retains its literal, unexpanded name on manual runs.
-  # Single-target jobs must remain identifiable even when skipped.
+  # Reference matrix.name to suppress GitHub's automatic matrix suffix.
+  # Distinct fallbacks keep raw names unique on skipped jobs.
   publish-desktop-windows-x64:
-    name: Dual desktop release (windows-x86_64)
+    name: Dual desktop release (${{ matrix.name || 'windows-x86_64' }})
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: *desktop_build_permissions
     runs-on: ${{ matrix.platform }}
@@ -447,7 +448,7 @@ jobs:
     steps: *desktop_build_steps
 
   publish-desktop-windows-arm64:
-    name: Dual desktop release (windows-aarch64)
+    name: Dual desktop release (${{ matrix.name || 'windows-aarch64' }})
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: *desktop_build_permissions
     runs-on: ${{ matrix.platform }}

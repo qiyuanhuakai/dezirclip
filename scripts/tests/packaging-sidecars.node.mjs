@@ -146,8 +146,8 @@ function assertReleaseSourceRouting(workflow) {
   // raw names fail the same identity check as duplicate producer names.
   const rawNames = [...workflow.matchAll(/^    name: (.+)$/gm)].map(match => match[1]);
   assert.equal(new Set(rawNames).size, rawNames.length);
-  assert.match(winX64Build, /^    name: Dual desktop release \(windows-x86_64\)$/m);
-  assert.match(winArm64Build, /^    name: Dual desktop release \(windows-aarch64\)$/m);
+  assert.ok(winX64Build.includes("    name: Dual desktop release (${{ matrix.name || 'windows-x86_64' }})\n"));
+  assert.ok(winArm64Build.includes("    name: Dual desktop release (${{ matrix.name || 'windows-aarch64' }})\n"));
   assert.match(desktopBuild, /^    steps: &desktop_build_steps$/m);
   for (const build of [winX64Build, winArm64Build]) {
     assert.match(build, /^    steps: \*desktop_build_steps$/m);
