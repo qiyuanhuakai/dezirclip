@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -210,6 +211,9 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c) }},
 		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c) }},
 	}
+	if runtime.GOOS == "darwin" {
+		panes = slices.DeleteFunc(panes, func(p nativeSettingsPane) bool { return p.ID == "applications" || p.ID == "tools" })
+	}
 	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
 		n.settingsAccordion(c, panes)
 	}, func() {
@@ -391,26 +395,30 @@ func (n *nativeMain) settingEnabled(key string, initial bool) bool {
 }
 
 func (n *nativeMain) generalSettings(c *ui.Context) {
-	n.loginSettings(c)
-	const trayKey = "app.hide_tray_icon"
-	hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
-	trayUnavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(trayKey) })
-	n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, hideTray, n.text("hide_tray_icon"), "", "", trayUnavailable.Get).Key(trayKey).
-		OnChange(n.viewAction(func() {
-			hide := hideTray.Peek()
-			n.savePreference(trayKey, strconv.FormatBool(hide), 4*time.Second, func(ctx context.Context, epoch uint64) error {
-				return n.shell.SetTrayVisible(ctx, !hide, epoch)
-			}, nil)
-		}))
+	if runtime.GOOS != "darwin" {
+		n.loginSettings(c)
+		const trayKey = "app.hide_tray_icon"
+		hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
+		trayUnavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(trayKey) })
+		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, hideTray, n.text("hide_tray_icon"), "", "", trayUnavailable.Get).Key(trayKey).
+			OnChange(n.viewAction(func() {
+				hide := hideTray.Peek()
+				n.savePreference(trayKey, strconv.FormatBool(hide), 4*time.Second, func(ctx context.Context, epoch uint64) error {
+					return n.shell.SetTrayVisible(ctx, !hide, epoch)
+				}, nil)
+			}))
+	}
 	if dockingAvailable() {
 		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
 	}
 	if !platform.NativeWayland() || (platform.IsLayerShell(n.window) && platform.SupportsLayerPointerProbe()) {
 		n.booleanSettingWithHelp(c, "app.follow_mouse", n.text("follow_mouse"), "", true)
 	}
-	n.idleSettings(c)
-	n.soundSettings(c)
-	if !platform.NativeWayland() {
+	if runtime.GOOS != "darwin" {
+		n.idleSettings(c)
+		n.soundSettings(c)
+	}
+	if runtime.GOOS != "darwin" && !platform.NativeWayland() {
 		n.booleanSettingWithHelp(c, "app.silent_start", n.text("silent_start"), n.text("silent_start_hint"), true)
 	}
 	n.booleanSettingWithHelp(c, "app.show_search_box", n.text("show_search_box"), n.text("show_search_box_hint"), true)
@@ -484,6 +492,12 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	n.booleanSettingWithHelp(c, "app.deduplicate", n.text("merge_duplicates", "Merge duplicate entries"), n.text("merge_duplicates_hint"), true)
 	n.booleanSettings(c, nativeBooleanSetting{protocol.SettingCaptureFiles, n.text(protocol.SettingCaptureFilesLabel, "Capture copied files"), protocol.SettingCaptureFilesSeedDefault})
 	n.booleanSettingWithHelp(c, "app.capture_rich_text", n.text("capture_rich_text"), n.text("capture_rich_text_hint"), false)
+	if runtime.GOOS == "darwin" {
+		n.aboutValue(c, n.text("paste_method"), "⌘V")
+		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
+		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
+		return
+	}
 	n.showShortcutRecorders(func() {
 		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
 	})
@@ -521,7 +535,9 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.typographySettings(c)
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"], n.preferences["app.surface_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
-	n.backgroundSettings(c)
+	if runtime.GOOS != "darwin" {
+		n.backgroundSettings(c)
+	}
 	if surfaceOpacity != nil {
 		*surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity)
 	}

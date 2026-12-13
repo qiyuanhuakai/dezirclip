@@ -1,5 +1,9 @@
 """Inspect the final desktop packages for the current release."""
 import argparse
+import hashlib
+import plistlib
+import stat
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -123,6 +127,40 @@ def verify_arch_recipe(root, name, version, deb, digest):
             'AUR build recipe refers to different source bytes')
 
 
+def verify_universal_app(archive, version, revision):
+    # The macOS producer already checks both signatures after unpacking. Bind
+    # those exact archived Mach-O members to the independent release readback.
+    prefix = 'DezirClip.app/Contents/'
+    paths = {'desktop': 'MacOS/DezirClip', 'helper': 'Helpers/dzc-darwin-host'}
+    allowed = set(paths.values()) | {'Info.plist', 'Resources/DezirClip.icns', '_CodeSignature/CodeResources'}
+    members = {}
+    with zipfile.ZipFile(archive) as bundle:
+        names = [item.filename for item in bundle.infolist() if not item.is_dir()]
+        require(sorted(names) == sorted(prefix + name for name in allowed), 'Unexpected macOS archive layout')
+        for item in bundle.infolist():
+            require(not stat.S_ISLNK(item.external_attr >> 16) and item.file_size < 512 * 1024**2
+                    and not item.filename.startswith('/') and '..' not in item.filename.split('/'), 'Unsafe app member')
+        info = plistlib.loads(bundle.read(prefix + 'Info.plist'))
+        require(info.get('CFBundleExecutable') == 'DezirClip' and info.get('CFBundlePackageType') == 'APPL'
+                and info.get('CFBundleIdentifier') == 'io.github.qiyuanhuakai.dezirclip.mygo'
+                and info.get('DezirClipCoreVersion') == version and info.get('DezirClipSource') == revision,
+                'macOS app version or source differs')
+        for role, path in paths.items():
+            item = bundle.getinfo(prefix + path)
+            data = bundle.read(item)
+            require((item.external_attr >> 16) & 0o111 and data[:8] == bytes.fromhex('cafebabe00000002'),
+                    'Expected executable Universal binary')
+            architectures = set()
+            for i in range(2):
+                cpu, _, offset, length, _ = struct.unpack_from('>5I', data, 8 + 20*i)
+                require(length >= 32 and offset + length <= len(data)
+                        and struct.unpack_from('<II', data, offset) == (0xfeedfacf, cpu), 'Invalid Mach-O slice')
+                architectures.add(cpu)
+            require(architectures == {0x01000007, 0x0100000c}, 'Missing macOS architecture')
+            members[role] = {'path': item.filename, 'sha256': hashlib.sha256(data).hexdigest()}
+    return members
+
+
 def verify_candidate_packages(version, revision, assets):
     rpm_version, rpm_release = rpm_parts(version)
     debs = {}
@@ -130,6 +168,13 @@ def verify_candidate_packages(version, revision, assets):
     # Verify Debian first, since the Arch package and recipe derive from those files.
     for asset in sorted(assets, key=lambda entry: not entry['name'].endswith('.deb')):
         name, target, archive = asset['name'], asset['target'], Path(asset['path'])
+        if target == 'darwin-universal':
+            require(name == archive.name == f'DezirClip-MyGo_{version}_universal.app.zip'
+                    and archive.is_file() and not archive.is_symlink() and sha(archive) == asset['sha256'],
+                    'macOS candidate differs')
+            verified.append({'name': name, 'target': target, 'sha256': asset['sha256'],
+                             'members': verify_universal_app(archive, version, revision)})
+            continue
         require(target in TARGETS and name == archive.name and archive.is_file() and not archive.is_symlink()
                 and sha(archive) == asset['sha256'], 'Candidate archive differs: ' + name)
         mygo = name.startswith(('DezirClip-MyGo', 'dezirclip-mygo-bin-')) or name.endswith('-MyGo-setup.exe')

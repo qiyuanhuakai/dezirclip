@@ -61,10 +61,20 @@ func run() error {
 			return err
 		}
 		fmt.Println("verified bundled desktop session")
-		return nil
 	}
 	mygo.App.SetName("DezirClip")
-	return runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+	verified := false
+	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+		if arg == "--verify-bundle" {
+			n.window.OnShow(func() {
+				time.AfterFunc(400*time.Millisecond, func() {
+					mygo.RunOnMain(func() {
+						verified = n.window.IsVisible() && n.history.State().ServiceInstanceId == owner.Hello().State.ServiceInstanceId
+						mygo.App.Quit()
+					})
+				})
+			})
+		}
 		w, shell := n.window, n.shell
 		// This process owns the helper, so hiding cannot destroy the launcher.
 		shell.keepMainAlive = func() bool { return true }
@@ -90,6 +100,9 @@ func run() error {
 		tray := newResidentTray(trayIcon, []residentTrayAction{
 			{label: "DezirClip", run: toggle},
 			{label: "Settings…", run: func() { show(true) }},
+			{label: "Accessibility…", run: func() {
+				_ = mygo.Shell.OpenExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+			}},
 			{label: "Quit DezirClip", run: mygo.App.Quit},
 		})
 		if err := tray.SetVisible(true); err != nil {
@@ -113,4 +126,11 @@ func run() error {
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { mygo.GlobalShortcut.Unregister(shortcut); tray.Close() })
 		return arg != "--minimized"
 	})
+	if err == nil && arg == "--verify-bundle" {
+		if !verified {
+			return errors.New("MyGo window did not present history")
+		}
+		fmt.Println("verified MyGo history window")
+	}
+	return err
 }

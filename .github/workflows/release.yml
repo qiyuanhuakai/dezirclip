@@ -512,10 +512,18 @@ jobs:
           path: ${{ runner.temp }}/release-build-rehearsal.json
           if-no-files-found: error
 
+  publish-macos:
+    name: MyGo macOS
+    if: github.event_name == 'push'
+    needs: create-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/macos-mygo.yml
+
   upload-desktop:
     name: Upload verified desktop assets
     if: github.event_name == 'push'
-    needs: [create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64]
+    needs: [create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64, publish-macos]
     permissions:
       contents: write
       actions: read
@@ -529,7 +537,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - name: Resolve the four desktop producer artifact IDs
+      - name: Resolve desktop producer artifact IDs including macOS
         id: producers
         env:
           GH_TOKEN: ${{ github.token }}

@@ -48,4 +48,12 @@ security create-keychain -p "$password" "$keychain"
 trap 'security default-keychain -d user -s "$saved"; security delete-keychain "$keychain"' EXIT
 security unlock-keychain -p "$password" "$keychain"
 security default-keychain -d user -s "$keychain"
-"$bin" --verify-bundle
+python3 - "$bin" "$zip" "$version" "$source" <<'PY'
+import subprocess, sys
+sys.path.insert(0, 'scripts')
+from release_identity_packages import verify_universal_app
+from pathlib import Path
+binary, archive, version, revision = sys.argv[1:]
+verify_universal_app(Path(archive), version, revision)
+subprocess.run([binary, '--verify-bundle'], check=True, timeout=60)
+PY

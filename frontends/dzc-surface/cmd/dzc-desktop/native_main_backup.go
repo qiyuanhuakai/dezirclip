@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +30,9 @@ func (n *nativeMain) closeBackup() {
 }
 
 func (n *nativeMain) dataSettings(c *ui.Context) {
-	n.profileSettings(c)
+	if runtime.GOOS != "darwin" {
+		n.profileSettings(c)
+	}
 	unavailable := nativeSettingsValue(n, func() bool {
 		return n.session == nil || n.history.State().ServiceInstanceId == "" || n.mutating || n.private
 	})

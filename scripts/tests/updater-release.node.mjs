@@ -1182,6 +1182,10 @@ test('desktop download resolves only unique artifacts from the exact candidate a
     { ...first, id: 42, name: first.name.replace(/-2$/, '-1') }, ...artifacts,
   ]));
   assert.deepEqual(ids, artifacts.map(artifact => artifact.id));
+  const mac = { ...first, id: 905, name: 'release-desktop-darwin-universal-2' };
+  assert.deepEqual(expectedDesktopCandidateFiles('v1.2.3', 'darwin-universal'), ['DezirClip-MyGo_1.2.3_universal.app.zip']);
+  assert.throws(() => desktopArtifactIds({ ...candidate, mac: true }, transport(artifacts)), /missing/);
+  assert.deepEqual(desktopArtifactIds({ ...candidate, mac: true }, transport([...artifacts, mac])), [...ids, mac.id]);
   const standalone = artifacts.map((artifact, index) => ({ ...artifact, name: `release-cli-2-${desktopReleaseTargets[index]}` }));
   assert.deepEqual(standaloneArtifactIds(candidate, transport(standalone)), ids);
   assert.throws(() => standaloneArtifactIds(candidate, transport(artifacts)), /missing/);

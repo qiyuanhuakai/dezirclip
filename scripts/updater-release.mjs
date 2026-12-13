@@ -352,6 +352,9 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
     throw new Error('Release workflow run/source/attempt is not eligible for synchronization');
   }
   const jobs = releaseAttemptJobs(transport, runId, runAttempt, commit);
+  // Older sealed releases have neither the macOS producer nor its upload step.
+  const mac = dual && jobs.some(job => job.name === macJob || (job.name === desktopUploadJob &&
+    job.steps?.some(step => step.name === "Resolve desktop producer artifact IDs including macOS")));
   const archSteps = dual ? (jobs.find(job => job.name === 'Dual desktop release (linux-x86_64)')?.steps ?? [])
     .filter(step => step.name === archPackagingStep) : [];
   if (archSteps.length > 1 || archSteps.some(step => step.status !== 'completed' || step.conclusion !== 'success')) {
@@ -378,7 +381,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   }
   const requiredJobs = dual
     ? [...(currentContract ? [...dualReleaseJobs, desktopUploadJob, ...candidateSourceJobs] : dualReleaseJobs),
-      ...(windowsCandidateGate ? windowsJobs : []), ...(linuxRuntimeGate ? linuxJobs : [])]
+      ...(windowsCandidateGate ? windowsJobs : []), ...(linuxRuntimeGate ? linuxJobs : []), ...(mac ? [macJob] : [])]
     : [...releaseGateJobs, ...nativeReleaseJobs];
   const publishers = jobs.filter(job => publisherJobs.includes(job.name));
   const publisher = publishers[0];
@@ -417,7 +420,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   }
   return { run_id: Number(runId), run_attempt: Number(runAttempt), workflow_id: workflow.id,
     status: run.status, conclusion: run.conclusion, asset_cutoff: dual ? Math.max(...times) : Math.min(...times),
-    ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, source_acceptance: currentContract,
+    ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, mac, source_acceptance: currentContract,
       windows_candidate_gate: windowsCandidateGate, linux_runtime_gate: linuxRuntimeGate,
       ...(seal ? { seal: { id: seal.id, started_at: seal.started_at, completed_at: sealing ? null : seal.completed_at,
         ...(interruptedSeal ? { interrupted: true } : {}), ...(skippedSeal ? { skipped: true } : {}) },
@@ -426,10 +429,15 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
       started_at: job.started_at, ...(seal ? { completed_at: job.completed_at } : {}) })).sort((a, b) => a.id - b.id) };
 }
 
+// Darwin ships a single signed app, without standalone CLI or in-place updater.
 export const desktopReleaseTargets = Object.freeze(Object.keys(expectedPlatforms));
+const macTarget = "darwin-universal";
+const macJob = "MyGo macOS / Universal app";
+const packageTargets = mac => mac ? [...desktopReleaseTargets, macTarget] : desktopReleaseTargets;
 
 export function expectedDesktopCandidateFiles(version, target, archPackages = true) {
   const { value } = parseVersion(version);
+  if (target === macTarget) return ["DezirClip-MyGo_" + value + "_universal.app.zip"];
   if (!desktopReleaseTargets.includes(target)) throw new Error("Invalid desktop release target");
   const signed = [`DezirClip_${value}_${expectedPlatforms[target]}`, mygoAsset(value, target)];
   const names = [];
@@ -494,11 +502,12 @@ export function stageDesktopCandidate({ tag, source, target, runId, attempt, des
   }, null, 2) + '\n', { flag: 'wx' });
 }
 
-export function readDesktopCandidates({ tag, source, runId, attempt, directory, rehearsal = false }) {
+export function readDesktopCandidates({ tag, source, runId, attempt, directory, rehearsal = false, mac = false }) {
   const artifactName = rehearsal ? desktopRehearsalArtifact : desktopProducerArtifact;
-  const names = desktopReleaseTargets.map(target => artifactName(target, attempt));
+  const targets = packageTargets(mac);
+  const names = targets.map(target => artifactName(target, attempt));
   requireExactNames(readdirSync(directory), names, 'producer artifacts');
-  return desktopReleaseTargets.flatMap((target, index) => readDesktopCandidate({
+  return targets.flatMap((target, index) => readDesktopCandidate({
     tag, source, runId, attempt, target, directory: join(directory, names[index]), rehearsal,
   }));
 }
@@ -562,7 +571,7 @@ function candidateArtifacts(source, runId, names, transport) {
 }
 
 export function desktopArtifactIds(candidate, transport = gh) {
-  return candidateArtifactIds(candidate, desktopProducerArtifact, transport);
+  return candidateArtifactIds(candidate, desktopProducerArtifact, transport, packageTargets(candidate.mac));
 }
 
 export function standaloneArtifactIds(candidate, transport = gh) {
@@ -1119,7 +1128,7 @@ function requireArchiveReadback(inspection, targets, assets) {
   if (!Array.isArray(inspection)) throw new Error('Missing desktop package inspection');
   requireExactNames(inspection.map(archive => archive?.name), [...targets.keys()], 'desktop package inspection');
   for (const archive of inspection) {
-    const roles = archive.name.endsWith('.src.tar.gz') ? [] : ['desktop', 'cli', 'service'];
+    const roles = archive.target === macTarget ? ['desktop', 'helper'] : archive.name.endsWith('.src.tar.gz') ? [] : ['desktop', 'cli', 'service'];
     const asset = assets.get(archive.name);
     if (!asset || archive.target !== targets.get(archive.name) || archive.sha256 !== asset.sha256 ||
         !archive.members || typeof archive.members !== 'object' || Array.isArray(archive.members)) {
@@ -1168,7 +1177,7 @@ async function attachReleaseFiles({ tag, source, releaseId }, assets, transport)
   return readbacks;
 }
 
-function verifiedReleaseAssets(release, version, cutoff, dual = false, archPackages = false) {
+function verifiedReleaseAssets(release, version, cutoff, dual = false, archPackages = false, mac = false) {
   const { value } = parseVersion(version);
   const rpm = rpmBundleConfig(value);
   const rpmVersion = rpm.version, rpmRelease = rpm.bundle.linux.rpm.release;
@@ -1177,7 +1186,7 @@ function verifiedReleaseAssets(release, version, cutoff, dual = false, archPacka
   const deb = ['amd64', 'arm64'].map(arch => `DezirClip_${value}_${arch}.deb`);
   const names = cli.flatMap(name => [name, `${name}.sha256`]);
   if (dual) {
-    names.push(...desktopReleaseTargets.flatMap(target => expectedDesktopCandidateFiles(value, target, archPackages)));
+    names.push(...packageTargets(mac).flatMap(target => expectedDesktopCandidateFiles(value, target, archPackages)));
   } else {
     names.push(...updater.flatMap(name => [name, `${name}.sig`]), ...deb.flatMap(name => [name, `${name}.sig`]),
       ...['x86_64', 'aarch64'].map(arch => `DezirClip-${rpmVersion}-${rpmRelease}.${arch}.rpm`));
@@ -1217,7 +1226,7 @@ function verifiedProducts(release, tag, run, dual) {
       throw new Error('Product assets changed after their original upload job');
     }
   }
-  return verifiedReleaseAssets({ ...release, assets }, tag, run.asset_cutoff, dual, run.arch_packages);
+  return verifiedReleaseAssets({ ...release, assets }, tag, run.asset_cutoff, dual, run.arch_packages, run.mac);
 }
 
 function sealArtifactDeclarations(run) {
@@ -1232,6 +1241,7 @@ function sealArtifactDeclarations(run) {
     ...linuxTargets.map(target => ({
       name: linuxRuntimeArtifact(target, attempt), job: linuxRuntimeJob(target), report: true,
     })),
+    ...(run.mac ? [{ name: desktopProducerArtifact(macTarget, attempt), job: macJob, report: false }] : []),
     ...desktopReleaseTargets.flatMap(target => [
       { name: desktopProducerArtifact(target, attempt), job: 'Dual desktop release (' + target + ')', report: false },
       { name: ['release-cli', attempt, target].join('-'),
@@ -1400,7 +1410,7 @@ function verifiedUpgradeGate(evidence, receipt) {
 function verifyUploadReadbacks(release, tag, source, run, readbacks, transport) {
   const { value } = parseVersion(tag);
   const expected = {
-    desktop: desktopReleaseTargets.flatMap(target => expectedDesktopCandidateFiles(tag, target, run.arch_packages)),
+    desktop: packageTargets(run.mac).flatMap(target => expectedDesktopCandidateFiles(tag, target, run.arch_packages)),
     standalone: desktopReleaseTargets.flatMap(target => {
       const name = standaloneArchiveName(value, target);
       return [name, `${name}.sha256`];
@@ -1409,7 +1419,7 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport) 
   if (String(release.id) !== readbacks.releaseId) {
     throw new Error('Upload readbacks identify a different draft release');
   }
-  const archives = new Map(desktopReleaseTargets.flatMap(target =>
+  const archives = new Map(packageTargets(run.mac).flatMap(target =>
     expectedDesktopCandidateFiles(tag, target, run.arch_packages).filter(name => !name.endsWith('.sig')).map(name => [name, target])));
   const remote = new Map(release.assets.map(asset => [asset.name, asset]));
   for (const [kind, names] of Object.entries(expected)) {
@@ -1893,7 +1903,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       publicKey: config.plugins.updater.pubkey, environment: process.env });
   } else if (mode === 'attach-desktop') {
     let archives;
-    const assets = await attachDesktopCandidates({ tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
+    const assets = await attachDesktopCandidates({ mac: true, tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT }, gh,
     files => { archives = examineDesktopArchives(version, acceptancePath, files, config.plugins.updater.pubkey); });
     console.log(JSON.stringify({ ...uploadReceipt('desktop', version, acceptancePath, upgradePath, assets), archives }));
@@ -1935,7 +1945,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
   } else if (mode === 'desktop-artifact-ids' || mode === 'standalone-artifact-ids') {
     const resolveIds = mode === 'desktop-artifact-ids' ? desktopArtifactIds : standaloneArtifactIds;
-    console.log(resolveIds({ source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
+    console.log(resolveIds({ mac: true, source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
       attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
   } else if (mode === 'seal-input-ids' && process.env.GITHUB_EVENT_NAME === 'push') {
     console.log(releaseSealInputIds(version, acceptancePath, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT).join(','));

@@ -50,8 +50,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build, sign and verify the Universal app
         run: bash scripts/bundle-macos.sh
+      - name: Bind archive to source and attempt
+        run: |
+          tag="v$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+          node scripts/updater-release.mjs stage-desktop "$tag" "$GITHUB_SHA" darwin-universal "$RUNNER_TEMP/desktop-candidate" "$RUNNER_TEMP"/macos-release/*.app.zip
       - uses: actions/upload-artifact@v4
         with:
           name: release-desktop-darwin-universal-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/macos-release/
+          path: ${{ runner.temp }}/desktop-candidate/
           if-no-files-found: error
