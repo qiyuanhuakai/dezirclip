@@ -57,7 +57,7 @@ func TestNativePortableQRUsesRecipeAndKeepsActionsInsideShortWindow(t *testing.T
 		}, nil
 	}, func(apply func()) { posted <- apply })
 	const width, height = 300, 206
-	view := ui.NewTester(window.view, width, height)
+	view := ui.NewTester(window.windowContent(), width, height)
 	copyLabel, closeLabel := window.text("native_qr_copy_svg"), window.text("common_close")
 	if button, ok := view.AccessByRole(ui.RoleButton, copyLabel); !ok || !button.Disabled {
 		t.Fatalf("copy must stay disabled while the authorized preview is pending: %+v", button)

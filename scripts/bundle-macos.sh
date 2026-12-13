@@ -66,12 +66,26 @@ image.unlockFocus()
 let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
 try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
 SWIFT
+if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  swiftc scripts/macos-paste-editor.swift -o "$RUNNER_TEMP/dzc-paste-editor"
+fi
 python3 - "$bin" "$zip" "$version" "$source" <<'PY'
-import subprocess, sys
+import os, subprocess, sys
 sys.path.insert(0, 'scripts')
 from release_identity_packages import verify_universal_app
 from pathlib import Path
 binary, archive, version, revision = sys.argv[1:]
 verify_universal_app(Path(archive), version, revision)
-subprocess.run([binary, '--verify-bundle'], check=True, timeout=100)
+if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted":
+    root = Path(os.environ["RUNNER_TEMP"])
+    result = root / "dzc-editor-result.txt"
+    result.unlink(missing_ok=True)
+    with subprocess.Popen([root / "dzc-paste-editor", result]) as editor:
+        try:
+            env = dict(os.environ, DZC_TEST_EDITOR_PID=str(editor.pid), DZC_TEST_EDITOR_OUTPUT=str(result))
+            subprocess.run([binary, '--verify-bundle'], check=True, timeout=100, env=env)
+        finally:
+            editor.terminate()
+else:
+    subprocess.run([binary, '--verify-bundle'], check=True, timeout=100)
 PY

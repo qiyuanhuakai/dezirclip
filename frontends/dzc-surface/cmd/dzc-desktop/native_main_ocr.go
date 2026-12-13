@@ -85,7 +85,14 @@ func (n *nativeMain) cardOCR(c *ui.Context, cards *patterns.Cards, row protocol.
 	source := n.ocrSource(row)
 	form := n.ocr.Preview(source)
 	result := patterns.ItemCardTextDetailsOptions{
-		Label: label, TriggerLabel: n.text("ocr_toggle_label"), Expanded: func() bool { return form.Expanded },
+		Label: label, TriggerLabel: n.text("ocr_toggle_label"), Expanded: func() bool {
+			if n.presentation != nil {
+				if revision := n.presentation.rows[row.Id]; revision != nil {
+					revision.Get()
+				}
+			}
+			return n.ocr.Preview(source).Expanded
+		},
 		Selectable: !protected,
 		OnToggle: func() {
 			if n.ocr.Preview(source).Expanded {

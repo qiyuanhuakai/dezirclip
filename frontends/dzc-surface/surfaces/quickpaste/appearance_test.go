@@ -37,7 +37,7 @@ func TestPanelVisualFixture(t *testing.T) {
 			value := value
 			panel.model.Entries = append(panel.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &value, SourceApp: "DezirClip", PrivacyVisibility: "ordinary"})
 		}
-		frame := ui.NewTester(panel.view, 480, 360).Image()
+		frame := ui.NewTester(panel.windowContent(), 480, 360).Image()
 		file, err := os.Create(filepath.Join(directory, "quickpaste-"+mode+".png"))
 		if err != nil {
 			t.Fatal(err)
@@ -53,7 +53,7 @@ func TestPanelVisualFixture(t *testing.T) {
 func TestPanelUsesCurrentPresetAndPreservesReadableOpacity(t *testing.T) {
 	panel := &Panel{}
 	panel.model.Visible, panel.model.Display = true, "preset"
-	tester := ui.NewTester(panel.view, 560, 440)
+	tester := ui.NewTester(panel.windowContent(), 560, 440)
 	for _, name := range []string{"retro", "mica", "acrylic", "macos", "liquid-glass", "scifi"} {
 		for _, mode := range []string{"light", "dark"} {
 			for _, opacity := range []float64{0, .65, 1} {
@@ -116,7 +116,7 @@ func TestPortablePickerPaintsTheRecipeAndRestoresLegacyCSS(t *testing.T) {
 		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
 	}
 	p.SetAppearance(appearance, legacy.Picker(), "", nil, "macos")
-	tester := ui.NewTester(p.view, 560, 440)
+	tester := ui.NewTester(p.windowContent(), 560, 440)
 	baseline := tester.Image()
 	p.SetAppearance(appearance, legacy.Picker(), "", &kit, "macos")
 	tester.Frame()
@@ -159,7 +159,7 @@ func TestPointerSelectionLeavesStationaryPointerOutOfKeyboardNavigation(t *testi
 	for i, label := range []string{"First item", "Second item", "Third item"} {
 		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
 	}
-	frame := ui.NewTester(p.view, 560, 440)
+	frame := ui.NewTester(p.windowContent(), 560, 440)
 	r, ok := frame.Find("Second item")
 	if !ok {
 		t.Fatal("missing second row")
@@ -203,7 +203,7 @@ func TestSingleClickSubmitsOnceOnRelease(t *testing.T) {
 			(<-p.out).done <- nil
 		}
 	})
-	frame := ui.NewTester(p.view, 560, 440)
+	frame := ui.NewTester(p.windowContent(), 560, 440)
 	r, ok := frame.Find("Second item")
 	if !ok {
 		t.Fatal("missing second row")
@@ -241,7 +241,7 @@ func TestKeyboardScrollDoesNotSelectUnderStationaryPointer(t *testing.T) {
 		label := fmt.Sprintf("Item %02d", i)
 		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
 	}
-	frame := ui.NewTester(p.view, 560, 440)
+	frame := ui.NewTester(p.windowContent(), 560, 440)
 	r, ok := frame.Find("Item 01")
 	if !ok {
 		t.Fatal("missing row")
@@ -261,7 +261,7 @@ func TestTypingRevokesOldResultsAndKeepsTheSearchField(t *testing.T) {
 	p.model.Visible, p.model.Display, p.model.Session = true, "search", "search"
 	label := "Old clipboard entry"
 	p.model.Entries = []protocol.EntrySummary{{Id: 1, Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"}}
-	frame := ui.NewTester(p.view, 560, 440)
+	frame := ui.NewTester(p.windowContent(), 560, 440)
 	if _, found := frame.Find(label); !found {
 		t.Fatal("missing initial result")
 	}
@@ -301,7 +301,7 @@ func TestDoubleRingSelectsOnlyEntriesInTheChosenCategory(t *testing.T) {
 			} else if dock != "" {
 				width = 224
 			}
-			frame := ui.NewTester(p.view, float32(width), float32(height))
+			frame := ui.NewTester(p.windowContent(), float32(width), float32(height))
 			frame.Frame()
 			if alpha := frame.Image().RGBAAt(0, 0).A; alpha != 0 {
 				t.Fatalf("the ring paints an opaque window corner: %d", alpha)
@@ -385,7 +385,7 @@ func TestPassivePanelFocusFollowsExplicitQueryClick(t *testing.T) {
 				title := "Draft document"
 				p.model.Entries = []protocol.EntrySummary{{Id: 1, Kind: "text", Preview: &title, PrivacyVisibility: "ordinary"}}
 				p.applyDisplayTheme("en", protocol.SurfaceTheme{Name: &id, Mode: mode, Opacity: .65})
-				frame := ui.NewTester(p.view, 560, 440)
+				frame := ui.NewTester(p.windowContent(), 560, 440)
 				frame.Frame()
 				label := p.word("search")
 				row, ok := frame.Find(title)

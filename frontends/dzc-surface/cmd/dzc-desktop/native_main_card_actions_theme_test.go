@@ -61,7 +61,7 @@ func TestNativePortableCardActionsKeepTheirFocusAndDispatch(t *testing.T) {
 				Id: 9, ContentType: "text", Preview: summary, Tags: []string{"Work"},
 			}}, 1)
 			n.history.SelectIndex(0)
-			view := ui.NewTester(n.view, 480, 320)
+			view := ui.NewTester(n.windowContent(), 480, 320)
 			label := n.text("native_edit_tags")
 			assertAction := func(role string) ui.AccessInfo {
 				t.Helper()
@@ -137,7 +137,7 @@ func TestNativeBuiltinCardActionEnterDoesNotPaste(t *testing.T) {
 			setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 9, ContentType: "text", Preview: rowLabel, Tags: []string{"Work"}}}, 1)
 			n.history.SelectIndex(0)
 
-			view := ui.NewTester(n.view, 480, 320)
+			view := ui.NewTester(n.windowContent(), 480, 320)
 			if err := view.Focus(rowLabel); err != nil {
 				t.Fatal(err)
 			}

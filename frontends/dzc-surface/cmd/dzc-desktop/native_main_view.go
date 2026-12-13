@@ -59,11 +59,8 @@ func (n *nativeMain) applyWindowTheme(c *ui.Context, tokens theme.Tokens) {
 	c.SetTheme(theme.Window(tokens, n.mode == "dark"))
 }
 
-func (n *nativeMain) view() {
-	c := ui.Current()
-	if pointer, ok := any(c).(interface{ SetEditorPress(func()) }); ok {
-		pointer.SetEditorPress(n.focusForInteraction)
-	}
+// Seed the first frame before MyGo starts tracking reads in the window body.
+func (n *nativeMain) windowContent() func() {
 	if n.presentation == nil {
 		n.presentation = newNativePresentation()
 	}
@@ -71,6 +68,14 @@ func (n *nativeMain) view() {
 		n.historyScroll = ui.NewScrollState()
 	}
 	n.syncNativeView()
+	return n.drawWindow
+}
+
+func (n *nativeMain) drawWindow() {
+	c := ui.Current()
+	if pointer, ok := any(c).(interface{ SetEditorPress(func()) }); ok {
+		pointer.SetEditorPress(n.focusForInteraction)
+	}
 	presentation := n.presentation
 	shell := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
 	shell.Children(func() {

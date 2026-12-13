@@ -103,14 +103,18 @@ func (p *Panel) ensureRing() *ringMenu {
 	return p.ring
 }
 
-func (p *Panel) view() {
+func (p *Panel) windowContent() func() {
 	p.ensureView()
-	transparent := ui.LightTheme()
-	transparent.Background = style.Transparent
-	ui.Current().SetTheme(transparent)
 	p.syncRows()
 	p.syncRingGeometry()
 	p.syncScene()
+	return p.drawWindow
+}
+
+func (p *Panel) drawWindow() {
+	transparent := ui.LightTheme()
+	transparent.Background = style.Transparent
+	ui.Current().SetTheme(transparent)
 	ui.Dynamic(func() {
 		scene := p.visual.scene.Get()
 		if scene.display != "" || scene.unavailable {

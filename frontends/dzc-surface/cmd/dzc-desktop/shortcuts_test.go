@@ -185,7 +185,7 @@ func TestNativeShortcutRecordingStaysWithItsSetting(t *testing.T) {
 				showSettings: true, settingsSection: "clipboard", shortcut: form,
 				preferences: map[string]string{"app.language": "en", "app.search_hotkey": "Ctrl+Shift+F9"},
 			}
-			view := ui.NewTester(n.view, 820, 760)
+			view := ui.NewTester(n.windowContent(), 820, 760)
 			recording, found := view.Find("RECORDING...")
 			label, shown := view.Find("Search Hotkey")
 			if !found || !shown || recording.W <= 0 || recording.H <= 0 || recording.X+recording.W > 820 || recording.Y < label.Y-25 || recording.Y > label.Y+45 {
@@ -225,7 +225,7 @@ func TestNativeShortcutKeepsCapturedChordDuringFocusTransition(t *testing.T) {
 		showSettings: true, settingsSection: "clipboard", shortcut: form,
 		preferences: map[string]string{"app.language": "en"},
 	}
-	view := ui.NewTester(n.view, 820, 760)
+	view := ui.NewTester(n.windowContent(), 820, 760)
 	if !form.open || cancelled {
 		t.Fatal("a focus change discarded the chord before the recorder acknowledged it")
 	}

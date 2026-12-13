@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
@@ -22,12 +24,13 @@ func hostedVerification() bool {
 }
 
 // Exercise the signed bundle on a disposable runner with the isolated profile
-// seeded by verifyDarwinHistory. No Accessibility or screen recording grant.
+// seeded by verifyDarwinHistory. Never request an Accessibility or screen grant.
 func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	wait := func(label string, ready func() bool) error {
-		for ctx.Err() == nil {
+		deadline := time.Now().Add(12 * time.Second)
+		for ctx.Err() == nil && time.Now().Before(deadline) {
 			ok := false
 			mygo.RunOnMain(func() { ok = ready() })
 			if ok {
@@ -49,10 +52,11 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}); err != nil {
 		return err
 	}
-	if _, err := n.canAutoPaste(ctx); err != nil {
+	canPaste, err := n.canAutoPaste(ctx)
+	if err != nil {
 		return fmt.Errorf("platform capability report: %w", err)
 	}
-	fmt.Println("verified pasteboard access and Accessibility probe")
+	fmt.Println("verified pasteboard access and Accessibility probe, can paste:", canPaste)
 	// Change the pasteboard through the authenticated helper so that this
 	// write cannot race a second capture and retire the card under test.
 	var state protocol.RuntimeState
@@ -90,30 +94,85 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}); err != nil {
 		return err
 	}
+	// Select a real, disposable editor after the history is already visible.
+	// The editor only records changes to its own document, never key events.
+	pid, err := strconv.Atoi(os.Getenv("DZC_TEST_EDITOR_PID"))
+	if err != nil || pid < 2 {
+		return fmt.Errorf("missing hosted AppKit editor")
+	}
+	editor := func() objc.ID {
+		return objc.ID(objc.GetClass("NSRunningApplication")).Send(
+			objc.RegisterName("runningApplicationWithProcessIdentifier:"), int32(pid))
+	}
+	if err := wait("external AppKit editor active after showing history", func() bool {
+		target := editor()
+		if target != 0 && objc.Send[bool](target, objc.RegisterName("isActive")) && !n.window.IsFocused() {
+			return true
+		}
+		if n.window.IsFocused() {
+			n.window.Blur()
+		}
+		if target != 0 {
+			target.Send(objc.RegisterName("activateWithOptions:"), uintptr(0))
+		}
+		return false
+	}); err != nil {
+		return err
+	}
 	// Dispatch only once, through the non-activating panel's AppKit content.
 	// A controller call alone would not catch hit-testing or gesture failures.
 	var clickErr error
 	mygo.RunOnMain(func() {
+		if target := editor(); target == 0 || !objc.Send[bool](target, objc.RegisterName("isActive")) || !n.window.IsVisible() || n.window.IsFocused() {
+			clickErr = fmt.Errorf("editor lost focus before the click, history visible=%v focused=%v", n.window.IsVisible(), n.window.IsFocused())
+			return
+		}
 		clickErr = clickFirstHistoryCard(n)
 	})
 	if clickErr != nil {
 		return clickErr
 	}
-	var completed, dialog bool
-	if err := wait("card interaction completed", func() bool {
-		dialog = n.hasHistoryDialog()
-		completed = !n.mutating && n.notice == n.text("mac_manual_paste")
-		return completed || dialog || !n.mutating && n.notice != ""
-	}); err != nil {
-		return err
+	var completed, dialog, visible bool
+	editorResult := os.Getenv("DZC_TEST_EDITOR_OUTPUT")
+	received := func() bool {
+		value, err := os.ReadFile(editorResult)
+		return err == nil && string(value) == sample
+	}
+	deadline := time.Now().Add(7 * time.Second)
+	for time.Now().Before(deadline) && ctx.Err() == nil {
+		mygo.RunOnMain(func() {
+			dialog, visible = n.hasHistoryDialog(), n.window.IsVisible()
+			completed = !n.mutating && n.notice == n.text("mac_manual_paste")
+		})
+		if dialog || completed || received() {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 	got, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
-	if !completed || dialog {
-		return fmt.Errorf("card click opened dialog=%t, clipboard matched=%t, fallback shown=%t", dialog, string(got) == sample, completed)
+	if err != nil || string(got) != sample || dialog || canPaste && !received() || !canPaste && (!completed || received()) {
+		return fmt.Errorf("card click: visible=%t dialog=%t clipboard=%t fallback=%t editor=%t, read=%v", visible, dialog, string(got) == sample, completed, received(), err)
 	}
-	fmt.Println("verified history card copy fallback without Accessibility")
-	if err != nil || string(got) != sample {
-		return fmt.Errorf("wrong clipboard after card selection: %v", err)
+	fmt.Println("verified history card action, pasted into AppKit editor:", received(), "manual copy:", completed)
+	if canPaste {
+		if err := wait("hide after automatic paste", func() bool { return !n.window.IsVisible() }); err != nil {
+			return err
+		}
+		mygo.RunOnMain(desktop.actions[mainShortcutSetting])
+		if err := wait("reopen after paste", func() bool {
+			return n.window.IsVisible() && n.resume == 0 && !n.history.Reading() && row().Id != 0
+		}); err != nil {
+			return err
+		}
+		mygo.RunOnMain(func() {
+			n.actions.target.Invalidate()
+			n.rowAction(row(), n.history.Generation(), history.Paste)
+		})
+		if err := wait("manual copy when no target remains", func() bool {
+			return !n.mutating && n.notice == n.text("mac_manual_paste")
+		}); err != nil {
+			return err
+		}
 	}
 	var ticket pinPreviewRequest
 	if err := wait("hover preview", func() bool {
@@ -267,7 +326,37 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 	}
-	return nil
+	// Exercise the menu action while the history window is already visible.
+	mygo.RunOnMain(desktop.openSettingsWindow)
+	if err := wait("menu bar opens settings", func() bool {
+		return n.window.IsVisible() && n.showSettings && n.settingsUI != nil && n.resume == 0
+	}); err != nil {
+		return err
+	}
+	for _, id := range []string{"general", "clipboard", "appearance", "applications", "data", "tools", "privacy", "about"} {
+		mygo.RunOnMain(func() {
+			if n.settingsWide {
+				n.settingsSection = id
+				n.settingsUI.section.Set(id)
+				n.retireInactiveSettings()
+			} else {
+				for key, value := range n.settingsOpen {
+					value.Set(key == id)
+				}
+			}
+		})
+		if err := wait("settings "+id, func() bool {
+			return n.settingsUI != nil && n.settingsSection == id && n.settingsPaneVisible(id)
+		}); err != nil {
+			return err
+		}
+		// Let AppKit paint each mounted form and process its deferred probes.
+		time.Sleep(180 * time.Millisecond)
+	}
+	mygo.RunOnMain(n.viewAction(n.closeSettings))
+	return wait("settings returns to history", func() bool {
+		return !n.showSettings && n.settingsUI == nil && n.list.List != nil && n.history.Count() > 0
+	})
 }
 
 func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {

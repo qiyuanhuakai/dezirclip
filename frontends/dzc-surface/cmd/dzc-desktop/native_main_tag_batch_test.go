@@ -101,7 +101,7 @@ func TestNativeTagBatchIncludesUnloadedMatchesAndPreservesExclusions(t *testing.
 	})
 	setHistoryRows(&n.history, historyFixtureRows(&n.history), 185)
 	n.cardTagColors = map[string]string{}
-	view := ui.NewTester(n.view, 740, 480)
+	view := ui.NewTester(n.windowContent(), 740, 480)
 	click := func(label string) {
 		t.Helper()
 		if err := view.Click(label); err != nil {
@@ -182,7 +182,7 @@ func TestNativeTagEntryDeleteRequiresConfirmation(t *testing.T) {
 	n.cardTagColors = map[string]string{}
 	n.disclosure.StartBatch(n.protectionScope(n.history.Generation()))
 
-	view := ui.NewTester(n.view, 740, 400)
+	view := ui.NewTester(n.windowContent(), 740, 400)
 	view.Key(0, ui.KeyDown)
 	view.Key(0, ui.KeyDelete)
 	if tags.entryDelete == nil || tags.entryDelete.ref.ID() != 9 || n.mutating {

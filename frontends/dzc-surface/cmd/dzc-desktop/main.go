@@ -252,7 +252,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 			shell: shell, library: library, actions: history, preview: preview, system: systemSettings,
 			systemDark: mygo.Theme.IsDark(), windows11: shell.PlatformInfo().Windows11,
 		}
-		options.Content = ui.View(native.view)
+		options.Content = ui.View(native.windowContent())
 		win := mygo.NewWindow(options)
 		native.window = win
 		shell.passiveReveal = runtime.GOOS == "darwin" || platform.EnablePassivePointer(win)
