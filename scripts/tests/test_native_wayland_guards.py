@@ -82,6 +82,21 @@ class NativeWaylandGuards(unittest.TestCase):
 
         return startup
 
+    def test_cold_observer_requires_real_history_and_hides_once(self):
+        startup = self.load_startup()
+        trace = startup.FIXTURE / "dzc-desktop-startup.log"
+        original = {"pid": 82, "surface_role": "xdg-toplevel"}
+        startup.connect_accessibility = mock.Mock()
+        startup.history_surface = mock.Mock(return_value=original)
+        startup.activate_mapped_native = mock.Mock()
+        startup.main_window = mock.Mock(return_value=None)
+        startup.mapped_layers = mock.Mock(return_value=[])
+        startup.visible_control = mock.Mock(return_value=None)
+        self.assertEqual(startup.observe_and_hide_native("pointer"), (original, 0, 0))
+        startup.activate_mapped_native.assert_called_once_with(None, "Hide", trace, "pointer")
+        startup.visible_control.assert_called_once_with(startup.MARKER)
+        startup.history_surface.assert_called_once_with(trace)
+
     def test_native_history_ignores_pointer_probe_and_waits_for_a_committed_buffer(self):
         startup = self.load_startup()
         startup.main_window = mock.Mock(return_value=None)

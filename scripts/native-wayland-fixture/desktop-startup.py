@@ -529,7 +529,8 @@ def pointer_reply(pointer, expected):
         output.extend(chunk)
         if expected + b"\n" in output:
             return
-    raise RuntimeError(f"Virtual pointer did not report {expected}; exit status {pointer.poll()}")
+    status = pointer.poll() if hasattr(pointer, "poll") else "owned by parent"
+    raise RuntimeError(f"Virtual pointer did not report {expected}; exit status {status}")
 
 
 def point_at(pointer, x, y):
@@ -1686,6 +1687,43 @@ def stop_fixture_service(cli, env, log):
         time.sleep(min(.1, max(0, deadline - time.monotonic())))
 
 
+def observe_cold_history(trace, resident, executable):
+    original = wait(resident, lambda: history_surface(trace),
+                    f"{executable} did not render history on a native Wayland surface")
+    width = height = 0
+    if original["surface_role"] == "layer-shell":
+        role, _ = mapped_layer_roles(trace)[0]
+        dimensions = re.findall(re.escape(role) + r"\.configure\(\d+, (\d+), (\d+)\)", trace.read_text(errors="replace"))
+        width, height = map(int, dimensions[-1])
+        wait(resident, lambda: history_origin(trace, committed=True) == (325 - width // 2, 122),
+             f"{executable} cold launch did not follow the pointer")
+    return original, width, height
+
+
+def observe_and_hide_native(pointer):
+    trace = FIXTURE / "dzc-desktop-startup.log"
+    connect_accessibility()
+    cold = observe_cold_history(trace, None, "dzc-desktop")
+    activate_mapped_native(None, "Hide", trace, pointer)
+    wait(None, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
+         "Native window stayed mapped after Hide")
+    return cold
+
+
+def isolated_cold_history(resident, trace, pointer):
+    # Closing the first GTK window can invalidate libatspi's application
+    # cache for the entire observer process. Keep the same app, compositor,
+    # registry and pointer alive. Only the observer exits after Hide.
+    wait(resident, lambda: native_history_mapped(trace), "Native history did not map", accessibility=False)
+    streams = pointer.stdin.fileno(), pointer.stdout.fileno()
+    observation = subprocess.run(
+        [sys.executable, __file__, "--observe-native-cold", *map(str, streams)],
+        pass_fds=streams, check=True, stdout=subprocess.PIPE, timeout=35)
+    if resident.poll() is not None:
+        raise RuntimeError("Native resident exited after Hide")
+    return json.loads(observation.stdout)
+
+
 def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None):
     identity = executable + (f"-{scenario}" if scenario else "")
     profile = FIXTURE / ("profile-" + identity)
@@ -1900,35 +1938,37 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
 
             if tray_items is not None:
                 wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
-            def presented_history(description, *, cold=False):
-                if executable == "dzc-desktop" and scenario is None:
-                    # Do not let the temporary pointer window populate the
-                    # accessibility cache with an empty GTK tree.
+
+            native_history = executable == "dzc-desktop" and scenario is None
+
+            def presented_history(description, *, first_reopen=False):
+                if native_history:
                     wait(resident, lambda: native_history_mapped(trace), description, accessibility=False)
-                    if cold:
+                    if first_reopen:
                         connect_accessibility()
                 return wait(resident, lambda: history_surface(trace), description)
 
-            original = presented_history(f"{executable} did not render history on a native Wayland surface", cold=True)
             follow_mouse = None
+            if native_history:
+                original, width, height = isolated_cold_history(resident, trace, pointer)
+            elif scenario is None:
+                original, width, height = observe_cold_history(trace, resident, executable)
+            else:
+                original = presented_history(f"{executable} did not render history on a native Wayland surface")
             if scenario is None and original["surface_role"] == "layer-shell":
-                role, _ = mapped_layer_roles(trace)[0]
-                dimensions = re.findall(re.escape(role) + r"\.configure\(\d+, (\d+), (\d+)\)", trace.read_text(errors="replace"))
-                width, height = map(int, dimensions[-1])
                 cold_position = (325 - width // 2, 122)
-                wait(resident, lambda: history_origin(trace, committed=True) == cold_position,
-                     f"{executable} cold launch did not follow the pointer")
             if scenario == "sequence":
                 return check_sequential_paste(resident, executable, env, portal, database, trace, pointer)
             if scenario == "search":
                 wait(resident, history_search_focused, f"{executable} cold --search did not focus the search field")
-            hide_main()
+            if not native_history:
+                hide_main()
             if scenario is None and original["surface_role"] == "layer-shell":
                 point_at(pointer, 850, 620)
 
             subprocess.run(launch, env=env, stdout=log, stderr=subprocess.STDOUT,
                            check=True, timeout=8)
-            reopened = presented_history(f"{executable} repeat launch did not reveal its history")
+            reopened = presented_history(f"{executable} repeat launch did not reveal its history", first_reopen=True)
             if reopened != original:
                 raise RuntimeError(f"{executable} repeat launch did not reuse the original renderer")
             if scenario is None and original["surface_role"] == "layer-shell":
@@ -2442,6 +2482,12 @@ if __name__ == "__main__":
             or (FIXTURE / "runtime/dezirclip-isolated-wayland-fixture").read_text()
             != "private synthetic clipboard only\n"):
         raise SystemExit("Run this check through scripts/test-native-wayland.py")
+    if len(sys.argv) == 4 and sys.argv[1] == "--observe-native-cold":
+        from types import SimpleNamespace
+        with os.fdopen(int(sys.argv[2]), "wb", buffering=0) as commands, os.fdopen(int(sys.argv[3]), "rb", buffering=0) as replies:
+            cold = observe_and_hide_native(SimpleNamespace(stdin=commands, stdout=replies))
+        print(json.dumps(cold))
+        raise SystemExit(0)
     if sys.argv[1:] not in (["--startup", "dzc-desktop", "ring"], ["--startup", "dzc-desktop", "history"]):
         connect_accessibility()
     if len(sys.argv) == 3 and sys.argv[1] == "--profile-migration" and sys.argv[2] in ("dezirclip", "dzc-desktop"):
