@@ -224,6 +224,25 @@ class NativeWaylandGuards(unittest.TestCase):
         self.assertEqual([call.args[0][4] for call in commands.run.call_args_list], ["Tab", "Return"])
         commands.Popen.return_value.terminate.assert_called_once()
 
+    def test_native_favorites_targets_the_renderer_tab_before_file_drag(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        emoji, other, tab, add = [mock.Mock() for _ in range(4)]
+        renderer = emoji.get_application.return_value
+        renderer.get_process_id.return_value = 82
+        other.get_application.return_value.get_process_id.return_value = 83
+        tab.get_application.return_value = renderer
+        startup.visible_control = mock.Mock(side_effect=[emoji, emoji, other, tab, add])
+        startup.native_component = mock.Mock(return_value=True)
+        startup.click_native_control = mock.Mock(return_value=True)
+        startup.history_origin = mock.Mock(return_value=(674, 228))
+        startup.open_native_favorites(resident, "trace", "pointer")
+        startup.visible_control.assert_any_call("Favorites", exact=True, role=startup.Atspi.Role.PAGE_TAB,
+                                                root=renderer, limit=400)
+        self.assertEqual([call.args[0] for call in startup.click_native_control.call_args_list], [emoji, tab])
+        startup.visible_control.assert_called_with("Add emoji", exact=True, root=renderer, limit=400)
+
     def test_ocr_waits_for_history_after_one_committed_back_press(self):
         startup = self.load_startup()
         resident = mock.Mock()

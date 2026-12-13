@@ -1,6 +1,8 @@
 """Desktop startup assertions run inside the private Wayland test session."""
 
 import base64
+import faulthandler
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -70,8 +72,9 @@ def actionable(node):
     return "Action" in node.get_interfaces() or (node.get_role() in NATIVE_ACTION_ROLES and native_component(node))
 
 
-def visible_control(label, *, exact=False, include_offscreen=False, role=None, root=None):
-    for node in descendants(root if root is not None else Atspi.get_desktop(0)):
+def visible_control(label, *, exact=False, include_offscreen=False, role=None, root=None, limit=None):
+    nodes = descendants(root if root is not None else Atspi.get_desktop(0))
+    for node in islice(nodes, limit):
         try:
             if not include_offscreen and not node.get_state_set().contains(Atspi.StateType.SHOWING):
                 continue
@@ -189,7 +192,10 @@ def wait(process, condition, description, *, accessibility=True):
     deadline = time.monotonic() + 15
     context = GLib.MainContext.default()
     while time.monotonic() < deadline:
-        while context.pending():
+        # A busy GTK accessibility bus must not starve the probe or its deadline.
+        for _ in range(64):
+            if not context.pending():
+                break
             context.iteration(False)
         if process is not None and process.poll() is not None:
             raise RuntimeError(f"{description}: desktop exited with {process.returncode}")
@@ -661,6 +667,8 @@ def click_native_bounds(node, trace, pointer, *, origin, deadline):
             return False
         parent = node.get_parent()
         while parent is not None and parent.get_role() != Atspi.Role.APPLICATION:
+            if time.monotonic() >= deadline:
+                return False
             if "Component" in parent.get_interfaces():
                 clip = Atspi.Component.get_extents(parent, coordinates)
                 clipped = (max(left, clip.x), max(top, clip.y),
@@ -1534,6 +1542,31 @@ Gtk.main()
         keyboard.wait(timeout=5)
 
 
+def open_native_favorites(resident, trace, pointer):
+    # Navigate before the external GTK drag source takes focus. Match
+    # the original renderer and the tab role, not a similarly named row.
+    renderer = wait(resident, lambda: visible_control("Emoji", exact=True, role=Atspi.Role.PUSH_BUTTON),
+                    "No Emoji button on the native history window").get_application()
+    pid = renderer.get_process_id()
+
+    def activate(label, role):
+        def press():
+            # Tabs precede the grid. Re-poll the current toolbar instead of
+            # walking every emoji if we observed a transitioning frame.
+            button = visible_control(label, exact=True, role=role, root=renderer, limit=400)
+            if not button or not native_component(button) or button.get_application().get_process_id() != pid:
+                return False
+            return click_native_control(button, trace, pointer, origin=history_origin(trace, committed=True))
+
+        print(f"Opening {label} on renderer {pid}", flush=True)
+        wait(resident, press, f"Native {label} was not ready")
+
+    activate("Emoji", Atspi.Role.PUSH_BUTTON)
+    activate("Favorites", Atspi.Role.PAGE_TAB)
+    wait(resident, lambda: visible_control("Add emoji", exact=True, root=renderer, limit=400),
+         "Native Favorites content did not appear")
+
+
 def check_file_drop_destinations(resident, executable, trace, pointer, database, env):
     point_at(pointer, 1279, 719)
     path = FIXTURE / f"{executable} 收藏 sample.png"
@@ -1542,6 +1575,12 @@ def check_file_drop_destinations(resident, executable, trace, pointer, database,
     sentinel = "Clipboard before favorite file drop"
     subprocess.run(["/fixture/dzc", "clipboard", "write", sentinel, "--mime", "text/plain"],
                    env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
+    if executable == "dzc-desktop":
+        faulthandler.dump_traceback_later(12, repeat=True)
+        try:
+            open_native_favorites(resident, trace, pointer)
+        finally:
+            faulthandler.cancel_dump_traceback_later()
     source_code = """
 import sys
 import gi
@@ -1674,8 +1713,9 @@ Gtk.main()
                     change_left_button(pointer, False)
 
             emoji_control = "Stickers" if executable == "dezirclip" else "Emoji"
-            activate(emoji_control)
-            activate("Favorites")
+            if executable == "dezirclip":
+                activate(emoji_control)
+                activate("Favorites")
             drag_into_main()
 
             def favorite_saved():
