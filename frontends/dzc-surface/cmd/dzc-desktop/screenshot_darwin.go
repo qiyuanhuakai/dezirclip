@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/permissionflow"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
@@ -90,6 +91,11 @@ func (d *darwinDesktop) takeScreenshot(parent context.Context, r residentRequest
 	allowed := false
 	mygo.RunOnMain(func() {
 		if d.window.IsDestroyed() || d.settings[screenEnabled] == "false" {
+			return
+		}
+		// Only an explicit capture command can prompt. A denied region
+		// capture must not look like the user dismissed the crosshair.
+		if permission, err := permissionflow.Request(ctx, permissionflow.ScreenRecording); err != nil || permission != permissionflow.Granted {
 			return
 		}
 		allowed = true

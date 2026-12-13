@@ -37,7 +37,11 @@
 
 [MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-universal-<attempt>`。tag 发布通过同一工作流构建，桌面上传必须等它通过。应用只带 MyGo 和同包 Rust helper。独立 CLI 及自动更新清单仍覆盖 Windows 和 Linux 原有的四个目标。
 
-[打包脚本](../scripts/bundle-macos.sh) 合并 arm64 和 x86_64，先签 helper 再签应用。解压最终 ZIP 后检查签名、架构、版本和提交。macOS 26 ARM64 托管机使用临时钥匙串和临时 profile，实际启动应用，核对同包会话、偏好、历史和主窗口。剪贴板读写检查只在 GitHub 托管机用合成内容执行，同时验证从系统复制到历史、搜索和复制回系统的路径，以及菜单栏和全局快捷键注册。临时签名不能提供 Developer ID 身份或 Apple 公证。这里不覆盖 Intel 运行、macOS 13 实跑或辅助功能授权后的跨应用粘贴。
+[打包脚本](../scripts/bundle-macos.sh) 合并 arm64 和 x86_64，先签 helper 再签应用。解压最终 ZIP 后检查签名、架构、版本和提交。macOS 26 ARM64 托管机使用临时钥匙串和独立配置启动这个应用。只有 GitHub 托管机执行会写系统剪贴板的界面验收。
+
+- [应用内验收](../frontends/dzc-surface/cmd/dzc-desktop/verify_darwin.go) 检查系统复制、搜索、历史卡片无辅助功能授权时的复制、悬停和固定预览、快速粘贴、顺序队列、字体切换与应用列表。菜单栏测试读取弹出的 AppKit 菜单五项标题，关闭后调用同一状态栏按钮两次，检查历史窗口隐藏和再次显示。
+- 截图样件由 AppKit 在内存中绘制。验收覆盖图片投递、原始授权过期后的拒绝、内存与持久历史中的自动和手动 Vision 识别、复制结果、来源图标、拖放文件及撤回导出权限。
+- 临时签名不包含 Developer ID 身份或 Apple 公证。此作业不覆盖 Intel 运行、macOS 13 实跑、真实屏幕取景、实体鼠标或授予辅助功能后的跨应用粘贴。
 
 Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正式 Rust helper 与 macOS 托管任务实际运行的二进制相同。随附回执记录提交、运行次数、系统版本、目标版本和每个文件的 SHA-256。复验可用 `ditto -x -k DezirClipHostProduction.zip <dir>` 解包，再用 `codesign --verify --deep --strict` 和回执核对。GitHub 已停止提供 macOS 13 托管运行器，最低版本运行证据来自实际 macOS 13 主机。 [GitHub runner 退役公告](https://github.com/actions/runner-images/issues/13046)
 

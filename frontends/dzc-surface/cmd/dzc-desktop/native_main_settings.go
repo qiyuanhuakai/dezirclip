@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -492,9 +491,7 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
 		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 		n.sequentialSettings(c)
-		n.settingsForm().CommandRow(c, n.text("paste_method")+" · ⌘V", n.text("mac_paste_hint"), []patterns.FormCommand{
-			{Label: n.text("mac_accessibility") + "…", Run: openAccessibilitySettings},
-		})
+		n.macPermissionRow(c, false)
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
 		return
@@ -588,12 +585,6 @@ func (n *nativeMain) settingsHelpLabel(label string) string {
 }
 
 var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
-
-func openAccessibilitySettings() {
-	if runtime.GOOS == "darwin" {
-		_ = mygo.Shell.OpenExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-	}
-}
 
 func (n *nativeMain) toolsSettings(c *ui.Context) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
@@ -694,6 +685,9 @@ func (n *nativeMain) screenshotSettings(c *ui.Context) {
 		disabled := nativeSettingsValue(n, func() bool {
 			return n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.screenshot.Busy()
 		})
+		if runtime.GOOS == "darwin" {
+			n.macPermissionRow(c, true)
+		}
 		message := nativeSettingsValue(n, n.screenshotError)
 		ui.Column().Key("capture-now").Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 			ui.Dynamic(func() {

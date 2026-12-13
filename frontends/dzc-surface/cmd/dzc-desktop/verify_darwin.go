@@ -99,10 +99,19 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if clickErr != nil {
 		return clickErr
 	}
-	if err := wait("history card copy fallback without Accessibility", func() bool { return !n.mutating && n.notice == n.text("mac_manual_paste") }); err != nil {
+	var completed, dialog bool
+	if err := wait("card interaction completed", func() bool {
+		dialog = n.hasHistoryDialog()
+		completed = !n.mutating && n.notice == n.text("mac_manual_paste")
+		return completed || dialog || !n.mutating && n.notice != ""
+	}); err != nil {
 		return err
 	}
 	got, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
+	if !completed || dialog {
+		return fmt.Errorf("card click opened dialog=%t, clipboard matched=%t, fallback shown=%t", dialog, string(got) == sample, completed)
+	}
+	fmt.Println("verified history card copy fallback without Accessibility")
 	if err != nil || string(got) != sample {
 		return fmt.Errorf("wrong clipboard after card selection: %v", err)
 	}
@@ -507,7 +516,11 @@ func clickFirstHistoryCard(n *nativeMain) error {
 	win := objc.ID(n.window.NativeHandle())
 	_, height := n.window.ContentSize()
 	type point struct{ X, Y float64 }
-	p := point{float64(list.X + list.W/2), float64(height) - float64(list.Y+22)}
+	// The centre of a narrow normal-mode header can be the Edit
+	// button. Select the body of the single filtered row below it.
+	rowHeight := n.list.List.ContentHeight()
+	bodyY := min(list.H-6, min(rowHeight*0.72, float32(53)))
+	p := point{float64(list.X + list.W*0.23), float64(height) - float64(list.Y+bodyY)}
 	signature := objc.RegisterName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:")
 	var mouse func(objc.ID, objc.SEL, uint, point, uint, float64, int, objc.ID, int, int, float32) objc.ID
 	fn, err := purego.Dlsym(purego.RTLD_DEFAULT, "objc_msgSend")

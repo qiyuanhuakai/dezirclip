@@ -15,3 +15,22 @@ func TestMenuBarFollowsSelectedLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestMacModifierKeycapsRoundTripWithoutChangingTheRegisteredShortcut(t *testing.T) {
+	for chord, label := range map[string]string{
+		"Shift+Super+V": "⇧+⌘+V", "Ctrl+Alt+V": "⌃+⌥+V", "Super+Space": "⌘+Space",
+		"F10": "F10", "": "",
+	} {
+		if got := shortcutKeycaps(chord, "darwin"); got != label || mainShortcutName(got) != chord {
+			t.Errorf("macOS shortcut %q rendered as %q", chord, got)
+		}
+		for _, platform := range []string{"windows", "linux"} {
+			if shortcutKeycaps(chord, platform) != chord {
+				t.Fatalf("%s notation changed", platform)
+			}
+		}
+	}
+	if mainShortcutName("Option+Command+V") != "Alt+Super+V" {
+		t.Fatal("Mac modifier aliases must preserve the stored identity")
+	}
+}
