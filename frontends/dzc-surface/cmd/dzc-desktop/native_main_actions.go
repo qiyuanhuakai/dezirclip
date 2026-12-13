@@ -134,7 +134,7 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			if err != nil {
 				switch {
 				case errors.Is(err, client.ErrManualPaste):
-					n.notice = n.text("paste_manual")
+					n.notice = n.manualPasteNotice()
 				case errors.Is(err, history.ErrActionSuperseded):
 					n.notice = n.text("tag_selection_changed")
 				case action == history.Share:
@@ -147,7 +147,7 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			if outcome == history.ActionCopied {
 				n.notice = n.text("screenshot_captured")
 				if action == history.Paste || action == history.PasteFormatted {
-					n.notice = n.text("paste_manual")
+					n.notice = n.manualPasteNotice()
 				}
 			}
 			if outcome == history.ActionPasted {
@@ -203,6 +203,13 @@ func (n *nativeMain) dropFiles(paths []string) {
 			}
 		})
 	}()
+}
+
+func (n *nativeMain) manualPasteNotice() string {
+	if runtime.GOOS == "darwin" {
+		return n.text("mac_manual_paste")
+	}
+	return n.text("paste_manual")
 }
 
 func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {

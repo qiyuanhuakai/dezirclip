@@ -352,6 +352,19 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		}); err != nil {
 			return err
 		}
+		if id == "clipboard" {
+			if err := wait("paste options loaded from the macOS Host", func() bool { return strings.Contains(n.pasteOptions, "cmd") }); err != nil {
+				return err
+			}
+			for _, method := range []string{"keyboard:15;com.apple.TextEdit=direct", "auto"} {
+				if err := n.library.SetSetting(ctx, nativePasteMethodKey, method, state.PrivacyEpoch); err != nil {
+					return err
+				}
+				if err := wait("persist paste method "+method, func() bool { return n.preferences[nativePasteMethodKey] == method }); err != nil {
+					return err
+				}
+			}
+		}
 		// Let AppKit paint each mounted form and process its deferred probes.
 		time.Sleep(180 * time.Millisecond)
 	}
