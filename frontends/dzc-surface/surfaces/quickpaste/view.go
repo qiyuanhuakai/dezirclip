@@ -170,7 +170,6 @@ func (p *Panel) drawScene(scene panelScene) {
 }
 
 func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, panel ui.Element, display string) {
-	c := ui.Current()
 	panel.Children(func() {
 		var list *ui.ListElement[patterns.PickerResult, any]
 		appearance := picker.Style(ui.Current())
