@@ -78,7 +78,6 @@ pub struct Host {
     pub(crate) manual_ocr_operation: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     font_scan: Mutex<()>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) background_read: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     application_selection: Mutex<()>,
@@ -145,7 +144,7 @@ impl Host {
             history_version: Mutex::new(Default::default()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] manual_ocr_operation: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] font_scan: Mutex::new(()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] background_read: Mutex::new(()),
+            background_read: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] application_selection: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] external: crate::external::ExternalEdits::new(_owner.clone()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] hotkey: Mutex::new(None),
@@ -424,7 +423,6 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.action.set");
                 methods.push("desktop.settings.view.set");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::PrivacyWrite) { methods.push("desktop.settings.reset"); }
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::PrivacyWrite) && dzc_platform::desktop_system::supported() {
@@ -433,7 +431,6 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.settings.fonts");
                 methods.extend(["desktop.window.pin", "desktop.window.resize"]);
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.emoji.favorites");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.actions.can_copy() { methods.push("desktop.window.emoji"); }
@@ -446,14 +443,12 @@ impl Host {
                 if can(Permission::ClipboardPaste) && dzc_platform::runtime::is_native_wayland() {
                     methods.extend(["desktop.window.target", "desktop.window.paste-current"]);
                 }
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.platform.probe");
                 methods.push("desktop.profile.info");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.mode == HostMode::Service && can(Permission::ServiceManage) {
                     methods.push("desktop.profile.move");
                 }
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.appearance.background");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.applications.select");
@@ -696,8 +691,8 @@ impl Host {
             }
             Method::DesktopHistoryPage | Method::DesktopHistoryGet | Method::DesktopSnapshotRead => self.desktop(session, request.method, request.params),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
-            Method::DesktopHistorySourceIcon | Method::DesktopHistoryLocalVideo => self.desktop(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            Method::DesktopHistorySourceIcon => self.desktop(session, request.method, request.params),
+            Method::DesktopHistoryLocalVideo => self.desktop(session, request.method, request.params),
             Method::DesktopAppearanceBackground => {
                 self.read_background(session, params(request.params)?)
             }
@@ -714,10 +709,13 @@ impl Host {
                     database_schema_version: dzc_core::api::DATABASE_SCHEMA_VERSION as u32,
                 })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPlatformProbe => {
                 self.desktop_permission(session, self.instance_id())?;
-                result("DesktopPlatformReport", serde_json::json!({ "report": dzc_platform::runtime::session_capabilities() }))
+                #[cfg(target_os = "macos")]
+                let report = crate::darwin_desktop::platform_report(self.actions.as_ref());
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                let report = dzc_platform::runtime::session_capabilities();
+                result("DesktopPlatformReport", serde_json::json!({ "report": report }))
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopSettingsFonts => {
@@ -884,18 +882,21 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("view_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopSettingsReset => {
                 session.require(Permission::PrivacyWrite)?;
                 let input: LibraryStateParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
-                let previous = self.history.privacy().hotkey().map_err(privacy_error)?;
-                let mut native = self.hotkey.lock().map_err(unavailable)?;
-                let hotkey = native.as_mut().ok_or(WireErrorCode::Unavailable)?;
-                hotkey.stop()?;
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                let (previous, mut native) = {
+                    let previous = self.history.privacy().hotkey().map_err(privacy_error)?;
+                    let mut native = self.hotkey.lock().map_err(unavailable)?;
+                    native.as_mut().ok_or(WireErrorCode::Unavailable)?.stop()?;
+                    (previous, native)
+                };
                 let mut pending = self.settings_reset_pending.lock().map_err(unavailable)?;
                 if let Err(error) = self.history.reset_application_preferences(input.expected_epoch) {
-                    hotkey.set(&previous)?;
+                    #[cfg(any(target_os = "linux", target_os = "windows"))]
+                    native.as_mut().ok_or(WireErrorCode::Unavailable)?.set(&previous)?;
                     return Err(match error.code {
                         dzc_core::api::CoreErrorCode::PrivacyEpochChanged => WireErrorCode::PrivacyEpochChanged,
                         _ => WireErrorCode::Unavailable,
@@ -903,6 +904,7 @@ impl Host {
                 }
                 *pending = true;
                 drop(pending);
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 drop(native);
                 self.synchronize_privacy()?;
                 result("OperationResult", OperationResult { performed: true })
@@ -953,7 +955,6 @@ impl Host {
             Method::DesktopClipboardTransformCopy | Method::DesktopClipboardTransformOffer => self.desktop_transform_copy(session, request.params, request.method == Method::DesktopClipboardTransformOffer),
             Method::DesktopClipboardQrCopy | Method::DesktopClipboardQrOffer => self.desktop_qr_copy(session, request.params, request.method == Method::DesktopClipboardQrOffer),
             Method::DesktopClipboardOcrCopy | Method::DesktopClipboardOcrOffer => self.desktop_ocr_copy(session, request.params, request.method == Method::DesktopClipboardOcrOffer),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopEmojiFavorites => self.emoji_favorites(session, params(request.params)?),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopWindowEmoji | Method::DesktopWindowEmojiOffer => self.send_window_emoji(session, params(request.params)?, request.method == Method::DesktopWindowEmojiOffer),
@@ -976,7 +977,7 @@ impl Host {
                 self.desktop_copy(session,serde_json::to_value(request).map_err(|_|WireErrorCode::InvalidRequest)?)
             }
             #[cfg(target_os = "macos")]
-            Method::DesktopWindowEmoji => self.darwin_emoji(session,params(request.params)?),
+            Method::DesktopWindowEmoji => self.send_window_emoji(session, params(request.params)?, false),
             Method::DesktopWindowResize => {
                 let input: WindowSizeParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;

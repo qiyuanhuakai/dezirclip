@@ -150,7 +150,6 @@ impl Host {
         self.source_icon(request, &permit, now)
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn resource_entry(&self, id: i64, permit: &PrivacyReadPermit, now: i64) -> Result<api::ClipboardEntry, WireErrorCode> {
         if id < 0 {
             let entries = self.session.lock().map_err(|_| WireErrorCode::Unavailable)?;
@@ -265,7 +264,6 @@ impl Host {
             value("SourceAppIcon", &icon)?;
             return self.authorized_snapshot(session, &permit, &icon);
         }
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if method == Method::DesktopHistoryLocalVideo {
             if request.reveal || request.thumbnail_dimension.is_some() {
                 return Err(WireErrorCode::InvalidRequest);

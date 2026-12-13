@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -69,6 +70,22 @@ func (n *nativeMain) typographySettings(c *ui.Context) {
 	})
 }
 
+func (n *nativeMain) availableFonts(ctx context.Context) ([]protocol.DesktopFont, error) {
+	if runtime.GOOS != "darwin" {
+		return n.library.SystemFonts(ctx)
+	}
+	// Use Core Text's exact renderer family names. AppKit also has fonts
+	// that don't have a standalone font file the Host could enumerate.
+	families := ui.FontFamilies()
+	fonts := make([]protocol.DesktopFont, 0, len(families))
+	for _, f := range families {
+		if f.Name != "" {
+			fonts = append(fonts, protocol.DesktopFont{Family: f.Name, IsMono: f.Monospaced})
+		}
+	}
+	return fonts, ctx.Err()
+}
+
 func (n *nativeMain) findFonts() {
 	window := n.window
 	if window == nil || n.library == nil || n.readingFonts {
@@ -78,7 +95,7 @@ func (n *nativeMain) findFonts() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		fonts, err := n.library.SystemFonts(ctx)
+		fonts, err := n.availableFonts(ctx)
 		var choices nativeFontChoices
 		for _, font := range fonts {
 			if font.IsMono {

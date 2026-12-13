@@ -1,6 +1,9 @@
 //! Sample only changed pasteboard selections and commit through Core's capture policy.
 use crate::{Host, HostLifecycle, darwin_clipboard::DarwinClipboardPump, router::now_ms, wire::*};
-use dzc_core::capture::{CaptureContext, CaptureEngine, CaptureEvent, CaptureSource, EventSink};
+use dzc_core::capture::{
+    CaptureContext, CaptureEngine, CaptureEvent, CaptureFrame, CaptureOutcome, CaptureSkip,
+    CaptureSource, EventSink,
+};
 use dzc_platform::ipc::CaptureLease;
 use std::sync::{
     Arc, Mutex,
@@ -9,6 +12,7 @@ use std::sync::{
 use tokio::task::JoinHandle;
 
 struct CaptureOwner {
+    host: std::sync::Weak<Host>,
     active: AtomicBool,
     lease: Mutex<Option<Arc<CaptureLease>>>,
 }
@@ -16,6 +20,46 @@ struct CaptureOwner {
 impl HostLifecycle for CaptureOwner {
     fn capture_active(&self) -> bool {
         self.active.load(Ordering::Acquire)
+    }
+
+    fn capture_lease(&self) -> Option<Arc<CaptureLease>> {
+        self.lease
+            .lock()
+            .ok()?
+            .clone()
+            .filter(|_| self.capture_active())
+    }
+
+    fn capture_generated(
+        &self,
+        frame: CaptureFrame,
+        source: CaptureSource,
+        timestamp: i64,
+    ) -> Result<bool, WireErrorCode> {
+        // The caller holds the Host request guard. This selection originated
+        // inside the app, with an explicit source and its original privacy ticket.
+        let host = self.host.upgrade().ok_or(WireErrorCode::Unavailable)?;
+        let _lease = self.capture_lease().ok_or(WireErrorCode::Busy)?;
+        let settings = host
+            .history
+            .capture_settings_snapshot()
+            .map_err(|_| WireErrorCode::Unavailable)?;
+        let context = CaptureContext {
+            source,
+            timestamp,
+            settings,
+            session: &host.session,
+            paused: false,
+            sequential_echo: None,
+        };
+        let store = host.history.capture_store(&host.directory);
+        match CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host)) {
+            CaptureOutcome::Stored(_) => Ok(true),
+            CaptureOutcome::Skipped(CaptureSkip::PrivacyEpochChanged)
+            | CaptureOutcome::Rejected(_) => Err(WireErrorCode::PrivacyBlocked),
+            CaptureOutcome::Skipped(_) => Ok(false),
+            CaptureOutcome::Failed(_) => Err(WireErrorCode::Unavailable),
+        }
     }
 
     fn stop_capture(&self) -> Result<(), WireErrorCode> {
@@ -44,6 +88,7 @@ impl DarwinCapture {
         let epoch = host.snapshot()?.privacy_epoch;
         let lease = CaptureLease::acquire().map_err(|_| WireErrorCode::Busy)?;
         let owner = Arc::new(CaptureOwner {
+            host: Arc::downgrade(host),
             active: AtomicBool::new(true),
             lease: Mutex::new(Some(lease)),
         });
@@ -204,6 +249,7 @@ mod tests {
         let (complete, writing) = tokio::sync::oneshot::channel();
         let mut capture = DarwinCapture {
             owner: Arc::new(CaptureOwner {
+                host: std::sync::Weak::new(),
                 active: AtomicBool::new(true),
                 lease: Mutex::new(None),
             }),

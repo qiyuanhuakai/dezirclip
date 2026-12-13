@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -58,7 +59,7 @@ func (n *nativeMain) rowActionWithPaste(row protocol.DesktopEntry, generation ui
 	if !n.history.IsCurrent(ref) || n.session == nil || n.mutating || n.history.Failed() {
 		return
 	}
-	if paste == nil && (action == history.Paste || action == history.PasteFormatted) &&
+	if runtime.GOOS != "darwin" && paste == nil && (action == history.Paste || action == history.PasteFormatted) &&
 		n.shell != nil && n.shell.passivePointer && n.window != nil && !platform.WindowFocused(n.window) {
 		return
 	}

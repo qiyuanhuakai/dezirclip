@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -239,6 +240,10 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 		shell.refreshMemory = installMemoryPolicy(func() bool { return shell.lifecycle.PendingResume() != 0 })
 		options := mygo.WindowOptions{Title: "DezirClip", Width: 352, Height: 380, MinWidth: 250, MinHeight: 300,
 			Hidden: true, SkipTaskbar: true, DisableMaximize: true, Transparent: true, Vibrancy: mygo.VibrancyMica, TitleBarStyle: mygo.TitleBarHidden, HideWindowButtons: true}
+		if runtime.GOOS == "darwin" {
+			options.Panel = true
+			options.Vibrancy = mygo.VibrancyNone
+		}
 		if platform.NativeWayland() {
 			options.Frameless = true
 			options.Panel = platform.SupportsLayerOutput()
@@ -250,7 +255,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 		options.Content = ui.View(native.view)
 		win := mygo.NewWindow(options)
 		native.window = win
-		shell.passiveReveal = platform.EnablePassivePointer(win)
+		shell.passiveReveal = runtime.GOOS == "darwin" || platform.EnablePassivePointer(win)
 		shell.passivePointer = shell.passiveReveal || !platform.NativeWayland() && platform.EnablePassivePanel(win)
 		if platform.NativeWayland() {
 			go func() {

@@ -44,6 +44,7 @@ type residentReply struct {
 	UpdateChecking bool                  `json:"update_checking,omitempty"`
 }
 type residentBridge struct {
+	local      func(context.Context, residentRequest) error
 	output     io.Writer
 	grantFocus func() error
 	requests   desktopruntime.ResidentRequests[residentReply]
@@ -96,6 +97,17 @@ func (c *residentBridge) send(ctx context.Context, request residentRequest, dead
 }
 
 func (c *residentBridge) exchange(ctx context.Context, request residentRequest, deadline time.Duration, response *residentReply) error {
+	if c.local != nil {
+		if deadline > 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, deadline)
+			defer cancel()
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return c.local(ctx, request)
+	}
 	reply, err := c.requests.Exchange(ctx, request.Operation, deadline, func(id uint64) error {
 		request.ID = id
 		if request.Operation == "capture" && !request.Full && c.grantFocus != nil {

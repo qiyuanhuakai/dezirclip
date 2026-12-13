@@ -16,9 +16,7 @@ pub mod encryption;
 pub mod message_language;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod capture;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod local_file;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod user_resource;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod runtime_display;

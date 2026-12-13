@@ -536,9 +536,7 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.typographySettings(c)
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"], n.preferences["app.surface_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
-	if runtime.GOOS != "darwin" {
-		n.backgroundSettings(c)
-	}
+	n.backgroundSettings(c)
 	if surfaceOpacity != nil {
 		*surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity)
 	}

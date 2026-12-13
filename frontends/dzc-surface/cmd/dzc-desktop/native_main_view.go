@@ -628,7 +628,15 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 		n.pinDropTarget(c, card, row, generation)
 	}
 	n.entryMenu(c, card, row, generation)
-	if passivePointer {
+	if passivePointer && runtime.GOOS == "darwin" {
+		// A nonactivating NSPanel can be clicked after changing editors.
+		// Bind the actual foreground process on press, before dispatch.
+		card.OnPointer(func(event ui.PointerEvent) {
+			if event.Kind == ui.PointerPress && event.Button == 0 && n.session != nil && !platform.WindowFocused(n.window) {
+				n.actions.target.Capture(n.session)
+			}
+		})
+	} else if passivePointer {
 		var pressed bool
 		var foreground uintptr
 		current := func() uintptr { return platform.ExternalForeground(n.window) }

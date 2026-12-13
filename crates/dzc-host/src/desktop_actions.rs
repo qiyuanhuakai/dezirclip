@@ -252,24 +252,6 @@ impl Host {
             .take().filter(|target| target.restore()).ok_or(WireErrorCode::Unavailable)
     }
 
-    #[cfg(target_os = "macos")]
-    pub(crate) fn darwin_emoji(&self, session: &Session, request: WindowEmojiParams) -> Result<Value, WireErrorCode> {
-        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
-        session.require(Permission::ClipboardCopy)?;
-        if request.kind != "text" { return Err(WireErrorCode::UnsupportedCapability); }
-        let privacy = self.history.privacy();
-        let permit = privacy.authorize_read(PrivacyAccessIntent::GeneratedCopy, SensitiveAccess::Denied,
-            Some(request.expected_epoch), crate::router::now_ms()?).map_err(denied)?;
-        let target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
-        privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
-        self.copy_payload(ClipboardPayload::Text(request.content))?;
-        if let Some(target) = target {
-            privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
-            self.actions.paste_to(target)?;
-        }
-        encoded(OperationResult { performed: true })
-    }
-
     pub(crate) fn desktop_copy(&self,session:&Session,parameters:Value)->Result<Value,WireErrorCode> {
         let request:DesktopCopyParams=serde_json::from_value(parameters).map_err(|_|WireErrorCode::InvalidRequest)?;
         self.desktop_copy_impl(session, request, #[cfg(any(target_os = "linux", target_os = "windows"))] None, None)
@@ -452,11 +434,13 @@ impl Host {
         dzc_platform::runtime::QueueInputTarget::prepare(target).map_err(|_| WireErrorCode::Unavailable)
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn send_window_emoji(&self, session: &Session, request: WindowEmojiParams, foreground: bool) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         if foreground {
             session.require(Permission::ClipboardCopy)?;
+            #[cfg(not(target_os = "linux"))]
+            return Err(WireErrorCode::UnsupportedCapability);
+            #[cfg(target_os = "linux")]
             if request.paste || !dzc_platform::runtime::needs_foreground_clipboard() {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
@@ -483,6 +467,9 @@ impl Host {
             Err(dzc_core::api::PrivacyError::PrivacySessionActive) => None,
             Err(error) => return Err(denied(error)),
         };
+        #[cfg(target_os = "macos")]
+        let destination = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let input = if request.paste {
             let (_, _, method) = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?;
             let plain = (body.kind == "text").then(|| body.text.clone());
@@ -492,6 +479,12 @@ impl Host {
             && crate::router::now_ms().is_ok_and(|time| privacy.check_read(&permit, time).is_ok());
         if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
         self.commit_generated_copy(body, "DezirClip", now, ticket, &permit)?;
+        #[cfg(target_os = "macos")]
+        if let Some(target) = destination {
+            if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
+            self.actions.paste_to(target)?;
+        }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if let Some((target, method, plain)) = input {
             let kind = if plain.is_some() { "text" } else { "binary" };
             target.send(&method, plain.as_deref(), kind, authorized).map_err(|_| WireErrorCode::Unavailable)?;
@@ -500,7 +493,6 @@ impl Host {
         encoded(OperationResult { performed: true })
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn emoji_favorites(&self, session: &Session, request: EmojiFavoritesParams) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         if let Some(action) = request.mutation.as_deref() {
