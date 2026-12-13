@@ -1,0 +1,45 @@
+name: Intel macOS 26 launch probe
+on:
+  push:
+    branches: [codex/macos-mygo-dmg]
+    paths: [.github/workflows/macos-intel-probe.yml]
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: macos-26-intel
+    timeout-minutes: 8
+    steps:
+      - name: Test published app from Finder and window server
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          curl -fsSL https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.0-beta.13/DezirClip-MyGo_0.3.0-beta.13_universal.app.zip -o beta.zip
+          echo 'e1d6889067fbf5b86e5f0cab7be3a9052acfffb5c409a71b361ed19837162470  beta.zip' | shasum -a 256 -c
+          ditto -x -k beta.zip /Applications
+          app=/Applications/DezirClip.app
+          codesign --verify --strict --deep "$app"
+          cat > window.swift <<'SWIFT'
+          import AppKit
+          let apps = NSRunningApplication.runningApplications(withBundleIdentifier:"io.github.qiyuanhuakai.dezirclip.mygo")
+          for app in apps {
+              print("App",app.processIdentifier,"hidden",app.isHidden,"active",app.isActive)
+              for window in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String:Any]] ?? [] {
+                  if window[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier {
+                      print("window",window[kCGWindowBounds as String]!, "alpha",window[kCGWindowAlpha as String]!)
+                  }
+              }
+          }
+          SWIFT
+          swiftc window.swift -o window
+          open --stderr "$RUNNER_TEMP/errors" --stdout "$RUNNER_TEMP/out" "$app"
+          sleep 8
+          ./window
+          cat "$RUNNER_TEMP/errors" "$RUNNER_TEMP/out"
+          open "$app"
+          sleep 3
+          ./window
+          cat "$RUNNER_TEMP/errors" "$RUNNER_TEMP/out"
+          pgrep -x DezirClip
+          pgrep -f dzc-darwin-host
