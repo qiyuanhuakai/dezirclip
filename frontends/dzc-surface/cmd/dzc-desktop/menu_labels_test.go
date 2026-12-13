@@ -3,15 +3,20 @@ package main
 import "testing"
 
 func TestMenuBarFollowsSelectedLanguage(t *testing.T) {
-	for _, tt := range []struct{ language, settings, access, quit string }{
-		{"zh", "设置…", "辅助功能…", "退出 DezirClip"},
-		{"tw", "設定…", "輔助使用…", "結束 DezirClip"},
-		{"en", "Settings…", "Accessibility…", "Quit DezirClip"},
-		{"zh", "设置…", "辅助功能…", "退出 DezirClip"},
+	defer systemLanguage.Store(mainLanguage("system"))
+	for _, tt := range []struct {
+		language, system string
+		want             [5]string
+	}{
+		{"zh", "en-US", [5]string{"显示／隐藏", "设置…", "快速粘贴", "辅助功能…", "退出 DezirClip"}},
+		{"tw", "en-US", [5]string{"顯示／隱藏", "設定…", "快速貼上", "輔助使用…", "結束 DezirClip"}},
+		{"en", "zh-CN", [5]string{"Show/Hide", "Settings…", "Quick Paste", "Accessibility…", "Quit DezirClip"}},
+		{"system", "zh-Hans-CN", [5]string{"显示／隐藏", "设置…", "快速粘贴", "辅助功能…", "退出 DezirClip"}},
+		{"system", "zh-Hant-TW", [5]string{"顯示／隱藏", "設定…", "快速貼上", "輔助使用…", "結束 DezirClip"}},
 	} {
-		got := mainLanguage(tt.language).menuBarLabels()
-		if got[1] != tt.settings || got[3] != tt.access || got[4] != tt.quit {
-			t.Fatalf("%s: %v", tt.language, got)
+		systemLanguage.Store(languageForTag(tt.system))
+		if got := mainLanguage(tt.language).menuBarLabels(); got != tt.want {
+			t.Fatalf("%s on %s: %v", tt.language, tt.system, got)
 		}
 	}
 }

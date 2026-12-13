@@ -11,6 +11,10 @@ func configurePassivePanel(w *mygo.Window) bool {
 	if w == nil {
 		return false
 	}
+	if panel, ok := any(w).(interface{ SetPassivePanel() bool }); ok {
+		return panel.SetPassivePanel()
+	}
+	// A developer running the stock toolkit still gets AppKit's best effort.
 	panel := objc.ID(w.NativeHandle())
 	if panel != 0 && objc.Send[bool](panel, objc.RegisterName("isKindOfClass:"), objc.GetClass("NSPanel")) {
 		panel.Send(objc.RegisterName("setBecomesKeyOnlyIfNeeded:"), true)

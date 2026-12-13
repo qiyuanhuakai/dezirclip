@@ -367,8 +367,8 @@ func (w *Window) SetLayerMoveEnded(fn func()) bool {
 	})
 }
 
-// SetPassivePanel leaves X11 and layer-shell input with the previous editor
-// until an explicit Focus. The next ShowInactive resets that permission.
+// SetPassivePanel keeps pointer input from claiming keyboard focus on
+// X11, layer-shell and macOS. Editors may still request Focus explicitly.
 func (w *Window) SetPassivePanel() bool {
 	return get(w, func(native platform.Window) bool {
 		panel, ok := native.(interface{ SetPassivePanel() bool })
@@ -441,6 +441,41 @@ function linuxFileDialogPatch(source) {
   return [file, Buffer.from(dialog)];
 }
 
+// AppKit can still make an NSPanel key on a normal content click with
+// becomesKeyOnlyIfNeeded enabled. Gate key acquisition at the panel so a
+// press cannot take the destination away before the Go handler runs.
+function darwinPanelPatch(source) {
+  const file = 'internal/darwin/window.go';
+  let window = replacePatch(source(file, '1f5df29e9bfde34a2c48b47905bef8b9840e6a3054788a48a3e58622bcbfeb53'),
+    'type window struct {', `type window struct {
+	passivePanel, requestingKey bool`);
+  window = replacePatch(window, 'func (w *window) Show() {', `func (w *window) SetPassivePanel() bool {
+	if !w.opts.Panel || w.opts.Flyout != nil || !w.opts.Focusable {
+		return false
+	}
+	w.passivePanel = true
+	send(w.win, "setBecomesKeyOnlyIfNeeded:", 1)
+	return true
+}
+
+func (w *window) Show() {
+	if w.passivePanel && !w.requestingKey {
+		w.requestingKey = true
+		defer func() { w.requestingKey = false }()
+	}`);
+  window = replacePatch(window, 'func (w *window) Focus() {', `func (w *window) Focus() {
+	if w.passivePanel && !w.requestingKey {
+		w.requestingKey = true
+		defer func() { w.requestingKey = false }()
+	}`);
+  window = replacePatch(window, 'return w == nil || w.opts.Focusable',
+    `if w != nil && w.passivePanel && !w.requestingKey {
+				return sendBool(self, "isKeyWindow")
+			}
+			return w == nil || w.opts.Focusable`);
+  return [file, Buffer.from(window)];
+}
+
 export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const goRun = argv => run(go, argv, { cwd: moduleRoot, env });
   const downloaded = JSON.parse(goRun(['mod', 'download', '-json', `${modulePath}@${version}`]));
@@ -465,7 +500,7 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   const changes = new Map([windowPolicies(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
     ...editorPointerPatches(verifiedSource), ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
-    disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource)]);
+    disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource), darwinPanelPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');
   }

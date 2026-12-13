@@ -177,7 +177,9 @@ func (d *darwinDesktop) applySettings(settings map[string]string) {
 			log.Printf("Quick Paste: %v", err)
 		}
 	}
-	if d.openSettingsWindow != nil && settings["app.hide_tray_icon"] != d.settings["app.hide_tray_icon"] {
+	// If the last working shortcut is removed or cannot be reacquired,
+	// keep an activation route even when the saved tray preference is hidden.
+	if d.openSettingsWindow != nil {
 		if err := d.setMenuVisible(settings["app.hide_tray_icon"] != "true" || len(d.registered[mainShortcutSetting]) == 0); err != nil {
 			log.Printf("Menu bar: %v", err)
 		}

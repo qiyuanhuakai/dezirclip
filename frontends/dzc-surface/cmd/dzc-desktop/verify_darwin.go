@@ -128,6 +128,9 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return
 		}
 		clickErr = clickFirstHistoryCard(n)
+		if clickErr == nil && n.window.IsFocused() {
+			clickErr = fmt.Errorf("passive history click stole keyboard focus")
+		}
 	})
 	if clickErr != nil {
 		return clickErr
@@ -315,6 +318,16 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		}
 	}
 	for _, visible := range []bool{false, true} {
+		if err := n.shell.SetTrayVisible(ctx, visible, state.PrivacyEpoch); err != nil {
+			return fmt.Errorf("menu bar visibility: %w", err)
+		}
+		if err := wait(fmt.Sprintf("menu bar icon present=%v", visible), func() bool {
+			return (desktop.tray != nil) == visible && (desktop.settings["app.hide_tray_icon"] == "true") != visible
+		}); err != nil {
+			return err
+		}
+	}
+	for _, visible := range []bool{false, true} {
 		var dispatched bool
 		mygo.RunOnMain(func() { dispatched = clickOwnMenuBarButton() })
 		if !dispatched {
@@ -329,7 +342,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	// Exercise the menu action while the history window is already visible.
 	mygo.RunOnMain(desktop.openSettingsWindow)
 	if err := wait("menu bar opens settings", func() bool {
-		return n.window.IsVisible() && n.showSettings && n.settingsUI != nil && n.resume == 0
+		return n.window.IsVisible() && n.window.IsFocused() && n.showSettings && n.settingsUI != nil && n.resume == 0
 	}); err != nil {
 		return err
 	}

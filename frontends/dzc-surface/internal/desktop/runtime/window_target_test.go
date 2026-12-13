@@ -231,3 +231,37 @@ func TestForegroundSelectionUsesCurrentBWithoutRestoringStaleA(t *testing.T) {
 		})
 	}
 }
+
+func TestPassivePressNeverUsesAnotherEditorsTarget(t *testing.T) {
+	previous, current := &testWindowTargetHost{}, &testWindowTargetHost{}
+	host := previous
+	target := &WindowTarget{open: func(ctx context.Context) (windowTargetConnection, error) {
+		if host == current {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Fatal("UI press requires a bounded capture")
+			}
+		}
+		return host, nil
+	}}
+	if err := target.Capture(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// A keepalive or an earlier dispatch has the lock when another editor is clicked.
+	target.mu.Lock()
+	target.CapturePress(t.Context())
+	target.mu.Unlock()
+	if claimed, err := target.PasteEmoji(t.Context(), protocol.WindowEmojiParams{}); claimed || err != nil || previous.emoji != 0 {
+		t.Fatalf("busy capture retained old editor: %v %v", claimed, err)
+	}
+	host = current
+	target.CapturePress(t.Context())
+	if claimed, err := target.PasteEmoji(t.Context(), protocol.WindowEmojiParams{}); !claimed || err != nil || current.emoji != 1 || !previous.closed {
+		t.Fatalf("press did not use the new editor: %v %v", claimed, err)
+	}
+	expired, cancel := context.WithCancel(t.Context())
+	cancel()
+	target.CapturePress(expired)
+	if !target.NeedsCapture() {
+		t.Fatal("expired press published a destination")
+	}
+}

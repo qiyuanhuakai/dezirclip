@@ -637,8 +637,8 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 		// A nonactivating NSPanel can be clicked after changing editors.
 		// Bind the actual foreground process on press, before dispatch.
 		card.OnPointer(func(event ui.PointerEvent) {
-			if event.Kind == ui.PointerPress && event.Button == 0 && n.session != nil && !platform.WindowFocused(n.window) {
-				n.actions.target.Capture(n.session)
+			if event.Kind == ui.PointerPress && event.Button == 0 {
+				n.capturePassiveTarget()
 			}
 		})
 	} else if passivePointer {
