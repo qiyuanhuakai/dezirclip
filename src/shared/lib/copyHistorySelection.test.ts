@@ -16,10 +16,17 @@ const request = {
 beforeEach(() => command.mockReset());
 
 describe("Wayland history delivery", () => {
+  it("does not copy on direct insertion or an uncertain result", async () => {
+    command.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("PasteDeliveryUnconfirmed"));
+    expect(await transferWaylandHistorySelection(request, t, 3, current)).toBe("completed");
+    await expect(transferWaylandHistorySelection(request, t, 3, current)).rejects.toThrow("PasteDeliveryUnconfirmed");
+    expect(command.mock.calls.map(([name]) => name)).toEqual(["try_insert_wayland_history", "try_insert_wayland_history"]);
+  });
   it.each([true, false])("checks the original target after copying, with target result %s", async pasted => {
-    command.mockResolvedValueOnce(undefined).mockResolvedValueOnce(pasted);
+    command.mockResolvedValueOnce(false).mockResolvedValueOnce(undefined).mockResolvedValueOnce(pasted);
     expect(await transferWaylandHistorySelection(request, t, 3, current)).toBe(pasted ? "completed" : "copied");
     expect(command.mock.calls).toEqual([
+      ["try_insert_wayland_history", { id: 7, expectedHostInstanceId: "host", expectedPrivacyEpoch: 3, pasteWithFormat: false }],
       ["copy_to_clipboard", { ...request, paste: false, deleteAfterUse: false, moveToTop: false }],
       ["paste_wayland_history_clipboard", { expectedHostInstanceId: "host", expectedPrivacyEpoch: 3 }],
     ]);
@@ -36,7 +43,7 @@ describe("Wayland history delivery", () => {
     expect(await first).toBe("superseded");
     expect(command).toHaveBeenCalledTimes(1);
 
-    command.mockResolvedValueOnce(undefined).mockResolvedValueOnce(false);
+    command.mockResolvedValueOnce(false).mockResolvedValueOnce(undefined).mockResolvedValueOnce(false);
     expect(await transferWaylandHistorySelection(request, t, 4, current)).toBe("copied");
   });
 });

@@ -266,10 +266,15 @@ fn default_behavior(map: &xkb::GetMapReply, keycode: u8) -> bool {
     })
 }
 
-fn select_paste_keys(map: &xkb::GetMapReply, shift_insert: bool, key_symbol:u32) -> Option<(u8, u8)> {
+fn select_paste_keys(map: &xkb::GetMapReply, modifier:&str, key_symbol:u32) -> Option<(u8,u8)> {
     use x11rb::protocol::xproto::ModMask;
-    let modifier_mask = u16::from(if shift_insert { ModMask::SHIFT } else { ModMask::CONTROL });
-    let modifier_symbols = if shift_insert { [0xffe1, 0xffe2] } else { [0xffe3, 0xffe4] };
+    let (mask,modifier_symbols) = match modifier {
+        "shift" => (ModMask::SHIFT,[0xffe1,0xffe2]),
+        "ctrl" => (ModMask::CONTROL,[0xffe3,0xffe4]),
+        "alt" => (ModMask::M1,[0xffe9,0xffea]),
+        _ => return None,
+    };
+    let modifier_mask = u16::from(mask);
     let mut control = None;
     let mut v = None;
     for (index, key) in map.map.syms_rtrn.as_ref()?.iter().enumerate() {
@@ -277,7 +282,7 @@ fn select_paste_keys(map: &xkb::GetMapReply, shift_insert: bool, key_symbol:u32)
         if !default_behavior(map, keycode) {
             continue;
         }
-        let Some(symbol) = group_one_level_zero(map, key, modifier_mask) else {
+        let Some(symbol) = group_one_level_zero(map, key, if modifier=="shift" {0} else {modifier_mask}) else {
             continue;
         };
         let Some(actions) = key_actions(map, keycode) else {
@@ -392,11 +397,17 @@ fn paste_keys(
         _=>return Err(unsafe_state),
     };
     // A printable key uses its level-zero mapping, even for a shifted chord.
-    let (ctrl,key)=select_paste_keys(&map,false,sym).ok_or(unsafe_state)?;
     let mut keys=Vec::new();
-    if matches!(mods,"ctrl"|"ctrl+shift"){keys.push(ctrl)}
-    if matches!(mods,"shift"|"ctrl+shift"){keys.push(select_paste_keys(&map,true,0xff63).ok_or(unsafe_state)?.0)}
-    if !matches!(mods,""|"shift"|"ctrl"|"ctrl+shift"){return Err(unsafe_state)}
+    let mut selected=None;
+    for modifier in mods.split('+').filter(|value|!value.is_empty()) {
+        let (code,key)=select_paste_keys(&map,modifier,sym).ok_or(unsafe_state)?;
+        keys.push(code);
+        selected=Some(key);
+    }
+    let key=match selected {
+        Some(key)=>key,
+        None=>select_paste_keys(&map,"ctrl",sym).ok_or(unsafe_state)?.1,
+    };
     keys.push(key);
     idle_keyboard(conn).map_err(|_| unsafe_state)?;
     Ok(keys)
@@ -453,7 +464,13 @@ pub(super) fn resolve(focus:u32,setting:&str,kind:&str)->crate::paste::PastePlan
     let name=exe.as_deref().and_then(|p|p.file_name()).and_then(|s|s.to_str()).unwrap_or_default();
     let mut caps=vec!["shortcut","keyboard"];
     let raw=dzc_core::paste::for_app(setting,name);
-    if matches!(raw,"direct"|"text_insert"|"special") && super::WaylandPasteTarget::available(){caps.extend(["direct","special"])}
+    if matches!(raw,"direct"|"text_insert"|"special") {
+        if let Some(pid)=focus_pid(focus) {
+            if super::WaylandPasteTarget::capture_editor(std::process::id()).is_some_and(|e|e.pid()==Some(pid)){
+                caps.extend(["direct","special"]);
+            }
+        }
+    }
     crate::paste::PasteResolver::resolve(setting,name,kind,&caps)
 }
 
@@ -474,15 +491,27 @@ pub(super) fn send_plan(focus:u32,method:&str,text:Option<&str>,kind:&str,curren
         let chord=|c:char|match c{
             ' '=>"space".into(),'\n'=>"return".into(),'\t'=>"tab".into(),
             'A'..='Z'=>format!("shift+{}",c.to_ascii_lowercase()),
-            _=>c.to_string(),
+            _=>{
+                // Use a physical key only if its XKB translation matches this character.
+                if let Some(index)=r#"~!@#$%^&*()_+{}|:"<>?"#.find(c){
+                    format!("shift+{}", r#"`1234567890-=[]\;',./"#.as_bytes()[index] as char)
+                }else{c.to_string()}
+            },
         };
         // Validate the entire layout before emitting even the first character.
         // Never remap the user's keyboard or alter PRIMARY.
         let (conn,_)=connection().map_err(|_|error())?;
         let mut seen=std::collections::HashSet::new();
         for c in text.chars().filter(|c|*c!='\r'){
-            if !c.is_ascii_alphanumeric() && !matches!(c,' '|'\n'|'\t'){return Err(error())}
-            if seen.insert(c){paste_keys(&conn,&chord(c)).map_err(|_|error())?;}
+            if !c.is_ascii_graphic() && !matches!(c,' '|'\n'|'\t'){return Err(error())}
+            if seen.insert(c){
+                let keys=paste_keys(&conn,&chord(c)).map_err(|_|error())?;
+                if keys.len()==2 {
+                    let key=*keys.last().ok_or_else(error)?;
+                    let mapping=conn.get_keyboard_mapping(key,1).map_err(|_|error())?.reply().map_err(|_|error())?;
+                    if mapping.keysyms.get(1).copied()!=Some(u32::from(c)){return Err(error())}
+                }
+            }
         }
         for c in text.chars().filter(|c|*c!='\r'){
             paste_chord(Some(focus),&chord(c),&current)?;

@@ -507,7 +507,7 @@ def check_quick_copy(resident, executable, trace, pointer, env, text):
          f"{executable} did not explain manual Wayland paste")
     wait(resident, lambda: visible_control("Sequential Paste Mode", include_offscreen=True),
          f"{executable} did not expose the supported Wayland sequential paste setting")
-    for label in ("Paste Scheme", "Use Win+V Shortcut", "Paste with Format Hotkey"):
+    for label in ("Use Win+V Shortcut", "Paste with Format Hotkey"):
         if visible_control(label, include_offscreen=True):
             raise RuntimeError(f"{executable} exposed unavailable Wayland setting {label}")
     if executable == "dzc-desktop" and visible_control(

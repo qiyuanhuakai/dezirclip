@@ -70,6 +70,7 @@ func (n *nativeMain) openSettings() {
 		expanded.Set(false)
 	}
 	n.showSettings, n.showEmoji = true, false
+	n.refreshPasteOptions()
 }
 
 func (n *nativeMain) closeSettings() {
@@ -489,6 +490,7 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
 		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 		n.sequentialSettings(c)
+		n.pasteMethodSetting(c)
 		n.macPermissionRow(c, false)
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
@@ -503,8 +505,8 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste", "Delete entries after pasting"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste", "Move pasted entries to top"), n.text("move_to_top_after_paste_hint"), true)
-		n.pasteMethodSetting(c)
 	}
+	n.pasteMethodSetting(c)
 	n.sequentialSettings(c)
 	n.globalShortcutSettings(c)
 }

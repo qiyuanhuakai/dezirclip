@@ -390,6 +390,37 @@ impl Host {
     }
 
     #[cfg(target_os = "linux")]
+    pub(crate) fn wayland_insert(&self, session: &Session, request: DesktopCopyParams, dispatch: bool) -> Result<Value, WireErrorCode> {
+        use dzc_platform::{paste::PastePlan, runtime::TextDelivery};
+        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
+        session.require(Permission::ClipboardPaste)?;
+        if !dzc_platform::runtime::is_native_wayland() || !request.paste || request.id == 0 ||
+            request.derived_text.is_some() || request.image_as_base64 == Some(true) || request.expected_paste_target.is_some() {
+            return Err(WireErrorCode::InvalidRequest);
+        }
+        let unavailable = || if dispatch { Err(WireErrorCode::Unavailable) } else { encoded(OperationResult { performed: false }) };
+        let mut slot = session.wayland_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
+        let Some(target) = slot.as_ref() else { return unavailable() };
+        let method = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?.2;
+        if target.resolve(&method, "text") != PastePlan::Direct { return unavailable() }
+        let now = crate::router::now_ms()?;
+        let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), request.reveal, now)?;
+        let mut payload = self.selected_clipboard_payload(&selection, None, now)?;
+        if request.with_format == Some(false) { payload = plain(payload); }
+        let Some(text) = payload_text(&payload) else { return unavailable() };
+        if dispatch {
+            let target = slot.take().ok_or(WireErrorCode::Unavailable)?;
+            drop(slot);
+            let valid = || !self.is_stopping() && self.grants.still_valid(session)
+                && crate::router::now_ms().is_ok_and(|now| self.history.privacy().check_read(&selection.permit, now).is_ok());
+            if !matches!(target.insert_after_focus(text, valid), TextDelivery::Inserted) {
+                return Err(WireErrorCode::Unavailable);
+            }
+        }
+        encoded(OperationResult { performed: true })
+    }
+
+    #[cfg(target_os = "linux")]
     pub(crate) fn paste_wayland_current(&self, session: &Session, request: crate::wire::LibraryStateParams) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         session.require(Permission::ClipboardPaste)?;
@@ -397,7 +428,8 @@ impl Host {
             return Err(WireErrorCode::UnsupportedCapability);
         }
         let target = session.wayland_target.lock().map_err(|_| WireErrorCode::Unavailable)?.take();
-        let performed = target.is_some_and(|target| target.paste(|| {
+        let method = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?.2;
+        let performed = target.is_some_and(|target| target.deliver_clipboard(&target.resolve(&method,"binary"), || {
             !self.is_stopping() && self.check_library_state(session, &request.service_instance_id, request.expected_epoch).is_ok()
         }).is_ok());
         encoded(OperationResult { performed })
@@ -412,6 +444,10 @@ impl Host {
         }
         let state = self.snapshot()?;
         if state.privacy_epoch != request.expected_epoch { return Err(WireErrorCode::PrivacyEpochChanged); }
+        #[cfg(target_os = "linux")]
+        if dzc_platform::runtime::is_native_wayland() {
+            return self.wayland_insert(session, request, true);
+        }
         let input = match request.expected_paste_target.as_ref() {
             None => self.take_window_target(session)?,
             Some(target) => self.current_window_target(session, target)?,
@@ -506,6 +542,7 @@ impl Host {
             };
             self.commit_generated_action(body,"DezirClip",now,ticket,&permit,plan.writes_clipboard())?;
             if !authorized(){return Err(WireErrorCode::PrivacyBlocked)}
+            if plan==dzc_platform::paste::PastePlan::Manual{return encoded(OperationResult{performed:false})}
             #[cfg(target_os="macos")]
             if plan.writes_clipboard(){self.actions.paste_to(target)?}
             else if !target.insert(text.as_deref().ok_or(WireErrorCode::InvalidRequest)?,authorized){return Err(WireErrorCode::Unavailable)}

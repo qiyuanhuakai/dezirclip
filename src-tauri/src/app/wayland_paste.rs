@@ -1,5 +1,7 @@
 use crate::app::ipc_host::DesktopHost;
-use dzc_platform::runtime::WaylandPasteTarget;
+use dzc_core::api::HistoryService;
+use dzc_platform::paste::PastePlan;
+use dzc_platform::runtime::{TextDelivery, WaylandPasteTarget};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -93,6 +95,76 @@ pub(crate) fn remember_quick(app: &AppHandle) {
     }
 }
 
+/// A false result only means that no delivery was started. After claiming the
+/// target, a rejected or uncertain insertion must not trigger clipboard paste.
+pub(crate) async fn try_insert(
+    app: &AppHandle,
+    presenter: Presenter,
+    instance: &str,
+    epoch: u64,
+    id: i64,
+    with_format: Option<bool>,
+    current: impl Fn() -> Result<(), String>,
+) -> Result<bool, String> {
+    let destination = TARGETS
+        .lock()
+        .ok()
+        .and_then(|targets| targets[presenter as usize].clone());
+    let Some(destination) = destination.filter(|d| d.instance == instance && d.epoch == epoch)
+    else {
+        return Ok(false);
+    };
+    let bridge = app.state::<DesktopHost>().inner().clone();
+    bridge.check_queue_state(instance, epoch)?;
+    let method = app
+        .state::<HistoryService>()
+        .queue_preferences()
+        .map_err(|e| e.to_string())?
+        .2;
+    if destination.target.resolve(&method, "text") != PastePlan::Direct {
+        return Ok(false);
+    }
+    let entry = bridge
+        .entry(id, epoch, false, None, Some(instance), Some(false))
+        .await?;
+    if !matches!(entry.content_type.as_str(), "text" | "code" | "url")
+        && !(entry.content_type == "rich_text" && with_format == Some(false))
+    {
+        return Ok(false);
+    }
+    let text = entry.entry.content;
+    current()?;
+    bridge.check_queue_state(instance, epoch)?;
+    {
+        let mut targets = TARGETS.lock().map_err(|_| "PasteTargetUnavailable")?;
+        let target = &mut targets[presenter as usize];
+        if !target
+            .as_ref()
+            .is_some_and(|value| Arc::ptr_eq(value, &destination))
+        {
+            return Err("PasteTargetChanged".into());
+        }
+        *target = None;
+    }
+    match presenter {
+        Presenter::Main => crate::app::window_manager::hide_window_cmd(app.clone())?,
+        Presenter::Quick => crate::app::commands::quick_paste_cmd::hide_tauri_quick_paste(app)?,
+    }
+    let instance = instance.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        match destination
+            .target
+            .insert_after_focus(&text, || bridge.check_queue_state(&instance, epoch).is_ok())
+        {
+            TextDelivery::Inserted => Ok(true),
+            TextDelivery::Rejected => Err("PasteTargetUnavailable".to_string()),
+            TextDelivery::Unconfirmed => Err("PasteDeliveryUnconfirmed".to_string()),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 pub(crate) async fn finish(
     app: &AppHandle,
     presenter: Presenter,
@@ -106,6 +178,11 @@ pub(crate) async fn finish(
         .filter(|destination| destination.instance == instance && destination.epoch == epoch);
     let bridge = app.state::<DesktopHost>().inner().clone();
     bridge.check_queue_state(&instance, epoch)?;
+    let method = app
+        .state::<HistoryService>()
+        .queue_preferences()
+        .map_err(|e| e.to_string())?
+        .2;
     match presenter {
         Presenter::Main if destination.is_none() => return Ok(false),
         Presenter::Main => crate::app::window_manager::hide_window_cmd(app.clone())?,
@@ -117,7 +194,9 @@ pub(crate) async fn finish(
     tauri::async_runtime::spawn_blocking(move || {
         destination
             .target
-            .paste(|| bridge.check_queue_state(&instance, epoch).is_ok())
+            .deliver_clipboard(&destination.target.resolve(&method, "binary"), || {
+                bridge.check_queue_state(&instance, epoch).is_ok()
+            })
             .is_ok()
     })
     .await

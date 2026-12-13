@@ -1,3 +1,4 @@
+import PasteSettings from "../PasteSettings";
 import { createClipboardModes } from "../../controller/clipboardModes";
 import { createClipboardLimits } from "../../controller/clipboardLimits";
 import { captureFilesSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../../../../shared/protocol/settings";
@@ -12,7 +13,6 @@ import { usePasteQueue } from "../../hooks/usePasteQueue";
 import { desktopSettings, captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { ask, message } from "../../../../shared/desktop/dialog";
 import { SettingsSectionCard } from "../SettingsSectionCard";
-import SettingsSelect from "../SettingsSelect";
 import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshot";
 import HotkeyListEditor from "../HotkeyListEditor";
 import HotkeyRecorder from "../HotkeyRecorder";
@@ -137,13 +137,6 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
         });
     };
     const helpLabel = props.t("settings_help");
-    const pasteMethodOptions = [
-        { id: "shift_insert", label: props.t("paste_method_shift_insert") },
-        { id: "ctrl_v", label: props.t("paste_method_ctrl_v") },
-    ];
-    if (windows) pasteMethodOptions.push({ id: "game_mode", label: props.t("paste_method_game_mode") });
-    const pasteMethod = !windows && props.pasteMethod === "game_mode" ? "shift_insert" : props.pasteMethod;
-
     const pasteToggleSaving = modes.pasteBehavior === "saving";
     const savePasteToggle = (key: "delete_after_paste" | "move_to_top_after_paste", enabled: boolean) => {
         const scope = captureClipboardSettingsScope();
@@ -162,25 +155,10 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
         const scope = captureClipboardSettingsScope();
         if (!scope) return;
         const key = "app.paste_method";
-        void clipboardModes.setPasteMethod(value, props.pasteMethod, {
+        void clipboardModes.setPasteMethod(value, {
             isCurrent: scope.isCurrent,
-            isAdmin: () => invoke<boolean>("check_is_admin"),
-            confirmRestart: () => ask(props.t("game_mode_admin_required"), {
-                title: props.t("admin_required"), kind: "warning",
-            }),
             write: next => desktopSettings.save({ key, value: next }, scope.access),
             publish: props.setPasteMethod,
-            restart: () => invoke<void>("restart_as_admin"),
-            async readSavedMethod() {
-                if (!scope.onOriginalHost()) return;
-                const saved = await desktopSettings.read();
-                if (scope.onOriginalHost()) return saved[key];
-            },
-            async restore(previous) {
-                if (scope.onOriginalHost()) {
-                    await desktopSettings.save({ key, value: previous }, captureSettingsAccess());
-                }
-            },
             report: error => console.error("Failed to change paste method:", error),
         });
     };
@@ -369,21 +347,10 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
             <SettingsToggleField label={props.t("move_to_top_after_paste")} helpLabel={helpLabel}
                 description={props.t("move_to_top_after_paste_hint")} checked={props.moveToTopAfterPaste} disabled={pasteToggleSaving}
                 onChange={(e) => { void savePasteToggle("move_to_top_after_paste", e.target.checked); }} />
-            <SettingsField>
-                <props.LabelWithHint
-                    label={props.t('paste_method')}
-                    hintKey="paste_method"
-                />
-                <SettingsSelect
-                    label={props.t('paste_method')}
-                    options={pasteMethodOptions}
-                    value={pasteMethod}
-                    width="max(160px, 12em)"
-                    onChange={applyPasteMethod}
-                />
-                {pasteMethodError && <span role="alert">{props.t('common_error')}</span>}
-            </SettingsField>
             </>}
+            <PasteSettings t={props.t} value={props.pasteMethod} busy={modes.method === "saving"}
+                save={applyPasteMethod} />
+            {pasteMethodError && <span role="alert">{props.t('common_error')}</span>}
             {sequentialPaste && <>
             <SettingsToggleField label={props.t("sequential_paste_mode")} helpLabel={helpLabel}
                 description={props.t(waylandQueue ? "wayland_sequential_paste_hint" : "sequential_paste_mode_hint")} checked={props.sequentialMode}

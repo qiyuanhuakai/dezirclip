@@ -5,7 +5,7 @@ pub fn capabilities() -> Vec<&'static str> {
     #[cfg(target_os = "macos")]
     {
         let mut caps = vec!["cmd"];
-        if crate::darwin_paste::permitted() {
+        if crate::darwin_paste::keyboard_permitted() {
             caps.extend(["shortcut", "keyboard"]);
         }
         if crate::darwin_paste::accessibility() {
@@ -25,6 +25,9 @@ pub fn capabilities() -> Vec<&'static str> {
         }
         #[cfg(feature = "ipc")]
         if crate::runtime::WaylandPasteTarget::available() {
+            if crate::runtime::is_native_wayland() && crate::wayland::keyboard::available() {
+                caps.push("shortcut");
+            }
             caps.extend(["direct", "special"]);
         }
         caps
@@ -103,7 +106,7 @@ impl PasteResolver {
                     && (available("keyboard_preferred")
                         || matches!(
                             app.as_str(),
-                            "javaw.exe" | "minecraft.windows.exe" | "robloxplayerbeta.exe"
+                            "minecraft.windows.exe" | "robloxplayerbeta.exe"
                         ))
                 {
                     return PastePlan::Keyboard(10);
@@ -115,7 +118,7 @@ impl PasteResolver {
             }
             Some(PasteStrategy::Shortcut) if available("shortcut") => {
                 if raw == "shortcut" {
-                    shortcut(default)
+                    shortcut(if available("cmd") { "cmd_v" } else { "ctrl_v" })
                 } else if raw.starts_with("custom:")
                     && !available("cmd")
                     && raw.to_ascii_lowercase().contains("cmd+")
@@ -163,6 +166,19 @@ mod tests {
                 &caps
             ),
             Keyboard(4)
+        );
+        assert_eq!(
+            R::resolve("shortcut", "WindowsTerminal.exe", "text", &caps),
+            Shortcut("ctrl_v".into())
+        );
+        assert_eq!(
+            R::resolve("auto", "com.apple.Terminal", "text", &["cmd", "shortcut"]),
+            Shortcut("cmd_v".into())
+        );
+        assert_eq!(R::resolve("special", "", "text", &["shortcut"]), Manual);
+        assert_eq!(
+            R::resolve("text_insert", "", "text", &["keyboard"]),
+            Keyboard(10)
         );
         assert_eq!(R::resolve("game_mode", "", "text", &caps), Keyboard(10));
         assert_eq!(

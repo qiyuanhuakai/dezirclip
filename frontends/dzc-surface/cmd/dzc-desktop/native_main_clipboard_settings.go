@@ -2,17 +2,16 @@ package main
 
 import (
 	"context"
-	"runtime"
+	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/pastemethod"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
@@ -21,115 +20,148 @@ import (
 
 const nativePasteMethodKey = "app.paste_method"
 
-func (n *nativeMain) pasteMethodSetting(c *ui.Context) {
-	options := []patterns.SelectOption{
-		{Value: "shift_insert", Label: n.text("paste_method_shift_insert")},
-		{Value: "ctrl_v", Label: n.text("paste_method_ctrl_v")},
-	}
-	if runtime.GOOS == "windows" {
-		options = append(options, patterns.SelectOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
-	}
-	type selection struct {
-		value  string
-		locked bool
-	}
-	current := nativeSettingsValue(n, func() selection {
-		value := n.displayedSetting(nativePasteMethodKey, "shift_insert")
-		if value != "ctrl_v" && !(runtime.GOOS == "windows" && value == pastemethod.GameMode) {
-			value = "shift_insert"
-		}
-		return selection{value, n.preferenceUnavailable(nativePasteMethodKey)}
-	})
-	label := n.text("paste_method")
-	kit := n.mainInputs()
-	n.settingsForm().Row(c, patterns.FormRowOptions{}).Children(func() {
-		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
-		ui.DynamicOn(current.Get, func(state selection) {
-			// The select writes its signal before game-mode elevation can be confirmed.
-			// Only display the controller's pending or acknowledged preference.
-			draft := ui.NewSignal(state.value)
-			ui.Watch(draft.Get, func(value, _ string) {
-				if value == state.value || state.locked || state != current.Peek() {
-					return
-				}
-				draft.Set(state.value)
-				if value == pastemethod.GameMode {
-					n.enableGameMode(state.value)
-				} else {
-					n.saveSetting(nativePasteMethodKey, value)
-				}
-				n.syncSettingsView()
-			})
-			kit.Select(c, draft, label, options, state.locked)
-		})
-	})
-}
-
-func (n *nativeMain) enableGameMode(previous string) {
-	if n.preferenceUnavailable(nativePasteMethodKey) {
+func (n *nativeMain) refreshPasteOptions() {
+	if n.session == nil || n.library == nil || n.library.owner == nil {
 		return
 	}
-	state := n.history.State()
-	scope := pastemethod.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
-	n.mutating, n.notice = true, ""
-	session, window, language, library := n.session, n.window, n.language(), n.library
+	session, owner := n.session, n.library.owner
 	go func() {
-		changed, err := pastemethod.EnableGameMode(session, context.Background(), scope, previous, pastemethod.Effects{
-			IsAdmin: func(ctx context.Context) (bool, error) {
-				ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-				defer cancel()
-				return application.IsWindowsAdmin(ctx, library.owner)
-			},
-			Confirm: func() (bool, error) {
-				endDialog := n.shell.beginNativeDialog(window)
-				defer endDialog()
-				result, err := mygo.Dialog.Message(mygo.MessageOptions{
-					Parent: window, Title: language.text("admin_required"),
-					Message: language.text("game_mode_admin_required"), Type: mygo.MessageWarning,
-					Buttons:       []string{language.text("common_confirm"), language.text("common_cancel")},
-					DefaultButton: 1, CancelButton: 1,
-				})
-				return result.Button == 0, err
-			},
-			Save: func(ctx context.Context, scope pastemethod.Scope, value string) error {
-				ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-				defer cancel()
-				return library.setSettingOwned(ctx, nativePasteMethodKey, value, scope)
-			},
-			Restart: func() error { return n.shell.RestartAsAdmin(context.Background()) },
-			ReadBack: func(ctx context.Context) (pastemethod.Scope, string, error) {
-				return readGameModeSetting(ctx, library)
-			},
-		})
+		ctx, stop := context.WithTimeout(session, 4*time.Second)
+		defer stop()
+		var report protocol.CapabilityReport
+		var options struct {
+			Methods []string `json:"paste_options"`
+		}
+		if owner.DesktopCall(ctx, protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &report) != nil || json.Unmarshal(report.Platform, &options) != nil {
+			return
+		}
 		n.update(session, func() {
-			n.mutating = false
-			current := n.history.State()
-			if current.ServiceInstanceId != scope.ServiceInstanceId || current.PrivacyEpoch != scope.ExpectedEpoch {
-				return
-			}
-			if changed && err == nil {
-				n.applySavedSetting(nativePasteMethodKey, pastemethod.GameMode)
-				n.readViewSettings()
-			} else if err != nil {
-				n.refreshViewSettings()
-			}
-			if err != nil {
-				n.notice = n.text("native_setting_save_failed")
-			}
+			n.pasteOptions = strings.Join(options.Methods, ",")
+			n.syncSettingsView()
 		})
 	}()
 }
 
-func readGameModeSetting(ctx context.Context, library *Library) (pastemethod.Scope, string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-	defer cancel()
-	status, err := library.Status(ctx)
-	if err != nil {
-		return pastemethod.Scope{}, "", err
+func (n *nativeMain) pasteMethodSetting(c *ui.Context) {
+	type selection struct {
+		value, caps string
+		locked      bool
 	}
-	state := status.State
-	current, err := library.reader().PreferenceValues(ctx, state)
-	return pastemethod.Scope{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}, current[nativePasteMethodKey], err
+	current := nativeSettingsValue(n, func() selection {
+		return selection{n.displayedSetting(nativePasteMethodKey, "auto"), n.pasteOptions, n.preferenceUnavailable(nativePasteMethodKey)}
+	})
+	kit := n.mainInputs()
+	ui.DynamicOn(current.Get, func(state selection) {
+		settings := pastemethod.Parse(state.value)
+		caps := strings.Split(state.caps, ",")
+		has := func(value string) bool { return slices.Contains(caps, value) }
+		save := n.viewAction
+		commit := func(value string) {
+			if value != "" && value != state.value && !state.locked && current.Peek() == state {
+				n.saveSetting(nativePasteMethodKey, value)
+				n.syncSettingsView()
+			}
+		}
+		row := func(label, hint string, body func()) {
+			n.settingsForm().Row(c, patterns.FormRowOptions{}).Key(label).Style(s.ColumnSpan(-1)).Children(func() {
+				n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), hint)
+				body()
+			})
+		}
+		option := func(key, label string) patterns.SelectOption { return patterns.SelectOption{Value: key, Label: label} }
+		choose := func(label, hint, value string, options []patterns.SelectOption) {
+			row(label, hint, func() {
+				draft := ui.NewSignal(value)
+				ui.Watch(draft.Get, func(next, _ string) {
+					if next != value {
+						if next == "custom" {
+							next = "custom:Ctrl+Shift+V"
+						}
+						commit(settings.WithMethod(next))
+					}
+				})
+				kit.Select(c, draft, label, options, state.locked)
+			})
+		}
+		field := func(label, hint, initial string, accept func(string)) {
+			row(label, hint, func() {
+				draft := ui.NewSignal(initial)
+				kit.TextField(c, draft, label).OnSubmit(save(func() {
+					text := strings.TrimSpace(draft.Peek())
+					if text != "" && !strings.ContainsAny(text, ";=") {
+						accept(text)
+					}
+				})).Style(s.Width(165)).Disabled(func() bool { return state.locked })
+			})
+		}
+		options := []patterns.SelectOption{option("auto", n.text("paste_auto"))}
+		if has("shortcut") {
+			options = append(options, option("shortcut", n.text("paste_shortcut")))
+		}
+		if has("keyboard") || has("direct") {
+			options = append(options, option("text_insert", n.text("paste_text")))
+		}
+		if has("special") {
+			options = append(options, option("special", n.text("paste_special")))
+		}
+		choose(n.text("paste_method"), n.text("paste_method_hint"), settings.Strategy(), options)
+		if !slices.ContainsFunc(options, func(o patterns.SelectOption) bool { return o.Value == settings.Strategy() }) {
+			ui.Text(n.text("paste_unavailable")).Style(s.Wrap(true), s.ColumnSpan(-1))
+		} else if settings.Strategy() == "shortcut" {
+			value := settings.Method
+			if strings.HasPrefix(value, "custom:") {
+				value = "custom"
+			}
+			choose(n.text("paste_keys"), "", value, []patterns.SelectOption{
+				option("shortcut", n.text("paste_default")), option("ctrl_v", n.text("paste_method_ctrl_v")),
+				option("shift_insert", n.text("paste_method_shift_insert")), option("ctrl_shift_v", "Ctrl+Shift+V"), option("custom", n.text("paste_custom")),
+			})
+			if value == "custom" {
+				field(n.text("paste_custom_keys"), n.text("paste_custom_hint"), strings.TrimPrefix(settings.Method, "custom:"), func(text string) { commit(settings.WithMethod("custom:" + text)) })
+			}
+		} else if settings.Strategy() == "text_insert" {
+			value := settings.Method
+			if strings.HasPrefix(value, "keyboard:") {
+				value = "keyboard:10"
+			}
+			modes := []patterns.SelectOption{option("text_insert", n.text("paste_choose"))}
+			if has("keyboard") {
+				modes = append(modes, option("keyboard:10", n.text("paste_keyboard")))
+			}
+			if has("direct") {
+				modes = append(modes, option("direct", n.text("paste_direct")))
+			}
+			choose(n.text("paste_input"), "", value, modes)
+			if value == "keyboard:10" && has("keyboard") {
+				interval, _ := strconv.Atoi(strings.TrimPrefix(settings.Method, "keyboard:"))
+				draft := ui.NewSignal(float64(interval))
+				label := n.text("paste_interval")
+				row(label, "", func() {
+					ui.Text(func() string { return strconv.Itoa(int(draft.Get())) + " ms" })
+					dragging := false
+					apply := save(func() { commit(settings.WithMethod("keyboard:" + strconv.Itoa(int(draft.Peek())))) })
+					kit.Slider(draft, 1, 100, 1, label).Style(s.Width(130)).Disabled(func() bool { return state.locked }).
+						OnPress(func(down bool) {
+							dragging = down
+							if !down {
+								apply()
+							}
+						}).OnChange(func() {
+						if !dragging {
+							apply()
+						}
+					})
+				})
+			}
+		}
+		field(n.text("paste_app"), n.text("paste_app_hint"), "", func(name string) { commit(settings.Rule(name, false)) })
+		for _, rule := range settings.Rules {
+			name, method, _ := strings.Cut(rule, "=")
+			row(name, method, func() {
+				kit.Button(c, controls.CommandOptions{Label: n.text("paste_remove")}).OnClick(save(func() { commit(settings.Rule(name, true)) }))
+			})
+		}
+	})
 }
 
 func (n *nativeMain) loadQueueCount() {

@@ -1,55 +1,57 @@
+// Package pastemethod manages the editor for one atomic paste preference.
+// The Rust Host decides what can actually be delivered to the foreground app.
 package pastemethod
 
-import (
-	"context"
-	"errors"
+import "strings"
 
-	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-)
-
-const GameMode = "game_mode"
-
-type Scope = protocol.LibraryStateParams
-
-type Effects struct {
-	IsAdmin  func(context.Context) (bool, error)
-	Confirm  func() (bool, error)
-	Save     func(context.Context, Scope, string) error
-	Restart  func() error
-	ReadBack func(context.Context) (Scope, string, error)
+type Settings struct {
+	Method string
+	Rules  []string
 }
 
-// EnableGameMode keeps the staging write scoped to the initiating window. An
-// accepted restart and its compensation can finish after that window hides.
-func EnableGameMode(ctx, restartCtx context.Context, scope Scope, previous string, effects Effects) (bool, error) {
-	admin, err := effects.IsAdmin(ctx)
-	if err != nil {
-		return false, err
+func Parse(value string) Settings {
+	parts := strings.Split(value, ";")
+	method := parts[0]
+	switch method {
+	case "":
+		method = "auto"
+	case "game_mode":
+		method = "keyboard:10"
 	}
-	if !admin {
-		if err := ctx.Err(); err != nil {
-			return false, err
+	return Settings{Method: method, Rules: parts[1:]}
+}
+
+func (s Settings) Strategy() string {
+	switch s.Method {
+	case "special", "auto":
+		return s.Method
+	case "direct", "text_insert":
+		return "text_insert"
+	}
+	if strings.HasPrefix(s.Method, "keyboard:") {
+		return "text_insert"
+	}
+	return "shortcut"
+}
+
+func (s Settings) WithMethod(method string) string {
+	return strings.Join(append([]string{method}, s.Rules...), ";")
+}
+
+func (s Settings) Rule(name string, remove bool) string {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.ContainsAny(name, ";=\r\n") {
+		return ""
+	}
+	result := []string{s.Method}
+	for _, rule := range s.Rules {
+		app, _, _ := strings.Cut(rule, "=")
+		if !strings.EqualFold(app, name) {
+			result = append(result, rule)
 		}
-		confirmed, err := effects.Confirm()
-		if !confirmed || err != nil {
-			return false, err
-		}
 	}
-	if err := ctx.Err(); err != nil {
-		return false, err
+	if !remove {
+		result = append(result, name+"="+s.Method)
 	}
-	if err := effects.Save(ctx, scope, GameMode); err != nil {
-		return false, err
-	}
-	if admin {
-		return true, nil
-	}
-	if err := effects.Restart(); err != nil {
-		current, value, rollbackErr := effects.ReadBack(restartCtx)
-		if rollbackErr == nil && current.ServiceInstanceId == scope.ServiceInstanceId && value == GameMode {
-			rollbackErr = effects.Save(restartCtx, current, previous)
-		}
-		return false, errors.Join(err, rollbackErr)
-	}
-	return true, nil
+	return strings.Join(result, ";")
 }

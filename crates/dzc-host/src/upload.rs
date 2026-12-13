@@ -182,6 +182,21 @@ impl Host {
                 || (cfg!(target_os="windows") || self.actions.supports_windows_bound_paste()) && upload.paste_target.is_none()) {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
+            #[cfg(target_os="windows")]
+            if let Some(target) = upload.paste_target.as_ref().and_then(|target|target.target()).filter(|_|request.paste==Some(true)) {
+                let method = self.history.queue_preferences().map_err(|_|WireErrorCode::Unavailable)?.2;
+                let kind = body.kind.clone();
+                let plan = dzc_platform::windows_input::resolve(target,&method,&kind);
+                let text = (!plan.writes_clipboard()).then(||body.text.clone());
+                self.commit_generated_action(body, &request.source_app, upload.timestamp, upload.ticket, &permit, plan.writes_clipboard())?;
+                let current = || !self.is_stopping() && self.grants.still_valid(session)
+                    && crate::router::now_ms().is_ok_and(|now| self.history.privacy().check_read(&permit,now).is_ok());
+                if !current(){return Err(WireErrorCode::PrivacyBlocked);}
+                if plan==dzc_platform::paste::PastePlan::Manual {return Ok(serde_json::json!(OperationResult{performed:false}));}
+                target.send_queue(&plan.method(),text.as_deref(),&kind,&current).map_err(|_|WireErrorCode::Unavailable)?;
+                self.play_feedback(dzc_platform::sound::Cue::Paste);
+                return Ok(serde_json::json!(OperationResult{performed:true}));
+            }
             self.commit_generated_copy(body, &request.source_app, upload.timestamp, upload.ticket, &permit)?;
             if request.paste==Some(true) {
                 self.history.privacy().check_read(&permit,crate::router::now_ms()?).map_err(crate::router::privacy_error)?;

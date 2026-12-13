@@ -102,6 +102,25 @@ static id attribute(AXUIElementRef node, CFStringRef key) {
     return CFBridgingRelease(value);
 }
 
+bool dzc_paste_bundle(pid_t pid, uint8_t *buffer, size_t size) {
+    @autoreleasepool {
+        NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+        return [app.bundleIdentifier getCString:(char *)buffer maxLength:size encoding:NSUTF8StringEncoding];
+    }
+}
+
+bool dzc_ax_can_insert(pid_t pid) {
+    @autoreleasepool {
+        if (!AXIsProcessTrusted() || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
+        id app = CFBridgingRelease(AXUIElementCreateApplication(pid));
+        if (!app) return false;
+        AXUIElementSetMessagingTimeout((__bridge AXUIElementRef)app, 0.3);
+        id field = attribute((__bridge AXUIElementRef)app, kAXFocusedUIElementAttribute);
+        Boolean writable = false;
+        return field && AXUIElementIsAttributeSettable((__bridge AXUIElementRef)field, kAXSelectedTextAttribute, &writable) == kAXErrorSuccess && writable;
+    }
+}
+
 // Operate on the captured external app only. Never traverse arbitrary windows
 // or choose a translated menu label that could refer to a different command.
 bool dzc_ax_paste(pid_t pid, const uint8_t *bytes, size_t length) {

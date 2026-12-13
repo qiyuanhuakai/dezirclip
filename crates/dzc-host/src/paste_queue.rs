@@ -569,9 +569,23 @@ impl Host {
         #[cfg(target_os = "linux")]
         let delete = if let Some(target) = wayland {
             use dzc_platform::runtime::TextDelivery;
-            let text = text.as_deref().ok_or(WireErrorCode::UnsupportedCapability)?;
             validate()?;
-            match target.input.insert_text(text, || std::time::Instant::now() < target.expires && validate().is_ok()) {
+            let plan = target.input.resolve(&method, &kind);
+            let current = || std::time::Instant::now() < target.expires && validate().is_ok();
+            let delivery = if plan == dzc_platform::paste::PastePlan::Direct {
+                target.input.insert_text(text.as_deref().ok_or(WireErrorCode::UnsupportedCapability)?, current)
+            } else {
+                if !self.actions.can_copy() || !current() || plan == dzc_platform::paste::PastePlan::Manual {
+                    return Err(WireErrorCode::UnsupportedCapability);
+                }
+                self.copy_payload(payload)?;
+                if target.input.deliver_clipboard(&plan, current).is_ok() {
+                    TextDelivery::Inserted
+                } else {
+                    TextDelivery::Unconfirmed
+                }
+            };
+            match delivery {
                 TextDelivery::Rejected => {
                     validate()?;
                     return Err(WireErrorCode::Unavailable);
@@ -581,7 +595,7 @@ impl Host {
                     return Ok("delivery_unconfirmed");
                 }
                 TextDelivery::Inserted => {
-                    guard.track(Some(text.to_owned()));
+                    guard.track(text);
                     guard.consume(false);
                 }
             }
@@ -608,6 +622,7 @@ impl Host {
             if !darwin.valid(p.expected_epoch) {
                 return Err(WireErrorCode::Unavailable);
             }
+            if plan == dzc_platform::paste::PastePlan::Manual {return Err(WireErrorCode::Unavailable)}
             if plan.writes_clipboard(){
                 guard.accept_keystroke(self.actions.paste_to(darwin.input))?;
             }else{
@@ -682,6 +697,7 @@ impl Host {
             self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
         }
         validate()?;
+        if plan == dzc_platform::paste::PastePlan::Manual {return Err(WireErrorCode::Unavailable)}
         guard.accept_keystroke(target.send(&plan.method(), text.as_deref(), kind, || validate().is_ok())
             .map_err(|_| WireErrorCode::Unavailable))?;
         Ok(())

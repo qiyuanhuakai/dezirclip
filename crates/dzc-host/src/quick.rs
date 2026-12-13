@@ -143,8 +143,8 @@ impl Host {
                 }
                 Ok(serde_json::json!(OperationResult { performed: true }))
             }
-            Method::DesktopQuickPaste | Method::DesktopQuickOffer => {
-                if ticket.foreground_copy != (method == Method::DesktopQuickOffer) {
+            Method::DesktopQuickInsert | Method::DesktopQuickPaste | Method::DesktopQuickOffer => {
+                if method != Method::DesktopQuickInsert && ticket.foreground_copy != (method == Method::DesktopQuickOffer) {
                     return Err(WireErrorCode::UnsupportedCapability);
                 }
                 let p: QuickPasteParams = serde_json::from_value(params).map_err(invalid)?;
@@ -166,6 +166,12 @@ impl Host {
                 }).transpose()?;
                 if !crate::same_surface_state(&current, &self.snapshot()?) {
                     return Err(WireErrorCode::HistoryRevisionChanged);
+                }
+                if method == Method::DesktopQuickInsert {
+                    #[cfg(target_os = "linux")]
+                    return self.wayland_insert(session, quick_copy_params(p), true);
+                    #[cfg(not(target_os = "linux"))]
+                    return Err(WireErrorCode::UnsupportedCapability);
                 }
                 let Some(bound) = bound else {
                     let mut request = quick_copy_params(p);

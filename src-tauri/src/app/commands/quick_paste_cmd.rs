@@ -769,6 +769,13 @@ pub async fn paste_quick_paste_selection(
     // embedded copy already derives it from the record opened by its Host.
     let with_format = bridge.quick_paste_format(entry_id, expected_host_instance_id.as_deref()).await?;
 
+    #[cfg(target_os = "linux")]
+    if let Some((instance, epoch)) = &queue_state {
+        if crate::app::wayland_paste::try_insert(&app, crate::app::wayland_paste::Presenter::Quick,
+            instance, *epoch, entry_id, with_format, &require_presentation).await? {
+            return Ok(());
+        }
+    }
     let foreground = copy_only && tauri::async_runtime::spawn_blocking(dzc_platform::runtime::needs_foreground_clipboard)
         .await.map_err(|error| error.to_string())?;
     require_presentation()?;

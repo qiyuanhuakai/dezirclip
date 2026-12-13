@@ -210,7 +210,7 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 		n.queueCount.FinishRead(n.queueCount.BeginRead(), protocol.QueueStatus{Count: 3, Revision: "three"}, nil)
 		view = ui.NewTester(n.windowContent(), 670, 760)
 		if !view.HasText(n.text("wayland_manual_paste_hint")) || view.HasText(shortcut) ||
-			view.HasText(n.text("paste_method")) || !view.HasText(n.text("sequential_paste_mode")) || !view.HasText(clear) {
+			!view.HasText(n.text("paste_method")) || !view.HasText(n.text("sequential_paste_mode")) || !view.HasText(clear) {
 			t.Fatal("Wayland did not limit the available controls to its own queue features")
 		}
 		if !view.HasText("Bind dezirclip-mygo --paste-next in your desktop’s custom shortcuts to paste the next text item.") {

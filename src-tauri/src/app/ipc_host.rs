@@ -175,7 +175,7 @@ impl GeneratedUpload {
         self.finish_inner(body,source,protected,None).await
     }
     pub async fn finish_copy(self,body:GeneratedBody,paste:bool)->Result<(),String> {
-        if !self.finish_inner(body,"DezirClip Generated".into(),false,Some(paste)).await? {return Err(failed());}
+        if !self.finish_inner(body,"DezirClip Generated".into(),false,Some(paste)).await? {return Err(if paste {"ManualPasteRequired".into()}else{failed()});}
         Ok(())
     }
     async fn finish_inner(mut self,body:GeneratedBody,source:String,protected:bool,paste:Option<bool>)->Result<bool,String> {

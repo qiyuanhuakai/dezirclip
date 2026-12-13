@@ -1,5 +1,7 @@
 //! Native CLIPBOARD data-control. No surfaces, XWayland fallback or external tools.
 pub(crate) mod io;
+#[cfg(feature="ipc")]
+pub(crate) mod keyboard;
 mod owner;
 mod payload;
 pub(crate) use owner::replace_owner;
@@ -500,6 +502,12 @@ impl Client {
         if service_disabled("wayland_clipboard") {
             return Err(WaylandError::DisabledByConfiguration);
         }
+        let (mut client, registry) = Self::registry(cancel)?;
+        client.attach_clipboard(registry)?;
+        Ok(client)
+    }
+
+    fn registry(cancel: Arc<UnixStream>) -> Result<(Self, wl_registry::WlRegistry), WaylandError> {
         let connection = connect()?;
         let queue = connection.new_event_queue();
         let mut client = Self {
@@ -530,6 +538,11 @@ impl Client {
             .display()
             .get_registry(&client.queue.handle(), ());
         client.sync()?;
+        Ok((client, registry))
+    }
+
+    fn attach_clipboard(&mut self, registry: wl_registry::WlRegistry) -> Result<(), WaylandError> {
+        let client = self;
         let choice =
             choose_protocol(&client.state.globals).ok_or(WaylandError::DataControlUnavailable)?;
         let qh = client.queue.handle();
@@ -578,7 +591,7 @@ impl Client {
         client.state.seat_global = Some(seat_id);
         client.sync()?;
         client.status = Some(status);
-        Ok(client)
+        Ok(())
     }
     fn dispatch_until(
         &mut self,

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"image/png"
 	"slices"
 	"time"
@@ -167,6 +168,8 @@ func (client *Client) PasteWindowEmoji(ctx context.Context, params protocol.Wind
 	return client.callWindowPaste(ctx, protocol.MethodDesktopWindowEmoji, params)
 }
 
+var ErrManualPaste = errors.New("copied for manual paste")
+
 func (client *Client) callWindowPaste(ctx context.Context, method protocol.Method, params any) error {
 	if err := grantFocusRestore(client.conn); err != nil {
 		return err
@@ -174,6 +177,9 @@ func (client *Client) callWindowPaste(ctx context.Context, method protocol.Metho
 	var result protocol.OperationResult
 	err := client.Call(ctx, method, params, "OperationResult", &result)
 	if err == nil && !result.Performed {
+		if method == protocol.MethodDesktopWindowPaste {
+			return ErrManualPaste
+		}
 		return ErrProtocol
 	}
 	return err

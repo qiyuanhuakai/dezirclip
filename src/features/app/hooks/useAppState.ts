@@ -85,7 +85,7 @@ export const useAppState = (): AppState => {
   const [isKeyboardMode, setIsKeyboardMode] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [pasteSoundEnabled, setPasteSoundEnabled] = useState(true);
-  const [pasteMethod, setPasteMethod] = useState("shift_insert");
+  const [pasteMethod, setPasteMethod] = useState("auto");
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
 
   return {

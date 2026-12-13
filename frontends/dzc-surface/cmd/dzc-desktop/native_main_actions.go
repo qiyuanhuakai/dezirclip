@@ -114,6 +114,9 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 		}
 	}
 	ports.CanAutoPaste = n.canAutoPaste
+	ports.TryInsert = func(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
+		return n.actions.target.TryInsert(ctx, params, n.handoffHistory(ctx, protocol.LibraryStateParams{ServiceInstanceId: params.ServiceInstanceId, ExpectedEpoch: params.ExpectedEpoch}))
+	}
 	ports.PasteCurrent = n.pasteHistoryClipboard
 	ports.VerifyDeletion = func(ctx context.Context, scope protocol.LibraryStateParams) error {
 		if err := entries.Verify(ctx, scope); err != nil {
@@ -130,6 +133,8 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			n.mutating = false
 			if err != nil {
 				switch {
+				case errors.Is(err, client.ErrManualPaste):
+					n.notice = n.text("paste_manual")
 				case errors.Is(err, history.ErrActionSuperseded):
 					n.notice = n.text("tag_selection_changed")
 				case action == history.Share:
@@ -141,8 +146,8 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			}
 			if outcome == history.ActionCopied {
 				n.notice = n.text("screenshot_captured")
-				if runtime.GOOS == "darwin" && (action == history.Paste || action == history.PasteFormatted) {
-					n.notice = n.text("mac_manual_paste")
+				if action == history.Paste || action == history.PasteFormatted {
+					n.notice = n.text("paste_manual")
 				}
 			}
 			if outcome == history.ActionPasted {
@@ -212,7 +217,11 @@ func (n *nativeMain) copyHistoryEntry(ctx context.Context, params protocol.Deskt
 }
 
 func (n *nativeMain) pasteHistoryClipboard(ctx context.Context, scope protocol.LibraryStateParams) (bool, error) {
-	return n.actions.target.PasteCurrent(ctx, scope, func() bool {
+	return n.actions.target.PasteCurrent(ctx, scope, n.handoffHistory(ctx, scope))
+}
+
+func (n *nativeMain) handoffHistory(ctx context.Context, scope protocol.LibraryStateParams) func() bool {
+	return func() bool {
 		handedOff := false
 		mygo.RunOnMain(func() {
 			state := n.history.State()
@@ -226,7 +235,7 @@ func (n *nativeMain) pasteHistoryClipboard(ctx context.Context, scope protocol.L
 			handedOff = true
 		})
 		return handedOff
-	})
+	}
 }
 
 func (n *nativeMain) copyForegroundFallback(

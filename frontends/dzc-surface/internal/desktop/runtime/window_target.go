@@ -187,6 +187,32 @@ func (t *WindowTarget) PasteEmoji(ctx context.Context, params protocol.WindowEmo
 	})
 }
 
+// TryInsert keeps the captured session for clipboard delivery only if the Host
+// explicitly declines before dispatch. A claimed input is never retried.
+func (t *WindowTarget) TryInsert(ctx context.Context, params protocol.DesktopCopyParams, before func() bool) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	generation := t.captured.Load()
+	if t.host == nil || generation != t.generation.Load() {
+		return false, nil
+	}
+	var ready protocol.OperationResult
+	params.Paste = true
+	if err := t.host.Call(ctx, protocol.MethodDesktopWindowCanInsert, params, "OperationResult", &ready); err != nil || !ready.Performed {
+		return false, err
+	}
+	if !t.generation.CompareAndSwap(generation, generation+1) {
+		return false, context.Canceled
+	}
+	defer t.closeConnection()
+	if ctx.Err() != nil || !before() {
+		return false, context.Canceled
+	}
+	delivery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	return true, t.host.PasteWindowSelection(delivery, params)
+}
+
 func (t *WindowTarget) PasteCurrent(ctx context.Context, params protocol.LibraryStateParams, before func() bool) (bool, error) {
 	var result protocol.OperationResult
 	_, err := t.paste(func(host windowTargetConnection) error {

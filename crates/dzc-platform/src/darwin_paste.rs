@@ -14,6 +14,8 @@ unsafe extern "C" {
     fn GetProcessPID(process: *const Process, pid: *mut i32) -> i32;
     fn SetFrontProcess(process: *const Process) -> i32;
     fn AXIsProcessTrusted() -> bool;
+    fn dzc_ax_can_insert(pid: i32) -> bool;
+    fn dzc_paste_bundle(pid: i32, buffer: *mut u8, size: usize) -> bool;
     fn dzc_ax_paste(pid: i32, text: *const u8, length: usize) -> bool;
     fn CGEventKeyboardSetUnicodeString(event: *mut c_void, length: usize, text: *const u16);
     fn CGPreflightPostEventAccess() -> bool;
@@ -39,7 +41,7 @@ pub fn accessibility() -> bool {
 pub fn permitted() -> bool {
     accessibility() || keyboard_permitted()
 }
-fn keyboard_permitted() -> bool {
+pub(crate) fn keyboard_permitted() -> bool {
     unsafe { CGPreflightPostEventAccess() }
 }
 
@@ -59,9 +61,18 @@ impl PasteTarget {
                 pid,
                 launcher: launcher as i32,
                 plan: PastePlan::Shortcut("cmd_v".into()),
-                app: crate::apps::foreground_label()
-                    .and_then(|s| s.process_path)
-                    .unwrap_or_default(),
+                app: {
+                    let mut buffer = [0u8; 512];
+                    if unsafe { dzc_paste_bundle(pid, buffer.as_mut_ptr(), buffer.len()) } {
+                        std::ffi::CStr::from_bytes_until_nul(&buffer)
+                            .ok()
+                            .and_then(|id| id.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned()
+                    } else {
+                        String::new()
+                    }
+                },
             },
         )
     }
@@ -91,7 +102,17 @@ impl PasteTarget {
     }
 
     pub fn plan(&mut self, setting: &str, kind: &str) -> PastePlan {
-        self.plan = PasteResolver::resolve(setting, &self.app, kind, &crate::paste::capabilities());
+        let mut caps = crate::paste::capabilities();
+        if caps.contains(&"direct")
+            && (matches!(
+                dzc_core::paste::for_app(setting, &self.app),
+                "direct" | "text_insert"
+            ) || !caps.contains(&"shortcut"))
+            && !unsafe { dzc_ax_can_insert(self.pid) }
+        {
+            caps.retain(|value| *value != "direct");
+        }
+        self.plan = PasteResolver::resolve(setting, &self.app, kind, &caps);
         self.plan.clone()
     }
     pub fn insert(&self, text: &str, current: impl Fn() -> bool) -> bool {

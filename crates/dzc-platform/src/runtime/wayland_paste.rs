@@ -99,6 +99,33 @@ impl WaylandPasteTarget {
         Err(unavailable())
     }
 
+    pub fn deliver_clipboard(&self, plan: &crate::paste::PastePlan, current: impl Fn() -> bool) -> PlatformResult<()> {
+        match plan {
+            crate::paste::PastePlan::Special => self.paste(current),
+            crate::paste::PastePlan::Shortcut(method) => {
+                let deadline = Instant::now() + FOCUS_LIMIT;
+                while Instant::now() < deadline && current() {
+                    if self.focused() {
+                        return crate::wayland::keyboard::send(method, ||current() && self.focused())
+                            .ok_or_else(|| PlatformError::failed(Capability::AutoPaste));
+                    }
+                    std::thread::sleep(Duration::from_millis(15));
+                }
+                Err(PlatformError::failed(Capability::AutoPaste))
+            }
+            _ => Err(PlatformError::failed(Capability::AutoPaste)),
+        }
+    }
+
+    pub fn insert_after_focus(&self, text: &str, current: impl Fn() -> bool) -> TextDelivery {
+        let deadline = Instant::now() + FOCUS_LIMIT;
+        while Instant::now() < deadline && current() {
+            if self.focused() { return self.insert_text(text, current); }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        TextDelivery::Rejected
+    }
+
     /// Insert into the captured editor without changing the system clipboard.
     pub fn insert_text(&self, text: &str, current: impl Fn() -> bool) -> TextDelivery {
         let Ok(length) = i32::try_from(text.len()) else {
@@ -150,7 +177,9 @@ impl WaylandPasteTarget {
     pub fn resolve(&self,setting:&str,kind:&str)->crate::paste::PastePlan {
         let app=self.pid().and_then(|pid|std::fs::read_link(format!("/proc/{pid}/exe")).ok());
         let name=app.as_deref().and_then(|p|p.file_name()).and_then(|s|s.to_str()).unwrap_or_default();
-        crate::paste::PasteResolver::resolve(setting,name,kind,&["direct","special"])
+        let mut caps = vec!["direct","special"];
+        if crate::wayland::keyboard::available() {caps.push("shortcut")}
+        crate::paste::PasteResolver::resolve(setting,name,kind,&caps)
     }
 
     fn focused(&self) -> bool {

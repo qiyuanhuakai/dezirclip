@@ -70,6 +70,7 @@ mod tests {
             let shared = history.clone();
             let seeded = shared.desktop_preferences().unwrap();
             for (key, value) in [
+                ("app.paste_method", "auto"),
                 ("app.capture_files", "false"),
                 ("app.arrow_key_selection", "false"),
                 ("app.persistent_limit_enabled", "true"),
@@ -123,7 +124,13 @@ mod tests {
             assert_eq!(saved.idle_destroy_seconds, None);
             assert_eq!(history.saved_window_size().unwrap(), saved.window_size);
             assert!(history.window_pinned().unwrap());
-
+            let reopened = crate::database::init_db(path.to_str().unwrap()).unwrap();
+            assert_eq!(history.queue_preferences().unwrap().2, "keyboard:10");
+            for value in ["ctrl_v", "shift_insert", "auto;terminal.exe=ctrl_shift_v"] {
+                reopened.execute("UPDATE settings SET value=?1 WHERE key='app.paste_method'", [value]).unwrap();
+                drop(crate::database::init_db(path.to_str().unwrap()).unwrap());
+                assert_eq!(history.queue_preferences().unwrap().2, value);
+            }
         }
         std::fs::remove_file(path).unwrap();
     }

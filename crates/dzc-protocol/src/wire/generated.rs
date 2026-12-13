@@ -763,6 +763,8 @@ pub enum Method {
     DesktopQuickBegin,
     #[serde(rename = "desktop.quick.dismiss")]
     DesktopQuickDismiss,
+    #[serde(rename = "desktop.quick.insert")]
+    DesktopQuickInsert,
     #[serde(rename = "desktop.quick.paste")]
     DesktopQuickPaste,
     #[serde(rename = "desktop.quick.offer")]
@@ -795,6 +797,8 @@ pub enum Method {
     DesktopHistoryManualBegin,
     #[serde(rename = "desktop.history.manual.finish")]
     DesktopHistoryManualFinish,
+    #[serde(rename = "desktop.window.can-insert")]
+    DesktopWindowCanInsert,
     #[serde(rename = "desktop.window.paste")]
     DesktopWindowPaste,
     #[serde(rename = "desktop.window.paste-current")]

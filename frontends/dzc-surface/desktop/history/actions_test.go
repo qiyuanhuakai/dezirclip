@@ -100,3 +100,28 @@ func TestHistoryConfirmedDeleteRechecksTheOriginalGrant(t *testing.T) {
 		t.Fatalf("changed authorization did not reject the original confirmation: %v", err)
 	}
 }
+
+func TestWaylandDirectInsertionNeverReplaysThroughClipboard(t *testing.T) {
+	for _, inputErr := range []error{nil, context.DeadlineExceeded} {
+		model, ref := actionFixture()
+		request, ready := model.BeginAction(ref, Paste, ActionOptions{Wayland: true})
+		if !ready {
+			t.Fatal("current paste unavailable")
+		}
+		outcome, err := ExecuteAction(context.Background(), request, ActionPorts{
+			TryInsert: func(ctx context.Context, p protocol.DesktopCopyParams) (bool, error) {
+				if p.Id != 8 || p.ServiceInstanceId != "host" || p.ExpectedEpoch != 12 {
+					t.Fatal("selection changed")
+				}
+				return true, inputErr
+			},
+			Copy: func(context.Context, protocol.DesktopCopyParams) (string, error) {
+				t.Fatal("clipboard changed after insertion")
+				return "", nil
+			},
+		})
+		if !errors.Is(err, inputErr) || err == nil && outcome != ActionPasted {
+			t.Fatalf("unexpected result %v %v", outcome, err)
+		}
+	}
+}

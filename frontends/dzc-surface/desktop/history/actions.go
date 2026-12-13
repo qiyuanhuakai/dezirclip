@@ -98,6 +98,7 @@ func (h *Controller) EndAction(request ActionRequest) bool {
 type ActionPorts struct {
 	Copy           func(context.Context, protocol.DesktopCopyParams) (string, error)
 	CanAutoPaste   func(context.Context) (bool, error)
+	TryInsert      func(context.Context, protocol.DesktopCopyParams) (bool, error)
 	PasteCurrent   func(context.Context, protocol.LibraryStateParams) (bool, error)
 	Open           func(context.Context, protocol.ExternalOpenParams) error
 	Share          func(context.Context, protocol.ShareEntryParams) (bool, error)
@@ -183,6 +184,15 @@ func copyOrPaste(ctx context.Context, request ActionRequest, ports ActionPorts) 
 	}
 	if params.Paste {
 		params.DeleteAfterUse = &options.DeleteAfterPaste
+	}
+	if wantsPaste && options.Wayland && ports.TryInsert != nil {
+		inserted, err := ports.TryInsert(ctx, params)
+		if err != nil {
+			return ActionCompleted, err
+		}
+		if inserted {
+			return ActionPasted, nil
+		}
 	}
 	outcome, err := ports.Copy(ctx, params)
 	if err == nil && outcome == "target_required" && params.Paste && ctx.Err() == nil {

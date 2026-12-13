@@ -43,13 +43,14 @@ import (
 // All state below belongs to the main event thread. Reads stay on worker
 // goroutines and carry a presentation context and a snapshot ticket.
 type nativeMain struct {
-	system  *application.SystemSettings
-	winV    winv.Controller
-	window  *mygo.Window
-	shell   *DesktopShell
-	library *Library
-	actions *History
-	preview *Preview
+	pasteOptions string
+	system       *application.SystemSettings
+	winV         winv.Controller
+	window       *mygo.Window
+	shell        *DesktopShell
+	library      *Library
+	actions      *History
+	preview      *Preview
 
 	session               context.Context
 	stop                  context.CancelFunc
@@ -324,6 +325,9 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 					n.list.Reset()
 				}
 				n.loadPage()
+				if n.showSettings {
+					n.refreshPasteOptions()
+				}
 				go n.watch(session, status.State.EventSequence)
 			})
 			return

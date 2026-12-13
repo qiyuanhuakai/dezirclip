@@ -151,6 +151,7 @@ def run(address, credentials, pid, profile, executable):
             "id":42,"content_type":"text","content":text,"created_at":1,"updated_at":1}]}))
         cli.call("desktop.backup.import",{**cli.base,"mode":"merge","path":str(path)})
         cli.call("desktop.queue.configure",{**cli.base,"key":"app.delete_after_paste","value":"false"})
+        cli.call("desktop.queue.configure",{**cli.base,"key":"app.paste_method","value":"shift_insert"})
         desc = cli.call("desktop.history.page",{"limit":1,"offset":0,"query":text})
         chunk = cli.call("desktop.snapshot.read",{**cli.base,"offset":0,"snapshot_id":desc["snapshot_id"]})
         assert chunk["finished"]

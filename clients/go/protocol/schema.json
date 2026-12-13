@@ -1865,6 +1865,7 @@
         "desktop.quick.preferences",
         "desktop.quick.begin",
         "desktop.quick.dismiss",
+        "desktop.quick.insert",
         "desktop.quick.paste",
         "desktop.quick.offer",
         "desktop.themes.list",
@@ -1881,6 +1882,7 @@
         "desktop.history.mutate",
         "desktop.history.manual.begin",
         "desktop.history.manual.finish",
+        "desktop.window.can-insert",
         "desktop.window.paste",
         "desktop.window.paste-current",
         "desktop.window.emoji",
@@ -3839,6 +3841,7 @@
             "properties": {
               "method": {
                 "enum": [
+                  "desktop.quick.insert",
                   "desktop.quick.paste",
                   "desktop.quick.offer"
                 ]
@@ -4137,6 +4140,25 @@
             "properties": {
               "params": {
                 "$ref": "#/$defs/LibraryStateParams"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "desktop.window.can-insert"
+              }
+            },
+            "required": [
+              "method"
+            ]
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "$ref": "#/$defs/DesktopCopyParams"
               }
             }
           }

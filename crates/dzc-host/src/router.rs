@@ -438,7 +438,7 @@ impl Host {
                 }
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardPaste) && dzc_platform::runtime::is_native_wayland() {
-                    methods.extend(["desktop.window.target", "desktop.window.paste-current"]);
+                    methods.extend(["desktop.window.target", "desktop.window.paste-current", "desktop.window.can-insert", "desktop.window.paste", "desktop.quick.insert"]);
                 }
                 methods.push("desktop.platform.probe");
                 methods.push("desktop.profile.info");
@@ -566,7 +566,7 @@ impl Host {
         matches!(method, Method::Health | Method::ServiceStatus | Method::PrivacyGet |
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
             Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |
-            Method::DesktopWindowTarget | Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopPlatformProbe | Method::DesktopQuickPaste | Method::DesktopPasteTarget | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
+            Method::DesktopWindowTarget | Method::DesktopWindowCanInsert | Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopPlatformProbe | Method::DesktopQuickInsert | Method::DesktopQuickPaste | Method::DesktopPasteTarget | Method::DesktopQueueNext | Method::DesktopOcrRecognize |
             Method::DesktopOcrEngine | Method::DesktopBackupImport | Method::DesktopBackupExport | Method::DesktopBackupPreview | Method::DesktopBackupInspect | Method::DesktopBackupInspectSource | Method::DesktopSystemExplorerRestart)
     }
     fn subscribe(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
@@ -594,7 +594,7 @@ impl Host {
         self.synchronize_privacy()?;
         if self.is_stopping() && !matches!(request.method, Method::ServiceStatus | Method::Health | Method::ServiceStop | Method::ServiceHandoff) { return Err(WireErrorCode::Busy); }
         // Keep another IPC writer from replacing the clipboard between copy and input.
-        let _delivery = if (cfg!(target_os="macos") && request.method==Method::DesktopWindowEmoji) || matches!(request.method, Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopQuickPaste | Method::DesktopQueueNext |
+        let _delivery = if (cfg!(target_os="macos") && request.method==Method::DesktopWindowEmoji) || matches!(request.method, Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopQuickInsert | Method::DesktopQuickPaste | Method::DesktopQueueNext |
             Method::DesktopClipboardCopy | Method::DesktopClipboardTransformCopy | Method::DesktopClipboardQrCopy | Method::DesktopClipboardOcrCopy |
             Method::DesktopSurfaceCopy | Method::SurfaceCopy | Method::ClipboardCopy |
             Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopScreenFinish | Method::DesktopScreenSave |
@@ -932,7 +932,7 @@ impl Host {
                 let (enabled, hotkey, layout, full, half) = self.history.quick_preferences().map_err(unavailable)?;
                 result("QuickPreferences", QuickPreferences { enabled, hotkey, layout: Some(if layout == "ring" { layout } else { "list".into() }), full_sectors: Some(full), half_sectors: Some(half) })
             }
-            Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
+            Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickInsert | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |
             Method::DesktopQueueConfigure | Method::DesktopQueueNext => self.queue_request(session, request.method, request.params),
             Method::DesktopOcrEngine => {
@@ -991,6 +991,10 @@ impl Host {
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopWindowPaste => self.paste_from_window(session, params(request.params)?),
+            #[cfg(target_os = "linux")]
+            Method::DesktopWindowCanInsert => self.wayland_insert(session, params(request.params)?, false),
+            #[cfg(not(target_os = "linux"))]
+            Method::DesktopWindowCanInsert => Err(WireErrorCode::UnsupportedCapability),
             #[cfg(target_os = "linux")]
             Method::DesktopWindowPasteCurrent => self.paste_wayland_current(session, params(request.params)?),
             #[cfg(not(target_os = "linux"))]

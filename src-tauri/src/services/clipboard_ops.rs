@@ -175,6 +175,31 @@ async fn deliver_foreground_entry(
 }
 
 #[tauri::command]
+pub async fn try_insert_wayland_history(
+    window: tauri::WebviewWindow, id: i64, expected_host_instance_id: Option<String>,
+    expected_privacy_epoch: u64, paste_with_format: bool,
+) -> Result<bool, String> {
+    #[cfg(target_os = "linux")]
+    {
+        if window.label() != "main" || !dzc_platform::runtime::is_native_wayland() || id == 0 {
+            return Ok(false);
+        }
+        let app = window.app_handle();
+        let (instance, epoch) = app.state::<crate::app::ipc_host::DesktopHost>().queue_state()?;
+        if expected_host_instance_id.is_some_and(|expected| expected != instance) || expected_privacy_epoch != epoch {
+            return Err("ClipboardHostInstanceChanged".into());
+        }
+        crate::app::wayland_paste::try_insert(app, crate::app::wayland_paste::Presenter::Main,
+            &instance, epoch, id, Some(paste_with_format), || Ok(())).await
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = (window, id, expected_host_instance_id, expected_privacy_epoch, paste_with_format);
+        Ok(false)
+    }
+}
+
+#[tauri::command]
 pub async fn paste_wayland_history_clipboard(
     window: tauri::WebviewWindow,
     expected_host_instance_id: Option<String>,
@@ -383,6 +408,7 @@ pub(crate) async fn copy_to_clipboard_bound(
             with_format:paste_with_format,derived_text:derived_from_id.filter(|_|id==0).map(|_|content.clone()),image_as_base64:paste_image_as_base64,
             delete_after_use:Some(delete_after_use),move_to_top,expected_paste_target:None,
         },paste_target.as_deref().and_then(Target::windows_paste_target)).await.map_err(AppError::Validation)?;
+        if !result.performed && paste {return Err(AppError::Validation("ManualPasteRequired".into()));}
         if !result.performed {return Err(AppError::Internal("Clipboard copy was not performed".into()));}
         return Ok(());
     };

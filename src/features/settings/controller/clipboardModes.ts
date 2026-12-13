@@ -14,13 +14,8 @@ type SequentialPorts = Scope & {
 };
 
 type PasteMethodPorts = Scope & {
-    isAdmin(): Promise<boolean>;
-    confirmRestart(): Promise<boolean>;
     write(value: string): Promise<void>;
     publish(value: string): void;
-    restart(): Promise<void>;
-    readSavedMethod(): Promise<string | undefined>;
-    restore(previous: string): Promise<void>;
     report(error: unknown): void;
 };
 
@@ -75,29 +70,11 @@ export function createClipboardModes() {
                 if (enabled && ports.hasShortcutConflict() && current()) ports.clearShortcut();
             });
         },
-        setPasteMethod(value: string, previous: string, ports: PasteMethodPorts) {
+        setPasteMethod(value: string, ports: PasteMethodPorts) {
             return run("method", ports, async current => {
-                const needsRestart = value === "game_mode" && !(await ports.isAdmin());
                 if (!current()) return;
-                if (needsRestart && (!await ports.confirmRestart() || !current())) return;
                 await ports.write(value);
-                if (!needsRestart) {
-                    if (current()) ports.publish(value);
-                    return;
-                }
-                const restore = async () => {
-                    if (await ports.readSavedMethod() === value) await ports.restore(previous);
-                };
-                try {
-                    if (current()) {
-                        await ports.restart();
-                        return;
-                    }
-                } catch (error) {
-                    await restore().catch(ports.report);
-                    throw error;
-                }
-                await restore();
+                if (current()) ports.publish(value);
             }, ports.report);
         },
         setPasteBehavior(key: PasteToggle, enabled: boolean, ports: PasteBehaviorPorts) {

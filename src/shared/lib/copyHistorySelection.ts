@@ -20,7 +20,12 @@ export async function copyHistorySelection(request: CopyRequest, _t: (key: strin
   mygoCommand: "copy_to_clipboard" | "send_emoji" = "copy_to_clipboard", isCurrent?: () => boolean) {
   if (isCurrent && !isCurrent()) throw new Error("HistoryCopySuperseded");
   if (import.meta.env.MODE !== "mygo") {
-    await invoke(request.foreground ? "copy_foreground_clipboard_entry" : "copy_to_clipboard", { ...request });
+    try {
+      await invoke(request.foreground ? "copy_foreground_clipboard_entry" : "copy_to_clipboard", { ...request });
+    } catch (error) {
+      if (request.paste && String(error).includes("ManualPasteRequired")) return "copied";
+      throw error;
+    }
     return "completed";
   }
   const view = getPrivacyViewState();
@@ -48,6 +53,14 @@ export async function transferWaylandHistorySelection(
   if (waylandTransferPending || !isCurrent()) return "superseded";
   waylandTransferPending = true;
   try {
+    if (request.id !== 0 && !request.pasteImageAsBase64 && !request.derivedFromId) {
+      const inserted = await invoke<boolean>("try_insert_wayland_history", {
+        id: request.id, expectedHostInstanceId: request.expectedHostInstanceId,
+        expectedPrivacyEpoch: viewEpoch, pasteWithFormat: request.pasteWithFormat,
+      });
+      if (inserted) return "completed";
+      if (!isCurrent()) return "superseded";
+    }
     await copyHistorySelection({ ...request, paste: false, deleteAfterUse: false, moveToTop: false }, t);
     if (!isCurrent()) return "superseded";
     const pasted = await invoke<boolean>("paste_wayland_history_clipboard", {

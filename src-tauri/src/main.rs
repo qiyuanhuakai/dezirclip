@@ -311,6 +311,7 @@ fn main() {
             services::content_handler::open_content,
             services::clipboard_ops::copy_to_clipboard,
             services::clipboard_ops::copy_foreground_clipboard_entry,
+            services::clipboard_ops::try_insert_wayland_history,
             services::clipboard_ops::paste_wayland_history_clipboard,
             services::clipboard_ops::import_foreground_clipboard,
             services::clipboard_ops::copy_foreground_emoji,

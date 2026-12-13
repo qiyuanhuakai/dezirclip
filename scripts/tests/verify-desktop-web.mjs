@@ -392,8 +392,8 @@ try {
             }
           }
         }
-        if (command === "get_platform_info" && shellCase) {
-          return { is_windows_11: shellCase === "windows-mica", is_linux: shellCase !== "windows-mica" };
+        if (command === "get_platform_info") {
+          return { paste_options: ["shortcut","keyboard","direct","special"], is_windows_11: shellCase === "windows-mica", is_linux: shellCase !== "windows-mica" };
         }
         if (command === "get_custom_background_resource" && shellCase === "wallpaper") {
           const sample = document.createElement("canvas");
@@ -1092,21 +1092,23 @@ try {
   assert.equal(await restartAsAdmin.count(), 0, "X11 must not expose the Windows elevation action");
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
   const pasteScheme = page.getByRole("button", { name: "Paste Scheme", exact: true });
-  const pasteOptions = page.getByRole("listbox", { name: "Paste Scheme", exact: true });
-  await pasteScheme.press("ArrowDown", { timeout: 5000 });
+  const shortcutMenu = page.getByRole("button", { name: "Paste shortcut", exact: true });
+  const pasteOptions = page.getByRole("listbox", { name: "Paste shortcut", exact: true });
+  await shortcutMenu.press("ArrowDown", { timeout: 5000 });
   await page.getByRole("option", { name: "Ctrl+V", exact: true }).waitFor({ timeout: 5000 });
   assert.ok(await pasteOptions.evaluate(menu => menu.parentElement?.matches(".settings-view [data-deziro-overlay-host]")));
   assert.equal(await page.getByRole("option", { name: "Game Mode", exact: true }).count(), 0);
   assert.equal(await page.getByText("Use Win+V Shortcut", { exact: true }).count(), 0);
-  await page.keyboard.press("End");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await pasteScheme.getByText("Ctrl+V", { exact: true }).waitFor({ timeout: 5000 });
+  await shortcutMenu.getByText("Ctrl+V", { exact: true }).waitFor({ timeout: 5000 });
   await pasteOptions.waitFor({ state: "hidden" });
-  assert.equal(await pasteScheme.evaluate(element => element === document.activeElement), true);
+  assert.equal(await shortcutMenu.evaluate(element => element === document.activeElement), true);
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeSelectWrites), [
     { key: "app.paste_method", value: "ctrl_v" },
   ]);
-  await pasteScheme.press("ArrowDown");
+  await shortcutMenu.press("ArrowDown");
   await pasteOptions.waitFor();
   await page.keyboard.press("Tab");
   await pasteOptions.waitFor({ state: "hidden" });
@@ -1364,7 +1366,8 @@ try {
     "56c4e037-eaeb-47cb-ac54-bb78ca3b1761", "4339b9c4-8fc7-4cb5-ad23-6cf4cef628b9",
   ]);
   await pasteScheme.press("ArrowDown", { timeout: 5000 });
-  await page.getByRole("option", { name: "Game Mode", exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("option", { name: "Text insertion", exact: true }).waitFor({ timeout: 5000 });
+  assert.equal(await page.getByRole("option", { name: "Game Mode", exact: true }).count(), 0);
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   await quickRenderer.press("ArrowDown", { timeout: 5000 });
@@ -1416,7 +1419,7 @@ try {
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeFileDrops), { history: [[droppedPath]], favorites: [droppedPath] });
   await settings.click({ timeout: 5000 });
   await page.getByRole("button", { name: "Clipboard", exact: true }).click({ timeout: 5000 });
-  assert.equal(await pasteScheme.count(), 0);
+  assert.equal(await pasteScheme.count(), 1);
   const waylandSequence = page.locator("label.switch").filter({
     has: page.getByRole("checkbox", { name: "Sequential Paste Mode" }),
   });
@@ -1464,7 +1467,7 @@ try {
   await page.getByRole("checkbox", { name: "Sequential Paste Mode" }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await searchLaunchers.count(), 0);
   await page.getByText("Your middle-click binding is saved.", { exact: false }).waitFor({ timeout: 5000 });
-  assert.equal(await pasteScheme.count(), 0);
+  assert.equal(await pasteScheme.count(), 1);
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });
   await page.getByText("Screenshot Hotkey", { exact: true }).waitFor({ timeout: 5000 });

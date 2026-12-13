@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -105,7 +104,7 @@ func TestNativePortableSettingsChoicesRetainStateWhileSaving(t *testing.T) {
 }
 
 func TestNativePasteMethodDropdown(t *testing.T) {
-	n := nativeMain{session: t.Context(), showSettings: true, settingsSection: "clipboard"}
+	n := nativeMain{session: t.Context(), showSettings: true, settingsSection: "clipboard", pasteOptions: "shortcut,keyboard,direct,special"}
 	n.configured(map[string]string{"app.theme": "liquid-glass", "app.language": "en", nativePasteMethodKey: "shift_insert"})
 	setHistoryInstance(&n.history, "fixture")
 	view := ui.NewTester(func() {
@@ -113,7 +112,7 @@ func TestNativePasteMethodDropdown(t *testing.T) {
 		n.applyWindowTheme(ui.Current(), n.preset().Tokens())
 		n.pasteMethodSetting(ui.Current())
 	}, 410, 300)
-	shift, ctrl, game := n.text("paste_method_shift_insert"), n.text("paste_method_ctrl_v"), n.text("paste_method_game_mode")
+	shift, ctrl, game := n.text("paste_method_shift_insert"), n.text("paste_method_ctrl_v"), n.text("paste_text")
 	if !view.HasText(shift) || view.HasText(ctrl) || view.HasText(game) {
 		t.Fatal("collapsed paste method should show only the current value")
 	}
@@ -133,7 +132,7 @@ func TestNativePasteMethodDropdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	view.Frame()
-	if !view.HasText(ctrl) || view.HasText(game) != (runtime.GOOS == "windows") {
+	if !view.HasText(ctrl) || view.HasText(game) {
 		t.Fatal("dropdown did not expose the platform paste methods")
 	}
 }

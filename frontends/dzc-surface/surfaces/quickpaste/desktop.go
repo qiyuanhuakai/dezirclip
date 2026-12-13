@@ -354,7 +354,15 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 		defer cancel()
 		var err error
 		var data transfer.Data
+		var insert protocol.OperationResult
+		if id != 0 && platform.NativeWayland() {
+			err = host.Call(ctx, protocol.MethodDesktopWindowCanInsert, protocol.DesktopCopyParams{
+				ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Id: id, Paste: true,
+			}, "OperationResult", &insert)
+		}
 		switch {
+		case err != nil || insert.Performed: // dispatch after unmapping the panel
+
 		case id == 0:
 			err = host.DismissQuickPaste(ctx, ticket, restore)
 		case foreground:
@@ -379,7 +387,7 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 			if !p.model.IsCurrentAction(action.Display, action.ActionID) {
 				return
 			}
-			if foreground && err == nil {
+			if foreground && !insert.Performed && err == nil {
 				if !window.IsFocused() || !window.IsVisible() ||
 					!quickpaste.SameIdentity(p.model.State, state) {
 					err = errors.New("focused quick paste selection changed")
@@ -401,6 +409,14 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 					ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 					defer cancel()
 					var pasted protocol.OperationResult
+					if insert.Performed {
+						if err := host.Call(ctx, protocol.MethodDesktopQuickInsert, protocol.QuickPasteParams{
+							Token: ticket.Token, Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, ExpectedHistoryRevision: state.HistoryRevision,
+						}, "OperationResult", &pasted); err != nil {
+							log.Printf("Quick text insertion failed: %v", err)
+						}
+						return
+					}
 					_ = host.Call(ctx, protocol.MethodDesktopWindowPasteCurrent, protocol.LibraryStateParams{
 						ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 					}, "OperationResult", &pasted)
