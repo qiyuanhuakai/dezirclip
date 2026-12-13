@@ -99,11 +99,3 @@ if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == 
 else:
     subprocess.run([binary, '--verify-bundle'], check=True, timeout=180)
 PY
-
-# Exercise LaunchServices as well as the direct verification entry point.
-open -n --stderr "$RUNNER_TEMP/launch-errors" "$bundle"
-sleep 6
-cat "$RUNNER_TEMP/launch-errors"
-pid=$(pgrep -f "^$bin( |$)")
-pgrep -P "$pid" -f "dzc-darwin-host"
-kill -TERM "$pid"

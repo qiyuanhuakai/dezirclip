@@ -520,13 +520,23 @@ func (n *nativeMain) retryPending(session context.Context, request history.Reque
 func (n *nativeMain) reveal(session context.Context, request uint64, state protocol.RuntimeState, followPointer bool) {
 	ctx, cancel := context.WithTimeout(session, 4*time.Second)
 	defer cancel()
-	ok, _ := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch, followPointer)
+	ok, resumeErr := n.shell.completeResume(ctx, n.window, request, state.ServiceInstanceId, state.PrivacyEpoch, followPointer)
 	n.update(session, func() {
 		if n.resume != request {
 			return
 		}
 		if ok {
 			n.resume = 0
+		} else if runtime.GOOS == "darwin" && resumeErr != nil && !n.window.IsVisible() && n.shell.lifecycle.PendingResume() == request {
+			// A transient Host timeout after paste must not strand a hidden
+			// window. Recheck only this live request and its privacy epoch.
+			time.AfterFunc(300*time.Millisecond, func() {
+				n.update(session, func() {
+					if n.resume == request && n.shell.lifecycle.PendingResume() == request && !n.window.IsVisible() {
+						n.revealWhenReady()
+					}
+				})
+			})
 		} else if n.shell.dock.hidden && n.shell.lifecycle.PendingResume() == request {
 			n.shell.lifecycle.CancelResume()
 			n.resume = 0

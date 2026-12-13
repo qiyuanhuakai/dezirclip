@@ -42,7 +42,11 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
-		return fmt.Errorf("timeout checking %s", label)
+		var diagnostic string
+		mygo.RunOnMain(func() {
+			diagnostic = fmt.Sprintf("visible=%t resume=%d pending=%d reading=%t failed=%t count=%d session=%t background=%t", n.window.IsVisible(), n.resume, n.shell.lifecycle.PendingResume(), n.history.Reading(), n.history.Failed(), n.history.Count(), n.session != nil, n.background.pending != nil)
+		})
+		return fmt.Errorf("timeout checking %s (%s)", label, diagnostic)
 	}
 	if err := wait("Core Text settings catalog", func() bool {
 		if n.fontChoices == nil {

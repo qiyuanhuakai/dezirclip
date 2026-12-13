@@ -85,6 +85,8 @@ jobs:
           test -n "$TAURI_SIGNING_PRIVATE_KEY"
           pnpm exec tauri signer sign --app-version "$(node -p 'require("./package.json").version')" "$RUNNER_TEMP"/macos-release/*.dmg
       - name: Test signed install, window readiness, rollback and tamper rejection
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           set -euo pipefail
           image=("$RUNNER_TEMP"/macos-release/*.dmg)
@@ -95,9 +97,7 @@ jobs:
           else
             export DZC_TEST_MAC_PUBLIC_KEY="$(cat "$RUNNER_TEMP/test-signing-key.pub")"
           fi
-          mods=("$PWD"/artifacts/dzc-desktop/${{ matrix.rust }}/.mygo-build-*/surface.mod)
-          cd frontends/dzc-surface
-          go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop -run '^(TestMacUpdateRollback|TestSignedMacDMG)$'
+          bash scripts/test-macos-update.sh
       - name: Bind archive to source and attempt
         run: |
           tag="v$(node -p 'require("./package.json").version')"

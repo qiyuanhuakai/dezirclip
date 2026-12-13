@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -69,11 +70,19 @@ func TestSignedMacDMG(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := mygoInstallRequest{Path: path, Version: version, Signature: string(sig), Support: "updater_support_dmg"}
-	app := filepath.Join(root, "DezirClip.app")
-	if err = os.Mkdir(app, 0700); err != nil {
+	if !hostedVerification() {
+		t.Fatal("disposable runner required")
+	}
+	app, err := filepath.EvalSymlinks(os.Getenv("DZC_TEST_MAC_APP"))
+	expected, resolveErr := filepath.EvalSymlinks(filepath.Join(os.Getenv("RUNNER_TEMP"), "checked", "DezirClip.app"))
+	if err != nil || resolveErr != nil || app != expected {
+		t.Fatal("test app must be the checked DMG copy")
+	}
+	profile := filepath.Join(os.Getenv("HOME"), "Library/Application Support/DezirClip/profile/profile-id")
+	before, err := os.ReadFile(profile)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", root)
 	t.Cleanup(func() {
 		// Only the child launched by this test may be terminated.
 		pids, _ := exec.Command("/usr/bin/pgrep", "-P", strconv.Itoa(os.Getpid()), "-x", "DezirClip").Output()
@@ -93,6 +102,10 @@ func TestSignedMacDMG(t *testing.T) {
 	}
 	if err = handoff.finish(); err != nil {
 		t.Fatal(err)
+	}
+	after, err := os.ReadFile(profile)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatal("profile was replaced")
 	}
 	if err = verifyMacBundle(context.Background(), app, version+"-wrong"); !errors.Is(err, errUpdateVerification) {
 		t.Fatal(err)
