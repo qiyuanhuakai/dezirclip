@@ -10,17 +10,19 @@
 
 ## 当前完成表（2026-12-13，北京时间）
 
-本表以 beta.11 源码和 Deziro UI v0.7.2 为准。下方带版本或日期的记录只说明当时的验证范围。
+本表以 [beta.11 产品源码](https://github.com/qiyuanhuakai/dezirclip/tree/d39c521a9944ab41bda57ae832ddf37c0b7a4369)、[恢复工具](https://github.com/qiyuanhuakai/dezirclip/commit/4bafb44d9570e1b85283979b978a4da2183cf24b)和 [Deziro UI v0.7.2](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.7.2) 为准。下方带版本或日期的记录只说明当时的验证范围。
 
 | 项目 | 本轮结论与证据 |
 | --- | --- |
 | G0–G2 | 盘点、许可边界、公开入口、局部作用域和浮层归属已完成。性能基线和 A22 对照按本轮决定取消。 |
-| G3 / A13 | 已将普通与正向徽标的文字、底色与装饰色分离。六主题明暗共 24 对文字配色均通过 4.5 门槛。React 在独立浏览器中核对实际样式，共 160 个对比度样本。Native 比较表单颜色和编译配方，再计算对比度。未据此推断自定义壁纸或任意用户配方均达标。 |
+| G3 / A13 | 已将普通与正向徽标的文字、底色与装饰色分离。六主题明暗共 24 对文字配色均通过 4.5∶1 门槛。以配方的文字色和不透明底色计算，最低为平白浅色的 6.42∶1，复古浅色的正向徽标为 8.35∶1。鲜绿色保留在圆点上。React 在独立浏览器中核对实际样式，共 160 个对比度样本。Native 比较表单颜色和编译配方，再计算对比度。未据此推断自定义壁纸或任意用户配方均达标。 |
 | G4 | 核心作者模型完成。[独立旧桌面维护范围](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.7.2/design/web-desktop/README.md)列明公共角色、Web 特效与旧选择器的作者来源。显式引入的旧桌面样式仍保留 CSS。 |
 | G5 | 新版 Native 主题由已验证的 Kit 直接生成窗口调色板和桌面样式。产品回归用不同于基础主题的颜色，检查两种模式下操作按钮与数字输入框的渲染像素。已保存的 v1 CSS 继续走原适配器。 |
 | G6–G7 | [双平台验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/49067277997)、[公开发行](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/49067629548)和[独立回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/49067895294)绑定同一组件库提交 `7776753`。产品锁定公开 tgz 及同版本 Go 模块。0.5、0.6 迁移期后删除旧入口的结论不变。 |
 | U6 | 主历史状态已独立。React [条目动作](../src/features/clipboard/controller/rowActions.ts)覆盖转换、图片 Base64 和分享，校验条目与视图代次并抑制过期通知。[Native 拖出](../frontends/dzc-surface/desktop/filetransfer/drag.go)绑定来源、代次和授权，单次发出请求。指针、焦点和系统拖动仍由窗口适配器处理。 |
-| C6 | 已验证 beta.10 正常发布。beta.11 计划在原始验收通过后保留真实草稿，待独立恢复与通道回读。 |
+| C6 | 已从 [beta.11 原始运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49070309527) 的第 1 次尝试完成[独立复核与恢复发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49071767040)。草稿、44 项产品和封存附件均沿用原 ID。详见[恢复记录](ci.md#beta11-真实草稿恢复)。 |
+
+[beta.11 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49069306533)覆盖 Windows x64 和 Linux x64。生产 WebView 检查从表情页返回后的搜索图标位置、悬浮和固定预览工具栏的主题状态。快速粘贴的 Windows 回归检查原生边框和阴影配置，未做 Windows 11 桌面合成截图判定。Wayland 实际验证了 MyGo 主窗口向系统对话框交还键盘、关闭后恢复和配置迁移重启。正式包运行验收覆盖 Windows x64、Linux x64 和 Linux ARM64。Windows ARM64 包完成交叉构建与静态校验。
 
 [beta.10 的首轮正常发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49009562498)已覆盖两端 Wayland 配置迁移、重启、OCR、贴边与粘贴。过往 1,080 项全量视觉对照和历史平台专项不能算作 beta.11 重测。Windows 讲述人和 GTK 异步剪贴板代理仍属实验能力。macOS 实机验收留给 SwiftUI 阶段。
 

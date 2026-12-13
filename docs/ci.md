@@ -101,7 +101,7 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 ### 更新 Deziro UI 公开依赖
 
-beta.10 使用 v0.7.1 的公开 tgz。此后的双端依赖更新以同一发行版本为准。
+beta.10 使用 v0.7.1 的公开 tgz。beta.11 使用 v0.7.2 的公开 tgz 和同版本的 Native、Presets 模块。
 先核对组件库公开发布与独立消费者的回读结果，再在产品仓库执行以下命令。
 
 ```sh
@@ -164,7 +164,7 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 
 ### 在封存前保留合格的预览版草稿
 
-需要独立复核时，用标题恰为 `review-before-seal` 的附注预览标签。普通标签和稳定版仍自动发布。
+需要独立复核时，用标题恰为 `review-before-seal` 的附注预览标签。普通标签和稳定版仍自动发布。工作流从 GitHub 远程标签对象读首行并核对目标提交。检出步骤有时会把本地标签直接指向提交，不能用它判断附注内容。
 原工作流照常验证源码、构建、签名、上传和运行验收。只有封存与公开任务会暂停。检查原 attempt 已成功、两项确实跳过，草稿仍未公开且已上传 44 个产品资产。
 使用 `gh workflow run release.yml --ref master -f mode=resume-dual-draft -f tag=<原标签> -f release-run-id=<原运行号> -f release-run-attempt=<原尝试号>`。原始前置失败时不得恢复。
 
@@ -207,14 +207,23 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 
 发布 desktop job 将 release profile 覆盖为 thin LTO、codegen-units=8；根 Cargo 默认是 full LTO、codegen-units=1。比较性能、缓存或产物身份时须记录生效配置，同 SHA 不等于同字节。
 
-## 已知未执行缺口与后续边界
+## beta.11 真实草稿恢复
 
-以下是当前配置的限制，尚未通过本次文档修订解决：
+[beta.10](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49009562498)走正常发布流程。以下记录对应 [v0.3.0-beta.11](https://github.com/qiyuanhuakai/dezirclip/releases/tag/v0.3.0-beta.11)，时间均为北京时间 2026-12-13。
 
-| 缺口 | 定位与解释 |
+1. [标签运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49070309527)第 1 次尝试对应产品提交 `d39c521a`。源码、四目标打包、上传读回和运行验收全部通过。当时的检出步骤丢失了本地标签的附注，因此封存照常开始。确认真实草稿 `480110214` 收到 44 项产品和候选附件后，主动取消了[正在执行的封存任务](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49070309527/job/150945776086)。GitHub 记录封存于 13:25:08 中断，原发布任务也取消。未重跑原 attempt。
+2. [首次独立复核](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49071546785)成功重建附件。发布器发现三个被跳过的构建任务在矩阵展开前同名，拒绝发布。草稿保持未公开。[工具修复](https://github.com/qiyuanhuakai/dezirclip/commit/4bafb44d9570e1b85283979b978a4da2183cf24b)固定了两个单目标任务名，同时改为从远端读取附注。任务身份唯一性检查保持不变。
+3. [独立复核任务](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49071767040/job/150946769705)从原 attempt 下载七份报告，重建并逐字节核对[候选附件](https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.0-beta.11/dezirclip-candidate.json)。附件 ID 为 `873189748`，SHA-256 为 `95709c52a9d187b927930a36383eca9cf82d06f2b39e341b189f6bbb21664ea8`。复核回执 artifact ID 为 `16658522541`。
+4. [恢复发布任务](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49071767040/job/150946909521)核对上述身份后于 13:29:23 公开原草稿，13:29:36 验证 [Preview](https://github.com/qiyuanhuakai/dezirclip/releases/download/updater-channels/preview.json) 同步。公开前后 45 项资产的 ID、大小、摘要和更新时间一致。18 个桌面包齐全，两个 ZIP 均为独立 CLI，无 Flatpak。回读八项桌面更新 URL 和签名、四个 CLI 校验文件，Stable 仍为 v0.2.0 且字节未变。
+
+本次真实恢复覆盖封存附件上传后的中断。封存前按附注主动暂停的路径有远程标签回读和自动测试，尚未在另一份真实草稿上单独执行。通道替换中途的中断仍以隔离演练为依据。
+
+## 运行验收范围与后续边界
+
+| 项目 | 定位与解释 |
 |---|---|
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
-| 当前候选和中断恢复 | [beta.10 正常发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49009562498)与 Preview 回读已通过。独立草稿恢复的结果另见[当前完成表](architecture-remaining-work.md#当前完成表2026-12-13北京时间)。 |
+| 组件和桌面验收 | [当前完成表](architecture-remaining-work.md#当前完成表2026-12-13北京时间)区分本次标签的验证、历史平台证据和本轮取消的性能对照。 |
 
 源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前产品目录包含 44 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
 
