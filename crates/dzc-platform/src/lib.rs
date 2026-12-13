@@ -44,7 +44,7 @@ pub mod fonts;
 #[cfg(feature = "ipc")]
 pub mod ipc;
 pub mod shortcut;
-#[cfg(all(feature = "native-ocr", any(target_os = "windows", target_os = "linux")))]
+#[cfg(feature = "native-ocr")]
 pub mod ocr;
 #[cfg(target_os = "linux")]
 pub mod wayland;

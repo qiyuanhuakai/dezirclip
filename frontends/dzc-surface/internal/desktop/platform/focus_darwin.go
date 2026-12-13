@@ -7,11 +7,16 @@ import (
 
 // AppKit normally gives a panel keyboard focus on any mouse down. Keep the
 // active editor until the user clicks a text field or opens a keyboard dialog.
-func ConfigurePanel(w *mygo.Window) {
+func configurePassivePanel(w *mygo.Window) bool {
+	if w == nil {
+		return false
+	}
 	panel := objc.ID(w.NativeHandle())
 	if panel != 0 && objc.Send[bool](panel, objc.RegisterName("isKindOfClass:"), objc.GetClass("NSPanel")) {
 		panel.Send(objc.RegisterName("setBecomesKeyOnlyIfNeeded:"), true)
+		return true
 	}
+	return false
 }
 
 func PrimaryPointerDown() bool {

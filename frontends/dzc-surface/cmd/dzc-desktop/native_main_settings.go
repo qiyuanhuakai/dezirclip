@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -495,7 +496,9 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	if runtime.GOOS == "darwin" {
 		n.globalShortcutSettings(c)
 		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
-		n.aboutValue(c, n.text("paste_method"), "⌘V")
+		n.settingsForm().CommandRow(c, n.text("paste_method")+" · ⌘V", n.text("mac_paste_hint"), []patterns.FormCommand{
+			{Label: n.text("mac_accessibility") + "…", Run: openAccessibilitySettings},
+		})
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
 		return
@@ -590,9 +593,17 @@ func (n *nativeMain) settingsHelpLabel(label string) string {
 
 var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
+func openAccessibilitySettings() {
+	if runtime.GOOS == "darwin" {
+		_ = mygo.Shell.OpenExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+	}
+}
+
 func (n *nativeMain) toolsSettings(c *ui.Context) {
 	if runtime.GOOS == "darwin" {
 		n.quickPasteSettings(c)
+		n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
+		n.drawOCREngine(c)
 		return
 	}
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {

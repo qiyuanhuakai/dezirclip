@@ -17,6 +17,9 @@ native-screen = ["dep:xcap", "x11rb/image"]
 native-fonts = ["dep:font-kit", "dzc-protocol/wire", "windows/Win32_Graphics_DirectWrite"]
 native-ocr = ["dep:windows-core", "windows/Win32_System_WinRT"]
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 tempfile = "3"
 dirs.workspace = true

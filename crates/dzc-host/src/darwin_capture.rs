@@ -15,9 +15,46 @@ struct CaptureOwner {
     host: std::sync::Weak<Host>,
     active: AtomicBool,
     lease: Mutex<Option<Arc<CaptureLease>>>,
+    work: Arc<crate::work::WorkTracker>,
+}
+
+impl CaptureOwner {
+    fn follow_up(&self, host: &Host, capture: &dzc_core::capture::StoredCapture) {
+        if capture.ocr_target.is_none() || capture.privacy_ticket.is_none() {
+            return;
+        }
+        let observer = self.host.clone();
+        let changed = Arc::new(move |id: i64, status: &'static str| {
+            if let Some(host) = observer.upgrade() {
+                let _ = host.publish(
+                    EventKind::EntryUpdated,
+                    EventData {
+                        entry_id: Some(id),
+                        status: Some(status.into()),
+                    },
+                );
+            }
+        });
+        if !self.begin_work().is_ok_and(|work| {
+            crate::schedule_capture_ocr(host.history.clone(), capture, work, changed).is_ok()
+        }) {
+            let _ = host.publish(
+                EventKind::ServiceStateChanged,
+                EventData {
+                    entry_id: None,
+                    status: Some("CaptureFollowUpUnavailable".into()),
+                },
+            );
+        }
+    }
 }
 
 impl HostLifecycle for CaptureOwner {
+    fn begin_work(&self) -> Result<crate::CaptureWork, WireErrorCode> {
+        self.work
+            .begin(self.capture_lease().ok_or(WireErrorCode::Busy)?, ())
+    }
+
     fn capture_active(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
@@ -54,7 +91,10 @@ impl HostLifecycle for CaptureOwner {
         };
         let store = host.history.capture_store(&host.directory);
         match CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host)) {
-            CaptureOutcome::Stored(_) => Ok(true),
+            CaptureOutcome::Stored(stored) => {
+                self.follow_up(&host, &stored);
+                Ok(true)
+            }
             CaptureOutcome::Skipped(CaptureSkip::PrivacyEpochChanged)
             | CaptureOutcome::Rejected(_) => Err(WireErrorCode::PrivacyBlocked),
             CaptureOutcome::Skipped(_) => Ok(false),
@@ -64,7 +104,7 @@ impl HostLifecycle for CaptureOwner {
 
     fn stop_capture(&self) -> Result<(), WireErrorCode> {
         self.active.store(false, Ordering::Release);
-        Ok(())
+        self.work.drain(std::time::Duration::from_secs(3))
     }
 
     fn release_ownership(&self) -> Result<(), WireErrorCode> {
@@ -91,6 +131,7 @@ impl DarwinCapture {
             host: Arc::downgrade(host),
             active: AtomicBool::new(true),
             lease: Mutex::new(Some(lease)),
+            work: Arc::default(),
         });
         host.attach_lifecycle(owner.clone())?;
         host.capture_owner.store(true, Ordering::Release);
@@ -191,7 +232,11 @@ impl DarwinCapture {
                 sequential_echo: None,
             };
             let store = host.history.capture_store(&host.directory);
-            CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host));
+            if let CaptureOutcome::Stored(stored) =
+                CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host))
+            {
+                owner.follow_up(&host, &stored);
+            }
         }));
     }
 
@@ -252,6 +297,7 @@ mod tests {
                 host: std::sync::Weak::new(),
                 active: AtomicBool::new(true),
                 lease: Mutex::new(None),
+                work: Arc::default(),
             }),
             epoch: 4,
             selection: 10,

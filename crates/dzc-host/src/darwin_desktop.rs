@@ -72,6 +72,9 @@ pub(crate) fn platform_report(actions: &dyn crate::HostActions) -> serde_json::V
     json!({
         "native_wayland": false,
         "read": available,
+        "monitor": available,
+        "global_shortcut": available,
+        "read_privacy_hints": available,
         "write": if actions.can_copy() { available.clone() } else { unavailable("clipboard") },
         "auto_paste": if actions.can_paste() { available.clone() } else { unavailable("accessibility") },
         "resolve_source": unavailable("pasteboard_owner_unknown"),

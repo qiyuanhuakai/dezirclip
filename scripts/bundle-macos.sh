@@ -24,6 +24,7 @@ with open(app + '/Contents/Info.plist', 'wb') as file:
         CFBundleIdentifier='io.github.qiyuanhuakai.dezirclip.mygo', CFBundlePackageType='APPL',
         CFBundleVersion=version.split('-')[0], CFBundleShortVersionString=version.split('-')[0],
         CFBundleIconFile='DezirClip.icns', LSMinimumSystemVersion='13.0', LSUIElement=True,
+        CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"],
         NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
 PY
 plutil -lint "$app/Contents/Info.plist"

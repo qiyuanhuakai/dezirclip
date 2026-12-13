@@ -94,7 +94,7 @@ func run() error {
 		// This process owns the helper, so hiding cannot destroy the launcher.
 		shell.keepMainAlive = func() bool { return true }
 
-		platform.ConfigurePanel(w)
+		shell.passivePointer = platform.EnablePassivePanel(w)
 		show := func(settings bool) {
 			if w.IsDestroyed() {
 				return
@@ -119,17 +119,9 @@ func run() error {
 			fmt.Fprintln(os.Stderr, "desktop settings:", err)
 			return true
 		}
-		labels := mainLanguage(desktop.settings["app.language"]).trayLabels()
-		tray := newResidentTray(trayIcon, []residentTrayAction{
-			{label: labels[0], run: toggle},
-			{label: labels[1] + "…", run: func() { show(true) }},
-			{label: labels[2], run: desktop.panel.ShowDesktop},
-			{label: "Accessibility…", run: func() {
-				_ = mygo.Shell.OpenExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-			}},
-			{label: labels[3] + " DezirClip", run: mygo.App.Quit},
-		})
-		if err := tray.SetVisible(true); err != nil {
+		tray, err := desktop.newMenuBar(toggle, func() { show(true) })
+		if err != nil {
+			desktop.close()
 			fmt.Fprintln(os.Stderr, "menu bar:", err)
 			return true
 		}
@@ -144,7 +136,7 @@ func run() error {
 			}
 		})
 		controlsReady = len(desktop.registered[mainShortcutSetting]) > 0
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close(); tray.Close() })
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close(); tray.Destroy() })
 		return arg != "--minimized"
 	})
 	if err == nil && arg == "--verify-bundle" {

@@ -74,7 +74,6 @@ pub struct Host {
     pub(crate) after_backup_ticket: Mutex<Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
     pub(crate) explorer_restart_pause: Mutex<Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) manual_ocr_operation: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     font_scan: Mutex<()>,
@@ -142,7 +141,7 @@ impl Host {
             snapshots: Default::default(), observed_epoch: Mutex::new(epoch), settings_reset_pending: Mutex::new(false),
             delivery: Mutex::new(()), uploads: Default::default(), capture_diagnostic: Mutex::new(None),
             history_version: Mutex::new(Default::default()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] manual_ocr_operation: Mutex::new(()),
+            manual_ocr_operation: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] font_scan: Mutex::new(()),
             background_read: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] application_selection: Mutex::new(()),
@@ -189,7 +188,6 @@ impl Host {
     fn stop(&self) -> Result<(), WireErrorCode> {
         if self.stopped.load(Ordering::Acquire) {return Ok(());}
         let _delivery = self.delivery.try_lock().map_err(|_| WireErrorCode::Busy)?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let _ocr = self.manual_ocr_operation.try_lock().map_err(|_| WireErrorCode::Busy)?;
         let _backup = self.backup_operation.try_lock().map_err(|_| WireErrorCode::Busy)?;
         self.stop_locked()
@@ -407,7 +405,6 @@ impl Host {
                     methods.push("desktop.screen.save");
                 }
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             methods.extend(["desktop.ocr.recognize", "desktop.ocr.status", "desktop.ocr.engine"]);
             methods.extend(["desktop.backup.preview", "desktop.backup.inspect", "desktop.backup.inspect_source",
                 "desktop.backup.import", "desktop.backup.export"]);
@@ -930,12 +927,10 @@ impl Host {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |
             Method::DesktopQueueConfigure | Method::DesktopQueueNext => self.queue_request(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopOcrEngine => {
                 self.desktop_permission(session, self.instance_id())?;
                 result("OcrEngineInfo", crate::ocr::engine_info())
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopOcrRecognize | Method::DesktopOcrStatus => {
                 let params: ManualOcrParams = params(request.params)?;
                 self.desktop_permission(session, &params.service_instance_id)?;

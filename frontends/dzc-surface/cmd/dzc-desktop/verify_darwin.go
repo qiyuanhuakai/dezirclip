@@ -45,6 +45,10 @@ func verifyDarwinWindow(n *nativeMain) error {
 	}); err != nil {
 		return err
 	}
+	if _, err := n.canAutoPaste(ctx); err != nil {
+		return fmt.Errorf("platform capability report: %w", err)
+	}
+	fmt.Println("verified pasteboard access and Accessibility probe")
 	// Change the pasteboard through the authenticated helper so that this
 	// write cannot race a second capture and retire the card under test.
 	var state protocol.RuntimeState
@@ -64,7 +68,7 @@ func verifyDarwinWindow(n *nativeMain) error {
 	}
 	if err := wait("history card action started", func() bool {
 		entry := row()
-		if entry.Id == 0 || n.mutating {
+		if entry.Id == 0 || n.mutating || n.history.Reading() {
 			return false
 		}
 		n.actions.target.Invalidate()
@@ -73,7 +77,7 @@ func verifyDarwinWindow(n *nativeMain) error {
 	}); err != nil {
 		return err
 	}
-	if err := wait("history card copy fallback without Accessibility", func() bool { return !n.mutating && n.notice == n.text("screenshot_captured") }); err != nil {
+	if err := wait("history card copy fallback without Accessibility", func() bool { return !n.mutating && n.notice == n.text("mac_manual_paste") }); err != nil {
 		return err
 	}
 	got, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()

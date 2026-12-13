@@ -130,6 +130,9 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			}
 			if outcome == history.ActionCopied {
 				n.notice = n.text("screenshot_captured")
+				if runtime.GOOS == "darwin" && (action == history.Paste || action == history.PasteFormatted) {
+					n.notice = n.text("mac_manual_paste")
+				}
 			}
 			if outcome == history.ActionPasted {
 				if !fromTagLibrary {

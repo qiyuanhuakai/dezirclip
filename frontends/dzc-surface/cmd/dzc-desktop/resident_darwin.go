@@ -78,6 +78,29 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 	return d, nil
 }
 
+// A permanently attached NSStatusItem menu intercepts both mouse buttons.
+// Attach it only while tracking a secondary (including Control) click and
+// resolve the labels from the latest preferences each time the menu opens.
+func (d *darwinDesktop) newMenuBar(toggle, settings func()) (*mygo.Tray, error) {
+	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, ToolTip: "DezirClip"})
+	if err != nil {
+		return nil, err
+	}
+	tray.OnClick(toggle)
+	tray.OnRightClick(func() {
+		labels := mainLanguage(d.settings["app.language"]).menuBarLabels()
+		actions := [...]func(){toggle, settings, d.panel.ShowDesktop, openAccessibilitySettings, mygo.App.Quit}
+		items := make([]*mygo.MenuItem, 0, len(actions))
+		for i, run := range actions {
+			items = append(items, &mygo.MenuItem{Label: labels[i], Click: func(*mygo.MenuItem, *mygo.Window) { run() }})
+		}
+		tray.SetMenu(mygo.NewMenu(items))
+		defer tray.SetMenu(nil)
+		tray.PopUpMenu()
+	})
+	return tray, nil
+}
+
 func (d *darwinDesktop) record(key string) bool {
 	if !d.recording {
 		return false

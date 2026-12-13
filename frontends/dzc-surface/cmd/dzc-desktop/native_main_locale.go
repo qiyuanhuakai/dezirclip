@@ -83,6 +83,11 @@ func (language nativeLanguage) trayLabels() [4]string {
 	}
 }
 
+func (language nativeLanguage) menuBarLabels() [5]string {
+	base := language.trayLabels()
+	return [5]string{base[0], base[1] + "…", base[2], language.text("mac_accessibility") + "…", base[3] + " DezirClip"}
+}
+
 func (language nativeLanguage) text(key string, english ...string) string {
 	if language == "en" && len(english) != 0 {
 		return english[0]
