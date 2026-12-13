@@ -5,6 +5,10 @@ import (
 	"github.com/egoist/mygo"
 )
 
+func SystemGlass(theme string) bool {
+	return theme == "liquid-glass" && objc.GetClass("NSGlassEffectView") != 0
+}
+
 func Apply(w *mygo.Window, theme, mode string, _ bool) error {
 	if err := w.SetBackgroundColor("#00000000"); err != nil {
 		return err
@@ -13,6 +17,9 @@ func Apply(w *mygo.Window, theme, mode string, _ bool) error {
 	switch theme {
 	case "liquid-glass":
 		material = mygo.VibrancyGlass
+		if SystemGlass(theme) {
+			material = mygo.VibrancyGlassClear
+		}
 	case "acrylic", "scifi":
 		material = mygo.VibrancyHUD
 	case "mica":
@@ -32,6 +39,12 @@ func Apply(w *mygo.Window, theme, mode string, _ bool) error {
 		look := objc.ID(objc.GetClass("NSAppearance")).Send(objc.RegisterName("appearanceNamed:"), str)
 		objc.ID(w.NativeHandle()).Send(objc.RegisterName("setAppearance:"), look)
 		w.SetVibrancy(material)
+		// A passive panel is intentionally not key. Keep AppKit from frosting
+		// the clear glass as inactive, without taking keyboard focus.
+		w.SetActiveAppearance(SystemGlass(theme))
+		if !SystemGlass(theme) {
+			_ = w.SetVibrancyTint("")
+		}
 	})
 	return nil
 }

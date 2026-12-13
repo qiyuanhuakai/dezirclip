@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"time"
@@ -56,9 +55,6 @@ func nativeUpdateChannel(version, saved string) string {
 }
 
 func (n *nativeMain) configureUpdater(saved string, automatic bool) {
-	if runtime.GOOS == "darwin" {
-		return
-	}
 	channel := nativeUpdateChannel(buildinfo.Version, saved)
 	if n.updater.Configure(channel, automatic) {
 		n.updateNotesOpen = false
@@ -188,10 +184,6 @@ func (n *nativeMain) aboutSettings(c *ui.Context) {
 	n.settingsForm().Disclosure(c, n.text("build_details"), buildOpen, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.Padding(6)).Children(func() { n.aboutBuildDetails(c) })
 	})
-	if runtime.GOOS == "darwin" {
-		n.settingsForm().Command(c, controls.Glyph("ExternalLink"), n.text("updater_all_releases"), false).OnClick(func() { _ = n.shell.OpenURL(desktopReleasesURL) })
-		return
-	}
 	n.updateSettings(c)
 }
 
@@ -536,6 +528,10 @@ func (n *nativeMain) drawUpdateResult(state func() nativeUpdatePanel) {
 
 func (n *nativeMain) updaterSupportDescription(reason string) string {
 	switch reason {
+	case "updater_support_mac_location":
+		return n.text("updater_support_mac_location")
+	case "updater_support_dmg":
+		return n.text("updater_support_dmg")
 	case "updater_support_nsis":
 		return n.text("updater_support_nsis")
 	case "updater_support_appimage":

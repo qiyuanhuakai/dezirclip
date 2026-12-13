@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -418,7 +422,14 @@ func hasGlassMaterial(window *mygo.Window) bool {
 	if class == 0 {
 		class = objc.GetClass("NSVisualEffectView")
 	}
-	return findView(objc.ID(window.NativeHandle()).Send(objc.RegisterName("contentView")), class) != 0
+	view := findView(objc.ID(window.NativeHandle()).Send(objc.RegisterName("contentView")), class)
+	if view == 0 {
+		return false
+	}
+	if objc.GetClass("NSGlassEffectView") != 0 {
+		return objc.Send[int64](view, objc.RegisterName("style")) == 1 && view.Send(objc.RegisterName("tintColor")) != 0
+	}
+	return true
 }
 
 func findView(view objc.ID, class objc.Class) objc.ID {
@@ -644,5 +655,37 @@ func clickFirstHistoryCard(n *nativeMain) error {
 		return err
 	}
 	fmt.Println("dispatched AppKit mouse down and up to the first history card")
+	return nil
+}
+
+// Exercise a reopened, already authorized profile with the same signed helper.
+// The real system consent dialog is reserved for user-initiated launches.
+func verifyMacProfileAndUpdater(ctx context.Context, root string, owner **client.Client, stop *func()) error {
+	id := filepath.Join(root, "profile", "profile-id")
+	before, err := os.ReadFile(id)
+	if err != nil {
+		return err
+	}
+	(*stop)()
+	*stop = nil
+	reopened, closeHost, err := client.AuthorizeBundledDesktop(ctx, buildinfo.Version, root)
+	if err != nil {
+		return err
+	}
+	*owner, *stop = reopened, closeHost
+	reopened.Close()
+	after, err := os.ReadFile(id)
+	if err != nil || !bytes.Equal(before, after) {
+		return fmt.Errorf("profile identity changed on reopen")
+	}
+	result, err := client.EvaluateUpdate(ctx, "preview", []json.RawMessage{nil, nil})
+	if err != nil {
+		return fmt.Errorf("bundled offline update policy: %w", err)
+	}
+	check, err := parseNativeUpdate(result, "preview")
+	if err != nil || check.Status != "unpublished" || check.CurrentVersion != buildinfo.Version {
+		return fmt.Errorf("incorrect offline update decision")
+	}
+	fmt.Println("verified authorized profile reopen and bundled offline update policy")
 	return nil
 }

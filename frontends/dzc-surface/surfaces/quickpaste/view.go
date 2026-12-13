@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
@@ -144,10 +145,17 @@ func (p *Panel) drawScene(scene panelScene) {
 	t.Inverse, t.InverseText = t.Text, background
 	t.Inverse.A, t.InverseText.A = 255, 255
 	t.Background = style.Transparent
+	panel := func(padding, gap float32) ui.Element {
+		if !scene.ring && windowappearance.SystemGlass(p.baseTheme) {
+			windowappearance.TintGlass(p.window, background, int(p.opacity*100))
+			return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap))
+		}
+		return picker.Panel(ui.Current(), background, padding, gap)
+	}
 	ui.Themed(t).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		switch {
 		case scene.unavailable:
-			picker.Panel(ui.Current(), background, float32(tokens.Padding), 12).
+			panel(float32(tokens.Padding), 12).
 				Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Text(p.word("unavailable"))
 				picker.Action(ui.Current(), p.word("close")).OnClick(func() { p.dismiss("cancel") })
@@ -156,14 +164,14 @@ func (p *Panel) drawScene(scene panelScene) {
 		case scene.ring:
 			p.drawRing(patterns.PickerTint(background), scene.display)
 		default:
-			p.drawLinear(picker, tokens, background, scene.display)
+			p.drawLinear(picker, tokens, panel(12, 8), scene.display)
 		}
 	})
 }
 
-func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, background style.Color, display string) {
+func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, panel ui.Element, display string) {
 	c := ui.Current()
-	picker.Panel(c, background, 12, 8).Children(func() {
+	panel.Children(func() {
 		var list *ui.ListElement[patterns.PickerResult, any]
 		appearance := picker.Style(ui.Current())
 		input := picker.Query(ui.Current(), p.visual.query, p.word("search"))

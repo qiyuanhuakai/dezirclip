@@ -31,6 +31,27 @@ fn main() -> std::io::Result<()> {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         match action.as_deref().and_then(std::ffi::OsStr::to_str) {
+            Some("evaluate-update") => {
+                const LIMIT: u64 = 2 * 256 * 1024 + 1024;
+                let mut bytes = Vec::new();
+                io::stdin().take(LIMIT + 1).read_to_end(&mut bytes)?;
+                let evaluate = || {
+                    if bytes.len() as u64 > LIMIT {
+                        return Err("update_invalid_manifest".to_owned());
+                    }
+                    let input = serde_json::from_slice(&bytes).map_err(|_| "update_invalid_manifest")?;
+                    let version = semver::Version::parse(env!("CARGO_PKG_VERSION"))
+                        .map_err(|_| "update_invalid_version")?;
+                    dzc_host::update::check_manual_indexes(input, &version, "macos", std::env::consts::ARCH)
+                };
+                match evaluate() {
+                    Ok(check) => serde_json::to_writer(io::stdout(), &check)?,
+                    Err(message) => {
+                        eprintln!("{message}");
+                        std::process::exit(1);
+                    }
+                }
+            }
             Some("installed-apps") => {
                 serde_json::to_writer(io::stdout(), &dzc_platform::apps::scan_installed_apps()?)?
             }
@@ -41,6 +62,8 @@ fn main() -> std::io::Result<()> {
         }
         return Ok(());
     }
+    let authorize = first.as_deref() == Some(std::ffi::OsStr::new("--authorize-profile"));
+    let first = if authorize { args.next() } else { first };
     let directory = first.map(PathBuf::from).filter(|path| path.is_absolute());
     let Some(directory) = directory.filter(|_| args.next().is_none()) else {
         return Err(io::Error::new(
@@ -56,9 +79,26 @@ fn main() -> std::io::Result<()> {
         .build()?;
     let _entered = runtime.enter();
     let keychain = SecKeychain::default().map_err(io::Error::other)?;
-    let profile = DarwinProfile::open(&directory.join("profile"), |id| {
-        DarwinKeyProvider::for_profile(keychain, id)
-    })?;
+    let profile = match DarwinProfile::open(&directory.join("profile"), |id| {
+        if authorize {
+            DarwinKeyProvider::authorize_existing_profile(keychain, id)
+        } else {
+            DarwinKeyProvider::for_profile(keychain, id)
+        }
+    }) {
+        Ok(profile) => profile,
+        Err(error) => {
+            use dzc_core::crypto::EncryptionError;
+            if error.get_ref().and_then(|e| e.downcast_ref::<EncryptionError>())
+                == Some(&EncryptionError::KeyUnavailable)
+            {
+                // No grant has been issued. Report only a fixed nonsecret
+                // discriminator on the private bootstrap pipe.
+                writeln!(io::stdout(), "profile_key_unavailable")?;
+            }
+            return Err(error);
+        }
+    };
     let host = Host::new(HostOptions {
         mode: HostMode::Service,
         history: profile.history.clone(),

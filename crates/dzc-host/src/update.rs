@@ -23,6 +23,7 @@ fn expected_mygo_asset(os: &str, arch: &str, version: &Version) -> Option<String
         ("windows", "aarch64") => format!("DezirClip-v{version}-windows-arm64-MyGo-setup.exe"),
         ("linux", "x86_64") => format!("DezirClip-MyGo_{version}_amd64.AppImage"),
         ("linux", "aarch64") => format!("DezirClip-MyGo_{version}_aarch64.AppImage"),
+        ("macos", "aarch64" | "x86_64") => format!("DezirClip-MyGo_{version}_{arch}.dmg"),
         _ => return None,
     })
 }
@@ -199,7 +200,8 @@ pub fn check_manual_indexes(input: ManualIndexes, current: &Version, os: &str, a
         UpdateChannel::Preview => &[UpdateChannel::Stable, UpdateChannel::Preview],
     };
     if input.indexes.len() != channels.len() { return Err("update_invalid_manifest".into()); }
-    let platform = format!("{os}-{arch}");
+    let darwin = input.mygo && os == "macos";
+    let platform = if darwin { format!("darwin-{arch}") } else { format!("{os}-{arch}") };
     let mut versions = Vec::new();
     let mut unpublished_channels = Vec::new();
     let mut candidate = None;
@@ -212,6 +214,15 @@ pub fn check_manual_indexes(input: ManualIndexes, current: &Version, os: &str, a
             let Some(platforms) = manifest.mygo_platforms else { unpublished_channels.push(channel); continue };
             platforms
         } else { manifest.platforms };
+        // Old stable/preview indexes predate both macOS packages. A partial
+        // pair, however, is a broken release and must not silently pass.
+        if darwin && !platforms.keys().any(|key| key.starts_with("darwin-")) {
+            unpublished_channels.push(channel);
+            continue;
+        }
+        if darwin && !(platforms.contains_key("darwin-x86_64") && platforms.contains_key("darwin-aarch64")) {
+            return Err("update_invalid_manifest".into());
+        }
         if channel.accepts(current, &version) {
             let asset = platforms.get(&platform).ok_or("update_invalid_manifest")?;
             let expected = if input.mygo { expected_mygo_asset(os, arch, &version) }
@@ -296,6 +307,37 @@ mod tests {
         assert_eq!(evaluate(serde_json::json!([wrong,null])).err().unwrap(),"update_signature_version_mismatch");
         wrong["platforms"]["windows-x86_64"]["url"] = "https://example.invalid/file".into();
         assert_eq!(evaluate(serde_json::json!([wrong,null])).err().unwrap(),"update_untrusted_download");
+    }
+
+    #[test]
+    fn mac_updates_skip_legacy_indexes_and_bind_the_native_dmg() {
+        let evaluate = |assets, arch| {
+            let input = serde_json::from_value(serde_json::json!({
+                "channel": "preview", "mygo": true, "indexes": [
+                    {"version":"2.0.0", "platforms":{}, "mygo_platforms":{}},
+                    {"version":"2.1.0-beta.1", "platforms":{}, "mygo_platforms":assets}
+                ],
+            })).unwrap();
+            check_manual_indexes(input, &Version::new(1, 0, 0), "macos", arch)
+        };
+        let asset = |arch| {
+            let name = format!("DezirClip-MyGo_2.1.0-beta.1_{arch}.dmg");
+            serde_json::json!({
+                "url": format!("{RELEASES_URL}/download/v2.1.0-beta.1/{name}"),
+                "signature": base64::engine::general_purpose::STANDARD.encode(
+                    format!("trusted comment: file:{name}\tversion:2.1.0-beta.1")),
+            })
+        };
+        let mut assets = serde_json::json!({"darwin-x86_64": asset("x86_64")});
+        assert!(evaluate(assets.clone(), "x86_64").is_err());
+        assets["darwin-aarch64"] = asset("aarch64");
+        for arch in ["x86_64", "aarch64"] {
+            let check = evaluate(assets.clone(), arch).unwrap();
+            assert_eq!(check.unpublished_channels, [UpdateChannel::Stable]);
+            assert!(check.available.unwrap().artifact.unwrap().url.ends_with(&format!("_{arch}.dmg")));
+        }
+        assets["darwin-x86_64"] = asset("aarch64");
+        assert_eq!(evaluate(assets, "x86_64").err().unwrap(), "update_untrusted_download");
     }
 
     #[test]

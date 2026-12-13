@@ -184,6 +184,10 @@ func (a previewAppearance) applyMaterial(window *mygo.Window) {
 }
 
 func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.Element {
+	return a.windowPanel(c, nil, liveOpacity...)
+}
+
+func (a previewAppearance) windowPanel(c *ui.Context, w *mygo.Window, liveOpacity ...func() int) ui.Element {
 	decorate := a
 	decorate.Opacity = 100
 	theme := decorate.theme()
@@ -197,11 +201,19 @@ func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.El
 	if len(liveOpacity) != 0 {
 		opacity = liveOpacity[0]
 	}
+	glass := windowappearance.SystemGlass(a.BaseTheme)
+	if glass {
+		windowappearance.TintGlass(w, background, opacity())
+		ui.Watch(opacity, func(percent, _ int) { windowappearance.TintGlass(w, background, percent) })
+	}
 	var frame surfaceTheme.FloatingPanelAppearance
 	if a.BaseTheme != "" {
 		frame = nativerecipes.FloatingPanel(a.BaseTheme, a.viewerMode())
 	}
 	return controls.FloatingPanelShade(c, frame, func() style.Color {
+		if glass {
+			return style.Transparent
+		}
 		return background.Alpha(float32(max(0, min(100, opacity()))) / 100)
 	}, 10, 6)
 }
@@ -504,7 +516,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 		pinning, failed := ui.NewSignal(false), ui.NewSignal(false)
 		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Placement: side, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func() {
 			c := ui.Current()
-			appearance.panel(c, opacity.displayed).Children(func() {
+			appearance.windowPanel(c, p.window, opacity.displayed).Children(func() {
 				closePreview := func() {
 					if !pinning.Peek() {
 						main.Update(func() {
@@ -554,6 +566,9 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 		p.opacity = opacity
 		opacity.reload()
 		appearance.applyMaterial(p.window)
+		if windowappearance.SystemGlass(appearance.BaseTheme) {
+			windowappearance.TintGlass(p.window, appearance.theme().Background, appearance.Opacity)
+		}
 		p.window.SetTitle(appearance.windowTitle(false))
 		p.window.ShowInactive()
 	})

@@ -11,6 +11,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
@@ -94,13 +95,22 @@ func (n *nativeMain) drawWindow() {
 			if runtime.GOOS == "linux" && appearance.base != "retro" {
 				radius = float32(tokens.Radius)
 			}
-			hasMaterial := preset.SurfaceTint() != ""
+			glass := windowappearance.SystemGlass(appearance.base)
+			hasMaterial := glass || preset.SurfaceTint() != ""
+			if glass {
+				tint := func(percent int) { windowappearance.TintGlass(n.window, preset.WindowBackground(100), percent) }
+				tint(presentation.surface.Get().opacity)
+				ui.Watch(func() int { return presentation.surface.Get().opacity }, func(percent, _ int) { tint(percent) })
+			}
 			if hasMaterial || radius > 0 {
 				palette := *c.Theme()
 				palette.Background = style.Transparent
 				c.SetTheme(&palette)
 			}
 			n.drawNativeSurface(c, base, border, radius, hasMaterial, func(state nativeWindowSurface) style.Color {
+				if glass && state.bitmap == nil {
+					return style.Transparent
+				}
 				if n.windows11 && state.bitmap == nil {
 					return preset.SystemBackdropBackground(state.opacity)
 				}

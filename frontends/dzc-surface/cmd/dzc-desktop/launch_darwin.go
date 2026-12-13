@@ -46,13 +46,20 @@ func run() error {
 	default:
 		return errors.New("unexpected macOS arguments")
 	}
-	owner, stop, err := client.LaunchBundledDesktop(ctx, buildinfo.Version, root)
+	owner, stop, err := launchDarwinProfile(ctx, root, arg != "--verify-bundle")
 	if err != nil {
 		return fmt.Errorf("launch bundled host: %w", err)
 	}
-	defer stop()
+	defer func() {
+		if stop != nil {
+			stop()
+		}
+	}()
 	owner.Close()
 	if arg == "--verify-bundle" {
+		if err := verifyMacProfileAndUpdater(ctx, root, &owner, &stop); err != nil {
+			return err
+		}
 		library := &Library{owner: owner}
 		status, err := library.Status(ctx)
 		if err != nil {
@@ -74,8 +81,8 @@ func run() error {
 	mygo.App.SetName("DezirClip")
 	verified, controlsReady := false, false
 	var verificationErr error
+	var desktop *darwinDesktop
 	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
-		var desktop *darwinDesktop
 		if arg == "--verify-bundle" {
 			checking := false
 			n.window.OnShow(func() {
@@ -127,6 +134,18 @@ func run() error {
 			fmt.Fprintln(os.Stderr, "desktop settings:", setupErr)
 			return true
 		}
+		if arg != "--verify-bundle" {
+			desktop.scheduleUpdate(nativeUpdateStartupDelay)
+		}
+		if ready := takeMyGoUpdateWindowPipe(); ready != nil {
+			w.OnShow(func() {
+				if ready != nil {
+					_, _ = ready.WriteString(mygoUpdateWindowMarker)
+					ready.Close()
+					ready = nil
+				}
+			})
+		}
 		desktop.openSettingsWindow = func() { show(true) }
 		if err := desktop.setMenuVisible(desktop.settings["app.hide_tray_icon"] != "true" || len(desktop.registered[mainShortcutSetting]) == 0); err != nil {
 			fmt.Fprintln(os.Stderr, "menu bar:", err)
@@ -140,7 +159,15 @@ func run() error {
 		go desktop.watchPreferences()
 		quitting := false
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
-		mygo.App.OnQuitCanceled(func() { quitting = false })
+		mygo.App.OnQuitCanceled(func() {
+			quitting = false
+			if desktop.pendingUpdate != nil {
+				desktop.pendingUpdate.abort()
+				desktop.pendingUpdate = nil
+				desktop.installing = false
+				desktop.publishInstall(residentUpdateStatus{Failure: errUpdateInstall.Error()})
+			}
+		})
 		w.OnClose(func(e *mygo.CloseEvent) {
 			if !quitting {
 				e.PreventDefault()
@@ -151,6 +178,16 @@ func run() error {
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close() })
 		return arg != "--minimized" && (arg != "" || !mygo.App.WasOpenedAtLogin() || desktop.settings["app.silent_start"] == "false")
 	})
+	if desktop != nil && desktop.pendingUpdate != nil {
+		if err != nil {
+			desktop.pendingUpdate.abort()
+			return err
+		}
+		// The Darwin Host holds the profile lock until the lifetime pipe closes.
+		stop()
+		stop = nil
+		return desktop.pendingUpdate.finish()
+	}
 	if err == nil && arg == "--verify-bundle" {
 		if verificationErr != nil {
 			return verificationErr

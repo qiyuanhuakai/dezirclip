@@ -36,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: darwin-x86_64, runner: macos-15-intel, rust: x86_64-apple-darwin }
+          - { target: darwin-x86_64, runner: macos-26-intel, rust: x86_64-apple-darwin }
           - { target: darwin-aarch64, runner: macos-26, rust: aarch64-apple-darwin }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
@@ -84,6 +84,20 @@ jobs:
           fi
           test -n "$TAURI_SIGNING_PRIVATE_KEY"
           pnpm exec tauri signer sign --app-version "$(node -p 'require("./package.json").version')" "$RUNNER_TEMP"/macos-release/*.dmg
+      - name: Test signed install, window readiness, rollback and tamper rejection
+        run: |
+          set -euo pipefail
+          image=("$RUNNER_TEMP"/macos-release/*.dmg)
+          export DZC_TEST_MAC_DMG="${image[0]}"
+          export DZC_TEST_MAC_VERSION="$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            export DZC_TEST_MAC_PUBLIC_KEY="$(node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey')"
+          else
+            export DZC_TEST_MAC_PUBLIC_KEY="$(cat "$RUNNER_TEMP/test-signing-key.pub")"
+          fi
+          mods=("$PWD"/artifacts/dzc-desktop/${{ matrix.rust }}/.mygo-build-*/surface.mod)
+          cd frontends/dzc-surface
+          go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop -run '^(TestMacUpdateRollback|TestSignedMacDMG)$'
       - name: Bind archive to source and attempt
         run: |
           tag="v$(node -p 'require("./package.json").version')"

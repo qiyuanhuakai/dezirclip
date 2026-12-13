@@ -150,7 +150,7 @@ def verify_mac_dmg(archive, target, version, revision):
     require(archive.name == f'DezirClip-MyGo_{version}_{arch}.dmg', 'Unexpected DMG name')
     # Read the HFS+ members without mounting or following the Applications symlink.
     with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(['7z', 'x', '-y', '-o' + tmp, str(archive.resolve()), '-r', 'DezirClip.app/*'],
+        subprocess.run(['7z', 'x', '-y', '-o' + tmp, str(archive.resolve()), 'DezirClip/DezirClip.app'],
                        check=True, stdout=subprocess.DEVNULL, timeout=60)
         root = Path(tmp)
         check_tree(root)

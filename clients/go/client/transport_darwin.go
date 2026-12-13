@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"golang.org/x/sys/unix"
 	"net"
 	"os"
@@ -57,9 +58,20 @@ func bundledHelper() (string, error) {
 	return path, nil
 }
 
+var ErrProfileKeyUnavailable = errors.New("profile_key_unavailable")
+
 // LaunchBundledDesktop holds the helper's lifetime pipe independently of every
 // request stream. Closing the initial Client must not stop the helper.
 func LaunchBundledDesktop(ctx context.Context, version, root string) (*Client, func(), error) {
+	return launchBundledDesktop(ctx, version, root, false)
+}
+
+// AuthorizeBundledDesktop retries only after explicit user consent to a Keychain prompt.
+func AuthorizeBundledDesktop(ctx context.Context, version, root string) (*Client, func(), error) {
+	return launchBundledDesktop(ctx, version, root, true)
+}
+
+func launchBundledDesktop(ctx context.Context, version, root string, authorize bool) (*Client, func(), error) {
 	helper, err := bundledHelper()
 	if err != nil {
 		return nil, nil, err
@@ -74,7 +86,13 @@ func LaunchBundledDesktop(ctx context.Context, version, root string) (*Client, f
 	if err != nil {
 		return nil, nil, err
 	}
-	cmd := exec.Command(helper, root)
+	args := []string{root}
+	timeout := 30 * time.Second
+	if authorize {
+		args = []string{"--authorize-profile", root}
+		timeout = 3 * time.Minute
+	}
+	cmd := exec.Command(helper, args...)
 	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
 	if err != nil {
@@ -96,12 +114,16 @@ func LaunchBundledDesktop(ctx context.Context, version, root string) (*Client, f
 		defer timer.Stop()
 		_ = cmd.Wait()
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	timedOut := context.AfterFunc(ctx, func() { _ = output.Close() })
 	raw, err := bufio.NewReaderSize(output, 4096).ReadSlice('\n')
 	timedOut()
 	defer clear(raw)
+	if err == nil && string(raw) == "profile_key_unavailable\n" {
+		stop()
+		return nil, nil, ErrProfileKeyUnavailable
+	}
 	var receipt struct{ Instance, Grant, Socket string }
 	if err != nil || json.Unmarshal(raw, &receipt) != nil || len(receipt.Grant) != 64 || len(receipt.Instance) != 36 || filepath.Base(receipt.Socket) != "host.sock" {
 		stop()
@@ -125,7 +147,7 @@ func LaunchBundledDesktop(ctx context.Context, version, root string) (*Client, f
 // Desktop tools never resolve a second installation or an executable on PATH.
 func packageToolCommand(ctx context.Context, action string) (*exec.Cmd, error) {
 	switch action {
-	case "installed-apps", "default-apps":
+	case "installed-apps", "default-apps", "evaluate-update":
 		helper, err := bundledHelper()
 		if err != nil {
 			return nil, err

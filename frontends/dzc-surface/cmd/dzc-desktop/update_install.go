@@ -65,6 +65,10 @@ func mygoUpdateName(version string) string {
 		return ""
 	}
 	switch runtime.GOOS + "/" + runtime.GOARCH {
+	case "darwin/amd64":
+		return fmt.Sprintf("DezirClip-MyGo_%s_x86_64.dmg", version)
+	case "darwin/arm64":
+		return fmt.Sprintf("DezirClip-MyGo_%s_aarch64.dmg", version)
 	case "windows/amd64":
 		return fmt.Sprintf("DezirClip-v%s-windows-x64-MyGo-setup.exe", version)
 	case "windows/arm64":

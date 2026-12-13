@@ -35,6 +35,28 @@ impl DarwinKeyProvider {
         })
     }
 
+    /// Only a fresh helper explicitly relaunched by the app after user
+    /// confirmation may ask macOS to renew access to this exact account.
+    /// The password never leaves the helper. Do not change the item's ACL here.
+    pub fn authorize_existing_profile(
+        keychain: SecKeychain,
+        profile_id: Uuid,
+    ) -> Result<Self, EncryptionError> {
+        if profile_id.is_nil() || LazyLock::get(&NO_INTERACTION).is_some() {
+            return Err(EncryptionError::KeyUnavailable);
+        }
+        let account = profile_id.to_string();
+        match keychain.find_generic_password(SERVICE, &account) {
+            Ok((secret, _)) if secret.as_ref().len() == 32 => {}
+            _ => return Err(EncryptionError::KeyUnavailable),
+        }
+        // An allow-once decision must not be treated as persistent access.
+        // Recheck with dialogs disabled before opening the history database.
+        let provider = Self::for_profile(keychain, profile_id)?;
+        provider.verify_existing()?;
+        Ok(provider)
+    }
+
     fn read_key(&self) -> Result<Option<Zeroizing<[u8; 32]>>, EncryptionError> {
         match self.keychain.find_generic_password(SERVICE, &self.account) {
             Ok((secret, _)) => {

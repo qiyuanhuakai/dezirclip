@@ -33,6 +33,11 @@ type darwinDesktop struct {
 	refresh            func()
 	pinned             nativeSurfaceAppearance
 	cancel             context.CancelFunc
+	updateTimer        *time.Timer
+	updateChecks       map[string]*nativeUpdateCheck
+	checking           map[string]bool
+	pendingUpdate      *mygoUpdateHandoff
+	installing         bool
 }
 
 func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwinDesktop, error) {
@@ -86,6 +91,8 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 		}
 		d.applySettings(settings)
 	}
+	d.updateChecks = make(map[string]*nativeUpdateCheck)
+	d.checking = make(map[string]bool)
 	n.shell.resident.local = d.request
 	return d, nil
 }
@@ -188,6 +195,9 @@ func (d *darwinDesktop) applySettings(settings map[string]string) {
 }
 
 func (d *darwinDesktop) close() {
+	if d.updateTimer != nil {
+		d.updateTimer.Stop()
+	}
 	d.cancel()
 	d.setMenuVisible(false)
 	d.panel.ClearShortcut()
@@ -218,6 +228,10 @@ func (d *darwinDesktop) request(ctx context.Context, r residentRequest) error {
 func (d *darwinDesktop) handle(ctx context.Context, r residentRequest) error {
 	owner := d.library.owner
 	switch r.Operation {
+	case "update-check":
+		return d.checkUpdate(r.UpdateChannel, r.UpdateNow, false)
+	case "install-update":
+		return d.startUpdate(r)
 	case "tray":
 		previous := d.tray != nil
 		if !r.Visible && len(d.registered[mainShortcutSetting]) == 0 {

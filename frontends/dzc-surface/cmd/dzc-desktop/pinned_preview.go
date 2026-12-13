@@ -158,7 +158,7 @@ func (p *pinnedPreview) view() {
 	ui.Dynamic(func() {
 		view.appearance.Get()
 		a := p.ticket.Appearance
-		a.panel(c, p.opacity.displayed).Children(func() {
+		a.windowPanel(c, p.window, p.opacity.displayed).Children(func() {
 			p.drawToolbar(c, a, view)
 			ui.Dynamic(func() {
 				body := view.body.Get()

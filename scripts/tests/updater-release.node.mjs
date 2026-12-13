@@ -152,6 +152,7 @@ function publisherFixture(options = {}) {
   if (options.dual) signedNames.push(
     ...['x64', 'arm64'].map(arch => `DezirClip-v${version}-windows-${arch}-MyGo-setup.exe`),
     ...['amd64', 'aarch64'].map(arch => `DezirClip-MyGo_${version}_${arch}.AppImage`));
+  if (options.dmg) signedNames.push(...['aarch64', 'x86_64'].map(arch => `DezirClip-MyGo_${version}_${arch}.dmg`));
   for (const name of signedNames) {
     const payload = Buffer.from('Synthetic ' + name);
     const signed = sign(null, createHash('blake2b512').update(payload).digest(), keyPair.privateKey);
@@ -224,6 +225,11 @@ function publisherFixture(options = {}) {
       head_sha: 'a'.repeat(40), status: options.running && index === jobs.length - 1 ? 'in_progress' : 'completed',
       conclusion: options.running && index === jobs.length - 1 ? null : 'success',
       started_at: '2026-10-21T00:00:00Z', completed_at: '2026-10-21T01:00:00Z' }));
+  }
+  if (options.dmg) {
+    for (const [i, arch] of ['x86_64', 'aarch64'].entries()) {
+      state.jobs.push({ ...state.jobs[0], name: `MyGo macOS / DMG (darwin-${arch})`, id: 8900 + i });
+    }
   }
   if (options.mac) {
     state.jobs.push({ ...state.jobs[0], name: 'MyGo macOS / Universal app', id: 8900 });
@@ -557,12 +563,12 @@ function currentDualFixture(version, native = false, linux = false, options = {}
       run_id: 7001, run_attempt: 1, assets: names.map(asset => ({ id: asset.id, size: asset.size,
         name: asset.name, sha256: asset.digest.slice(7) })) };
   }
-  const packages = options.mac ? [...desktopReleaseTargets, 'darwin-universal'] : desktopReleaseTargets;
+  const packages = options.dmg ? [...desktopReleaseTargets, 'darwin-x86_64', 'darwin-aarch64'] : options.mac ? [...desktopReleaseTargets, 'darwin-universal'] : desktopReleaseTargets;
   readbacks.desktop.archives = packages.flatMap(target =>
     expectedDesktopCandidateFiles(tag, target).filter(name => !name.endsWith('.sig')).map(name => ({
       name, target, sha256: readbacks.desktop.assets.find(asset => asset.name === name).sha256,
       members: name.endsWith('.src.tar.gz') ? {} : Object.fromEntries(
-        (target === 'darwin-universal' ? ['desktop', 'helper'] : ['desktop', 'cli', 'service']).map(role =>
+        (target.startsWith('darwin-') ? ['desktop', 'helper'] : ['desktop', 'cli', 'service']).map(role =>
         [role, { path: role, sha256: 'c'.repeat(64) }])),
     })));
   if (native) {
@@ -739,6 +745,7 @@ function sealFixture(options, version = '0.2.1-beta.1') {
     'windows-candidate-tauri-1', 'windows-candidate-mygo-1', 'linux-runtime-linux-x86_64-1', 'linux-runtime-linux-aarch64-1'];
   const others = [
     'release-desktop-windows-x86_64-1', 'release-desktop-windows-aarch64-1',
+    ...(options?.dmg ? ['release-desktop-darwin-x86_64-1', 'release-desktop-darwin-aarch64-1'] : []),
     ...(options?.mac ? ['release-desktop-darwin-universal-1'] : []),
     ...desktopReleaseTargets.map(target => 'release-cli-1-' + target),
   ];
@@ -812,6 +819,32 @@ test('the independent sealing job freezes 40 products and reuses its original at
   assert.deepEqual(stages, ['candidate-verified', 'publish-product-requested', 'product-public-readback',
     'channel-observed', 'channel-staging-readback', 'channel-activation-requested',
     'channel-active-readback', 'channel-public-readback']);
+});
+
+test('both native DMGs, signatures and helper identities are mandatory and only MyGo gets Darwin updates', () => {
+  const version = '0.3.0-beta.14';
+  const fixture = sealFixture({ dmg: true }, version);
+  const products = fixture.state.product.assets;
+  const index = products.findIndex(asset => asset.name.endsWith('_x86_64.dmg.sig'));
+  assert.ok(index >= 0);
+  const [sig] = products.splice(index, 1);
+  assert.throws(() => fixture.attach(), /release assets/);
+  products.splice(index, 0, sig);
+  const entry = fixture.readbacks.desktop.archives.find(item => item.target === 'darwin-aarch64');
+  const helper = entry.members.helper;
+  delete entry.members.helper;
+  assert.throws(() => fixture.attach(), /aarch64.dmg/);
+  entry.members.helper = helper;
+  const identity = fixture.attach();
+  fixture.sealSucceeded();
+  assert.equal(fixture.publish('publish-dual', identity).status, 'synchronized');
+  const manifest = fixture.active('preview.json');
+  assert.equal(Object.keys(manifest.platforms).length, 4);
+  assert.equal(Object.keys(manifest.mygo_platforms).length, 6);
+  for (const arch of ['x86_64', 'aarch64']) {
+    const item = manifest.mygo_platforms[`darwin-${arch}`];
+    assert.ok(item.url.endsWith(`/v${version}/DezirClip-MyGo_${version}_${arch}.dmg`) && item.signature);
+  }
 });
 
 test('macOS releases require the Universal app and its helper, without adding an updater target', () => {
