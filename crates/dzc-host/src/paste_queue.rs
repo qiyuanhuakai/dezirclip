@@ -570,7 +570,7 @@ impl Host {
         let delete = if let Some(target) = wayland {
             use dzc_platform::runtime::TextDelivery;
             validate()?;
-            let plan = target.input.resolve(&method, &kind);
+            let plan = target.input.resolve(&method, &kind, self.actions.can_copy(), || self.history.desktop_startup_preferences());
             let current = || std::time::Instant::now() < target.expires && validate().is_ok();
             let delivery = if plan == dzc_platform::paste::PastePlan::Direct {
                 target.input.insert_text(text.as_deref().ok_or(WireErrorCode::UnsupportedCapability)?, current)
@@ -692,7 +692,7 @@ impl Host {
             .map_err(|_| WireErrorCode::Unavailable)?;
         guard.track(text.clone());
         validate()?;
-        let plan=target.resolve(method,kind);
+        let plan=target.resolve(method, kind, text.as_deref(), || self.history.desktop_startup_preferences());
         if plan.writes_clipboard(){
             self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
         }

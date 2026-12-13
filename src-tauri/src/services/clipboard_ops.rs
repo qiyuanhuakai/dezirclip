@@ -542,9 +542,9 @@ pub(crate) async fn copy_to_clipboard_bound(
     }else{None};
     #[cfg(target_os="linux")]
     let plan = paste.then(|| bound.as_ref().map_or(dzc_platform::paste::PastePlan::Manual,
-        |target| target.resolve(&method, kind)));
+        |target| target.resolve(&method, kind, Some(&content), || state.desktop_startup_preferences())));
     #[cfg(target_os="windows")]
-    let plan=paste_target.as_deref().map(|target|dzc_platform::windows_input::resolve(target,&method,kind));
+    let plan=paste_target.as_deref().map(|target|dzc_platform::windows_input::resolve(target, &method, kind, Some(&content), || state.desktop_startup_preferences()));
     #[cfg(not(any(target_os="windows",target_os="linux")))]
     let plan=None::<dzc_platform::paste::PastePlan>;
     let writes=plan.as_ref().is_none_or(|plan|plan.writes_clipboard());

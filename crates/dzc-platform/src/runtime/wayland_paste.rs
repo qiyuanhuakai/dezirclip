@@ -22,6 +22,7 @@ pub struct WaylandPasteTarget {
     bus: SyncConnection,
     frame: Accessible,
     control: Accessible,
+    clipboard_plan: std::sync::Mutex<Option<crate::paste::PastePlan>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -35,7 +36,9 @@ impl WaylandPasteTarget {
     /// Inspect focus metadata only, before the clipboard UI takes focus.
     /// The unique bus name and object path stay private to the native caller.
     pub fn capture(exclude_pid: u32) -> Option<Self> {
-        if !super::is_native_wayland() {return None}
+        if !super::is_native_wayland() {
+            return None;
+        }
         Self::capture_editor(exclude_pid)
     }
 
@@ -43,7 +46,7 @@ impl WaylandPasteTarget {
         Self::bus().is_some()
     }
 
-    fn bus()->Option<SyncConnection>{
+    fn bus() -> Option<SyncConnection> {
         let session = SyncConnection::new_session().ok()?;
         let (address,): (String,) = session
             .with_proxy("org.a11y.Bus", "/org/a11y/bus", RPC_LIMIT)
@@ -54,8 +57,8 @@ impl WaylandPasteTarget {
         Some(SyncConnection::from(channel))
     }
 
-    pub(super) fn capture_editor(exclude_pid:u32)->Option<Self>{
-        let bus=Self::bus()?;
+    pub(super) fn capture_editor(exclude_pid: u32) -> Option<Self> {
+        let bus = Self::bus()?;
         let root = (
             "org.a11y.atspi.Registry".to_owned(),
             dbus::Path::from("/org/a11y/atspi/accessible/root"),
@@ -73,6 +76,7 @@ impl WaylandPasteTarget {
             bus,
             frame,
             control,
+            clipboard_plan: Default::default(),
         })
     }
 
@@ -99,15 +103,21 @@ impl WaylandPasteTarget {
         Err(unavailable())
     }
 
-    pub fn deliver_clipboard(&self, plan: &crate::paste::PastePlan, current: impl Fn() -> bool) -> PlatformResult<()> {
+    pub fn deliver_clipboard(
+        &self,
+        plan: &crate::paste::PastePlan,
+        current: impl Fn() -> bool,
+    ) -> PlatformResult<()> {
         match plan {
             crate::paste::PastePlan::Special => self.paste(current),
             crate::paste::PastePlan::Shortcut(method) => {
                 let deadline = Instant::now() + FOCUS_LIMIT;
                 while Instant::now() < deadline && current() {
                     if self.focused() {
-                        return crate::wayland::keyboard::send(method, ||current() && self.focused())
-                            .ok_or_else(|| PlatformError::failed(Capability::AutoPaste));
+                        return crate::wayland::keyboard::send(method, || {
+                            current() && self.focused()
+                        })
+                        .ok_or_else(|| PlatformError::failed(Capability::AutoPaste));
                     }
                     std::thread::sleep(Duration::from_millis(15));
                 }
@@ -120,7 +130,9 @@ impl WaylandPasteTarget {
     pub fn insert_after_focus(&self, text: &str, current: impl Fn() -> bool) -> TextDelivery {
         let deadline = Instant::now() + FOCUS_LIMIT;
         while Instant::now() < deadline && current() {
-            if self.focused() { return self.insert_text(text, current); }
+            if self.focused() {
+                return self.insert_text(text, current);
+            }
             std::thread::sleep(Duration::from_millis(15));
         }
         TextDelivery::Rejected
@@ -168,18 +180,98 @@ impl WaylandPasteTarget {
         }
     }
 
-    pub fn pid(&self)->Option<u32>{
-        let daemon=self.bus.with_proxy(DBUS,"/org/freedesktop/DBus",RPC_LIMIT);
-        let (pid,):(u32,)=daemon.method_call(DBUS,"GetConnectionUnixProcessID",(self.control.0.as_str(),)).ok()?;
+    pub fn pid(&self) -> Option<u32> {
+        let daemon = self
+            .bus
+            .with_proxy(DBUS, "/org/freedesktop/DBus", RPC_LIMIT);
+        let (pid,): (u32,) = daemon
+            .method_call(
+                DBUS,
+                "GetConnectionUnixProcessID",
+                (self.control.0.as_str(),),
+            )
+            .ok()?;
         Some(pid)
     }
 
-    pub fn resolve(&self,setting:&str,kind:&str)->crate::paste::PastePlan {
-        let app=self.pid().and_then(|pid|std::fs::read_link(format!("/proc/{pid}/exe")).ok());
-        let name=app.as_deref().and_then(|p|p.file_name()).and_then(|s|s.to_str()).unwrap_or_default();
-        let mut caps = vec!["direct","special"];
-        if crate::wayland::keyboard::available() {caps.push("shortcut")}
-        crate::paste::PasteResolver::resolve(setting,name,kind,&caps)
+    pub fn resolve(
+        &self,
+        setting: &str,
+        kind: &str,
+        clipboard_available: bool,
+        preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+    ) -> crate::paste::PastePlan {
+        let (name, caps) = self.destination(setting, clipboard_available, preferences);
+        crate::paste::PasteResolver::resolve(
+            crate::paste::Desktop::Wayland,
+            setting,
+            &name,
+            kind,
+            caps,
+        )
+    }
+
+    fn destination(
+        &self,
+        setting: &str,
+        clipboard_available: bool,
+        preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+    ) -> (String, crate::paste::Channels) {
+        use crate::paste::{Channels, Desktop};
+        let app = self
+            .pid()
+            .and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok());
+        let name = app
+            .as_deref()
+            .and_then(|p| p.file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        let shortcut = clipboard_available
+            && Desktop::Wayland
+                .eligible_shortcut(setting, name, preferences)
+                .is_some()
+            && crate::wayland::keyboard::available();
+        (
+            name.to_owned(),
+            Channels {
+                shortcut,
+                direct: true,
+                special: clipboard_available,
+                ..Channels::default()
+            },
+        )
+    }
+
+    /// The window hands off clipboard ownership and focus in separate steps.
+    /// Bind the plan now. Never turn a direct-text preflight into a request
+    /// for PasteText on an image, file or formatted entry after the write.
+    pub fn prepare_transfer(
+        &self,
+        setting: &str,
+        preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+    ) -> bool {
+        use crate::paste::{Desktop, PastePlan, PasteResolver};
+        let (name, caps) = self.destination(setting, true, preferences);
+        let plan = PasteResolver::resolve(Desktop::Wayland, setting, &name, "text", caps);
+        let direct = plan == PastePlan::Direct;
+        if let Ok(mut slot) = self.clipboard_plan.lock() {
+            // If the caller later finds a non-text payload, an explicit
+            // text-insertion preference can still use a keyboard shortcut.
+            *slot = Some(if direct {
+                PasteResolver::resolve(Desktop::Wayland, setting, &name, "binary", caps)
+            } else {
+                plan
+            });
+        }
+        direct
+    }
+
+    pub fn take_clipboard_plan(&self) -> crate::paste::PastePlan {
+        self.clipboard_plan
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
+            .unwrap_or(crate::paste::PastePlan::Manual)
     }
 
     fn focused(&self) -> bool {

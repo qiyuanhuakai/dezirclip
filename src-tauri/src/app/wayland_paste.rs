@@ -121,7 +121,9 @@ pub(crate) async fn try_insert(
         .queue_preferences()
         .map_err(|e| e.to_string())?
         .2;
-    if destination.target.resolve(&method, "text") != PastePlan::Direct {
+    if !destination.target.prepare_transfer(&method, || {
+        app.state::<HistoryService>().desktop_startup_preferences()
+    }) {
         return Ok(false);
     }
     let entry = bridge
@@ -178,11 +180,13 @@ pub(crate) async fn finish(
         .filter(|destination| destination.instance == instance && destination.epoch == epoch);
     let bridge = app.state::<DesktopHost>().inner().clone();
     bridge.check_queue_state(&instance, epoch)?;
-    let method = app
-        .state::<HistoryService>()
-        .queue_preferences()
-        .map_err(|e| e.to_string())?
-        .2;
+    let plan = destination
+        .as_ref()
+        .map(|d| d.target.take_clipboard_plan())
+        .unwrap_or(PastePlan::Manual);
+    if plan == PastePlan::Manual && matches!(presenter, Presenter::Main) {
+        return Ok(false);
+    }
     match presenter {
         Presenter::Main if destination.is_none() => return Ok(false),
         Presenter::Main => crate::app::window_manager::hide_window_cmd(app.clone())?,
@@ -194,9 +198,7 @@ pub(crate) async fn finish(
     tauri::async_runtime::spawn_blocking(move || {
         destination
             .target
-            .deliver_clipboard(&destination.target.resolve(&method, "binary"), || {
-                bridge.check_queue_state(&instance, epoch).is_ok()
-            })
+            .deliver_clipboard(&plan, || bridge.check_queue_state(&instance, epoch).is_ok())
             .is_ok()
     })
     .await

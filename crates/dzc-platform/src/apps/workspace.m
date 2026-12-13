@@ -123,7 +123,7 @@ bool dzc_ax_can_insert(pid_t pid) {
 
 // Operate on the captured external app only. Never traverse arbitrary windows
 // or choose a translated menu label that could refer to a different command.
-bool dzc_ax_paste(pid_t pid, const uint8_t *bytes, size_t length) {
+bool dzc_ax_paste(pid_t pid, const uint8_t *bytes, size_t length, bool probe) {
     @autoreleasepool {
         if (!AXIsProcessTrusted() || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
         id app = CFBridgingRelease(AXUIElementCreateApplication(pid));
@@ -131,6 +131,7 @@ bool dzc_ax_paste(pid_t pid, const uint8_t *bytes, size_t length) {
         if (!root) return false;
         AXUIElementSetMessagingTimeout(root, 0.3);
         if (bytes) {
+            if (probe) return false;
             id field = attribute(root, kAXFocusedUIElementAttribute);
             NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
             if (!field || !text || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
@@ -143,8 +144,11 @@ bool dzc_ax_paste(pid_t pid, const uint8_t *bytes, size_t length) {
                     AXUIElementRef entry = (__bridge AXUIElementRef)item;
                     NSString *key = attribute(entry,kAXMenuItemCmdCharAttribute);
                     NSNumber *mods = attribute(entry,kAXMenuItemCmdModifiersAttribute);
-                    if (![[key lowercaseString] isEqualToString:@"v"] || !mods || mods.intValue!=0 ||
-                        ![attribute(entry,kAXEnabledAttribute) boolValue]) continue;
+                    if (![[key lowercaseString] isEqualToString:@"v"] || !mods || mods.intValue!=0) continue;
+                    // An empty clipboard may disable Paste before the write.
+                    // Check enabled state only on the actual dispatch.
+                    if (probe) return NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier == pid;
+                    if (![attribute(entry,kAXEnabledAttribute) boolValue]) continue;
                     if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
                     return AXUIElementPerformAction(entry,kAXPressAction)==kAXErrorSuccess;
                 }

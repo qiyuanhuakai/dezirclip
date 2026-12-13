@@ -69,27 +69,49 @@ fn focused_control(target: &dyn InputTarget) -> Option<(HWND,String)> {
     }
 }
 
-pub fn resolve(target:&dyn InputTarget,setting:&str,kind:&str)->crate::paste::PastePlan {
+pub fn resolve(
+    target: &dyn InputTarget,
+    setting: &str,
+    kind: &str,
+    text: Option<&str>,
+    preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+) -> crate::paste::PastePlan {
+    use crate::paste::{Channels, Desktop, PasteResolver};
     use windows::Win32::System::Threading::*;
     use windows::core::PWSTR;
-    let name=unsafe{
-        let mut pid=0;
-        GetWindowThreadProcessId(target.windows_handle(),Some(&mut pid));
-        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid).ok().and_then(|handle|{
-            let mut buffer=[0u16;1024];
-            let mut len=buffer.len() as u32;
-            let result=QueryFullProcessImageNameW(handle,PROCESS_NAME_WIN32,PWSTR(buffer.as_mut_ptr()),&mut len);
-            let _=windows::Win32::Foundation::CloseHandle(handle);
-            result.ok().map(|_|String::from_utf16_lossy(&buffer[..len as usize]))
-        }).unwrap_or_default()
+
+    let name = unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(target.windows_handle(), Some(&mut pid));
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            .ok()
+            .and_then(|handle| {
+                let mut buffer = [0u16; 1024];
+                let mut len = buffer.len() as u32;
+                let result = QueryFullProcessImageNameW(
+                    handle, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut len,
+                );
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
+                result.ok().map(|_| String::from_utf16_lossy(&buffer[..len as usize]))
+            })
+            .unwrap_or_default()
     };
-    let mut caps=vec!["shortcut","keyboard"];
-    if let Some((_,class))=focused_control(target){
-        caps.push("special");
-        if class=="edit" || class.starts_with("richedit"){caps.push("direct")}
-        if matches!(class.as_str(),"unitywndclass"|"unrealwindow"|"glfw30"){caps.push("keyboard_preferred")}
-    }
-    crate::paste::PasteResolver::resolve(setting,name.rsplit('\\').next().unwrap_or_default(),kind,&caps)
+    let app = name.rsplit('\\').next().unwrap_or_default();
+    let control = focused_control(target);
+    let class = control.as_ref().map(|(_, s)| s.as_str()).unwrap_or_default();
+    let direct = class == "edit" || class.starts_with("richedit");
+    // An engine window is a useful hint. A normal edit control embedded in
+    // that window should still receive a single paste, including newlines.
+    let game = !direct && (matches!(class, "unitywndclass" | "unrealwindow")
+        || matches!(app.to_ascii_lowercase().as_str(), "minecraft.windows.exe" | "robloxplayerbeta.exe"));
+    let caps = Channels {
+        shortcut: Desktop::Windows.eligible_shortcut(setting, app, preferences).is_some(),
+        keyboard: true,
+        direct,
+        special: control.is_some(),
+        game_input: game && text.is_some_and(crate::paste::safe_auto_typing),
+    };
+    PasteResolver::resolve(Desktop::Windows, setting, app, kind, caps)
 }
 
 fn send_control(target:&dyn InputTarget,method:&str,content:Option<&str>)->Result<(),String>{

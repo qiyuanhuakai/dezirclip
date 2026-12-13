@@ -186,7 +186,7 @@ impl Host {
             if let Some(target) = upload.paste_target.as_ref().and_then(|target|target.target()).filter(|_|request.paste==Some(true)) {
                 let method = self.history.queue_preferences().map_err(|_|WireErrorCode::Unavailable)?.2;
                 let kind = body.kind.clone();
-                let plan = dzc_platform::windows_input::resolve(target,&method,&kind);
+                let plan = dzc_platform::windows_input::resolve(target, &method, &kind, Some(&body.text), || self.history.desktop_startup_preferences());
                 let text = (!plan.writes_clipboard()).then(||body.text.clone());
                 self.commit_generated_action(body, &request.source_app, upload.timestamp, upload.ticket, &permit, plan.writes_clipboard())?;
                 let current = || !self.is_stopping() && self.grants.still_valid(session)

@@ -459,19 +459,33 @@ fn focus_pid(focus:u32)->Option<u32>{
 }
 
 #[cfg(feature="ipc")]
-pub(super) fn resolve(focus:u32,setting:&str,kind:&str)->crate::paste::PastePlan{
-    let exe=focus_pid(focus).and_then(|pid|std::fs::read_link(format!("/proc/{pid}/exe")).ok());
-    let name=exe.as_deref().and_then(|p|p.file_name()).and_then(|s|s.to_str()).unwrap_or_default();
-    let mut caps=vec!["shortcut","keyboard"];
-    let raw=dzc_core::paste::for_app(setting,name);
-    if matches!(raw,"direct"|"text_insert"|"special") {
-        if let Some(pid)=focus_pid(focus) {
-            if super::WaylandPasteTarget::capture_editor(std::process::id()).is_some_and(|e|e.pid()==Some(pid)){
-                caps.extend(["direct","special"]);
-            }
-        }
-    }
-    crate::paste::PasteResolver::resolve(setting,name,kind,&caps)
+pub(super) fn resolve(
+    focus: u32, setting: &str, kind: &str,
+    preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+) -> crate::paste::PastePlan {
+    use crate::paste::{Channels, Desktop, PasteResolver};
+    let pid = focus_pid(focus);
+    let exe = pid.and_then(|pid| std::fs::read_link(format!("/proc/{pid}/exe")).ok());
+    let name = exe.as_deref().and_then(|p| p.file_name()).and_then(|s| s.to_str()).unwrap_or_default();
+    let raw = dzc_core::paste::for_app(setting, name);
+    // Check the actual XKB mapping and XTest before taking the clipboard.
+    // The dispatch still rechecks focus and the keyboard under the server grab.
+    let check_chord = raw == "auto" || (!matches!(kind, "text" | "url" | "code")
+        && dzc_core::paste::strategy(raw) == Some(dzc_core::paste::PasteStrategy::TextInsert));
+    let shortcut = !check_chord || Desktop::X11.eligible_shortcut(setting, name, preferences)
+        .is_some_and(|key| {
+            let chord = if key == "ctrl_shift_v" { "ctrl+shift+v" } else { "ctrl+v" };
+            connection().and_then(|(conn,_)| paste_keys(&conn, chord)).is_ok()
+        });
+    let needs_editor = matches!(raw, "direct" | "text_insert" | "special")
+        || (raw == "auto" && !shortcut && matches!(kind,"text"|"url"|"code"));
+    let editor = needs_editor && pid.is_some_and(|pid| {
+        super::WaylandPasteTarget::capture_editor(std::process::id())
+            .is_some_and(|e| e.pid() == Some(pid))
+    });
+    PasteResolver::resolve(Desktop::X11, setting, name, kind, Channels {
+        shortcut, keyboard: true, direct: editor, special: editor, game_input: false,
+    })
 }
 
 #[cfg(feature="ipc")]

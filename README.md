@@ -100,6 +100,8 @@ Open **Settings → Clipboard → Paste Scheme**. The default, **Auto**, chooses
 - **Text insertion** sends plain text directly to the editor and leaves the clipboard intact. Choose simulated typing to adjust the delay between keystrokes. Images, files, and formatted text still use the clipboard.
 - **Special paste** invokes a paste action supported by the destination. Available choices depend on desktop capabilities and permissions.
 
+Auto uses **⌘V** on macOS and usually **Ctrl+V** on Windows and Linux. Some terminals expect **Ctrl+Shift+V**. If Quick Paste already uses that combination, Auto avoids sending it. Change the Quick Paste shortcut if your terminal needs it. Auto leaves the Linux mouse selection (PRIMARY) alone. If there is no compatible route, paste manually from the clipboard.
+
 For an app override, choose a scheme, type the executable name or macOS bundle ID (such as `notepad.exe` or `com.apple.TextEdit`) in **Save for an app**, and press Enter. Then switch back to your usual scheme. Previous Game Mode settings migrate to simulated typing.
 
 On macOS, enable **Settings → General Settings → Release renderer on idle** and choose a delay of 5–3600 seconds. The menu bar, shortcuts, and clipboard capture stay active. DezirClip rebuilds the main window the next time you show it.

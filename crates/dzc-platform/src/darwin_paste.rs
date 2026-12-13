@@ -1,5 +1,5 @@
 //! A process serial number identifies one application launch, unlike a reusable PID.
-use crate::paste::{PastePlan, PasteResolver};
+use crate::paste::{Channels, Desktop, PastePlan, PasteResolver};
 use std::{ffi::c_void, ptr, thread, time::Duration};
 #[repr(C)]
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +16,7 @@ unsafe extern "C" {
     fn AXIsProcessTrusted() -> bool;
     fn dzc_ax_can_insert(pid: i32) -> bool;
     fn dzc_paste_bundle(pid: i32, buffer: *mut u8, size: usize) -> bool;
-    fn dzc_ax_paste(pid: i32, text: *const u8, length: usize) -> bool;
+    fn dzc_ax_paste(pid: i32, text: *const u8, length: usize, probe: bool) -> bool;
     fn CGEventKeyboardSetUnicodeString(event: *mut c_void, length: usize, text: *const u16);
     fn CGPreflightPostEventAccess() -> bool;
     fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut c_void;
@@ -102,17 +102,33 @@ impl PasteTarget {
     }
 
     pub fn plan(&mut self, setting: &str, kind: &str) -> PastePlan {
-        let mut caps = crate::paste::capabilities();
-        if caps.contains(&"direct")
-            && (matches!(
-                dzc_core::paste::for_app(setting, &self.app),
-                "direct" | "text_insert"
-            ) || !caps.contains(&"shortcut"))
-            && !unsafe { dzc_ax_can_insert(self.pid) }
-        {
-            caps.retain(|value| *value != "direct");
-        }
-        self.plan = PasteResolver::resolve(setting, &self.app, kind, &caps);
+        let method = dzc_core::paste::for_app(setting, &self.app);
+        let shortcut = keyboard_permitted();
+        let auto_fallback = method == "auto" && !shortcut;
+        // Probe the destination only when the result could affect this plan.
+        // No menu traversal on the normal Command+V path.
+        let ax = (auto_fallback || matches!(method, "special" | "direct" | "text_insert"))
+            && accessibility();
+        let special = ax
+            && (auto_fallback || method == "special")
+            && unsafe { dzc_ax_paste(self.pid, ptr::null(), 0, true) };
+        let direct = ax
+            && !special
+            && matches!(kind, "text" | "code" | "url")
+            && unsafe { dzc_ax_can_insert(self.pid) };
+        self.plan = PasteResolver::resolve(
+            Desktop::Mac,
+            setting,
+            &self.app,
+            kind,
+            Channels {
+                shortcut,
+                keyboard: shortcut,
+                direct,
+                special,
+                ..Channels::default()
+            },
+        );
         self.plan.clone()
     }
     pub fn insert(&self, text: &str, current: impl Fn() -> bool) -> bool {
@@ -120,7 +136,9 @@ impl PasteTarget {
             return false;
         }
         match self.plan {
-            PastePlan::Direct => unsafe { dzc_ax_paste(self.pid, text.as_ptr(), text.len()) },
+            PastePlan::Direct => unsafe {
+                dzc_ax_paste(self.pid, text.as_ptr(), text.len(), false)
+            },
             PastePlan::Keyboard(ms) => {
                 let mut units = [0u16; 2];
                 for ch in text.chars() {
@@ -142,7 +160,7 @@ impl PasteTarget {
             return false;
         }
         let method = match &self.plan {
-            PastePlan::Special => return unsafe { dzc_ax_paste(self.pid, ptr::null(), 0) },
+            PastePlan::Special => return unsafe { dzc_ax_paste(self.pid, ptr::null(), 0, false) },
             PastePlan::Shortcut(method) => method.as_str(),
             _ => return false,
         };

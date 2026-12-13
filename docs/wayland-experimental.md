@@ -116,7 +116,7 @@ Wayland 快速粘贴可直接插入文字，也可通过原生剪贴板交付。
 
 两端只有在快贴面板支持贴边时才显示「半环外圈扇区数」。缺少 Layer Shell 的 Wayland 桌面仍可设置全环扇区数，已保存的半环偏好会保留。
 
-主窗口与快贴通过 AT-SPI 记住原应用获得焦点的文本控件，等到同一窗口和控件恢复焦点后再送入内容。自动方案优先使用合成器开放的 Virtual Keyboard 快捷键。没有该通道时，纯文本可直接插入，剪贴板粘贴可请求目标控件执行 PasteText。无法确定目标时只复制，结果不确定时不重发。此路径不接管 PRIMARY。 [AT-SPI EditableText 接口](https://github.com/GNOME/at-spi2-core/blob/main/xml/EditableText.xml)
+主窗口与快贴通过 AT-SPI 记住原应用获得焦点的文本控件，等到同一窗口和控件恢复焦点后再送入内容。自动方案优先使用合成器开放的 Virtual Keyboard 快捷键。没有该通道或终端快捷键被快贴占用时，自动方案可直接插入纯文本。图片、文件和保留格式的富文本留在剪贴板中供手动粘贴。显式选择特殊逻辑粘贴时，目标文本控件可通过 PasteText 粘贴文字。无法确定目标时只复制，结果不确定时不重发。此路径不接管 PRIMARY。 [AT-SPI EditableText 接口](https://github.com/GNOME/at-spi2-core/blob/main/xml/EditableText.xml)
 
 「顺序粘贴模式」按方案处理下一条。直接插入纯文本时保留系统剪贴板原内容。需要写入剪贴板的方案依赖后台写入能力。有剪贴板监听时按复制顺序入队，没有监听时可通过主窗口的剪贴板导入按钮追加。富文本条目使用纯文本部分。
 

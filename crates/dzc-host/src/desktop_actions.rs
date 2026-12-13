@@ -391,7 +391,7 @@ impl Host {
 
     #[cfg(target_os = "linux")]
     pub(crate) fn wayland_insert(&self, session: &Session, request: DesktopCopyParams, dispatch: bool) -> Result<Value, WireErrorCode> {
-        use dzc_platform::{paste::PastePlan, runtime::TextDelivery};
+        use dzc_platform::runtime::TextDelivery;
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         session.require(Permission::ClipboardPaste)?;
         if !dzc_platform::runtime::is_native_wayland() || !request.paste || request.id == 0 ||
@@ -402,7 +402,9 @@ impl Host {
         let mut slot = session.wayland_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
         let Some(target) = slot.as_ref() else { return unavailable() };
         let method = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?.2;
-        if target.resolve(&method, "text") != PastePlan::Direct { return unavailable() }
+        if !target.prepare_transfer(&method, || self.history.desktop_startup_preferences()) {
+            return unavailable();
+        }
         let now = crate::router::now_ms()?;
         let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), request.reveal, now)?;
         let mut payload = self.selected_clipboard_payload(&selection, None, now)?;
@@ -428,8 +430,7 @@ impl Host {
             return Err(WireErrorCode::UnsupportedCapability);
         }
         let target = session.wayland_target.lock().map_err(|_| WireErrorCode::Unavailable)?.take();
-        let method = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?.2;
-        let performed = target.is_some_and(|target| target.deliver_clipboard(&target.resolve(&method,"binary"), || {
+        let performed = target.is_some_and(|target| target.deliver_clipboard(&target.take_clipboard_plan(), || {
             !self.is_stopping() && self.check_library_state(session, &request.service_instance_id, request.expected_epoch).is_ok()
         }).is_ok());
         encoded(OperationResult { performed })
@@ -537,7 +538,7 @@ impl Host {
             #[cfg(not(target_os="macos"))]
             let (target,plan)={
                 let target=self.take_window_target(session)?;
-                let plan=target.resolve(&method,kind);
+                let plan=target.resolve(&method, kind, text.as_deref(), || self.history.desktop_startup_preferences());
                 (target,plan)
             };
             self.commit_generated_action(body,"DezirClip",now,ticket,&permit,plan.writes_clipboard())?;
@@ -657,11 +658,11 @@ impl Host {
         #[cfg(target_os="macos")]
         let plan=darwin_target.as_mut().map(|target|target.plan(&method,kind));
         #[cfg(not(target_os="macos"))]
-        let plan=bound.as_ref().map(|(target,_)|target.resolve(&method,kind));
+        let plan=bound.as_ref().map(|(target,_)|target.resolve(&method, kind, text.as_deref(), || self.history.desktop_startup_preferences()));
         #[cfg(target_os="windows")]
         let prepared=paste_target.as_ref().and_then(|target|target.target());
         #[cfg(target_os="windows")]
-        let plan=plan.or_else(||prepared.map(|target|dzc_platform::windows_input::resolve(target,&method,kind)));
+        let plan=plan.or_else(||prepared.map(|target|dzc_platform::windows_input::resolve(target, &method, kind, text.as_deref(), || self.history.desktop_startup_preferences())));
         let check_selection = || -> Result<(), WireErrorCode> {
             if let Some(state) = &selected_state {
                 if !self.grants.still_valid(session) { return Err(WireErrorCode::PermissionDenied); }

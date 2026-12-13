@@ -1200,11 +1200,14 @@ pub struct QueueInputTarget {
 
 #[cfg(feature = "ipc")]
 impl QueueInputTarget {
-    pub fn resolve(&self,setting:&str,kind:&str)->crate::paste::PastePlan {
+    pub fn resolve(
+        &self, setting: &str, kind: &str, _text: Option<&str>,
+        preferences: impl FnOnce() -> dzc_core::api::DesktopStartupPreferences,
+    ) -> crate::paste::PastePlan {
         #[cfg(target_os="windows")]
-        { crate::windows_input::resolve(&self.bound,setting,kind) }
+        { crate::windows_input::resolve(&self.bound, setting, kind, _text, preferences) }
         #[cfg(target_os="linux")]
-        { x11::resolve(self.focus,setting,kind) }
+        { x11::resolve(self.focus, setting, kind, preferences) }
     }
 
     pub fn foreground() -> PlatformResult<dzc_protocol::wire::QueueTarget> {
