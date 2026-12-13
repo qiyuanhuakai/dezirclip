@@ -24,7 +24,6 @@ fn local_files(paths: Vec<String>) -> Result<Vec<String>, WireErrorCode> {
 }
 
 impl Host {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn share_history_item(&self, session: &Session, request: ShareEntryParams) -> Result<bool, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         #[cfg(not(any(target_os = "linux", target_os = "windows")))]

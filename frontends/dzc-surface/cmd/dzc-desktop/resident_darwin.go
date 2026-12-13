@@ -18,16 +18,19 @@ import (
 // All AppKit and registration changes run on the same event thread.
 type darwinDesktop struct {
 	*nativeMain
-	ctx        context.Context
-	capturing  atomic.Bool
-	panel      *quickpaste.Panel
-	settings   map[string]string
-	registered map[string]map[string]bool
-	actions    map[string]func()
-	recording  bool
-	refresh    func()
-	pinned     nativeSurfaceAppearance
-	cancel     context.CancelFunc
+	ctx                context.Context
+	capturing          atomic.Bool
+	panel              *quickpaste.Panel
+	tray               *mygo.Tray
+	privacyIcon        bool
+	openSettingsWindow func()
+	settings           map[string]string
+	registered         map[string]map[string]bool
+	actions            map[string]func()
+	recording          bool
+	refresh            func()
+	pinned             nativeSurfaceAppearance
+	cancel             context.CancelFunc
 }
 
 func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwinDesktop, error) {
@@ -144,11 +147,18 @@ func (d *darwinDesktop) applySettings(settings map[string]string) {
 			log.Printf("Quick Paste: %v", err)
 		}
 	}
+	if d.openSettingsWindow != nil && settings["app.hide_tray_icon"] != d.settings["app.hide_tray_icon"] {
+		if err := d.setMenuVisible(settings["app.hide_tray_icon"] != "true" || len(d.registered[mainShortcutSetting]) == 0); err != nil {
+			log.Printf("Menu bar: %v", err)
+		}
+	}
 	d.settings = settings
 }
 
 func (d *darwinDesktop) close() {
 	d.cancel()
+	d.setMenuVisible(false)
+	d.panel.ClearShortcut()
 	for _, keys := range d.registered {
 		for key := range keys {
 			unregisterMainShortcut(key)
@@ -176,6 +186,19 @@ func (d *darwinDesktop) request(ctx context.Context, r residentRequest) error {
 func (d *darwinDesktop) handle(ctx context.Context, r residentRequest) error {
 	owner := d.library.owner
 	switch r.Operation {
+	case "tray":
+		previous := d.tray != nil
+		if !r.Visible && len(d.registered[mainShortcutSetting]) == 0 {
+			return errors.New("NoActivationShortcut")
+		}
+		if err := d.setMenuVisible(r.Visible); err != nil {
+			return err
+		}
+		err := d.library.SetSetting(ctx, "app.hide_tray_icon", strconv.FormatBool(!r.Visible), r.Epoch)
+		if err != nil {
+			_ = d.setMenuVisible(previous)
+		}
+		return err
 	case "pin-preview":
 		return openPinnedPreview(owner, r.Preview, d.pinned, func() {})
 	case "show-quick-paste":
@@ -227,4 +250,71 @@ func (d *darwinDesktop) handle(ctx context.Context, r residentRequest) error {
 		}
 	}
 	return fmt.Errorf("unsupported bundled operation %q", r.Operation)
+}
+
+func (d *darwinDesktop) setMenuVisible(visible bool) error {
+	if visible == (d.tray != nil) {
+		return nil
+	}
+	if !visible {
+		d.tray.Destroy()
+		d.tray = nil
+		return nil
+	}
+	tray, err := d.newMenuBar(d.actions[mainShortcutSetting], d.openSettingsWindow)
+	if err != nil {
+		return err
+	}
+	d.tray = tray
+	if d.privacyIcon {
+		_ = tray.SetIcon(privacyTrayIcon, false)
+	}
+	return nil
+}
+
+func (d *darwinDesktop) watchPreferences() {
+	refresh := func(reset bool) {
+		mygo.RunOnMain(func() {
+			if d.ctx.Err() != nil {
+				return
+			}
+			if reset {
+				d.panel.ClearShortcut()
+				for _, registered := range d.registered {
+					for key := range registered {
+						unregisterMainShortcut(key)
+					}
+				}
+				clear(d.registered)
+				if err := d.panel.RefreshShortcut(); err != nil {
+					log.Printf("Quick Paste: %v", err)
+				}
+			}
+			d.refresh()
+		})
+	}
+	refreshPrivacy := func() {
+		ctx, cancel := context.WithTimeout(d.ctx, 3*time.Second)
+		defer cancel()
+		status, err := d.library.Status(ctx)
+		if err != nil {
+			return
+		}
+		mygo.RunOnMain(func() {
+			if d.ctx.Err() != nil {
+				return
+			}
+			d.privacyIcon = status.Privacy.Active
+			if d.tray != nil {
+				icon := trayIcon
+				if d.privacyIcon {
+					icon = privacyTrayIcon
+				}
+				_ = d.tray.SetIcon(icon, false)
+			}
+		})
+	}
+	refreshPrivacy()
+	update := func() { refresh(false) }
+	watchSettingsReset(d.ctx, d.library.owner, func() { refresh(true) }, update, update, refreshPrivacy)
 }

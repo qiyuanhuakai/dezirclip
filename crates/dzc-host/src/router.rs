@@ -757,7 +757,6 @@ impl Host {
                 self.open_history_item(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHistoryShare => {
                 let performed = self.share_history_item(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed })

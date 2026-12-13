@@ -90,6 +90,11 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 	n.closePreview()
 	entries := historyhost.NewEntries(n.library.owner)
 	ports := entries.Ports()
+	if n.shell != nil && n.shell.sharePicker != nil {
+		ports.Share = func(ctx context.Context, request protocol.ShareEntryParams) (bool, error) {
+			return n.shareWithPicker(ctx, session, ref, request)
+		}
+	}
 	ports.Copy = n.copyHistoryEntry
 	if paste != nil {
 		ports.Copy = func(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {

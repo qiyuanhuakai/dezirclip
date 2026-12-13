@@ -91,7 +91,7 @@ func (n *nativeMain) tagBatchKey(batch *nativeTagBatch, event ui.KeyEvent) bool 
 	if n.hasHistoryDialog() {
 		return false
 	}
-	if event.Mods == ui.Ctrl && event.Key == ui.KeyA {
+	if event.Mods == ui.Cmd && event.Key == ui.KeyA {
 		n.selectTagBatchMatches(batch)
 		return true
 	}

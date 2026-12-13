@@ -223,13 +223,13 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 		return available() && !n.tagSuggestions.focused && !n.tagSuggestions.visible &&
 			(n.tagLibrary == nil || !*tagQueryFocused)
 	}
-	ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
+	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		if available() {
 			n.requestSearchFocus()
 		}
 	})
 	if n.tagLibrary == nil {
-		ui.Shortcut(ui.Ctrl, ui.KeyN, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyN, func() {
 			if available() && n.tagLibrary == nil {
 				n.addHistoryEntry("")
 			}
@@ -254,7 +254,7 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 		})
 	}
 	if n.activeTagBatch() == nil {
-		ui.Shortcut(ui.Ctrl, ui.KeyC, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyC, func() {
 			if outsideQuery() && n.activeTagBatch() == nil {
 				n.selectedAction(history.Copy)
 			}
@@ -387,7 +387,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	actions = append(actions,
 		controls.ContextAction{Label: n.text("preview_toolbar_title"), Disabled: contentDisabled, Run: func() { n.showPreview(row, generation, bounds) }},
 		action(n.text("common_paste"), contentDisabled, history.Paste))
-	if row.Id > 0 {
+	if row.Id > 0 || runtime.GOOS == "darwin" && row.Id < 0 {
 		actions = append(actions, action(n.text("open"), contentDisabled, history.Open))
 	}
 	pinLabel := n.text("pin")

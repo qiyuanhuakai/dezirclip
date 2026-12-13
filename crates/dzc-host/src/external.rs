@@ -1,8 +1,8 @@
 use crate::{
-    router::{now_ms, privacy_error},
     Host, Session,
+    router::{now_ms, privacy_error},
 };
-use base64::{engine::general_purpose, Engine as _};
+use base64::{Engine as _, engine::general_purpose};
 use dzc_core::api::{
     CaptureTicket, ClipboardEntry, HistoryService, PrivacyAccessIntent, PrivacyReadPermit,
     SensitiveAccess,
@@ -11,8 +11,9 @@ use dzc_platform::file_exports::PrivateFileExport;
 use dzc_protocol::wire::{EventData, EventKind, ExternalOpenParams, WireErrorCode};
 use std::{
     sync::{
+        Arc, Mutex, Weak,
         atomic::{AtomicUsize, Ordering},
-        mpsc, Arc, Mutex, Weak,
+        mpsc,
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -205,10 +206,13 @@ fn launch_entry(
     history: &HistoryService,
     row: &ClipboardEntry,
     permit: &PrivacyReadPermit,
+    instance: Option<&str>,
     authorize: impl Fn() -> Result<(), WireErrorCode>,
 ) -> Result<Option<OpenedFile>, WireErrorCode> {
     let kind = row.content_type.as_str();
-    let selected = history.default_application(kind).map_err(|_| WireErrorCode::Unavailable)?;
+    let selected = history
+        .default_application(kind)
+        .map_err(|_| WireErrorCode::Unavailable)?;
     let handler = dzc_platform::apps::resolve_handler(selected.as_deref());
     let check = || {
         authorize()?;
@@ -223,7 +227,14 @@ fn launch_entry(
             .map_err(|_| WireErrorCode::Unavailable)?;
         return Ok(None);
     }
-    let export = if row.id == 0 {
+    let export = if row.id < 0 {
+        history.session_external_files_for_host_authorized(
+            row,
+            instance.ok_or(WireErrorCode::PermissionDenied)?,
+            permit,
+            now_ms()?,
+        )
+    } else if row.id == 0 {
         history.generated_external_files_authorized(row, permit, now_ms()?)
     } else {
         history.external_files_authorized(row.id, permit, now_ms()?)
@@ -266,13 +277,32 @@ impl Host {
         let permit = self
             .history
             .privacy()
-            .authorize_selected_copy(p.id, None, sensitive, Some(p.expected_epoch), now_ms()?)
+            .authorize_selected_copy(
+                p.id,
+                (p.id < 0).then_some(p.service_instance_id.as_str()),
+                sensitive,
+                Some(p.expected_epoch),
+                now_ms()?,
+            )
             .map_err(privacy_error)?;
-        let row = self
-            .history
-            .get_entry_authorized(p.id, &permit, now_ms()?)
-            .map_err(privacy_error)?
-            .ok_or(WireErrorCode::SensitiveAccessDenied)?;
+        let row = if p.id < 0 {
+            let row = self
+                .session
+                .lock()
+                .map_err(|_| WireErrorCode::Unavailable)?
+                .iter()
+                .find(|entry| entry.id == p.id)
+                .cloned()
+                .ok_or(WireErrorCode::NotFound)?;
+            self.history
+                .authorize_session_entry_for_host(&row, &p.service_instance_id, &permit, now_ms()?)
+                .map_err(privacy_error)?
+        } else {
+            self.history
+                .get_entry_authorized(p.id, &permit, now_ms()?)
+                .map_err(privacy_error)?
+                .ok_or(WireErrorCode::SensitiveAccessDenied)?
+        };
         let monitor = edit_watch_ticket(&self.history, &permit, p.id, &row.content_type, now_ms()?)
             .map_err(privacy_error)?
             .map(|ticket| self.external.reserve().map(|watch| (ticket, watch)))
@@ -286,7 +316,13 @@ impl Host {
             }
             Ok(())
         };
-        let opened = launch_entry(&self.history, &row, &permit, authorize)?;
+        let opened = launch_entry(
+            &self.history,
+            &row,
+            &permit,
+            Some(&p.service_instance_id),
+            authorize,
+        )?;
         authorize()?;
         complete_external_open(&self.history, p.id, &permit, Ok(()), now_ms()?)?;
         if let Some(file) = opened {
@@ -334,7 +370,7 @@ pub fn open_generated(
         .map_err(privacy_error)?;
     let row = serde_json::from_value(serde_json::json!({ "id":0,"content_type":kind,"content":content,"preview":"","source_app":"Manual","timestamp":now_ms()?,"is_pinned":false }))
         .map_err(|_| WireErrorCode::InvalidRequest)?;
-    let opened = launch_entry(history, &row, &permit, || Ok(()))?;
+    let opened = launch_entry(history, &row, &permit, None, || Ok(()))?;
     complete_external_open(history, 0, &permit, Ok(()), now_ms()?)?;
     if let Some(file) = opened {
         file.lease.retain();

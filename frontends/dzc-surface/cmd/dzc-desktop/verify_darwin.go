@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
@@ -22,7 +23,7 @@ func hostedVerification() bool {
 
 // Exercise the signed bundle on a disposable runner with the isolated profile
 // seeded by verifyDarwinHistory. No Accessibility or screen recording grant.
-func verifyDarwinWindow(n *nativeMain) error {
+func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	wait := func(label string, ready func() bool) error {
@@ -160,6 +161,13 @@ func verifyDarwinWindow(n *nativeMain) error {
 			return err
 		}
 	}
+	// The export test intentionally changed the privacy epoch. Subsequent
+	// preferences are new actions and must use the refreshed authority.
+	current, err := n.library.Status(ctx)
+	if err != nil {
+		return err
+	}
+	state = current.State
 	for _, locale := range []string{"zh", "tw", "en", "system"} {
 		if err := n.library.SetSetting(ctx, "app.language", locale, state.PrivacyEpoch); err != nil {
 			return fmt.Errorf("language save: %w", err)
@@ -167,6 +175,11 @@ func verifyDarwinWindow(n *nativeMain) error {
 		settings, err := n.library.reader().CurrentPreferenceValues(ctx)
 		if err != nil || settings["app.language"] != locale {
 			return fmt.Errorf("language readback %s: %v", locale, err)
+		}
+		if err := wait("menu language "+locale, func() bool {
+			return desktop.tray != nil && desktop.settings["app.language"] == locale && mainLanguage(locale).menuBarLabels()[1] != ""
+		}); err != nil {
+			return err
 		}
 	}
 	fmt.Println("verified language preferences through new desktop connections")
@@ -177,6 +190,31 @@ func verifyDarwinWindow(n *nativeMain) error {
 		}
 	}
 	fmt.Println("verified installed and default apps through signed helper")
+	var main, mono string
+	mygo.RunOnMain(func() {
+		main = n.fontChoices.main[0]
+		mono = n.fontChoices.mono[0]
+	})
+	for key, font := range map[string]string{protocol.SettingFontMain: main, protocol.SettingFontMono: mono} {
+		if err := n.library.SetSetting(ctx, key, font, state.PrivacyEpoch); err != nil {
+			return fmt.Errorf("save %s: %w", key, err)
+		}
+		if err := wait("applied "+key, func() bool { return n.preferences[key] == font }); err != nil {
+			return err
+		}
+	}
+	for _, visible := range []bool{false, true} {
+		var dispatched bool
+		mygo.RunOnMain(func() { dispatched = clickOwnMenuBarButton() })
+		if !dispatched {
+			return fmt.Errorf("could not locate own menu bar button")
+		}
+		if err := wait(fmt.Sprintf("primary tray click visible=%v", visible), func() bool {
+			return n.window.IsVisible() == visible && (!visible || n.history.State().ServiceInstanceId == state.ServiceInstanceId)
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -279,4 +317,34 @@ func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.Runtim
 	}
 	fmt.Println("verified source icon, file drop and drag export revocation")
 	return nil
+}
+
+// Exercise AppKit's event routing without global event injection. Only our
+// process's own MyGo status button is considered in the isolated CI session.
+func clickOwnMenuBarButton() bool {
+	var find func(objc.ID) bool
+	find = func(view objc.ID) bool {
+		if view == 0 {
+			return false
+		}
+		if objc.Send[bool](view, objc.RegisterName("isKindOfClass:"), objc.GetClass("NSStatusBarButton")) &&
+			view.Send(objc.RegisterName("target")) != 0 && view.Send(objc.RegisterName("action")) == objc.ID(objc.RegisterName("mygoTrayClicked:")) {
+			view.Send(objc.RegisterName("performClick:"), uintptr(0))
+			return true
+		}
+		children := view.Send(objc.RegisterName("subviews"))
+		for i, count := uintptr(0), uintptr(children.Send(objc.RegisterName("count"))); i < count; i++ {
+			if find(children.Send(objc.RegisterName("objectAtIndex:"), i)) {
+				return true
+			}
+		}
+		return false
+	}
+	windows := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication")).Send(objc.RegisterName("windows"))
+	for i, count := uintptr(0), uintptr(windows.Send(objc.RegisterName("count"))); i < count; i++ {
+		if find(windows.Send(objc.RegisterName("objectAtIndex:"), i).Send(objc.RegisterName("contentView"))) {
+			return true
+		}
+	}
+	return false
 }

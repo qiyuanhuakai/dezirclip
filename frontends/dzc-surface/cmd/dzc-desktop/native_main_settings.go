@@ -392,19 +392,17 @@ func (n *nativeMain) settingEnabled(key string, initial bool) bool {
 }
 
 func (n *nativeMain) generalSettings(c *ui.Context) {
-	if runtime.GOOS != "darwin" {
-		n.loginSettings(c)
-		const trayKey = "app.hide_tray_icon"
-		hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
-		trayUnavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(trayKey) })
-		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, hideTray, n.text("hide_tray_icon"), "", "", trayUnavailable.Get).Key(trayKey).
-			OnChange(n.viewAction(func() {
-				hide := hideTray.Peek()
-				n.savePreference(trayKey, strconv.FormatBool(hide), 4*time.Second, func(ctx context.Context, epoch uint64) error {
-					return n.shell.SetTrayVisible(ctx, !hide, epoch)
-				}, nil)
-			}))
-	}
+	n.loginSettings(c)
+	const trayKey = "app.hide_tray_icon"
+	hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
+	trayUnavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(trayKey) })
+	n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, hideTray, n.text("hide_tray_icon"), "", "", trayUnavailable.Get).Key(trayKey).
+		OnChange(n.viewAction(func() {
+			hide := hideTray.Peek()
+			n.savePreference(trayKey, strconv.FormatBool(hide), 4*time.Second, func(ctx context.Context, epoch uint64) error {
+				return n.shell.SetTrayVisible(ctx, !hide, epoch)
+			}, nil)
+		}))
 	if dockingAvailable() {
 		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
 	}
@@ -415,7 +413,7 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 		n.idleSettings(c)
 		n.soundSettings(c)
 	}
-	if runtime.GOOS != "darwin" && !platform.NativeWayland() {
+	if !platform.NativeWayland() {
 		n.booleanSettingWithHelp(c, "app.silent_start", n.text("silent_start"), n.text("silent_start_hint"), true)
 	}
 	n.booleanSettingWithHelp(c, "app.show_search_box", n.text("show_search_box"), n.text("show_search_box_hint"), true)

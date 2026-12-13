@@ -75,12 +75,18 @@ func run() error {
 	verified, controlsReady := false, false
 	var verificationErr error
 	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+		var desktop *darwinDesktop
 		if arg == "--verify-bundle" {
+			checking := false
 			n.window.OnShow(func() {
+				if checking {
+					return
+				}
+				checking = true
 				go func() {
 					var check error
 					if hostedVerification() {
-						check = verifyDarwinWindow(n)
+						check = verifyDarwinWindow(n, desktop)
 					}
 					mygo.RunOnMain(func() {
 						verificationErr = check
@@ -93,6 +99,7 @@ func run() error {
 		w, shell := n.window, n.shell
 		// This process owns the helper, so hiding cannot destroy the launcher.
 		shell.keepMainAlive = func() bool { return true }
+		shell.sharePicker = showDarwinSharePicker
 
 		shell.passivePointer = platform.EnablePassivePanel(w)
 		show := func(settings bool) {
@@ -114,18 +121,23 @@ func run() error {
 				show(false)
 			}
 		}
-		desktop, err := newDarwinDesktop(ctx, n, toggle)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "desktop settings:", err)
+		var setupErr error
+		desktop, setupErr = newDarwinDesktop(ctx, n, toggle)
+		if setupErr != nil {
+			fmt.Fprintln(os.Stderr, "desktop settings:", setupErr)
 			return true
 		}
-		tray, err := desktop.newMenuBar(toggle, func() { show(true) })
-		if err != nil {
-			desktop.close()
+		desktop.openSettingsWindow = func() { show(true) }
+		if err := desktop.setMenuVisible(desktop.settings["app.hide_tray_icon"] != "true" || len(desktop.registered[mainShortcutSetting]) == 0); err != nil {
 			fmt.Fprintln(os.Stderr, "menu bar:", err)
-			return true
 		}
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+		mygo.App.OnActivate(func(bool) {
+			if !w.IsDestroyed() && !w.IsVisible() && desktop.ctx.Err() == nil {
+				show(false)
+			}
+		})
+		go desktop.watchPreferences()
 		quitting := false
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 		mygo.App.OnQuitCanceled(func() { quitting = false })
@@ -136,8 +148,8 @@ func run() error {
 			}
 		})
 		controlsReady = len(desktop.registered[mainShortcutSetting]) > 0
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close(); tray.Destroy() })
-		return arg != "--minimized"
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close() })
+		return arg != "--minimized" && (arg != "" || !mygo.App.WasOpenedAtLogin() || desktop.settings["app.silent_start"] == "false")
 	})
 	if err == nil && arg == "--verify-bundle" {
 		if verificationErr != nil {

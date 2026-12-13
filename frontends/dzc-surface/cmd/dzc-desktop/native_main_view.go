@@ -704,7 +704,7 @@ func (n *nativeMain) historyCardActions(row protocol.DesktopEntry, generation ui
 		actions = append(actions, action)
 	}
 	return append(actions,
-		patterns.ToolbarAction{Icon: controls.Glyph("ExternalLink"), Label: n.text("open"), Disabled: n.mutating || !visible || row.Id <= 0,
+		patterns.ToolbarAction{Icon: controls.Glyph("ExternalLink"), Label: n.text("open"), Disabled: n.mutating || !visible || row.Id == 0 || row.Id < 0 && runtime.GOOS != "darwin",
 			Run: n.viewAction(func() { n.rowAction(row, generation, history.Open) })},
 		patterns.ToolbarAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
 			Run: n.viewAction(func() { n.rowAction(row, generation, history.TogglePin) })},
