@@ -109,9 +109,9 @@ beta.10 使用 v0.7.1 的公开 tgz。beta.11 使用 v0.7.2 的公开 tgz 和同
 先核对组件库公开发布与独立消费者的回读结果，再在产品仓库执行以下命令。
 
 ```sh
-pnpm run deps:deziro-react -- v0.7.2
+pnpm run deps:deziro-react -- v0.7.3
 pnpm install --frozen-lockfile
-go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.7.2 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.7.2
+go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.7.3 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.7.3
 go -C frontends/dzc-surface mod tidy
 node --test scripts/tests/packaging-sidecars.node.mjs
 ```
