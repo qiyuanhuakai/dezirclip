@@ -11,7 +11,7 @@ func Apply(w *mygo.Window, theme, mode string, _ bool) error {
 	}
 	material := mygo.VibrancyNone
 	switch theme {
-	case "liquidglass":
+	case "liquid-glass":
 		material = mygo.VibrancyGlass
 	case "acrylic", "scifi":
 		material = mygo.VibrancyHUD

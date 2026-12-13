@@ -123,6 +123,10 @@ func (p *Panel) drawWindow() {
 	})
 }
 
+func (p *Panel) manualCopy() bool {
+	return platform.NativeWayland() || p.local != nil && p.local.ticket.ManualCopy != nil && *p.local.ticket.ManualCopy
+}
+
 func (p *Panel) drawScene(scene panelScene) {
 	tokens := theme.Select(p.mode)
 	picker := p.picker
@@ -183,7 +187,7 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, b
 				p.dismiss("cancel")
 			}
 		})
-		copyOnly := platform.NativeWayland()
+		copyOnly := p.manualCopy()
 		ui.Dynamic(func() {
 			status := p.visual.status.Get()
 			notice := ""

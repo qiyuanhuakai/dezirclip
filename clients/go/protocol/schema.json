@@ -5959,6 +5959,9 @@
         },
         "foreground_copy": {
           "type": "boolean"
+        },
+        "manual_copy": {
+          "type": "boolean"
         }
       },
       "required": [

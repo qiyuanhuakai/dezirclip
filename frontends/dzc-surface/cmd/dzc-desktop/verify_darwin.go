@@ -177,6 +177,14 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 	}
+	if err := n.library.SetSetting(ctx, "app.theme", "liquid-glass", state.PrivacyEpoch); err != nil {
+		return fmt.Errorf("Liquid Glass setting: %w", err)
+	}
+	if err := wait("Liquid Glass material on history", func() bool {
+		return n.themeBase() == "liquid-glass" && desktop.pinned.base == "liquid-glass" && hasGlassMaterial(n.window)
+	}); err != nil {
+		return err
+	}
 	var ticket pinPreviewRequest
 	if err := wait("hover preview", func() bool {
 		entry := row()
@@ -189,7 +197,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		}
 		var ok bool
 		ticket, ok = n.preview.pinRequest(n.previewAppearance())
-		return ok && ticket.Params.Id == entry.Id
+		return ok && ticket.Params.Id == entry.Id && hasGlassMaterial(n.preview.window)
 	}); err != nil {
 		return err
 	}
@@ -199,7 +207,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	mygo.RunOnMain(func() { n.closePreview() })
 	if err := wait("pinned preview body after hover closed", func() bool {
 		for p := range pinnedWindows {
-			if p.window.IsVisible() && p.body != nil && p.ticket.Params.Id == ticket.Params.Id {
+			if p.window.IsVisible() && p.body != nil && p.ticket.Params.Id == ticket.Params.Id && hasGlassMaterial(p.window) {
 				return true
 			}
 		}
@@ -317,27 +325,41 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 	}
+	toggleHistory := func() error {
+		for _, visible := range []bool{false, true} {
+			var clicked bool
+			mygo.RunOnMain(func() {
+				if button := visibleMenuButton(); button != 0 {
+					button.Send(objc.RegisterName("performClick:"), uintptr(0))
+					clicked = true
+				}
+			})
+			if !clicked {
+				return fmt.Errorf("could not locate own visible menu bar button")
+			}
+			if err := wait(fmt.Sprintf("primary tray click visible=%v", visible), func() bool {
+				return n.window.IsVisible() == visible && (!visible || n.history.State().ServiceInstanceId == state.ServiceInstanceId && n.resume == 0)
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := toggleHistory(); err != nil {
+		return err
+	}
 	for _, visible := range []bool{false, true} {
 		if err := n.shell.SetTrayVisible(ctx, visible, state.PrivacyEpoch); err != nil {
 			return fmt.Errorf("menu bar visibility: %w", err)
 		}
 		if err := wait(fmt.Sprintf("menu bar icon present=%v", visible), func() bool {
-			return (desktop.tray != nil) == visible && (desktop.settings["app.hide_tray_icon"] == "true") != visible
+			return (desktop.tray != nil) == visible && (desktop.settings["app.hide_tray_icon"] == "true") != visible && (visibleMenuButton() != 0) == visible
 		}); err != nil {
 			return err
 		}
 	}
-	for _, visible := range []bool{false, true} {
-		var dispatched bool
-		mygo.RunOnMain(func() { dispatched = clickOwnMenuBarButton() })
-		if !dispatched {
-			return fmt.Errorf("could not locate own menu bar button")
-		}
-		if err := wait(fmt.Sprintf("primary tray click visible=%v", visible), func() bool {
-			return n.window.IsVisible() == visible && (!visible || n.history.State().ServiceInstanceId == state.ServiceInstanceId)
-		}); err != nil {
-			return err
-		}
+	if err := toggleHistory(); err != nil {
+		return err
 	}
 	// Exercise the menu action while the history window is already visible.
 	mygo.RunOnMain(desktop.openSettingsWindow)
@@ -370,6 +392,28 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	return wait("settings returns to history", func() bool {
 		return !n.showSettings && n.settingsUI == nil && n.list.List != nil && n.history.Count() > 0
 	})
+}
+
+// Verify the AppKit backing material, not just a saved theme identifier.
+func hasGlassMaterial(window *mygo.Window) bool {
+	class := objc.GetClass("NSGlassEffectView")
+	if class == 0 {
+		class = objc.GetClass("NSVisualEffectView")
+	}
+	return findView(objc.ID(window.NativeHandle()).Send(objc.RegisterName("contentView")), class) != 0
+}
+
+func findView(view objc.ID, class objc.Class) objc.ID {
+	if view == 0 || objc.Send[bool](view, objc.RegisterName("isKindOfClass:"), class) {
+		return view
+	}
+	children := view.Send(objc.RegisterName("subviews"))
+	for i, count := uintptr(0), uintptr(children.Send(objc.RegisterName("count"))); i < count; i++ {
+		if found := findView(children.Send(objc.RegisterName("objectAtIndex:"), i), class); found != 0 {
+			return found
+		}
+	}
+	return 0
 }
 
 func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {
@@ -485,34 +529,21 @@ func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.Runtim
 	return nil
 }
 
-// Exercise AppKit's event routing without global event injection. Only our
-// process's own MyGo status button is considered in the isolated CI session.
-func clickOwnMenuBarButton() bool {
-	var find func(objc.ID) bool
-	find = func(view objc.ID) bool {
-		if view == 0 {
-			return false
-		}
-		if objc.Send[bool](view, objc.RegisterName("isKindOfClass:"), objc.GetClass("NSStatusBarButton")) &&
-			view.Send(objc.RegisterName("target")) != 0 && view.Send(objc.RegisterName("action")) == objc.ID(objc.RegisterName("mygoTrayClicked:")) {
-			view.Send(objc.RegisterName("performClick:"), uintptr(0))
-			return true
-		}
-		children := view.Send(objc.RegisterName("subviews"))
-		for i, count := uintptr(0), uintptr(children.Send(objc.RegisterName("count"))); i < count; i++ {
-			if find(children.Send(objc.RegisterName("objectAtIndex:"), i)) {
-				return true
-			}
-		}
-		return false
-	}
+// AppKit retains retired status windows during menu bar animations. A
+// removed button may still respond to performClick but has no live tray.
+func visibleMenuButton() objc.ID {
 	windows := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication")).Send(objc.RegisterName("windows"))
 	for i, count := uintptr(0), uintptr(windows.Send(objc.RegisterName("count"))); i < count; i++ {
-		if find(windows.Send(objc.RegisterName("objectAtIndex:"), i).Send(objc.RegisterName("contentView"))) {
-			return true
+		window := windows.Send(objc.RegisterName("objectAtIndex:"), i)
+		if !objc.Send[bool](window, objc.RegisterName("isVisible")) {
+			continue
+		}
+		button := findView(window.Send(objc.RegisterName("contentView")), objc.GetClass("NSStatusBarButton"))
+		if button != 0 && button.Send(objc.RegisterName("target")) != 0 && button.Send(objc.RegisterName("action")) == objc.ID(objc.RegisterName("mygoTrayClicked:")) {
+			return button
 		}
 	}
-	return false
+	return 0
 }
 
 // The test only observes menus in this process. Cancel the nested AppKit

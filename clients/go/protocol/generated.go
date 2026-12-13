@@ -946,6 +946,7 @@ type QuickTicket struct {
     Token string `json:"token"`
     State RuntimeState `json:"state"`
     ForegroundCopy *bool `json:"foreground_copy,omitempty"`
+    ManualCopy *bool `json:"manual_copy,omitempty"`
 }
 
 type QuickDismissParams struct {

@@ -1377,6 +1377,8 @@ pub struct QuickTicket {
     pub state: RuntimeState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreground_copy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_copy: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

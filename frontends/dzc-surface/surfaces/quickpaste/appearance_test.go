@@ -413,3 +413,16 @@ func TestPassivePanelFocusFollowsExplicitQueryClick(t *testing.T) {
 		}
 	}
 }
+
+func TestDarwinTicketLabelsManualCopyWithoutRequestingForegroundOffer(t *testing.T) {
+	manual := true
+	panel := &Panel{local: &desktopPresenter{ticket: protocol.QuickTicket{ManualCopy: &manual}}, mode: "light", locale: "en", opacity: 1}
+	panel.model.Show("session", "display", protocol.RuntimeState{})
+	frame := ui.NewTester(panel.windowContent(), 560, 440)
+	_, notice := frame.Find(panel.word("manual_paste"))
+	_, hint := frame.Find(panel.word("copy_hint"))
+	_, pasteHint := frame.Find(panel.word("hint"))
+	if !notice || !hint || pasteHint || panel.local.ticket.ForegroundCopy != nil {
+		t.Fatal("manual ticket must present the copy-only picker without a client clipboard offer")
+	}
+}

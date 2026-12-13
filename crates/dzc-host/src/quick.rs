@@ -110,6 +110,9 @@ impl Host {
                 return Err(WireErrorCode::HistoryRevisionChanged);
             }
             let token = uuid::Uuid::new_v4().to_string();
+            // A copy-only Darwin ticket still uses the helper's pasteboard.
+            // It must not be confused with a Wayland foreground offer.
+            let manual_copy = (cfg!(target_os = "macos") && target.is_none()).then_some(true);
             *slot = Some(FocusTicket {
                 token: token.clone(),
                 state: state.clone(),
@@ -121,6 +124,7 @@ impl Host {
                 token,
                 state,
                 foreground_copy: foreground_copy.then_some(true),
+                manual_copy,
             }));
         }
         if slot.as_ref().map(|t| t.token.as_str()) != params["token"].as_str() {
