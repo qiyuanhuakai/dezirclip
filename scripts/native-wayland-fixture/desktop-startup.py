@@ -1567,6 +1567,13 @@ def open_native_favorites(resident, trace, pointer):
          "Native Favorites content did not appear")
 
 
+def drag_source_environment(env):
+    # Only the external synthetic GTK3 source is pointer-only. Its readiness
+    # and delivery are observed via Sway and its event log. Do not register
+    # an additional ATK bridge in the GTK4 renderer observer's session.
+    return {**env, "WAYLAND_DEBUG": "", "GTK_MODULES": "", "NO_AT_BRIDGE": "1", "GTK_A11Y": "none"}
+
+
 def check_file_drop_destinations(resident, executable, trace, pointer, database, env):
     point_at(pointer, 1279, 719)
     path = FIXTURE / f"{executable} 收藏 sample.png"
@@ -1576,11 +1583,7 @@ def check_file_drop_destinations(resident, executable, trace, pointer, database,
     subprocess.run(["/fixture/dzc", "clipboard", "write", sentinel, "--mime", "text/plain"],
                    env=env, check=True, stdout=subprocess.DEVNULL, timeout=5)
     if executable == "dzc-desktop":
-        faulthandler.dump_traceback_later(12, repeat=True)
-        try:
-            open_native_favorites(resident, trace, pointer)
-        finally:
-            faulthandler.cancel_dump_traceback_later()
+        open_native_favorites(resident, trace, pointer)
     source_code = """
 import sys
 import gi
@@ -1615,9 +1618,10 @@ Gtk.main()
     source_log = FIXTURE / f"{executable}-file-drag-source.log"
     with source_log.open("wb") as log:
         source = subprocess.Popen(["/usr/bin/python3", "-c", source_code, path.as_uri()],
-                                  env={**env, "WAYLAND_DEBUG": ""}, stdout=log, stderr=subprocess.STDOUT)
+                                  env=drag_source_environment(env), stdout=log, stderr=subprocess.STDOUT)
         try:
-            node = wait(source, lambda: compositor_window("Fixture File Drag Source"), "GTK drag source did not map")
+            node = wait(source, lambda: compositor_window("Fixture File Drag Source"),
+                        "GTK drag source did not map", accessibility=False)
             # The compositor rule floats the window before its first size negotiation.
             command = f"[con_id={node['id']}] move position 1056 590"
             subprocess.run(["/fixture/swaymsg", command], check=True, stdout=subprocess.DEVNULL, timeout=5)
@@ -1638,7 +1642,7 @@ Gtk.main()
                     return rect
                 return None
 
-            source_rect = wait(source, placed_source, "GTK drag source was not placed beside the history window")
+            source_rect = wait(source, placed_source, "GTK drag source was not placed beside the history window", accessibility=False)
 
             def activate(label):
                 control = wait(resident, lambda: visible_control(label, exact=True), f"{label} control unavailable")
@@ -1677,14 +1681,14 @@ Gtk.main()
                     point_at(pointer, sx + offset, sy)
                     return False
 
-                wait(source, pointer_over_source, "Pointer did not reach the GTK drag source")
+                wait(source, pointer_over_source, "Pointer did not reach the GTK drag source", accessibility=False)
                 change_left_button(pointer, True)
                 try:
                     wait(source, lambda: source_count("drag source pressed") > pressed,
-                         "GTK drag source did not receive the press")
+                         "GTK drag source did not receive the press", accessibility=False)
                     point_at(pointer, sx - 28, sy)
                     wait(source, lambda: source_count("drag started") > previous,
-                         "GTK did not start the native file drag")
+                         "GTK did not start the native file drag", accessibility=False)
                     point_at(pointer, x + 125, y + 175)
                     offset = 0
                     delivered_offset = None
@@ -1708,7 +1712,7 @@ Gtk.main()
                         point_at(pointer, x + 125 + offset, y + 175)
                         return False
 
-                    wait(resident, accepted, "The desktop did not finish negotiating the file drop")
+                    wait(resident, accepted, "The desktop did not finish negotiating the file drop", accessibility=False)
                 finally:
                     change_left_button(pointer, False)
 
@@ -1723,7 +1727,7 @@ Gtk.main()
                     row = db.execute("SELECT value FROM settings WHERE key='app.emoji_favorites'").fetchone()
                 return row and len(json.loads(row[0])) == 1
 
-            wait(resident, favorite_saved, "Dropped PNG did not become a favorite")
+            wait(resident, favorite_saved, "Dropped PNG did not become a favorite", accessibility=False)
             if clipboard("text/plain") != sentinel.encode():
                 raise RuntimeError("Dropping into emoji favorites also changed the clipboard")
             activate("Close" if executable == "dezirclip" else "Back")
@@ -1731,7 +1735,7 @@ Gtk.main()
                  "Desktop did not return to history from the favorites panel")
             drag_into_main()
             wait(resident, lambda: path.as_uri().encode() in clipboard("text/uri-list"),
-                 "Dropping into history did not copy the file URI into the native clipboard")
+                 "Dropping into history did not copy the file URI into the native clipboard", accessibility=False)
             return "passed"
         finally:
             source.terminate()
@@ -2167,8 +2171,12 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
             result["quick_copy_without_target"] = "passed"
             check_ocr_preview_and_copy(resident, binary, trace, pointer, env)
             result["ocr_preview_and_copy"] = "passed"
-            result["exclusive_file_drop_destinations"] = check_file_drop_destinations(
-                resident, executable, trace, pointer, database, env)
+            faulthandler.dump_traceback_later(12, repeat=True)
+            try:
+                result["exclusive_file_drop_destinations"] = check_file_drop_destinations(
+                    resident, executable, trace, pointer, database, env)
+            finally:
+                faulthandler.cancel_dump_traceback_later()
             if portal is not None and executable == "dezirclip":
                 result.update(check_sequential_paste(resident, executable, env, portal, database, trace, pointer))
                 print(f"{executable} sequential and history paste into focused editor passed", flush=True)

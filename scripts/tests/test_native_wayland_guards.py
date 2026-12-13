@@ -224,6 +224,16 @@ class NativeWaylandGuards(unittest.TestCase):
         self.assertEqual([call.args[0][4] for call in commands.run.call_args_list], ["Tab", "Return"])
         commands.Popen.return_value.terminate.assert_called_once()
 
+    def test_drag_helper_is_pointer_only_without_touching_the_tested_renderer(self):
+        startup = self.load_startup()
+        env = {"GTK_A11Y": "atspi", "GTK_MODULES": "gail:atk-bridge", "WAYLAND_DEBUG": "client",
+               "WAYLAND_DISPLAY": "wayland-fixture"}
+        original = env.copy()
+        helper = startup.drag_source_environment(env)
+        self.assertEqual(env, original)
+        self.assertEqual(helper["WAYLAND_DISPLAY"], env["WAYLAND_DISPLAY"])
+        self.assertEqual((helper["NO_AT_BRIDGE"], helper["GTK_MODULES"], helper["GTK_A11Y"]), ("1", "", "none"))
+
     def test_native_favorites_targets_the_renderer_tab_before_file_drag(self):
         startup = self.load_startup()
         resident = mock.Mock()
