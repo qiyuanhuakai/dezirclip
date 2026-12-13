@@ -1,5 +1,5 @@
 import { SettingsVisibility } from "../../settings/hooks/settingsVisibility";
-import { SettingsTheme } from "../../settings/hooks/settingsTheme";
+import { SettingsPortableRecipe, SettingsTheme } from "../../settings/hooks/settingsTheme";
 import type { EmojiTab } from "../../emoji/types";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ComponentProps, CSSProperties, RefObject, ReactNode } from "react";
@@ -372,9 +372,11 @@ const AppMainContent = ({
           {(showSettings || settingsMounted) && (
             <SettingsVisibility.Provider value={showSettings}>
               <SettingsTheme.Provider value={scopedTheme ? theme : undefined}>
-                <OverlayHost>
-                  <SettingsPanel {...settingsPanelProps} />
-                </OverlayHost>
+                <SettingsPortableRecipe.Provider value={portable}>
+                  <OverlayHost>
+                    <SettingsPanel {...settingsPanelProps} />
+                  </OverlayHost>
+                </SettingsPortableRecipe.Provider>
               </SettingsTheme.Provider>
             </SettingsVisibility.Provider>
           )}

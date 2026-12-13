@@ -12,52 +12,57 @@
   }
 }
 
-.settings-view[data-settings-theme] :is(.settings-themed-select, .deziro-combo-box, .deziro-desktop-select-popup, .deziro-combo-box__menu) {
+.settings-combo-scope {
+  width: 100%;
+  min-width: 0;
+}
+
+.settings-view[data-settings-theme] :is(.settings-themed-select, .deziro-desktop-select-popup, .dezirclip-select__menu) {
   --font-main: var(--settings-ui-font);
   font-family: var(--settings-ui-font);
 }
 
-.settings-view[data-settings-theme] .deziro-combo-box__input {
+.settings-view[data-settings-theme] .dezirclip-select__input {
   caret-color: var(--settings-accent);
 }
 
 .settings-view[data-settings-theme="liquid-glass"] {
-  & .deziro-combo-box__control {
+  & .dezirclip-select__control {
     transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
   }
 
-  & :is(.deziro-combo-box__input-container, .deziro-combo-box__input) {
+  & :is(.dezirclip-select__input-container, .dezirclip-select__input) {
     font-weight: 500;
   }
 
-  & .deziro-combo-box__value-container {
+  & .dezirclip-select__value-container {
     padding: 2px 10px;
   }
 
-  & .deziro-combo-box__dropdown-indicator {
+  & .dezirclip-select__dropdown-indicator {
     transition: color .18s ease, transform .18s ease;
   }
 
-  & .deziro-combo-box__dropdown-indicator:hover {
+  & .dezirclip-select__dropdown-indicator:hover {
     color: var(--settings-accent);
   }
 
-  & .deziro-combo-box__menu {
+  & .dezirclip-select__menu {
     backdrop-filter: blur(.8px) opacity(.14);
     -webkit-backdrop-filter: blur(.8px) opacity(.14);
   }
 
-  & .deziro-combo-box__menu-list {
+  & .dezirclip-select__menu-list {
     padding: 4px;
   }
 
-  & .deziro-combo-box__option {
+  & .dezirclip-select__option {
     border-radius: 6px;
     margin: 1px 0;
     transition: background-color .12s ease, color .12s ease;
   }
 
-  & .deziro-combo-box__option--is-selected {
+  & .dezirclip-select__option--is-selected {
     font-weight: 600;
   }
 }

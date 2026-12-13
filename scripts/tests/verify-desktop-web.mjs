@@ -1506,6 +1506,10 @@ try {
     ["100", "99", "100", "0"]);
   await opacity.evaluate(input => input.removeAttribute("dir"));
   const fontSelect = page.getByRole("combobox", { name: "UI Font" });
+  assert.ok(await fontSelect.evaluate(input => {
+    const control = input.closest(".dezirclip-select__control");
+    return control && getComputedStyle(control).getPropertyValue("--select-control-bg").trim();
+  }), "Built-in settings must opt into the desktop select preset");
   await fontSelect.press("ArrowDown", { timeout: 5000 });
   const fontOptions = page.locator(".settings-view").getByRole("listbox");
   await fontOptions.waitFor({ timeout: 5000 });
@@ -3392,6 +3396,21 @@ try {
   assert.equal(await portableSearch.getAttribute("aria-expanded"), "false");
   assert.ok(await portableSearch.evaluate(input => document.activeElement === input));
   console.log("Verified the main search follows field paint and focus tokens after a late portable theme catalog");
+
+  await settings.click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await page.mouse.move(0, 0);
+  const portableCombo = page.locator(".settings-view .deziro-combo-box__control").filter({ has: fontSelect });
+  await portableCombo.waitFor({ timeout: 5000 });
+  assert.deepEqual((await portableCombo.evaluate(readSearchPaint)).slice(0, 4),
+    ["rgb(31, 70, 56)", "rgb(224, 255, 207)", "rgb(123, 161, 137)", "13px"]);
+  await fontSelect.press("ArrowDown");
+  await fontOptions.waitFor({ timeout: 5000 });
+  assert.equal(await fontOptions.evaluate(list => list.closest("[data-deziro-theme]")?.dataset.deziroTheme), "orchard-palette");
+  await fontSelect.press("Escape");
+  await fontOptions.waitFor({ state: "detached", timeout: 5000 });
+  assert.ok(await fontSelect.evaluate(input => input.ownerDocument.activeElement === input));
+  console.log("Verified the settings font picker and its menu use the active portable recipe");
 
   for (const [pageName, windowLabel, pinned] of [
     ["quick-paste.html", "quick-paste", false],
