@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -20,7 +22,7 @@ func hostedVerification() bool {
 // Exercise the signed bundle on a disposable runner with the isolated profile
 // seeded by verifyDarwinHistory. No Accessibility or screen recording grant.
 func verifyDarwinWindow(n *nativeMain) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	wait := func(label string, ready func() bool) error {
 		for ctx.Err() == nil {
@@ -52,7 +54,12 @@ func verifyDarwinWindow(n *nativeMain) error {
 	// Change the pasteboard through the authenticated helper so that this
 	// write cannot race a second capture and retire the card under test.
 	var state protocol.RuntimeState
-	mygo.RunOnMain(func() { state = n.history.State() })
+	if err := wait("initial history session", func() bool {
+		state = n.history.State()
+		return state.ServiceInstanceId != "" && state.ServiceInstanceId == n.library.owner.Hello().State.ServiceInstanceId && n.history.Count() > 0 && !n.history.Reading()
+	}); err != nil {
+		return err
+	}
 	if _, err := n.actions.SendEmoji(ctx, "text", "✓", state.PrivacyEpoch, false); err != nil {
 		return fmt.Errorf("emoji: %w", err)
 	}
@@ -94,13 +101,14 @@ func verifyDarwinWindow(n *nativeMain) error {
 			n.showPreviewForVerification(entry)
 			return false
 		}
-		ticket = pinPreviewRequest{Params: protocol.DesktopEntryParams{Id: entry.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}, Appearance: n.previewAppearance(), Bounds: n.preview.window.Bounds()}
-		return ticket.Bounds.Width > 0 && ticket.Bounds.Height > 0
+		var ok bool
+		ticket, ok = n.preview.pinRequest(n.previewAppearance())
+		return ok && ticket.Params.Id == entry.Id
 	}); err != nil {
 		return err
 	}
-	if err := n.shell.resident.send(ctx, residentRequest{Operation: "pin-preview", Preview: &ticket}, 5*time.Second); err != nil {
-		return err
+	if err := n.preview.resident.send(ctx, residentRequest{Operation: "pin-preview", Preview: &ticket}, 5*time.Second); err != nil {
+		return fmt.Errorf("pin signed sample (persisted=%t, same owner=%t): %w", ticket.Params.Id > 0, ticket.Params.ServiceInstanceId == state.ServiceInstanceId, err)
 	}
 	mygo.RunOnMain(func() { n.closePreview() })
 	if err := wait("pinned preview body after hover closed", func() bool {
@@ -143,9 +151,87 @@ func verifyDarwinWindow(n *nativeMain) error {
 	}); err != nil {
 		return err
 	}
-	return n.shell.ShowQuickPaste(ctx)
+	if err := n.shell.ShowQuickPaste(ctx); err != nil {
+		return err
+	}
+	if path := os.Getenv("DZC_TEST_SCREENSHOT"); path != "" {
+		if err := verifyDarwinImage(ctx, n, state, path); err != nil {
+			return err
+		}
+	}
+	for _, locale := range []string{"zh", "tw", "en", "system"} {
+		if err := n.library.SetSetting(ctx, "app.language", locale, state.PrivacyEpoch); err != nil {
+			return fmt.Errorf("language save: %w", err)
+		}
+		settings, err := n.library.reader().CurrentPreferenceValues(ctx)
+		if err != nil || settings["app.language"] != locale {
+			return fmt.Errorf("language readback %s: %v", locale, err)
+		}
+	}
+	fmt.Println("verified language preferences through new desktop connections")
+	return nil
 }
 
 func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {
 	n.hoverPreview(entry, n.history.Generation(), ui.Rect{X: 8, Y: 64, W: 280, H: 60})
+}
+
+func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.RuntimeState, path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	scope := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+	owner := n.library.owner
+	engine, err := application.OcrEngine(ctx, owner)
+	if err != nil || !engine.Available || engine.EngineName != "Apple Vision" {
+		return fmt.Errorf("OCR engine discovery: %v", err)
+	}
+	stale := scope
+	stale.ExpectedEpoch++
+	if application.CopyCapturedPNG(ctx, owner, stale, data) == nil {
+		return fmt.Errorf("stale capture authority accepted")
+	}
+	if err := application.CopyCapturedPNG(ctx, owner, scope, data); err != nil {
+		return fmt.Errorf("screenshot delivery: %w", err)
+	}
+	fmt.Println("verified generated PNG and rejection after privacy change")
+	var row int64
+	for ctx.Err() == nil {
+		mygo.RunOnMain(func() {
+			for i := 0; i < n.history.Count(); i++ {
+				entry := n.history.Row(i)
+				if entry.ContentType == "image" && entry.SourceApp == "DezirClip Screenshot" {
+					row = entry.Id
+					break
+				}
+			}
+		})
+		if row != 0 {
+			break
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	if row == 0 {
+		return fmt.Errorf("generated screenshot missing from history")
+	}
+	params := protocol.ManualOcrParams{ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, Id: row}
+	for _, manual := range []bool{false, true} {
+		for {
+			text, err := n.library.reader().OcrText(ctx, manual, params)
+			if err != nil {
+				return fmt.Errorf("OCR manual=%v: %w", manual, err)
+			}
+			if !manual && (text.Status == "pending" || text.Status == "processing") && ctx.Err() == nil {
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			if text.Status != "done" || text.Text == nil || !strings.Contains(strings.ToUpper(*text.Text), "VISION") {
+				return fmt.Errorf("expected recognized image text manual=%v status=%s", manual, text.Status)
+			}
+			break
+		}
+	}
+	fmt.Println("verified automatic and manual Apple Vision OCR")
+	return nil
 }

@@ -600,12 +600,6 @@ func openAccessibilitySettings() {
 }
 
 func (n *nativeMain) toolsSettings(c *ui.Context) {
-	if runtime.GOOS == "darwin" {
-		n.quickPasteSettings(c)
-		n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
-		n.drawOCREngine(c)
-		return
-	}
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().Label(c, n.text("capture_settings")).Style(s.Wrap(true))
 	})
@@ -618,7 +612,9 @@ func (n *nativeMain) toolsSettings(c *ui.Context) {
 	n.quickPasteSettings(c)
 	n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
 	n.drawOCREngine(c)
-	n.cliSettings(c)
+	if runtime.GOOS != "darwin" {
+		n.cliSettings(c)
+	}
 }
 
 type nativeScreenshotCapability uint8
@@ -789,6 +785,9 @@ func (n *nativeMain) panelCheckbox(c *ui.Context, id, key, label, hint string) {
 func (n *nativeMain) screenshotError() string {
 	if !n.screenshot.Failed() {
 		return ""
+	}
+	if runtime.GOOS == "darwin" {
+		return n.text("mac_capture_failed")
 	}
 	return n.text("screenshot_failed", "Could not capture a screenshot.")
 }

@@ -121,6 +121,15 @@ func (*Preview) Layout(ctx context.Context) (previewLayout, error) {
 	return previewLayout{bounds, area, min(480, area.Width), min(320, area.Height)}, nil
 }
 
+func (p *Preview) pinRequest(appearance previewAppearance) (pinPreviewRequest, bool) {
+	params, ok := p.flyout.Entry()
+	if !ok || p.window == nil || !p.window.IsVisible() {
+		return pinPreviewRequest{}, false
+	}
+	bounds := p.window.Bounds()
+	return pinPreviewRequest{Params: params, Appearance: appearance, Bounds: bounds}, bounds.Width > 0 && bounds.Height > 0
+}
+
 func (p *Preview) clear() {
 	p.flyout.Clear()
 	p.destroyWindow()
@@ -513,7 +522,12 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 					failed.Set(false)
 					pinAppearance := appearance
 					pinAppearance.Opacity = opacity.value
-					ticket := pinPreviewRequest{Params: params, Appearance: pinAppearance, Bounds: p.window.Bounds()}
+					ticket, ok := p.pinRequest(pinAppearance)
+					if !ok {
+						pinning.Set(false)
+						failed.Set(true)
+						return
+					}
 					go func() {
 						err := p.resident.send(context.Background(), residentRequest{Operation: "pin-preview", Preview: &ticket}, 10*time.Second)
 						main.Update(func() {

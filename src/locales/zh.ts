@@ -750,6 +750,7 @@ export const zh = {
         capture_now: "立即截图",
         capture_region_now: "区域截图",
         capture_full_now: "全屏截图",
+        mac_capture_failed: "截图失败，请检查系统设置中“屏幕录制”的权限。",
         mac_accessibility: "辅助功能",
         mac_manual_paste: "已复制，请按 ⌘V 粘贴",
         mac_paste_hint: "授权“辅助功能”后，点选卡片即可自动粘贴。未授权时可用 ⌘V 粘贴。",

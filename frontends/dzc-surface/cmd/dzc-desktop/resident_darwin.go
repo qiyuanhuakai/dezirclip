@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -17,6 +18,8 @@ import (
 // All AppKit and registration changes run on the same event thread.
 type darwinDesktop struct {
 	*nativeMain
+	ctx        context.Context
+	capturing  atomic.Bool
 	panel      *quickpaste.Panel
 	settings   map[string]string
 	registered map[string]map[string]bool
@@ -36,10 +39,12 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	d := &darwinDesktop{nativeMain: n, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
+	d := &darwinDesktop{nativeMain: n, ctx: ctx, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
 		settings: settings, registered: map[string]map[string]bool{}, cancel: cancel}
 	d.actions = map[string]func(){
 		mainShortcutSetting: toggle,
+		regionKey:           func() { d.screenshotShortcut(false) },
+		fullKey:             func() { d.screenshotShortcut(true) },
 		"app.search_hotkey": func() {
 			if !n.window.IsVisible() {
 				n.actions.target.Capture(ctx)
@@ -128,8 +133,8 @@ func (d *darwinDesktop) change(key, value string, save func() error) error {
 
 func (d *darwinDesktop) applySettings(settings map[string]string) {
 	for key := range d.actions {
-		if d.registered[key] == nil || d.settings[key] != settings[key] {
-			if err := d.change(key, settings[key], func() error { return nil }); err != nil {
+		if d.registered[key] == nil || darwinShortcut(d.settings, key) != darwinShortcut(settings, key) {
+			if err := d.change(key, darwinShortcut(settings, key), func() error { return nil }); err != nil {
 				log.Printf("Shortcut %s: %v", key, err)
 			}
 		}
@@ -153,6 +158,9 @@ func (d *darwinDesktop) close() {
 
 // A direct dispatch here also keeps clipboard bodies and file paths off stdout.
 func (d *darwinDesktop) request(ctx context.Context, r residentRequest) error {
+	if r.Operation == "capture" {
+		return d.takeScreenshot(ctx, r)
+	}
 	if r.Operation == "reset-settings" {
 		return resetSettings(d.library.owner, r.Epoch)
 	}
@@ -200,6 +208,13 @@ func (d *darwinDesktop) handle(ctx context.Context, r residentRequest) error {
 			return err
 		}
 		switch r.Panel {
+		case "screenshot":
+			return d.enableScreenshots(ctx, settings, !r.Disabled, r.Epoch)
+		case regionKey, fullKey:
+			if settings[screenEnabled] == "false" {
+				return errors.New("ScreenshotUnavailable")
+			}
+			return d.change(r.Panel, r.Hotkey, func() error { return persistPanelHotkey(owner, r.Panel, r.Hotkey, r.Epoch) })
 		case "app.quick_paste_hotkey":
 			return changeNativePanel(settings[r.Panel], r.Hotkey, func(value string) error {
 				return persistPanelHotkey(owner, r.Panel, value, r.Epoch)

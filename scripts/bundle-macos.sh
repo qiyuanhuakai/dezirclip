@@ -50,6 +50,22 @@ security create-keychain -p "$password" "$keychain"
 trap 'security default-keychain -d user -s "$saved"; security delete-keychain "$keychain"' EXIT
 security unlock-keychain -p "$password" "$keychain"
 security default-keychain -d user -s "$keychain"
+# Use a deterministic in-memory AppKit drawing instead of capturing runner
+# windows, which would require a Screen Recording grant in the CI account.
+export DZC_TEST_SCREENSHOT="$RUNNER_TEMP/dzc-recognition.png"
+swift - "$DZC_TEST_SCREENSHOT" <<'SWIFT'
+import AppKit
+let rect = NSRect(x: 0, y: 0, width: 840, height: 140)
+let image = NSImage(size: rect.size)
+image.lockFocus()
+NSColor.white.setFill()
+rect.fill()
+("DEZIRCLIP VISION 2026" as NSString).draw(at: NSPoint(x: 34, y: 36),
+    withAttributes: [.font: NSFont.systemFont(ofSize: 58), .foregroundColor: NSColor.black])
+image.unlockFocus()
+let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
+try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+SWIFT
 python3 - "$bin" "$zip" "$version" "$source" <<'PY'
 import subprocess, sys
 sys.path.insert(0, 'scripts')
@@ -57,5 +73,5 @@ from release_identity_packages import verify_universal_app
 from pathlib import Path
 binary, archive, version, revision = sys.argv[1:]
 verify_universal_app(Path(archive), version, revision)
-subprocess.run([binary, '--verify-bundle'], check=True, timeout=60)
+subprocess.run([binary, '--verify-bundle'], check=True, timeout=100)
 PY

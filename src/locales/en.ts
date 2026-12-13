@@ -747,6 +747,7 @@ export const en = {
         capture_now: "Capture Now",
         capture_region_now: "Region Capture",
         capture_full_now: "Full Screen Capture",
+        mac_capture_failed: "Could not capture the screen. Check Screen Recording permission in System Settings.",
         mac_accessibility: "Accessibility",
         mac_manual_paste: "Copied. Press ⌘V to paste.",
         mac_paste_hint: "Allow Accessibility to paste when you click a card. You can also paste manually with ⌘V.",
