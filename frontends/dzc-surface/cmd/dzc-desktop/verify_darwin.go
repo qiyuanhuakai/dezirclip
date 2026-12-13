@@ -47,16 +47,6 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			diagnostic = fmt.Sprintf("visible=%t resume=%d pending=%d reading=%t failed=%t count=%d session=%t background=%t", n.window.IsVisible(), n.resume, n.shell.lifecycle.PendingResume(), n.history.Reading(), n.history.Failed(), n.history.Count(), n.session != nil, n.background.pending != nil)
 			diagnostic += fmt.Sprintf(" authorized=%t", n.history.State().ServiceInstanceId != "")
 		})
-		// Only this disposable runner has a synthetic editor and profile.
-		// Capture the helper stack before shutdown if a background read stalls.
-		if children, err := exec.Command("/usr/bin/pgrep", "-P", strconv.Itoa(os.Getpid()), "-x", "dzc-darwin-host").Output(); err == nil {
-			for _, pid := range strings.Fields(string(children)) {
-				trace, stop := context.WithTimeout(context.Background(), 6*time.Second)
-				data, _ := exec.CommandContext(trace, "/usr/bin/sample", pid, "1", "10", "-file", "/dev/stdout").CombinedOutput()
-				stop()
-				fmt.Println(strings.SplitN(string(data), "Binary Images:", 2)[0])
-			}
-		}
 		return fmt.Errorf("timeout checking %s (%s)", label, diagnostic)
 	}
 	if err := wait("Core Text settings catalog", func() bool {

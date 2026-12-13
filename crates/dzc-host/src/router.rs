@@ -556,6 +556,11 @@ impl Host {
         match self.route(session, request) { Ok(value) => Response::success(id, value), Err(code) => Response::failure(id, code) }
     }
     pub(crate) fn independent_dispatch(method: Method) -> bool {
+        // IconServices can take seconds to render a cold application icon.
+        // The read validates its privacy permit before and after lookup and
+        // must not hold the serial dispatch slot needed to resume history.
+        #[cfg(target_os = "macos")]
+        if method == Method::DesktopHistorySourceIcon { return true; }
         matches!(method, Method::Health | Method::ServiceStatus | Method::PrivacyGet |
             Method::DesktopScreenBegin | Method::DesktopScreenRead | Method::DesktopScreenCrop | Method::DesktopScreenCancel | Method::DesktopScreenFinish | Method::DesktopScreenSave |
             Method::DesktopHistoryOpen | Method::DesktopHistoryShare | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopFilesDrag | Method::DesktopApplicationsSelect | Method::DesktopAppearanceBackground | Method::DesktopSettingsFonts | Method::DesktopWindowEmoji | Method::DesktopEmojiFavorites |

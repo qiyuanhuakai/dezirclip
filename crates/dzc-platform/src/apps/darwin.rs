@@ -4,6 +4,8 @@ use std::{
     ffi::{c_char, CStr, CString},
     io,
     process::Command,
+    sync::{mpsc, LazyLock},
+    time::{Duration, Instant},
 };
 
 unsafe extern "C" {
@@ -51,9 +53,45 @@ pub fn foreground_label() -> Option<CaptureSource> {
     })
 }
 
+struct IconRequest {
+    bundle: CString,
+    deadline: Instant,
+    reply: mpsc::SyncSender<Option<String>>,
+}
+
+// A synchronous IconServices call cannot be cancelled. Bound both queued work
+// and the time a Host connection can wait, including during helper shutdown.
+// Only the bundle ID crosses to this worker, never a row or a privacy permit.
+static ICONS: LazyLock<Option<mpsc::SyncSender<IconRequest>>> = LazyLock::new(|| {
+    let (send, requests) = mpsc::sync_channel::<IconRequest>(8);
+    std::thread::Builder::new()
+        .name("dzc-source-icon".into())
+        .spawn(move || {
+            for request in requests {
+                if Instant::now() >= request.deadline {
+                    continue;
+                }
+                let png = take_string(unsafe { dzc_source_icon(request.bundle.as_ptr()) });
+                let _ = request.reply.send(png);
+            }
+        })
+        .ok()?;
+    Some(send)
+});
+
 pub fn source_app_icon(id: Option<&str>) -> Option<String> {
-    let id = CString::new(id.filter(|id| bundle_identifier(id))?).ok()?;
-    let png = take_string(unsafe { dzc_source_icon(id.as_ptr()) })?;
+    let bundle = CString::new(id.filter(|id| bundle_identifier(id))?).ok()?;
+    let (reply, result) = mpsc::sync_channel(1);
+    let wait = Duration::from_millis(1500);
+    ICONS
+        .as_ref()?
+        .try_send(IconRequest {
+            bundle,
+            deadline: Instant::now() + wait,
+            reply,
+        })
+        .ok()?;
+    let png = result.recv_timeout(wait).ok()??;
     Some(format!("data:image/png;base64,{png}"))
 }
 
