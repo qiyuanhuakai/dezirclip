@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import plistlib
 import stat
+import subprocess
 import zipfile
 import json
 import os
@@ -127,6 +128,59 @@ def verify_arch_recipe(root, name, version, deb, digest):
             'AUR build recipe refers to different source bytes')
 
 
+def check_macos_target(data, offset, length):
+    count, size = struct.unpack_from('<II', data, offset + 16)
+    cursor, end = offset + 32, offset + 32 + size
+    require(end <= offset + length and count <= size // 8, 'Invalid Mach-O command list')
+    versions = []
+    for _ in range(count):
+        require(cursor + 8 <= end, 'Truncated Mach-O command')
+        kind, width = struct.unpack_from('<II', data, cursor)
+        require(8 <= width <= end - cursor, 'Invalid Mach-O command length')
+        if kind == 0x32:  # LC_BUILD_VERSION
+            require(width >= 24, 'Truncated Mach-O build version')
+            versions.append(struct.unpack_from('<II', data, cursor + 8))
+        cursor += width
+    require(cursor == end and versions == [(1, 13 << 16)], 'Expected macOS 13 deployment target')
+
+
+def verify_mac_dmg(archive, target, version, revision):
+    arch = target.removeprefix('darwin-')
+    cpu = {'aarch64': 0x0100000c, 'x86_64': 0x01000007}[arch]
+    require(archive.name == f'DezirClip-MyGo_{version}_{arch}.dmg', 'Unexpected DMG name')
+    # Read the HFS+ members without mounting or following the Applications symlink.
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(['7z', 'x', '-y', '-o' + tmp, str(archive.resolve()), '-r', 'DezirClip.app/*'],
+                       check=True, stdout=subprocess.DEVNULL, timeout=60)
+        root = Path(tmp)
+        check_tree(root)
+        apps = list(root.rglob('DezirClip.app'))
+        require(len(apps) == 1, 'Expected one app in the DMG')
+        contents = apps[0] / 'Contents'
+        paths = {'desktop': 'MacOS/DezirClip', 'helper': 'Helpers/dzc-darwin-host'}
+        allowed = set(paths.values()) | {'Info.plist', 'Resources/DezirClip.icns', '_CodeSignature/CodeResources'}
+        files = set()
+        for path in contents.rglob('*'):
+            require(not path.is_symlink() and path.stat().st_size < 512 * 1024**2, 'Unsafe DMG member')
+            if path.is_file():
+                files.add(path.relative_to(contents).as_posix())
+        require(files == allowed, 'Unexpected DMG app layout')
+        info = plistlib.loads((contents / 'Info.plist').read_bytes())
+        require(info.get('CFBundleExecutable') == 'DezirClip' and info.get('CFBundlePackageType') == 'APPL'
+                and info.get('CFBundleIdentifier') == 'io.github.qiyuanhuakai.dezirclip.mygo'
+                and info.get('LSMinimumSystemVersion') == '13.0'
+                and info.get('DezirClipCoreVersion') == version and info.get('DezirClipSource') == revision,
+                'DMG version or source differs')
+        members = {}
+        for role, path in paths.items():
+            data = (contents / path).read_bytes()
+            require(len(data) >= 32 and struct.unpack_from('<II', data) == (0xfeedfacf, cpu),
+                    'Unexpected Mach-O architecture')
+            check_macos_target(data, 0, len(data))
+            members[role] = {'path': 'DezirClip.app/Contents/' + path, 'sha256': hashlib.sha256(data).hexdigest()}
+        return members
+
+
 def verify_universal_app(archive, version, revision):
     # The macOS producer already checks both signatures after unpacking. Bind
     # those exact archived Mach-O members to the independent release readback.
@@ -158,19 +212,7 @@ def verify_universal_app(archive, version, revision):
                         and struct.unpack_from('<II', data, offset) == (0xfeedfacf, cpu), 'Invalid Mach-O slice')
                 # A universal archive can otherwise silently raise the deployment
                 # target in just one of the two executable slices.
-                count, size = struct.unpack_from('<II', data, offset + 16)
-                cursor, end = offset + 32, offset + 32 + size
-                require(end <= offset + length and count <= size // 8, 'Invalid Mach-O command list')
-                versions = []
-                for _ in range(count):
-                    require(cursor + 8 <= end, 'Truncated Mach-O command')
-                    kind, width = struct.unpack_from('<II', data, cursor)
-                    require(8 <= width <= end - cursor, 'Invalid Mach-O command length')
-                    if kind == 0x32:  # LC_BUILD_VERSION
-                        require(width >= 24, 'Truncated Mach-O build version')
-                        versions.append(struct.unpack_from('<II', data, cursor + 8))
-                    cursor += width
-                require(cursor == end and versions == [(1, 13 << 16)], 'Expected macOS 13 deployment target')
+                check_macos_target(data, offset, length)
                 architectures.add(cpu)
             require(architectures == {0x01000007, 0x0100000c}, 'Missing macOS architecture')
             members[role] = {'path': item.filename, 'sha256': hashlib.sha256(data).hexdigest()}
@@ -184,6 +226,12 @@ def verify_candidate_packages(version, revision, assets):
     # Verify Debian first, since the Arch package and recipe derive from those files.
     for asset in sorted(assets, key=lambda entry: not entry['name'].endswith('.deb')):
         name, target, archive = asset['name'], asset['target'], Path(asset['path'])
+        if target in ('darwin-aarch64', 'darwin-x86_64'):
+            require(name == archive.name and archive.is_file() and not archive.is_symlink()
+                    and sha(archive) == asset['sha256'], 'macOS DMG differs')
+            verified.append({'name': name, 'target': target, 'sha256': asset['sha256'],
+                             'members': verify_mac_dmg(archive, target, version, revision)})
+            continue
         if target == 'darwin-universal':
             require(name == archive.name == f'DezirClip-MyGo_{version}_universal.app.zip'
                     and archive.is_file() and not archive.is_symlink() and sha(archive) == asset['sha256'],

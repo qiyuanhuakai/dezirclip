@@ -520,6 +520,9 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/macos-mygo.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
   upload-desktop:
     name: Upload verified desktop assets
@@ -538,7 +541,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - name: Resolve desktop producer artifact IDs including macOS
+      - name: Resolve desktop producer artifact IDs including DMGs
         id: producers
         env:
           GH_TOKEN: ${{ github.token }}

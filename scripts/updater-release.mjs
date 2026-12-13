@@ -25,6 +25,8 @@ const expectedPlatforms = {
 const mygoAsset = (version, platform) => ({
   'windows-x86_64': `DezirClip-v${version}-windows-x64-MyGo-setup.exe`,
   'windows-aarch64': `DezirClip-v${version}-windows-arm64-MyGo-setup.exe`,
+  'darwin-x86_64': `DezirClip-MyGo_${version}_x86_64.dmg`,
+  'darwin-aarch64': `DezirClip-MyGo_${version}_aarch64.dmg`,
   'linux-x86_64': `DezirClip-MyGo_${version}_amd64.AppImage`,
   'linux-aarch64': `DezirClip-MyGo_${version}_aarch64.AppImage`,
 })[platform];
@@ -105,10 +107,10 @@ export function makeManifest(version, assets, readAsset, publicKey, notes = '', 
     }
     verifyTauriSignature(data, signature, publicKey, normalizedVersion, name);
     return signature;
-  });
+  }, assets.some(asset => asset.name.endsWith('.dmg')));
 }
 
-function assembleManifest(version, notes, dual, readSignature) {
+function assembleManifest(version, notes, dual, readSignature, dmg) {
   const parsed = parseVersion(version);
   const root = 'https://github.com/' + repository + '/releases/download/v' + parsed.value + '/';
   function signedAsset(name) {
@@ -117,7 +119,7 @@ function assembleManifest(version, notes, dual, readSignature) {
   const platforms = Object.fromEntries(Object.entries(expectedPlatforms)
     .map(([platform, suffix]) => [platform, signedAsset(`DezirClip_${parsed.value}_${suffix}`)]));
   const manifest = { version: parsed.value, notes, platforms };
-  if (dual) manifest.mygo_platforms = Object.fromEntries(Object.keys(expectedPlatforms)
+  if (dual) manifest.mygo_platforms = Object.fromEntries(packageTargets(dmg ? 'dmg' : false)
     .map(platform => [platform, signedAsset(mygoAsset(parsed.value, platform))]));
   return manifest;
 }
@@ -353,7 +355,9 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   }
   const jobs = releaseAttemptJobs(transport, runId, runAttempt, commit);
   // Older sealed releases have neither the macOS producer nor its upload step.
-  const mac = dual && jobs.some(job => job.name === macJob || (job.name === desktopUploadJob &&
+  const dmg = dual && jobs.some(job => dmgTargets.some(target => job.name === macProducer(target)) ||
+    (job.name === desktopUploadJob && job.steps?.some(step => step.name === 'Resolve desktop producer artifact IDs including DMGs')));
+  const mac = dmg ? 'dmg' : dual && jobs.some(job => job.name === macJob || (job.name === desktopUploadJob &&
     job.steps?.some(step => step.name === "Resolve desktop producer artifact IDs including macOS")));
   const archSteps = dual ? (jobs.find(job => job.name === 'Dual desktop release (linux-x86_64)')?.steps ?? [])
     .filter(step => step.name === archPackagingStep) : [];
@@ -381,7 +385,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   }
   const requiredJobs = dual
     ? [...(currentContract ? [...dualReleaseJobs, desktopUploadJob, ...candidateSourceJobs] : dualReleaseJobs),
-      ...(windowsCandidateGate ? windowsJobs : []), ...(linuxRuntimeGate ? linuxJobs : []), ...(mac ? [macJob] : [])]
+      ...(windowsCandidateGate ? windowsJobs : []), ...(linuxRuntimeGate ? linuxJobs : []), ...macTargets(mac).map(macProducer)]
     : [...releaseGateJobs, ...nativeReleaseJobs];
   const publishers = jobs.filter(job => publisherJobs.includes(job.name));
   const publisher = publishers[0];
@@ -429,14 +433,21 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
       started_at: job.started_at, ...(seal ? { completed_at: job.completed_at } : {}) })).sort((a, b) => a.id - b.id) };
 }
 
-// Darwin ships a single signed app, without standalone CLI or in-place updater.
+// Historical Universal ZIP receipts remain reproducible. New runs bind two separate DMG producers.
 export const desktopReleaseTargets = Object.freeze(Object.keys(expectedPlatforms));
 const macTarget = "darwin-universal";
 const macJob = "MyGo macOS / Universal app";
-const packageTargets = mac => mac ? [...desktopReleaseTargets, macTarget] : desktopReleaseTargets;
+const dmgTargets = ['darwin-x86_64', 'darwin-aarch64'];
+const macTargets = mac => mac === 'dmg' ? dmgTargets : mac ? [macTarget] : [];
+const macProducer = target => target === macTarget ? macJob : `MyGo macOS / DMG (${target})`;
+const packageTargets = mac => [...desktopReleaseTargets, ...macTargets(mac)];
 
 export function expectedDesktopCandidateFiles(version, target, archPackages = true) {
   const { value } = parseVersion(version);
+  if (dmgTargets.includes(target)) {
+    const name = mygoAsset(value, target);
+    return [name, name + '.sig'];
+  }
   if (target === macTarget) return ["DezirClip-MyGo_" + value + "_universal.app.zip"];
   if (!desktopReleaseTargets.includes(target)) throw new Error("Invalid desktop release target");
   const signed = [`DezirClip_${value}_${expectedPlatforms[target]}`, mygoAsset(value, target)];
@@ -1128,7 +1139,7 @@ function requireArchiveReadback(inspection, targets, assets) {
   if (!Array.isArray(inspection)) throw new Error('Missing desktop package inspection');
   requireExactNames(inspection.map(archive => archive?.name), [...targets.keys()], 'desktop package inspection');
   for (const archive of inspection) {
-    const roles = archive.target === macTarget ? ['desktop', 'helper'] : archive.name.endsWith('.src.tar.gz') ? [] : ['desktop', 'cli', 'service'];
+    const roles = archive.target.startsWith('darwin-') ? ['desktop', 'helper'] : archive.name.endsWith('.src.tar.gz') ? [] : ['desktop', 'cli', 'service'];
     const asset = assets.get(archive.name);
     if (!asset || archive.target !== targets.get(archive.name) || archive.sha256 !== asset.sha256 ||
         !archive.members || typeof archive.members !== 'object' || Array.isArray(archive.members)) {
@@ -1241,7 +1252,7 @@ function sealArtifactDeclarations(run) {
     ...linuxTargets.map(target => ({
       name: linuxRuntimeArtifact(target, attempt), job: linuxRuntimeJob(target), report: true,
     })),
-    ...(run.mac ? [{ name: desktopProducerArtifact(macTarget, attempt), job: macJob, report: false }] : []),
+    ...macTargets(run.mac).map(target => ({ name: desktopProducerArtifact(target, attempt), job: macProducer(target), report: false })),
     ...desktopReleaseTargets.flatMap(target => [
       { name: desktopProducerArtifact(target, attempt), job: 'Dual desktop release (' + target + ')', report: false },
       { name: ['release-cli', attempt, target].join('-'),
@@ -1494,7 +1505,7 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
       throw new Error('Verified signature differs from the final package readback');
     }
     return bytes.toString('utf8').trim();
-  });
+  }, run.mac === 'dmg');
   const bytes = candidateBytes({ tag, source, releaseId: release.id, repository, run, products, inputs,
     channel: promotionChannel(version.value), manifest });
   const readRelease = () => {
@@ -1903,7 +1914,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       publicKey: config.plugins.updater.pubkey, environment: process.env });
   } else if (mode === 'attach-desktop') {
     let archives;
-    const assets = await attachDesktopCandidates({ mac: true, tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
+    const assets = await attachDesktopCandidates({ mac: 'dmg', tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT }, gh,
     files => { archives = examineDesktopArchives(version, acceptancePath, files, config.plugins.updater.pubkey); });
     console.log(JSON.stringify({ ...uploadReceipt('desktop', version, acceptancePath, upgradePath, assets), archives }));
@@ -1945,7 +1956,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
   } else if (mode === 'desktop-artifact-ids' || mode === 'standalone-artifact-ids') {
     const resolveIds = mode === 'desktop-artifact-ids' ? desktopArtifactIds : standaloneArtifactIds;
-    console.log(resolveIds({ mac: true, source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
+    console.log(resolveIds({ mac: 'dmg', source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
       attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
   } else if (mode === 'seal-input-ids' && process.env.GITHUB_EVENT_NAME === 'push') {
     console.log(releaseSealInputIds(version, acceptancePath, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT).join(','));

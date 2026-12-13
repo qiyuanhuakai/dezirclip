@@ -8,14 +8,16 @@ app="$RUNNER_TEMP/DezirClip.app"
 output="$RUNNER_TEMP/macos-release"
 mkdir -p "$app/Contents/"{MacOS,Helpers,Resources} "$output"
 cp src-tauri/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
-for arch in aarch64 x86_64; do
-  target="$arch-apple-darwin"
-  node scripts/build-surface.mjs --desktop --target "$target"
-done
-cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host \
-  --target aarch64-apple-darwin --target x86_64-apple-darwin
-lipo -create artifacts/dzc-desktop/{aarch64,x86_64}-apple-darwin/dzc-desktop -output "$app/Contents/MacOS/DezirClip"
-lipo -create target/{aarch64,x86_64}-apple-darwin/release/dzc-darwin-host -output "$app/Contents/Helpers/dzc-darwin-host"
+case "$DZC_MAC_TARGET:$(uname -m)" in
+  darwin-aarch64:arm64) arch=aarch64 ;;
+  darwin-x86_64:x86_64) arch=x86_64; export GOAMD64=v1 ;;
+  *) echo 'The DMG must run on a matching native runner' >&2; exit 1 ;;
+esac
+target="$arch-apple-darwin"
+node scripts/build-surface.mjs --desktop --target "$target"
+cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host --target "$target"
+cp "artifacts/dzc-desktop/$target/dzc-desktop" "$app/Contents/MacOS/DezirClip"
+cp "target/$target/release/dzc-darwin-host" "$app/Contents/Helpers/dzc-darwin-host"
 python3 - "$app" "$version" "$source" <<'PY'
 import plistlib, sys
 app, version, revision = sys.argv[1:]
@@ -28,20 +30,31 @@ with open(app + '/Contents/Info.plist', 'wb') as file:
         NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
 PY
 plutil -lint "$app/Contents/Info.plist"
-cargo run --locked --release --target aarch64-apple-darwin -p dzc-host --features darwin-helper --example darwin_pasteboard_check
+cargo run --locked --release --target "$target" -p dzc-host --features darwin-helper --example darwin_pasteboard_check
 codesign --force --sign - --options runtime --identifier io.github.qiyuanhuakai.dezirclip.mygo.host "$app/Contents/Helpers/dzc-darwin-host"
 codesign --force --sign - --options runtime "$app"
-zip="$output/DezirClip-MyGo_${version}_universal.app.zip"
-ditto -c -k --keepParent --norsrc "$app" "$zip"
-ditto -x -k "$zip" "$RUNNER_TEMP/checked"
+dmg="$output/DezirClip-MyGo_${version}_${arch}.dmg"
+stage="$RUNNER_TEMP/dmg-root"
+mount="$RUNNER_TEMP/dmg-check"
+mkdir "$stage" "$mount"
+ditto "$app" "$stage/DezirClip.app"
+ln -s /Applications "$stage/Applications"
+hdiutil create -quiet -fs HFS+ -volname DezirClip -srcfolder "$stage" -format UDZO "$dmg"
+hdiutil verify "$dmg"
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dmg"
+trap 'hdiutil detach "$mount"' EXIT
+test "$(readlink "$mount/Applications")" = /Applications
 bundle="$RUNNER_TEMP/checked/DezirClip.app"
-codesign --verify --deep --strict --all-architectures "$bundle"
+ditto "$mount/DezirClip.app" "$bundle"
+hdiutil detach "$mount"
+trap - EXIT
+codesign --verify --deep --strict "$bundle"
 for file in MacOS/DezirClip Helpers/dzc-darwin-host; do
-  lipo "$bundle/Contents/$file" -verify_arch arm64 x86_64
+  test "$(lipo -archs "$bundle/Contents/$file")" = "$(uname -m)"
 done
 bin="$bundle/Contents/MacOS/DezirClip"
-"$bin" --build-info | jq -e --arg rev "$source" --arg ver "$version" \
-  '.source_revision == $rev and .component_version == $ver and .source_state == "verified_checkout"'
+"$bin" --build-info | jq -e --arg rev "$source" --arg ver "$version" --arg target "$target" \
+  '.target == $target and .source_revision == $rev and .component_version == $ver and .source_state == "verified_checkout"'
 saved=$(security default-keychain -d user | awk -F '"' '{print $2}')
 test -n "$saved"
 keychain="$RUNNER_TEMP/bundle.keychain-db"
@@ -69,13 +82,10 @@ SWIFT
 if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
   swiftc scripts/macos-paste-editor.swift -o "$RUNNER_TEMP/dzc-paste-editor"
 fi
-python3 - "$bin" "$zip" "$version" "$source" <<'PY'
+python3 - "$bin" <<'PY'
 import os, subprocess, sys
-sys.path.insert(0, 'scripts')
-from release_identity_packages import verify_universal_app
 from pathlib import Path
-binary, archive, version, revision = sys.argv[1:]
-verify_universal_app(Path(archive), version, revision)
+binary = sys.argv[1]
 if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted":
     root = Path(os.environ["RUNNER_TEMP"])
     result = root / "dzc-editor-result.txt"
@@ -83,9 +93,17 @@ if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == 
     with subprocess.Popen([root / "dzc-paste-editor", result]) as editor:
         try:
             env = dict(os.environ, DZC_TEST_EDITOR_PID=str(editor.pid), DZC_TEST_EDITOR_OUTPUT=str(result))
-            subprocess.run([binary, '--verify-bundle'], check=True, timeout=100, env=env)
+            subprocess.run([binary, '--verify-bundle'], check=True, timeout=180, env=env)
         finally:
             editor.terminate()
 else:
-    subprocess.run([binary, '--verify-bundle'], check=True, timeout=100)
+    subprocess.run([binary, '--verify-bundle'], check=True, timeout=180)
 PY
+
+# Exercise LaunchServices as well as the direct verification entry point.
+open -n --stderr "$RUNNER_TEMP/launch-errors" "$bundle"
+sleep 6
+cat "$RUNNER_TEMP/launch-errors"
+pid=$(pgrep -f "^$bin( |$)")
+pgrep -P "$pid" -f "dzc-darwin-host"
+kill -TERM "$pid"

@@ -2,6 +2,11 @@ name: MyGo Native macOS
 
 on:
   workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: true
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
   workflow_dispatch:
   push:
     branches: [master, 'codex/macos-mygo-*']
@@ -18,34 +23,100 @@ on:
       - 'Cargo.lock'
 
 concurrency:
-  group: mygo-macos-${{ github.ref }}-${{ github.workflow }}
+  group: mygo-macos-dmg-${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 permissions:
   contents: read
 
 jobs:
-  intel:
-    runs-on: macos-15-intel
-    timeout-minutes: 6
+  bundle:
+    name: DMG (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-x86_64, runner: macos-15-intel, rust: x86_64-apple-darwin }
+          - { target: darwin-aarch64, runner: macos-26, rust: aarch64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      DZC_BUILD_REVISION: ${{ github.sha }}
+      GOWORK: 'off'
+      DZC_MAC_TARGET: ${{ matrix.target }}
     steps:
-      - name: Check published beta.13 Intel startup
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: mygo-${{ matrix.target }}
+      - run: pnpm install --frozen-lockfile
+      - name: Build and launch the app from the architecture-specific DMG
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash scripts/bundle-macos.sh
+      - name: Sign the verified DMG for the updater
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
-          uname -m
-          curl -fsSL https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.0-beta.13/DezirClip-MyGo_0.3.0-beta.13_universal.app.zip -o beta.zip
-          echo 'e1d6889067fbf5b86e5f0cab7be3a9052acfffb5c409a71b361ed19837162470  beta.zip' | shasum -a 256 -c
-          ditto -x -k beta.zip .
-          codesign --verify --strict --deep DezirClip.app
-          bin=DezirClip.app/Contents/MacOS/DezirClip
-          "$bin" --build-info
-          env -u GITHUB_ACTIONS "$bin" --verify-bundle
-          open -n --stderr "$RUNNER_TEMP/app-err" DezirClip.app
-          sleep 8
-          cat "$RUNNER_TEMP/app-err"
-          pgrep -x DezirClip
-          pgrep -f dzc-darwin-host
-      - if: failure()
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            key="$RUNNER_TEMP/test-signing-key"
+            pnpm exec tauri signer generate --ci --password= --write-keys "$key" >/dev/null
+            export TAURI_SIGNING_PRIVATE_KEY="$(cat "$key")"
+          fi
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          pnpm exec tauri signer sign --app-version "$(node -p 'require("./package.json").version')" "$RUNNER_TEMP"/macos-release/*.dmg
+      - name: Bind archive to source and attempt
         run: |
-          sleep 5
-          find "$HOME/Library/Logs/DiagnosticReports" -name '*.ips' | grep -iE 'DezirClip|dzc-darwin' | while read -r log; do head -c 3800 "$log"; done
+          tag="v$(node -p 'require("./package.json").version')"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+          node scripts/updater-release.mjs stage-desktop "$tag" "$GITHUB_SHA" "$DZC_MAC_TARGET" "$RUNNER_TEMP/desktop-candidate" "$RUNNER_TEMP"/macos-release/*.dmg*
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-desktop-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/desktop-candidate/
+          if-no-files-found: error
+
+  readback:
+    if: github.ref_type == 'branch'
+    needs: bundle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-desktop-darwin-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/dmgs
+      - name: Independently read both DMGs with the release archive verifier
+        run: |
+          command -v 7z >/dev/null || sudo apt-get install -y p7zip-full
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from release_identity_packages import verify_mac_dmg
+          version = json.loads(Path("package.json").read_text())['version']
+          for arch in ('x86_64', 'aarch64'):
+              dmg, = Path(os.environ['RUNNER_TEMP'], 'dmgs').rglob(f'*_{arch}.dmg')
+              print(verify_mac_dmg(dmg, 'darwin-' + arch, version, os.environ['GITHUB_SHA']))
+          PY
