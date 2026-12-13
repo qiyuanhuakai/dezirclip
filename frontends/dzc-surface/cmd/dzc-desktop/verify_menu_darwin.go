@@ -19,6 +19,27 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 		return err
 	}
 	defer mygo.RunOnMain(menu.stop)
+	// AppKit can publish a rebuilt status button before menu bar layout
+	// gives it any bounds. Check geometry and enqueue exactly one click
+	// in the same main-thread turn, never retry a dispatched action.
+	click := func(down, flags uint) error {
+		var clickErr error
+		if err := wait("menu button has clickable bounds", func() bool {
+			button := visibleMenuButton()
+			if button == 0 || desktop.tray == nil {
+				return false
+			}
+			bounds := desktop.tray.Bounds()
+			if bounds.Width < 1 || bounds.Height < 1 {
+				return false
+			}
+			clickErr = appKitClick(button.Send(objc.RegisterName("window")), appKitPoint{float64(bounds.Width) / 2, float64(bounds.Height) / 2}, down, flags, true)
+			return true
+		}); err != nil {
+			return err
+		}
+		return clickErr
+	}
 	for _, locale := range []string{"zh", "tw", "en", "system"} {
 		if err := n.library.SetSetting(ctx, "app.language", locale, state.PrivacyEpoch); err != nil {
 			return fmt.Errorf("language save: %w", err)
@@ -41,9 +62,8 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 		mygo.RunOnMain(func() {
 			menu.labels = mainLanguage(locale).menuBarLabels()
 			menu.seen = false
-			err = clickMenuButton(desktop, down, flags)
 		})
-		if err != nil {
+		if err := click(down, flags); err != nil {
 			return err
 		}
 		if err := wait(input+" opened five localized menu items in "+locale, func() bool {
@@ -55,8 +75,7 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 	fmt.Println("verified language preferences through new desktop connections")
 	toggleHistory := func() error {
 		for _, visible := range []bool{false, true} {
-			mygo.RunOnMain(func() { err = clickMenuButton(desktop, 1, 0) })
-			if err != nil {
+			if err := click(1, 0); err != nil {
 				return err
 			}
 			if err := wait(fmt.Sprintf("primary tray click visible=%v", visible), func() bool {
@@ -87,9 +106,8 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 	// desktop method directly would miss an item bound to the wrong action.
 	mygo.RunOnMain(func() {
 		menu.openSettings, menu.seen = true, false
-		err = clickMenuButton(desktop, 3, 0)
 	})
-	if err != nil {
+	if err := click(3, 0); err != nil {
 		return err
 	}
 	return wait("rebuilt status menu opens focused settings", func() bool {
@@ -164,22 +182,10 @@ func (m *menuObservation) stop() {
 	m.observer.Send(objc.RegisterName("release"))
 }
 
-// Post into NSApplication's queue so currentEvent carries the real button
-// and modifier mask when MyGo dispatches the status item's action.
-func clickMenuButton(desktop *darwinDesktop, down, flags uint) error {
-	button := visibleMenuButton()
-	if button == 0 || desktop.tray == nil {
-		return fmt.Errorf("missing visible menu button")
-	}
-	bounds := desktop.tray.Bounds()
-	if bounds.Width < 1 || bounds.Height < 1 {
-		return fmt.Errorf("empty menu button")
-	}
-	return appKitClick(button.Send(objc.RegisterName("window")), appKitPoint{float64(bounds.Width) / 2, float64(bounds.Height) / 2}, down, flags, true)
-}
-
 type appKitPoint struct{ X, Y float64 }
 
+// Post into NSApplication's queue so currentEvent carries the real button
+// and modifier mask when MyGo dispatches the status item's action.
 func appKitClick(win objc.ID, p appKitPoint, down, flags uint, enqueue bool) error {
 	signature := objc.RegisterName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:")
 	var mouse func(objc.ID, objc.SEL, uint, appKitPoint, uint, float64, int, objc.ID, int, int, float32) objc.ID
