@@ -98,6 +98,20 @@ class NativeWaylandGuards(unittest.TestCase):
         startup.Atspi.get_desktop.assert_not_called()
         startup.Atspi.init.assert_not_called()
 
+    def test_native_history_observer_disables_child_caching_before_enumeration(self):
+        startup = self.load_startup()
+        desktop = startup.Atspi.get_desktop.return_value
+        app = mock.Mock()
+        def child_count():
+            desktop.set_cache_mask.assert_called_once_with(startup.Atspi.Cache.NONE)
+            desktop.clear_cache.assert_called_once_with()
+            return 1
+        desktop.get_child_count.side_effect = child_count
+        desktop.get_child_at_index.return_value = app
+        startup.connect_accessibility(live_tree=True)
+        app.set_cache_mask.assert_called_once_with(startup.Atspi.Cache.NONE)
+        app.clear_cache.assert_called_once_with()
+
     def test_cold_observer_requires_real_history_and_hides_once(self):
         startup = self.load_startup()
         trace = startup.FIXTURE / "dzc-desktop-startup.log"
@@ -109,6 +123,7 @@ class NativeWaylandGuards(unittest.TestCase):
         startup.mapped_layers = mock.Mock(return_value=[])
         startup.visible_control = mock.Mock(return_value=None)
         self.assertEqual(startup.observe_and_hide_native("pointer"), (original, 0, 0))
+        startup.connect_accessibility.assert_called_once_with(live_tree=True)
         startup.activate_mapped_native.assert_called_once_with(None, "Hide", trace, "pointer")
         startup.visible_control.assert_called_once_with(startup.MARKER)
         startup.history_surface.assert_called_once_with(trace)

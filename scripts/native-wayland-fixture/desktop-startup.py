@@ -168,10 +168,21 @@ def history_surface(log):
     return None
 
 
-def connect_accessibility():
+def connect_accessibility(*, live_tree=False):
     Atspi.init()
-    if Atspi.get_desktop(0) is None:
+    desktop = Atspi.get_desktop(0)
+    if desktop is None:
         raise RuntimeError("The private accessibility registry is unavailable")
+    if live_tree:
+        # GTK removes the last visible layer on Hide and reuses its renderer.
+        # libatspi can dispose the cached application on a child removal.
+        # Disable caching *before* requesting children, including on the
+        # registry root. Clearing an already disposed app cannot revive it.
+        desktop.set_cache_mask(Atspi.Cache.NONE)
+        desktop.clear_cache()
+        for app in children(desktop):
+            app.set_cache_mask(Atspi.Cache.NONE)
+            app.clear_cache()
 
 
 def wait(process, condition, description, *, accessibility=True):
@@ -1710,7 +1721,7 @@ def observe_cold_history(trace, resident, executable):
 
 def observe_and_hide_native(pointer):
     trace = FIXTURE / "dzc-desktop-startup.log"
-    connect_accessibility()
+    connect_accessibility(live_tree=True)
     cold = observe_cold_history(trace, None, "dzc-desktop")
     activate_mapped_native(None, "Hide", trace, pointer)
     wait(None, lambda: main_window() is None and not mapped_layers(trace) and visible_control(MARKER) is None,
@@ -1972,7 +1983,7 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 if native_history:
                     if first_reopen:
                         wait_for_native_frame(resident, trace, description)
-                        connect_accessibility()
+                        connect_accessibility(live_tree=True)
                     else:
                         wait(resident, lambda: native_history_mapped(trace), description, accessibility=False)
                 return wait(resident, lambda: history_surface(trace), description)
