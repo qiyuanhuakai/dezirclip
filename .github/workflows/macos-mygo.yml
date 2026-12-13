@@ -14,6 +14,10 @@ on:
       - 'crates/**'
       - 'Cargo.lock'
 
+concurrency:
+  group: mygo-macos-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
 permissions:
   contents: read
 

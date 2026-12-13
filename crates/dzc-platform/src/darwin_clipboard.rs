@@ -44,7 +44,7 @@ impl MainThreadClipboard {
 
     /// The ownership count returned by clearContents identifies this write,
     /// even if a different process takes the pasteboard again immediately.
-    pub fn write_text_owned(&mut self, text: &str) -> io::Result<isize> {
+    pub fn write_text_owned(&self, text: &str) -> io::Result<isize> {
         autoreleasepool(|_| {
             let count = self.pasteboard.clearContents();
             let value = NSString::from_str(text);

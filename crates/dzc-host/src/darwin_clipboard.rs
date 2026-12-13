@@ -107,7 +107,9 @@ impl DarwinClipboardPump {
 
 impl HostActions for ClipboardActions {
     fn platform_capabilities(&self) -> Value {
-        json!({"native_text_clipboard": true})
+        json!({"native_text_clipboard": true, "native_html_clipboard": true,
+            "native_png_clipboard": true, "native_file_urls": true,
+            "window_bound_paste": self.can_paste()})
     }
 
     fn can_copy(&self) -> bool {

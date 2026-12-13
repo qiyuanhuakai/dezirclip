@@ -173,7 +173,8 @@ function assertReleaseSourceRouting(workflow) {
   const desktopUpload = releaseJob(workflow, "upload-desktop");
   assert.match(desktopUpload, /^    if: github\.event_name == 'push'$/m);
   assert.deepEqual(releaseJobNeeds(desktopUpload).jobs.sort(),
-    ["create-release", "publish-desktop", "publish-desktop-windows-arm64", "publish-desktop-windows-x64"]);
+    ["create-release", "publish-desktop", "publish-desktop-windows-arm64", "publish-desktop-windows-x64", "publish-macos"]);
+  assert.match(releaseJob(workflow, "publish-macos"), /uses: \.\/\.github\/workflows\/macos-mygo\.yml/);
   const publishedSeal = releaseJob(workflow, "verify-published-seal");
   const review = releaseJob(workflow, "review-dual-seal");
   const recover = releaseJob(workflow, "recover-dual-release");
@@ -414,6 +415,8 @@ test("release source routing rejects tag mismatch, lost recovery identity or ret
       needs => needs.filter(job => job !== "verify-published-seal"))],
     ["explicit Windows ARM64 replay bypasses seal verification", value => value.replace(
       "|| needs.verify-published-seal.result == 'success'", "|| true")],
+    ["loses the macOS upload prerequisite", value => changeReleaseJobNeeds(value, "upload-desktop",
+      needs => needs.filter(name => name !== "publish-macos"))],
     ["loses the Windows ARM64 upload prerequisite", value => changeReleaseJobNeeds(value, "upload-desktop",
       needs => needs.filter(job => job !== "publish-desktop-windows-arm64"))],
     ["candidate read permission elevated", value => value.replace("      contents: read\n      actions: read\n    uses: ./.github/workflows/ci.yml", "      contents: write\n      actions: read\n    uses: ./.github/workflows/ci.yml")],
