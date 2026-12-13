@@ -245,6 +245,30 @@ impl Host {
         self.history.privacy().check_read(&permit,crate::router::now_ms()?).map_err(denied)?;
         self.authorized_snapshot(session,&permit,&crate::desktop::entry(row,true))
     }
+    #[cfg(target_os = "macos")]
+    fn prepare_darwin_target(&self, session: &Session) -> Result<dzc_platform::darwin_paste::PasteTarget, WireErrorCode> {
+        session.require(Permission::ClipboardPaste)?;
+        session.darwin_target.lock().map_err(|_| WireErrorCode::Unavailable)?
+            .take().filter(|target| target.restore()).ok_or(WireErrorCode::Unavailable)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn darwin_emoji(&self, session: &Session, request: WindowEmojiParams) -> Result<Value, WireErrorCode> {
+        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
+        session.require(Permission::ClipboardCopy)?;
+        if request.kind != "text" { return Err(WireErrorCode::UnsupportedCapability); }
+        let target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
+        let privacy = self.history.privacy();
+        let permit = privacy.authorize_read(PrivacyAccessIntent::GeneratedCopy, SensitiveAccess::Denied,
+            Some(request.expected_epoch), crate::router::now_ms()?).map_err(denied)?;
+        self.copy_payload(ClipboardPayload::Text(request.content))?;
+        if let Some(target) = target {
+            privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
+            self.actions.paste_to(target)?;
+        }
+        encoded(OperationResult { performed: true })
+    }
+
     pub(crate) fn desktop_copy(&self,session:&Session,parameters:Value)->Result<Value,WireErrorCode> {
         let request:DesktopCopyParams=serde_json::from_value(parameters).map_err(|_|WireErrorCode::InvalidRequest)?;
         self.desktop_copy_impl(session, request, #[cfg(any(target_os = "linux", target_os = "windows"))] None, None)
@@ -537,6 +561,8 @@ impl Host {
         let use_bound_target = false;
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let use_bound_target = bound.is_some();
+        #[cfg(target_os="macos")]
+        let darwin_target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
         let paste_target = if use_bound_target { None } else { self.prepare_desktop_paste(request.paste, request.expected_paste_target.as_ref())? };
         let now=crate::router::now_ms()?;
         let generated=request.derived_text.is_some() || request.image_as_base64.unwrap_or(false) || derived.is_some();
@@ -603,6 +629,11 @@ impl Host {
             } else { false };
             #[cfg(not(any(target_os = "linux", target_os = "windows")))]
             let sent = false;
+            #[cfg(target_os="macos")]
+            let sent = if let Some(target) = darwin_target {
+                self.actions.paste_to(target)?;
+                true
+            } else { sent };
             if !sent {
                 if let Some(target) = paste_target { target.send()?; } else { self.actions.paste()?; }
             }

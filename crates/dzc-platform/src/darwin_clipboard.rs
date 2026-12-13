@@ -4,11 +4,15 @@ use dzc_core::{
         CaptureData, CaptureFailure, CaptureReadRequest, CaptureReader, CaptureStage,
         PrivacyHintAvailability, PrivacyPreflight,
     },
-    ports::PrivacyHint,
+    ports::{ClipboardPayload, PrivacyHint},
 };
 use objc2::rc::{Retained, autoreleasepool};
+use objc2::runtime::ProtocolObject;
 use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
-use objc2_foundation::NSString;
+use objc2_app_kit::{
+    NSPasteboardTypeFileURL, NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardWriting,
+};
+use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 use std::{io, marker::PhantomData, rc::Rc};
 
 pub struct MainThreadClipboard {
@@ -55,6 +59,62 @@ impl MainThreadClipboard {
         })
     }
 
+    pub fn write_payload(&mut self, payload: &ClipboardPayload) -> io::Result<isize> {
+        autoreleasepool(|_| {
+            let board = &self.pasteboard;
+            let failed = || io::Error::other("pasteboard write failed");
+            let count = match payload {
+                ClipboardPayload::Text(text) => return self.write_text_owned(text),
+                ClipboardPayload::Html { html, text } => {
+                    let count = self.write_text_owned(text)?;
+                    if !board.setData_forType(Some(&NSData::with_bytes(html.as_bytes())), unsafe {
+                        NSPasteboardTypeHTML
+                    }) {
+                        return Err(failed());
+                    }
+                    count
+                }
+                ClipboardPayload::Image { bytes, mime } => {
+                    let kind = match mime.as_str() {
+                        "image/png" => "public.png",
+                        "image/jpeg" => "public.jpeg",
+                        "image/tiff" => "public.tiff",
+                        _ => return Err(io::ErrorKind::Unsupported.into()),
+                    };
+                    let count = board.clearContents();
+                    if !board.setData_forType(
+                        Some(&NSData::with_bytes(bytes)),
+                        &NSString::from_str(kind),
+                    ) {
+                        return Err(failed());
+                    }
+                    count
+                }
+                ClipboardPayload::Files(files)
+                    if !files.is_empty()
+                        && files.iter().all(|p| std::path::Path::new(p).is_absolute()) =>
+                {
+                    let urls: Vec<_> = files
+                        .iter()
+                        .map(|p| NSURL::fileURLWithPath(&NSString::from_str(p)))
+                        .collect();
+                    let objects: Vec<&ProtocolObject<dyn NSPasteboardWriting>> = urls
+                        .iter()
+                        .map(|url| ProtocolObject::from_ref(&**url))
+                        .collect();
+                    let count = board.clearContents();
+                    if !board.writeObjects(&NSArray::from_slice(&objects)) {
+                        return Err(failed());
+                    }
+                    count
+                }
+                // Private native leases require revocable exports.
+                _ => return Err(io::ErrorKind::Unsupported.into()),
+            };
+            Ok(count)
+        })
+    }
+
     pub fn read_text(&mut self) -> io::Result<String> {
         autoreleasepool(|_| {
             self.pasteboard
@@ -71,6 +131,9 @@ impl MainThreadClipboard {
             clipboard: self,
             change_count,
             readable: false,
+            files: false,
+            png: false,
+            html: false,
         }
     }
 }
@@ -79,6 +142,9 @@ pub struct DarwinTextReader<'a> {
     clipboard: &'a MainThreadClipboard,
     change_count: isize,
     readable: bool,
+    files: bool,
+    png: bool,
+    html: bool,
 }
 
 impl CaptureReader for DarwinTextReader<'_> {
@@ -93,7 +159,9 @@ impl CaptureReader for DarwinTextReader<'_> {
             };
             let mut hints = Vec::new();
             let mut has_text = false;
-            let mut has_file = false;
+            self.files = false;
+            self.png = false;
+            self.html = false;
             let text_type = unsafe { NSPasteboardTypeString }.to_string();
             for format in types.iter() {
                 let format = format.to_string();
@@ -106,11 +174,13 @@ impl CaptureReader for DarwinTextReader<'_> {
                     | "de.petermaurer.TransientPasteboardType"
                     | "com.typeit4me.clipping"
                     | "Pasteboard generator type" => hints.push(PrivacyHint::ExcludeFromHistory),
-                    "public.file-url" => has_file = true,
+                    "public.file-url" => self.files = true,
+                    "public.png" => self.png = true,
+                    "public.html" => self.html = true,
                     _ => has_text |= format == text_type,
                 }
             }
-            self.readable = has_text && !has_file && hints.is_empty();
+            self.readable = (has_text || self.files || self.png) && hints.is_empty();
             Ok(PrivacyPreflight {
                 hints,
                 availability: PrivacyHintAvailability::Checked,
@@ -123,13 +193,59 @@ impl CaptureReader for DarwinTextReader<'_> {
         Some(self.clipboard.change_count() as u64)
     }
 
-    fn read(&mut self, _: CaptureReadRequest) -> Result<Option<CaptureData>, CaptureFailure> {
+    fn read(&mut self, request: CaptureReadRequest) -> Result<Option<CaptureData>, CaptureFailure> {
         if !self.readable {
             return Ok(None);
         }
         autoreleasepool(|_| {
             if self.clipboard.pasteboard.changeCount() != self.change_count {
                 return Err(selection_changed());
+            }
+            if self.files {
+                if !request.files {
+                    return Ok(None);
+                }
+                let Some(items) = self.clipboard.pasteboard.pasteboardItems() else {
+                    return Ok(None);
+                };
+                if items.len() > 1024 {
+                    return Ok(None);
+                }
+                let mut paths = Vec::new();
+                for item in items.iter() {
+                    let Some(raw) = item.stringForType(unsafe { NSPasteboardTypeFileURL }) else {
+                        return Ok(None);
+                    };
+                    let Some(url) = NSURL::URLWithString(&raw).filter(|url| url.isFileURL()) else {
+                        return Ok(None);
+                    };
+                    let Some(path) = url.path() else {
+                        return Ok(None);
+                    };
+                    paths.push(path.to_string());
+                }
+                if self.selection_id() != Some(self.change_count as u64) {
+                    return Err(selection_changed());
+                }
+                return Ok((!paths.is_empty()).then_some(CaptureData::Files(paths)));
+            }
+            if self.png {
+                if let Some(data) = self
+                    .clipboard
+                    .pasteboard
+                    .dataForType(unsafe { NSPasteboardTypePNG })
+                {
+                    if self.selection_id() != Some(self.change_count as u64) {
+                        return Err(selection_changed());
+                    }
+                    if data.length() > 32 * 1024 * 1024 {
+                        return Ok(None);
+                    }
+                    return Ok(Some(CaptureData::EncodedImage {
+                        bytes: data.to_vec(),
+                        mime: "image/png".into(),
+                    }));
+                }
             }
             let Some(text) = self
                 .clipboard
@@ -146,6 +262,25 @@ impl CaptureReader for DarwinTextReader<'_> {
                     stage: CaptureStage::Read,
                     code: "ClipboardTextTooLarge".into(),
                 });
+            }
+            if self.html && request.rich_text {
+                if let Some(data) = self
+                    .clipboard
+                    .pasteboard
+                    .dataForType(unsafe { NSPasteboardTypeHTML })
+                {
+                    if self.selection_id() != Some(self.change_count as u64) {
+                        return Err(selection_changed());
+                    }
+                    if data.length() <= 10 * 1024 * 1024 {
+                        if let Ok(html) = String::from_utf8(data.to_vec()) {
+                            return Ok(Some(CaptureData::RichText {
+                                text: text.to_string(),
+                                html,
+                            }));
+                        }
+                    }
+                }
             }
             Ok(Some(CaptureData::Text(text.to_string())))
         })

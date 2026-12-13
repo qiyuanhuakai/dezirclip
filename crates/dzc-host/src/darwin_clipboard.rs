@@ -14,22 +14,27 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-struct WriteText {
-    text: String,
+enum Operation {
+    Copy(ClipboardPayload),
+    Paste(dzc_platform::darwin_paste::PasteTarget),
+}
+
+struct ClipboardRequest {
+    operation: Operation,
     completed: reply::SyncSender<Result<(), WireErrorCode>>,
 }
 
 struct ClipboardActions {
-    writes: mpsc::Sender<WriteText>,
+    writes: mpsc::Sender<ClipboardRequest>,
     main_thread: ThreadId,
     privacy_epoch: Arc<AtomicU64>,
 }
 
 /// Owns the pasteboard on the process main thread while Host workers send it
-/// text copies. Keep polling during Host shutdown until admitted work drains.
+/// clipboard operations. Keep polling during Host shutdown until admitted work drains.
 pub struct DarwinClipboardPump {
     clipboard: MainThreadClipboard,
-    writes: mpsc::Receiver<WriteText>,
+    writes: mpsc::Receiver<ClipboardRequest>,
     owned_selection: Option<isize>,
     privacy_epoch: Arc<AtomicU64>,
 }
@@ -75,11 +80,26 @@ impl DarwinClipboardPump {
         let Some(write) = self.writes.recv().await else {
             return false;
         };
-        let result = self
-            .clipboard
-            .write_text_owned(&write.text)
-            .map(|selection| self.owned_selection = Some(selection))
-            .map_err(|_| WireErrorCode::Unavailable);
+        let result = match write.operation {
+            Operation::Copy(payload) => self
+                .clipboard
+                .write_payload(&payload)
+                .map(|selection| self.owned_selection = Some(selection))
+                .map_err(|err| {
+                    if err.kind() == io::ErrorKind::Unsupported {
+                        WireErrorCode::UnsupportedCapability
+                    } else {
+                        WireErrorCode::Unavailable
+                    }
+                }),
+            Operation::Paste(target) => {
+                if self.owns_selection(self.clipboard.change_count()) && target.send() {
+                    Ok(())
+                } else {
+                    Err(WireErrorCode::Unavailable)
+                }
+            }
+        };
         let _ = write.completed.send(result);
         true
     }
@@ -95,25 +115,23 @@ impl HostActions for ClipboardActions {
     }
 
     fn copy(&self, payload: ClipboardPayload) -> Result<(), WireErrorCode> {
-        let ClipboardPayload::Text(text) = payload else {
-            return Err(WireErrorCode::UnsupportedCapability);
-        };
-        if thread::current().id() == self.main_thread {
-            return Err(WireErrorCode::Unavailable);
-        }
-        let (completed, result) = reply::sync_channel(1);
-        self.writes
-            .try_send(WriteText { text, completed })
-            .map_err(|_| WireErrorCode::Unavailable)?;
-        result.recv().map_err(|_| WireErrorCode::Unavailable)?
+        self.dispatch(Operation::Copy(payload))
     }
 
     fn can_paste(&self) -> bool {
-        false
+        dzc_platform::darwin_paste::permitted()
     }
 
     fn paste(&self) -> Result<(), WireErrorCode> {
-        Err(WireErrorCode::UnsupportedCapability)
+        // Darwin never sends unbound input to an arbitrary foreground process.
+        Err(WireErrorCode::PermissionDenied)
+    }
+
+    fn paste_to(
+        &self,
+        target: dzc_platform::darwin_paste::PasteTarget,
+    ) -> Result<(), WireErrorCode> {
+        self.dispatch(Operation::Paste(target))
     }
 
     fn privacy_changed(&self, snapshot: &RuntimeSnapshot) {
@@ -127,5 +145,21 @@ impl HostActions for ClipboardActions {
 
     fn revoke_private_exports(&self) -> Result<(), WireErrorCode> {
         Ok(())
+    }
+}
+
+impl ClipboardActions {
+    fn dispatch(&self, operation: Operation) -> Result<(), WireErrorCode> {
+        if thread::current().id() == self.main_thread {
+            return Err(WireErrorCode::Unavailable);
+        }
+        let (completed, result) = reply::sync_channel(1);
+        self.writes
+            .try_send(ClipboardRequest {
+                operation,
+                completed,
+            })
+            .map_err(|_| WireErrorCode::Unavailable)?;
+        result.recv().map_err(|_| WireErrorCode::Unavailable)?
     }
 }

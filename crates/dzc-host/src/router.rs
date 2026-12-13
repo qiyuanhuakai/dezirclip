@@ -16,6 +16,10 @@ pub trait HostActions: Send + Sync {
     fn copy(&self, payload: dzc_core::ports::ClipboardPayload) -> Result<(), WireErrorCode>;
     fn can_paste(&self) -> bool;
     fn paste(&self) -> Result<(), WireErrorCode>;
+    #[cfg(target_os = "macos")]
+    fn paste_to(&self, _target: dzc_platform::darwin_paste::PasteTarget) -> Result<(),WireErrorCode> {
+        Err(WireErrorCode::UnsupportedCapability)
+    }
     fn supports_windows_bound_paste(&self) -> bool { false }
     fn prepare_windows_paste(&self, _target: &WindowsPasteTarget) -> Result<Box<dyn PreparedPaste>, WireErrorCode> {
         Err(WireErrorCode::UnsupportedCapability)
@@ -386,6 +390,7 @@ impl Host {
         let can = |permission| session.permissions().contains(&permission);
         if can(Permission::HistoryBody) { methods.push("history.get"); }
         if can(Permission::ClipboardCopy) && self.actions.can_copy() { methods.extend(["clipboard.copy", "surface.copy"]); }
+        #[cfg(not(target_os = "macos"))]
         if can(Permission::ClipboardPaste) && self.actions.can_copy() && self.actions.can_paste() { methods.push("surface.paste"); }
         if can(Permission::PrivacyWrite) {
             methods.extend(["privacy.set", "privacy.toggle"]);
@@ -463,6 +468,13 @@ impl Host {
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardCopy) && self.can_record_without_clipboard() {
                     methods.extend(["desktop.files.import", "desktop.clipboard.import.begin", "desktop.clipboard.import.finish"]);
+                }
+                #[cfg(target_os = "macos")]
+                if self.actions.can_copy() {
+                    methods.push("desktop.window.emoji");
+                    if can(Permission::ClipboardPaste) && self.actions.can_paste() {
+                        methods.extend(["desktop.window.target", "desktop.window.paste"]);
+                    }
                 }
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
@@ -584,7 +596,7 @@ impl Host {
         self.synchronize_privacy()?;
         if self.is_stopping() && !matches!(request.method, Method::ServiceStatus | Method::Health | Method::ServiceStop | Method::ServiceHandoff) { return Err(WireErrorCode::Busy); }
         // Keep another IPC writer from replacing the clipboard between copy and input.
-        let _delivery = if matches!(request.method, Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopQuickPaste | Method::DesktopQueueNext |
+        let _delivery = if (cfg!(target_os="macos") && request.method==Method::DesktopWindowEmoji) || matches!(request.method, Method::DesktopWindowPaste | Method::DesktopWindowPasteCurrent | Method::DesktopQuickPaste | Method::DesktopQueueNext |
             Method::DesktopClipboardCopy | Method::DesktopClipboardTransformCopy | Method::DesktopClipboardQrCopy | Method::DesktopClipboardOcrCopy |
             Method::DesktopSurfaceCopy | Method::SurfaceCopy | Method::ClipboardCopy |
             Method::SurfacePaste | Method::DesktopFilesDrop | Method::DesktopFilesImport | Method::DesktopScreenFinish | Method::DesktopScreenSave |
@@ -947,6 +959,24 @@ impl Host {
             Method::DesktopWindowEmoji | Method::DesktopWindowEmojiOffer => self.send_window_emoji(session, params(request.params)?, request.method == Method::DesktopWindowEmojiOffer),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopWindowTarget => self.remember_window_target(session, request.params),
+            #[cfg(target_os = "macos")]
+            Method::DesktopWindowTarget => {
+                self.desktop_permission(session,self.instance_id())?;
+                session.require(Permission::ClipboardPaste)?;
+                let _:WindowTargetParams=params(request.params)?;
+                let launcher=session.peer.as_ref().and_then(|p|p.pid()).ok_or(WireErrorCode::PermissionDenied)?;
+                let mut slot=session.darwin_target.lock().map_err(|_|WireErrorCode::Unavailable)?;
+                *slot=dzc_platform::darwin_paste::PasteTarget::capture(launcher);
+                result("OperationResult", OperationResult { performed: slot.is_some() })
+            }
+            #[cfg(target_os = "macos")]
+            Method::DesktopWindowPaste => {
+                let request:DesktopCopyParams=params(request.params)?;
+                if !request.paste || request.id==0 {return Err(WireErrorCode::InvalidRequest);}
+                self.desktop_copy(session,serde_json::to_value(request).map_err(|_|WireErrorCode::InvalidRequest)?)
+            }
+            #[cfg(target_os = "macos")]
+            Method::DesktopWindowEmoji => self.darwin_emoji(session,params(request.params)?),
             Method::DesktopWindowResize => {
                 let input: WindowSizeParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -1008,6 +1038,8 @@ impl Host {
             Method::ClipboardCopy | Method::SurfaceCopy | Method::SurfacePaste => {
                 session.require(Permission::ClipboardCopy)?;
                 if !self.actions.can_copy() { return Err(WireErrorCode::Unavailable); }
+                #[cfg(target_os = "macos")]
+                if request.method == Method::SurfacePaste {return Err(WireErrorCode::UnsupportedCapability);}
                 if request.method == Method::SurfacePaste { session.require(Permission::ClipboardPaste)?; if !self.actions.can_paste() { return Err(WireErrorCode::Unavailable); } }
                 let request_body: ClipboardCopyParams = params(request.params)?;
                 if request_body.id<0 && request_body.service_instance_id.as_deref()!=Some(self.instance.as_str()) {return Err(WireErrorCode::PrivacyBlocked);}
