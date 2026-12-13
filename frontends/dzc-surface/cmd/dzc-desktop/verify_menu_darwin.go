@@ -83,7 +83,18 @@ func verifyMenuBar(ctx context.Context, desktop *darwinDesktop, state protocol.R
 	if err := toggleHistory(); err != nil {
 		return err
 	}
-	return nil
+	// Use the rebuilt status item and its real Settings target. Calling the
+	// desktop method directly would miss an item bound to the wrong action.
+	mygo.RunOnMain(func() {
+		menu.openSettings, menu.seen = true, false
+		err = clickMenuButton(desktop, 3, 0)
+	})
+	if err != nil {
+		return err
+	}
+	return wait("rebuilt status menu opens focused settings", func() bool {
+		return menu.seen && n.window.IsVisible() && n.window.IsFocused() && n.showSettings && n.settingsUI != nil && n.resume == 0
+	})
 }
 
 // AppKit retains retired status windows during menu bar animations. A
@@ -103,13 +114,14 @@ func visibleMenuButton() objc.ID {
 	return 0
 }
 
-// The test only observes menus in this process. Cancel the nested AppKit
-// tracking loop without clicking an action or sending system-wide input.
+// Observe only menus in this process. Cancel AppKit tracking on its next
+// turn. Only the last menu should dispatch a command, after checking labels.
 type menuObservation struct {
-	observer objc.ID
-	center   objc.ID
-	seen     bool
-	labels   [5]string
+	observer     objc.ID
+	center       objc.ID
+	seen         bool
+	openSettings bool
+	labels       [5]string
 }
 
 func (m *menuObservation) start() error {
@@ -132,6 +144,10 @@ func (m *menuObservation) start() error {
 				}
 			}
 			m.seen = true
+			if m.openSettings {
+				m.openSettings = false
+				menu.Send(objc.RegisterName("performActionForItemAtIndex:"), 1)
+			}
 		},
 	}})
 	if err != nil {

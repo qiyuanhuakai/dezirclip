@@ -321,13 +321,6 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err := verifyMenuBar(ctx, desktop, state, wait); err != nil {
 		return err
 	}
-	// Exercise the menu action while the history window is already visible.
-	mygo.RunOnMain(desktop.openSettingsWindow)
-	if err := wait("menu bar opens settings", func() bool {
-		return n.window.IsVisible() && n.window.IsFocused() && n.showSettings && n.settingsUI != nil && n.resume == 0
-	}); err != nil {
-		return err
-	}
 	for _, id := range []string{"general", "clipboard", "appearance", "applications", "data", "tools", "privacy", "about"} {
 		mygo.RunOnMain(func() {
 			if n.settingsWide {
@@ -381,6 +374,28 @@ func verifyQuickLayouts(ctx context.Context, n *nativeMain, epoch uint64, wait f
 			return hasGlassMaterial(window)
 		}); err != nil {
 			return err
+		}
+		if layout == "list" {
+			// The search field is the first row below the 12-point inset.
+			var clickErr error
+			mygo.RunOnMain(func() {
+				w := panel()
+				if w == nil {
+					clickErr = fmt.Errorf("quick paste list closed before search")
+					return
+				}
+				width, height := w.ContentSize()
+				clickErr = appKitClick(objc.ID(w.NativeHandle()), appKitPoint{float64(width) / 2, float64(height) - 28}, 1, 0, false)
+			})
+			if clickErr != nil {
+				return clickErr
+			}
+			if err := wait("quick paste search click takes keyboard focus", func() bool {
+				w := panel()
+				return w != nil && w.IsFocused()
+			}); err != nil {
+				return err
+			}
 		}
 		if err := n.shell.ShowQuickPaste(ctx); err != nil {
 			return err
