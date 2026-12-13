@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
@@ -75,16 +75,29 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		}
 		return protocol.DesktopEntry{}
 	}
-	if err := wait("history card action started", func() bool {
+	mygo.RunOnMain(func() {
+		n.setClipboardQuery(sample)
+		n.editQuery(false)
+	})
+	var selected int64
+	if err := wait("visible history card", func() bool {
 		entry := row()
-		if entry.Id == 0 || n.mutating || n.history.Reading() {
+		if entry.Id == 0 || n.history.Count() != 1 || n.mutating || n.history.Reading() || n.list.List == nil {
 			return false
 		}
-		n.actions.target.Invalidate()
-		n.rowAction(entry, n.history.Generation(), history.Paste)
-		return n.mutating
+		selected = entry.Id
+		return n.list.List.Bounds().H > 25 && n.list.List.ContentHeight() > 10
 	}); err != nil {
 		return err
+	}
+	// Dispatch only once, through the non-activating panel's AppKit content.
+	// A controller call alone would not catch hit-testing or gesture failures.
+	var clickErr error
+	mygo.RunOnMain(func() {
+		clickErr = clickFirstHistoryCard(n)
+	})
+	if clickErr != nil {
+		return clickErr
 	}
 	if err := wait("history card copy fallback without Accessibility", func() bool { return !n.mutating && n.notice == n.text("mac_manual_paste") }); err != nil {
 		return err
@@ -140,6 +153,26 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err := host.DismissQuickPaste(ctx, selection, false); err != nil {
 		return err
 	}
+	mygo.RunOnMain(func() {
+		n.setClipboardQuery("")
+		n.editQuery(false)
+	})
+	if err := wait("unfiltered history after card click", func() bool {
+		return n.history.Count() > 0 && !n.history.Reading() && n.history.Filter().Query == ""
+	}); err != nil {
+		return err
+	}
+	selection, err = host.BeginQuickPaste(ctx, selection.State)
+	if err != nil {
+		return err
+	}
+	if err := host.PasteQuickSelection(ctx, selection, selection.State, selected); err != nil {
+		return fmt.Errorf("quick selection: %w", err)
+	}
+	if err := host.PasteQuickSelection(ctx, selection, selection.State, selected); err == nil {
+		return fmt.Errorf("quick selection reused a consumed ticket")
+	}
+	fmt.Println("verified quick selection and rejection of a reused ticket")
 	if err := n.shell.ShowQuickPaste(ctx); err != nil {
 		return err
 	}
@@ -458,5 +491,39 @@ func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.Runtim
 		return err
 	}
 	fmt.Println("verified sequential capture, unbound target rejection and queue clearing")
+	return nil
+}
+
+// AppKit coordinates use the bottom left of this window. There is no
+// CGEventPost, cursor movement or Accessibility grant in this test.
+func clickFirstHistoryCard(n *nativeMain) error {
+	if !n.shell.passivePointer || n.list.List == nil {
+		return fmt.Errorf("non-activating history panel not ready")
+	}
+	list := n.list.List.Bounds()
+	if list.W <= 0 || list.H < 25 {
+		return fmt.Errorf("history card has no visible bounds")
+	}
+	win := objc.ID(n.window.NativeHandle())
+	_, height := n.window.ContentSize()
+	type point struct{ X, Y float64 }
+	p := point{float64(list.X + list.W/2), float64(height) - float64(list.Y+22)}
+	signature := objc.RegisterName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:")
+	var mouse func(objc.ID, objc.SEL, uint, point, uint, float64, int, objc.ID, int, int, float32) objc.ID
+	fn, err := purego.Dlsym(purego.RTLD_DEFAULT, "objc_msgSend")
+	if err != nil {
+		return err
+	}
+	purego.RegisterFunc(&mouse, fn)
+	events := objc.ID(objc.GetClass("NSEvent"))
+	number := int(win.Send(objc.RegisterName("windowNumber")))
+	for _, kind := range []uint{1, 2} {
+		event := mouse(events, signature, kind, p, 0, 0, number, 0, 0, 1, 1)
+		if event == 0 {
+			return fmt.Errorf("cannot construct AppKit history click")
+		}
+		win.Send(objc.RegisterName("sendEvent:"), event)
+	}
+	fmt.Println("dispatched AppKit mouse down and up to the first history card")
 	return nil
 }

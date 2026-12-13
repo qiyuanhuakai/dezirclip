@@ -746,6 +746,7 @@ export const tw = {
         capture_now: "立即截圖",
         capture_region_now: "區域截圖",
         capture_full_now: "全螢幕截圖",
+        mac_source_exclusion_hint: "macOS 無法可靠確認剪貼簿來源。只要此清單不為空，自動記錄就會暫停。清空清單並移開焦點可恢復記錄。",
         mac_capture_failed: "截圖失敗，請檢查系統設定中「螢幕錄製」的權限。",
         mac_accessibility: "輔助使用",
         mac_manual_paste: "已複製，請按 ⌘V 貼上",

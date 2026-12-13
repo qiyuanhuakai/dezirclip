@@ -747,6 +747,7 @@ export const en = {
         capture_now: "Capture Now",
         capture_region_now: "Region Capture",
         capture_full_now: "Full Screen Capture",
+        mac_source_exclusion_hint: "macOS cannot reliably identify which app wrote to the clipboard. Any entry in this list pauses automatic capture. Clear the list and leave the field to resume.",
         mac_capture_failed: "Could not capture the screen. Check Screen Recording permission in System Settings.",
         mac_accessibility: "Accessibility",
         mac_manual_paste: "Copied. Press ⌘V to paste.",
