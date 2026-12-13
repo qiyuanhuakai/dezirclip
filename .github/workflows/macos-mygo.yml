@@ -39,8 +39,8 @@ jobs:
           codesign --verify --strict --deep DezirClip.app
           bin=DezirClip.app/Contents/MacOS/DezirClip
           "$bin" --build-info
-          "$bin" --verify-bundle
-          open -n DezirClip.app --stderr "$RUNNER_TEMP/app-err"
+          env -u GITHUB_ACTIONS "$bin" --verify-bundle
+          open -n --stderr "$RUNNER_TEMP/app-err" DezirClip.app
           sleep 8
           cat "$RUNNER_TEMP/app-err"
           pgrep -x DezirClip
