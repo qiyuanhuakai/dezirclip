@@ -62,12 +62,12 @@ jobs:
 
       - name: Check for explicit prerelease review before sealing
         id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          policy="$(git for-each-ref --format='%(objecttype) %(contents:subject)' "refs/tags/$GITHUB_REF_NAME")"
-          review=false
-          if [[ "$GITHUB_REF_NAME" == *-* && "$policy" == "tag review-before-seal" ]]; then
-            review=true
+          review="$(node scripts/updater-release.mjs review-policy "$GITHUB_REF_NAME" "$GITHUB_SHA")"
+          if [[ "$review" == true ]]; then
             echo "Retain the verified prerelease draft for independent resume-dual-draft review." >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "review_before_seal=$review" >> "$GITHUB_OUTPUT"
@@ -429,8 +429,10 @@ jobs:
 
   # Installer checks consume their own platform's artifacts. The complete
   # inventory still depends on all three producer jobs.
+  # A skipped matrix retains its literal, unexpanded name on manual runs.
+  # Single-target jobs must remain identifiable even when skipped.
   publish-desktop-windows-x64:
-    name: Dual desktop release (${{ matrix.name }})
+    name: Dual desktop release (windows-x86_64)
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: *desktop_build_permissions
     runs-on: ${{ matrix.platform }}
@@ -445,7 +447,7 @@ jobs:
     steps: *desktop_build_steps
 
   publish-desktop-windows-arm64:
-    name: Dual desktop release (${{ matrix.name }})
+    name: Dual desktop release (windows-aarch64)
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'verify-release-builds')
     permissions: *desktop_build_permissions
     runs-on: ${{ matrix.platform }}

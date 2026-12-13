@@ -7,9 +7,30 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
 import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, sealedArmWindowsInstaller, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
-import { rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
+import { reviewBeforeSeal, rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
+
+test('review policy uses the pushed annotation even when checkout peels the local tag', () => {
+  const sha = 'a'.repeat(40);
+  const annotation = 'b'.repeat(40);
+  const remote = (tag, message) => ([command, path]) => {
+    assert.equal(command, 'api');
+    const commit = { type: 'commit', sha };
+    if (path === `repos/${repository}/git/ref/tags/${tag}`) {
+      return JSON.stringify({ object: message == null ? commit : { type: 'tag', sha: annotation } });
+    }
+    assert.equal(path, `repos/${repository}/git/tags/${annotation}`);
+    return JSON.stringify({ object: commit, message });
+  };
+  const preview = 'v1.2.3-beta.1';
+  const marker = 'review-before-seal';
+  assert.equal(reviewBeforeSeal(preview, sha, remote(preview, marker + '\n')), true);
+  assert.equal(reviewBeforeSeal(preview, sha, remote(preview, undefined)), false);
+  assert.equal(reviewBeforeSeal(preview, sha, remote(preview, marker + ' later')), false);
+  assert.equal(reviewBeforeSeal('v1.2.3', sha, remote('v1.2.3', marker)), false);
+  assert.throws(() => reviewBeforeSeal(preview, annotation, remote(preview, marker)), /tag changed/);
+});
 
 const gateNames = ['public_assets', 'appimage_updates', 'windows_upgrade', 'performance'];
 

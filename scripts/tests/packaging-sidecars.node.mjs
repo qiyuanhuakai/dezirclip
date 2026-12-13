@@ -117,8 +117,8 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(source, /inputs\.mode == 'verify-source-candidate'/);
   assert.match(source, /permissions:\n      contents: read\n      actions: read\n/);
   assert.match(source, /with:\n      mode: source-acceptance\n/);
-  assert.match(create, /git for-each-ref --format=.*objecttype.*contents:subject/);
-  assert.match(create, /tag review-before-seal/);
+  assert.match(create, /updater-release\.mjs review-policy "\$GITHUB_REF_NAME" "\$GITHUB_SHA"/);
+  assert.doesNotMatch(create, /git for-each-ref/);
   const seal = releaseJob(workflow, "seal-candidate");
   assert.match(seal, /needs\.create-release\.outputs\.review_before_seal == 'false'/);
   assert.match(seal, /!cancelled\(\) && github\.event_name == 'push'/);
@@ -142,6 +142,12 @@ function assertReleaseSourceRouting(workflow) {
   const desktopBuild = releaseJob(workflow, "publish-desktop");
   const winX64Build = releaseJob(workflow, "publish-desktop-windows-x64");
   const winArm64Build = releaseJob(workflow, "publish-desktop-windows-arm64");
+  // Manual recovery lists skipped jobs before matrix expansion. Duplicate
+  // raw names fail the same identity check as duplicate producer names.
+  const rawNames = [...workflow.matchAll(/^    name: (.+)$/gm)].map(match => match[1]);
+  assert.equal(new Set(rawNames).size, rawNames.length);
+  assert.match(winX64Build, /^    name: Dual desktop release \(windows-x86_64\)$/m);
+  assert.match(winArm64Build, /^    name: Dual desktop release \(windows-aarch64\)$/m);
   assert.match(desktopBuild, /^    steps: &desktop_build_steps$/m);
   for (const build of [winX64Build, winArm64Build]) {
     assert.match(build, /^    steps: \*desktop_build_steps$/m);

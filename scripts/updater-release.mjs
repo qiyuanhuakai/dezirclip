@@ -225,17 +225,29 @@ function githubClient(transport, paginateAssets = false) {
     return JSON.parse(transport(['api', `repos/${repository}/releases/assets/${asset.id}`,
       '-X', 'PATCH', '-f', `name=${name}`]));
   }
-  function releaseCommit(tag) {
+  function releaseTag(tag) {
     let object = api(`git/ref/tags/${encodeURIComponent(tag)}`).object;
+    let subject = '';
     for (let depth = 0; object.type === 'tag' && depth < 8; depth++) {
-      object = api(`git/tags/${object.sha}`).object;
+      const annotation = api(`git/tags/${object.sha}`);
+      if (depth === 0) subject = annotation.message?.split(/\r?\n/, 1)[0];
+      object = annotation.object;
     }
     if (object.type !== 'commit' || !/^[a-f0-9]{40}$/.test(object.sha)) {
       throw new Error('Release tag does not resolve to a Git commit');
     }
-    return object.sha;
+    return { commit: object.sha, subject };
   }
-  return { releaseByTag, downloadAsset, moveAsset, releaseCommit };
+  return { releaseByTag, downloadAsset, moveAsset, releaseTag, releaseCommit: tag => releaseTag(tag).commit };
+}
+
+// actions/checkout may re-fetch the local tag as a bare commit. Only the
+// remote tag object still carries the original review instruction.
+export function reviewBeforeSeal(tag, source, transport = gh) {
+  const version = parseVersion(tag);
+  const { commit, subject } = githubClient(transport).releaseTag(tag);
+  if (commit !== source) throw new Error('Release tag changed after the push');
+  return version.pre.length > 0 && subject === 'review-before-seal';
 }
 
 const publisherJobs = [
@@ -1854,6 +1866,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     parseVersion(version);
     if (!process.env.TAURI_SIGNING_PRIVATE_KEY) throw new Error('Release signing secret is not configured');
     console.log('Updater signing configuration is ready.');
+  } else if (mode === 'review-policy') {
+    console.log(reviewBeforeSeal(version, acceptancePath));
   } else if (mode === 'stage-desktop') {
     const rehearsalKey = process.env.DZC_REHEARSAL_KEY_PATH;
     if (rehearsalKey && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
