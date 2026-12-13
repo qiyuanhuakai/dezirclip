@@ -204,6 +204,14 @@ def wait(process, condition, description, *, accessibility=True):
     raise RuntimeError(f"{description}; visible controls: {controls[:50]}")
 
 
+def wait_for_tray(resident, tray_items, executable):
+    # This session-bus registration precedes the native pointer probe. A
+    # cache refresh in wait() would implicitly initialize libatspi here,
+    # even in the parent that must first observe the reopened window.
+    return wait(resident, lambda: tray_items, f"{executable} did not register with the test tray",
+                accessibility=False)
+
+
 def register_tray_host():
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     interface = "org.kde.StatusNotifierWatcher"
@@ -1710,11 +1718,30 @@ def observe_and_hide_native(pointer):
     return cold
 
 
+def wait_for_native_frame(resident, trace, description):
+    # GTK publishes/removes the transient probe asynchronously. Allow its
+    # registration events to drain before binding a new AT-SPI observer.
+    # Require a continuously mapped history, not a single committed frame.
+    since = None
+
+    def settled():
+        nonlocal since
+        if not native_history_mapped(trace):
+            since = None
+            return False
+        now = time.monotonic()
+        if since is None:
+            since = now
+        return now - since >= .25
+
+    wait(resident, settled, description, accessibility=False)
+
+
 def isolated_cold_history(resident, trace, pointer):
     # Closing the first GTK window can invalidate libatspi's application
     # cache for the entire observer process. Keep the same app, compositor,
     # registry and pointer alive. Only the observer exits after Hide.
-    wait(resident, lambda: native_history_mapped(trace), "Native history did not map", accessibility=False)
+    wait_for_native_frame(resident, trace, "Native history did not map")
     streams = pointer.stdin.fileno(), pointer.stdout.fileno()
     observation = subprocess.run(
         [sys.executable, __file__, "--observe-native-cold", *map(str, streams)],
@@ -1937,15 +1964,17 @@ def check_desktop(executable, pointer, portal, tray_items=None, *, scenario=None
                 return {"cold_settings": True, "resident_settings": True, "same_renderer": True}
 
             if tray_items is not None:
-                wait(resident, lambda: tray_items, f"{executable} did not register with the test tray")
+                wait_for_tray(resident, tray_items, executable)
 
             native_history = executable == "dzc-desktop" and scenario is None
 
             def presented_history(description, *, first_reopen=False):
                 if native_history:
-                    wait(resident, lambda: native_history_mapped(trace), description, accessibility=False)
                     if first_reopen:
+                        wait_for_native_frame(resident, trace, description)
                         connect_accessibility()
+                    else:
+                        wait(resident, lambda: native_history_mapped(trace), description, accessibility=False)
                 return wait(resident, lambda: history_surface(trace), description)
 
             follow_mouse = None

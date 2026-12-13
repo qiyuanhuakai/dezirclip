@@ -82,6 +82,22 @@ class NativeWaylandGuards(unittest.TestCase):
 
         return startup
 
+    def test_tray_registration_and_settling_do_not_attach_the_parent_observer(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        items = []
+        startup.time = mock.Mock()
+        startup.time.sleep.side_effect = lambda _: items.append("tray")
+        startup.time.monotonic.return_value = 0
+        self.assertEqual(startup.wait_for_tray(resident, items, "dzc-desktop"), ["tray"])
+        startup.native_history_mapped = mock.Mock(side_effect=[True, False, True, True, True])
+        startup.time.monotonic.side_effect = [0, 0, 0, .1, .2, .2, .3, .3, .5, .5]
+        startup.wait_for_native_frame(resident, "trace", "not mapped")
+        self.assertEqual(startup.native_history_mapped.call_count, 5)
+        startup.Atspi.get_desktop.assert_not_called()
+        startup.Atspi.init.assert_not_called()
+
     def test_cold_observer_requires_real_history_and_hides_once(self):
         startup = self.load_startup()
         trace = startup.FIXTURE / "dzc-desktop-startup.log"
