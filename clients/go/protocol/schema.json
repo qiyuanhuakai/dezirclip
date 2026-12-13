@@ -5338,7 +5338,7 @@
         },
         "id": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": -9007199254740991,
           "maximum": 9007199254740991,
           "x-wire-integer": "int64"
         },
@@ -5690,6 +5690,11 @@
           "maximum": 4294967295,
           "x-wire-integer": "uint32"
         },
+        "darwin": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
         "wayland": {
           "type": "string",
           "minLength": 36,
@@ -5707,6 +5712,11 @@
         {
           "required": [
             "x11"
+          ]
+        },
+        {
+          "required": [
+            "darwin"
           ]
         },
         {
@@ -5948,6 +5958,9 @@
           "$ref": "#/$defs/RuntimeState"
         },
         "foreground_copy": {
+          "type": "boolean"
+        },
+        "manual_copy": {
           "type": "boolean"
         }
       },

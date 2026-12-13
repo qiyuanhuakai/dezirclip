@@ -53,7 +53,7 @@ func TestNativeHistorySourceIconPaint(t *testing.T) {
 			setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 42, Timestamp: tc.timestamp, SourceApp: marker, Preview: "Fixture", Tags: tc.tags, ContentType: "text"}})
 			key := nativeCardKey{42, 17}
 			n.cardIcons.cache.Complete(n.cardIcons.cache.Begin(t.Context(), key), sourceIconBitmap())
-			v := ui.NewTester(n.view, 360, 440)
+			v := ui.NewTester(n.windowContent(), 360, 440)
 			count := sourceIconPixelCount(v.Image())
 			if (count > 0) != tc.expect || tc.expect && count < 100 {
 				t.Fatalf("painted %d icon pixels", count)

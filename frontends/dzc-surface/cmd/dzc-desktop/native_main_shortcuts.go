@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,6 +57,27 @@ func (n *nativeMain) shortcutValue(key, fallback string) string {
 	return fallback
 }
 
+// Keep stored accelerators portable. Only the keycaps use Mac notation.
+func shortcutKeycaps(value, platformName string) string {
+	if platformName != "darwin" {
+		return value
+	}
+	parts := strings.Split(value, "+")
+	for i, key := range parts[:len(parts)-1] {
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "super", "cmd", "command", "meta", "win", "windows":
+			parts[i] = "⌘"
+		case "alt", "option":
+			parts[i] = "⌥"
+		case "ctrl", "control":
+			parts[i] = "⌃"
+		case "shift":
+			parts[i] = "⇧"
+		}
+	}
+	return strings.Join(parts, "+")
+}
+
 func (n *nativeMain) globalShortcutSettings(c *ui.Context) {
 	n.showShortcutRecorders(func() { n.globalShortcutRecorders(c) }, func() {
 		hint := strings.NewReplacer("{show}", "dezirclip-mygo --show", "{search}", "dezirclip-mygo --search").
@@ -71,19 +93,26 @@ func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 	canRemoveWinV := nativeSettingsValue(n, func() bool { return n.canRemoveMainShortcut("Super+V") })
 	disabled := nativeSettingsValue(n, func() bool { return !n.shortcutAvailable() })
 	bindings := func() []string { return nativeMainChords(saved.Get()) }
+	display := func() []string {
+		chords := bindings()
+		for i, chord := range chords {
+			chords[i] = shortcutKeycaps(chord, runtime.GOOS)
+		}
+		return chords
+	}
 	ui.Column().Key(mainShortcutSetting).Style(s.ColumnSpan(-1)).Children(func() {
 		keys.ListEditor(c, label, func() {
 			n.shortcutBinding(c, keys, mainShortcutSetting, "+ "+label, "+ "+label, func() string { return "" }, disabled.Get)
 		}, func() {
 			n.shortcutControls(c, mainShortcutSetting)
 			keys.List(c, patterns.ShortcutListOptions{
-				ReadValues: bindings, Placeholder: n.text("not_set"), RemoveLabel: n.text("delete"),
+				ReadValues: display, Placeholder: n.text("not_set"), RemoveLabel: n.text("delete"),
 				DisabledWhen: disabled.Get, CanRemove: func(chord string) bool {
 					canRemoveWinV.Get()
-					return len(bindings()) > 1 && n.canRemoveMainShortcut(chord)
+					return len(bindings()) > 1 && n.canRemoveMainShortcut(mainShortcutName(chord))
 				},
 				OnRemove: func(chord string) {
-					updated := slices.DeleteFunc(bindings(), func(value string) bool { return value == chord })
+					updated := slices.DeleteFunc(bindings(), func(value string) bool { return value == mainShortcutName(chord) })
 					n.saveNativeShortcut(mainShortcutSetting, strings.Join(updated, "\n"))
 					n.syncSettingsView()
 				},
@@ -244,7 +273,7 @@ func (n *nativeMain) shortcutBinding(c *ui.Context, keys patterns.Shortcuts, key
 		switch {
 		case form == nil:
 			keys.Binding(c, patterns.ShortcutBindingOptions{
-				Label: label, Placeholder: placeholder, Value: value, Disabled: disabled,
+				Label: label, Placeholder: placeholder, Value: func() string { return shortcutKeycaps(value(), runtime.GOOS) }, Disabled: disabled,
 			}).Tooltip(n.text("hotkey_click_hint")).OnClick(n.viewAction(func() { n.openShortcut(key) }))
 		case current.manual:
 			n.drawTypedShortcut(c, n.mainInputs(), form)
@@ -414,6 +443,13 @@ func (n *nativeMain) shortcutError(err error) string {
 type nativeShortcutPorts struct {
 	*DesktopShell
 	*Library
+}
+
+func (p nativeShortcutPorts) SetPrivacyHotkey(ctx context.Context, key string) (string, error) {
+	if p.resident.local != nil {
+		return mainShortcutName(key), p.resident.send(ctx, residentRequest{Operation: "privacy-hotkey", Hotkey: key}, 6*time.Second)
+	}
+	return p.Library.SetPrivacyHotkey(ctx, key)
 }
 
 func (n *nativeMain) saveNativeShortcut(key, value string) {

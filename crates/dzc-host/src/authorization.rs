@@ -60,11 +60,11 @@ impl GrantAuthority {
     pub(crate) fn accept(&self, hello: &HelloParams) -> Result<Session, WireErrorCode> {
         let extended_methods = hello.capabilities.iter().any(|cap| cap == "desktop.extended_methods");
         let inline_snapshots = hello.capabilities.iter().any(|cap| cap == "desktop.inline_snapshot");
-        let Some(token) = &hello.grant else { return Ok(Session { #[cfg(target_os="macos")] darwin_target: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] system_change: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] window_target: Default::default(), #[cfg(target_os = "linux")] wayland_target: Default::default(), #[cfg(target_os = "linux")] wayland_queue_target: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] quick:Default::default(), peer:None, extended_methods, inline_snapshots, id: uuid::Uuid::new_v4().simple().to_string(), role: hello.client_role, permissions: vec![Permission::HistoryRead], grant: None }); };
+        let Some(token) = &hello.grant else { return Ok(Session { #[cfg(target_os="macos")] darwin_target: Default::default(), #[cfg(target_os="macos")] darwin_queue_target: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] system_change: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] window_target: Default::default(), #[cfg(target_os = "linux")] wayland_target: Default::default(), #[cfg(target_os = "linux")] wayland_queue_target: Default::default(), quick:Default::default(), peer:None, extended_methods, inline_snapshots, id: uuid::Uuid::new_v4().simple().to_string(), role: hello.client_role, permissions: vec![Permission::HistoryRead], grant: None }); };
         let grants = self.grants.lock().map_err(|_| WireErrorCode::Unavailable)?;
         let grant = grants.iter().find(|grant| grant.token == *token && grant.role == hello.client_role
             && grant.expires.is_none_or(|expiry| expiry > Instant::now())).ok_or(WireErrorCode::PermissionDenied)?;
-        Ok(Session { #[cfg(target_os="macos")] darwin_target: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] system_change: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] window_target: Default::default(), #[cfg(target_os = "linux")] wayland_target: Default::default(), #[cfg(target_os = "linux")] wayland_queue_target: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] quick:Default::default(), peer:None, extended_methods, inline_snapshots, id: uuid::Uuid::new_v4().simple().to_string(), role: hello.client_role, permissions: grant.permissions.clone(), grant: Some(grant.clone()) })
+        Ok(Session { #[cfg(target_os="macos")] darwin_target: Default::default(), #[cfg(target_os="macos")] darwin_queue_target: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] system_change: Default::default(), #[cfg(any(target_os = "linux", target_os = "windows"))] window_target: Default::default(), #[cfg(target_os = "linux")] wayland_target: Default::default(), #[cfg(target_os = "linux")] wayland_queue_target: Default::default(), quick:Default::default(), peer:None, extended_methods, inline_snapshots, id: uuid::Uuid::new_v4().simple().to_string(), role: hello.client_role, permissions: grant.permissions.clone(), grant: Some(grant.clone()) })
     }
     pub(crate) fn still_valid(&self, session: &Session) -> bool {
         let Some(grant) = &session.grant else { return true; };
@@ -76,6 +76,8 @@ impl GrantAuthority {
 pub struct Session {
     #[cfg(target_os = "macos")]
     pub(crate) darwin_target: Mutex<Option<dzc_platform::darwin_paste::PasteTarget>>,
+    #[cfg(target_os = "macos")]
+    pub(crate) darwin_queue_target: Mutex<Option<crate::paste_queue::DarwinQueueTarget>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) system_change: Mutex<Option<dzc_platform::desktop_system::WinVChange>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -84,7 +86,6 @@ pub struct Session {
     pub(crate) wayland_target: Mutex<Option<dzc_platform::runtime::WaylandPasteTarget>>,
     #[cfg(target_os = "linux")]
     pub(crate) wayland_queue_target: Mutex<Option<crate::paste_queue::WaylandQueueTarget>>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) quick: crate::quick::FocusSlot,
     pub(crate) peer: Option<dzc_platform::ipc::PeerIdentity>,
     pub(crate) inline_snapshots: bool,

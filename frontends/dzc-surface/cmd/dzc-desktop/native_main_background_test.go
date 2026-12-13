@@ -27,7 +27,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 			}}
 			setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3})
 			n.background = nativeBackground{key: nativeBackgroundKey{"fixture.png", "host", 3}, bitmap: bitmap}
-			tester := ui.NewTester(n.view, 360, 420)
+			tester := ui.NewTester(n.windowContent(), 360, 420)
 			sample := func() color.RGBA { return tester.Image().RGBAAt(320, 385) }
 			supported := theme == "mica" || theme == "acrylic" || theme == "liquid-glass"
 			if (sample() == shade) != supported {
@@ -86,7 +86,7 @@ func TestNativeBackgroundOpacityPreviewsBeforeSaving(t *testing.T) {
 	draw.Draw(pixels, pixels.Bounds(), image.NewUniform(color.RGBA{220, 10, 130, 255}), image.Point{}, draw.Src)
 	n.background = nativeBackground{key: n.backgroundKey(n.history.State()), bitmap: ui.NewBitmap(pixels)}
 	const width, height = 720, 1400
-	view := ui.NewTester(n.view, width, height)
+	view := ui.NewTester(n.windowContent(), width, height)
 	label, found := view.Find(n.text("background_opacity"))
 	if !found {
 		t.Fatal("missing background opacity slider")

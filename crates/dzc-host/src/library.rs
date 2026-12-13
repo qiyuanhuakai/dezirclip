@@ -11,7 +11,6 @@ impl Host {
         Ok(())
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn read_background(&self, session: &Session, request: BackgroundParams) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         let _reading = self.background_read.lock().map_err(|_| WireErrorCode::Unavailable)?;
@@ -35,7 +34,6 @@ impl Host {
         Ok(resource)
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn background_permit(&self, request: &BackgroundParams) -> Result<dzc_core::api::PrivacyReadPermit, WireErrorCode> {
         use dzc_core::api::{PrivacyAccessIntent, SensitiveAccess};
         if request.service_instance_id != self.instance_id() {
@@ -45,7 +43,6 @@ impl Host {
             Some(request.expected_epoch), crate::router::now_ms()?).map_err(crate::router::privacy_error)
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn selected_background_resource(&self, expected_path: &str) -> Result<BackgroundResource, WireErrorCode> {
         use dzc_platform::user_resource;
         let selected = || {

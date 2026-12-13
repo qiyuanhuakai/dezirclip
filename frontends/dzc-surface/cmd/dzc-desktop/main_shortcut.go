@@ -19,13 +19,13 @@ func mainShortcutName(key string) string {
 		part = strings.ToLower(strings.TrimSpace(part))
 		modifier := ""
 		switch part {
-		case "ctrl", "control":
+		case "ctrl", "control", "⌃":
 			modifier = "Ctrl"
-		case "alt":
+		case "alt", "option", "⌥":
 			modifier = "Alt"
-		case "shift":
+		case "shift", "⇧":
 			modifier = "Shift"
-		case "super", "meta", "win", "windows", "cmd", "command":
+		case "super", "meta", "win", "windows", "cmd", "command", "⌘":
 			modifier = "Super"
 		}
 		if modifier != "" {

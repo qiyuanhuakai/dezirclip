@@ -1,7 +1,7 @@
 use crate::{Host, Session, router::{now_ms, privacy_error}};
 use dzc_core::{api::{PrivacyAccessIntent, SensitiveAccess}, ports::{AuthorizedFileExport, ClipboardPayload, PlatformResult},
     capture::{CaptureData, CaptureFrame, CaptureReadMetadata, CaptureSource}};
-use dzc_platform::runtime::PrivateFileExport;
+use dzc_platform::file_exports::PrivateFileExport;
 use dzc_protocol::wire::*;
 
 fn local_files(paths: Vec<String>) -> Result<Vec<String>, WireErrorCode> {
@@ -69,7 +69,7 @@ impl Host {
                     "text" | "code" | "url" | "link" | "rich_text" => (Some(row.content), Vec::new(), None),
                     "image" | "file" | "files" | "video" => {
                         let (paths, lease) = self.prepare_file_transfer(
-                            session, &attachments(), dzc_platform::runtime::private_email_attachment_export,
+                            session, &attachments(), dzc_platform::file_exports::private_email_attachment_export,
                         )?;
                         (None, paths, lease)
                     }
@@ -143,7 +143,7 @@ impl Host {
     // never returned by the WebView binding or made available to Surface/MCP.
     pub(crate) fn drag_files(&self, session: &Session, request: FileDragParams) -> Result<FileDragResult, WireErrorCode> {
         let (paths, lease) = self.prepare_file_transfer(
-            session, &request, dzc_platform::runtime::private_attachment_export,
+            session, &request, dzc_platform::file_exports::private_attachment_export,
         )?;
         if let Some(lease) = lease { lease.retain(); }
         Ok(FileDragResult { paths })
@@ -307,7 +307,7 @@ mod tests {
         let export = |id, reveal| {
             host.prepare_file_transfer(&desktop, &FileDragParams {
                 id, reveal, service_instance_id: state.service_instance_id.clone(), expected_epoch: state.privacy_epoch,
-            }, dzc_platform::runtime::private_email_attachment_export)
+            }, dzc_platform::file_exports::private_email_attachment_export)
         };
         assert!(matches!(export(-2, false), Err(WireErrorCode::SensitiveAccessDenied)));
         for (id, reveal, name, prefix) in [

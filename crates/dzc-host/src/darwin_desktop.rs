@@ -27,7 +27,8 @@ pub async fn serve_darwin_desktop(
         tokio::select! {
             result = &mut server => break result,
             true = clipboard.process_next_write() => {},
-            _ = interval.tick(), if capture.is_some() && drain.is_none() => {
+            _ = interval.tick(), if drain.is_none() => {
+                clipboard.expire_private();
                 if let Some(capture) = &mut capture {
                     capture.sample(&host, &clipboard);
                 }
@@ -60,4 +61,23 @@ pub async fn serve_darwin_desktop(
 
 pub fn wire_error(code: WireErrorCode) -> io::Error {
     io::Error::other(format!("{code:?}"))
+}
+
+// The helper owns the pasteboard. Query TCC in that same process on each
+// probe so granting or revoking Accessibility takes effect on the next click.
+pub(crate) fn platform_report(actions: &dyn crate::HostActions) -> serde_json::Value {
+    use serde_json::json;
+    let available = json!({"availability": {"status": "available"}});
+    let unavailable =
+        |reason: &str| json!({"availability": {"status": "unavailable", "reason": reason}});
+    json!({
+        "native_wayland": false,
+        "read": available,
+        "monitor": available,
+        "global_shortcut": available,
+        "read_privacy_hints": available,
+        "write": if actions.can_copy() { available.clone() } else { unavailable("clipboard") },
+        "auto_paste": if actions.can_paste() { available.clone() } else { unavailable("accessibility") },
+        "resolve_source": unavailable("pasteboard_owner_unknown"),
+    })
 }

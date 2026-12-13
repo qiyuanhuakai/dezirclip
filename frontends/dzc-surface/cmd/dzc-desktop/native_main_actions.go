@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -15,6 +16,12 @@ import (
 )
 
 type historyPasteSelection func(context.Context, protocol.DesktopCopyParams) error
+
+func (n *nativeMain) capturePassiveTarget() {
+	if n.session != nil && n.window != nil && !platform.WindowFocused(n.window) && n.actions != nil && n.actions.target != nil {
+		n.actions.target.CapturePress(n.session)
+	}
+}
 
 func (n *nativeMain) hideWindow() {
 	if n.window != nil {
@@ -58,7 +65,7 @@ func (n *nativeMain) rowActionWithPaste(row protocol.DesktopEntry, generation ui
 	if !n.history.IsCurrent(ref) || n.session == nil || n.mutating || n.history.Failed() {
 		return
 	}
-	if paste == nil && (action == history.Paste || action == history.PasteFormatted) &&
+	if runtime.GOOS != "darwin" && paste == nil && (action == history.Paste || action == history.PasteFormatted) &&
 		n.shell != nil && n.shell.passivePointer && n.window != nil && !platform.WindowFocused(n.window) {
 		return
 	}
@@ -89,6 +96,11 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 	n.closePreview()
 	entries := historyhost.NewEntries(n.library.owner)
 	ports := entries.Ports()
+	if n.shell != nil && n.shell.sharePicker != nil {
+		ports.Share = func(ctx context.Context, request protocol.ShareEntryParams) (bool, error) {
+			return n.shareWithPicker(ctx, session, ref, request)
+		}
+	}
 	ports.Copy = n.copyHistoryEntry
 	if paste != nil {
 		ports.Copy = func(ctx context.Context, params protocol.DesktopCopyParams) (string, error) {
@@ -129,6 +141,9 @@ func (n *nativeMain) startRowAction(ref history.EntryRef, action history.RowActi
 			}
 			if outcome == history.ActionCopied {
 				n.notice = n.text("screenshot_captured")
+				if runtime.GOOS == "darwin" && (action == history.Paste || action == history.PasteFormatted) {
+					n.notice = n.text("mac_manual_paste")
+				}
 			}
 			if outcome == history.ActionPasted {
 				if !fromTagLibrary {

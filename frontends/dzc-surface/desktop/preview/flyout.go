@@ -24,6 +24,15 @@ func (p *Presentation) Context() context.Context            { return p.ctx }
 
 func (f *Flyout) Sequence() uint64 { return f.sequence }
 
+// Entry returns a copy of the identity and permissions used to load this
+// flyout. A pin must use the same ticket even if the history has reloaded.
+func (f *Flyout) Entry() (protocol.DesktopEntryParams, bool) {
+	if f.current == nil {
+		return protocol.DesktopEntryParams{}, false
+	}
+	return f.current.Params(), true
+}
+
 func (f *Flyout) EntryID() int64 {
 	if f.current == nil {
 		return 0

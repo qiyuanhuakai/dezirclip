@@ -1,26 +1,154 @@
 //! Sample only changed pasteboard selections and commit through Core's capture policy.
-use crate::{Host, HostLifecycle, darwin_clipboard::DarwinClipboardPump, router::now_ms, wire::*};
-use dzc_core::capture::{CaptureContext, CaptureEngine, CaptureEvent, CaptureSource, EventSink};
+use crate::{darwin_clipboard::DarwinClipboardPump, router::now_ms, wire::*, Host, HostLifecycle};
+use dzc_core::capture::{
+    CaptureContext, CaptureEngine, CaptureEvent, CaptureFrame, CaptureOutcome, CaptureSkip,
+    CaptureSource, EventSink,
+};
 use dzc_platform::ipc::CaptureLease;
 use std::sync::{
-    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
 };
 use tokio::task::JoinHandle;
 
 struct CaptureOwner {
+    host: std::sync::Weak<Host>,
     active: AtomicBool,
     lease: Mutex<Option<Arc<CaptureLease>>>,
+    work: Arc<crate::work::WorkTracker>,
+}
+
+impl CaptureOwner {
+    fn follow_up(
+        &self,
+        host: &Host,
+        capture: &dzc_core::capture::StoredCapture,
+        ocr_enabled: bool,
+    ) {
+        host.play_feedback(dzc_platform::sound::Cue::Copy);
+        if let Some(ticket) = &capture.privacy_ticket {
+            match host.queue.capture(&host.history, capture.entry.id, ticket) {
+                Ok(true) => {
+                    let _ = host.queue_changed();
+                }
+                Err(WireErrorCode::Busy) => {
+                    let _ = host.publish(
+                        EventKind::ServiceStateChanged,
+                        EventData {
+                            entry_id: None,
+                            status: Some("PasteQueueFull".into()),
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
+        if !capture.persistent && ocr_enabled && capture.entry.content_type == "image" {
+            let (Some(ticket), Ok(work)) = (capture.privacy_ticket, self.begin_work()) else {
+                return;
+            };
+            let observer = self.host.clone();
+            let id = capture.entry.id;
+            let timestamp = capture.entry.timestamp;
+            // Queue only an identity. Re-read under the original ticket once a
+            // worker is ready, so removed images are never retained by jobs.
+            tokio::task::spawn_blocking(move || {
+                let _work = work;
+                if let Some(host) = observer.upgrade() {
+                    let _ = host.recognize_session_capture(id, timestamp, ticket);
+                }
+            });
+            return;
+        }
+        if capture.ocr_target.is_none() || capture.privacy_ticket.is_none() {
+            return;
+        }
+        let observer = self.host.clone();
+        let changed = Arc::new(move |id: i64, status: &'static str| {
+            if let Some(host) = observer.upgrade() {
+                let _ = host.publish(
+                    EventKind::EntryUpdated,
+                    EventData {
+                        entry_id: Some(id),
+                        status: Some(status.into()),
+                    },
+                );
+            }
+        });
+        if !self.begin_work().is_ok_and(|work| {
+            crate::schedule_capture_ocr(host.history.clone(), capture, work, changed).is_ok()
+        }) {
+            let _ = host.publish(
+                EventKind::ServiceStateChanged,
+                EventData {
+                    entry_id: None,
+                    status: Some("CaptureFollowUpUnavailable".into()),
+                },
+            );
+        }
+    }
 }
 
 impl HostLifecycle for CaptureOwner {
+    fn begin_work(&self) -> Result<crate::CaptureWork, WireErrorCode> {
+        self.work
+            .begin(self.capture_lease().ok_or(WireErrorCode::Busy)?, ())
+    }
+
     fn capture_active(&self) -> bool {
         self.active.load(Ordering::Acquire)
     }
 
+    fn capture_lease(&self) -> Option<Arc<CaptureLease>> {
+        self.lease
+            .lock()
+            .ok()?
+            .clone()
+            .filter(|_| self.capture_active())
+    }
+
+    fn capture_generated(
+        &self,
+        frame: CaptureFrame,
+        source: CaptureSource,
+        timestamp: i64,
+    ) -> Result<bool, WireErrorCode> {
+        // The caller holds the Host request guard. This selection originated
+        // inside the app, with an explicit source and its original privacy ticket.
+        let host = self.host.upgrade().ok_or(WireErrorCode::Unavailable)?;
+        let _lease = self.capture_lease().ok_or(WireErrorCode::Busy)?;
+        let settings = host
+            .history
+            .capture_settings_snapshot()
+            .map_err(|_| WireErrorCode::Unavailable)?;
+        let context = CaptureContext {
+            source,
+            timestamp,
+            sequential_echo: if settings.sequential_mode {
+                host.queue.echo()
+            } else {
+                None
+            },
+            settings,
+            session: &host.session,
+            paused: false,
+        };
+        let store = host.history.capture_store(&host.directory);
+        match CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host)) {
+            CaptureOutcome::Stored(stored) => {
+                self.follow_up(&host, &stored, context.settings.ocr_enabled);
+                Ok(true)
+            }
+            CaptureOutcome::Skipped(CaptureSkip::PrivacyEpochChanged)
+            | CaptureOutcome::Rejected(_) => Err(WireErrorCode::PrivacyBlocked),
+            CaptureOutcome::Skipped(_) => Ok(false),
+            CaptureOutcome::Failed(_) => Err(WireErrorCode::Unavailable),
+        }
+    }
+
     fn stop_capture(&self) -> Result<(), WireErrorCode> {
         self.active.store(false, Ordering::Release);
-        Ok(())
+        self.work.drain(std::time::Duration::from_secs(3))
     }
 
     fn release_ownership(&self) -> Result<(), WireErrorCode> {
@@ -44,8 +172,10 @@ impl DarwinCapture {
         let epoch = host.snapshot()?.privacy_epoch;
         let lease = CaptureLease::acquire().map_err(|_| WireErrorCode::Busy)?;
         let owner = Arc::new(CaptureOwner {
+            host: Arc::downgrade(host),
             active: AtomicBool::new(true),
             lease: Mutex::new(Some(lease)),
+            work: Arc::default(),
         });
         host.attach_lifecycle(owner.clone())?;
         host.capture_owner.store(true, Ordering::Release);
@@ -62,10 +192,12 @@ impl DarwinCapture {
         if !self.owner.capture_active() {
             return;
         }
+        let Some((epoch, baseline)) = pump.capture_boundary() else {
+            return;
+        };
         let clipboard = pump.native_clipboard();
         let selection = clipboard.change_count();
-        let epoch = pump.privacy_epoch();
-        if !self.selection_is_ready(selection, epoch, pump.owns_selection(selection)) {
+        if !self.selection_is_ready(selection, epoch, baseline, pump.owns_selection(selection)) {
             return;
         }
         // A copy request may hold this guard while it awaits the main thread.
@@ -95,17 +227,21 @@ impl DarwinCapture {
         if !settings.excluded_source_apps.is_empty() {
             return;
         }
-        let source = CaptureSource::default();
+        let source = dzc_platform::apps::foreground_label().unwrap_or_default();
         let context = CaptureContext {
             source: source.clone(),
             timestamp,
+            sequential_echo: if settings.sequential_mode {
+                host.queue.echo()
+            } else {
+                None
+            },
             settings,
             session: &host.session,
             paused: false,
-            sequential_echo: None,
         };
         let store = host.history.capture_store(&host.directory);
-        let Ok(frame) = CaptureEngine::read_authorized(
+        let Ok(mut frame) = CaptureEngine::read_authorized(
             &context,
             &mut clipboard.capture_reader(selection),
             &store,
@@ -128,6 +264,9 @@ impl DarwinCapture {
         let owner = self.owner.clone();
         self.pending = Some(tokio::task::spawn_blocking(move || {
             let _lease = lease;
+            if dzc_platform::darwin_clipboard::normalize_image(&mut frame.data).is_err() {
+                return;
+            }
             let Ok(_authorization) = host.requests.lock() else {
                 return;
             };
@@ -140,19 +279,38 @@ impl DarwinCapture {
             let context = CaptureContext {
                 source,
                 timestamp,
+                sequential_echo: if settings.sequential_mode {
+                    host.queue.echo()
+                } else {
+                    None
+                },
                 settings,
                 session: &host.session,
                 paused: false,
-                sequential_echo: None,
             };
             let store = host.history.capture_store(&host.directory);
-            CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host));
+            if let CaptureOutcome::Stored(stored) =
+                CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host))
+            {
+                owner.follow_up(&host, &stored, context.settings.ocr_enabled);
+            }
         }));
     }
 
-    fn selection_is_ready(&mut self, selection: isize, epoch: u64, owned: bool) -> bool {
-        if self.epoch != epoch || owned {
+    fn selection_is_ready(
+        &mut self,
+        selection: isize,
+        epoch: u64,
+        baseline: Option<isize>,
+        owned: bool,
+    ) -> bool {
+        if self.epoch != epoch {
             self.epoch = epoch;
+            // A selection present when privacy changed is never eligible.
+            // Without a confirmed count, skip this first sample as before.
+            self.selection = baseline.unwrap_or(selection);
+        }
+        if owned {
             self.selection = selection;
             return false;
         }
@@ -204,8 +362,10 @@ mod tests {
         let (complete, writing) = tokio::sync::oneshot::channel();
         let mut capture = DarwinCapture {
             owner: Arc::new(CaptureOwner {
+                host: std::sync::Weak::new(),
                 active: AtomicBool::new(true),
                 lease: Mutex::new(None),
+                work: Arc::default(),
             }),
             epoch: 4,
             selection: 10,
@@ -214,17 +374,23 @@ mod tests {
             })),
         };
 
-        assert!(!capture.selection_is_ready(11, 4, false));
-        assert!(!capture.selection_is_ready(12, 4, false));
+        assert!(!capture.selection_is_ready(11, 4, None, false));
+        assert!(!capture.selection_is_ready(12, 4, None, false));
         assert_eq!(capture.selection, 10);
         complete.send(()).unwrap();
         capture.pending.as_mut().unwrap().await.unwrap();
-        assert!(capture.selection_is_ready(12, 4, false));
+        assert!(capture.selection_is_ready(12, 4, None, false));
 
-        assert!(!capture.selection_is_ready(13, 4, true));
-        assert!(!capture.selection_is_ready(13, 4, false));
-        assert!(!capture.selection_is_ready(14, 5, false));
-        assert!(!capture.selection_is_ready(14, 5, false));
-        assert!(capture.selection_is_ready(15, 5, false));
+        assert!(!capture.selection_is_ready(13, 4, None, true));
+        assert!(!capture.selection_is_ready(13, 4, None, false));
+        assert!(!capture.selection_is_ready(14, 5, None, false));
+        assert!(!capture.selection_is_ready(14, 5, None, false));
+        assert!(capture.selection_is_ready(15, 5, None, false));
+
+        // No sampling tick occurred between privacy changing and the copy.
+        assert!(!capture.selection_is_ready(16, 6, Some(16), false));
+        assert!(capture.selection_is_ready(18, 7, Some(17), false));
+        assert_eq!(capture.selection, 17);
+        assert!(!capture.selection_is_ready(19, 8, Some(18), true));
     }
 }

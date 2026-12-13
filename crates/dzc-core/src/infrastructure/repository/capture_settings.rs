@@ -294,7 +294,7 @@ mod tests {
         repository.reset_application_preferences(before.privacy_epoch).unwrap();
         let settings: HashMap<_, _> = values().into_iter().collect();
         assert_eq!(settings["app.theme"], "mica");
-        assert_eq!(settings["app.hotkey"], "Alt+C");
+        assert_eq!(settings["app.hotkey"], if cfg!(target_os = "macos") { "Shift+Super+V" } else { "Alt+C" });
         assert!(!settings.contains_key("app.custom_themes"));
         assert_eq!(settings["app.anon_id"], "stable-identity");
         assert!(!settings.contains_key("app.privacy_session_hotkey"));

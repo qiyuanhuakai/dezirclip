@@ -57,11 +57,14 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 
 ### Using DezirClip on macOS
 
-Click the menu bar icon or press `⌘⇧V` to show or hide history. DezirClip keeps recording after you close the window. Choose **Quit DezirClip** in the menu bar to exit.
+The following controls are in the MyGo Native development build. The published beta.12 has a smaller feature set.
 
-Automatic paste requires permission in **System Settings → Privacy & Security → Accessibility**. Open it from **Accessibility…** in the menu bar. Without permission, copy an item and press `⌘V` in the destination app. Watch for a Keychain prompt on first use.
+- **Show history** with a left click on the menu bar icon or `⌘⇧V`. Click again to hide it. Right-click or Control-click for settings, Quick Paste and Quit. Menu labels follow the app language.
+- **Paste into an app** by selecting its input field and clicking a history card. Automatic paste needs **Privacy & Security → Accessibility**. Open this pane from the menu bar. If permission or a target is missing, the card is copied and you can press `⌘V` yourself.
+- **Preview and reuse** entries by hovering over a card or pinning its preview. Quick Paste offers a list and a two-ring layout. Change its layout and shortcut in **Settings → Tools**.
+- **Capture a region or the main display** from Tools. Allow Screen Recording when prompted. Apple Vision recognizes text locally, including images kept only in memory. Clipboard formats include text, HTML with a text alternative, PNG, JPEG, TIFF and local file URLs.
 
-The preview supports text, HTML with a plain-text alternative, PNG images, and local file URLs. Screenshots, OCR, the separate Quick Paste panel, and in-app update installation are unavailable.
+You may see a Keychain prompt at first launch. Closing the window keeps capture running. If the app exclusion list contains any entries, automatic capture pauses because the clipboard cannot reliably identify its writer. Clear the list only if you want to resume recording from all apps. To update, quit DezirClip and replace the app in Applications.
 
 ### Linux X11 and Wayland
 

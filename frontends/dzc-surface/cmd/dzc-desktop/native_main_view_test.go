@@ -37,7 +37,7 @@ func TestNativeHistoryUsesResponsiveAttachmentGallery(t *testing.T) {
 		{Name: "First.png", Bitmap: bitmap}, {Name: "Second.png", Bitmap: bitmap},
 		{Name: "Notes.pdf"}, {Name: "Archive.zip"}, {Name: "Planning.xlsx"},
 	}})
-	tester := ui.NewTester(window.view, 350, 420)
+	tester := ui.NewTester(window.windowContent(), 350, 420)
 	for _, label := range []string{"First.png", "Second.png", "Notes.pdf", "…"} {
 		if bounds, ok := tester.Find(label); !ok || bounds.H <= 0 {
 			t.Errorf("wide gallery is missing %s", label)
@@ -75,7 +75,7 @@ func TestNativeMainDrawsSavedCustomPalette(t *testing.T) {
 	window.configureThemes("custom:forest", string(catalog), "")
 	window.theme = "custom:forest"
 	window.preferences = map[string]string{"app.custom_themes": string(catalog), "app.surface_opacity": "100"}
-	tester := ui.NewTester(window.view, 360, 400)
+	tester := ui.NewTester(window.windowContent(), 360, 400)
 	for _, test := range []struct {
 		mode string
 		rgb  [3]uint8
@@ -117,7 +117,7 @@ func TestNativeMainHeaderOrderAndSettingsClose(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("WAYLAND_SOCKET", "")
 	n := &nativeMain{preferences: map[string]string{"app.language": "en", "app.emoji_panel_enabled": "true"}}
-	view := ui.NewTester(n.view, 700, 360)
+	view := ui.NewTester(n.windowContent(), 700, 360)
 	labels := []string{"Keep on top", "Clear History", "Tags", "Emoji", "Settings", "Hide"}
 	x := float32(-1)
 	for _, label := range labels {
@@ -133,7 +133,7 @@ func TestNativeMainHeaderOrderAndSettingsClose(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		t.Setenv("XDG_SESSION_TYPE", "wayland")
 		n = &nativeMain{preferences: n.preferences}
-		view = ui.NewTester(n.view, 700, 360)
+		view = ui.NewTester(n.windowContent(), 700, 360)
 		if _, ok := view.Find("Keep window visible when unfocused"); !ok {
 			t.Fatal("the Wayland pin action did not describe its focus behavior")
 		}
@@ -148,7 +148,7 @@ func TestNativeMainHeaderOrderAndSettingsClose(t *testing.T) {
 
 func TestNativeWideSettingsScroll(t *testing.T) {
 	n := nativeMain{showSettings: true, settingsSection: "clipboard", preferences: map[string]string{"app.language": "en"}}
-	view := ui.NewTester(n.view, 740, 310)
+	view := ui.NewTester(n.windowContent(), 740, 310)
 	view.Scroll(ui.Point{X: 400, Y: 175}, 0, 280)
 	if n.settingsScroll.Y() <= 0 {
 		t.Fatalf("wide settings did not scroll inside the detail pane: %+v", n.settingsScroll)
@@ -173,7 +173,7 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("WAYLAND_SOCKET", "")
 	n := &nativeMain{showSettings: true, settingsSection: "clipboard", preferences: map[string]string{"app.language": "en"}}
-	view := ui.NewTester(n.view, 670, 760)
+	view := ui.NewTester(n.windowContent(), 670, 760)
 	shortcut := n.text("sequential_paste_hotkey_label")
 	clear := n.text("sequential_paste_clear_queue")
 	if view.HasText(shortcut) || view.HasText(clear) {
@@ -208,7 +208,7 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 		n.history.Reset(state, history.Filter{})
 		n.queueCount.Bind(state)
 		n.queueCount.FinishRead(n.queueCount.BeginRead(), protocol.QueueStatus{Count: 3, Revision: "three"}, nil)
-		view = ui.NewTester(n.view, 670, 760)
+		view = ui.NewTester(n.windowContent(), 670, 760)
 		if !view.HasText(n.text("wayland_manual_paste_hint")) || view.HasText(shortcut) ||
 			view.HasText(n.text("paste_method")) || !view.HasText(n.text("sequential_paste_mode")) || !view.HasText(clear) {
 			t.Fatal("Wayland did not limit the available controls to its own queue features")
@@ -265,7 +265,7 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 			showSettings: true, settingsSection: "about", buildDetailsOpen: true,
 			preferences: n.preferences, waylandPlatform: n.waylandPlatform,
 		}
-		details := ui.NewTester(about.view, 670, 760)
+		details := ui.NewTester(about.windowContent(), 670, 760)
 		details.Frame()
 		for _, text := range []string{
 			"Copy and save from the focused window",
@@ -313,7 +313,7 @@ func TestNativeResponsiveSettingsFieldPlacement(t *testing.T) {
 	t.Setenv("WAYLAND_SOCKET", "")
 	t.Setenv("DEZIRCLIP_DISABLE_LINUX_SERVICES", "")
 	n := nativeMain{showSettings: true, settingsSection: "general", preferences: map[string]string{"app.language": "en"}}
-	view := ui.NewTester(n.view, 699, 420)
+	view := ui.NewTester(n.windowContent(), 699, 420)
 	for _, test := range []struct{ width, columns int }{{699, 1}, {700, 2}, {999, 2}, {1000, 3}} {
 		view.Resize(float32(test.width), 420)
 		first, firstOK := view.Find(n.text("autostart"))
@@ -333,7 +333,7 @@ func TestNativeResponsiveSettingsFieldPlacement(t *testing.T) {
 func TestNativeCompactChromeAndEmojiGrid(t *testing.T) {
 	n := nativeMain{preferences: map[string]string{"app.language": "en"}}
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Preview: "Short history fixture", SourceApp: "Example Editor", ContentType: "text", Tags: []string{}}})
-	view := ui.NewTester(n.view, 360, 420)
+	view := ui.NewTester(n.windowContent(), 360, 420)
 	if !view.HasText("EXAMPLE EDITOR") && !view.HasText("Example Editor") {
 		t.Fatal("detailed history is missing source metadata")
 	}
@@ -376,7 +376,7 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
 	key := nativeCardKey{row.Id, row.Timestamp}
 	window.cardMedia.Complete(window.cardMedia.Begin(t.Context(), key), nativeCardMedia{rich: patterns.ParseItemCardRichText(richText)})
-	view := ui.NewTester(window.view, 400, 350)
+	view := ui.NewTester(window.windowContent(), 400, 350)
 	if !view.HasText("Details from the original entry") {
 		t.Fatalf("card did not draw its cached formatting: %v", view.Texts())
 	}
@@ -415,7 +415,7 @@ func TestNativeHistoryRendersCachedRichTextOnlyForVisibleContent(t *testing.T) {
 
 func TestNativeEmojiAutomaticallyReachesFinalChoices(t *testing.T) {
 	window := nativeMain{showEmoji: true, preferences: map[string]string{"app.language": "en"}}
-	view := ui.NewTester(window.view, 360, 330)
+	view := ui.NewTester(window.windowContent(), 360, 330)
 	groups := window.emojiPanel().results["emoji"].matches
 	lastGroup := groups[len(groups)-1]
 	symbol := lastGroup.choices[len(lastGroup.choices)-1].Value
@@ -467,7 +467,7 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 	if !ok || !panel.favoriteModel.FinishRead(read, scope, nil, "", nil) {
 		t.Fatal("could not load fixture favorites")
 	}
-	view := ui.NewTester(n.view, 430, 420)
+	view := ui.NewTester(n.windowContent(), 430, 420)
 	emoji := panel.results["emoji"]
 	if _, ok := n.builtinRecipeKit(); !ok {
 		t.Fatal("the embedded Mica recipe was unavailable")
@@ -518,7 +518,7 @@ func TestNativeEmojiSwitchKeepsPanelAndHistory(t *testing.T) {
 func TestNativeEmojiTabTransitionKeepsWindowHeaderStill(t *testing.T) {
 	n := nativeMain{showEmoji: true}
 	n.configured(map[string]string{"app.theme": "macos", "app.color_mode": "light", "app.language": "en", "app.emoji_panel_enabled": "true"})
-	view := ui.NewTester(n.view, 430, 420)
+	view := ui.NewTester(n.windowContent(), 430, 420)
 	view.Advance(2 * nativeAppearanceMotion)
 	header, ok := view.Find(n.text("emoji_tab"))
 	if !ok || header.Y+header.H < 12 || header.Y+header.H >= 60 {
@@ -551,7 +551,7 @@ func TestNativeSettingChangesRetainFocusAndAnimateDependentRows(t *testing.T) {
 		"app.theme": "macos", "app.color_mode": "light", "app.language": "en",
 		"app.idle_destroy_enabled": "true", "app.idle_destroy_seconds": "73",
 	})
-	view := ui.NewTester(n.view, 1020, 580)
+	view := ui.NewTester(n.windowContent(), 1020, 580)
 	view.Advance(2 * nativeAppearanceMotion)
 	label := n.text("idle_destroy_seconds")
 	if err := view.Click(n.settingsHelpLabel(label)); err != nil {
@@ -582,7 +582,7 @@ func TestNativeSettingChangesRetainFocusAndAnimateDependentRows(t *testing.T) {
 func TestNativeWideTagLibraryKeepsNavigationBesideHistory(t *testing.T) {
 	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
 	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 3})
-	view := ui.NewTester(n.view, 740, 360)
+	view := ui.NewTester(n.windowContent(), 740, 360)
 	if err := view.Click("Work"); err != nil || n.tagLibrary.Selected != "Work" {
 		t.Fatalf("wide tag navigation did not select the tag: %v", err)
 	}
@@ -634,7 +634,7 @@ func TestNativeTagLibrarySelectsFirstCatalogChoiceOnEntry(t *testing.T) {
 func TestNativeNarrowTagPickerClick(t *testing.T) {
 	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time", Selected: "goal"}}, preferences: map[string]string{"app.language": "en"}}
 	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"goal": 1, "sensitive": 160, "密码": 0})
-	view := ui.NewTester(n.view, 430, 650)
+	view := ui.NewTester(n.windowContent(), 430, 650)
 	for _, name := range []string{"sensitive", "密码", "goal"} {
 		if err := view.Click(n.text("tags") + ": " + n.tagLibrary.Selected); err != nil {
 			t.Fatal(err)
@@ -658,7 +658,7 @@ func TestNativeNarrowTagPickerClick(t *testing.T) {
 func TestNativeNarrowTagPickerFiltersChoices(t *testing.T) {
 	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
 	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Personal": 1, "Work": 3})
-	view := ui.NewTester(n.view, 360, 420)
+	view := ui.NewTester(n.windowContent(), 360, 420)
 	if err := view.Click(n.text("tags") + ": " + n.text("tags")); err != nil {
 		t.Fatal(err)
 	}
@@ -690,7 +690,7 @@ func TestNativeNarrowTagPickerFiltersChoices(t *testing.T) {
 func TestNativeTagActionAvailabilityFollowsTheSelectedTag(t *testing.T) {
 	n := nativeMain{tagLibrary: &nativeTagLibrary{Navigation: taglibrary.Navigation{Sort: "time"}}, preferences: map[string]string{"app.language": "en"}}
 	seedTagCatalog(t, &n.tagCatalog, map[string]uint64{"Work": 1})
-	view := ui.NewTester(n.view, 740, 360)
+	view := ui.NewTester(n.windowContent(), 740, 360)
 	actions := n.text("tag_actions")
 	click := func(label string) {
 		t.Helper()
@@ -733,7 +733,7 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			n.tagLibrary.batch.model.SetEnabled(false, n.history.Generation())
 			setHistoryRowTags(&n.history, 0, []string{"Work"})
-			view := ui.NewTester(n.view, float32(width), 400)
+			view := ui.NewTester(n.windowContent(), float32(width), 400)
 			if err := view.Click(n.text("tag_manage")); err != nil || !n.tagLibrary.batch.model.Enabled() {
 				t.Fatalf("could not enter batch selection: %v", err)
 			}
@@ -762,7 +762,7 @@ func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 			setHistoryRows(&n.history, []protocol.DesktopEntry{
 				{Id: 7, Timestamp: 10, ContentType: "text", Preview: "••••••", Tags: []string{"Work", "sensitive"}},
 			})
-			view := ui.NewTester(n.view, 740, 400)
+			view := ui.NewTester(n.windowContent(), 740, 400)
 			click := func(key string) {
 				t.Helper()
 				if err := view.Click(n.text(key)); err != nil {
@@ -839,7 +839,7 @@ func TestNativeWindowsBackdropTint(t *testing.T) {
 				"app.language": "en", "app.surface_opacity": "65", "app.custom_background_opacity": "0", backgroundSetting: "fixture.png",
 			}}
 			setHistoryInstance(&n.history, "test-host")
-			view := ui.NewTester(n.view, 360, 400)
+			view := ui.NewTester(n.windowContent(), 360, 400)
 			sample := func() uint8 { return view.Image().RGBAAt(340, 380).A }
 			if got := sample(); got != preset.alpha {
 				t.Fatalf("system material tint at 65%% = %d, want %d", got, preset.alpha)
@@ -872,7 +872,7 @@ func TestNativeMainShellOpacity(t *testing.T) {
 		for _, mode := range []string{"light", "dark"} {
 			t.Run(name+"/"+mode, func(t *testing.T) {
 				window := nativeMain{theme: name, mode: mode, preferences: map[string]string{"app.language": "en"}}
-				tester := ui.NewTester(window.view, 360, 400)
+				tester := ui.NewTester(window.windowContent(), 360, 400)
 				for _, percent := range []int{0, 20, 65, 85, 100} {
 					window.preferences["app.surface_opacity"] = strconv.Itoa(percent)
 					window.syncNativeView()
@@ -960,7 +960,7 @@ func TestNativeApplicationSelectsFitTheirSettingsColumns(t *testing.T) {
 	// Keep the initially discovered defaults and exercise a retry with more
 	// installed apps as the choices update in the same view.
 	window.applications.Complete(window.applications.Begin(false), defaultapps.Result{Defaults: defaults, ScanFailed: true})
-	view := ui.NewTester(window.view, 800, 620)
+	view := ui.NewTester(window.windowContent(), 800, 620)
 	editor, editorOK := view.Find(window.text("system_default") + " (Example Editor)")
 	writer, writerOK := view.Find(window.text("system_default") + " (Example Writer)")
 	if !editorOK || !writerOK || editor.X+editor.W > writer.X || editor.Y != writer.Y {
@@ -996,7 +996,7 @@ func TestNativeApplicationSelectsFitTheirSettingsColumns(t *testing.T) {
 func TestNativeUpdateChannelHelpFollowsTheSelectedChannel(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "about"}
 	window.configured(map[string]string{"app.language": "en", protocol.SettingUpdateChannel: "preview"})
-	view := ui.NewTester(window.view, 820, 680)
+	view := ui.NewTester(window.windowContent(), 820, 680)
 	label := window.settingsHelpLabel(window.text("updater_channel"))
 	if err := view.Click(label); err != nil || !view.HasText(window.text("updater_preview_hint")) {
 		t.Fatalf("preview channel help did not open: %v, visible %v", err, view.Texts())
@@ -1036,7 +1036,7 @@ func TestNativeSettingsFieldHelpExpandsIndependently(t *testing.T) {
 	window := nativeMain{showSettings: true, settingsSection: "appearance",
 		preferences: map[string]string{"app.language": "en"},
 		fontChoices: &nativeFontChoices{main: []string{"Example Sans"}, mono: []string{"Example Mono"}}}
-	view := ui.NewTester(window.view, 850, 700)
+	view := ui.NewTester(window.windowContent(), 850, 700)
 	label := window.settingsHelpLabel(window.text("font_main", "Interface font"))
 	hint := window.text("font_main_hint")
 	if view.HasText(hint) {
@@ -1187,7 +1187,7 @@ func TestNativeMainPrivacySettingsAreClosedOnReentry(t *testing.T) {
 	for _, width := range []int{360, 700} {
 		t.Run(strconv.Itoa(width), func(t *testing.T) {
 			window := nativeMain{preferences: map[string]string{"app.language": "en"}}
-			tester := ui.NewTester(window.view, float32(width), 650)
+			tester := ui.NewTester(window.windowContent(), float32(width), 650)
 			click := func(label string) {
 				t.Helper()
 				if err := tester.Click(label); err != nil {
@@ -1232,7 +1232,7 @@ func TestNativePrivacyRulesShortcutRevealsTheManager(t *testing.T) {
 				preferences: map[string]string{"app.language": "en"},
 			}
 			seedPrivacyRules(t, &window, protocol.PolicyRuleValue{Id: "example-rule", Kind: "ignore_source"})
-			view := ui.NewTester(window.view, float32(width), float32(height))
+			view := ui.NewTester(window.windowContent(), float32(width), float32(height))
 			window.showPrivacyRuleManager()
 			window.syncNativeView()
 			view.Frame()
@@ -1291,7 +1291,7 @@ func TestNativeBackupConfirmationFitsMinimumWindow(t *testing.T) {
 		t.Fatal("backup fixture did not start inspection")
 	}
 	const minWidth, minHeight = 250, 300
-	tester := ui.NewTester(window.view, minWidth, minHeight)
+	tester := ui.NewTester(window.windowContent(), minWidth, minHeight)
 	replace := window.text("data.import.replace")
 	if err := tester.Click(replace); err != nil {
 		mode, found := tester.Find(window.text("data.import.mode"))
@@ -1335,7 +1335,7 @@ func TestNativeBackupFormatsAndReplaceConfirmation(t *testing.T) {
 		t.Fatal("backup fixture did not accept the selected destination")
 	}
 	window.backup = export
-	tester := ui.NewTester(window.view, 560, 420)
+	tester := ui.NewTester(window.windowContent(), 560, 420)
 	if err := tester.Click("Encrypted backup"); err != nil {
 		t.Fatal(err)
 	}
@@ -1399,7 +1399,7 @@ func TestNativeAboutShowsTheUpdateCandidateInConfirmation(t *testing.T) {
 	}
 	window.updater.SetSupport("fixture-installer", "updater_support_nsis")
 	window.updater.ApplyCheck("preview", false, &check)
-	view := ui.NewTester(window.view, 760, 690)
+	view := ui.NewTester(window.windowContent(), 760, 690)
 	support := window.text("updater_support_nsis")
 	if view.HasText(support) {
 		t.Fatal("installation support help should start closed")
@@ -1425,7 +1425,7 @@ func TestNativeUpdateProgressSurvivesClosingSettings(t *testing.T) {
 	window.updater.ApplyInstallStatus(residentUpdateStatus{
 		Progress: nativeInstallProgress{Phase: updateDownloading, Downloaded: 42, Total: 100},
 	})
-	tester := ui.NewTester(window.view, 640, 540)
+	tester := ui.NewTester(window.windowContent(), 640, 540)
 	if !tester.HasText("42%") {
 		t.Fatal("update download progress is missing from About")
 	}
@@ -1461,7 +1461,7 @@ func TestNativeHistoryCardsResizeWithClipboardFont(t *testing.T) {
 	for _, compact := range []string{"false", "true"} {
 		window.preferences["app.compact_mode"] = compact
 		window.preferences["app.clipboard_item_font_size"] = "11"
-		tester := ui.NewTester(window.view, 360, 400)
+		tester := ui.NewTester(window.windowContent(), 360, 400)
 		small, found := tester.Find(plain)
 		if !found || !tester.HasText("Text with repeated spacing") {
 			t.Fatal("history preview did not render using normalized display spacing")
@@ -1483,7 +1483,7 @@ func TestNativeMainNavigationAndDismissal(t *testing.T) {
 			t.Run(theme+"/"+mode, func(t *testing.T) {
 				window := nativeMain{theme: theme, mode: mode, private: true, preferences: map[string]string{"app.color_mode": mode, "app.language": "en"}}
 				setHistoryRows(&window.history, []protocol.DesktopEntry{{Id: 1, Preview: "Fixture history entry", SourceApp: "Editor", Tags: []string{"Work"}}})
-				tester := ui.NewTester(window.view, 360, 400)
+				tester := ui.NewTester(window.windowContent(), 360, 400)
 				if !tester.HasText("Fixture history entry") || !tester.HasText("Privacy session on · automatic history paused") ||
 					!tester.HasText("End privacy session") {
 					t.Fatal("main history and privacy banner did not render")
@@ -1524,7 +1524,7 @@ func TestNativeWallpaperStaysBehindHistoryAndControls(t *testing.T) {
 	}}
 	setHistoryInstance(&n.history, "test-service")
 	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, ContentType: "text", Preview: "Example history", Tags: []string{}}})
-	view := ui.NewTester(n.view, 360, 410)
+	view := ui.NewTester(n.windowContent(), 360, 410)
 	before := view.Image().RGBAAt(340, 390)
 	raster := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	background := color.RGBA{R: 25, G: 85, B: 170, A: 255}
@@ -1550,7 +1550,7 @@ func TestNativeBackgroundKeepsFocusedSearchAcrossAppearanceChanges(t *testing.T)
 		"app.language": "en", "app.custom_background_opacity": "75",
 	}}
 	setHistoryInstance(&window.history, "fixture")
-	view := ui.NewTester(window.view, 400, 420)
+	view := ui.NewTester(window.windowContent(), 400, 420)
 	if err := view.Click("Search clipboard…"); err != nil {
 		t.Fatal(err)
 	}
@@ -1580,7 +1580,7 @@ func TestNativeBackgroundKeepsFocusedSearchAcrossAppearanceChanges(t *testing.T)
 
 func TestNativeMainSearchShortcutWithoutFocusedControl(t *testing.T) {
 	window := nativeMain{preferences: map[string]string{"app.show_search_box": "false", "app.language": "en"}}
-	tester := ui.NewTester(window.view, 360, 400)
+	tester := ui.NewTester(window.windowContent(), 360, 400)
 	if _, ok := tester.Find("Search clipboard…"); ok {
 		t.Fatal("search box was initially visible")
 	}
@@ -1594,7 +1594,7 @@ func TestNativeMainHistoryPaintsTagsAfterEntryUpdate(t *testing.T) {
 	window := nativeMain{theme: "mica", mode: "light", preferences: map[string]string{"app.language": "en"}}
 	row := protocol.DesktopEntry{Id: 1, SourceApp: "dzc", Preview: "Fixture entry", Tags: []string{}}
 	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
-	tester := ui.NewTester(window.view, 750, 650)
+	tester := ui.NewTester(window.windowContent(), 750, 650)
 	window.history.Reset(protocol.RuntimeState{}, history.Filter{})
 	row.Tags = []string{"work"}
 	setHistoryRows(&window.history, []protocol.DesktopEntry{row})
@@ -1623,7 +1623,7 @@ func TestNativeScrollToTopOverlaysHistory(t *testing.T) {
 			SourceApp: "Editor", ContentType: "text", Tags: []string{},
 		}))
 	}
-	tester := ui.NewTester(n.view, 500, 420)
+	tester := ui.NewTester(n.windowContent(), 500, 420)
 	tester.Scroll(ui.Point{X: 220, Y: 250}, 0, 620)
 	tester.Frame()
 	button, ok := tester.Find("Scroll to top")
@@ -1649,7 +1649,7 @@ func TestNativeCompactHistoryToolbarOpensTagsFromTheHoveredCard(t *testing.T) {
 		{Id: 1, ContentType: "text", Preview: "Example text", Tags: []string{}},
 		{Id: 2, ContentType: "files", Preview: "Example.pdf", Tags: []string{}},
 	})
-	view := ui.NewTester(n.view, 440, 400)
+	view := ui.NewTester(n.windowContent(), 440, 400)
 	textCard, ok := view.Find("Example text")
 	if !ok {
 		t.Fatal("text card did not render")

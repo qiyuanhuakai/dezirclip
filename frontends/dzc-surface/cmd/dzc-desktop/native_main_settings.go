@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -211,9 +210,6 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c) }},
 		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c) }},
 	}
-	if runtime.GOOS == "darwin" {
-		panes = slices.DeleteFunc(panes, func(p nativeSettingsPane) bool { return p.ID == "applications" || p.ID == "tools" })
-	}
 	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
 		n.settingsAccordion(c, panes)
 	}, func() {
@@ -395,19 +391,17 @@ func (n *nativeMain) settingEnabled(key string, initial bool) bool {
 }
 
 func (n *nativeMain) generalSettings(c *ui.Context) {
-	if runtime.GOOS != "darwin" {
-		n.loginSettings(c)
-		const trayKey = "app.hide_tray_icon"
-		hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
-		trayUnavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(trayKey) })
-		n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, hideTray, n.text("hide_tray_icon"), "", "", trayUnavailable.Get).Key(trayKey).
-			OnChange(n.viewAction(func() {
-				hide := hideTray.Peek()
-				n.savePreference(trayKey, strconv.FormatBool(hide), 4*time.Second, func(ctx context.Context, epoch uint64) error {
-					return n.shell.SetTrayVisible(ctx, !hide, epoch)
-				}, nil)
-			}))
-	}
+	n.loginSettings(c)
+	const trayKey = "app.hide_tray_icon"
+	hideTray := nativeSettingsValue(n, func() bool { return n.displayedToggle(trayKey, false) })
+	trayUnavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(trayKey) })
+	n.settingsForm().ToggleField(c, patterns.FormRowOptions{}, hideTray, n.text("hide_tray_icon"), "", "", trayUnavailable.Get).Key(trayKey).
+		OnChange(n.viewAction(func() {
+			hide := hideTray.Peek()
+			n.savePreference(trayKey, strconv.FormatBool(hide), 4*time.Second, func(ctx context.Context, epoch uint64) error {
+				return n.shell.SetTrayVisible(ctx, !hide, epoch)
+			}, nil)
+		}))
 	if dockingAvailable() {
 		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
 	}
@@ -416,9 +410,9 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	}
 	if runtime.GOOS != "darwin" {
 		n.idleSettings(c)
-		n.soundSettings(c)
 	}
-	if runtime.GOOS != "darwin" && !platform.NativeWayland() {
+	n.soundSettings(c)
+	if !platform.NativeWayland() {
 		n.booleanSettingWithHelp(c, "app.silent_start", n.text("silent_start"), n.text("silent_start_hint"), true)
 	}
 	n.booleanSettingWithHelp(c, "app.show_search_box", n.text("show_search_box"), n.text("show_search_box_hint"), true)
@@ -493,7 +487,11 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	n.booleanSettings(c, nativeBooleanSetting{protocol.SettingCaptureFiles, n.text(protocol.SettingCaptureFilesLabel, "Capture copied files"), protocol.SettingCaptureFilesSeedDefault})
 	n.booleanSettingWithHelp(c, "app.capture_rich_text", n.text("capture_rich_text"), n.text("capture_rich_text_hint"), false)
 	if runtime.GOOS == "darwin" {
-		n.aboutValue(c, n.text("paste_method"), "⌘V")
+		n.globalShortcutSettings(c)
+		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
+		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
+		n.sequentialSettings(c)
+		n.macPermissionRow(c, false)
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
 		return
@@ -536,9 +534,7 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.typographySettings(c)
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"], n.preferences["app.surface_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
-	if runtime.GOOS != "darwin" {
-		n.backgroundSettings(c)
-	}
+	n.backgroundSettings(c)
 	if surfaceOpacity != nil {
 		*surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity)
 	}
@@ -603,7 +599,9 @@ func (n *nativeMain) toolsSettings(c *ui.Context) {
 	n.quickPasteSettings(c)
 	n.booleanSettingWithHelp(c, "app.ocr_enabled", n.text("ocr_enabled"), n.text("ocr_enabled_hint"), true)
 	n.drawOCREngine(c)
-	n.cliSettings(c)
+	if runtime.GOOS != "darwin" {
+		n.cliSettings(c)
+	}
 }
 
 type nativeScreenshotCapability uint8
@@ -687,6 +685,9 @@ func (n *nativeMain) screenshotSettings(c *ui.Context) {
 		disabled := nativeSettingsValue(n, func() bool {
 			return n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.screenshot.Busy()
 		})
+		if runtime.GOOS == "darwin" {
+			n.macPermissionRow(c, true)
+		}
 		message := nativeSettingsValue(n, n.screenshotError)
 		ui.Column().Key("capture-now").Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {
 			ui.Dynamic(func() {
@@ -710,7 +711,7 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 			hint := strings.ReplaceAll(n.text("wayland_quick_paste_launcher"), "{command}", "dezirclip-mygo --"+quickPasteActivation)
 			ui.Text(hint).Key("quick-paste-launcher").Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1))
 		})
-		if platform.NativeWayland() {
+		if platform.NativeWayland() || runtime.GOOS == "darwin" {
 			n.settingsForm().Actions(c, func() {
 				unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable("app.quick_paste_enabled") })
 				n.settingsForm().Action(c, n.text("open_quick_paste"), nil, unavailable.Peek()).Key("open-quick-paste").
@@ -774,6 +775,9 @@ func (n *nativeMain) panelCheckbox(c *ui.Context, id, key, label, hint string) {
 func (n *nativeMain) screenshotError() string {
 	if !n.screenshot.Failed() {
 		return ""
+	}
+	if runtime.GOOS == "darwin" {
+		return n.text("mac_capture_failed")
 	}
 	return n.text("screenshot_failed", "Could not capture a screenshot.")
 }

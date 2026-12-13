@@ -1,3 +1,7 @@
+#[cfg(target_os = "macos")]
+mod darwin;
+#[cfg(target_os = "macos")]
+pub use darwin::OcrService;
 pub mod linux;
 pub mod windows;
 

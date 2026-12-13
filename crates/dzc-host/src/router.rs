@@ -31,9 +31,10 @@ pub trait HostActions: Send + Sync {
     fn revoke_private_exports(&self) -> Result<(), WireErrorCode>;
     fn queue_changed(&self, _count: usize) {}
     fn privacy_changed(&self, _snapshot: &api::RuntimeSnapshot) {}
+    #[cfg(target_os = "macos")]
+    fn prepare_capture_before_reply(&self) {}
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 impl Host {
     pub(crate) fn play_feedback(&self, cue: dzc_platform::sound::Cue) {
         dzc_platform::sound::play(&self.history, cue);
@@ -74,15 +75,11 @@ pub struct Host {
     pub(crate) after_backup_ticket: Mutex<Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
     #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
     pub(crate) explorer_restart_pause: Mutex<Option<(tokio::sync::oneshot::Sender<()>, std::sync::mpsc::Receiver<()>)>>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) manual_ocr_operation: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     font_scan: Mutex<()>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) background_read: Mutex<()>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     application_selection: Mutex<()>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) external: crate::external::ExternalEdits,
     stopped: AtomicBool,
     pub(crate) snapshots: crate::desktop::Snapshots,
@@ -92,7 +89,6 @@ pub struct Host {
     hotkey: Mutex<Option<crate::hotkey::Hotkey>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) recording: crate::recording::Recording,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) queue: crate::paste_queue::Queue,
     delivery: Mutex<()>,
     pub(crate) uploads: crate::upload::Uploads,
@@ -143,14 +139,14 @@ impl Host {
             snapshots: Default::default(), observed_epoch: Mutex::new(epoch), settings_reset_pending: Mutex::new(false),
             delivery: Mutex::new(()), uploads: Default::default(), capture_diagnostic: Mutex::new(None),
             history_version: Mutex::new(Default::default()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] manual_ocr_operation: Mutex::new(()),
+            manual_ocr_operation: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] font_scan: Mutex::new(()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] background_read: Mutex::new(()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] application_selection: Mutex::new(()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] external: crate::external::ExternalEdits::new(_owner.clone()),
+            background_read: Mutex::new(()),
+            application_selection: Mutex::new(()),
+            external: crate::external::ExternalEdits::new(_owner.clone()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] hotkey: Mutex::new(None),
             #[cfg(any(target_os = "linux", target_os = "windows"))] recording: Default::default(),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] queue: Default::default(),
+            queue: Default::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))] copy_echo: Mutex::new(None),
             #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
             screen: Default::default(),
@@ -190,7 +186,6 @@ impl Host {
     fn stop(&self) -> Result<(), WireErrorCode> {
         if self.stopped.load(Ordering::Acquire) {return Ok(());}
         let _delivery = self.delivery.try_lock().map_err(|_| WireErrorCode::Busy)?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let _ocr = self.manual_ocr_operation.try_lock().map_err(|_| WireErrorCode::Busy)?;
         let _backup = self.backup_operation.try_lock().map_err(|_| WireErrorCode::Busy)?;
         self.stop_locked()
@@ -244,11 +239,15 @@ impl Host {
     pub fn snapshot(&self) -> Result<RuntimeState, WireErrorCode> {
         // No RAM guard is held while acquiring the database lock here. A RAM
         // mutation during this observation rejects the mixed snapshot.
-        let before=self.session.revision().map_err(unavailable)?;
-        let snapshot=self.history.runtime_snapshot(now_ms()?).map_err(unavailable)?;
-        let after=self.session.revision().map_err(unavailable)?;
-        if before!=after {return Err(WireErrorCode::Busy);}
-        self.versioned_snapshot(snapshot,after)
+        // A pasteboard notification may land during an IPC handshake. Only
+        // repeat the read, never the caller's potentially mutating request.
+        for _ in 0..3 {
+            let before = self.session.revision().map_err(unavailable)?;
+            let snapshot = self.history.runtime_snapshot(now_ms()?).map_err(unavailable)?;
+            let after = self.session.revision().map_err(unavailable)?;
+            if before == after { return self.versioned_snapshot(snapshot, after); }
+        }
+        Err(WireErrorCode::Busy)
     }
     pub(crate) fn snapshot_with_session(&self,session:&api::SessionHistoryGuard<'_>)->Result<RuntimeState,WireErrorCode> {
         let snapshot = self.history.runtime_snapshot(now_ms()?).map_err(unavailable)?;
@@ -274,14 +273,11 @@ impl Host {
         self.uploads.clear()?;
         #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
         self.screen.clear()?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         self.queue.invalidate()?;
         let state = self.snapshot()?;
         self.events.push(EventKind::PrivacyStateChanged, state, EventData { entry_id: None, status: None }).map_err(unavailable)?;
         if *reset {
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             self.queue.clear()?;
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             self.actions.queue_changed(0);
             for status in ["paste_queue_changed:0", "PrivacyHotkeyChanged", "view_settings_changed", "application_settings_reset"] {
                 self.events.push(EventKind::ServiceStateChanged, self.snapshot()?, EventData { entry_id: None, status: Some(status.into()) }).map_err(unavailable)?;
@@ -394,7 +390,6 @@ impl Host {
         if can(Permission::ClipboardPaste) && self.actions.can_copy() && self.actions.can_paste() { methods.push("surface.paste"); }
         if can(Permission::PrivacyWrite) {
             methods.extend(["privacy.set", "privacy.toggle"]);
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             methods.extend(["privacy.hotkey.get", "privacy.hotkey.set"]);
         }
         if can(Permission::DesktopHistory) && session.role() == ClientRole::Desktop {
@@ -409,7 +404,6 @@ impl Host {
                     methods.push("desktop.screen.save");
                 }
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             methods.extend(["desktop.ocr.recognize", "desktop.ocr.status", "desktop.ocr.engine"]);
             methods.extend(["desktop.backup.preview", "desktop.backup.inspect", "desktop.backup.inspect_source",
                 "desktop.backup.import", "desktop.backup.export"]);
@@ -417,14 +411,10 @@ impl Host {
             if session.extended_methods {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.recording");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.main.set");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.panel.set");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.action.set");
                 methods.push("desktop.settings.view.set");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::PrivacyWrite) { methods.push("desktop.settings.reset"); }
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::PrivacyWrite) && dzc_platform::desktop_system::supported() {
@@ -433,7 +423,6 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.settings.fonts");
                 methods.extend(["desktop.window.pin", "desktop.window.resize"]);
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.emoji.favorites");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.actions.can_copy() { methods.push("desktop.window.emoji"); }
@@ -441,29 +430,26 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::ClipboardPaste) && self.actions.can_paste() && self.actions.can_copy() {
                     methods.extend(["desktop.window.target", "desktop.window.paste"]);
+                        if session.peer.is_some() {
+                            methods.extend(["desktop.paste.target", "desktop.queue.next"]);
+                        }
                 }
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardPaste) && dzc_platform::runtime::is_native_wayland() {
                     methods.extend(["desktop.window.target", "desktop.window.paste-current"]);
                 }
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.platform.probe");
                 methods.push("desktop.profile.info");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.mode == HostMode::Service && can(Permission::ServiceManage) {
                     methods.push("desktop.profile.move");
                 }
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.appearance.background");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
-                methods.push("desktop.applications.select");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                methods.extend(["desktop.applications.select", "desktop.history.source_icon"]);
                 methods.push("desktop.history.open");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.history.share");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.files.drag");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if self.actions.can_copy() { methods.push("desktop.files.drop"); }
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardCopy) && self.can_record_without_clipboard() {
@@ -472,15 +458,20 @@ impl Host {
                 #[cfg(target_os = "macos")]
                 if self.actions.can_copy() {
                     methods.push("desktop.window.emoji");
+                    if session.peer.is_some() && can(Permission::ClipboardCopy) {
+                        methods.extend(["desktop.quick.begin", "desktop.quick.dismiss", "desktop.quick.paste"]);
+                    }
                     if can(Permission::ClipboardPaste) && self.actions.can_paste() {
                         methods.extend(["desktop.window.target", "desktop.window.paste"]);
+                        if session.peer.is_some() {
+                            methods.extend(["desktop.paste.target", "desktop.queue.next"]);
+                        }
                     }
                 }
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
                 methods.push("desktop.screen.preferences");
                 methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.remove"]);
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.extend(["desktop.queue.get", "desktop.queue.status", "desktop.queue.set", "desktop.queue.configure"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::ClipboardPaste) && (self.actions.can_copy() && self.actions.can_paste()
@@ -682,22 +673,22 @@ impl Host {
                 self.synchronize_privacy()?;
                 result("PrivacyState", self.privacy_state()?)
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::PrivacyHotkeyGet => {
                 session.require(Permission::PrivacyWrite)?;
                 result("PrivacyHotkey", PrivacyHotkey { hotkey: self.history.privacy().hotkey().map_err(privacy_error)? })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::PrivacyHotkeySet => {
                 session.require(Permission::PrivacyWrite)?;
                 let request: PrivacyHotkey = params(request.params)?;
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 let hotkey = self.hotkey.lock().map_err(unavailable)?.as_mut().ok_or(WireErrorCode::Unavailable)?.set(&request.hotkey)?;
+                #[cfg(target_os = "macos")]
+                let hotkey = self.save_bundled_privacy_hotkey(&request.hotkey)?;
                 result("PrivacyHotkey", PrivacyHotkey { hotkey })
             }
             Method::DesktopHistoryPage | Method::DesktopHistoryGet | Method::DesktopSnapshotRead => self.desktop(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            Method::DesktopHistorySourceIcon | Method::DesktopHistoryLocalVideo => self.desktop(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            Method::DesktopHistorySourceIcon => self.desktop(session, request.method, request.params),
+            Method::DesktopHistoryLocalVideo => self.desktop(session, request.method, request.params),
             Method::DesktopAppearanceBackground => {
                 self.read_background(session, params(request.params)?)
             }
@@ -714,10 +705,13 @@ impl Host {
                     database_schema_version: dzc_core::api::DATABASE_SCHEMA_VERSION as u32,
                 })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPlatformProbe => {
                 self.desktop_permission(session, self.instance_id())?;
-                result("DesktopPlatformReport", serde_json::json!({ "report": dzc_platform::runtime::session_capabilities() }))
+                #[cfg(target_os = "macos")]
+                let report = crate::darwin_desktop::platform_report(self.actions.as_ref());
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                let report = dzc_platform::runtime::session_capabilities();
+                result("DesktopPlatformReport", serde_json::json!({ "report": report }))
             }
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopSettingsFonts => {
@@ -761,17 +755,14 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("capture_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHistoryOpen => {
                 self.open_history_item(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHistoryShare => {
                 let performed = self.share_history_item(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrop => {
                 self.drop_files(session, params(request.params)?)?;
                 result("OperationResult", OperationResult { performed: true })
@@ -783,9 +774,7 @@ impl Host {
             }
             #[cfg(not(target_os = "linux"))]
             Method::DesktopFilesImport => Err(WireErrorCode::UnsupportedCapability),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrag => result("FileDragResult", self.drag_files(session, params(request.params)?)?),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopApplicationsSelect => {
                 let input: ApplicationSelection = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -816,7 +805,6 @@ impl Host {
                 self.recording.set(session.id(), input.enabled)?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHotkeyMainSet => {
                 let input: MainHotkeyParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -835,7 +823,6 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("view_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHotkeyPanelSet => {
                 let input: PanelHotkeyParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -854,7 +841,6 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("view_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHotkeyActionSet => {
                 let input: ActionHotkeyParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -884,18 +870,21 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("view_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopSettingsReset => {
                 session.require(Permission::PrivacyWrite)?;
                 let input: LibraryStateParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
-                let previous = self.history.privacy().hotkey().map_err(privacy_error)?;
-                let mut native = self.hotkey.lock().map_err(unavailable)?;
-                let hotkey = native.as_mut().ok_or(WireErrorCode::Unavailable)?;
-                hotkey.stop()?;
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
+                let (previous, mut native) = {
+                    let previous = self.history.privacy().hotkey().map_err(privacy_error)?;
+                    let mut native = self.hotkey.lock().map_err(unavailable)?;
+                    native.as_mut().ok_or(WireErrorCode::Unavailable)?.stop()?;
+                    (previous, native)
+                };
                 let mut pending = self.settings_reset_pending.lock().map_err(unavailable)?;
                 if let Err(error) = self.history.reset_application_preferences(input.expected_epoch) {
-                    hotkey.set(&previous)?;
+                    #[cfg(any(target_os = "linux", target_os = "windows"))]
+                    native.as_mut().ok_or(WireErrorCode::Unavailable)?.set(&previous)?;
                     return Err(match error.code {
                         dzc_core::api::CoreErrorCode::PrivacyEpochChanged => WireErrorCode::PrivacyEpochChanged,
                         _ => WireErrorCode::Unavailable,
@@ -903,6 +892,7 @@ impl Host {
                 }
                 *pending = true;
                 drop(pending);
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 drop(native);
                 self.synchronize_privacy()?;
                 result("OperationResult", OperationResult { performed: true })
@@ -927,17 +917,13 @@ impl Host {
                 let (enabled, hotkey, layout, full, half) = self.history.quick_preferences().map_err(unavailable)?;
                 result("QuickPreferences", QuickPreferences { enabled, hotkey, layout: Some(if layout == "ring" { layout } else { "list".into() }), full_sectors: Some(full), half_sectors: Some(half) })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |
             Method::DesktopQueueConfigure | Method::DesktopQueueNext => self.queue_request(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopOcrEngine => {
                 self.desktop_permission(session, self.instance_id())?;
                 result("OcrEngineInfo", crate::ocr::engine_info())
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopOcrRecognize | Method::DesktopOcrStatus => {
                 let params: ManualOcrParams = params(request.params)?;
                 self.desktop_permission(session, &params.service_instance_id)?;
@@ -953,7 +939,6 @@ impl Host {
             Method::DesktopClipboardTransformCopy | Method::DesktopClipboardTransformOffer => self.desktop_transform_copy(session, request.params, request.method == Method::DesktopClipboardTransformOffer),
             Method::DesktopClipboardQrCopy | Method::DesktopClipboardQrOffer => self.desktop_qr_copy(session, request.params, request.method == Method::DesktopClipboardQrOffer),
             Method::DesktopClipboardOcrCopy | Method::DesktopClipboardOcrOffer => self.desktop_ocr_copy(session, request.params, request.method == Method::DesktopClipboardOcrOffer),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopEmojiFavorites => self.emoji_favorites(session, params(request.params)?),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopWindowEmoji | Method::DesktopWindowEmojiOffer => self.send_window_emoji(session, params(request.params)?, request.method == Method::DesktopWindowEmojiOffer),
@@ -976,7 +961,7 @@ impl Host {
                 self.desktop_copy(session,serde_json::to_value(request).map_err(|_|WireErrorCode::InvalidRequest)?)
             }
             #[cfg(target_os = "macos")]
-            Method::DesktopWindowEmoji => self.darwin_emoji(session,params(request.params)?),
+            Method::DesktopWindowEmoji => self.send_window_emoji(session, params(request.params)?, false),
             Method::DesktopWindowResize => {
                 let input: WindowSizeParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;

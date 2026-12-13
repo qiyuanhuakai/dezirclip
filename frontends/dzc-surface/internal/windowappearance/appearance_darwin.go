@@ -1,0 +1,46 @@
+package windowappearance
+
+import (
+	"github.com/ebitengine/purego/objc"
+	"github.com/egoist/mygo"
+)
+
+func Apply(w *mygo.Window, theme, mode string, _ bool) error {
+	if err := w.SetBackgroundColor("#00000000"); err != nil {
+		return err
+	}
+	material := mygo.VibrancyNone
+	switch theme {
+	case "liquid-glass":
+		material = mygo.VibrancyGlass
+	case "acrylic", "scifi":
+		material = mygo.VibrancyHUD
+	case "mica":
+		material = mygo.VibrancyUnderWindow
+	case "macos":
+		material = mygo.VibrancyPopover
+	}
+	mygo.RunOnMain(func() {
+		if w.IsDestroyed() {
+			return
+		}
+		name := "NSAppearanceNameAqua"
+		if mode == "dark" {
+			name = "NSAppearanceNameDarkAqua"
+		}
+		str := objc.ID(objc.GetClass("NSString")).Send(objc.RegisterName("stringWithUTF8String:"), name)
+		look := objc.ID(objc.GetClass("NSAppearance")).Send(objc.RegisterName("appearanceNamed:"), str)
+		objc.ID(w.NativeHandle()).Send(objc.RegisterName("setAppearance:"), look)
+		w.SetVibrancy(material)
+	})
+	return nil
+}
+
+func SetRingFrame(w *mygo.Window, ring bool) error {
+	// A window-wide effect would fill the transparent gaps between sectors.
+	if ring {
+		w.SetVibrancy(mygo.VibrancyNone)
+	}
+	w.SetHasShadow(!ring)
+	return nil
+}

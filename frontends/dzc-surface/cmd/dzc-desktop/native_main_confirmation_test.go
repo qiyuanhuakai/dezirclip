@@ -102,7 +102,7 @@ func TestNativePortableConfirmationRetainsActionsInAShortWindow(t *testing.T) {
 
 	setHistoryInstance(&n.history, "confirmation-fixture")
 	n.openClearHistory()
-	view = ui.NewTester(n.view, width, height)
+	view = ui.NewTester(n.windowContent(), width, height)
 	if _, ok := view.AccessByRole(ui.RoleDialog, n.text("clear_confirm_title")); !ok {
 		t.Fatal("the application's clear-history request did not open a dialog")
 	}

@@ -24,7 +24,7 @@ func TestHistoryKeyboardFocusStaysOnCard(t *testing.T) {
 		{Id: 1, ContentType: "text", Preview: "First entry"},
 		{Id: 2, ContentType: "text", Preview: "Next entry"},
 	})
-	view := ui.NewTester(n.view, 440, 450)
+	view := ui.NewTester(n.windowContent(), 440, 450)
 	label := n.text("native_clipboard_history")
 	r, ok := view.Find(label)
 	if !ok {
@@ -239,7 +239,7 @@ func TestNativeHistoryReflowsWithoutBlankingUnchangedCards(t *testing.T) {
 		{Id: 3, ContentType: "text", Preview: "Paste this card", Tags: []string{}},
 	})
 	n.history.SelectIndex(1)
-	view := ui.NewTester(n.view, 400, 480)
+	view := ui.NewTester(n.windowContent(), 400, 480)
 	if !view.HasText(untouched) {
 		t.Fatal("fixture card is not visible")
 	}
@@ -521,7 +521,7 @@ func TestNativeHistoryScrollsToTopWhenClearedSearchPageArrives(t *testing.T) {
 	}
 	n.history.Reset(state, history.Filter{Query: filtered})
 	setHistoryRows(&n.history, []protocol.DesktopEntry{row(82)})
-	view := ui.NewTester(n.view, 360, 400)
+	view := ui.NewTester(n.windowContent(), 360, 400)
 	view.Frame()
 	if first, _ := n.list.List.Visible(); first != 0 || n.history.Count() != 1 || n.history.IDAt(0) != 82 {
 		t.Fatal("expected the filtered row before clearing the search")

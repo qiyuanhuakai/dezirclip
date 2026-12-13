@@ -369,6 +369,9 @@ func (n *nativeMain) configured(settings map[string]string) {
 	language := mainLanguage(settings["app.language"])
 	languageChanged := n.preferences == nil || n.language() != language
 	n.preferences, n.theme, n.mode = settings, themeName, mode
+	if n.shell != nil && n.shell.nativeSettingsChanged != nil {
+		n.shell.nativeSettingsChanged(settings)
+	}
 	if previous == nil || settings[protocol.SettingUpdateChannel] != previous[protocol.SettingUpdateChannel] ||
 		settings[protocol.SettingUpdateAutoCheck] != previous[protocol.SettingUpdateAutoCheck] {
 		n.configureUpdater(settings[protocol.SettingUpdateChannel], settings[protocol.SettingUpdateAutoCheck] == "true")
@@ -380,7 +383,7 @@ func (n *nativeMain) configured(settings map[string]string) {
 	// changes to the theme and border are painted by the existing view.
 	if n.window != nil {
 		switch {
-		case previous == nil:
+		case previous == nil || runtime.GOOS == "darwin" && (modeChanged || oldBase != n.themeBase() || borderChanged):
 			n.applyAppearance()
 		case runtime.GOOS == "windows" && (modeChanged || model.BuiltinWindowsBackdrop(oldBase) != model.BuiltinWindowsBackdrop(n.themeBase())):
 			if err := updateWindowAppearance(n.window, oldBase, n.themeBase(), n.mode, border); err != nil {
@@ -432,7 +435,7 @@ func (n *nativeMain) systemAppearanceChanged() {
 		n.resetPreviewSelection()
 		n.window.Invalidate()
 	}
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
 		// Keep the native backdrop mounted when the system changes palettes.
 		base := n.themeBase()
 		if err := updateWindowAppearance(n.window, base, base, mode, n.preferences["app.show_app_border"] != "false"); err != nil {

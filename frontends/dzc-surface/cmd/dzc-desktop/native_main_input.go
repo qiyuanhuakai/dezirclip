@@ -190,24 +190,30 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	if font := nativeInterfaceFont(n.preferences); font != "" {
 		appearance.Tokens.FontFamilies = []string{font}
 	}
-	return previewAppearance{
-		Language: language, BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
-		toolbarKit:   n.portableThemeKit(),
-		Title:        n.text("preview_toolbar_title"),
-		Pin:          n.text("preview_toolbar_pin"),
-		Close:        n.text("preview_toolbar_close"),
-		Drag:         n.text("preview_toolbar_drag"),
-		Retry:        n.text("common_retry"),
-		Concealed:    n.text("native_preview_hidden"),
-		Failed:       n.text("native_preview_failed"),
-		OpacityLabel: n.text("preview_toolbar_opacity"),
-		ZoomIn:       n.text("preview_toolbar_zoom_in"),
-		ZoomOut:      n.text("preview_toolbar_zoom_out"),
-		Fit:          n.text("preview_toolbar_fit"),
-		FitLabel:     n.text("preview_toolbar_fit_label"),
-		Actual:       n.text("preview_toolbar_actual", "Actual size"),
-		ImageZoom:    n.text("preview_toolbar_zoom"),
+	result := previewAppearance{
+		BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
+		toolbarKit: n.portableThemeKit(),
 	}
+	result.localize(n.language())
+	return result
+}
+
+func (a *previewAppearance) localize(lang nativeLanguage) {
+	a.Language = string(lang)
+	a.Title = lang.text("preview_toolbar_title")
+	a.Pin = lang.text("preview_toolbar_pin")
+	a.Close = lang.text("preview_toolbar_close")
+	a.Drag = lang.text("preview_toolbar_drag")
+	a.Retry = lang.text("common_retry")
+	a.Concealed = lang.text("native_preview_hidden")
+	a.Failed = lang.text("native_preview_failed")
+	a.OpacityLabel = lang.text("preview_toolbar_opacity")
+	a.ZoomIn = lang.text("preview_toolbar_zoom_in")
+	a.ZoomOut = lang.text("preview_toolbar_zoom_out")
+	a.Fit = lang.text("preview_toolbar_fit")
+	a.FitLabel = lang.text("preview_toolbar_fit_label")
+	a.Actual = lang.text("preview_toolbar_actual", "Actual size")
+	a.ImageZoom = lang.text("preview_toolbar_zoom")
 }
 
 func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
@@ -223,13 +229,13 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 		return available() && !n.tagSuggestions.focused && !n.tagSuggestions.visible &&
 			(n.tagLibrary == nil || !*tagQueryFocused)
 	}
-	ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
+	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		if available() {
 			n.requestSearchFocus()
 		}
 	})
 	if n.tagLibrary == nil {
-		ui.Shortcut(ui.Ctrl, ui.KeyN, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyN, func() {
 			if available() && n.tagLibrary == nil {
 				n.addHistoryEntry("")
 			}
@@ -254,7 +260,7 @@ func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {
 		})
 	}
 	if n.activeTagBatch() == nil {
-		ui.Shortcut(ui.Ctrl, ui.KeyC, func() {
+		ui.Shortcut(ui.Cmd, ui.KeyC, func() {
 			if outsideQuery() && n.activeTagBatch() == nil {
 				n.selectedAction(history.Copy)
 			}
@@ -369,7 +375,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 			Run: n.viewAction(func() { n.openQR(row, generation) })})
 	}
 	if row.ContentType == "image" {
-		if row.Id > 0 && contentVisible {
+		if nativeOCRSource(row.Id) && contentVisible {
 			status := n.ocrStatus(row, protected)
 			label := n.text("native_ocr_recognize")
 			if status == "processing" {
@@ -387,7 +393,7 @@ func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint
 	actions = append(actions,
 		controls.ContextAction{Label: n.text("preview_toolbar_title"), Disabled: contentDisabled, Run: func() { n.showPreview(row, generation, bounds) }},
 		action(n.text("common_paste"), contentDisabled, history.Paste))
-	if row.Id > 0 {
+	if row.Id > 0 || runtime.GOOS == "darwin" && row.Id < 0 {
 		actions = append(actions, action(n.text("open"), contentDisabled, history.Open))
 	}
 	pinLabel := n.text("pin")

@@ -126,7 +126,7 @@ func TestNativePrivacySettingsShowHelpAndTimedSession(t *testing.T) {
 		showSettings: true, settingsSection: "privacy", private: true,
 		preferences: map[string]string{"app.language": "en"},
 	}
-	view := ui.NewTester(n.view, 820, 680)
+	view := ui.NewTester(n.windowContent(), 820, 680)
 	shows := func(text string) bool { return strings.Contains(strings.Join(view.Texts(), "\n"), text) }
 	until := n.text("privacy_session_until")
 	if shows(until) {
@@ -165,7 +165,7 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 		preferences: map[string]string{"app.language": "en"},
 	}
 	seedPrivacyRules(t, &n)
-	view := ui.NewTester(n.view, 820, 640)
+	view := ui.NewTester(n.windowContent(), 820, 640)
 	label := n.text("excluded_source_apps")
 	if err := view.Click(n.settingsHelpLabel(label)); err != nil {
 		t.Fatal(err)

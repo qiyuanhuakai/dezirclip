@@ -24,6 +24,7 @@ with open(app + '/Contents/Info.plist', 'wb') as file:
         CFBundleIdentifier='io.github.qiyuanhuakai.dezirclip.mygo', CFBundlePackageType='APPL',
         CFBundleVersion=version.split('-')[0], CFBundleShortVersionString=version.split('-')[0],
         CFBundleIconFile='DezirClip.icns', LSMinimumSystemVersion='13.0', LSUIElement=True,
+        CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"],
         NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
 PY
 plutil -lint "$app/Contents/Info.plist"
@@ -49,12 +50,42 @@ security create-keychain -p "$password" "$keychain"
 trap 'security default-keychain -d user -s "$saved"; security delete-keychain "$keychain"' EXIT
 security unlock-keychain -p "$password" "$keychain"
 security default-keychain -d user -s "$keychain"
+# Use a deterministic in-memory AppKit drawing instead of capturing runner
+# windows, which would require a Screen Recording grant in the CI account.
+export DZC_TEST_SCREENSHOT="$RUNNER_TEMP/dzc-recognition.png"
+swift - "$DZC_TEST_SCREENSHOT" <<'SWIFT'
+import AppKit
+let rect = NSRect(x: 0, y: 0, width: 840, height: 140)
+let image = NSImage(size: rect.size)
+image.lockFocus()
+NSColor.white.setFill()
+rect.fill()
+("DEZIRCLIP VISION 2026" as NSString).draw(at: NSPoint(x: 34, y: 36),
+    withAttributes: [.font: NSFont.systemFont(ofSize: 58), .foregroundColor: NSColor.black])
+image.unlockFocus()
+let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
+try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+SWIFT
+if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  swiftc scripts/macos-paste-editor.swift -o "$RUNNER_TEMP/dzc-paste-editor"
+fi
 python3 - "$bin" "$zip" "$version" "$source" <<'PY'
-import subprocess, sys
+import os, subprocess, sys
 sys.path.insert(0, 'scripts')
 from release_identity_packages import verify_universal_app
 from pathlib import Path
 binary, archive, version, revision = sys.argv[1:]
 verify_universal_app(Path(archive), version, revision)
-subprocess.run([binary, '--verify-bundle'], check=True, timeout=60)
+if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted":
+    root = Path(os.environ["RUNNER_TEMP"])
+    result = root / "dzc-editor-result.txt"
+    result.unlink(missing_ok=True)
+    with subprocess.Popen([root / "dzc-paste-editor", result]) as editor:
+        try:
+            env = dict(os.environ, DZC_TEST_EDITOR_PID=str(editor.pid), DZC_TEST_EDITOR_OUTPUT=str(result))
+            subprocess.run([binary, '--verify-bundle'], check=True, timeout=100, env=env)
+        finally:
+            editor.terminate()
+else:
+    subprocess.run([binary, '--verify-bundle'], check=True, timeout=100)
 PY

@@ -23,6 +23,7 @@ pub fn open_preview_file(path: &std::path::Path) -> Option<std::fs::File> {
     crate::local_file::open_regular_nofollow(path).ok()
 }
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) fn read_preview_file(path: &std::path::Path, maximum: usize) -> Option<Vec<u8>> {
     use std::io::Read;
     let file = open_preview_file(path)?;

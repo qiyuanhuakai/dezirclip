@@ -12,10 +12,10 @@ func EnablePassivePointer(w *mygo.Window) bool {
 	return ok && pointer.SetPassivePointer()
 }
 
-// EnablePassivePanel also keeps Linux panels inactive until explicit text input.
+// EnablePassivePanel keeps the current editor active until explicit text input.
 // Standalone and supervised Quick Paste use the same pointer policy.
 func EnablePassivePanel(w *mygo.Window) bool {
-	if EnablePassivePointer(w) {
+	if configurePassivePanel(w) || EnablePassivePointer(w) {
 		return true
 	}
 	panel, ok := any(w).(interface{ SetPassivePanel() bool })

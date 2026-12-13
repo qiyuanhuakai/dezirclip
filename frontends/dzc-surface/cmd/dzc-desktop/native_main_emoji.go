@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -361,6 +362,9 @@ func (n *nativeMain) sendEmoji(kind, value string) {
 	if request == nil {
 		return
 	}
+	if runtime.GOOS == "darwin" {
+		n.capturePassiveTarget()
+	}
 	n.mutating, n.notice = true, ""
 	n.refreshEmojiPanel()
 	session, actions := n.session, n.actions
@@ -402,6 +406,9 @@ func (n *nativeMain) sendEmoji(kind, value string) {
 				n.notice = n.text("native_emoji_send_failed")
 			case charactersend.Copied:
 				n.notice = n.text("screenshot_captured")
+				if runtime.GOOS == "darwin" {
+					n.notice = n.text("mac_manual_paste")
+				}
 			}
 		})
 	}()

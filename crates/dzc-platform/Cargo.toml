@@ -17,6 +17,9 @@ native-screen = ["dep:xcap", "x11rb/image"]
 native-fonts = ["dep:font-kit", "dzc-protocol/wire", "windows/Win32_Graphics_DirectWrite"]
 native-ocr = ["dep:windows-core", "windows/Win32_System_WinRT"]
 
+[build-dependencies]
+cc = "1"
+
 [dependencies]
 tempfile = "3"
 dirs.workspace = true
@@ -43,6 +46,7 @@ font-kit = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
+image = { workspace = true, features = ["tiff"] }
 libc.workspace = true
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSPasteboard", "NSPasteboardItem"] }

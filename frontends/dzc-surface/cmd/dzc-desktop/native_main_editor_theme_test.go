@@ -66,7 +66,7 @@ func TestNativePortableEditorRetainsIMEAndGuardsShortDialogActions(t *testing.T)
 	t.Cleanup(window.closeEntryEditor)
 
 	const width, shortHeight = 300, 206
-	view := ui.NewTester(window.view, width, 490)
+	view := ui.NewTester(window.windowContent(), width, 490)
 	fieldLabel, saveLabel := window.text("native_entry_text"), window.text("common_save")
 	closeLabel, cancelLabel := window.text("common_close"), window.text("common_cancel")
 	field, ok := view.AccessByRole(ui.RoleTextField, fieldLabel)

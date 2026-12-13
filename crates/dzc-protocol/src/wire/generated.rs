@@ -1304,6 +1304,8 @@ pub struct QueueTarget {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x11: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub darwin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wayland: Option<String>,
 }
 
@@ -1375,6 +1377,8 @@ pub struct QuickTicket {
     pub state: RuntimeState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foreground_copy: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manual_copy: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

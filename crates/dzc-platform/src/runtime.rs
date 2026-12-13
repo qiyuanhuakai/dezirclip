@@ -26,7 +26,7 @@ pub use session::{is_native_wayland, session_capabilities, SessionCapabilityRepo
 mod monitor;
 pub use monitor::NativeClipboardMonitor;
 
-fn clipboard_failure(operation: Capability) -> PlatformError {
+pub(crate) fn clipboard_failure(operation: Capability) -> PlatformError {
     match native::clipboard_probe().availability {
         dzc_protocol::Availability::Unsupported { reason } => {
             PlatformError::unsupported(operation, reason)
@@ -1164,67 +1164,9 @@ pub fn revoke_private_exports() -> PlatformResult<()> {
         .map_err(|_| PlatformError::failed(Capability::Write))
 }
 
-/// Native-only export handles; paths never belong to a WebView or external Surface response.
-pub struct PrivateFileExport(crate::private_files::BoundExport);
-impl PrivateFileExport {
-    pub fn close(&mut self) -> PlatformResult<()> {
-        self.0
-            .close()
-            .map_err(|_| PlatformError::failed(Capability::Write))
-    }
-    pub fn paths(&self) -> PlatformResult<Vec<String>> {
-        self.0
-            .paths()
-            .map_err(|_| clipboard_failure(Capability::Write))
-    }
-    pub fn is_current(&self) -> bool {
-        self.0.paths().is_ok()
-    }
-    pub fn modified(&self, index: usize) -> PlatformResult<std::time::SystemTime> {
-        self.0
-            .modified(index)
-            .map_err(|_| clipboard_failure(Capability::Write))
-    }
-    pub fn read(&self, index: usize) -> PlatformResult<Vec<u8>> {
-        self.0
-            .read(index)
-            .map_err(|_| clipboard_failure(Capability::Write))
-    }
-    pub fn retain(self) {
-        self.0.retain();
-    }
-}
-pub fn private_file_export(
-    export: dzc_core::ports::AuthorizedFileExport,
-) -> PlatformResult<PrivateFileExport> {
-    crate::private_files::BoundExport::new(export.files, export.authorization)
-        .map(PrivateFileExport)
-        .map_err(|_| clipboard_failure(Capability::Write))
-}
-
-pub fn private_attachment_export(export: dzc_core::ports::AuthorizedFileExport) -> PlatformResult<PrivateFileExport> {
-    crate::private_files::BoundExport::attachment(export.files, export.authorization)
-        .map(PrivateFileExport)
-        .map_err(|_| clipboard_failure(Capability::Write))
-}
-
+pub use crate::file_exports::{PrivateFileExport, private_file_export, private_attachment_export, prepare_private_files};
 #[cfg(target_os = "linux")]
-pub fn private_email_attachment_export(
-    export: dzc_core::ports::AuthorizedFileExport,
-) -> PlatformResult<PrivateFileExport> {
-    crate::private_files::BoundExport::email_attachment(export.files, export.authorization)
-        .map(PrivateFileExport)
-        .map_err(|_| clipboard_failure(Capability::Write))
-}
-
-pub fn prepare_private_files(
-    files: Vec<ClipboardFile>,
-    authorization: ClipboardAuthorization,
-) -> PlatformResult<PrivateFileExport> {
-    crate::private_files::BoundExport::readonly(files, authorization)
-        .map(PrivateFileExport)
-        .map_err(|_| clipboard_failure(Capability::Write))
-}
+pub use crate::file_exports::private_email_attachment_export;
 
 #[cfg(feature = "ipc")]
 mod quick_focus;
@@ -1260,9 +1202,9 @@ pub struct QueueInputTarget {
 impl QueueInputTarget {
     pub fn foreground() -> PlatformResult<dzc_protocol::wire::QueueTarget> {
         #[cfg(target_os = "windows")]
-        { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None, wayland: None }) }
+        { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None, darwin: None, wayland: None }) }
         #[cfg(target_os = "linux")]
-        { Ok(dzc_protocol::wire::QueueTarget { windows: None, x11: Some(x11_paste_focus()?), wayland: None }) }
+        { Ok(dzc_protocol::wire::QueueTarget { windows: None, x11: Some(x11_paste_focus()?), darwin: None, wayland: None }) }
     }
 
     pub fn prepare(target: &dzc_protocol::wire::QueueTarget) -> PlatformResult<Self> {

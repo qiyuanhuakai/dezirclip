@@ -123,6 +123,24 @@ impl HistoryService {
         Ok(bytes)
     }
 
+    /// Decode only a session image already authorized for this Host. In-memory
+    /// captures carry their own bytes and never need to open an arbitrary path.
+    pub fn session_image_bytes_authorized(
+        &self, entry: &ClipboardEntry, host: &str, permit: &PrivacyReadPermit, now_ms: i64,
+    ) -> PrivacyResult<Vec<u8>> {
+        let image = self.authorize_session_entry_for_host(entry, host, permit, now_ms)?;
+        if image.content_type != "image" || !image.content.starts_with("data:image/") {
+            return Err(PrivacyError::SensitiveAccessDenied);
+        }
+        let ClipboardPayload::Image { bytes, .. } =
+            payload(image, crate::ports::ClipboardAuthorization::new(|| false))?
+        else {
+            return Err(PrivacyError::SensitiveAccessDenied);
+        };
+        self.privacy().check_read(permit, now_ms)?;
+        Ok(bytes)
+    }
+
     /// Native OCR consumes decoded image bytes through the same selected-copy authorization.
     pub fn image_bytes_authorized(
         &self,

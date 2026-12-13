@@ -52,6 +52,24 @@ func (t *WindowTarget) NeedsCapture() bool {
 func (t *WindowTarget) Capture(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.captureLocked(ctx, true)
+}
+
+// CapturePress runs on the UI thread before a passive click is dispatched.
+// Never wait behind a previous action or reuse its destination. Missing the
+// short acquisition window leaves the caller free to offer a manual copy.
+func (t *WindowTarget) CapturePress(ctx context.Context) {
+	if !t.mu.TryLock() {
+		t.Invalidate()
+		return
+	}
+	defer t.mu.Unlock()
+	probe, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
+	defer cancel()
+	_ = t.captureLocked(probe, false)
+}
+
+func (t *WindowTarget) captureLocked(ctx context.Context, allowPrevious bool) error {
 	if t.closed {
 		return net.ErrClosed
 	}
@@ -63,9 +81,11 @@ func (t *WindowTarget) Capture(ctx context.Context) error {
 		return err
 	}
 	// A desktop with no foreground editor can still show history and copy.
-	allowPrevious := true
 	var result protocol.OperationResult
 	err = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{AllowPrevious: &allowPrevious}, "OperationResult", &result)
+	if err == nil {
+		err = ctx.Err()
+	}
 	if err != nil || !result.Performed || generation != t.generation.Load() {
 		host.Close()
 		return err

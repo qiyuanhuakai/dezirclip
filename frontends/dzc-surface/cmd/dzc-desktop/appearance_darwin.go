@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 )
 
 func mainWindowScale(w *mygo.Window) float64 {
@@ -23,15 +24,27 @@ func restoreMainPosition(w *mygo.Window, docked bool) {
 	}
 }
 
-func nativeWaylandRequested() bool                                 { return false }
-func dockingAvailable() bool                                       { return false }
-func showDockedMain(w *mygo.Window, bounds mygo.Rectangle, _ bool) { w.SetBounds(bounds); w.Show() }
+func nativeWaylandRequested() bool { return false }
+func dockingAvailable() bool       { return true }
+func showDockedMain(w *mygo.Window, bounds mygo.Rectangle, active bool) {
+	point := platform.VisiblePosition(bounds, mygo.Screen.DisplayMatching(bounds).WorkArea, true)
+	w.SetPosition(point.X, point.Y)
+	if active {
+		w.Show()
+	} else {
+		w.ShowInactive()
+	}
+}
 func readDockPointer() (mygo.Point, bool, bool) {
 	return mygo.Screen.CursorScreenPoint(), platform.PrimaryPointerDown(), true
 }
-func readDockSample(*mygo.Window) (dockSample, bool) { return dockSample{}, false }
-func configureSoftwareWebview(*exec.Cmd)             {}
-func (*DesktopShell) PlatformInfo() platformInfo     { return platformInfo{Platform: "darwin"} }
+func readDockSample(w *mygo.Window) (dockSample, bool) {
+	bounds := w.Bounds()
+	area := mygo.Screen.DisplayMatching(bounds).WorkArea
+	return dockSample{window: bounds, monitor: area, cursor: mygo.Screen.CursorScreenPoint(), pressed: platform.PrimaryPointerDown()}, area.Width > 0 && area.Height > 0
+}
+func configureSoftwareWebview(*exec.Cmd)         {}
+func (*DesktopShell) PlatformInfo() platformInfo { return platformInfo{Platform: "darwin"} }
 func (*DesktopShell) SystemThemeMode(context.Context) string {
 	if mygo.Theme.IsDark() {
 		return "dark"
@@ -53,11 +66,13 @@ func placeWindowAtCursor(w *mygo.Window) {
 	w.SetPosition(point.X, point.Y)
 }
 
-func applyWindowAppearance(w *mygo.Window, _, _ string, _ bool) error {
-	return w.SetBackgroundColor("#00000000")
+func applyWindowAppearance(w *mygo.Window, theme, mode string, border bool) error {
+	return windowappearance.Apply(w, theme, mode, border)
 }
 
-func updateWindowAppearance(*mygo.Window, string, string, string, bool) error { return nil }
+func updateWindowAppearance(w *mygo.Window, _ string, theme, mode string, border bool) error {
+	return applyWindowAppearance(w, theme, mode, border)
+}
 
 func applyWindowBorder(*mygo.Window, string, bool) error { return nil }
 

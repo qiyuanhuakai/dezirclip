@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 func run() error {
@@ -64,7 +65,7 @@ func run() error {
 			return err
 		}
 		fmt.Println("verified bundled desktop session")
-		if os.Getenv("GITHUB_ACTIONS") == "true" && os.Getenv("RUNNER_ENVIRONMENT") == "github-hosted" {
+		if hostedVerification() {
 			if err := verifyDarwinHistory(ctx, &History{actions: owner}); err != nil {
 				return fmt.Errorf("bundled clipboard check: %w", err)
 			}
@@ -72,20 +73,35 @@ func run() error {
 	}
 	mygo.App.SetName("DezirClip")
 	verified, controlsReady := false, false
+	var verificationErr error
 	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+		var desktop *darwinDesktop
 		if arg == "--verify-bundle" {
+			checking := false
 			n.window.OnShow(func() {
-				time.AfterFunc(400*time.Millisecond, func() {
+				if checking {
+					return
+				}
+				checking = true
+				go func() {
+					var check error
+					if hostedVerification() {
+						check = verifyDarwinWindow(n, desktop)
+					}
 					mygo.RunOnMain(func() {
+						verificationErr = check
 						verified = n.window.IsVisible() && n.history.State().ServiceInstanceId == owner.Hello().State.ServiceInstanceId
 						mygo.App.Quit()
 					})
-				})
+				}()
 			})
 		}
 		w, shell := n.window, n.shell
 		// This process owns the helper, so hiding cannot destroy the launcher.
 		shell.keepMainAlive = func() bool { return true }
+		shell.sharePicker = showDarwinSharePicker
+
+		shell.passivePointer = platform.EnablePassivePanel(w)
 		show := func(settings bool) {
 			if w.IsDestroyed() {
 				return
@@ -105,19 +121,23 @@ func run() error {
 				show(false)
 			}
 		}
-		tray := newResidentTray(trayIcon, []residentTrayAction{
-			{label: "DezirClip", run: toggle},
-			{label: "Settings…", run: func() { show(true) }},
-			{label: "Accessibility…", run: func() {
-				_ = mygo.Shell.OpenExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-			}},
-			{label: "Quit DezirClip", run: mygo.App.Quit},
-		})
-		if err := tray.SetVisible(true); err != nil {
-			fmt.Fprintln(os.Stderr, "menu bar:", err)
+		var setupErr error
+		desktop, setupErr = newDarwinDesktop(ctx, n, toggle)
+		if setupErr != nil {
+			fmt.Fprintln(os.Stderr, "desktop settings:", setupErr)
 			return true
 		}
+		desktop.openSettingsWindow = func() { show(true) }
+		if err := desktop.setMenuVisible(desktop.settings["app.hide_tray_icon"] != "true" || len(desktop.registered[mainShortcutSetting]) == 0); err != nil {
+			fmt.Fprintln(os.Stderr, "menu bar:", err)
+		}
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+		mygo.App.OnActivate(func(bool) {
+			if !w.IsDestroyed() && !w.IsVisible() && desktop.ctx.Err() == nil {
+				show(false)
+			}
+		})
+		go desktop.watchPreferences()
 		quitting := false
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 		mygo.App.OnQuitCanceled(func() { quitting = false })
@@ -127,16 +147,14 @@ func run() error {
 				shell.hideMain(w)
 			}
 		})
-		const shortcut = "Command+Shift+V"
-		if err := mygo.GlobalShortcut.Register(shortcut, toggle); err != nil {
-			fmt.Fprintln(os.Stderr, "shortcut:", err)
-		} else {
-			controlsReady = true
-		}
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { mygo.GlobalShortcut.Unregister(shortcut); tray.Close() })
-		return arg != "--minimized"
+		controlsReady = len(desktop.registered[mainShortcutSetting]) > 0
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close() })
+		return arg != "--minimized" && (arg != "" || !mygo.App.WasOpenedAtLogin() || desktop.settings["app.silent_start"] == "false")
 	})
 	if err == nil && arg == "--verify-bundle" {
+		if verificationErr != nil {
+			return verificationErr
+		}
 		if !verified {
 			return errors.New("MyGo window did not present history")
 		}
@@ -164,8 +182,13 @@ func verifyDarwinHistory(ctx context.Context, h *History) error {
 	}
 	for ctx.Err() == nil {
 		page, err := h.List(ctx, sample, 0)
+		var remote *client.RemoteError
+		if errors.As(err, &remote) && remote.Code == protocol.WireErrorCodeBusy {
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
 		if err != nil {
-			return err
+			return fmt.Errorf("read history: %w", err)
 		}
 		if len(page.Rows) == 0 {
 			time.Sleep(150 * time.Millisecond)
@@ -176,7 +199,7 @@ func verifyDarwinHistory(ctx context.Context, h *History) error {
 		}
 		if _, err = h.CopyEntry(ctx, protocol.DesktopCopyParams{Id: page.Rows[0].ID,
 			ServiceInstanceId: page.State.ServiceInstanceId, ExpectedEpoch: page.State.PrivacyEpoch}); err != nil {
-			return err
+			return fmt.Errorf("copy selected row: %w", err)
 		}
 		got, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
 		if err != nil || string(got) != sample {

@@ -66,7 +66,7 @@ func TestNativePortableBackupUsesTheScopedFieldAndRetainsReplacementConsent(t *t
 				restore := window.backup
 				merge, replace := window.text("data.import.merge"), window.text("data.import.replace")
 				confirm := window.text("native_backup_replace_confirm")
-				view := ui.NewTester(window.view, 460, 440)
+				view := ui.NewTester(window.windowContent(), 460, 440)
 				if version == "recipe" {
 					if err := view.Click(replace); err != nil {
 						t.Fatal(err)

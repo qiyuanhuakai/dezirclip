@@ -1,5 +1,5 @@
 {
-  "id": "mygo-v1.0.0-beta.2-native-v8",
+  "id": "mygo-v1.0.0-beta.2-native-v9",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
   "version": "v1.0.0-beta.2",
@@ -22,6 +22,7 @@
     "internal/accelerator/accelerator.go",
     "internal/accelerator/keysym.go",
     "ui/form.go",
-    "internal/linux/dialog.go"
+    "internal/linux/dialog.go",
+    "internal/darwin/window.go"
   ]
 }

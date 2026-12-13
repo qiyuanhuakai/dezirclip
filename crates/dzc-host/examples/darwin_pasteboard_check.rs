@@ -44,6 +44,31 @@ fn main() {
     assert!(
         matches!(round_trip(ClipboardPayload::Image{bytes: png.to_vec(),mime:"image/png".into()}),CaptureData::EncodedImage {bytes,mime} if bytes==png.as_slice() && mime=="image/png")
     );
+    for (format, mime) in [
+        (image::ImageFormat::Tiff, "image/tiff"),
+        (image::ImageFormat::Jpeg, "image/jpeg"),
+    ] {
+        let sample = image::DynamicImage::new_rgb8(6, 4);
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        sample.write_to(&mut encoded, format).unwrap();
+        let mut data = round_trip(ClipboardPayload::Image {
+            bytes: encoded.into_inner(),
+            mime: mime.into(),
+        });
+        dzc_platform::darwin_clipboard::normalize_image(&mut data).unwrap();
+        if mime == "image/tiff" {
+            assert!(matches!(
+                data,
+                CaptureData::RgbaImage {
+                    width: 6,
+                    height: 4,
+                    ..
+                }
+            ));
+        } else {
+            assert!(matches!(data,CaptureData::EncodedImage{mime,..} if mime=="image/jpeg"));
+        }
+    }
     let paths: Vec<String> = ["README.md", "Cargo.toml"]
         .iter()
         .map(|name| {
@@ -57,5 +82,5 @@ fn main() {
     assert!(
         matches!(round_trip(ClipboardPayload::Files(paths.clone())),CaptureData::Files(list) if paths==list)
     );
-    println!("verified macOS pasteboard text, HTML, PNG and file URLs");
+    println!("verified macOS pasteboard text, HTML, PNG, TIFF, JPEG and file URLs");
 }

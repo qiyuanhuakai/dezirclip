@@ -1,3 +1,6 @@
+#[cfg(any(target_os = "macos", test))]
+mod session;
+
 use crate::CaptureWork;
 use dzc_core::{api::HistoryService,capture::StoredCapture};
 use std::sync::Arc;
@@ -6,6 +9,8 @@ use dzc_core::api::{CaptureTicket, PrivacyAccessIntent, PrivacyReadPermit, Sensi
 use dzc_protocol::wire::{EventData, EventKind, ManualOcrParams, ManualOcrText, Method, OcrEngineInfo, WireErrorCode};
 use crate::{Host, router::{now_ms, privacy_error}};
 
+#[cfg(target_os = "macos")]
+pub const OCR_ENGINE_DISPLAY_NAME: &str = "Apple Vision";
 #[cfg(target_os = "windows")]
 pub const OCR_ENGINE_DISPLAY_NAME: &str = "Windows.Media.Ocr";
 #[cfg(target_os = "linux")]
@@ -28,6 +33,10 @@ pub fn prepare_manual_ocr(history: &HistoryService, id: i64, epoch: Option<u64>,
 
 impl Host {
     pub fn manual_ocr(&self, method: Method, p: ManualOcrParams) -> Result<(PrivacyReadPermit, ManualOcrText), WireErrorCode> {
+        #[cfg(target_os = "macos")]
+        if p.id < 0 && p.service_instance_id == self.instance_id() {
+            return self.session_ocr(method, p);
+        }
         if p.id <= 0 || p.service_instance_id != self.instance_id() { return Err(WireErrorCode::InvalidRequest); }
         match method {
             Method::DesktopOcrRecognize => {

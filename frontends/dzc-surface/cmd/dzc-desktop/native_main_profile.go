@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -25,10 +26,6 @@ func (n *nativeMain) profileSettings(c *ui.Context) {
 			n.loadProfileSettings()
 		}
 	})
-	if needsProfile() {
-		n.loadProfileSettings()
-		profile.Set(n.profile.View())
-	}
 	path := func() string {
 		state := profile.Get()
 		if state.Reading {
@@ -56,8 +53,12 @@ func (n *nativeMain) profileSettings(c *ui.Context) {
 					Disabled(func() bool { return !ready.Get() || mutating.Get() }).OnClick(n.loadProfileSettings)
 			})
 			disabled := func() bool { return !ready.Get() || mutating.Get() || profile.Get().Directory == "" }
-			formActions.Action(c, n.text("change_app"), nil, false).
-				Disabled(func() bool { return disabled() || private.Get() }).OnClick(n.chooseProfileDirectory)
+			// The signed Darwin launcher and the Keychain identity use the
+			// same fixed profile. Opening that directory is supported.
+			if runtime.GOOS != "darwin" {
+				formActions.Action(c, n.text("change_app"), nil, false).
+					Disabled(func() bool { return disabled() || private.Get() }).OnClick(n.chooseProfileDirectory)
+			}
 			formActions.Action(c, n.text("open_folder"), nil, false).
 				Disabled(disabled).OnClick(n.openProfileDirectory)
 		})

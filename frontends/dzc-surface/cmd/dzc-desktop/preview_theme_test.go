@@ -141,3 +141,18 @@ func TestPortablePreviewToolbarRetainsActionsAndRespondsToRecipeOnlyChanges(t *t
 		t.Fatalf("the unchanged recipe unnecessarily invalidated the pinned toolbar: material=%t skin=%t", materialChanged, skinChanged)
 	}
 }
+
+func TestPinnedPreviewTracksLanguageWithoutReplacingTheMaterial(t *testing.T) {
+	pinned := &pinnedPreview{}
+	settings := map[string]string{"app.language": "en", "app.theme": "liquid-glass"}
+	pinned.applyAppearance(resolveNativeSurfaceAppearance(settings, false))
+	if pinned.ticket.Appearance.Title != "Preview" {
+		t.Fatal("missing English title")
+	}
+	settings["app.language"] = "tw"
+	material, skin := pinned.applyAppearance(resolveNativeSurfaceAppearance(settings, false))
+	a := pinned.ticket.Appearance
+	if material || !skin || a.Title != "內容預覽" || a.Language != "tw" || a.Close != mainLanguage("tw").text("preview_toolbar_close") {
+		t.Fatalf("language change in pinned preview: %q %q, material=%v skin=%v", a.Title, a.Close, material, skin)
+	}
+}

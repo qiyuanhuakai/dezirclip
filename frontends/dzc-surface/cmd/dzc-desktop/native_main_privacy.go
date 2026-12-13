@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -142,7 +143,7 @@ func (r *nativePrivacyRules) publish() {
 		r.confirmation.Set(r.View().Confirmation)
 	}
 	if r.changed != nil {
-		r.changed.Set(r.changed.Get() + 1)
+		r.changed.Set(r.changed.Peek() + 1)
 	}
 }
 
@@ -178,12 +179,10 @@ func (n *nativeMain) privacyText(draft *privacytexts.Draft, key string) *nativeP
 		n.privacyRules.texts = make(map[string]*nativePrivacyText)
 	}
 	binding := n.privacyRules.texts[key]
-	if binding == nil || binding.instance != draft.Instance {
+	if binding == nil || binding.instance != draft.Instance || binding.value.Peek() != draft.Value || binding.failed.Peek() != draft.Failed {
 		binding = &nativePrivacyText{instance: draft.Instance, value: ui.NewSignal(draft.Value), failed: ui.NewSignal(draft.Failed)}
 		n.privacyRules.texts[key] = binding
 	}
-	binding.value.Set(draft.Value)
-	binding.failed.Set(draft.Failed)
 	return binding
 }
 
@@ -251,12 +250,18 @@ func (n *nativeMain) schedulePrivacyText(draft *privacytexts.Draft, field *ui.Te
 func (n *nativeMain) drawSourceExclusions(c *ui.Context) {
 	label := n.text("excluded_source_apps")
 	hint := n.text("excluded_source_apps_hint") + "\n" + n.text("privacy_rules_legacy_exclusions_hint")
+	if runtime.GOOS == "darwin" {
+		hint = n.text("mac_source_exclusion_hint")
+	}
 	draft := &n.sourceExclusions
 	binding := n.privacyText(draft, sourceExclusionsSetting)
 	disabled := n.session == nil || draft.Instance == "" || n.mutating
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key(sourceExclusionsSetting).
 		Style(style.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint)
+		if runtime.GOOS == "darwin" {
+			ui.Text(hint).Style(style.TextColor(c.Theme().TextMuted), style.Wrap(true))
+		}
 		field := n.settingsForm().ResizableTextArea(c, binding.value, controls.FieldOptions{
 			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
 		}, patterns.FullWidthTextArea)
@@ -546,7 +551,12 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 		rules.focus = ui.NewSignal(false)
 	}
 	if !rules.View().Started {
-		n.loadPrivacyRules()
+		session, scope := n.session, n.privacyRuleScope()
+		c.Post(func() {
+			if n.session == session && n.privacyRuleScope() == scope && n.settingsPaneVisible("privacy") && !rules.View().Started {
+				n.loadPrivacyRules()
+			}
+		})
 	}
 	manager := ui.Column().Key("privacy-rule-manager").
 		Style(style.ColumnSpan(-1), style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.MinHeight(func() float32 {
@@ -568,7 +578,6 @@ func (n *nativeMain) drawPrivacyRules(c *ui.Context) {
 	if n.focusPrivacyRules {
 		manager.AutoFocus()
 		scrollToRules()
-		rules.focus.Set(false)
 	}
 	ui.Watch(rules.focus.Get, func(requested, _ bool) {
 		if requested {

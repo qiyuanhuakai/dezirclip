@@ -103,20 +103,28 @@ func (p *Panel) ensureRing() *ringMenu {
 	return p.ring
 }
 
-func (p *Panel) view() {
+func (p *Panel) windowContent() func() {
 	p.ensureView()
-	transparent := ui.LightTheme()
-	transparent.Background = style.Transparent
-	ui.Current().SetTheme(transparent)
 	p.syncRows()
 	p.syncRingGeometry()
 	p.syncScene()
+	return p.drawWindow
+}
+
+func (p *Panel) drawWindow() {
+	transparent := ui.LightTheme()
+	transparent.Background = style.Transparent
+	ui.Current().SetTheme(transparent)
 	ui.Dynamic(func() {
 		scene := p.visual.scene.Get()
 		if scene.display != "" || scene.unavailable {
 			p.drawScene(scene)
 		}
 	})
+}
+
+func (p *Panel) manualCopy() bool {
+	return platform.NativeWayland() || p.local != nil && p.local.ticket.ManualCopy != nil && *p.local.ticket.ManualCopy
 }
 
 func (p *Panel) drawScene(scene panelScene) {
@@ -179,7 +187,7 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, b
 				p.dismiss("cancel")
 			}
 		})
-		copyOnly := platform.NativeWayland()
+		copyOnly := p.manualCopy()
 		ui.Dynamic(func() {
 			status := p.visual.status.Get()
 			notice := ""

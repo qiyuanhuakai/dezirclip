@@ -893,6 +893,7 @@ type DesktopPrivacySetParams struct {
 type QueueTarget struct {
     Windows *WindowsPasteTarget `json:"windows,omitempty"`
     X11 *uint32 `json:"x11,omitempty"`
+    Darwin *string `json:"darwin,omitempty"`
     Wayland *string `json:"wayland,omitempty"`
 }
 
@@ -945,6 +946,7 @@ type QuickTicket struct {
     Token string `json:"token"`
     State RuntimeState `json:"state"`
     ForegroundCopy *bool `json:"foreground_copy,omitempty"`
+    ManualCopy *bool `json:"manual_copy,omitempty"`
 }
 
 type QuickDismissParams struct {

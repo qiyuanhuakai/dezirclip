@@ -39,7 +39,7 @@ func EvaluateUpdate(ctx context.Context, channel string, indexes []json.RawMessa
 func packageTool(ctx context.Context, action string, input []byte) (json.RawMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd, err := bundledCLI(ctx, "desktop-tools", action)
+	cmd, err := packageToolCommand(ctx, action)
 	if err != nil {
 		return nil, err
 	}

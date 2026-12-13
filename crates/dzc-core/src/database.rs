@@ -363,9 +363,17 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.window_pinned', 'false')",
         [],
     )?;
+    #[cfg(target_os = "macos")]
+    {
+        // beta.12 used a fixed ⌘⇧V and never read the inherited Alt+C seed.
+        // Preserve that shortcut on first upgrade, then honor explicit changes.
+        conn.execute("UPDATE settings SET value='Shift+Super+V' WHERE key='app.hotkey' AND value='Alt+C'
+            AND NOT EXISTS (SELECT 1 FROM settings WHERE key='internal.darwin_hotkeys')", [])?;
+        conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES ('internal.darwin_hotkeys','1')", [])?;
+    }
     conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.hotkey', 'Alt+C')",
-        [],
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.hotkey', ?1)",
+        [if cfg!(target_os = "macos") { "Shift+Super+V" } else { "Alt+C" }],
     )?;
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.autostart', 'true')",

@@ -59,11 +59,8 @@ func (n *nativeMain) applyWindowTheme(c *ui.Context, tokens theme.Tokens) {
 	c.SetTheme(theme.Window(tokens, n.mode == "dark"))
 }
 
-func (n *nativeMain) view() {
-	c := ui.Current()
-	if pointer, ok := any(c).(interface{ SetEditorPress(func()) }); ok {
-		pointer.SetEditorPress(n.focusForInteraction)
-	}
+// Seed the first frame before MyGo starts tracking reads in the window body.
+func (n *nativeMain) windowContent() func() {
 	if n.presentation == nil {
 		n.presentation = newNativePresentation()
 	}
@@ -71,6 +68,14 @@ func (n *nativeMain) view() {
 		n.historyScroll = ui.NewScrollState()
 	}
 	n.syncNativeView()
+	return n.drawWindow
+}
+
+func (n *nativeMain) drawWindow() {
+	c := ui.Current()
+	if pointer, ok := any(c).(interface{ SetEditorPress(func()) }); ok {
+		pointer.SetEditorPress(n.focusForInteraction)
+	}
 	presentation := n.presentation
 	shell := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip))
 	shell.Children(func() {
@@ -628,7 +633,15 @@ func (n *nativeMain) drawHistoryRow(c *ui.Context, cards nativeHistoryCards, cel
 		n.pinDropTarget(c, card, row, generation)
 	}
 	n.entryMenu(c, card, row, generation)
-	if passivePointer {
+	if passivePointer && runtime.GOOS == "darwin" {
+		// A nonactivating NSPanel can be clicked after changing editors.
+		// Bind the actual foreground process on press, before dispatch.
+		card.OnPointer(func(event ui.PointerEvent) {
+			if event.Kind == ui.PointerPress && event.Button == 0 {
+				n.capturePassiveTarget()
+			}
+		})
+	} else if passivePointer {
 		var pressed bool
 		var foreground uintptr
 		current := func() uintptr { return platform.ExternalForeground(n.window) }
@@ -696,7 +709,7 @@ func (n *nativeMain) historyCardActions(row protocol.DesktopEntry, generation ui
 		actions = append(actions, action)
 	}
 	return append(actions,
-		patterns.ToolbarAction{Icon: controls.Glyph("ExternalLink"), Label: n.text("open"), Disabled: n.mutating || !visible || row.Id <= 0,
+		patterns.ToolbarAction{Icon: controls.Glyph("ExternalLink"), Label: n.text("open"), Disabled: n.mutating || !visible || row.Id == 0 || row.Id < 0 && runtime.GOOS != "darwin",
 			Run: n.viewAction(func() { n.rowAction(row, generation, history.Open) })},
 		patterns.ToolbarAction{Icon: pinIcon, Label: pinLabel, Active: row.IsPinned, Disabled: n.mutating,
 			Run: n.viewAction(func() { n.rowAction(row, generation, history.TogglePin) })},

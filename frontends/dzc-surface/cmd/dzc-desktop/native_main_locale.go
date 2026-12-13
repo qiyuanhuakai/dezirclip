@@ -83,6 +83,11 @@ func (language nativeLanguage) trayLabels() [4]string {
 	}
 }
 
+func (language nativeLanguage) menuBarLabels() [5]string {
+	base := language.trayLabels()
+	return [5]string{base[0], base[1] + "…", base[2], language.text("mac_accessibility") + "…", base[3] + " DezirClip"}
+}
+
 func (language nativeLanguage) text(key string, english ...string) string {
 	if language == "en" && len(english) != 0 {
 		return english[0]
@@ -97,4 +102,19 @@ func (n *nativeMain) language() nativeLanguage { return mainLanguage(n.preferenc
 
 func (n *nativeMain) text(key string, english ...string) string {
 	return n.language().text(key, english...)
+}
+
+func (a previewAppearance) windowTitle(pinned bool) string {
+	// The other desktops also use these titles as window identifiers.
+	if runtime.GOOS != "darwin" {
+		if pinned {
+			return "DezirClip 固定预览"
+		}
+		return "DezirClip 悬浮预览"
+	}
+	lang := mainLanguage(a.Language)
+	if pinned {
+		return "DezirClip " + lang.text("native_preview_pinned")
+	}
+	return "DezirClip " + lang.text("preview_toolbar_title")
 }

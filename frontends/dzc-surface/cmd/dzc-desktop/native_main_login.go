@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
@@ -67,14 +69,23 @@ func (n *nativeMain) loadLogin(action string) {
 	go func() {
 		ctx, cancel := context.WithTimeout(session, 20*time.Second)
 		defer cancel()
-		var writeErr error
-		if action != "" {
-			_, writeErr = client.PackageTool(ctx, action)
-		}
-		raw, err := client.PackageTool(ctx, "login-status")
+		var err, writeErr error
 		var status *bool
-		if err == nil {
-			err = json.Unmarshal(raw, &status)
+		if runtime.GOOS == "darwin" {
+			if action != "" && ctx.Err() == nil {
+				writeErr = mygo.App.SetOpenAtLogin(action == "enable-login")
+			}
+			value := mygo.App.OpenAtLogin()
+			status = &value
+		} else {
+			if action != "" {
+				_, writeErr = client.PackageTool(ctx, action)
+			}
+			var raw json.RawMessage
+			raw, err = client.PackageTool(ctx, "login-status")
+			if err == nil {
+				err = json.Unmarshal(raw, &status)
+			}
 		}
 		n.updateIfChanged(session, func() bool {
 			n.login.requested = nil

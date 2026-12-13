@@ -17,7 +17,7 @@
         },
         "id": {
           "type": "integer",
-          "minimum": 1,
+          "minimum": -9007199254740991,
           "maximum": 9007199254740991,
           "x-wire-integer": "int64"
         },

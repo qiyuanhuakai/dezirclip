@@ -20,7 +20,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 				preferences: map[string]string{"app.language": "en"},
 				ocrEngine:   &protocol.OcrEngineInfo{EngineName: "Example OCR", Available: true},
 			}
-			view := ui.NewTester(n.view, float32(width), 900)
+			view := ui.NewTester(n.windowContent(), float32(width), 900)
 			if width < nativeSplitWidth {
 				if err := view.Click(n.text("tools_settings")); err != nil {
 					t.Fatal(err)
@@ -45,7 +45,7 @@ func TestNativeCaptureSettingsUseCurrentToolsAndEngineState(t *testing.T) {
 					showSettings: true, settingsSection: "tools",
 					preferences: map[string]string{"app.language": "en", nativeQuickPasteLayout.Key: "ring"},
 				}
-				waylandView := ui.NewTester(wayland.view, float32(width), 900)
+				waylandView := ui.NewTester(wayland.windowContent(), float32(width), 900)
 				if width < nativeSplitWidth {
 					if err := waylandView.Click(wayland.text("tools_settings")); err != nil {
 						t.Fatal(err)

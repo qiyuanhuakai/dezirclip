@@ -1,9 +1,9 @@
 use dzc_platform::ipc::CaptureLease;
-#[cfg(any(test, target_os = "linux", target_os = "windows"))]
 use dzc_protocol::wire::WireErrorCode;
 use std::sync::{Arc, Condvar, Mutex};
 #[cfg(any(test, target_os = "linux", target_os = "windows"))]
-use std::{sync::atomic::{AtomicBool, Ordering}, time::Duration};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 #[cfg(any(test, target_os = "linux", target_os = "windows"))]
 pub(crate) struct LeaseRetention { lease: Arc<CaptureLease>, actions: Arc<dyn crate::HostActions>, confirmed: AtomicBool }
@@ -37,7 +37,6 @@ impl Drop for LeaseRetention {
 
 #[derive(Default)]
 pub(crate) struct WorkTracker { active: Mutex<usize>, changed: Condvar }
-#[cfg(any(test, target_os = "linux", target_os = "windows"))]
 impl WorkTracker {
     pub(crate) fn begin(self: &Arc<Self>, lease: Arc<CaptureLease>, budget: impl Send + Sync + 'static) -> Result<CaptureWork, WireErrorCode> {
         let mut active = self.active.lock().map_err(|_| WireErrorCode::Unavailable)?;

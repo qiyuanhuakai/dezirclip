@@ -1604,6 +1604,7 @@ dependencies = [
  "dzc-core",
  "dzc-platform",
  "dzc-protocol",
+ "image",
  "rand 0.8.6",
  "security-framework",
  "semver",
@@ -1622,6 +1623,7 @@ version = "0.3.0-beta.12"
 dependencies = [
  "arboard",
  "base64 0.22.1",
+ "cc",
  "clipboard-win",
  "core-foundation 0.10.1",
  "dbus",

@@ -1,5 +1,4 @@
 //! OS adapters depend on Core's ports; Core never depends on this crate.
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod apps;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod desktop_system;
@@ -9,16 +8,13 @@ pub mod desktop_tools;
 pub mod login_start;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 mod cli_path;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod sound;
 pub mod encryption;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod message_language;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod capture;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod local_file;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod user_resource;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod runtime_display;
@@ -45,9 +41,8 @@ pub fn dispatch_export_guardian() {
 pub mod fonts;
 #[cfg(feature = "ipc")]
 pub mod ipc;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod shortcut;
-#[cfg(all(feature = "native-ocr", any(target_os = "windows", target_os = "linux")))]
+#[cfg(feature = "native-ocr")]
 pub mod ocr;
 #[cfg(target_os = "linux")]
 pub mod wayland;
@@ -80,8 +75,10 @@ pub fn set_diagnostic_sink(sink: fn(&str)) {
     encryption::set_diagnostic_sink(sink);
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 mod private_files;
+pub mod file_exports;
+#[cfg(target_os = "macos")]
+pub mod darwin_export;
 
 #[cfg(all(feature = "native-screen", any(target_os = "windows", target_os = "linux")))]
 pub mod screenshot;

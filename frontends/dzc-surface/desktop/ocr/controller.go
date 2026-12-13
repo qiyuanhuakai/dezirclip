@@ -162,7 +162,7 @@ func (c *Controller) Copy(parent context.Context, source Source, copyText Writer
 }
 
 func eligible(parent context.Context, source Source) bool {
-	return parent != nil && parent.Err() == nil && source.ID > 0 && source.Host != ""
+	return parent != nil && parent.Err() == nil && source.ID != 0 && source.Host != ""
 }
 
 func (c *Controller) EntryChanged(id int64, removed bool) bool {

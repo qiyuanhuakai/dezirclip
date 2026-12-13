@@ -101,6 +101,8 @@ async fn connection(host: Arc<Host>, mut stream: Stream, state: Arc<Connections>
         Ok(accepted) => accepted,
         Err(code) => { send(&mut stream, Response::failure(id, code)).await?; return Ok(()); },
     };
+    #[cfg(target_os = "macos")]
+    host.actions.prepare_capture_before_reply();
     send(&mut stream, Response::success(id, serde_json::to_value(hello)?)).await?;
     let owner = session.id().to_owned();
     let result = requests(host.clone(), session, stream, state, stopped).await;
@@ -116,7 +118,6 @@ async fn requests(host: Arc<Host>, session: Session, mut stream: Stream, state: 
     let session = Arc::new(session);
     loop {
         let timeout = Duration::from_secs(30);
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let timeout = if session.quick.active() { crate::quick::TIMEOUT } else { timeout };
         #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
         let timeout = if host.screen.owns(session.id()) { crate::screen::SELECTION_TIMEOUT } else { timeout };
@@ -133,6 +134,9 @@ async fn requests(host: Arc<Host>, session: Session, mut stream: Stream, state: 
         let worker_session = session.clone();
         let response = tokio::task::spawn_blocking(move || { let _permit = permit; worker_host.dispatch(&worker_session, request) }).await.map_err(|_| io::Error::from(io::ErrorKind::Other))?;
         if host.is_stopping() && host.capture_stopped() { let _ = state.draining.send(true); }
+        // Back on the Darwin helper's main loop, outside the request locks.
+        #[cfg(target_os = "macos")]
+        host.actions.prepare_capture_before_reply();
         state.before_response(method).await;
         send(&mut stream, response).await?;
         if host.is_stopping() && host.capture_stopped() { return Ok(()); }

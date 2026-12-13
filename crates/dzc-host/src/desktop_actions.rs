@@ -7,6 +7,11 @@ use serde_json::Value;
 use base64::Engine;
 use sha2::{Digest, Sha256};
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+type BoundTarget = dzc_platform::runtime::QueueInputTarget;
+#[cfg(target_os = "macos")]
+type BoundTarget = dzc_platform::darwin_paste::PasteTarget;
+
 enum DerivedText<'a> {
     Transform(&'a str),
     QrSvg { content_sha256: &'a str },
@@ -55,6 +60,18 @@ impl Host {
             None
         };
         Ok(SelectedCopy { id, permit, session_entry })
+    }
+
+    fn selected_ocr_payload(&self, selection: &SelectedCopy, now: i64) -> Result<ClipboardPayload, WireErrorCode> {
+        if let Some(entry) = &selection.session_entry {
+            if entry.content_type != "image" || entry.ocr_status.as_deref() != Some("done") {
+                return Err(WireErrorCode::SensitiveAccessDenied);
+            }
+            let text = entry.ocr_text.as_ref().filter(|text| !text.trim().is_empty())
+                .ok_or(WireErrorCode::SensitiveAccessDenied)?;
+            return self.selected_clipboard_payload(selection, Some(text.clone()), now);
+        }
+        self.history.ocr_text_payload_authorized(selection.id, &selection.permit, now).map_err(denied)
     }
 
     fn selected_clipboard_payload(
@@ -111,7 +128,7 @@ impl Host {
         let now = crate::router::now_ms()?;
         let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
         let mut payload = match derived {
-            Some(DerivedText::Ocr) => self.history.ocr_text_payload_authorized(request.id, &selection.permit, now).map_err(denied)?,
+            Some(DerivedText::Ocr) => self.selected_ocr_payload(&selection, now)?,
             operation => {
                 let selected = self.selected_clipboard_payload(&selection, request.derived_text, now)?;
                 match operation {
@@ -252,27 +269,9 @@ impl Host {
             .take().filter(|target| target.restore()).ok_or(WireErrorCode::Unavailable)
     }
 
-    #[cfg(target_os = "macos")]
-    pub(crate) fn darwin_emoji(&self, session: &Session, request: WindowEmojiParams) -> Result<Value, WireErrorCode> {
-        self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
-        session.require(Permission::ClipboardCopy)?;
-        if request.kind != "text" { return Err(WireErrorCode::UnsupportedCapability); }
-        let privacy = self.history.privacy();
-        let permit = privacy.authorize_read(PrivacyAccessIntent::GeneratedCopy, SensitiveAccess::Denied,
-            Some(request.expected_epoch), crate::router::now_ms()?).map_err(denied)?;
-        let target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
-        privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
-        self.copy_payload(ClipboardPayload::Text(request.content))?;
-        if let Some(target) = target {
-            privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
-            self.actions.paste_to(target)?;
-        }
-        encoded(OperationResult { performed: true })
-    }
-
     pub(crate) fn desktop_copy(&self,session:&Session,parameters:Value)->Result<Value,WireErrorCode> {
         let request:DesktopCopyParams=serde_json::from_value(parameters).map_err(|_|WireErrorCode::InvalidRequest)?;
-        self.desktop_copy_impl(session, request, #[cfg(any(target_os = "linux", target_os = "windows"))] None, None)
+        self.desktop_copy_impl(session, request, None, None)
     }
 
     pub(crate) fn desktop_transform_copy(&self, session: &Session, parameters: Value, foreground: bool) -> Result<Value, WireErrorCode> {
@@ -286,7 +285,7 @@ impl Host {
         if foreground {
             return self.foreground_clipboard_request(session, copy, operation);
         }
-        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, operation)
+        self.desktop_copy_impl(session, copy, None, operation)
     }
 
     pub(crate) fn desktop_qr_preview(&self, session: &Session, parameters: Value) -> Result<Value, WireErrorCode> {
@@ -344,7 +343,7 @@ impl Host {
         if foreground {
             return self.foreground_clipboard_request(session, copy, operation);
         }
-        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, operation)
+        self.desktop_copy_impl(session, copy, None, operation)
     }
 
     pub(crate) fn desktop_ocr_copy(&self, session: &Session, parameters: Value, foreground: bool) -> Result<Value, WireErrorCode> {
@@ -361,7 +360,7 @@ impl Host {
         if foreground {
             return self.foreground_clipboard_request(session, copy, operation);
         }
-        self.desktop_copy_impl(session, copy, #[cfg(any(target_os = "linux", target_os = "windows"))] None, operation)
+        self.desktop_copy_impl(session, copy, None, operation)
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -434,7 +433,7 @@ impl Host {
             if target.pid == peer_pid || observer.shares_executable(target.pid).map_err(|_| WireErrorCode::Unavailable)? {
                 return Err(WireErrorCode::Unavailable);
             }
-            QueueInputTarget::prepare(&QueueTarget { windows: Some(target.clone()), x11: None, wayland: None })
+            QueueInputTarget::prepare(&QueueTarget { windows: Some(target.clone()), x11: None, darwin: None, wayland: None })
                 .map_err(|_| WireErrorCode::Unavailable)
         }
         #[cfg(target_os = "linux")]
@@ -452,11 +451,13 @@ impl Host {
         dzc_platform::runtime::QueueInputTarget::prepare(target).map_err(|_| WireErrorCode::Unavailable)
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn send_window_emoji(&self, session: &Session, request: WindowEmojiParams, foreground: bool) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         if foreground {
             session.require(Permission::ClipboardCopy)?;
+            #[cfg(not(target_os = "linux"))]
+            return Err(WireErrorCode::UnsupportedCapability);
+            #[cfg(target_os = "linux")]
             if request.paste || !dzc_platform::runtime::needs_foreground_clipboard() {
                 return Err(WireErrorCode::UnsupportedCapability);
             }
@@ -474,6 +475,7 @@ impl Host {
             _ => return Err(WireErrorCode::InvalidRequest),
         };
         let body = GeneratedBody { kind: request.kind, text, html: None };
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if foreground {
             let payload = self.generated_copy_payload(&body, "DezirClip", now, &permit)?;
             return self.clipboard_offer_snapshot(session, &permit, payload);
@@ -483,6 +485,9 @@ impl Host {
             Err(dzc_core::api::PrivacyError::PrivacySessionActive) => None,
             Err(error) => return Err(denied(error)),
         };
+        #[cfg(target_os = "macos")]
+        let destination = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let input = if request.paste {
             let (_, _, method) = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?;
             let plain = (body.kind == "text").then(|| body.text.clone());
@@ -492,6 +497,13 @@ impl Host {
             && crate::router::now_ms().is_ok_and(|time| privacy.check_read(&permit, time).is_ok());
         if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
         self.commit_generated_copy(body, "DezirClip", now, ticket, &permit)?;
+        #[cfg(target_os = "macos")]
+        if let Some(target) = destination {
+            if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
+            self.actions.paste_to(target)?;
+            self.play_feedback(dzc_platform::sound::Cue::Paste);
+        }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if let Some((target, method, plain)) = input {
             let kind = if plain.is_some() { "text" } else { "binary" };
             target.send(&method, plain.as_deref(), kind, authorized).map_err(|_| WireErrorCode::Unavailable)?;
@@ -500,7 +512,6 @@ impl Host {
         encoded(OperationResult { performed: true })
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn emoji_favorites(&self, session: &Session, request: EmojiFavoritesParams) -> Result<Value, WireErrorCode> {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         if let Some(action) = request.mutation.as_deref() {
@@ -543,8 +554,7 @@ impl Host {
         encoded(result)
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn desktop_copy_bound(&self, session: &Session, request: DesktopCopyParams, bound: Option<(dzc_platform::runtime::QueueInputTarget, RuntimeState)>) -> Result<Value,WireErrorCode> {
+    pub(crate) fn desktop_copy_bound(&self, session: &Session, request: DesktopCopyParams, bound: Option<(BoundTarget, RuntimeState)>) -> Result<Value,WireErrorCode> {
         self.desktop_copy_impl(session, request, bound, None)
     }
 
@@ -552,16 +562,13 @@ impl Host {
         &self,
         session: &Session,
         request: DesktopCopyParams,
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        bound: Option<(dzc_platform::runtime::QueueInputTarget, RuntimeState)>,
+        bound: Option<(BoundTarget, RuntimeState)>,
         derived: Option<DerivedText<'_>>,
     ) -> Result<Value, WireErrorCode> {
         self.desktop_permission(session,&request.service_instance_id)?;
         if !self.actions.can_copy() || request.paste && !self.actions.can_paste() {return Err(WireErrorCode::UnsupportedCapability);}
-        #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-        let use_bound_target = false;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let use_bound_target = bound.is_some();
+        let selected_state = bound.as_ref().map(|(_,state)| state.clone());
         let paste_target = if use_bound_target { None } else { self.prepare_desktop_paste(request.paste, request.expected_paste_target.as_ref())? };
         let now=crate::router::now_ms()?;
         let generated=request.derived_text.is_some() || request.image_as_base64.unwrap_or(false) || derived.is_some();
@@ -575,7 +582,7 @@ impl Host {
         let permit = &selection.permit;
         let ocr = matches!(derived, Some(DerivedText::Ocr));
         let mut payload = if ocr {
-            self.history.ocr_text_payload_authorized(request.id, permit, now).map_err(denied)?
+            self.selected_ocr_payload(&selection, now)?
         } else {
             self.selected_clipboard_payload(&selection, request.derived_text, now)?
         };
@@ -591,10 +598,11 @@ impl Host {
         }
         self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(denied)?;
         #[cfg(target_os="macos")]
-        // A prepared backend owns its delivery. Only the native Darwin path
-        // consumes the session's captured application.
-        let darwin_target = (request.paste && paste_target.is_none())
-            .then(|| self.prepare_darwin_target(session)).transpose()?;
+        let darwin_target = match bound {
+            Some((target, _)) => Some(target),
+            None if request.paste && paste_target.is_none() => Some(self.prepare_darwin_target(session)?),
+            None => None,
+        };
         #[cfg(target_os="macos")]
         if darwin_target.is_some() {
             self.history.privacy().check_read(permit, crate::router::now_ms()?).map_err(denied)?;
@@ -611,9 +619,6 @@ impl Host {
             };
             Some((method, kind, text))
         } else { None };
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let selected_state = bound.as_ref().map(|(_,state)| state.clone());
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let check_selection = || -> Result<(), WireErrorCode> {
             if let Some(state) = &selected_state {
                 if !self.grants.still_valid(session) { return Err(WireErrorCode::PermissionDenied); }
@@ -621,11 +626,9 @@ impl Host {
             }
             Ok(())
         };
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         check_selection()?;
         self.copy_payload(payload)?;
         if request.paste {
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             check_selection()?;
             self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(denied)?;
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -645,7 +648,6 @@ impl Host {
             if !sent {
                 if let Some(target) = paste_target { target.send()?; } else { self.actions.paste()?; }
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             self.play_feedback(dzc_platform::sound::Cue::Paste);
         }
         self.complete_clipboard_use(request.id, request.paste, request.delete_after_use == Some(true), request.move_to_top)?;
