@@ -1296,6 +1296,28 @@ def activate_ocr_toggle(resident, toggle, ready_toggle, trace, pointer, env):
     return activate_native_keyboard(ready_toggle, env)
 
 
+def return_from_native_quick_settings(resident, trace, pointer):
+    # The picker and Settings share a renderer. Its row can disappear
+    # before the compositor has dropped the picker layer. Wait for the
+    # original layer before targeting Back, never the disappearing picker.
+    point_at(pointer, 1279, 719)
+    wait_for_native_frame(resident, trace, "Settings did not remap after Quick Paste")
+
+    def on_history():
+        # The newly seeded image may push MARKER below the viewport.
+        return history_surface(trace) or visible_control("Show/Hide OCR Text", exact=True)
+
+    def history_or_back():
+        back = visible_control("Back", exact=True, role=Atspi.Role.PUSH_BUTTON)
+        if back is not None:
+            return click_native_control(back, trace, pointer, origin=history_origin(trace, committed=True))
+        return on_history()
+
+    wait(resident, history_or_back, "Quick Paste did not return to Settings or history")
+    wait(resident, lambda: visible_control("Back", exact=True) is None and on_history(),
+         "Native did not leave Quick Paste settings before the OCR check")
+
+
 def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
     text = "Synthetic OCR clipboard proof 0842"
     seeded = subprocess.run(
@@ -1307,11 +1329,12 @@ def check_ocr_preview_and_copy(resident, binary, trace, pointer, env):
         raise RuntimeError("The private OCR image was not seeded")
     subprocess.run([binary], env=env, check=True, stdout=subprocess.DEVNULL, timeout=8)
     native = Path(binary).name == "dzc-desktop"
-    back = "Back" if native else "Close"
-    control = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True)
-                   or visible_control(back, exact=True), "Did not reopen the desktop")
-    if control.get_name() == back:
-        if not activate_control(control, trace, pointer):
+    if native:
+        return_from_native_quick_settings(resident, trace, pointer)
+    else:
+        control = wait(resident, lambda: visible_control("Show/Hide OCR Text", exact=True)
+                       or visible_control("Close", exact=True), "Did not reopen the desktop")
+        if control.get_name() == "Close" and not activate_control(control, trace, pointer):
             raise RuntimeError("Could not return from Quick Paste settings to the history")
     point_at(pointer, 1279, 719)
     wait(resident, lambda: visible_control("Pin this preview", exact=True) is None,

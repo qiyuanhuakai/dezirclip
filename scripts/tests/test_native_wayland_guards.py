@@ -224,6 +224,28 @@ class NativeWaylandGuards(unittest.TestCase):
         self.assertEqual([call.args[0][4] for call in commands.run.call_args_list], ["Tab", "Return"])
         commands.Popen.return_value.terminate.assert_called_once()
 
+    def test_ocr_waits_for_history_after_one_committed_back_press(self):
+        startup = self.load_startup()
+        resident = mock.Mock()
+        resident.poll.return_value = None
+        startup.point_at = mock.Mock()
+        startup.wait_for_native_frame = mock.Mock()
+        startup.history_origin = mock.Mock(return_value=(674, 228))
+        startup.history_surface = mock.Mock(side_effect=[None, {"pid": 82}])
+        back = mock.Mock()
+        startup.visible_control = mock.Mock(side_effect=[back, back, None, None, None])
+        startup.click_native_control = mock.Mock(return_value=True)
+        startup.return_from_native_quick_settings(resident, "trace", "pointer")
+        startup.wait_for_native_frame.assert_called_once()
+        startup.history_origin.assert_called_once_with("trace", committed=True)
+        startup.click_native_control.assert_called_once_with(back, "trace", "pointer", origin=(674, 228))
+        self.assertEqual(startup.history_surface.call_count, 2)
+
+        startup.visible_control = mock.Mock(return_value=None)
+        startup.history_surface = mock.Mock(return_value={"pid": 82})
+        startup.return_from_native_quick_settings(resident, "trace", "pointer")
+        startup.click_native_control.assert_called_once()
+
     def test_ocr_toggle_rechecks_position_before_switching_to_keyboard(self):
         startup = self.load_startup()
         resident = mock.Mock()
