@@ -165,6 +165,62 @@
   font-weight: 600;
 }
 
+.settings-view[data-settings-theme] .update-channel-choices {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 6px;
+}
+
+.settings-view[data-settings-theme] .update-channel-choices > .deziro-button {
+  flex: 1 0 auto;
+  min-height: 30px;
+  padding: 5px 10px;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.settings-view[data-settings-theme] :is(.update-settings, .settings-disclosure-toggle) {
+  color: var(--settings-ink);
+  font-family: var(--settings-ui-font);
+  border-color: var(--desktop-action-border);
+}
+
+.settings-view[data-settings-theme] .settings-disclosure-toggle:focus-visible {
+  outline-color: var(--settings-accent);
+}
+
+.settings-view[data-settings-theme] :is(.update-note, .update-verified) {
+  color: var(--settings-muted);
+}
+
+.settings-view[data-settings-theme] .update-progress-fill {
+  background: var(--settings-accent);
+}
+
+.settings-view[data-settings-theme] .update-release-notes pre {
+  color: var(--settings-ink);
+  background: var(--desktop-action-fill);
+  border-color: var(--desktop-action-border);
+  border-radius: var(--desktop-action-radius, 0);
+}
+
+.settings-view[data-settings-theme] .deziro-status-badge {
+  border-radius: var(--desktop-action-radius, 0);
+  border-color: color-mix(in srgb, var(--deziro-status-color) 18%, var(--desktop-action-border));
+  font-family: var(--settings-ui-font);
+}
+
+.settings-view[data-settings-theme="liquid-glass"] .deziro-status-badge {
+  --badge-fill: var(--deziro-status-neutral-background);
+  background: color-mix(in srgb, var(--badge-fill) 85%, transparent);
+  box-shadow: var(--desktop-action-shadow);
+}
+
+.settings-view[data-settings-theme="liquid-glass"] .deziro-status-badge[data-positive] {
+  --badge-fill: var(--deziro-status-positive-background);
+}
+
 .settings-view[data-settings-theme] .settings-action.settings-remove {
   color: var(--color-error, var(--dc-danger));
 }

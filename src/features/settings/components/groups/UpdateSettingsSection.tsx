@@ -6,6 +6,7 @@ import { Suspense, lazy, useContext, useLayoutEffect, useSyncExternalStore } fro
 import { SettingHelp, SettingsLabel } from "../SettingHelp";
 import SettingsDetails from "../SettingsDetails";
 import { updater } from "../../utils/updaterClient";
+import { SettingsTheme } from "../../hooks/settingsTheme";
 import { SettingsVisibility } from "../../hooks/settingsVisibility";
 import { updateAutoCheckSetting, updateChannelSetting } from "../../../../shared/protocol/settings";
 
@@ -34,6 +35,8 @@ const supportKey = (reason: string | undefined): string => {
 const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
     const state = useSyncExternalStore(updater.subscribe, updater.getSnapshot);
     const visible = useContext(SettingsVisibility);
+    const themed = useContext(SettingsTheme);
+    const actionClass = themed ? "settings-action" : "btn-icon settings-action";
     const busy = ["checking", "downloading", "verified", "installing"].includes(state.phase);
     const disabled = !state.ready || busy || state.saving;
     const available = state.available;
@@ -60,25 +63,27 @@ const UpdateSettingsSection = ({ t }: { t: (key: string) => string }) => {
             <SettingsField className="update-channel-row">
                 <SettingsLabel label={t(updateChannelSetting.labelKey)} hintKey={updateChannelSetting.labelKey}
                     hint={t(state.channel === "stable" ? "updater_stable_hint" : "updater_preview_hint")} />
-                <ChoiceButtons appearance="desktop" segmented label={t(updateChannelSetting.labelKey)} value={state.channel} disabled={disabled}
+                <ChoiceButtons appearance={themed ? "scoped" : "desktop"} segmented
+                    className={themed ? "appearance-choices update-channel-choices" : undefined}
+                    label={t(updateChannelSetting.labelKey)} value={state.channel} disabled={disabled}
                     options={updateChannelSetting.values.map(value => ({ value, label: t(updateChannelSetting.optionLabelKeys[value]) }))}
                     onChange={channel => void updater.savePreference({ key: "channel", value: channel })} />
             </SettingsField>
             <UpdateVersionRow label={t("updater_current_version")} version={state.currentVersion} />
             {channelVersion && <UpdateVersionRow label={t("updater_channel_version")} version={channelVersion} />}
             <div className="setting-btn-group update-actions">
-                <Button className="btn-icon settings-action" disabled={disabled}
+                <Button className={actionClass} disabled={disabled}
                     onClick={() => void updater.check()}>
                     <RefreshCw size={14} aria-hidden="true" />
                     {t(state.phase === "checking" ? "updater_checking" : "updater_check_now")}
                 </Button>
                 {available && state.support?.canInstall && (
-                    <Button className="btn-icon settings-action" disabled={disabled} onClick={updater.requestConfirmation}>
+                    <Button className={actionClass} disabled={disabled} onClick={updater.requestConfirmation}>
                         <Download size={14} aria-hidden="true" />
                         {t("updater_install")}
                     </Button>
                 )}
-                <Button className="btn-icon settings-action" onClick={() => void updater.openRelease()}>
+                <Button className={actionClass} onClick={() => void updater.openRelease()}>
                     <ExternalLink size={14} aria-hidden="true" />
                     {t(available ? "updater_open_release" : "updater_all_releases")}
                 </Button>

@@ -896,6 +896,7 @@ try {
           };
         }
         if (command === "plugin:window|is_visible" || command === "plugin:window|is_focused") return true;
+        if (command === "check_ocr_engine_available") return { available: true, engine_name: "Windows.Media.Ocr" };
         if (command === "get_build_info") {
           return { component_version: "fixture", target: "fixture", source_state: "verified_checkout",
             protocol_version: { major: 1, minor: 0 }, database_schema_version: 1, linked_components: [] };
@@ -3432,6 +3433,41 @@ try {
     "liquid-glass": ["2px", "9px", "1px", "10px"],
     scifi: ["1px", "9px", "1px", "10px"],
   };
+  const checkStatusBadges = async () => {
+    const badges = page.locator(".tools-engine-status-actions, .tools-path-status-actions");
+    await badges.locator(".deziro-status-badge[data-positive]").filter({ hasText: "Windows.Media.Ocr" }).waitFor({ timeout: 5000 });
+    await badges.locator(".deziro-status-badge:not([data-positive])").waitFor({ timeout: 5000 });
+    const contrast = await badges.locator(".deziro-status-badge").evaluateAll(nodes => {
+      // Composite the actual CSS paint over either extreme of a custom wallpaper.
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const luminance = (paint, backdrop) => {
+        for (const color of [backdrop, paint]) {
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, byte => {
+          const v = byte / 255;
+          return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+        });
+        return .2126 * r + .7152 * g + .0722 * b;
+      };
+      return nodes.flatMap(node => {
+        const style = getComputedStyle(node);
+        const action = node.closest(".deziro-status-actions").querySelector("button");
+        const positive = node.hasAttribute("data-positive");
+        const role = positive ? "--deziro-status-positive-text" : "--deziro-status-neutral-text";
+        if (!style.getPropertyValue(role).trim() || (action && style.borderRadius !== getComputedStyle(action).borderRadius)) {
+          throw Error("Status badge lost its settings theme");
+        }
+        const text = luminance(style.color, "white");
+        return ["white", "black"].map(backdrop => {
+          const bg = luminance(style.backgroundColor, backdrop);
+          return (Math.max(text, bg) + .05) / (Math.min(text, bg) + .05);
+        });
+      });
+    });
+    assert.ok(contrast.length >= 4 && Math.min(...contrast) >= 4.5, updateUrl.search + " status contrast " + contrast);
+  };
   const openUpdateDialog = async (theme) => {
     await page.goto(updateUrl.href);
     if (theme) {
@@ -3455,7 +3491,23 @@ try {
       assert.ok(offset <= 0.5, updateUrl.search + " search icon offset " + offset);
     }
     await settings.click();
+    if (theme) {
+      await page.getByRole("button", { name: "Tools", exact: true }).click();
+      await checkStatusBadges();
+    }
     await page.locator(".about-settings-group").getByRole("button", { name: "About", exact: true }).click();
+    if (theme) {
+      const channel = page.locator(".update-channel-choices");
+      await channel.waitFor({ timeout: 5000 });
+      assert.deepEqual(await channel.evaluate(group => {
+        const buttons = [...group.querySelectorAll(".deziro-button")];
+        const reference = getComputedStyle(document.querySelector(".update-actions button"));
+        return [buttons.length, buttons.filter(b => b.getAttribute("aria-pressed") === "true").length,
+          buttons.every(b => getComputedStyle(b).borderRadius === reference.borderRadius &&
+            getComputedStyle(b).borderTopWidth === reference.borderTopWidth && b.scrollWidth <= b.clientWidth),
+          new Set(buttons.map(b => getComputedStyle(b).background)).size];
+      }), [2, 1, true, 2], updateUrl.search);
+    }
     await page.getByRole("button", { name: "Check now", exact: true }).press("Enter");
     await installUpdate.press("Enter");
     await updateConfirmation.waitFor();

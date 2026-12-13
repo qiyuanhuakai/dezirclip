@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"runtime"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -100,5 +101,39 @@ func TestNativePortableSettingsChoicesRetainStateWhileSaving(t *testing.T) {
 	if accepted := radio(layoutLabel("ring")); !accepted.Checked || accepted.Disabled ||
 		n.preferences[nativeQuickPasteLayout.Key] != "ring" || mounts != 1 || n.appearanceRevision != 0 {
 		t.Fatalf("acknowledging the layout rebuilt the settings or lost the selection: %+v", accepted)
+	}
+}
+
+func TestNativePasteMethodDropdown(t *testing.T) {
+	n := nativeMain{session: t.Context(), showSettings: true, settingsSection: "clipboard"}
+	n.configured(map[string]string{"app.theme": "liquid-glass", "app.language": "en", nativePasteMethodKey: "shift_insert"})
+	setHistoryInstance(&n.history, "fixture")
+	view := ui.NewTester(func() {
+		n.settingsUI = &nativeSettingsView{section: ui.NewSignal(n.settingsSection), bindings: make(map[uint64]func())}
+		n.applyWindowTheme(ui.Current(), n.preset().Tokens())
+		n.pasteMethodSetting(ui.Current())
+	}, 410, 300)
+	shift, ctrl, game := n.text("paste_method_shift_insert"), n.text("paste_method_ctrl_v"), n.text("paste_method_game_mode")
+	if !view.HasText(shift) || view.HasText(ctrl) || view.HasText(game) {
+		t.Fatal("collapsed paste method should show only the current value")
+	}
+	scope := preferenceScope(n.history.State())
+	change := n.preferenceController.BeginWrite(scope, nativePasteMethodKey, "ctrl_v")
+	n.syncSettingsView()
+	view.Frame()
+	if !view.HasText(ctrl) || view.HasText(shift) || !n.preferenceController.FinishWrite(change, scope) {
+		t.Fatal("dropdown did not reflect pending selection")
+	}
+	n.syncSettingsView()
+	view.Frame()
+	if !view.HasText(shift) || view.HasText(ctrl) {
+		t.Fatal("dropdown did not restore saved selection")
+	}
+	if err := view.Click(shift); err != nil {
+		t.Fatal(err)
+	}
+	view.Frame()
+	if !view.HasText(ctrl) || view.HasText(game) != (runtime.GOOS == "windows") {
+		t.Fatal("dropdown did not expose the platform paste methods")
 	}
 }

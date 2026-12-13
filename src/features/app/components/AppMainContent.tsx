@@ -274,7 +274,14 @@ const AppMainContent = ({
   const portable = portableThemeRecipe(theme, themeMode);
   const recipe = selectedThemeRecipe(theme, themeMode);
   const scopedTheme = appearanceMode !== undefined && recipe ? resolveBuiltinTheme(theme) : undefined;
-  const settingsStyle = scopedTheme ? {
+  // The desktop settings surface owns its overlay host outside ThemeRoot.
+  // Forward the same status roles to both OCR and CLI indicators.
+  const settingsStyle = scopedTheme && recipe ? {
+    "--deziro-status-positive-text": recipe.colors?.statusPositiveText ?? recipe.tokens.text,
+    "--deziro-status-positive-background": recipe.colors?.statusPositiveBackground ?? recipe.tokens.popupFallback ?? recipe.tokens.background,
+    "--deziro-status-positive-indicator": recipe.colors?.statusPositiveIndicator ?? recipe.tokens.success ?? recipe.tokens.accent,
+    "--deziro-status-neutral-text": recipe.colors?.statusNeutralText ?? recipe.tokens.text,
+    "--deziro-status-neutral-background": recipe.colors?.statusNeutralBackground ?? recipe.tokens.popupFallback ?? recipe.tokens.background,
     ...(portable ? {
       "--settings-ink": portable.tokens.text, "--settings-muted": portable.tokens.muted,
       "--settings-accent": portable.tokens.accent, "--settings-card-radius": `${portable.tokens.radius}px`,

@@ -11,6 +11,24 @@
   overflow-wrap: anywhere;
 }
 
+/* A dialog sits over running text, unlike the glass settings cards. */
+@media (prefers-reduced-transparency: no-preference) {
+  .settings-view [data-deziro-theme="liquid-glass"] .update-confirmation {
+    backdrop-filter: blur(16px) saturate(140%);
+  }
+}
+
+.settings-view[data-settings-theme] .update-confirmation h4 {
+  margin: 0;
+  font-size: 1.1em;
+}
+
+.settings-view[data-settings-theme] .update-confirmation-actions button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+}
+
 .settings-view[data-settings-theme] .update-confirmation p {
   margin-block: 8px 16px;
 }

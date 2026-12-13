@@ -22,35 +22,45 @@ import (
 const nativePasteMethodKey = "app.paste_method"
 
 func (n *nativeMain) pasteMethodSetting(c *ui.Context) {
-	options := []controls.RadioOption{
+	options := []patterns.SelectOption{
 		{Value: "shift_insert", Label: n.text("paste_method_shift_insert")},
 		{Value: "ctrl_v", Label: n.text("paste_method_ctrl_v")},
 	}
 	if runtime.GOOS == "windows" {
-		options = append(options, controls.RadioOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
+		options = append(options, patterns.SelectOption{Value: pastemethod.GameMode, Label: n.text("paste_method_game_mode")})
 	}
-	selected := nativeSettingsValue(n, func() string {
-		saved := n.displayedSetting(nativePasteMethodKey, "shift_insert")
-		// X11 uses the Shift+Insert path for the Windows game-mode setting.
-		if saved == "" || runtime.GOOS != "windows" && saved == pastemethod.GameMode {
-			return "shift_insert"
+	type selection struct {
+		value  string
+		locked bool
+	}
+	current := nativeSettingsValue(n, func() selection {
+		value := n.displayedSetting(nativePasteMethodKey, "shift_insert")
+		if value != "ctrl_v" && !(runtime.GOOS == "windows" && value == pastemethod.GameMode) {
+			value = "shift_insert"
 		}
-		return saved
+		return selection{value, n.preferenceUnavailable(nativePasteMethodKey)}
 	})
-	locked := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(nativePasteMethodKey) })
 	label := n.text("paste_method")
+	kit := n.mainInputs()
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Children(func() {
 		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), n.text("paste_method_hint"))
-		n.settingsForm().Choices(c, label, selected.Get, options, false, locked.Get, func(value string) {
-			if value == selected.Peek() {
-				return
-			}
-			if value == pastemethod.GameMode {
-				n.enableGameMode(selected.Peek())
-			} else {
-				n.saveSetting(nativePasteMethodKey, value)
-			}
-			n.syncSettingsView()
+		ui.DynamicOn(current.Get, func(state selection) {
+			// The select writes its signal before game-mode elevation can be confirmed.
+			// Only display the controller's pending or acknowledged preference.
+			draft := ui.NewSignal(state.value)
+			ui.Watch(draft.Get, func(value, _ string) {
+				if value == state.value || state.locked || state != current.Peek() {
+					return
+				}
+				draft.Set(state.value)
+				if value == pastemethod.GameMode {
+					n.enableGameMode(state.value)
+				} else {
+					n.saveSetting(nativePasteMethodKey, value)
+				}
+				n.syncSettingsView()
+			})
+			kit.Select(c, draft, label, options, state.locked)
 		})
 	})
 }
