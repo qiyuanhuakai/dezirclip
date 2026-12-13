@@ -212,7 +212,7 @@ func (n *nativeMain) drawOCREngine(c *ui.Context) {
 		}
 		n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.ColumnSpan(-1)).Children(func() {
 			n.settingsForm().DetailLabel(c, n.text("ocr_status_label"))
-			patterns.StatusActions(status, available, func() {
+			n.settingsForm().StatusActions(status, available, func() {
 				n.settingsForm().CompactAction(c, retry, !current.canProbe || current.loading).OnClick(probe)
 			})
 		})

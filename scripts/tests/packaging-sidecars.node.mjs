@@ -11,11 +11,16 @@ import { performance } from "node:perf_hooks";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { prepareSidecars, sidecarOptions } from "../prepare-tauri-sidecars.mjs";
 import { bundleRpm, rpmBundleConfig } from "../bundle-rpm.mjs";
-import { deziroReactRevision, ensureDeziroReactLockPath } from "../update-deziro-react.mjs";
+import { releaseArchive, deziroReactRevision, ensureDeziroReactLockPath } from "../update-deziro-react.mjs";
 import { nativeWriterTimeoutMs, waitForNativeProcess } from "./native-process-deadline.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
+
+test("React upgrades resolve a published archive with matching tag and package version", () => {
+  assert.equal(releaseArchive("v1.2.3-beta.4"), "https://github.com/qiyuanhuakai/deziro-ui/releases/download/v1.2.3-beta.4/deziro-ui-react-1.2.3-beta.4.tgz");
+  for (const value of ["latest", "abc", "v1.2.3/other", "a".repeat(40)]) assert.throws(() => releaseArchive(value));
+});
 
 test("the Deziro UI dependency has a complete pnpm resolution", () => {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
@@ -112,7 +117,10 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(source, /inputs\.mode == 'verify-source-candidate'/);
   assert.match(source, /permissions:\n      contents: read\n      actions: read\n/);
   assert.match(source, /with:\n      mode: source-acceptance\n/);
+  assert.match(create, /git for-each-ref --format=.*objecttype.*contents:subject/);
+  assert.match(create, /tag review-before-seal/);
   const seal = releaseJob(workflow, "seal-candidate");
+  assert.match(seal, /needs\.create-release\.outputs\.review_before_seal == 'false'/);
   assert.match(seal, /!cancelled\(\) && github\.event_name == 'push'/);
   assert.match(seal, /needs\.verify-windows-candidate\.result == 'success'/);
   assert.match(seal, /needs\.verify-linux-runtime\.result == 'success'/);

@@ -5,7 +5,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const packageName = "@deziro/ui-react";
-const repository = "https://github.com/qiyuanhuakai/deziro-ui.git";
 const packagePath = "packages/ui-react";
 const revisionPattern = /^[0-9a-f]{40}$/;
 
@@ -42,21 +41,23 @@ export function ensureDeziroReactLockPath(lock, revision, { repair = false } = {
   return lines.join("\n");
 }
 
+export function releaseArchive(version) {
+  if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[\da-zA-Z-]+(?:\.[\da-zA-Z-]+)*)?$/.test(version)) {
+    throw new Error("Run pnpm run deps:deziro-react -- <vX.Y.Z>");
+  }
+  return "https://github.com/qiyuanhuakai/deziro-ui/releases/download/" + version + "/deziro-ui-react-" + version.slice(1) + ".tgz";
+}
+
 function update(root, revision) {
   const pnpm = process.env.npm_execpath;
-  if (!pnpm || !revisionPattern.test(revision ?? "")) {
-    throw new Error("Run pnpm run deps:deziro-react -- <40-character Git commit>");
-  }
+  if (!pnpm) throw new Error("Run this command through pnpm");
+  const dependency = releaseArchive(revision);
   const manifestPath = join(root, "package.json");
   const lockPath = join(root, "pnpm-lock.yaml");
   const beforeManifest = readFileSync(manifestPath, "utf8");
   const beforeLock = readFileSync(lockPath, "utf8");
   const manifest = JSON.parse(beforeManifest);
   const beforeDependency = manifest.dependencies[packageName];
-  if (deziroReactRevision(beforeDependency) === null) {
-    throw new Error("The current dependency is a released archive. Switch its source explicitly before updating a Git pin.");
-  }
-  const dependency = `git+${repository}#${revision}&path:${packagePath}`;
   const nextManifest = beforeManifest.replace(JSON.stringify(beforeDependency), JSON.stringify(dependency));
   if (JSON.parse(nextManifest).dependencies[packageName] !== dependency) {
     throw new Error(`Could not find ${packageName} in package.json`);
@@ -71,7 +72,13 @@ function update(root, revision) {
     const args = ["install", "--lockfile-only", "--no-frozen-lockfile", "--ignore-scripts"];
     execFileSync(isScript ? process.execPath : pnpm, isScript ? [pnpm, ...args] : args,
       { cwd: candidate, stdio: "inherit", env: process.env });
-    const lock = ensureDeziroReactLockPath(readFileSync(join(candidate, "pnpm-lock.yaml"), "utf8"), revision, { repair: true });
+    const lock = readFileSync(join(candidate, "pnpm-lock.yaml"), "utf8");
+    const entries = lock.split(/\r?\n/);
+    const index = entries.indexOf("  '" + packageName + "@" + dependency + "':");
+    if (index < 0 || !/\bintegrity: sha512-[A-Za-z0-9+/]{86}==[,}]/.test(entries[index + 1]) ||
+        !entries[index + 1].includes("tarball: " + dependency + "}") || entries[index + 2]?.trim() !== "version: " + revision.slice(1)) {
+      throw new Error("Expected a matching archive, version and sha512 integrity in the candidate lockfile");
+    }
     if (readFileSync(manifestPath, "utf8") !== beforeManifest || readFileSync(lockPath, "utf8") !== beforeLock) {
       throw new Error("The manifest or lockfile changed while preparing the dependency update");
     }
@@ -90,8 +97,8 @@ function update(root, revision) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const [, , revision, ...extra] = process.argv;
-    if (extra.length) throw new Error("Pass one full Git commit");
+    const [revision, ...extra] = process.argv.slice(process.argv[2] === "--" ? 3 : 2);
+    if (extra.length) throw new Error("Pass one release tag");
     update(resolve(dirname(fileURLToPath(import.meta.url)), ".."), revision);
   } catch (error) {
     console.error(error.message);

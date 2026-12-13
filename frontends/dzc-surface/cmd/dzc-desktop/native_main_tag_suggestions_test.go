@@ -74,6 +74,8 @@ func portableSearchTestCatalog(t *testing.T) string {
 	for _, mode := range document["modes"].(map[string]any) {
 		data := mode.(map[string]any)
 		colors, paint := data["colors"].(map[string]any), data["recipes"].(map[string]any)
+		colors["actionTestFill"] = "#13a459"
+		paint["button"].(map[string]any)["default"].(map[string]any)["fill"] = "actionTestFill"
 		colors["searchTestFill"] = "#a055dd"
 		colors["suggestionsTestFill"] = "#182f47"
 		colors["suggestionTestSelection"] = "#23ad80"
@@ -193,5 +195,36 @@ func TestPortableTagSuggestionsUseMenuPaintAndKeepTheSearchEditor(t *testing.T) 
 	tester.Key(0, ui.KeyEnter)
 	if n.query != "tag:Work 11" || n.tagSuggestions.presentation().open.Peek() || !tester.Focused(caption) {
 		t.Fatalf("tag choice did not update the focused query: %q", n.query)
+	}
+}
+
+func TestPortableFormAndNumberUseRecipeInsteadOfBaseCSS(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		n := nativeMain{mode: mode, preferences: map[string]string{"app.language": "en"}}
+		n.configureThemes("custom:search-test", "", portableSearchTestCatalog(t))
+		n.theme = "custom:search-test"
+		view := ui.NewTester(func() {
+			c := ui.Current()
+			n.applyWindowTheme(c, n.preset().Tokens())
+			ui.Column().Children(func() {
+				n.settingsForm().Action(c, "Sample", nil, false)
+				n.mainInputs().NumberField(c, ui.NewSignal("30"), "Amount")
+			})
+		}, 320, 180)
+		b, ok := view.Find("Sample")
+		if !ok {
+			t.Fatal("button not mounted")
+		}
+		if got := view.Image().RGBAAt(int(b.X+6), int(b.Center().Y)); got != (color.RGBA{0x13, 0xa4, 0x59, 0xff}) {
+			t.Fatalf("%s form fill: %v", mode, got)
+		}
+		field, ok := view.AccessByRole(ui.RoleTextField, "Amount")
+		if !ok {
+			t.Fatal("field not mounted")
+		}
+		b = field.Bounds
+		if got := view.Image().RGBAAt(int(b.X+b.W-8), int(b.Center().Y)); got != (color.RGBA{0xa0, 0x55, 0xdd, 0xff}) {
+			t.Fatalf("%s input fill: %v", mode, got)
+		}
 	}
 }

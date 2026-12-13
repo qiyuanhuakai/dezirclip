@@ -99,12 +99,21 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 
 提交 `a81310d6` 的 Windows ConPTY 验收首次执行通过全部 11 项用例，核对了工作区测试产出的 CLI 摘要。该步骤用时 84 秒。上一提交 `3b41e951` 首跑中，同一验收步骤用时 105 秒，其中独立 CLI 构建用时 19.83 秒。较早运行的 CI 汇总因历史 alpha.9 编辑器粘贴时剪贴板被占用而失败。新提交的历史安装器和汇总均通过，开发 CI 从触发到汇总结束用时 4 分 24 秒。 [优化前 ConPTY](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46174831115/job/141071146734) [历史安装器失败日志](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46174831115/job/141071146661) [优化后首轮开发 CI](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46175490062)
 
-### 更新 Deziro UI React 的 Git 依赖
+### 更新 Deziro UI 公开依赖
 
-审计分支使用 Git 提交固定 React 组件包。更新时使用
-`pnpm run deps:deziro-react -- <40 位提交 SHA>`。命令在临时目录解析依赖，
-核对并补齐锁文件分辨率中的 `path: packages/ui-react`，成功后才写回依赖声明和锁文件。
-这使全新 pnpm store 能从仓库归档中定位 React 子包。Frontend 现有发布合同会验证同一条规则。
+beta.10 使用 v0.7.1 的公开 tgz。此后的双端依赖更新以同一发行版本为准。
+先核对组件库公开发布与独立消费者的回读结果，再在产品仓库执行以下命令。
+
+```sh
+pnpm run deps:deziro-react -- v0.7.2
+pnpm install --frozen-lockfile
+go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.7.2 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.7.2
+go -C frontends/dzc-surface mod tidy
+node --test scripts/tests/packaging-sidecars.node.mjs
+```
+
+React 更新命令只接受发行标签，在临时目录解析同版本 GitHub Release 归档，核对下载地址、包版本与 SHA-512 完整性字段后写回。
+提交 `package.json`、`pnpm-lock.yaml`、`go.mod`、`go.sum` 前核对两份 Go 模块与 React 版本一致，禁止本地替换。旧 Git SHA 与子目录校验仅用于历史版本。
 
 ### 六个 NSIS 场景的实际来源
 
@@ -153,6 +162,12 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 
 含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，发布目录只接受 44 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
 
+### 在封存前保留合格的预览版草稿
+
+需要独立复核时，用标题恰为 `review-before-seal` 的附注预览标签。普通标签和稳定版仍自动发布。
+原工作流照常验证源码、构建、签名、上传和运行验收。只有封存与公开任务会暂停。检查原 attempt 已成功、两项确实跳过，草稿仍未公开且已上传 44 个产品资产。
+使用 `gh workflow run release.yml --ref master -f mode=resume-dual-draft -f tag=<原标签> -f release-run-id=<原运行号> -f release-run-attempt=<原尝试号>`。原始前置失败时不得恢复。
+
 手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存上传附件后被取消或失败，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。该路径要求原源码、产品及运行验收全部成功。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
 
 手动 `verify-published-seal` 接收已公开版本的 `tag`、原 `release-run-id` 和
@@ -199,7 +214,7 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | 缺口 | 定位与解释 |
 |---|---|
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
-| 当前候选和中断恢复 | Alpha.6 已完成公开发布与 Preview 索引读回。审计候选已在独立工作流通过源码、四目标打包和安装运行验收。在验收齐备后中断真实草稿并恢复封存和发布仍待实测。 [当前发布验收](architecture-remaining-work.md#发布和恢复) |
+| 当前候选和中断恢复 | [beta.10 正常发布](https://github.com/qiyuanhuakai/dezirclip/actions/runs/49009562498)与 Preview 回读已通过。独立草稿恢复的结果另见[当前完成表](architecture-remaining-work.md#当前完成表2026-12-13北京时间)。 |
 
 源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前产品目录包含 44 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
 

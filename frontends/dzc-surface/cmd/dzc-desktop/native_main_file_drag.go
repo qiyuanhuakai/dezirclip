@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
-	"errors"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/filetransfer"
 )
 
 type nativeFileGesture struct {
@@ -25,12 +25,7 @@ func (g *nativeFileGesture) takeClick(id int64) bool {
 }
 
 func nativeFileCard(row protocol.DesktopEntry) bool {
-	switch row.ContentType {
-	case "image", "file", "files", "video":
-		return row.Id != 0
-	default:
-		return false
-	}
+	return filetransfer.Draggable(row)
 }
 
 func (n *nativeMain) fileCardPointer(event ui.PointerEvent, row protocol.DesktopEntry, generation uint64) {
@@ -64,10 +59,16 @@ func (n *nativeMain) fileCardPointer(event ui.PointerEvent, row protocol.Desktop
 }
 
 func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint64) {
-	state := n.history.State()
-	reveal := nativeConcealed(row)
-	if n.session == nil || state.ServiceInstanceId == "" || n.mutating || n.history.Failed() ||
-		n.history.Generation() != generation || reveal && !n.canUseProtectedRow(row) {
+	if n.session == nil || n.window == nil {
+		return
+	}
+	view := func() filetransfer.DragView {
+		concealed := nativeConcealed(row)
+		return filetransfer.DragView{State: n.history.State(), Generation: n.history.Generation(), Busy: n.mutating, Failed: n.history.Failed(),
+			Concealed: concealed, CanReveal: concealed && n.canUseProtectedRow(row)}
+	}
+	request, ok := filetransfer.PrepareDrag(row, generation, view())
+	if !ok {
 		return
 	}
 	n.mutating, n.notice = true, ""
@@ -85,15 +86,15 @@ func (n *nativeMain) dragHistoryFiles(row protocol.DesktopEntry, generation uint
 	}
 	go func() {
 		defer cancel()
-		err := n.library.dragFiles(drag, window, protocol.FileDragParams{
-			Id: row.Id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch, Reveal: reveal,
+		err := request.Run(drag, func(ctx context.Context, params protocol.FileDragParams) error {
+			return n.library.dragFiles(ctx, window, params, func() bool { return n.session == session && request.Current(view()) })
 		})
 		n.shell.dock.dialogs.Add(-1)
 		n.update(session, func() {
 			n.mutating = false
 			n.fileGesture.cancel = nil
 			n.presentation.fileDragActive.Set(false)
-			if err != nil && !errors.Is(err, context.Canceled) {
+			if request.NotifyFailure(view(), err) {
 				n.notice = n.text("native_file_drag_failed")
 			}
 		})

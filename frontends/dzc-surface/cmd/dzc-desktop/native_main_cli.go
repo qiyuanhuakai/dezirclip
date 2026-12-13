@@ -29,7 +29,7 @@ func (n *nativeMain) cliSettings(c *ui.Context) {
 		Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().DetailLabel(c, n.text("cli_path_status"))
 		ui.DynamicOn(status.Get, func(current nativeCLIStatus) {
-			patterns.StatusActions(current.Value, current.Available, func() {
+			n.settingsForm().StatusActions(current.Value, current.Available, func() {
 				if current.Action == "" {
 					return
 				}

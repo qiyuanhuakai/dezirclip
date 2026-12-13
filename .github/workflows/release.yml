@@ -45,6 +45,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     outputs:
+      review_before_seal: ${{ steps.policy.outputs.review_before_seal }}
       release_id: ${{ steps.release.outputs.release_id }}
       source: ${{ github.sha }}
     steps:
@@ -58,6 +59,18 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
+
+      - name: Check for explicit prerelease review before sealing
+        id: policy
+        run: |
+          set -euo pipefail
+          policy="$(git for-each-ref --format='%(objecttype) %(contents:subject)' "refs/tags/$GITHUB_REF_NAME")"
+          review=false
+          if [[ "$GITHUB_REF_NAME" == *-* && "$policy" == "tag review-before-seal" ]]; then
+            review=true
+            echo "Retain the verified prerelease draft for independent resume-dual-draft review." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "review_before_seal=$review" >> "$GITHUB_OUTPUT"
 
       - name: Require signed updater configuration
         env:
@@ -789,6 +802,7 @@ jobs:
     name: Seal verified release candidate
     if: >-
       ${{ !cancelled() && github.event_name == 'push'
+      && needs.create-release.outputs.review_before_seal == 'false'
       && needs.create-release.result == 'success'
       && needs.upload-desktop.result == 'success'
       && needs.publish-standalone-cli.result == 'success'

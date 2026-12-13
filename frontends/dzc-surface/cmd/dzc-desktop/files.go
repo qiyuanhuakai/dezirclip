@@ -34,10 +34,10 @@ func (l *Library) dropFiles(ctx context.Context, params protocol.FileDropParams)
 }
 
 func (l *Library) DragFiles(ctx context.Context, params protocol.FileDragParams) error {
-	return l.dragFiles(ctx, mygo.CallerWindow(ctx), params)
+	return l.dragFiles(ctx, mygo.CallerWindow(ctx), params, nil)
 }
 
-func (l *Library) dragFiles(ctx context.Context, window *mygo.Window, params protocol.FileDragParams) error {
+func (l *Library) dragFiles(ctx context.Context, window *mygo.Window, params protocol.FileDragParams, current func() bool) error {
 	if window == nil {
 		return errors.New("WindowUnavailable")
 	}
@@ -67,6 +67,10 @@ func (l *Library) dragFiles(ctx context.Context, window *mygo.Window, params pro
 		}
 		if window.IsDestroyed() || !window.IsVisible() {
 			finish(errors.New("WindowUnavailable"))
+			return
+		}
+		if current != nil && !current() {
+			finish(context.Canceled)
 			return
 		}
 		startFileDrag(window, paths, finish)

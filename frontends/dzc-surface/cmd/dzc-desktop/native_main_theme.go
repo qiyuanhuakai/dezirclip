@@ -35,17 +35,19 @@ func (n *nativeMain) configureThemes(selection, legacy, portable string) {
 	if n.importedTheme != nil && previous != nil && previous.Base == entry.Base && sameThemePaint(previous, entry) {
 		return
 	}
-	n.importedTheme = &nativeTheme{
-		base: entry.Base, light: importedPreset(entry, "light"), dark: importedPreset(entry, "dark"),
-	}
 	if entry.Version == 2 {
 		compiled, err := readPortableTheme(*entry)
 		if err != nil {
 			n.importedTheme = nil
 			return
 		}
-		n.importedTheme.recipe = &compiled
+		light, _ := compiled.Kit("light")
+		dark, _ := compiled.Kit("dark")
+		n.importedTheme = &nativeTheme{base: entry.Base, recipe: &compiled,
+			light: presets.Portable(entry.Base, "light", light), dark: presets.Portable(entry.Base, "dark", dark)}
+		return
 	}
+	n.importedTheme = &nativeTheme{base: entry.Base, light: importedPreset(entry, "light"), dark: importedPreset(entry, "dark")}
 }
 
 func importedThemeCatalog(legacy, portable string) []protocol.DesktopThemePackage {
@@ -173,31 +175,15 @@ func sameThemePaint(old, next *protocol.DesktopThemePackage) bool {
 	return old.Recipe == nil || bytes.Equal(*old.Recipe, *next.Recipe)
 }
 
-// Project validated portable colors into the shell's compatibility preset.
-// Scoped controls continue to consume the complete recipe through controls.Kit.
+// Only v1 stores user CSS. V2 always projects a validated recipe directly.
 func importedPreset(entry *protocol.DesktopThemePackage, mode string) presets.Preset {
 	if entry.Version == 1 {
 		return presets.Imported(entry.Base, mode, entry.Css)
 	}
-	if _, err := readPortableTheme(*entry); err != nil {
-		return presets.Select(entry.Base, mode)
-	}
-	var document struct {
-		Modes map[string]struct {
-			Tokens struct {
-				Background, Surface, Popup, Text, Muted, Accent, OnAccent, Selected, Border string
-				Radius                                                                      float64
-			}
+	if compiled, err := readPortableTheme(*entry); err == nil {
+		if kit, err := compiled.Kit(mode); err == nil {
+			return presets.Portable(entry.Base, mode, kit)
 		}
 	}
-	if err := json.Unmarshal(*entry.Recipe, &document); err != nil {
-		return presets.Select(entry.Base, mode)
-	}
-	tokens := document.Modes[mode].Tokens
-	source := fmt.Sprintf(`:root {--dc-surface-window:%s;--dc-surface-input:%s;--dc-surface-raised:%s;
---dc-text-primary:%s;--dc-text-secondary:%s;--dc-accent:%s;--dc-text-on-accent:%s;
---dc-accent-soft:%s;--dc-border:%s;--dc-radius:%gpx}`,
-		tokens.Background, tokens.Surface, tokens.Popup, tokens.Text, tokens.Muted, tokens.Accent, tokens.OnAccent,
-		tokens.Selected, tokens.Border, tokens.Radius)
-	return presets.Imported(entry.Base, mode, source)
+	return presets.Select(entry.Base, mode)
 }

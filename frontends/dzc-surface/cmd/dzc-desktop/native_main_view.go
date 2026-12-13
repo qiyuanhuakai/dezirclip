@@ -141,7 +141,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 
 func (n *nativeMain) mainToolbar() *patterns.Toolbar {
 	if n.importedTheme != nil {
-		return n.importedStyles().Toolbar()
+		return n.customStyles().Toolbar()
 	}
 	return patterns.NewToolbar(nativerecipes.Toolbar(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
 }
@@ -244,7 +244,7 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.Toolb
 
 func (n *nativeMain) mainDialogs() *patterns.Dialogs {
 	if n.importedTheme != nil {
-		return n.importedStyles().Dialogs()
+		return n.customStyles().Dialogs()
 	}
 	base := n.themeBase()
 	return patterns.NewDialogs(nativerecipes.Dialog(base, n.mode), nativerecipes.ScrollDialog(base, n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
@@ -370,10 +370,7 @@ type nativeHistoryCards struct {
 func (n *nativeMain) historyCards() nativeHistoryCards {
 	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
 	if n.importedTheme != nil {
-		kit := n.importedStyles()
-		if recipe := n.portableThemeKit(); recipe != nil {
-			kit = kit.WithCardActionTheme(*recipe, keyboardFocus)
-		}
+		kit := n.customStyles()
 		return nativeHistoryCards{kit.Cards(), kit.CardCommands}
 	}
 	id, mode := n.themeBase(), n.mode

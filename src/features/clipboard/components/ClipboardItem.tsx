@@ -6,10 +6,11 @@ import { ClipboardAttachments } from "./ClipboardAttachments";
 import { HistoryCardThemeScope } from "./historyCardThemeScope";
 import { isBuiltinTheme } from "../../../shared/lib/themePackage";
 import { PreviewOpacityContext } from "../../../shared/hooks/usePreviewPreferences";
-import { lazy, Suspense, useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
+import { lazy, Suspense, useLayoutEffect, useContext, useRef, useEffect, useState, useMemo, useCallback, memo } from "react";
 import { motion } from "framer-motion";
 import { requestMainEditorFocus } from "../../../shared/lib/focus";
-import { derivedCopySource, invoke } from "../../../shared/lib/desktopInvoke";
+import { createRowActions } from "../controller/rowActions";
+import { invoke } from "../../../shared/lib/desktopInvoke";
 import { startNativeFileDrag } from "../../../shared/lib/nativeFileDrag";
 import { getCurrentWindow } from "../../../shared/lib/desktopWindow";
 import { useOcrRow } from "../hooks/useOcrRow";
@@ -528,85 +529,32 @@ const ClipboardItem = ({
             .catch(() => {});
     }, []);
 
-    const shareInFlightRef = useRef(false);
+    const [runRowAction] = useState(createRowActions);
+    const rowMounted = useRef(false);
+    useLayoutEffect(() => {
+        rowMounted.current = true;
+        return () => { rowMounted.current = false; contentIdentity.current.generation++; };
+    }, []);
+    const act = useCallback((action: Parameters<typeof runRowAction>[0]) => {
+        const generation = contentIdentity.current.generation;
+        const view = getPrivacyViewState().generation;
+        return runRowAction(action, {
+            item, hidden: isSensitiveHidden, mygo: import.meta.env.MODE === "mygo", access: beginPrivacyAccess,
+            current: () => rowMounted.current && contentIdentity.current.item === item &&
+                contentIdentity.current.generation === generation && getPrivacyViewState().generation === view,
+            read: loadFullItem, invoke, message: key => t(key),
+            share: typeof navigator.share === "function" ? text => navigator.share({ text }) : undefined,
+            started: onTransformItem, copied: onTransformItemSuccess, failed: onTransformItemError,
+        });
+    }, [runRowAction, item, isSensitiveHidden, loadFullItem, t, onTransformItem, onTransformItemSuccess, onTransformItemError]);
 
     const handleOcr = useCallback(() => {
         void ocrController.recognize().catch(() => onTransformItemError?.("privacy_read", t("privacy_reveal_first")));
     }, [ocrController, onTransformItemError, t]);
 
-    const handleTransform = useCallback((kind: string) => {
-        const access = beginPrivacyAccess();
-        if (!access || isSensitiveHidden) { onTransformItemError?.(kind, t("privacy_reveal_first")); return; }
-        const generation = contentIdentity.current.generation;
-        const proceed = (text: string) => {
-            if (!access.isCurrent() || generation !== contentIdentity.current.generation || hiddenRef.current) return;
-            invoke("copy_to_clipboard", {
-                content: text,
-                contentType: "text",
-                paste: false,
-                id: 0,
-                deleteAfterUse: false,
-                pasteWithFormat: false,
-                moveToTop: false,
-                pasteImageAsBase64: false,
-                ...derivedCopySource(item, isSensitiveEntry(item), access.epoch),
-            })
-                .then(() => onTransformItemSuccess?.(kind))
-                .catch((err) => {
-                    const msg = err instanceof Error ? err.message : String(err);
-                    onTransformItemError?.(kind, msg);
-                });
-        };
-        onTransformItem?.(kind);
-        const transform = (entry: ClipboardEntry) => {
-            if (!access.isCurrent() || generation !== contentIdentity.current.generation || hiddenRef.current) return;
-            return invoke<string>("transform_text", { text: entry.content, kind })
-            .then((result) => {
-                if (!access.isCurrent() || generation !== contentIdentity.current.generation || hiddenRef.current) return;
-                if (result) {
-                    proceed(result);
-                } else {
-                    onTransformItemError?.(kind, "transform returned empty result");
-                }
-            })
-            .catch((err) => {
-                const msg = err instanceof Error ? err.message : String(err);
-                onTransformItemError?.(kind, msg);
-            });
-        };
-        if (loadFullItem) {
-            void loadFullItem().then(transform).catch((error: unknown) => {
-                onTransformItemError?.(kind, error instanceof Error ? error.message : String(error));
-            });
-        } else {
-            void transform(item);
-        }
-    }, [item, loadFullItem, onTransformItem, onTransformItemError, onTransformItemSuccess, isSensitiveHidden, t]);
-
-    const handleImageBase64Copy = useCallback(async () => {
-        if (item.content_type !== "image") return;
-        const access = beginPrivacyAccess();
-        if (!access || isSensitiveHidden) { onTransformItemError?.("privacy_read", t("privacy_reveal_first")); return; }
-        try {
-            await invoke("copy_to_clipboard", {
-                content: item.content,
-                contentType: "image",
-                paste: false,
-                id: item.id,
-                deleteAfterUse: false,
-                pasteWithFormat: false,
-                moveToTop: false,
-                pasteImageAsBase64: true,
-                expectedHostInstanceId: item.host_instance_id,
-                expectedPrivacyEpoch: isSensitiveEntry(item) ? access.epoch : undefined,
-                ...(import.meta.env.MODE === "mygo" ? { viewEpoch: access.epoch } : {})
-            });
-            onTransformItemSuccess?.("image_base64");
-        } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            onTransformItemError?.("image_base64", msg);
-        }
-    }, [item, onTransformItemError, onTransformItemSuccess, isSensitiveHidden, t]);
+    const handleTransform = useCallback((kind: string) => { void act({ type: "transform", kind }); }, [act]);
+    const handleImageBase64Copy = useCallback(() => act({ type: "image" }), [act]);
+    const handleShare = useCallback(() => act({ type: "share" }), [act]);
 
     const handlePasteOcr = useCallback(async () => {
         try {
@@ -615,47 +563,6 @@ const ClipboardItem = ({
             onTransformItemError?.("privacy_read", t("native_ocr_copy_failed"));
         }
     }, [ocrController, onTransformItemError, onTransformItemSuccess, t]);
-
-    const handleShare = useCallback(async () => {
-        if (shareInFlightRef.current) {
-            onTransformItemError?.("share", t("share_in_progress"));
-            return;
-        }
-        shareInFlightRef.current = true;
-        try {
-            const access = beginPrivacyAccess();
-            if (!access || isSensitiveHidden) { onTransformItemError?.("privacy_read", t("privacy_reveal_first")); return; }
-            const generation = contentIdentity.current.generation;
-            if (item.host_instance_id && item.id !== 0 && import.meta.env.MODE !== "mygo") {
-                try {
-                    await invoke<boolean>("share_history_entry", {
-                        id: item.id,
-                        expectedHostInstanceId: item.host_instance_id,
-                        expectedPrivacyEpoch: access.epoch,
-                        allowSensitive: isSensitiveEntry(item),
-                    });
-                } catch {
-                    if (access.isCurrent() && generation === contentIdentity.current.generation) {
-                        onTransformItemError?.("share", t("native_share_unavailable"));
-                    }
-                }
-                return;
-            }
-            if (navigator.share && !["image", "video", "file", "files"].includes(item.content_type)) {
-                const content = loadFullItem ? (await loadFullItem()).content : item.content;
-                if (!access.isCurrent() || generation !== contentIdentity.current.generation || hiddenRef.current) return;
-                await navigator.share({ text: content });
-                return;
-            }
-            onTransformItemError?.("share", t("native_share_unavailable"));
-        } catch (err) {
-            if (err instanceof DOMException && err.name === "AbortError") return;
-            const msg = err instanceof Error ? err.message : String(err);
-            onTransformItemError?.("share", msg);
-        } finally {
-            shareInFlightRef.current = false;
-        }
-    }, [item, loadFullItem, onTransformItemError, t, isSensitiveHidden]);
 
     const handleContextMenuAction = useCallback((action: string) => {
         switch (action) {

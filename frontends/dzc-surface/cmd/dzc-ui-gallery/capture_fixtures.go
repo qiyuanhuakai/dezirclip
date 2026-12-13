@@ -41,7 +41,7 @@ func (g *gallery) captureEngineFixture(c *ui.Context) {
 	ui.Column().Style(s.Width(430)).Children(func() {
 		g.form.Row(c, patterns.FormRowOptions{}).Style(s.ColumnSpan(-1)).Children(func() {
 			g.form.DetailLabel(c, "OCR engine status")
-			patterns.StatusActions(status, available, func() { g.form.CompactAction(c, retry, disabled) })
+			g.form.StatusActions(status, available, func() { g.form.CompactAction(c, retry, disabled) })
 		})
 	})
 }
