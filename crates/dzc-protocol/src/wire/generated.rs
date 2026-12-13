@@ -1304,6 +1304,8 @@ pub struct QueueTarget {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x11: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub darwin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wayland: Option<String>,
 }
 

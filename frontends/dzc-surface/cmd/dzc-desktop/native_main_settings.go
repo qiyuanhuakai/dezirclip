@@ -411,8 +411,8 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	}
 	if runtime.GOOS != "darwin" {
 		n.idleSettings(c)
-		n.soundSettings(c)
 	}
+	n.soundSettings(c)
 	if !platform.NativeWayland() {
 		n.booleanSettingWithHelp(c, "app.silent_start", n.text("silent_start"), n.text("silent_start_hint"), true)
 	}
@@ -490,6 +490,8 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	if runtime.GOOS == "darwin" {
 		n.globalShortcutSettings(c)
 		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
+		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
+		n.sequentialSettings(c)
 		n.settingsForm().CommandRow(c, n.text("paste_method")+" · ⌘V", n.text("mac_paste_hint"), []patterns.FormCommand{
 			{Label: n.text("mac_accessibility") + "…", Run: openAccessibilitySettings},
 		})

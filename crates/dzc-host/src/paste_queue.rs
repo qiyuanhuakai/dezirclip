@@ -13,6 +13,23 @@ use std::{
 
 const LIMIT: usize = 32768;
 
+// Each shortcut gets its own connection and a short-lived, single-use grant.
+// A Darwin process identity never crosses the wire and cannot be supplied by the UI.
+#[cfg(target_os = "macos")]
+pub(crate) struct DarwinQueueTarget {
+    input: dzc_platform::darwin_paste::PasteTarget,
+    token: uuid::Uuid,
+    epoch: u64,
+    expires: std::time::Instant,
+}
+
+#[cfg(target_os = "macos")]
+impl DarwinQueueTarget {
+    fn valid(&self, epoch: u64) -> bool {
+        epoch == self.epoch && std::time::Instant::now() < self.expires && self.input.is_current()
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub(crate) struct WaylandQueueTarget {
     token: uuid::Uuid,
@@ -236,6 +253,8 @@ impl Host {
     fn queue_preferences(&self) -> Result<QueuePreferences, WireErrorCode> {
         let (sequential, delete_after_paste, paste_method) =
             self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?;
+        #[cfg(target_os = "macos")]
+        let paste_method = { let _ = paste_method; "cmd_v".to_owned() };
         Ok(QueuePreferences { sequential, delete_after_paste, paste_method })
     }
 
@@ -288,8 +307,21 @@ impl Host {
                     *slot = Some(WaylandQueueTarget {
                         input, token, epoch, expires: std::time::Instant::now() + std::time::Duration::from_secs(2),
                     });
-                    return encode(QueueTarget { windows: None, x11: None, wayland: Some(token.to_string()) });
+                    return encode(QueueTarget { windows: None, x11: None, darwin: None, wayland: Some(token.to_string()) });
                 }
+                #[cfg(target_os = "macos")]
+                {
+                    let mut slot = session.darwin_queue_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
+                    *slot = None;
+                    let peer = session.peer.as_ref().and_then(|peer| peer.pid()).ok_or(WireErrorCode::PermissionDenied)?;
+                    let input = dzc_platform::darwin_paste::PasteTarget::capture(peer).ok_or(WireErrorCode::Unavailable)?;
+                    let token = uuid::Uuid::new_v4();
+                    *slot = Some(DarwinQueueTarget {
+                        input, token, epoch, expires: std::time::Instant::now() + std::time::Duration::from_secs(2),
+                    });
+                    encode(QueueTarget { windows: None, x11: None, wayland: None, darwin: Some(token.to_string()) })
+                }
+                #[cfg(not(target_os = "macos"))]
                 encode(dzc_platform::runtime::QueueInputTarget::foreground().map_err(|_| WireErrorCode::Unavailable)?)
             }
             Method::DesktopQueueGet => encode(self.queue_snapshot()?),
@@ -336,6 +368,7 @@ impl Host {
                     q.reset_tracking();
                 }
                 self.queue_changed()?;
+                #[cfg(target_os = "linux")]
                 if p.key == "app.sequential_mode" && dzc_platform::runtime::is_native_wayland() {
                     self.publish(EventKind::ServiceStateChanged, EventData {
                         entry_id: None, status: Some("sequential_mode_changed".into()),
@@ -350,6 +383,23 @@ impl Host {
             Method::DesktopQueueNext => {
                 session.require(Permission::ClipboardPaste)?;
                 let request: QueueNextParams = decode(params)?;
+                #[cfg(not(target_os = "macos"))]
+                if request.target.darwin.is_some() {
+                    return Err(WireErrorCode::UnsupportedCapability);
+                }
+                #[cfg(target_os = "macos")]
+                let darwin = {
+                    let target = &request.target;
+                    if target.windows.is_some() || target.x11.is_some() || target.wayland.is_some() {
+                        return Err(WireErrorCode::InvalidRequest);
+                    }
+                    let token = target.darwin.as_deref().ok_or(WireErrorCode::InvalidRequest)?;
+                    let mut slot = session.darwin_queue_target.lock().map_err(|_| WireErrorCode::Unavailable)?;
+                    if !slot.as_ref().is_some_and(|grant| uuid::Uuid::parse_str(token) == Ok(grant.token)) {
+                        return Err(WireErrorCode::Unavailable);
+                    }
+                    slot.take().filter(|grant| grant.valid(epoch)).ok_or(WireErrorCode::Unavailable)?
+                };
                 let target = if let Some(token) = &request.target.wayland {
                     #[cfg(target_os = "linux")]
                     {
@@ -374,7 +424,10 @@ impl Host {
                 };
                 #[cfg(not(target_os = "linux"))]
                 let _: Option<()> = target;
-                encode(self.queue_next(session, request, #[cfg(target_os = "linux")] target)?)
+                encode(self.queue_next(session, request,
+                    #[cfg(target_os = "linux")] target,
+                    #[cfg(target_os = "macos")] darwin,
+                )?)
             }
             _ => Err(WireErrorCode::InvalidRequest),
         }
@@ -385,6 +438,7 @@ impl Host {
         session: &Session,
         p: QueueNextParams,
         #[cfg(target_os = "linux")] target: Option<WaylandQueueTarget>,
+        #[cfg(target_os = "macos")] darwin: DarwinQueueTarget,
     ) -> Result<QueueStepResult, WireErrorCode> {
         if self.is_stopping() {
             return Err(WireErrorCode::Busy);
@@ -413,7 +467,10 @@ impl Host {
                 },
             )
         };
-        let outcome = self.deliver_queue_step(session, &guard, &p, #[cfg(target_os = "linux")] target);
+        let outcome = self.deliver_queue_step(session, &guard, &p,
+            #[cfg(target_os = "linux")] target,
+            #[cfg(target_os = "macos")] darwin,
+        );
         if outcome.is_err() {
             let mut q = self
                 .queue
@@ -439,6 +496,7 @@ impl Host {
         guard: &QueueStepGuard,
         p: &QueueNextParams,
         #[cfg(target_os = "linux")] wayland: Option<WaylandQueueTarget>,
+        #[cfg(target_os = "macos")] darwin: DarwinQueueTarget,
     ) -> Result<&'static str, WireErrorCode> {
         let id = guard.step.id;
         let now = now_ms()?;
@@ -536,7 +594,22 @@ impl Host {
             self.send_queue_keystroke(guard, p, payload, text, &kind, &method, validate)?;
             delete
         };
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(target_os = "macos")]
+        {
+            let _ = method;
+            guard.track(text);
+            validate()?;
+            if !darwin.valid(p.expected_epoch) {
+                return Err(WireErrorCode::Unavailable);
+            }
+            self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
+            validate()?;
+            if !darwin.valid(p.expected_epoch) {
+                return Err(WireErrorCode::Unavailable);
+            }
+            guard.accept_keystroke(self.actions.paste_to(darwin.input))?;
+        }
+        #[cfg(target_os = "windows")]
         self.send_queue_keystroke(guard, p, payload, text, &kind, &method, validate)?;
         self.play_feedback(dzc_platform::sound::Cue::Paste);
         let complete = if !delete && id < 0 {
@@ -583,6 +656,7 @@ impl Host {
         })
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn send_queue_keystroke(
         &self,
         guard: &QueueStepGuard,
@@ -616,8 +690,10 @@ impl WaylandQueueTarget {
 #[cfg(test)]
 mod reservation_tests {
     use super::*;
+    #[cfg(not(target_os = "macos"))]
     use dzc_platform::paste_input::send_queue_input;
     use std::sync::{Arc, Mutex};
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn rejected_input_never_restores_alt_or_consumes_and_success_restores_once() {
         use std::cell::{Cell, RefCell};
@@ -684,6 +760,7 @@ mod reservation_tests {
         );
         assert_eq!(*order.borrow(), vec!["restore"]);
     }
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn rejected_windows_input_keeps_the_queue_and_drop_releases_the_original_reservation() {
         use dzc_platform::paste_input::{self, Input, InputDriver};
@@ -776,6 +853,7 @@ mod reservation_tests {
             );
         }
     }
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn accepted_input_with_lost_target_does_not_restore_alt_complete_or_consume() {
         use dzc_platform::paste_input::{self, Input, InputDriver};

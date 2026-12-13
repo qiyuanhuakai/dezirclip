@@ -20,6 +20,24 @@ struct CaptureOwner {
 
 impl CaptureOwner {
     fn follow_up(&self, host: &Host, capture: &dzc_core::capture::StoredCapture) {
+        host.play_feedback(dzc_platform::sound::Cue::Copy);
+        if let Some(ticket) = &capture.privacy_ticket {
+            match host.queue.capture(&host.history, capture.entry.id, ticket) {
+                Ok(true) => {
+                    let _ = host.queue_changed();
+                }
+                Err(WireErrorCode::Busy) => {
+                    let _ = host.publish(
+                        EventKind::ServiceStateChanged,
+                        EventData {
+                            entry_id: None,
+                            status: Some("PasteQueueFull".into()),
+                        },
+                    );
+                }
+                _ => {}
+            }
+        }
         if capture.ocr_target.is_none() || capture.privacy_ticket.is_none() {
             return;
         }
@@ -84,10 +102,14 @@ impl HostLifecycle for CaptureOwner {
         let context = CaptureContext {
             source,
             timestamp,
+            sequential_echo: if settings.sequential_mode {
+                host.queue.echo()
+            } else {
+                None
+            },
             settings,
             session: &host.session,
             paused: false,
-            sequential_echo: None,
         };
         let store = host.history.capture_store(&host.directory);
         match CaptureEngine::capture_frame(&context, frame, &store, &mut DarwinEvents(&host)) {
@@ -185,10 +207,14 @@ impl DarwinCapture {
         let context = CaptureContext {
             source: source.clone(),
             timestamp,
+            sequential_echo: if settings.sequential_mode {
+                host.queue.echo()
+            } else {
+                None
+            },
             settings,
             session: &host.session,
             paused: false,
-            sequential_echo: None,
         };
         let store = host.history.capture_store(&host.directory);
         let Ok(mut frame) = CaptureEngine::read_authorized(
@@ -229,10 +255,14 @@ impl DarwinCapture {
             let context = CaptureContext {
                 source,
                 timestamp,
+                sequential_echo: if settings.sequential_mode {
+                    host.queue.echo()
+                } else {
+                    None
+                },
                 settings,
                 session: &host.session,
                 paused: false,
-                sequential_echo: None,
             };
             let store = host.history.capture_store(&host.directory);
             if let CaptureOutcome::Stored(stored) =

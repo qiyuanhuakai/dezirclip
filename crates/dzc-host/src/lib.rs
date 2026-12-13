@@ -13,7 +13,6 @@ mod work;
 mod desktop;
 mod library;
 mod shortcut_settings;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod paste_queue;
 mod quick;
 mod backup;

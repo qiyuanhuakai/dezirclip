@@ -421,7 +421,7 @@ impl Host {
             if target.pid == peer_pid || observer.shares_executable(target.pid).map_err(|_| WireErrorCode::Unavailable)? {
                 return Err(WireErrorCode::Unavailable);
             }
-            QueueInputTarget::prepare(&QueueTarget { windows: Some(target.clone()), x11: None, wayland: None })
+            QueueInputTarget::prepare(&QueueTarget { windows: Some(target.clone()), x11: None, darwin: None, wayland: None })
                 .map_err(|_| WireErrorCode::Unavailable)
         }
         #[cfg(target_os = "linux")]
@@ -489,6 +489,7 @@ impl Host {
         if let Some(target) = destination {
             if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
             self.actions.paste_to(target)?;
+            self.play_feedback(dzc_platform::sound::Cue::Paste);
         }
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         if let Some((target, method, plain)) = input {
@@ -635,7 +636,6 @@ impl Host {
             if !sent {
                 if let Some(target) = paste_target { target.send()?; } else { self.actions.paste()?; }
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             self.play_feedback(dzc_platform::sound::Cue::Paste);
         }
         self.complete_clipboard_use(request.id, request.paste, request.delete_after_use == Some(true), request.move_to_top)?;

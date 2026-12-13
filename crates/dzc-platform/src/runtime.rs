@@ -1202,9 +1202,9 @@ pub struct QueueInputTarget {
 impl QueueInputTarget {
     pub fn foreground() -> PlatformResult<dzc_protocol::wire::QueueTarget> {
         #[cfg(target_os = "windows")]
-        { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None, wayland: None }) }
+        { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None, darwin: None, wayland: None }) }
         #[cfg(target_os = "linux")]
-        { Ok(dzc_protocol::wire::QueueTarget { windows: None, x11: Some(x11_paste_focus()?), wayland: None }) }
+        { Ok(dzc_protocol::wire::QueueTarget { windows: None, x11: Some(x11_paste_focus()?), darwin: None, wayland: None }) }
     }
 
     pub fn prepare(target: &dzc_protocol::wire::QueueTarget) -> PlatformResult<Self> {

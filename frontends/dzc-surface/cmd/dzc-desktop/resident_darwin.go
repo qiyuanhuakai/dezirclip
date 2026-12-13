@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
 )
 
@@ -20,6 +21,7 @@ type darwinDesktop struct {
 	*nativeMain
 	ctx                context.Context
 	capturing          atomic.Bool
+	pasting            atomic.Bool
 	panel              *quickpaste.Panel
 	tray               *mygo.Tray
 	privacyIcon        bool
@@ -45,9 +47,11 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 	d := &darwinDesktop{nativeMain: n, ctx: ctx, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
 		settings: settings, registered: map[string]map[string]bool{}, cancel: cancel}
 	d.actions = map[string]func(){
-		mainShortcutSetting: toggle,
-		regionKey:           func() { d.screenshotShortcut(false) },
-		fullKey:             func() { d.screenshotShortcut(true) },
+		mainShortcutSetting:     toggle,
+		"app.sequential_hotkey": func() { d.pasteShortcut(false) },
+		"app.rich_paste_hotkey": func() { d.pasteShortcut(true) },
+		regionKey:               func() { d.screenshotShortcut(false) },
+		fullKey:                 func() { d.screenshotShortcut(true) },
 		"app.search_hotkey": func() {
 			if !n.window.IsVisible() {
 				n.actions.target.Capture(ctx)
@@ -89,24 +93,50 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 // A permanently attached NSStatusItem menu intercepts both mouse buttons.
 // Attach it only while tracking a secondary (including Control) click and
 // resolve the labels from the latest preferences each time the menu opens.
-func (d *darwinDesktop) newMenuBar(toggle, settings func()) (*mygo.Tray, error) {
+func (d *darwinDesktop) newMenuBar() (*mygo.Tray, error) {
 	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, ToolTip: "DezirClip"})
 	if err != nil {
 		return nil, err
 	}
-	tray.OnClick(toggle)
-	tray.OnRightClick(func() {
-		labels := mainLanguage(d.settings["app.language"]).menuBarLabels()
-		actions := [...]func(){toggle, settings, d.panel.ShowDesktop, openAccessibilitySettings, mygo.App.Quit}
-		items := make([]*mygo.MenuItem, 0, len(actions))
-		for i, run := range actions {
-			items = append(items, &mygo.MenuItem{Label: labels[i], Click: func(*mygo.MenuItem, *mygo.Window) { run() }})
-		}
-		tray.SetMenu(mygo.NewMenu(items))
-		defer tray.SetMenu(nil)
-		tray.PopUpMenu()
-	})
+	tray.OnClick(d.actions[mainShortcutSetting])
+	tray.OnRightClick(d.showMenuBar)
 	return tray, nil
+}
+
+func (d *darwinDesktop) showMenuBar() {
+	tray := d.tray
+	if tray == nil {
+		return
+	}
+	labels := mainLanguage(d.settings["app.language"]).menuBarLabels()
+	actions := [...]func(){d.actions[mainShortcutSetting], d.openSettingsWindow, d.panel.ShowDesktop, openAccessibilitySettings, mygo.App.Quit}
+	items := make([]*mygo.MenuItem, 0, len(actions))
+	for i, run := range actions {
+		items = append(items, &mygo.MenuItem{Label: labels[i], Click: func(*mygo.MenuItem, *mygo.Window) { run() }})
+	}
+	tray.SetMenu(mygo.NewMenu(items))
+	defer tray.SetMenu(nil)
+	tray.PopUpMenu()
+}
+
+func (d *darwinDesktop) pasteShortcut(rich bool) {
+	if !d.pasting.CompareAndSwap(false, true) {
+		return
+	}
+	// Capture the selected editor synchronously. A later foreground app
+	// must never receive an earlier shortcut's clipboard contents.
+	perform, err := application.PrepareShortcutPaste(d.library.owner, rich)
+	if err != nil {
+		d.pasting.Store(false)
+		log.Printf("Paste shortcut target unavailable: %v", err)
+		return
+	}
+	go func() {
+		defer d.pasting.Store(false)
+		if err := perform(); err != nil {
+			log.Printf("Paste shortcut failed: %v", err)
+		}
+	}()
 }
 
 func (d *darwinDesktop) record(key string) bool {
@@ -221,6 +251,13 @@ func (d *darwinDesktop) handle(ctx context.Context, r residentRequest) error {
 			_, err := d.library.SetPrivacyHotkey(ctx, r.Hotkey)
 			return err
 		})
+	case "paste-hotkey":
+		if r.Panel != "app.sequential_hotkey" && r.Panel != "app.rich_paste_hotkey" {
+			return errors.New("InvalidPasteHotkey")
+		}
+		return d.change(r.Panel, r.Hotkey, func() error {
+			return persistActionHotkey(owner, r.Panel, r.Hotkey, r.Epoch)
+		})
 	case "search-hotkey":
 		return d.change("app.search_hotkey", r.Hotkey, func() error {
 			return persistActionHotkey(owner, "app.search_hotkey", r.Hotkey, r.Epoch)
@@ -261,7 +298,7 @@ func (d *darwinDesktop) setMenuVisible(visible bool) error {
 		d.tray = nil
 		return nil
 	}
-	tray, err := d.newMenuBar(d.actions[mainShortcutSetting], d.openSettingsWindow)
+	tray, err := d.newMenuBar()
 	if err != nil {
 		return err
 	}

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
 
 func hostedVerification() bool {
@@ -168,6 +168,9 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		return err
 	}
 	state = current.State
+	if err := verifyDarwinQueue(ctx, n, state); err != nil {
+		return err
+	}
 	for _, locale := range []string{"zh", "tw", "en", "system"} {
 		if err := n.library.SetSetting(ctx, "app.language", locale, state.PrivacyEpoch); err != nil {
 			return fmt.Errorf("language save: %w", err)
@@ -180,6 +183,13 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return desktop.tray != nil && desktop.settings["app.language"] == locale && mainLanguage(locale).menuBarLabels()[1] != ""
 		}); err != nil {
 			return err
+		}
+		if locale == "zh" {
+			mygo.RunOnMain(func() { err = verifyOpenMenu(desktop) })
+			if err != nil {
+				return err
+			}
+			fmt.Println("verified all five localized AppKit menu titles")
 		}
 	}
 	fmt.Println("verified language preferences through new desktop connections")
@@ -347,4 +357,94 @@ func clickOwnMenuBarButton() bool {
 		}
 	}
 	return false
+}
+
+// The test only observes menus in this process. Cancel the nested AppKit
+// tracking loop without clicking an action or sending system-wide input.
+func verifyOpenMenu(desktop *darwinDesktop) error {
+	seen := false
+	selector := objc.RegisterName("checkMenu:")
+	class, err := objc.RegisterClass("DZCMenuCheck", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{{
+		Cmd: selector, Fn: func(_ objc.ID, _ objc.SEL, notification objc.ID) {
+			menu := notification.Send(objc.RegisterName("object"))
+			modes := objc.ID(objc.GetClass("NSArray")).Send(objc.RegisterName("arrayWithObject:"), darwinString("NSEventTrackingRunLoopMode"))
+			loop := objc.ID(objc.GetClass("NSRunLoop")).Send(objc.RegisterName("currentRunLoop"))
+			loop.Send(objc.RegisterName("performSelector:target:argument:order:modes:"), objc.RegisterName("cancelTrackingWithoutAnimation"), menu, 0, 0, modes)
+			want := mainLanguage("zh").menuBarLabels()
+			if int(menu.Send(objc.RegisterName("numberOfItems"))) != len(want) {
+				return
+			}
+			for index, label := range want {
+				item := menu.Send(objc.RegisterName("itemAtIndex:"), index)
+				title := item.Send(objc.RegisterName("title"))
+				if !objc.Send[bool](title, objc.RegisterName("isEqualToString:"), darwinString(label)) {
+					return
+				}
+			}
+			seen = true
+		},
+	}})
+	if err != nil {
+		return err
+	}
+	observer := objc.ID(class).Send(objc.RegisterName("new"))
+	defer observer.Send(objc.RegisterName("release"))
+	center := objc.ID(objc.GetClass("NSNotificationCenter")).Send(objc.RegisterName("defaultCenter"))
+	center.Send(objc.RegisterName("addObserver:selector:name:object:"), observer, selector, darwinString("NSMenuDidBeginTrackingNotification"), 0)
+	defer center.Send(objc.RegisterName("removeObserver:"), observer)
+	desktop.showMenuBar()
+	if !seen {
+		return fmt.Errorf("AppKit menu did not open with Chinese titles")
+	}
+	return nil
+}
+
+func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.RuntimeState) error {
+	scope := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
+	configure := func(value string) error {
+		return n.library.ConfigurePasteQueueOwned(ctx, protocol.QueueSettingParams{
+			ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch,
+			Key: "app.sequential_mode", Value: value,
+		})
+	}
+	if err := configure("true"); err != nil {
+		return fmt.Errorf("enable queue: %w", err)
+	}
+	status, err := n.library.PasteQueueStatusOwned(ctx, scope)
+	if err != nil || status.Count != 0 || !status.Preferences.Sequential || status.Preferences.PasteMethod != "cmd_v" {
+		return fmt.Errorf("initial queue status: %v", err)
+	}
+	copy := exec.CommandContext(ctx, "/usr/bin/pbcopy")
+	copy.Stdin = strings.NewReader("DezirClip queue sample")
+	if err := copy.Run(); err != nil {
+		return err
+	}
+	for attempts := 0; attempts < 60 && status.Count == 0; attempts++ {
+		time.Sleep(100 * time.Millisecond)
+		if status, err = n.library.PasteQueueStatusOwned(ctx, scope); err != nil {
+			return err
+		}
+	}
+	if status.Count != 1 {
+		return fmt.Errorf("expected one item queued, got %d", status.Count)
+	}
+	unbound := "00000000-0000-4000-8000-000000000000"
+	var step protocol.QueueStepResult
+	err = n.library.owner.DesktopCall(ctx, protocol.MethodDesktopQueueNext, protocol.QueueNextParams{
+		ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, ExpectedRevision: status.Revision,
+		Target: protocol.QueueTarget{Darwin: &unbound},
+	}, "QueueStepResult", &step)
+	if err == nil {
+		return fmt.Errorf("accepted an unbound queue destination")
+	}
+	if err := n.library.ClearPasteQueueOwned(ctx, protocol.QueueReplaceParams{
+		ServiceInstanceId: scope.ServiceInstanceId, ExpectedEpoch: scope.ExpectedEpoch, ExpectedRevision: &status.Revision, Ids: []int64{},
+	}); err != nil {
+		return fmt.Errorf("queue changed on rejected destination: %w", err)
+	}
+	if err := configure("false"); err != nil {
+		return err
+	}
+	fmt.Println("verified sequential capture, unbound target rejection and queue clearing")
+	return nil
 }

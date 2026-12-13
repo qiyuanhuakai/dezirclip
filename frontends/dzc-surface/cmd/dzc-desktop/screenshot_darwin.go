@@ -26,6 +26,9 @@ func darwinShortcut(settings map[string]string, key string) string {
 	if (key == regionKey || key == fullKey) && settings[screenEnabled] == "false" {
 		return ""
 	}
+	if key == "app.sequential_hotkey" && settings["app.sequential_mode"] != "true" {
+		return ""
+	}
 	return settings[key]
 }
 

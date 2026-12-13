@@ -61,10 +61,8 @@ fn samples(cue: Cue, volume: u8) -> Vec<i16> {
     pcm
 }
 
-#[cfg(target_os = "windows")]
-fn output(samples: &[i16]) {
-    #[link(name = "winmm")]
-    extern "system" { fn PlaySoundW(sound: *const u8, module: usize, flags: u32) -> i32; }
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn wave_bytes(samples: &[i16]) -> Vec<u8> {
     let size = samples.len() as u32 * 2;
     let mut wave = Vec::with_capacity(size as usize + 44);
     wave.extend_from_slice(b"RIFF");
@@ -75,6 +73,22 @@ fn output(samples: &[i16]) {
     wave.extend_from_slice(b"\x02\0\x10\0data");
     wave.extend_from_slice(&size.to_le_bytes());
     wave.extend(samples.iter().flat_map(|n| n.to_le_bytes()));
+    wave
+}
+
+#[cfg(target_os = "macos")]
+fn output(samples: &[i16]) {
+    unsafe extern "C" { fn dzc_play_wave(bytes: *const u8, length: usize); }
+    let wave = wave_bytes(samples);
+    // The worker owns the buffer until the native reader has copied it.
+    unsafe { dzc_play_wave(wave.as_ptr(), wave.len()); }
+}
+
+#[cfg(target_os = "windows")]
+fn output(samples: &[i16]) {
+    #[link(name = "winmm")]
+    extern "system" { fn PlaySoundW(sound: *const u8, module: usize, flags: u32) -> i32; }
+    let wave = wave_bytes(samples);
     // SND_MEMORY | SND_NODEFAULT, synchronous so wave outlives playback.
     unsafe { PlaySoundW(wave.as_ptr(), 0, 6); }
 }

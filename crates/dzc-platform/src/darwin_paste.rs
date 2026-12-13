@@ -70,8 +70,12 @@ impl PasteTarget {
         }
         false
     }
+    pub fn is_current(&self) -> bool {
+        permitted() && foreground() == Some((self.process, self.pid))
+    }
+
     pub fn send(&self) -> bool {
-        if !permitted() || foreground() != Some((self.process, self.pid)) {
+        if !self.is_current() {
             return false;
         }
         // Post both edges only to the app that owned the captured destination.

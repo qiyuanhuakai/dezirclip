@@ -5690,6 +5690,11 @@
           "maximum": 4294967295,
           "x-wire-integer": "uint32"
         },
+        "darwin": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36
+        },
         "wayland": {
           "type": "string",
           "minLength": 36,
@@ -5707,6 +5712,11 @@
         {
           "required": [
             "x11"
+          ]
+        },
+        {
+          "required": [
+            "darwin"
           ]
         },
         {

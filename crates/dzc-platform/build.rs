@@ -3,8 +3,11 @@ fn main() {
         return;
     }
     println!("cargo:rerun-if-changed=src/apps/workspace.m");
+    println!("cargo:rerun-if-changed=src/sound_darwin.m");
+    println!("cargo:rustc-link-lib=framework=AVFAudio");
     cc::Build::new()
         .file("src/apps/workspace.m")
+        .file("src/sound_darwin.m")
         .flag("-fobjc-arc")
         .flag("-fobjc-exceptions")
         .compile("dzc_workspace");

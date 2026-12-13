@@ -33,7 +33,6 @@ pub trait HostActions: Send + Sync {
     fn privacy_changed(&self, _snapshot: &api::RuntimeSnapshot) {}
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 impl Host {
     pub(crate) fn play_feedback(&self, cue: dzc_platform::sound::Cue) {
         dzc_platform::sound::play(&self.history, cue);
@@ -88,7 +87,6 @@ pub struct Host {
     hotkey: Mutex<Option<crate::hotkey::Hotkey>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) recording: crate::recording::Recording,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) queue: crate::paste_queue::Queue,
     delivery: Mutex<()>,
     pub(crate) uploads: crate::upload::Uploads,
@@ -146,7 +144,7 @@ impl Host {
             external: crate::external::ExternalEdits::new(_owner.clone()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] hotkey: Mutex::new(None),
             #[cfg(any(target_os = "linux", target_os = "windows"))] recording: Default::default(),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] queue: Default::default(),
+            queue: Default::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))] copy_echo: Mutex::new(None),
             #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
             screen: Default::default(),
@@ -273,14 +271,11 @@ impl Host {
         self.uploads.clear()?;
         #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
         self.screen.clear()?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         self.queue.invalidate()?;
         let state = self.snapshot()?;
         self.events.push(EventKind::PrivacyStateChanged, state, EventData { entry_id: None, status: None }).map_err(unavailable)?;
         if *reset {
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             self.queue.clear()?;
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             self.actions.queue_changed(0);
             for status in ["paste_queue_changed:0", "PrivacyHotkeyChanged", "view_settings_changed", "application_settings_reset"] {
                 self.events.push(EventKind::ServiceStateChanged, self.snapshot()?, EventData { entry_id: None, status: Some(status.into()) }).map_err(unavailable)?;
@@ -433,6 +428,9 @@ impl Host {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::ClipboardPaste) && self.actions.can_paste() && self.actions.can_copy() {
                     methods.extend(["desktop.window.target", "desktop.window.paste"]);
+                        if session.peer.is_some() {
+                            methods.extend(["desktop.paste.target", "desktop.queue.next"]);
+                        }
                 }
                 #[cfg(target_os = "linux")]
                 if can(Permission::ClipboardPaste) && dzc_platform::runtime::is_native_wayland() {
@@ -463,13 +461,15 @@ impl Host {
                     }
                     if can(Permission::ClipboardPaste) && self.actions.can_paste() {
                         methods.extend(["desktop.window.target", "desktop.window.paste"]);
+                        if session.peer.is_some() {
+                            methods.extend(["desktop.paste.target", "desktop.queue.next"]);
+                        }
                     }
                 }
                 methods.push("desktop.settings.preferences");
                 methods.push("desktop.quick.preferences");
                 methods.push("desktop.screen.preferences");
                 methods.extend(["desktop.themes.list", "desktop.themes.get", "desktop.themes.inspect", "desktop.themes.import", "desktop.themes.export", "desktop.themes.remove"]);
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.extend(["desktop.queue.get", "desktop.queue.status", "desktop.queue.set", "desktop.queue.configure"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 if can(Permission::ClipboardPaste) && (self.actions.can_copy() && self.actions.can_paste()
@@ -916,7 +916,6 @@ impl Host {
                 result("QuickPreferences", QuickPreferences { enabled, hotkey, layout: Some(if layout == "ring" { layout } else { "list".into() }), full_sectors: Some(full), half_sectors: Some(half) })
             }
             Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |
             Method::DesktopQueueConfigure | Method::DesktopQueueNext => self.queue_request(session, request.method, request.params),
             Method::DesktopOcrEngine => {
