@@ -190,24 +190,30 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	if font := nativeInterfaceFont(n.preferences); font != "" {
 		appearance.Tokens.FontFamilies = []string{font}
 	}
-	return previewAppearance{
-		Language: language, BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
-		toolbarKit:   n.portableThemeKit(),
-		Title:        n.text("preview_toolbar_title"),
-		Pin:          n.text("preview_toolbar_pin"),
-		Close:        n.text("preview_toolbar_close"),
-		Drag:         n.text("preview_toolbar_drag"),
-		Retry:        n.text("common_retry"),
-		Concealed:    n.text("native_preview_hidden"),
-		Failed:       n.text("native_preview_failed"),
-		OpacityLabel: n.text("preview_toolbar_opacity"),
-		ZoomIn:       n.text("preview_toolbar_zoom_in"),
-		ZoomOut:      n.text("preview_toolbar_zoom_out"),
-		Fit:          n.text("preview_toolbar_fit"),
-		FitLabel:     n.text("preview_toolbar_fit_label"),
-		Actual:       n.text("preview_toolbar_actual", "Actual size"),
-		ImageZoom:    n.text("preview_toolbar_zoom"),
+	result := previewAppearance{
+		BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
+		toolbarKit: n.portableThemeKit(),
 	}
+	result.localize(n.language())
+	return result
+}
+
+func (a *previewAppearance) localize(lang nativeLanguage) {
+	a.Language = string(lang)
+	a.Title = lang.text("preview_toolbar_title")
+	a.Pin = lang.text("preview_toolbar_pin")
+	a.Close = lang.text("preview_toolbar_close")
+	a.Drag = lang.text("preview_toolbar_drag")
+	a.Retry = lang.text("common_retry")
+	a.Concealed = lang.text("native_preview_hidden")
+	a.Failed = lang.text("native_preview_failed")
+	a.OpacityLabel = lang.text("preview_toolbar_opacity")
+	a.ZoomIn = lang.text("preview_toolbar_zoom_in")
+	a.ZoomOut = lang.text("preview_toolbar_zoom_out")
+	a.Fit = lang.text("preview_toolbar_fit")
+	a.FitLabel = lang.text("preview_toolbar_fit_label")
+	a.Actual = lang.text("preview_toolbar_actual", "Actual size")
+	a.ImageZoom = lang.text("preview_toolbar_zoom")
 }
 
 func (n *nativeMain) historyShortcuts(tagQueryFocused *bool) {

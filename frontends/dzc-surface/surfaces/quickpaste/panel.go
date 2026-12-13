@@ -621,6 +621,7 @@ func (p *Panel) word(key string) string {
 	zh := strings.HasPrefix(p.locale, "zh")
 	traditional := p.locale == "zh-TW" || p.locale == "zh-Hant" || p.locale == "tw"
 	words := map[string][3]string{
+		"title":  {"Quick Paste", "快速粘贴", "快速貼上"},
 		"search": {"Search…", "搜索…", "搜尋…"}, "empty": {"No results", "没有匹配记录", "沒有相符記錄"},
 		"image":     {"[Image Content]", "[图片内容]", "[圖片內容]"},
 		"rich_text": {"[Rich Text]", "[富文本]", "[富文字]"},

@@ -54,6 +54,7 @@ export const zh = {
         native_files: "文件",
         native_service_unavailable: "剪贴板服务不可用",
         native_clipboard_history: "剪贴板历史",
+        native_preview_pinned: "固定预览",
         native_preview_hidden: "预览已隐藏",
         native_preview_failed: "预览操作失败",
         native_paste_formatted: "带格式粘贴",

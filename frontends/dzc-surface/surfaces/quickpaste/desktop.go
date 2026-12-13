@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -46,8 +47,15 @@ func NewDesktopPanel(owner *client.Client, placeAtCursor func(*mygo.Window)) *Pa
 	return p
 }
 
+func (p *Panel) desktopTitle() string {
+	if runtime.GOOS == "darwin" {
+		return "DezirClip " + p.word("title")
+	}
+	return "DezirClip 快速粘贴"
+}
+
 func (p *Panel) prepareDesktopWindow() {
-	p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 快速粘贴", Width: 560, Height: 440,
+	p.window = mygo.NewWindow(mygo.WindowOptions{Title: p.desktopTitle(), Width: 560, Height: 440,
 		MinWidth: ringTabThickness, MinHeight: ringTabThickness,
 		Hidden: true, Panel: true, Frameless: true, Transparent: true, DisableResize: true, DisableShadow: p.ringLayout, Content: ui.View(p.windowContent())})
 	p.passivePointer = platform.EnablePassivePanel(p.window)
@@ -109,6 +117,9 @@ func (p *Panel) SetAppearance(appearance theme.Appearance, look theme.PickerAppe
 	p.appearance = &appearance
 	p.picker = patterns.NewPickerSurface(look, appearance.Tokens, font, recipe)
 	p.mode, p.locale, p.opacity = appearance.Mode, appearance.Locale, appearance.Opacity
+	if p.local != nil && runtime.GOOS == "darwin" && p.window != nil && !p.window.IsDestroyed() && p.window.Title() != p.desktopTitle() {
+		p.window.SetTitle(p.desktopTitle())
+	}
 	p.syncScene()
 	if materialChanged && p.window != nil && !p.window.IsDestroyed() {
 		p.applyMaterial()

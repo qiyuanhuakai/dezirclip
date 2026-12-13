@@ -43,6 +43,7 @@ export const tw = {
         native_files: "檔案",
         native_service_unavailable: "剪貼簿服務無法使用",
         native_clipboard_history: "剪貼簿歷史",
+        native_preview_pinned: "固定預覽",
         native_preview_hidden: "預覽已隱藏",
         native_preview_failed: "預覽操作失敗",
         native_paste_formatted: "保留格式貼上",

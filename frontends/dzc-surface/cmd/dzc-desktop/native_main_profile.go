@@ -26,10 +26,6 @@ func (n *nativeMain) profileSettings(c *ui.Context) {
 			n.loadProfileSettings()
 		}
 	})
-	if needsProfile() {
-		n.loadProfileSettings()
-		profile.Set(n.profile.View())
-	}
 	path := func() string {
 		state := profile.Get()
 		if state.Reading {

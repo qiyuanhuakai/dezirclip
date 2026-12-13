@@ -103,3 +103,18 @@ func (n *nativeMain) language() nativeLanguage { return mainLanguage(n.preferenc
 func (n *nativeMain) text(key string, english ...string) string {
 	return n.language().text(key, english...)
 }
+
+func (a previewAppearance) windowTitle(pinned bool) string {
+	// The other desktops also use these titles as window identifiers.
+	if runtime.GOOS != "darwin" {
+		if pinned {
+			return "DezirClip 固定预览"
+		}
+		return "DezirClip 悬浮预览"
+	}
+	lang := mainLanguage(a.Language)
+	if pinned {
+		return "DezirClip " + lang.text("native_preview_pinned")
+	}
+	return "DezirClip " + lang.text("preview_toolbar_title")
+}

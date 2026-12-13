@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -215,6 +214,20 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}); err != nil {
 		return err
 	}
+	if err := n.library.SetSetting(ctx, "app.language", "tw", state.PrivacyEpoch); err != nil {
+		return err
+	}
+	if err := wait("live language change on pinned preview", func() bool {
+		for p := range pinnedWindows {
+			if p.ticket.Params.Id == ticket.Params.Id && p.window.IsVisible() && p.window.Title() == "DezirClip 固定預覽" &&
+				p.ticket.Appearance.Language == "tw" && p.ticket.Appearance.Close == mainLanguage("tw").text("preview_toolbar_close") {
+				return true
+			}
+		}
+		return false
+	}); err != nil {
+		return err
+	}
 	mygo.RunOnMain(func() {
 		for p := range pinnedWindows {
 			p.window.Close()
@@ -257,7 +270,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}
 	if err := wait("quick paste panel", func() bool {
 		for _, w := range mygo.Windows() {
-			if w.Title() == "DezirClip 快速粘贴" && w.IsVisible() {
+			if w.Title() == "DezirClip "+n.language().trayLabels()[2] && w.IsVisible() {
 				return true
 			}
 		}
@@ -283,28 +296,6 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err := verifyDarwinQueue(ctx, n, state); err != nil {
 		return err
 	}
-	for _, locale := range []string{"zh", "tw", "en", "system"} {
-		if err := n.library.SetSetting(ctx, "app.language", locale, state.PrivacyEpoch); err != nil {
-			return fmt.Errorf("language save: %w", err)
-		}
-		settings, err := n.library.reader().CurrentPreferenceValues(ctx)
-		if err != nil || settings["app.language"] != locale {
-			return fmt.Errorf("language readback %s: %v", locale, err)
-		}
-		if err := wait("menu language "+locale, func() bool {
-			return desktop.tray != nil && desktop.settings["app.language"] == locale && mainLanguage(locale).menuBarLabels()[1] != ""
-		}); err != nil {
-			return err
-		}
-		if locale == "zh" {
-			mygo.RunOnMain(func() { err = verifyOpenMenu(desktop) })
-			if err != nil {
-				return err
-			}
-			fmt.Println("verified all five localized AppKit menu titles")
-		}
-	}
-	fmt.Println("verified language preferences through new desktop connections")
 	for _, action := range []string{"installed-apps", "default-apps"} {
 		raw, err := client.PackageTool(ctx, action)
 		if err != nil || len(raw) <= 2 {
@@ -325,40 +316,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 	}
-	toggleHistory := func() error {
-		for _, visible := range []bool{false, true} {
-			var clicked bool
-			mygo.RunOnMain(func() {
-				if button := visibleMenuButton(); button != 0 {
-					button.Send(objc.RegisterName("performClick:"), uintptr(0))
-					clicked = true
-				}
-			})
-			if !clicked {
-				return fmt.Errorf("could not locate own visible menu bar button")
-			}
-			if err := wait(fmt.Sprintf("primary tray click visible=%v", visible), func() bool {
-				return n.window.IsVisible() == visible && (!visible || n.history.State().ServiceInstanceId == state.ServiceInstanceId && n.resume == 0)
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-	if err := toggleHistory(); err != nil {
-		return err
-	}
-	for _, visible := range []bool{false, true} {
-		if err := n.shell.SetTrayVisible(ctx, visible, state.PrivacyEpoch); err != nil {
-			return fmt.Errorf("menu bar visibility: %w", err)
-		}
-		if err := wait(fmt.Sprintf("menu bar icon present=%v", visible), func() bool {
-			return (desktop.tray != nil) == visible && (desktop.settings["app.hide_tray_icon"] == "true") != visible && (visibleMenuButton() != 0) == visible
-		}); err != nil {
-			return err
-		}
-	}
-	if err := toggleHistory(); err != nil {
+	if err := verifyMenuBar(ctx, desktop, state, wait); err != nil {
 		return err
 	}
 	// Exercise the menu action while the history window is already visible.
@@ -529,63 +487,6 @@ func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.Runtim
 	return nil
 }
 
-// AppKit retains retired status windows during menu bar animations. A
-// removed button may still respond to performClick but has no live tray.
-func visibleMenuButton() objc.ID {
-	windows := objc.ID(objc.GetClass("NSApplication")).Send(objc.RegisterName("sharedApplication")).Send(objc.RegisterName("windows"))
-	for i, count := uintptr(0), uintptr(windows.Send(objc.RegisterName("count"))); i < count; i++ {
-		window := windows.Send(objc.RegisterName("objectAtIndex:"), i)
-		if !objc.Send[bool](window, objc.RegisterName("isVisible")) {
-			continue
-		}
-		button := findView(window.Send(objc.RegisterName("contentView")), objc.GetClass("NSStatusBarButton"))
-		if button != 0 && button.Send(objc.RegisterName("target")) != 0 && button.Send(objc.RegisterName("action")) == objc.ID(objc.RegisterName("mygoTrayClicked:")) {
-			return button
-		}
-	}
-	return 0
-}
-
-// The test only observes menus in this process. Cancel the nested AppKit
-// tracking loop without clicking an action or sending system-wide input.
-func verifyOpenMenu(desktop *darwinDesktop) error {
-	seen := false
-	selector := objc.RegisterName("checkMenu:")
-	class, err := objc.RegisterClass("DZCMenuCheck", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{{
-		Cmd: selector, Fn: func(_ objc.ID, _ objc.SEL, notification objc.ID) {
-			menu := notification.Send(objc.RegisterName("object"))
-			modes := objc.ID(objc.GetClass("NSArray")).Send(objc.RegisterName("arrayWithObject:"), darwinString("NSEventTrackingRunLoopMode"))
-			loop := objc.ID(objc.GetClass("NSRunLoop")).Send(objc.RegisterName("currentRunLoop"))
-			loop.Send(objc.RegisterName("performSelector:target:argument:order:modes:"), objc.RegisterName("cancelTrackingWithoutAnimation"), menu, 0, 0, modes)
-			want := mainLanguage("zh").menuBarLabels()
-			if int(menu.Send(objc.RegisterName("numberOfItems"))) != len(want) {
-				return
-			}
-			for index, label := range want {
-				item := menu.Send(objc.RegisterName("itemAtIndex:"), index)
-				title := item.Send(objc.RegisterName("title"))
-				if !objc.Send[bool](title, objc.RegisterName("isEqualToString:"), darwinString(label)) {
-					return
-				}
-			}
-			seen = true
-		},
-	}})
-	if err != nil {
-		return err
-	}
-	observer := objc.ID(class).Send(objc.RegisterName("new"))
-	defer observer.Send(objc.RegisterName("release"))
-	center := objc.ID(objc.GetClass("NSNotificationCenter")).Send(objc.RegisterName("defaultCenter"))
-	center.Send(objc.RegisterName("addObserver:selector:name:object:"), observer, selector, darwinString("NSMenuDidBeginTrackingNotification"), 0)
-	defer center.Send(objc.RegisterName("removeObserver:"), observer)
-	desktop.showMenuBar()
-	if !seen {
-		return fmt.Errorf("AppKit menu did not open with Chinese titles")
-	}
-	return nil
-}
-
 func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.RuntimeState) error {
 	scope := protocol.LibraryStateParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch}
 	configure := func(value string) error {
@@ -636,8 +537,7 @@ func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.Runtim
 	return nil
 }
 
-// AppKit coordinates use the bottom left of this window. There is no
-// CGEventPost, cursor movement or Accessibility grant in this test.
+// Only the app's own NSWindow receives these local mouse events.
 func clickFirstHistoryCard(n *nativeMain) error {
 	if !n.shell.passivePointer || n.list.List == nil {
 		return fmt.Errorf("non-activating history panel not ready")
@@ -648,27 +548,13 @@ func clickFirstHistoryCard(n *nativeMain) error {
 	}
 	win := objc.ID(n.window.NativeHandle())
 	_, height := n.window.ContentSize()
-	type point struct{ X, Y float64 }
 	// The centre of a narrow normal-mode header can be the Edit
 	// button. Select the body of the single filtered row below it.
 	rowHeight := n.list.List.ContentHeight()
 	bodyY := min(list.H-6, min(rowHeight*0.72, float32(53)))
-	p := point{float64(list.X + list.W*0.23), float64(height) - float64(list.Y+bodyY)}
-	signature := objc.RegisterName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:")
-	var mouse func(objc.ID, objc.SEL, uint, point, uint, float64, int, objc.ID, int, int, float32) objc.ID
-	fn, err := purego.Dlsym(purego.RTLD_DEFAULT, "objc_msgSend")
-	if err != nil {
+	p := appKitPoint{float64(list.X + list.W*0.23), float64(height) - float64(list.Y+bodyY)}
+	if err := appKitClick(win, p, 1, 0, false); err != nil {
 		return err
-	}
-	purego.RegisterFunc(&mouse, fn)
-	events := objc.ID(objc.GetClass("NSEvent"))
-	number := int(win.Send(objc.RegisterName("windowNumber")))
-	for _, kind := range []uint{1, 2} {
-		event := mouse(events, signature, kind, p, 0, 0, number, 0, 0, 1, 1)
-		if event == 0 {
-			return fmt.Errorf("cannot construct AppKit history click")
-		}
-		win.Send(objc.RegisterName("sendEvent:"), event)
 	}
 	fmt.Println("dispatched AppKit mouse down and up to the first history card")
 	return nil

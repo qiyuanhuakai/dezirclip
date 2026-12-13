@@ -43,6 +43,7 @@ export const en = {
         native_files: "Files",
         native_service_unavailable: "Clipboard service unavailable",
         native_clipboard_history: "Clipboard history",
+        native_preview_pinned: "Pinned Preview",
         native_preview_hidden: "Preview hidden",
         native_preview_failed: "Preview action failed",
         native_paste_formatted: "Paste with formatting",

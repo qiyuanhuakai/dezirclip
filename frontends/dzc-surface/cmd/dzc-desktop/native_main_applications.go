@@ -110,7 +110,11 @@ func (n *nativeMain) loadApplications(retry bool) {
 	if read == nil {
 		return
 	}
-	n.syncSettingsView()
+	// The first mount creates its bindings from the loading phase below.
+	// Only the explicit retry needs to publish to already mounted controls.
+	if retry {
+		n.syncSettingsView()
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()

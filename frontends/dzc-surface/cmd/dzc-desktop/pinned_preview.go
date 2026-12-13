@@ -49,6 +49,13 @@ func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (mater
 	old := a.Palette
 	skinChanged = materialChanged || old == nil || !reflect.DeepEqual(old.Tokens, appearance.Tokens) ||
 		p.recipeDigest != resolved.recipeDigest
+	if appearance.Locale != "" && appearance.Locale != a.Language {
+		a.localize(mainLanguage(appearance.Locale))
+		skinChanged = true
+		if p.window != nil && p.window.Title() != a.windowTitle(true) {
+			p.window.SetTitle(a.windowTitle(true))
+		}
+	}
 	a.Palette, a.BaseTheme, a.Background, a.Dark = &appearance, resolved.base, nil, dark
 	a.toolbarKit, p.recipeDigest = resolved.pickerKit, resolved.recipeDigest
 	return materialChanged, skinChanged
@@ -87,7 +94,7 @@ func openPinnedPreview(owner *client.Client, ticket *pinPreviewRequest, resolved
 	}
 	width, height := min(frame.Width, area.Width), min(frame.Height, area.Height)
 	p.opacity = previewOpacityControl{value: ticket.Appearance.Opacity, committed: ticket.Appearance.Opacity, epoch: ticket.Params.ExpectedEpoch, library: Library{owner}}
-	p.window = mygo.NewWindow(mygo.WindowOptions{Title: "DezirClip 固定预览", Width: width, Height: height, Hidden: true,
+	p.window = mygo.NewWindow(mygo.WindowOptions{Title: p.ticket.Appearance.windowTitle(true), Width: width, Height: height, Hidden: true,
 		Frameless: true, SkipTaskbar: true, Transparent: true, Content: ui.View(p.view)})
 	p.opacity.window = p.window
 	p.opacity.reload()

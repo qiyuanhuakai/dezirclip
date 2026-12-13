@@ -554,7 +554,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 		p.opacity = opacity
 		opacity.reload()
 		appearance.applyMaterial(p.window)
-		p.window.SetTitle("DezirClip 悬浮预览")
+		p.window.SetTitle(appearance.windowTitle(false))
 		p.window.ShowInactive()
 	})
 	// Draw the preview with its generic metadata icon while the original app's icon loads.
