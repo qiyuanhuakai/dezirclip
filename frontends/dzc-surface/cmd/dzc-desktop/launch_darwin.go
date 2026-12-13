@@ -82,7 +82,30 @@ func run() error {
 	verified, controlsReady := false, false
 	var verificationErr error
 	var desktop *darwinDesktop
+	quitting := false
 	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+		w, shell := n.window, n.shell
+		shell.sharePicker = showDarwinSharePicker
+		shell.passivePointer = platform.EnablePassivePanel(w)
+		keep := shell.keepMainAlive
+		shell.keepMainAlive = func() bool {
+			return quitting || desktop == nil || desktop.installing || desktop.recording || desktop.capturing.Load() || desktop.pasting.Load() || shell.dock.dialogs.Load() > 0 || keep()
+		}
+		w.OnClose(func(e *mygo.CloseEvent) {
+			if !quitting {
+				e.PreventDefault()
+				shell.hideMain(w)
+			}
+		})
+		w.OnClosed(func() {
+			if desktop != nil && desktop.nativeMain == n {
+				desktop.nativeMain = nil
+			}
+		})
+		if desktop != nil {
+			desktop.nativeMain = n
+			return false
+		}
 		if arg == "--verify-bundle" {
 			checking := false
 			n.window.OnShow(func() {
@@ -97,33 +120,28 @@ func run() error {
 					}
 					mygo.RunOnMain(func() {
 						verificationErr = check
-						verified = n.window.IsVisible() && n.history.State().ServiceInstanceId == owner.Hello().State.ServiceInstanceId
+						verified = desktop != nil && desktop.nativeMain != nil && desktop.window.IsVisible() && desktop.history.State().ServiceInstanceId == owner.Hello().State.ServiceInstanceId
 						mygo.App.Quit()
 					})
 				}()
 			})
 		}
-		w, shell := n.window, n.shell
-		// This process owns the helper, so hiding cannot destroy the launcher.
-		shell.keepMainAlive = func() bool { return true }
-		shell.sharePicker = showDarwinSharePicker
-
-		shell.passivePointer = platform.EnablePassivePanel(w)
 		show := func(settings bool) {
-			if w.IsDestroyed() {
+			if quitting || desktop.ctx.Err() != nil {
 				return
 			}
-			if !w.IsVisible() {
-				n.actions.target.Capture(ctx)
+			current := desktop.ensureMain()
+			if !current.window.IsVisible() {
+				current.actions.target.Capture(ctx)
 			}
 			if settings {
-				n.openSettings()
+				current.openSettings()
 			}
-			shell.requestShow(w, true, false, settings)
+			current.shell.requestShow(current.window, true, false, settings)
 		}
 		toggle := func() {
-			if w.IsVisible() {
-				shell.hideMain(w)
+			if current := desktop.nativeMain; current != nil && current.window.IsVisible() {
+				current.shell.hideMain(current.window)
 			} else {
 				show(false)
 			}
@@ -152,12 +170,11 @@ func run() error {
 		}
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 		mygo.App.OnActivate(func(bool) {
-			if !w.IsDestroyed() && !w.IsVisible() && desktop.ctx.Err() == nil {
+			if desktop.nativeMain == nil || !desktop.window.IsVisible() {
 				show(false)
 			}
 		})
 		go desktop.watchPreferences()
-		quitting := false
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 		mygo.App.OnQuitCanceled(func() {
 			quitting = false
@@ -166,12 +183,6 @@ func run() error {
 				desktop.pendingUpdate = nil
 				desktop.installing = false
 				desktop.publishInstall(residentUpdateStatus{Failure: errUpdateInstall.Error()})
-			}
-		})
-		w.OnClose(func(e *mygo.CloseEvent) {
-			if !quitting {
-				e.PreventDefault()
-				shell.hideMain(w)
 			}
 		})
 		controlsReady = len(desktop.registered[mainShortcutSetting]) > 0

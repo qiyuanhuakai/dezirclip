@@ -356,8 +356,28 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		time.Sleep(180 * time.Millisecond)
 	}
 	mygo.RunOnMain(n.viewAction(n.closeSettings))
-	return wait("settings returns to history", func() bool {
+	if err := wait("settings returns to history", func() bool {
 		return !n.showSettings && n.settingsUI == nil && n.list.List != nil && n.history.Count() > 0
+	}); err != nil {
+		return err
+	}
+	for _, pref := range [][2]string{{"app.idle_destroy_seconds", "5"}, {"app.idle_destroy_enabled", "true"}} {
+		if err := n.library.SetSetting(ctx, pref[0], pref[1], state.PrivacyEpoch); err != nil {
+			return err
+		}
+	}
+	if err := wait("idle destruction enabled", func() bool {
+		return n.preferences["app.idle_destroy_enabled"] == "true" && n.preferences["app.idle_destroy_seconds"] == "5"
+	}); err != nil {
+		return err
+	}
+	mygo.RunOnMain(desktop.actions[mainShortcutSetting])
+	if err := wait("idle destroys history without quitting", func() bool { return n.window.IsDestroyed() && desktop.nativeMain == nil && desktop.tray != nil }); err != nil {
+		return err
+	}
+	mygo.RunOnMain(desktop.actions[mainShortcutSetting])
+	return wait("shortcut creates a fresh window on the same Host", func() bool {
+		return desktop.nativeMain != nil && desktop.nativeMain != n && desktop.window.IsVisible() && desktop.history.State().ServiceInstanceId == state.ServiceInstanceId && desktop.history.Count() > 0 && desktop.resume == 0
 	})
 }
 

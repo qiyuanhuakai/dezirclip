@@ -31,6 +31,7 @@ type DesktopShell struct {
 	passiveReveal         bool
 	focusOnResume         bool
 	keepMainAlive         func() bool
+	rebuildMain           func()
 	idleCloseDelay        func() (time.Duration, bool)
 	dock                  edgeDock
 	resident              residentBridge

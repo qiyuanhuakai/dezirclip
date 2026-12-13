@@ -234,8 +234,12 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 		})
 	}()
 	defer func() { close(sizes); <-sizeDone }()
-	mygo.App.WhenReady(func() {
-		initializeSystemLanguage()
+	buildWindow := func() {
+		if attach != nil {
+			settings = windowSettings.WindowPreferences(ctx)
+			follow = settings.FollowMouse != "false"
+			savedWidth, savedHeight = settings.SavedSize()
+		}
 		windowStarted := time.Now()
 		shell.refreshMemory = installMemoryPolicy(func() bool { return shell.lifecycle.PendingResume() != 0 })
 		options := mygo.WindowOptions{Title: "DezirClip", Width: 352, Height: 380, MinWidth: 250, MinHeight: 300,
@@ -401,6 +405,12 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 			dock.closeTab()
 			dock.configure(false)
 			preview.clear()
+			if attach != nil {
+				preview.main = nil
+				dock.window, dock.show = nil, nil
+				shell.keepMainAlive, shell.idleCloseDelay, shell.nativePrepare = nil, nil, nil
+				return
+			}
 			mygo.App.Quit()
 		})
 		if follow {
@@ -566,6 +576,14 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 			diagnostics.record("resident-pipe-ended", 0, commands.Err())
 			mygo.App.Quit()
 		}()
+	}
+	mygo.App.WhenReady(func() {
+		initializeSystemLanguage()
+		if attach != nil {
+			shell.rebuildMain = buildWindow
+			mygo.App.OnWindowAllClosed(func() {})
+		}
+		buildWindow()
 	})
 	return mygo.App.Run()
 }

@@ -63,7 +63,7 @@ func (d *darwinDesktop) screenshotShortcut(full bool) {
 		if err != nil && d.ctx.Err() == nil {
 			log.Printf("Screenshot failed: %v", err)
 			mygo.RunOnMain(func() {
-				if d.session != nil && !d.window.IsDestroyed() {
+				if d.nativeMain != nil && d.session != nil && !d.window.IsDestroyed() {
 					d.notice = d.text("mac_capture_failed")
 					d.syncNativeView()
 				}
@@ -90,7 +90,7 @@ func (d *darwinDesktop) takeScreenshot(parent context.Context, r residentRequest
 	var opacity float64
 	allowed := false
 	mygo.RunOnMain(func() {
-		if d.window.IsDestroyed() || d.settings[screenEnabled] == "false" {
+		if d.ctx.Err() != nil || d.settings[screenEnabled] == "false" {
 			return
 		}
 		// Only an explicit capture command can prompt. A denied region
@@ -99,7 +99,7 @@ func (d *darwinDesktop) takeScreenshot(parent context.Context, r residentRequest
 			return
 		}
 		allowed = true
-		if d.window.IsVisible() {
+		if d.nativeMain != nil && d.window.IsVisible() {
 			d.closePreview()
 			opacity = d.window.Opacity()
 			if opacity > 0 {

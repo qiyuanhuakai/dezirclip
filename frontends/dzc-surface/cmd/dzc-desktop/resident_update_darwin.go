@@ -14,7 +14,7 @@ import (
 func (d *darwinDesktop) scheduleUpdate(delay time.Duration) {
 	d.updateTimer = time.AfterFunc(delay, func() {
 		mygo.RunOnMain(func() {
-			if d.ctx.Err() != nil || d.window.IsDestroyed() {
+			if d.ctx.Err() != nil {
 				return
 			}
 			if d.settings[protocol.SettingUpdateAutoCheck] == "true" {
@@ -28,7 +28,7 @@ func (d *darwinDesktop) scheduleUpdate(delay time.Duration) {
 
 func (d *darwinDesktop) showCheck(channel string) {
 	reply := residentReply{UpdateChannel: channel, UpdateChecking: d.checking[channel], UpdateCheck: d.updateChecks[channel]}
-	if d.applyUpdateCheck(reply) && d.settingsPaneVisible("about") {
+	if d.nativeMain != nil && d.applyUpdateCheck(reply) && d.settingsPaneVisible("about") {
 		d.syncNativeView()
 		d.window.Invalidate()
 	}
@@ -50,7 +50,7 @@ func (d *darwinDesktop) checkUpdate(channel string, now, automatic bool) error {
 		go func() {
 			check, err := checkResidentUpdate(d.ctx, database, channel, automatic)
 			mygo.RunOnMain(func() {
-				if d.ctx.Err() != nil || d.window.IsDestroyed() {
+				if d.ctx.Err() != nil {
 					return
 				}
 				delete(d.checking, channel)
@@ -69,14 +69,14 @@ func (d *darwinDesktop) checkUpdate(channel string, now, automatic bool) error {
 }
 
 func (d *darwinDesktop) publishInstall(status residentUpdateStatus) {
-	if d.updater.ApplyInstallStatus(status) {
+	if d.nativeMain != nil && d.updater.ApplyInstallStatus(status) {
 		d.syncNativeView()
 		d.window.Invalidate()
 	}
 }
 
 func (d *darwinDesktop) startUpdate(r residentRequest) error {
-	if d.installing || d.pasting.Load() || d.capturing.Load() || d.checking[r.UpdateChannel] ||
+	if d.nativeMain == nil || d.installing || d.pasting.Load() || d.capturing.Load() || d.checking[r.UpdateChannel] ||
 		r.UpdateChannel != d.updater.View().Channel {
 		return errors.New("update_busy")
 	}
@@ -106,7 +106,7 @@ func (d *darwinDesktop) startUpdate(r residentRequest) error {
 			discardResidentUpdate(install.Path)
 		}
 		mygo.RunOnMain(func() {
-			if d.ctx.Err() != nil || d.window.IsDestroyed() {
+			if d.ctx.Err() != nil {
 				if handoff != nil {
 					handoff.abort()
 				}

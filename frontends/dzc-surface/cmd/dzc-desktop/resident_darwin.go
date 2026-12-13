@@ -19,6 +19,8 @@ import (
 // All AppKit and registration changes run on the same event thread.
 type darwinDesktop struct {
 	*nativeMain
+	library            *Library
+	buildWindow        func()
 	ctx                context.Context
 	capturing          atomic.Bool
 	pasting            atomic.Bool
@@ -40,6 +42,15 @@ type darwinDesktop struct {
 	installing         bool
 }
 
+// The menu bar, global shortcuts and the helper lifetime pipe survive a
+// destroyed history window. Rebuild its entire view tree on the AppKit thread.
+func (d *darwinDesktop) ensureMain() *nativeMain {
+	if d.nativeMain == nil {
+		d.buildWindow()
+	}
+	return d.nativeMain
+}
+
 func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwinDesktop, error) {
 	owner := n.library.owner
 	read, done := context.WithTimeout(ctx, 4*time.Second)
@@ -49,7 +60,7 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	d := &darwinDesktop{nativeMain: n, ctx: ctx, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
+	d := &darwinDesktop{nativeMain: n, library: n.library, buildWindow: n.shell.rebuildMain, ctx: ctx, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
 		settings: settings, registered: map[string]map[string]bool{}, cancel: cancel}
 	d.actions = map[string]func(){
 		mainShortcutSetting:     toggle,
@@ -58,6 +69,7 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 		regionKey:               func() { d.screenshotShortcut(false) },
 		fullKey:                 func() { d.screenshotShortcut(true) },
 		"app.search_hotkey": func() {
+			n := d.ensureMain()
 			if !n.window.IsVisible() {
 				n.actions.target.Capture(ctx)
 			}
@@ -147,7 +159,7 @@ func (d *darwinDesktop) pasteShortcut(rich bool) {
 }
 
 func (d *darwinDesktop) record(key string) bool {
-	if !d.recording {
+	if !d.recording || d.nativeMain == nil {
 		return false
 	}
 	d.receiveShortcut(recordingEvent{Recording: true, Hotkey: key})
@@ -218,7 +230,7 @@ func (d *darwinDesktop) request(ctx context.Context, r residentRequest) error {
 	}
 	err := context.Canceled
 	mygo.RunOnMain(func() {
-		if ctx.Err() == nil && !d.window.IsDestroyed() {
+		if ctx.Err() == nil && d.ctx.Err() == nil {
 			err = d.handle(ctx, r)
 		}
 	})

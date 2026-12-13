@@ -60,7 +60,11 @@ func (s *DesktopShell) hideMain(w *mygo.Window) {
 			return !w.IsDestroyed() && !w.IsVisible()
 		}, s.keepMainAlive, func() {
 			s.diagnostics.record("idle-destroy", 0, nil)
-			w.Close()
+			if s.rebuildMain != nil {
+				w.Destroy()
+			} else {
+				w.Close()
+			}
 		})
 	}
 	if known {

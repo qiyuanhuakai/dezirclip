@@ -408,9 +408,7 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	if !platform.NativeWayland() || (platform.IsLayerShell(n.window) && platform.SupportsLayerPointerProbe()) {
 		n.booleanSettingWithHelp(c, "app.follow_mouse", n.text("follow_mouse"), "", true)
 	}
-	if runtime.GOOS != "darwin" {
-		n.idleSettings(c)
-	}
+	n.idleSettings(c)
 	n.soundSettings(c)
 	if !platform.NativeWayland() {
 		n.booleanSettingWithHelp(c, "app.silent_start", n.text("silent_start"), n.text("silent_start_hint"), true)
