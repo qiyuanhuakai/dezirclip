@@ -8,7 +8,7 @@ import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { open, message } from "../../../../shared/desktop/dialog";
 import { SettingsSectionCard } from "../SettingsSectionCard";
-import type { Locale } from "../../../../shared/types";
+import { languagePreference, type LanguagePreference } from "../../../../shared/lib/language";
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import SettingsComboBox from "../SettingsComboBox";
 import { shouldRequestSystemFonts } from "../../utils/systemFontLoading";
@@ -39,8 +39,7 @@ interface AppearanceSettingsGroupProps {
     setTheme: (val: string) => void;
     colorMode: string;
     setColorMode: (val: string) => void;
-    language: Locale;
-    setLanguage: (val: Locale) => void;
+    language?: string;
     showAppBorder: boolean;
     setShowAppBorder: (val: boolean) => void;
     compactMode: boolean;
@@ -101,7 +100,6 @@ const AppearanceSettingsGroup = ({
     colorMode,
     setColorMode,
     language,
-    setLanguage,
     showAppBorder,
     setShowAppBorder,
     compactMode,
@@ -219,9 +217,9 @@ const AppearanceSettingsGroup = ({
                 <div className="item-label-group" style={{ marginBottom: '8px' }}>
                     <span className="item-label">{t('language')}</span>
                 </div>
-                <ChoiceButtons<Locale> appearance={choiceAppearance} className="appearance-choices" label={t('language')} value={language}
-                    options={[{ value: 'zh', label: '简体' }, { value: 'tw', label: '繁體' }, { value: 'en', label: 'English' }]}
-                    onChange={value => { setLanguage(value); saveAppSetting('language', value); }} />
+                <ChoiceButtons<LanguagePreference> appearance={choiceAppearance} className="appearance-choices" label={t('language')} value={languagePreference(language)}
+                    options={[{ value: 'system', label: t('language_system') }, { value: 'zh', label: '简体' }, { value: 'tw', label: '繁體' }, { value: 'en', label: 'English' }]}
+                    onChange={value => saveAppSetting('language', value)} />
             </SettingsField>
 
             <SettingsToggleField label={t("show_app_border") || "显示应用边框"} helpLabel={t("settings_help")}

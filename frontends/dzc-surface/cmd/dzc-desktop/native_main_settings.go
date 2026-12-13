@@ -527,7 +527,8 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.settingChoices(c, "app.color_mode", n.text("color_mode", "Color mode"), "system", []controls.RadioOption{
 		{Value: "system", Label: n.text("mode_system")}, {Value: "light", Label: n.text("mode_light")}, {Value: "dark", Label: n.text("mode_dark")},
 	})
-	n.settingChoices(c, "app.language", n.text("language"), string(n.language()), []controls.RadioOption{
+	n.settingChoices(c, "app.language", n.text("language"), "system", []controls.RadioOption{
+		{Value: "system", Label: n.text("language_system")},
 		{Value: "zh", Label: "简体"}, {Value: "tw", Label: "繁體"}, {Value: "en", Label: "English"},
 	})
 	n.booleanSettingWithHelp(c, "app.show_app_border", n.text("show_app_border", "Show window border"), n.text("show_app_border_hint"), true)

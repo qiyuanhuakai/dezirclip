@@ -21,7 +21,8 @@ impl QuickPastePresentation {
             locale: match locale {
                 Some("en") => "en",
                 Some("tw") => "tw",
-                _ => "zh",
+                Some("zh") => "zh",
+                _ => "system",
             },
             full_sectors: HistoryService::quick_paste_sectors(full, false),
             half_sectors: HistoryService::quick_paste_sectors(half, true),
@@ -52,7 +53,7 @@ pub struct SurfaceAppearancePreferences {
 impl Default for SurfaceAppearancePreferences {
     fn default() -> Self {
         Self {
-            locale: "zh".into(),
+            locale: "system".into(),
             dark_mode: None,
             opacity: 0.65,
             base_theme: crate::domain::theme::DEFAULT_BUILTIN_THEME.into(),
@@ -221,7 +222,7 @@ impl HistoryService {
                 && value.parse::<u16>().is_ok_and(|seconds| (5..=3600).contains(&seconds)),
             key if key == UPDATE_CHANNEL.key => UPDATE_CHANNEL.values.contains(&value),
             "app.emoji_panel_tab" => matches!(value, "emoji" | "symbols" | "favorites"),
-            "app.language" => matches!(value, "zh" | "tw" | "en"),
+            "app.language" => matches!(value, "zh" | "tw" | "en" | "system"),
             "app.clipboard_item_font_size" => value.parse::<u8>().is_ok_and(|v| (11..=18).contains(&v)),
             "app.rich_text_snapshot_cache_limit" => value.bytes().all(|b| b.is_ascii_digit())
                 && value.parse::<u16>().is_ok_and(|v| v <= 500),
@@ -287,7 +288,21 @@ impl HistoryService {
 
 #[cfg(test)]
 mod tests {
-    use super::HistoryService;
+    use super::{HistoryService, QuickPastePresentation};
+
+    #[test]
+    fn language_defaults_to_system_and_round_trips_explicit_choices() {
+        let history = HistoryService::open(std::path::Path::new(":memory:")).unwrap();
+        assert_eq!(QuickPastePresentation::default().locale, "system");
+        for value in ["en", "zh", "tw", "system"] {
+            let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+            history.update_view_setting("app.language", value, epoch).unwrap();
+            assert_eq!(history.desktop_setting("app.language").unwrap().as_deref(), Some(value));
+            assert_eq!(QuickPastePresentation::from_settings(None, None, None, Some(value)).locale, value);
+        }
+        let epoch = history.runtime_snapshot(0).unwrap().privacy_epoch;
+        assert!(history.update_view_setting("app.language", "unknown", epoch).is_err());
+    }
 
     #[test]
     fn privacy_text_write_checks_original_value_and_epoch() {

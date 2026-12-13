@@ -7,6 +7,7 @@ import { entryInstanceArgs } from "../../../shared/lib/historyIdentity";
 import {
   beginPrivacyAccess, invokePrivacyBound, privacyListGeneration, subscribePrivacyInvalidation,
 } from "../../../shared/lib/privacySession";
+import { resolveLanguage } from "../../../shared/lib/language";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { createQuickPasteController, type QuickPasteDock } from "../controller/quickPaste";
 
@@ -72,7 +73,7 @@ export function useQuickPasteController(onPlacement: (placement: QuickPastePlace
           dock, revision, layerDragRevision: payload.layer_drag_revision ?? null,
           copyOnly: payload.copy_only === true,
           manualPaste: payload.manual_paste ?? (payload.copy_only === true),
-          locale: payload.locale === "en" || payload.locale === "tw" ? payload.locale : "zh",
+          locale: resolveLanguage(payload.locale),
         });
       }),
     ];

@@ -234,6 +234,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 	}()
 	defer func() { close(sizes); <-sizeDone }()
 	mygo.App.WhenReady(func() {
+		initializeSystemLanguage()
 		windowStarted := time.Now()
 		shell.refreshMemory = installMemoryPolicy(func() bool { return shell.lifecycle.PendingResume() != 0 })
 		options := mygo.WindowOptions{Title: "DezirClip", Width: 352, Height: 380, MinWidth: 250, MinHeight: 300,

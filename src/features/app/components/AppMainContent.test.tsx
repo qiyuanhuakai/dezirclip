@@ -155,7 +155,6 @@ function makeSettingsPanelProps(): SettingsPanelProps {
     removeMainHotkey: noopAsync,
     setTheme: noop,
     setColorMode: noop,
-    setLanguage: noop,
     showAppBorder: false,
     setShowAppBorder: noop,
     compactMode: false,

@@ -227,6 +227,18 @@ fn main() {
                 .build(),
         );
 
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    {
+        // Only a fixed language code enters the webview, never raw locale variables.
+        let language = dzc_platform::message_language::system_language();
+        let tag = if language == "tw" { "zh-Hant" } else { language };
+        builder = builder.plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("message-language")
+                .js_init_script(format!("window.__DZC_SYSTEM_LANGUAGE__ = '{tag}';"))
+                .build(),
+        );
+    }
+
     #[cfg(target_os = "linux")]
     {
         builder = builder.on_page_load(|webview, payload| {

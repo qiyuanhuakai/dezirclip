@@ -576,6 +576,7 @@ export const en = {
         type_rich_text: "Rich Text",
 
         // Language
+        language_system: "Follow system",
         language: "Language",
 
         // Context Menu

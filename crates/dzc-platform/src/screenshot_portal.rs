@@ -196,6 +196,10 @@ fn notify(locale: &str, [english, simplified, traditional]: [&str; 3]) {
     let Ok(connection) = Connection::new_session() else {
         return;
     };
+    let locale = match locale {
+        "" | "system" => crate::message_language::system_language(),
+        explicit => explicit,
+    };
     let summary = match locale.to_ascii_lowercase().as_str() {
         "zh" | "zh-cn" | "zh-hans" => simplified,
         "tw" | "zh-tw" | "zh-hant" => traditional,

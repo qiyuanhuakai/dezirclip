@@ -144,6 +144,19 @@ fn should_accept_tray_toggle(last_toggle_timestamp: &AtomicU64, now_ms: u64) -> 
     }
 }
 
+fn tray_labels(app: &App) -> [&'static str; 3] {
+    let saved = app.state::<dzc_core::api::HistoryService>().desktop_setting("app.language").ok().flatten();
+    let language = match saved.as_deref() {
+        Some(value @ ("zh" | "tw" | "en")) => value,
+        _ => dzc_platform::message_language::system_language(),
+    };
+    match language {
+        "zh" => ["显示/隐藏", "设置", "退出 DezirClip"],
+        "tw" => ["顯示/隱藏", "設定", "結束 DezirClip"],
+        _ => ["Show/Hide", "Settings", "Quit DezirClip"],
+    }
+}
+
 pub(super) fn setup_tray(app: &App, hide_tray: bool, privacy_active: bool) {
     #[cfg(target_os = "linux")]
     setup_linux_tray(app, hide_tray, privacy_active);
@@ -173,9 +186,10 @@ fn setup_native_tray(app: &App, hide_tray: bool, privacy_active: bool) {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
 
-    let show_i = MenuItem::with_id(app, "show_hide", "显示/隐藏", true, None::<&str>).unwrap();
-    let settings_i = MenuItem::with_id(app, "settings", "设置", true, None::<&str>).unwrap();
-    let quit_i = MenuItem::with_id(app, "quit", "退出 DezirClip", true, None::<&str>).unwrap();
+    let [show, settings, quit] = tray_labels(app);
+    let show_i = MenuItem::with_id(app, "show_hide", show, true, None::<&str>).unwrap();
+    let settings_i = MenuItem::with_id(app, "settings", settings, true, None::<&str>).unwrap();
+    let quit_i = MenuItem::with_id(app, "quit", quit, true, None::<&str>).unwrap();
     let menu = Menu::with_items(app, &[&show_i, &settings_i, &quit_i]).unwrap();
     let tray = TrayIconBuilder::with_id("main_tray")
         .icon(tray_image(privacy_active))
@@ -242,6 +256,7 @@ fn setup_linux_tray(app: &App, hide_tray: bool, privacy_active: bool) {
         hide_tray,
         privacy_active,
         TrayCallbacks {
+            labels: tray_labels(app),
             on_left_click: Box::new(move || {
                 mark_tray_left_button_down(
                     &TRAY_LEFT_BUTTON_ACTIVE,

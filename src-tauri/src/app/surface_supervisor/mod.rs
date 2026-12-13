@@ -226,7 +226,11 @@ fn appearance(app: &AppHandle) -> (String, SurfaceTheme) {
         .surface_appearance_preferences().unwrap_or_default();
     let dark = saved.dark_mode.unwrap_or_else(|| super::commands::ui_cmd::get_system_theme_mode() == "dark");
     (
-        saved.locale,
+        match saved.locale.as_str() {
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            "system" | "" => dzc_platform::message_language::system_language().into(),
+            _ => saved.locale,
+        },
         SurfaceTheme {
             name: Some(saved.base_theme),
             mode: if dark { "dark" } else { "light" }.into(),

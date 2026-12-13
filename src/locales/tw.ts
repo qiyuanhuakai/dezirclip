@@ -573,6 +573,7 @@ export const tw = {
         type_rich_text: "富文本",
 
         // Language
+        language_system: "跟隨系統",
         language: "語言",
 
         // Context Menu

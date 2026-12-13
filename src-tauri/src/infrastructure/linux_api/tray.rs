@@ -5,6 +5,7 @@ use ksni::menu::StandardItem;
 use ksni::{Icon, MenuItem, Status, Tray};
 
 pub struct TrayCallbacks {
+    pub labels: [&'static str; 3],
     pub on_left_click: Box<dyn Fn() + Send + Sync + 'static>,
     pub on_show_hide: Box<dyn Fn() + Send + Sync + 'static>,
     pub on_settings: Box<dyn Fn() + Send + Sync + 'static>,
@@ -103,19 +104,19 @@ impl Tray for DezirClipTray {
     fn menu(&self) -> Vec<MenuItem<Self>> {
         vec![
             StandardItem {
-                label: "显示/隐藏".to_string(),
+                label: self.callbacks.labels[0].to_string(),
                 activate: Box::new(|tray: &mut Self| (tray.callbacks.on_show_hide)()),
                 ..Default::default()
             }
             .into(),
             StandardItem {
-                label: "设置".to_string(),
+                label: self.callbacks.labels[1].to_string(),
                 activate: Box::new(|tray: &mut Self| (tray.callbacks.on_settings)()),
                 ..Default::default()
             }
             .into(),
             StandardItem {
-                label: "退出 DezirClip".to_string(),
+                label: self.callbacks.labels[2].to_string(),
                 activate: Box::new(|tray: &mut Self| (tray.callbacks.on_quit)()),
                 ..Default::default()
             }
@@ -130,6 +131,7 @@ mod tests {
 
     fn noop_callbacks() -> TrayCallbacks {
         TrayCallbacks {
+            labels: ["显示/隐藏", "设置", "退出 DezirClip"],
             on_left_click: Box::new(|| {}),
             on_show_hide: Box::new(|| {}),
             on_settings: Box::new(|| {}),

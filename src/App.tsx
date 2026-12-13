@@ -8,6 +8,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useProgress } from "./features/shared/hooks/useProgress";
 
 import { translations } from "./locales";
+import { documentLanguage } from "./shared/lib/language";
 import AppHeader from "./features/app/components/AppHeader";
 import AppMainContent from "./features/app/components/AppMainContent";
 import MainNotifications, { useNotificationAppearance } from "./features/app/components/MainNotifications";
@@ -194,7 +195,6 @@ const App = () => {
     emojiPanelTab,
     setEmojiPanelTab,
     language,
-    setLanguage,
     settingsLoaded,
     setSettingsLoaded,
     isWindowPinned,
@@ -261,6 +261,7 @@ const App = () => {
     const k = key as keyof typeof translations['zh'];
     return translations[language][k] || translations['en'][k] || key;
   }, [language]);
+  useEffect(() => { document.documentElement.lang = documentLanguage(language); }, [language]);
 
   const { handleListScroll: handleSearchScroll, handleMainWheel } = useSearchScroll({
     showSearchBox,
@@ -385,7 +386,6 @@ const App = () => {
     setTheme,
     setColorMode,
     setCompactMode,
-    setLanguage
   });
 
   useSettingsPostInit({

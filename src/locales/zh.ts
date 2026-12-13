@@ -577,6 +577,7 @@ export const zh = {
         type_rich_text: "富文本",
 
         // Language
+        language_system: "跟随系统",
         language: "语言",
 
         // Context Menu

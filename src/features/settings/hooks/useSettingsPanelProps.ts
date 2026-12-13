@@ -139,7 +139,6 @@ const SETTINGS_STATE_KEYS = [
   "setTagManagerEnabled",
   "setTheme",
   "setColorMode",
-  "setLanguage",
 ] as const satisfies ReadonlyArray<keyof AppState>;
 
 /**

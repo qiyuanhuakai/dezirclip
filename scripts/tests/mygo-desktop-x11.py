@@ -1483,6 +1483,8 @@ def check(desktop, pinned, audio, pin_preview=False, history_menus_only=False):
     with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.compact_mode','true')")
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.arrow_key_selection','true')")
+        # This scenario starts with Chinese controls and explicitly switches to English.
+        db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.language','zh')")
         if not pinned:
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.preview_keyboard_enabled','true')")
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.silent_start','false')")
@@ -1570,11 +1572,11 @@ def check(desktop, pinned, audio, pin_preview=False, history_menus_only=False):
         raise AssertionError(f'Expected follow={follows}, work area={work}, window={geometry}')
     move_pointer()
     process = subprocess.Popen(launch, stdout=subprocess.DEVNULL)
-    def quit_resident():
+    def quit_resident(label):
         endpoint = json.loads(subprocess.check_output([cli, 'service', 'desktop-endpoint']))
         service = os.pidfd_open(endpoint['pid'])
         try:
-            assert tray_item(process.pid, '退出')
+            assert tray_item(process.pid, label)
             assert process.wait(timeout=20) == 0
             import select
             assert select.select([service], [], [], 5)[0], 'Tray Exit left the Service running'
@@ -1623,17 +1625,17 @@ def check(desktop, pinned, audio, pin_preview=False, history_menus_only=False):
                     check_pinned(row, Atspi, Gtk, marker, target, editor, desktop, process.pid, history_menus_only)
                     if history_menus_only:
                         return
-                    quit_resident()
+                    quit_resident('退出')
                     # Launch normally from the same profile after changing the setting in the real UI.
                     process = subprocess.Popen([desktop], stdout=subprocess.DEVNULL)
                     deadline = time.monotonic() + 15
-                    while not tray_item(process.pid, '显示／隐藏', activate=False):
+                    while not tray_item(process.pid, 'Show/Hide', activate=False):
                         assert process.poll() is None and time.monotonic() < deadline, 'Silent Start lost its tray'
                         time.sleep(.1)
                     members = memory_sample('ordinary startup with Silent Start enabled', [process.pid])
                     assert all(Path(f'/proc/{pid}/exe').resolve() != desktop for pid in members if pid != process.pid)
                     assert not any('WebKit' in Path(f'/proc/{pid}/exe').resolve().name for pid in members)
-                    assert tray_item(process.pid, '显示／隐藏')
+                    assert tray_item(process.pid, 'Show/Hide')
                     deadline = time.monotonic() + 15
                     while not any(name == 'Settings' for _, name, _, _ in mygo_nodes(Atspi, desktop)):
                         assert process.poll() is None and time.monotonic() < deadline, 'Tray did not reopen the silent desktop'
@@ -1645,7 +1647,7 @@ def check(desktop, pinned, audio, pin_preview=False, history_menus_only=False):
                         GLib.Variant('(s)', ('org.kde.StatusNotifierWatcher',)), None, Gio.DBusCallFlags.NONE, 2000, None)
                     assert watcher.unpack() == (False,)
                     for args, key in [([], ''), (['--show'], 'Ctrl+Shift+F8')]:
-                        quit_resident()
+                        quit_resident('Quit')
                         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
                             db.execute("UPDATE settings SET value=? WHERE key='app.hotkey'", (key,))
                             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.search_hotkey','')")
@@ -1864,7 +1866,7 @@ def check_reset_settings(desktop, *, native_main=False):
                         and settings.get('app.search_hotkey') != 'Alt+C' and settings.get('app.hide_tray_icon') == 'false')
             wait(defaults_saved, 'Default preferences did not persist')
             assert db.execute('SELECT count(*) FROM clipboard_history WHERE content=?', (marker,)).fetchone() == (1,)
-        wait(lambda: tray_item(resident.pid, '退出', activate=False), 'Reset did not restore the native tray')
+        wait(lambda: tray_item(resident.pid, 'Quit', activate=False), 'Reset did not restore the native tray')
         assert resident.poll() is None and visible_main_window(resident.pid, desktop) == original
         click(wait(lambda: control('关闭') or control('Close'), 'Settings did not stay open after reset'))
         wait(lambda: any(text == marker for _, _, _, text in mygo_nodes(Atspi, desktop)), 'Reset did not preserve visible history')
@@ -2015,7 +2017,8 @@ def check_quick_paste_picker(desktop):
             ('app.hotkey', 'Ctrl+Shift+F8'), ('app.update_auto_check', 'false'),
         ])
     subprocess.run([cli, 'service', 'start', '--no-capture', '--json'], check=True, stdout=subprocess.DEVNULL)
-    resident = subprocess.Popen([desktop, '--minimized'], stdout=subprocess.DEVNULL)
+    resident = subprocess.Popen([desktop, '--minimized'], stdout=subprocess.DEVNULL,
+                                env={**os.environ, 'LC_ALL': 'C.UTF-8'})
     window = Gtk.Window(title='Independent picker target')
     editor = Gtk.Entry()
     window.add(editor)
@@ -2078,7 +2081,7 @@ def check_quick_paste_picker(desktop):
         return wait(filtered_rows, 'The matching rows did not replace the full result list')
 
     try:
-        wait(lambda: tray_item(resident.pid, '退出', activate=False), 'The resident did not register its shortcuts')
+        wait(lambda: tray_item(resident.pid, 'Quit', activate=False), 'The resident did not register its shortcuts')
         window.present()
         editor.grab_focus()
         wait(lambda: window.is_active() and editor.has_focus(), 'The external editor did not receive keyboard focus')
@@ -2167,7 +2170,8 @@ def check_paste_hotkeys(desktop, middle=False):
         if middle:
             db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('app.rich_paste_hotkey','MButton')")
     subprocess.run([cli, 'service', 'start', '--json'], check=True, stdout=subprocess.DEVNULL)
-    resident = subprocess.Popen([desktop, '--minimized'], stdout=subprocess.DEVNULL)
+    resident = subprocess.Popen([desktop, '--minimized'], stdout=subprocess.DEVNULL,
+                                env={**os.environ, 'LC_ALL': 'C.UTF-8'})
     window = Gtk.Window(title='Independent shortcut paste target')
     editor = Gtk.Entry()
     window.add(editor)
@@ -2185,7 +2189,7 @@ def check_paste_hotkeys(desktop, middle=False):
     def shortcut(keys):
         send_x11_shortcut(Atspi, Gdk, keys)
     try:
-        wait(lambda: tray_item(resident.pid, '退出', activate=False), 'Resident shortcut registration did not finish')
+        wait(lambda: tray_item(resident.pid, 'Quit', activate=False), 'Resident shortcut registration did not finish')
         wait(window.is_active, 'Editor did not acquire focus')
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             markers = ['queue-first-' + secrets.token_hex(6), 'queue-second-' + secrets.token_hex(6)]
@@ -2648,7 +2652,7 @@ def check_profile_move(executable, home, *, native_main=False):
                 continue
     try:
         wait(lambda: labeled(marker), 'Original history')
-        wait(lambda: tray_item(process.pid, '设置'), 'Settings tray item')
+        wait(lambda: tray_item(process.pid, 'Settings'), 'Settings tray item')
         heading = wait(lambda: labeled('Data Management'), 'Data settings')
         if native_main:
             click('Data Management')
@@ -2695,7 +2699,7 @@ def check_profile_move(executable, home, *, native_main=False):
         os.kill(child, 15)
         wait(lambda: not Path(f'/proc/{child}').exists(), 'Old main process exited')
         unavailable.rename(service)
-        wait(lambda: tray_item(process.pid, '设置'), 'Retry from resident tray')
+        wait(lambda: tray_item(process.pid, 'Settings'), 'Retry from resident tray')
         process.wait(timeout=12)
         replacement = wait(lambda: next((p for p in residents() if visible_main_window(p, executable)), None), 'Replacement main window')
         assert replacement != process.pid

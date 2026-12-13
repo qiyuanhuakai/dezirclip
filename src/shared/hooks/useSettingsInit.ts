@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { observeSettingsSnapshots } from "../../features/settings/controller/settingsSnapshots";
 import { desktopSettings } from "../desktop/settings";
-import type { Locale } from "../types";
 import { getCustomThemes, loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
 
 interface UseSettingsInitOptions {
@@ -11,7 +10,6 @@ interface UseSettingsInitOptions {
   setTheme: (val: string) => void;
   setColorMode: (val: string) => void;
   setCompactMode: (val: boolean) => void;
-  setLanguage: (val: Locale) => void;
 }
 
 export const useSettingsInit = ({
@@ -20,7 +18,6 @@ export const useSettingsInit = ({
   setTheme,
   setColorMode,
   setCompactMode,
-  setLanguage
 }: UseSettingsInitOptions) => {
   const [settings, setSettings] = useState<Record<string, string> | null>(null);
 
@@ -63,14 +60,13 @@ export const useSettingsInit = ({
           localStorage.setItem("dezirclip_compact_mode", String(compact));
         } catch { /* The startup cache may be unavailable. */ }
 
-        if (result["app.language"]) setLanguage(result["app.language"] as Locale);
         setSettings(result);
       },
       readFailed: error => console.error(error),
       subscriptionFailed: error => console.error(error),
     });
     return observer.stop;
-  }, [setAppSettings, setHotkey, setTheme, setColorMode, setCompactMode, setLanguage]);
+  }, [setAppSettings, setHotkey, setTheme, setColorMode, setCompactMode]);
 
   return settings;
 };

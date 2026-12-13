@@ -12,6 +12,8 @@ mod cli_path;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod sound;
 pub mod encryption;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub mod message_language;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod capture;
 #[cfg(any(target_os = "windows", target_os = "linux"))]

@@ -341,7 +341,7 @@ mod tests {
         let repository = SqliteClipboardRepository::new(shared.clone());
         let default = repository.quick_paste_presentation().unwrap();
         assert_eq!(default.layout(), "list");
-        assert_eq!(default.locale, "zh");
+        assert_eq!(default.locale, "system");
         assert_eq!(default.entry_slots(false), None);
         assert!(!repository.uses_external_quick_paste().unwrap());
         shared.lock().unwrap().execute_batch("INSERT OR REPLACE INTO settings VALUES

@@ -36,6 +36,9 @@ func appearanceKey(settings map[string]string) string {
 	var values [len(appearanceSettingKeys)]string
 	for i, key := range appearanceSettingKeys {
 		values[i] = settings[key]
+		if key == "app.language" {
+			values[i] = string(mainLanguage(values[i]))
+		}
 	}
 	encoded, _ := json.Marshal(values)
 	return string(encoded)
@@ -255,7 +258,7 @@ func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appeara
 	if appearance.Mode != resolved.quickPaste.Mode {
 		return
 	}
-	appearance.Locale = settings["app.language"]
+	appearance.Locale = resolved.quickPaste.Locale
 	appearance.Tokens.Background = resolved.quickPaste.Tokens.Background
 	panel.SetAppearance(appearance, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.base)
 	refreshPinnedAppearance(owner, resolved)

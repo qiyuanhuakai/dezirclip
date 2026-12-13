@@ -115,7 +115,7 @@ describe("QuickPasteWindow", () => {
     expect(mockInvoke).toHaveBeenCalledWith("hide_quick_paste");
   });
 
-  it("empty state shows placeholder", async () => {
+  it("empty state follows the English test environment by default", async () => {
     mockInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === "get_privacy_status") return { history_revision: 0, privacy_epoch: 0, session: { active: false, expires_at_ms: null } };
       if (cmd === "get_clipboard_history") return [];
@@ -128,7 +128,7 @@ describe("QuickPasteWindow", () => {
 
     expect(screen.getByTestId("quick-paste-empty")).toBeInTheDocument();
     expect(screen.getByTestId("quick-paste-empty")).toHaveTextContent(
-      "暂无最近记录"
+      "No recent entries"
     );
   });
 });

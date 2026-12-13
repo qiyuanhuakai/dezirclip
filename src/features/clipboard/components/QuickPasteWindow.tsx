@@ -7,6 +7,7 @@ import { QUICK_PASTE_CATEGORIES, quickPasteCategory } from "../controller/quickP
 import { useQuickPasteController, type QuickPastePlacement } from "../hooks/useQuickPasteController";
 import type { ClipboardEntry, Locale } from "../../../shared/types";
 import { PrivacyStatusBanner } from "../../../shared/components/PrivacyStatusBanner";
+import { documentLanguage, resolveLanguage } from "../../../shared/lib/language";
 import { translations } from "../../../locales";
 import { RadialMenu, SearchablePicker, type RadialDock } from "@deziro/ui-react/patterns";
 import "./quick-paste.css";
@@ -16,7 +17,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
   scoped?: boolean;
   setRingLayout: (ring: boolean) => void;
 }) {
-  const [locale, setLocale] = useState<Locale>("zh");
+  const [locale, setLocale] = useState<Locale>(() => resolveLanguage());
   const messages: Readonly<Record<string, string>> = translations[locale];
   const t = (key: string) => messages[key] ?? key;
   const [copyOnly, setCopyOnly] = useState(false);
@@ -43,6 +44,7 @@ export default function QuickPasteWindow({ appearanceReady = true, scoped = fals
     setCopyOnly(placement.copyOnly);
     setManualPaste(placement.manualPaste);
     setTucked(false);
+    document.documentElement.lang = documentLanguage(placement.locale);
     setLocale(placement.locale);
     setDock(placement.dock);
   }, []);

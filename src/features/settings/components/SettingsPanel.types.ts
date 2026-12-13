@@ -108,7 +108,6 @@ export interface SettingsPanelProps {
     readonly removeMainHotkey: (key: string) => Promise<boolean>;
     readonly setTheme: (val: string) => void;
     readonly setColorMode: (val: string) => void;
-    readonly setLanguage: (val: Locale) => void;
     readonly showAppBorder: boolean;
     readonly setShowAppBorder: (val: boolean) => void;
     readonly compactMode: boolean;

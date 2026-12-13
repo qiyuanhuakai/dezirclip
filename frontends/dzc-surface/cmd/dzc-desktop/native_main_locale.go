@@ -3,6 +3,12 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"os"
+	"runtime"
+	"strings"
+	"sync/atomic"
+
+	"github.com/egoist/mygo"
 )
 
 //go:embed native-main-messages.json
@@ -18,12 +24,62 @@ var nativeMainMessages = func() map[nativeLanguage]map[string]string {
 	return messages
 }()
 
+// Read the OS preference on the UI thread, before applying any app override.
+// Renderers and background work then use the same immutable snapshot.
+var systemLanguage atomic.Value
+
+func initializeSystemLanguage() {
+	tag := ""
+	if runtime.GOOS == "linux" {
+		for _, key := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+			if tag = strings.TrimSpace(os.Getenv(key)); tag != "" {
+				break
+			}
+		}
+	} else if preferred := mygo.App.PreferredLanguages(); len(preferred) > 0 {
+		tag = preferred[0]
+	}
+	systemLanguage.Store(languageForTag(tag))
+}
+
+func languageForTag(tag string) nativeLanguage {
+	tag, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(tag)), ".")
+	tag, _, _ = strings.Cut(tag, "@")
+	parts := strings.Split(strings.ReplaceAll(tag, "_", "-"), "-")
+	if parts[0] != "zh" {
+		return "en"
+	}
+	result := nativeLanguage("zh")
+	for _, part := range parts[1:] {
+		switch part {
+		case "hans":
+			return "zh"
+		case "hant", "tw", "hk", "mo":
+			result = "tw"
+		}
+	}
+	return result
+}
+
 func mainLanguage(saved string) nativeLanguage {
 	switch saved {
-	case "en", "tw":
+	case "zh", "en", "tw":
 		return nativeLanguage(saved)
+	}
+	if language, ok := systemLanguage.Load().(nativeLanguage); ok {
+		return language
+	}
+	return "en"
+}
+
+func (language nativeLanguage) trayLabels() [4]string {
+	switch language {
+	case "zh":
+		return [4]string{"显示／隐藏", "设置", "快速粘贴", "退出"}
+	case "tw":
+		return [4]string{"顯示／隱藏", "設定", "快速貼上", "結束"}
 	default:
-		return "zh"
+		return [4]string{"Show/Hide", "Settings", "Quick Paste", "Quit"}
 	}
 }
 

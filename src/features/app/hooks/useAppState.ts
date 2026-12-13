@@ -2,7 +2,7 @@ import { fontMainSetting, fontMonoSetting } from "../../../shared/protocol/setti
 import type { EmojiTab } from "../../emoji/types";
 import { useCallback, useState, type SetStateAction } from "react";
 import { updateRecordingTarget, type RecordingTarget } from "../../../shared/lib/recordingTarget";
-import type { Locale } from "../../../shared/types";
+import { resolveLanguage } from "../../../shared/lib/language";
 import { DEFAULT_RICH_TEXT_SNAPSHOT_CACHE } from "../../../shared/lib/richTextSnapshotCache";
 import type { AppState } from "../types";
 import { createCollapsedSettingsGroups } from "../../settings/utils/settingsLayout";
@@ -67,7 +67,7 @@ export const useAppState = (): AppState => {
   const [fontMono, setFontMono] = useState<string>(fontMonoSetting.seedDefault);
   const [emojiPanelEnabled, setEmojiPanelEnabled] = useState(false);
   const [emojiPanelTab, setEmojiPanelTab] = useState<EmojiTab>("emoji");
-  const [language, setLanguage] = useState<Locale>("zh");
+  const language = resolveLanguage(appSettings["app.language"]);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [isWindowPinned, setIsWindowPinned] = useState(false);
   const [registryWinVEnabled, setRegistryWinVEnabled] = useState(false);
@@ -176,7 +176,6 @@ export const useAppState = (): AppState => {
     emojiPanelTab,
     setEmojiPanelTab,
     language,
-    setLanguage,
     settingsLoaded,
     setSettingsLoaded,
     isWindowPinned,

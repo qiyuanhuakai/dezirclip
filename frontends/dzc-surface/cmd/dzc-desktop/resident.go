@@ -97,6 +97,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 	}()
 	mygo.App.WhenReady(func() {
+		initializeSystemLanguage()
 		mygo.App.OnWindowAllClosed(func() {})
 		updateChecks := make(map[string]*nativeUpdateCheck)
 		mainVisible := false
@@ -954,11 +955,12 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				return nil
 			}
 			if tray == nil {
+				labels := updateLanguage.trayLabels()
 				tray = newResidentTray(currentTrayIcon, []residentTrayAction{
-					{label: "显示／隐藏", run: trayToggle},
-					{label: "设置", run: func() { present("settings") }},
-					{label: "快速粘贴", run: panel.ShowDesktop},
-					{label: "退出", run: mygo.App.Quit},
+					{label: labels[0], run: trayToggle},
+					{label: labels[1], run: func() { present("settings") }},
+					{label: labels[2], run: panel.ShowDesktop},
+					{label: labels[3], run: mygo.App.Quit},
 				})
 			}
 			if err := tray.SetVisible(visible); err != nil {

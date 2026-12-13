@@ -96,7 +96,6 @@ export interface AppState {
   emojiPanelTab: EmojiTab;
   setEmojiPanelTab: StateSetter<EmojiTab>;
   language: Locale;
-  setLanguage: StateSetter<Locale>;
   settingsLoaded: boolean;
   setSettingsLoaded: StateSetter<boolean>;
   isWindowPinned: boolean;
