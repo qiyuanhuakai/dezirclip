@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+set -euo pipefail
+version=$(node -p 'require("./package.json").version')
+source=$(git rev-parse HEAD)
+test "$source" = "$DZC_BUILD_REVISION"
+test -z "$(git status --porcelain)"
+app="$RUNNER_TEMP/DezirClip.app"
+output="$RUNNER_TEMP/macos-release"
+mkdir -p "$app/Contents/"{MacOS,Helpers,Resources} "$output"
+cp src-tauri/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
+for arch in aarch64 x86_64; do
+  target="$arch-apple-darwin"
+  node scripts/build-surface.mjs --desktop --target "$target"
+done
+cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host \
+  --target aarch64-apple-darwin --target x86_64-apple-darwin
+lipo -create artifacts/dzc-desktop/{aarch64,x86_64}-apple-darwin/dzc-desktop -output "$app/Contents/MacOS/DezirClip"
+lipo -create target/{aarch64,x86_64}-apple-darwin/release/dzc-darwin-host -output "$app/Contents/Helpers/dzc-darwin-host"
+python3 - "$app" "$version" "$source" <<'PY'
+import plistlib, sys
+app, version, revision = sys.argv[1:]
+with open(app + '/Contents/Info.plist', 'wb') as file:
+    plistlib.dump(dict(CFBundleExecutable='DezirClip', CFBundleName='DezirClip',
+        CFBundleIdentifier='io.github.qiyuanhuakai.dezirclip.mygo', CFBundlePackageType='APPL',
+        CFBundleVersion=version.split('-')[0], CFBundleShortVersionString=version.split('-')[0],
+        CFBundleIconFile='DezirClip.icns', LSMinimumSystemVersion='13.0', LSUIElement=True,
+        NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
+PY
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - --options runtime --identifier io.github.qiyuanhuakai.dezirclip.mygo.host "$app/Contents/Helpers/dzc-darwin-host"
+codesign --force --sign - --options runtime "$app"
+zip="$output/DezirClip-MyGo_${version}_universal.app.zip"
+ditto -c -k --keepParent --norsrc "$app" "$zip"
+ditto -x -k "$zip" "$RUNNER_TEMP/checked"
+bundle="$RUNNER_TEMP/checked/DezirClip.app"
+codesign --verify --deep --strict --all-architectures "$bundle"
+for file in MacOS/DezirClip Helpers/dzc-darwin-host; do
+  lipo "$bundle/Contents/$file" -verify_arch arm64 x86_64
+done
+bin="$bundle/Contents/MacOS/DezirClip"
+"$bin" --build-info | jq -e --arg rev "$source" --arg ver "$version" \
+  '.source_revision == $rev and .component_version == $ver and .source_state == "verified_checkout"'
+saved=$(security default-keychain -d user | awk -F '"' '{print $2}')
+test -n "$saved"
+keychain="$RUNNER_TEMP/bundle.keychain-db"
+password=$(uuidgen)
+security create-keychain -p "$password" "$keychain"
+trap 'security default-keychain -d user -s "$saved"; security delete-keychain "$keychain"' EXIT
+security unlock-keychain -p "$password" "$keychain"
+security default-keychain -d user -s "$keychain"
+"$bin" --verify-bundle

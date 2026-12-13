@@ -1,0 +1,57 @@
+name: MyGo Native macOS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [master, 'codex/macos-mygo-*']
+    paths:
+      - '.github/workflows/macos-mygo.yml'
+      - 'scripts/*macos*'
+      - 'scripts/build-surface.mjs'
+      - 'frontends/dzc-surface/**'
+      - 'clients/go/**'
+      - 'crates/**'
+      - 'Cargo.lock'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Universal app
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      DZC_BUILD_REVISION: ${{ github.sha }}
+      GOWORK: 'off'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            clients/go/go.sum
+            frontends/dzc-surface/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          key: mygo-universal
+      - run: pnpm install --frozen-lockfile
+      - name: Build, sign and verify the Universal app
+        run: bash scripts/bundle-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-darwin-universal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-release/
+          if-no-files-found: error

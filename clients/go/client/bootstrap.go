@@ -20,12 +20,13 @@ import (
 )
 
 type desktopEndpoint struct {
-	Database    string `json:"database"`
-	Address     string
-	ControlPath string `json:"control_path"`
-	PID         uint32
-	Instance    string
-	Version     string
+	bundledGrant string // inherited private pipe only, never serialized
+	Database     string `json:"database"`
+	Address      string
+	ControlPath  string `json:"control_path"`
+	PID          uint32
+	Instance     string
+	Version      string
 }
 
 func (c *Client) DesktopDatabase() (string, error) {
@@ -198,14 +199,17 @@ func OpenDesktop(ctx context.Context, version string, startIfMissing bool) (*Cli
 
 func (endpoint desktopEndpoint) connect(ctx context.Context, version string) (*Client, error) {
 	if endpoint.PID == 0 || endpoint.Instance == "" || version == "" || endpoint.Version != version ||
-		!filepath.IsAbs(endpoint.Address) || !filepath.IsAbs(endpoint.ControlPath) {
+		!filepath.IsAbs(endpoint.Address) || (endpoint.bundledGrant == "" && !filepath.IsAbs(endpoint.ControlPath)) {
 		return nil, ErrProtocol
 	}
 	conn, err := dialLocal(ctx, endpoint.Address, endpoint.PID)
 	if err != nil {
 		return nil, err
 	}
-	grant, err := desktopGrant(endpoint.ControlPath)
+	grant := endpoint.bundledGrant
+	if grant == "" {
+		grant, err = desktopGrant(endpoint.ControlPath)
+	}
 	if err != nil {
 		conn.Close()
 		return nil, err

@@ -152,7 +152,7 @@ func (h *History) sendEmojiOwned(ctx context.Context, params protocol.WindowEmoj
 	return "completed", nil
 }
 
-func run() error {
+func runSupervised() error {
 	if len(os.Args) == 2 && os.Args[1] == profileRelaunchArg {
 		if !acceptProfileRelaunch(os.Stdin) {
 			return nil
@@ -205,6 +205,11 @@ func run() error {
 		return client.ErrProtocol
 	}
 	desktopTiming("child authentication", bootStarted)
+	return runMainWindow(ctx, actions, bootStarted, nil)
+}
+
+// Bundled systems keep the menu and the window in the authenticated launcher.
+func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time.Time, attach func(*nativeMain) bool) error {
 	diagnostics := newDesktopDiagnostics(actions, "main")
 	diagnostics.record("start", 0, nil)
 	defer diagnostics.record("run-returned", 0, nil)
@@ -409,7 +414,9 @@ func run() error {
 		history.target.Capture(ctx)
 		diagnostics.record("native-content-ready", 0, nil)
 		desktopTiming("child native window creation", windowStarted)
-		shell.requestShow(win, platform.NativeWayland(), false, false)
+		if attach == nil || attach(native) {
+			shell.requestShow(win, platform.NativeWayland(), false, false)
+		}
 		physicalSize := func() desktopruntime.WindowSize {
 			width, height := win.ContentSize()
 			size := platform.ScaledSize(width, height, mainWindowScale(win))
@@ -433,6 +440,9 @@ func run() error {
 		}
 		win.OnResize(func() { preview.clear(); observeSize() })
 		win.OnClose(func(*mygo.CloseEvent) { observeSize() })
+		if attach != nil {
+			return
+		}
 		go func() {
 			var trayState trayToggleState
 			commands := desktopruntime.NewResidentScanner(os.Stdin)

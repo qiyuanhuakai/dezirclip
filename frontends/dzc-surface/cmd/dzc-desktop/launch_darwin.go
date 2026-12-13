@@ -1,0 +1,116 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
+)
+
+func run() error {
+	ctx := context.Background()
+	started := time.Now()
+	arg := ""
+	if len(os.Args) > 2 {
+		return errors.New("unexpected arguments")
+	}
+	if len(os.Args) == 2 {
+		arg = os.Args[1]
+	}
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	root = filepath.Join(root, "DezirClip")
+	switch arg {
+	case "--build-info":
+		return json.NewEncoder(os.Stdout).Encode(buildinfo.DesktopReport())
+	case "--verify-bundle":
+		root, err = os.MkdirTemp("", "dzc-verify-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(root)
+	case "", "--show", "--minimized":
+	default:
+		return errors.New("unexpected macOS arguments")
+	}
+	owner, stop, err := client.LaunchBundledDesktop(ctx, buildinfo.Version, root)
+	if err != nil {
+		return fmt.Errorf("launch bundled host: %w", err)
+	}
+	defer stop()
+	owner.Close()
+	if arg == "--verify-bundle" {
+		library := &Library{owner: owner}
+		status, err := library.Status(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err = library.reader().PreferenceValues(ctx, status.State); err != nil {
+			return err
+		}
+		if _, err := (&History{actions: owner}).List(ctx, "", 0); err != nil {
+			return err
+		}
+		fmt.Println("verified bundled desktop session")
+		return nil
+	}
+	mygo.App.SetName("DezirClip")
+	return runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
+		w, shell := n.window, n.shell
+		// This process owns the helper, so hiding cannot destroy the launcher.
+		shell.keepMainAlive = func() bool { return true }
+		show := func(settings bool) {
+			if w.IsDestroyed() {
+				return
+			}
+			if !w.IsVisible() {
+				n.actions.target.Capture(ctx)
+			}
+			if settings {
+				n.openSettings()
+			}
+			shell.requestShow(w, true, false, settings)
+		}
+		toggle := func() {
+			if w.IsVisible() {
+				shell.hideMain(w)
+			} else {
+				show(false)
+			}
+		}
+		tray := newResidentTray(trayIcon, []residentTrayAction{
+			{label: "DezirClip", run: toggle},
+			{label: "Settings…", run: func() { show(true) }},
+			{label: "Quit DezirClip", run: mygo.App.Quit},
+		})
+		if err := tray.SetVisible(true); err != nil {
+			fmt.Fprintln(os.Stderr, "menu bar:", err)
+			return true
+		}
+		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+		quitting := false
+		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
+		mygo.App.OnQuitCanceled(func() { quitting = false })
+		w.OnClose(func(e *mygo.CloseEvent) {
+			if !quitting {
+				e.PreventDefault()
+				shell.hideMain(w)
+			}
+		})
+		const shortcut = "Command+Shift+V"
+		if err := mygo.GlobalShortcut.Register(shortcut, toggle); err != nil {
+			fmt.Fprintln(os.Stderr, "shortcut:", err)
+		}
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { mygo.GlobalShortcut.Unregister(shortcut); tray.Close() })
+		return arg != "--minimized"
+	})
+}

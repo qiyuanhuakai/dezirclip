@@ -8,6 +8,8 @@ import { MYGO_PATCH_ID, MYGO_TOOLKIT, prepareMyGoPatch } from './mygo-surface-pa
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const identityPackage = 'github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo';
 const targets = {
+  'aarch64-apple-darwin': { GOOS: 'darwin', GOARCH: 'arm64' },
+  'x86_64-apple-darwin': { GOOS: 'darwin', GOARCH: 'amd64' },
   'x86_64-pc-windows-msvc': { GOOS: 'windows', GOARCH: 'amd64' },
   'aarch64-pc-windows-msvc': { GOOS: 'windows', GOARCH: 'arm64' },
   'x86_64-unknown-linux-gnu': { GOOS: 'linux', GOARCH: 'amd64' },
@@ -50,10 +52,10 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
     else if (args[index] === '--desktop') component = 'mygo-desktop';
     else throw new Error(`Unknown MyGo build option: ${args[index]}`);
   }
-  if (!Object.hasOwn(targets, target)) throw new Error('Surface supports Windows and Linux x64/ARM64 targets');
+  if (!Object.hasOwn(targets, target) || (targets[target].GOOS === 'darwin' && component !== 'mygo-desktop')) throw new Error('Unsupported MyGo component or target');
   const go = env.DZC_GO || 'go';
   const goVersion = run(go, ['version']).trim();
-  if (!/^go version go1\.27\.3 (windows|linux)\/(amd64|arm64)$/.test(goVersion)) throw new Error('Surface requires the pinned Go 1.27.3 toolchain');
+  if (!/^go version go1\.27\.3 (windows|linux|darwin)\/(amd64|arm64)$/.test(goVersion)) throw new Error('Surface requires the pinned Go 1.27.3 toolchain');
   run(process.execPath, ['scripts/set-release-version.mjs', '--check'], { stdio: 'inherit' });
   run(process.execPath, ['scripts/generate-surface-tokens.mjs', '--check']);
   if (component === 'mygo-desktop') {
@@ -88,7 +90,7 @@ export function buildSurface(args = process.argv.slice(2), env = process.env) {
   mkdirSync(outDir, { recursive: true });
   const executable = join(outDir, binaryName + (targets[target].GOOS === 'windows' ? '.exe' : ''));
   const temporary = executable + `.building-${process.pid}${targets[target].GOOS === 'windows' ? '.exe' : ''}`;
-  const goEnv = { ...env, ...targets[target], CGO_ENABLED: '0', GOTOOLCHAIN: 'local', GOWORK: 'off', GOFLAGS: '' };
+  const goEnv = { ...env, ...targets[target], CGO_ENABLED: targets[target].GOOS === 'darwin' ? '1' : '0', GOTOOLCHAIN: 'local', GOWORK: 'off', GOFLAGS: '' };
   const patch = prepareMyGoPatch({ run, go, moduleRoot, outputRoot: outDir, env: goEnv });
   const values = { Version: version, SourceRevision: revision, SourceState: sourceState, BuildID: expected.build_id, Target: target, ToolkitPatch: MYGO_PATCH_ID };
   const releaseUpdater = component === 'mygo-desktop'

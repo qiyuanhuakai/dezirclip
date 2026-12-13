@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package main
 
 const hiddenWorkingSetTrimDelay = 0
