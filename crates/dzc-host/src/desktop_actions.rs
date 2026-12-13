@@ -591,7 +591,10 @@ impl Host {
         }
         self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(denied)?;
         #[cfg(target_os="macos")]
-        let darwin_target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
+        // A prepared backend owns its delivery. Only the native Darwin path
+        // consumes the session's captured application.
+        let darwin_target = (request.paste && paste_target.is_none())
+            .then(|| self.prepare_darwin_target(session)).transpose()?;
         #[cfg(target_os="macos")]
         if darwin_target.is_some() {
             self.history.privacy().check_read(permit, crate::router::now_ms()?).map_err(denied)?;
