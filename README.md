@@ -57,7 +57,7 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 
 ### Using DezirClip on macOS
 
-The following controls are in the MyGo Native development build. The published beta.12 has a smaller feature set.
+These controls are available in the MyGo Native preview starting with v0.3.0-beta.13.
 
 - **Show history** with a left click on the menu bar icon or `⌘⇧V`. Click again to hide it. Right-click or Control-click for settings, Quick Paste and Quit. Menu labels follow the app language.
 - **Paste into an app** by selecting its input field and clicking a history card. Automatic paste needs **Privacy & Security → Accessibility**. Open this pane from the menu bar. If permission or a target is missing, the card is copied and you can press `⌘V` yourself.
