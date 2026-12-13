@@ -369,6 +369,9 @@ func (n *nativeMain) configured(settings map[string]string) {
 	language := mainLanguage(settings["app.language"])
 	languageChanged := n.preferences == nil || n.language() != language
 	n.preferences, n.theme, n.mode = settings, themeName, mode
+	if n.shell != nil && n.shell.nativeSettingsChanged != nil {
+		n.shell.nativeSettingsChanged(settings)
+	}
 	if previous == nil || settings[protocol.SettingUpdateChannel] != previous[protocol.SettingUpdateChannel] ||
 		settings[protocol.SettingUpdateAutoCheck] != previous[protocol.SettingUpdateAutoCheck] {
 		n.configureUpdater(settings[protocol.SettingUpdateChannel], settings[protocol.SettingUpdateAutoCheck] == "true")

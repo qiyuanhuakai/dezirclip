@@ -416,6 +416,13 @@ type nativeShortcutPorts struct {
 	*Library
 }
 
+func (p nativeShortcutPorts) SetPrivacyHotkey(ctx context.Context, key string) (string, error) {
+	if p.resident.local != nil {
+		return mainShortcutName(key), p.resident.send(ctx, residentRequest{Operation: "privacy-hotkey", Hotkey: key}, 6*time.Second)
+	}
+	return p.Library.SetPrivacyHotkey(ctx, key)
+}
+
 func (n *nativeMain) saveNativeShortcut(key, value string) {
 	if !n.shortcutAvailable() {
 		return

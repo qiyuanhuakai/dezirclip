@@ -93,7 +93,7 @@ func run() error {
 		w, shell := n.window, n.shell
 		// This process owns the helper, so hiding cannot destroy the launcher.
 		shell.keepMainAlive = func() bool { return true }
-		shell.resident.local = n.bundledRequest
+
 		platform.ConfigurePanel(w)
 		show := func(settings bool) {
 			if w.IsDestroyed() {
@@ -114,13 +114,20 @@ func run() error {
 				show(false)
 			}
 		}
+		desktop, err := newDarwinDesktop(ctx, n, toggle)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "desktop settings:", err)
+			return true
+		}
+		labels := mainLanguage(desktop.settings["app.language"]).trayLabels()
 		tray := newResidentTray(trayIcon, []residentTrayAction{
-			{label: "DezirClip", run: toggle},
-			{label: "Settings…", run: func() { show(true) }},
+			{label: labels[0], run: toggle},
+			{label: labels[1] + "…", run: func() { show(true) }},
+			{label: labels[2], run: desktop.panel.ShowDesktop},
 			{label: "Accessibility…", run: func() {
 				_ = mygo.Shell.OpenExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
 			}},
-			{label: "Quit DezirClip", run: mygo.App.Quit},
+			{label: labels[3] + " DezirClip", run: mygo.App.Quit},
 		})
 		if err := tray.SetVisible(true); err != nil {
 			fmt.Fprintln(os.Stderr, "menu bar:", err)
@@ -136,13 +143,8 @@ func run() error {
 				shell.hideMain(w)
 			}
 		})
-		const shortcut = "Command+Shift+V"
-		if err := mygo.GlobalShortcut.Register(shortcut, toggle); err != nil {
-			fmt.Fprintln(os.Stderr, "shortcut:", err)
-		} else {
-			controlsReady = true
-		}
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { mygo.GlobalShortcut.Unregister(shortcut); tray.Close() })
+		controlsReady = len(desktop.registered[mainShortcutSetting]) > 0
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { desktop.close(); tray.Close() })
 		return arg != "--minimized"
 	})
 	if err == nil && arg == "--verify-bundle" {
@@ -158,28 +160,6 @@ func run() error {
 		fmt.Println("verified MyGo history window, menu bar and shortcut registration")
 	}
 	return err
-}
-
-// The bundled launcher already owns the event loop. Sending requests to
-// stdout would leave the renderer waiting for a nonexistent resident process.
-func (n *nativeMain) bundledRequest(ctx context.Context, request residentRequest) error {
-	owner := n.library.owner
-	switch request.Operation {
-	case "reset-settings":
-		return resetSettings(owner, request.Epoch)
-	case "pin-preview":
-		err := context.Canceled
-		mygo.RunOnMain(func() {
-			if ctx.Err() != nil || n.window.IsDestroyed() || request.Preview == nil {
-				return
-			}
-			resolved := resolveNativeSurfaceAppearance(n.preferences, n.systemDark)
-			err = openPinnedPreview(owner, request.Preview, resolved, func() {})
-		})
-		return err
-	default:
-		return fmt.Errorf("unsupported bundled operation %q", request.Operation)
-	}
 }
 
 // Run only on disposable hosted runners, with an isolated verification profile.

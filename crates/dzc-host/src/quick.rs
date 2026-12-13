@@ -1,4 +1,7 @@
 use crate::{Host, Session};
+#[cfg(target_os = "macos")]
+use dzc_platform::darwin_paste::PasteTarget as RememberedFocus;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use dzc_platform::runtime::{QueueInputTarget, RememberedFocus};
 use dzc_protocol::wire::*;
 use serde_json::Value;
@@ -64,7 +67,10 @@ impl Host {
             .as_u64()
             .ok_or(WireErrorCode::InvalidRequest)?;
         self.check_library_state(session, instance, epoch)?;
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let copy_only = dzc_platform::runtime::is_native_wayland();
+        #[cfg(target_os = "macos")]
+        let copy_only = false;
         session.require(Permission::ClipboardCopy)?;
         let peer = session.peer.as_ref().ok_or(WireErrorCode::PermissionDenied)?;
         let mut slot = session
@@ -83,6 +89,9 @@ impl Host {
                 return Err(WireErrorCode::Busy);
             }
             let can_copy = self.actions.can_copy();
+            #[cfg(target_os = "macos")]
+            let foreground_copy = false;
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
             let foreground_copy = !can_copy && copy_only
                 && dzc_platform::runtime::needs_foreground_clipboard();
             if !(can_copy || foreground_copy) {
@@ -90,7 +99,12 @@ impl Host {
             }
             let state = self.snapshot()?;
             let target = (!copy_only && self.actions.can_paste() && session.require(Permission::ClipboardPaste).is_ok())
-                .then(|| RememberedFocus::capture_window(peer).ok())
+                .then(|| {
+                    #[cfg(target_os = "macos")]
+                    { peer.pid().and_then(RememberedFocus::capture) }
+                    #[cfg(any(target_os = "linux", target_os = "windows"))]
+                    { RememberedFocus::capture_window(peer).ok() }
+                })
                 .flatten();
             if !crate::same_surface_state(&state, &self.snapshot()?) {
                 return Err(WireErrorCode::HistoryRevisionChanged);
@@ -118,7 +132,10 @@ impl Host {
             Method::DesktopQuickDismiss => {
                 let p: QuickDismissParams = serde_json::from_value(params).map_err(invalid)?;
                 if let Some(target) = ticket.target.filter(|_| p.restore) {
+                    #[cfg(any(target_os = "linux", target_os = "windows"))]
                     target.restore().map_err(|_| WireErrorCode::Unavailable)?;
+                    #[cfg(target_os = "macos")]
+                    if !target.restore() { return Err(WireErrorCode::Unavailable); }
                 }
                 Ok(serde_json::json!(OperationResult { performed: true }))
             }
@@ -134,6 +151,11 @@ impl Host {
                 if current.history_revision != p.expected_history_revision {
                     return Err(WireErrorCode::HistoryRevisionChanged);
                 }
+                #[cfg(target_os = "macos")]
+                let bound = ticket.target.map(|target| {
+                    if target.restore() { Ok(target) } else { Err(WireErrorCode::Unavailable) }
+                }).transpose()?;
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 let bound = ticket.target.as_ref().map(|target| {
                     let target = target.restore().map_err(|_| WireErrorCode::Unavailable)?;
                     QueueInputTarget::prepare(target).map_err(|_| WireErrorCode::Unavailable)
@@ -145,6 +167,7 @@ impl Host {
                     let mut request = quick_copy_params(p);
                     request.paste = false;
                     request.move_to_top = Some(false);
+                    #[cfg(any(target_os = "linux", target_os = "windows"))]
                     if ticket.foreground_copy {
                         return self.foreground_clipboard_snapshot(session, request);
                     }

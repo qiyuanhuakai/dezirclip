@@ -43,7 +43,6 @@ pub fn dispatch_export_guardian() {
 pub mod fonts;
 #[cfg(feature = "ipc")]
 pub mod ipc;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod shortcut;
 #[cfg(all(feature = "native-ocr", any(target_os = "windows", target_os = "linux")))]
 pub mod ocr;

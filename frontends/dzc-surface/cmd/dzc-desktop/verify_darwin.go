@@ -114,7 +114,32 @@ func verifyDarwinWindow(n *nativeMain) error {
 			p.window.Close()
 		}
 	})
-	return nil
+	host, err := n.library.owner.DesktopConnection(ctx)
+	if err != nil {
+		return err
+	}
+	defer host.Close()
+	selection, err := host.BeginQuickPaste(ctx, host.Hello().State)
+	if err != nil {
+		return fmt.Errorf("begin quick paste: %w", err)
+	}
+	if err := host.DismissQuickPaste(ctx, selection, false); err != nil {
+		return err
+	}
+	if err := n.shell.ShowQuickPaste(ctx); err != nil {
+		return err
+	}
+	if err := wait("quick paste panel", func() bool {
+		for _, w := range mygo.Windows() {
+			if w.Title() == "DezirClip 快速粘贴" && w.IsVisible() {
+				return true
+			}
+		}
+		return false
+	}); err != nil {
+		return err
+	}
+	return n.shell.ShowQuickPaste(ctx)
 }
 
 func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {

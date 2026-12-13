@@ -1,0 +1,192 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"strconv"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
+)
+
+// macOS keeps the tray, panel and floating previews in the signed launcher.
+// All AppKit and registration changes run on the same event thread.
+type darwinDesktop struct {
+	*nativeMain
+	panel      *quickpaste.Panel
+	settings   map[string]string
+	registered map[string]map[string]bool
+	actions    map[string]func()
+	recording  bool
+	refresh    func()
+	pinned     nativeSurfaceAppearance
+	cancel     context.CancelFunc
+}
+
+func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwinDesktop, error) {
+	owner := n.library.owner
+	read, done := context.WithTimeout(ctx, 4*time.Second)
+	settings, err := n.library.reader().CurrentPreferenceValues(read)
+	done()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	d := &darwinDesktop{nativeMain: n, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
+		settings: settings, registered: map[string]map[string]bool{}, cancel: cancel}
+	d.actions = map[string]func(){
+		mainShortcutSetting: toggle,
+		"app.search_hotkey": func() {
+			if !n.window.IsVisible() {
+				n.actions.target.Capture(ctx)
+			}
+			n.shell.requestShow(n.window, true, false, true)
+			n.showSettings, n.showEmoji = false, false
+			if n.tagLibrary != nil {
+				n.closeTagLibrary()
+			}
+			n.requestSearchFocus()
+			n.syncNativeView()
+		},
+		"app.privacy_session_hotkey": func() {
+			go func() {
+				call, stop := context.WithTimeout(ctx, 4*time.Second)
+				defer stop()
+				var state protocol.PrivacyState
+				if err := owner.DesktopCall(call, protocol.MethodPrivacyToggle, protocol.EmptyParams{}, "PrivacyState", &state); err != nil {
+					log.Printf("Privacy toggle: %v", err)
+				}
+			}()
+		},
+	}
+	d.panel.SetShortcutRecorder(d.record)
+	d.refresh = bindResidentAppearance(ctx, owner, d.panel, settings, true, func(style nativeSurfaceAppearance) {
+		d.pinned = style
+		refreshPinnedAppearance(owner, style)
+	}, d.applySettings)
+	n.shell.nativeSettingsChanged = func(settings map[string]string) {
+		if nativePopupStyleChanged(d.settings, settings) || d.settings["app.preview_opacity"] != settings["app.preview_opacity"] {
+			d.refresh()
+		}
+		d.applySettings(settings)
+	}
+	n.shell.resident.local = d.request
+	return d, nil
+}
+
+func (d *darwinDesktop) record(key string) bool {
+	if !d.recording {
+		return false
+	}
+	d.receiveShortcut(recordingEvent{Recording: true, Hotkey: key})
+	return true
+}
+
+func (d *darwinDesktop) change(key, value string, save func() error) error {
+	if d.registered[key] == nil {
+		d.registered[key] = make(map[string]bool)
+	}
+	action := d.actions[key]
+	if action == nil {
+		return errors.New("invalid bundled shortcut")
+	}
+	return changeMainHotkeys(d.registered[key], value, func(chord string) error {
+		return registerMainShortcut(chord, func() {
+			if !d.record(chord) {
+				action()
+			}
+		})
+	}, unregisterMainShortcut, save)
+}
+
+func (d *darwinDesktop) applySettings(settings map[string]string) {
+	for key := range d.actions {
+		if d.registered[key] == nil || d.settings[key] != settings[key] {
+			if err := d.change(key, settings[key], func() error { return nil }); err != nil {
+				log.Printf("Shortcut %s: %v", key, err)
+			}
+		}
+	}
+	if d.settings["app.quick_paste_hotkey"] != settings["app.quick_paste_hotkey"] || d.settings["app.quick_paste_enabled"] != settings["app.quick_paste_enabled"] {
+		if err := d.panel.RefreshShortcut(); err != nil {
+			log.Printf("Quick Paste: %v", err)
+		}
+	}
+	d.settings = settings
+}
+
+func (d *darwinDesktop) close() {
+	d.cancel()
+	for _, keys := range d.registered {
+		for key := range keys {
+			unregisterMainShortcut(key)
+		}
+	}
+}
+
+// A direct dispatch here also keeps clipboard bodies and file paths off stdout.
+func (d *darwinDesktop) request(ctx context.Context, r residentRequest) error {
+	if r.Operation == "reset-settings" {
+		return resetSettings(d.library.owner, r.Epoch)
+	}
+	err := context.Canceled
+	mygo.RunOnMain(func() {
+		if ctx.Err() == nil && !d.window.IsDestroyed() {
+			err = d.handle(ctx, r)
+		}
+	})
+	return err
+}
+
+func (d *darwinDesktop) handle(ctx context.Context, r residentRequest) error {
+	owner := d.library.owner
+	switch r.Operation {
+	case "pin-preview":
+		return openPinnedPreview(owner, r.Preview, d.pinned, func() {})
+	case "show-quick-paste":
+		d.panel.ShowDesktop()
+		return nil
+	case "recording":
+		d.recording = !r.Disabled
+		return nil
+	case "test-hotkey":
+		return testNativeHotkey(r.Hotkey)
+	case "main-hotkeys":
+		if r.Instance != "" && owner.Hello().State.ServiceInstanceId != r.Instance {
+			return errors.New("MainShortcutHostChanged")
+		}
+		return d.change(mainShortcutSetting, r.Hotkey, func() error {
+			return persistMainHotkeys(owner, r.Hotkey, protocol.LibraryStateParams{ServiceInstanceId: owner.Hello().State.ServiceInstanceId, ExpectedEpoch: r.Epoch})
+		})
+	case "privacy-hotkey":
+		return d.change("app.privacy_session_hotkey", r.Hotkey, func() error {
+			_, err := d.library.SetPrivacyHotkey(ctx, r.Hotkey)
+			return err
+		})
+	case "search-hotkey":
+		return d.change("app.search_hotkey", r.Hotkey, func() error {
+			return persistActionHotkey(owner, "app.search_hotkey", r.Hotkey, r.Epoch)
+		})
+	case "panel-hotkey", "native-panel":
+		settings, err := d.library.reader().CurrentPreferenceValues(ctx)
+		if err != nil {
+			return err
+		}
+		switch r.Panel {
+		case "app.quick_paste_hotkey":
+			return changeNativePanel(settings[r.Panel], r.Hotkey, func(value string) error {
+				return persistPanelHotkey(owner, r.Panel, value, r.Epoch)
+			}, d.panel.RefreshShortcut)
+		case "quick-paste":
+			const key = "app.quick_paste_enabled"
+			return changeNativePanel(settings[key] != "false", !r.Disabled, func(enabled bool) error {
+				return d.library.SetSetting(ctx, key, strconv.FormatBool(enabled), r.Epoch)
+			}, d.panel.RefreshShortcut)
+		}
+	}
+	return fmt.Errorf("unsupported bundled operation %q", r.Operation)
+}

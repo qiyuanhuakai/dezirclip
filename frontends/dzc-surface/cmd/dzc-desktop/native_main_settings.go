@@ -212,7 +212,7 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c) }},
 	}
 	if runtime.GOOS == "darwin" {
-		panes = slices.DeleteFunc(panes, func(p nativeSettingsPane) bool { return p.ID == "applications" || p.ID == "tools" })
+		panes = slices.DeleteFunc(panes, func(p nativeSettingsPane) bool { return p.ID == "applications" })
 	}
 	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
 		n.settingsAccordion(c, panes)
@@ -493,6 +493,8 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 	n.booleanSettings(c, nativeBooleanSetting{protocol.SettingCaptureFiles, n.text(protocol.SettingCaptureFilesLabel, "Capture copied files"), protocol.SettingCaptureFilesSeedDefault})
 	n.booleanSettingWithHelp(c, "app.capture_rich_text", n.text("capture_rich_text"), n.text("capture_rich_text_hint"), false)
 	if runtime.GOOS == "darwin" {
+		n.globalShortcutSettings(c)
+		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
 		n.aboutValue(c, n.text("paste_method"), "⌘V")
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
@@ -589,6 +591,10 @@ func (n *nativeMain) settingsHelpLabel(label string) string {
 var nativeQuickPasteLayout = protocol.QuickPasteLayoutSetting()
 
 func (n *nativeMain) toolsSettings(c *ui.Context) {
+	if runtime.GOOS == "darwin" {
+		n.quickPasteSettings(c)
+		return
+	}
 	n.settingsForm().Row(c, patterns.FormRowOptions{}).Style(s.MinHeight(34), s.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().Label(c, n.text("capture_settings")).Style(s.Wrap(true))
 	})
@@ -708,7 +714,7 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 			hint := strings.ReplaceAll(n.text("wayland_quick_paste_launcher"), "{command}", "dezirclip-mygo --"+quickPasteActivation)
 			ui.Text(hint).Key("quick-paste-launcher").Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1))
 		})
-		if platform.NativeWayland() {
+		if platform.NativeWayland() || runtime.GOOS == "darwin" {
 			n.settingsForm().Actions(c, func() {
 				unavailable := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable("app.quick_paste_enabled") })
 				n.settingsForm().Action(c, n.text("open_quick_paste"), nil, unavailable.Peek()).Key("open-quick-paste").

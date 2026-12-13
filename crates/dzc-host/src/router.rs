@@ -393,7 +393,6 @@ impl Host {
         if can(Permission::ClipboardPaste) && self.actions.can_copy() && self.actions.can_paste() { methods.push("surface.paste"); }
         if can(Permission::PrivacyWrite) {
             methods.extend(["privacy.set", "privacy.toggle"]);
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             methods.extend(["privacy.hotkey.get", "privacy.hotkey.set"]);
         }
         if can(Permission::DesktopHistory) && session.role() == ClientRole::Desktop {
@@ -416,11 +415,8 @@ impl Host {
             if session.extended_methods {
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.recording");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.main.set");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.panel.set");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.hotkey.action.set");
                 methods.push("desktop.settings.view.set");
                 if can(Permission::PrivacyWrite) { methods.push("desktop.settings.reset"); }
@@ -467,6 +463,9 @@ impl Host {
                 #[cfg(target_os = "macos")]
                 if self.actions.can_copy() {
                     methods.push("desktop.window.emoji");
+                    if session.peer.is_some() && can(Permission::ClipboardCopy) {
+                        methods.extend(["desktop.quick.begin", "desktop.quick.dismiss", "desktop.quick.paste"]);
+                    }
                     if can(Permission::ClipboardPaste) && self.actions.can_paste() {
                         methods.extend(["desktop.window.target", "desktop.window.paste"]);
                     }
@@ -677,16 +676,17 @@ impl Host {
                 self.synchronize_privacy()?;
                 result("PrivacyState", self.privacy_state()?)
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::PrivacyHotkeyGet => {
                 session.require(Permission::PrivacyWrite)?;
                 result("PrivacyHotkey", PrivacyHotkey { hotkey: self.history.privacy().hotkey().map_err(privacy_error)? })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::PrivacyHotkeySet => {
                 session.require(Permission::PrivacyWrite)?;
                 let request: PrivacyHotkey = params(request.params)?;
+                #[cfg(any(target_os = "linux", target_os = "windows"))]
                 let hotkey = self.hotkey.lock().map_err(unavailable)?.as_mut().ok_or(WireErrorCode::Unavailable)?.set(&request.hotkey)?;
+                #[cfg(target_os = "macos")]
+                let hotkey = self.save_bundled_privacy_hotkey(&request.hotkey)?;
                 result("PrivacyHotkey", PrivacyHotkey { hotkey })
             }
             Method::DesktopHistoryPage | Method::DesktopHistoryGet | Method::DesktopSnapshotRead => self.desktop(session, request.method, request.params),
@@ -814,7 +814,6 @@ impl Host {
                 self.recording.set(session.id(), input.enabled)?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHotkeyMainSet => {
                 let input: MainHotkeyParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -833,7 +832,6 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("view_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHotkeyPanelSet => {
                 let input: PanelHotkeyParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -852,7 +850,6 @@ impl Host {
                 self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some("view_settings_changed".into()) })?;
                 result("OperationResult", OperationResult { performed: true })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHotkeyActionSet => {
                 let input: ActionHotkeyParams = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;
@@ -929,7 +926,6 @@ impl Host {
                 let (enabled, hotkey, layout, full, half) = self.history.quick_preferences().map_err(unavailable)?;
                 result("QuickPreferences", QuickPreferences { enabled, hotkey, layout: Some(if layout == "ring" { layout } else { "list".into() }), full_sectors: Some(full), half_sectors: Some(half) })
             }
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopQuickBegin | Method::DesktopQuickDismiss | Method::DesktopQuickPaste | Method::DesktopQuickOffer => self.quick_request(session, request.method, request.params),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopPasteTarget | Method::DesktopQueueGet | Method::DesktopQueueStatus | Method::DesktopQueueSet |

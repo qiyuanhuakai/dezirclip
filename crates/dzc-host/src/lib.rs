@@ -13,9 +13,9 @@ mod client;
 mod work;
 mod desktop;
 mod library;
+mod shortcut_settings;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod paste_queue;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod quick;
 mod backup;
 mod tools;

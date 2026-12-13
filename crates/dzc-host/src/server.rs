@@ -116,7 +116,6 @@ async fn requests(host: Arc<Host>, session: Session, mut stream: Stream, state: 
     let session = Arc::new(session);
     loop {
         let timeout = Duration::from_secs(30);
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         let timeout = if session.quick.active() { crate::quick::TIMEOUT } else { timeout };
         #[cfg(all(feature = "native-screen", any(target_os = "linux", target_os = "windows")))]
         let timeout = if host.screen.owns(session.id()) { crate::screen::SELECTION_TIMEOUT } else { timeout };
