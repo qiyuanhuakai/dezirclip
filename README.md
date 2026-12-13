@@ -79,7 +79,7 @@ Both editions run on X11 and native Wayland. Some Wayland features depend on you
 | Background capture | Requires Data Control from the compositor. Otherwise, capture manually while DezirClip has focus. |
 | Global shortcuts and screenshots | Require the corresponding desktop portals. If the shortcut portal is unavailable, follow the instructions in Settings to bind a desktop command. |
 | Edge docking and half rings | Require Layer Shell support from the compositor. |
-| Quick Paste | Selecting an item copies it to the clipboard. Paste manually if the destination app cannot receive automatic paste. |
+| Quick Paste | Requires a recognizable destination editor. If DezirClip reports that it copied your item, paste it manually. |
 
 [Full Wayland compatibility notes](./docs/wayland-experimental.md)
 
@@ -91,6 +91,18 @@ Both editions run on X11 and native Wayland. Some Wayland features depend on you
 4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.
 
 [Custom themes](./docs/THEMES.md) · [Privacy and data safety](./docs/data-safety.md)
+
+### Choose how to paste
+
+Open **Settings → Clipboard → Paste Scheme**. The default, **Auto**, chooses one action based on the app, content, and available permissions. If delivery is uncertain, check the destination before trying again. DezirClip will not send a second paste.
+
+- **Paste with shortcut** writes to the clipboard and sends the system shortcut or your own key combination. Press Enter to save a custom shortcut.
+- **Text insertion** sends plain text directly to the editor and leaves the clipboard intact. Choose simulated typing to adjust the delay between keystrokes. Images, files, and formatted text still use the clipboard.
+- **Special paste** invokes a paste action supported by the destination. Available choices depend on desktop capabilities and permissions.
+
+For an app override, choose a scheme, type the executable name or macOS bundle ID (such as `notepad.exe` or `com.apple.TextEdit`) in **Save for an app**, and press Enter. Then switch back to your usual scheme. Previous Game Mode settings migrate to simulated typing.
+
+On macOS, enable **Settings → General Settings → Release renderer on idle** and choose a delay of 5–3600 seconds. The menu bar, shortcuts, and clipboard capture stay active. DezirClip rebuilds the main window the next time you show it.
 
 ### Updates
 

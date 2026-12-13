@@ -361,12 +361,20 @@ pub async fn copy_to_clipboard(
     }
     #[cfg(not(target_os = "linux"))]
     let _ = (window, foreground_source_id);
-    let paste_target = capture_paste_target(paste)?;
+    // Only an unavailable destination *before* dispatch can downgrade the
+    // original intent. Do not retry a changed target or an uncertain send.
+    let (paste_target, manual) = match capture_paste_target(paste) {
+        Ok(target) => (target, false),
+        Err(AppError::Internal(reason)) if paste && reason == "SurfaceTargetUnavailable" => (None, true),
+        Err(error) => return Err(error),
+    };
     copy_to_clipboard_bound(
-        app_handle, state, content, content_type, paste, id, delete_after_use,
-        paste_with_format, move_to_top, paste_image_as_base64, expected_privacy_epoch,
-        derived_from_id, expected_host_instance_id, paste_target,
-    ).await
+        app_handle, state, content, content_type, paste && !manual, id, delete_after_use && !manual,
+        paste_with_format, if manual { Some(false) } else { move_to_top },
+        paste_image_as_base64, expected_privacy_epoch, derived_from_id, expected_host_instance_id, paste_target,
+    ).await?;
+    if manual { return Err(AppError::Validation("ManualPasteRequired".into())); }
+    Ok(())
 }
 
 pub(crate) async fn copy_to_clipboard_bound(
@@ -530,11 +538,11 @@ pub(crate) async fn copy_to_clipboard_bound(
     #[cfg(target_os="linux")]
     let bound=if paste {
         use dzc_platform::runtime::QueueInputTarget;
-        Some(QueueInputTarget::foreground().and_then(|focus|QueueInputTarget::prepare(&focus))
-            .map_err(|error|AppError::Internal(error.to_string()))?)
+        QueueInputTarget::foreground().and_then(|focus| QueueInputTarget::prepare(&focus)).ok()
     }else{None};
     #[cfg(target_os="linux")]
-    let plan=bound.as_ref().map(|target|target.resolve(&method,kind));
+    let plan = paste.then(|| bound.as_ref().map_or(dzc_platform::paste::PastePlan::Manual,
+        |target| target.resolve(&method, kind)));
     #[cfg(target_os="windows")]
     let plan=paste_target.as_deref().map(|target|dzc_platform::windows_input::resolve(target,&method,kind));
     #[cfg(not(any(target_os="windows",target_os="linux")))]

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { transferWaylandHistorySelection } from "./copyHistorySelection";
+import { copyHistorySelection, transferWaylandHistorySelection } from "./copyHistorySelection";
 
 const command = vi.hoisted(() => vi.fn());
 vi.mock("./desktopInvoke", () => ({ invoke: command }));
@@ -14,6 +14,13 @@ const request = {
 };
 
 beforeEach(() => command.mockReset());
+
+it("reports an authorized manual copy and never replays an uncertain paste", async () => {
+  command.mockRejectedValueOnce("ManualPasteRequired").mockRejectedValueOnce(new Error("PasteDeliveryUnconfirmed"));
+  expect(await copyHistorySelection(request, t)).toBe("copied");
+  await expect(copyHistorySelection(request, t)).rejects.toThrow("PasteDeliveryUnconfirmed");
+  expect(command).toHaveBeenCalledTimes(2);
+});
 
 describe("Wayland history delivery", () => {
   it("does not copy on direct insertion or an uncertain result", async () => {
