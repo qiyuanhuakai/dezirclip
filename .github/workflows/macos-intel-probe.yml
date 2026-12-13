@@ -15,31 +15,34 @@ jobs:
           set -euo pipefail
           sw_vers
           uname -m
-          curl -fsSL https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.0-beta.13/DezirClip-MyGo_0.3.0-beta.13_universal.app.zip -o beta.zip
-          echo 'e1d6889067fbf5b86e5f0cab7be3a9052acfffb5c409a71b361ed19837162470  beta.zip' | shasum -a 256 -c
-          ditto -x -k beta.zip /Applications
-          app=/Applications/DezirClip.app
-          codesign --verify --strict --deep "$app"
-          cat > window.swift <<'SWIFT'
-          import AppKit
-          let apps = NSRunningApplication.runningApplications(withBundleIdentifier:"io.github.qiyuanhuakai.dezirclip.mygo")
-          for app in apps {
-              print("App",app.processIdentifier,"hidden",app.isHidden,"active",app.isActive)
-              for window in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String:Any]] ?? [] {
-                  if window[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier {
-                      print("window",window[kCGWindowBounds as String]!, "alpha",window[kCGWindowAlpha as String]!)
-                  }
-              }
-          }
-          SWIFT
-          swiftc window.swift -o window
-          open --stderr "$RUNNER_TEMP/errors" --stdout "$RUNNER_TEMP/out" "$app"
-          sleep 8
-          ./window
-          cat "$RUNNER_TEMP/errors" "$RUNNER_TEMP/out"
-          open "$app"
-          sleep 3
-          ./window
-          cat "$RUNNER_TEMP/errors" "$RUNNER_TEMP/out"
-          pgrep -x DezirClip
-          pgrep -f dzc-darwin-host
+          saved=$(security default-keychain -d user | awk -F '"' '{print $2}')
+          keychain="$RUNNER_TEMP/upgrade.keychain-db"
+          password=$(uuidgen)
+          security create-keychain -p "$password" "$keychain"
+          trap 'security default-keychain -d user -s "$saved"; security delete-keychain "$keychain"' EXIT
+          security unlock-keychain -p "$password" "$keychain"
+          security default-keychain -d user -s "$keychain"
+          for i in 12 13; do
+            curl -fsSL "https://github.com/qiyuanhuakai/dezirclip/releases/download/v0.3.0-beta.$i/DezirClip-MyGo_0.3.0-beta.${i}_universal.app.zip" -o "$i.zip"
+          done
+          echo 'ae9b68c9791eef0cd25bb978044f652b118d4385e714357a541d309e1f704085  12.zip' | shasum -a 256 -c
+          echo 'e1d6889067fbf5b86e5f0cab7be3a9052acfffb5c409a71b361ed19837162470  13.zip' | shasum -a 256 -c
+          python3 - <<'PY'
+          import subprocess, os, time
+          from pathlib import Path
+          app=Path('/Applications/DezirClip.app')
+          assert not app.exists()
+          profile=Path.home()/'Library/Application Support/DezirClip/profile'
+          assert not profile.exists()
+          for step,ver in enumerate([12,12,13]):
+              if app.exists(): app.rename(app.with_name('previous'+str(step)+'.app'))
+              subprocess.run(['ditto','-x','-k',str(ver)+'.zip','/Applications'],check=True)
+              with subprocess.Popen([app/'Contents/MacOS/DezirClip']) as proc:
+                  time.sleep(9)
+                  print('beta',ver,'exit',proc.poll(),flush=True)
+                  if profile.exists():
+                      for f in profile.iterdir(): print(f.name,oct(f.stat().st_mode),flush=True)
+                  if proc.poll() is None: proc.terminate()
+                  else: raise RuntimeError('launch failed')
+              time.sleep(3)
+          PY
