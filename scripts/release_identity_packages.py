@@ -143,6 +143,7 @@ def verify_universal_app(archive, version, revision):
         info = plistlib.loads(bundle.read(prefix + 'Info.plist'))
         require(info.get('CFBundleExecutable') == 'DezirClip' and info.get('CFBundlePackageType') == 'APPL'
                 and info.get('CFBundleIdentifier') == 'io.github.qiyuanhuakai.dezirclip.mygo'
+                and info.get('LSMinimumSystemVersion') == '13.0'
                 and info.get('DezirClipCoreVersion') == version and info.get('DezirClipSource') == revision,
                 'macOS app version or source differs')
         for role, path in paths.items():
@@ -155,6 +156,21 @@ def verify_universal_app(archive, version, revision):
                 cpu, _, offset, length, _ = struct.unpack_from('>5I', data, 8 + 20*i)
                 require(length >= 32 and offset + length <= len(data)
                         and struct.unpack_from('<II', data, offset) == (0xfeedfacf, cpu), 'Invalid Mach-O slice')
+                # A universal archive can otherwise silently raise the deployment
+                # target in just one of the two executable slices.
+                count, size = struct.unpack_from('<II', data, offset + 16)
+                cursor, end = offset + 32, offset + 32 + size
+                require(end <= offset + length and count <= size // 8, 'Invalid Mach-O command list')
+                versions = []
+                for _ in range(count):
+                    require(cursor + 8 <= end, 'Truncated Mach-O command')
+                    kind, width = struct.unpack_from('<II', data, cursor)
+                    require(8 <= width <= end - cursor, 'Invalid Mach-O command length')
+                    if kind == 0x32:  # LC_BUILD_VERSION
+                        require(width >= 24, 'Truncated Mach-O build version')
+                        versions.append(struct.unpack_from('<II', data, cursor + 8))
+                    cursor += width
+                require(cursor == end and versions == [(1, 13 << 16)], 'Expected macOS 13 deployment target')
                 architectures.add(cpu)
             require(architectures == {0x01000007, 0x0100000c}, 'Missing macOS architecture')
             members[role] = {'path': item.filename, 'sha256': hashlib.sha256(data).hexdigest()}

@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 )
 
@@ -61,9 +64,14 @@ func run() error {
 			return err
 		}
 		fmt.Println("verified bundled desktop session")
+		if os.Getenv("GITHUB_ACTIONS") == "true" && os.Getenv("RUNNER_ENVIRONMENT") == "github-hosted" {
+			if err := verifyDarwinHistory(ctx, &History{actions: owner}); err != nil {
+				return fmt.Errorf("bundled clipboard check: %w", err)
+			}
+		}
 	}
 	mygo.App.SetName("DezirClip")
-	verified := false
+	verified, controlsReady := false, false
 	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
 		if arg == "--verify-bundle" {
 			n.window.OnShow(func() {
@@ -122,6 +130,8 @@ func run() error {
 		const shortcut = "Command+Shift+V"
 		if err := mygo.GlobalShortcut.Register(shortcut, toggle); err != nil {
 			fmt.Fprintln(os.Stderr, "shortcut:", err)
+		} else {
+			controlsReady = true
 		}
 		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { mygo.GlobalShortcut.Unregister(shortcut); tray.Close() })
 		return arg != "--minimized"
@@ -130,7 +140,50 @@ func run() error {
 		if !verified {
 			return errors.New("MyGo window did not present history")
 		}
-		fmt.Println("verified MyGo history window")
+		if !controlsReady {
+			return errors.New("menu bar or global shortcut unavailable")
+		}
+		fmt.Println("verified MyGo history window, menu bar and shortcut registration")
 	}
 	return err
+}
+
+// Run only on disposable hosted runners, with an isolated verification profile.
+// Use the same history read and copy methods as the native window.
+func verifyDarwinHistory(ctx context.Context, h *History) error {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	put := func(text string) error {
+		cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")
+		cmd.Stdin = strings.NewReader(text)
+		return cmd.Run()
+	}
+	const sample = "DezirClip history round trip"
+	if err := put(sample); err != nil {
+		return err
+	}
+	for ctx.Err() == nil {
+		page, err := h.List(ctx, sample, 0)
+		if err != nil {
+			return err
+		}
+		if len(page.Rows) == 0 {
+			time.Sleep(150 * time.Millisecond)
+			continue
+		}
+		if err := put("replacement"); err != nil {
+			return err
+		}
+		if _, err = h.CopyEntry(ctx, protocol.DesktopCopyParams{Id: page.Rows[0].ID,
+			ServiceInstanceId: page.State.ServiceInstanceId, ExpectedEpoch: page.State.PrivacyEpoch}); err != nil {
+			return err
+		}
+		got, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
+		if err != nil || string(got) != sample {
+			return errors.New("history copy did not restore the original text")
+		}
+		fmt.Println("verified system clipboard capture, search and copy through bundled Host")
+		return nil
+	}
+	return ctx.Err()
 }

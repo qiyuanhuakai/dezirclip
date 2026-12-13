@@ -420,7 +420,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   }
   return { run_id: Number(runId), run_attempt: Number(runAttempt), workflow_id: workflow.id,
     status: run.status, conclusion: run.conclusion, asset_cutoff: dual ? Math.max(...times) : Math.min(...times),
-    ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, mac, source_acceptance: currentContract,
+    ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, ...(mac ? { mac } : {}), source_acceptance: currentContract,
       windows_candidate_gate: windowsCandidateGate, linux_runtime_gate: linuxRuntimeGate,
       ...(seal ? { seal: { id: seal.id, started_at: seal.started_at, completed_at: sealing ? null : seal.completed_at,
         ...(interruptedSeal ? { interrupted: true } : {}), ...(skippedSeal ? { skipped: true } : {}) },

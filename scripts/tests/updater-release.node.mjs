@@ -225,6 +225,10 @@ function publisherFixture(options = {}) {
       conclusion: options.running && index === jobs.length - 1 ? null : 'success',
       started_at: '2026-10-21T00:00:00Z', completed_at: '2026-10-21T01:00:00Z' }));
   }
+  if (options.mac) {
+    state.jobs.push({ ...state.jobs[0], name: 'MyGo macOS / Universal app', id: 8900 });
+    state.product.assets.push(asset(`DezirClip-MyGo_${version}_universal.app.zip`, Buffer.from('Universal app')));
+  }
   if (options.tampered) bytes.get(state.product.assets[0].id)[0] ^= 1;
   if (options.arch) {
     const job = state.jobs.find(job => job.name === 'Dual desktop release (linux-x86_64)');
@@ -553,10 +557,12 @@ function currentDualFixture(version, native = false, linux = false, options = {}
       run_id: 7001, run_attempt: 1, assets: names.map(asset => ({ id: asset.id, size: asset.size,
         name: asset.name, sha256: asset.digest.slice(7) })) };
   }
-  readbacks.desktop.archives = desktopReleaseTargets.flatMap(target =>
+  const packages = options.mac ? [...desktopReleaseTargets, 'darwin-universal'] : desktopReleaseTargets;
+  readbacks.desktop.archives = packages.flatMap(target =>
     expectedDesktopCandidateFiles(tag, target).filter(name => !name.endsWith('.sig')).map(name => ({
       name, target, sha256: readbacks.desktop.assets.find(asset => asset.name === name).sha256,
-      members: name.endsWith('.src.tar.gz') ? {} : Object.fromEntries(['desktop', 'cli', 'service'].map(role =>
+      members: name.endsWith('.src.tar.gz') ? {} : Object.fromEntries(
+        (target === 'darwin-universal' ? ['desktop', 'helper'] : ['desktop', 'cli', 'service']).map(role =>
         [role, { path: role, sha256: 'c'.repeat(64) }])),
     })));
   if (native) {
@@ -733,6 +739,7 @@ function sealFixture(options, version = '0.2.1-beta.1') {
     'windows-candidate-tauri-1', 'windows-candidate-mygo-1', 'linux-runtime-linux-x86_64-1', 'linux-runtime-linux-aarch64-1'];
   const others = [
     'release-desktop-windows-x86_64-1', 'release-desktop-windows-aarch64-1',
+    ...(options?.mac ? ['release-desktop-darwin-universal-1'] : []),
     ...desktopReleaseTargets.map(target => 'release-cli-1-' + target),
   ];
   state.artifacts.push(...[...reports, ...others].map((name, index) => ({
@@ -805,6 +812,26 @@ test('the independent sealing job freezes 40 products and reuses its original at
   assert.deepEqual(stages, ['candidate-verified', 'publish-product-requested', 'product-public-readback',
     'channel-observed', 'channel-staging-readback', 'channel-activation-requested',
     'channel-active-readback', 'channel-public-readback']);
+});
+
+test('macOS releases require the Universal app and its helper, without adding an updater target', () => {
+  const fixture = sealFixture({ mac: true }, '0.3.0-beta.11');
+  const products = fixture.state.product.assets;
+  const index = products.findIndex(asset => asset.name.endsWith('_universal.app.zip'));
+  assert.ok(index >= 0);
+  const [app] = products.splice(index, 1);
+  assert.throws(() => fixture.attach(), /45 release assets/);
+  products.splice(index, 0, app);
+  const archive = fixture.readbacks.desktop.archives.find(item => item.name === app.name);
+  const helper = archive.members.helper;
+  delete archive.members.helper;
+  assert.throws(() => fixture.attach(), /universal.app.zip/);
+  archive.members.helper = helper;
+  const identity = fixture.attach();
+  assert.equal(fixture.state.product.assets.length, 46);
+  fixture.sealSucceeded();
+  assert.equal(fixture.publish('publish-dual', identity).status, 'synchronized');
+  assert.equal(Object.keys(fixture.active('preview.json').platforms).some(key => key.startsWith('darwin')), false);
 });
 
 test('new releases seal and publish the four RPM signatures with the other verified products', () => {

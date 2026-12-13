@@ -28,7 +28,7 @@ func verifyProductionHost(directory: URL, version: String) async throws {
         let launchToFirstPage = mach_absolute_time() - launchStarted
         let launcherAtFirstPage = try DarwinProcessUsage(getpid())
         try require(initial.value.entries.isEmpty, "production helper added fixture history during startup")
-        try require(Set(read.hello.permissions) == [.historyRead, .desktopHistory, .clipboardCopy, .privacyWrite],
+        try require(Set(read.hello.permissions) == [.historyRead, .desktopHistory, .clipboardCopy, .clipboardPaste, .privacyWrite],
                     "production helper reported unexpected permissions")
         let receipt = try JSONDecoder().decode(ProductionReceipt.self, from: bootstrap)
         let control = try await productionControl(host, grant: receipt.grant)

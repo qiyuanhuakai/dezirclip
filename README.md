@@ -2,7 +2,7 @@
 
 # DezirClip
 
-DezirClip 是适用于 Windows 和 Linux 的本地剪贴板管理器，提供 **MyGo Native** 和 **Tauri** 两个桌面版本。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。
+DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Native** 和 **Tauri** 两个桌面版本，macOS 提供 **MyGo Native** 预览版。复制过的文字、图片、链接和文件可以从历史中搜索、置顶、加标签，再粘贴回正在使用的应用。
 
 [下载正式版](https://github.com/qiyuanhuakai/dezirclip/releases/latest) · [查看所有版本和预览版](https://github.com/qiyuanhuakai/dezirclip/releases) · [Linux 安装指南](./docs/LINUX_INSTALL.md) · [English](#english)
 
@@ -15,6 +15,7 @@ DezirClip 是适用于 Windows 和 Linux 的本地剪贴板管理器，提供 **
 | 下载时怎么认 | 文件名含 `MyGo`，Arch 包名为 `dezirclip-mygo-bin` | 文件名为 `DezirClip`，Arch 包名为 `dezirclip-bin` |
 | Windows | x64、ARM64 的 NSIS 安装包 | x64、ARM64 的 NSIS 安装包 |
 | Linux | x64、ARM64 的 AppImage、DEB 和 RPM | x64、ARM64 的 AppImage、DEB 和 RPM |
+| macOS | Universal 应用，含 Apple 芯片和 Intel 两种架构 | 暂未提供 |
 
 上图使用同一主题和示例数据。两个版本都可以访问当前系统用户的同一份本地剪贴板历史。选择一个适合系统环境的版本安装即可。
 
@@ -25,6 +26,7 @@ DezirClip 是适用于 Windows 和 Linux 的本地剪贴板管理器，提供 **
 | 系统 | 下载内容 | 安装方式 |
 | --- | --- | --- |
 | Windows | 对应架构的 `setup.exe` | 双击运行安装向导 |
+| macOS | `DezirClip-MyGo_<版本>_universal.app.zip` | 解压后将 `DezirClip.app` 拖入「应用程序」。更新时退出应用并替换旧版。 |
 | Debian、Ubuntu 及衍生版 | `.deb` | 用软件中心打开，或运行 `sudo apt install ./下载的文件.deb` |
 | Fedora、openSUSE 等 RPM 发行版 | `.rpm` | 用发行版的软件中心或包管理器安装 |
 | 其他兼容的 Linux 发行版 | `.AppImage` | 赋予执行权限后运行。无法挂载时检查 FUSE，或改用对应的发行版安装包。 |
@@ -40,7 +42,14 @@ DezirClip 是适用于 Windows 和 Linux 的本地剪贴板管理器，提供 **
 - **Linux Tauri** 需要 GTK 3 和 WebKitGTK 4.1。
 - **Linux MyGo Native** 在采用 MyGO `v1.0.0-beta.2` 的版本中需要 **GTK 4.14 或更高版本**。Ubuntu 22.04、Debian 12 的默认 GTK 低于这个要求。安装旧版时请查看对应版本的发布说明。
 - **发行版基线** Linux 桌面包基于 Ubuntu 24.04 构建。独立 `dzc` 的 Linux 兼容范围单独列在 CLI 安装指南中。 [独立 CLI 兼容性](./docs/dzc-standalone.md)
-- **其他平台** 当前桌面安装包覆盖 Windows 和 Linux 的 64 位 x86、ARM 架构。macOS、移动端和 32 位系统暂无安装包。
+- **macOS** 编译目标为 macOS 13 及以上。已在 macOS 26 的 Apple 芯片环境验证启动。Intel 与最低系统版本仍待实机验证。预览包使用临时签名，未经 Apple 公证，系统可能阻止打开。
+- **其他平台** 暂无移动端和 32 位系统安装包。
+
+### macOS 使用说明
+
+用菜单栏图标或 `⌘⇧V` 显示和隐藏历史窗口。关闭窗口后应用继续记录剪贴板，在菜单栏选择 **Quit DezirClip** 即可退出。
+
+自动粘贴需要「系统设置 → 隐私与安全性 → 辅助功能」授权，可从菜单栏的 **Accessibility…** 打开。未授权时可复制条目，再在目标应用中按 `⌘V`。首次使用时请留意钥匙串访问提示。当前支持文本、带纯文本的 HTML、PNG 和本地文件地址。截图、OCR、独立快速粘贴面板和应用内安装更新暂未提供。
 
 ### Linux X11 与 Wayland
 
@@ -84,6 +93,8 @@ dzc pick
 DezirClip is a local clipboard manager with two desktop editions. **MyGo Native** uses a Go-rendered interface and has `MyGo` in its download filenames. **Tauri** uses the system WebView and has standard `DezirClip` filenames. Both editions access the same local clipboard history for the current user.
 
 Choose a Windows x64 or ARM64 installer, or a Linux x64 or ARM64 AppImage, DEB, or RPM. Windows Tauri requires WebView2. Linux Tauri requires GTK 3 and WebKitGTK 4.1. Linux MyGo Native builds using MyGO `v1.0.0-beta.2` require GTK 4.14+. On Wayland, background capture, shortcuts, screenshots, and edge docking depend on the compositor and available desktop portals.
+
+On **macOS**, download `DezirClip-MyGo_<version>_universal.app.zip` and drag the extracted app to Applications. The preview targets macOS 13+ and includes Apple silicon and Intel binaries. Startup has been tested on macOS 26 on Apple silicon. The app is ad hoc signed and not notarized, so Gatekeeper may block it. Use the menu bar or `⌘⇧V` to show history. Automatic paste requires Accessibility access. Without it, copy an item and use `⌘V`. Quit the app before updating it manually.
 
 [Stable downloads](https://github.com/qiyuanhuakai/dezirclip/releases/latest) · [All releases](https://github.com/qiyuanhuakai/dezirclip/releases) · [Linux installation](./docs/LINUX_INSTALL.md)
 

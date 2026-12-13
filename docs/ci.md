@@ -35,6 +35,10 @@
 | `windows-performance` | 构建 Windows 比较用产物，对同一份产物执行功能验收和 ABBA 采样 |
 | `windows-crash` | 选择 `windows_crash_target=service-startup` 或 `surface`。只有 `surface` 可选 `windows_crash_build_profile=debug` |
 
+[MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-universal-<attempt>`。tag 发布通过同一工作流构建，桌面上传必须等它通过。应用只带 MyGo 和同包 Rust helper。独立 CLI 及自动更新清单仍覆盖 Windows 和 Linux 原有的四个目标。
+
+[打包脚本](../scripts/bundle-macos.sh) 合并 arm64 和 x86_64，先签 helper 再签应用。解压最终 ZIP 后检查签名、架构、版本和提交。macOS 26 ARM64 托管机使用临时钥匙串和临时 profile，实际启动应用，核对同包会话、偏好、历史和主窗口。剪贴板读写检查只在 GitHub 托管机用合成内容执行，同时验证从系统复制到历史、搜索和复制回系统的路径，以及菜单栏和全局快捷键注册。临时签名不能提供 Developer ID 身份或 Apple 公证。这里不覆盖 Intel 运行、macOS 13 实跑或辅助功能授权后的跨应用粘贴。
+
 Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正式 Rust helper 与 macOS 托管任务实际运行的二进制相同。随附回执记录提交、运行次数、系统版本、目标版本和每个文件的 SHA-256。复验可用 `ditto -x -k DezirClipHostProduction.zip <dir>` 解包，再用 `codesign --verify --deep --strict` 和回执核对。GitHub 已停止提供 macOS 13 托管运行器，最低版本运行证据来自实际 macOS 13 主机。 [GitHub runner 退役公告](https://github.com/actions/runner-images/issues/13046)
 
 每次手动触发只接受一个模式。Release 统一传 `mode=source-acceptance`。脚本迁移期间，`mode=auto` 继续接受一个旧专项开关。旧 `full_validation` 只在未选择专项时决定默认范围，`false` 选择 development。旧输入供已有专项调用迁移。命名模式和旧专项开关同时出现时，前置任务会拒绝请求。
@@ -136,9 +140,9 @@ React 更新命令只接受发行标签，在临时目录解析同版本 GitHub 
 
 上传后以四个为一组并发流式读回资产，逐项核对服务器资产 ID、字节数和 SHA-256。公开和同步前的独立校验继续执行。
 
-Windows x64 的安装验收在本架构的两个安装包完成后即可开始，Linux 原生验收等待两个 Linux 构建。Windows ARM64 独立构建，其产物仍须通过打包预演汇总、正式上传读回和封存。三个构建任务共用同一份步骤，保留四个目标各自的生产作业名称和 artifact 命名。 [GitHub Actions 共享工作流配置](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases)
+Windows x64 的安装验收在本架构的两个安装包完成后即可开始，Linux 原生验收等待两个 Linux 构建。Windows ARM64 独立构建，其产物仍须通过打包预演汇总、正式上传读回和封存。Windows 和 Linux 的三个构建任务共用同一份步骤，保留四个目标各自的生产作业名称和 artifact 命名。 [GitHub Actions 共享工作流配置](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#yaml-anchors-and-aliases)
 
-每个目标用一次 Cargo 构建产出 Tauri、桌面配套 CLI 和 Service，随后 Tauri 打包阶段复用已暂存的二进制，MyGo 使用相同目录。独立 CLI 下载保持原 ABI 构建边界。生产 Web bundle 的浏览器测试在源码验收执行一次。本地以同一路径构建并解包 Windows x64 NSIS 和 Linux x64 deb，两个 helper 的 SHA-256 和实际 CLI/MCP 集成通过。
+Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 CLI 和 Service，随后 Tauri 打包阶段复用已暂存的二进制，MyGo 使用相同目录。独立 CLI 下载保持原 ABI 构建边界。生产 Web bundle 的浏览器测试在源码验收执行一次。本地以同一路径构建并解包 Windows x64 NSIS 和 Linux x64 deb，两个 helper 的 SHA-256 和实际 CLI/MCP 集成通过。
 
 历史基线 `v0.2.0` 的 tag push 首次运行，从触发到公开和更新通道同步任务完成用时 18 分 09 秒。`v0.3.0-alpha.4` 第一次运行从开始到通道同步结束用时 22 分 57 秒，总耗时 22 分 58 秒。关键路径上的 Windows x64 源码验收用时 20 分 31 秒。合并 Cargo 构建后的独立源码验收首跑用时 12 分 46 秒，其中 Windows x64 用时 12 分 08 秒。正式发布和通道同步的首跑时长仍待实测。 [v0.2.0 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/45952455038) [alpha.4 发布运行](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46441824610) [后续源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/47138813537)
 
@@ -158,14 +162,15 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | MyGo rpm | x86_64/aarch64，各带 `.sig` | 4 |
 | standalone CLI | 四目标 archive，各带 `.sha256` | 8 |
 | Arch Linux x86_64 | Tauri 和 MyGo 各有一个 pacman 包和一个 AUR 配方归档 | 4 |
-| 合计 | 32 个桌面文件 + 8 个 standalone 文件 + 4 个 Arch 文件 | **44** |
+| MyGo macOS | Universal `.app.zip`，手动安装 | 1 |
+| 合计 | 33 个桌面文件 + 8 个 standalone 文件 + 4 个 Arch 文件 | **45** |
 
-含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，发布目录只接受 44 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
+含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，引入 macOS 构建前的发布目录接受 44 项产品资产。包含 macOS 构建的运行必须提供 45 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
 
 ### 在封存前保留合格的预览版草稿
 
 需要独立复核时，用标题恰为 `review-before-seal` 的附注预览标签。普通标签和稳定版仍自动发布。工作流从 GitHub 远程标签对象读首行并核对目标提交。检出步骤有时会把本地标签直接指向提交，不能用它判断附注内容。
-原工作流照常验证源码、构建、签名、上传和运行验收。只有封存与公开任务会暂停。检查原 attempt 已成功、两项确实跳过，草稿仍未公开且已上传 44 个产品资产。
+原工作流照常验证源码、构建、签名、上传和运行验收。只有封存与公开任务会暂停。检查原 attempt 已成功、两项确实跳过，草稿仍未公开且已上传 45 个产品资产（含 macOS）。
 使用 `gh workflow run release.yml --ref master -f mode=resume-dual-draft -f tag=<原标签> -f release-run-id=<原运行号> -f release-run-attempt=<原尝试号>`。原始前置失败时不得恢复。
 
 手动恢复沿用 Release 的两个双桌面入口。封存已成功时读取原凭据。如果原封存上传附件后被取消或失败，`Review interrupted release seal` 从原 attempt 下载七份成功报告，重建并读回原附件。该路径要求原源码、产品及运行验收全部成功。恢复发布器检查新复核的 job、artifact ID、摘要、时间及原附件身份，并将两次运行分别记入同步回执。证据重建使用 GET 请求。如果原 run 成功、两项发布任务都被跳过，且原源码准入、所有打包、上传读回和原生验收均成功，独立 job 可从原七份报告封存同一草稿。恢复发布前再次核对该 job 的成功状态、封存时间、资产 ID 及摘要。 [GitHub Releases API](https://docs.github.com/en/rest/releases/releases#list-releases)
@@ -225,7 +230,7 @@ Windows x64 的安装验收在本架构的两个安装包完成后即可开始�
 | Wayland 双桌面手动验收 | 可以在本机用两个桌面的可执行文件运行同一隔离脚本，也可同时运行剪贴板协议矩阵或选择其他合成器。Linux 原生截图专项验证 X11 三种色深和 Wayland 截图门户的被动探测。 [运行说明](../scripts/native-wayland-fixture/README.md) |
 | 组件和桌面验收 | [当前完成表](architecture-remaining-work.md#当前完成表2026-12-13北京时间)区分本次标签的验证、历史平台证据和本轮取消的性能对照。 |
 
-源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。当前产品目录包含 44 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
+源码准入、共享 NSIS 样件和 Windows x64 最终包验收已接入。含 macOS 的产品目录包含 45 项，还有一份 `dezirclip-candidate.json` 封存凭据。正常 tag 对 Windows ARM64 产物执行交叉构建与静态校验。
 
 手动 `replay-windows-arm64` 使用托管 ARM64 Windows 重放两套公开签名安装包从
 `v0.2.0` 到 `v0.3.0-alpha.6` 的安装、升级、启动、重装和卸载，并核对旧数据。
