@@ -6,6 +6,8 @@ use serde_json::Value;
 use std::{collections::VecDeque, path::PathBuf, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 pub trait PreparedPaste: Send {
+    #[cfg(target_os="windows")]
+    fn target(&self)->Option<&dzc_platform::runtime::WindowsBoundPaste>{None}
     fn send(&self) -> Result<(), WireErrorCode>;
 }
 pub trait HostActions: Send + Sync {
@@ -603,7 +605,15 @@ impl Host {
         let now = now_ms()?;
         match request.method {
             Method::Hello => Err(WireErrorCode::InvalidRequest),
-            Method::Capabilities | Method::SurfaceCapabilities => result("CapabilityReport", self.capabilities(session)),
+            Method::Capabilities | Method::SurfaceCapabilities => {
+                let mut report=self.capabilities(session);
+                if session.role()==ClientRole::Desktop {
+                    if let Some(platform)=report.platform.as_object_mut() {
+                        platform.insert("paste_options".into(),serde_json::json!(dzc_platform::paste::capabilities()));
+                    }
+                }
+                result("CapabilityReport",report)
+            },
             Method::Health => result("RuntimeState", self.snapshot()?),
             Method::ServiceStatus => {
                 let before = self.session.revision().map_err(unavailable)?;

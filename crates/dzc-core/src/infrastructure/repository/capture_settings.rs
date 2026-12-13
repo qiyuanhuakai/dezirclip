@@ -216,7 +216,7 @@ impl SqliteClipboardRepository {
             .collect::<Result<_,_>>().map_err(database)?;
         Ok((values.get("app.sequential_mode").is_some_and(|s| s == "true"),
             values.get("app.delete_after_paste").is_some_and(|s| s == "true"),
-            values.get("app.paste_method").cloned().unwrap_or_else(|| "shift_insert".into())))
+            values.get("app.paste_method").cloned().unwrap_or_else(|| "auto".into())))
     }
 
     pub(crate) fn reserved_shortcuts(&self) -> CoreResult<Vec<String>> {

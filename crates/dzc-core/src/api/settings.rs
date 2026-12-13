@@ -167,7 +167,7 @@ impl HistoryService {
     pub fn update_queue_setting(&self, key: &str, value: &str, epoch: u64) -> CoreResult<()> {
         let valid = match key {
             "app.sequential_mode" | "app.delete_after_paste" | "app.move_to_top_after_paste" => matches!(value, "true" | "false"),
-            "app.paste_method" => matches!(value, "shift_insert" | "ctrl_v" | "game_mode"),
+            "app.paste_method" => crate::paste::valid(value),
             _ => false,
         };
         if !valid { return Err(super::CoreError::validation("QueueSettingsInvalid")); }

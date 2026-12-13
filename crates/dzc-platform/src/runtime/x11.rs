@@ -266,10 +266,9 @@ fn default_behavior(map: &xkb::GetMapReply, keycode: u8) -> bool {
     })
 }
 
-fn select_paste_keys(map: &xkb::GetMapReply, shift_insert: bool) -> Option<(u8, u8)> {
+fn select_paste_keys(map: &xkb::GetMapReply, shift_insert: bool, key_symbol:u32) -> Option<(u8, u8)> {
     use x11rb::protocol::xproto::ModMask;
     let modifier_mask = u16::from(if shift_insert { ModMask::SHIFT } else { ModMask::CONTROL });
-    let key_symbol = if shift_insert { 0xff63 } else { 0x76 };
     let modifier_symbols = if shift_insert { [0xffe1, 0xffe2] } else { [0xffe3, 0xffe4] };
     let mut control = None;
     let mut v = None;
@@ -316,8 +315,8 @@ fn select_paste_keys(map: &xkb::GetMapReply, shift_insert: bool) -> Option<(u8, 
 }
 
 fn paste_keys(
-    conn: &x11rb::rust_connection::RustConnection, shift_insert: bool,
-) -> Result<(u8, u8), UnsupportedReason> {
+    conn: &x11rb::rust_connection::RustConnection, chord:&str,
+) -> Result<Vec<u8>, UnsupportedReason> {
     let missing = UnsupportedReason::ExtensionUnavailable;
     let unsafe_state = UnsupportedReason::BackendUnavailable;
     conn.xtest_get_version(2, 2)
@@ -386,12 +385,24 @@ fn paste_keys(
         .map_err(|_| missing)?
         .reply()
         .map_err(|_| missing)?;
-    let keys = select_paste_keys(&map, shift_insert).ok_or(unsafe_state)?;
+    let (mods,name)=chord.rsplit_once('+').unwrap_or(("",chord));
+    let sym=match name {
+        "insert"=>0xff63,"return"=>0xff0d,"tab"=>0xff09,"space"=>32,
+        _ if name.len()==1=>u32::from(name.as_bytes()[0]),
+        _=>return Err(unsafe_state),
+    };
+    // A printable key uses its level-zero mapping, even for a shifted chord.
+    let (ctrl,key)=select_paste_keys(&map,false,sym).ok_or(unsafe_state)?;
+    let mut keys=Vec::new();
+    if matches!(mods,"ctrl"|"ctrl+shift"){keys.push(ctrl)}
+    if matches!(mods,"shift"|"ctrl+shift"){keys.push(select_paste_keys(&map,true,0xff63).ok_or(unsafe_state)?.0)}
+    if !matches!(mods,""|"shift"|"ctrl"|"ctrl+shift"){return Err(unsafe_state)}
+    keys.push(key);
     idle_keyboard(conn).map_err(|_| unsafe_state)?;
     Ok(keys)
 }
 pub fn paste_probe() -> CapabilityState {
-    let result = connection().and_then(|(conn, _)| paste_keys(&conn, false));
+    let result = connection().and_then(|(conn, _)| paste_keys(&conn, "ctrl+v"));
     match result {
         Ok(_) => CapabilityState::available("x11-xtest", false),
         Err(reason) => CapabilityState::unsupported("x11-xtest", reason),
@@ -414,16 +425,75 @@ pub(super) fn checked_focus(conn: &x11rb::rust_connection::RustConnection) -> Pl
 }
 
 pub fn paste() -> PlatformResult<()> {
-    paste_chord(None, false, || true)
+    paste_chord(None, "ctrl+v", || true)
 }
 
 pub fn paste_queue_bound(focus: u32, method: &str, kind: &str, current: impl Fn() -> bool) -> PlatformResult<()> {
     if super::is_native_wayland() { return Err(PlatformError::failed(Capability::AutoPaste)); }
-    let shift_insert = method != "ctrl_v" && matches!(kind, "text" | "code" | "url" | "rich_text");
-    paste_chord(Some(focus), shift_insert, current)
+    let chord=match method {
+        "ctrl_v"=>"ctrl+v".into(),
+        "ctrl_shift_v"=>"ctrl+shift+v".into(),
+        "shift_insert" if matches!(kind,"text"|"code"|"url"|"rich_text")=>"shift+insert".into(),
+        "shift_insert"=>"ctrl+v".into(),
+        _=>method.strip_prefix("custom:").ok_or_else(||PlatformError::failed(Capability::AutoPaste))?.to_ascii_lowercase(),
+    };
+    paste_chord(Some(focus), &chord, current)
 }
 
-fn paste_chord(focus: Option<u32>, shift_insert: bool, current: impl Fn() -> bool) -> PlatformResult<()> {
+#[cfg(feature="ipc")]
+fn focus_pid(focus:u32)->Option<u32>{
+    let (conn,_)=connection().ok()?;
+    if checked_focus(&conn).ok()?!=focus{return None}
+    local_client_pid(&conn,focus)
+}
+
+#[cfg(feature="ipc")]
+pub(super) fn resolve(focus:u32,setting:&str,kind:&str)->crate::paste::PastePlan{
+    let exe=focus_pid(focus).and_then(|pid|std::fs::read_link(format!("/proc/{pid}/exe")).ok());
+    let name=exe.as_deref().and_then(|p|p.file_name()).and_then(|s|s.to_str()).unwrap_or_default();
+    let mut caps=vec!["shortcut","keyboard"];
+    let raw=dzc_core::paste::for_app(setting,name);
+    if matches!(raw,"direct"|"text_insert"|"special") && super::WaylandPasteTarget::available(){caps.extend(["direct","special"])}
+    crate::paste::PasteResolver::resolve(setting,name,kind,&caps)
+}
+
+#[cfg(feature="ipc")]
+pub(super) fn send_plan(focus:u32,method:&str,text:Option<&str>,kind:&str,current:impl Fn()->bool)->PlatformResult<()>{
+    let error=||PlatformError::failed(Capability::AutoPaste);
+    if matches!(method,"direct"|"special"){
+        let pid=focus_pid(focus).ok_or_else(error)?;
+        let editor=super::WaylandPasteTarget::capture_editor(std::process::id()).filter(|e|e.pid()==Some(pid)).ok_or_else(error)?;
+        let valid=||current() && focus_pid(focus)==Some(pid);
+        if method=="special"{return editor.paste(valid)}
+        return match editor.insert_text(text.ok_or_else(error)?,valid){
+            super::TextDelivery::Inserted=>Ok(()),_=>Err(error()),
+        };
+    }
+    if let Some(ms)=method.strip_prefix("keyboard:").and_then(|s|s.parse::<u64>().ok()){
+        let text=text.ok_or_else(error)?;
+        let chord=|c:char|match c{
+            ' '=>"space".into(),'\n'=>"return".into(),'\t'=>"tab".into(),
+            'A'..='Z'=>format!("shift+{}",c.to_ascii_lowercase()),
+            _=>c.to_string(),
+        };
+        // Validate the entire layout before emitting even the first character.
+        // Never remap the user's keyboard or alter PRIMARY.
+        let (conn,_)=connection().map_err(|_|error())?;
+        let mut seen=std::collections::HashSet::new();
+        for c in text.chars().filter(|c|*c!='\r'){
+            if !c.is_ascii_alphanumeric() && !matches!(c,' '|'\n'|'\t'){return Err(error())}
+            if seen.insert(c){paste_keys(&conn,&chord(c)).map_err(|_|error())?;}
+        }
+        for c in text.chars().filter(|c|*c!='\r'){
+            paste_chord(Some(focus),&chord(c),&current)?;
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+        return Ok(())
+    }
+    paste_queue_bound(focus,method,kind,current)
+}
+
+fn paste_chord(focus: Option<u32>, chord:&str, current: impl Fn() -> bool) -> PlatformResult<()> {
     let (conn, _) =
         connection().map_err(|reason| PlatformError::unsupported(Capability::AutoPaste, reason))?;
     // Validation may read SQLite. Complete it before locking the shared X server.
@@ -436,11 +506,11 @@ fn paste_chord(focus: Option<u32>, shift_insert: bool, current: impl Fn() -> boo
         if let Some(expected) = focus {
             if checked_focus(&conn)? != expected { return Err(PlatformError::failed(Capability::AutoPaste)); }
         }
-        let (control, v) = paste_keys(&conn, shift_insert)
+        let keys = paste_keys(&conn, chord)
             .map_err(|reason| PlatformError::unsupported(Capability::AutoPaste, reason))?;
         let mut requests = Vec::new();
         let mut failed = false;
-        for (kind, key) in [(2, control), (2, v), (3, v), (3, control)] {
+        for (kind,key) in keys.iter().map(|&key|(2,key)).chain(keys.iter().rev().map(|&key|(3,key))) {
             match conn.xtest_fake_input(kind, key, 0, 0, 0, 0, 0) {
                 Ok(request) => requests.push((kind, key, request)),
                 Err(_) => {

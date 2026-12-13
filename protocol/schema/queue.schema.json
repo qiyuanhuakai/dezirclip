@@ -61,7 +61,7 @@
         },
         "paste_method": {
           "type": "string",
-          "maxLength": 64
+          "maxLength": 4096
         }
       },
       "required": [
@@ -246,7 +246,7 @@
         },
         "value": {
           "type": "string",
-          "maxLength": 64
+          "maxLength": 4096
         }
       },
       "required": [

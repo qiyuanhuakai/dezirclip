@@ -399,9 +399,10 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         [],
     )?;
 
-    // Paste method setting: "shift_insert" (default) or "ctrl_v"
+    // Preserve explicit shortcuts and migrate the old keyboard mode without elevation.
+    conn.execute("UPDATE settings SET value='keyboard:10' WHERE key='app.paste_method' AND value='game_mode'", [])?;
     conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.paste_method', 'shift_insert')",
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.paste_method', 'auto')",
         [],
     )?;
 

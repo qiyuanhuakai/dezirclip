@@ -1,5 +1,6 @@
 //! Shared business APIs. Native operations are supplied through small runtime ports.
 pub mod api;
+pub mod paste;
 pub mod domain;
 pub mod ports;
 pub mod media_preview;

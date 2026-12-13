@@ -213,6 +213,11 @@ impl Host {
 
     pub(crate) fn commit_generated_copy(&self, body: GeneratedBody, source_app: &str, timestamp: i64,
         ticket: Option<CaptureTicket>, permit: &PrivacyReadPermit) -> Result<bool, WireErrorCode> {
+        self.commit_generated_action(body,source_app,timestamp,ticket,permit,true)
+    }
+
+    pub(crate) fn commit_generated_action(&self, body: GeneratedBody, source_app: &str, timestamp: i64,
+        ticket: Option<CaptureTicket>, permit: &PrivacyReadPermit, write:bool) -> Result<bool, WireErrorCode> {
         let payload = self.generated_copy_payload(&body, source_app, timestamp, permit)?;
         let mut recorded = false;
         if self.capture_owner.load(std::sync::atomic::Ordering::Acquire) {
@@ -222,7 +227,7 @@ impl Host {
             }
         }
         self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(crate::router::privacy_error)?;
-        self.copy_payload(payload)?;
+        if write {self.copy_payload(payload)?;}
         Ok(recorded)
     }
     fn check_upload(&self,upload:&Upload,now:i64)->Result<(),WireErrorCode> {

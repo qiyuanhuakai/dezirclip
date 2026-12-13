@@ -93,3 +93,44 @@ char *dzc_application_catalog(bool defaults) {
     }
     return NULL;
 }
+
+#import <ApplicationServices/ApplicationServices.h>
+
+static id attribute(AXUIElementRef node, CFStringRef key) {
+    CFTypeRef value = NULL;
+    if (!node || AXUIElementCopyAttributeValue(node,key,&value) != kAXErrorSuccess) return nil;
+    return CFBridgingRelease(value);
+}
+
+// Operate on the captured external app only. Never traverse arbitrary windows
+// or choose a translated menu label that could refer to a different command.
+bool dzc_ax_paste(pid_t pid, const uint8_t *bytes, size_t length) {
+    @autoreleasepool {
+        if (!AXIsProcessTrusted() || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
+        id app = CFBridgingRelease(AXUIElementCreateApplication(pid));
+        AXUIElementRef root = (__bridge AXUIElementRef)app;
+        if (!root) return false;
+        AXUIElementSetMessagingTimeout(root, 0.3);
+        if (bytes) {
+            id field = attribute(root, kAXFocusedUIElementAttribute);
+            NSString *text = [[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding];
+            if (!field || !text || NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
+            return AXUIElementSetAttributeValue((__bridge AXUIElementRef)field,kAXSelectedTextAttribute,(__bridge CFStringRef)text)==kAXErrorSuccess;
+        }
+        id bar = attribute(root,kAXMenuBarAttribute);
+        for (id top in attribute((__bridge AXUIElementRef)bar,kAXChildrenAttribute)) {
+            for (id menu in attribute((__bridge AXUIElementRef)top,kAXChildrenAttribute)) {
+                for (id item in attribute((__bridge AXUIElementRef)menu,kAXChildrenAttribute)) {
+                    AXUIElementRef entry = (__bridge AXUIElementRef)item;
+                    NSString *key = attribute(entry,kAXMenuItemCmdCharAttribute);
+                    NSNumber *mods = attribute(entry,kAXMenuItemCmdModifiersAttribute);
+                    if (![[key lowercaseString] isEqualToString:@"v"] || !mods || mods.intValue!=0 ||
+                        ![attribute(entry,kAXEnabledAttribute) boolValue]) continue;
+                    if (NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier != pid) return false;
+                    return AXUIElementPerformAction(entry,kAXPressAction)==kAXErrorSuccess;
+                }
+            }
+        }
+        return false;
+    }
+}

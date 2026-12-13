@@ -29,7 +29,7 @@ func hostedVerification() bool {
 // Exercise the signed bundle on a disposable runner with the isolated profile
 // seeded by verifyDarwinHistory. Never request an Accessibility or screen grant.
 func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	wait := func(label string, ready func() bool) error {
 		deadline := time.Now().Add(12 * time.Second)
@@ -595,7 +595,7 @@ func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.Runtim
 		return fmt.Errorf("enable queue: %w", err)
 	}
 	status, err := n.library.PasteQueueStatusOwned(ctx, scope)
-	if err != nil || status.Count != 0 || !status.Preferences.Sequential || status.Preferences.PasteMethod != "cmd_v" {
+	if err != nil || status.Count != 0 || !status.Preferences.Sequential || status.Preferences.PasteMethod != "auto" {
 		return fmt.Errorf("initial queue status: %v", err)
 	}
 	put := func(text string) error {

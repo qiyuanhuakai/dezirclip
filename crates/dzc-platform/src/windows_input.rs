@@ -50,7 +50,67 @@ pub trait InputTarget {
     fn windows_identity_current(&self) -> bool;
 }
 
+// Keep target identification and same-process control checks in the platform adapter.
+fn focused_control(target: &dyn InputTarget) -> Option<(HWND,String)> {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    if !target.is_current(){return None}
+    unsafe {
+        let mut pid=0;
+        let tid=GetWindowThreadProcessId(target.windows_handle(),Some(&mut pid));
+        let mut gui=GUITHREADINFO{cbSize:std::mem::size_of::<GUITHREADINFO>() as u32,..Default::default()};
+        GetGUIThreadInfo(tid,&mut gui).ok()?;
+        let hwnd=gui.hwndFocus;
+        let mut owner=0;
+        if hwnd.0.is_null() || GetWindowThreadProcessId(hwnd,Some(&mut owner))!=tid || owner!=pid ||
+            GetAncestor(hwnd,GA_ROOT)!=GetAncestor(target.windows_handle(),GA_ROOT) {return None}
+        let mut class=[0u16;256];
+        let n=GetClassNameW(hwnd,&mut class);
+        Some((hwnd,String::from_utf16_lossy(&class[..n as usize]).to_ascii_lowercase()))
+    }
+}
+
+pub fn resolve(target:&dyn InputTarget,setting:&str,kind:&str)->crate::paste::PastePlan {
+    use windows::Win32::System::Threading::*;
+    use windows::core::PWSTR;
+    let name=unsafe{
+        let mut pid=0;
+        GetWindowThreadProcessId(target.windows_handle(),Some(&mut pid));
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,false,pid).ok().and_then(|handle|{
+            let mut buffer=[0u16;1024];
+            let mut len=buffer.len() as u32;
+            let result=QueryFullProcessImageNameW(handle,PROCESS_NAME_WIN32,PWSTR(buffer.as_mut_ptr()),&mut len);
+            let _=windows::Win32::Foundation::CloseHandle(handle);
+            result.ok().map(|_|String::from_utf16_lossy(&buffer[..len as usize]))
+        }).unwrap_or_default()
+    };
+    let mut caps=vec!["shortcut","keyboard"];
+    if let Some((_,class))=focused_control(target){
+        caps.push("special");
+        if class=="edit" || class.starts_with("richedit"){caps.push("direct")}
+        if matches!(class.as_str(),"unitywndclass"|"unrealwindow"|"glfw30"){caps.push("keyboard_preferred")}
+    }
+    crate::paste::PasteResolver::resolve(setting,name.rsplit('\\').next().unwrap_or_default(),kind,&caps)
+}
+
+fn send_control(target:&dyn InputTarget,method:&str,content:Option<&str>)->Result<(),String>{
+    use windows::Win32::{Foundation::{WPARAM,LPARAM},UI::WindowsAndMessaging::*};
+    let failed=||"Paste control unavailable".to_owned();
+    let (hwnd,class)=focused_control(target).ok_or_else(failed)?;
+    let mut buffer=Vec::new();
+    let (message,w,l)=if method=="direct"{
+        if class!="edit" && !class.starts_with("richedit"){return Err(failed())}
+        let text=content.filter(|s|!s.contains('\0')).ok_or_else(failed)?;
+        buffer.extend(text.encode_utf16().chain([0]));
+        (0x00c2,WPARAM(1),LPARAM(buffer.as_ptr() as isize)) // EM_REPLACESEL
+    }else{(0x0302,WPARAM(0),LPARAM(0))}; // WM_PASTE
+    if focused_control(target).map(|v|v.0)!=Some(hwnd){return Err(failed())}
+    let result=unsafe{SendMessageTimeoutW(hwnd,message,w,l,SMTO_ABORTIFHUNG|SMTO_ERRORONEXIT,1000,None)};
+    if result.0==0 {Err("Paste delivery unconfirmed".into())}else{Ok(())}
+}
+
 pub fn send_paste(target: &dyn InputTarget, method: &str, content: Option<&str>, content_type: Option<&str>) -> Result<(), String> {
+    if matches!(method,"direct"|"special"){return send_control(target,method,content)}
+    if method=="manual"{return Err("ManualPasteRequired".into())}
     let mut driver = NativeInput { target, text_context: None, scan_codes: Vec::new() };
     paste_input::send_paste(&mut driver, method, content, content_type).map_err(|error| error.to_string())
 }

@@ -61,9 +61,10 @@ impl<D: InputDriver> Attempt<'_, D> {
         self.driver.pause(up_ms);
         Ok(())
     }
-    fn text(&mut self, text: &str) -> Result<(), PasteError> {
+    fn text(&mut self, text: &str, delay:Option<u64>) -> Result<(), PasteError> {
         let length = text.chars().count();
         let (down, up) = if length > 800 { (2, 2) } else if length > 200 { (4, 4) } else { (10, 10) };
+        let (down,up)=delay.map(|ms|(ms/2,ms-ms/2)).unwrap_or((down,up));
         for unit in text.encode_utf16() {
             match unit {
                 13 => (),
@@ -77,7 +78,22 @@ impl<D: InputDriver> Attempt<'_, D> {
         self.send(&[LEFT_WIN, RIGHT_WIN, ALT, SHIFT, CONTROL].map(|key| Input::new(key, Encoding::Virtual, true)))?;
         self.driver.pause(50);
         let method = if method == "game_mode" && !matches!(content_type, Some("text" | "code" | "url" | "rich_text")) { "ctrl_v" } else { method };
-        if method == "ctrl_v" {
+        if let Some(ms)=method.strip_prefix("keyboard:").and_then(|v|v.parse::<u64>().ok()) {
+            let text=content.ok_or(PasteError::ForegroundChanged)?;
+            if !self.driver.same_target() || !self.driver.begin_text(){return Err(PasteError::ForegroundChanged)}
+            let result=self.text(text,Some(ms));
+            self.driver.end_text();
+            result
+        } else if method=="ctrl_shift_v" || method.starts_with("custom:") {
+            let chord=method.strip_prefix("custom:").unwrap_or("Ctrl+Shift+V").to_ascii_uppercase();
+            let (mods,key)=chord.rsplit_once('+').ok_or(PasteError::ForegroundChanged)?;
+            let modifiers=mods.split('+').map(|s|match s{"CTRL"=>Ok(CONTROL),"SHIFT"=>Ok(SHIFT),"ALT"=>Ok(ALT),_=>Err(PasteError::ForegroundChanged)}).collect::<Result<Vec<_>,_>>()?;
+            for &m in &modifiers { self.key(m,Encoding::Scan,false)?; }
+            let (code,encoding)=if key=="INSERT"{(INSERT,Encoding::ExtendedScan)}else{(u16::from(key.as_bytes()[0]),Encoding::Scan)};
+            self.pair(code,encoding,10,10)?;
+            for m in modifiers.into_iter().rev(){self.key(m,Encoding::Scan,true)?;}
+            Ok(())
+        } else if method == "ctrl_v" {
             self.send(&[Input::new(CONTROL, Encoding::Scan, false), Input::new(V, Encoding::Scan, false)])?;
             self.driver.pause(50);
             self.send(&[Input::new(V, Encoding::Scan, true), Input::new(CONTROL, Encoding::Scan, true)])
@@ -86,7 +102,7 @@ impl<D: InputDriver> Attempt<'_, D> {
             if let Some(text) = content {
                 if !self.driver.same_target() { return Err(PasteError::ForegroundChanged); }
                 if !self.driver.begin_text() { return Err(PasteError::ForegroundChanged); }
-                let result = self.text(text);
+                let result = self.text(text,None);
                 self.driver.end_text();
                 result
             } else {

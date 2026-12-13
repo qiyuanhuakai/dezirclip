@@ -253,8 +253,6 @@ impl Host {
     fn queue_preferences(&self) -> Result<QueuePreferences, WireErrorCode> {
         let (sequential, delete_after_paste, paste_method) =
             self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?;
-        #[cfg(target_os = "macos")]
-        let paste_method = { let _ = paste_method; "cmd_v".to_owned() };
         Ok(QueuePreferences { sequential, delete_after_paste, paste_method })
     }
 
@@ -596,18 +594,26 @@ impl Host {
         };
         #[cfg(target_os = "macos")]
         {
-            let _ = method;
-            guard.track(text);
+            let mut darwin=darwin;
+            let plan=darwin.input.plan(&method,&kind);
+            guard.track(text.clone());
             validate()?;
             if !darwin.valid(p.expected_epoch) {
                 return Err(WireErrorCode::Unavailable);
             }
-            self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
+            if plan.writes_clipboard(){
+                self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
+            }
             validate()?;
             if !darwin.valid(p.expected_epoch) {
                 return Err(WireErrorCode::Unavailable);
             }
-            guard.accept_keystroke(self.actions.paste_to(darwin.input))?;
+            if plan.writes_clipboard(){
+                guard.accept_keystroke(self.actions.paste_to(darwin.input))?;
+            }else{
+                let plain=text.as_deref().ok_or(WireErrorCode::UnsupportedCapability)?;
+                guard.accept_keystroke(darwin.input.insert(plain,||validate().is_ok() && darwin.valid(p.expected_epoch)).then_some(()).ok_or(WireErrorCode::Unavailable))?;
+            }
         }
         #[cfg(target_os = "windows")]
         self.send_queue_keystroke(guard, p, payload, text, &kind, &method, validate)?;
@@ -671,9 +677,12 @@ impl Host {
             .map_err(|_| WireErrorCode::Unavailable)?;
         guard.track(text.clone());
         validate()?;
-        self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
+        let plan=target.resolve(method,kind);
+        if plan.writes_clipboard(){
+            self.copy_payload(if kind == "rich_text" { payload } else { crate::desktop_actions::plain(payload) })?;
+        }
         validate()?;
-        guard.accept_keystroke(target.send(method, text.as_deref(), kind, || validate().is_ok())
+        guard.accept_keystroke(target.send(&plan.method(), text.as_deref(), kind, || validate().is_ok())
             .map_err(|_| WireErrorCode::Unavailable))?;
         Ok(())
     }

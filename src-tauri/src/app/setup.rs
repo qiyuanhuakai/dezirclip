@@ -84,9 +84,6 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         }
         e
     })?;
-    if database.reset_unelevated_game_mode(crate::app::commands::system_cmd::check_is_admin) {
-        info!(">>> [STARTUP] Game Mode active without Admin privileges. Resetting to default.");
-    }
     let settings = database.desktop_startup_preferences();
     let privacy_active = database
         .runtime_snapshot(chrono::Utc::now().timestamp_millis())

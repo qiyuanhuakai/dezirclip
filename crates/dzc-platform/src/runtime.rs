@@ -1200,6 +1200,13 @@ pub struct QueueInputTarget {
 
 #[cfg(feature = "ipc")]
 impl QueueInputTarget {
+    pub fn resolve(&self,setting:&str,kind:&str)->crate::paste::PastePlan {
+        #[cfg(target_os="windows")]
+        { crate::windows_input::resolve(&self.bound,setting,kind) }
+        #[cfg(target_os="linux")]
+        { x11::resolve(self.focus,setting,kind) }
+    }
+
     pub fn foreground() -> PlatformResult<dzc_protocol::wire::QueueTarget> {
         #[cfg(target_os = "windows")]
         { Ok(dzc_protocol::wire::QueueTarget { windows: Some(WindowsBoundPaste::foreground()?), x11: None, darwin: None, wayland: None }) }
@@ -1227,6 +1234,6 @@ impl QueueInputTarget {
         #[cfg(target_os = "windows")]
         { self.bound.send_queue(method, text, kind, &current) }
         #[cfg(target_os = "linux")]
-        { let _ = text; x11_paste_queue(self.focus, method, kind, current) }
+        { x11::send_plan(self.focus,method,text,kind,current) }
     }
 }

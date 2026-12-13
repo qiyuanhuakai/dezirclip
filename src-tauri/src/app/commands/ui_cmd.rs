@@ -17,6 +17,7 @@ pub struct PlatformInfo {
     pub is_windows_10: bool,
     pub is_windows_11: bool,
     pub is_linux: bool,
+    pub paste_options: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -41,6 +42,7 @@ pub fn get_platform_info() -> PlatformInfo {
             platform: "windows".to_string(),
             is_windows_10,
             is_windows_11,
+            paste_options: dzc_platform::paste::capabilities(),
             is_linux: false,
         }
     }
@@ -51,6 +53,7 @@ pub fn get_platform_info() -> PlatformInfo {
             platform: "linux".to_string(),
             is_windows_10: false,
             is_windows_11: false,
+            paste_options: dzc_platform::paste::capabilities(),
             is_linux: true,
         }
     }

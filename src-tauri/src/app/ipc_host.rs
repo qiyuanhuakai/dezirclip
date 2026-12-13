@@ -277,6 +277,7 @@ fn confirmed_fallback<T>(host:&Host,create:impl FnOnce()->Result<T,String>)->Res
 struct WindowsDesktopPreparedPaste(dzc_platform::runtime::WindowsBoundPaste);
 #[cfg(target_os="windows")]
 impl dzc_host::PreparedPaste for WindowsDesktopPreparedPaste {
+    fn target(&self)->Option<&dzc_platform::runtime::WindowsBoundPaste>{Some(&self.0)}
     fn send(&self)->Result<(),WireErrorCode> {self.0.send().map_err(|_|WireErrorCode::Unavailable)}
 }
 struct DesktopActions {writer:dzc_platform::runtime::EmbeddedClipboardWriter}

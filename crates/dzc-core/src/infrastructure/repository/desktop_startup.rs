@@ -1,5 +1,5 @@
 use super::clipboard_repo::SqliteClipboardRepository;
-use super::settings_repo::{SettingsRepository, SqliteSettingsRepository};
+use super::settings_repo::SqliteSettingsRepository;
 use crate::api::{CoreError, CoreResult, DesktopStartupPreferences};
 use dzc_protocol::settings::{ARROW_KEY_SELECTION, CAPTURE_FILES_KEY};
 
@@ -82,14 +82,4 @@ impl SqliteClipboardRepository {
             .map_err(|error| CoreError::from(error.to_string()))
     }
 
-    pub(crate) fn reset_unelevated_game_mode(&self, is_elevated: impl FnOnce() -> bool) -> bool {
-        let settings = self.desktop_settings_repository();
-        if settings.get("app.paste_method").ok().flatten().as_deref() == Some("game_mode")
-            && !is_elevated()
-        {
-            let _ = settings.set("app.paste_method", "shift_insert");
-            return true;
-        }
-        false
-    }
 }

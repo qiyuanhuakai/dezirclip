@@ -20,6 +20,7 @@ struct Options {
 struct WindowsPreparedPaste(dzc_platform::runtime::WindowsBoundPaste);
 #[cfg(target_os="windows")]
 impl dzc_host::PreparedPaste for WindowsPreparedPaste {
+    fn target(&self)->Option<&dzc_platform::runtime::WindowsBoundPaste>{Some(&self.0)}
     fn send(&self)->Result<(),WireErrorCode> {self.0.send().map_err(|_|WireErrorCode::Unavailable)}
 }
 struct NativeActions { writer: dzc_platform::runtime::EmbeddedClipboardWriter }

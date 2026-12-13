@@ -1,4 +1,5 @@
 //! A process serial number identifies one application launch, unlike a reusable PID.
+use crate::paste::{PastePlan, PasteResolver};
 use std::{ffi::c_void, ptr, thread, time::Duration};
 #[repr(C)]
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +13,9 @@ unsafe extern "C" {
     fn GetFrontProcess(process: *mut Process) -> i32;
     fn GetProcessPID(process: *const Process, pid: *mut i32) -> i32;
     fn SetFrontProcess(process: *const Process) -> i32;
+    fn AXIsProcessTrusted() -> bool;
+    fn dzc_ax_paste(pid: i32, text: *const u8, length: usize) -> bool;
+    fn CGEventKeyboardSetUnicodeString(event: *mut c_void, length: usize, text: *const u16);
     fn CGPreflightPostEventAccess() -> bool;
     fn CGEventCreateKeyboardEvent(source: *const c_void, key: u16, down: bool) -> *mut c_void;
     fn CGEventSetFlags(event: *mut c_void, flags: u64);
@@ -29,7 +33,13 @@ fn foreground() -> Option<(Process, i32)> {
     }
 }
 
+pub fn accessibility() -> bool {
+    unsafe { AXIsProcessTrusted() }
+}
 pub fn permitted() -> bool {
+    accessibility() || keyboard_permitted()
+}
+fn keyboard_permitted() -> bool {
     unsafe { CGPreflightPostEventAccess() }
 }
 
@@ -37,6 +47,8 @@ pub struct PasteTarget {
     process: Process,
     pid: i32,
     launcher: i32,
+    plan: PastePlan,
+    app: String,
 }
 impl PasteTarget {
     pub fn capture(launcher: u32) -> Option<Self> {
@@ -46,6 +58,10 @@ impl PasteTarget {
                 process,
                 pid,
                 launcher: launcher as i32,
+                plan: PastePlan::Shortcut("cmd_v".into()),
+                app: crate::apps::foreground_label()
+                    .and_then(|s| s.process_path)
+                    .unwrap_or_default(),
             },
         )
     }
@@ -74,18 +90,99 @@ impl PasteTarget {
         permitted() && foreground() == Some((self.process, self.pid))
     }
 
+    pub fn plan(&mut self, setting: &str, kind: &str) -> PastePlan {
+        self.plan = PasteResolver::resolve(setting, &self.app, kind, &crate::paste::capabilities());
+        self.plan.clone()
+    }
+    pub fn insert(&self, text: &str, current: impl Fn() -> bool) -> bool {
+        if !current() || !self.is_current() || text.is_empty() {
+            return false;
+        }
+        match self.plan {
+            PastePlan::Direct => unsafe { dzc_ax_paste(self.pid, text.as_ptr(), text.len()) },
+            PastePlan::Keyboard(ms) => {
+                let mut units = [0u16; 2];
+                for ch in text.chars() {
+                    if !current()
+                        || !self.is_current()
+                        || !self.post(0, 0, ch.encode_utf16(&mut units))
+                    {
+                        return false;
+                    }
+                    thread::sleep(Duration::from_millis(ms.into()));
+                }
+                true
+            }
+            _ => false,
+        }
+    }
     pub fn send(&self) -> bool {
         if !self.is_current() {
             return false;
         }
-        // Post both edges only to the app that owned the captured destination.
+        let method = match &self.plan {
+            PastePlan::Special => return unsafe { dzc_ax_paste(self.pid, ptr::null(), 0) },
+            PastePlan::Shortcut(method) => method.as_str(),
+            _ => return false,
+        };
+        const SHIFT: u64 = 1 << 17;
+        const CTRL: u64 = 1 << 18;
+        const ALT: u64 = 1 << 19;
+        const CMD: u64 = 1 << 20;
+        let (key, flags) = match method {
+            "cmd_v" => (9, CMD),
+            "ctrl_v" => (9, CTRL),
+            "shift_insert" => (114, SHIFT),
+            "ctrl_shift_v" => (9, SHIFT | CTRL),
+            _ => {
+                let Some(chord) = method.strip_prefix("custom:") else {
+                    return false;
+                };
+                let lower = chord.to_ascii_lowercase();
+                let Some((mods, key)) = lower.rsplit_once('+') else {
+                    return false;
+                };
+                let mut flags = 0;
+                for part in mods.split('+') {
+                    flags |= match part {
+                        "cmd" => CMD,
+                        "ctrl" => CTRL,
+                        "shift" => SHIFT,
+                        "alt" => ALT,
+                        _ => return false,
+                    };
+                }
+                let code = if key == "insert" {
+                    114
+                } else {
+                    let Some(code) = b"asdfhgzxcv.bqweryt123465=97-80]ou[ip.lj'k;.,/.nm"
+                        .iter()
+                        .position(|c| Some(c) == key.as_bytes().first())
+                    else {
+                        return false;
+                    };
+                    code as u16
+                };
+                (code, flags)
+            }
+        };
+        self.post(key, flags, &[])
+    }
+
+    fn post(&self, key: u16, flags: u64, text: &[u16]) -> bool {
+        if !keyboard_permitted() {
+            return false;
+        }
         unsafe {
-            let down = CGEventCreateKeyboardEvent(ptr::null(), 9, true);
-            let up = CGEventCreateKeyboardEvent(ptr::null(), 9, false);
-            let ready = !down.is_null() && !up.is_null();
+            let down = CGEventCreateKeyboardEvent(ptr::null(), key, true);
+            let up = CGEventCreateKeyboardEvent(ptr::null(), key, false);
+            let ready = !down.is_null() && !up.is_null() && self.is_current();
             for event in [down, up] {
                 if ready {
-                    CGEventSetFlags(event, 1 << 20);
+                    CGEventSetFlags(event, flags);
+                    if !text.is_empty() {
+                        CGEventKeyboardSetUnicodeString(event, text.len(), text.as_ptr())
+                    }
                     CGEventPostToPid(self.pid, event);
                 }
                 if !event.is_null() {

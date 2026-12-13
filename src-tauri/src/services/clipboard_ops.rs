@@ -498,6 +498,23 @@ pub(crate) async fn copy_to_clipboard_bound(
     };
 
     check_operation()?;
+    // Bind once before taking clipboard ownership. Never resolve again after dispatch.
+    let method=if paste {resolve_paste_method(&state)?}else{String::new()};
+    let kind=if effective_content_type=="rich_text" && paste_with_format==Some(false) {"text"}else{&effective_content_type};
+    #[cfg(target_os="linux")]
+    let bound=if paste {
+        use dzc_platform::runtime::QueueInputTarget;
+        Some(QueueInputTarget::foreground().and_then(|focus|QueueInputTarget::prepare(&focus))
+            .map_err(|error|AppError::Internal(error.to_string()))?)
+    }else{None};
+    #[cfg(target_os="linux")]
+    let plan=bound.as_ref().map(|target|target.resolve(&method,kind));
+    #[cfg(target_os="windows")]
+    let plan=paste_target.as_deref().map(|target|dzc_platform::windows_input::resolve(target,&method,kind));
+    #[cfg(not(any(target_os="windows",target_os="linux")))]
+    let plan=None::<dzc_platform::paste::PastePlan>;
+    let writes=plan.as_ref().is_none_or(|plan|plan.writes_clipboard());
+    if writes {
     if let Some(mut payload) = private_payload {
         if let ClipboardPayload::Private { payload: inner, .. } = &mut payload {
             let formatted = paste_with_format.unwrap_or(effective_content_type == "rich_text" && html_content.is_some());
@@ -521,16 +538,16 @@ pub(crate) async fn copy_to_clipboard_bound(
         )?;
     }
 
+    }
     if paste {
-        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
-        let method = resolve_paste_method(&state);
+        if writes {tokio::time::sleep(std::time::Duration::from_millis(40)).await;}
+        if plan==Some(dzc_platform::paste::PastePlan::Manual) {return Err(AppError::Validation("ManualPasteRequired".into()));}
+        let method=plan.map(|plan|plan.method()).unwrap_or(method);
         check_operation()?;
         #[cfg(target_os = "linux")]
         {
-            use dzc_platform::runtime::QueueInputTarget;
-            QueueInputTarget::foreground()
-                .and_then(|focus| QueueInputTarget::prepare(&focus))
-                .and_then(|target| target.send(&method, Some(&content), &effective_content_type, || check_operation().is_ok()))
+            bound.as_ref().ok_or_else(||AppError::Validation("PasteTargetUnavailable".into()))?
+                .send(&method, Some(&content), kind, || check_operation().is_ok())
                 .map_err(|error| AppError::Internal(error.to_string()))?;
         }
         #[cfg(not(target_os = "linux"))]
@@ -1135,9 +1152,9 @@ fn copy_text_with_retry(content: &str) -> AppResult<()> {
     }
 }
 
-fn resolve_paste_method(state: &State<'_, HistoryService>) -> String {
+fn resolve_paste_method(state: &State<'_, HistoryService>) -> AppResult<String> {
     state.queue_preferences()
-        .map(|(_, _, method)| method).unwrap_or_else(|_| "shift_insert".into())
+        .map(|(_, _, method)| method).map_err(|_|AppError::Internal("PasteSettingsUnavailable".into()))
 }
 
 async fn hide_window_after_paste(app_handle: &tauri::AppHandle) {

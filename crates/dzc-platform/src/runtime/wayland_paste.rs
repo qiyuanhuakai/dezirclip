@@ -35,9 +35,15 @@ impl WaylandPasteTarget {
     /// Inspect focus metadata only, before the clipboard UI takes focus.
     /// The unique bus name and object path stay private to the native caller.
     pub fn capture(exclude_pid: u32) -> Option<Self> {
-        if !super::is_native_wayland() {
-            return None;
-        }
+        if !super::is_native_wayland() {return None}
+        Self::capture_editor(exclude_pid)
+    }
+
+    pub fn available() -> bool {
+        Self::bus().is_some()
+    }
+
+    fn bus()->Option<SyncConnection>{
         let session = SyncConnection::new_session().ok()?;
         let (address,): (String,) = session
             .with_proxy("org.a11y.Bus", "/org/a11y/bus", RPC_LIMIT)
@@ -45,7 +51,11 @@ impl WaylandPasteTarget {
             .ok()?;
         let mut channel = dbus::channel::Channel::open_private(&address).ok()?;
         channel.register().ok()?;
-        let bus = SyncConnection::from(channel);
+        Some(SyncConnection::from(channel))
+    }
+
+    pub(super) fn capture_editor(exclude_pid:u32)->Option<Self>{
+        let bus=Self::bus()?;
         let root = (
             "org.a11y.atspi.Registry".to_owned(),
             dbus::Path::from("/org/a11y/atspi/accessible/root"),
@@ -129,6 +139,18 @@ impl WaylandPasteTarget {
                 TextDelivery::Inserted
             }
         }
+    }
+
+    pub fn pid(&self)->Option<u32>{
+        let daemon=self.bus.with_proxy(DBUS,"/org/freedesktop/DBus",RPC_LIMIT);
+        let (pid,):(u32,)=daemon.method_call(DBUS,"GetConnectionUnixProcessID",(self.control.0.as_str(),)).ok()?;
+        Some(pid)
+    }
+
+    pub fn resolve(&self,setting:&str,kind:&str)->crate::paste::PastePlan {
+        let app=self.pid().and_then(|pid|std::fs::read_link(format!("/proc/{pid}/exe")).ok());
+        let name=app.as_deref().and_then(|p|p.file_name()).and_then(|s|s.to_str()).unwrap_or_default();
+        crate::paste::PasteResolver::resolve(setting,name,kind,&["direct","special"])
     }
 
     fn focused(&self) -> bool {

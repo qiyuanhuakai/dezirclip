@@ -48,9 +48,6 @@ impl HistoryService {
         self.repository.window_pinned()
     }
 
-    pub fn reset_unelevated_game_mode(&self, is_elevated: impl FnOnce() -> bool) -> bool {
-        self.repository.reset_unelevated_game_mode(is_elevated)
-    }
 }
 
 #[cfg(test)]
@@ -126,16 +123,7 @@ mod tests {
             assert_eq!(saved.idle_destroy_seconds, None);
             assert_eq!(history.saved_window_size().unwrap(), saved.window_size);
             assert!(history.window_pinned().unwrap());
-            assert!(!history.reset_unelevated_game_mode(|| true));
-            assert!(history.reset_unelevated_game_mode(|| false));
-            assert_eq!(
-                history
-                    .desktop_setting("app.paste_method")
-                    .unwrap()
-                    .as_deref(),
-                Some("shift_insert")
-            );
-            assert!(!history.reset_unelevated_game_mode(|| panic!("unnecessary elevation check")));
+
         }
         std::fs::remove_file(path).unwrap();
     }

@@ -485,29 +485,35 @@ impl Host {
             Err(dzc_core::api::PrivacyError::PrivacySessionActive) => None,
             Err(error) => return Err(denied(error)),
         };
-        #[cfg(target_os = "macos")]
-        let destination = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let input = if request.paste {
-            let (_, _, method) = self.history.queue_preferences().map_err(|_| WireErrorCode::Unavailable)?;
-            let plain = (body.kind == "text").then(|| body.text.clone());
-            Some((self.take_window_target(session)?, method, plain))
-        } else { None };
         let authorized = || !self.is_stopping() && self.grants.still_valid(session)
             && crate::router::now_ms().is_ok_and(|time| privacy.check_read(&permit, time).is_ok());
         if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
-        self.commit_generated_copy(body, "DezirClip", now, ticket, &permit)?;
-        #[cfg(target_os = "macos")]
-        if let Some(target) = destination {
-            if !authorized() { return Err(WireErrorCode::PrivacyBlocked); }
-            self.actions.paste_to(target)?;
+        if request.paste {
+            let method=self.history.queue_preferences().map_err(|_|WireErrorCode::Unavailable)?.2;
+            let text=(body.kind=="text").then(||body.text.clone());
+            let kind=if text.is_some(){"text"}else{"binary"};
+            #[cfg(target_os="macos")]
+            let (target,plan)={
+                let mut target=self.prepare_darwin_target(session)?;
+                let plan=target.plan(&method,kind);
+                (target,plan)
+            };
+            #[cfg(not(target_os="macos"))]
+            let (target,plan)={
+                let target=self.take_window_target(session)?;
+                let plan=target.resolve(&method,kind);
+                (target,plan)
+            };
+            self.commit_generated_action(body,"DezirClip",now,ticket,&permit,plan.writes_clipboard())?;
+            if !authorized(){return Err(WireErrorCode::PrivacyBlocked)}
+            #[cfg(target_os="macos")]
+            if plan.writes_clipboard(){self.actions.paste_to(target)?}
+            else if !target.insert(text.as_deref().ok_or(WireErrorCode::InvalidRequest)?,authorized){return Err(WireErrorCode::Unavailable)}
+            #[cfg(not(target_os="macos"))]
+            target.send(&plan.method(),text.as_deref(),kind,authorized).map_err(|_|WireErrorCode::Unavailable)?;
             self.play_feedback(dzc_platform::sound::Cue::Paste);
-        }
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        if let Some((target, method, plain)) = input {
-            let kind = if plain.is_some() { "text" } else { "binary" };
-            target.send(&method, plain.as_deref(), kind, authorized).map_err(|_| WireErrorCode::Unavailable)?;
-            self.play_feedback(dzc_platform::sound::Cue::Paste);
+        }else{
+            self.commit_generated_copy(body, "DezirClip", now, ticket, &permit)?;
         }
         encoded(OperationResult { performed: true })
     }
@@ -597,28 +603,28 @@ impl Host {
             self.capture_generated(frame,CaptureSource{app_name:"DezirClip Derived".into(),process_path:None},now)?;
         }
         self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(denied)?;
+        let mut data=&payload;
+        while let ClipboardPayload::Private {payload,..}=data{data=payload}
+        let (kind,text)=match data{
+            ClipboardPayload::Text(s)=>("text",Some(s.clone())),
+            ClipboardPayload::Html{text,..}=>("rich_text",Some(text.clone())),
+            _=>("binary",None),
+        };
+        let method=if request.paste{self.history.queue_preferences().map_err(|_|WireErrorCode::Unavailable)?.2}else{String::new()};
         #[cfg(target_os="macos")]
-        let darwin_target = match bound {
-            Some((target, _)) => Some(target),
-            None if request.paste && paste_target.is_none() => Some(self.prepare_darwin_target(session)?),
-            None => None,
+        let mut darwin_target=match bound{
+            Some((target,_))=>Some(target),
+            None if request.paste && paste_target.is_none()=>Some(self.prepare_darwin_target(session)?),
+            None=>None,
         };
         #[cfg(target_os="macos")]
-        if darwin_target.is_some() {
-            self.history.privacy().check_read(permit, crate::router::now_ms()?).map_err(denied)?;
-        }
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let input = if bound.is_some() {
-            let (_, _, method) = self.history.queue_preferences().map_err(|_|WireErrorCode::Unavailable)?;
-            let mut data = &payload;
-            while let ClipboardPayload::Private {payload,..} = data { data = payload; }
-            let (kind, text) = match data {
-                ClipboardPayload::Text(text) => ("text", Some(text.clone())),
-                ClipboardPayload::Html {text,..} => ("rich_text", Some(text.clone())),
-                _ => ("binary", None),
-            };
-            Some((method, kind, text))
-        } else { None };
+        let plan=darwin_target.as_mut().map(|target|target.plan(&method,kind));
+        #[cfg(not(target_os="macos"))]
+        let plan=bound.as_ref().map(|(target,_)|target.resolve(&method,kind));
+        #[cfg(target_os="windows")]
+        let prepared=paste_target.as_ref().and_then(|target|target.target());
+        #[cfg(target_os="windows")]
+        let plan=plan.or_else(||prepared.map(|target|dzc_platform::windows_input::resolve(target,&method,kind)));
         let check_selection = || -> Result<(), WireErrorCode> {
             if let Some(state) = &selected_state {
                 if !self.grants.still_valid(session) { return Err(WireErrorCode::PermissionDenied); }
@@ -627,27 +633,31 @@ impl Host {
             Ok(())
         };
         check_selection()?;
-        self.copy_payload(payload)?;
+        if plan.as_ref().is_none_or(|p|p.writes_clipboard()) {self.copy_payload(payload)?;}
         if request.paste {
             check_selection()?;
             self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(denied)?;
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            let sent = if let Some(((target, _), (method, kind, text))) = bound.zip(input) {
-                target.send(&method, text.as_deref(), kind, || !self.is_stopping() && check_selection().is_ok()
-                    && crate::router::now_ms().is_ok_and(|now| self.history.privacy().check_read(permit, now).is_ok()))
-                    .map_err(|_| WireErrorCode::Unavailable)?;
-                true
-            } else { false };
-            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-            let sent = false;
-            #[cfg(target_os="macos")]
-            let sent = if let Some(target) = darwin_target {
-                self.actions.paste_to(target)?;
-                true
-            } else { sent };
-            if !sent {
-                if let Some(target) = paste_target { target.send()?; } else { self.actions.paste()?; }
-            }
+            let current=|| !self.is_stopping() && self.grants.still_valid(session) && check_selection().is_ok()
+                && crate::router::now_ms().is_ok_and(|now| self.history.privacy().check_read(permit, now).is_ok());
+            if !current(){return Err(WireErrorCode::PrivacyBlocked)}
+            if let Some(plan)=plan{
+                if plan==dzc_platform::paste::PastePlan::Manual{return encoded(OperationResult{performed:false})}
+                #[cfg(target_os="macos")]
+                {
+                    let target=darwin_target.ok_or(WireErrorCode::Unavailable)?;
+                    if plan.writes_clipboard(){self.actions.paste_to(target)?;}
+                    else if !target.insert(text.as_deref().ok_or(WireErrorCode::InvalidRequest)?,current){return Err(WireErrorCode::Unavailable)}
+                }
+                #[cfg(not(target_os="macos"))]
+                if let Some((target,_))=bound {
+                    target.send(&plan.method(),text.as_deref(),kind,current).map_err(|_|WireErrorCode::Unavailable)?;
+                } else {
+                    #[cfg(target_os="windows")]
+                    prepared.ok_or(WireErrorCode::Unavailable)?.send_queue(&plan.method(),text.as_deref(),kind,&current).map_err(|_|WireErrorCode::Unavailable)?;
+                    #[cfg(target_os="linux")]
+                    return Err(WireErrorCode::UnsupportedCapability);
+                }
+            }else if let Some(target)=paste_target {target.send()?}else{self.actions.paste()?}
             self.play_feedback(dzc_platform::sound::Cue::Paste);
         }
         self.complete_clipboard_use(request.id, request.paste, request.delete_after_use == Some(true), request.move_to_top)?;
