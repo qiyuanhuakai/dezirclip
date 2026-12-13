@@ -27,6 +27,7 @@ with open(app + '/Contents/Info.plist', 'wb') as file:
         NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
 PY
 plutil -lint "$app/Contents/Info.plist"
+cargo run --locked --release --target aarch64-apple-darwin -p dzc-host --features darwin-helper --example darwin_pasteboard_check
 codesign --force --sign - --options runtime --identifier io.github.qiyuanhuakai.dezirclip.mygo.host "$app/Contents/Helpers/dzc-darwin-host"
 codesign --force --sign - --options runtime "$app"
 zip="$output/DezirClip-MyGo_${version}_universal.app.zip"

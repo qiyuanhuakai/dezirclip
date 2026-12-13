@@ -257,10 +257,11 @@ impl Host {
         self.check_library_state(session, &request.service_instance_id, request.expected_epoch)?;
         session.require(Permission::ClipboardCopy)?;
         if request.kind != "text" { return Err(WireErrorCode::UnsupportedCapability); }
-        let target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
         let privacy = self.history.privacy();
         let permit = privacy.authorize_read(PrivacyAccessIntent::GeneratedCopy, SensitiveAccess::Denied,
             Some(request.expected_epoch), crate::router::now_ms()?).map_err(denied)?;
+        let target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
+        privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
         self.copy_payload(ClipboardPayload::Text(request.content))?;
         if let Some(target) = target {
             privacy.check_read(&permit, crate::router::now_ms()?).map_err(denied)?;
@@ -561,8 +562,6 @@ impl Host {
         let use_bound_target = false;
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let use_bound_target = bound.is_some();
-        #[cfg(target_os="macos")]
-        let darwin_target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
         let paste_target = if use_bound_target { None } else { self.prepare_desktop_paste(request.paste, request.expected_paste_target.as_ref())? };
         let now=crate::router::now_ms()?;
         let generated=request.derived_text.is_some() || request.image_as_base64.unwrap_or(false) || derived.is_some();
@@ -591,6 +590,12 @@ impl Host {
             self.capture_generated(frame,CaptureSource{app_name:"DezirClip Derived".into(),process_path:None},now)?;
         }
         self.history.privacy().check_read(permit,crate::router::now_ms()?).map_err(denied)?;
+        #[cfg(target_os="macos")]
+        let darwin_target = request.paste.then(|| self.prepare_darwin_target(session)).transpose()?;
+        #[cfg(target_os="macos")]
+        if darwin_target.is_some() {
+            self.history.privacy().check_read(permit, crate::router::now_ms()?).map_err(denied)?;
+        }
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let input = if bound.is_some() {
             let (_, _, method) = self.history.queue_preferences().map_err(|_|WireErrorCode::Unavailable)?;
