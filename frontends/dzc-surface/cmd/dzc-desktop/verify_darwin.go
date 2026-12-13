@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 )
@@ -169,6 +170,13 @@ func verifyDarwinWindow(n *nativeMain) error {
 		}
 	}
 	fmt.Println("verified language preferences through new desktop connections")
+	for _, action := range []string{"installed-apps", "default-apps"} {
+		raw, err := client.PackageTool(ctx, action)
+		if err != nil || len(raw) <= 2 {
+			return fmt.Errorf("Launch Services %s: %v", action, err)
+		}
+	}
+	fmt.Println("verified installed and default apps through signed helper")
 	return nil
 }
 
@@ -177,6 +185,11 @@ func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {
 }
 
 func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.RuntimeState, path string) error {
+	// OCR on stored images uses the original capture ticket. Enable history
+	// only in the disposable test profile, after testing in-memory previews.
+	if err := n.library.SetSetting(ctx, "app.persistent", "true", state.PrivacyEpoch); err != nil {
+		return fmt.Errorf("enable persistent history: %w", err)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err

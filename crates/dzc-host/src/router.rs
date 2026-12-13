@@ -78,7 +78,6 @@ pub struct Host {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     font_scan: Mutex<()>,
     pub(crate) background_read: Mutex<()>,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     application_selection: Mutex<()>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) external: crate::external::ExternalEdits,
@@ -144,7 +143,7 @@ impl Host {
             manual_ocr_operation: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] font_scan: Mutex::new(()),
             background_read: Mutex::new(()),
-            #[cfg(any(target_os = "linux", target_os = "windows"))] application_selection: Mutex::new(()),
+            application_selection: Mutex::new(()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] external: crate::external::ExternalEdits::new(_owner.clone()),
             #[cfg(any(target_os = "linux", target_os = "windows"))] hotkey: Mutex::new(None),
             #[cfg(any(target_os = "linux", target_os = "windows"))] recording: Default::default(),
@@ -241,11 +240,15 @@ impl Host {
     pub fn snapshot(&self) -> Result<RuntimeState, WireErrorCode> {
         // No RAM guard is held while acquiring the database lock here. A RAM
         // mutation during this observation rejects the mixed snapshot.
-        let before=self.session.revision().map_err(unavailable)?;
-        let snapshot=self.history.runtime_snapshot(now_ms()?).map_err(unavailable)?;
-        let after=self.session.revision().map_err(unavailable)?;
-        if before!=after {return Err(WireErrorCode::Busy);}
-        self.versioned_snapshot(snapshot,after)
+        // A pasteboard notification may land during an IPC handshake. Only
+        // repeat the read, never the caller's potentially mutating request.
+        for _ in 0..3 {
+            let before = self.session.revision().map_err(unavailable)?;
+            let snapshot = self.history.runtime_snapshot(now_ms()?).map_err(unavailable)?;
+            let after = self.session.revision().map_err(unavailable)?;
+            if before == after { return self.versioned_snapshot(snapshot, after); }
+        }
+        Err(WireErrorCode::Busy)
     }
     pub(crate) fn snapshot_with_session(&self,session:&api::SessionHistoryGuard<'_>)->Result<RuntimeState,WireErrorCode> {
         let snapshot = self.history.runtime_snapshot(now_ms()?).map_err(unavailable)?;
@@ -443,8 +446,7 @@ impl Host {
                     methods.push("desktop.profile.move");
                 }
                 methods.push("desktop.appearance.background");
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
-                methods.push("desktop.applications.select");
+                methods.extend(["desktop.applications.select", "desktop.history.source_icon"]);
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
                 methods.push("desktop.history.open");
                 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -687,7 +689,6 @@ impl Host {
                 result("PrivacyHotkey", PrivacyHotkey { hotkey })
             }
             Method::DesktopHistoryPage | Method::DesktopHistoryGet | Method::DesktopSnapshotRead => self.desktop(session, request.method, request.params),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopHistorySourceIcon => self.desktop(session, request.method, request.params),
             Method::DesktopHistoryLocalVideo => self.desktop(session, request.method, request.params),
             Method::DesktopAppearanceBackground => {
@@ -780,7 +781,6 @@ impl Host {
             Method::DesktopFilesImport => Err(WireErrorCode::UnsupportedCapability),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopFilesDrag => result("FileDragResult", self.drag_files(session, params(request.params)?)?),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
             Method::DesktopApplicationsSelect => {
                 let input: ApplicationSelection = params(request.params)?;
                 self.check_library_state(session, &input.service_instance_id, input.expected_epoch)?;

@@ -181,7 +181,7 @@ impl DarwinCapture {
         if !settings.excluded_source_apps.is_empty() {
             return;
         }
-        let source = CaptureSource::default();
+        let source = dzc_platform::apps::foreground_label().unwrap_or_default();
         let context = CaptureContext {
             source: source.clone(),
             timestamp,
@@ -191,7 +191,7 @@ impl DarwinCapture {
             sequential_echo: None,
         };
         let store = host.history.capture_store(&host.directory);
-        let Ok(frame) = CaptureEngine::read_authorized(
+        let Ok(mut frame) = CaptureEngine::read_authorized(
             &context,
             &mut clipboard.capture_reader(selection),
             &store,
@@ -214,6 +214,9 @@ impl DarwinCapture {
         let owner = self.owner.clone();
         self.pending = Some(tokio::task::spawn_blocking(move || {
             let _lease = lease;
+            if dzc_platform::darwin_clipboard::normalize_image(&mut frame.data).is_err() {
+                return;
+            }
             let Ok(_authorization) = host.requests.lock() else {
                 return;
             };

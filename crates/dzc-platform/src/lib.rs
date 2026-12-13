@@ -1,5 +1,4 @@
 //! OS adapters depend on Core's ports; Core never depends on this crate.
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod apps;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 pub mod desktop_system;

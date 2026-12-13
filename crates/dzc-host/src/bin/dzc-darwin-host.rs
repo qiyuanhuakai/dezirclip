@@ -19,10 +19,25 @@ fn main() -> std::io::Result<()> {
     };
 
     let mut args = std::env::args_os().skip(1);
-    let directory = args
-        .next()
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute());
+    let first = args.next();
+    if first.as_deref() == Some(std::ffi::OsStr::new("desktop-tools")) {
+        require_bundled_launcher()?;
+        let action = args.next();
+        if args.next().is_some() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        match action.as_deref().and_then(std::ffi::OsStr::to_str) {
+            Some("installed-apps") => {
+                serde_json::to_writer(io::stdout(), &dzc_platform::apps::scan_installed_apps()?)?
+            }
+            Some("default-apps") => {
+                serde_json::to_writer(io::stdout(), &dzc_platform::apps::system_default_apps()?)?
+            }
+            _ => return Err(io::ErrorKind::InvalidInput.into()),
+        }
+        return Ok(());
+    }
+    let directory = first.map(PathBuf::from).filter(|path| path.is_absolute());
     let Some(directory) = directory.filter(|_| args.next().is_none()) else {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,

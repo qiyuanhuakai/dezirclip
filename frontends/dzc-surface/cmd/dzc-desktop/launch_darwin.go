@@ -170,8 +170,13 @@ func verifyDarwinHistory(ctx context.Context, h *History) error {
 	}
 	for ctx.Err() == nil {
 		page, err := h.List(ctx, sample, 0)
+		var remote *client.RemoteError
+		if errors.As(err, &remote) && remote.Code == protocol.WireErrorCodeBusy {
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
 		if err != nil {
-			return err
+			return fmt.Errorf("read history: %w", err)
 		}
 		if len(page.Rows) == 0 {
 			time.Sleep(150 * time.Millisecond)
@@ -182,7 +187,7 @@ func verifyDarwinHistory(ctx context.Context, h *History) error {
 		}
 		if _, err = h.CopyEntry(ctx, protocol.DesktopCopyParams{Id: page.Rows[0].ID,
 			ServiceInstanceId: page.State.ServiceInstanceId, ExpectedEpoch: page.State.PrivacyEpoch}); err != nil {
-			return err
+			return fmt.Errorf("copy selected row: %w", err)
 		}
 		got, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
 		if err != nil || string(got) != sample {

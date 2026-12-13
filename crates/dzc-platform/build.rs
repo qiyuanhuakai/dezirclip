@@ -2,6 +2,14 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
         return;
     }
+    println!("cargo:rerun-if-changed=src/apps/workspace.m");
+    cc::Build::new()
+        .file("src/apps/workspace.m")
+        .flag("-fobjc-arc")
+        .flag("-fobjc-exceptions")
+        .compile("dzc_workspace");
+    println!("cargo:rustc-link-lib=framework=AppKit");
+    println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
     if std::env::var_os("CARGO_FEATURE_NATIVE_OCR").is_some() {
         println!("cargo:rerun-if-changed=src/ocr/vision.m");
         cc::Build::new()

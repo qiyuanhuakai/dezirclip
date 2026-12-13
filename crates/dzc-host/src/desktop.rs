@@ -160,7 +160,6 @@ impl Host {
         }
     }
 
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn source_icon(&self, request: &DesktopEntryParams, permit: &PrivacyReadPermit, now: i64) -> Result<SourceAppIcon, WireErrorCode> {
         if request.reveal || request.thumbnail_dimension.is_some() {
             return Err(WireErrorCode::InvalidRequest);
@@ -169,6 +168,8 @@ impl Host {
         let src = if let Some(icon) = dzc_platform::apps::builtin_source_icon(&row.source_app) {
             Some(icon)
         } else {
+            #[cfg(target_os = "macos")]
+            let icon = Ok::<_, ()>(dzc_platform::apps::source_app_icon(row.source_app_path.as_deref()));
             #[cfg(target_os = "linux")]
             let icon = dzc_platform::apps::history_source_app_icon(row.source_app_path.as_deref(), Some(&row.source_app));
             #[cfg(target_os = "windows")]
@@ -258,7 +259,6 @@ impl Host {
         let request: DesktopEntryParams = serde_json::from_value(parameters).map_err(|_| WireErrorCode::InvalidRequest)?;
         if request.service_instance_id != self.snapshot()?.service_instance_id { return Err(WireErrorCode::PrivacyBlocked); }
         let permit = self.preview_permit(&request, now).map_err(blocked)?;
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
         if method == Method::DesktopHistorySourceIcon {
             let icon = self.source_icon(&request, &permit, now)?;
             value("SourceAppIcon", &icon)?;

@@ -4,7 +4,6 @@ import (
 	"context"
 	"log"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -211,9 +210,6 @@ func (n *nativeMain) settingsView(c *ui.Context, surfaceOpacity *int) {
 		{patterns.FormSection{ID: "data", Label: n.text("data_management")}, func() { n.dataSettings(c) }},
 		{patterns.FormSection{ID: "tools", Label: n.text("tools_settings")}, func() { n.toolsSettings(c) }},
 		{patterns.FormSection{ID: "about", Label: n.text("about_settings")}, func() { n.aboutSettings(c) }},
-	}
-	if runtime.GOOS == "darwin" {
-		panes = slices.DeleteFunc(panes, func(p nativeSettingsPane) bool { return p.ID == "applications" })
 	}
 	ui.Show(func() bool { return viewport.Get().Width < nativeSplitWidth }, func() {
 		n.settingsAccordion(c, panes)

@@ -70,7 +70,9 @@ func refreshPinnedAppearance(owner *client.Client, resolved nativeSurfaceAppeara
 }
 
 func openPinnedPreview(owner *client.Client, ticket *pinPreviewRequest, resolved nativeSurfaceAppearance, closed func()) error {
-	if ticket == nil || ticket.Params.Id <= 0 || ticket.Params.ServiceInstanceId != owner.Hello().State.ServiceInstanceId ||
+	// Session entries have negative IDs. The Host authorizes them against
+	// this same service instance and epoch, just like the original flyout.
+	if ticket == nil || ticket.Params.Id == 0 || ticket.Params.ServiceInstanceId != owner.Hello().State.ServiceInstanceId ||
 		ticket.Bounds.Width <= 0 || ticket.Bounds.Height <= 0 {
 		return errors.New("InvalidPreview")
 	}
