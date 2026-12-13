@@ -2869,7 +2869,16 @@ try {
         for (const mode of ["light", "dark"]) {
           await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
           await page.locator('.compact-preview-theme[data-deziro-theme="' + theme + '"][data-mode="' + mode + '"]').waitFor();
-          assert.ok(await toolbar.evaluate(element => getComputedStyle(element).color));
+          const paint = await toolbar.evaluate(element => {
+            const button = getComputedStyle(element.querySelector(".preview-toolbar-button"));
+            return [button.borderTopWidth, button.borderTopLeftRadius,
+              getComputedStyle(element).getPropertyValue("--preview-knob-radius").trim()];
+          });
+          assert.deepEqual(paint, [
+            ["macos", "liquid-glass", "retro"].includes(theme) ? "2px" : "1px",
+            ["mica", "acrylic", "retro"].includes(theme) ? "6px" : "9px",
+            theme === "retro" ? "0px" : "50%",
+          ], theme + " " + mode + " preview controls");
           assert.notEqual(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundImage), "none");
         }
       }
@@ -2895,6 +2904,10 @@ try {
       await page.waitForFunction(count => window.__dezirclipPreviewCalls.filter(call =>
         call.command === "plugin:window|start_resize_dragging").length >= count, directions.length);
       assert.deepEqual(await resizeCalls(), directions.map(direction => ["pinned-preview-01234567-89ab-cdef-0123-456789abcdef", direction]));
+      await page.evaluate(() => window.__dezirclipSmokeRegionTheme("liquid-glass", "light"));
+      await page.locator('.compact-preview-theme[data-deziro-theme="liquid-glass"][data-mode="light"]').waitFor();
+      assert.deepEqual(await toolbar.locator(".preview-toolbar-button").evaluateAll(buttons =>
+        buttons.map(button => getComputedStyle(button).borderRadius)), Array(5).fill("9px"));
       const actual = zoom.getByRole("button", { name: "Actual size (100%)" });
       await actual.press("Enter");
       assert.equal(await zoom.getByRole("status").textContent(), "100%");
@@ -3433,6 +3446,13 @@ try {
       });
       assert.deepEqual(borders, characterBorders[theme], updateUrl.search);
       await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
+      // The lazily loaded picker CSS stays installed after the panel closes.
+      const offset = await page.locator("header [data-clipboard-search] input").evaluate(input => {
+        const field = input.getBoundingClientRect();
+        const icon = input.parentElement.querySelector(".deziro-search-icon").getBoundingClientRect();
+        return Math.abs(icon.y + icon.height / 2 - field.y - field.height / 2);
+      });
+      assert.ok(offset <= 0.5, updateUrl.search + " search icon offset " + offset);
     }
     await settings.click();
     await page.locator(".about-settings-group").getByRole("button", { name: "About", exact: true }).click();

@@ -117,14 +117,15 @@ func PointerOnWaylandSurface(window *mygo.Window) bool {
 }
 
 type layerShellAPI struct {
-	isWindow     func(uintptr) int32
-	supported    func() int32
-	anchor       func(uintptr, int32, int32)
-	layer        func(uintptr, int32)
-	zone         func(uintptr, int32)
-	keyboardMode func(uintptr, int32)
-	monitor      func(uintptr, uintptr)
-	show         func(uintptr)
+	isWindow        func(uintptr) int32
+	supported       func() int32
+	anchor          func(uintptr, int32, int32)
+	layer           func(uintptr, int32)
+	zone            func(uintptr, int32)
+	keyboardMode    func(uintptr, int32)
+	getKeyboardMode func(uintptr) int32
+	monitor         func(uintptr, uintptr)
+	show            func(uintptr)
 }
 
 const (
@@ -148,6 +149,7 @@ var layerShell = sync.OnceValue(func() layerShellAPI {
 		{"gtk_layer_set_layer", &api.layer},
 		{"gtk_layer_set_exclusive_zone", &api.zone},
 		{"gtk_layer_set_keyboard_mode", &api.keyboardMode},
+		{"gtk_layer_get_keyboard_mode", &api.getKeyboardMode},
 		{"gtk_layer_set_monitor", &api.monitor},
 	} {
 		bindNativeSymbol(lib, method.name, method.fn)
@@ -321,8 +323,9 @@ func SetHistoryBehindDialog(window *mygo.Window, behind bool) {
 }
 
 type historyLayerState struct {
-	selector bool
-	dialogs  int
+	previousKeyboard int32
+	selector         bool
+	dialogs          int
 }
 
 var historyLayerWindows = make(map[*mygo.Window]historyLayerState)
@@ -332,12 +335,26 @@ func updateHistoryLayer(window *mygo.Window, state historyLayerState) {
 		delete(historyLayerWindows, window)
 		return
 	}
-	set := layerShell().layer
-	if set == nil || !IsLayerShell(window) {
+	api := layerShell()
+	if api.layer == nil || !IsLayerShell(window) {
 		return
 	}
-	if state == historyLayerWindows[window] {
+	previous := historyLayerWindows[window]
+	if state == previous {
 		return
+	}
+	handle := window.NativeHandle()
+	// Lowering an exclusive layer does not necessarily transfer keyboard
+	// focus to a dialog. Yield once, then restore the original mode only
+	// when the last dialog has closed.
+	if api.keyboardMode != nil && api.getKeyboardMode != nil {
+		if previous.dialogs == 0 && state.dialogs > 0 {
+			state.previousKeyboard = api.getKeyboardMode(handle)
+			api.keyboardMode(handle, layerKeyboardNone)
+		} else if previous.dialogs > 0 && state.dialogs == 0 {
+			api.keyboardMode(handle, previous.previousKeyboard)
+			state.previousKeyboard = 0
+		}
 	}
 	if state == (historyLayerState{}) {
 		delete(historyLayerWindows, window)
@@ -351,7 +368,7 @@ func updateHistoryLayer(window *mygo.Window, state historyLayerState) {
 	} else if state.selector {
 		layer = top
 	}
-	set(window.NativeHandle(), layer)
+	api.layer(handle, layer)
 	window.Invalidate()
 }
 

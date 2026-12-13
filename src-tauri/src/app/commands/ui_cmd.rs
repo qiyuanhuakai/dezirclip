@@ -105,6 +105,11 @@ struct WindowsThemePlan {
 }
 
 #[cfg(any(target_os = "windows", test))]
+fn windows_native_frame(label: &str, show_border: bool) -> bool {
+    show_border && label != "quick-paste"
+}
+
+#[cfg(any(target_os = "windows", test))]
 fn windows_theme_plan(theme: &str, build: u32, show_border: bool) -> WindowsThemePlan {
     let is_win11 = build >= 22000;
     let is_win10_1803 = build >= 17134;
@@ -130,7 +135,7 @@ pub(super) fn clear_windows_backdrop(window: &WebviewWindow) {
 }
 
 #[cfg(target_os = "windows")]
-pub(super) fn set_windows_ring_frame(window: &WebviewWindow, ring: bool) {
+pub(super) fn set_windows_quick_paste_frame(window: &WebviewWindow, ring: bool) {
     use windows::Win32::{
         Foundation::HWND,
         Graphics::Dwm::{
@@ -139,6 +144,9 @@ pub(super) fn set_windows_ring_frame(window: &WebviewWindow, ring: bool) {
             DWMWCP_DONOTROUND, DWMWCP_ROUND,
         },
     };
+    // The transparent WebView paints its own rounded edge. An undecorated
+    // Windows shadow adds a straight non-client strip above that edge.
+    let _ = window.set_shadow(false);
     let Ok(hwnd) = window.hwnd() else { return };
     let hwnd = HWND(hwnd.0 as _);
     let policy = if ring { DWMNCRP_DISABLED } else { DWMNCRP_USEWINDOWSTYLE };
@@ -151,7 +159,6 @@ pub(super) fn set_windows_ring_frame(window: &WebviewWindow, ring: bool) {
     }
     if ring {
         clear_windows_backdrop(window);
-        let _ = window.set_shadow(false);
         webview_memory::force_transparent_background(window);
     }
 }
@@ -220,8 +227,9 @@ pub fn set_theme(
 
     #[cfg(target_os = "windows")]
     {
+        let show_border = windows_native_frame(window.label(), show_border);
         if window.label() == "quick-paste" && crate::app::surface_supervisor::quick_paste_presentation(&app).ring {
-            set_windows_ring_frame(&window, true);
+            set_windows_quick_paste_frame(&window, true);
             return Ok(());
         }
         let hwnd = window
@@ -441,6 +449,21 @@ fn is_window_topmost_for_platform(_app: &AppHandle, _label: &str) -> bool {
 
 mod tests {
     use super::*;
+
+    #[test]
+    fn quick_paste_theme_changes_never_restore_the_native_frame() {
+        for theme in ["mica", "acrylic", "macos", "liquid-glass", "retro", "scifi"] {
+            for show in [true, false] {
+                let frame = windows_native_frame("quick-paste", show);
+                assert!(!frame);
+                let plan = windows_theme_plan(theme, 22631, frame);
+                assert!(!plan.shadow);
+                assert_eq!(plan.effect, windows_theme_plan(theme, 22631, show).effect);
+                assert_eq!(windows_native_frame("main", show), show);
+                assert_eq!(windows_native_frame("compact-preview", show), show);
+            }
+        }
+    }
 
     #[test]
     fn windows_liquid_glass_clears_previous_native_backdrop() {

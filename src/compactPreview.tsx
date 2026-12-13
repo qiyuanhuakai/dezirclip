@@ -6,13 +6,14 @@ import { useScopedFloatingAppearance } from "./shared/hooks/useScopedFloatingApp
 import { installPrivacyNativeCopyGuard } from "./shared/lib/privacyNativeCopy";
 import "./styles/privacy-native-copy.css";
 import "./styles/floating-window-material.css";
+import "./styles/desktop-toolbar.css";
 import "./features/clipboard/components/compact-preview-scoped.css";
 
 function ScopedCompactPreview() {
   const { recipe, style, overrides, windows11, ready } = useScopedFloatingAppearance();
   return (
     <div className="scoped-floating-document compact-preview-document" data-windows11={windows11 || undefined} style={style}>
-      <ThemeRoot theme={recipe} className="scoped-floating-theme compact-preview-theme"
+      <ThemeRoot theme={recipe} className="scoped-floating-theme compact-preview-theme desktop-toolbar-theme"
         density={overrides.compact ? "compact" : "comfortable"} surfaceOpacity={overrides.surfaceOpacity}>
         <CompactPreviewWindow appearanceReady={ready} />
       </ThemeRoot>

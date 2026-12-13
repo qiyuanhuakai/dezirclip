@@ -455,9 +455,10 @@ fn show_quick_paste_window_on_ui(
     let layer_drag = layer.is_some();
     #[cfg(not(target_os = "linux"))]
     let layer_drag = false;
+    #[cfg(not(target_os = "windows"))]
     let _ = window.set_shadow(!presentation.ring && !layer_drag);
     #[cfg(target_os = "windows")]
-    super::ui_cmd::set_windows_ring_frame(window, presentation.ring);
+    super::ui_cmd::set_windows_quick_paste_frame(window, presentation.ring);
     if presentation.ring {
         if copy_only {
             if !layer_drag {

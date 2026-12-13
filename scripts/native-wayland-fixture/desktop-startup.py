@@ -2151,7 +2151,12 @@ def check_profile_migration(executable, pointer):
         def layer_restored(offset):
             with trace.open("rb") as file:
                 file.seek(offset)
-                changes = re.findall(rb"zwlr_layer_surface_v1[@#]\d+\.set_layer\(([13])\)", file.read())
+                events = file.read()
+                changes = re.findall(rb"zwlr_layer_surface_v1[@#]\d+\.set_layer\(([13])\)", events)
+            if executable == "dzc-desktop":
+                modes = re.findall(rb"zwlr_layer_surface_v1[@#]\d+\.set_keyboard_interactivity\(([01])\)", events)
+                if not modes or modes[0] != b"0" or modes[-1] != b"1":
+                    return False
             return len(changes) >= 2 and changes[0] == b"1" and changes[-1] == b"3"
 
         try:
