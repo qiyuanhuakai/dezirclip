@@ -19,7 +19,7 @@ impl Host {
         let mut reserved = vec![privacy];
         for (key, fallback) in [
             ("app.hotkey", ""),
-            ("app.quick_paste_hotkey", "Ctrl+Shift+V"),
+            ("app.quick_paste_hotkey", dzc_core::api::DEFAULT_QUICK_PASTE_HOTKEY),
             ("app.screenshot_hotkey", "Ctrl+Shift+A"),
             ("app.screenshot_full_hotkey", "Ctrl+Shift+F"),
             ("app.sequential_hotkey", ""),

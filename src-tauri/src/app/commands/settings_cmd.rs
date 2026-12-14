@@ -648,7 +648,7 @@ mod tests {
         assert!(!state.sound_enabled.load(Ordering::Relaxed));
         assert!(!state.hide_tray_icon.load(Ordering::Relaxed));
         assert_eq!(*state.theme.lock().unwrap(), "mica");
-        assert_eq!(*state.main_hotkey.lock().unwrap(), "Alt+C");
+        assert_eq!(*state.main_hotkey.lock().unwrap(), dzc_core::api::DEFAULT_MAIN_HOTKEY);
         assert_eq!(history.desktop_setting("app.anon_id").unwrap().as_deref(), Some("existing-identity"));
         assert_eq!(history.desktop_setting("internal.fixture").unwrap().as_deref(), Some("retained"));
         assert_eq!(history.get_entry_by_id(1).unwrap().unwrap().content, "reset fixture");

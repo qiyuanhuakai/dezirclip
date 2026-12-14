@@ -233,7 +233,7 @@ func TestReactLibraryWithService(t *testing.T) {
 		if _, err := library.SetPrivacyHotkey(ctx, "not-a-key"); err == nil {
 			t.Fatal("invalid privacy shortcut accepted")
 		}
-		if _, err := library.SetPrivacyHotkey(ctx, "Ctrl+Shift+V"); err == nil || err.Error() != "PrivacyHotkeyBusy" {
+		if _, err := library.SetPrivacyHotkey(ctx, "Alt+C"); err == nil || err.Error() != "PrivacyHotkeyBusy" {
 			t.Fatalf("reserved quick-paste shortcut was not rejected: %v", err)
 		}
 		if value, err := library.SetPrivacyHotkey(ctx, ""); err != nil || value != "" {

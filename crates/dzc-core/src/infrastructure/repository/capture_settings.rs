@@ -22,7 +22,7 @@ mod shortcut_tests {
         let repository = SqliteClipboardRepository::new(connection.clone());
         let mut values = repository.reserved_shortcuts().unwrap();
         values.sort();
-        assert_eq!(values, ["Ctrl+Shift+A", "Ctrl+Shift+F", "Ctrl+Shift+V"]);
+        assert_eq!(values, ["Alt+C", "Ctrl+Shift+A", "Ctrl+Shift+F"]);
         connection.lock().unwrap().execute_batch("INSERT INTO settings VALUES
             ('app.quick_paste_hotkey',''), ('app.screenshot_hotkey','Ctrl+Alt+A'),
             ('app.hotkey','Alt+C\nCtrl+Alt+C')").unwrap();
@@ -83,10 +83,10 @@ impl SqliteClipboardRepository {
     pub(crate) fn quick_preferences(&self) -> CoreResult<(bool, String, String, u8, u8)> {
         let conn = self.conn.lock().map_err(|_| CoreError::from("SettingsUnavailable".to_owned()))?;
         conn.query_row("SELECT COALESCE((SELECT value FROM settings WHERE key='app.quick_paste_enabled'),'true'),
-            COALESCE((SELECT value FROM settings WHERE key='app.quick_paste_hotkey'),'Ctrl+Shift+V'),
+            COALESCE((SELECT value FROM settings WHERE key='app.quick_paste_hotkey'),?2),
             COALESCE((SELECT value FROM settings WHERE key=?1),'list'),
             (SELECT value FROM settings WHERE key='app.quick_paste_full_sectors'),
-            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors')", [QUICK_PASTE_LAYOUT.key],
+            (SELECT value FROM settings WHERE key='app.quick_paste_half_sectors')", [QUICK_PASTE_LAYOUT.key, crate::api::DEFAULT_QUICK_PASTE_HOTKEY],
             |row| {
                 let full: Option<String> = row.get(3)?;
                 let half: Option<String> = row.get(4)?;
@@ -227,7 +227,7 @@ impl SqliteClipboardRepository {
             .map_err(|error| CoreError::from(error.to_string()))?
             .collect::<Result<HashMap<_, _>, _>>().map_err(|error| CoreError::from(error.to_string()))?;
         // These defaults are active even before a standalone profile saves any settings.
-        for (key, fallback) in [("app.quick_paste_hotkey", "Ctrl+Shift+V"),
+        for (key, fallback) in [("app.quick_paste_hotkey", crate::api::DEFAULT_QUICK_PASTE_HOTKEY),
             ("app.screenshot_hotkey", "Ctrl+Shift+A"), ("app.screenshot_full_hotkey", "Ctrl+Shift+F")] {
             values.entry(key.into()).or_insert_with(|| fallback.into());
         }
@@ -270,7 +270,7 @@ mod tests {
         let mut connection = rusqlite::Connection::open_in_memory().unwrap();
         crate::infrastructure::repository::migrations::run_migrations(&mut connection).unwrap();
         connection.execute_batch("INSERT OR REPLACE INTO settings(key,value) VALUES
-            ('app.theme','retro'), ('app.hotkey','Ctrl+Shift+F8'), ('app.custom_themes','[]'),
+            ('app.theme','retro'), ('app.hotkey','Ctrl+Shift+F8'), ('app.quick_paste_hotkey','Ctrl+Shift+V'), ('app.custom_themes','[]'),
             ('app.anon_id','stable-identity'), ('app.privacy_session_hotkey','Ctrl+Alt+P'), ('internal.fixture','keep');
             UPDATE privacy_runtime_state SET session_enabled=1,session_expires_at_ms=NULL;
             CREATE TRIGGER reject_default_font BEFORE INSERT ON settings
@@ -294,7 +294,8 @@ mod tests {
         repository.reset_application_preferences(before.privacy_epoch).unwrap();
         let settings: HashMap<_, _> = values().into_iter().collect();
         assert_eq!(settings["app.theme"], "mica");
-        assert_eq!(settings["app.hotkey"], if cfg!(target_os = "macos") { "Shift+Super+V" } else { "Alt+C" });
+        assert_eq!(settings["app.quick_paste_hotkey"], "Alt+C");
+        assert_eq!(settings["app.hotkey"], if cfg!(target_os = "macos") { "Shift+Super+V" } else { "Ctrl+Alt+V" });
         assert!(!settings.contains_key("app.custom_themes"));
         assert_eq!(settings["app.anon_id"], "stable-identity");
         assert!(!settings.contains_key("app.privacy_session_hotkey"));
@@ -400,10 +401,10 @@ mod tests {
         connection.execute("INSERT INTO settings(key,value) VALUES('app.sequential_hotkey','Alt+V'),('app.hotkey','Ctrl+Shift+V'),('app.private_credential','not-an-accelerator')",[]).unwrap();
         let repository=SqliteClipboardRepository::new(Arc::new(Mutex::new(connection)));
         let mut values=repository.reserved_shortcuts().unwrap();values.sort();
-        assert_eq!(values,vec!["Alt+V","Ctrl+Shift+A","Ctrl+Shift+F","Ctrl+Shift+V","Ctrl+Shift+V"]);
+        assert_eq!(values,vec!["Alt+C","Alt+V","Ctrl+Shift+A","Ctrl+Shift+F","Ctrl+Shift+V"]);
         repository.conn.lock().unwrap().execute("UPDATE settings SET value='Win+V'||char(13)||char(10)||'Ctrl+V' WHERE key='app.hotkey'",[]).unwrap();
         let mut chords = repository.reserved_shortcuts().unwrap(); chords.sort();
-        assert_eq!(chords, vec!["Alt+V","Ctrl+Shift+A","Ctrl+Shift+F","Ctrl+Shift+V","Ctrl+V","Win+V"]);
+        assert_eq!(chords, vec!["Alt+C","Alt+V","Ctrl+Shift+A","Ctrl+Shift+F","Ctrl+V","Win+V"]);
         repository.conn.lock().unwrap().execute("UPDATE settings SET value='Ctrl+'||char(0)||'V' WHERE key='app.hotkey'",[]).unwrap();
         assert!(repository.reserved_shortcuts().is_err());
     }

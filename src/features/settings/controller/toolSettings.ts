@@ -18,7 +18,7 @@ export function readToolPreferences(settings: Readonly<Record<string, string>>) 
         screenshotHotkey: settings["app.screenshot_hotkey"] ?? "Ctrl+Shift+A",
         screenshotFullHotkey: settings["app.screenshot_full_hotkey"] ?? "Ctrl+Shift+F",
         quickPasteEnabled: settings["app.quick_paste_enabled"] !== "false",
-        quickPasteHotkey: settings["app.quick_paste_hotkey"] ?? "Ctrl+Shift+V",
+        quickPasteHotkey: settings["app.quick_paste_hotkey"] ?? "Alt+C",
         ocrEnabled: settings["app.ocr_enabled"] !== "false",
     };
 }

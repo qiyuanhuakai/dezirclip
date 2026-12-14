@@ -643,7 +643,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 										return persistActionHotkey(owner, "app.search_hotkey", request.Hotkey, request.Epoch)
 									}))
 								case "panel-hotkey":
-									fallback := map[string]string{"app.quick_paste_hotkey": "Ctrl+Shift+V", "app.screenshot_hotkey": "Ctrl+Shift+A", "app.screenshot_full_hotkey": "Ctrl+Shift+F"}
+									fallback := map[string]string{"app.quick_paste_hotkey": "Alt+C", "app.screenshot_hotkey": "Ctrl+Shift+A", "app.screenshot_full_hotkey": "Ctrl+Shift+F"}
 									previous, ok := fallback[request.Panel]
 									if !ok {
 										reply(fmt.Errorf("InvalidPanelHotkey"))

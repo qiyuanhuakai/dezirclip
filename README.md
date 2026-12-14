@@ -86,11 +86,13 @@ Both editions run on X11 and native Wayland. Some Wayland features depend on you
 ## Everyday use
 
 1. Open DezirClip and copy as usual. The app records clipboard changes while running.
-2. Open history from the tray or with your configured shortcut. Search for an entry, pin it, or add a tag.
-3. On Windows and Linux, press `Ctrl+Shift+V` for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch to the double-ring layout in Settings.
+2. Open history from the tray or press `Ctrl+Alt+V` on Windows and Linux, or `⌘⇧V` on macOS. Search for an entry, pin it, or add a tag.
+3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch to the double-ring layout in Settings.
 4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.
 
 [Custom themes](./docs/THEMES.md) · [Privacy and data safety](./docs/data-safety.md)
+
+The shortcuts above apply to new installations and reset settings. Upgrading preserves your saved bindings, including previous defaults.
 
 ### Choose how to paste
 

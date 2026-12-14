@@ -4,6 +4,11 @@ import { createToolSettings, readToolPreferences } from "./toolSettings";
 const makeSettings = () => createToolSettings<string>();
 
 describe("tool settings", () => {
+    it("defaults Quick Paste to Alt+C only for a missing binding", () => {
+        expect(readToolPreferences({}).quickPasteHotkey).toBe("Alt+C");
+        expect(readToolPreferences({ "app.quick_paste_hotkey": "" }).quickPasteHotkey).toBe("");
+    });
+
     it("keeps a stored empty shortcut and derives tool preferences from the supplied snapshot", () => {
         expect(readToolPreferences({ "app.screenshot_enabled": "false", "app.screenshot_hotkey": "",
             "app.quick_paste_hotkey": "Alt+F9", "app.ocr_enabled": "false" })).toEqual({

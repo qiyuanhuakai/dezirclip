@@ -1129,10 +1129,10 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, 
         wait_for(lambda: main_recorder.get_state_set().contains(atspi.StateType.PRESSED)
                  and not main_recorder.get_state_set().contains(atspi.StateType.BUSY),
                  'Main shortcut recorder did not acquire its recording connection')
-        shortcut((Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v))
+        shortcut((Gdk.KEY_Alt_L, Gdk.KEY_c))
         wait_for(lambda: any('already registered' in name + text for _, name, _, text in mygo_nodes(atspi, executable)),
                  'Availability probe did not reject the resident quick-paste shortcut')
-        assert find_item('Delete Ctrl+Shift+V') is None
+        assert find_item('Delete Alt+C') is None
         print('Verified the resident availability probe rejects its existing shortcut without adding a main binding', flush=True)
         assert atspi.Action.do_action(main_recorder, 0)
         wait_for(lambda: main_recorder.get_state_set().contains(atspi.StateType.PRESSED)
@@ -1213,7 +1213,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, 
             return button
         privacy = wait_for(lambda: find_item('Privacy session'), 'Privacy session toggle unavailable')
         was_private = privacy.get_state_set().contains(atspi.StateType.CHECKED)
-        for chord in [(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v),
+        for chord in [(Gdk.KEY_Alt_L, Gdk.KEY_c),
                       (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_a),
                       (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8)]:
             button = begin_privacy_recording()
@@ -1393,10 +1393,10 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, 
         shortcut((Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_a))
         wait_for(lambda: find_item('Hotkey is unavailable', text=True), 'Conflicting panel shortcut did not show a failure')
         assert saved_panel('app.quick_paste_hotkey') == previous_quick
-        for label, key, original, original_sym, title in [
-            ('Quick Paste Hotkey', 'app.quick_paste_hotkey', 'Ctrl+Shift+V', Gdk.KEY_v, 'DezirClip 快速粘贴'),
-            ('Screenshot Hotkey', 'app.screenshot_hotkey', 'Ctrl+Shift+A', Gdk.KEY_a, 'DezirClip 截图'),
-            ('Full Screen Capture Hotkey', 'app.screenshot_full_hotkey', 'Ctrl+Shift+F', Gdk.KEY_f, None),
+        for label, key, original, original_keys, title in [
+            ('Quick Paste Hotkey', 'app.quick_paste_hotkey', 'Alt+C', (Gdk.KEY_Alt_L, Gdk.KEY_c), 'DezirClip 快速粘贴'),
+            ('Screenshot Hotkey', 'app.screenshot_hotkey', 'Ctrl+Shift+A', (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_a), 'DezirClip 截图'),
+            ('Full Screen Capture Hotkey', 'app.screenshot_full_hotkey', 'Ctrl+Shift+F', (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_f), None),
         ]:
             button = begin_panel_recording(label)
             shortcut((Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F9))
@@ -1423,7 +1423,7 @@ def check_pinned(row, atspi, gtk, marker, target, editor, executable, resident, 
             wait_for(lambda: int(subprocess.check_output(['xprop', '-root', '_NET_ACTIVE_WINDOW'], text=True).split()[-1], 16) == settings_window().get_xid(),
                      'Main window did not regain focus after native shortcut testing')
             button = begin_panel_recording(label)
-            shortcut((Gdk.KEY_Control_L, Gdk.KEY_Shift_L, original_sym))
+            shortcut(original_keys)
             wait_for(lambda: saved_panel(key) == (original,) and button.get_state_set().contains(atspi.StateType.SENSITIVE)
                      and not button.get_state_set().contains(atspi.StateType.PRESSED), f'{label} did not restore its original binding')
         print('Verified conflict rejection and live reassignment of quick-paste, region and full-screen native shortcuts', flush=True)
@@ -1710,7 +1710,7 @@ def check_reset_settings(desktop, *, native_main=False):
     with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
             ('app.language', 'en'), ('app.theme', 'retro'), ('app.hotkey', 'Ctrl+Shift+F8'),
-            ('app.search_hotkey', 'Alt+C'), ('app.emoji_panel_enabled', 'true'),
+            ('app.search_hotkey', 'Ctrl+Alt+V'), ('app.emoji_panel_enabled', 'true'),
             ('app.silent_start', 'false'), ('app.hide_tray_icon', 'true'),
             ('app.update_channel', 'stable'), ('app.update_auto_check', 'false'),
             ('app.window_width', '720'), ('app.window_height', '610')])
@@ -1862,8 +1862,9 @@ def check_reset_settings(desktop, *, native_main=False):
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
             def defaults_saved():
                 settings = dict(db.execute('SELECT key,value FROM settings'))
-                return (settings.get('app.theme') == 'mica' and settings.get('app.hotkey') == 'Alt+C'
-                        and settings.get('app.search_hotkey') != 'Alt+C' and settings.get('app.hide_tray_icon') == 'false')
+                return (settings.get('app.theme') == 'mica' and settings.get('app.hotkey') == 'Ctrl+Alt+V'
+                        and settings.get('app.quick_paste_hotkey') == 'Alt+C'
+                        and settings.get('app.search_hotkey') != 'Ctrl+Alt+V' and settings.get('app.hide_tray_icon') == 'false')
             wait(defaults_saved, 'Default preferences did not persist')
             assert db.execute('SELECT count(*) FROM clipboard_history WHERE content=?', (marker,)).fetchone() == (1,)
         wait(lambda: tray_item(resident.pid, 'Quit', activate=False), 'Reset did not restore the native tray')
@@ -1875,7 +1876,7 @@ def check_reset_settings(desktop, *, native_main=False):
         send_x11_shortcut(Atspi, Gdk, (Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_F8))
         time.sleep(.25)
         assert not visible_main_window(resident.pid, desktop), 'Reset left the old shortcut registered'
-        send_x11_shortcut(Atspi, Gdk, (Gdk.KEY_Alt_L, Gdk.KEY_c))
+        send_x11_shortcut(Atspi, Gdk, (Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_v))
         assert wait(lambda: visible_main_window(resident.pid, desktop), 'Default shortcut did not open history') == original
         print('Verified in-place reset, restored tray, default shortcut and preserved history', flush=True)
     finally:
@@ -2013,7 +2014,7 @@ def check_quick_paste_picker(desktop):
     with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         db.executemany('INSERT OR REPLACE INTO settings(key,value) VALUES(?,?)', [
             ('app.silent_start', 'true'), ('app.quick_paste_enabled', 'true'), ('app.window_pinned', 'true'),
-            ('app.quick_paste_hotkey', 'Ctrl+Shift+V'), ('app.quick_paste_layout', 'list'),
+            ('app.quick_paste_hotkey', 'Alt+C'), ('app.quick_paste_layout', 'list'),
             ('app.hotkey', 'Ctrl+Shift+F8'), ('app.update_auto_check', 'false'),
         ])
     subprocess.run([cli, 'service', 'start', '--no-capture', '--json'], check=True, stdout=subprocess.DEVNULL)
@@ -2066,7 +2067,7 @@ def check_quick_paste_picker(desktop):
         window.present()
         editor.grab_focus()
         wait(window.is_active, 'The original editor did not regain focus')
-        shortcut(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v)
+        shortcut(Gdk.KEY_Alt_L, Gdk.KEY_c)
         wait(lambda: decoy in matching_rows(), 'The unfiltered picker was not ready')
         assert window.is_active() and editor.has_focus(), 'Showing the picker took input from the editor'
         click_quick_search(resident.pid)
@@ -2086,7 +2087,7 @@ def check_quick_paste_picker(desktop):
         editor.grab_focus()
         wait(lambda: window.is_active() and editor.has_focus(), 'The external editor did not receive keyboard focus')
         losses = []
-        shortcut(Gdk.KEY_Control_L, Gdk.KEY_Shift_L, Gdk.KEY_v)
+        shortcut(Gdk.KEY_Alt_L, Gdk.KEY_c)
         row = wait(lambda: matching_rows().get(decoy), 'Passive picker did not show the synthetic row')
         # XGrabKey sends NotifyGrab/NotifyUngrab even with an unchanged focus window.
         assert window.is_active() and editor.has_focus(), 'Showing Quick Paste interrupted external editing'

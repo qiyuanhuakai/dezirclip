@@ -1,5 +1,12 @@
 use super::{CoreResult, HistoryService};
 
+pub const DEFAULT_MAIN_HOTKEY: &str = if cfg!(target_os = "macos") {
+    "Shift+Super+V"
+} else {
+    "Ctrl+Alt+V"
+};
+pub const DEFAULT_QUICK_PASTE_HOTKEY: &str = "Alt+C";
+
 pub struct DesktopStartupPreferences {
     pub theme: String,
     pub persistent: bool,
@@ -67,6 +74,9 @@ mod tests {
             assert!(!initial.arrow_key_selection);
             assert_eq!(initial.privacy_session_hotkey, "");
             assert_eq!(initial.window_size, None);
+            assert_eq!(initial.main_hotkey, DEFAULT_MAIN_HOTKEY);
+            assert_eq!(initial.quick_paste_hotkey, "Alt+C");
+            assert_eq!(initial.sequential_hotkey, "Alt+V");
             let shared = history.clone();
             let seeded = shared.desktop_preferences().unwrap();
             for (key, value) in [
@@ -126,6 +136,19 @@ mod tests {
             assert!(history.window_pinned().unwrap());
             let reopened = crate::database::init_db(path.to_str().unwrap()).unwrap();
             assert_eq!(history.queue_preferences().unwrap().2, "keyboard:10");
+            // Changing the defaults must never rebind an existing profile.
+            for (main, quick) in [
+                ("Alt+C", "Ctrl+Shift+V"),
+                ("Ctrl+Shift+F8", "Alt+F9"),
+                ("", ""),
+            ] {
+                reopened.execute("UPDATE settings SET value=?1 WHERE key='app.hotkey'", [main]).unwrap();
+                reopened.execute("UPDATE settings SET value=?1 WHERE key='app.quick_paste_hotkey'", [quick]).unwrap();
+                drop(crate::database::init_db(path.to_str().unwrap()).unwrap());
+                let saved = history.desktop_startup_preferences();
+                assert_eq!(saved.main_hotkey, main);
+                assert_eq!(saved.quick_paste_hotkey, quick);
+            }
             for value in ["ctrl_v", "shift_insert", "auto;terminal.exe=ctrl_shift_v"] {
                 reopened.execute("UPDATE settings SET value=?1 WHERE key='app.paste_method'", [value]).unwrap();
                 drop(crate::database::init_db(path.to_str().unwrap()).unwrap());

@@ -706,7 +706,7 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 	enabled := nativeSettingsValue(n, func() bool { return n.nativePanelDetailsVisible("app.quick_paste_enabled") })
 	ui.Show(enabled, func() {
 		n.showShortcutRecorders(func() {
-			n.shortcutSetting(c, "app.quick_paste_hotkey", n.text("quick_paste_hotkey_label"), "Ctrl+Shift+V")
+			n.shortcutSetting(c, "app.quick_paste_hotkey", n.text("quick_paste_hotkey_label"), "Alt+C")
 		}, func() {
 			hint := strings.ReplaceAll(n.text("wayland_quick_paste_launcher"), "{command}", "dezirclip-mygo --"+quickPasteActivation)
 			ui.Text(hint).Key("quick-paste-launcher").Style(s.TextColor(s.Palette.TextMuted), s.ColumnSpan(-1))

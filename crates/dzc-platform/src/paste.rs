@@ -87,7 +87,7 @@ fn terminal_chord_reserved(enabled: bool, hotkeys: &str) -> bool {
 }
 
 impl Desktop {
-    // Global Quick Paste commonly owns Ctrl+Shift+V. Consult its settings
+    // Legacy or custom Quick Paste bindings can reserve Ctrl+Shift+V. Consult its settings
     // lazily, only for destinations where we would generate that chord.
     #[cfg(any(target_os = "windows", all(target_os = "linux", feature = "ipc"), test))]
     pub(crate) fn eligible_shortcut(
@@ -155,8 +155,7 @@ impl Desktop {
                 _ => {}
             }
         }
-        // Windows Terminal supports Ctrl+V. Ctrl+Shift+V is also the default
-        // global Quick Paste shortcut, so prefer the unshifted binding.
+        // Windows Terminal supports Ctrl+V, even with a legacy Ctrl+Shift+V binding.
         Some(self.default_shortcut())
     }
 }
@@ -251,7 +250,7 @@ mod tests {
         assert!(super::terminal_chord_reserved(true, "Ctrl+Shift+V"));
         assert!(super::terminal_chord_reserved(true, "Alt+Q\nShift+Ctrl+V"));
         assert!(!super::terminal_chord_reserved(false, "Ctrl+Shift+V"));
-        assert!(!super::terminal_chord_reserved(true, "Alt+Q"));
+        assert!(!super::terminal_chord_reserved(true, dzc_core::api::DEFAULT_QUICK_PASTE_HOTKEY));
         assert_eq!(
             X11.eligible_shortcut("auto;kitty=ctrl_v", "kitty", || panic!()),
             Some("ctrl_v")

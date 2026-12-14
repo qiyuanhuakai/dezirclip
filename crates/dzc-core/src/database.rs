@@ -328,8 +328,8 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
         [],
     )?;
     conn.execute(
-        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.quick_paste_hotkey', 'Ctrl+Shift+V')",
-        [],
+        "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.quick_paste_hotkey', ?1)",
+        [crate::api::DEFAULT_QUICK_PASTE_HOTKEY],
     )?;
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.ocr_enabled', 'true')",
@@ -373,7 +373,7 @@ pub(crate) fn seed_preference_defaults(conn: &Connection) -> Result<()> {
     }
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.hotkey', ?1)",
-        [if cfg!(target_os = "macos") { "Shift+Super+V" } else { "Alt+C" }],
+        [crate::api::DEFAULT_MAIN_HOTKEY],
     )?;
     conn.execute(
         "INSERT OR IGNORE INTO settings (key, value) VALUES ('app.autostart', 'true')",

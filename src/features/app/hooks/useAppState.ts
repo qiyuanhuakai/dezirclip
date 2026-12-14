@@ -28,7 +28,7 @@ export const useAppState = (): AppState => {
   const [persistentLimit, setPersistentLimit] = useState<number>(1000);
   const [appSettings, setAppSettings] = useState<Record<string, string>>({});
   const [dataPath, setDataPath] = useState<string>("");
-  const [hotkey, setHotkey] = useState<string>("Alt+C");
+  const [hotkey, setHotkey] = useState<string>("Ctrl+Alt+V");
   const [sequentialHotkey, setSequentialHotkey] = useState<string>("Alt+V");
   const [richPasteHotkey, setRichPasteHotkey] = useState<string>("Ctrl+Shift+Z");
   const [searchHotkey, setSearchHotkey] = useState<string>("Alt+F");

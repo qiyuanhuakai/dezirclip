@@ -1351,7 +1351,8 @@ pub(crate) mod tests {
         assert!(dispatch(&host, &desktop, Method::DesktopSettingsReset, input(epoch)).error.is_none());
         let preferences = host.history.desktop_preferences().unwrap();
         assert_eq!(preferences["app.theme"], "mica");
-        assert_eq!(preferences["app.hotkey"], "Alt+C");
+        assert_eq!(preferences["app.hotkey"], dzc_core::api::DEFAULT_MAIN_HOTKEY);
+        assert_eq!(preferences["app.quick_paste_hotkey"], "Alt+C");
         assert!(host.history.privacy().hotkey().unwrap().is_empty());
         let queue = dispatch(&host, &desktop, Method::DesktopQueueGet, input(host.snapshot().unwrap().privacy_epoch)).result.unwrap();
         assert_eq!(queue["ids"], serde_json::json!([]));
@@ -1407,7 +1408,7 @@ pub(crate) mod tests {
             assert!(dispatch(&host, &desktop, Method::DesktopHotkeyActionSet, input(key, "Ctrl+Shift+F9", epoch)).error.is_none());
             for (value, stamp, code) in [
                 ("Ctrl+Alt+F22", epoch, WireErrorCode::Busy),
-                ("Ctrl+Shift+V", epoch, WireErrorCode::Busy),
+                ("Alt+C", epoch, WireErrorCode::Busy),
                 ("Ctrl+Shift+F8", epoch + 1, WireErrorCode::PrivacyEpochChanged),
                 ("invalid-key", epoch, WireErrorCode::InvalidRequest),
             ] {
@@ -1434,7 +1435,7 @@ pub(crate) mod tests {
         assert!(dispatch(&host, &desktop, Method::DesktopHotkeyMainSet, input("Control+Alt+F22\nCtrl+Alt+F21", epoch)).error.is_none());
         let saved = "Ctrl+Alt+F22\nCtrl+Alt+F21";
         for (value, expected_epoch, code) in [
-            ("Ctrl+Shift+V", epoch, WireErrorCode::Busy),
+            ("Alt+C", epoch, WireErrorCode::Busy),
             ("Ctrl+Alt+F23", epoch, WireErrorCode::Busy),
             ("Ctrl+Alt+F22\nControl+Alt+F22", epoch, WireErrorCode::InvalidRequest),
             ("not-a-key", epoch, WireErrorCode::InvalidRequest),
