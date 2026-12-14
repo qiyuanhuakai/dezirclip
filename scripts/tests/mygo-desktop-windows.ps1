@@ -1,6 +1,9 @@
 param([Parameter(Mandatory)][string]$Desktop, [string]$UpdateInstaller, [switch]$NativeMain, [switch]$Emoji, [switch]$Capture, [switch]$PinPreview, [switch]$Elevation, [switch]$InstalledElevation, [switch]$MiddleShortcut, [switch]$RichPaste, [switch]$DisabledPanels, [switch]$Quit, [switch]$RecoverService, [switch]$QuickPasteInput, [switch]$QuickPasteFollowPointer, [switch]$FileDrag, [switch]$Lifecycle, [switch]$WakeTiming, [switch]$WakeBackground, [switch]$TrayPaste, [switch]$LegacyCloseAfterPaste, [ValidateSet(5, 16)][int]$ExpectedPointerMargin = 16)
 
 $ErrorActionPreference = 'Stop'
+# The pinned alpha.9 installer retains its original Ctrl+Shift+V binding.
+# Current builds exercise the actual Alt+C default with SendKeys.
+$quickPasteKeys = if ($LegacyCloseAfterPaste) { '^+v' } else { '%c' }
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     [Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     throw 'The clipboard and foreground-window test requires a disposable GitHub-hosted Windows STA session'
@@ -434,7 +437,7 @@ function Test-ResidentPanel($Resident, [string]$Shortcut, [string]$Title, $Edito
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Independent editor did not regain foreground'
     [Windows.Forms.SendKeys]::SendWait($Shortcut)
-    if ($Shortcut -eq '^+v' -and !$LegacyCloseAfterPaste) {
+    if ($Shortcut -eq $quickPasteKeys -and !$LegacyCloseAfterPaste) {
         $panel = Get-ResidentPanel $Resident $Title $Form.Handle
         if (!$Editor.Focused) { throw 'Quick Paste took keyboard focus from the editor' }
         Focus-QuickPasteSearch $panel
@@ -454,7 +457,7 @@ function Test-QuickPastePosition($Resident, $Editor, $Form) {
         $x = if ($lower) { $work.Right - 40 } else { $work.Left + 40 }
         $y = if ($lower) { $work.Bottom - 40 } else { $work.Top + 40 }
         if (![MyGoInput]::SetCursorPos($x, $y)) { throw 'Cannot move the pointer for quick-paste placement' }
-        [Windows.Forms.SendKeys]::SendWait('^+v')
+        [Windows.Forms.SendKeys]::SendWait($quickPasteKeys)
         $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $Form.Handle
         $bounds = New-Object MyGoInput+Rect
         if (![MyGoInput]::GetWindowRect($panel, [ref]$bounds)) { throw 'Cannot read the native quick-paste position' }
@@ -485,7 +488,7 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
         $null = $Editor.Focus()
         $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Quick paste target did not gain focus'
         $losses = $Editor.FocusLosses
-        [Windows.Forms.SendKeys]::SendWait('^+v')
+        [Windows.Forms.SendKeys]::SendWait($quickPasteKeys)
         $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $Form.Handle
         $root = [Windows.Automation.AutomationElement]::FromHandle($panel)
         $point = Get-ControlPoint $root $Marker
@@ -514,7 +517,7 @@ function Test-QuickPasteInput($Resident, $Editor, $Form, [string]$Marker) {
     $Form.Activate()
     $null = $Editor.Focus()
     $null = Wait-Until { $Editor.Focused -and [MyGoInput]::GetForegroundWindow() -eq $Form.Handle } 'Scroll paste target did not gain focus'
-    [Windows.Forms.SendKeys]::SendWait('^+v')
+    [Windows.Forms.SendKeys]::SendWait($quickPasteKeys)
     $panel = Get-ResidentPanel $Resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $Form.Handle
     $root = [Windows.Automation.AutomationElement]::FromHandle($panel)
     $null = Get-ControlPoint $root 'MyGo scroll fixture 000'
@@ -1382,7 +1385,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         }
         Write-Host 'Verified the native title bar physically moves the window'
         Focus-MainSearch $main $root
-        [Windows.Forms.SendKeys]::SendWait('^+v')
+        [Windows.Forms.SendKeys]::SendWait($quickPasteKeys)
         $panel = Get-ResidentPanel $resident ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $main.MainWindowHandle
         $panelRoot = [Windows.Automation.AutomationElement]::FromHandle($panel)
         $null = Get-ControlPoint $panelRoot $marker
@@ -1515,7 +1518,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
         Click-Control $main (Get-ControlPoint $root 'Settings')
         Click-Control $main (Get-ControlPoint $root 'Tools')
         foreach ($enabled in @($true, $false, $true)) {
-            foreach ($panel in @(@('Quick Paste', $quickTitle, '^+v', 'Quick Paste Hotkey'), @('Screenshot', $screenTitle, '^+a', 'Screenshot Hotkey'))) {
+            foreach ($panel in @(@('Quick Paste', $quickTitle, $quickPasteKeys, 'Quick Paste Hotkey'), @('Screenshot', $screenTitle, '^+a', 'Screenshot Hotkey'))) {
                 $detailName = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $panel[3])
                 $box = Wait-Until {
                     $control = Get-SettingsCheckbox $root $panel[0]
@@ -1892,7 +1895,7 @@ with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
     if ($resident.HasExited) { throw 'Native resident exited with the main window' }
     Write-Output 'Verified shared WebView2 row click, exact clipboard and editor text, restored focus, and independent native resident'
     # The file must also parse as Windows PowerShell 5.1 without a UTF-8 BOM.
-    Test-ResidentPanel $resident '^+v' ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $edit $form
+    Test-ResidentPanel $resident $quickPasteKeys ([regex]::Unescape('DezirClip \u5feb\u901f\u7c98\u8d34')) $edit $form
     if ($QuickPasteInput -or $QuickPasteFollowPointer) { Test-QuickPastePosition $resident $edit $form }
     Test-ResidentPanel $resident '^+a' ([regex]::Unescape('DezirClip \u622a\u56fe')) $edit $form
     if ($edit.Text -cne $marker) { throw 'Cancelled native panel changed the editor' }

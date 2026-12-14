@@ -427,7 +427,7 @@ def check_tag_copy(resident, executable, trace, pointer, env, text):
         return result.returncode == 0 and result.stdout.decode() == text
 
     wait(resident, copied, f"{executable} did not copy the tag row into the native Wayland clipboard")
-    notice = "Copied. Paste manually in the destination app." if tauri else "Copied to clipboard"
+    notice = "Copied. Paste manually in the destination app."
     wait(resident, lambda: visible_control(text) and visible_control(notice),
          f"{executable} did not retain the tag and show the copy confirmation")
 
