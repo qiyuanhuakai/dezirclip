@@ -398,7 +398,9 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
       || (!dual && requiresMyGo(tag) && jobs.filter(job => job.name === mygoJob).length !== 1)
       || (!dual && requiresFullSourceAcceptance(tag) && fullSourceJobs.some(name => !jobs.some(job => job.name === name && job.conclusion === 'success')))
       || jobs.some(job => !(job.status === 'completed' && job.conclusion === 'success')
-      && !(optionalReleaseJobs.includes(job.name)
+      // macos-mygo.yml runs this extra readback on branches only. For tags,
+      // both DMG producers and the desktop upload readback remain mandatory.
+      && !((optionalReleaseJobs.includes(job.name) || (dmg && job.name === 'MyGo macOS / readback'))
         && job.status === 'completed' && job.conclusion === 'skipped')
       && !((sealing || interruptedSeal || skippedSeal) && job === seal)
       && !(sealing && job === publisher && ['queued', 'waiting', 'requested', 'pending'].includes(job.status))

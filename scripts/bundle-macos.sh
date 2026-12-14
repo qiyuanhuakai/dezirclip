@@ -39,7 +39,16 @@ mount="$RUNNER_TEMP/dmg-check"
 mkdir "$stage" "$mount"
 ditto "$app" "$stage/DezirClip.app"
 ln -s /Applications "$stage/Applications"
-hdiutil create -quiet -fs HFS+ -volname DezirClip -srcfolder "$stage" -format UDZO "$dmg"
+# Limit retries to creating the new image in the runner's staging area.
+# Verification, mounting, signing and actual app launch must each succeed.
+for attempt in 1 2 3; do
+  if hdiutil create -ov -fs HFS+ -volname DezirClip -srcfolder "$stage" -format UDZO "$dmg"; then
+    break
+  fi
+  echo "DMG creation failed on attempt $attempt for $arch" >&2
+  if [[ "$attempt" == 3 ]]; then exit 1; fi
+  sleep "$((attempt * 2))"
+done
 hdiutil verify "$dmg"
 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dmg"
 trap 'hdiutil detach "$mount"' EXIT

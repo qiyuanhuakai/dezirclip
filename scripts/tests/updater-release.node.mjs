@@ -230,6 +230,8 @@ function publisherFixture(options = {}) {
     for (const [i, arch] of ['x86_64', 'aarch64'].entries()) {
       state.jobs.push({ ...state.jobs[0], name: `MyGo macOS / DMG (darwin-${arch})`, id: 8900 + i });
     }
+    state.jobs.push({ ...state.jobs[0], name: 'MyGo macOS / readback', id: 8902,
+      started_at: null, conclusion: 'skipped' });
   }
   if (options.mac) {
     state.jobs.push({ ...state.jobs[0], name: 'MyGo macOS / Universal app', id: 8900 });
@@ -819,6 +821,16 @@ test('the independent sealing job freezes 40 products and reuses its original at
   assert.deepEqual(stages, ['candidate-verified', 'publish-product-requested', 'product-public-readback',
     'channel-observed', 'channel-staging-readback', 'channel-activation-requested',
     'channel-active-readback', 'channel-public-readback']);
+});
+
+test('a skipped branch readback cannot mask either missing DMG or a failed check', () => {
+  for (const name of ['MyGo macOS / DMG (darwin-x86_64)', 'MyGo macOS / DMG (darwin-aarch64)',
+    'Upload verified desktop assets', 'MyGo macOS / readback']) {
+    const fixture = sealFixture({ dmg: true }, '0.3.0-beta.14');
+    const job = fixture.state.jobs.find(job => job.name === name);
+    job.conclusion = name.endsWith('readback') ? 'failure' : 'skipped';
+    assert.throws(() => fixture.attach(), /have not succeeded/);
+  }
 });
 
 test('both native DMGs, signatures and helper identities are mandatory and only MyGo gets Darwin updates', () => {
