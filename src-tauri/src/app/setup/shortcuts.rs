@@ -85,11 +85,21 @@ pub(crate) fn queue_quick_paste_toggle(app: AppHandle) {
             let host = app.state::<crate::app::ipc_host::DesktopHost>();
             if let Err(err) = host.wait_for_startup().await {
                 crate::warn!("Could not initialize the clipboard host for quick paste: {err}");
+                #[cfg(target_os = "linux")]
+                super::wayland_shortcuts::report_failure(&app, "quick_paste_open_failed");
                 return;
             }
         }
-        if let Err(err) = crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await {
+        if let Err(err) = crate::app::commands::quick_paste_cmd::toggle_quick_paste(app.clone()).await {
             crate::warn!("Could not toggle quick paste: {err}");
+            #[cfg(target_os = "linux")]
+            if dzc_platform::runtime::is_native_wayland() && err != "QuickPasteRequestCancelled" {
+                super::wayland_shortcuts::report_failure(&app, if err == "QuickPasteDisabled" {
+                    "quick_paste_disabled_hint"
+                } else {
+                    "quick_paste_open_failed"
+                });
+            }
         }
     });
 }

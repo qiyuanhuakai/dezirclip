@@ -470,6 +470,19 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 						continue
 					}
 					reply := shell.resident.accept(command)
+					if reply.ActionFailure != 0 {
+						mygo.RunOnMain(func() {
+							shell.reportActionFailure(native, reply.ActionFailure)
+						})
+					}
+					if reply.ShortcutBindings != nil {
+						mygo.RunOnMain(func() {
+							if !win.IsDestroyed() {
+								native.shortcutBindings = *reply.ShortcutBindings
+								native.syncSettingsView()
+							}
+						})
+					}
 					if reply.RegionLayer != nil {
 						behind := *reply.RegionLayer
 						mygo.RunOnMain(func() {

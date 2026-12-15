@@ -155,6 +155,18 @@ function verifyService() {
     print('Reconnected and captured HTML, file URI, PNG');
 
     stop();
+    // With no reliable source identity, even a copy from an ordinary app
+    // could belong to an excluded process. Change the fixture only offline.
+    run('sqlite3', db, "INSERT OR REPLACE INTO settings(key,value) VALUES ('app.excluded_source_apps','Editor')");
+    start();
+    wait(active, 'subscription with app exclusions');
+    const pausedRevision = status().state.history_revision;
+    copy('unknown owner while excluded');
+    pump(950);
+    check(status().state.history_revision === pausedRevision, 'Saved an unknown owner while exclusions were active');
+    stop();
+    run('sqlite3', db, "UPDATE settings SET value='' WHERE key='app.excluded_source_apps'");
+    print('Blocked capture with unresolved app exclusions');
     copy('while Host is offline');
     if (prefix) {
         const fake = '/home/test/test-image' + service;
@@ -165,6 +177,7 @@ function verifyService() {
     }
     start();
     wait(active, 'subscription after restart');
+    check(status().state.history_revision === pausedRevision, 'Replayed a copy made with exclusions active');
     check(!latest().includes('while Host is offline'), 'Captured offline selection');
     copy('after Host restart');
     wait(() => latest().includes('after Host restart'), 'new copy after restart');

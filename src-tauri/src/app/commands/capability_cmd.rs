@@ -33,6 +33,19 @@ pub async fn get_platform_capabilities(
 }
 
 #[tauri::command]
+pub fn wayland_shortcut_bindings(
+    window: tauri::WebviewWindow,
+) -> Result<std::collections::BTreeMap<String, String>, String> {
+    if window.label() != "main" {
+        return Err("MainWindowRequired".into());
+    }
+    #[cfg(target_os = "linux")]
+    return Ok(crate::app::setup::wayland_shortcuts::assigned_keys());
+    #[cfg(not(target_os = "linux"))]
+    Ok(Default::default())
+}
+
+#[tauri::command]
 pub async fn gnome_clipboard_extension(
     window: tauri::WebviewWindow,
     action: String,

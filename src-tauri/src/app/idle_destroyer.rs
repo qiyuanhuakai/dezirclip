@@ -269,6 +269,8 @@ pub fn notify_main_window_shown(app: &AppHandle) {
     EDGE_SHOW_PENDING.store(false, Ordering::Release);
     let _ = app.emit_to("main", "privacy-view-shown", ());
     crate::app::surface_supervisor::notify_main_shown(app);
+    #[cfg(target_os = "linux")]
+    crate::app::setup::wayland_shortcuts::flush_notice(app);
     if !FRONTEND_CATCHUP_PENDING.swap(false, Ordering::SeqCst) {
         return;
     }

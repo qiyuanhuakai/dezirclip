@@ -451,6 +451,7 @@ fn main() {
             app::updater::get_completed_update_check,
             app::build_info::get_build_info,
             app::commands::capability_cmd::get_platform_capabilities,
+            app::commands::capability_cmd::wayland_shortcut_bindings,
             app::commands::capability_cmd::gnome_clipboard_extension,
             app::updater::check_for_update,
             app::updater::install_update,

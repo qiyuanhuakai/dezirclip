@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"runtime"
 	"strconv"
 	"strings"
@@ -409,12 +408,17 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 		}))
 	if platform.NativeWayland() {
 		n.waylandQuitSetting(c)
+		n.platformHint("wayland-startup", n.text("wayland_startup_hint"))
 	}
 	if dockingAvailable() {
 		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
+	} else if platform.NativeWayland() {
+		n.platformHint("wayland-dock", n.text("wayland_dock_unavailable"))
 	}
 	if !platform.NativeWayland() || (platform.IsLayerShell(n.window) && platform.SupportsLayerPointerProbe()) {
 		n.booleanSettingWithHelp(c, "app.follow_mouse", n.text("follow_mouse"), "", true)
+	} else {
+		n.platformHint("wayland-follow", n.text("wayland_follow_unavailable"))
 	}
 	n.idleSettings(c)
 	n.soundSettings(c)
@@ -437,6 +441,10 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	if runtime.GOOS == "windows" {
 		n.adminRestartSetting(c)
 	}
+}
+
+func (n *nativeMain) platformHint(key, message string) {
+	ui.Text(message).Key(key).Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true), s.ColumnSpan(-1), s.MinWidth(0))
 }
 
 // The launcher can reopen the window even on desktops that lack a tray.
@@ -536,7 +544,8 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 		n.shortcutSetting(c, "app.search_hotkey", n.text("search_hotkey_label"), "Alt+F")
 	})
 	if platform.NativeWayland() {
-		ui.Text(n.text("wayland_manual_paste_hint")).Key("manual-paste-hint").Style(s.TextColor(s.Palette.TextMuted))
+		n.platformHint("manual-paste-hint", n.text("wayland_manual_paste_hint"))
+		n.platformHint("wayland-paste-limits", n.text("wayland_paste_limits"))
 	} else {
 		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste", "Delete entries after pasting"), "", false)
@@ -637,6 +646,8 @@ func (n *nativeMain) toolsSettings(c *ui.Context) {
 	n.drawOCREngine(c)
 	if runtime.GOOS != "darwin" {
 		n.cliSettings(c)
+	} else {
+		n.platformHint("mac-tools", n.text("mac_tools_hint"))
 	}
 }
 
@@ -707,6 +718,9 @@ var captureIcon = controls.Glyph("Camera")
 func (n *nativeMain) screenshotSettings(c *ui.Context) {
 	n.panelCheckbox(c, "screenshot", "app.screenshot_enabled",
 		n.text("screenshot_enabled"), n.text("screenshot_enabled_hint"))
+	if platform.NativeWayland() {
+		n.platformHint("screenshot-portal", n.text("wayland_portal_scope"))
+	}
 	enabled := nativeSettingsValue(n, func() bool { return n.nativePanelDetailsVisible("app.screenshot_enabled") })
 	ui.Show(enabled, func() {
 		n.showShortcutRecorders(func() {
@@ -756,7 +770,7 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 						if n.session != nil {
 							go func(session context.Context) {
 								if err := n.shell.ShowQuickPaste(session); err != nil {
-									log.Printf("Opening quick paste: %v", err)
+									n.update(session, func() { n.notice = n.text("quick_paste_open_failed") })
 								}
 							}(n.session)
 						}
@@ -778,6 +792,8 @@ func (n *nativeMain) quickPasteSettings(c *ui.Context) {
 			n.settingChoices(c, "app.quick_paste_full_sectors", n.text("quick_paste_full_sectors"), "8", options)
 			if !platform.NativeWayland() || platform.SupportsLayerOutput() {
 				n.settingChoices(c, "app.quick_paste_half_sectors", n.text("quick_paste_half_sectors"), "5", options[:6])
+			} else {
+				n.platformHint("quick-paste-half-ring", n.text("wayland_half_ring_unavailable"))
 			}
 		})
 		if !platform.NativeWayland() {

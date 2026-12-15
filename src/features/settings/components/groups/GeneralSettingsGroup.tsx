@@ -174,6 +174,11 @@ const GeneralSettingsGroup = ({
                     {quit === "failed" && <span role="alert">{t("wayland_quit_failed")}</span>}
                 </SettingsField>}
 
+                {report?.native_wayland && <>
+                    <p className="settings-description">{t("wayland_startup_hint")}</p>
+                    {!canDock && <p className="settings-description">{t("wayland_dock_unavailable")}</p>}
+                    {!report.main_follow_mouse && <p className="settings-description">{t("wayland_follow_unavailable")}</p>}
+                </>}
                 {canDock && <div className="setting-item">
                     <LabelWithHint
                         label={t('edge_docking')}

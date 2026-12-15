@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/egoist/mygo"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 func mainShortcutName(key string) string {
@@ -209,7 +209,7 @@ func registerMainShortcut(key string, pressed func()) error {
 	if handled, err := registerExtraShortcut(key, pressed); handled {
 		return err
 	}
-	return mygo.GlobalShortcut.Register(mygoShortcutName(key), pressed)
+	return platform.RegisterShortcut(mygoShortcutName(key), pressed)
 }
 
 func unregisterMainShortcut(key string) {
@@ -219,6 +219,6 @@ func unregisterMainShortcut(key string) {
 		return
 	}
 	if !unregisterExtraShortcut(key) {
-		mygo.GlobalShortcut.Unregister(mygoShortcutName(key))
+		platform.UnregisterShortcut(mygoShortcutName(key))
 	}
 }

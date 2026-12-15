@@ -557,7 +557,7 @@ func (p *Panel) paste(view *quickpaste.View) {
 }
 
 func (p *Panel) dismiss(reason string) {
-	if p.local != nil && p.local.unavailable {
+	if p.local != nil && p.local.unavailable != "" {
 		p.releaseDesktopDisplay()
 		return
 	}
@@ -634,6 +634,7 @@ func (p *Panel) word(key string) string {
 		"paste_notice":   {"Previous paste could not be confirmed. Check the target content before selecting again.", "上次粘贴无法确认，请先检查目标内容后重新选择。", "上次貼上無法確認，請先檢查目標內容後重新選擇。"},
 		"retry":          {"Retry", "重试", "重試"},
 		"unavailable":    {"Quick Paste is unavailable right now. Try again shortly.", "暂时无法打开快速粘贴，请稍后重试。", "暫時無法開啟快速貼上，請稍後重試。"},
+		"disabled":       {"Quick Paste is off. Enable it in Settings → Tools.", "快速粘贴已关闭。可在「设置 → 工具」中启用。", "快速貼上已關閉。可在「設定 → 工具」中啟用。"},
 		"close":          {"Close", "关闭", "關閉"},
 		"hint":           {"↑ ↓ Select   Enter Paste   Esc Close", "↑ ↓ 选择   Enter 粘贴   Esc 关闭", "↑ ↓ 選擇   Enter 貼上   Esc 關閉"},
 		"copy_hint":      {"↑ ↓ Select   Enter Copy   Esc Close", "↑ ↓ 选择   Enter 复制   Esc 关闭", "↑ ↓ 選擇   Enter 複製   Esc 關閉"},

@@ -32,7 +32,13 @@ impl CaptureHooks for HeadlessHooks {
 const QUEUED_BYTES: usize = 32 * 1024 * 1024;
 struct Budget { bytes: usize, pending: Arc<AtomicUsize> }
 impl Drop for Budget { fn drop(&mut self) { self.pending.fetch_sub(self.bytes, Ordering::AcqRel); } }
-struct Task { frame: CaptureFrame, source: CaptureSource, timestamp: i64, _budget: Arc<Budget> }
+struct Task { frame: CaptureFrame, source: CaptureSource, timestamp: i64, automatic: bool, _budget: Arc<Budget> }
+
+// Neither Data Control nor the GNOME listener can identify the owner. Never
+// substitute the foreground app, or let an exclusion silently stop protecting it.
+fn source_filter_pauses_capture(wayland: bool, automatic: bool, exclusions: &[String]) -> bool {
+    wayland && automatic && !exclusions.is_empty()
+}
 trait NativeWorker: Send {
     fn stop(&mut self) -> Result<(), String>;
     fn is_finished(&self) -> bool;
@@ -123,6 +129,10 @@ impl CaptureManager {
                 return;
             }
             let Ok(settings) = host.history.capture_settings_snapshot() else { diagnostic(&host, "CaptureSettingsUnavailable"); return; };
+            if source_filter_pauses_capture(dzc_platform::runtime::is_native_wayland(), true, &settings.excluded_source_apps) {
+                HostEvents(&host, hooks.as_ref()).emit(CaptureEvent::Skipped(CaptureSkip::ExcludedSource));
+                return;
+            }
             let source = hooks.source().unwrap_or_else(|| {
                 let source = NativeSourceResolver.resolve_source().unwrap_or_default();
                 CaptureSource { app_name: source.app_name.unwrap_or_default(), process_path: source.process_path }
@@ -148,7 +158,7 @@ impl CaptureManager {
             if pending.try_update(Ordering::AcqRel, Ordering::Acquire, |previous| previous.checked_add(bytes).filter(|next| *next <= QUEUED_BYTES)).is_err() {
                 diagnostic(&host, "CaptureQueueFull"); return;
             }
-            let task = Task { frame, source, timestamp, _budget: Arc::new(Budget { bytes, pending: pending.clone() }) };
+            let task = Task { frame, source, timestamp, automatic: true, _budget: Arc::new(Budget { bytes, pending: pending.clone() }) };
             if callback_sender.try_send(task).is_err() { diagnostic(&host, "CaptureQueueFull"); }
         }), move |active| {
             if let Some(host) = monitor_host.upgrade().filter(|_| !monitor_stop.load(Ordering::Acquire)) {
@@ -200,7 +210,7 @@ impl HostLifecycle for CaptureManager {
         let budget=Arc::new(Budget{bytes,pending:running.pending.clone()});
         let work=running.work.begin(running._lease.clone(),(budget.clone(),running.retention.clone()))?;
         drop(slot);
-        process(&host,Task{frame,source,timestamp,_budget:budget},self.hooks.as_ref(),work)
+        process(&host,Task{frame,source,timestamp,automatic:false,_budget:budget},self.hooks.as_ref(),work)
     }
     fn capture_lease(&self) -> Option<Arc<CaptureLease>> {
         self.running.lock().ok()?.as_ref().filter(|running| !running.stop.load(Ordering::Acquire)).map(|running| running._lease.clone())
@@ -229,6 +239,11 @@ fn weight(frame: &CaptureFrame) -> usize {
 }
 fn process(host: &Host, task: Task, hooks: &dyn CaptureHooks, work: crate::CaptureWork) -> Result<bool,WireErrorCode> {
     let Ok(settings) = host.history.capture_settings_snapshot() else { diagnostic(host, "CaptureSettingsUnavailable"); return Err(WireErrorCode::Unavailable); };
+    // Recheck for a rule saved while this frame was waiting in the queue.
+    if source_filter_pauses_capture(dzc_platform::runtime::is_native_wayland(), task.automatic, &settings.excluded_source_apps) {
+        HostEvents(host, hooks).emit(CaptureEvent::Skipped(CaptureSkip::ExcludedSource));
+        return Ok(false);
+    }
     let sequential = settings.sequential_mode;
     let context = CaptureContext { source: task.source, timestamp: task.timestamp, settings, session: &host.session, paused: hooks.paused(), sequential_echo: if sequential { host.queue.echo() } else { None } };
     let store = host.history.capture_store(&host.directory);
@@ -325,6 +340,15 @@ impl EventSink for HostEvents<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wayland_unknown_owners_honor_exclusions_without_blocking_explicit_actions() {
+        let rules = source_exclusion::parse_excluded_source_apps("  Editor.app\n");
+        assert!(source_filter_pauses_capture(true, true, &rules));
+        assert!(!source_filter_pauses_capture(true, true, &source_exclusion::parse_excluded_source_apps("\r\n ")));
+        assert!(!source_filter_pauses_capture(true, false, &rules));
+        assert!(!source_filter_pauses_capture(false, true, &rules));
+    }
 
     #[cfg(target_os = "linux")]
     #[test]

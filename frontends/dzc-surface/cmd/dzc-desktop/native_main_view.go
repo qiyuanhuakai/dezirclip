@@ -363,6 +363,10 @@ func (n *nativeMain) nativeConfirmation(c *ui.Context, dialogs *patterns.Dialogs
 
 func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
 	state := n.presentation.status
+	ui.Show(func() bool { value := state.Get(); return value.sourcePaused && !value.private }, func() {
+		ui.Text(n.text("source_filters_paused")).Role(ui.RoleStatus).Key("source-capture-paused").
+			Style(style.Width(style.Fill), style.Padding(4, 8), style.Wrap(true), style.TextColor(style.Palette.TextMuted))
+	})
 	ui.Show(func() bool { return state.Get().private }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Padding(4, 8), style.Align(style.Center)).Children(func() {
 			ui.Text(n.text("privacy_session_active")).Style(style.TextColor(style.Palette.TextMuted), style.Grow(1), style.Wrap(true))

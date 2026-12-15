@@ -26,6 +26,7 @@ type DesktopShell struct {
 	refreshMemory         func()
 	nativePrepare         func(uint64)
 	nativeSettingsChanged func(map[string]string)
+	pendingActionFailure  desktopActionFailure
 	sharePicker           func(*mygo.Window, string, []string) error
 	passivePointer        bool
 	passiveReveal         bool

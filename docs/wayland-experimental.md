@@ -4,6 +4,12 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 
 ## 功能可用范围
 
+先查阅 [Wayland 上需要另装什么](../README.zh-CN.md#wayland-上需要另装什么)，按桌面和所需功能选择扩展、门户后端及可选工具。
+
+从 v0.3.0-beta.15 起，启用应用排除列表时，Wayland 上的自动记录会暂停。Data Control 和 GNOME 扩展都不能可靠提供来源应用。历史窗口和隐私设置会说明暂停原因。若要保留排除列表，请勿为了启用监听而删除它。暂时跳过的内容不会补录。
+
+保存快捷键时，桌面可能只批准一部分按键或分配其他组合。两个前端都会在设置页标出尚未确认的按键和桌面改派的组合，用户保存的首选按键仍会保留。
+
 | 功能 | 限制来源 | DezirClip 当前行为 |
 | --- | --- | --- |
 | 后台记录与读写剪贴板 | [核心 Wayland 协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) 按键盘焦点交付剪贴板。 | 两端优先使用 ext 或 wlr Data Control。GNOME 用户可[启用扩展](#gnome-扩展)自动记录新复制的内容。缺少后台写入时，仍可在前台窗口复制。 |

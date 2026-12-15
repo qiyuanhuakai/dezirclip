@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 // All AppKit and registration changes run on the same event thread.
 type darwinDesktop struct {
 	*nativeMain
+	mainShell          *DesktopShell
 	library            *Library
 	buildWindow        func()
 	ctx                context.Context
@@ -60,7 +62,7 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	d := &darwinDesktop{nativeMain: n, library: n.library, buildWindow: n.shell.rebuildMain, ctx: ctx, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
+	d := &darwinDesktop{nativeMain: n, mainShell: n.shell, library: n.library, buildWindow: n.shell.rebuildMain, ctx: ctx, panel: quickpaste.NewDesktopPanel(owner, placeWindowAtCursor),
 		settings: settings, registered: map[string]map[string]bool{}, cancel: cancel}
 	d.actions = map[string]func(){
 		mainShortcutSetting:     toggle,
@@ -88,11 +90,13 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 				var state protocol.PrivacyState
 				if err := owner.DesktopCall(call, protocol.MethodPrivacyToggle, protocol.EmptyParams{}, "PrivacyState", &state); err != nil {
 					log.Printf("Privacy toggle: %v", err)
+					d.reportShortcutFailure(privacyShortcutFailure)
 				}
 			}()
 		},
 	}
 	d.panel.SetShortcutRecorder(d.record)
+	n.shortcutRegistered = d.isShortcutRegistered
 	d.refresh = bindResidentAppearance(ctx, owner, d.panel, settings, true, func(style nativeSurfaceAppearance) {
 		d.pinned = style
 		refreshPinnedAppearance(owner, style)
@@ -131,11 +135,20 @@ func (d *darwinDesktop) showMenuBar() {
 	actions := [...]func(){d.actions[mainShortcutSetting], d.openSettingsWindow, d.panel.ShowDesktop, openAccessibilitySettings, mygo.App.Quit}
 	items := make([]*mygo.MenuItem, 0, len(actions))
 	for i, run := range actions {
-		items = append(items, &mygo.MenuItem{Label: labels[i], Click: func(*mygo.MenuItem, *mygo.Window) { run() }})
+		items = append(items, &mygo.MenuItem{Label: labels[i], Disabled: i == 2 && d.settings["app.quick_paste_enabled"] == "false",
+			Click: func(*mygo.MenuItem, *mygo.Window) { run() }})
 	}
 	tray.SetMenu(mygo.NewMenu(items))
 	defer tray.SetMenu(nil)
 	tray.PopUpMenu()
+}
+
+func (d *darwinDesktop) reportShortcutFailure(reason desktopActionFailure) {
+	mygo.RunOnMain(func() {
+		if d.ctx.Err() == nil {
+			d.mainShell.reportActionFailure(d.nativeMain, reason)
+		}
+	})
 }
 
 func (d *darwinDesktop) pasteShortcut(rich bool) {
@@ -148,12 +161,14 @@ func (d *darwinDesktop) pasteShortcut(rich bool) {
 	if err != nil {
 		d.pasting.Store(false)
 		log.Printf("Paste shortcut target unavailable: %v", err)
+		d.reportShortcutFailure(pasteShortcutFailure)
 		return
 	}
 	go func() {
 		defer d.pasting.Store(false)
 		if err := perform(); err != nil {
 			log.Printf("Paste shortcut failed: %v", err)
+			d.reportShortcutFailure(pasteShortcutFailure)
 		}
 	}()
 }
@@ -174,6 +189,11 @@ func (d *darwinDesktop) change(key, value string, save func() error) error {
 	if action == nil {
 		return errors.New("invalid bundled shortcut")
 	}
+	if key == mainShortcutSetting {
+		// A middle-click imported from X11 must not roll back valid keyboard
+		// registrations. The save closure still receives the original list.
+		value = strings.Join(mainHotkeyClaims(value, true), "\n")
+	}
 	return changeMainHotkeys(d.registered[key], value, func(chord string) error {
 		return registerMainShortcut(chord, func() {
 			if !d.record(chord) {
@@ -181,6 +201,13 @@ func (d *darwinDesktop) change(key, value string, save func() error) error {
 			}
 		})
 	}, unregisterMainShortcut, save)
+}
+
+func (d *darwinDesktop) isShortcutRegistered(setting, chord string) bool {
+	if setting == "app.quick_paste_hotkey" {
+		return mainShortcutName(d.panel.RegisteredShortcut()) == chord
+	}
+	return d.registered[setting][chord]
 }
 
 func (d *darwinDesktop) applySettings(settings map[string]string) {

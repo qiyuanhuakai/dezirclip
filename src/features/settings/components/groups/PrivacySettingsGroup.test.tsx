@@ -17,6 +17,10 @@ vi.mock("../../../../shared/lib/desktopInvoke", () => ({ invoke }));
 
 function settings(save: (args: unknown) => Promise<void>) {
     invoke.mockImplementation((command, args) => {
+        if (command === "get_platform_capabilities") {
+            const available = { availability: { status: "available" } };
+            return Promise.resolve({ native_wayland: true, read: available, write: available });
+        }
         if (command === "get_clipboard_host_status") {
             return Promise.resolve({
                 state: { service_instance_id: "profile", privacy_epoch: 5, history_revision: 0 },
@@ -65,6 +69,7 @@ describe("application exclusions", () => {
         const props = settings(save);
         const view = render(<PrivacySettingsGroup {...props} />);
         const editor = screen.getByRole("textbox", { name: "excluded_source_apps" });
+        expect(await screen.findByText("wayland_source_exclusion_hint")).toBeVisible();
         fireEvent.change(editor, { target: { value: "" } });
         fireEvent.blur(editor);
         expect(await screen.findByRole("alert")).toBeVisible();

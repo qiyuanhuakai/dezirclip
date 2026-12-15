@@ -40,6 +40,7 @@ type nativeWindowStatus struct {
 	gnome                                                   nativeGnomeSetup
 	notice                                                  string
 	failed, private, canImport, importBusy, busy, connected bool
+	sourcePaused                                            bool
 }
 
 type nativeWindowDialogs struct {
@@ -133,7 +134,8 @@ func (n *nativeMain) syncNativeView() {
 		showTags: n.preferences["app.tag_manager_enabled"] != "false", showEmoji: n.preferences["app.emoji_panel_enabled"] == "true",
 	})
 	p.status.Set(nativeWindowStatus{
-		gnome: n.gnomeSetup, notice: n.notice, failed: n.history.Failed(), private: n.private, canImport: n.clipboardImport,
+		sourcePaused: n.sourceCapturePaused(),
+		gnome:        n.gnomeSetup, notice: n.notice, failed: n.history.Failed(), private: n.private, canImport: n.clipboardImport,
 		importBusy: n.clipboardImporter.Pending(), busy: n.mutating, connected: n.session != nil,
 	})
 	n.syncBackgroundUpdate()

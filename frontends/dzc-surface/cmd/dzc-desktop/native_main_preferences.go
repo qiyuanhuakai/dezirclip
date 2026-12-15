@@ -264,7 +264,9 @@ func (n *nativeMain) preferenceVisible(key string) bool {
 		return n.preferenceVisible(protocol.SettingPersistentLimitEnabled) && n.displayedToggle(protocol.SettingPersistentLimitEnabled, protocol.SettingPersistentLimitEnabledSeedDefault)
 	case "app.sequential_hotkey":
 		return n.settingsPaneVisible("clipboard") && n.displayedToggle("app.sequential_mode", false)
-	case sourceExclusionsSetting, "app.privacy_protection", "app.privacy_session_hotkey":
+	case sourceExclusionsSetting:
+		return n.settingsPaneVisible("privacy") || sourceIdentityUnavailable() && !n.showSettings
+	case "app.privacy_protection", "app.privacy_session_hotkey":
 		return n.settingsPaneVisible("privacy")
 	case "app.privacy_protection_kinds":
 		return n.settingsPaneVisible("privacy") && n.privacyKindsOpen

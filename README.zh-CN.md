@@ -64,6 +64,8 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 
 首次启动时可能出现钥匙串访问提示。关闭窗口后应用会继续记录剪贴板。由于系统无法可靠确认剪贴板来源，应用排除列表非空时会暂停自动记录。仅在希望恢复记录所有应用时清空此列表。液态玻璃主题在 macOS 26 上使用系统玻璃材质，旧系统回退到系统模糊效果。
 
+macOS 上请使用键盘全局快捷键。导入的鼠标中键绑定会保留，但不会触发。数据目录固定，可通过备份导出和导入迁移。当前 DMG 未包含 `dzc` 命令行工具或 Agent Skill 安装器。
+
 从 beta.13 及更早的 ZIP 版升级时，先退出应用并手动替换一次。DMG 版在「设置 → 关于」中支持自动检查和确认安装。请使用可写的 `/Applications` 或 `~/Applications` 目录，不要从挂载的 DMG 内更新。
 
 更新后若提示无法读取历史密钥，请保留原数据目录和登录钥匙串。核对系统提示中的 `dzc-darwin-host` 和 `org.dezirclip.history-key.v1`，信任当前版本后选择「始终允许」。若已将旧数据移出，请退出应用，分别备份新旧目录后恢复原来的完整 `~/Library/Application Support/DezirClip` 目录。不要混用两份历史库的文件。
@@ -72,12 +74,27 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 
 两个桌面版本均支持 X11 和原生 Wayland。Wayland 下的部分操作取决于你的桌面环境。
 
-| 功能 | Wayland 所需支持 |
-| --- | --- |
-| 后台记录剪贴板 | 支持 Data Control 的桌面会自动记录。GNOME 可选装 DezirClip 扩展。没有后台监听时，可在主窗口获得焦点后点击「保存当前剪贴板」。 |
-| 全局快捷键与截图 | 桌面提供相应门户。快捷键门户不可用时，可按设置页提示绑定桌面自定义命令。 |
-| 屏幕边缘贴靠与双环半环 | 合成器提供 Layer Shell。 |
-| 快速粘贴 | 需要能识别原输入框。无法自动送入时，按复制提示手动粘贴。 |
+#### Wayland 上需要另装什么？
+
+先在「设置 → 关于 → 构建详情」查看当前桌面提供的能力。以下适用于 **v0.3.0-beta.15 起的 MyGo Native 和 Tauri**。大部分桌面已预装门户和辅助功能服务，缺哪项再补哪项。
+
+| 想使用的功能 | 需要安装或启用的内容 | 怎样验证或替代 |
+| --- | --- | --- |
+| 后台自动记录 | 支持 Data Control 的桌面无需另装。GNOME Shell 46–51 可在应用内安装下文的 **DezirClip 扩展**。 | 在其他应用里新复制一段文字。没有监听时，可在主窗口点「保存当前剪贴板」。 |
+| GNOME 顶栏托盘 | 安装并启用 [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/)。已有托盘的桌面通常无需另装。 | 查看右上角，并确认「常规设置 → 隐藏托盘图标」已关闭。 |
+| 全局快捷键、区域和全屏截图 | 需要 `xdg-desktop-portal` 和适合当前桌面的后端，按系统提示授权。见下方列表。 | 在「工具」试一次截图。若桌面不提供全局快捷键，可把设置页所示命令绑定到系统快捷键。 |
+| 自动粘贴、顺序粘贴 | 精简桌面可能要补装 `at-spi2-core` 并启用辅助功能。目标输入框也要支持 AT-SPI。 | 先选中目标输入框再点卡片。目标不可用时，按提示手动粘贴。 |
+| 双环半环、贴边收起、跟随鼠标 | 需要桌面支持 [Layer Shell](https://github.com/wmww/gtk4-layer-shell)。MyGo 和 Tauri AppImage 随包提供所需库。Tauri 的 DEB 依赖 `libgtk-layer-shell0`，RPM 依赖 `gtk-layer-shell`。 | GNOME 默认不提供这一协议，单装库不能开启贴边。仍可用全环和列表。 |
+| OCR 文字识别 | Fedora 安装 `tesseract`、`tesseract-langpack-eng`、`tesseract-langpack-chi_sim`。Debian／Ubuntu 安装 `tesseract-ocr`、`tesseract-ocr-eng`、`tesseract-ocr-chi-sim`。 | 在「设置 → 工具 → OCR 引擎状态」重试。X11 也使用这些包。 |
+| 视频缩略图 | 安装提供 `ffmpeg` 命令且支持相应视频格式的 FFmpeg 包。 | 无法解码时，可用播放器打开原文件。 |
+| 打开文件、文件夹和链接 | 精简桌面可能需要补装 `xdg-utils`，并设置对应的默认应用。 | 先在桌面中试着打开相同的文件或链接。 |
+| 在应用内安装 DEB 或 RPM 更新 | 需要运行桌面认证代理，并安装 `pkexec`（Debian／Ubuntu 包名为 `pkexec`，Fedora 为 `polkit`）。DEB 使用 `apt-get`，RPM 使用 `dnf5`、`dnf` 或 `zypper`。 | 缺少这些工具时可从[发布页](https://github.com/qiyuanhuakai/dezirclip/releases)下载对应安装包。AppImage 更新无需这些工具。 |
+
+**保存快捷键后请留意桌面授权提示。** 桌面可能分配其他组合键。设置页会显示改派后的按键，尚未获确认的快捷键也会有提示。若按键无效，请检查系统的键盘设置。
+
+**选择桌面门户后端**　GNOME 使用 `xdg-desktop-portal-gnome`，KDE Plasma 使用 `xdg-desktop-portal-kde`，Hyprland 使用 `xdg-desktop-portal-hyprland`，COSMIC 使用 `xdg-desktop-portal-cosmic`。Sway、labwc 等桌面可用 [`xdg-desktop-portal-wlr`](https://github.com/emersion/xdg-desktop-portal-wlr) 提供截图，它不提供全局快捷键。niri 请保留发行版随会话提供的门户配置。按当前桌面选择，无需全部安装。不同后端和版本提供的接口各异。
+
+**应用排除与来源图标**　Wayland 下无法可靠识别复制来源，不能自动显示来源图标或按来源匹配规则。为避免误记，「隐私设置」中的应用排除列表非空时会暂停自动记录。仅在愿意记录所有应用时清空列表。安装托盘或剪贴板扩展不会改变这项限制。
 
 **Fedora Workstation 等 GNOME 桌面** · 在 GNOME Shell 46–51 上，点击主窗口的「自动记录 → 安装并启用」。两个版本都内置扩展，无需终端、额外下载或管理员权限。扩展可以读取其他应用中新复制的内容，默认关闭。
 

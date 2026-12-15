@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -160,6 +161,9 @@ func TestNativePrivacySettingsShowHelpAndTimedSession(t *testing.T) {
 }
 
 func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
 	n := nativeMain{
 		session: context.Background(), showSettings: true, settingsSection: "privacy",
 		preferences: map[string]string{"app.language": "en"},
@@ -171,7 +175,11 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 		t.Fatal(err)
 	}
 	shown := strings.Join(view.Texts(), "\n")
-	for _, key := range []string{"excluded_source_apps_hint", "privacy_rules_legacy_exclusions_hint"} {
+	hints := []string{"excluded_source_apps_hint", "privacy_rules_legacy_exclusions_hint"}
+	if runtime.GOOS == "darwin" {
+		hints = []string{"mac_source_exclusion_hint"}
+	}
+	for _, key := range hints {
 		if !strings.Contains(shown, n.text(key)) {
 			t.Fatalf("expanded exclusions are missing %s", key)
 		}
@@ -206,6 +214,22 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	view.Frame()
 	if draft := n.sourceExclusions; draft.Dirty || draft.Value != "Other Editor" || draft.Instance != "profile-b" {
 		t.Fatalf("a different profile inherited the previous draft: %+v", draft)
+	}
+}
+
+func TestNativeHistoryExplainsSourceExclusionPause(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "wayland")
+	n := &nativeMain{preferences: map[string]string{"app.language": "en", sourceExclusionsSetting: "Editor"}}
+	view := ui.NewTester(n.windowContent(), 480, 620)
+	warning := n.text("source_filters_paused")
+	if view.HasText(warning) != (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
+		t.Fatal("history must explain source exclusions only on a desktop without owner identification")
+	}
+	n.preferences[sourceExclusionsSetting] = " \n  "
+	n.syncNativeView()
+	view.Frame()
+	if view.HasText(warning) {
+		t.Fatal("blank exclusion list left a stale pause warning")
 	}
 }
 

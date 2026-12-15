@@ -32,11 +32,13 @@ type residentRequest struct {
 	UpdateArtifact *mygoArtifact `json:"update_artifact,omitempty"`
 }
 type residentReply struct {
-	ID          uint64 `json:"request_id"`
-	Reconnect   bool   `json:"reconnect,omitempty"`
-	RegionLayer *bool  `json:"region_layer,omitempty"`
-	Success     bool   `json:"success"`
-	Error       string `json:"error,omitempty"`
+	ID               uint64               `json:"request_id"`
+	Reconnect        bool                 `json:"reconnect,omitempty"`
+	RegionLayer      *bool                `json:"region_layer,omitempty"`
+	ShortcutBindings *map[string]string   `json:"shortcut_bindings,omitempty"`
+	ActionFailure    desktopActionFailure `json:"action_failure,omitempty"`
+	Success          bool                 `json:"success"`
+	Error            string               `json:"error,omitempty"`
 
 	UpdateCheck    *nativeUpdateCheck    `json:"update_check,omitempty"`
 	UpdateChannel  string                `json:"update_channel,omitempty"`

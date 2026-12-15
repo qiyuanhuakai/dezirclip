@@ -1,9 +1,13 @@
 use futures_util::StreamExt;
-use std::{collections::HashMap, sync::{OnceLock, atomic::Ordering}, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::{atomic::Ordering, Mutex, OnceLock},
+    time::Duration,
+};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 use zbus::{
-    zvariant::{OwnedObjectPath, Value},
+    zvariant::{OwnedObjectPath, OwnedValue, Value},
     Connection, Proxy,
 };
 
@@ -75,6 +79,10 @@ impl Action {
     }
 
     fn invoke(self, app: AppHandle, activation: Option<String>) {
+        if self == Self::QuickPaste {
+            super::queue_quick_paste_toggle(app);
+            return;
+        }
         if self == Self::SequentialPaste {
             crate::services::paste_queue::start_step(app, false);
             return;
@@ -101,10 +109,7 @@ impl Action {
         }
         tauri::async_runtime::spawn(async move {
             let result = match self {
-                Self::QuickPaste => {
-                    crate::app::commands::quick_paste_cmd::toggle_quick_paste(app).await
-                }
-                Self::RegionScreenshot => crate::app::commands::screenshot_cmd::show_region_selector(app, None, None).await,
+                Self::RegionScreenshot => crate::app::commands::screenshot_cmd::show_region_selector(app.clone(), None, None).await,
                 Self::TogglePrivacy => match app.try_state::<crate::app::ipc_host::DesktopHost>() {
                     Some(host) => match host.wait_for_startup().await {
                         Ok(()) => crate::app::commands::toggle_privacy_session(app.clone()).await.map(|_| ()),
@@ -112,20 +117,76 @@ impl Action {
                     },
                     None => Err("ClipboardHostUnavailable".into()),
                 },
-                Self::Screenshot => crate::app::commands::screenshot_cmd::capture_full_screen(app, None, None)
+                Self::Screenshot => crate::app::commands::screenshot_cmd::capture_full_screen(app.clone(), None, None)
                     .await
                     .map(|_| ()),
                 _ => return,
             };
             if let Err(error) = result {
                 crate::warn!("[Wayland shortcuts] Action failed: {error}");
+                report_failure(&app, if self == Self::TogglePrivacy {
+                    "privacy_shortcut_unconfirmed"
+                } else {
+                    "screenshot_failed"
+                });
             }
         });
     }
 }
 
+// Do not wake a hidden renderer or steal the editor's focus for a toast.
+// Retain a translation key only, never the portal reply or clipboard data.
+static PENDING_NOTICE: Mutex<Option<&'static str>> = Mutex::new(None);
+
+pub(crate) fn report_failure(app: &AppHandle, message: &'static str) {
+    *PENDING_NOTICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
+    if crate::app::idle_destroyer::main_window_on_screen()
+        && app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false))
+    {
+        flush_notice(app);
+    }
+}
+
+pub(crate) fn flush_notice(app: &AppHandle) {
+    let message = PENDING_NOTICE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(message) = message {
+        let _ = app.emit_to("main", "toast", message);
+    }
+}
+
 type Bindings = Vec<(Action, String)>;
 static BINDINGS: OnceLock<watch::Sender<Bindings>> = OnceLock::new();
+type PortalRows = Vec<(String, HashMap<String, OwnedValue>)>;
+type AssignedKeys = BTreeMap<String, String>;
+static ASSIGNED: Mutex<AssignedKeys> = Mutex::new(BTreeMap::new());
+
+pub(crate) fn assigned_keys() -> AssignedKeys {
+    ASSIGNED.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+// An empty description is unconfirmed, including while the prompt is open.
+// The portal may return only a subset. Never overwrite the preferred chords.
+fn assignment_report(bindings: &Bindings, rows: PortalRows) -> AssignedKeys {
+    let mut report: AssignedKeys = bindings.iter().map(|(_, k)| (k.clone(), String::new())).collect();
+    for (id, props) in rows {
+        let Some(key) = report.get_mut(&id) else { continue };
+        if let Some(label) = props.get("trigger_description").and_then(|v| <&str>::try_from(v).ok()) {
+            *key = label.trim().chars().filter(|c| !c.is_control()).take(100).collect();
+        }
+    }
+    report
+}
+
+fn publish(app: &AppHandle, report: AssignedKeys) {
+    {
+        let mut current = ASSIGNED.lock().unwrap_or_else(|e| e.into_inner());
+        if *current == report {
+            return;
+        }
+        current.clone_from(&report);
+    }
+    let _ = app.emit_to("main", "wayland-shortcuts-changed", report);
+}
 
 pub(crate) fn sync(app: &AppHandle, requested: Bindings) {
     let mut bindings = Vec::new();
@@ -142,6 +203,7 @@ pub(crate) fn sync(app: &AppHandle, requested: Bindings) {
         tauri::async_runtime::spawn(async move {
             loop {
                 let bindings = updates.borrow_and_update().clone();
+                publish(&app, assignment_report(&bindings, Vec::new()));
                 if !bindings.is_empty() {
                     tokio::select! {
                         changed = updates.changed() => {
@@ -149,6 +211,7 @@ pub(crate) fn sync(app: &AppHandle, requested: Bindings) {
                             continue;
                         }
                         result = listen(&app, &bindings) => {
+                            publish(&app, assignment_report(&bindings, Vec::new()));
                             if let Err(error) = result {
                                 crate::info!("[Wayland shortcuts] {error}");
                             }
@@ -325,6 +388,7 @@ async fn listen(
         .downcast_ref::<&str>()?
         .try_into()?;
     let mut activated = portal.receive_signal("Activated").await?;
+    let mut changed = portal.receive_signal("ShortcutsChanged").await?;
     let session_proxy = Proxy::new(
         &connection,
         owner.clone(),
@@ -358,14 +422,29 @@ async fn listen(
     let reply = tokio::time::timeout(Duration::from_secs(120), response.next())
         .await?
         .ok_or("GlobalShortcuts binding response unavailable")?;
-    let (code, _): (u32, Options<'_>) = reply.body().deserialize()?;
+    let body = reply.body();
+    let (code, mut result): (u32, Options<'_>) = body.deserialize()?;
     if code != 0 {
         return Err("Desktop declined global shortcut bindings".into());
+    }
+    if let Some(Value::Array(rows)) = result.remove("shortcuts") {
+        if let Ok(rows) = PortalRows::try_from(rows) {
+            publish(app, assignment_report(bindings, rows));
+        }
     }
 
     loop {
         let signal = tokio::select! {
             _ = closed.next() => break,
+            message = changed.next() => {
+                let Some(message) = message else { break };
+                if let Ok((handle, rows)) = message.body().deserialize::<(OwnedObjectPath, PortalRows)>() {
+                    if handle == session {
+                        publish(app, assignment_report(bindings, rows));
+                    }
+                }
+                continue;
+            }
             value = activated.next() => value,
         };
         let Some(signal) = signal else {
@@ -389,4 +468,31 @@ async fn listen(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn portal_assignments_only_describe_requested_keys() {
+        // Use the portal's actual a(sa{sv}) inside an a{sv} response.
+        let row = |key: &str, label: &str| {
+            (key.to_owned(), Options::from([("trigger_description", Value::from(label.to_owned()))]))
+        };
+        let data = Options::from([("shortcuts", Value::from(vec![
+            row("Ctrl+Alt+V", "Super+V"), row("unexpected", "Ctrl+U"),
+        ]))]);
+        let encoded = zbus::Message::signal(PATH, INTERFACE, "Response")
+            .unwrap().build(&(0u32, data)).unwrap();
+        let body = encoded.body();
+        let (_, mut result): (u32, Options<'_>) = body.deserialize().unwrap();
+        let Some(Value::Array(rows)) = result.remove("shortcuts") else { panic!("missing rows") };
+        let requested = vec![(Action::Main, "Ctrl+Alt+V".into()), (Action::QuickPaste, "Alt+C".into())];
+        let report = assignment_report(&requested, PortalRows::try_from(rows).unwrap());
+        assert_eq!(report.len(), 2);
+        assert_eq!(report["Ctrl+Alt+V"], "Super+V");
+        assert_eq!(report["Alt+C"], "");
+        assert!(assignment_report(&requested, vec![]).values().all(String::is_empty));
+    }
 }

@@ -115,6 +115,22 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 			refreshPinnedAppearance(owner, resolved)
 		}
 		var commands io.WriteCloser
+		var pendingFailure desktopActionFailure
+		reportFailure := func(reason desktopActionFailure) {
+			pendingFailure = reason
+			if commands != nil && json.NewEncoder(commands).Encode(residentReply{ActionFailure: reason}) == nil {
+				pendingFailure = 0
+			}
+		}
+		if platform.NativeWayland() {
+			selector.SetShortcutFailureListener(func() { reportFailure(captureShortcutFailure) })
+			panel.SetInsertFailureListener(func() { reportFailure(pasteShortcutFailure) })
+			platform.WatchShortcutBindings(func(bindings map[string]string) {
+				if commands != nil {
+					_ = json.NewEncoder(commands).Encode(residentReply{ShortcutBindings: &bindings})
+				}
+			})
+		}
 		publishRegionLayer := func(active bool) {
 			if commands != nil {
 				_ = json.NewEncoder(commands).Encode(residentReply{RegionLayer: &active})
@@ -195,16 +211,23 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				perform, err := application.PrepareShortcutPaste(owner, rich)
 				if err != nil {
 					log.Printf("Paste shortcut target unavailable: %v", err)
+					reportFailure(pasteShortcutFailure)
 					return
 				}
 				work = perform
 			}
 			pasteBusy = true
 			go func() {
-				if err := work(); err != nil {
+				err := work()
+				if err != nil {
 					log.Printf("Paste shortcut failed: %v", err)
 				}
-				mygo.RunOnMain(func() { pasteBusy = false })
+				mygo.RunOnMain(func() {
+					pasteBusy = false
+					if err != nil {
+						reportFailure(pasteShortcutFailure)
+					}
+				})
 			}()
 		}
 		registerPaste := func(setting, key string) error {
@@ -407,6 +430,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 					var state protocol.PrivacyState
 					if err := owner.DesktopCall(ctx, protocol.MethodPrivacyToggle, protocol.EmptyParams{}, "PrivacyState", &state); err != nil {
 						log.Printf("Could not toggle the privacy session: %v", err)
+						mygo.RunOnMain(func() { reportFailure(privacyShortcutFailure) })
 					}
 				}()
 				return
@@ -453,6 +477,10 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 				return
 			}
 			commands = input
+			if pendingFailure != 0 {
+				reportFailure(pendingFailure)
+			}
+			platform.PublishShortcutBindings()
 			if selector.RegionLayerActive() {
 				publishRegionLayer(true)
 			}

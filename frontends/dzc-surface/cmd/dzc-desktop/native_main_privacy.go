@@ -247,11 +247,21 @@ func (n *nativeMain) schedulePrivacyText(draft *privacytexts.Draft, field *ui.Te
 	})
 }
 
+func sourceIdentityUnavailable() bool {
+	return runtime.GOOS == "darwin" || platform.NativeWayland()
+}
+
+func (n *nativeMain) sourceCapturePaused() bool {
+	return strings.TrimSpace(n.preferences[sourceExclusionsSetting]) != "" && sourceIdentityUnavailable()
+}
+
 func (n *nativeMain) drawSourceExclusions(c *ui.Context) {
 	label := n.text("excluded_source_apps")
 	hint := n.text("excluded_source_apps_hint") + "\n" + n.text("privacy_rules_legacy_exclusions_hint")
 	if runtime.GOOS == "darwin" {
 		hint = n.text("mac_source_exclusion_hint")
+	} else if platform.NativeWayland() {
+		hint = n.text("wayland_source_exclusion_hint")
 	}
 	draft := &n.sourceExclusions
 	binding := n.privacyText(draft, sourceExclusionsSetting)
@@ -259,14 +269,14 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context) {
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key(sourceExclusionsSetting).
 		Style(style.ColumnSpan(-1)).Children(func() {
 		n.settingsForm().FieldLabel(c, label, n.settingsHelpLabel(label), hint)
-		if runtime.GOOS == "darwin" {
-			ui.Text(hint).Style(style.TextColor(c.Theme().TextMuted), style.Wrap(true))
-		}
 		field := n.settingsForm().ResizableTextArea(c, binding.value, controls.FieldOptions{
 			Label: label, Placeholder: n.text("excluded_source_apps_placeholder"), ReadOnly: disabled,
 		}, patterns.FullWidthTextArea)
 		n.bindPrivacyText(sourceExclusionsSetting, draft, binding, field, 0)
 		n.drawPrivacyTextRetry(c, draft, binding, disabled)
+		if sourceIdentityUnavailable() {
+			ui.Text(hint).Style(style.TextColor(c.Theme().TextMuted), style.Wrap(true))
+		}
 	})
 }
 

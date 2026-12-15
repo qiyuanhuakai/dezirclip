@@ -66,6 +66,8 @@ These controls are available in the MyGo Native preview starting with v0.3.0-bet
 
 You may see a Keychain prompt at first launch. Closing the window keeps capture running. If the app exclusion list contains any entries, automatic capture pauses because the clipboard cannot reliably identify its writer. Clear the list only if you want to resume recording from all apps. Liquid Glass uses the system glass material on macOS 26 and falls back to system blur on earlier releases.
 
+Use keyboard shortcuts on macOS. Imported middle-click bindings stay in your profile but are inactive. The data folder is fixed. Move your data with backup export and import. The current DMG does not include the `dzc` CLI or the Agent Skill installer.
+
 When upgrading from beta.13 or an older ZIP build, quit the app and replace it manually once. The DMG builds support automatic checks and confirmed installation in Settings → About. Install in a writable `/Applications` or `~/Applications` folder before updating.
 
 If the history key is unavailable after updating, keep the original data folder and login keychain. Check that the macOS prompt names `dzc-darwin-host` and `org.dezirclip.history-key.v1`. Choose Always Allow only if you trust this build. If you moved the original data, quit the app, back up both folders separately and restore the entire original `~/Library/Application Support/DezirClip` folder. Keep files from different histories separate.
@@ -74,12 +76,27 @@ If the history key is unavailable after updating, keep the original data folder 
 
 Both editions run on X11 and native Wayland. Some Wayland features depend on your desktop environment.
 
-| Feature | Wayland requirements |
-| --- | --- |
-| Background capture | Automatic with Data Control. On GNOME Wayland you can enable the optional DezirClip extension. Otherwise use **Save current clipboard** while DezirClip has focus. |
-| Global shortcuts and screenshots | Require the corresponding desktop portals. If the shortcut portal is unavailable, follow the instructions in Settings to bind a desktop command. |
-| Edge docking and half rings | Require Layer Shell support from the compositor. |
-| Quick Paste | Requires a recognizable destination editor. If DezirClip reports that it copied your item, paste it manually. |
+#### What do I need to install on Wayland?
+
+Check **Settings → About → Build details** first. This guide applies to **MyGo Native and Tauri from v0.3.0-beta.15**. Most desktops already include portals and accessibility services. Install only what you need.
+
+| Feature | What to install or enable | How to check or work around a limitation |
+| --- | --- | --- |
+| Background capture | Desktops with Data Control need no extra software. On GNOME Shell 46–51, install the optional **DezirClip extension** from the app as described below. | Copy new text in another app. Without a listener, use **Save current clipboard** in the focused window. |
+| GNOME top bar icon | Install and enable [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/). Desktops with a tray usually need nothing extra. | Check the top right corner and turn off **Hide tray icon** in General Settings. |
+| Global shortcuts and screenshots | Use `xdg-desktop-portal` with the backend for your desktop listed below. Approve the desktop prompts. | Try a screenshot in Tools. If global shortcuts are unavailable, bind the commands shown in Settings to desktop shortcuts. |
+| Automatic and sequential paste | Minimal desktops may need `at-spi2-core` and accessibility enabled. The target editor must support AT-SPI. | Focus the destination field before clicking a card. Paste manually if prompted. |
+| Half rings, docking and following the pointer | Requires [Layer Shell](https://github.com/wmww/gtk4-layer-shell) support. MyGo and the Tauri AppImage include the library. Tauri DEB packages depend on `libgtk-layer-shell0`, RPM packages on `gtk-layer-shell`. | Stock GNOME lacks the protocol. Installing a library alone cannot add it. Use a full ring or the list. |
+| OCR | Fedora uses `tesseract`, `tesseract-langpack-eng` and `tesseract-langpack-chi_sim`. Debian and Ubuntu use `tesseract-ocr`, `tesseract-ocr-eng` and `tesseract-ocr-chi-sim`. | Retry the OCR engine check in **Settings → Tools**. The same packages apply on X11. |
+| Video thumbnails | Install an FFmpeg package that provides the `ffmpeg` command and a decoder for the video format. | If a frame cannot be decoded, open the file in a video player. |
+| Open files, folders and links | Minimal sessions may need `xdg-utils` and a default app for the file type. | Check that the desktop can open the same file or link. |
+| Install DEB or RPM updates from the app | Requires a running desktop authentication agent and `pkexec` (Debian/Ubuntu package `pkexec`, Fedora `polkit`). DEB uses `apt-get`. RPM uses `dnf5`, `dnf` or `zypper`. | If unavailable, download the matching package from [Releases](https://github.com/qiyuanhuakai/dezirclip/releases). AppImage updates do not require these tools. |
+
+**Check a shortcut after saving it.** The desktop may ask for permission or choose different keys. Settings shows the assigned keys when they differ and flags unconfirmed shortcuts. Check your desktop’s keyboard settings if a shortcut has no effect.
+
+**Choose a portal backend for your desktop.** GNOME uses `xdg-desktop-portal-gnome`, KDE Plasma uses `xdg-desktop-portal-kde`, Hyprland uses `xdg-desktop-portal-hyprland`, and COSMIC uses `xdg-desktop-portal-cosmic`. On Sway and labwc, [`xdg-desktop-portal-wlr`](https://github.com/emersion/xdg-desktop-portal-wlr) handles screenshots but does not provide global shortcuts. On niri, keep your distribution’s session portal configuration. Install only the backend for your session. Interfaces vary by backend and version.
+
+**App exclusions and icons.** On Wayland, DezirClip cannot reliably identify the source app, show its icon or match rules by source. To prevent unintended recording, any entry in the app exclusion list under Privacy pauses automatic capture. Clear that list only if you want to capture from all apps. Neither the tray nor the clipboard extension changes this limitation.
 
 **Fedora Workstation and other GNOME desktops** · On GNOME Shell 46–51, choose **Auto-record → Install and enable** in the main window. Both editions include the extension. It can read new copies from other apps and is off by default. No terminal, downloads or administrator access are needed.
 

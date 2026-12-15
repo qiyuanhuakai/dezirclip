@@ -223,6 +223,10 @@ try {
     };
 
     const privacyText = {};
+    window.__dezirclipSmokeSourceExclusions = value => {
+      privacyText["app.excluded_source_apps"] = value;
+      emitNative("settings-changed", null);
+    };
     let privacyRules = params.has("privacy-rules-fixture") ? [
       { id: "fixture-rule-source", kind: "ignore_source", source_app: "Rule Fixture Editor", created_at_ms: 1_700_000_000_000 },
       { id: "fixture-rule-content", kind: "exact_exception", source_app: "Rule Fixture Viewer", created_at_ms: 1_700_000_000_000 },
@@ -901,6 +905,7 @@ try {
           return { component_version: "fixture", target: "fixture", source_state: "verified_checkout",
             protocol_version: { major: 1, minor: 0 }, database_schema_version: 1, linked_components: [] };
         }
+        if (command === "wayland_shortcut_bindings") return { "Ctrl+Alt+K": "Super+K" };
         if (command === "get_platform_capabilities") {
           const supported = { availability: { status: "available" }, backend: "fixture", active: true };
           const unsupported = reason => ({ availability: { status: "unsupported", reason }, backend: "fixture", active: false });
@@ -1389,10 +1394,16 @@ try {
   const privacyRecorder = page.getByRole("button", { name: "Toggle privacy session shortcut", exact: true });
   await page.getByRole("button", { name: "Privacy", exact: true }).click({ timeout: 5000 });
   await privacyLauncher.waitFor({ timeout: 5000 });
+  await page.locator(".source-exclusion-setting p").filter({ hasText: "Wayland cannot identify the source app" }).waitFor({ timeout: 5000 });
   await page.getByRole("checkbox", { name: "Privacy Protection", exact: true }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await privacyRecorder.count(), 0);
   await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByText("Ordinary row for keyboard check", { exact: true }).waitFor({ timeout: 5000 });
+  const pausedBySource = page.getByText(/Auto-record is paused because app exclusions are set/);
+  await page.evaluate(() => window.__dezirclipSmokeSourceExclusions("Example Editor"));
+  await pausedBySource.waitFor({ timeout: 5000 });
+  await page.evaluate(() => window.__dezirclipSmokeSourceExclusions(""));
+  await pausedBySource.waitFor({ state: "hidden", timeout: 5000 });
   const droppedPath = "/fixture/收藏 sample.PNG";
   await page.getByTitle("Stickers", { exact: true }).click();
   await page.locator(".emoji-panel").getByRole("tab", { name: "Favorites", exact: true }).click();
@@ -1467,6 +1478,16 @@ try {
   await page.getByRole("checkbox", { name: "Sequential Paste Mode" }).waitFor({ state: "attached", timeout: 5000 });
   assert.equal(await searchLaunchers.count(), 0);
   await page.getByText("Your middle-click binding is saved.", { exact: false }).waitFor({ timeout: 5000 });
+  const reassigned = page.getByText("For Ctrl+Alt+K, the desktop assigned Super+K.");
+  await reassigned.waitFor({ timeout: 5000 });
+  const sendKeys = actual => page.evaluate(value =>
+    window.__dezirclipSmokeDispatch("wayland-shortcuts-changed", { "Ctrl+Alt+K": value }), actual);
+  assert.equal(await sendKeys(""), 1);
+  await reassigned.waitFor({ state: "detached", timeout: 5000 });
+  const unconfirmed = page.getByText("The desktop has not confirmed Ctrl+Alt+K.", { exact: false });
+  await unconfirmed.waitFor({ timeout: 5000 });
+  await sendKeys("CTRL+ALT+k");
+  await unconfirmed.waitFor({ state: "detached", timeout: 5000 });
   assert.equal(await pasteScheme.count(), 1);
   assert.equal(await page.getByText("Paste with Format Hotkey", { exact: true }).count(), 0);
   await page.getByRole("button", { name: "Tools", exact: true }).click({ timeout: 5000 });

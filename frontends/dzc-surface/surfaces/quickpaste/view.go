@@ -13,9 +13,10 @@ import (
 // panelScene changes when a different display or appearance is mounted. The
 // retained controls read a separate signal for results, selection and status.
 type panelScene struct {
-	display           string
-	ring, unavailable bool
-	appearance        *theme.Appearance
+	display     string
+	ring        bool
+	unavailable string
+	appearance  *theme.Appearance
 }
 
 type pickerStatus struct {
@@ -47,10 +48,11 @@ func (p *Panel) ensureView() {
 
 func (p *Panel) syncScene() {
 	p.ensureView()
-	p.visual.scene.Set(panelScene{
-		display: p.model.Display, ring: p.ringLayout,
-		unavailable: p.local != nil && p.local.unavailable, appearance: p.appearance,
-	})
+	scene := panelScene{display: p.model.Display, ring: p.ringLayout, appearance: p.appearance}
+	if p.local != nil {
+		scene.unavailable = p.local.unavailable
+	}
+	p.visual.scene.Set(scene)
 }
 
 func (p *Panel) syncStatus() {
@@ -118,7 +120,7 @@ func (p *Panel) drawWindow() {
 	ui.Current().SetTheme(transparent)
 	ui.Dynamic(func() {
 		scene := p.visual.scene.Get()
-		if scene.display != "" || scene.unavailable {
+		if scene.display != "" || scene.unavailable != "" {
 			p.drawScene(scene)
 		}
 	})
@@ -154,10 +156,10 @@ func (p *Panel) drawScene(scene panelScene) {
 	}
 	ui.Themed(t).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		switch {
-		case scene.unavailable:
+		case scene.unavailable != "":
 			panel(float32(tokens.Padding), 12).
 				Style(style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Text(p.word("unavailable"))
+				ui.Text(p.word(scene.unavailable))
 				picker.Action(ui.Current(), p.word("close")).OnClick(func() { p.dismiss("cancel") })
 			})
 			ui.Shortcut(0, ui.KeyEscape, func() { p.dismiss("cancel") })

@@ -18,6 +18,7 @@ import { SettingsSectionCard } from "../SettingsSectionCard";
 import { setRichTextSnapshotCacheLimit as applySnapshotCacheLimit } from "../../../../shared/lib/richTextSnapshot";
 import HotkeyListEditor from "../HotkeyListEditor";
 import HotkeyRecorder from "../HotkeyRecorder";
+import { WaylandShortcutStatus } from "../WaylandShortcutStatus";
 import type { SettingsPanelProps } from "../SettingsPanel.types";
 
 interface LabelWithHintProps {
@@ -345,8 +346,11 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
             {shortcutRecorderSupported && <HotkeyRecorder t={props.t} labelKey="search_hotkey_label" hotkey={props.searchHotkey}
                 recording={props.isRecordingSearch} setRecording={props.setIsRecordingSearch}
                 onHotkeyChange={props.updateSearchHotkey} allowMiddleMouse={false} />}
-            {report?.native_wayland && !automaticPaste &&
-                <p className="settings-description">{props.t("wayland_manual_paste_hint")}</p>}
+            {portalShortcuts && <WaylandShortcutStatus t={props.t} chords={[props.searchHotkey]} />}
+            {report?.native_wayland && !automaticPaste && <>
+                <p className="settings-description">{props.t("wayland_manual_paste_hint")}</p>
+                <p className="settings-description">{props.t("wayland_paste_limits")}</p>
+            </>}
             {automaticPaste && <>
             <HotkeyRecorder t={props.t} labelKey="rich_paste_hotkey_label" hotkey={props.richPasteHotkey}
                 recording={props.isRecordingRich} setRecording={props.setIsRecordingRich}
@@ -393,6 +397,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                     recording={props.isRecordingSequential} setRecording={props.setIsRecordingSequential}
                     onHotkeyChange={props.updateSequentialHotkey} allowMiddleMouse={false} />
             )}
+            {props.sequentialMode && portalShortcuts && recordSequentialShortcut && <WaylandShortcutStatus t={props.t} chords={[props.sequentialHotkey]} />}
             {props.sequentialMode && !recordSequentialShortcut && (
                 <p className="settings-description">
                     {props.t("wayland_sequential_paste_launcher").replace("{command}", "dezirclip --paste-next")}
@@ -412,6 +417,7 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
                 allowMiddleMouse={desktopInteractions}
                 onAdd={props.addMainHotkey} onRemove={props.removeMainHotkey}
                 canRemove={item => !windows || !isWinVHotkey(item) || !props.registryWinVEnabled} />
+            {portalShortcuts && <WaylandShortcutStatus t={props.t} chords={props.mainHotkeys} />}
             {report?.native_wayland && props.mainHotkeys.some(key => /^(MouseMiddle|MButton)$/i.test(key.trim())) &&
                 <p className="settings-description">{props.t("wayland_middle_shortcut_unavailable")}</p>}
 

@@ -120,6 +120,8 @@ type nativeMain struct {
 	shortcutSave          shortcutsettings.Controller
 	shortcutErrKey        string
 	shortcutErrText       string
+	shortcutBindings      map[string]string
+	shortcutRegistered    func(setting, chord string) bool
 	queueCount            pastequeue.Controller
 	queueCountVisible     bool
 	waylandPlatform       *application.PlatformReport
@@ -311,6 +313,9 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 					n.applyViewSettings(settings)
 				}
 				n.private = status.Privacy.Active
+				if n.shell != nil {
+					n.shell.showActionFailure(n)
+				}
 				n.clipboardImport = canImport
 				n.clipboardMonitoring = status.CaptureOwner
 				if n.gnomeSetup.state == "" || n.clipboardMonitoring || n.gnomeSetup.state == "enabled" {

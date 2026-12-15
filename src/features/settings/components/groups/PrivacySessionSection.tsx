@@ -10,6 +10,7 @@ import { captureSettingsAccess } from "../../../../shared/desktop/settings";
 import { createPrivacySessionShortcut } from "../../controller/privacySessionShortcut";
 import "../../styles/privacy.css";
 import HotkeyRecorder from "../HotkeyRecorder";
+import { WaylandShortcutStatus } from "../WaylandShortcutStatus";
 
 export function PrivacySessionSection({ t, appSettings }: {
   t: (key: string) => string; appSettings: Record<string, string>;
@@ -76,6 +77,7 @@ export function PrivacySessionSection({ t, appSettings }: {
       description={t(portalShortcuts ? "wayland_privacy_session_hotkey_hint" : "privacy_session_hotkey_hint")}
       clearLabel={t("privacy_session_hotkey_clear")}
       onHotkeyChange={value => { void saveHotkey(value); }} onClear={() => { void saveHotkey(""); }} />}
+    {portalShortcuts && <WaylandShortcutStatus t={t} chords={[hotkey]} />}
     {report?.native_wayland && !portalShortcuts && <p className="settings-description">
       {t("wayland_privacy_session_launcher").replace("{command}", "dezirclip --toggle-privacy")}
     </p>}

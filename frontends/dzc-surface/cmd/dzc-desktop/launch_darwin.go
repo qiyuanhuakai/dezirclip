@@ -104,6 +104,7 @@ func run() error {
 		})
 		if desktop != nil {
 			desktop.nativeMain = n
+			n.shortcutRegistered = desktop.isShortcutRegistered
 			return false
 		}
 		if arg == "--verify-bundle" {

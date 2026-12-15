@@ -62,12 +62,7 @@ func (d *darwinDesktop) screenshotShortcut(full bool) {
 		}
 		if err != nil && d.ctx.Err() == nil {
 			log.Printf("Screenshot failed: %v", err)
-			mygo.RunOnMain(func() {
-				if d.nativeMain != nil && d.session != nil && !d.window.IsDestroyed() {
-					d.notice = d.text("mac_capture_failed")
-					d.syncNativeView()
-				}
-			})
+			d.reportShortcutFailure(macCaptureShortcutFailure)
 		}
 	}()
 }

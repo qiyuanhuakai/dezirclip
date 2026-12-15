@@ -19,18 +19,19 @@ import (
 )
 
 type Selector struct {
-	diagnostic   func(string, error)
-	regionLayer  func(bool)
-	record       func(string) bool
-	window       *mygo.Window
-	feedback     *mygo.Window
-	stopping     bool
-	capabilities screencapture.Capabilities
-	canPreview   bool
-	owner        *client.Client
-	session      *selection
-	selections   screencapture.Selections
-	hotkeys      map[bool]string
+	diagnostic     func(string, error)
+	regionLayer    func(bool)
+	shortcutFailed func()
+	record         func(string) bool
+	window         *mygo.Window
+	feedback       *mygo.Window
+	stopping       bool
+	capabilities   screencapture.Capabilities
+	canPreview     bool
+	owner          *client.Client
+	session        *selection
+	selections     screencapture.Selections
+	hotkeys        map[bool]string
 }
 
 // A selection owns one private IPC connection and one frozen monitor image.
@@ -53,6 +54,8 @@ func (s *Selector) SetShortcutRecorder(record func(string) bool) { s.record = re
 func (s *Selector) SetDiagnostic(record func(string, error)) { s.diagnostic = record }
 
 func (s *Selector) SetRegionLayerListener(listener func(bool)) { s.regionLayer = listener }
+
+func (s *Selector) SetShortcutFailureListener(listener func()) { s.shortcutFailed = listener }
 
 func (s *Selector) RegionLayerActive() bool {
 	return s.session != nil && s.session.foreground
@@ -114,7 +117,7 @@ func (s *Selector) preferences() (protocol.ScreenPreferences, error) {
 
 func (s *Selector) ClearShortcuts() {
 	for _, key := range s.hotkeys {
-		mygo.GlobalShortcut.Unregister(key)
+		platform.UnregisterShortcut(key)
 	}
 	clear(s.hotkeys)
 }
@@ -144,7 +147,7 @@ func (s *Selector) Refresh() error {
 			continue
 		}
 		if key != "" {
-			if err := mygo.GlobalShortcut.Register(key, func() {
+			if err := platform.RegisterShortcut(key, func() {
 				if s.record == nil || !s.record(key) {
 					s.TriggerShortcut(full)
 				}
@@ -155,7 +158,7 @@ func (s *Selector) Refresh() error {
 			}
 		}
 		if old := s.hotkeys[full]; old != "" {
-			mygo.GlobalShortcut.Unregister(old)
+			platform.UnregisterShortcut(old)
 		}
 		if key == "" {
 			delete(s.hotkeys, full)
@@ -171,10 +174,17 @@ func (s *Selector) TriggerShortcut(full bool) { s.triggerShortcut(full, nil) }
 
 func (s *Selector) triggerShortcut(full bool, authority *screencapture.Authority) {
 	if s.stopping || !s.capabilities.Available || (!full && !s.capabilities.Region) {
+		if !s.stopping && s.shortcutFailed != nil {
+			s.shortcutFailed()
+		}
 		return
 	}
 	if request := s.selections.Begin(full, true); request != nil {
-		s.start(request, authority, nil)
+		s.start(request, authority, func(err error) {
+			if err != nil && !errors.Is(err, context.Canceled) && !s.stopping && s.shortcutFailed != nil {
+				s.shortcutFailed()
+			}
+		})
 	}
 }
 

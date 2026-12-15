@@ -86,6 +86,52 @@ func (n *nativeMain) globalShortcutSettings(c *ui.Context) {
 	})
 }
 
+func (n *nativeMain) shortcutAssignment(key, chord string) string {
+	if chord == "" || chord == "MouseMiddle" {
+		return ""
+	}
+	if n.shortcutRegistered != nil {
+		if !n.shortcutRegistered(key, chord) {
+			return strings.ReplaceAll(n.text("mac_shortcut_unavailable"), "{key}", shortcutKeycaps(chord, "darwin"))
+		}
+		return ""
+	}
+	if n.shortcutBindings == nil {
+		return ""
+	}
+	actual := n.shortcutBindings[chord]
+	if actual == "" {
+		actual = n.shortcutBindings[mygoShortcutName(chord)]
+	}
+	if actual == "" {
+		return strings.ReplaceAll(n.text("wayland_shortcut_unconfirmed"), "{key}", chord)
+	}
+	if mainShortcutName(actual) == chord {
+		return ""
+	}
+	return strings.NewReplacer("{key}", chord, "{actual}", actual).Replace(n.text("wayland_shortcut_assigned"))
+}
+
+func (n *nativeMain) shortcutAssignmentHint(key, fallback string) {
+	if !platform.NativeWayland() && runtime.GOOS != "darwin" {
+		return
+	}
+	message := nativeSettingsValue(n, func() string {
+		var hints []string
+		for _, chord := range nativeMainChords(n.shortcutValue(key, fallback)) {
+			if hint := n.shortcutAssignment(key, chord); hint != "" {
+				hints = append(hints, hint)
+			}
+		}
+		return strings.Join(hints, "\n")
+	})
+	ui.DynamicOn(message.Get, func(text string) {
+		if text != "" {
+			n.platformHint(key+"-binding", text)
+		}
+	})
+}
+
 func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 	label := n.text("global_hotkey")
 	keys := n.settingsForm().Shortcuts("")
@@ -120,11 +166,14 @@ func (n *nativeMain) globalShortcutRecorders(c *ui.Context) {
 			message := nativeSettingsValue(n, func() string { return n.shortcutFeedback(mainShortcutSetting) })
 			ui.DynamicOn(message.Get, func(text string) { keys.Error(c, text) })
 		})
+		n.shortcutAssignmentHint(mainShortcutSetting, "")
 		if platform.NativeWayland() {
 			ui.Show(func() bool { return slices.Contains(bindings(), "MouseMiddle") }, func() {
 				ui.Text(n.text("wayland_middle_shortcut_unavailable")).Key("wayland-middle-shortcut").
 					Style(s.TextColor(s.Palette.TextMuted), s.Wrap(true))
 			})
+		} else if runtime.GOOS == "darwin" {
+			n.platformHint("mac-middle-shortcut", n.text("mac_middle_unavailable"))
 		}
 	})
 	n.winVSettings(c)
@@ -152,6 +201,7 @@ func (n *nativeMain) shortcutSettingWithOptions(c *ui.Context, key, label, fallb
 			n.shortcutBinding(c, keys, key, label, n.text("not_set"), value.Get, disabled.Get)
 		})
 		n.shortcutControls(c, key)
+		n.shortcutAssignmentHint(key, fallback)
 	})
 }
 
@@ -340,8 +390,12 @@ func (n *nativeMain) recordShortcutInput(field ui.Element, form *nativeShortcutF
 		return true
 	})
 	field.OnPointer(func(event ui.PointerEvent) {
-		if event.Kind == ui.PointerPress && event.Button == 2 && event.Mods == 0 &&
-			form.key == mainShortcutSetting && !platform.NativeWayland() {
+		if event.Kind == ui.PointerPress && event.Button == 2 && event.Mods == 0 && form.key == mainShortcutSetting {
+			if runtime.GOOS == "darwin" || platform.NativeWayland() {
+				n.applyRecordedShortcut(form.key, "MouseMiddle")
+				n.syncSettingsView()
+				return
+			}
 			n.captureNativeShortcut(form, "MouseMiddle")
 			n.syncSettingsView()
 		}
@@ -413,8 +467,12 @@ func shortcutChord(name string, mods ui.Modifiers) string {
 
 func (n *nativeMain) applyRecordedShortcut(key, recorded string) {
 	chord := mainShortcutName(recorded)
-	if chord == "MouseMiddle" && (key != mainShortcutSetting || platform.NativeWayland()) {
-		n.reportShortcutError(key, n.text("hotkey_unavailable"))
+	if chord == "MouseMiddle" && (key != mainShortcutSetting || platform.NativeWayland() || runtime.GOOS == "darwin") {
+		message := n.text("hotkey_unavailable")
+		if runtime.GOOS == "darwin" {
+			message = n.text("mac_middle_unavailable")
+		}
+		n.reportShortcutError(key, message)
 		return
 	}
 	if key != mainShortcutSetting {

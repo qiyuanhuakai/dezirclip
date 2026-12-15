@@ -93,10 +93,10 @@ func nativeMainChords(raw string) []string {
 	return slices.DeleteFunc(parts, func(chord string) bool { return chord == "" })
 }
 
-// Retain bindings in the profile when switching between X11 and Wayland.
-func mainHotkeyClaims(raw string, nativeWayland bool) []string {
+// Preserve unsupported mouse bindings in storage when switching desktops.
+func mainHotkeyClaims(raw string, keyboardOnly bool) []string {
 	bindings := nativeMainChords(raw)
-	if !nativeWayland {
+	if !keyboardOnly {
 		return bindings
 	}
 	return slices.DeleteFunc(bindings, func(chord string) bool { return chord == "MouseMiddle" })

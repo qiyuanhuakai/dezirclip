@@ -13,6 +13,7 @@ interface MainStatusBarsProps {
   mode?: "light" | "dark";
   fontMain: string;
   surfaceOpacity: number;
+  sourcePaused?: boolean;
   clipboardImport?: {
     notice: string;
     disabled: boolean;
@@ -21,7 +22,7 @@ interface MainStatusBarsProps {
   };
 }
 
-export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacity, clipboardImport }: MainStatusBarsProps) {
+export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacity, sourcePaused, clipboardImport }: MainStatusBarsProps) {
   const scoped = mode !== undefined && isBuiltinTheme(theme);
   const label = clipboardImport ? t("wayland_import_clipboard") : "";
 
@@ -33,6 +34,7 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
   if (!scoped) {
     return <>
       <PrivacyStatusBanner t={t} />
+      {sourcePaused && <div className="clipboard-import-bar" role="status">{t("source_filters_paused")}</div>}
       {clipboardImport && <div className="clipboard-import-bar">
         <button type="button" className="btn-icon" title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>
           {label}
@@ -51,6 +53,7 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
   return <div className="main-status-bars" data-status-theme={theme} data-mode={mode}
     data-action-theme={theme} data-action-mode={mode} style={style}>
     <PrivacyStatusBanner t={t} scoped />
+    {sourcePaused && <StatusActions variant="message" className="main-clipboard-import" status={t("source_filters_paused")} />}
     {clipboardImport && <StatusActions variant="message" className="main-clipboard-import" status={clipboardImport.notice}
       leading={<>
         <Button title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>

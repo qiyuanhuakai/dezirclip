@@ -92,7 +92,7 @@ function activateEditableControl(event: PointerEvent<HTMLElement>) {
 
 const App = () => {
   const privacyState = usePrivacySession();
-  const { foregroundClipboard } = usePlatformCapabilities();
+  const { foregroundClipboard, report: platformReport } = usePlatformCapabilities();
   const [clipboardMonitor, setClipboardMonitor] = useState<"manual" | "automatic" | null>(null);
   const [clipboardImporter] = useState(createForegroundClipboardImport);
   const [clipboardImport, setClipboardImport] = useState(idleClipboardImport);
@@ -866,6 +866,8 @@ const App = () => {
     <div className="app-container" {...notices.container} onPointerDownCapture={activateEditableControl}>
       <AppHeader {...appHeaderProps} />
       <MainStatusBars t={t} theme={theme} mode={appHeaderProps.appearance?.mode} fontMain={fontMain} surfaceOpacity={surfaceOpacity}
+        sourcePaused={platformReport?.native_wayland === true && historyViewActive && !privacyState.snapshot?.session.active
+          && Boolean(appSettings["app.excluded_source_apps"]?.trim())}
         clipboardImport={clipboardMonitor === "manual" && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active
           ? { notice: clipboardImport.notice ? t(clipboardImport.notice) : "",
             disabled: clipboardImport.pending || privacyState.pending, onSave: importClipboard, gnomeClipboard }

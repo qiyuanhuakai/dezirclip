@@ -12,6 +12,7 @@ import { getMainPageStamp, getMainSettingsInstance } from "../../../../shared/li
 import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
 import { quickPasteLayoutSetting } from "../../../../shared/protocol/settings";
 import HotkeyRecorder from "../HotkeyRecorder";
+import { WaylandShortcutStatus } from "../WaylandShortcutStatus";
 import QuickPasteRendererSetting from "./QuickPasteRendererSetting";
 
 export interface ToolsCaptureSectionProps extends Pick<SettingsPanelProps, "t" | "appSettings" | "saveAppSetting"> {
@@ -151,7 +152,9 @@ const ToolsCaptureSection = ({
                 {(desktopInteractions || portalShortcuts) && <>
                     <HotkeyRecorder t={t} labelKey="screenshot_hotkey" hotkey={screenshotHotkey} recording={isRecordingScreenshot} setRecording={setIsRecordingScreenshot} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_hotkey", value); }} />
                     <HotkeyRecorder t={t} labelKey="screenshot_full_hotkey" hotkey={screenshotFullHotkey} recording={isRecordingScreenshotFull} setRecording={setIsRecordingScreenshotFull} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("screenshot_full_hotkey", value); }} />
+                    {portalShortcuts && <WaylandShortcutStatus t={t} chords={[screenshotHotkey, screenshotFullHotkey]} />}
                 </>}
+                {portalScreenshot && <p className="settings-description">{t("wayland_portal_scope")}</p>}
                 {portalScreenshot && !portalShortcuts && <p className="settings-description">
                     {t("wayland_screenshot_launchers").replace("{full}", "dezirclip --screenshot").replace("{region}", "dezirclip --screenshot-region")}
                 </p>}
@@ -175,6 +178,7 @@ const ToolsCaptureSection = ({
                 <SettingsToggle aria-label={t("quick_paste_enabled")} checked={quickPasteEnabled} disabled={panelSaving} onChange={(e) => { void savePanelEnabled("quick_paste_enabled", e.target.checked); }} />
             </div>
             {quickPasteEnabled && (desktopInteractions || portalShortcuts) && <HotkeyRecorder t={t} labelKey="quick_paste_hotkey_label" hotkey={quickPasteHotkey} recording={isRecordingQuickPaste} setRecording={setIsRecordingQuickPaste} disabled={panelSaving} onHotkeyChange={value => { void savePanelHotkey("quick_paste_hotkey", value); }} />}
+            {quickPasteEnabled && portalShortcuts && <WaylandShortcutStatus t={t} chords={[quickPasteHotkey]} />}
             {quickPasteEnabled && quickCopy && !portalShortcuts && <p className="settings-description">
                 {t("wayland_quick_paste_launcher").replace("{command}", "dezirclip --quick-paste")}
             </p>}
@@ -192,6 +196,8 @@ const ToolsCaptureSection = ({
                     options={quickPasteLayoutSetting.values.map(value => ({ value, label: t(quickPasteLayoutSetting.optionLabelKeys[value]) }))}
                     onChange={value => { void saveAppSetting(quickPasteLayoutSetting.key.slice("app.".length), value); }} />
             </div>}
+            {quickPasteEnabled && quickPasteLayout === "ring" && report?.native_wayland && !quickPasteEdgeDocking &&
+                <p className="settings-description">{t("wayland_half_ring_unavailable")}</p>}
             {quickPasteEnabled && quickPasteLayout === "ring" &&
                 [{ key: "quick_paste_full_sectors", max: 12, fallback: 8 },
                  { key: "quick_paste_half_sectors", max: 8, fallback: 5 }]

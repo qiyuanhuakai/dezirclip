@@ -1,4 +1,5 @@
 import { SettingsToggle } from "../SettingsFields";
+import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
 import { useId, type ComponentType } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { SettingsSectionCard } from "../SettingsSectionCard";
@@ -28,6 +29,7 @@ interface PrivacySettingsGroupProps {
 
 export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
     const detectionId = useId();
+    const { report } = usePlatformCapabilities();
     const drafts = usePrivacyTextDrafts(props.appSettings, props.visible !== false && !props.collapsed, props.privacyRulesOpen);
     const exclusions = drafts.view(sourceExclusionsKey);
     const rules = drafts.view(customPatternsKey);
@@ -48,8 +50,10 @@ export default function PrivacySettingsGroup(props: PrivacySettingsGroupProps) {
             <props.LabelWithHint
                 label={props.t('excluded_source_apps')}
                 hintKey="excluded_source_apps"
-                hint={<>{props.t("excluded_source_apps_hint")}<br />{props.t("privacy_rules_legacy_exclusions_hint")}</>}
+                hint={report?.native_wayland ? props.t("wayland_source_exclusion_hint")
+                    : <>{props.t("excluded_source_apps_hint")}<br />{props.t("privacy_rules_legacy_exclusions_hint")}</>}
             />
+            {report?.native_wayland && <p className="settings-description">{props.t("wayland_source_exclusion_hint")}</p>}
             <textarea className="deziro-text-field search-input source-exclusion-input"
                 aria-label={props.t('excluded_source_apps')}
                 placeholder={props.t('excluded_source_apps_placeholder')}

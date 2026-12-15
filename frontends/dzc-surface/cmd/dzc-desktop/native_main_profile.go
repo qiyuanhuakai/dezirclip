@@ -37,6 +37,9 @@ func (n *nativeMain) profileSettings(c *ui.Context) {
 		return profileDisplayPath(state.Directory)
 	}
 	formActions := n.settingsForm()
+	if runtime.GOOS == "darwin" {
+		n.platformHint("mac-profile", n.text("mac_profile_hint"))
+	}
 	formActions.Readout(c, n.text("data_path"), path, func() {
 		ui.Show(func() bool { return profile.Get().RestartPending }, func() {
 			formActions.Action(c, n.text("common_retry"), nil, false).

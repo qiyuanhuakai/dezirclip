@@ -2,7 +2,9 @@
 
 ## 支持范围
 
-Linux 发布包包含 x86_64 和 aarch64。Tauri 和 MyGo Native 均支持 X11 和原生 Wayland，当前发布版已在 CachyOS 的 KWin 6.8.3 虚拟桌面验证启动和打开设置。Wayland 后台监听需要 Data Control，双环贴边收展需要 Layer Shell，截图和全局快捷键需要桌面提供对应门户。 [Wayland 兼容性](./wayland-experimental.md)
+Linux 发布包包含 x86_64 和 aarch64。Tauri 和 MyGo Native 均支持 X11 和原生 Wayland。在 Wayland 下，后台监听使用 Data Control。GNOME Shell 46–51 用户还可以从 v0.3.0-beta.15 起在主窗口选择「自动记录 → 安装并启用」，安装随包提供的可选扩展。双环贴边收展需要 Layer Shell，截图和全局快捷键需要桌面提供对应门户。参见 [Wayland 可选依赖清单](../README.zh-CN.md#wayland-上需要另装什么)和 [Wayland 兼容性](./wayland-experimental.md)。
+
+Wayland 无法可靠识别复制来源。如果「不记录这些应用」列表非空，自动记录会暂停，窗口会显示原因。安装扩展不能解除此限制。下文有关 XFixes 和来源应用识别的说明适用于 X11。
 
 自 `v0.1.21-beta.1` 起，独立 `dzc` 使用 AlmaLinux 8 原生构建，基线为 glibc 2.28+，并在 AlmaLinux 8、Ubuntu 22.04、Debian 12 验证实际包；仍需 D-Bus/GCC 运行库，不是 musl 或 Alpine 原生包。此变化只降低独立 CLI 的门槛，桌面安装包仍基于 Ubuntu 24.04 构建，保留上述图形与运行库要求。旧 `v0.1.20` / `v0.1.20-alpha.3` Linux 独立包要求 glibc 2.35+，alpha.1/alpha.2 要求 glibc 2.39+，已发布附件不变。
 
