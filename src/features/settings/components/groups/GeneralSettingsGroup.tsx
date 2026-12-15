@@ -2,7 +2,7 @@ import { createGeneralPreferences } from "../../controller/generalPreferences";
 import { getMainSettingsInstance } from "../../../../shared/lib/privacySession";
 import { arrowKeySelectionSetting } from "../../../../shared/protocol/settings";
 import { SettingsField, SettingsToggle } from "../SettingsFields";
-import { Slider } from "@deziro/ui-react/controls";
+import { Button, Slider } from "@deziro/ui-react/controls";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
@@ -93,6 +93,7 @@ const GeneralSettingsGroup = ({
     saveAppSetting
 }: GeneralSettingsGroupProps) => {
     const { report, desktopInteractions } = usePlatformCapabilities();
+    const [quit, setQuit] = useState<"idle" | "pending" | "failed">("idle");
     const canDock = desktopInteractions || report?.window_interactions?.edge_docking?.availability.status === "available";
     const [preferences] = useState(() => createGeneralPreferences(idleDestroySeconds));
     const { activity, idleDraft: idleDestroyDraft } = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot);
@@ -163,6 +164,15 @@ const GeneralSettingsGroup = ({
                             onChange={(e) => changeGeneral("hideTrayIcon", e.target.checked, setHideTrayIcon)} />
                     {tray.error && <span role="alert">{tray.error}</span>}
                 </div>
+
+                {report?.native_wayland && <SettingsField>
+                    <LabelWithHint label={t("wayland_background")} hintKey="wayland_background" />
+                    <Button className="btn-icon settings-action" disabled={quit === "pending"} onClick={() => {
+                        setQuit("pending");
+                        void invoke<void>("quit_wayland_desktop").catch(() => setQuit("failed"));
+                    }}>{t("wayland_quit")}</Button>
+                    {quit === "failed" && <span role="alert">{t("wayland_quit_failed")}</span>}
+                </SettingsField>}
 
                 {canDock && <div className="setting-item">
                     <LabelWithHint

@@ -660,6 +660,12 @@ fn main() {
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 enum DesktopTool {
+    #[cfg(target_os = "linux")]
+    GnomeClipboardStatus,
+    #[cfg(target_os = "linux")]
+    GnomeClipboardEnable,
+    #[cfg(target_os = "linux")]
+    GnomeClipboardDisable,
     UpdateSupport,
     EvaluateUpdate,
     Info,
@@ -683,6 +689,15 @@ fn run_desktop_tool(action: DesktopTool) -> Result<(), String> {
         path.join("SKILL.md").is_file().then_some(path)
     };
     let response = match action {
+        #[cfg(target_os = "linux")]
+        DesktopTool::GnomeClipboardStatus | DesktopTool::GnomeClipboardEnable | DesktopTool::GnomeClipboardDisable => {
+            use dzc_platform::wayland::gnome_extension::{manage, Action};
+            serde_json::to_value(manage(match action {
+                DesktopTool::GnomeClipboardEnable => Action::Enable,
+                DesktopTool::GnomeClipboardDisable => Action::Disable,
+                _ => Action::Status,
+            }))
+        }
         DesktopTool::UpdateSupport => {
             use dzc_host::update::{UpdateSupport, UpdateInstallation};
             serde_json::to_value(UpdateSupport::new(UpdateInstallation::Portable))

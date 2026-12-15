@@ -137,6 +137,7 @@ type nativeMain struct {
 	screenshot            screencapture.SettingsCapture
 	clipboardImport       bool
 	clipboardMonitoring   bool
+	gnomeSetup            nativeGnomeSetup
 	clipboardImporter     clipboardimport.Controller
 	screenshotCapability  nativeScreenshotCapability
 	cli                   clitools.Controller
@@ -173,6 +174,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.stop = nil
 	}
 	n.session = nil
+	n.gnomeSetup.confirming = false
 	n.privacySession.Retire()
 	n.history.Retire()
 	n.resetScrollOnRead = false
@@ -311,6 +313,9 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				n.private = status.Privacy.Active
 				n.clipboardImport = canImport
 				n.clipboardMonitoring = status.CaptureOwner
+				if n.gnomeSetup.state == "" || n.clipboardMonitoring || n.gnomeSetup.state == "enabled" {
+					n.refreshGnomeSetup()
+				}
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.Reset(status.State, n.historyFilter())
 				n.profile.Bind(status.State.ServiceInstanceId)
@@ -612,6 +617,7 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 					n.clipboardMonitoring = active
 					n.clipboardImporter.Retire()
 					n.clipboardImport = canImport
+					n.refreshGnomeSetup()
 					changed = true
 				}
 			case "view_settings_changed", "capture_settings_changed", "custom_themes_changed", "PrivacyHotkeyChanged":

@@ -3,6 +3,6 @@
   "name": "DezirClip Clipboard Monitor",
   "description": "Allow DezirClip to record new clipboard copies on GNOME Wayland. No history is stored by the extension. Does not monitor PRIMARY.",
   "url": "https://github.com/qiyuanhuakai/dezirclip",
-  "version": 1,
+  "version": 2,
   "shell-version": ["46", "47", "48", "49", "50", "51"]
 }

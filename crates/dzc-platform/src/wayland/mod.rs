@@ -1,5 +1,7 @@
 //! Native CLIPBOARD data-control. No surfaces, XWayland fallback or external tools.
 mod gnome;
+#[cfg(feature="ipc")]
+pub mod gnome_extension;
 pub(crate) mod io;
 #[cfg(feature="ipc")]
 pub(crate) mod keyboard;

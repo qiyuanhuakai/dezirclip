@@ -51,6 +51,7 @@ import { usePinnedSort } from "./shared/hooks/usePinnedSort";
 import { useFilteredHistory } from "./shared/hooks/useFilteredHistory";
 import { useKeyboardNavigation } from "./shared/hooks/useKeyboardNavigation";
 import { useClipboardItemRenderer } from "./shared/hooks/useClipboardItemRenderer";
+import { GnomeClipboardContext, useGnomeClipboard } from "./features/clipboard/hooks/useGnomeClipboard";
 import { useOverlays } from "./shared/hooks/useOverlays";
 import type { EntryEditTarget } from "./features/clipboard/controller/entryEdit";
 import { createForegroundClipboardImport, idleClipboardImport } from "./features/clipboard/controller/foregroundClipboardImport";
@@ -366,6 +367,7 @@ const App = () => {
 
 
   const { toasts, pushToast, confirmDialog, openConfirm, closeConfirm } = useOverlays();
+  const gnomeClipboard = useGnomeClipboard(clipboardMonitor, t, openConfirm, closeConfirm, pushToast);
   useEffect(() => subscribePrivacyInvalidation((scope) => {
     setRevealedIds(new Set());
     setQrEntry(entry => scope === "all" || entry?.protected ? null : entry);
@@ -866,7 +868,7 @@ const App = () => {
       <MainStatusBars t={t} theme={theme} mode={appHeaderProps.appearance?.mode} fontMain={fontMain} surfaceOpacity={surfaceOpacity}
         clipboardImport={clipboardMonitor === "manual" && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active
           ? { notice: clipboardImport.notice ? t(clipboardImport.notice) : "",
-            disabled: clipboardImport.pending || privacyState.pending, onSave: importClipboard }
+            disabled: clipboardImport.pending || privacyState.pending, onSave: importClipboard, gnomeClipboard }
           : undefined} />
 
 
@@ -880,9 +882,11 @@ const App = () => {
               ? <ThemeRoot className="main-resume-status" theme={dialogRecipe}>{resumeStatus}</ThemeRoot>
               : <div className="main-resume-status empty-state">{resumeStatus}</div>)}
             <div className="main-resume-page" aria-hidden={mainResumePending} inert={mainResumePending}>
-              <ClipboardMonitorContext value={clipboardMonitor === "automatic"}>
-                <AppMainContent {...appMainContentProps} />
-              </ClipboardMonitorContext>
+              <GnomeClipboardContext value={gnomeClipboard}>
+                <ClipboardMonitorContext value={clipboardMonitor === "automatic"}>
+                  <AppMainContent {...appMainContentProps} />
+                </ClipboardMonitorContext>
+              </GnomeClipboardContext>
             </div>
           </div>
         </main>
@@ -893,7 +897,7 @@ const App = () => {
 
       {confirmDialog.show && <Suspense fallback={null}>
         <ConfirmDialog title={confirmDialog.title} message={confirmDialog.message}
-          theme={theme} recipe={dialogRecipe} confirmLabel={t("confirm")} cancelLabel={t("cancel")}
+          theme={theme} recipe={dialogRecipe} confirmLabel={confirmDialog.confirmLabel ?? t("confirm")} cancelLabel={t("cancel")}
           onClose={closeConfirm} onConfirm={confirmDialog.onConfirm} />
       </Suspense>}
 

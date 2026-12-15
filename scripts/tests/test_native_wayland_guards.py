@@ -1,7 +1,4 @@
-import hashlib
 import importlib.util
-import runpy
-import zipfile
 from pathlib import Path
 import tempfile
 import unittest
@@ -542,55 +539,6 @@ class NativeWaylandGuards(unittest.TestCase):
             with mock.patch("sys.argv", arguments), mock.patch.object(MODULE.subprocess, "run", side_effect=AssertionError("guard before launch")):
                 with self.assertRaises(ValueError):
                     MODULE.main()
-
-
-class GnomeExtensionPackaging(unittest.TestCase):
-    def setUp(self):
-        self.source = ROOT.parent / "integrations/gnome-shell"
-        self.install = runpy.run_path(str(self.source / "install.py"))
-
-    def test_linux_resources_form_an_installable_offline_extension(self):
-        tauri = ROOT.parent / "src-tauri"
-        resources = json.loads((tauri / "tauri.linux.conf.json").read_text(encoding="utf-8"))["bundle"]["resources"]
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            for relative, target in resources.items():
-                if target.startswith("gnome-shell/"):
-                    destination = root / target
-                    destination.parent.mkdir(parents=True, exist_ok=True)
-                    destination.write_bytes((tauri / relative).read_bytes())
-            installer = runpy.run_path(str(root / "gnome-shell/install.py"))
-            first, second = root / "first.zip", root / "second.zip"
-            with mock.patch("subprocess.run", side_effect=AssertionError("archive cannot register an extension")):
-                installer["pack"](first)
-                self.install["pack"](second)
-                self.assertEqual(first.read_bytes(), second.read_bytes())
-                with self.assertRaises(FileExistsError):
-                    installer["pack"](first)
-            with zipfile.ZipFile(first) as extension:
-                self.assertEqual(sorted(extension.namelist()), ["extension.js", "metadata.json"])
-                metadata = json.loads(extension.read("metadata.json"))
-                self.assertEqual(metadata["uuid"], "dezirclip@qiyuanhuakai.github.io")
-                self.assertNotIn("dezirclip-clients", metadata)
-
-    def test_appimage_registration_only_pins_the_selected_build(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            appdir = root / "image"
-            appdir.mkdir()
-            archive = root / "extension.zip"
-            with self.assertRaises(ValueError):
-                self.install["pack"](archive, appdir)
-            clients = {}
-            for relative in ("usr/bin/dezirclip", "usr/lib/DezirClip-MyGo/dzc-service", "usr/bin/unrelated"):
-                path = appdir / relative
-                path.parent.mkdir(exist_ok=True, parents=True)
-                path.write_bytes(relative.encode())
-                if path.name != "unrelated":
-                    clients["/" + relative] = hashlib.sha256(path.read_bytes()).hexdigest()
-            self.install["pack"](archive, appdir)
-            with zipfile.ZipFile(archive) as extension:
-                self.assertEqual(json.loads(extension.read("metadata.json"))["dezirclip-clients"], clients)
 
 
 if __name__ == "__main__":

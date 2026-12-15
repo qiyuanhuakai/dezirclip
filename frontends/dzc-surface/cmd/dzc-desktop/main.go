@@ -273,6 +273,7 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 					native.waylandPlatformReady = true
 					if err == nil && report.NativeWayland {
 						native.waylandPlatform = &report
+						native.refreshGnomeSetup()
 					}
 					if native.showSettings && (native.buildDetailsOpen || native.settingsPaneVisible("tools") || native.waylandPlatform.HasWaylandShortcutPortal()) {
 						native.syncSettingsView()

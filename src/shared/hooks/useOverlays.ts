@@ -26,13 +26,14 @@ export const useOverlays = () => {
   }, []);
 
   const openConfirm = useCallback(
-    (opts: { title: string; message: string; onConfirm: () => void; onCancel?: () => void }) => {
+    (opts: { title: string; message: string; confirmLabel?: string; onConfirm: () => void; onCancel?: () => void }) => {
       cancelConfirmation.current?.();
       cancelConfirmation.current = opts.onCancel ?? null;
       setConfirmDialog({
         show: true,
         title: opts.title,
         message: opts.message,
+        confirmLabel: opts.confirmLabel,
         onConfirm: opts.onConfirm
       });
     },

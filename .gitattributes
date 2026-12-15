@@ -15,6 +15,8 @@
 docs/evidence/phase6-linux-process-only-v2/verify-linux-process-only-v2.py text eol=lf
 scripts/compat/almalinux8-repositories.sh text eol=lf
 scripts/compat/apt-runtime-repositories.sh text eol=lf
+scripts/tests/gnome-clipboard.sh text eol=lf
+scripts/tests/gnome-clipboard.mjs text eol=lf
 integrations/** text eol=lf
 scripts/benchmark-windows.py export-ignore
 scripts/drive-webview-performance.py export-ignore

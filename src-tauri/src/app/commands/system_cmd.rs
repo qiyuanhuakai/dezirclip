@@ -156,6 +156,22 @@ pub async fn restart_explorer() -> AppResult<()> {
         .map_err(Into::into)
 }
 
+// GNOME need not provide a tray. Use the same orderly shutdown as the
+// tray action, and never leave a profile move awaiting recovery.
+#[tauri::command]
+pub async fn quit_wayland_desktop(window: tauri::WebviewWindow, move_state: State<'_, ProfileMoveState>) -> AppResult<()> {
+    if window.label() != "main" || !dzc_platform::runtime::is_native_wayland() {
+        return Err(AppError::Validation("WaylandMainWindowRequired".into()));
+    }
+    let state = move_state.0.try_lock().map_err(|_| AppError::Validation("MoveInProgress".into()))?;
+    if state.is_some() {
+        return Err(AppError::Validation("MoveInProgress".into()));
+    }
+    crate::app::app_exit::request_app_exit();
+    window.app_handle().exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn relaunch(app: AppHandle, move_state: State<'_, ProfileMoveState>) -> AppResult<()> {
     let mut state = move_state.0.lock().await;

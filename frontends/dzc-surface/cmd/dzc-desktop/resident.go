@@ -498,6 +498,13 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									return
 								}
 								switch request.Operation {
+								case "quit-wayland":
+									if !platform.NativeWayland() || closing || relaunch || pasteBusy || updateInProgress() {
+										reply(errors.New("desktop busy"))
+										return
+									}
+									reply(nil)
+									mygo.App.Quit()
 								case "update-check":
 									channel := request.UpdateChannel
 									if channel != "stable" && channel != "preview" {

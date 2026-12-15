@@ -124,8 +124,12 @@ fn name_owner(bus: &SyncConnection, name: &str) -> Option<String> {
     Some(owner)
 }
 
+pub(super) fn bridge_owned(bus: &SyncConnection, shell: &str) -> bool {
+    name_owner(bus, NAME).as_deref() == Some(shell)
+}
+
 fn subscribe(bus: &SyncConnection, shell: &str) -> bool {
-    if name_owner(bus, NAME).as_deref() != Some(shell) {
+    if !bridge_owned(bus, shell) {
         return false;
     }
     // Opted-in portable builds verify the running executable asynchronously.
@@ -154,13 +158,9 @@ fn set_active(active: bool, availability: &impl Fn(bool)) {
     availability(active);
 }
 
-pub(super) fn monitor(
+pub(super) fn shell_session(
     display: &wayland_client::Connection,
-    cancel: &UnixStream,
-    ready: impl FnOnce(),
-    availability: impl Fn(bool),
-    mut changed: impl FnMut(u64, Option<SelectionSnapshot>),
-) -> Result<(), WaylandError> {
+) -> Result<(Arc<SyncConnection>, String), WaylandError> {
     // Never start a bus or a Shell. An explicit seat must be negotiated by Data Control.
     let missing = WaylandError::DataControlUnavailable;
     if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none_or(|s| s.is_empty())
@@ -181,6 +181,18 @@ pub(super) fn monitor(
     if owner_pid != pid {
         return Err(missing);
     }
+    Ok((bus, shell))
+}
+
+pub(super) fn monitor(
+    display: &wayland_client::Connection,
+    cancel: &UnixStream,
+    ready: impl FnOnce(),
+    availability: impl Fn(bool),
+    mut changed: impl FnMut(u64, Option<SelectionSnapshot>),
+) -> Result<(), WaylandError> {
+    let (bus, shell) = shell_session(display)?;
+    let missing = WaylandError::DataControlUnavailable;
     // Subscribe before querying ownership, including when the extension is
     // currently disabled. Lock/unlock and extension changes need no polling.
     bus.add_match_no_cb(&format!(

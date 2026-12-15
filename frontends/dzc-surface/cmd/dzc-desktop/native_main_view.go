@@ -310,6 +310,11 @@ func (n *nativeMain) drawNativeDialogs(c *ui.Context, dialogs nativeWindowDialog
 			n.text("common_confirm"), n.viewAction(func() { n.confirmSettingsReset(reset) }),
 			n.viewAction(func() { n.preferenceController.CancelReset(reset) }))
 	}
+	if dialogs.gnomeConfirm {
+		n.confirmNativeCommand(c, n.mainDialogs(), n.text("wayland_gnome_title"), n.text("wayland_gnome_confirm"), n.text("common_cancel"),
+			n.gnomeLabel(n.gnomeSetup.state), n.viewAction(func() { n.runGnomeSetup("enable") }),
+			n.viewAction(func() { n.gnomeSetup.confirming = false }))
+	}
 	if dialogs.restartExplorer {
 		n.confirmNativeCommand(c, n.mainDialogs(), n.text("restart_explorer_title"), n.text("restart_explorer_confirm"), n.text("common_cancel"),
 			n.text("common_confirm"), n.viewAction(n.confirmWinV), n.viewAction(n.winV.CancelConfirmation))
@@ -367,11 +372,28 @@ func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width
 		})
 	})
 	ui.Show(func() bool { value := state.Get(); return value.canImport && !value.private }, func() {
-		ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Wrap(true), style.Padding(4, 8)).Children(func() {
 			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("wayland_import_clipboard")}).
 				Tooltip(n.text("wayland_import_clipboard_hint")).
 				Disabled(func() bool { value := state.Get(); return value.importBusy || !value.connected }).
 				OnClick(n.viewAction(n.importForegroundClipboard))
+			ui.DynamicOn(func() string { return state.Get().gnome.state }, func(stage string) {
+				if stage == "" || stage == "unavailable" {
+					return
+				}
+				label := n.text("wayland_gnome_auto")
+				if stage == "pending_login" {
+					label = n.text("wayland_gnome_login")
+				}
+				n.mainInputs().Button(c, controls.CommandOptions{Label: label}).
+					Tooltip(n.gnomeHint(stage)).
+					Disabled(func() bool { return state.Get().gnome.busy || !state.Get().connected }).
+					OnClick(n.viewAction(func() { n.gnomeAction(true) }))
+			})
+		})
+		ui.Show(func() bool { return state.Get().gnome.explain }, func() {
+			ui.Text(func() string { return n.gnomeHint(state.Get().gnome.state) }).Role(ui.RoleStatus).
+				Style(style.Width(style.Fill), style.Padding(4, 8), style.Wrap(true), style.TextColor(style.Palette.TextMuted))
 		})
 	})
 	n.drawHistoryRows(c, toolbar, func() float32 {

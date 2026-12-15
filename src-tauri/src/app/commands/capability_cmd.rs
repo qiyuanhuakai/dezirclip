@@ -32,6 +32,34 @@ pub async fn get_platform_capabilities(
     })
 }
 
+#[tauri::command]
+pub async fn gnome_clipboard_extension(
+    window: tauri::WebviewWindow,
+    action: String,
+) -> Result<serde_json::Value, String> {
+    if window.label() != "main" {
+        return Err("MainWindowRequired".into());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use dzc_platform::wayland::gnome_extension::{manage, Action};
+        let action = match action.as_str() {
+            "status" => Action::Status,
+            "enable" => Action::Enable,
+            "disable" => Action::Disable,
+            _ => return Err("InvalidExtensionAction".into()),
+        };
+        let state = tauri::async_runtime::spawn_blocking(move || manage(action))
+            .await.map_err(|_| "ExtensionSetupFailed".to_string())?;
+        Ok(serde_json::json!(state))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = action;
+        Ok(serde_json::json!("unavailable"))
+    }
+}
+
 pub(crate) async fn main_can_dock(window: &tauri::WebviewWindow) -> bool {
     window_capabilities(window).await.main_edge_docking
 }

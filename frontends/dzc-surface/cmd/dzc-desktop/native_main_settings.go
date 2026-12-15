@@ -70,6 +70,10 @@ func (n *nativeMain) openSettings() {
 		expanded.Set(false)
 	}
 	n.showSettings, n.showEmoji = true, false
+	n.gnomeSetup.explain = false
+	if n.gnomeSetup.state != "pending_login" {
+		n.refreshGnomeSetup()
+	}
 	n.refreshPasteOptions()
 }
 
@@ -403,6 +407,9 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 				return n.shell.SetTrayVisible(ctx, !hide, epoch)
 			}, nil)
 		}))
+	if platform.NativeWayland() {
+		n.waylandQuitSetting(c)
+	}
 	if dockingAvailable() {
 		n.booleanSettingWithHelp(c, "app.edge_docking", n.text("edge_docking"), n.text("edge_docking_hint"), false)
 	}
@@ -430,6 +437,32 @@ func (n *nativeMain) generalSettings(c *ui.Context) {
 	if runtime.GOOS == "windows" {
 		n.adminRestartSetting(c)
 	}
+}
+
+// The launcher can reopen the window even on desktops that lack a tray.
+func (n *nativeMain) waylandQuitSetting(c *ui.Context) {
+	label := n.text("wayland_background")
+	unavailable := nativeSettingsValue(n, func() bool { return n.mutating || n.session == nil })
+	n.settingsForm().Row(c, patterns.FormRowOptions{}).Key("wayland-quit").Children(func() {
+		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), n.text("wayland_background_hint"))
+		n.settingsForm().Action(c, n.text("wayland_quit"), nil, unavailable.Peek()).Disabled(unavailable).OnClick(n.viewAction(func() {
+			n.mutating = true
+			window := n.window
+			go func() {
+				err := n.shell.resident.send(context.Background(), residentRequest{Operation: "quit-wayland"}, 4*time.Second)
+				if err != nil {
+					window.Update(func() {
+						if window != n.window || window.IsDestroyed() {
+							return
+						}
+						n.mutating = false
+						n.notice = n.text("wayland_quit_failed")
+						n.syncNativeView()
+					})
+				}
+			}()
+		}))
+	})
 }
 
 func (n *nativeMain) adminRestartSetting(c *ui.Context) {
@@ -481,6 +514,9 @@ func (n *nativeMain) soundSettings(c *ui.Context) {
 }
 
 func (n *nativeMain) clipboardSettings(c *ui.Context) {
+	if platform.NativeWayland() {
+		n.gnomeSettings(c)
+	}
 	n.retentionSettings(c)
 	n.booleanSettingWithHelp(c, "app.deduplicate", n.text("merge_duplicates", "Merge duplicate entries"), n.text("merge_duplicates_hint"), true)
 	n.booleanSettings(c, nativeBooleanSetting{protocol.SettingCaptureFiles, n.text(protocol.SettingCaptureFilesLabel, "Capture copied files"), protocol.SettingCaptureFilesSeedDefault})

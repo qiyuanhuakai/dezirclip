@@ -94,44 +94,32 @@ export default class DezirClip extends Extension {
     }
 
     _verifyAppImage(active, invocation, path, digest) {
-        // Do not hash a mounted executable synchronously on the Shell thread.
-        const cancel = new Gio.Cancellable();
-        const hash = GLib.Checksum.new(GLib.ChecksumType.SHA256);
-        this._checking = cancel;
+        // Hash outside Shell. Large byte buffers in the Shell JS heap can
+        // interrupt GI callbacks during garbage collection on GNOME 46.
+        // The path is /proc/<bus peer pid>/exe, never caller-supplied text.
+        const process = Gio.Subprocess.new(['/usr/bin/sha256sum', '--', path],
+            Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        const pending = {cancel: () => process.force_exit()};
+        this._checking = pending;
         let timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2200, () => {
             timer = 0;
-            cancel.cancel();
+            pending.cancel();
             return GLib.SOURCE_REMOVE;
         });
-        const finish = (input, verified) => {
+        process.communicate_utf8_async(null, null, (child, result) => {
             if (timer)
                 GLib.Source.remove(timer);
-            if (this._checking === cancel)
+            const current = this._checking === pending;
+            if (current)
                 this._checking = null;
-            input?.close_async(GLib.PRIORITY_DEFAULT, null, null);
-            if (verified && !cancel.is_cancelled())
-                this._subscribe(active, invocation);
-            else
-                reply(invocation, false);
-        };
-        const read = (input, result) => {
             try {
-                const chunk = input.read_bytes_finish(result);
-                if (!chunk.get_size())
-                    return finish(input, hash.get_string() === digest);
-                hash.update(chunk.get_data());
-                next(input);
+                const [, output] = child.communicate_utf8_finish(result);
+                if (current && timer && child.get_successful() && output.startsWith(digest + '  '))
+                    return this._subscribe(active, invocation);
             } catch {
-                finish(input, false);
+                // A killed child or an unreadable executable is not approved.
             }
-        };
-        const next = input => input.read_bytes_async(256 * 1024, GLib.PRIORITY_DEFAULT, cancel, read);
-        Gio.File.new_for_path(path).read_async(GLib.PRIORITY_DEFAULT, cancel, (file, result) => {
-            try {
-                next(file.read_finish(result));
-            } catch {
-                finish(null, false);
-            }
+            reply(invocation, false);
         });
     }
 

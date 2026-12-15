@@ -1,10 +1,12 @@
+import { Button } from "@deziro/ui-react/controls";
+import { GnomeClipboardContext } from "../../../clipboard/hooks/useGnomeClipboard";
 import PasteSettings from "../PasteSettings";
 import { createClipboardModes } from "../../controller/clipboardModes";
 import { createClipboardLimits } from "../../controller/clipboardLimits";
 import { captureFilesSetting, persistentLimitEnabledSetting, persistentLimitSetting } from "../../../../shared/protocol/settings";
 import { SettingsField, SettingsToggle, SettingsToggleField } from "../SettingsFields";
 import { usePlatformCapabilities } from "../../../../shared/hooks/usePlatformCapabilities";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { createWinVChange } from "../../controller/winVChange";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
@@ -88,6 +90,7 @@ function captureClipboardSettingsScope() {
 }
 
 const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
+    const gnome = useContext(GnomeClipboardContext);
     const { report, desktopInteractions, portalShortcuts, pending, failed } = usePlatformCapabilities();
     const shortcutRecorderSupported = desktopInteractions || portalShortcuts;
     const windows = report?.operating_system === "windows";
@@ -249,6 +252,13 @@ const ClipboardSettingsGroup = (props: ClipboardSettingsGroupProps) => {
 
     return (
         <SettingsSectionCard title={props.t("clipboard_settings")} collapsed={props.collapsed} onToggle={props.onToggle}>
+            {gnome && <SettingsField stacked>
+                <div className="settings-range-header">
+                    <span className="item-label">{props.t("wayland_gnome_title")}</span>
+                    <Button className="btn-icon settings-action" disabled={gnome.busy} onClick={gnome.change}>{gnome.label}</Button>
+                </div>
+                <p className="settings-description" role="status">{gnome.hint}</p>
+            </SettingsField>}
             <SettingsToggleField label={props.t("persistent_storage")} helpLabel={helpLabel}
                 description={props.t("persistent_storage_hint")} checked={props.persistent}
                 onChange={(e) => props.saveAppSetting("persistent", String(e.target.checked))} />

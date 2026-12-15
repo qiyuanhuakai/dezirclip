@@ -37,6 +37,7 @@ type nativeWindowChrome struct {
 }
 
 type nativeWindowStatus struct {
+	gnome                                                   nativeGnomeSetup
 	notice                                                  string
 	failed, private, canImport, importBusy, busy, connected bool
 }
@@ -54,6 +55,7 @@ type nativeWindowDialogs struct {
 	qr              *native.QRDialog
 	privacy         *nativePrivacyDialog
 	restartExplorer bool
+	gnomeConfirm    bool
 	updateVersion   string
 }
 
@@ -131,12 +133,13 @@ func (n *nativeMain) syncNativeView() {
 		showTags: n.preferences["app.tag_manager_enabled"] != "false", showEmoji: n.preferences["app.emoji_panel_enabled"] == "true",
 	})
 	p.status.Set(nativeWindowStatus{
-		notice: n.notice, failed: n.history.Failed(), private: n.private, canImport: n.clipboardImport,
+		gnome: n.gnomeSetup, notice: n.notice, failed: n.history.Failed(), private: n.private, canImport: n.clipboardImport,
 		importBusy: n.clipboardImporter.Pending(), busy: n.mutating, connected: n.session != nil,
 	})
 	n.syncBackgroundUpdate()
 	dialogs := nativeWindowDialogs{
-		clear: n.history.ClearConfirmation(), tags: n.tags, backup: n.backup,
+		gnomeConfirm: n.gnomeSetup.confirming,
+		clear:        n.history.ClearConfirmation(), tags: n.tags, backup: n.backup,
 		editor: n.editor, qr: n.qr, privacy: n.privacyDialog,
 	}
 	if tags := n.tagLibrary; tags != nil {

@@ -22,21 +22,22 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 
 Fedora Workstation 等使用 GNOME Wayland 的桌面通常不提供 Data Control。MyGo Native 和 Tauri 共用同一个可选扩展。扩展有权读取剪贴板，默认不安装、不启用。请先安装带有此功能的 DezirClip。单独安装扩展无法为旧版应用增加接收功能。
 
-1. 使用当前桌面账户，按版本任选一条命令安装。MyGo Native 使用 `python3 /usr/lib/DezirClip-MyGo/gnome-shell/install.py`，Tauri 使用 `python3 /usr/lib/DezirClip/gnome-shell/install.py`。也可以用 `gnome-extensions install dezirclip@qiyuanhuakai.github.io.shell-extension.zip` 安装已经打包的扩展。更新已安装的扩展时加 `--force`。
-2. 注销 GNOME 桌面并重新登录，执行 `gnome-extensions enable dezirclip@qiyuanhuakai.github.io`。若全局停用了用户扩展，请在系统「扩展」应用中检查开关。
-3. 在另一应用中复制一段新文本。「保存当前剪贴板」会在连接成功后隐藏，可在「设置 → 关于」查看后台记录状态。已在剪贴板中的内容不会在启用时补录。
-4. 用 `gnome-extensions disable dezirclip@qiyuanhuakai.github.io` 停用，手动按钮会恢复。需要移除时执行 `gnome-extensions uninstall dezirclip@qiyuanhuakai.github.io`。启用和停用都无需重启 DezirClip。
+1. 点击主窗口「保存当前剪贴板」旁的「自动记录」，或打开「设置 → 剪贴板设置 → GNOME 后台记录」。阅读权限说明后选择「安装并启用」。取消确认不会写入扩展。两个版本都自带扩展，只为本机当前账户安装，无需终端、Python、联网或管理员权限。
+2. 如果显示「待重新登录」，保存工作，注销并重新登录 GNOME，再打开 DezirClip。应用不会替你注销。等待期间可以手动保存，也可以在设置中「取消启用」。如果 GNOME 全局停用了用户扩展，请先在系统的「扩展」应用中检查总开关。DezirClip 不会替你修改总开关。
+3. 在其他应用中新复制一段文字。连接成功后，「保存当前剪贴板」自动隐藏，历史中会出现新记录。启用前已经复制的内容不会补录。
+4. 在同一设置项中点「停用扩展」可恢复手动模式。对于 GNOME 已识别的版本，重新点「启用扩展」即可生效。也可在系统的「扩展」应用中移除。遇到内容不同的同名扩展时，应用会提醒检查并保留原件。
 
-**AppImage** 的挂载目录每次会变。请在空目录中解包自己信任的版本，用其自带的安装程序登记该版本的可执行文件摘要。更换 AppImage 后，重新登记、注销并登录。下面以 MyGo Native 为例，Tauri 的目录名改为 `DezirClip`。
-
-```sh
-/path/to/DezirClip-MyGo.AppImage --appimage-extract
-python3 squashfs-root/usr/lib/DezirClip-MyGo/gnome-shell/install.py --appdir squashfs-root --force
-```
+**AppImage** 使用相同入口，无需解包。首次授权时，应用会登记当前版本的可执行文件摘要。更换软件版本后，如果提示更新授权，请确认新版本可信，再从设置中选择「更新扩展」并按提示重新登录。
 
 扩展只监听 CLIPBOARD，忽略 PRIMARY、带密码提示的格式及 Mutter 在来源退出后重新提供的副本。扩展不保存历史。它只向当前会话已核验的 DezirClip 后端发送类型和变化序号，正文按需通过匿名文件描述符传递。系统锁屏、扩展停用或后端退出时断开监听。DezirClip 的隐私会话、内容过滤、文件及富文本开关仍生效。扩展不提供后台写入、来源应用识别、全局热键或自动输入权限。
 
 已配置环境变量 `DEZIRCLIP_WAYLAND_SEAT`、合成器拒绝访问，或显式禁用监听时，程序不会改走 GNOME 扩展。若需保留扩展并单独禁用该适配器，可在启动后端前把 `gnome_clipboard` 加入 `DEZIRCLIP_DISABLE_LINUX_SERVICES`。`dzc service status --json` 中的 `capture_owner` 反映后端实际监听状态，`dzc capabilities --json` 描述命令自身探测到的桌面能力。
+
+## GNOME 托盘和退出
+
+GNOME Shell 默认不显示第三方托盘图标。需要图标时，在「软件」中安装 [Extension Manager](https://flathub.org/apps/com.mattjakeman.ExtensionManager)，在其「浏览」页搜索 [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/)。确认「已安装」中的总开关和这个扩展已开启，并在 DezirClip 的常规设置里关闭「隐藏托盘图标」。托盘扩展与读取剪贴板的扩展相互独立。
+
+没有托盘时，可从应用列表再次打开隐藏的窗口。在原生 Wayland 上，两端都可以用「设置 → 常规设置 → 退出 DezirClip」结束应用。
 
 ## 透明度
 
@@ -168,13 +169,13 @@ Wayland 快速粘贴可直接插入文字，也可通过原生剪贴板交付。
 
 | 桌面 / 合成器 | 后台记录路径 | 验证内容 |
 | --- | --- | --- |
-| GNOME Shell 46、47、48、49、50、51 | 主动启用扩展 | 启用、停用、服务重启、隐私会话、显式关闭、文本、HTML、本地文件、PNG、保护格式和 PRIMARY |
+| GNOME Shell 46、47、48、49、50、51 | 主动启用扩展 | 本地安装、取消下次登录启用、重新登录、启用、停用、服务重启、隐私会话、显式关闭、文本、HTML、本地文件、PNG、保护格式和 PRIMARY |
 | Fedora 44、45 的 GNOME | MyGo Native 主窗口 | 外部应用复制后自动入库，停用后用鼠标点手动保存，只入库一次 |
 | Fedora 45 的 GNOME | Tauri 主窗口 | 同样的自动记录与手动保存流程 |
 | KWin、Hyprland、niri、labwc、COSMIC | ext-data-control v1 | 自动记录、隐私会话、忽略 PRIMARY、恢复记录 |
 | Sway | wlr-data-control v2 | 同上，另验两端窗口和快捷操作 |
 
-扩展测试方法见 [GNOME 集成说明](../integrations/gnome-shell/README.md)。GNOME 47 和 49 分别在 Fedora 41（Shell 47.10）和 Fedora 43（Shell 49.1）的独立会话验证。Fedora 45 还安装了两种本地测试 RPM，验证主窗口中自动记录和手动保存的切换。
+扩展测试方法见 [GNOME 集成说明](../integrations/gnome-shell/README.md)。GNOME 47 和 49 分别在 Fedora 41（Shell 47.10）和 Fedora 43（Shell 49.1）的独立会话验证。Fedora 45 的独立 GNOME 会话还覆盖两端的中英文授权弹窗、取消、重新登录后自动入库、手动保存和再次启用。未提供托盘时，验证隐藏后的复制、应用列表再次唤出和主动退出。Ubuntu 的 GNOME 46 在运行期间启用 AppIndicator 后，两个前端均向托盘服务完成注册。以上使用测试账户和合成数据。
 
 ## 原生协议验收
 

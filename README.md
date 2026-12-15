@@ -81,16 +81,11 @@ Both editions run on X11 and native Wayland. Some Wayland features depend on you
 | Edge docking and half rings | Require Layer Shell support from the compositor. |
 | Quick Paste | Requires a recognizable destination editor. If DezirClip reports that it copied your item, paste it manually. |
 
-**Fedora Workstation and other GNOME desktops** · On GNOME Shell 46–51 you can opt in to recording new copies in the background. The extension can read the clipboard. DezirClip leaves it off by default. Install it for your own account with one of these commands after updating DezirClip.
+**Fedora Workstation and other GNOME desktops** · On GNOME Shell 46–51, choose **Auto-record → Install and enable** in the main window. Both editions include the extension. It can read new copies from other apps and is off by default. No terminal, downloads or administrator access are needed.
 
-```sh
-# MyGo Native
-python3 /usr/lib/DezirClip-MyGo/gnome-shell/install.py
-# Tauri
-python3 /usr/lib/DezirClip/gnome-shell/install.py
-```
+If you see **Sign-in needed**, save your work and sign out of GNOME, then sign back in. You can still use **Save current clipboard** until DezirClip connects. Manage the extension in **Settings → Clipboard → GNOME background capture**. [Setup and AppImage updates](./integrations/gnome-shell/README.md)
 
-Sign out and back in, then run `gnome-extensions enable dezirclip@qiyuanhuakai.github.io`. The manual button disappears when monitoring connects. Disabling the extension brings it back. AppImage users need to [register their specific build](./integrations/gnome-shell/README.md).
+**Tray icons on GNOME** · Reopen DezirClip from the app launcher and use **Settings → General Settings → Quit DezirClip** to exit. To show tray icons, open [Extension Manager](https://flathub.org/apps/com.mattjakeman.ExtensionManager), search for [AppIndicator](https://extensions.gnome.org/extension/615/appindicator-support/) under **Browse** and enable it. This works independently of clipboard capture.
 
 [Full Wayland compatibility notes](./docs/wayland-experimental.md)
 

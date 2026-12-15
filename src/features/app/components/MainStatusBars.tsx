@@ -1,3 +1,4 @@
+import type { useGnomeClipboard } from "../../clipboard/hooks/useGnomeClipboard";
 import type { CSSProperties } from "react";
 import { Button } from "@deziro/ui-react/controls";
 import { StatusActions } from "@deziro/ui-react/patterns";
@@ -16,6 +17,7 @@ interface MainStatusBarsProps {
     notice: string;
     disabled: boolean;
     onSave: () => void;
+    gnomeClipboard: ReturnType<typeof useGnomeClipboard>;
   };
 }
 
@@ -25,6 +27,9 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
 
   const hint = clipboardImport ? t("wayland_import_clipboard_hint") : undefined;
 
+  const setup = clipboardImport?.gnomeClipboard;
+  const enable = setup && <Button title={setup.hint} disabled={setup.busy} onClick={setup.start}>{setup.shortcut}</Button>;
+
   if (!scoped) {
     return <>
       <PrivacyStatusBanner t={t} />
@@ -32,6 +37,7 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
         <button type="button" className="btn-icon" title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>
           {label}
         </button>
+        {enable}
         <span role="status">{clipboardImport.notice}</span>
       </div>}
     </>;
@@ -46,6 +52,9 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
     data-action-theme={theme} data-action-mode={mode} style={style}>
     <PrivacyStatusBanner t={t} scoped />
     {clipboardImport && <StatusActions variant="message" className="main-clipboard-import" status={clipboardImport.notice}
-      leading={<Button title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>} />}
+      leading={<>
+        <Button title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>
+        {enable}
+      </>} />}
   </div>;
 }

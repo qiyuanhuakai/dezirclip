@@ -6,35 +6,20 @@ On Wayland, the [core clipboard protocol](https://wayland.freedesktop.org/docs/h
 
 Enabling it lets code running in GNOME Shell read your clipboard. Leave it disabled if you prefer **Save current clipboard** in the focused window. Copying out of DezirClip still needs focus. The extension grants no shortcut, input injection, or screen capture permissions.
 
-## Install for your account
+## Set up background capture
 
-Update DezirClip first. Older builds such as v0.3.0-beta.14 have no receiver for this extension. Use your desktop account without sudo. Choose one command for your installation.
+Use a build with **Auto-record** in the main window. Older releases such as v0.3.0-beta.14 lack the receiver. MyGo Native and Tauri both include the extension. Setup is offline and uses your desktop account. No terminal, Python or administrator access is required.
 
-| Installation | Command |
-| --- | --- |
-| MyGo Native | `python3 /usr/lib/DezirClip-MyGo/gnome-shell/install.py` |
-| Tauri | `python3 /usr/lib/DezirClip/gnome-shell/install.py` |
-| Repository checkout | `python3 integrations/gnome-shell/install.py` |
-| Packaged extension ZIP | `gnome-extensions install dezirclip@qiyuanhuakai.github.io.shell-extension.zip` |
+1. Choose **Auto-record** next to **Save current clipboard**. You can also use **Settings → Clipboard → GNOME background capture**.
+2. Review the clipboard permission and choose **Install and enable**. Cancelling the prompt leaves your account unchanged.
+3. If you see **Sign-in needed**, save your work, sign out of GNOME and sign back in, then open DezirClip. The app never signs you out. Until then you can save manually or select **Cancel activation** in Settings.
+4. Copy something new in another app. The manual button disappears when the listener connects. Content already on the clipboard is skipped.
 
-Sign out and back in, then run `gnome-extensions enable dezirclip@qiyuanhuakai.github.io`. GNOME must allow user extensions. To update an installed copy, use `--force` when installing and sign out and back in again.
-
-Keep DezirClip running and copy a new line in another application. Check the history and the Wayland details in **Settings → About**. The manual button disappears when the listener connects. If the button stays visible, check `gnome-extensions info dezirclip@qiyuanhuakai.github.io`, your version of DezirClip and the package path below. A running service reports its listener state as `capture_owner` in `dzc service status --json`.
-
-- Run `gnome-extensions disable dezirclip@qiyuanhuakai.github.io` to restore manual capture.
-- Run `gnome-extensions uninstall dezirclip@qiyuanhuakai.github.io` to remove the extension.
-- To build a ZIP only, run `python3 integrations/gnome-shell/install.py --archive dezirclip@qiyuanhuakai.github.io.shell-extension.zip`. Choose an unused file name.
+Select **Disable extension** in the same settings section to return to manual capture. Once GNOME recognizes the extension you can enable it again there without signing out. Use the system Extensions app to remove it. If user extensions are disabled globally, check the master switch there first. DezirClip leaves that switch and unrelated extensions alone. If the same extension ID has different contents, setup preserves the existing files and asks you to review them.
 
 ## AppImage
 
-Mount paths vary. Use a trusted DezirClip AppImage and extract it in a new, empty directory. Register the exact executables for this version. For Tauri, use `DezirClip` in place of `DezirClip-MyGo`.
-
-```sh
-/path/to/DezirClip-MyGo.AppImage --appimage-extract
-python3 squashfs-root/usr/lib/DezirClip-MyGo/gnome-shell/install.py --appdir squashfs-root --force
-```
-
-Sign out and back in, then enable the extension as above. Repeat after replacing the AppImage. The extracted directory is only needed during registration.
+Use the same controls. DezirClip registers a digest of the executable in the current AppImage because its mount path changes. After an update, confirm that you trust the new build, select **Update extension** if prompted, and sign in again when requested. No extraction is necessary. The extension checks the running client's digest with the system’s `/usr/bin/sha256sum`, outside the GNOME Shell JavaScript heap. If verification fails, the client cannot subscribe.
 
 ## What the extension reads
 
@@ -46,13 +31,13 @@ An explicit seat selection, denied Data Control access or disabled capture preve
 
 ## Integration check
 
-On a Linux test machine with GNOME Shell, GTK 4, PyGObject, GNOME Extensions, Xvfb, XTest, D-Bus and bubblewrap, point the test at a directory with matching `dzc` and `dzc-service` binaries. GNOME Shell 49+ also needs Mutter Devkit, PipeWire and WirePlumber. On Fedora 43 the devkit is in [`mutter-devel`](https://packages.fedoraproject.org/pkgs/mutter/mutter-devel/fedora-43.html). Fedora 44 and 45 use `mutter-devkit`. The desktop checks use an adjacent desktop executable, AT-SPI and a private display. The tests create a disposable profile and their own session bus. They never use the current user's clipboard.
+On a Linux test machine with GNOME Shell, GTK 4, GJS, GNOME Extensions, Xvfb, xdotool, SQLite CLI, D-Bus and bubblewrap, point the test at a directory with matching `dzc` and `dzc-service` binaries. GNOME Shell 49+ also needs Mutter Devkit, PipeWire and WirePlumber. On Fedora 43 the devkit is in [`mutter-devel`](https://packages.fedoraproject.org/pkgs/mutter/mutter-devel/fedora-43.html). Fedora 44 and 45 use `mutter-devkit`. The desktop checks use an adjacent desktop executable, AT-SPI and a private display. The tests create a disposable profile and their own session bus. They never use the current user's clipboard.
 
 ```sh
-python3 scripts/tests/gnome-clipboard.py --cli /path/to/dzc
-python3 scripts/tests/gnome-clipboard.py --cli /path/to/dzc --appimage
-python3 scripts/tests/gnome-clipboard.py --cli /path/to/dzc --desktop dzc-desktop
-python3 scripts/tests/gnome-clipboard.py --cli /path/to/dzc --desktop dezirclip
+bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc
+bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc --appimage
+bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc --desktop dzc-desktop
+bash scripts/tests/gnome-clipboard.sh --cli /path/to/dzc --desktop dezirclip
 ```
 
-Pass `--image NAME` to use a local disposable Docker image with these tools and a `test` account instead. The AppImage test uses an AppDir layout and verifies rejection of an unregistered executable.
+Pass `--image NAME` to use a local disposable Docker image with these tools and a `test` account instead. The AppImage test uses an AppDir layout and verifies rejection of an unregistered executable. The desktop checks use two successive GNOME sessions in the same disposable account to verify first-use consent, cancellation, activation on sign-in, automatic and manual capture, reopening from the launcher, and quitting without a tray.
