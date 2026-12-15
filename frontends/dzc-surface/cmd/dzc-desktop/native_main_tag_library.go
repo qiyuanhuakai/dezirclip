@@ -41,6 +41,7 @@ type nativeTagLibraryView struct {
 	changed               *ui.Signal[uint64]
 	catalog               *ui.Signal[nativeTagCatalogView]
 	actions               *ui.Signal[nativeTagActionsView]
+	reveal                ui.Element
 }
 
 type nativeTagCatalogView struct {
@@ -388,14 +389,14 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, toolbar *patterns.Toolbar
 			if actions.revealing {
 				revealIcon, revealLabel = controls.Glyph("EyeOff"), n.text("tag_hide_all")
 			}
-			makeButton := func(action patterns.ToolbarAction) {
+			makeButton := func(action patterns.ToolbarAction) ui.Element {
 				action.Run = n.viewAction(action.Run)
-				toolbar.NavigationButton(c, action)
+				return toolbar.NavigationButton(c, action)
 			}
 			makeButton(patterns.ToolbarAction{Icon: layoutIcon, Label: layoutLabel, Active: actions.compact, Disabled: busy, Run: func() {
 				n.saveSetting("app.compact_mode", fmt.Sprint(!actions.compact))
 			}})
-			makeButton(patterns.ToolbarAction{Icon: revealIcon, Label: revealLabel, Active: actions.revealing, Disabled: busy || !actions.canReveal, Run: func() {
+			view.reveal = makeButton(patterns.ToolbarAction{Icon: revealIcon, Label: revealLabel, Active: actions.revealing, Disabled: busy || !actions.canReveal, Run: func() {
 				n.setTagDisclosure(tags, !actions.revealing)
 			}})
 			makeButton(patterns.ToolbarAction{Icon: manageIcon, Label: manageLabel, Active: actions.managing, Disabled: !selected || busy, Run: func() {

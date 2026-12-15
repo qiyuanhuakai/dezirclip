@@ -64,7 +64,9 @@ These controls are available in the MyGo Native preview starting with v0.3.0-bet
 - **Preview and reuse** entries by hovering over a card or pinning its preview. Quick Paste offers a list and a two-ring layout. Change its layout and shortcut in **Settings → Tools**.
 - **Capture a region or the main display** from Tools. Allow Screen Recording when prompted. Apple Vision recognizes text locally, including images kept only in memory. Clipboard formats include text, HTML with a text alternative, PNG, JPEG, TIFF and local file URLs.
 
-You may see a Keychain prompt at first launch. Closing the window keeps capture running. If the app exclusion list contains any entries, automatic capture pauses because the clipboard cannot reliably identify its writer. Clear the list only if you want to resume recording from all apps. Liquid Glass uses the system glass material on macOS 26 and falls back to system blur on earlier releases.
+You may see a Keychain prompt at first launch. Closing the window keeps capture running. Liquid Glass uses the system glass material on macOS 26 and falls back to system blur on earlier releases.
+
+macOS cannot reliably identify which app wrote to the clipboard. Ordinary copies have no source app label or icon, and app exclusions are hidden. If an older profile contains rules to ignore or protect copies from specific apps, automatic recording pauses. Review the rules or clear the previous list from history. Resume only if you accept that copies from any app may be recorded.
 
 Use keyboard shortcuts on macOS. Imported middle-click bindings stay in your profile but are inactive. The data folder is fixed. Move your data with backup export and import. The current DMG does not include the `dzc` CLI or the Agent Skill installer.
 

@@ -1,18 +1,15 @@
 use serde::{Deserialize, Serialize};
 use std::{
-    ffi::{c_char, CStr, CString},
+    ffi::{c_char, CStr},
     io,
     process::Command,
-    sync::{mpsc, LazyLock},
-    time::{Duration, Instant},
 };
 
 unsafe extern "C" {
-    fn dzc_source_icon(identifier: *const c_char) -> *mut c_char;
     fn dzc_application_catalog(defaults: bool) -> *mut c_char;
 }
 
-// All of the above functions transfer one strdup/strndup result or null.
+// The application catalog transfers a strndup result or null.
 fn take_string(ptr: *mut c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
@@ -31,48 +28,6 @@ fn bundle_identifier(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-}
-
-struct IconRequest {
-    bundle: CString,
-    deadline: Instant,
-    reply: mpsc::SyncSender<Option<String>>,
-}
-
-// A synchronous IconServices call cannot be cancelled. Bound both queued work
-// and the time a Host connection can wait, including during helper shutdown.
-// Only the bundle ID crosses to this worker, never a row or a privacy permit.
-static ICONS: LazyLock<Option<mpsc::SyncSender<IconRequest>>> = LazyLock::new(|| {
-    let (send, requests) = mpsc::sync_channel::<IconRequest>(8);
-    std::thread::Builder::new()
-        .name("dzc-source-icon".into())
-        .spawn(move || {
-            for request in requests {
-                if Instant::now() >= request.deadline {
-                    continue;
-                }
-                let png = take_string(unsafe { dzc_source_icon(request.bundle.as_ptr()) });
-                let _ = request.reply.send(png);
-            }
-        })
-        .ok()?;
-    Some(send)
-});
-
-pub fn source_app_icon(id: Option<&str>) -> Option<String> {
-    let bundle = CString::new(id.filter(|id| bundle_identifier(id))?).ok()?;
-    let (reply, result) = mpsc::sync_channel(1);
-    let wait = Duration::from_millis(1500);
-    ICONS
-        .as_ref()?
-        .try_send(IconRequest {
-            bundle,
-            deadline: Instant::now() + wait,
-            reply,
-        })
-        .ok()?;
-    let png = result.recv_timeout(wait).ok()??;
-    Some(format!("data:image/png;base64,{png}"))
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -154,7 +109,7 @@ pub(super) fn launch(handler: &Handler, target: &str, url: bool) -> io::Result<(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn never_load_icons_from_paths_or_urls() {
+    fn never_use_paths_or_urls_as_bundle_identifiers() {
         for value in [
             "/tmp/foreign.app",
             "https://example.com",
@@ -162,7 +117,7 @@ mod tests {
             "file://x.app",
             "",
         ] {
-            assert!(super::source_app_icon(Some(value)).is_none())
+            assert!(!super::bundle_identifier(value))
         }
     }
 }

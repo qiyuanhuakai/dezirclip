@@ -167,6 +167,17 @@ pub struct DarwinCapture {
     pending: Option<JoinHandle<()>>,
 }
 
+// Legacy menu rules and the manual exclusion list both require a known
+// writer. A missing rules snapshot must never grant capture permission.
+fn source_rules_allow_capture(host: &Host) -> bool {
+    use dzc_core::api::PrivacyRuleKind;
+    host.history.privacy_policy().rules().is_ok_and(|rules| {
+        rules
+            .iter()
+            .all(|rule| rule.kind == PrivacyRuleKind::ExactException)
+    })
+}
+
 impl DarwinCapture {
     pub fn start(host: &Arc<Host>, clipboard: &DarwinClipboardPump) -> Result<Self, WireErrorCode> {
         let epoch = host.snapshot()?.privacy_epoch;
@@ -224,7 +235,7 @@ impl DarwinCapture {
         };
         // The general pasteboard provides no verified source application.
         // An exclusion cannot be safely evaluated against a foreground guess.
-        if !settings.excluded_source_apps.is_empty() {
+        if !settings.excluded_source_apps.is_empty() || !source_rules_allow_capture(host) {
             return;
         }
         // The active application is a possible paste destination, not proof of
@@ -275,7 +286,10 @@ impl DarwinCapture {
             let Ok(settings) = host.history.capture_settings_snapshot() else {
                 return;
             };
-            if !owner.capture_active() || !settings.excluded_source_apps.is_empty() {
+            if !owner.capture_active()
+                || !settings.excluded_source_apps.is_empty()
+                || !source_rules_allow_capture(&host)
+            {
                 return;
             }
             let context = CaptureContext {

@@ -91,6 +91,12 @@ fn value<T: Serialize>(schema: &str, result: T) -> Result<Value, WireErrorCode> 
     Ok(result)
 }
 pub(crate) fn entry(mut entry: api::ClipboardEntry, compact: bool) -> DesktopEntry {
+    // Earlier Mac builds stored the frontmost application with its bundle ID.
+    // Mask that guess for all desktop surfaces without rewriting history.
+    #[cfg(target_os = "macos")]
+    if entry.source_app_path.is_some() || (entry.source_app != "Manual" && !dzc_platform::apps::is_builtin_source(&entry.source_app)) {
+        entry.source_app.clear();
+    }
     if compact {
         if matches!(entry.content_type.as_str(), "text" | "code" | "url" | "rich_text") {
             entry.content = entry.content.chars().take(2000).collect();
@@ -165,11 +171,12 @@ impl Host {
             return Err(WireErrorCode::InvalidRequest);
         }
         let row = self.resource_entry(request.id, permit, now)?;
+        #[cfg(target_os = "macos")]
+        let src = if row.source_app_path.is_none() { dzc_platform::apps::builtin_source_icon(&row.source_app) } else { None };
+        #[cfg(not(target_os = "macos"))]
         let src = if let Some(icon) = dzc_platform::apps::builtin_source_icon(&row.source_app) {
             Some(icon)
         } else {
-            #[cfg(target_os = "macos")]
-            let icon = Ok::<_, ()>(dzc_platform::apps::source_app_icon(row.source_app_path.as_deref()));
             #[cfg(target_os = "linux")]
             let icon = dzc_platform::apps::history_source_app_icon(row.source_app_path.as_deref(), Some(&row.source_app));
             #[cfg(target_os = "windows")]

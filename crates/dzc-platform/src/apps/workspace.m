@@ -7,40 +7,11 @@ static char *jsonCopy(id value) {
     return data ? strndup(data.bytes, data.length) : NULL;
 }
 
-// Never pass a path provided by history into NSWorkspace. Resolve a local,
-// installed bundle by identifier using Launch Services.
+// Only offer installed local bundles as document handlers.
 static BOOL localApplication(NSURL *url) {
     NSNumber *local = nil;
     return url.isFileURL && [url.pathExtension.lowercaseString isEqualToString:@"app"]
         && [url getResourceValue:&local forKey:NSURLVolumeIsLocalKey error:NULL] && local.boolValue;
-}
-
-char *dzc_source_icon(const char *identifier) {
-    @autoreleasepool {
-        @try {
-            NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-            NSString *bundle = [NSString stringWithUTF8String:identifier];
-            NSURL *url = [workspace URLForApplicationWithBundleIdentifier:bundle];
-            if (!localApplication(url)) return NULL;
-            NSImage *icon = [workspace iconForFile:url.path];
-            if (!icon) return NULL;
-            NSBitmapImageRep *bitmap = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
-                pixelsWide:64 pixelsHigh:64 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
-                colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
-            NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep:bitmap];
-            if (!context) return NULL;
-            [NSGraphicsContext saveGraphicsState];
-            @try {
-                NSGraphicsContext.currentContext = context;
-                [icon drawInRect:NSMakeRect(0,0,64,64) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
-            } @finally {
-                [NSGraphicsContext restoreGraphicsState];
-            }
-            NSData *png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-            NSString *result = [png base64EncodedStringWithOptions:0];
-            return result.length ? strdup(result.UTF8String) : NULL;
-        } @catch (NSException *exception) { return NULL; }
-    }
 }
 
 static NSString *appName(NSURL *url) {

@@ -256,11 +256,12 @@ func (n *nativeMain) sourceCapturePaused() bool {
 }
 
 func (n *nativeMain) drawSourceExclusions(c *ui.Context) {
+	if runtime.GOOS == "darwin" {
+		return
+	}
 	label := n.text("excluded_source_apps")
 	hint := n.text("excluded_source_apps_hint") + "\n" + n.text("privacy_rules_legacy_exclusions_hint")
-	if runtime.GOOS == "darwin" {
-		hint = n.text("mac_source_exclusion_hint")
-	} else if platform.NativeWayland() {
+	if platform.NativeWayland() {
 		hint = n.text("wayland_source_exclusion_hint")
 	}
 	draft := &n.sourceExclusions
@@ -274,7 +275,7 @@ func (n *nativeMain) drawSourceExclusions(c *ui.Context) {
 		}, patterns.FullWidthTextArea)
 		n.bindPrivacyText(sourceExclusionsSetting, draft, binding, field, 0)
 		n.drawPrivacyTextRetry(c, draft, binding, disabled)
-		if sourceIdentityUnavailable() {
+		if platform.NativeWayland() {
 			ui.Text(hint).Style(style.TextColor(c.Theme().TextMuted), style.Wrap(true))
 		}
 	})
@@ -360,12 +361,16 @@ func (n *nativeMain) waitForPrivacyTexts() {
 }
 
 func (n *nativeMain) privacyFeedbackActions() []nativePrivacyFeedbackAction {
-	return []nativePrivacyFeedbackAction{
+	actions := []nativePrivacyFeedbackAction{
 		{"not_sensitive", n.text("privacy_feedback_not_sensitive"), n.text("privacy_feedback_unprotect_confirm")},
 		{"exact_exception", n.text("privacy_feedback_exact_exception"), n.text("privacy_feedback_exact_confirm")},
 		{"ignore_source", n.text("privacy_feedback_ignore_source"), n.text("privacy_feedback_ignore_confirm")},
 		{"protect_source", n.text("privacy_feedback_protect_source"), n.text("privacy_feedback_protect_confirm")},
 	}
+	if runtime.GOOS == "darwin" {
+		return actions[:1]
+	}
+	return actions
 }
 
 func (n *nativeMain) openPrivacyFeedback(row protocol.DesktopEntry, generation uint64, action nativePrivacyFeedbackAction) {
@@ -622,6 +627,9 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 	var count *int
 	if rules.Started && !rules.Loading && !rules.Failed {
 		total := len(rules.Rules)
+		if runtime.GOOS == "darwin" && total == 0 && !rules.ActionFailed {
+			return
+		}
 		count = &total
 	}
 	form.ListHeading(c, n.text("privacy_rules_title"), count)
@@ -632,7 +640,9 @@ func (n *nativeMain) drawPrivacyRuleList(c *ui.Context, columns int) {
 		ui.Text(n.text("privacy_rules_load_failed")).Style(style.TextColor(c.Theme().Danger))
 		n.settingsForm().Action(c, n.text("privacy_retry"), nil, n.mutating).OnClick(n.loadPrivacyRules)
 	case len(rules.Rules) == 0:
-		ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
+		if runtime.GOOS != "darwin" {
+			ui.Text(n.text("privacy_rules_empty")).Style(style.TextColor(c.Theme().TextMuted))
+		}
 	default:
 		form.CardGrid(c, columns, func() {
 			for _, rule := range rules.Rules {
@@ -667,6 +677,8 @@ func (n *nativeMain) drawPrivacyRule(c *ui.Context, form *patterns.Form, rule pr
 	remove, prompt := n.text("privacy_rule_remove"), n.text("privacy_rule_delete_source_confirm")
 	if rule.Kind == "exact_exception" {
 		remove, prompt = n.text("privacy_rule_revoke_exception"), n.text("privacy_rule_delete_exact_confirm")
+	} else if runtime.GOOS == "darwin" {
+		scope, prompt = n.text("mac_legacy_rule_paused"), n.text("mac_legacy_rule_confirm")
 	}
 	stamp := time.UnixMilli(rule.CreatedAtMs).Local().Format("2006-01-02 15:04")
 	authority := n.privacyRuleScope()
@@ -800,7 +812,9 @@ func (n *nativeMain) drawCustomPrivacyRules(c *ui.Context) {
 				field := n.settingsForm().ResizableTextArea(c, binding.value, controls.FieldOptions{
 					Label: label, Placeholder: n.text("privacy_protection_custom_rules_placeholder"), ReadOnly: disabled,
 				}, patterns.IndentedTextArea)
-				field.Element.Tooltip(n.text("privacy_rules_custom_patterns_hint"))
+				if runtime.GOOS != "darwin" {
+					field.Element.Tooltip(n.text("privacy_rules_custom_patterns_hint"))
+				}
 				n.bindPrivacyText(customPrivacySetting, draft, binding, field, privacyTextDelay)
 				n.drawPrivacyTextRetry(c, draft, binding, disabled)
 			})

@@ -87,6 +87,12 @@ func run() error {
 		w, shell := n.window, n.shell
 		shell.sharePicker = showDarwinSharePicker
 		shell.passivePointer = platform.EnablePassivePanel(w)
+		w.OnClosed(mygo.App.OnDidResignActive(func() {
+			if n.clearProtectedRows() {
+				n.syncNativeView()
+				w.Invalidate()
+			}
+		}))
 		keep := shell.keepMainAlive
 		shell.keepMainAlive = func() bool {
 			return quitting || desktop == nil || desktop.installing || desktop.recording || desktop.capturing.Load() || desktop.pasting.Load() || shell.dock.dialogs.Load() > 0 || keep()

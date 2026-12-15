@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/disclosure"
@@ -94,6 +95,16 @@ func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation ui
 	}
 }
 
+func (n *nativeMain) focusForDisclosure() {
+	// An NSPanel can remain key while another application is active. Bring
+	// DezirClip forward for an explicit disclosure so leaving it revokes the
+	// read even when AppKit keeps the non-activating panel on top.
+	if runtime.GOOS == "darwin" && n.window != nil && n.window.IsVisible() {
+		mygo.App.Focus()
+	}
+	n.focusForInteraction()
+}
+
 func (n *nativeMain) setTagDisclosure(tags *nativeTagLibrary, reveal bool) {
 	if tags == nil || n.tagLibrary != tags {
 		return
@@ -107,7 +118,7 @@ func (n *nativeMain) setTagDisclosure(tags *nativeTagLibrary, reveal bool) {
 		}
 		// A passive panel preserves the paste target. Only an explicit reveal may
 		// request focus, never the individual list cells as they scroll into view.
-		n.focusForInteraction()
+		n.focusForDisclosure()
 		if n.session != session || session.Err() != nil || n.tagLibrary != tags || selected != tags.Selected || scope != n.protectionScope(n.history.Generation()) {
 			return
 		}
@@ -130,8 +141,8 @@ func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, man
 	if n.session == nil || generation != n.history.Generation() || n.history.Failed() || n.mutating || !nativeConcealed(row) {
 		return
 	}
-	if manual {
-		n.focusForInteraction()
+	if manual && !n.disclosure.Active(protectedRowKey(row), n.protectionScope(generation)) {
+		n.focusForDisclosure()
 	}
 	key := protectedRowKey(row)
 	focused := n.window != nil && platform.WindowFocused(n.window)

@@ -30,4 +30,5 @@ if kill -0 "$host" 2>/dev/null; then echo "Host did not exit"; exit 1; fi
 export DZC_TEST_MAC_APP="$bundle"
 mods=("$PWD"/artifacts/dzc-desktop/"${DZC_MAC_TARGET#darwin-}-apple-darwin"/.mygo-build-*/surface.mod)
 cd frontends/dzc-surface
-go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop -run '^(TestMacUpdateRollback|TestSignedMacDMG)$'
+go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop \
+  -run '^(TestMacUpdateRollback|TestSignedMacDMG|TestNativeTagBatchAndBulkRevealAreIndependent|TestNativeTagRevealRejectsRetiredPageOrSession|TestNativePrivacyExclusionsStayInlineAndCustomRulesExpand|TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy|TestNativeHistoryExplainsSourceExclusionPause|TestMacCaptureRecovery.*)$'

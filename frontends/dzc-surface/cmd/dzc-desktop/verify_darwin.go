@@ -46,6 +46,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		mygo.RunOnMain(func() {
 			diagnostic = fmt.Sprintf("visible=%t resume=%d pending=%d reading=%t failed=%t count=%d session=%t background=%t", n.window.IsVisible(), n.resume, n.shell.lifecycle.PendingResume(), n.history.Reading(), n.history.Failed(), n.history.Count(), n.session != nil, n.background.pending != nil)
 			diagnostic += fmt.Sprintf(" authorized=%t", n.history.State().ServiceInstanceId != "")
+			diagnostic += fmt.Sprintf(" active=%t focused=%t bulk=%t", mygo.App.IsActive(), n.window.IsFocused(), n.disclosure.HasBatch())
 		})
 		return fmt.Errorf("timeout checking %s (%s)", label, diagnostic)
 	}
@@ -328,6 +329,14 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err := verifyDarwinTagDisclosure(ctx, n, state, wait, activateEditor); err != nil {
 		return err
 	}
+	if err := verifyDarwinCaptureRecovery(ctx, n, state, wait); err != nil {
+		return err
+	}
+	current, err = n.library.Status(ctx)
+	if err != nil {
+		return err
+	}
+	state = current.State
 	for _, action := range []string{"installed-apps", "default-apps"} {
 		raw, err := client.PackageTool(ctx, action)
 		if err != nil || len(raw) <= 2 {
@@ -410,6 +419,41 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	})
 }
 
+func verifyDarwinCaptureRecovery(ctx context.Context, n *nativeMain, state protocol.RuntimeState, wait func(string, func() bool) error) error {
+	empty, excluded := "", "Synthetic legacy exclusion"
+	request := protocol.CaptureSettingParams{ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+		Key: sourceExclusionsSetting, ExpectedValue: &empty, Value: excluded}
+	if err := n.library.SavePrivacyText(ctx, request); err != nil {
+		return fmt.Errorf("seed a legacy capture exclusion: %w", err)
+	}
+	if err := wait("legacy exclusion pauses recording without an editable source field", func() bool {
+		return n.sourceCapturePaused() && n.preferences[sourceExclusionsSetting] == excluded && n.history.State().PrivacyEpoch > state.PrivacyEpoch
+	}); err != nil {
+		return err
+	}
+	const sample = "Synthetic Mac copy during capture pause"
+	copy := exec.CommandContext(ctx, "/usr/bin/pbcopy")
+	copy.Stdin = strings.NewReader(sample)
+	if err := copy.Run(); err != nil {
+		return err
+	}
+	mygo.RunOnMain(n.viewAction(func() {
+		request.ExpectedEpoch = n.history.State().PrivacyEpoch
+		request.Value, request.ExpectedValue = "", &excluded
+		n.resumeMacCapture(request)
+	}))
+	if err := wait("confirmed recovery clears only the old list", func() bool {
+		return n.history.State().PrivacyEpoch > request.ExpectedEpoch && !n.sourceCapturePaused() && n.preferences[sourceExclusionsSetting] == ""
+	}); err != nil {
+		return err
+	}
+	history := &History{actions: n.library.owner}
+	if page, err := history.List(ctx, sample, 0); err != nil || len(page.Rows) != 0 {
+		return fmt.Errorf("copy during the capture pause was not excluded: %v", err)
+	}
+	return nil
+}
+
 func verifyDarwinTagDisclosure(ctx context.Context, n *nativeMain, state protocol.RuntimeState, wait func(string, func() bool) error, activateEditor func() bool) error {
 	const tag = "macOS reveal check"
 	const text = "Synthetic protected tag entry"
@@ -445,10 +489,22 @@ func verifyDarwinTagDisclosure(ctx context.Context, n *nativeMain, state protoco
 	if err := wait("external editor active before tag reveal", activateEditor); err != nil {
 		return err
 	}
-	mygo.RunOnMain(n.viewAction(func() { n.setTagDisclosure(n.tagLibrary, true) }))
+	mygo.RunOnMain(func() {
+		bounds := n.tagLibrary.view.reveal.Bounds()
+		if bounds.W <= 0 || bounds.H <= 0 || n.window.IsFocused() {
+			err = fmt.Errorf("tag reveal button absent or history unexpectedly active")
+			return
+		}
+		_, height := n.window.ContentSize()
+		point := appKitPoint{float64(bounds.X + bounds.W/2), float64(height) - float64(bounds.Y+bounds.H/2)}
+		err = appKitClick(objc.ID(n.window.NativeHandle()), point, 1, 0, false)
+	})
+	if err != nil {
+		return err
+	}
 	if err := wait("tag reveal focuses passive panel and reads protected body", func() bool {
 		body := n.protectedBody(row)
-		return n.window.IsFocused() && n.disclosure.HasBatch() && body != nil && body.summary == text
+		return mygo.App.IsActive() && n.window.IsFocused() && n.disclosure.HasBatch() && body != nil && body.summary == text
 	}); err != nil {
 		return err
 	}

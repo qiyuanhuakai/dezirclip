@@ -111,6 +111,7 @@ type nativeMain struct {
 	privacyCustomOpen     bool
 	focusPrivacyRules     bool
 	sourceExclusions      privacytexts.Draft
+	macSourceRules        bool
 	customPrivacyRules    privacytexts.Draft
 	privacyTextTimer      *time.Timer
 	privacyTextWrite      *privacytexts.Write
@@ -176,6 +177,7 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.stop = nil
 	}
 	n.session = nil
+	n.macSourceRules = false
 	n.gnomeSetup.confirming = false
 	n.privacySession.Retire()
 	n.history.Retire()
@@ -323,6 +325,9 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				}
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.Reset(status.State, n.historyFilter())
+				if runtime.GOOS == "darwin" {
+					n.checkMacSourceRules()
+				}
 				n.profile.Bind(status.State.ServiceInstanceId)
 				if n.private || !n.cardThumbnails.matches(status.State) {
 					n.cardThumbnails = nativeCardThumbnails{}

@@ -99,8 +99,8 @@ func TestNativePrivacyExclusionsStayInlineAndCustomRulesExpand(t *testing.T) {
 	view := ui.NewTester(func() {
 		n.drawPrivacyDetection(ui.Current())
 	}, 390, 430)
-	if _, ok := view.Find(n.text("excluded_source_apps")); !ok {
-		t.Fatal("application exclusions should have a direct input")
+	if _, ok := view.Find(n.text("excluded_source_apps")); ok != (runtime.GOOS != "darwin") {
+		t.Fatal("application exclusion input visibility does not match the platform")
 	}
 	if n.privacyCustomOpen {
 		t.Fatal("custom detection patterns should start collapsed")
@@ -171,14 +171,21 @@ func TestNativePrivacyExclusionDraftSurvivesSettingsCloseWhileBusy(t *testing.T)
 	seedPrivacyRules(t, &n)
 	view := ui.NewTester(n.windowContent(), 820, 640)
 	label := n.text("excluded_source_apps")
+	if runtime.GOOS == "darwin" {
+		if view.HasText(label) || view.HasText(n.text("excluded_source_apps_placeholder")) || view.HasText(n.text("privacy_rules_empty")) {
+			t.Fatal("macOS offered unsupported source settings")
+		}
+		actions := n.privacyFeedbackActions()
+		if len(actions) != 1 || actions[0].id != "not_sensitive" {
+			t.Fatal("macOS offered rules based on an unverified app")
+		}
+		return
+	}
 	if err := view.Click(n.settingsHelpLabel(label)); err != nil {
 		t.Fatal(err)
 	}
 	shown := strings.Join(view.Texts(), "\n")
 	hints := []string{"excluded_source_apps_hint", "privacy_rules_legacy_exclusions_hint"}
-	if runtime.GOOS == "darwin" {
-		hints = []string{"mac_source_exclusion_hint"}
-	}
 	for _, key := range hints {
 		if !strings.Contains(shown, n.text(key)) {
 			t.Fatalf("expanded exclusions are missing %s", key)
@@ -222,6 +229,12 @@ func TestNativeHistoryExplainsSourceExclusionPause(t *testing.T) {
 	n := &nativeMain{preferences: map[string]string{"app.language": "en", sourceExclusionsSetting: "Editor"}}
 	view := ui.NewTester(n.windowContent(), 480, 620)
 	warning := n.text("source_filters_paused")
+	if runtime.GOOS == "darwin" {
+		if view.HasText(warning) {
+			t.Fatal("the Mac pause warning pointed at a hidden setting")
+		}
+		warning = n.text("mac_legacy_capture_paused")
+	}
 	if view.HasText(warning) != (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
 		t.Fatal("history must explain source exclusions only on a desktop without owner identification")
 	}
@@ -230,6 +243,34 @@ func TestNativeHistoryExplainsSourceExclusionPause(t *testing.T) {
 	view.Frame()
 	if view.HasText(warning) {
 		t.Fatal("blank exclusion list left a stale pause warning")
+	}
+}
+
+func TestMacCaptureRecoveryRequiresConfirmation(t *testing.T) {
+	const list = "Example Editor"
+	n := &nativeMain{session: t.Context(), preferences: map[string]string{"app.language": "en", sourceExclusionsSetting: list}}
+	setHistoryInstance(&n.history, "mac-test")
+	status := ui.NewSignal(nativeWindowStatus{connected: true, sourcePaused: true})
+	n.presentation = &nativePresentation{status: status}
+	v := ui.NewTester(func() { n.macCaptureRecovery(ui.Current()) }, 440, 360)
+	if err := v.Click(n.text("mac_resume_capture")); err != nil || !v.HasText(n.text("mac_resume_capture_confirm")) {
+		t.Fatalf("missing clear confirmation: %v %v", err, v.Texts())
+	}
+	if err := v.Click(n.text("common_cancel")); err != nil || v.HasText(n.text("mac_resume_capture_confirm")) {
+		t.Fatalf("cancel did not dismiss the clear action: %v", err)
+	}
+	if n.preferences[sourceExclusionsSetting] != list || n.preferenceBusy(sourceExclusionsSetting) {
+		t.Fatal("opening and cancelling recovery changed the previous exclusions")
+	}
+	status.Set(nativeWindowStatus{connected: true, macSourceRules: true, sourcePaused: true})
+	v.Frame()
+	if v.HasText(n.text("mac_resume_capture")) || !v.HasText(n.text("mac_legacy_rule_paused")) {
+		t.Fatal("menu rules must be reviewed separately before offering to resume")
+	}
+	status.Set(nativeWindowStatus{connected: true})
+	v.Frame()
+	if len(v.Texts()) != 0 {
+		t.Fatal("a clean profile showed legacy rule UI")
 	}
 }
 
