@@ -364,6 +364,7 @@ func (n *nativeMain) nativeConfirmation(c *ui.Context, dialogs *patterns.Dialogs
 func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
 	state := n.presentation.status
 	if runtime.GOOS == "darwin" {
+		n.macPasteWarning(c)
 		n.macCaptureRecovery(c)
 	} else {
 		ui.Show(func() bool { value := state.Get(); return value.sourcePaused && !value.private }, func() {

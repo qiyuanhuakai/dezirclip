@@ -46,7 +46,8 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		mygo.RunOnMain(func() {
 			diagnostic = fmt.Sprintf("visible=%t resume=%d pending=%d reading=%t failed=%t count=%d session=%t background=%t", n.window.IsVisible(), n.resume, n.shell.lifecycle.PendingResume(), n.history.Reading(), n.history.Failed(), n.history.Count(), n.session != nil, n.background.pending != nil)
 			diagnostic += fmt.Sprintf(" authorized=%t", n.history.State().ServiceInstanceId != "")
-			diagnostic += fmt.Sprintf(" active=%t focused=%t bulk=%t", mygo.App.IsActive(), n.window.IsFocused(), n.disclosure.HasBatch())
+			diagnostic += fmt.Sprintf(" active=%t focused=%t bulk=%t focusPending=%t revealFailed=%t",
+				mygo.App.IsActive(), n.window.IsFocused(), n.disclosure.HasBatch(), n.pendingDisclosure != nil, n.notice == n.text("privacy_action_failed"))
 		})
 		return fmt.Errorf("timeout checking %s (%s)", label, diagnostic)
 	}
@@ -65,7 +66,13 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err != nil {
 		return fmt.Errorf("platform capability report: %w", err)
 	}
-	fmt.Println("verified pasteboard access and Accessibility probe, can paste:", canPaste)
+	methods, err := n.library.pasteMethods(ctx)
+	access := macPasteState{afterUpdate: true}
+	access.observe(methods, err)
+	if access.access == macPasteUnavailable || canPaste != (access.access != macPasteDenied) {
+		return fmt.Errorf("inconsistent helper access reports: canPaste=%t methods=%v error=%v", canPaste, methods, err)
+	}
+	fmt.Println("verified helper keystroke and Accessibility probes, can paste:", canPaste)
 	// Change the pasteboard through the authenticated helper so that this
 	// write cannot race a second capture and retire the card under test.
 	var state protocol.RuntimeState
@@ -378,7 +385,9 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 		if id == "clipboard" {
-			if err := wait("paste options loaded from the macOS Host", func() bool { return strings.Contains(n.pasteOptions, "cmd") }); err != nil {
+			if err := wait("paste options and permission status match the active macOS Host", func() bool {
+				return strings.Contains(n.pasteOptions, "cmd") && n.macPaste.access == access.access
+			}); err != nil {
 				return err
 			}
 			for _, method := range []string{"keyboard:15;com.apple.TextEdit=direct", "auto"} {
@@ -767,7 +776,12 @@ func verifyDarwinQueue(ctx context.Context, n *nativeMain, state protocol.Runtim
 		}
 	}
 	if status.Count != 1 {
-		return fmt.Errorf("expected one item queued, got %d", status.Count)
+		history := &History{actions: n.library.owner}
+		page, readErr := history.List(ctx, first, 0)
+		if readErr != nil {
+			return fmt.Errorf("missing queue item and unable to read history: %w", readErr)
+		}
+		return fmt.Errorf("expected one item queued, got %d (recorded=%d sequential=%t)", status.Count, len(page.Rows), status.Preferences.Sequential)
 	}
 	history := &History{actions: n.library.owner}
 	if page, err := history.List(ctx, private, 0); err != nil || len(page.Rows) != 0 {

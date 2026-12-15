@@ -77,6 +77,7 @@ func (n *nativeMain) openSettings() {
 }
 
 func (n *nativeMain) closeSettings() {
+	n.macPaste.scroll = false
 	n.preferenceController.CancelReset(n.preferenceController.ResetConfirmation())
 	if !n.profile.Locked() {
 		n.profile.CancelSelection()
@@ -290,7 +291,8 @@ func (n *nativeMain) settingsAccordion(c *ui.Context, panes []nativeSettingsPane
 	}
 	for _, pane := range panes {
 		if n.settingsOpen[pane.ID] == nil {
-			n.settingsOpen[pane.ID] = ui.NewSignal(pane.ID == "privacy" && pane.ID == n.settingsSection)
+			n.settingsOpen[pane.ID] = ui.NewSignal(pane.ID == n.settingsSection &&
+				(pane.ID == "privacy" || pane.ID == "clipboard" && n.macPaste.scroll))
 		}
 	}
 	ui.ScrollView().Key("settings-accordion").TrackScroll(n.settingsStackScroll).
@@ -535,7 +537,7 @@ func (n *nativeMain) clipboardSettings(c *ui.Context) {
 		n.shortcutSetting(c, "app.rich_paste_hotkey", n.text("rich_paste_hotkey_label"), "Ctrl+Shift+Z")
 		n.sequentialSettings(c)
 		n.pasteMethodSetting(c)
-		n.macPermissionRow(c, false)
+		n.macPastePermissionRow(c)
 		n.booleanSettingWithHelp(c, "app.delete_after_paste", n.text("delete_after_paste"), "", false)
 		n.booleanSettingWithHelp(c, "app.move_to_top_after_paste", n.text("move_to_top_after_paste"), n.text("move_to_top_after_paste_hint"), true)
 		return
@@ -736,7 +738,7 @@ func (n *nativeMain) screenshotSettings(c *ui.Context) {
 			return n.preferenceUnavailable("app.screenshot_enabled") || !n.settingEnabled("app.screenshot_enabled", true) || n.screenshot.Busy()
 		})
 		if runtime.GOOS == "darwin" {
-			n.macPermissionRow(c, true)
+			n.macScreenPermissionRow(c)
 		}
 		message := nativeSettingsValue(n, n.screenshotError)
 		ui.Column().Key("capture-now").Style(s.ColumnSpan(-1), nativeSettingReveal).Children(func() {

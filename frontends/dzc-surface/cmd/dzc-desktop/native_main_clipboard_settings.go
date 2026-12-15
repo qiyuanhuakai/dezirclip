@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,24 +21,45 @@ import (
 
 const nativePasteMethodKey = "app.paste_method"
 
+func (l *Library) pasteMethods(ctx context.Context) ([]string, error) {
+	var report protocol.CapabilityReport
+	if err := l.owner.DesktopCall(ctx, protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &report); err != nil {
+		return nil, err
+	}
+	var options struct {
+		Methods []string `json:"paste_options"`
+	}
+	if err := json.Unmarshal(report.Platform, &options); err != nil {
+		return nil, err
+	}
+	return options.Methods, nil
+}
+
 func (n *nativeMain) refreshPasteOptions() {
 	if n.session == nil || n.library == nil || n.library.owner == nil {
 		return
 	}
-	session, owner := n.session, n.library.owner
+	n.pasteProbe++
+	session, library, probe := n.session, n.library, n.pasteProbe
+	if runtime.GOOS == "darwin" {
+		n.macPaste.access = macPasteChecking
+		n.syncSettingsView()
+	}
 	go func() {
 		ctx, stop := context.WithTimeout(session, 4*time.Second)
 		defer stop()
-		var report protocol.CapabilityReport
-		var options struct {
-			Methods []string `json:"paste_options"`
-		}
-		if owner.DesktopCall(ctx, protocol.MethodCapabilities, protocol.EmptyParams{}, "CapabilityReport", &report) != nil || json.Unmarshal(report.Platform, &options) != nil {
-			return
-		}
-		n.update(session, func() {
-			n.pasteOptions = strings.Join(options.Methods, ",")
-			n.syncSettingsView()
+		methods, err := library.pasteMethods(ctx)
+		n.updateIfChanged(session, func() bool {
+			if n.pasteProbe != probe || n.library != library {
+				return false
+			}
+			if runtime.GOOS == "darwin" {
+				n.macPaste.observe(methods, err)
+			} else if err != nil {
+				return false
+			}
+			n.pasteOptions = strings.Join(methods, ",")
+			return true
 		})
 	}()
 }

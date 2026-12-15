@@ -164,6 +164,7 @@ pub struct DarwinCapture {
     owner: Arc<CaptureOwner>,
     epoch: u64,
     selection: isize,
+    retry_empty: bool,
     pending: Option<JoinHandle<()>>,
 }
 
@@ -195,6 +196,7 @@ impl DarwinCapture {
             owner,
             epoch,
             selection: clipboard.native_clipboard().change_count(),
+            retry_empty: false,
             pending: None,
         })
     }
@@ -216,7 +218,9 @@ impl DarwinCapture {
         let Ok(authorization) = host.requests.try_lock() else {
             return;
         };
+        let retrying = self.retry_empty && self.selection == selection;
         self.selection = selection;
+        self.retry_empty = false;
 
         let Ok(timestamp) = now_ms() else { return };
         let Ok(state) = host.history.runtime_snapshot(timestamp) else {
@@ -224,7 +228,8 @@ impl DarwinCapture {
         };
         if state.privacy_epoch != epoch {
             pump.observe_privacy_epoch(state.privacy_epoch);
-            self.epoch = state.privacy_epoch;
+            // The reply's pasteboard boundary, not this earlier sample,
+            // determines which selection belongs to the new epoch.
             return;
         }
         if state.session.active {
@@ -254,13 +259,21 @@ impl DarwinCapture {
             paused: false,
         };
         let store = host.history.capture_store(&host.directory);
-        let Ok(mut frame) = CaptureEngine::read_authorized(
+        let mut frame = match CaptureEngine::read_authorized(
             &context,
             &mut clipboard.capture_reader(selection),
             &store,
             &mut DarwinEvents(host),
-        ) else {
-            return;
+        ) {
+            Ok(frame) => frame,
+            // A writer may claim the pasteboard before publishing its data.
+            // Re-check this empty selection once on the next sampling tick,
+            // starting again with the full privacy and ownership checks.
+            Err(CaptureOutcome::Skipped(CaptureSkip::Empty)) if !retrying => {
+                self.retry_empty = true;
+                return;
+            }
+            Err(_) => return,
         };
         if frame
             .metadata
@@ -322,17 +335,20 @@ impl DarwinCapture {
     ) -> bool {
         if self.epoch != epoch {
             self.epoch = epoch;
+            self.retry_empty = false;
             // A selection present when privacy changed is never eligible.
             // Without a confirmed count, skip this first sample as before.
             self.selection = baseline.unwrap_or(selection);
         }
         if owned {
             self.selection = selection;
+            self.retry_empty = false;
             return false;
         }
         // Leave changed selections pending until the current write is complete.
         // The next tick reads the actual pasteboard again before authorizing it.
-        self.selection != selection && self.pending.as_ref().is_none_or(JoinHandle::is_finished)
+        (self.selection != selection || self.retry_empty)
+            && self.pending.as_ref().is_none_or(JoinHandle::is_finished)
     }
 
     pub(crate) async fn finish(&mut self) -> std::io::Result<()> {
@@ -385,6 +401,7 @@ mod tests {
             }),
             epoch: 4,
             selection: 10,
+            retry_empty: false,
             pending: Some(tokio::spawn(async move {
                 writing.await.unwrap();
             })),
@@ -399,7 +416,13 @@ mod tests {
 
         assert!(!capture.selection_is_ready(13, 4, None, true));
         assert!(!capture.selection_is_ready(13, 4, None, false));
+        capture.retry_empty = true;
+        assert!(capture.selection_is_ready(13, 4, None, false));
+        assert!(!capture.selection_is_ready(13, 4, None, true));
+        assert!(!capture.selection_is_ready(13, 4, None, false));
+        capture.retry_empty = true;
         assert!(!capture.selection_is_ready(14, 5, None, false));
+        assert!(!capture.retry_empty);
         assert!(!capture.selection_is_ready(14, 5, None, false));
         assert!(capture.selection_is_ready(15, 5, None, false));
 

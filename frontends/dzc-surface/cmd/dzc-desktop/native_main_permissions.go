@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"time"
 
 	"github.com/egoist/mygo/plugins/permissionflow"
 	s "github.com/egoist/mygo/style"
@@ -16,15 +15,11 @@ func openAccessibilitySettings() {
 	_ = permissionflow.OpenSettings(permissionflow.Accessibility)
 }
 
-func (n *nativeMain) macPermissionRow(c *ui.Context, screen bool) {
-	label, hint := n.text("mac_accessibility")+" · ⌘V", n.text("mac_paste_hint")
-	open := openAccessibilitySettings
-	if screen {
-		label, hint = n.text("mac_screen_recording"), n.text("mac_screen_recording_hint")
-		open = func() {
-			_, _ = permissionflow.Request(context.Background(), permissionflow.ScreenRecording)
-			_ = permissionflow.OpenSettings(permissionflow.ScreenRecording)
-		}
+func (n *nativeMain) macScreenPermissionRow(c *ui.Context) {
+	label, hint := n.text("mac_screen_recording"), n.text("mac_screen_recording_hint")
+	open := func() {
+		_, _ = permissionflow.Request(context.Background(), permissionflow.ScreenRecording)
+		_ = permissionflow.OpenSettings(permissionflow.ScreenRecording)
 	}
 	type probe struct{ pending, granted, failed bool }
 	state := ui.NewSignal(probe{})
@@ -37,19 +32,8 @@ func (n *nativeMain) macPermissionRow(c *ui.Context, screen bool) {
 		session := n.session
 		state.Set(probe{pending: true})
 		go func() {
-			var granted bool
-			var err error
-			if screen {
-				var status permissionflow.Status
-				status, err = permissionflow.Check(permissionflow.ScreenRecording)
-				granted = status == permissionflow.Granted
-			} else {
-				// The helper sends the keystroke. Ask that process rather
-				// than treating a permission on the UI as sufficient.
-				ctx, cancel := context.WithTimeout(session, 3*time.Second)
-				granted, err = n.canAutoPaste(ctx)
-				cancel()
-			}
+			status, err := permissionflow.Check(permissionflow.ScreenRecording)
+			granted := status == permissionflow.Granted
 			window.Update(func() {
 				if !retired && n.window == window && !window.IsDestroyed() {
 					state.Set(probe{granted: granted && n.session == session, failed: err != nil || n.session != session})

@@ -23,20 +23,25 @@ func mygoUpdateTarget() (string, string) {
 	if err != nil {
 		return "", "updater_support_unavailable"
 	}
-	exe, err = filepath.EvalSymlinks(exe)
+	app, installed := installedMacBundle(exe)
+	if !installed || unix.Access(filepath.Dir(app), unix.W_OK|unix.X_OK) != nil {
+		return "", "updater_support_mac_location"
+	}
+	return app, "updater_support_dmg"
+}
+
+func installedMacBundle(exe string) (string, bool) {
+	exe, err := filepath.EvalSymlinks(exe)
 	if err != nil {
-		return "", "updater_support_unavailable"
+		return "", false
 	}
 	app := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
 	home, err := os.UserHomeDir()
 	if err != nil || exe != filepath.Join(app, "Contents/MacOS/DezirClip") ||
 		(app != "/Applications/DezirClip.app" && app != filepath.Join(home, "Applications", "DezirClip.app")) {
-		return "", "updater_support_mac_location"
+		return "", false
 	}
-	if unix.Access(filepath.Dir(app), unix.W_OK|unix.X_OK) != nil {
-		return "", "updater_support_mac_location"
-	}
-	return app, "updater_support_dmg"
+	return app, true
 }
 
 func preflightMyGoUpdate(ctx context.Context, request *mygoInstallRequest) error {
@@ -119,7 +124,7 @@ func verifyMacBundle(ctx context.Context, app, version string) error {
 	}
 	contents := filepath.Join(app, "Contents")
 	for key, expected := range map[string]string{
-		"CFBundleIdentifier": "io.github.qiyuanhuakai.dezirclip.mygo",
+		"CFBundleIdentifier": macAppBundleID,
 		"CFBundleExecutable": "DezirClip", "DezirClipCoreVersion": version,
 	} {
 		value, err := exec.CommandContext(ctx, "/usr/bin/plutil", "-extract", key, "raw", "-o", "-", filepath.Join(contents, "Info.plist")).Output()

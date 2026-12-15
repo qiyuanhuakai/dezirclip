@@ -37,6 +37,7 @@ type nativeWindowChrome struct {
 }
 
 type nativeWindowStatus struct {
+	macPasteWarning                                         bool
 	gnome                                                   nativeGnomeSetup
 	notice                                                  string
 	failed, private, canImport, importBusy, busy, connected bool
@@ -134,7 +135,8 @@ func (n *nativeMain) syncNativeView() {
 		showTags: n.preferences["app.tag_manager_enabled"] != "false", showEmoji: n.preferences["app.emoji_panel_enabled"] == "true",
 	})
 	p.status.Set(nativeWindowStatus{
-		sourcePaused: n.sourceCapturePaused(), macSourceRules: n.macSourceRules, sourceSaving: n.preferenceBusy(sourceExclusionsSetting),
+		macPasteWarning: n.macPaste.warning,
+		sourcePaused:    n.sourceCapturePaused(), macSourceRules: n.macSourceRules, sourceSaving: n.preferenceBusy(sourceExclusionsSetting),
 		gnome: n.gnomeSetup, notice: n.notice, failed: n.history.Failed(), private: n.private, canImport: n.clipboardImport,
 		importBusy: n.clipboardImporter.Pending(), busy: n.mutating, connected: n.session != nil,
 	})

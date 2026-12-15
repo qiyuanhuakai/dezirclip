@@ -85,8 +85,11 @@ func run() error {
 	quitting := false
 	err = runMainWindow(ctx, owner, started, func(n *nativeMain) bool {
 		w, shell := n.window, n.shell
+		n.resetMacPasteAccess = resetMacPasteAccess
 		shell.sharePicker = showDarwinSharePicker
 		shell.passivePointer = platform.EnablePassivePanel(w)
+		w.OnClosed(mygo.App.OnDidBecomeActive(n.finishDisclosureFocus))
+		w.OnFocus(n.finishDisclosureFocus)
 		w.OnClosed(mygo.App.OnDidResignActive(func() {
 			if n.clearProtectedRows() {
 				n.syncNativeView()
@@ -163,6 +166,7 @@ func run() error {
 			desktop.scheduleUpdate(nativeUpdateStartupDelay)
 		}
 		if ready := takeMyGoUpdateWindowPipe(); ready != nil {
+			n.macPaste.afterUpdate = true
 			w.OnShow(func() {
 				if ready != nil {
 					_, _ = ready.WriteString(mygoUpdateWindowMarker)

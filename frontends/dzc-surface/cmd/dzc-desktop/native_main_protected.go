@@ -4,6 +4,7 @@ import (
 	"context"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -55,6 +56,7 @@ func (n *nativeMain) closeProtectedMedia(key disclosure.Key) {
 }
 
 func (n *nativeMain) clearProtectedRows() bool {
+	n.pendingDisclosure = nil
 	bulk := n.disclosure.HasBatch()
 	retired := n.disclosure.Clear()
 	for _, key := range retired {
@@ -95,14 +97,66 @@ func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation ui
 	}
 }
 
-func (n *nativeMain) focusForDisclosure() {
-	// An NSPanel can remain key while another application is active. Bring
-	// DezirClip forward for an explicit disclosure so leaving it revokes the
-	// read even when AppKit keeps the non-activating panel on top.
-	if runtime.GOOS == "darwin" && n.window != nil && n.window.IsVisible() {
+type disclosureFocus struct {
+	session context.Context
+	scope   disclosure.Scope
+	expires time.Time
+	show    func()
+}
+
+func (n *nativeMain) disclosureFocused() bool {
+	return n.window != nil && platform.WindowFocused(n.window) &&
+		(runtime.GOOS != "darwin" || mygo.App.IsActive())
+}
+
+// AppKit may deliver key-window and application activation in either order,
+// after the click handler has returned. Only an explicit disclosure may wait
+// for them. Neither scrolling nor a later focus event can start a new read.
+func (n *nativeMain) withDisclosureFocus(scope disclosure.Scope, show func()) {
+	if runtime.GOOS != "darwin" || n.window == nil {
+		n.focusForInteraction()
+		if n.protectionScope(n.history.Generation()) == scope {
+			show()
+		}
+		return
+	}
+	if !n.window.IsVisible() {
+		return
+	}
+	const timeout = 1500 * time.Millisecond
+	request := &disclosureFocus{n.session, scope, time.Now().Add(timeout), show}
+	n.pendingDisclosure = request
+	if !mygo.App.IsActive() {
 		mygo.App.Focus()
 	}
 	n.focusForInteraction()
+	n.finishDisclosureFocus()
+	if n.pendingDisclosure == request {
+		time.AfterFunc(timeout, func() {
+			n.updateIfChanged(request.session, func() bool {
+				if n.pendingDisclosure != request {
+					return false
+				}
+				n.pendingDisclosure = nil
+				n.notice = n.text("privacy_action_failed")
+				return true
+			})
+		})
+	}
+}
+
+func (n *nativeMain) finishDisclosureFocus() {
+	request := n.pendingDisclosure
+	if request == nil || !n.disclosureFocused() {
+		return
+	}
+	n.pendingDisclosure = nil
+	if n.session != request.session || request.session.Err() != nil || !n.window.IsVisible() || n.mutating ||
+		n.history.Failed() || request.scope != n.protectionScope(n.history.Generation()) || time.Now().After(request.expires) {
+		return
+	}
+	request.show()
+	n.syncNativeView()
 }
 
 func (n *nativeMain) setTagDisclosure(tags *nativeTagLibrary, reveal bool) {
@@ -110,25 +164,21 @@ func (n *nativeMain) setTagDisclosure(tags *nativeTagLibrary, reveal bool) {
 		return
 	}
 	n.clearProtectedRows()
-	if reveal {
-		session, selected := n.session, tags.Selected
-		scope := n.protectionScope(n.history.Generation())
-		if session == nil || session.Err() != nil || selected == "" || n.history.Reading() || n.history.Failed() || n.history.Count() == 0 || n.mutating {
-			return
-		}
-		// A passive panel preserves the paste target. Only an explicit reveal may
-		// request focus, never the individual list cells as they scroll into view.
-		n.focusForDisclosure()
-		if n.session != session || session.Err() != nil || n.tagLibrary != tags || selected != tags.Selected || scope != n.protectionScope(n.history.Generation()) {
-			return
-		}
-		if runtime.GOOS == "darwin" && n.window != nil && !platform.WindowFocused(n.window) {
-			n.notice = n.text("privacy_action_failed")
-			return
-		}
-		n.disclosure.StartBatch(scope)
+	if !reveal {
+		n.syncHistoryView()
+		return
 	}
-	n.syncHistoryView()
+	session, selected := n.session, tags.Selected
+	scope := n.protectionScope(n.history.Generation())
+	if session == nil || session.Err() != nil || selected == "" || n.history.Reading() || n.history.Failed() || n.history.Count() == 0 || n.mutating {
+		return
+	}
+	n.withDisclosureFocus(scope, func() {
+		if n.session == session && session.Err() == nil && n.tagLibrary == tags && selected == tags.Selected {
+			n.disclosure.StartBatch(scope)
+			n.syncHistoryView()
+		}
+	})
 }
 
 func (n *nativeMain) revealTaggedRow(row protocol.DesktopEntry, generation uint64) {
@@ -142,10 +192,15 @@ func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, man
 		return
 	}
 	if manual && !n.disclosure.Active(protectedRowKey(row), n.protectionScope(generation)) {
-		n.focusForDisclosure()
+		n.withDisclosureFocus(n.protectionScope(generation), func() { n.readProtectedRow(row, generation, true) })
+		return
 	}
+	n.readProtectedRow(row, generation, manual)
+}
+
+func (n *nativeMain) readProtectedRow(row protocol.DesktopEntry, generation uint64, manual bool) {
 	key := protectedRowKey(row)
-	focused := n.window != nil && platform.WindowFocused(n.window)
+	focused := n.disclosureFocused()
 	request, outcome := n.disclosure.Begin(n.session, key, n.protectionScope(generation), focused, manual)
 	if outcome == disclosure.Concealed {
 		n.closeProtectedMedia(key)
@@ -176,7 +231,7 @@ func (n *nativeMain) revealRow(row protocol.DesktopEntry, generation uint64, man
 			body = newProtectedBody(result, language)
 		}
 		n.update(session, func() {
-			focused := n.window != nil && platform.WindowFocused(n.window)
+			focused := n.disclosureFocused()
 			switch n.disclosure.Complete(request, n.protectionScope(n.history.Generation()), focused, body, body != nil) {
 			case disclosure.Failed:
 				n.closeProtectedMedia(key)

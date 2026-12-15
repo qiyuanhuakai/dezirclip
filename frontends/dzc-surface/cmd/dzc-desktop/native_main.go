@@ -43,14 +43,17 @@ import (
 // All state below belongs to the main event thread. Reads stay on worker
 // goroutines and carry a presentation context and a snapshot ticket.
 type nativeMain struct {
-	pasteOptions string
-	system       *application.SystemSettings
-	winV         winv.Controller
-	window       *mygo.Window
-	shell        *DesktopShell
-	library      *Library
-	actions      *History
-	preview      *Preview
+	pasteOptions        string
+	pasteProbe          uint64
+	macPaste            macPasteState
+	resetMacPasteAccess func(context.Context) error
+	system              *application.SystemSettings
+	winV                winv.Controller
+	window              *mygo.Window
+	shell               *DesktopShell
+	library             *Library
+	actions             *History
+	preview             *Preview
 
 	session               context.Context
 	stop                  context.CancelFunc
@@ -64,6 +67,7 @@ type nativeMain struct {
 	ocrEngineLoading      bool
 	ocrEngineFailed       bool
 	disclosure            disclosure.Controller[*nativeProtectedBody]
+	pendingDisclosure     *disclosureFocus
 	cardTagColors         map[string]string
 	readingTagColors      bool
 	tagColorRevision      uint64
@@ -177,6 +181,9 @@ func (n *nativeMain) retireSession(keepView bool) {
 		n.stop = nil
 	}
 	n.session = nil
+	n.pasteProbe++
+	n.macPaste.access = macPasteUnchecked
+	n.macPaste.scroll = false
 	n.macSourceRules = false
 	n.gnomeSetup.confirming = false
 	n.privacySession.Retire()
@@ -342,7 +349,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 					n.list.Reset()
 				}
 				n.loadPage()
-				if n.showSettings {
+				if n.showSettings || n.macPaste.afterUpdate {
 					n.refreshPasteOptions()
 				}
 				go n.watch(session, status.State.EventSequence)
