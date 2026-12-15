@@ -168,13 +168,13 @@ Wayland 快速粘贴可直接插入文字，也可通过原生剪贴板交付。
 
 | 桌面 / 合成器 | 后台记录路径 | 验证内容 |
 | --- | --- | --- |
-| GNOME Shell 46、48、50、51 | 主动启用扩展 | 启用、停用、服务重启、隐私会话、显式关闭、文本、HTML、本地文件、PNG、保护格式和 PRIMARY |
+| GNOME Shell 46、47、48、49、50、51 | 主动启用扩展 | 启用、停用、服务重启、隐私会话、显式关闭、文本、HTML、本地文件、PNG、保护格式和 PRIMARY |
 | Fedora 44、45 的 GNOME | MyGo Native 主窗口 | 外部应用复制后自动入库，停用后用鼠标点手动保存，只入库一次 |
 | Fedora 45 的 GNOME | Tauri 主窗口 | 同样的自动记录与手动保存流程 |
 | KWin、Hyprland、niri、labwc、COSMIC | ext-data-control v1 | 自动记录、隐私会话、忽略 PRIMARY、恢复记录 |
 | Sway | wlr-data-control v2 | 同上，另验两端窗口和快捷操作 |
 
-扩展测试方法见 [GNOME 集成说明](../integrations/gnome-shell/README.md)。GNOME Shell 47 和 49 列入兼容范围，未单独实测。
+扩展测试方法见 [GNOME 集成说明](../integrations/gnome-shell/README.md)。GNOME 47 和 49 分别在 Fedora 41（Shell 47.10）和 Fedora 43（Shell 49.1）的独立会话验证。Fedora 45 还安装了两种本地测试 RPM，验证主窗口中自动记录和手动保存的切换。
 
 ## 原生协议验收
 

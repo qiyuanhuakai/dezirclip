@@ -207,6 +207,9 @@ def verify(appimage, desktop):
         raise RuntimeError("Requires a private Xvfb, bus and throwaway profile")
     os.environ['DBUS_SYSTEM_BUS_ADDRESS'] = os.environ['DBUS_SESSION_BUS_ADDRESS']
     run('python3', '/opt/gnome-shell/install.py', *(['--appdir', '/app'] if appimage else []))
+    # The isolated bus has no system locale daemon. Give the nested
+    # compositor its own layout before Shell initializes input sources.
+    run('gsettings', 'set', 'org.gnome.desktop.input-sources', 'sources', "[('xkb', 'us')]")
     if desktop:
         run('gsettings', 'set', 'org.gnome.mutter', 'center-new-windows', 'true')
     run('gsettings', 'set', 'org.gnome.shell', 'disable-user-extensions', 'false')
@@ -259,6 +262,13 @@ def verify(appimage, desktop):
         print('source active:', window.is_active())
         run('dzc', 'list', '--json')
         with sqlite3.connect(os.environ['DEZIRCLIP_DB_PATH']) as db:
+            if desktop:
+                # The CLI can create the DB before desktop defaults exist. Seed
+                # empty bindings so first-run portal prompts do not take focus.
+                # The separate Wayland desktop suite tests shortcut registration.
+                db.executemany("INSERT OR REPLACE INTO settings(key, value) VALUES (?, '')", [
+                    ('app.hotkey',), ('app.quick_paste_hotkey',), ('app.search_hotkey',),
+                    ('app.screenshot_hotkey',), ('app.screenshot_full_hotkey',)])
             db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?, 'true')",
                            [('app.persistent',), ('app.capture_files',), ('app.capture_rich_text',)])
             db.executemany("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)", [

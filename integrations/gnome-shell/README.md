@@ -46,7 +46,7 @@ An explicit seat selection, denied Data Control access or disabled capture preve
 
 ## Integration check
 
-On a Linux test machine with GNOME Shell, GTK 4, PyGObject, GNOME Extensions, Xvfb, XTest, D-Bus and bubblewrap, point the test at a directory with matching `dzc` and `dzc-service` binaries. GNOME Shell 49+ also needs Mutter Devkit, PipeWire and WirePlumber. The desktop checks use an adjacent desktop executable, AT-SPI and a private display. The tests create a disposable profile and their own session bus. They never use the current user's clipboard.
+On a Linux test machine with GNOME Shell, GTK 4, PyGObject, GNOME Extensions, Xvfb, XTest, D-Bus and bubblewrap, point the test at a directory with matching `dzc` and `dzc-service` binaries. GNOME Shell 49+ also needs Mutter Devkit, PipeWire and WirePlumber. On Fedora 43 the devkit is in [`mutter-devel`](https://packages.fedoraproject.org/pkgs/mutter/mutter-devel/fedora-43.html). Fedora 44 and 45 use `mutter-devkit`. The desktop checks use an adjacent desktop executable, AT-SPI and a private display. The tests create a disposable profile and their own session bus. They never use the current user's clipboard.
 
 ```sh
 python3 scripts/tests/gnome-clipboard.py --cli /path/to/dzc
