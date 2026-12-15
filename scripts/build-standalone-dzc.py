@@ -51,14 +51,15 @@ def build(platform, directory, package_only=False):
         image = "dezirclip-cli-builder:almalinux8"
         run(["docker", "build", "-t", image, "-f", "scripts/compat/almalinux8.Dockerfile", "scripts/compat"])
         script = r'''
-set -eu
+set -euo pipefail
 mkdir -p /work/project /work/home
 if [ -d /registry-seed ] && [ ! -d /cargo/registry/index ]; then
     mkdir -p /cargo/registry
     cp -a /registry-seed/. /cargo/registry/
 fi
 tar -C /source --exclude=target --exclude='crates/*/target' --exclude=src-tauri/target --exclude=src-tauri/binaries --exclude=src-tauri/gen \
-    --exclude=src-tauri/.env --exclude='src-tauri/.env.*' -cf - Cargo.toml Cargo.lock crates src-tauri integrations/shell skills/dzc-cli skills/dezirclip-theme \
+    --exclude=src-tauri/.env --exclude='src-tauri/.env.*' -cf - \
+    --verbatim-files-from --files-from=/source/crates/dzc-protocol/standalone-inputs.txt \
     | tar -C /work/project -xf -
 cd /work/project
 cargo build -p dzc-cli --release --bin dzc --locked --no-default-features --target "$DZC_BUILD_TARGET"

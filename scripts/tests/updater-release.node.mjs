@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync, renameSync, symlinkSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import test from 'node:test';
@@ -1320,6 +1322,26 @@ test('native rehearsal binds only a successful manual run, verified jobs and sam
   assert.throws(() => rehearsalRuntimePlan('7001', '1', branch, transport({
     actualArtifacts: artifacts.slice(0, -1),
   })), /does not identify the candidate/);
+});
+
+test('isolated CLI sources cover the files embedded by Rust crates, including test fixtures', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const manifest = 'crates/dzc-protocol/standalone-inputs.txt';
+  const inputs = readFileSync(join(root, manifest), 'utf8').trimEnd().split('\n');
+  const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' }).split('\0'));
+  const staged = name => inputs.some(entry => name === entry || name.startsWith(entry + '/'));
+  const required = new Set([manifest, 'Cargo.toml', 'Cargo.lock', 'src-tauri/Cargo.toml']);
+  for (const name of tracked) {
+    if (!name.startsWith('crates/') || !name.endsWith('.rs')) continue;
+    const source = readFileSync(join(root, name), 'utf8');
+    for (const [, path] of source.matchAll(/\binclude(?:_str|_bytes)?!\s*\(\s*"([^"]+)"/g)) {
+      required.add(posix.join(posix.dirname(name), path));
+    }
+  }
+  for (const name of required) {
+    assert.ok(tracked.has(name), 'Untracked standalone input: ' + name);
+    assert.ok(staged(name), 'Add the missing standalone input to ' + manifest + ': ' + name);
+  }
 });
 
 test('standalone attachment requires the exact archives and matching checksums', t => {

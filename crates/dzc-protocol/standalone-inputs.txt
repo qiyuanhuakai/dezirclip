@@ -1,0 +1,10 @@
+Cargo.toml
+Cargo.lock
+crates
+src-tauri
+integrations/shell
+integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io
+protocol/fixtures/messages.json
+frontends/dzc-surface/cmd/dzc-desktop/testdata/ocr-clipboard.png
+skills/dzc-cli
+skills/dezirclip-theme

@@ -18,6 +18,7 @@ scripts/compat/apt-runtime-repositories.sh text eol=lf
 scripts/tests/gnome-clipboard.sh text eol=lf
 scripts/tests/gnome-clipboard.mjs text eol=lf
 integrations/** text eol=lf
+crates/dzc-protocol/standalone-inputs.txt text eol=lf
 scripts/benchmark-windows.py export-ignore
 scripts/drive-webview-performance.py export-ignore
 scripts/observe-webview-response.py export-ignore

@@ -10,13 +10,11 @@ fn valid_revision(value: &str) -> bool {
 }
 
 fn copied_build_input(name: &str) -> bool {
-    name == "Cargo.toml" || name == "Cargo.lock"
-        || ((name.starts_with("crates/") || name.starts_with("src-tauri/"))
-            && (name.ends_with(".rs") || name.ends_with("/Cargo.toml") || name.ends_with("/Cargo.lock")))
-        || name.starts_with("integrations/shell/")
-        || name == "src-tauri/icons/icon.ico"
-        || name == "crates/dzc-protocol/src/wire/schema.json"
-        || name == "skills/dezirclip-theme/assets/forest.theme.json"
+    // The isolated Linux builder passes this same list to tar. Verify embedded
+    // assets and test fixtures against the checkout as well as Rust sources.
+    include_str!("standalone-inputs.txt").lines().any(|entry| {
+        name == entry || name.strip_prefix(entry).is_some_and(|suffix| suffix.starts_with('/'))
+    })
 }
 
 fn main() {
@@ -62,7 +60,9 @@ fn main() {
             println!("cargo:rerun-if-changed={}", git_root.join(name).display());
             if git_root != root && copied_build_input(name) {
                 let actual = root.join(name);
-                assert_eq!(std::fs::read(&actual).expect("Copied Rust/Cargo input is missing"), std::fs::read(git_root.join(name)).expect("Original Rust/Cargo input is unreadable"), "Copied Rust/Cargo input differs from the declared source checkout: {name}");
+                let copy = std::fs::read(&actual).unwrap_or_else(|err| panic!("Missing copied build input {name}: {err}"));
+                let original = std::fs::read(git_root.join(name)).unwrap_or_else(|err| panic!("Cannot read source input {name}: {err}"));
+                assert!(copy == original, "Copied build input differs from the declared source checkout: {name}");
                 println!("cargo:rerun-if-changed={}", actual.display());
             }
         }
