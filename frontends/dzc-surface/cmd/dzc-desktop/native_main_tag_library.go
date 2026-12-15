@@ -53,6 +53,20 @@ type nativeTagActionsView struct {
 	compact, revealing, managing, canReveal bool
 }
 
+func (n *nativeMain) tagCatalogView() nativeTagCatalogView {
+	catalog := &n.tagCatalog
+	return nativeTagCatalogView{revision: catalog.Revision(), loading: catalog.Loading(), failed: catalog.Failed(), hasNames: catalog.Snapshot().Len() > 0}
+}
+
+func (tags *nativeTagLibrary) actionsView(n *nativeMain) nativeTagActionsView {
+	return nativeTagActionsView{
+		compact:   n.preferences["app.compact_mode"] == "true",
+		revealing: n.disclosure.BatchAt(n.protectionScope(n.history.Generation())) != nil,
+		managing:  tags.batch.model.Enabled(),
+		canReveal: tags.Selected != "" && !n.history.Reading() && !n.history.Failed() && n.history.Count() > 0,
+	}
+}
+
 func (tags *nativeTagLibrary) syncView(n *nativeMain) {
 	if tags.batch.model.Sync(n.history.Generation()) {
 		tags.batch.notice, tags.batch.failed = n.text("tag_selection_changed"), false
@@ -63,17 +77,12 @@ func (tags *nativeTagLibrary) syncView(n *nativeMain) {
 		view.name.Set(tags.nameQuery)
 		view.selected.Set(tags.Selected)
 		view.collapsed.Set(tags.railCollapsed)
-		catalog := &n.tagCatalog
-		view.catalog.Set(nativeTagCatalogView{revision: catalog.Revision(), loading: catalog.Loading(), failed: catalog.Failed(), hasNames: catalog.Snapshot().Len() > 0})
+		view.catalog.Set(n.tagCatalogView())
 		scope := n.protectionScope(n.history.Generation())
 		if n.disclosure.HasBatch() && n.disclosure.BatchAt(scope) == nil {
 			n.clearProtectedRows()
 		}
-		view.actions.Set(nativeTagActionsView{
-			compact:   n.preferences["app.compact_mode"] == "true",
-			revealing: n.disclosure.BatchAt(scope) != nil, managing: tags.batch.model.Enabled(),
-			canReveal: tags.Selected != "" && !n.history.Reading() && !n.history.Failed() && n.history.Count() > 0,
-		})
+		view.actions.Set(tags.actionsView(n))
 	}
 }
 
@@ -171,24 +180,22 @@ func (n *nativeMain) tagLibraryView(c *ui.Context, toolbar *patterns.Toolbar, qu
 	if tags == nil {
 		return
 	}
+	if !n.tagCatalog.Fresh() && !n.tagCatalog.Failed() {
+		n.loadTagCatalog()
+	}
 	view := &nativeTagLibraryView{
 		query: ui.NewSignal(tags.Query), name: ui.NewSignal(tags.nameQuery), selected: ui.NewSignal(tags.Selected),
 		collapsed: ui.NewSignal(tags.railCollapsed), focus: ui.NewSignal(n.focusSearch), changed: ui.NewSignal(uint64(0)),
-		catalog: ui.NewSignal(nativeTagCatalogView{}), actions: ui.NewSignal(nativeTagActionsView{}),
+		catalog: ui.NewSignal(n.tagCatalogView()), actions: ui.NewSignal(tags.actionsView(n)),
 	}
 	tags.view = view
 	n.focusSearch = false
-	tags.syncView(n)
 	ui.OnCleanup(func() {
 		if tags.view == view {
 			tags.view = nil
 			*queryFocused = false
 		}
 	})
-	if !n.tagCatalog.Fresh() && !n.tagCatalog.Failed() {
-		n.loadTagCatalog()
-		tags.syncView(n)
-	}
 	ui.Watch(view.query.Get, func(query, _ string) {
 		if n.tagLibrary == tags && tags.Query != query {
 			tags.Query = query

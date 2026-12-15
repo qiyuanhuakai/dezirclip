@@ -835,6 +835,7 @@ export const zh = {
         mac_paste_repair: "重新授权…",
         mac_paste_repair_confirm: "仅重置 DezirClip 的辅助功能和发送按键权限。请在系统设置中重新允许 DezirClip，然后从菜单栏退出并重新打开应用。",
         mac_paste_reset: "重置并打开设置",
+        mac_paste_restart: "重新启动后检查",
         mac_paste_repair_next: "请在「隐私与安全性 → 辅助功能」中启用 DezirClip，再从菜单栏退出并重新打开应用。",
         mac_paste_repair_manual: "未能完成重置。请在「辅助功能」中移除旧条目，重新添加「应用程序」中的 DezirClip，退出并重新打开应用。",
         screenshot_captured: "已复制到剪贴板",

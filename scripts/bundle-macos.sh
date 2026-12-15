@@ -6,19 +6,20 @@ test "$source" = "$DZC_BUILD_REVISION"
 test -z "$(git status --porcelain)"
 app="$RUNNER_TEMP/DezirClip.app"
 output="$RUNNER_TEMP/macos-release"
-mkdir -p "$app/Contents/"{MacOS,Helpers,Resources} "$output"
-cp src-tauri/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
 case "$DZC_MAC_TARGET:$(uname -m)" in
   darwin-aarch64:arm64) arch=aarch64 ;;
   darwin-x86_64:x86_64) arch=x86_64; export GOAMD64=v1 ;;
   *) echo 'The DMG must run on a matching native runner' >&2; exit 1 ;;
 esac
 target="$arch-apple-darwin"
-node scripts/build-surface.mjs --desktop --target "$target"
-cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host --target "$target"
-cp "artifacts/dzc-desktop/$target/dzc-desktop" "$app/Contents/MacOS/DezirClip"
-cp "target/$target/release/dzc-darwin-host" "$app/Contents/Helpers/dzc-darwin-host"
-python3 - "$app" "$version" "$source" <<'PY'
+build_app() {
+  mkdir -p "$app/Contents/"{MacOS,Helpers,Resources}
+  cp src-tauri/icons/icon.icns "$app/Contents/Resources/DezirClip.icns"
+  node scripts/build-surface.mjs --desktop --target "$target"
+  cargo build --locked --release -p dzc-host --features darwin-helper --bin dzc-darwin-host --target "$target"
+  cp "artifacts/dzc-desktop/$target/dzc-desktop" "$app/Contents/MacOS/DezirClip"
+  cp "target/$target/release/dzc-darwin-host" "$app/Contents/Helpers/dzc-darwin-host"
+  python3 - "$app" "$version" "$source" <<'PY'
 import plistlib, sys
 app, version, revision = sys.argv[1:]
 with open(app + '/Contents/Info.plist', 'wb') as file:
@@ -29,10 +30,18 @@ with open(app + '/Contents/Info.plist', 'wb') as file:
         CFBundleDevelopmentRegion="en", CFBundleLocalizations=["en","zh-Hans","zh-Hant"],
         NSHighResolutionCapable=True, DezirClipCoreVersion=version, DezirClipSource=revision), file)
 PY
-plutil -lint "$app/Contents/Info.plist"
-cargo run --locked --release --target "$target" -p dzc-host --features darwin-helper --example darwin_pasteboard_check
-codesign --force --sign - --options runtime --identifier io.github.qiyuanhuakai.dezirclip.mygo.host "$app/Contents/Helpers/dzc-darwin-host"
-codesign --force --sign - --options runtime "$app"
+  plutil -lint "$app/Contents/Info.plist"
+  cargo run --locked --release --target "$target" -p dzc-host --features darwin-helper --example darwin_pasteboard_check
+}
+# Keep the signing identity out of build tools, the editor and the test app.
+case "${1:-all}" in
+  build) build_app; exit 0 ;;
+  package) ;;
+  all) build_app; bash scripts/sign-macos-app.sh ;;
+  *) echo 'Expected build, package or all' >&2; exit 1 ;;
+esac
+codesign --verify --deep --strict "$app"
+mkdir -p "$output"
 dmg="$output/DezirClip-MyGo_${version}_${arch}.dmg"
 stage="$RUNNER_TEMP/dmg-root"
 mount="$RUNNER_TEMP/dmg-check"
@@ -90,21 +99,10 @@ try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWi
 SWIFT
 if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
   swiftc scripts/macos-paste-editor.swift -o "$RUNNER_TEMP/dzc-paste-editor"
+  export DZC_TEST_MAC_APP="$bundle"
+  mods=("$PWD"/artifacts/dzc-desktop/"$target"/.mygo-build-*/surface.mod)
+  cd frontends/dzc-surface
+  go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop -run '^TestMacBundleWindow$'
+else
+  "$bin" --verify-bundle
 fi
-python3 - "$bin" <<'PY'
-import os, subprocess, sys
-from pathlib import Path
-binary = sys.argv[1]
-if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted":
-    root = Path(os.environ["RUNNER_TEMP"])
-    result = root / "dzc-editor-result.txt"
-    result.unlink(missing_ok=True)
-    with subprocess.Popen([root / "dzc-paste-editor", result]) as editor:
-        try:
-            env = dict(os.environ, DZC_TEST_EDITOR_PID=str(editor.pid), DZC_TEST_EDITOR_OUTPUT=str(result))
-            subprocess.run([binary, '--verify-bundle'], check=True, timeout=180, env=env)
-        finally:
-            editor.terminate()
-else:
-    subprocess.run([binary, '--verify-bundle'], check=True, timeout=180)
-PY

@@ -42,7 +42,9 @@
 - [应用内验收](../frontends/dzc-surface/cmd/dzc-desktop/verify_darwin.go) 检查系统复制、搜索、悬停和固定预览、快速粘贴、顺序队列、字体切换与应用列表。测试会在历史窗口显示后切换至[独立 AppKit 编辑器](../scripts/macos-paste-editor.swift)，向历史卡片发送窗口内的按下和释放事件。有辅助功能权限时核对编辑器实际收到的文本，再撤销目标检查手动复制。无权限时核对系统剪贴板和复制提示。顺序粘贴会在退出隐私模式后立即复制，确认第一条新内容只入队一次、之前的私密内容不进入历史。快速粘贴会复核编辑器收到了几次文本、已消费的选择凭据是否被拒绝，并确认列表和双环都不抢焦点。列表需要显示主题材质，点击搜索框后应获得键盘焦点。双环不得留下整块矩形玻璃或阴影。日志会注明运行器实际走过的路径。
 - [菜单栏测试](../frontends/dzc-surface/cmd/dzc-desktop/verify_menu_darwin.go) 在应用内派发左键、右键和 Control 点击事件，核对简中、繁中、英文及跟随系统时的五项菜单标题，在图标重建前后分别通过可见的状态栏按钮隐藏和重新显示窗口，并从重建后的原生菜单执行「设置」项，核对窗口焦点和八个设置分区。
 - 截图样件由 AppKit 在内存中绘制。验收覆盖图片投递、原始授权过期后的拒绝、内存与持久历史中的自动和手动 Vision 识别、复制结果、来源图标、拖放文件及撤回导出权限。
-- 临时签名不包含 Developer ID 身份或 Apple 公证。此作业不覆盖 macOS 13 实跑、真实屏幕取景、实体鼠标或首次授权弹窗。
+- 标签页验收从外部编辑器切到未激活的历史面板，点击「显示所有隐藏内容」，核对受保护记录确实经过授权读取，再切回编辑器检查遮盖。普通复制不写入猜测的应用名，旧版排除名单恢复前不会记录测试文本。使用更新器的启动管道打开测试副本，在进入设置前核对权限提示与实际 Host 结果。更新测试另行核对权限状态组合、确认与取消、重置命令范围及签名身份。验收不授予或重置系统权限，也不覆盖 macOS 13 实跑、真实屏幕取景、实体鼠标或首次授权弹窗。
+
+应用代码签名与 DMG 更新签名独立。[签名步骤](../scripts/sign-macos-app.sh) 默认使用临时签名。若要为后续发布保持同一身份，在 GitHub Actions 的仓库机密中同时配置 `MACOS_DEVELOPER_ID_P12`（Developer ID Application 证书及私钥的加密 P12，以 Base64 编码）、`MACOS_DEVELOPER_ID_PASSWORD`（导出密码）和 `MACOS_TEAM_ID`（十位团队 ID）。仅标签发布的签名步骤会收到这些值。配置不完整、证书无效或团队不匹配都会中止签名。分支构建继续使用临时签名。工作流不执行 Apple 公证。
 
 Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正式 Rust helper 与 macOS 托管任务实际运行的二进制相同。随附回执记录提交、运行次数、系统版本、目标版本和每个文件的 SHA-256。复验可用 `ditto -x -k DezirClipHostProduction.zip <dir>` 解包，再用 `codesign --verify --deep --strict` 和回执核对。GitHub 已停止提供 macOS 13 托管运行器，最低版本运行证据来自实际 macOS 13 主机。 [GitHub runner 退役公告](https://github.com/actions/runner-images/issues/13046)
 

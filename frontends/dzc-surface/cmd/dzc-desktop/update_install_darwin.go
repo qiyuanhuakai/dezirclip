@@ -79,6 +79,10 @@ func stageMacUpdate(request mygoInstallRequest, target string) (*mygoUpdateHando
 		cleanup()
 		return nil, err
 	}
+	if err := verifyMacSigningContinuity(target, candidate); err != nil {
+		cleanup()
+		return nil, err
+	}
 	return &mygoUpdateHandoff{
 		abort: cleanup,
 		finish: func() error {
@@ -116,6 +120,53 @@ func copyMacUpdate(request mygoInstallRequest, candidate string) error {
 		return errUpdateInstall
 	}
 	return verifyMacBundle(ctx, candidate, request.Version)
+}
+
+// An ad hoc signature is bound to one build. Once the installed app uses a
+// stable signer, an update must satisfy the existing designated requirement
+// of both the UI and the process that posts keystrokes.
+func verifyMacSigningContinuity(installed, candidate string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	for _, member := range []string{"", "Contents/Helpers/dzc-darwin-host"} {
+		if err := verifyMacSigner(ctx, filepath.Join(installed, member), filepath.Join(candidate, member)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifyMacSigner(ctx context.Context, installed, candidate string) error {
+	show := exec.CommandContext(ctx, "/usr/bin/codesign", "--display", "--verbose=2", "-r-", installed)
+	show.Env = append(show.Environ(), "LC_ALL=C")
+	raw, err := show.CombinedOutput()
+	if err != nil {
+		return errUpdateVerification
+	}
+	requirement, err := macUpdateRequirement(string(raw))
+	if err != nil {
+		return err
+	}
+	if requirement != "" && exec.CommandContext(ctx, "/usr/bin/codesign", "--verify", "--strict", "-R="+requirement, candidate).Run() != nil {
+		return errUpdateVerification
+	}
+	return nil
+}
+
+func macUpdateRequirement(description string) (string, error) {
+	var requirement string
+	for line := range strings.SplitSeq(description, "\n") {
+		if line == "Signature=adhoc" {
+			return "", nil
+		}
+		if value, found := strings.CutPrefix(line, "designated => "); found {
+			requirement = strings.TrimSpace(value)
+		}
+	}
+	if requirement == "" {
+		return "", errUpdateVerification
+	}
+	return requirement, nil
 }
 
 func verifyMacBundle(ctx context.Context, app, version string) error {
@@ -187,6 +238,14 @@ func takeMyGoUpdateWindowPipe() *os.File {
 	return os.NewFile(3, "update-ready")
 }
 
+func macUpdateLaunch(ctx context.Context, app, arg string, writer *os.File) *exec.Cmd {
+	child := exec.CommandContext(ctx, filepath.Join(app, "Contents/MacOS/DezirClip"), arg)
+	child.ExtraFiles = []*os.File{writer}
+	child.Env = append(child.Environ(), macUpdatePipe+"=1")
+	child.Stderr = os.Stderr
+	return child
+}
+
 func startMacUpdate(app string) error {
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -194,10 +253,7 @@ func startMacUpdate(app string) error {
 	}
 	defer reader.Close()
 	defer writer.Close()
-	child := exec.Command(filepath.Join(app, "Contents/MacOS/DezirClip"), "--show")
-	child.ExtraFiles = []*os.File{writer}
-	child.Env = append(child.Environ(), macUpdatePipe+"=1")
-	child.Stderr = os.Stderr
+	child := macUpdateLaunch(context.Background(), app, "--show", writer)
 	if err := child.Start(); err != nil {
 		return err
 	}

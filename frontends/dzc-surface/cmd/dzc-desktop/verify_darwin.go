@@ -82,6 +82,11 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}); err != nil {
 		return err
 	}
+	if err := wait("update launch checked paste access before any settings interaction", func() bool {
+		return !n.macPaste.afterUpdate && n.macPaste.access == access.access && n.macPaste.warning == access.warning
+	}); err != nil {
+		return err
+	}
 	if _, err := n.actions.SendEmoji(ctx, "text", "✓", state.PrivacyEpoch, false); err != nil {
 		return fmt.Errorf("emoji: %w", err)
 	}

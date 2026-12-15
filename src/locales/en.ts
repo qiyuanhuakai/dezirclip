@@ -832,6 +832,7 @@ export const en = {
         mac_paste_repair: "Renew access…",
         mac_paste_repair_confirm: "Reset only DezirClip’s Accessibility and keystroke permissions? You’ll need to allow DezirClip in System Settings, then quit from the menu bar and reopen the app.",
         mac_paste_reset: "Reset and open settings",
+        mac_paste_restart: "Check after restart",
         mac_paste_repair_next: "Enable DezirClip in Privacy & Security → Accessibility, then quit from the menu bar and reopen the app.",
         mac_paste_repair_manual: "Couldn’t finish resetting access. In Accessibility, remove the old entry and add DezirClip from Applications again. Quit and reopen the app.",
         screenshot_captured: "Copied to clipboard",

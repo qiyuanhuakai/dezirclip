@@ -7,6 +7,12 @@ on:
         required: true
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
         required: false
+      MACOS_DEVELOPER_ID_P12:
+        required: false
+      MACOS_DEVELOPER_ID_PASSWORD:
+        required: false
+      MACOS_TEAM_ID:
+        required: false
   workflow_dispatch:
   push:
     branches: [master, 'codex/macos-mygo-*']
@@ -67,10 +73,18 @@ jobs:
         with:
           key: mygo-${{ matrix.target }}
       - run: pnpm install --frozen-lockfile
+      - name: Build the MyGo application and bundled Host
+        run: bash scripts/bundle-macos.sh build
+      - name: Sign the bundled Host and application
+        env:
+          MACOS_DEVELOPER_ID_P12: ${{ github.ref_type == 'tag' && secrets.MACOS_DEVELOPER_ID_P12 || '' }}
+          MACOS_DEVELOPER_ID_PASSWORD: ${{ github.ref_type == 'tag' && secrets.MACOS_DEVELOPER_ID_PASSWORD || '' }}
+          MACOS_TEAM_ID: ${{ github.ref_type == 'tag' && secrets.MACOS_TEAM_ID || '' }}
+        run: bash scripts/sign-macos-app.sh
       - name: Build and launch the app from the architecture-specific DMG
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: bash scripts/bundle-macos.sh
+        run: bash scripts/bundle-macos.sh package
       - name: Sign the verified DMG for the updater
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref_type == 'tag' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}

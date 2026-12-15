@@ -43,6 +43,18 @@ func TestMacPasteAccessFromHelper(t *testing.T) {
 	}
 }
 
+func TestMacPasteAfterResetNeverReportsPreviousGrant(t *testing.T) {
+	for _, failed := range []bool{false, true} {
+		n := &nativeMain{preferences: map[string]string{"app.language": "en"}}
+		n.macPaste = macPasteState{access: macPasteReady, repaired: !failed, repairFailed: failed}
+		v := ui.NewTester(func() { n.macPastePermissionRow(ui.Current()) }, 385, 480)
+		if v.HasText(n.text("mac_paste_access_ready")) || !v.HasText(n.text("mac_paste_restart")) ||
+			!v.HasText(n.text("mac_open_settings")) || v.HasText(n.text("common_retry")) {
+			t.Fatalf("trusted a stale grant after resetting access: %v", v.Texts())
+		}
+	}
+}
+
 func TestMacPasteRecoveryAvailableEvenWithStaleGrant(t *testing.T) {
 	for _, lang := range []string{"en", "zh", "tw"} {
 		t.Run(lang, func(t *testing.T) {

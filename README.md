@@ -66,6 +66,8 @@ These controls are available in the MyGo Native preview starting with v0.3.0-bet
 
 You may see a Keychain prompt at first launch. Closing the window keeps capture running. Liquid Glass uses the system glass material on macOS 26 and falls back to system blur on earlier releases.
 
+**If automatic paste stops after an update**, macOS may still show a checkmark for the previous ad hoc build. Check **Settings → Clipboard → Accessibility · ⌘V**. If access looks enabled but pasting fails, choose **Renew access…** and confirm. Allow DezirClip in System Settings, then quit from the menu bar and reopen the app. If the reset fails, remove the old entry under Accessibility and add DezirClip from Applications again. Keep your history and Keychain intact.
+
 macOS cannot reliably identify which app wrote to the clipboard. Ordinary copies have no source app label or icon, and app exclusions are hidden. If an older profile contains rules to ignore or protect copies from specific apps, automatic recording pauses. Review the rules or clear the previous list from history. Resume only if you accept that copies from any app may be recorded.
 
 Use keyboard shortcuts on macOS. Imported middle-click bindings stay in your profile but are inactive. The data folder is fixed. Move your data with backup export and import. The current DMG does not include the `dzc` CLI or the Agent Skill installer.

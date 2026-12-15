@@ -12,6 +12,10 @@ MyGo macOS 在设置中自动检查或手动检查更新，用户确认后安装
 
 应用从有写入权限的 `/Applications` 或 `~/Applications` 运行时可以更新。旧 Host 释放配置锁后，在同一文件系统原子交换应用目录。新窗口确认显示后清理旧版，启动提前失败则恢复原版。启动超时仍保留旧包，避免与可能已运行的新进程争用历史库。临时签名的 helper 变更时，钥匙串可能要求用户重新授权。未授权时保留原历史库，后台读取继续禁止弹出钥匙串界面。
 
+macOS 根据[代码签名身份](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)判断两个版本能否沿用权限。临时签名与单次构建绑定。已安装版本使用稳定签名后，候选应用与 helper 还须分别满足各自旧版的指定要求，才能交换目录。首次从临时签名切换到 Developer ID 时仍可能需要重新授权。
+
+更新后首次显示主窗口时，MyGo 从实际执行粘贴的 Host 查询发送按键与辅助功能两项能力。任一检查缺失时，历史页提供「检查权限」入口。检查通过也无法保证目标应用会接受按键，发送结果不确定时不会自动重试。若系统仍勾选旧版，在「剪贴板设置」中选择「重新授权…」。仅在用户确认后，应用才会用 [tccutil](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos) 按应用标识重置 `PostEvent` 和 `Accessibility`，随后由用户在系统设置中授权并重新启动。若重置未完成，移除辅助功能列表中的旧条目，重新添加安装在「应用程序」中的副本。此操作不重置其他应用、屏幕录制或钥匙串权限。
+
 Tauri 桌面更新使用官方 Tauri 2 Updater。v0.2 的首批原位更新制品仅包含 Windows NSIS 和 Linux AppImage，支持 x86_64 与 aarch64。`dzc-core`、独立 CLI、MCP 和捕获服务不因此联网，也不增加后台进程。P1-A 提供后端与发布门槛，P1-C 在“设置 → 关于 → 软件更新”接入自动检查偏好、通道、手动检查及确认安装界面。
 
 四个平台同时提供 Tauri 与 MyGo Native。两个桌面共用 Stable 和 Preview 索引以及签名公钥，并使用各自的制品映射。Tauri 使用 `platforms`，MyGo Native 使用 `mygo_platforms`。MyGo 在本机用 Rust CLI 比较版本和筛选架构，安装前由 Go 核对完整制品、版本和文件名的签名。只有用户确认后才安装并重启。已经安装的旧版 MyGo 可先从发布页手动覆盖安装一次。

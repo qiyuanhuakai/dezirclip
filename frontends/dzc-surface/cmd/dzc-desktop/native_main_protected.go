@@ -43,7 +43,7 @@ func (n *nativeMain) protectedContext(row protocol.DesktopEntry) context.Context
 }
 
 func (n *nativeMain) canUseProtectedRow(row protocol.DesktopEntry) bool {
-	return n.protectedContext(row) != nil && n.window != nil && platform.WindowFocused(n.window)
+	return n.protectedContext(row) != nil && n.disclosureFocused()
 }
 
 func (n *nativeMain) closeProtectedMedia(key disclosure.Key) {

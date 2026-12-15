@@ -31,4 +31,4 @@ export DZC_TEST_MAC_APP="$bundle"
 mods=("$PWD"/artifacts/dzc-desktop/"${DZC_MAC_TARGET#darwin-}-apple-darwin"/.mygo-build-*/surface.mod)
 cd frontends/dzc-surface
 go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop \
-  -run '^(TestMac(UpdateRollback|CaptureRecovery.*|Paste.*)|TestSignedMacDMG|TestNativeTag(BatchAndBulkRevealAreIndependent|RevealRejectsRetiredPageOrSession)|TestNativePrivacy(ExclusionsStayInlineAndCustomRulesExpand|ExclusionDraftSurvivesSettingsCloseWhileBusy)|TestNativeHistoryExplainsSourceExclusionPause)$'
+  -run '^(TestMac(Update.*|CaptureRecovery.*|Paste.*)|TestSignedMacDMG|TestNativeTag(BatchAndBulkRevealAreIndependent|RevealRejectsRetiredPageOrSession)|TestNativePrivacy(ExclusionsStayInlineAndCustomRulesExpand|ExclusionDraftSurvivesSettingsCloseWhileBusy)|TestNativeHistoryExplainsSourceExclusionPause)$'

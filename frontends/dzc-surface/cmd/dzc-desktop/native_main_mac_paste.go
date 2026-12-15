@@ -102,10 +102,19 @@ func (n *nativeMain) macPastePermissionRow(c *ui.Context) {
 	row.Children(func() {
 		form.InlineLabel(c, label, n.settingsHelpLabel(label), n.text("mac_paste_hint"))
 		ui.DynamicOn(state.Get, func(s macPasteState) {
-			form.StatusActions(n.macPasteStatus(s.access), s.access == macPasteReady && !s.repairing, func() {
+			status := n.macPasteStatus(s.access)
+			// A process that was already running during a reset can still
+			// report its previous grant. Only a fresh start can confirm it.
+			restart := s.repaired || s.repairFailed
+			if restart {
+				status = n.text("mac_paste_restart")
+			}
+			form.StatusActions(status, s.access == macPasteReady && !s.repairing && !restart, func() {
 				form.CompactAction(c, n.text("mac_open_settings"), s.repairing).OnClick(openAccessibilitySettings)
-				form.CompactAction(c, n.text("common_retry"), s.repairing || s.access == macPasteChecking || n.window == nil).
-					OnClick(n.refreshPasteOptions)
+				if !restart {
+					form.CompactAction(c, n.text("common_retry"), s.repairing || s.access == macPasteChecking || n.window == nil).
+						OnClick(n.refreshPasteOptions)
+				}
 			})
 			var help string
 			switch {

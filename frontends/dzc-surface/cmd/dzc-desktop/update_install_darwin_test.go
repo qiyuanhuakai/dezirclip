@@ -4,13 +4,87 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
+
+// Launch the actual signed bundle with the updater's readiness pipe. Its
+// verification profile is disposable and never asks for new permissions.
+func TestMacBundleWindow(t *testing.T) {
+	app := os.Getenv("DZC_TEST_MAC_APP")
+	if app == "" {
+		t.Skip("requires packaged app")
+	}
+	root := os.Getenv("RUNNER_TEMP")
+	if !hostedVerification() || root == "" || app != filepath.Join(root, "checked", "DezirClip.app") {
+		t.Fatal("requires the checked DMG on a disposable runner")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 180*time.Second)
+	defer cancel()
+	result := filepath.Join(t.TempDir(), "editor-result.txt")
+	editor := exec.CommandContext(ctx, filepath.Join(root, "dzc-paste-editor"), result)
+	editor.Stderr = os.Stderr
+	if err := editor.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = editor.Process.Kill()
+		_ = editor.Wait()
+	}()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	child := macUpdateLaunch(ctx, app, "--verify-bundle", writer)
+	child.Stdout = os.Stdout
+	child.Env = append(child.Env, "DZC_TEST_EDITOR_PID="+strconv.Itoa(editor.Process.Pid), "DZC_TEST_EDITOR_OUTPUT="+result)
+	if err := child.Run(); err != nil {
+		t.Fatal(err)
+	}
+	writer.Close()
+	ready, err := io.ReadAll(io.LimitReader(reader, int64(len(mygoUpdateWindowMarker)+1)))
+	if err != nil || string(ready) != mygoUpdateWindowMarker {
+		t.Fatalf("missing update window confirmation: %q %v", ready, err)
+	}
+}
+
+func TestMacUpdateSigningRequirement(t *testing.T) {
+	const requirement = `identifier "io.github.qiyuanhuakai.dezirclip.mygo" and anchor apple generic and certificate leaf[subject.OU] = "ABCDE12345"`
+	for _, tc := range []struct {
+		description, expected string
+		invalid               bool
+	}{
+		{"Signature=adhoc\ndesignated => cdhash H\"abcd\"\n", "", false},
+		{"Authority=Developer ID Application\ndesignated => " + requirement + "\n", requirement, false},
+		{"Authority=Developer ID Application\n", "", true},
+		{"", "", true},
+	} {
+		value, err := macUpdateRequirement(tc.description)
+		if value != tc.expected || errors.Is(err, errUpdateVerification) != tc.invalid {
+			t.Fatalf("unexpected signing continuity check: %q %v", value, err)
+		}
+	}
+}
+
+func TestMacUpdateSignerOnSystemBinaries(t *testing.T) {
+	// Use installed Apple-signed executables to exercise real stable
+	// requirements without a distribution certificate on branch builds.
+	const installed = "/usr/bin/codesign"
+	if err := verifyMacSigner(t.Context(), installed, installed); err != nil {
+		t.Fatalf("matching designated requirement rejected: %v", err)
+	}
+	if err := verifyMacSigner(t.Context(), installed, "/usr/bin/plutil"); !errors.Is(err, errUpdateVerification) {
+		t.Fatal("accepted a different identifier from the same signer")
+	}
+}
 
 func TestMacUpdateRollback(t *testing.T) {
 	for _, failure := range []error{nil, errUpdateInstall, errMacStartPending} {
