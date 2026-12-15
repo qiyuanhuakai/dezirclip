@@ -249,6 +249,9 @@ func TestPinnedOpacityRefreshPreservesPendingSliderWrite(t *testing.T) {
 }
 
 func TestPinnedPreviewSharesToolbarWithWorkingOpacityAndZoom(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
 	for _, id := range []string{"acrylic", "mica", "macos", "liquid-glass", "retro", "scifi"} {
 		for _, mode := range []string{"light", "dark"} {
 			for _, width := range []int{280, 320, 480} {

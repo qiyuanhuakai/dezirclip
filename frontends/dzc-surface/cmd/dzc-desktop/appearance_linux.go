@@ -105,7 +105,7 @@ func placeWindowAtCursor(w *mygo.Window) {
 }
 
 func (*DesktopShell) PlatformInfo() platformInfo {
-	return platformInfo{Platform: "linux", Linux: true}
+	return platformInfo{Platform: "linux", Linux: true, Wayland: platform.NativeWayland()}
 }
 
 // Creating an AppIndicator exports an item even on desktops without a tray host.

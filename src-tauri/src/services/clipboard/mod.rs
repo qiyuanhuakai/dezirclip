@@ -37,6 +37,9 @@ impl dzc_host::CaptureHooks for DesktopHooks {
     fn paused(&self)->bool {crate::CLIPBOARD_MONITOR_PAUSED.load(Ordering::Relaxed)}
     fn own_copy(&self,time:i64)->OwnClipboardCopy {own_copy(time)}
     fn clear_own_copy(&self) {clear_own_copy();}
+    fn monitor_changed(&self, active:bool) {
+        if let Some(app)=app() { let _=app.emit("clipboard-monitor-changed",active); }
+    }
     fn event(&self,event:CaptureEvent) {
         match event {
             CaptureEvent::Removed{id}=>if let Some(app)=app() {if deliver_capture(){let _=app.emit("clipboard-removed",id);}},

@@ -101,6 +101,7 @@ fn listen_xfixes(
                 {
                     callback(ClipboardChange {
                         sequence: sequence_number(),
+                        selection: None,
                     });
                 }
             }
@@ -178,6 +179,7 @@ fn poll_clipboard(
                 if initialized && fingerprint.is_some() && fingerprint != last_fingerprint {
                     callback(ClipboardChange {
                         sequence: sequence_number(),
+                        selection: None,
                     });
                 }
                 initialized = true;

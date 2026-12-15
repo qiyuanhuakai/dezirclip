@@ -1,0 +1,31 @@
+/* There is no DWM backdrop to diffuse windows behind a native Wayland
+   surface. Match waylandMaterialAlpha without changing the preference,
+   wallpaper, or the quick-paste picker (which has its own opacity floor). */
+body.wayland[data-dezirclip-shell="mica"],
+.scoped-floating-document[data-wayland] [data-deziro-theme="mica"] {
+  --wayland-neutral: .94;
+}
+
+body.wayland[data-dezirclip-shell="acrylic"],
+.scoped-floating-document[data-wayland] [data-deziro-theme="acrylic"] {
+  --wayland-neutral: .87;
+}
+
+body.wayland:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"]):not(.has-custom-bg) {
+  --wayland-opacity: var(--surface-opacity, .65);
+  --main-window-alpha: var(--wayland-tint);
+}
+
+.scoped-floating-document[data-wayland]
+  :is([data-deziro-theme="mica"], [data-deziro-theme="acrylic"]) .compact-preview-window {
+  --wayland-opacity: var(--floating-opacity);
+  --floating-fill: color-mix(in srgb, var(--floating-tint) calc(var(--wayland-tint) * 100%), transparent);
+}
+
+body.wayland[data-dezirclip-shell]:not(.has-custom-bg),
+.scoped-floating-document[data-wayland] .compact-preview-window {
+  --wayland-tint: min(
+    var(--wayland-opacity) * var(--wayland-neutral) / .65,
+    1 - (1 - var(--wayland-opacity)) * (1 - var(--wayland-neutral)) / .35
+  );
+}

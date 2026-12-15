@@ -174,6 +174,18 @@ impl Host {
         if !matches!(reason,"native_listener_unavailable"|"capture_ownership_unavailable"|"disabled_by_request") {return Err(WireErrorCode::InvalidRequest);}
         *self.capture_diagnostic.lock().map_err(unavailable)?=Some(reason.into());Ok(())
     }
+    pub(crate) fn monitor_availability_changed(&self, active: bool) {
+        let reason = (!active).then(|| "native_listener_unavailable".to_owned());
+        {
+            let Ok(mut current) = self.capture_diagnostic.lock() else { return; };
+            if current.as_deref().is_some_and(|value| value != "native_listener_unavailable") || *current == reason {
+                return;
+            }
+            *current = reason;
+        }
+        let status = if active { "clipboard_monitor_active" } else { "clipboard_monitor_inactive" };
+        let _ = self.publish(EventKind::ServiceStateChanged, EventData { entry_id: None, status: Some(status.into()) });
+    }
     fn capture_active(&self) -> bool {
         self.capture_owner.load(Ordering::Acquire) && self.lifecycle.lock().ok().and_then(|slot|slot.as_ref().map(|lifecycle|lifecycle.capture_active())).unwrap_or(false)
     }
@@ -623,8 +635,10 @@ impl Host {
                 let privacy = PrivacyState { active: snapshot.session.active,
                     expires_at_ms: snapshot.session.expires_at_ms, privacy_epoch: snapshot.privacy_epoch };
                 let state = self.versioned_snapshot(snapshot, after)?;
-                result("ServiceStatus", ServiceStatus { mode: self.mode, capture_owner: self.capture_active(),
-                    state, privacy, capture_unavailable_reason: self.capture_diagnostic.lock().map_err(unavailable)?.clone() })
+                let capture_unavailable_reason = self.capture_diagnostic.lock().map_err(unavailable)?.clone();
+                let capture_owner = capture_unavailable_reason.is_none() && self.capture_active();
+                result("ServiceStatus", ServiceStatus { mode: self.mode, capture_owner,
+                    state, privacy, capture_unavailable_reason })
             }
             Method::PrivacyGet => result("PrivacyState", self.privacy_state()?),
             Method::ServiceGrant => {

@@ -633,7 +633,7 @@ fn run_capabilities(json: bool) -> Result<(), String> {
         for (name,state) in [("read",report.read),("write",report.write),("monitor",report.monitor),("auto_paste",report.auto_paste),("global_shortcut",report.global_shortcut),("resolve_source",report.resolve_source),("read_privacy_hints",report.read_privacy_hints)] {
             println!("{name}: {:?} (backend={}, probe={}, active={})",state.availability,state.backend,state.probe,state.active);
         }
-        if wayland { println!("Wayland Clipboard Experimental; native shortcuts/paste/window interaction are unavailable without attached authorized adapters. Use --json for actual protocol, seat and portal probes."); }
+        if wayland { println!("Wayland background capture uses Data Control or the optional GNOME extension. See service status for active capture and capabilities --json for desktop protocols and portals."); }
     }
     Ok(())
 }

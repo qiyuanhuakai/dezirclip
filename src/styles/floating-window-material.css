@@ -1,3 +1,5 @@
+@import "./wayland-material.css";
+
 .scoped-floating-theme {
   --floating-default-font: "Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   --dc-font-ui: var(--floating-font-override, var(--floating-default-font));

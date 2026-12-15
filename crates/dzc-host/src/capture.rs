@@ -1,6 +1,6 @@
 use crate::{Host, HostLifecycle};
 use dzc_core::{capture::*, ports::SourceResolver};
-use dzc_platform::{capture::{self as native, ClipboardSubscription, NativeCaptureReader}, ipc::CaptureLease, runtime::NativeSourceResolver};
+use dzc_platform::{capture::{self as native, ClipboardSubscription}, ipc::CaptureLease, runtime::NativeSourceResolver};
 use dzc_protocol::wire::{EventData, EventKind, WireErrorCode};
 use std::{sync::{Arc, Weak, Mutex, mpsc, atomic::{AtomicBool, AtomicUsize, Ordering}}, thread::JoinHandle, time::Duration};
 
@@ -12,6 +12,7 @@ pub trait CaptureHooks: Send + Sync {
     fn own_copy(&self, _timestamp: i64) -> OwnClipboardCopy { OwnClipboardCopy::default() }
     fn clear_own_copy(&self) {}
     fn event(&self, _event: CaptureEvent) {}
+    fn monitor_changed(&self, _active: bool) {}
     fn stored(&self, _capture: StoredCapture, _work: crate::CaptureWork) {}
 }
 struct HeadlessHooks(Weak<Host>);
@@ -95,8 +96,17 @@ impl CaptureManager {
         let pending = Arc::new(AtomicUsize::new(0));
         let running_pending = pending.clone();
         let manager_hooks = hooks.clone();
-        let notifications = Mutex::new(CaptureNotificationState::at_sequence(native::sequence_number()));
-        let subscription = native::subscribe_clipboard(Arc::new(move |change| {
+        // Only Windows can sample the same native sequence number delivered
+        // by the listener. Linux uses process-local notification counters.
+        #[cfg(target_os = "windows")]
+        let initial = CaptureNotificationState::at_sequence(native::sequence_number());
+        #[cfg(target_os = "linux")]
+        let initial = CaptureNotificationState::default();
+        let notifications = Mutex::new(initial);
+        let monitor_hooks = hooks.clone();
+        let monitor_host = Arc::downgrade(host);
+        let monitor_stop = stop.clone();
+        let subscription = native::subscribe_clipboard_with_status(Arc::new(move |change| {
             let _lease = &callback_lease;
             let _retention = &callback_retention;
             if callback_stop.load(Ordering::Acquire) { return; }
@@ -122,7 +132,7 @@ impl CaptureManager {
             notifications.set_persistence_mode(context.settings.persistent);
             let store = host.history.capture_store(&host.directory);
             let mut events = HostEvents(&host, hooks.as_ref());
-            let Ok(frame) = CaptureEngine::read_authorized(&context, &mut NativeCaptureReader::for_notification(change.sequence), &store, &mut events) else { return; };
+            let Ok(frame) = CaptureEngine::read_authorized(&context, &mut change.into_reader(), &store, &mut events) else { return; };
             let repeated = if notifications.repeats_file(frame.metadata) {
                 match CaptureEngine::file_history_exists(&context, &frame, &store) { Ok(exists) => exists, Err(_) => { diagnostic(&host, "CaptureReadFailed"); return; } }
             } else { false };
@@ -140,7 +150,12 @@ impl CaptureManager {
             }
             let task = Task { frame, source, timestamp, _budget: Arc::new(Budget { bytes, pending: pending.clone() }) };
             if callback_sender.try_send(task).is_err() { diagnostic(&host, "CaptureQueueFull"); }
-        }));
+        }), move |active| {
+            if let Some(host) = monitor_host.upgrade().filter(|_| !monitor_stop.load(Ordering::Acquire)) {
+                host.monitor_availability_changed(active);
+                monitor_hooks.monitor_changed(active);
+            }
+        });
         let mut subscription = match subscription {
             Ok(subscription) => subscription,
             Err(_) => { drop(sender); let _ = processor.join(); return Err(WireErrorCode::Unavailable); },

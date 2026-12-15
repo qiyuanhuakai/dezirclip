@@ -64,6 +64,7 @@ type platformInfo struct {
 	Windows10 bool   `json:"is_windows_10"`
 	Windows11 bool   `json:"is_windows_11"`
 	Linux     bool   `json:"is_linux"`
+	Wayland   bool   `json:"native_wayland"`
 }
 
 func (shell *DesktopShell) ApplyAppearance(ctx context.Context, theme, mode string, border, mediaDark bool) error {

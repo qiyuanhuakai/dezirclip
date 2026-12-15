@@ -17,6 +17,7 @@ pub struct PlatformInfo {
     pub is_windows_10: bool,
     pub is_windows_11: bool,
     pub is_linux: bool,
+    pub native_wayland: bool,
     pub paste_options: Vec<&'static str>,
 }
 
@@ -44,6 +45,7 @@ pub fn get_platform_info() -> PlatformInfo {
             is_windows_11,
             paste_options: dzc_platform::paste::capabilities(),
             is_linux: false,
+            native_wayland: false,
         }
     }
 
@@ -55,6 +57,7 @@ pub fn get_platform_info() -> PlatformInfo {
             is_windows_11: false,
             paste_options: dzc_platform::paste::capabilities(),
             is_linux: true,
+            native_wayland: dzc_platform::runtime::is_native_wayland(),
         }
     }
 }

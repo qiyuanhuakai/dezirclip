@@ -216,8 +216,12 @@ pub fn needs_foreground_clipboard() -> bool {
 }
 
 #[cfg(target_os = "linux")]
-pub fn foreground_clipboard_representations(payload: ClipboardPayload) -> PlatformResult<Vec<crate::wayland::MimeData>> {
-    crate::wayland::representations(native_payload(payload)?)
+pub fn foreground_clipboard_representations(
+    payload: ClipboardPayload, suppress_recapture: bool,
+) -> PlatformResult<Vec<crate::wayland::MimeData>> {
+    // The Shell extension can also see our GTK writer. Suppress echoes of
+    // existing history while allowing new derived content through privacy checks.
+    crate::wayland::representations_with_intent(native_payload(payload)?, suppress_recapture)
         .map_err(|_| clipboard_failure(Capability::Write))
 }
 #[derive(Clone)]

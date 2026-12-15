@@ -6,17 +6,17 @@ import { builtinThemeRecipe, selectedThemeRecipe } from "../lib/builtinThemeReci
 import { loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
 import { mediaSystemIsDark, type ThemeMode } from "../lib/themePreference";
 import { setRichTextSnapshotCacheLimit } from "../lib/richTextSnapshot";
-import { useFloatingAppearance } from "./useFloatingAppearance";
+import { useFloatingAppearance, type PlatformInfo } from "./useFloatingAppearance";
 
 export function useScopedFloatingAppearance() {
   const [theme, setTheme] = useState("mica");
   const [mode, setMode] = useState<ThemeMode>(() => mediaSystemIsDark() ? "dark" : "light");
   const [overrides, setOverrides] = useState(() => readWindowAppearance({}).overrides);
   const [ready, setReady] = useState(false);
-  const [windows11, setWindows11] = useState(false);
+  const [platform, setPlatform] = useState<PlatformInfo | null>(null);
 
   const adapter = useMemo<Parameters<typeof useFloatingAppearance>[0]>(() => ({
-    platform: info => setWindows11(info.is_windows_11),
+    platform: setPlatform,
     applyOverrides(settings) {
       setRichTextSnapshotCacheLimit(settings.snapshotCacheLimit);
       setOverrides(settings);
@@ -48,5 +48,5 @@ export function useScopedFloatingAppearance() {
     [scopedInterfaceFont]: interfaceFont,
     "--surface-opacity": Math.min(100, Math.max(0, overrides.surfaceOpacity)) / 100,
   } as CSSProperties;
-  return { recipe, style, overrides, windows11, ready, setRingLayout };
+  return { recipe, style, overrides, windows11: platform?.is_windows_11, wayland: platform?.native_wayland, ready, setRingLayout };
 }

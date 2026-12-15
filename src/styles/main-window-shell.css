@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* Built-in Tauri chrome. Imported themes still own the compatibility shell. */
+@import "./wayland-material.css";
 @layer window-interaction, dezirclip-main-shell;
 
 @layer dezirclip-main-shell {

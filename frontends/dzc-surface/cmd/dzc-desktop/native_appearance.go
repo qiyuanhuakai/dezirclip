@@ -70,7 +70,25 @@ func opacityPreference(value string) int {
 	return 65
 }
 
+// Without a compositor backdrop the raw tint can leave text from another
+// window legible under the history. Keep both slider endpoints, matching
+// the two slopes in wayland-material.css. Never change the saved percent.
+func waylandMaterialAlpha(theme string, percent int) float32 {
+	x := float32(min(100, max(0, percent))) / 100
+	var neutral float32
+	switch theme {
+	case "mica":
+		neutral = .94
+	case "acrylic":
+		neutral = .87
+	default:
+		return x
+	}
+	return min(x*neutral/.65, 1-(1-x)*(1-neutral)/.35)
+}
+
 type nativeSurfaceAppearance struct {
+	custom       bool
 	base         string
 	quickPaste   theme.Appearance
 	pickerKit    *controls.Kit
@@ -131,7 +149,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
 	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"])) / 100
-	return nativeSurfaceAppearance{base: base, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
+	return nativeSurfaceAppearance{base: base, custom: imported != nil, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
 }
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {

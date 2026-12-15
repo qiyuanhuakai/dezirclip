@@ -232,9 +232,11 @@ func (n *nativeMain) aboutBuildDetails(c *ui.Context) {
 		ui.Column().Key("wayland-capabilities").Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 			ready := nativeSettingsValue(n, func() bool { return n.waylandPlatformReady })
 			report := nativeSettingsValue(n, func() *application.PlatformReport { return n.waylandPlatform })
+			monitor := nativeSettingsValue(n, func() bool { return n.clipboardMonitoring })
 			ui.Dynamic(func() {
 				ready.Get()
 				report.Get()
+				monitor.Get()
 				n.aboutWayland(c)
 			})
 		})
@@ -264,7 +266,11 @@ func (n *nativeMain) aboutWayland(c *ui.Context) {
 	n.aboutValue(c, n.text("wayland_read_write"), access)
 	switch report.Read.Availability.Reason {
 	case "extension_unavailable":
-		ui.Text(n.text("wayland_data_control_missing")).Style(s.Wrap(true))
+		if n.clipboardMonitoring && report.Wayland.Failure == "data_control_unavailable" {
+			ui.Text(n.text("wayland_gnome_capture")).Style(s.Wrap(true))
+		} else {
+			ui.Text(n.text("wayland_data_control_missing")).Style(s.Wrap(true))
+		}
 	case "permission_denied":
 		ui.Text(n.text("wayland_data_control_denied")).Style(s.Wrap(true))
 	case "disabled_by_configuration":

@@ -10,6 +10,7 @@ export type PlatformInfo = {
   is_windows_10: boolean;
   is_windows_11: boolean;
   is_linux: boolean;
+  native_wayland: boolean;
 };
 
 type ThemeChangedPayload = { theme: string; color_mode: string };

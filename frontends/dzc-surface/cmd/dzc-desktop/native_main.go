@@ -136,6 +136,7 @@ type nativeMain struct {
 	readingFonts          bool
 	screenshot            screencapture.SettingsCapture
 	clipboardImport       bool
+	clipboardMonitoring   bool
 	clipboardImporter     clipboardimport.Controller
 	screenshotCapability  nativeScreenshotCapability
 	cli                   clitools.Controller
@@ -309,6 +310,7 @@ func (n *nativeMain) open(session context.Context, keepView bool) {
 				}
 				n.private = status.Privacy.Active
 				n.clipboardImport = canImport
+				n.clipboardMonitoring = status.CaptureOwner
 				n.privateUntil = status.Privacy.ExpiresAtMs
 				n.history.Reset(status.State, n.historyFilter())
 				n.profile.Bind(status.State.ServiceInstanceId)
@@ -603,6 +605,15 @@ func (n *nativeMain) applyEvents(events protocol.EventsResult) bool {
 				changed = true
 			}
 			switch *event.Data.Status {
+			case "clipboard_monitor_active", "clipboard_monitor_inactive":
+				active := *event.Data.Status == "clipboard_monitor_active"
+				canImport := platform.NativeWayland() && !active
+				if canImport != n.clipboardImport || active != n.clipboardMonitoring {
+					n.clipboardMonitoring = active
+					n.clipboardImporter.Retire()
+					n.clipboardImport = canImport
+					changed = true
+				}
 			case "view_settings_changed", "capture_settings_changed", "custom_themes_changed", "PrivacyHotkeyChanged":
 				settingsChanged = true
 			}

@@ -152,7 +152,7 @@ body.compact-preview .compact-preview-root .rich-text-preview img {
 .preview-resize-southwest { bottom: 0; left: 0; width: 10px; height: 10px; cursor: sw-resize; }
 
 body.compact-preview #root .compact-preview-root > .compact-popover-portal.compact-preview-window {
-    --floating-opacity: var(--preview-surface-opacity, var(--surface-opacity));
+    --floating-opacity: var(--preview-surface-opacity, 0.65);
     background: var(--floating-texture), var(--floating-fill) !important;
     border-radius: var(--floating-radius);
     box-shadow: var(--floating-frame) !important;

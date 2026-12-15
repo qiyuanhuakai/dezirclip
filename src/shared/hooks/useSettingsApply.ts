@@ -6,13 +6,7 @@ import { applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntim
 import { readSystemIsDark, mediaSystemIsDark } from "../lib/systemTheme";
 import { getCustomTheme, getCustomThemes, subscribeCustomThemes } from "../lib/themeCatalog";
 import { normalizeColorMode } from "../lib/themePreference";
-
-type PlatformInfo = {
-  platform: string;
-  is_windows_10: boolean;
-  is_windows_11: boolean;
-  is_linux: boolean;
-};
+import type { PlatformInfo } from "./useFloatingAppearance";
 
 interface UseSettingsApplyOptions {
   theme: string;
@@ -91,11 +85,12 @@ export const useSettingsApply = ({
         body.classList.toggle("windows-11", !!info?.is_windows_11);
         root.classList.toggle("linux", !!info?.is_linux);
         body.classList.toggle("linux", !!info?.is_linux);
+        body.classList.toggle("wayland", !!info?.native_wayland);
       })
       .catch(() => {
         if (disposed) return;
         root.classList.remove("windows-10", "windows-11", "linux");
-        body.classList.remove("windows-10", "windows-11", "linux");
+        body.classList.remove("windows-10", "windows-11", "linux", "wayland");
       });
     root.classList.toggle("hide-app-border", !showAppBorder);
     body.classList.toggle("hide-app-border", !showAppBorder);

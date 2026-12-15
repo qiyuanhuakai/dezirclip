@@ -118,6 +118,15 @@ impl Drop for ClipboardSubscription {
 }
 
 pub fn subscribe_clipboard(callback: Callback) -> Result<ClipboardSubscription, String> {
+    subscribe_clipboard_with_status(callback, |_| {})
+}
+
+/// Report a live optional monitor becoming available or disappearing without
+/// conflating the lifetime of the worker with clipboard access.
+pub fn subscribe_clipboard_with_status(
+    callback: Callback,
+    availability: impl Fn(bool) + Send + 'static,
+) -> Result<ClipboardSubscription, String> {
     let control = Arc::new(Control::default());
     let worker_control = control.clone();
     let (ready_tx, ready) = mpsc::sync_channel(1);
@@ -129,7 +138,7 @@ pub fn subscribe_clipboard(callback: Callback) -> Result<ClipboardSubscription, 
             let sent = ready_sent.clone();
             let notify = ready_tx.clone();
             let result =
-                super::listener::run_controlled(callback, worker_control.clone(), move || {
+                super::listener::run_controlled(callback, worker_control.clone(), availability, move || {
                     sent.store(true, Ordering::Release);
                     let _ = notify.send(Ok(()));
                 });

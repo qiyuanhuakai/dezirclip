@@ -1,4 +1,5 @@
 //! Native CLIPBOARD data-control. No surfaces, XWayland fallback or external tools.
+mod gnome;
 pub(crate) mod io;
 #[cfg(feature="ipc")]
 pub(crate) mod keyboard;
@@ -175,9 +176,14 @@ impl Drop for RawOffer {
 }
 
 #[derive(Clone)]
+enum Transfer {
+    DataControl(Arc<RawOffer>, Connection),
+    Gnome(gnome::Offer),
+}
+
+#[derive(Clone)]
 pub struct SelectionSnapshot {
-    offer: Arc<RawOffer>,
-    connection: Connection,
+    transfer: Transfer,
     mime_types: Arc<Vec<String>>,
     sequence: u64,
 }
@@ -206,10 +212,14 @@ impl SelectionSnapshot {
         if limit > MAX_TRANSFER_BYTES {
             return Err(WaylandError::TransferBudgetExceeded);
         }
+        let (offer, connection) = match &self.transfer {
+            Transfer::Gnome(offer) => return offer.receive(mime, limit),
+            Transfer::DataControl(offer, connection) => (offer, connection),
+        };
         let (read, write) = io::pipe()?;
-        self.offer.receive(mime, write.as_fd());
+        offer.receive(mime, write.as_fd());
         drop(write);
-        self.connection
+        connection
             .flush()
             .map_err(|_| WaylandError::Disconnected)?;
         io::receive(read, limit, None, transfer_deadline())
@@ -307,8 +317,7 @@ impl State {
         self.selection =
             id.and_then(|id| self.offers.remove(&id))
                 .map(|record| SelectionSnapshot {
-                    offer: record.offer,
-                    connection: connection.clone(),
+                    transfer: Transfer::DataControl(record.offer, connection.clone()),
                     mime_types: Arc::new(record.mimes),
                     sequence: self.sequence,
                 });
@@ -707,6 +716,9 @@ fn cancel_pair() -> Result<(Arc<UnixStream>, UnixStream), WaylandError> {
 
 pub struct WaylandClipboardBackend;
 impl WaylandClipboardBackend {
+    pub(crate) fn gnome_active() -> bool {
+        gnome::active()
+    }
     pub fn monitor_active() -> bool {
         MONITOR_READY.load(Ordering::Acquire)
     }
@@ -792,12 +804,14 @@ impl WaylandClipboardBackend {
         cancel: Arc<UnixStream>,
         mut changed: impl FnMut(u64),
     ) -> Result<(), WaylandError> {
-        Self::monitor_ready(cancel, || {}, &mut changed)
+        Self::monitor_ready(cancel, true, || {}, |_| {}, |sequence, _| changed(sequence))
     }
     pub(crate) fn monitor_ready(
         cancel: Arc<UnixStream>,
+        include_current: bool,
         ready: impl FnOnce(),
-        mut changed: impl FnMut(u64),
+        availability: impl Fn(bool),
+        mut changed: impl FnMut(u64, Option<SelectionSnapshot>),
     ) -> Result<(), WaylandError> {
         if service_disabled("clipboard_listener") || service_disabled("wayland_clipboard") {
             return Err(WaylandError::DisabledByConfiguration);
@@ -820,11 +834,23 @@ impl WaylandClipboardBackend {
             }
         }
         let _clear = Clear;
-        let mut client = match Client::new(cancel) {
-            Ok(client) => client,
+        let (mut client, registry) = match Client::registry(cancel.clone()) {
+            Ok(value) => value,
             Err(WaylandError::Cancelled) => return Ok(()),
             Err(error) => return Err(error),
         };
+        match client.attach_clipboard(registry) {
+            Ok(()) => (),
+            Err(WaylandError::DataControlUnavailable) => {
+                return gnome::monitor(&client.connection, &cancel, ready, availability, changed);
+            }
+            Err(WaylandError::Cancelled) => return Ok(()),
+            Err(error) => return Err(error),
+        }
+        // Data Control sends the existing selection during device setup.
+        // Keep it available for explicit reads, but a capture subscription
+        // must not import content that predates startup or a service restart.
+        let mut notify = include_current;
         MONITOR_READY.store(true, Ordering::Release);
         ready();
         loop {
@@ -835,8 +861,11 @@ impl WaylandClipboardBackend {
                     .lock()
                     .map_err(|_| WaylandError::Disconnected)? = client.state.selection.clone();
                 CURRENT_SEQUENCE.store(client.state.sequence, Ordering::Release);
-                changed(client.state.sequence);
+                if notify {
+                    changed(client.state.sequence, None);
+                }
             }
+            notify = true;
             match client.dispatch_until(
                 Instant::now() + Duration::from_secs(24 * 60 * 60),
                 |state| state.changed,
@@ -1114,7 +1143,7 @@ mod tests {
         assert!(
             matches!(crate::capture::NativeCaptureReader::default().read(request).unwrap(), Some(CaptureData::Text(value)) if value == "synthetic B")
         );
-        let (mut third_cancel, third) = owner(b"   ", true, false);
+        let (_third_cancel, third) = owner(b"   ", true, false);
         rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(second.join().unwrap(), Ok(()));
         assert!(
@@ -1125,8 +1154,22 @@ mod tests {
         stop.write_all(&[1]).unwrap();
         assert_eq!(monitor.join().unwrap(), Ok(()));
         assert!(started.elapsed() < Duration::from_secs(2));
-        third_cancel.write_all(&[1]).unwrap();
+        // A newly started history listener must ignore the already-owned
+        // selection, yet deliver the very first new copy exactly once.
+        let (send, changes) = std::sync::mpsc::channel();
+        let mut listener = crate::capture::subscribe_clipboard(Arc::new(move |change| {
+            send.send(change.sequence).unwrap();
+        })).unwrap();
+        listener.wait_ready(Duration::from_secs(5)).unwrap();
+        let (mut final_cancel, final_owner) = owner(b"first fresh copy", false, false);
+        changes.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(third.join().unwrap(), Ok(()));
+        let snapshot = WaylandClipboardBackend::snapshot().unwrap();
+        assert_eq!(snapshot.receive("text/plain", 1024).unwrap(), b"first fresh copy");
+        listener.stop().unwrap();
+        assert!(changes.try_recv().is_err());
+        final_cancel.write_all(&[1]).unwrap();
+        assert_eq!(final_owner.join().unwrap(), Ok(()));
         assert!(matches!(
             WaylandClipboardBackend::snapshot(),
             Err(WaylandError::EmptySelection)

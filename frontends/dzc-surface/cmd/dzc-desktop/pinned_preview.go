@@ -48,7 +48,7 @@ func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (mater
 	materialChanged = a.BaseTheme != resolved.base || a.Dark != dark
 	old := a.Palette
 	skinChanged = materialChanged || old == nil || !reflect.DeepEqual(old.Tokens, appearance.Tokens) ||
-		p.recipeDigest != resolved.recipeDigest
+		p.recipeDigest != resolved.recipeDigest || a.custom != resolved.custom
 	if appearance.Locale != "" && appearance.Locale != a.Language {
 		a.localize(mainLanguage(appearance.Locale))
 		skinChanged = true
@@ -57,7 +57,7 @@ func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (mater
 		}
 	}
 	a.Palette, a.BaseTheme, a.Background, a.Dark = &appearance, resolved.base, nil, dark
-	a.toolbarKit, p.recipeDigest = resolved.pickerKit, resolved.recipeDigest
+	a.toolbarKit, p.recipeDigest, a.custom = resolved.pickerKit, resolved.recipeDigest, resolved.custom
 	return materialChanged, skinChanged
 }
 

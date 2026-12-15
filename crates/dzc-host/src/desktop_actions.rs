@@ -127,6 +127,7 @@ impl Host {
     ) -> Result<Value, WireErrorCode> {
         let now = crate::router::now_ms()?;
         let selection = self.authorize_clipboard_selection(request.id, Some(request.expected_epoch), false, now)?;
+        let generated = request.derived_text.is_some() || request.image_as_base64 == Some(true) || derived.is_some();
         let mut payload = match derived {
             Some(DerivedText::Ocr) => self.selected_ocr_payload(&selection, now)?,
             operation => {
@@ -139,16 +140,16 @@ impl Host {
         };
         if request.image_as_base64 == Some(true) { payload = image_text(payload)?; }
         if request.with_format == Some(false) { payload = plain(payload); }
-        self.clipboard_offer_snapshot(session, &selection.permit, payload)
+        self.clipboard_offer_snapshot(session, &selection.permit, payload, !generated)
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn clipboard_offer_snapshot(
-        &self, session: &Session, permit: &PrivacyReadPermit, payload: ClipboardPayload,
+        &self, session: &Session, permit: &PrivacyReadPermit, payload: ClipboardPayload, suppress_recapture: bool,
     ) -> Result<Value, WireErrorCode> {
         #[cfg(not(target_os = "linux"))]
         {
-            let _ = (session, permit, payload);
+            let _ = (session, permit, payload, suppress_recapture);
             Err(WireErrorCode::UnsupportedCapability)
         }
         #[cfg(target_os = "linux")]
@@ -156,7 +157,7 @@ impl Host {
             if matches!(payload, ClipboardPayload::Private { .. } | ClipboardPayload::ProtectedFiles { .. }) {
                 return Err(WireErrorCode::SensitiveAccessDenied);
             }
-            let representations = dzc_platform::runtime::foreground_clipboard_representations(payload)
+            let representations = dzc_platform::runtime::foreground_clipboard_representations(payload, suppress_recapture)
                 .map_err(|_| WireErrorCode::Unavailable)?
                 .into_iter().map(|entry| ClipboardRepresentation {
                     mime: entry.mime,
@@ -515,7 +516,7 @@ impl Host {
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         if foreground {
             let payload = self.generated_copy_payload(&body, "DezirClip", now, &permit)?;
-            return self.clipboard_offer_snapshot(session, &permit, payload);
+            return self.clipboard_offer_snapshot(session, &permit, payload, false);
         }
         let ticket = match privacy.capture_ticket(now) {
             Ok(ticket) => Some(ticket),
@@ -984,6 +985,14 @@ mod queue_completion_tests {
         let offer: ClipboardOffer = serde_json::from_slice(&json).unwrap();
         let text = offer.representations.iter().find(|item| item.mime == "text/plain;charset=utf-8").unwrap();
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(&text.data_base64).unwrap(), "HELLO 字".as_bytes());
+
+        let marked = |offer: &ClipboardOffer| offer.representations.iter()
+            .any(|item| item.mime.starts_with("application/x-dezirclip-owned-"));
+        assert!(!marked(&offer), "derived text can be captured as new content");
+        let original = serde_json::from_value(host.foreground_selection_offer(&owner, request.clone(), None).unwrap()).unwrap();
+        let original: SnapshotChunk = serde_json::from_value(read_offer(&owner, original).result.unwrap()).unwrap();
+        let data = base64::engine::general_purpose::STANDARD.decode(original.data_base64).unwrap();
+        assert!(marked(&serde_json::from_slice(&data).unwrap()), "existing history must not trigger a copy echo");
 
         let prior_offer = make_offer();
         let now = crate::router::now_ms().unwrap();

@@ -987,6 +987,11 @@ impl DesktopHost {
                     match event.event {
                         EventKind::EntryAdded|EventKind::EntryUpdated=>{if let Some(id)=event.data.entry_id {emit("clipboard-captured",serde_json::json!({"id":id,"host_instance_id":instance}));}},
                         EventKind::ServiceStateChanged => {
+                            match event.data.status.as_deref() {
+                                Some("clipboard_monitor_active") => emit("clipboard-monitor-changed", true),
+                                Some("clipboard_monitor_inactive") => emit("clipboard-monitor-changed", false),
+                                _ => (),
+                            }
                             if let Some(count) = event.data.status.as_deref().and_then(|s|s.strip_prefix("paste_queue_changed:")).and_then(|n|n.parse::<usize>().ok()) {
                                 emit("paste-queue-changed", count);
                             }

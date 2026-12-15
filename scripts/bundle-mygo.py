@@ -54,6 +54,14 @@ def stage(stage_dir, target, sidecars, native, version, revision):
             if any(info.get(key) != value for key, value in expected.items()):
                 raise ValueError(f'Unexpected {target} {role} build identity')
         shutil.copy2(source, stage_dir / source.name)
+    if target.startswith('linux-'):
+        # Resources only. GNOME registration requires an explicit user action.
+        resources = json.loads((ROOT / 'src-tauri/tauri.linux.conf.json').read_text(encoding='utf-8'))['bundle']['resources']
+        for relative, name in resources.items():
+            if name.startswith('gnome-shell/'):
+                destination = stage_dir / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / 'src-tauri' / relative, destination)
     skills = runpy.run_path(str(ROOT / 'scripts/package-dzc.py'))['skill_files'](ROOT)
     for name, source in skills.items():
         destination = stage_dir / name

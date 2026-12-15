@@ -76,10 +76,21 @@ Both editions run on X11 and native Wayland. Some Wayland features depend on you
 
 | Feature | Wayland requirements |
 | --- | --- |
-| Background capture | Requires Data Control from the compositor. Otherwise, capture manually while DezirClip has focus. |
+| Background capture | Automatic with Data Control. On GNOME Wayland you can enable the optional DezirClip extension. Otherwise use **Save current clipboard** while DezirClip has focus. |
 | Global shortcuts and screenshots | Require the corresponding desktop portals. If the shortcut portal is unavailable, follow the instructions in Settings to bind a desktop command. |
 | Edge docking and half rings | Require Layer Shell support from the compositor. |
 | Quick Paste | Requires a recognizable destination editor. If DezirClip reports that it copied your item, paste it manually. |
+
+**Fedora Workstation and other GNOME desktops** · On GNOME Shell 46–51 you can opt in to recording new copies in the background. The extension can read the clipboard. DezirClip leaves it off by default. Install it for your own account with one of these commands after updating DezirClip.
+
+```sh
+# MyGo Native
+python3 /usr/lib/DezirClip-MyGo/gnome-shell/install.py
+# Tauri
+python3 /usr/lib/DezirClip/gnome-shell/install.py
+```
+
+Sign out and back in, then run `gnome-extensions enable dezirclip@qiyuanhuakai.github.io`. The manual button disappears when monitoring connects. Disabling the extension brings it back. AppImage users need to [register their specific build](./integrations/gnome-shell/README.md).
 
 [Full Wayland compatibility notes](./docs/wayland-experimental.md)
 

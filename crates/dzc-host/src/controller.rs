@@ -12,7 +12,9 @@ fn capture_unavailable_on_wayland(status: &ServiceStatus) -> bool {
 }
 
 fn capture_request_matches(status: &ServiceStatus, no_capture: bool) -> bool {
-    if no_capture { return !status.capture_owner; }
+    // A passive Wayland monitor can start capturing when its provider appears.
+    // Never acknowledge --no-capture for a worker that can wake up later.
+    if no_capture { return !status.capture_owner && status.capture_unavailable_reason.as_deref() == Some("disabled_by_request"); }
     status.capture_owner || capture_unavailable_on_wayland(status)
 }
 

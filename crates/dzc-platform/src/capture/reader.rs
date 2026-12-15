@@ -14,6 +14,8 @@ pub struct NativeCaptureReader {
     metadata: CaptureReadMetadata,
     empty: Option<CaptureSkip>,
     #[cfg(target_os = "linux")]
+    notified_offer: Option<crate::wayland::SelectionSnapshot>,
+    #[cfg(target_os = "linux")]
     wayland_selection: Option<crate::wayland::SelectionSnapshot>,
     #[cfg(target_os = "linux")]
     wayland_preflight_empty: bool,
@@ -232,6 +234,11 @@ pub fn decode_foreground_clipboard(
 }
 
 impl NativeCaptureReader {
+    #[cfg(target_os = "linux")]
+    pub(super) fn for_offer(offer: crate::wayland::SelectionSnapshot) -> Self {
+        Self { notified_offer: Some(offer), ..Self::default() }
+    }
+
     /// Windows notifications carry the actual clipboard sequence. Linux native
     /// adapters freeze their own selection snapshot instead of this counter.
     pub fn for_notification(sequence: u32) -> Self {
@@ -446,7 +453,8 @@ impl CaptureReader for NativeCaptureReader {
         }
         self.wayland_selection = None;
         self.wayland_preflight_empty = false;
-        let snapshot = match crate::wayland::WaylandClipboardBackend::snapshot() {
+        let snapshot = match self.notified_offer.take().map(Ok)
+            .unwrap_or_else(crate::wayland::WaylandClipboardBackend::snapshot) {
             Ok(snapshot) => snapshot,
             Err(crate::wayland::WaylandError::EmptySelection) => {
                 self.wayland_preflight_empty = true;

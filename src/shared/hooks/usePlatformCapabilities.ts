@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { invoke } from "../lib/desktopInvoke";
+
+// Data Control is probed once. The optional Shell listener can change while the view is open.
+export const ClipboardMonitorContext = createContext(false);
 
 export interface RuntimeCapability {
   availability: { status: "available" | "unsupported"; reason?: string };

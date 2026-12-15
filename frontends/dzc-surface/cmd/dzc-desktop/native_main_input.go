@@ -192,7 +192,7 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	}
 	result := previewAppearance{
 		BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
-		toolbarKit: n.portableThemeKit(),
+		toolbarKit: n.portableThemeKit(), custom: n.importedTheme != nil,
 	}
 	result.localize(n.language())
 	return result

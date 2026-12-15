@@ -31,11 +31,25 @@ pub(crate) use listener::probe_wayland_monitor;
 pub use reader::NativeCaptureReader;
 #[cfg(target_os = "linux")]
 pub use reader::decode_foreground_clipboard;
-pub use subscription::{subscribe_clipboard, ClipboardSubscription};
+pub use subscription::{subscribe_clipboard, subscribe_clipboard_with_status, ClipboardSubscription};
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone)]
 pub struct ClipboardChange {
     pub sequence: u32,
+    // Only the notification consumer may read an extension offer. Do not
+    // expose it to unrelated on-demand clipboard readers or writers.
+    #[cfg(target_os = "linux")]
+    selection: Option<crate::wayland::SelectionSnapshot>,
+}
+
+impl ClipboardChange {
+    pub fn into_reader(self) -> NativeCaptureReader {
+        #[cfg(target_os = "linux")]
+        if let Some(selection) = self.selection {
+            return NativeCaptureReader::for_offer(selection);
+        }
+        NativeCaptureReader::for_notification(self.sequence)
+    }
 }
 
 /// Only suppress an explicit local copy echo; this never reads clipboard data.

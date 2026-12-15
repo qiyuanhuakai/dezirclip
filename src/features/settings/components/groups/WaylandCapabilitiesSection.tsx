@@ -1,8 +1,10 @@
-import { usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
+import { useContext } from "react";
+import { ClipboardMonitorContext, usePlatformCapabilities, waylandScreenshotHint } from "../../../../shared/hooks/usePlatformCapabilities";
 import "@deziro/ui-react/styles/capability-status.css";
 
 export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => string }) {
   const { report, failed, foregroundClipboard } = usePlatformCapabilities();
+  const monitoring = useContext(ClipboardMonitorContext);
   if (!report?.native_wayland && !failed) return null;
   const backend = report?.wayland?.connection;
   const canWrite = report?.write.availability.status === "available";
@@ -10,7 +12,8 @@ export default function WaylandCapabilitiesSection({ t }: { t: (key: string) => 
     ? "wayland_data_control_access"
     : foregroundClipboard ? "wayland_foreground_access" : "wayland_unavailable";
   const clipboardReason = report?.read.availability.reason;
-  const clipboardNote = clipboardReason === "extension_unavailable" ? "wayland_data_control_missing"
+  const clipboardNote = foregroundClipboard && monitoring ? "wayland_gnome_capture"
+    : clipboardReason === "extension_unavailable" ? "wayland_data_control_missing"
     : clipboardReason === "permission_denied" ? "wayland_data_control_denied"
     : clipboardReason === "disabled_by_configuration" ? "wayland_data_control_disabled" : null;
   const inputAdapterMissing = report?.auto_paste.availability.reason === "adapter_unavailable";

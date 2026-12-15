@@ -96,6 +96,8 @@ func (n *nativeMain) drawWindow() {
 				radius = float32(tokens.Radius)
 			}
 			glass := windowappearance.SystemGlass(appearance.base)
+			waylandTint := platform.NativeWayland() && n.importedTheme == nil &&
+				(appearance.base == "mica" || appearance.base == "acrylic")
 			hasMaterial := glass || preset.SurfaceTint() != ""
 			if glass {
 				ui.Effect(func() {
@@ -113,6 +115,9 @@ func (n *nativeMain) drawWindow() {
 				}
 				if n.windows11 && state.bitmap == nil {
 					return preset.SystemBackdropBackground(state.opacity)
+				}
+				if waylandTint && state.bitmap == nil {
+					return preset.WindowBackground(100).Alpha(waylandMaterialAlpha(appearance.base, state.opacity))
 				}
 				return preset.WindowBackground(state.opacity)
 			})
@@ -364,6 +369,7 @@ func (n *nativeMain) historyView(c *ui.Context, toolbar *patterns.Toolbar, width
 	ui.Show(func() bool { value := state.Get(); return value.canImport && !value.private }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8)).Children(func() {
 			n.mainInputs().Button(c, controls.CommandOptions{Label: n.text("wayland_import_clipboard")}).
+				Tooltip(n.text("wayland_import_clipboard_hint")).
 				Disabled(func() bool { value := state.Get(); return value.importBusy || !value.connected }).
 				OnClick(n.viewAction(n.importForegroundClipboard))
 		})

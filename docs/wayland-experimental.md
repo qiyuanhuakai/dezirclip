@@ -6,7 +6,7 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 
 | 功能 | 限制来源 | DezirClip 当前行为 |
 | --- | --- | --- |
-| 后台监听与读写剪贴板 | 核心 Wayland 剪贴板接口受窗口焦点限制。后台访问依赖合成器提供并允许 Data Control。 | 两端已接入 ext 和 wlr Data Control。没有扩展时，可在获得焦点的主窗口保存当前剪贴板，也可从窗口复制。 [核心剪贴板协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) |
+| 后台记录与读写剪贴板 | [核心 Wayland 协议](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_data_device) 按键盘焦点交付剪贴板。 | 两端优先使用 ext 或 wlr Data Control。GNOME 用户可[启用扩展](#gnome-扩展)自动记录新复制的内容。缺少后台写入时，仍可在前台窗口复制。 |
 | 自动识别剪贴板来源及应用图标 | 当前使用的 Data Control 协议提供 MIME 及内容，未公开所有者的应用身份。前台窗口身份也不能代表剪贴板所有者。 | 两端对原生 Wayland 捕获不猜测来源。无法据此自动补应用图标或执行按来源应用匹配的规则。 [ext Data Control](https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/staging/ext-data-control/ext-data-control-v1.xml) |
 | 快捷键在其他应用前台时生效 | 取决于桌面的 GlobalShortcuts 门户及实际批准的键盘绑定。 | 两端已接入该门户。桌面没有开放或授权绑定时，可以用对应的启动命令绑定系统快捷键。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
 | 隐私会话快捷键 | Wayland 下需要桌面提供 GlobalShortcuts 门户，并授权相应的键盘绑定。 | 两端可在隐私设置中录入首选组合键，启动后台后恢复已保存的绑定。门户不可用或未授权时，仍可在系统快捷键里绑定 `--toggle-privacy`。Windows 和 X11 继续由 Host 注册。 [GlobalShortcuts 门户](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html) |
@@ -18,6 +18,30 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 
 两端的「关于 → 构建详情」展示当前会话的剪贴板访问方式。缺少 Data Control、桌面拒绝访问和应用配置禁用会分别提示。来源身份的协议限制与未接入 RemoteDesktop 输入的说明各自显示。命令 `dzc capabilities --json` 对这两项分别返回 `protocol_limit` 和 `adapter_unavailable`。
 
+## GNOME 扩展
+
+Fedora Workstation 等使用 GNOME Wayland 的桌面通常不提供 Data Control。MyGo Native 和 Tauri 共用同一个可选扩展。扩展有权读取剪贴板，默认不安装、不启用。请先安装带有此功能的 DezirClip。单独安装扩展无法为旧版应用增加接收功能。
+
+1. 使用当前桌面账户，按版本任选一条命令安装。MyGo Native 使用 `python3 /usr/lib/DezirClip-MyGo/gnome-shell/install.py`，Tauri 使用 `python3 /usr/lib/DezirClip/gnome-shell/install.py`。也可以用 `gnome-extensions install dezirclip@qiyuanhuakai.github.io.shell-extension.zip` 安装已经打包的扩展。更新已安装的扩展时加 `--force`。
+2. 注销 GNOME 桌面并重新登录，执行 `gnome-extensions enable dezirclip@qiyuanhuakai.github.io`。若全局停用了用户扩展，请在系统「扩展」应用中检查开关。
+3. 在另一应用中复制一段新文本。「保存当前剪贴板」会在连接成功后隐藏，可在「设置 → 关于」查看后台记录状态。已在剪贴板中的内容不会在启用时补录。
+4. 用 `gnome-extensions disable dezirclip@qiyuanhuakai.github.io` 停用，手动按钮会恢复。需要移除时执行 `gnome-extensions uninstall dezirclip@qiyuanhuakai.github.io`。启用和停用都无需重启 DezirClip。
+
+**AppImage** 的挂载目录每次会变。请在空目录中解包自己信任的版本，用其自带的安装程序登记该版本的可执行文件摘要。更换 AppImage 后，重新登记、注销并登录。下面以 MyGo Native 为例，Tauri 的目录名改为 `DezirClip`。
+
+```sh
+/path/to/DezirClip-MyGo.AppImage --appimage-extract
+python3 squashfs-root/usr/lib/DezirClip-MyGo/gnome-shell/install.py --appdir squashfs-root --force
+```
+
+扩展只监听 CLIPBOARD，忽略 PRIMARY、带密码提示的格式及 Mutter 在来源退出后重新提供的副本。扩展不保存历史。它只向当前会话已核验的 DezirClip 后端发送类型和变化序号，正文按需通过匿名文件描述符传递。系统锁屏、扩展停用或后端退出时断开监听。DezirClip 的隐私会话、内容过滤、文件及富文本开关仍生效。扩展不提供后台写入、来源应用识别、全局热键或自动输入权限。
+
+已配置环境变量 `DEZIRCLIP_WAYLAND_SEAT`、合成器拒绝访问，或显式禁用监听时，程序不会改走 GNOME 扩展。若需保留扩展并单独禁用该适配器，可在启动后端前把 `gnome_clipboard` 加入 `DEZIRCLIP_DISABLE_LINUX_SERVICES`。`dzc service status --json` 中的 `capture_owner` 反映后端实际监听状态，`dzc capabilities --json` 描述命令自身探测到的桌面能力。
+
+## 透明度
+
+主窗口背景与预览透明度分别保存。升级时若从未单独保存过预览值，沿用升级前实际显示的值作为初始值。原生 Wayland 使用云母或亚克力且没有系统背板时，默认 65% 对应的底色不透明度分别约为 94% 和 87%，两个滑块仍可独立调至 0% 或 100%。自定义背景保留原来的透明度规则。
+
 ## 后端与所有权
 
 `dzc_platform::wayland::WaylandClipboardBackend` 首先连接实际会话、枚举 registry，再优先绑定 `ext_data_control_manager_v1` v1；只有缺少该接口时才绑定 `zwlr_data_control_manager_v1`（最高 v2，CLIPBOARD 也支持 v1）。不使用需要 Surface 焦点的 `wl_data_device` 作为后台降级。
@@ -26,7 +50,7 @@ Wayland 剪贴板后端与窗口 Surface 是独立能力。后端使用原生 Un
 
 `permission=data_device_negotiated` 表示本次创建 data device 和往返已经成功，不保证权限永久有效。设备 `finished`、选中 seat/manager 被移除、断线或协议错误会结束监听。连接失败、缺协议、无 seat 和权限撤销分别返回稳定错误，不回退到 XWayland，也不包含正文或环境变量原文。
 
-后端只处理 CLIPBOARD。每次 selection 保留其原生 offer 和 MIME 清单，读请求始终使用同一个 offer，不在不同 owner 之间拼接正文。监听只向适配层传递递增序号；需要的正文由捕获读取器按需获取。KDE `x-kde-passwordManagerHint` 可以先独立读取，最多64字节；没有该 MIME 与读取失败是不同状态。
+后端只处理 CLIPBOARD。每次 selection 保留其原生 offer 和 MIME 清单，读请求始终使用同一个 offer，不在不同 owner 之间拼接正文。Data Control 监听向适配层传递递增序号；需要的正文由捕获读取器按需获取。KDE `x-kde-passwordManagerHint` 可以先独立读取，最多64字节；没有该 MIME 与读取失败是不同状态。
 
 传输使用有界 pipe、非阻塞 I/O 和三秒上限；单次读取/写入总预算64MiB，最多128个 MIME，每个 MIME 名最多256字节。来源未应答、超时、超限和不支持的 MIME 均明确拒绝。写入就绪回调在合成器处理 `set_selection` 的往返之后执行；供数循环持续到所有权被替换、显式取消或连接断开，调用返回不代表可以立即销毁 selection owner。
 
@@ -76,9 +100,9 @@ MyGo 在 Wayland 会话中按配置和显示连接复用同一驻留进程。再
 
 MyGo 在原生 Wayland 中的普通冷启动也会打开主窗口，即使配置中启用了静默启动，且系统已注册可用的全局快捷键。
 
-在缺少 Data Control 的 GNOME 46 原生 Wayland 会话中，Tauri 和 MyGo 都可正常启动、查看已有记录、打开设置和切换隐私模式。监听线程回收后，Host 继续提供历史和设置，状态报告 `native_listener_unavailable`。Sway 的原生监听仍能把独立客户端复制的内容写入历史。显式 `--no-capture` 仍报告 `disabled_by_request`，更新或迁移时会保留这个设置。
+在缺少 Data Control 的 GNOME 46 原生 Wayland 会话中，Tauri 和 MyGo 都可正常启动、查看已有记录、打开设置和切换隐私模式。未启用 GNOME 扩展时，Host 等待扩展连接并继续提供历史和设置，状态报告 `native_listener_unavailable`。Sway 的原生监听仍能把独立客户端复制的内容写入历史。显式 `--no-capture` 仍报告 `disabled_by_request`，更新或迁移时会保留这个设置。
 
-缺少 Data Control 时，用户可以在获得焦点的主窗口点击「保存当前剪贴板」。两端沿用历史捕获和隐私设置，支持文本、HTML、图像和本地文件。检测到剪贴板所有者变化或主窗口失去焦点时，会放弃本次结果。带 KDE 保护格式的内容在请求正文前跳过，隐私会话不提供此入口。保存不会改写系统剪贴板。历史来源显示为 Wayland，此入口无法识别实际的来源应用，按应用匹配的隐私规则无法据此识别来源。
+没有可用后台监听且未显式禁用记录时，用户可以在获得焦点的主窗口点击「保存当前剪贴板」。两端沿用历史捕获和隐私设置，支持文本、HTML、图像和本地文件。检测到剪贴板所有者变化或主窗口失去焦点时，会放弃本次结果。带 KDE 保护格式的内容在请求正文前跳过，隐私会话不提供此入口。保存不会改写系统剪贴板。历史来源显示为 Wayland，此入口无法识别实际的来源应用，按应用匹配的隐私规则无法据此识别来源。
 
 同一 GNOME 环境中，使用 Linux 安装包内的应用菜单入口验证了首次启动、主窗口隐藏后唤回、空闲回收后重新打开，键盘焦点都进入主窗口。MyGo 让 GTK 使用安装包的 `StartupWMClass`，GNOME 将从命令行打开及唤回的窗口都归入 `DezirClip-MyGo.desktop`。
 
@@ -137,6 +161,20 @@ Wayland 快速粘贴可直接插入文字，也可通过原生剪贴板交付。
 在 CachyOS 的 KWin 6.8.3 虚拟桌面中禁用 XWayland，使用 xdg-desktop-portal 1.22.1 和 KDE 后端实际批准两端的绑定。通过 KDE 的快捷键服务触发已绑定的操作，两端均能从后台打开、隐藏、再次打开主界面，并以原生 Wayland 浮层显示快贴面板。自动粘贴和跨应用焦点恢复仍有合成器限制。
 
 能力查询不读取正文；GUI 每个 WebView 只发起一次查询，探测失败时交互保持禁用并提示重新打开窗口。`is_finished()` 只表示监听 worker 已结束；释放捕获所有权仍必须等 `stop()` join 确认。
+
+## 主流桌面后台记录验证
+
+以下为隔离会话的实测范围。其他桌面能力仍取决于实际协议及系统授权。
+
+| 桌面 / 合成器 | 后台记录路径 | 验证内容 |
+| --- | --- | --- |
+| GNOME Shell 46、48、50、51 | 主动启用扩展 | 启用、停用、服务重启、隐私会话、显式关闭、文本、HTML、本地文件、PNG、保护格式和 PRIMARY |
+| Fedora 44、45 的 GNOME | MyGo Native 主窗口 | 外部应用复制后自动入库，停用后用鼠标点手动保存，只入库一次 |
+| Fedora 45 的 GNOME | Tauri 主窗口 | 同样的自动记录与手动保存流程 |
+| KWin、Hyprland、niri、labwc、COSMIC | ext-data-control v1 | 自动记录、隐私会话、忽略 PRIMARY、恢复记录 |
+| Sway | wlr-data-control v2 | 同上，另验两端窗口和快捷操作 |
+
+扩展测试方法见 [GNOME 集成说明](../integrations/gnome-shell/README.md)。GNOME Shell 47 和 49 列入兼容范围，未单独实测。
 
 ## 原生协议验收
 

@@ -23,11 +23,13 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
   const scoped = mode !== undefined && isBuiltinTheme(theme);
   const label = clipboardImport ? t("wayland_import_clipboard") : "";
 
+  const hint = clipboardImport ? t("wayland_import_clipboard_hint") : undefined;
+
   if (!scoped) {
     return <>
       <PrivacyStatusBanner t={t} />
       {clipboardImport && <div className="clipboard-import-bar">
-        <button type="button" className="btn-icon" disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>
+        <button type="button" className="btn-icon" title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>
           {label}
         </button>
         <span role="status">{clipboardImport.notice}</span>
@@ -44,6 +46,6 @@ export default function MainStatusBars({ t, theme, mode, fontMain, surfaceOpacit
     data-action-theme={theme} data-action-mode={mode} style={style}>
     <PrivacyStatusBanner t={t} scoped />
     {clipboardImport && <StatusActions variant="message" className="main-clipboard-import" status={clipboardImport.notice}
-      leading={<Button disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>} />}
+      leading={<Button title={hint} disabled={clipboardImport.disabled} onClick={clipboardImport.onSave}>{label}</Button>} />}
   </div>;
 }

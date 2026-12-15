@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../integrations/gnome-shell/install.py": "gnome-shell/install.py",
+      "../integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io/metadata.json": "gnome-shell/dezirclip@qiyuanhuakai.github.io/metadata.json",
+      "../integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io/extension.js": "gnome-shell/dezirclip@qiyuanhuakai.github.io/extension.js"
+    }
+  }
+}

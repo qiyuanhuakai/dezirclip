@@ -278,6 +278,18 @@ func TestNativeClipboardSettingsKeepSequentialControlsTogether(t *testing.T) {
 				t.Fatalf("Wayland build details omitted %q", text)
 			}
 		}
+		about.clipboardMonitoring = true
+		about.syncNativeView()
+		details.Frame()
+		if !details.HasText(n.text("wayland_gnome_capture")) || details.HasText(n.text("wayland_data_control_missing")) {
+			t.Fatal("GNOME capture must update without reopening settings")
+		}
+		about.clipboardMonitoring = false
+		about.syncNativeView()
+		details.Frame()
+		if details.HasText(n.text("wayland_gnome_capture")) || !details.HasText(n.text("wayland_data_control_missing")) {
+			t.Fatal("disabling the GNOME extension must restore the foreground-only hint")
+		}
 		n.settingsSection = "tools"
 		for _, row := range []struct{ reason, hint string }{
 			{"extension_unavailable", "wayland_screenshot_unavailable"},
@@ -867,6 +879,9 @@ func TestNativeWindowsBackdropTint(t *testing.T) {
 }
 
 func TestNativeMainShellOpacity(t *testing.T) {
+	t.Setenv("XDG_SESSION_TYPE", "x11")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
 	for _, name := range []string{"retro", "mica", "acrylic", "liquid-glass", "macos", "scifi"} {
 		customizable := name == "mica" || name == "acrylic" || name == "liquid-glass"
 		for _, mode := range []string{"light", "dark"} {

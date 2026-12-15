@@ -74,10 +74,21 @@ DezirClip 是一款本地剪贴板管理器。Windows 和 Linux 提供 **MyGo Na
 
 | 功能 | Wayland 所需支持 |
 | --- | --- |
-| 后台记录剪贴板 | 合成器提供 Data Control。缺少时可在 DezirClip 获得焦点后使用手动记录。 |
+| 后台记录剪贴板 | 支持 Data Control 的桌面会自动记录。GNOME 可选装 DezirClip 扩展。没有后台监听时，可在主窗口获得焦点后点击「保存当前剪贴板」。 |
 | 全局快捷键与截图 | 桌面提供相应门户。快捷键门户不可用时，可按设置页提示绑定桌面自定义命令。 |
 | 屏幕边缘贴靠与双环半环 | 合成器提供 Layer Shell。 |
 | 快速粘贴 | 需要能识别原输入框。无法自动送入时，按复制提示手动粘贴。 |
+
+**Fedora Workstation 等 GNOME 桌面**可在 GNOME Shell 46–51 上启用后台记录。扩展具有读取剪贴板的权限，默认关闭。更新 DezirClip 后，按所用版本选择一条命令，为当前用户安装扩展。
+
+```sh
+# MyGo Native
+python3 /usr/lib/DezirClip-MyGo/gnome-shell/install.py
+# Tauri
+python3 /usr/lib/DezirClip/gnome-shell/install.py
+```
+
+注销桌面并重新登录，再执行 `gnome-extensions enable dezirclip@qiyuanhuakai.github.io`。连接成功后，「保存当前剪贴板」会自动隐藏。关闭扩展后，按钮会恢复。AppImage 用户需先[登记当前版本](./docs/wayland-experimental.md#gnome-扩展)。
 
 [完整 Wayland 兼容性说明](./docs/wayland-experimental.md)
 

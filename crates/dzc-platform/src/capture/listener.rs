@@ -49,6 +49,9 @@ pub(crate) fn probe_wayland_monitor(
     {
         return Err("ClipboardMonitorDisabled".into());
     }
+    if crate::wayland::WaylandClipboardBackend::gnome_active() {
+        return Ok("gnome-shell-extension");
+    }
     probe()
         .map(|status| status.protocol.backend_name())
         .map_err(|error| error.to_string())
@@ -64,6 +67,8 @@ pub fn listen_clipboard(callback: Callback) {
             if let Err(error) = monitor.run(Box::new(move |change| {
                 callback(ClipboardChange {
                     sequence: change.sequence as u32,
+                    #[cfg(target_os = "linux")]
+                    selection: None,
                 })
             })) {
                 eprintln!("[clipboard-listener] {error}");
@@ -76,6 +81,7 @@ pub fn run_clipboard_monitor(callback: Callback) -> Result<(), String> {
     run_controlled(
         callback,
         Arc::new(super::subscription::Control::default()),
+        |_| {},
         || {},
     )
 }
@@ -83,6 +89,7 @@ pub fn run_clipboard_monitor(callback: Callback) -> Result<(), String> {
 pub(super) fn run_controlled(
     callback: Callback,
     control: Arc<super::subscription::Control>,
+    availability: impl Fn(bool),
     ready: impl FnOnce(),
 ) -> Result<(), String> {
     #[cfg(target_os = "linux")]
@@ -96,9 +103,10 @@ pub(super) fn run_controlled(
                 .map_err(|_| "ClipboardCancellationFailed".to_owned())
         }))?;
         if crate::wayland::requested() {
-            crate::wayland::WaylandClipboardBackend::monitor_ready(cancel, ready, |sequence| {
+            crate::wayland::WaylandClipboardBackend::monitor_ready(cancel, false, ready, availability, |sequence, selection| {
                 callback(ClipboardChange {
                     sequence: sequence as u32,
+                    selection,
                 })
             })
             .map_err(|error| error.to_string())
@@ -108,6 +116,7 @@ pub(super) fn run_controlled(
     }
     #[cfg(target_os = "windows")]
     unsafe {
+        let _ = availability;
         let window = create_listener_window()?;
         let pointer = Box::into_raw(Box::new(callback));
         SetWindowLongPtrW(window, GWLP_USERDATA, pointer as isize);

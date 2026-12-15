@@ -36,7 +36,7 @@ import { useClipboardActions } from "./shared/hooks/useClipboardActions";
 import { useWindowPinnedListener } from "./shared/hooks/useWindowPinnedListener";
 import { useCustomBackground } from "./shared/hooks/useCustomBackground";
 import { useDragDegradation } from "./shared/hooks/useDragDegradation";
-import { usePlatformCapabilities } from "./shared/hooks/usePlatformCapabilities";
+import { ClipboardMonitorContext, usePlatformCapabilities } from "./shared/hooks/usePlatformCapabilities";
 import { useToastListener } from "./shared/hooks/useToastListener";
 import { usePasteQueueFeedback } from "./shared/hooks/usePasteQueueFeedback";
 import { useAppBootstrap } from "./shared/hooks/useAppBootstrap";
@@ -92,7 +92,7 @@ function activateEditableControl(event: PointerEvent<HTMLElement>) {
 const App = () => {
   const privacyState = usePrivacySession();
   const { foregroundClipboard } = usePlatformCapabilities();
-  const [clipboardImportAvailable, setClipboardImportAvailable] = useState(false);
+  const [clipboardMonitor, setClipboardMonitor] = useState<"manual" | "automatic" | null>(null);
   const [clipboardImporter] = useState(createForegroundClipboardImport);
   const [clipboardImport, setClipboardImport] = useState(idleClipboardImport);
   useEffect(() => {
@@ -110,10 +110,22 @@ const App = () => {
   useEffect(() => {
     if (import.meta.env.MODE === "mygo" || !foregroundClipboard || privacyState.phase !== "ready") return;
     let active = true;
-    void invoke<ServiceStatus>("get_clipboard_host_status").then(status => {
-      if (active) setClipboardImportAvailable(status.capture_unavailable_reason === "native_listener_unavailable");
-    }).catch(() => { if (active) setClipboardImportAvailable(false); });
-    return () => { active = false; };
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void invoke<ServiceStatus>("get_clipboard_host_status").then(status => {
+        if (active && request === revision) {
+          setClipboardMonitor(status.capture_owner ? "automatic"
+            : status.capture_unavailable_reason === "native_listener_unavailable" ? "manual" : null);
+        }
+      }).catch(() => { if (active && request === revision) setClipboardMonitor(null); });
+    };
+    const unlisten = listen("clipboard-monitor-changed", refresh).catch(() => undefined);
+    void unlisten.then(() => { if (active) refresh(); });
+    return () => {
+      active = false;
+      void unlisten.then(off => off?.());
+    };
   }, [foregroundClipboard, privacyState.phase]);
   const { preferences: previewPreferences } = usePreviewPreferences();
   const appState = useAppState();
@@ -852,7 +864,7 @@ const App = () => {
     <div className="app-container" {...notices.container} onPointerDownCapture={activateEditableControl}>
       <AppHeader {...appHeaderProps} />
       <MainStatusBars t={t} theme={theme} mode={appHeaderProps.appearance?.mode} fontMain={fontMain} surfaceOpacity={surfaceOpacity}
-        clipboardImport={clipboardImportAvailable && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active
+        clipboardImport={clipboardMonitor === "manual" && historyViewActive && !mainResumePending && !privacyState.snapshot?.session.active
           ? { notice: clipboardImport.notice ? t(clipboardImport.notice) : "",
             disabled: clipboardImport.pending || privacyState.pending, onSave: importClipboard }
           : undefined} />
@@ -868,7 +880,9 @@ const App = () => {
               ? <ThemeRoot className="main-resume-status" theme={dialogRecipe}>{resumeStatus}</ThemeRoot>
               : <div className="main-resume-status empty-state">{resumeStatus}</div>)}
             <div className="main-resume-page" aria-hidden={mainResumePending} inert={mainResumePending}>
-              <AppMainContent {...appMainContentProps} />
+              <ClipboardMonitorContext value={clipboardMonitor === "automatic"}>
+                <AppMainContent {...appMainContentProps} />
+              </ClipboardMonitorContext>
             </div>
           </div>
         </main>
