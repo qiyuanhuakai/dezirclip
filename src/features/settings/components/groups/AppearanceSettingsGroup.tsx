@@ -3,7 +3,6 @@ import { SettingsField, SettingsToggleField } from "../SettingsFields";
 import { Slider } from "@deziro/ui-react/controls";
 import { ChoiceButtons } from "@deziro/ui-react/patterns";
 import { SettingHelp } from "../SettingHelp";
-import NativeFeatureBoundary from "../NativeFeatureBoundary";
 import type { ComponentType, ReactNode } from "react";
 import { invoke } from "../../../../shared/lib/desktopInvoke";
 import { open, message } from "../../../../shared/desktop/dialog";
@@ -369,7 +368,6 @@ const AppearanceSettingsGroup = ({
                         )}
                     </BackgroundSetting>
 
-                    <NativeFeatureBoundary t={t}>
                     <SettingsField stacked>
                         <div className="settings-range-header">
                             <span className="item-label">{t('surface_opacity') || '界面底板透明度'}</span>
@@ -389,7 +387,6 @@ const AppearanceSettingsGroup = ({
                         />
 
                     </SettingsField>
-                    </NativeFeatureBoundary>
                 </>
             )}
         </SettingsSectionCard>
