@@ -1132,7 +1132,7 @@ fn summary_query(query: HistoryPageParams) -> api::SummaryQuery {
 }
 pub(crate) fn summary(entry: api::EntrySummary) -> EntrySummary {
     EntrySummary { id: entry.id, kind: entry.kind, preview: entry.preview, tags: entry.tags, pinned: entry.pinned,
-        timestamp: entry.timestamp, source_app: entry.source_app, privacy_visibility: "ordinary".into() }
+        timestamp: entry.timestamp, source_app: crate::desktop::history_source(entry.source_app, None), privacy_visibility: "ordinary".into() }
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]

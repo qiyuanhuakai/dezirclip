@@ -90,13 +90,22 @@ fn value<T: Serialize>(schema: &str, result: T) -> Result<Value, WireErrorCode> 
     dzc_protocol::wire::validate(schema, &result).map_err(|_| WireErrorCode::Internal)?;
     Ok(result)
 }
-pub(crate) fn entry(mut entry: api::ClipboardEntry, compact: bool) -> DesktopEntry {
-    // Earlier Mac builds stored the frontmost application with its bundle ID.
-    // Mask that guess for all desktop surfaces without rewriting history.
-    #[cfg(target_os = "macos")]
-    if entry.source_app_path.is_some() || (entry.source_app != "Manual" && !dzc_platform::apps::is_builtin_source(&entry.source_app)) {
-        entry.source_app.clear();
+// Older Mac builds guessed the writer from the frontmost application. Apply
+// the same filter to full desktop entries and the summaries used by both
+// quick-paste layouts, without rewriting the saved record.
+pub(crate) fn history_source(label: String, app_path: Option<&str>) -> String {
+    if cfg!(target_os = "macos") && !mac_source_is_local(&label, app_path) {
+        return String::new();
     }
+    label
+}
+
+fn mac_source_is_local(label: &str, app_path: Option<&str>) -> bool {
+    app_path.is_none() && (label == "Manual" || dzc_platform::apps::is_builtin_source(label))
+}
+
+pub(crate) fn entry(mut entry: api::ClipboardEntry, compact: bool) -> DesktopEntry {
+    let source = history_source(entry.source_app, entry.source_app_path.as_deref());
     if compact {
         if matches!(entry.content_type.as_str(), "text" | "code" | "url" | "rich_text") {
             entry.content = entry.content.chars().take(2000).collect();
@@ -111,7 +120,7 @@ pub(crate) fn entry(mut entry: api::ClipboardEntry, compact: bool) -> DesktopEnt
         entry.ocr_text = None;
     }
     DesktopEntry { id: entry.id, content_type: entry.content_type, content: entry.content, html_content: entry.html_content,
-        source_app: entry.source_app.chars().take(256).collect(), timestamp: entry.timestamp, preview: entry.preview,
+        source_app: source.chars().take(256).collect(), timestamp: entry.timestamp, preview: entry.preview,
         is_pinned: entry.is_pinned, tags: entry.tags, use_count: i64::from(entry.use_count), is_external: false,
         pinned_order: entry.pinned_order, file_preview_exists: entry.file_preview_exists, content_kinds: entry.content_kinds,
         ocr_text: entry.ocr_text, ocr_status: entry.ocr_status }
@@ -328,6 +337,28 @@ impl Host {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mac_history_source_is_consistent_in_desktop_and_quick_paste() {
+        assert!(mac_source_is_local("Manual", None));
+        assert!(mac_source_is_local("DezirClip Screenshot", None));
+        assert!(!mac_source_is_local("Manual", Some("com.example.writer")));
+        assert!(!mac_source_is_local("Previous frontmost app", None));
+        let old = "Previous frontmost app";
+        let record = serde_json::from_value(serde_json::json!({
+            "id": 4, "content_type": "text", "content": "sample", "preview": "sample",
+            "source_app": old, "source_app_path": "com.example.writer", "timestamp": 1,
+            "is_pinned": false, "tags": []
+        })).unwrap();
+        let quick = crate::router::summary(api::EntrySummary {
+            id: 4, kind: "text".into(), preview: None, tags: vec![], pinned: false,
+            timestamp: 1, source_app: old.into(),
+        });
+        let expected = if cfg!(target_os = "macos") { "" } else { old };
+        assert_eq!(entry(record, true).source_app, expected);
+        assert_eq!(quick.source_app, expected);
+    }
+
     fn session(host:&Host,role:ClientRole,granted:bool)->Session {
         let grant=granted.then(||host.grants().issue_control(role).unwrap());
         host.hello(HelloParams{protocol_version:dzc_protocol::wire::VERSION,client_version:"synthetic".into(),client_role:role,
