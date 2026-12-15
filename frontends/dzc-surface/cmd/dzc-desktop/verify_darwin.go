@@ -92,15 +92,20 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		n.editQuery(false)
 	})
 	var selected int64
+	var capturedSource string
 	if err := wait("visible history card", func() bool {
 		entry := row()
 		if entry.Id == 0 || n.history.Count() != 1 || n.mutating || n.history.Reading() || n.list.List == nil {
 			return false
 		}
 		selected = entry.Id
+		capturedSource = entry.SourceApp
 		return n.list.List.Bounds().H > 25 && n.list.List.ContentHeight() > 10
 	}); err != nil {
 		return err
+	}
+	if capturedSource != "" {
+		return fmt.Errorf("attributed a pasteboard capture to an unverified application")
 	}
 	// Select a real, disposable editor after the history is already visible.
 	// The editor only records changes to its own document, never key events.
@@ -320,6 +325,9 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		return err
 	}
 	state = current.State
+	if err := verifyDarwinTagDisclosure(ctx, n, state, wait, activateEditor); err != nil {
+		return err
+	}
 	for _, action := range []string{"installed-apps", "default-apps"} {
 		raw, err := client.PackageTool(ctx, action)
 		if err != nil || len(raw) <= 2 {
@@ -399,6 +407,59 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	mygo.RunOnMain(desktop.actions[mainShortcutSetting])
 	return wait("shortcut creates a fresh window on the same Host", func() bool {
 		return desktop.nativeMain != nil && desktop.nativeMain != n && desktop.window.IsVisible() && desktop.history.State().ServiceInstanceId == state.ServiceInstanceId && desktop.history.Count() > 0 && desktop.resume == 0
+	})
+}
+
+func verifyDarwinTagDisclosure(ctx context.Context, n *nativeMain, state protocol.RuntimeState, wait func(string, func() bool) error, activateEditor func() bool) error {
+	const tag = "macOS reveal check"
+	const text = "Synthetic protected tag entry"
+	id, err := n.library.AddManual(ctx, text, protocol.ManualEntryParams{
+		ContentType: "text", Tags: []string{tag, "sensitive"},
+		ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+	})
+	if err != nil {
+		return fmt.Errorf("seed protected tag entry: %w", err)
+	}
+	if err := wait("protected entry in history", func() bool {
+		return n.session != nil && !n.history.Reading() && n.history.Count() > 0 && n.history.IDAt(0) == id
+	}); err != nil {
+		return err
+	}
+	mygo.RunOnMain(n.viewAction(func() {
+		n.openTagLibrary()
+		if n.tagLibrary != nil {
+			n.chooseLibraryTag(n.tagLibrary, tag)
+		}
+	}))
+	var row protocol.DesktopEntry
+	if err := wait("masked row and enabled tag reveal action", func() bool {
+		tags := n.tagLibrary
+		if tags == nil || tags.view == nil || !tags.view.actions.Peek().canReveal || n.history.Count() != 1 || n.history.IDAt(0) != id {
+			return false
+		}
+		row = n.history.Row(0)
+		return nativeConcealed(row) && n.protectedBody(row) == nil && n.presentation.rows[id] != nil
+	}); err != nil {
+		return err
+	}
+	if err := wait("external editor active before tag reveal", activateEditor); err != nil {
+		return err
+	}
+	mygo.RunOnMain(n.viewAction(func() { n.setTagDisclosure(n.tagLibrary, true) }))
+	if err := wait("tag reveal focuses passive panel and reads protected body", func() bool {
+		body := n.protectedBody(row)
+		return n.window.IsFocused() && n.disclosure.HasBatch() && body != nil && body.summary == text
+	}); err != nil {
+		return err
+	}
+	if err := wait("tag reveal revoked on return to editor", func() bool {
+		return activateEditor() && !n.disclosure.HasBatch() && n.protectedBody(row) == nil
+	}); err != nil {
+		return err
+	}
+	mygo.RunOnMain(n.viewAction(n.closeTagLibrary))
+	return wait("unfiltered history after tag reveal", func() bool {
+		return n.tagLibrary == nil && !n.history.Reading() && n.history.Count() > 1
 	})
 }
 

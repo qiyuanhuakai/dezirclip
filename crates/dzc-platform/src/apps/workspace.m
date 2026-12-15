@@ -1,6 +1,5 @@
 #import <AppKit/AppKit.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
-#include <unistd.h>
 #include <string.h>
 
 static char *jsonCopy(id value) {
@@ -14,17 +13,6 @@ static BOOL localApplication(NSURL *url) {
     NSNumber *local = nil;
     return url.isFileURL && [url.pathExtension.lowercaseString isEqualToString:@"app"]
         && [url getResourceValue:&local forKey:NSURLVolumeIsLocalKey error:NULL] && local.boolValue;
-}
-
-char *dzc_front_application(void) {
-    @autoreleasepool {
-        @try {
-            NSRunningApplication *app = NSWorkspace.sharedWorkspace.frontmostApplication;
-            if (!app || app.processIdentifier <= 1 || app.processIdentifier == getppid() ||
-                app.processIdentifier == getpid() || !app.localizedName.length || !app.bundleIdentifier.length) return NULL;
-            return jsonCopy(@[app.localizedName, app.bundleIdentifier]);
-        } @catch (NSException *exception) { return NULL; }
-    }
 }
 
 char *dzc_source_icon(const char *identifier) {

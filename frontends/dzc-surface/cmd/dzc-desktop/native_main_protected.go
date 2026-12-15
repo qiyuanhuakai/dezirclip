@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -91,6 +92,32 @@ func (n *nativeMain) protectedRowAction(row protocol.DesktopEntry, generation ui
 		Icon: icon, Label: label, Active: revealed, Disabled: n.mutating || n.history.Failed(),
 		Run: func() { n.revealRow(row, generation, true) },
 	}
+}
+
+func (n *nativeMain) setTagDisclosure(tags *nativeTagLibrary, reveal bool) {
+	if tags == nil || n.tagLibrary != tags {
+		return
+	}
+	n.clearProtectedRows()
+	if reveal {
+		session, selected := n.session, tags.Selected
+		scope := n.protectionScope(n.history.Generation())
+		if session == nil || session.Err() != nil || selected == "" || n.history.Reading() || n.history.Failed() || n.history.Count() == 0 || n.mutating {
+			return
+		}
+		// A passive panel preserves the paste target. Only an explicit reveal may
+		// request focus, never the individual list cells as they scroll into view.
+		n.focusForInteraction()
+		if n.session != session || session.Err() != nil || n.tagLibrary != tags || selected != tags.Selected || scope != n.protectionScope(n.history.Generation()) {
+			return
+		}
+		if runtime.GOOS == "darwin" && n.window != nil && !platform.WindowFocused(n.window) {
+			n.notice = n.text("privacy_action_failed")
+			return
+		}
+		n.disclosure.StartBatch(scope)
+	}
+	n.syncHistoryView()
 }
 
 func (n *nativeMain) revealTaggedRow(row protocol.DesktopEntry, generation uint64) {

@@ -227,7 +227,9 @@ impl DarwinCapture {
         if !settings.excluded_source_apps.is_empty() {
             return;
         }
-        let source = dzc_platform::apps::foreground_label().unwrap_or_default();
+        // The active application is a possible paste destination, not proof of
+        // who wrote NSPasteboard. Keep both privacy checks and history unlabelled.
+        let source = CaptureSource::default();
         let context = CaptureContext {
             source: source.clone(),
             timestamp,

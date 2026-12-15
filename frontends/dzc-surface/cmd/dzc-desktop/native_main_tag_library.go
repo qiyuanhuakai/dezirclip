@@ -396,11 +396,7 @@ func (n *nativeMain) tagLibraryControls(c *ui.Context, toolbar *patterns.Toolbar
 				n.saveSetting("app.compact_mode", fmt.Sprint(!actions.compact))
 			}})
 			makeButton(patterns.ToolbarAction{Icon: revealIcon, Label: revealLabel, Active: actions.revealing, Disabled: busy || !actions.canReveal, Run: func() {
-				n.clearProtectedRows()
-				if !actions.revealing {
-					n.disclosure.StartBatch(n.protectionScope(n.history.Generation()))
-				}
-				n.syncHistoryView()
+				n.setTagDisclosure(tags, !actions.revealing)
 			}})
 			makeButton(patterns.ToolbarAction{Icon: manageIcon, Label: manageLabel, Active: actions.managing, Disabled: !selected || busy, Run: func() {
 				if !actions.revealing {

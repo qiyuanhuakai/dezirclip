@@ -762,6 +762,25 @@ func TestNativeTagBatchPreservesVisiblePreviews(t *testing.T) {
 	}
 }
 
+func TestNativeTagRevealRejectsRetiredPageOrSession(t *testing.T) {
+	tags := &nativeTagLibrary{Navigation: taglibrary.Navigation{Selected: "Work"}}
+	session, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	n := nativeMain{tagLibrary: tags, session: session}
+	n.history.Reset(protocol.RuntimeState{ServiceInstanceId: "reveal-fixture"}, n.historyFilter())
+	setHistoryRows(&n.history, []protocol.DesktopEntry{{Id: 1, Tags: []string{"Work", "sensitive"}}})
+	retired := *tags
+	n.setTagDisclosure(&retired, true)
+	if n.disclosure.HasBatch() {
+		t.Fatal("a previous tag page could reveal the new page")
+	}
+	cancel()
+	n.setTagDisclosure(tags, true)
+	if n.disclosure.HasBatch() {
+		t.Fatal("a cancelled session could start a batch reveal")
+	}
+}
+
 func TestNativeTagBatchAndBulkRevealAreIndependent(t *testing.T) {
 	for _, revealFirst := range []bool{false, true} {
 		t.Run("revealFirst="+strconv.FormatBool(revealFirst), func(t *testing.T) {

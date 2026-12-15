@@ -1,4 +1,3 @@
-use dzc_core::capture::CaptureSource;
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::{c_char, CStr, CString},
@@ -9,7 +8,6 @@ use std::{
 };
 
 unsafe extern "C" {
-    fn dzc_front_application() -> *mut c_char;
     fn dzc_source_icon(identifier: *const c_char) -> *mut c_char;
     fn dzc_application_catalog(defaults: bool) -> *mut c_char;
 }
@@ -33,24 +31,6 @@ fn bundle_identifier(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-}
-
-/// Presentation metadata only. Never used to permit capture of a potentially
-/// excluded owner, select a paste destination, or authorize an external action.
-pub fn foreground_label() -> Option<CaptureSource> {
-    let json = take_string(unsafe { dzc_front_application() })?;
-    let (name, id): (String, String) = serde_json::from_str(&json).ok()?;
-    if !bundle_identifier(&id)
-        || name.is_empty()
-        || name.len() > 256
-        || name.chars().any(char::is_control)
-    {
-        return None;
-    }
-    Some(CaptureSource {
-        app_name: name,
-        process_path: Some(id),
-    })
 }
 
 struct IconRequest {
