@@ -156,3 +156,55 @@ func TestPinnedPreviewTracksLanguageWithoutReplacingTheMaterial(t *testing.T) {
 		t.Fatalf("language change in pinned preview: %q %q, material=%v skin=%v", a.Title, a.Close, material, skin)
 	}
 }
+
+func TestFloatingOpacityDragKeepsPointerAcrossMaterialUpdates(t *testing.T) {
+	for _, material := range []string{"painted", "system-glass"} {
+		t.Run(material, func(t *testing.T) {
+			a := previewAppearance{BaseTheme: "liquid-glass", OpacityLabel: "Opacity", Pin: "Pin", Close: "Close"}
+			control := &previewOpacityControl{value: 65}
+			mounts, tint := 0, 0
+			var apply func(style.Color, int)
+			if material == "system-glass" {
+				apply = func(_ style.Color, percent int) { tint = percent }
+			}
+			view := ui.NewTester(func() {
+				c := ui.Current()
+				ui.Dynamic(func() {
+					mounts++
+					a.renderPanel(c, control.displayed, apply).Children(func() {
+						control.drawToolbar(c, a, a.hoverToolbarOptions(false, nil, nil))
+					})
+				})
+			}, 380, 170)
+			slider, ok := view.AccessByRole(ui.RoleSlider, a.OpacityLabel)
+			if !ok {
+				t.Fatal("missing opacity slider")
+			}
+			point := func(x float32) ui.Point {
+				return ui.Point{X: slider.Bounds.X + slider.Bounds.W*x, Y: slider.Bounds.Center().Y}
+			}
+			view.Press(point(.2), 0)
+			view.Frame()
+			for _, step := range []struct {
+				x        float32
+				min, max int
+			}{
+				{.2, 5, 25}, {.5, 45, 55}, {.85, 80, 100}, {.35, 20, 40},
+			} {
+				view.MoveTo(point(step.x))
+				view.Frame()
+				if control.value < step.min || control.value > step.max || mounts != 1 ||
+					apply != nil && tint != control.value {
+					t.Fatalf("at %.2f: opacity=%d tint=%d toolbar mounts=%d", step.x, control.value, tint, mounts)
+				}
+			}
+			view.Release(point(.35))
+			before := control.value
+			view.MoveTo(point(.9))
+			view.Frame()
+			if control.value != before {
+				t.Fatal("moving after release adjusted the opacity")
+			}
+		})
+	}
+}

@@ -62,12 +62,10 @@ func nativeInterfaceFont(settings map[string]string) string {
 	return font
 }
 
-func opacityPreference(values ...string) int {
-	for _, value := range values {
-		number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-		if err == nil && !math.IsNaN(number) && !math.IsInf(number, 0) {
-			return int(math.Round(max(0, min(100, number))))
-		}
+func opacityPreference(value string) int {
+	number, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+	if err == nil && !math.IsNaN(number) && !math.IsInf(number, 0) {
+		return int(math.Round(max(0, min(100, number))))
 	}
 	return 65
 }
@@ -132,7 +130,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	}
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
-	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"])) / 100
+	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"])) / 100
 	return nativeSurfaceAppearance{base: base, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
 }
 
@@ -167,8 +165,8 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		latest = settings
 		systemDark := settings["app.color_mode"] != "light" && settings["app.color_mode"] != "dark" && mygo.Theme.IsDark()
 		popupChanged := !applied || previousSystemDark != systemDark || nativePopupStyleChanged(previous, settings)
-		opacityChanged := opacityPreference(settings["app.preview_opacity"], settings["app.surface_opacity"]) !=
-			opacityPreference(previous["app.preview_opacity"], previous["app.surface_opacity"])
+		opacityChanged := opacityPreference(settings["app.preview_opacity"]) !=
+			opacityPreference(previous["app.preview_opacity"])
 		if !popupChanged && !opacityChanged {
 			return
 		}

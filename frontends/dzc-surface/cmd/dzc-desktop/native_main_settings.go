@@ -532,7 +532,7 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.booleanSettingWithHelp(c, "app.show_app_border", n.text("show_app_border", "Show window border"), n.text("show_app_border_hint"), true)
 	n.booleanSettingWithHelp(c, "app.compact_mode", n.text("compact_mode", "Compact history"), n.text("compact_mode_hint"), false)
 	n.typographySettings(c)
-	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"], n.preferences["app.surface_opacity"])
+	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
 	n.backgroundSettings(c)
 	if surfaceOpacity != nil {

@@ -14,9 +14,8 @@ const parseOpacity = (value: string | undefined, fallback: number) =>
   value?.trim() ? normalizePreviewOpacity(Number(value), fallback) : fallback;
 
 export function readPreviewPreferences(settings: Record<string, string>): PreviewPreferences {
-  const surfaceOpacity = parseOpacity(settings["app.surface_opacity"], 65);
   return {
     keyboardEnabled: settings[PREVIEW_KEYBOARD_KEY] === "true",
-    opacity: parseOpacity(settings[PREVIEW_OPACITY_KEY], surfaceOpacity)
+    opacity: parseOpacity(settings[PREVIEW_OPACITY_KEY], 65)
   };
 }

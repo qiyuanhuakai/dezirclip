@@ -210,18 +210,26 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}); err != nil {
 		return err
 	}
+	if err := verifyOpacityDrag("hover", wait, func() *previewOpacityControl { return n.preview.opacity }); err != nil {
+		return err
+	}
 	if err := n.preview.resident.send(ctx, residentRequest{Operation: "pin-preview", Preview: &ticket}, 5*time.Second); err != nil {
 		return fmt.Errorf("pin signed sample (persisted=%t, same owner=%t): %w", ticket.Params.Id > 0, ticket.Params.ServiceInstanceId == state.ServiceInstanceId, err)
 	}
 	mygo.RunOnMain(func() { n.closePreview() })
+	var pinned *pinnedPreview
 	if err := wait("pinned preview body after hover closed", func() bool {
 		for p := range pinnedWindows {
 			if p.window.IsVisible() && p.body != nil && p.ticket.Params.Id == ticket.Params.Id && hasGlassMaterial(p.window) {
+				pinned = p
 				return true
 			}
 		}
 		return false
 	}); err != nil {
+		return err
+	}
+	if err := verifyOpacityDrag("pinned", wait, func() *previewOpacityControl { return &pinned.opacity }); err != nil {
 		return err
 	}
 	if err := n.library.SetSetting(ctx, "app.language", "tw", state.PrivacyEpoch); err != nil {

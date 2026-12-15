@@ -98,9 +98,9 @@ func (n *nativeMain) drawWindow() {
 			glass := windowappearance.SystemGlass(appearance.base)
 			hasMaterial := glass || preset.SurfaceTint() != ""
 			if glass {
-				tint := func(percent int) { windowappearance.TintGlass(n.window, preset.WindowBackground(100), percent) }
-				tint(presentation.surface.Get().opacity)
-				ui.Watch(func() int { return presentation.surface.Get().opacity }, func(percent, _ int) { tint(percent) })
+				ui.Effect(func() {
+					windowappearance.TintGlass(n.window, preset.WindowBackground(100), presentation.surface.Get().opacity)
+				})
 			}
 			if hasMaterial || radius > 0 {
 				palette := *c.Theme()

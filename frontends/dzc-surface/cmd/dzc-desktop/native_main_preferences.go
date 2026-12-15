@@ -218,9 +218,9 @@ func (n *nativeMain) applyViewSettings(settings map[string]string) bool {
 	if n.preview == nil || n.preview.opacity == nil {
 		return previous == nil || repaint
 	}
-	key, surface := nativePreviewOpacity.key, nativeSurfaceOpacity.key
-	opacity := opacityPreference(settings[key], settings[surface])
-	if opacity != opacityPreference(previous[key], previous[surface]) {
+	key := nativePreviewOpacity.key
+	opacity := opacityPreference(settings[key])
+	if opacity != opacityPreference(previous[key]) {
 		control := n.preview.opacity
 		if control.applyPreference(opacity) && control.window != nil {
 			control.window.Invalidate()

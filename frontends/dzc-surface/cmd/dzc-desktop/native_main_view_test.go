@@ -1150,8 +1150,8 @@ func TestNativeSurfaceOpacityDragUpdatesThemedControls(t *testing.T) {
 
 func TestNativePreviewOpacityKeepsIndependentSetting(t *testing.T) {
 	window := nativeMain{theme: "mica", mode: "dark", preferences: map[string]string{"app.surface_opacity": "20"}}
-	if got := window.previewAppearance().theme().Background.A; got != 51 {
-		t.Fatalf("inherited preview alpha = %d, want 51", got)
+	if got := window.previewAppearance().theme().Background.A; got != 166 {
+		t.Fatalf("preview without a stored setting = %d, want default alpha 166", got)
 	}
 	window.preferences["app.preview_opacity"] = "0"
 	if got := window.previewAppearance().theme().Background.A; got != 0 {

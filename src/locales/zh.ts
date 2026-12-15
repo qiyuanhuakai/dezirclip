@@ -512,7 +512,7 @@ export const zh = {
         preview_keyboard_enabled: "方向键切换时预览",
         preview_keyboard_enabled_hint: "用方向键选中条目时显示悬浮预览，默认关闭。",
         preview_opacity: "预览透明度",
-        preview_opacity_hint: "用于普通和固定预览。首次使用时沿用界面底板透明度。",
+        preview_opacity_hint: "普通预览和固定预览共用此值，独立于界面底板透明度。",
         preview_preferences_failed: "预览设置未能读取或保存，请重试。",
         compact_mode: "紧凑模式",
         compact_mode_hint: "开启后剪贴板列表显示更密集，可容纳更多条目，鼠标悬停可预览",

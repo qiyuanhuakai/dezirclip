@@ -510,7 +510,7 @@ export const en = {
         preview_keyboard_enabled: "Preview with arrow keys",
         preview_keyboard_enabled_hint: "Show the selected item's preview when using arrow keys. Off by default.",
         preview_opacity: "Preview opacity",
-        preview_opacity_hint: "Applies to normal and pinned previews. Initially follows the surface opacity.",
+        preview_opacity_hint: "Controls hover and pinned previews independently of the window background.",
         preview_preferences_failed: "Could not read or save preview preferences. Please try again.",
         compact_mode: "Compact Mode",
         compact_mode_hint: "When enabled, clipboard list displays more densely with more entries visible. Hover to preview.",

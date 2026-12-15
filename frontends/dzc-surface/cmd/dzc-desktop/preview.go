@@ -184,10 +184,23 @@ func (a previewAppearance) applyMaterial(window *mygo.Window) {
 }
 
 func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.Element {
-	return a.windowPanel(c, nil, liveOpacity...)
+	opacity := func() int { return a.Opacity }
+	if len(liveOpacity) != 0 {
+		opacity = liveOpacity[0]
+	}
+	return a.renderPanel(c, opacity, nil)
 }
 
-func (a previewAppearance) windowPanel(c *ui.Context, w *mygo.Window, liveOpacity ...func() int) ui.Element {
+func (a previewAppearance) windowPanel(c *ui.Context, control *previewOpacityControl) ui.Element {
+	if !windowappearance.SystemGlass(a.BaseTheme) {
+		return a.panel(c, control.displayed)
+	}
+	return a.renderPanel(c, control.displayed, func(background style.Color, percent int) {
+		windowappearance.TintGlass(control.window, background, percent)
+	})
+}
+
+func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint func(style.Color, int)) ui.Element {
 	decorate := a
 	decorate.Opacity = 100
 	theme := decorate.theme()
@@ -197,21 +210,17 @@ func (a previewAppearance) windowPanel(c *ui.Context, w *mygo.Window, liveOpacit
 	theme.Inverse.A, theme.InverseText.A = 255, 255
 	theme.Background = style.Transparent
 	c.SetTheme(theme)
-	opacity := func() int { return a.Opacity }
-	if len(liveOpacity) != 0 {
-		opacity = liveOpacity[0]
-	}
-	glass := windowappearance.SystemGlass(a.BaseTheme)
-	if glass {
-		windowappearance.TintGlass(w, background, opacity())
-		ui.Watch(opacity, func(percent, _ int) { windowappearance.TintGlass(w, background, percent) })
+	// Reading opacity while constructing the panel subscribes its parent to
+	// every move. A remounted toolbar loses the slider's pointer capture.
+	if tint != nil {
+		ui.Effect(func() { tint(background, opacity()) })
 	}
 	var frame surfaceTheme.FloatingPanelAppearance
 	if a.BaseTheme != "" {
 		frame = nativerecipes.FloatingPanel(a.BaseTheme, a.viewerMode())
 	}
 	return controls.FloatingPanelShade(c, frame, func() style.Color {
-		if glass {
+		if tint != nil {
 			return style.Transparent
 		}
 		return background.Alpha(float32(max(0, min(100, opacity()))) / 100)
@@ -516,7 +525,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 		pinning, failed := ui.NewSignal(false), ui.NewSignal(false)
 		p.window = mygo.NewFlyout(mygo.FlyoutOptions{Parent: main, Anchor: anchor, Placement: side, Width: frame.Width, Height: frame.Height, Hidden: true, Content: ui.View(func() {
 			c := ui.Current()
-			appearance.windowPanel(c, p.window, opacity.displayed).Children(func() {
+			appearance.windowPanel(c, opacity).Children(func() {
 				closePreview := func() {
 					if !pinning.Peek() {
 						main.Update(func() {

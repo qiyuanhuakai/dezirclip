@@ -28,7 +28,7 @@ func (l *Library) previewOpacity(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return opacityPreference(prefs["app.preview_opacity"], prefs["app.surface_opacity"]), nil
+	return opacityPreference(prefs["app.preview_opacity"]), nil
 }
 
 func (o *previewOpacityControl) applyPreference(value int) bool {

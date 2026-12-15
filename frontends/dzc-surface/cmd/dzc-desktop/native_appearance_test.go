@@ -79,8 +79,11 @@ func TestNativePopupAppearanceUsesSelectedThemeAndSeparateOpacity(t *testing.T) 
 					t.Fatalf("independent opacity values were lost: %+v", got)
 				}
 				delete(settings, "app.preview_opacity")
-				if inherited := resolveNativeSurfaceAppearance(settings, false).preview.Opacity; inherited != .20 {
-					t.Fatalf("preview opacity inherited %v", inherited)
+				for _, surface := range []string{"20", "96", "0"} {
+					settings["app.surface_opacity"] = surface
+					if preview := resolveNativeSurfaceAppearance(settings, false).preview.Opacity; preview != .65 {
+						t.Fatalf("surface %s changed preview opacity to %v", surface, preview)
+					}
 				}
 			})
 		}

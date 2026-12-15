@@ -179,7 +179,7 @@ func (n *nativeMain) previewKeyboardRow(row protocol.DesktopEntry, generation ui
 }
 
 func (n *nativeMain) previewAppearance() previewAppearance {
-	opacity := opacityPreference(n.preferences["app.preview_opacity"], n.preferences["app.surface_opacity"])
+	opacity := opacityPreference(n.preferences["app.preview_opacity"])
 	language := string(n.language())
 	preset := n.preset()
 	appearance := theme.Appearance{Mode: n.mode, Locale: language, Opacity: float64(opacity) / 100, Tokens: preset.Tokens()}

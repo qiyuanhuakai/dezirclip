@@ -562,6 +562,14 @@ pub fn run_migrations(conn: &mut Connection) -> Result<()> {
     ensure_supported_schema(conn)?;
     let transaction = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
     apply_schema_migrations(&transaction)?;
+    // Older profiles inherited the surface setting whenever the preview key
+    // was absent. Freeze that initial value once for both desktop Hosts.
+    transaction.execute(
+        "INSERT OR IGNORE INTO settings(key, value)
+         SELECT 'app.preview_opacity', COALESCE(
+             (SELECT value FROM settings WHERE key = 'app.surface_opacity'), '65')",
+        [],
+    )?;
     super::protection::require_secure_search(&transaction)
         .map_err(rusqlite::Error::InvalidParameterName)?;
     transaction.commit()?;
@@ -1347,6 +1355,26 @@ mod tests {
         let mut conn = Connection::open_in_memory().expect("open in-memory");
         run_migrations(&mut conn).expect("run_migrations");
         conn
+    }
+
+    #[test]
+    fn preview_opacity_inherits_only_at_upgrade_and_preserves_explicit_zero() {
+        let mut conn = fresh_db();
+        let read = |db: &Connection| db.query_row(
+            "SELECT value FROM settings WHERE key='app.preview_opacity'", [],
+            |row| row.get::<_, String>(0),
+        ).unwrap();
+        assert_eq!(read(&conn), "65");
+        conn.execute_batch("DELETE FROM settings WHERE key='app.preview_opacity';
+            INSERT OR REPLACE INTO settings(key,value) VALUES('app.surface_opacity','79');").unwrap();
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(read(&conn), "79");
+        conn.execute("UPDATE settings SET value='12' WHERE key='app.surface_opacity'", []).unwrap();
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(read(&conn), "79");
+        conn.execute("UPDATE settings SET value='0' WHERE key='app.preview_opacity'", []).unwrap();
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(read(&conn), "0");
     }
 
     fn table_has_column(conn: &Connection, table: &str, column: &str) -> bool {

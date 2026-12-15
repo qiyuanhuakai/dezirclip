@@ -5,8 +5,8 @@ describe("preview preferences", () => {
   it("keeps keyboard previews opt-in and defaults opacity to 65", () => {
     expect(readPreviewPreferences({})).toEqual({ keyboardEnabled: false, opacity: 65 });
   });
-  it("inherits the current surface opacity until a preview value is saved", () => {
-    expect(readPreviewPreferences({ "app.surface_opacity": "42" }).opacity).toBe(42);
+  it("keeps preview opacity independent of surface changes even before first edit", () => {
+    expect(readPreviewPreferences({ "app.surface_opacity": "42" }).opacity).toBe(65);
     expect(readPreviewPreferences({ "app.surface_opacity": "42", "app.preview_opacity": "73" }).opacity).toBe(73);
   });
   it("only an explicit true enables keyboard previews", () => {
@@ -17,9 +17,9 @@ describe("preview preferences", () => {
     expect(readPreviewPreferences({ "app.preview_opacity": "0" }).opacity).toBe(0);
     expect(readPreviewPreferences({ "app.preview_opacity": "100" }).opacity).toBe(100);
   });
-  it("rejects malformed numbers and empty values without losing the inherited value", () => {
+  it("rejects malformed numbers and empty values without inheriting the surface value", () => {
     for (const value of ["", " ", "no", "NaN", "Infinity", "42px"]) {
-      expect(readPreviewPreferences({ "app.surface_opacity": "51", "app.preview_opacity": value }).opacity).toBe(51);
+      expect(readPreviewPreferences({ "app.surface_opacity": "51", "app.preview_opacity": value }).opacity).toBe(65);
     }
     expect(readPreviewPreferences({ "app.surface_opacity": "bad" }).opacity).toBe(65);
   });

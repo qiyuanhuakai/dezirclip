@@ -187,6 +187,10 @@ type appKitPoint struct{ X, Y float64 }
 // Post into NSApplication's queue so currentEvent carries the real button
 // and modifier mask when MyGo dispatches the status item's action.
 func appKitClick(win objc.ID, p appKitPoint, down, flags uint, enqueue bool) error {
+	return appKitMouse(win, p, flags, enqueue, down, down+1)
+}
+
+func appKitMouse(win objc.ID, p appKitPoint, flags uint, enqueue bool, kinds ...uint) error {
 	signature := objc.RegisterName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:")
 	var mouse func(objc.ID, objc.SEL, uint, appKitPoint, uint, float64, int, objc.ID, int, int, float32) objc.ID
 	fn, err := purego.Dlsym(purego.RTLD_DEFAULT, "objc_msgSend")
@@ -198,7 +202,7 @@ func appKitClick(win objc.ID, p appKitPoint, down, flags uint, enqueue bool) err
 	number := int(win.Send(objc.RegisterName("windowNumber")))
 	info := objc.ID(objc.GetClass("NSProcessInfo")).Send(objc.RegisterName("processInfo"))
 	now := objc.Send[float64](info, objc.RegisterName("systemUptime"))
-	for _, kind := range []uint{down, down + 1} {
+	for _, kind := range kinds {
 		event := mouse(events, signature, kind, p, flags, now, number, 0, 0, 1, 1)
 		if event == 0 {
 			return fmt.Errorf("cannot construct AppKit click")

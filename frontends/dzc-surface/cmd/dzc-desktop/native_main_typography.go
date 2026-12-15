@@ -159,7 +159,7 @@ func (n *nativeMain) rangeSetting(c *ui.Context, setting nativeRangeSetting, lab
 	}
 	current := nativeSettingsValue(n, func() int {
 		if setting == nativePreviewOpacity {
-			return opacityPreference(n.preferences[setting.key], n.preferences["app.surface_opacity"])
+			return opacityPreference(n.preferences[setting.key])
 		}
 		if value, err := strconv.Atoi(n.preferences[setting.key]); err == nil && setting.minimum <= value && value <= setting.maximum {
 			return value
