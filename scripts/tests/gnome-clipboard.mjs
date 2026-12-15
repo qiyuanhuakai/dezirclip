@@ -81,10 +81,32 @@ function showSource(width, height) {
     pump(750);
 }
 
+function outputGeometry() {
+    return Gdk.Display.get_default().get_monitors().get_item(0)?.get_geometry();
+}
+
+// Mutter centers windows below the 32px Shell panel. Devkit adds a title bar
+// and a border around the Wayland output in the private X display.
+function centeredOrigin(width, height) {
+    const monitor = outputGeometry();
+    return {
+        x: (devkit ? 5 : 0) + Math.floor((monitor.width - width) / 2),
+        y: (devkit ? 51 : 0) + Math.floor((monitor.height + 32 - height) / 2),
+    };
+}
+
+function pointAt({x, y}) {
+    run('xdotool', 'mousemove', String(x), String(y));
+    // Devkit forwards motion to the nested compositor asynchronously.
+    if (devkit)
+        pump();
+}
+
 function offer(formats, primary = false) {
     if (devkit) {
         // Recent Mutter rejects a reused input serial for the second selection.
-        run('xdotool', 'mousemove', '320', '288', 'click', '1', 'key', 'ctrl+c');
+        pointAt(centeredOrigin(0, 0));
+        run('xdotool', 'click', '1', 'key', 'ctrl+c');
         pump();
     }
     const providers = Object.entries(formats).map(([mime, data]) => Gdk.ContentProvider.new_for_bytes(
@@ -258,18 +280,18 @@ async function verifyDesktop() {
         if (!native && [Atspi.Role.PUSH_BUTTON, Atspi.Role.TOGGLE_BUTTON].includes(node.get_role())) {
             check(node.do_action(0), 'AT-SPI action ' + text);
         } else {
-            // Native buttons only advertise accessible bounds. The fixture
-            // centers each window below the Shell panel, inside Mutter Devkit.
+            // Native buttons only advertise accessible bounds.
             const rect = node.get_extents(Atspi.CoordType.WINDOW);
             let frame = node;
             while (frame && frame.get_role() !== Atspi.Role.FRAME)
                 frame = frame.get_parent();
             check(frame, 'Missing application frame');
             const bounds = frame.get_extents(Atspi.CoordType.WINDOW);
-            const monitor = Gdk.Display.get_default().get_monitors().get_item(0).get_geometry();
-            const x = (devkit ? 5 : 0) + Math.floor((monitor.width - bounds.width) / 2) + rect.x + Math.floor(rect.width / 2);
-            const y = (devkit ? 51 : 0) + Math.floor((monitor.height + 32 - bounds.height) / 2) + rect.y + Math.floor(rect.height / 2);
-            run('xdotool', 'mousemove', String(x), String(y), 'click', '1');
+            const origin = centeredOrigin(bounds.width, bounds.height);
+            const x = origin.x + rect.x + Math.floor(rect.width / 2);
+            const y = origin.y + rect.y + Math.floor(rect.height / 2);
+            pointAt({x, y});
+            run('xdotool', 'click', '1');
         }
         pump(520);
     }
@@ -372,6 +394,15 @@ async function verifyDesktop() {
 
 Gtk.init();
 showSource(460, 350);
+if (devkit) {
+    // GNOME 49 can initially report a 0x0 monitor while Devkit negotiates
+    // its virtual output. Move inside the output before dismissing Overview.
+    wait(() => {
+        const monitor = outputGeometry();
+        return monitor?.width > 0 && monitor.height > 0;
+    }, 'Devkit output geometry');
+    pointAt(centeredOrigin(0, 0));
+}
 run('xdotool', 'key', 'Escape');
 pump(700);
 seed();

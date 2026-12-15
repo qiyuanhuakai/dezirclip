@@ -36,9 +36,20 @@ launch() {
             --shm-size 512m --entrypoint /bin/bash)
     else
         cmd=(bwrap --unshare-all --die-with-parent --new-session --clearenv
-            --ro-bind /usr/bin /usr/bin --ro-bind /usr/share /usr/share --ro-bind /usr/libexec /usr/libexec
+            --ro-bind /usr/share /usr/share --ro-bind /usr/libexec /usr/libexec
             --ro-bind /etc /etc --ro-bind /sys /sys --dev /dev --proc /proc --symlink usr/bin /bin
             --symlink usr/lib /lib --tmpfs /tmp --dir /run --dir /var --dir /home/test --chdir /home/test)
+        if [[ "$dir" == /usr/bin ]]; then
+            # A read-only bind of /usr/bin cannot accept missing mount points
+            # for the Tauri package. Stage its tools without touching the host.
+            cmd+=(--ro-bind /usr/bin /opt/system-bin --tmpfs /usr/bin)
+            for path in /usr/bin/*; do
+                case "${path##*/}" in dezirclip|dzc|dzc-service) continue ;; esac
+                cmd+=(--symlink "/opt/system-bin/${path##*/}" "$path")
+            done
+        else
+            cmd+=(--ro-bind /usr/bin /usr/bin)
+        fi
         if [[ -d /usr/lib64 ]]; then cmd+=(--ro-bind /usr/lib64 /usr/lib64 --symlink usr/lib64 /lib64); fi
         for path in /usr/lib/*; do
             if [[ -e "$path" && "$path" != /usr/lib/DezirClip-MyGo ]]; then cmd+=(--ro-bind "$path" "$path"); fi
@@ -49,14 +60,18 @@ launch() {
         if [[ -n "$image" ]]; then cmd+=(-v "$path:${files[i+1]}:ro")
         else cmd+=(--ro-bind "$path" "${files[i+1]}"); fi
     done
+    if [[ -z "$image" && "$dir" == /usr/bin ]]; then cmd+=(--remount-ro /usr/bin); fi
     for (( i=0; i<${#vars[@]}; i+=2 )); do
         key=${vars[i]}
         if [[ -n "$image" ]]; then cmd+=(-e "$key=${vars[i+1]}")
         else cmd+=(--setenv "$key" "${vars[i+1]}"); fi
     done
     if [[ -n "$image" ]]; then cmd+=("$image"); else cmd+=(bash); fi
+    # Fit Mutter Devkit 49's 1280x800 output and window chrome at 1:1.
+    # Fedora's 640x480 Xvfb default scales the picture but not AT-SPI bounds.
     exec "${cmd[@]}" -ec 'mkdir -m 700 "$XDG_RUNTIME_DIR"
-        timeout --foreground 240 xvfb-run -a -e /dev/stderr dbus-run-session -- bash /opt/verify.sh --isolated "$@"
+        timeout --foreground 240 xvfb-run -a -s "-screen 0 1290x856x24" -e /dev/stderr \
+            dbus-run-session -- bash /opt/verify.sh --isolated "$@"
         exit $?' \
         bash "$desktop" "$prefix"
 }
