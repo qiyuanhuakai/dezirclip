@@ -191,6 +191,20 @@ type Context struct {
   return [[engineFile, Buffer.from(engine)], [inputFile, Buffer.from(input)]];
 }
 
+// Backport the deferred-frame fix from egoist/mygo#3043 (beta.7).
+// Remove when the pinned toolkit includes the guard in glideWheels.
+function wheelTimingPatch(source) {
+  const file = 'ui/wheel.go';
+  const wheel = source(file, 'c318efb96fb96bfb7e2ded52ad4cc817839071eda137a970b1e6a9164eeef8ae');
+  const step = '\t\tf := float32(1)\n\t\tif el := now.Sub(g.start); el < wheelDuration {';
+  return [file, Buffer.from(replacePatch(wheel, step, `		// This frame may have been queued before the wheel event arrived.
+		// A negative step would hit the wrong edge and discard the glide.
+		if now.Before(g.start) {
+			g.start = now
+		}
+${step}`))];
+}
+
 function linuxPatches(source) {
   const surfaceFile = 'internal/linux/surface.go';
   // GTK4 presents textures directly. Only retain the layer drag release
@@ -512,7 +526,8 @@ export function prepareMyGoPatch({ run, go, moduleRoot, outputRoot, env }) {
   }
   const changes = new Map([windowPolicies(verifiedSource),
     ...windowsPatches(verifiedSource), ...windowsAccessibilityPatches(verifiedSource),
-    ...editorPointerPatches(verifiedSource), ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
+    ...editorPointerPatches(verifiedSource), wheelTimingPatch(verifiedSource),
+    ...linuxPatches(verifiedSource), ...shortcutKeyPatches(verifiedSource),
     disclosureAccessibilityPatch(verifiedSource), linuxFileDialogPatch(verifiedSource), darwinPanelPatch(verifiedSource)]);
   if (JSON.stringify([...changes.keys()]) !== JSON.stringify(MYGO_TOOLKIT.changed_files)) {
     throw new Error('MyGo patch file list differs from the reviewed toolkit manifest');

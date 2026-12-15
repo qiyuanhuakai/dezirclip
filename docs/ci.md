@@ -35,6 +35,8 @@
 | `windows-performance` | 构建 Windows 比较用产物，对同一份产物执行功能验收和 ABBA 采样 |
 | `windows-crash` | 选择 `windows_crash_target=service-startup` 或 `surface`。只有 `surface` 可选 `windows_crash_build_profile=debug` |
 
+Windows x64 桌面验收会对实际打包使用的 MyGo 副本执行[设置页滚轮测试](../scripts/tests/mygo-settings-wheel.mjs)。测试只调整输入时钟，模拟一帧等待显示期间收到滚轮事件。展开「关于」后，在六套主题、三种竖版窗口尺寸和三个指针位置核对从顶部和底部反向滚动的距离。可在 Windows 上运行 `pnpm run desktop:mygo:build` 后执行 `node scripts/tests/mygo-settings-wheel.mjs`。升级至已包含 [MyGo #3043](https://github.com/egoist/mygo/pull/3043) 的版本时移除对应的时间修正补丁，保留回归测试。
+
 [MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-<arch>-<attempt>`。tag 发布通过同一工作流构建，桌面上传必须等它通过。应用只带 MyGo 和同包 Rust helper。独立 CLI 和 Tauri 保持四个目标。MyGo 更新清单另含 `darwin-x86_64` 和 `darwin-aarch64`。
 
 [打包脚本](../scripts/bundle-macos.sh) 在 Intel 和 Apple 芯片托管机上分别构建，先签 helper 再签应用。只读挂载 DMG 后检查签名、架构、版本和提交。使用临时钥匙串和独立配置启动 DMG 中复制出的应用。分支使用一次性签名密钥，发布任务使用正式更新密钥。Ubuntu 上传任务再读取 HFS+ 内的两个 Mach-O 和 Info.plist。只有 GitHub 托管机执行会写系统剪贴板的界面验收。

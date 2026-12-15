@@ -1,5 +1,5 @@
 {
-  "id": "mygo-v1.0.0-beta.2-native-v10",
+  "id": "mygo-v1.0.0-beta.2-native-v11",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
   "version": "v1.0.0-beta.2",
@@ -15,6 +15,7 @@
     "ui/bases.go",
     "ui/engine.go",
     "ui/input.go",
+    "ui/wheel.go",
     "internal/linux/surface.go",
     "internal/linux/window.go",
     "internal/linux/flyout.go",

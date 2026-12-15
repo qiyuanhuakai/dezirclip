@@ -738,6 +738,10 @@ jobs:
           pnpm run surface:build
           pnpm run desktop:mygo:build
 
+      - name: Verify settings wheel reversals across delayed Windows frames
+        if: matrix.name == 'windows-x86_64' && matrix.can_test
+        run: node scripts/tests/mygo-settings-wheel.mjs
+
       - name: Build standalone CLI and Service for desktop acceptance
         run: python -B scripts/ci_desktop_binaries.py build ${{ matrix.can_test && '--with-fixtures' || '' }}
 
