@@ -196,6 +196,10 @@ async function verifyDesktop() {
     Atspi.set_timeout(1200, 2200);
     const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
     launcher.unsetenv('NO_AT_BRIDGE');
+    // A premature popover release can leave every visible check passing.
+    // Fail on GTK criticals in the native app, scoped to this test launch.
+    if (native)
+        launcher.setenv('G_DEBUG', 'fatal-criticals', true);
     for (const [key, value] of Object.entries({
         GTK_A11Y: 'atspi', GTK_MODULES: 'gail:atk-bridge', GSK_RENDERER: 'cairo', WEBKIT_DISABLE_DMABUF_RENDERER: '1',
     }))
@@ -273,7 +277,8 @@ async function verifyDesktop() {
         click('Settings');
         click('Clipboard');
     };
-    const count = marker => Number(run('sqlite3', db,
+    // The service may still be committing the copy we just requested.
+    const count = marker => Number(run('sqlite3', '-readonly', '-cmd', '.timeout 2000', db,
         "SELECT COUNT(*) FROM clipboard_history WHERE content='" + marker + "'"));
     const installed = () => GLib.file_test('/home/test/.local/share/gnome-shell/extensions/' + uuid, GLib.FileTest.EXISTS);
     const queued = () => run('gsettings', 'get', 'org.gnome.shell', 'enabled-extensions').includes(uuid);

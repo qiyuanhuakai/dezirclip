@@ -1,5 +1,5 @@
 {
-  "id": "mygo-v1.0.0-beta.2-native-v9",
+  "id": "mygo-v1.0.0-beta.2-native-v10",
   "strategy": "isolated_module_copy",
   "module": "github.com/egoist/mygo",
   "version": "v1.0.0-beta.2",
@@ -17,6 +17,7 @@
     "ui/input.go",
     "internal/linux/surface.go",
     "internal/linux/window.go",
+    "internal/linux/flyout.go",
     "internal/linux/layer.go",
     "internal/linux/dezirclip_relative_pointer.go",
     "internal/accelerator/accelerator.go",

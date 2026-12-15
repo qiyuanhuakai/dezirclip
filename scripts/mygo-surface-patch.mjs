@@ -347,8 +347,21 @@ func (w *window) moveLayer(x, y float64, state uint32) bool {
 func (w *window) applyLayerMove(dx, dy int) {
 	m, now := w.layerMove, w.layerBounds()`);
   layer = replacePatch(layer, '\treturn true\n}\n\n// layerBounds', '}\n\n// layerBounds');
+  const flyoutFile = 'internal/linux/flyout.go';
+  const flyout = replacePatch(source(flyoutFile, 'fdffc3bdd2ef0dffb0c06daa6ccd70f9b41d52b8288be9ad64d782ee8e233641'),
+    `if w.h.ShouldClose() {
+		w.Close()
+	} else if lost {`, `if w.h.ShouldClose() {
+		// GtkPopover::closed runs inside gtk_popover_popdown, which still
+		// reads the widget after the signal returns. Unparent it on idle.
+		if lost && w.popover {
+			gIdleAddFull(-100, cbCloseLater, ptr(w.id), 0)
+			return
+		}
+		w.Close()
+	} else if lost {`);
   const relativeSource = readFileSync(new URL('../frontends/dzc-surface/internal/buildinfo/patches/wayland-relative-pointer.go.in', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-  return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)], [layerFile, Buffer.from(layer)],
+  return [[surfaceFile, Buffer.from(surface)], [windowFile, Buffer.from(window)], [flyoutFile, Buffer.from(flyout)], [layerFile, Buffer.from(layer)],
     ['internal/linux/dezirclip_relative_pointer.go', Buffer.from(relativeSource)]];
 }
 
