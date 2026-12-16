@@ -319,7 +319,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		return err
 	}
 	if path := os.Getenv("DZC_TEST_SCREENSHOT"); path != "" {
-		if err := verifyDarwinImage(ctx, n, state, path); err != nil {
+		if err := verifyDarwinImage(ctx, n, desktop, state, path); err != nil {
 			return err
 		}
 	}
@@ -404,6 +404,12 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 				}
 			}
 		}
+		if id == "tools" {
+			// Escape from the region selector must leave Settings visible.
+			if err := verifyDarwinScreenshot(ctx, desktop, n, state, false, nil); err != nil {
+				return err
+			}
+		}
 		// Let AppKit paint each mounted form and process its deferred probes.
 		time.Sleep(180 * time.Millisecond)
 	}
@@ -425,6 +431,9 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}
 	mygo.RunOnMain(desktop.actions[mainShortcutSetting])
 	if err := wait("idle destroys history without quitting", func() bool { return n.window.IsDestroyed() && desktop.nativeMain == nil && desktop.tray != nil }); err != nil {
+		return err
+	}
+	if err := verifyDarwinScreenshot(ctx, desktop, nil, state, false, nil); err != nil {
 		return err
 	}
 	mygo.RunOnMain(desktop.actions[mainShortcutSetting])
@@ -626,7 +635,44 @@ func (n *nativeMain) showPreviewForVerification(entry protocol.DesktopEntry) {
 	n.hoverPreview(entry, n.history.Generation(), ui.Rect{X: 8, Y: 64, W: 280, H: 60})
 }
 
-func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.RuntimeState, path string) error {
+// Substitute only the system permission prompt and screencapture. Inspect the
+// real AppKit window while the selector is active, before any cleanup can run.
+// A nil window models a background shortcut and nil data models Escape.
+func verifyDarwinScreenshot(ctx context.Context, desktop *darwinDesktop, n *nativeMain, state protocol.RuntimeState, full bool, data []byte) error {
+	r := residentRequest{Instance: state.ServiceInstanceId, Epoch: state.PrivacyEpoch, Full: full}
+	dock := &desktop.mainShell.dock
+	before := dock.dialogs.Load()
+	var opacity float64
+	if n != nil {
+		mygo.RunOnMain(func() { opacity = n.window.Opacity() })
+	}
+	unchanged := func() bool {
+		ok := false
+		mygo.RunOnMain(func() {
+			ok = desktop.nativeMain == n && (n == nil || !n.window.IsDestroyed() && n.window.IsVisible() &&
+				opacity > 0 && n.window.Opacity() == opacity)
+		})
+		return ok
+	}
+	selected := false
+	err := desktop.captureScreen(ctx, r, func(context.Context) bool { return true }, func(_ context.Context, gotFull bool) ([]byte, error) {
+		if gotFull != full || !desktop.capturing.Load() || dock.dialogs.Load() <= before || !unchanged() {
+			return nil, fmt.Errorf("window or docking guard changed during screenshot (full=%t)", full)
+		}
+		selected = true
+		return data, nil
+	})
+	if err != nil {
+		return err
+	}
+	if !selected || desktop.capturing.Load() || dock.dialogs.Load() != before || !unchanged() {
+		return fmt.Errorf("screenshot did not preserve window and release docking guard (full=%t)", full)
+	}
+	fmt.Printf("verified screenshot window visibility (full=%t, cancelled=%t, idle=%t)\n", full, data == nil, n == nil)
+	return nil
+}
+
+func verifyDarwinImage(ctx context.Context, n *nativeMain, desktop *darwinDesktop, state protocol.RuntimeState, path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -651,7 +697,8 @@ func verifyDarwinImage(ctx context.Context, n *nativeMain, state protocol.Runtim
 				return fmt.Errorf("enable persistent history: %w", err)
 			}
 		}
-		if err := application.CopyCapturedPNG(ctx, owner, scope, data); err != nil {
+		// Exercise both capture modes without recording the runner's screen.
+		if err := verifyDarwinScreenshot(ctx, desktop, n, state, persistent, data); err != nil {
 			return fmt.Errorf("screenshot delivery: %w", err)
 		}
 		fmt.Println("verified generated PNG and rejection after privacy change")

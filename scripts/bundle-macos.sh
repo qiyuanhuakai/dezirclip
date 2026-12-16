@@ -102,7 +102,7 @@ if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hoste
   export DZC_TEST_MAC_APP="$bundle"
   mods=("$PWD"/artifacts/dzc-desktop/"$target"/.mygo-build-*/surface.mod)
   cd frontends/dzc-surface
-  go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop -run '^TestMacBundleWindow$'
+  go test -modfile="${mods[0]}" -timeout 4m -count=1 -v ./cmd/dzc-desktop -run '^(TestMacBundleWindow|TestMacPastePermissionRowLayout)$'
 else
   "$bin" --verify-bundle
 fi

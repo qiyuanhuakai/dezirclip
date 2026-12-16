@@ -55,6 +55,48 @@ func TestMacPasteAfterResetNeverReportsPreviousGrant(t *testing.T) {
 	}
 }
 
+func TestMacPastePermissionRowLayout(t *testing.T) {
+	for _, tc := range []struct {
+		lang, theme, mode string
+		width             float32
+	}{
+		{"zh", "liquid-glass", "dark", 460},
+		{"tw", "macos", "light", 320},
+		{"en", "retro", "light", 370},
+	} {
+		t.Run(tc.lang+"/"+tc.theme, func(t *testing.T) {
+			n := nativeMain{theme: tc.theme, mode: tc.mode, preferences: map[string]string{"app.language": tc.lang}}
+			n.macPaste.access = macPasteReady
+			v := ui.NewTester(func() {
+				ui.Column().Children(func() { n.macPastePermissionRow(ui.Current()) })
+			}, tc.width, 550)
+			label := n.text("mac_accessibility") + " · ⌘V"
+			checkSpacing := func(after string) {
+				t.Helper()
+				above, found := v.Find(after)
+				status, ok := v.Find(n.text("mac_paste_access_ready"))
+				if !found || !ok {
+					t.Fatalf("permission row is missing content: %v", v.Texts())
+				}
+				// Allow for the help icon and alignment of wrapped buttons.
+				gap := status.Y - (above.Y + above.H)
+				t.Logf("permission status gap = %.1f DIP", gap)
+				if gap < 0 || gap > 24 {
+					t.Fatalf("permission status gap = %g DIP, above = %v, status = %v", gap, above, status)
+				}
+			}
+			checkSpacing(label)
+			for _, after := range []string{n.text("mac_paste_hint"), label} {
+				if err := v.Click(n.settingsHelpLabel(label)); err != nil {
+					t.Fatal(err)
+				}
+				v.Frame()
+				checkSpacing(after)
+			}
+		})
+	}
+}
+
 func TestMacPasteRecoveryAvailableEvenWithStaleGrant(t *testing.T) {
 	for _, lang := range []string{"en", "zh", "tw"} {
 		t.Run(lang, func(t *testing.T) {

@@ -100,7 +100,7 @@ func (n *nativeMain) macPastePermissionRow(c *ui.Context) {
 	row := form.Row(c, patterns.FormRowOptions{Stacked: true}).Key("mac-paste-access").
 		Style(style.ColumnSpan(-1), style.Gap(6))
 	row.Children(func() {
-		form.InlineLabel(c, label, n.settingsHelpLabel(label), n.text("mac_paste_hint"))
+		form.FieldLabel(c, label, n.settingsHelpLabel(label), n.text("mac_paste_hint"))
 		ui.DynamicOn(state.Get, func(s macPasteState) {
 			status := n.macPasteStatus(s.access)
 			// A process that was already running during a reset can still

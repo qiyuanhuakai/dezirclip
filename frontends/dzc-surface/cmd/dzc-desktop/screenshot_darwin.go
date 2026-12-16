@@ -68,10 +68,26 @@ func (d *darwinDesktop) screenshotShortcut(full bool) {
 }
 
 func (d *darwinDesktop) takeScreenshot(parent context.Context, r residentRequest) error {
+	return d.captureScreen(parent, r, requestScreenRecording, systemScreenSelection)
+}
+
+// Prompt only for an explicit capture. Denial is distinct from cancelling
+// the system crosshair, which returns no image and no error.
+func requestScreenRecording(ctx context.Context) bool {
+	permission, err := permissionflow.Request(ctx, permissionflow.ScreenRecording)
+	return err == nil && permission == permissionflow.Granted
+}
+
+func (d *darwinDesktop) captureScreen(parent context.Context, r residentRequest,
+	authorize func(context.Context) bool, selectPNG func(context.Context, bool) ([]byte, error)) error {
 	if !d.capturing.CompareAndSwap(false, true) {
 		return errors.New("ScreenshotBusy")
 	}
 	defer d.capturing.Store(false)
+	// Picking a region moves the pointer out of the window. Pause edge
+	// docking without hiding, activating or recreating the history window.
+	d.mainShell.dock.dialogs.Add(1)
+	defer d.mainShell.dock.dialogs.Add(-1)
 	ctx, stop := context.WithTimeout(parent, 110*time.Second)
 	defer stop()
 	status, err := d.library.Status(ctx)
@@ -81,38 +97,14 @@ func (d *darwinDesktop) takeScreenshot(parent context.Context, r residentRequest
 	if r.Instance == "" || r.Instance != status.State.ServiceInstanceId || r.Epoch != status.State.PrivacyEpoch {
 		return errors.New("ScreenshotAuthorityChanged")
 	}
-	// Hide just the pixels. Hiding the NSWindow retires its active session.
-	var opacity float64
 	allowed := false
 	mygo.RunOnMain(func() {
-		if d.ctx.Err() != nil || d.settings[screenEnabled] == "false" {
-			return
-		}
-		// Only an explicit capture command can prompt. A denied region
-		// capture must not look like the user dismissed the crosshair.
-		if permission, err := permissionflow.Request(ctx, permissionflow.ScreenRecording); err != nil || permission != permissionflow.Granted {
-			return
-		}
-		allowed = true
-		if d.nativeMain != nil && d.window.IsVisible() {
-			d.closePreview()
-			opacity = d.window.Opacity()
-			if opacity > 0 {
-				d.window.SetOpacity(0)
-			}
-		}
+		allowed = ctx.Err() == nil && d.ctx.Err() == nil && d.settings[screenEnabled] != "false" && authorize(ctx)
 	})
 	if !allowed {
 		return errors.New("ScreenshotUnavailable")
 	}
-	if opacity > 0 {
-		defer mygo.RunOnMain(func() {
-			if !d.window.IsDestroyed() {
-				d.window.SetOpacity(opacity)
-			}
-		})
-	}
-	data, err := systemScreenSelection(ctx, r.Full)
+	data, err := selectPNG(ctx, r.Full)
 	if err != nil || len(data) == 0 {
 		return err
 	}
