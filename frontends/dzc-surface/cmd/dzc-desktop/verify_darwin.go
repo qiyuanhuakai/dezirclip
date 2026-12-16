@@ -723,26 +723,53 @@ func verifyDarwinQRZoom(n *nativeMain, wait func(string, func() bool) error) err
 		n.window.SetContentSize(250, 300)
 	})
 	defer mygo.RunOnMain(func() { n.window.SetContentBounds(before) })
+	// AppKit reports the new frame before MyGo has laid out the new
+	// input surface. Click the actual button once it spans that frame.
+	buttonReady := func(frame mygo.Rectangle, zoomed bool) bool {
+		if n.qr == nil || (n.qr.ZoomGrid() != 0) != zoomed || n.window.ContentBounds() != frame {
+			return false
+		}
+		button := n.qr.GridButtonBounds()
+		if zoomed {
+			extent := float32(min(frame.Width, frame.Height))
+			return button.W >= extent-1 && button.H >= extent-1
+		}
+		point := button.Center()
+		return button.W > 0 && button.H > 0 && point.X > 0 && point.X < float32(frame.Width) &&
+			point.Y > 0 && point.Y < float32(frame.Height)
+	}
 	if err := wait("compact window for dense QR preview", func() bool {
 		compact = n.window.ContentBounds()
 		display := mygo.Screen.DisplayMatching(compact)
 		target = qrZoomArea(compact, display.WorkArea, 185, display.ScaleFactor)
-		return n.qr != nil && compact.Width == 250 && compact.Height == 300
+		return compact.Width == 250 && compact.Height == 300 && buttonReady(compact, false)
 	}); err != nil {
 		return err
 	}
 	for i, expected := range []mygo.Rectangle{target, compact} {
 		var clickErr error
 		mygo.RunOnMain(func() {
-			width, height := n.window.ContentSize()
-			clickErr = appKitClick(objc.ID(n.window.NativeHandle()), appKitPoint{float64(width) / 2, float64(height) / 2}, 1, 0, false)
+			if n.qr == nil {
+				clickErr = fmt.Errorf("QR dialog disappeared before zoom click")
+				return
+			}
+			center := n.qr.GridButtonBounds().Center()
+			_, height := n.window.ContentSize()
+			point := appKitPoint{float64(center.X), float64(height) - float64(center.Y)}
+			clickErr = appKitClick(objc.ID(n.window.NativeHandle()), point, 1, 0, false)
 		})
 		if clickErr != nil {
 			return clickErr
 		}
 		if err := wait(fmt.Sprintf("dense QR zoom and bounds (enlarged=%t)", i == 0), func() bool {
-			return n.qr != nil && (n.qr.ZoomGrid() != 0) == (i == 0) && n.window.ContentBounds() == expected
+			return buttonReady(expected, i == 0)
 		}); err != nil {
+			mygo.RunOnMain(func() {
+				fmt.Printf("QR expected=%+v frame=%+v pending=%+v\n", expected, n.window.ContentBounds(), n.qrZoom)
+				if n.qr != nil {
+					fmt.Printf("QR grid=%d button=%+v\n", n.qr.ZoomGrid(), n.qr.GridButtonBounds())
+				}
+			})
 			return err
 		}
 	}

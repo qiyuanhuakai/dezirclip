@@ -67,6 +67,36 @@ func TestQRGridFitsDialogAcrossWindowSizes(t *testing.T) {
 	}
 }
 
+func TestQRZoomClickAfterWindowResize(t *testing.T) {
+	form := NewQRDialog(qrpreview.New(t.Context(), protocol.DesktopEntryParams{Id: 13, ServiceInstanceId: "host"}))
+	defer form.Close()
+	form.image = ui.NewBitmap(image.NewGray(image.Rect(0, 0, 185, 185))).Pixelated()
+	grid := -1
+	view := ui.NewTester(func() {
+		c := ui.Current()
+		ui.Watch(form.ZoomGrid, func(v, _ int) { c.Post(func() { grid = v }) })
+		dialogs := patterns.NewDialogs(nativerecipes.Dialog("macos", "light"), nativerecipes.ScrollDialog("macos", "light"), "", nil)
+		form.View(c, dialogs, nil, func(key string, _ ...string) string { return key }, false, func() {})
+	}, 250, 300)
+	view.Frame()
+	view.ClickAt(form.GridButtonBounds().Center())
+	view.Frame()
+	if grid != 185 {
+		t.Fatalf("enlargement did not report the new grid: %d", grid)
+	}
+	view.Resize(555, 555)
+	view.Frame()
+	bounds := form.GridButtonBounds()
+	if bounds.W != 555 || bounds.H != 555 {
+		t.Fatalf("zoom button did not fit the enlarged window: %+v", bounds)
+	}
+	view.ClickAt(bounds.Center())
+	view.Frame()
+	if grid != 0 || form.ZoomGrid() != 0 || !form.Open() {
+		t.Fatalf("clicking the enlarged image must return to the original preview: %d", grid)
+	}
+}
+
 func TestQRDialogClearsItsDecodedImage(t *testing.T) {
 	params := protocol.DesktopEntryParams{Id: -7, ServiceInstanceId: "host", ExpectedEpoch: 4, Reveal: true}
 	const svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>"

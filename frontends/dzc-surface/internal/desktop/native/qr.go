@@ -14,11 +14,12 @@ import (
 
 // QRDialog adapts the QR controller to MyGo's presentation and image decoder.
 type QRDialog struct {
-	Controller *qrpreview.Controller
-	open       *ui.Signal[bool]
-	zoom       *ui.Signal[bool]
-	image      ui.ImageSource
-	changed    *ui.Signal[uint64]
+	Controller                *qrpreview.Controller
+	open                      *ui.Signal[bool]
+	zoom                      *ui.Signal[bool]
+	image                     ui.ImageSource
+	previewButton, zoomButton ui.Element
+	changed                   *ui.Signal[uint64]
 }
 
 func NewQRDialog(controller *qrpreview.Controller) *QRDialog {
@@ -36,6 +37,15 @@ func (d *QRDialog) ZoomGrid() int {
 		return side
 	}
 	return 0
+}
+
+// GridButtonBounds returns the laid-out control, which can lag behind a
+// native window resize until the next frame.
+func (d *QRDialog) GridButtonBounds() ui.Rect {
+	if d.zoom.Peek() {
+		return d.zoomButton.Bounds()
+	}
+	return d.previewButton.Bounds()
 }
 
 func qrPreviewImage(source string) ui.ImageSource {
@@ -194,20 +204,26 @@ func (d *QRDialog) imageButton(title, label string, size func() float32, enlarge
 	if enlarge {
 		cursor = style.CursorZoomIn
 	}
-	ui.ButtonBase().Label(label).FocusRing(true).
+	button := ui.ButtonBase().Label(label).FocusRing(true).
 		Style(style.Width(size), style.MaxWidth(style.Percent(100)), style.Height(size), style.Cursor(cursor)).
-		OnClick(func() { d.zoom.Set(enlarge && d.image != nil && d.open.Peek()) }).
-		Children(func() {
-			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#ffffff"))).
-				Label(title).PassThrough(true).Draw(func(p *ui.Painter, bounds ui.Rect) {
-				p.Image(d.image, qrGridRect(d.image, bounds, p.Scale()), ui.Contain)
-			})
+		OnClick(func() { d.zoom.Set(enlarge && d.image != nil && d.open.Peek()) })
+	if enlarge {
+		d.previewButton = button
+	} else {
+		d.zoomButton = button
+	}
+	button.Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#ffffff"))).
+			Label(title).PassThrough(true).Draw(func(p *ui.Painter, bounds ui.Rect) {
+			p.Image(d.image, qrGridRect(d.image, bounds, p.Scale()), ui.Contain)
 		})
+	})
 }
 
 func (d *QRDialog) Close() {
 	d.Controller.Close()
 	d.zoom.Set(false)
 	d.open.Set(false)
+	d.previewButton, d.zoomButton = ui.Element{}, ui.Element{}
 	d.image = nil
 }
