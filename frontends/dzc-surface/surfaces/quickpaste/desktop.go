@@ -188,6 +188,9 @@ func (p *Panel) ShowDesktop() {
 	p.toggleDesktop("")
 }
 
+// CanSelect reports readiness without exposing any clipboard data.
+func (p *Panel) CanSelect() bool { return p.model.CanSelect() }
+
 func (p *Panel) toggleDesktop(shortcut string) {
 	if p.stopping || p.local == nil {
 		return
@@ -363,8 +366,13 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 	if foreground && !window.IsFocused() {
 		window.Focus()
 	}
-	// Keep the panel open until Rust confirms delivery. For auto-paste Rust
-	// also restores the target. A blur during delivery must not issue a second action.
+	// AppKit can route keyboard input to a nonactivating search panel
+	// even though the original editor remains the frontmost application.
+	// BeginSelection has already claimed the action, so blur cannot dismiss
+	// the ticket a second time. Keep the connection until Rust confirms it.
+	if runtime.GOOS == "darwin" && id != 0 && !p.manualCopy() && window.IsFocused() {
+		window.Hide()
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
