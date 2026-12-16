@@ -1,11 +1,9 @@
 use image::{ExtendedColorType, ImageEncoder, Luma};
-use qrcode2::{EcLevel, QrCode};
+
+mod encoding;
 
 const MIN_SIZE_PX: u32 = 64;
 const MAX_SIZE_PX: u32 = 1024;
-
-const EC_THRESHOLD_MEDIUM: usize = 100;
-const EC_THRESHOLD_LONG: usize = 500;
 
 #[derive(Debug)]
 pub enum QrError {
@@ -41,23 +39,8 @@ impl From<image::ImageError> for QrError {
     }
 }
 
-fn choose_ec_level(content_len: usize) -> EcLevel {
-    if content_len < EC_THRESHOLD_MEDIUM {
-        EcLevel::L
-    } else if content_len < EC_THRESHOLD_LONG {
-        EcLevel::M
-    } else {
-        EcLevel::Q
-    }
-}
-
-fn encode_qr(content: &str) -> Result<QrCode, QrError> {
-    let ec = choose_ec_level(content.len());
-    Ok(QrCode::with_error_correction_level(content.as_bytes(), ec)?)
-}
-
 pub fn generate_qr_png(content: &str, size_px: u32) -> Result<Vec<u8>, QrError> {
-    let code = encode_qr(content)?;
+    let code = encoding::encode(content)?;
     let size = size_px.clamp(MIN_SIZE_PX, MAX_SIZE_PX);
     let image = code.render::<Luma<u8>>().min_dimensions(size, size).build();
     let mut bytes = Vec::new();
@@ -72,7 +55,7 @@ pub fn generate_qr_png(content: &str, size_px: u32) -> Result<Vec<u8>, QrError> 
 }
 
 pub fn generate_qr_svg(content: &str) -> Result<String, QrError> {
-    let code = encode_qr(content)?;
+    let code = encoding::encode(content)?;
     Ok(code.render::<qrcode2::render::svg::Color>().build())
 }
 
@@ -81,6 +64,62 @@ mod tests {
     use super::*;
 
     const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    // Check what an independent scanner actually reads, not just the PNG header.
+    fn scan(text: &str) -> quircs::Data {
+        let png = generate_qr_png(text, 740).unwrap();
+        let gray = image::load_from_memory(&png).unwrap().into_luma8();
+        let mut reader = quircs::Quirc::default();
+        let result = reader
+            .identify(gray.width() as usize, gray.height() as usize, gray.as_raw())
+            .filter_map(Result::ok)
+            .find_map(|code| code.decode().ok())
+            .expect("scan generated QR");
+        assert_eq!(result.payload, text.as_bytes());
+        result
+    }
+
+    #[test]
+    fn standard_modes_preserve_text_and_case() {
+        assert_eq!(
+            scan("0001234567890").data_type,
+            Some(quircs::DataType::Numeric)
+        );
+        assert_eq!(
+            scan("AB CD$%*+-./:01234").data_type,
+            Some(quircs::DataType::Alpha)
+        );
+        assert_eq!(scan("aBcDef").data_type, Some(quircs::DataType::Byte));
+        let unicode = scan("  你好\nＡＢＣ  😀\tHTTPS://EXAMPLE.ORG/a?X=456  ");
+        assert_eq!(unicode.eci, Some(quircs::Eci::Utf8));
+        let mixed = format!(
+            "https://example.test/{}?id={}",
+            "AB:".repeat(700),
+            "012345".repeat(450)
+        );
+        assert!(mixed.len() > 2953);
+        scan(&mixed);
+    }
+
+    #[test]
+    fn version_40_limits_are_per_mode_and_identical_for_png_and_svg() {
+        for (character, limit) in [("1", 7089), ("A", 4296), ("x", 2953)] {
+            let text = character.repeat(limit);
+            let qr = scan(&text);
+            assert_eq!(qr.version, 40);
+            assert_eq!(qr.ecc_level, quircs::EccLevel::L);
+            assert!(generate_qr_svg(&text).is_ok());
+            let too_long = text + character;
+            assert!(matches!(
+                generate_qr_png(&too_long, 256),
+                Err(QrError::ContentTooLong)
+            ));
+            assert!(matches!(
+                generate_qr_svg(&too_long),
+                Err(QrError::ContentTooLong)
+            ));
+        }
+    }
 
     #[test]
     fn test_generate_qr_png_short() {

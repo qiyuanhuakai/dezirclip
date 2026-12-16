@@ -18,6 +18,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 )
@@ -318,6 +319,9 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	if err := verifyQuickLayouts(ctx, n, state.PrivacyEpoch, wait); err != nil {
 		return err
 	}
+	if err := verifyDarwinQR(ctx, n, state, row, sample, wait); err != nil {
+		return err
+	}
 	if path := os.Getenv("DZC_TEST_SCREENSHOT"); path != "" {
 		if err := verifyDarwinImage(ctx, n, desktop, state, path); err != nil {
 			return err
@@ -540,6 +544,51 @@ func verifyDarwinTagDisclosure(ctx context.Context, n *nativeMain, state protoco
 	return wait("unfiltered history after tag reveal", func() bool {
 		return n.tagLibrary == nil && !n.history.Reading() && n.history.Count() > 1
 	})
+}
+
+// Use the actual history menu, including the default in-memory entry path.
+// Only the synthetic fixture is checked. Never log an entry or its QR image.
+func verifyDarwinQR(ctx context.Context, n *nativeMain, state protocol.RuntimeState, row func() protocol.DesktopEntry, sample string, wait func(string, func() bool) error) error {
+	var id int64
+	mygo.RunOnMain(func() {
+		entry := row()
+		id = entry.Id
+		for _, action := range n.entryMenuActions(entry, n.history.Generation(), ui.Rect{}) {
+			if action.Label == n.text("native_qr_code") && !action.Disabled {
+				action.Run()
+				return
+			}
+		}
+	})
+	defer mygo.RunOnMain(n.viewAction(n.closeQR))
+	var ready bool
+	if err := wait("QR dialog finished reading a short history entry", func() bool {
+		if n.qr == nil || n.qr.Controller.State().Loading {
+			return false
+		}
+		preview := n.qr.Controller.State().Preview
+		ready = n.qr.Controller.CanCopy() && preview.Summary == sample && strings.HasPrefix(preview.Image, "data:image/png;base64,iVBOR")
+		return true
+	}); err != nil {
+		return err
+	}
+	if !ready {
+		preview, err := n.library.reader().HistoryQR(ctx, protocol.DesktopEntryParams{
+			Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
+		})
+		return fmt.Errorf("QR preview failed (session entry=%t, image=%t, summary matches=%t, read=%v)", id < 0, preview.Image != "", preview.Summary == sample, err)
+	}
+	mygo.RunOnMain(func() { n.copyQR(n.qr) })
+	if err := wait("QR preview copied as SVG", func() bool {
+		return n.qr != nil && !n.mutating && n.qr.Controller.State().Feedback == qrpreview.Copied
+	}); err != nil {
+		return err
+	}
+	svg, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
+	if err != nil || !bytes.Contains(svg, []byte("<svg")) || !bytes.Contains(svg, []byte("</svg>")) {
+		return fmt.Errorf("QR SVG missing from the pasteboard: %v", err)
+	}
+	return nil
 }
 
 func verifyQuickLayouts(ctx context.Context, n *nativeMain, epoch uint64, wait func(string, func() bool) error) error {
