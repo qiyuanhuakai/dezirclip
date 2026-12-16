@@ -437,6 +437,7 @@ fn main() {
             app::commands::qr_cmd::generate_qr_png,
             app::commands::qr_cmd::generate_qr_svg,
             app::commands::qr_cmd::get_history_qr,
+            app::commands::qr_cmd::set_history_qr_zoom,
             app::commands::qr_cmd::copy_history_qr,
             app::commands::ocr_cmd::recognize_clipboard_image,
             app::commands::ocr_cmd::get_ocr_status,

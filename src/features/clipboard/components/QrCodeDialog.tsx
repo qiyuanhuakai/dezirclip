@@ -9,6 +9,7 @@ import { selectedThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import { restoreImportedThemeOrder } from "../../../shared/lib/themeStylesheet";
 import { requestMainEditorFocus } from "../../../shared/lib/focus";
+import { invoke } from "../../../shared/lib/desktopInvoke";
 import { createQrController, type QrTarget } from "../controller/qrPreview";
 import "@deziro/ui-react/styles/core.css";
 import "../styles/qr-code-dialog.css";
@@ -53,6 +54,69 @@ const legacyClasses = {
   close: "qr-dialog__btn",
   copy: "qr-dialog__btn qr-dialog__btn--primary",
 };
+
+function QrGrid({ image, title, label, onClick }: {
+  image: string; title: string; label: string; onClick: (modules: number) => void;
+}) {
+  const bitmap = useRef<HTMLImageElement>(null);
+  useLayoutEffect(() => {
+    const img = bitmap.current!;
+    const box = img.parentElement!;
+    // Each source pixel is one module, including the four-module quiet zone.
+    // Fractional resampling makes dense codes unreadable even with pixelated CSS.
+    function fit() {
+      const grid = img.naturalWidth;
+      if (!grid) return;
+      const { x, y, width, height } = box.getBoundingClientRect();
+      const scale = window.devicePixelRatio || 1;
+      const available = Math.round(Math.min(width, height) * scale);
+      const side = Math.floor(available / grid) * grid || available;
+      // Snap the origin too. At 125%, centering a 111 px grid in CSS can
+      // round its opposite edges inward and drop an entire pixel column.
+      const offset = (start: number, size: number) =>
+        `${Math.round((start + size / 2) * scale - side / 2) / scale - start}px`;
+      img.style.width = img.style.height = `${side / scale}px`;
+      img.style.left = offset(x, width);
+      img.style.top = offset(y, height);
+    }
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(box);
+    window.addEventListener("resize", fit);
+    img.addEventListener("load", fit);
+    fit();
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", fit);
+      img.removeEventListener("load", fit);
+    };
+  }, [image]);
+  return <button className="qr-grid" type="button" aria-label={label} title={label}
+    onClick={() => onClick(bitmap.current?.naturalWidth ?? 0)}>
+    <img src={image} alt={title} ref={bitmap} draggable={false} />
+  </button>;
+}
+
+function QrImage({ image, language }: { image: string; language: Locale }) {
+  const text = translations[language];
+  const [modules, setModules] = useState(0);
+  const back = () => setModules(0);
+  useLayoutEffect(() => {
+    if (!modules || modules * 3 <= Math.min(innerWidth, innerHeight) * devicePixelRatio) return;
+    // In-place enlargement remains available if the compositor cannot resize.
+    const zoom = (modules: number) => void invoke("set_history_qr_zoom", { modules }).catch(() => {});
+    zoom(modules);
+    return () => zoom(0);
+  }, [modules]);
+  return <>
+    <QrGrid image={image} title={text.native_qr_code} label={text.preview_toolbar_zoom_in} onClick={setModules} />
+    {modules > 0 && <DialogView className="qr-enlarged" dismissOnBackdrop onDismiss={back}>
+      {titleId => <div>
+        <span id={titleId} hidden>{text.native_qr_code}</span>
+        <QrGrid image={image} title={text.native_qr_code} label={text.preview_toolbar_zoom_out} onClick={back} />
+      </div>}
+    </DialogView>}
+  </>;
+}
 
 export default function QrCodeDialog({ target, language = "zh", theme, onClose }: QrCodeDialogProps) {
   const text = translations[language];
@@ -108,7 +172,7 @@ export default function QrCodeDialog({ target, language = "zh", theme, onClose }
 
           {ready && <>
             <div className={classes.image}>
-              <img src={ready.image} alt={text.native_qr_code} width={256} height={256} />
+              <QrImage image={ready.image} language={language} />
             </div>
             <div className={classes.summary}>{ready.summary}</div>
           </>}

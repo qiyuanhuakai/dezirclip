@@ -115,6 +115,9 @@ pub(super) fn apply_initial_theme(app: &AppHandle) {
 
 pub fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
+        tauri::WindowEvent::Destroyed if window.label() == "main" => {
+            crate::app::commands::qr_cmd::zoom::clear();
+        }
         tauri::WindowEvent::Destroyed if window.label() == "region-select" => {
             crate::app::commands::screenshot_cmd::clear_region_capture();
         }
@@ -169,7 +172,9 @@ pub fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             if window.is_minimized().unwrap_or(false) || window.is_maximized().unwrap_or(false) {
                 return;
             }
-            persist_window_size(window, size.width, size.height);
+            if !crate::app::commands::qr_cmd::zoom::temporary_size(*size) {
+                persist_window_size(window, size.width, size.height);
+            }
         }
         tauri::WindowEvent::ScaleFactorChanged { .. } => {
             // The overlay is the one window here that gets moved between
@@ -184,6 +189,7 @@ pub fn handle_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                 return;
             }
             api.prevent_close();
+            crate::app::commands::qr_cmd::zoom::restore(window);
             let _ = window.hide();
             if let Some(webview_window) = window.app_handle().get_webview_window("main") {
                 crate::app::webview_memory::lower_window_memory(

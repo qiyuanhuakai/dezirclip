@@ -44,6 +44,41 @@ describe("QrCodeDialog", () => {
     });
   });
 
+  it("fits a short link to whole physical pixels at 125% scaling", async () => {
+    render(<QrCodeDialog target={makeTarget()} onClose={vi.fn()} />);
+    const image = await screen.findByRole("img");
+    Object.defineProperty(image, "naturalWidth", { value: 37 });
+    const box = image.parentElement!;
+    vi.spyOn(box, "getBoundingClientRect").mockReturnValue(new DOMRect(67.2, 76.4, 116, 116));
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    try {
+      fireEvent.load(image);
+      expect(parseFloat(image.style.width) * 1.25).toBeCloseTo(111);
+      expect(image.style.height).toBe(image.style.width);
+      for (const edge of [67.2 + parseFloat(image.style.left), 76.4 + parseFloat(image.style.top)]) {
+        expect(edge * 1.25).toBeCloseTo(Math.round(edge * 1.25));
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("restores a compact window when an enlarged QR preview is unmounted", async () => {
+    const { unmount } = render(<QrCodeDialog target={makeTarget()} onClose={vi.fn()} />);
+    const image = await screen.findByRole("img");
+    Object.defineProperty(image, "naturalWidth", { value: 185 });
+    vi.stubGlobal("innerWidth", 352);
+    try {
+      fireEvent.click(image);
+      expect(mockInvoke).toHaveBeenCalledWith("set_history_qr_zoom", { modules: 185 });
+      unmount();
+      expect(mockInvoke).toHaveBeenCalledWith("set_history_qr_zoom", { modules: 0 });
+      expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === "get_history_qr")).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("close button calls onClose", async () => {
     const onClose = vi.fn();
     const target = makeTarget();

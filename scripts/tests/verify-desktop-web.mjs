@@ -817,6 +817,10 @@ try {
           window.__dezirclipSmokeClearHistory.push(args);
           return null;
         }
+        if (command === "set_history_qr_zoom") {
+          window.__dezirclipSmokeQrZoom = args.modules;
+          return null;
+        }
         if ((command === "get_history_qr" || command === "copy_history_qr") && args.itemId === 82) {
           if (args.expectedHostInstanceId !== hostInstance || args.expectedPrivacyEpoch !== epoch || args.allowSensitive !== false)
             throw new Error("Wrong QR authority");
@@ -827,7 +831,7 @@ try {
             return null;
           }
           const tile = document.createElement("canvas");
-          tile.width = tile.height = 32;
+          tile.width = tile.height = 185;
           return { image: tile.toDataURL("image/png"), summary: "Pinned row for keyboard check", content_sha256: digest };
         }
         if (command === "get_privacy_entry" && ocrHistory && args.id === 302) {
@@ -3122,6 +3126,9 @@ try {
   await historyMenu.locator('[data-choice="qrCode"]').press("Enter", { timeout: 5000 });
   await qrClose.waitFor({ timeout: 5000 });
   assert.ok(await qr.evaluate(dialog => dialog.matches(":modal.qr-dialog-overlay") && dialog.querySelector(".qr-dialog__btn")));
+  await qr.locator(".qr-grid").click({ timeout: 5000 });
+  await page.locator("dialog.qr-enlarged .qr-grid").click({ timeout: 5000 });
+  await page.locator("dialog.qr-enlarged").waitFor({ state: "detached", timeout: 5000 });
   await page.mouse.click(3, 3);
   await qr.waitFor({ state: "hidden", timeout: 5000 });
   await settings.click({ timeout: 5000 });
@@ -3708,6 +3715,22 @@ try {
       && content.top >= 0 && bounds.right <= innerWidth;
   }), "The Copy SVG action must fit in a short main window before focus moves");
   assert.equal(await qrClose.evaluate(button => button === document.activeElement), true);
+  const zoomGrid = qr.locator(".qr-panel-image > .qr-grid");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(await zoomGrid.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => window.__dezirclipSmokeQrZoom === 185, undefined, { timeout: 5000 });
+  await page.setViewportSize({ width: 555, height: 555 });
+  await page.waitForFunction(() => {
+    const grid = document.querySelector("dialog.qr-enlarged:modal img");
+    return grid && grid.getBoundingClientRect().width === 555 && grid.getBoundingClientRect().height === 555;
+  }, undefined, { timeout: 5000 });
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => window.__dezirclipSmokeQrZoom === 0, undefined, { timeout: 5000 });
+  await page.setViewportSize({ width: 352, height: 380 });
+  assert.equal(await zoomGrid.evaluate(button => button === document.activeElement), true);
+  await page.keyboard.press("Tab");
+  assert.equal(await qrClose.evaluate(button => button === document.activeElement), true);
   await page.keyboard.press("Tab");
   assert.equal(await qrCopy.evaluate(button => button === document.activeElement), true);
   await page.keyboard.press("Enter");
@@ -3716,7 +3739,7 @@ try {
   await qr.waitFor({ state: "hidden", timeout: 5000 });
   assert.equal(await pinnedHistoryCard.evaluate(card => card === document.activeElement), true);
   await page.setViewportSize(qrViewport);
-  console.log("Verified the scoped QR modal in a short window, keyboard focus, digest-bound SVG copy, and focus return");
+  console.log("Verified dense QR enlargement and restoration, keyboard focus, digest-bound SVG copy, and focus return");
 
   const legacyModalLink = page.locator('head link[href*="/legacy-modal-"][rel="stylesheet"]');
   for (const imported of [false, true]) {

@@ -45,20 +45,76 @@ dialog.qr-dialog-overlay:not([open]) {
 }
 
 .qr-panel-image {
-  box-sizing: border-box;
-  max-inline-size: 100%;
   padding: .625rem;
   border: 1px solid var(--deziro-border);
   border-radius: var(--deziro-radius);
   background: var(--deziro-surface);
 }
 
-.qr-panel-image img {
-  inline-size: min(256px, 52dvh);
+.qr-panel-image,
+.qr-dialog__image {
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  flex: none;
+}
+
+button.qr-grid {
+  appearance: none;
   display: block;
+  position: relative;
+  inline-size: min(256px, max(72px, 100dvh - 11.5rem));
+  max-inline-size: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.qr-grid img {
+  display: block;
+  position: absolute;
   max-inline-size: 100%;
   block-size: auto;
   image-rendering: pixelated;
+}
+
+dialog.qr-enlarged {
+  position: fixed;
+  inset: 0;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: auto;
+  padding: 0;
+  border: none;
+}
+
+.qr-enlarged::backdrop {
+  background: var(--surface-overlay-bg, rgb(0 0 0 / 65%));
+}
+
+.qr-enlarged button.qr-grid {
+  inline-size: min(100dvw, 100dvh);
+  cursor: zoom-out;
+}
+
+.qr-grid:focus-visible {
+  /* Leave all four modules of the quiet zone clear. */
+  outline: 2px solid var(--deziro-accent, var(--accent-color, Highlight));
+  outline-offset: 2px;
+}
+
+@media (max-height: 360px), (max-width: 300px) {
+  .qr-panel-content,
+  .qr-dialog-overlay .qr-dialog {
+    gap: .375rem;
+    padding: .5rem;
+  }
+  .qr-panel-image,
+  .qr-dialog-overlay .qr-dialog__image {
+    padding: .25rem;
+  }
 }
 
 .qr-panel-status,

@@ -1,6 +1,16 @@
 use dzc_core::qr;
 use base64::Engine;
 
+pub(crate) mod zoom;
+
+#[tauri::command]
+pub fn set_history_qr_zoom(window: tauri::Window, modules: u32) {
+    if window.label() == "main" {
+        let main = window.clone();
+        let _ = window.run_on_main_thread(move || zoom::apply(&main, modules));
+    }
+}
+
 /// Generate a QR code PNG for `content` at the given pixel size and return
 /// the image as a `data:image/png;base64,...` data-URL string.
 ///
