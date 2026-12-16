@@ -188,9 +188,6 @@ func (p *Panel) ShowDesktop() {
 	p.toggleDesktop("")
 }
 
-// CanSelect reports readiness without exposing any clipboard data.
-func (p *Panel) CanSelect() bool { return p.model.CanSelect() }
-
 func (p *Panel) toggleDesktop(shortcut string) {
 	if p.stopping || p.local == nil {
 		return
@@ -370,7 +367,7 @@ func (p *Panel) finishDesktopDisplay(action quickpaste.Selection, restore bool) 
 	// even though the original editor remains the frontmost application.
 	// BeginSelection has already claimed the action, so blur cannot dismiss
 	// the ticket a second time. Keep the connection until Rust confirms it.
-	if runtime.GOOS == "darwin" && id != 0 && !p.manualCopy() && window.IsFocused() {
+	if runtime.GOOS == "darwin" && id != 0 && !p.ManualCopy() && window.IsFocused() {
 		window.Hide()
 	}
 	go func() {

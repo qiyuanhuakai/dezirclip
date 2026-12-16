@@ -24,6 +24,8 @@ type pickerStatus struct {
 	err                       string
 }
 
+const pickerResultHeight = 48
+
 type pickerViewState struct {
 	scene     *ui.Signal[panelScene]
 	query     *ui.Signal[string]
@@ -31,6 +33,7 @@ type pickerViewState struct {
 	selected  *ui.Signal[any]
 	status    *ui.Signal[pickerStatus]
 	scroll    *ui.ScrollState
+	list      *ui.ListElement[patterns.PickerResult, any]
 	indexByID map[int64]int
 }
 
@@ -126,8 +129,31 @@ func (p *Panel) drawWindow() {
 	})
 }
 
-func (p *Panel) manualCopy() bool {
+// ManualCopy reports whether a selection can only copy to the clipboard.
+func (p *Panel) ManualCopy() bool {
 	return platform.NativeWayland() || p.local != nil && p.local.ticket.ManualCopy != nil && *p.local.ticket.ManualCopy
+}
+
+// FirstResultBounds reports the first fully visible item at the top of the
+// linear picker. Loading the model can precede the first frame with rows.
+func (p *Panel) FirstResultBounds() ui.Rect {
+	v := p.visual
+	if v == nil || v.list == nil || p.ringLayout || !p.model.CanSelect() || v.status.Peek().disabled {
+		return ui.Rect{}
+	}
+	if row, ok := v.rows.Peek().Row(&p.model, 0); !ok || row.ID != p.model.Entries[0].Id {
+		return ui.Rect{}
+	}
+	first, end := v.list.Visible()
+	if first != 0 || end == 0 || v.list.ContentHeight() < pickerResultHeight || v.scroll.Y() != 0 {
+		return ui.Rect{}
+	}
+	bounds := v.list.Bounds()
+	if bounds.W <= 0 || bounds.H < pickerResultHeight {
+		return ui.Rect{}
+	}
+	bounds.H = pickerResultHeight
+	return bounds
 }
 
 func (p *Panel) drawScene(scene panelScene) {
@@ -196,7 +222,7 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, p
 				p.dismiss("cancel")
 			}
 		})
-		copyOnly := p.manualCopy()
+		copyOnly := p.ManualCopy()
 		ui.Dynamic(func() {
 			status := p.visual.status.Get()
 			notice := ""
@@ -214,7 +240,7 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, p
 		})
 		list = patterns.PickerResults(patterns.PickerResultsOptions{
 			Style: appearance, Items: p.pickerResults, Selected: p.visual.selected,
-			RowHeight:   48,
+			RowHeight:   pickerResultHeight,
 			Disabled:    func() bool { return p.visual.status.Get().disabled },
 			OnHighlight: func(item patterns.PickerResult) { p.pickResult(item, false) },
 			OnActivate: func(item patterns.PickerResult) {
@@ -224,7 +250,7 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, p
 			},
 		})
 		scroll := ui.NewScrollState()
-		p.visual.scroll = scroll
+		p.visual.scroll, p.visual.list = scroll, list
 		list.TrackScroll(scroll)
 		size := list.Size()
 		type scrollPosition struct {
@@ -235,12 +261,16 @@ func (p *Panel) drawLinear(picker patterns.PickerSurface, tokens theme.Tokens, p
 		ui.Watch(func() scrollPosition {
 			return scrollPosition{scroll.Y(), scroll.MaxY(), p.visual.rows.Get(), size.Get()}
 		}, func(position, _ scrollPosition) {
-			if p.window != nil && p.model.Display == display && position.end-position.offset < 3*48 {
+			if p.window != nil && p.model.Display == display && position.end-position.offset < 3*pickerResultHeight {
 				_, last := list.Visible()
 				p.model.NearEnd(last, p.window.Update, p.query)
 			}
 		})
-		ui.OnCleanup(func() { p.visual.scroll = nil })
+		ui.OnCleanup(func() {
+			if p.visual.list == list {
+				p.visual.scroll, p.visual.list = nil, nil
+			}
+		})
 		ui.Dynamic(func() {
 			status := p.visual.status.Get()
 			rows := p.visual.rows.Get()

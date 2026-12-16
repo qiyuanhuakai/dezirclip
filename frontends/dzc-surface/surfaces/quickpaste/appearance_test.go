@@ -189,6 +189,52 @@ func TestPointerSelectionLeavesStationaryPointerOutOfKeyboardNavigation(t *testi
 	}
 }
 
+func TestFirstResultBoundsFollowLayoutAndSingleClick(t *testing.T) {
+	// Keep the notice optional even on a Wayland test host.
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("WAYLAND_SOCKET", "")
+	t.Setenv("XDG_SESSION_TYPE", "")
+	p := &Panel{mode: "light", locale: "en", opacity: 1, out: make(chan outgoing, 4)}
+	p.model.Visible, p.model.Display, p.model.Session = true, "geometry", "geometry"
+	p.model.Loading = true
+	frame := ui.NewTester(p.windowContent(), 480, 360)
+	for i, label := range []string{"First item", "Second item"} {
+		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
+	}
+	p.model.Loading = false
+	p.syncRows()
+	if !p.model.CanSelect() || p.FirstResultBounds().H != 0 {
+		t.Fatal("results must not be clickable between data delivery and layout")
+	}
+	frame.Frame()
+	first := p.FirstResultBounds()
+	p.model.ShowNotice = true
+	p.syncStatus()
+	frame.Frame()
+	moved := p.FirstResultBounds()
+	if first.H == 0 || moved.H == 0 || moved.Y <= first.Y {
+		t.Fatalf("expected the notice to move the first row: before=%+v after=%+v", first, moved)
+	}
+	t.Cleanup(func() {
+		if p.actionDeadline != nil {
+			p.actionDeadline.Stop()
+		}
+		for len(p.out) > 0 {
+			(<-p.out).done <- nil
+		}
+	})
+	frame.ClickAt(moved.Center())
+	if len(p.out) != 1 || p.FirstResultBounds().H != 0 {
+		t.Fatalf("expected one pending paste, got %d", len(p.out))
+	}
+	action := <-p.out
+	action.done <- nil
+	var paste protocol.SurfacePaste
+	if err := json.Unmarshal(action.message.Payload, &paste); err != nil || action.message.Type != protocol.SurfaceControlTypePaste || paste.EntryId != 1 {
+		t.Fatalf("click missed the first row: %v %+v", err, action.message)
+	}
+}
+
 func TestSingleClickSubmitsOnceOnRelease(t *testing.T) {
 	p := &Panel{mode: "light", locale: "en", opacity: 1, out: make(chan outgoing, 4)}
 	p.model.Visible, p.model.Display, p.model.Session = true, "pointer", "pointer"

@@ -822,7 +822,7 @@ func verifyQuickLayouts(ctx context.Context, desktop *darwinDesktop, epoch uint6
 			}
 			if err := wait("quick paste search click takes keyboard focus", func() bool {
 				w := panel()
-				return w != nil && w.IsFocused() && desktop.panel.CanSelect()
+				return w != nil && w.IsFocused() && desktop.panel.FirstResultBounds().H > 0
 			}); err != nil {
 				return err
 			}
@@ -833,12 +833,18 @@ func verifyQuickLayouts(ctx context.Context, desktop *darwinDesktop, epoch uint6
 				}
 				mygo.RunOnMain(func() {
 					w := panel()
-					if w == nil || !desktop.panel.CanSelect() {
+					row := desktop.panel.FirstResultBounds()
+					if w == nil || !w.IsFocused() || row.H <= 0 {
 						clickErr = fmt.Errorf("quick selection unavailable after search")
 						return
 					}
-					width, height := w.ContentSize()
-					clickErr = appKitClick(objc.ID(w.NativeHandle()), appKitPoint{float64(width) / 2, float64(height) - 79}, 1, 0, false)
+					if desktop.panel.ManualCopy() {
+						clickErr = fmt.Errorf("quick selection unexpectedly requires manual paste with the editor available")
+						return
+					}
+					center := row.Center()
+					_, height := w.ContentSize()
+					clickErr = appKitClick(objc.ID(w.NativeHandle()), appKitPoint{float64(center.X), float64(height) - float64(center.Y)}, 1, 0, false)
 				})
 				if clickErr != nil {
 					return clickErr
@@ -847,6 +853,11 @@ func verifyQuickLayouts(ctx context.Context, desktop *darwinDesktop, epoch uint6
 					value, err := os.ReadFile(output)
 					return panel() == nil && err == nil && len(value) > len(previous) && bytes.HasPrefix(value, previous)
 				}); err != nil {
+					mygo.RunOnMain(func() {
+						value, readErr := os.ReadFile(output)
+						fmt.Printf("quick paste panel visible=%t first=%+v editor readable=%t byte change=%d\n",
+							panel() != nil, desktop.panel.FirstResultBounds(), readErr == nil, len(value)-len(previous))
+					})
 					return err
 				}
 				pasted, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
