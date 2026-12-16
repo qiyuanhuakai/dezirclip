@@ -977,10 +977,11 @@ impl Host {
             Method::DesktopWindowTarget => {
                 self.desktop_permission(session,self.instance_id())?;
                 session.require(Permission::ClipboardPaste)?;
-                let _:WindowTargetParams=params(request.params)?;
+                let request:WindowTargetParams=params(request.params)?;
                 let launcher=session.peer.as_ref().and_then(|p|p.pid()).ok_or(WireErrorCode::PermissionDenied)?;
                 let mut slot=session.darwin_target.lock().map_err(|_|WireErrorCode::Unavailable)?;
-                *slot=dzc_platform::darwin_paste::PasteTarget::capture(launcher);
+                let previous=slot.take().filter(|_| request.allow_previous == Some(true));
+                *slot=dzc_platform::darwin_paste::PasteTarget::refresh(launcher,previous);
                 result("OperationResult", OperationResult { performed: slot.is_some() })
             }
             #[cfg(target_os = "macos")]

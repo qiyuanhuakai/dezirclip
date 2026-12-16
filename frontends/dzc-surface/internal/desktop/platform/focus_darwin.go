@@ -29,3 +29,22 @@ func PrimaryPointerDown() bool {
 func TrayOwnsFocus() bool                     { return false }
 func ExternalForeground(*mygo.Window) uintptr { return 0 }
 func WindowFocused(w *mygo.Window) bool       { return w != nil && w.IsFocused() }
+
+// ReleasePanelKey returns the nonactivating panel's keyboard grab. orderBack:
+// alone can leave a floating panel key. Reorder it without activation in one
+// AppKit turn so pinned history stays visible and the MyGo session stays live.
+func ReleasePanelKey(w *mygo.Window) bool {
+	if w == nil || !w.IsVisible() {
+		return false
+	}
+	if !w.IsFocused() {
+		return true
+	}
+	panel := objc.ID(w.NativeHandle())
+	if panel == 0 || !w.IsPanel() {
+		return false
+	}
+	panel.Send(objc.RegisterName("orderOut:"), uintptr(0))
+	panel.Send(objc.RegisterName("orderFront:"), uintptr(0))
+	return !w.IsFocused() && w.IsVisible()
+}

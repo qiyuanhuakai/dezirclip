@@ -97,6 +97,9 @@ func (n *nativeMain) activateSelectedHistory() {
 // requires keyboard input or foreground-protected content can activate it.
 func (n *nativeMain) focusForInteraction() {
 	if n.shell != nil && n.shell.passivePointer && n.window != nil && n.window.IsVisible() && !n.window.IsFocused() {
+		if runtime.GOOS == "darwin" && !mygo.App.IsActive() {
+			n.capturePassiveTarget()
+		}
 		n.window.Focus()
 	}
 }

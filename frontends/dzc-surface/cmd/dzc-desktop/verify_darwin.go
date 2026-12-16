@@ -21,6 +21,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/qrpreview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/buildinfo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 )
 
 func hostedVerification() bool {
@@ -137,7 +138,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return true
 		}
 		if n.window.IsFocused() {
-			n.window.Blur()
+			platform.ReleasePanelKey(n.window)
 		}
 		if target != 0 {
 			target.Send(objc.RegisterName("activateWithOptions:"), uintptr(0))
@@ -318,6 +319,11 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 	}
 	if err := verifyQuickLayouts(ctx, n, state.PrivacyEpoch, wait); err != nil {
 		return err
+	}
+	if canPaste {
+		if err := verifyDarwinPanelPaste(n, sample, editorResult, activateEditor, wait); err != nil {
+			return err
+		}
 	}
 	if err := verifyDarwinQR(ctx, n, state, row, sample, wait); err != nil {
 		return err
@@ -544,6 +550,58 @@ func verifyDarwinTagDisclosure(ctx context.Context, n *nativeMain, state protoco
 	return wait("unfiltered history after tag reveal", func() bool {
 		return n.tagLibrary == nil && !n.history.Reading() && n.history.Count() > 1
 	})
+}
+
+// The first two copies in this isolated document came from the passive card
+// and quick paste. Exercise both kinds of AppKit focus without reactivating
+// the editor from the test after a click.
+func verifyDarwinPanelPaste(n *nativeMain, sample, output string, activateEditor func() bool, wait func(string, func() bool) error) error {
+	var pinned bool
+	mygo.RunOnMain(func() {
+		pinned = n.pinned
+		n.pinned = true
+	})
+	defer mygo.RunOnMain(func() { n.pinned = pinned })
+	for i, activate := range []bool{false, true} {
+		if err := wait("editor active before searching", activateEditor); err != nil {
+			return err
+		}
+		mygo.RunOnMain(func() {
+			n.focusForInteraction()
+			n.setClipboardQuery(sample)
+			n.editQuery(false)
+		})
+		if err := wait("search took keyboard focus with a bound destination", func() bool {
+			return n.window.IsFocused() && !n.actions.target.NeedsCapture() && !n.history.Reading() &&
+				n.history.Count() == 1 && n.history.Row(0).Preview == sample && n.list.List != nil && n.list.List.ContentHeight() > 10
+		}); err != nil {
+			return err
+		}
+		if activate {
+			mygo.RunOnMain(func() { mygo.App.Focus() })
+			if err := wait("DezirClip is the frontmost app before pasting", func() bool {
+				return mygo.App.IsActive() && n.window.IsFocused()
+			}); err != nil {
+				return err
+			}
+		}
+		var clickErr error
+		mygo.RunOnMain(func() { clickErr = clickFirstHistoryCard(n) })
+		if clickErr != nil {
+			return clickErr
+		}
+		label := fmt.Sprintf("single paste back to the original editor after search (app activated=%t)", activate)
+		if err := wait(label, func() bool {
+			if n.mutating || n.window.IsFocused() || !n.window.IsVisible() || mygo.App.IsActive() {
+				return false
+			}
+			value, err := os.ReadFile(output)
+			return err == nil && string(value) == strings.Repeat(sample, 3+i)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Use the actual history menu, including the default in-memory entry path.

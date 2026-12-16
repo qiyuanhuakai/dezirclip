@@ -18,7 +18,7 @@ import (
 type historyPasteSelection func(context.Context, protocol.DesktopCopyParams) error
 
 func (n *nativeMain) capturePassiveTarget() {
-	if n.session != nil && n.window != nil && !platform.WindowFocused(n.window) && n.actions != nil && n.actions.target != nil {
+	if n.session != nil && n.window != nil && n.actions != nil && n.actions.target != nil {
 		n.actions.target.CapturePress(n.session)
 	}
 }

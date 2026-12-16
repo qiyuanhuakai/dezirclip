@@ -11,6 +11,8 @@ import (
 
 type testWindowTargetHost struct {
 	beforeCapture func()
+	allowPrevious []bool
+	rejectCapture bool
 	healthError   error
 	pasteError    error
 	selection     int
@@ -21,10 +23,12 @@ type testWindowTargetHost struct {
 func (h *testWindowTargetHost) Call(ctx context.Context, method protocol.Method, params any, schema string, dst any) error {
 	switch method {
 	case protocol.MethodDesktopWindowTarget:
+		p := params.(protocol.WindowTargetParams)
+		h.allowPrevious = append(h.allowPrevious, p.AllowPrevious != nil && *p.AllowPrevious)
 		if h.beforeCapture != nil {
 			h.beforeCapture()
 		}
-		dst.(*protocol.OperationResult).Performed = true
+		dst.(*protocol.OperationResult).Performed = !h.rejectCapture
 		return nil
 	case protocol.MethodHealth:
 		return h.healthError
@@ -227,6 +231,72 @@ func TestForegroundSelectionUsesCurrentBWithoutRestoringStaleA(t *testing.T) {
 			}
 			if err := send(t.Context(), params); !errors.Is(err, errForegroundChanged) {
 				t.Fatalf("gesture could be reused: %v", err)
+			}
+		})
+	}
+}
+
+func TestPanelRefreshAndKeyboardHandoffAreSingleUse(t *testing.T) {
+	host := &testWindowTargetHost{}
+	opens, handoffs := 0, 0
+	target := &WindowTarget{open: func(context.Context) (windowTargetConnection, error) {
+		opens++
+		return host, nil
+	}}
+	target.SetPanelHandoff(func(ctx context.Context) bool {
+		handoffs++
+		// Resigning key may synchronously trigger OnBlur in AppKit.
+		target.Invalidate()
+		if !target.NeedsCapture() || host.selection != 0 || host.closed {
+			t.Fatal("handoff must follow the claim and precede dispatch")
+		}
+		return true
+	})
+	if err := target.Capture(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	target.CapturePress(t.Context())
+	if opens != 1 || len(host.allowPrevious) != 2 || !host.allowPrevious[1] {
+		t.Fatal("the panel did not revalidate the existing session")
+	}
+	if claimed, err := target.PasteSelection(t.Context(), protocol.DesktopCopyParams{}); !claimed || err != nil || host.selection != 1 || !host.closed {
+		t.Fatalf("delivery after keyboard handoff: %v %v", claimed, err)
+	}
+	if claimed, _ := target.PasteEmoji(t.Context(), protocol.WindowEmojiParams{}); claimed || handoffs != 1 || host.emoji != 0 {
+		t.Fatal("an already consumed session was reused")
+	}
+}
+
+func TestPanelRejectsStaleOrUnconfirmedTargets(t *testing.T) {
+	for _, reason := range []string{"invalidated", "rejected", "blur-failed", "cancelled"} {
+		t.Run(reason, func(t *testing.T) {
+			host := &testWindowTargetHost{}
+			target := &WindowTarget{open: func(context.Context) (windowTargetConnection, error) { return host, nil }}
+			if err := target.Capture(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			host.rejectCapture = reason == "rejected"
+			if reason == "invalidated" {
+				host.beforeCapture = target.Invalidate
+			}
+			target.CapturePress(t.Context())
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			target.SetPanelHandoff(func(context.Context) bool {
+				switch reason {
+				case "blur-failed":
+					return false
+				case "cancelled":
+					cancel()
+					return true
+				default:
+					t.Fatal("invalidated target attempted a handoff")
+					return false
+				}
+			})
+			claimed, err := target.PasteEmoji(ctx, protocol.WindowEmojiParams{})
+			if claimed || err != ctx.Err() || !host.closed || host.emoji != 0 || !target.NeedsCapture() {
+				t.Fatalf("invalid delivery: %t err=%v closed=%t calls=%d", claimed, err, host.closed, host.emoji)
 			}
 		})
 	}

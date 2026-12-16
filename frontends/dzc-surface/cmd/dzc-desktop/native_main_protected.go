@@ -127,6 +127,7 @@ func (n *nativeMain) withDisclosureFocus(scope disclosure.Scope, show func()) {
 	request := &disclosureFocus{n.session, scope, time.Now().Add(timeout), show}
 	n.pendingDisclosure = request
 	if !mygo.App.IsActive() {
+		n.capturePassiveTarget()
 		mygo.App.Focus()
 	}
 	n.focusForInteraction()

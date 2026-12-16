@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/quickpaste"
 )
 
@@ -149,6 +150,17 @@ func (d *darwinDesktop) reportShortcutFailure(reason desktopActionFailure) {
 			d.mainShell.reportActionFailure(d.nativeMain, reason)
 		}
 	})
+}
+
+func (d *darwinDesktop) releasePasteFocus(ctx context.Context) bool {
+	ready := false
+	mygo.RunOnMain(func() {
+		n := d.nativeMain
+		if ctx.Err() == nil && n != nil && n.session != nil && n.mutating {
+			ready = platform.ReleasePanelKey(n.window)
+		}
+	})
+	return ready
 }
 
 func (d *darwinDesktop) pasteShortcut(rich bool) {

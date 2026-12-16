@@ -162,6 +162,7 @@ func run() error {
 			fmt.Fprintln(os.Stderr, "desktop settings:", setupErr)
 			return true
 		}
+		n.actions.target.SetPanelHandoff(desktop.releasePasteFocus)
 		if arg != "--verify-bundle" {
 			desktop.scheduleUpdate(nativeUpdateStartupDelay)
 		}

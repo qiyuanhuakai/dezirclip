@@ -31,6 +31,7 @@ type WindowTarget struct {
 	closed     bool
 	generation atomic.Uint64
 	captured   atomic.Uint64
+	handoff    func(context.Context) bool
 }
 
 func NewWindowTarget(owner *client.Client) *WindowTarget {
@@ -55,9 +56,10 @@ func (t *WindowTarget) Capture(ctx context.Context) error {
 	return t.captureLocked(ctx, true)
 }
 
-// CapturePress runs on the UI thread before a passive click is dispatched.
-// Never wait behind a previous action or reuse its destination. Missing the
-// short acquisition window leaves the caller free to offer a manual copy.
+// CapturePress runs on the UI thread before a macOS panel click. Give the
+// Host a chance to revalidate the still-bound editor when the panel itself
+// is frontmost. Invalidation, a busy target or a missed deadline preclude
+// reuse. No application identity comes from the panel.
 func (t *WindowTarget) CapturePress(ctx context.Context) {
 	if !t.mu.TryLock() {
 		t.Invalidate()
@@ -66,6 +68,13 @@ func (t *WindowTarget) CapturePress(ctx context.Context) {
 	defer t.mu.Unlock()
 	probe, cancel := context.WithTimeout(ctx, 400*time.Millisecond)
 	defer cancel()
+	generation := t.captured.Load()
+	if t.host != nil && t.generation.CompareAndSwap(generation, generation+1) {
+		host := t.host
+		t.host = nil
+		_ = t.bindLocked(probe, host, generation+1, true)
+		return
+	}
 	_ = t.captureLocked(probe, false)
 }
 
@@ -80,9 +89,13 @@ func (t *WindowTarget) captureLocked(ctx context.Context, allowPrevious bool) er
 	if err != nil {
 		return err
 	}
+	return t.bindLocked(ctx, host, generation, allowPrevious)
+}
+
+func (t *WindowTarget) bindLocked(ctx context.Context, host windowTargetConnection, generation uint64, allowPrevious bool) error {
 	// A desktop with no foreground editor can still show history and copy.
 	var result protocol.OperationResult
-	err = host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{AllowPrevious: &allowPrevious}, "OperationResult", &result)
+	err := host.Call(ctx, protocol.MethodDesktopWindowTarget, protocol.WindowTargetParams{AllowPrevious: &allowPrevious}, "OperationResult", &result)
 	if err == nil {
 		err = ctx.Err()
 	}
@@ -110,10 +123,18 @@ func (t *WindowTarget) KeepAlive(ctx context.Context) {
 	}
 }
 
+// SetPanelHandoff releases a panel's keyboard grab after claiming its target.
+// Ordinary blur events still invalidate any unclaimed destination.
+func (t *WindowTarget) SetPanelHandoff(handoff func(context.Context) bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.handoff = handoff
+}
+
 // PasteSelection and PasteEmoji report whether the target was claimed. A
 // claimed target is consumed even when dispatch fails or its outcome is unknown.
 func (t *WindowTarget) PasteSelection(ctx context.Context, params protocol.DesktopCopyParams) (bool, error) {
-	return t.paste(func(host windowTargetConnection) error {
+	return t.paste(ctx, func(host windowTargetConnection) error {
 		return host.PasteWindowSelection(ctx, params)
 	})
 }
@@ -182,7 +203,7 @@ func (t *WindowTarget) ForegroundSelection(hwnd uintptr, foreground func() uintp
 }
 
 func (t *WindowTarget) PasteEmoji(ctx context.Context, params protocol.WindowEmojiParams) (bool, error) {
-	return t.paste(func(host windowTargetConnection) error {
+	return t.paste(ctx, func(host windowTargetConnection) error {
 		return host.PasteWindowEmoji(ctx, params)
 	})
 }
@@ -215,7 +236,7 @@ func (t *WindowTarget) TryInsert(ctx context.Context, params protocol.DesktopCop
 
 func (t *WindowTarget) PasteCurrent(ctx context.Context, params protocol.LibraryStateParams, before func() bool) (bool, error) {
 	var result protocol.OperationResult
-	_, err := t.paste(func(host windowTargetConnection) error {
+	_, err := t.paste(ctx, func(host windowTargetConnection) error {
 		if !before() {
 			return ctx.Err()
 		}
@@ -228,15 +249,28 @@ func (t *WindowTarget) PasteCurrent(ctx context.Context, params protocol.Library
 	return result.Performed, err
 }
 
-func (t *WindowTarget) paste(dispatch func(windowTargetConnection) error) (bool, error) {
+func (t *WindowTarget) paste(ctx context.Context, dispatch func(windowTargetConnection) error) (bool, error) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	generation := t.captured.Load()
 	if t.host == nil || !t.generation.CompareAndSwap(generation, generation+1) {
+		t.mu.Unlock()
 		return false, nil
 	}
-	defer t.closeConnection()
-	return true, dispatch(t.host)
+	if t.handoff == nil {
+		defer t.mu.Unlock()
+		defer t.closeConnection()
+		return true, dispatch(t.host)
+	}
+	host, handoff := t.host, t.handoff
+	t.host = nil
+	t.mu.Unlock()
+	defer host.Close()
+	// Never hold the connection lock across an AppKit callback. The Host
+	// rechecks the foreground process immediately before sending input.
+	if ctx.Err() != nil || !handoff(ctx) || ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	return true, dispatch(host)
 }
 
 func (t *WindowTarget) Close() {

@@ -54,29 +54,51 @@ pub struct PasteTarget {
 }
 impl PasteTarget {
     pub fn capture(launcher: u32) -> Option<Self> {
-        let (process, pid) = foreground()?;
-        (pid != launcher as i32 && pid != std::process::id() as i32 && permitted()).then_some(
-            Self {
-                process,
-                pid,
-                launcher: launcher as i32,
-                plan: PastePlan::Shortcut("cmd_v".into()),
-                app: {
-                    let mut buffer = [0u8; 512];
-                    if unsafe { dzc_paste_bundle(pid, buffer.as_mut_ptr(), buffer.len()) } {
-                        std::ffi::CStr::from_bytes_until_nul(&buffer)
-                            .ok()
-                            .and_then(|id| id.to_str().ok())
-                            .unwrap_or_default()
-                            .to_owned()
-                    } else {
-                        String::new()
-                    }
-                },
-            },
-        )
+        Self::refresh(launcher, None)
     }
+
+    /// A nonactivating panel can become the active application while editing
+    /// a search. Only that launcher may defer to its own live session target.
+    /// A different foreground application always supersedes the old one.
+    pub fn refresh(launcher: u32, previous: Option<Self>) -> Option<Self> {
+        let (process, pid) = foreground()?;
+        let launcher = i32::try_from(launcher).ok()?;
+        if pid == std::process::id() as i32 || !permitted() {
+            return None;
+        }
+        if pid == launcher {
+            return previous.filter(|old| old.launcher == launcher && old.is_live());
+        }
+        let mut buffer = [0u8; 512];
+        let app = if unsafe { dzc_paste_bundle(pid, buffer.as_mut_ptr(), buffer.len()) } {
+            std::ffi::CStr::from_bytes_until_nul(&buffer)
+                .ok()
+                .and_then(|id| id.to_str().ok())
+                .unwrap_or_default()
+                .to_owned()
+        } else {
+            String::new()
+        };
+        Some(Self {
+            process,
+            pid,
+            launcher,
+            plan: PastePlan::Shortcut("cmd_v".into()),
+            app,
+        })
+    }
+
+    fn is_live(&self) -> bool {
+        let mut pid = 0;
+        // A reused PID cannot stand in for the process serial number captured
+        // while the external app was active.
+        unsafe { GetProcessPID(&self.process, &mut pid) == 0 && pid == self.pid }
+    }
+
     pub fn restore(&self) -> bool {
+        if !permitted() || !self.is_live() {
+            return false;
+        }
         let Some((current, pid)) = foreground() else {
             return false;
         };
