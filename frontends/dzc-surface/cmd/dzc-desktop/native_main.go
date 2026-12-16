@@ -170,6 +170,7 @@ type nativeMain struct {
 	editor                *native.EntryEditor
 	transformKinds        []protocol.ToolTransformKind
 	qr                    *native.QRDialog
+	qrZoom                *qrZoomBounds
 }
 
 func (n *nativeMain) stopSession() { n.retireSession(false) }

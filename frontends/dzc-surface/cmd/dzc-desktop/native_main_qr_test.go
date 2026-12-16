@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
@@ -16,6 +17,24 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/native"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
+
+func TestQRZoomFitsDenseCodesWithoutMovingAnAdequateWindow(t *testing.T) {
+	work := mygo.Rectangle{X: -1280, Y: 25, Width: 1280, Height: 800}
+	small := mygo.Rectangle{X: -252, Y: 521, Width: 250, Height: 300}
+	for _, scale := range []float64{1, 1.25, 1.5, 2} {
+		if got := qrZoomArea(small, work, 29, scale); got != small {
+			t.Fatalf("short code moved a window at %g: %+v", scale, got)
+		}
+		got := qrZoomArea(small, work, 185, scale)
+		if float64(min(got.Width, got.Height))*scale < 555 ||
+			got.X < work.X || got.Y < work.Y || got.X+got.Width > work.X+work.Width || got.Y+got.Height > work.Y+work.Height {
+			t.Fatalf("dense zoom outside the display or too small at %g: %+v", scale, got)
+		}
+		if again := qrZoomArea(got, work, 185, scale); again != got {
+			t.Fatalf("repeated zoom changed window size: %+v -> %+v", got, again)
+		}
+	}
+}
 
 func TestNativePortableQRUsesRecipeAndKeepsActionsInsideShortWindow(t *testing.T) {
 	raw, err := presets.ReadRecipe("macos")

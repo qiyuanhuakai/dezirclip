@@ -29,6 +29,15 @@ func (d *QRDialog) Protected() bool { return d.Controller.Protected() }
 func (d *QRDialog) Open() bool      { return d.open.Get() }
 func (d *QRDialog) Publish()        { d.changed.Set(d.changed.Get() + 1) }
 
+// ZoomGrid is observed by the window adapter only during explicit enlargement.
+func (d *QRDialog) ZoomGrid() int {
+	if grid, ok := d.image.(*ui.Bitmap); d.zoom.Get() && ok {
+		side, _ := grid.Size()
+		return side
+	}
+	return 0
+}
+
 func qrPreviewImage(source string) ui.ImageSource {
 	image := PreviewImage(source)
 	if bitmap, ok := image.(*ui.Bitmap); ok {

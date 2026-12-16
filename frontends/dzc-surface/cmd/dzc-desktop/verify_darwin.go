@@ -698,6 +698,11 @@ func verifyDarwinQR(ctx context.Context, n *nativeMain, state protocol.RuntimeSt
 		})
 		return fmt.Errorf("QR preview failed (session entry=%t, image=%t, summary matches=%t, read=%v)", id < 0, preview.Image != "", preview.Summary == summary, err)
 	}
+	if len(sample) == 4296 {
+		if err := verifyDarwinQRZoom(n, wait); err != nil {
+			return err
+		}
+	}
 	mygo.RunOnMain(func() { n.copyQR(n.qr) })
 	if err := wait("QR preview copied as SVG", func() bool {
 		return n.qr != nil && !n.mutating && n.qr.Controller.State().Feedback == qrpreview.Copied
@@ -707,6 +712,39 @@ func verifyDarwinQR(ctx context.Context, n *nativeMain, state protocol.RuntimeSt
 	svg, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
 	if err != nil || !bytes.Contains(svg, []byte("<svg")) || !bytes.Contains(svg, []byte("</svg>")) {
 		return fmt.Errorf("QR SVG missing from the pasteboard: %v", err)
+	}
+	return nil
+}
+
+func verifyDarwinQRZoom(n *nativeMain, wait func(string, func() bool) error) error {
+	var before, compact, target mygo.Rectangle
+	mygo.RunOnMain(func() {
+		before = n.window.ContentBounds()
+		n.window.SetContentSize(250, 300)
+	})
+	defer mygo.RunOnMain(func() { n.window.SetContentBounds(before) })
+	if err := wait("compact window for dense QR preview", func() bool {
+		compact = n.window.ContentBounds()
+		display := mygo.Screen.DisplayMatching(compact)
+		target = qrZoomArea(compact, display.WorkArea, 185, display.ScaleFactor)
+		return n.qr != nil && compact.Width == 250 && compact.Height == 300
+	}); err != nil {
+		return err
+	}
+	for i, expected := range []mygo.Rectangle{target, compact} {
+		var clickErr error
+		mygo.RunOnMain(func() {
+			width, height := n.window.ContentSize()
+			clickErr = appKitClick(objc.ID(n.window.NativeHandle()), appKitPoint{float64(width) / 2, float64(height) / 2}, 1, 0, false)
+		})
+		if clickErr != nil {
+			return clickErr
+		}
+		if err := wait(fmt.Sprintf("dense QR zoom and bounds (enlarged=%t)", i == 0), func() bool {
+			return n.qr != nil && (n.qr.ZoomGrid() != 0) == (i == 0) && n.window.ContentBounds() == expected
+		}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

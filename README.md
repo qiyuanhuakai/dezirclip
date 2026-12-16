@@ -60,7 +60,7 @@ ZIP and TAR.GZ downloads starting with `dzc-` contain the standalone command-lin
 These controls are available in the MyGo Native preview starting with v0.3.0-beta.13.
 
 - **Show history** with a left click on the menu bar icon or `⌘⇧V`. Click again to hide it. Right-click or Control-click for settings, Quick Paste and Quit. Menu labels follow the app language.
-- **Paste into an app** by selecting its input field and clicking a history card. Automatic paste needs **Privacy & Security → Accessibility**. Open this pane from the menu bar. If permission or a target is missing, the card is copied and you can press `⌘V` yourself.
+- **Paste into an app** by selecting its input field and clicking a history card. You can search in DezirClip first. If search takes focus, the selection goes back to the original app. Selecting another app before clicking a card changes the destination. Automatic paste needs **Privacy & Security → Accessibility**, available from the menu bar. If permission or a target is missing, the card is copied for manual paste with `⌘V`.
 - **Preview and reuse** entries by hovering over a card or pinning its preview. Quick Paste offers a list and a two-ring layout. Change its layout and shortcut in **Settings → Tools**.
 - **Capture a region or the main display** from Tools. Allow Screen Recording when prompted. Apple Vision recognizes text locally, including images kept only in memory. Clipboard formats include text, HTML with a text alternative, PNG, JPEG, TIFF and local file URLs.
 
@@ -116,6 +116,8 @@ If you see **Sign-in needed**, save your work and sign out of GNOME, then sign b
 2. Open history from the tray or press `Ctrl+Alt+V` on Windows and Linux, or `⌘⇧V` on macOS. Search for an entry, pin it, or add a tag.
 3. Press `Alt+C` (`⌥C` on macOS) for Quick Paste. Use the arrow keys to select, `Enter` to confirm, and `Esc` to dismiss. Change the shortcut or switch to the double-ring layout in Settings.
 4. Use Settings to change themes, configure privacy rules, or export a backup. History stays on your computer. Export a backup and import it on another computer to move your data.
+
+To share text or a link as a QR code, right-click the entry and choose **QR code**. The code preserves the original text, including case. In MyGo Native, click the code to enlarge it and click again or press `Esc` to return. For a dense code, you can also copy the SVG and display it at a larger size.
 
 [Custom themes](./docs/THEMES.md) · [Privacy and data safety](./docs/data-safety.md)
 
