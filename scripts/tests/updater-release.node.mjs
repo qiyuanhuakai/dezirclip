@@ -1667,6 +1667,35 @@ test('standalone attachment requires the exact archives and matching checksums',
   assert.throws(() => readStandaloneCandidates(tag, directory), /inventory differs/);
 });
 
+test('upload reads the selected build receipts from mixed attempts and refuses a relabelled DMG', async t => {
+  const f = selectiveFixture();
+  const root = mkdtempSync(join(tmpdir(), 'dezirclip-retry-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, 'artifacts');
+  mkdirSync(directory);
+  const candidate = { tag: f.tag, source: f.source, runId: '7001', attempt: '2', directory, releaseId: '10', mac: 'dmg' };
+  for (const target of [...desktopReleaseTargets, 'darwin-x86_64', 'darwin-aarch64']) {
+    const attempt = target === 'darwin-aarch64' ? '2' : '1';
+    const files = expectedDesktopCandidateFiles(f.tag, target).map(name => {
+      const file = join(root, name);
+      writeFileSync(file, name);
+      return file;
+    });
+    stageDesktopCandidate({ ...candidate, target, files, attempt,
+      destination: join(directory, `release-desktop-${target}-${attempt}`) });
+  }
+  const inspected = new Error('Stop before upload');
+  await assert.rejects(attachDesktopCandidates(candidate, f.transport, files => {
+    assert.equal(files.length, 40);
+    assert.equal(files.filter(file => file.name.endsWith('.dmg')).length, 2);
+    throw inspected;
+  }), error => error === inspected);
+  const receipt = join(directory, 'release-desktop-darwin-x86_64-1', 'desktop-build.json');
+  writeFileSync(receipt, JSON.stringify({ ...JSON.parse(readFileSync(receipt)), run_attempt: '2' }));
+  await assert.rejects(attachDesktopCandidates(candidate, f.transport), /wrong provenance: darwin-x86_64/);
+  assert.deepEqual(f.state.mutations, []);
+});
+
 test('the desktop consumer attaches verified producer bytes to the fixed draft and resumes matching bytes', async t => {
   const root = mkdtempSync(join(tmpdir(), 'dezirclip-desktop-assets-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

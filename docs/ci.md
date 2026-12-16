@@ -178,7 +178,7 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 
 ### 只补跑失败的平台
 
-这些操作适用于包含本次工作流修改的新标签。若构建或验收失败且还未封存，在原 Release 运行中选 [Re-run failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)，或执行 `gh run rerun "$RUN_ID" --failed`。Apple Silicon 排队后显示 Cancelled 时，可直接打开 `MyGo macOS / DMG (darwin-aarch64)` 重跑该任务，或用 `gh run rerun --job "$JOB_ID"`。任务 ID 是该任务链接末尾的数字。
+这些操作适用于包含本次工作流修改的新标签。若构建或验收失败且还未封存，在原 Release 运行中选 [Re-run failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)，或执行 `gh run rerun "$RUN_ID" --failed`。Apple Silicon 排队后显示 Cancelled 时，可直接打开 `MyGo macOS / DMG (darwin-aarch64)` 重跑该任务，或用 `gh run rerun --job "$JOB_ID"`。用 `gh run view "$RUN_ID" --json jobs --jq '.jobs[] | {name, databaseId}'` 查询任务名称和 `databaseId`，将对应的 `databaseId` 用作 `JOB_ID`。
 
 GitHub 会一起重跑依赖该任务的步骤。例如只补 Apple Silicon 时，Intel、Windows、Linux、独立 CLI 和源码验收不会重新编译。桌面上传、封存和发布仍要执行。若只补 Windows 或 Linux 的安装验收，则直接读取成功的构建归档。
 
