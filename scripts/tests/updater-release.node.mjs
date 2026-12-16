@@ -10,7 +10,7 @@ import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
 import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, sealedArmWindowsInstaller, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
 import { reviewBeforeSeal, rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
-import { preparePreviewWithoutMac, previewWithoutMacPlan, releaseSealInputPlan } from '../updater-release.mjs';
+import { branchDmgArtifactIds, preparePreviewWithoutMac, previewWithoutMacPlan, releaseSealInputPlan } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
 
@@ -871,6 +871,9 @@ function selectiveFixture({ fallback = false, retryJobs = [armMac, desktopUpload
     return f.transport(args, binary);
   };
   const candidate = { tag, source, runId: '7001', attempt: '1', releaseId: '10' };
+  const builds = fallback ? candidate : { ...candidate, attempt: String(attempt), mac: 'dmg' };
+  readbacks.desktop.producer_artifact_ids = desktopArtifactIds(builds, transport);
+  readbacks.standalone.producer_artifact_ids = standaloneArtifactIds(builds, transport);
   return { ...f, tag, source, run, jobs, transport, artifacts,
     plan: () => releaseSealInputPlan(tag, source, runId, attempt, transport),
     authorize: () => previewWithoutMacPlan(tag, source, '7001', '1', transport),
@@ -895,8 +898,50 @@ function selectiveFixture({ fallback = false, retryJobs = [armMac, desktopUpload
   };
 }
 
+test('multiple targeted retries keep the last actual build of each Mac architecture, including failed replacements', () => {
+  const source = 'b'.repeat(40);
+  const branch = { source, runId: '771', attempt: '3' };
+  const job = (id, run_attempt, arch, conclusion) => ({
+    id, name: 'DMG (darwin-' + arch + ')', run_attempt, run_id: 771, head_sha: source, status: 'completed', conclusion,
+  });
+  const byAttempt = [
+    null,
+    [job(11, 1, 'x86_64', 'success'), job(12, 1, 'aarch64', 'cancelled')],
+    [job(21, 2, 'aarch64', 'timed_out')],
+    [job(31, 3, 'aarch64', 'success')],
+  ];
+  const artifacts = ['x86_64-1', 'aarch64-3', 'aarch64-2'].map((suffix, i) => ({
+    name: 'release-desktop-darwin-' + suffix, id: 311 + i, expired: false, digest: 'sha256:' + 'a'.repeat(64),
+    workflow_run: { id: 771, head_sha: source, repository_id: 96, head_repository_id: 96 },
+  }));
+  const transport = ([command, route]) => {
+    assert.equal(command, 'api');
+    if (route.endsWith('/artifacts?per_page=100')) return JSON.stringify([{ artifacts }]);
+    const jobs = byAttempt[route.match(/\/attempts\/(\d+)\/jobs/)[1]];
+    return JSON.stringify([{ jobs, total_count: jobs.length }]);
+  };
+  assert.deepEqual(branchDmgArtifactIds(branch, transport), [311, 312]);
+  // GitHub also returns retained executions under a new check ID in every
+  // attempt. The runner and the actual execution interval stay unchanged.
+  const intel = byAttempt[1][0];
+  Object.assign(intel, { runner_id: 451, created_at: '2026-12-16T09:40:23Z',
+    started_at: '2026-12-16T09:40:27Z', completed_at: '2026-12-16T09:54:01Z' });
+  byAttempt[2].push({ ...intel, id: 22, run_attempt: 2, created_at: '2026-12-16T10:57:21Z' });
+  byAttempt[3].push({ ...intel, id: 32, run_attempt: 3, created_at: '2026-12-16T11:10:00Z' });
+  assert.deepEqual(branchDmgArtifactIds(branch, transport), [311, 312]);
+  byAttempt[3][1].runner_id++;
+  assert.throws(() => branchDmgArtifactIds(branch, transport), /conflicts/);
+  byAttempt[3].pop();
+  byAttempt[2].pop();
+  byAttempt[2].push(job(22, 2, 'x86_64', 'failure'));
+  assert.throws(() => branchDmgArtifactIds(branch, transport), /has not succeeded/);
+});
+
 test('retry just Apple Silicon, seal the exact retained jobs and reconstruct the published release', () => {
   const f = selectiveFixture();
+  for (const job of f.state.jobs.filter(j => j.conclusion === 'success')) {
+    f.jobs.push({ ...job, run_attempt: 2, id: job.id + 50000, created_at: '2026-10-22T01:00:00Z' });
+  }
   const ids = desktopArtifactIds({ source: f.source, runId: '7001', attempt: '2', mac: 'dmg' }, f.transport);
   assert.equal(ids.length, 6);
   assert.ok(ids.slice(0, 5).every(id => id < 20000));
@@ -950,6 +995,9 @@ test('partial retry never revives failed, stale, expired or transplanted evidenc
     f => { f.state.artifacts.find(a => a.name === 'release-desktop-darwin-x86_64-1').expired = true; },
     f => { f.artifacts.splice(f.artifacts.findIndex(a => a.name === 'release-desktop-darwin-aarch64-2'), 1); },
     f => { f.readbacks.desktop.run_attempt = 1; },
+    f => { delete f.readbacks.desktop.producer_artifact_ids; },
+    f => { f.readbacks.desktop.producer_artifact_ids[5] -= 20000; },
+    f => { f.readbacks.standalone.producer_artifact_ids[0]++; },
     f => { f.readbacks.standalone.run_attempt = 2; },
     f => { f.readbacks.linux[0].run_attempt = 2; },
     f => { f.readbacks.windows[0].producer_artifact_id = '7'; },
@@ -985,6 +1033,22 @@ test('explicit preview without macOS verifies the failed tag, both report groups
   assert.equal(result.workflow.preview_without_macos.omitted.find(job => job.name === armMac).conclusion, 'cancelled');
   assert.deepEqual(Object.keys(f.active('preview.json').mygo_platforms), [...desktopReleaseTargets]);
   assert.equal(f.active('stable.json').version, '0.1.20');
+});
+
+test('cancelling the last queued Mac is safe only before any dependent job starts', () => {
+  for (const outcome of ['cancelled', 'timed_out']) {
+    const f = selectiveFixture({ fallback: true });
+    f.state.run.conclusion = outcome;
+    f.state.jobs.find(j => j.name === armMac).conclusion = outcome;
+    const upload = f.state.jobs.find(j => j.name === desktopUpload);
+    Object.assign(upload, { conclusion: 'cancelled', steps: [], runner_id: null });
+    assert.equal(f.authorize().release_id, '10');
+    upload.runner_id = 123;
+    assert.throws(f.authorize, /blocked exclusively/);
+    upload.runner_id = null;
+    upload.steps = [{ name: 'Already started' }];
+    assert.throws(f.authorize, /blocked exclusively/);
+  }
 });
 
 test('fallback preview cannot select a stable release, other commit, unrelated failure or incomplete evidence', () => {

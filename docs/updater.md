@@ -8,7 +8,7 @@
 
 身份采集、Windows 升级、AppImage 候选和 helper 均从同一份受版本控制的 `package.json` 获取候选版本。旧版升级基线的包哈希、源码和 schema 是独立的历史身份约束，不随版本脚本重写；增加新基线仍须绑定真实已发布制品。
 
-MyGo macOS 在设置中自动检查或手动检查更新，用户确认后安装。Stable 和 Preview 复用 Windows / Linux 的 GitHub 索引与更新公钥。旧索引若没有任何 Darwin 条目视为 macOS 尚未发布，缺一个架构则拒绝。下载目标限当前架构的 `DezirClip-MyGo_<version>_<arch>.dmg`，校验签名、受信任版本和文件名后才只读挂载。安装前会核对应用标识、版本、代码签名和主程序与 helper 的架构。
+MyGo macOS 在设置中自动检查或手动检查更新，用户确认后安装。Stable 和 Preview 复用 Windows / Linux 的 GitHub 索引与更新公钥。若索引没有 Darwin 条目，视为这个版本未提供 macOS 更新，缺一个架构则拒绝。遇到仅发布 Windows 与 Linux 的预览版，Mac 用户可以继续使用已装版本，等下一个提供双 DMG 的版本。下载目标限当前架构的 `DezirClip-MyGo_<version>_<arch>.dmg`，校验签名、受信任版本和文件名后才只读挂载。安装前会核对应用标识、版本、代码签名和主程序与 helper 的架构。
 
 应用从有写入权限的 `/Applications` 或 `~/Applications` 运行时可以更新。旧 Host 释放配置锁后，在同一文件系统原子交换应用目录。新窗口确认显示后清理旧版，启动提前失败则恢复原版。启动超时仍保留旧包，避免与可能已运行的新进程争用历史库。临时签名的 helper 变更时，钥匙串可能要求用户重新授权。未授权时保留原历史库，后台读取继续禁止弹出钥匙串界面。
 
@@ -109,10 +109,12 @@ Stable 只读取 stable.json，排除全部预发布。Preview 分别读取两�
 1. 核对同步版本及签名配置，创建 GitHub 草稿。
 2. 四个平台与草稿准备同时启动。每个平台单独编译 Tauri 主程序，再在打包时生成同一组 Rust 辅助程序供 Tauri 和 MyGo 使用。上传前核对草稿及 tag 源码。桌面发布使用 ThinLTO，Windows NSIS 使用 zlib，Linux 并行打包 Tauri RPM 与 MyGo。独立 CLI 并行执行四个平台的兼容构建和实际制品验证。
 3. 同一平台任务直接检查制品架构、构建身份和 MyGo 安装包。Linux 启动提取后的 deb 与 AppImage 检查入口。Linux x86_64 复用两种 deb 的程序与资源，用 Arch Linux 的 `makepkg` 生成 pacman 安装包和包含 `PKGBUILD`、`.SRCINFO` 的 AUR 配方归档。Windows x64 在验收会话安装 MyGo，启动静默更新，验证安装器等待旧进程退出后替换文件、重新打开原来的历史，再卸载。普通 CI 在安装脚本或验收输入变动时测试历史 MyGo 安装包。也可以手动运行 CI 的全量验收。
-4. 先封存候选，记录 44 项产品资产的摘要、原始构建与验收凭据、release ID 和通道索引摘要。发布器核对封存任务、附件和原 tag 的 run/attempt，重新下载更新包与配套签名，校验 SHA-256、签名、版本和文件名。通过后公开草稿，并写入包含两种桌面的单份通道索引。
+4. 封存候选时记录 48 项产品资产的摘要（含两份 MyGo macOS DMG 及签名）、原始构建与验收凭据、release ID 和通道索引摘要。发布器核对封存任务、附件和原 tag 的 run/attempt，重新下载更新包与配套签名，校验 SHA-256、签名、版本和文件名。通过后公开草稿，并写入包含两种桌面的单份通道索引。
 5. 预发布推进 `preview.json`，正式版推进 `stable.json`。先上传版本索引并回读，再激活。等版本必须内容一致，较新通道继续生效。deb 和 rpm 通过原安装方式更新。
 
 首次成功的 tag 发布会在 Actions 摘要记录从工作流开始到通道发布的时长。目标为 15–20 分钟，重跑的耗时不纳入这项指标。
+
+封存前可在原 Release 运行中选择 `Re-run failed jobs`，沿用其他平台已验证的文件。若仅 macOS 失败，预览版可手动改为发布 44 项 Windows、Linux 和 CLI 资产，更新索引同时省略两种 Mac 架构。正式版始终要求双 DMG。详见[部分重跑及预览版处理](ci.md#只补跑失败的平台)。
 
 双桌面版若在封存或公开阶段中断，从 `master` 手动运行 Release。草稿选择 `resume-dual-draft`，已公开版选择 `sync-dual-channel`。填写原版 tag、run ID 和 attempt。原封存任务已成功时，按原 artifact ID 读取封存凭据。如果原封存任务在上传附件后被取消或失败，独立任务用原验收报告复核附件的 ID、摘要、字节及上传时间。复核任务成功且发布器再次确认凭据后，才允许公开或同步通道。缺失附件、超出原封存时段、产品变动或原验收失败均会停止恢复。旧版可沿用 `resume-verified-draft` 和 `sync-published-channel`，这两个入口仍依赖其原始 Windows 升级汇总。
 

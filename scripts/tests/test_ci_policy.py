@@ -258,7 +258,7 @@ class AcceptanceTests(unittest.TestCase):
                     patch.object(ci_policy.subprocess, "check_output", return_value=SHA + "\n"), \
                     patch.object(ci_policy, "workflow_jobs", return_value=jobs) as read_jobs:
                 ci_policy.summarize()
-                self.assertEqual(read_jobs.call_args.kwargs, {"exact_attempt": False})
+                self.assertEqual(read_jobs.call_args.kwargs, {"exact_attempt": True, "tag_retry": True})
                 receipt = json.loads((path / "source-acceptance.json").read_text(encoding="utf-8"))
                 self.assertEqual(receipt["reused_jobs"], {retained["name"]: {"id": 918, "run_attempt": 1}})
         for change in (dict(run_id=RUN + 1), dict(run_attempt=ATTEMPT + 1), dict(head_sha="f" * 40),

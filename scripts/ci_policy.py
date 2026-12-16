@@ -481,7 +481,10 @@ def plan():
             print(f"{name}={value}", file=output)
 
 
-def workflow_jobs(env, exact_attempt):
+def workflow_jobs(env, exact_attempt, *, tag_retry=False):
+    if tag_retry:
+        # Resolve GitHub's copied check IDs exactly as the release seal does.
+        return json.loads(subprocess.check_output(["node", "scripts/updater-release.mjs", "source-attempt-jobs"], text=True))
     run = f"repos/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
     endpoint = (f"{run}/attempts/{env['GITHUB_RUN_ATTEMPT']}/jobs?per_page=100" if exact_attempt
                 else f"{run}/jobs?filter=latest&per_page=100")
@@ -521,7 +524,7 @@ def summarize():
     for delay in (0, 3, 6, 12, 24, 45):
         if delay:
             time.sleep(delay)
-        jobs = workflow_jobs(env, exact_attempt=mode == "source-acceptance" and not tag_retry)
+        jobs = workflow_jobs(env, exact_attempt=mode == "source-acceptance", tag_retry=tag_retry)
         report = evaluate(mode, legacy_installer, jobs, env["CI_REPORTED_SOURCE"], run, attempt, prefix, crash_profile,
                           tag_retry=tag_retry)
         invalid = [actual for _, _, actual, valid in report if not valid]

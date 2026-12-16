@@ -69,7 +69,7 @@ test("standalone acceptance and release artifacts have disjoint namespaces", () 
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   const release = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
   const child = readFileSync(join(root, ".github/workflows/standalone-cli.yml"), "utf8");
-  assert.match(child, /name: \$\{\{ inputs\.artifact-prefix \}\}-\$\{\{ matrix\.name \}\}/);
+  assert.ok(child.includes("inputs.artifact-prefix == 'release-cli' && format('release-cli-{0}', github.run_attempt) || inputs.artifact-prefix }}-${{ matrix.name }}"));
   const prefixes = [[ci, "standalone-cli"], [release, "build-standalone-cli"]].map(([workflow, job]) => {
     const caller = releaseJob(workflow, job);
     assert(caller.includes("uses: ./.github/workflows/standalone-cli.yml"));
@@ -80,7 +80,9 @@ test("standalone acceptance and release artifacts have disjoint namespaces", () 
   const publisher = releaseJob(release, "publish-standalone-cli");
   assert.match(publisher, /^    if: github\.event_name == 'push'$/m);
   assert.match(publisher, /artifact-ids:/);
+  assert.ok(publisher.includes('DZC_PRODUCER_IDS: ${{ steps.producers.outputs.ids }}'));
   const candidate = releaseJob(release, "build-standalone-cli");
+  assert.match(candidate, /^      artifact-prefix: release-cli$/m);
   assert.match(candidate, /github\.event_name == 'workflow_dispatch' && \(inputs\.mode == 'verify-standalone-candidate' \|\| inputs\.mode == 'verify-release-builds'\)/);
   assert.match(candidate, /permissions:\n      contents: read\n/);
   assert.match(candidate, /^      package-only: true$/m);
@@ -183,6 +185,12 @@ function assertReleaseSourceRouting(workflow) {
     assert.doesNotMatch(job, /continue-on-error/);
   }
   assert.match(desktopUpload, /test "\$GITHUB_REF_TYPE" = tag/);
+  assert.ok(desktopUpload.includes('DZC_PRODUCER_IDS: ${{ steps.producers.outputs.ids || steps.fallback.outputs.ids }}'));
+  for (const name of ['publish-standalone-cli', 'upload-desktop', 'verify-windows-candidate', 'verify-linux-runtime', 'seal-candidate']) {
+    const job = releaseJob(workflow, name);
+    assert.match(job, /actions: read/);
+    assert.match(job, /github-token: \$\{\{ github\.token \}\}\n\s+run-id: .*github\.run_id.*\n\s+artifact-ids:/);
+  }
   assert.match(desktopUpload, /preview-without-macos-plan "\$GITHUB_REF_NAME" "\$GITHUB_SHA" "\$ORIGINAL_RUN" "\$ORIGINAL_ATTEMPT"/);
   assert.match(desktopUpload, /Authorize preview without macOS from \$\{\{ inputs\.release-run-id \}\}\/\$\{\{ inputs\.release-run-attempt \}\}/);
   assert.match(seal, /seal-input-plan/);

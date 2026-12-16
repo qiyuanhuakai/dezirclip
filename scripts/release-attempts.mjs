@@ -1,8 +1,15 @@
-// A rerun only creates new jobs for the selected work and its dependants.
-// Read attempts by number so later reruns cannot change an old seal. Resolve
-// by job name, never by the newest artifact that happens to still exist.
+// GitHub may omit retained jobs or copy them into the new attempt with a
+// fresh check ID. In the latter case the execution predates the new check.
+// Only the original job owns the artifact, even after several such copies.
+function copiedExecution(job) {
+  return job.status === 'completed' && Date.parse(job.started_at) < Date.parse(job.created_at)
+    && Date.parse(job.completed_at) <= Date.parse(job.created_at);
+}
+
+// Read numbered attempts so future reruns cannot change a previous seal.
 export function effectiveJobs(attempt, required, readAttempt) {
   const selected = new Map();
+  const copies = new Map();
   const ids = new Set();
   for (let n = Number(attempt); n >= 1; --n) {
     for (const job of readAttempt(n)) {
@@ -10,11 +17,21 @@ export function effectiveJobs(attempt, required, readAttempt) {
       // Failed, skipped and cancelled replacements supersede earlier successes.
       if (selected.has(job.name)) continue;
       if (ids.has(job.id)) throw new Error('Duplicated job ID across release attempts');
-      selected.set(job.name, job);
       ids.add(job.id);
+      const copy = copies.get(job.name);
+      if (copy && ['status', 'conclusion', 'runner_id', 'started_at', 'completed_at'].some(k => copy[k] !== job[k])) {
+        throw new Error('Retained release job conflicts with its original execution: ' + job.name);
+      }
+      if (required.includes(job.name) && copiedExecution(job)) {
+        copies.set(job.name, job);
+        continue;
+      }
+      copies.delete(job.name);
+      selected.set(job.name, job);
     }
     if (required.every(name => selected.has(name))) break;
   }
+  if (copies.size) throw new Error('Missing original release job: ' + [...copies.keys()].join(', '));
   return [...selected.values()];
 }
 

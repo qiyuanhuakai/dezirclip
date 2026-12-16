@@ -37,7 +37,7 @@
 
 Windows x64 桌面验收会对实际打包使用的 MyGo 副本执行[设置页滚轮测试](../scripts/tests/mygo-settings-wheel.mjs)。测试只调整输入时钟，模拟一帧等待显示期间收到滚轮事件。展开「关于」后，在六套主题、三种竖版窗口尺寸和三个指针位置核对从顶部和底部反向滚动的距离。可在 Windows 上运行 `pnpm run desktop:mygo:build` 后执行 `node scripts/tests/mygo-settings-wheel.mjs`。升级至已包含 [MyGo #3043](https://github.com/egoist/mygo/pull/3043) 的版本时移除对应的时间修正补丁，保留回归测试。
 
-[MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-<arch>-<attempt>`。tag 发布通过同一工作流构建，桌面上传必须等它通过。应用只带 MyGo 和同包 Rust helper。独立 CLI 和 Tauri 保持四个目标。MyGo 更新清单另含 `darwin-x86_64` 和 `darwin-aarch64`。
+[MyGo macOS 工作流](../.github/workflows/macos-mygo.yml) 在相关分支变更和手动触发时生成可下载的 `release-desktop-darwin-<arch>-<attempt>`。正常 tag 发布通过同一工作流构建，桌面上传等待两个架构成功。只有手动确认的预览版可按下文流程略过 macOS。应用只带 MyGo 和同包 Rust helper。独立 CLI 和 Tauri 保持四个目标。MyGo 更新清单另含 `darwin-x86_64` 和 `darwin-aarch64`。
 
 [打包脚本](../scripts/bundle-macos.sh) 在 Intel 和 Apple 芯片托管机上分别构建，先签 helper 再签应用。只读挂载 DMG 后检查签名、架构、版本和提交。使用临时钥匙串和独立配置启动 DMG 中复制出的应用。分支使用一次性签名密钥，发布任务使用正式更新密钥。Ubuntu 上传任务再读取 HFS+ 内的两个 Mach-O 和 Info.plist。只有 GitHub 托管机执行会写系统剪贴板的界面验收。
 
@@ -52,7 +52,7 @@ Darwin 专项上传 `darwin-probe-<attempt>`。归档内的 Swift 探针和正�
 
 每次手动触发只接受一个模式。Release 统一传 `mode=source-acceptance`。脚本迁移期间，`mode=auto` 继续接受一个旧专项开关。旧 `full_validation` 只在未选择专项时决定默认范围，`false` 选择 development。旧输入供已有专项调用迁移。命名模式和旧专项开关同时出现时，前置任务会拒绝请求。
 
-结果汇总通过 GitHub Actions 的任务记录核对固定清单。每个必需矩阵实例和所列的关键步骤都要实际成功，缺失、跳过、取消和失败分别显示。普通 CI 的部分重跑沿用 GitHub 认定的同一 run 最新结果。候选源码验收核对当前 attempt，核对通过后才生成既有格式的凭据。
+结果汇总通过 GitHub Actions 的任务记录核对固定清单。每个必需矩阵实例和所列的关键步骤都要实际成功，缺失、跳过、取消和失败分别显示。普通 CI 的部分重跑沿用 GitHub 认定的同一 run 最新结果。手动候选源码验收限定当前 attempt。标签发布部分重跑时，源码汇总会记录沿用的成功任务 ID 和原 attempt，封存时再次与 GitHub 的记录比对。
 
 使用 `gh workflow run release.yml --ref <branch> -f mode=verify-source-candidate` 验收分支候选。提交 `e6e0bf53` 从触发到凭据任务完成用时 14 分 36 秒，为首次运行。按本轮记录核对了 44 项必需结果、Linux 和 Windows x64、提交、run 和 attempt。凭据 artifact ID 为 `15276564469`，ZIP SHA-256 为 `f6181d1437628d0ffe6aea96d0cb1dc9c020fd50421234cd36db863c368bb90c`。发布层的 12 项任务全部跳过，包括最终包构建、封存及通道同步。 [Release 源码验收](https://github.com/qiyuanhuakai/dezirclip/actions/runs/46178076606)
 
@@ -145,7 +145,7 @@ React 更新命令只接受发行标签，在临时目录解析同版本 GitHub 
 
 ## 正常 tag 发布
 
-`release.yml` 并行创建 draft、构建产物与执行候选源码验收。standalone 上传等待其构建和 draft，按当前 attempt 的固定 artifact ID 下载四份归档，核对校验文件、绑定 draft ID 并读回已上传 asset。桌面上传任务按源码 SHA 和 attempt 下载四个生产 artifact ID 对应的文件，自 v0.3.0-alpha.4 起验证 16 个签名和 20 份桌面归档，再绑定 draft ID 上传。归档检查核对安装路径、可执行文件架构和适用的包元数据，并确认 Arch 二进制和 AUR 配方对应候选中的 Debian 包。Windows x64 的 Tauri 和 MyGo 安装包各交给独立 runner。验证从固定签名旧版 v0.2.0 升级、三个安装文件的 SHA-256、启动、重装、卸载和数据保留。独立封存任务按固定 artifact ID 下载源码记录、上传读回以及 Windows 和 Linux 的原生验收。封存附件绑定原 draft ID、每项资产的摘要、原 producer 及预期更新 manifest。正常 tag 的公开任务需要封存 job 成功，并独立核对原封存资产身份、签名与写入前后的远端状态。 [发布脚本](../scripts/updater-release.mjs)
+`release.yml` 并行创建 draft、构建产物与执行候选源码验收。standalone 上传等待其构建和 draft，按各构建任务的固定 artifact ID 下载四份归档，核对校验文件、绑定 draft ID 并读回已上传 asset。桌面上传按源码 SHA、任务所属轮次和 artifact ID 下载 Windows 和 Linux 四个构建归档，校验 16 份签名和 20 个文件。正常发布另校验两份 macOS DMG 和对应签名，全部检查通过后绑定 draft ID 上传。归档检查核对安装路径、可执行文件架构和适用的包元数据，并确认 Arch 二进制和 AUR 配方对应候选中的 Debian 包。Windows x64 的 Tauri 和 MyGo 安装包各交给独立 runner。验证从固定签名旧版 v0.2.0 升级、三个安装文件的 SHA-256、启动、重装、卸载和数据保留。独立封存任务按固定 artifact ID 下载源码记录、上传读回以及 Windows 和 Linux 的原生验收。封存附件绑定原 draft ID、每项资产的摘要、原 producer 及预期更新 manifest。正常 tag 的公开任务需要封存 job 成功，并独立核对原封存资产身份、签名与写入前后的远端状态。 [发布脚本](../scripts/updater-release.mjs)
 
 上传后以四个为一组并发流式读回资产，逐项核对服务器资产 ID、字节数和 SHA-256。公开和同步前的独立校验继续执行。
 
@@ -176,6 +176,29 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 
 含 Arch 打包步骤的运行必须通过该步骤并上传四项 Arch 产物。旧 dual 运行（包括已发布的 v0.2.0）使用原有 36 项合同。含 Arch 且早于 v0.3.0-alpha.4 的历史运行使用 40 项合同。自 v0.3.0-alpha.4 起，四个 RPM 各有签名，引入 macOS 构建前的发布目录接受 44 项产品资产。原 Universal ZIP 运行提供 45 项产品资产。双 DMG 运行必须提供 48 项产品资产和唯一的 `dezirclip-candidate.json`。Windows 的桌面包均为 NSIS 安装器，两个 ZIP 属于独立 CLI。产品和封存附件分别受上传 job 和封存 job 的时间约束。
 
+### 只补跑失败的平台
+
+这些操作适用于包含本次工作流修改的新标签。若构建或验收失败且还未封存，在原 Release 运行中选 [Re-run failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)，或执行 `gh run rerun "$RUN_ID" --failed`。Apple Silicon 排队后显示 Cancelled 时，可直接打开 `MyGo macOS / DMG (darwin-aarch64)` 重跑该任务，或用 `gh run rerun --job "$JOB_ID"`。任务 ID 是该任务链接末尾的数字。
+
+GitHub 会一起重跑依赖该任务的步骤。例如只补 Apple Silicon 时，Intel、Windows、Linux、独立 CLI 和源码验收不会重新编译。桌面上传、封存和发布仍要执行。若只补 Windows 或 Linux 的安装验收，则直接读取成功的构建归档。
+
+每项输入按同一 run、同一提交、截至指定轮次最近一次执行的同名任务确定。该任务必须成功。GitHub 可能给沿用的任务分配新 ID。工作流会按执行时间、运行器和结果追溯原任务，只使用它实际生成的文件。下载使用固定 artifact ID，封存会核对来源、任务执行时间和摘要。新失败不能被旧成功覆盖。若文件过期或丢失，请补跑生成该文件的任务。已上传的同名文件内容不一致时会停止。已经封存或开始公开后，请用下文的草稿恢复或通道同步流程。
+
+### 仅在 macOS 阻塞时发布 Windows 和 Linux 预览版
+
+默认仍等待两份 DMG。若补跑无果，且 Windows、Linux、CLI、源码和安装验收均成功，维护者可在原运行结束后手动选择 `publish-preview-without-macos`。若只剩 Mac 排队，可以在所有其他验收通过后取消运行，等待状态结束。手动发布必须从原预览标签触发，填写原 Release 的运行 ID 和最后一轮编号。以下命令里的 `TAG` 和 `RUN_ID` 分别对应原始标签和运行 ID。
+
+```sh
+ATTEMPT="$(gh run view "$RUN_ID" --json attempt --jq .attempt)"
+gh workflow run release.yml --ref "$TAG" \
+  -f mode=publish-preview-without-macos \
+  -f release-run-id="$RUN_ID" -f release-run-attempt="$ATTEMPT"
+```
+
+此操作会实际公开预览版。工作流只接受被 macOS 阻塞、未封存且未指定独立复核的预览草稿。它会复核原标签、提交、任务记录和 CLI 上传回执，复用原 Windows 与 Linux 制品，重新验签、读回、封存并更新 Preview。正式版、其他平台失败、旧轮次、缺失证据或已公开版本都会被拒绝。
+
+发布说明会标明本次缺少 macOS。共 44 项产品资产，另有一份 `dezirclip-candidate.json`。MyGo 更新索引要求两种 Mac 架构成对提供，因此这一次不列出任何 Darwin 包。Mac 用户保留已装版本，下次提供双 DMG 时恢复更新。Stable 不受影响。之后如需复核或恢复，使用这次手动发布的 run ID 和 attempt。封存记录中的 `preview_without_macos` 会保留原标签运行及被略过的任务。
+
 ### 在封存前保留合格的预览版草稿
 
 需要独立复核时，用标题恰为 `review-before-seal` 的附注预览标签。普通标签和稳定版仍自动发布。工作流从 GitHub 远程标签对象读首行并核对目标提交。检出步骤有时会把本地标签直接指向提交，不能用它判断附注内容。
@@ -197,11 +220,11 @@ Windows 和 Linux 每个目标用一次 Cargo 构建产出 Tauri、桌面配套 
 
 ### 恢复时的证据有效期
 
-恢复预检先确认操作与 Release 状态匹配。已公开的版本可以同步通道，仍为草稿的版本可以核对原前置后恢复发布。预检只读取远端资料，并在下载前检查原 attempt 的八份构建归档、七份验收报告以及成功封存时的原回执。各份材料都要属于成功的原任务。发布任务仍会复核封存附件的 ID、内容和产品资产。
+恢复预检先确认操作与 Release 状态匹配。已公开的版本可以同步通道，仍为草稿的版本可以核对原前置后恢复发布。预检只读取远端资料，并在下载前检查原封存使用的构建归档（双 DMG 版十份、无 macOS 的预览版八份）、七份验收报告以及成功封存时的原回执。各份材料都要属于成功的原任务。发布任务仍会复核封存附件的 ID、内容和产品资产。
 
 恢复期限是预检时 GitHub 返回的 `expires_at` 中最早的时间。GitHub 如果提前删除了任一份必需材料，会立即停止恢复。`v0.3.0-alpha.4` 的 16 份材料在只读核对时均可用，记录的到期时间为 2027-02-28 14:41:45 UTC。这是该次运行的时间，后续运行使用各自的保留策略。 [GitHub Actions 产物 API](https://docs.github.com/en/rest/actions/artifacts)
 
-普通开发 CI 可以部分重跑。发布恢复只使用原完成 attempt 的固定材料。原 attempt 有失败或缺失的前置时，后续 attempt 单独重跑某个任务的结果不能补进旧封存。已有完整证据的旧 attempt 仍可按原 ID 恢复。
+封存前允许补跑失败平台。封存后恢复严格使用该轮已固定的任务和文件，不能用更新轮次的成功结果补写旧封存。已经封存的历史版本仍按其原有凭据复核。
 
 ### 当前发布验证级别
 

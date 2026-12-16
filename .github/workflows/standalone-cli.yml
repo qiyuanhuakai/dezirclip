@@ -168,6 +168,7 @@ jobs:
       - name: Upload standalone archive and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ inputs.artifact-prefix }}-${{ matrix.name }}
+          # A retried matrix job owns its attempt, even when the caller was not re-run.
+          name: ${{ inputs.artifact-prefix == 'release-cli' && format('release-cli-{0}', github.run_attempt) || inputs.artifact-prefix }}-${{ matrix.name }}
           path: artifacts/dzc/*
           if-no-files-found: error

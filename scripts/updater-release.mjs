@@ -355,7 +355,7 @@ function previewSource(transport, workflow, tag, source, runId, attempt) {
   for (const path of [route, route + '/attempts/' + attempt]) {
     const record = JSON.parse(transport(['api', path]));
     if (!matchesReleaseRun(record, workflow, 'push', tag, source, runId) || record.run_attempt !== Number(attempt)
-        || record.status !== 'completed' || !['failure', 'cancelled'].includes(record.conclusion)) {
+        || record.status !== 'completed' || !['failure', 'cancelled', 'timed_out'].includes(record.conclusion)) {
       throw new Error('Expected the latest failed push of this preview tag and commit');
     }
   }
@@ -364,11 +364,14 @@ function previewSource(transport, workflow, tag, source, runId, attempt) {
   const jobs = releaseJobsThrough(transport, runId, attempt, source, [...required, ...macNames]);
   const mac = macNames.map(name => jobs.find(job => job.name === name));
   const passed = job => job?.status === 'completed' && job.conclusion === 'success';
+  const downstream = [desktopUploadJob, candidateSealJob, ...publisherJobs];
+  const neverStarted = job => job.status === 'completed' && (job.conclusion === 'skipped' ||
+    (job.conclusion === 'cancelled' && !job.runner_id && Array.isArray(job.steps) && !job.steps.length));
   if (!mac.every(job => job?.status === 'completed' && ['success', 'failure', 'cancelled', 'timed_out'].includes(job.conclusion))
       || mac.every(passed) || !required.every(name => passed(jobs.find(job => job.name === name)))
-      || jobs.some(job => !mac.includes(job) && !passed(job) && !(job.status === 'completed' && job.conclusion === 'skipped'
-        && [desktopUploadJob, candidateSealJob, ...publisherJobs, 'MyGo macOS / readback', ...optionalReleaseJobs].includes(job.name)))
-      || jobs.some(job => [desktopUploadJob, candidateSealJob, ...publisherJobs].includes(job.name) && job.conclusion !== 'skipped')) {
+      || jobs.some(job => downstream.includes(job.name) ? !neverStarted(job)
+        : !mac.includes(job) && !passed(job) && !(job.status === 'completed' && job.conclusion === 'skipped'
+          && ['MyGo macOS / readback', ...optionalReleaseJobs].includes(job.name)))) {
     throw new Error('Only unsealed previews blocked exclusively by macOS may omit both DMGs');
   }
   const builds = jobs.filter(job => required.includes(job.name));
@@ -697,7 +700,8 @@ export function previewWithoutMacPlan(tag, source, runId, attempt, transport = g
     throw new Error('A preview retained for independent review cannot be published by this route');
   }
   const workflow = JSON.parse(transport(['api', `repos/${repository}/actions/workflows/release.yml`]));
-  if (workflow.state !== 'active' || workflow.path !== '.github/workflows/release.yml') throw new Error('Inactive Release workflow');
+  if (!Number.isSafeInteger(workflow?.id) || workflow.id <= 0 || workflow.state !== 'active'
+      || workflow.path !== '.github/workflows/release.yml') throw new Error('Inactive Release workflow');
   const { jobs } = previewSource(transport, workflow, tag, source, runId, attempt);
   const draft = client.releaseByTag(tag);
   const allowed = desktopReleaseTargets.flatMap(target => {
@@ -735,7 +739,11 @@ export function preparePreviewWithoutMac(candidate, receipt, transport = gh) {
   }
   if (!draft.body?.replaceAll('\r\n', '\n').includes(noMacNotice)) {
     const body = noMacNotice + '\n\n' + (draft.body ?? '');
-    transport(['api', `repos/${repository}/releases/${draft.id}`, '-X', 'PATCH', '-f', 'body=' + body]);
+    const updated = JSON.parse(transport(['api', `repos/${repository}/releases/${draft.id}`, '-X', 'PATCH', '-f', 'body=' + body]));
+    if (updated.id !== draft.id || !updated.draft || !updated.prerelease || updated.tag_name !== tag
+        || updated.body?.replaceAll('\r\n', '\n') !== body.replaceAll('\r\n', '\n')) {
+      throw new Error('Could not verify the preview notice on the original draft');
+    }
   }
 }
 
@@ -1577,7 +1585,7 @@ function verifiedUpgradeGate(evidence, receipt) {
   }
 }
 
-function verifyUploadReadbacks(release, tag, source, run, readbacks, transport) {
+function verifyUploadReadbacks(release, tag, source, run, readbacks, transport, inputs) {
   const { value } = parseVersion(tag);
   const expected = {
     desktop: packageTargets(run.mac).flatMap(target => expectedDesktopCandidateFiles(tag, target, run.arch_packages)),
@@ -1601,6 +1609,17 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport) 
       throw new Error(`Invalid ${kind} upload readback provenance`);
     }
     requireExactNames(report.assets.map(asset => asset?.name), names, `${kind} upload readback`);
+    if (inputs) {
+      const prefix = kind === 'desktop' ? 'release-desktop-' : 'release-cli-';
+      const builds = inputs.filter(input => !input.report && input.name.startsWith(prefix));
+      const reused = builds.some(input => (input.run_id ?? run.run_id) !== report.run_id
+        || (input.run_attempt ?? run.run_attempt) !== report.run_attempt);
+      // Old receipts can only attest builds made in the same run and attempt.
+      if (reused || Object.hasOwn(report, 'producer_artifact_ids')) {
+        if (!Array.isArray(report.producer_artifact_ids)) throw new Error('Missing ' + kind + ' build IDs');
+        requireExactNames(report.producer_artifact_ids, builds.map(build => build.artifact_id), kind + ' build IDs');
+      }
+    }
     for (const entry of report.assets) {
       const asset = remote.get(entry.name);
       if (!asset || asset.id !== entry.id || asset.size !== entry.size || asset.digest !== `sha256:${entry.sha256}`) {
@@ -1670,7 +1689,7 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
     throw new Error('Downloaded reports do not identify the expected producer artifacts');
   }
   verifySourceReadback(readbacks.source, source, run);
-  verifyUploadReadbacks(release, tag, source, run, readbacks, transport);
+  verifyUploadReadbacks(release, tag, source, run, readbacks, transport, inputs);
   const windowsProducer = inputs.find(input => input.name === desktopProducerArtifact(windowsX64,
     jobOrigin(run, desktopProducer(windowsX64)).run_attempt));
   if (readbacks.windows.some(report => report.producer_artifact_id !== String(windowsProducer.artifact_id))) {
@@ -2021,7 +2040,12 @@ export function publishDual(mode, version, config, runId, runAttempt, log = cons
 }
 
 function uploadReceipt(kind, tag, source, releaseId, assets) {
+  const ids = process.env.DZC_PRODUCER_IDS?.split(',').map(Number);
+  if (!ids?.length || new Set(ids).size !== ids.length || ids.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+    throw new Error('Missing or invalid producer artifact IDs');
+  }
   return { schema_version: 1, kind, tag, release_id: releaseId, source_revision: source,
+    producer_artifact_ids: ids,
     run_id: Number(process.env.GITHUB_RUN_ID), run_attempt: Number(process.env.GITHUB_RUN_ATTEMPT), assets };
 }
 
@@ -2102,11 +2126,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const candidate = { mac: previewDispatch ? false : 'dmg', tag: version, source: acceptancePath, directory: runAttempt,
       releaseId: upgradePath, runId: previewDispatch ? process.env.DZC_UPSTREAM_RUN : process.env.GITHUB_RUN_ID,
       attempt: previewDispatch ? process.env.DZC_UPSTREAM_ATTEMPT : process.env.GITHUB_RUN_ATTEMPT };
-    if (previewDispatch) {
-      preparePreviewWithoutMac(candidate, readEvidenceJson(remaining[0]).value);
-    }
-    const assets = await attachDesktopCandidates(candidate, gh,
-    files => { archives = examineDesktopArchives(version, acceptancePath, files, config.plugins.updater.pubkey); });
+    const assets = await attachDesktopCandidates(candidate, gh, files => {
+      archives = examineDesktopArchives(version, acceptancePath, files, config.plugins.updater.pubkey);
+      if (previewDispatch) preparePreviewWithoutMac(candidate, readEvidenceJson(remaining[0]).value);
+    });
     console.log(JSON.stringify({ ...uploadReceipt('desktop', version, acceptancePath, upgradePath, assets), archives }));
   } else if (mode === 'attach-standalone') {
     const assets = await attachReleaseFiles({ tag: version, source: acceptancePath, releaseId: upgradePath },
@@ -2148,6 +2171,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     stageLinuxRuntime({ tag: version, source: acceptancePath, target: runAttempt, directory: upgradePath,
       destination: remaining[0], artifactId: remaining[1], publicKey: config.plugins.updater.pubkey,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
+  } else if (mode === 'source-attempt-jobs' && process.env.GITHUB_EVENT_NAME === 'push'
+      && process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REPOSITORY === repository) {
+    const jobs = releaseJobsThrough(gh, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT,
+      process.env.GITHUB_SHA, candidateSourceJobs);
+    console.log(JSON.stringify(jobs.filter(job => job.name.startsWith('Source acceptance / '))));
   } else if (mode === 'branch-dmg-ids' && process.env.GITHUB_REF_TYPE === 'branch') {
     console.log(branchDmgArtifactIds({ source: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID,
       attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
