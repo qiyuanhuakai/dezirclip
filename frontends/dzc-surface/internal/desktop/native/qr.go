@@ -16,17 +16,59 @@ import (
 type QRDialog struct {
 	Controller *qrpreview.Controller
 	open       *ui.Signal[bool]
+	zoom       *ui.Signal[bool]
 	image      ui.ImageSource
 	changed    *ui.Signal[uint64]
 }
 
 func NewQRDialog(controller *qrpreview.Controller) *QRDialog {
-	return &QRDialog{Controller: controller, open: ui.NewSignal(true), changed: ui.NewSignal(uint64(0))}
+	return &QRDialog{Controller: controller, open: ui.NewSignal(true), zoom: ui.NewSignal(false), changed: ui.NewSignal(uint64(0))}
 }
 
 func (d *QRDialog) Protected() bool { return d.Controller.Protected() }
 func (d *QRDialog) Open() bool      { return d.open.Get() }
 func (d *QRDialog) Publish()        { d.changed.Set(d.changed.Get() + 1) }
+
+func qrPreviewImage(source string) ui.ImageSource {
+	image := PreviewImage(source)
+	if bitmap, ok := image.(*ui.Bitmap); ok {
+		return bitmap.Pixelated()
+	}
+	return image
+}
+
+func qrPreviewSize(image ui.ImageSource, window ui.Size) float32 {
+	space := max(48, min(window.Width-84, window.Height-188, 400))
+	if bitmap, ok := image.(*ui.Bitmap); ok {
+		side, _ := bitmap.Size()
+		if side > 0 && side <= 185 {
+			// A normal symbol including its quiet zone is at most 185 modules.
+			// Let a dense grid grow with the window, keeping whole pixels where possible.
+			limit := min(space, max(256, float32(side*4)))
+			if limit >= float32(side) {
+				return float32(int(limit) / side * side)
+			}
+			return limit
+		}
+	}
+	return min(256, space)
+}
+
+// Fit whole cells to physical pixels, including the eight modules reserved
+// for the quiet zone. A non-integer scale can erase entire timing marks.
+func qrGridRect(image ui.ImageSource, bounds ui.Rect, scale float32) ui.Rect {
+	grid, ok := image.(*ui.Bitmap)
+	if !ok || scale <= 0 {
+		return bounds
+	}
+	side, _ := grid.Size()
+	pixels := int(min(bounds.W, bounds.H)*scale + 0.001)
+	if side <= 0 || pixels < side {
+		return bounds
+	}
+	size := float32(pixels/side*side) / scale
+	return ui.Rect{X: bounds.X + (bounds.W-size)/2, Y: bounds.Y + (bounds.H-size)/2, W: size, H: size}
+}
 
 func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) (protocol.DesktopQrPreview, error), post func(func())) {
 	var image ui.ImageSource
@@ -38,7 +80,7 @@ func (d *QRDialog) Load(read func(context.Context, protocol.DesktopEntryParams) 
 		if ctx.Err() != nil {
 			return protocol.DesktopQrPreview{}, ctx.Err()
 		}
-		image = PreviewImage(preview.Image)
+		image = qrPreviewImage(preview.Image)
 		if image == nil {
 			return protocol.DesktopQrPreview{}, errors.New("QR preview could not be decoded")
 		}
@@ -69,13 +111,12 @@ func (d *QRDialog) View(c *ui.Context, kit *patterns.Dialogs, recipe *controls.K
 				}
 				if d.image != nil {
 					size := func() float32 {
-						window := c.Size().Get()
-						return max(48, min(256, window.Width-72, window.Height-175))
+						return qrPreviewSize(d.image, c.Size().Get())
 					}
 					ui.Box().Style(style.Width(style.Fill), style.Height(size), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-						ui.Image(func() ui.ImageSource { return d.image }).Fit(ui.Contain).Style(style.Width(size), style.Height(size)).Label(title)
+						d.imageButton(title, text("preview_toolbar_zoom_in"), size, true)
 					})
-					ui.Text(state.Preview.Summary).Style(style.TextColor(c.Theme().TextMuted))
+					ui.Text(state.Preview.Summary).Style(style.Width(style.Fill), style.SingleLine(true), style.TextColor(c.Theme().TextMuted))
 				}
 			})
 		})
@@ -125,11 +166,39 @@ func (d *QRDialog) View(c *ui.Context, kit *patterns.Dialogs, recipe *controls.K
 	} else {
 		recipeScrollableDialog(c, *recipe, d.open, controls.DialogOptions{Title: title, Busy: isBusy}, "", body, footer)
 	}
+	// Keep enlargement in this dialog's authorization and focus scope.
+	// No separate preview window or second read of a protected entry.
+	controls.DialogView(d.zoom, controls.DialogOptions{Title: title}, func(backdrop, panel ui.Element) {
+		size := func() float32 {
+			window := c.Size().Get()
+			return min(window.Width, window.Height)
+		}
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, .65)))
+		panel.Style(style.Width(size), style.Height(size))
+		d.imageButton(title, text("preview_toolbar_zoom_out"), size, false)
+	})
 	return d.open.Get()
+}
+
+func (d *QRDialog) imageButton(title, label string, size func() float32, enlarge bool) {
+	cursor := style.CursorZoomOut
+	if enlarge {
+		cursor = style.CursorZoomIn
+	}
+	ui.ButtonBase().Label(label).FocusRing(true).
+		Style(style.Width(size), style.MaxWidth(style.Percent(100)), style.Height(size), style.Cursor(cursor)).
+		OnClick(func() { d.zoom.Set(enlarge && d.image != nil && d.open.Peek()) }).
+		Children(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#ffffff"))).
+				Label(title).PassThrough(true).Draw(func(p *ui.Painter, bounds ui.Rect) {
+				p.Image(d.image, qrGridRect(d.image, bounds, p.Scale()), ui.Contain)
+			})
+		})
 }
 
 func (d *QRDialog) Close() {
 	d.Controller.Close()
+	d.zoom.Set(false)
 	d.open.Set(false)
 	d.image = nil
 }

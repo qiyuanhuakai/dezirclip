@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -317,7 +318,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 	}
-	if err := verifyQuickLayouts(ctx, n, state.PrivacyEpoch, wait); err != nil {
+	if err := verifyQuickLayouts(ctx, desktop, state.PrivacyEpoch, canPaste, editorResult, wait); err != nil {
 		return err
 	}
 	if canPaste {
@@ -325,11 +326,27 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 			return err
 		}
 	}
+	// A successful paste clears the search, asynchronously replacing the
+	// filtered page. Wait for the menu's actual source before clicking once.
+	if err := wait("QR source visible after clearing the search", func() bool {
+		return n.history.Filter().Query == "" && !n.history.Reading() && !n.mutating && row().Id != 0
+	}); err != nil {
+		return err
+	}
 	if err := verifyDarwinQR(ctx, n, state, row, sample, wait); err != nil {
+		return err
+	}
+	if err := verifyDarwinClipboardQR(ctx, n, "中文短文本 👋", false, wait); err != nil {
+		return err
+	}
+	if err := verifyDarwinClipboardQR(ctx, n, strings.Repeat("ABC 12", 716), false, wait); err != nil {
 		return err
 	}
 	if path := os.Getenv("DZC_TEST_SCREENSHOT"); path != "" {
 		if err := verifyDarwinImage(ctx, n, desktop, state, path); err != nil {
+			return err
+		}
+		if err := verifyDarwinClipboardQR(ctx, n, "https://example.test/Mac?q=中文", true, wait); err != nil {
 			return err
 		}
 	}
@@ -552,10 +569,13 @@ func verifyDarwinTagDisclosure(ctx context.Context, n *nativeMain, state protoco
 	})
 }
 
-// The first two copies in this isolated document came from the passive card
-// and quick paste. Exercise both kinds of AppKit focus without reactivating
-// the editor from the test after a click.
+// Exercise both kinds of AppKit focus without reactivating the editor
+// from the test after a click.
 func verifyDarwinPanelPaste(n *nativeMain, sample, output string, activateEditor func() bool, wait func(string, func() bool) error) error {
+	previous, err := os.ReadFile(output)
+	if err != nil {
+		return err
+	}
 	var pinned bool
 	mygo.RunOnMain(func() {
 		pinned = n.pinned
@@ -596,7 +616,7 @@ func verifyDarwinPanelPaste(n *nativeMain, sample, output string, activateEditor
 				return false
 			}
 			value, err := os.ReadFile(output)
-			return err == nil && string(value) == strings.Repeat(sample, 3+i)
+			return err == nil && string(value) == string(previous)+strings.Repeat(sample, 1+i)
 		}); err != nil {
 			return err
 		}
@@ -604,28 +624,70 @@ func verifyDarwinPanelPaste(n *nativeMain, sample, output string, activateEditor
 	return nil
 }
 
+func verifyDarwinClipboardQR(ctx context.Context, n *nativeMain, sample string, persistent bool, wait func(string, func() bool) error) error {
+	cmd := exec.CommandContext(ctx, "/usr/bin/pbcopy")
+	cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+	cmd.Stdin = strings.NewReader(sample)
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	chars := []rune(sample)
+	prefix := string(chars[:min(20, len(chars))])
+	row := func() protocol.DesktopEntry {
+		for i := 0; i < n.history.Count(); i++ {
+			entry := n.history.Row(i)
+			if entry.Id != 0 && (entry.Id > 0) == persistent && strings.HasPrefix(entry.Preview, prefix) {
+				return entry
+			}
+		}
+		return protocol.DesktopEntry{}
+	}
+	var state protocol.RuntimeState
+	if err := wait(fmt.Sprintf("captured QR source (bytes=%d persistent=%t)", len(sample), persistent), func() bool {
+		state = n.history.State()
+		return !n.mutating && !n.history.Reading() && row().Id != 0
+	}); err != nil {
+		return err
+	}
+	return verifyDarwinQR(ctx, n, state, row, sample, wait)
+}
+
 // Use the actual history menu, including the default in-memory entry path.
 // Only the synthetic fixture is checked. Never log an entry or its QR image.
 func verifyDarwinQR(ctx context.Context, n *nativeMain, state protocol.RuntimeState, row func() protocol.DesktopEntry, sample string, wait func(string, func() bool) error) error {
 	var id int64
+	var opened bool
 	mygo.RunOnMain(func() {
 		entry := row()
 		id = entry.Id
 		for _, action := range n.entryMenuActions(entry, n.history.Generation(), ui.Rect{}) {
 			if action.Label == n.text("native_qr_code") && !action.Disabled {
 				action.Run()
+				opened = n.qr != nil
 				return
 			}
 		}
 	})
+	if !opened {
+		return fmt.Errorf("QR menu did not open (entry found=%t)", id != 0)
+	}
 	defer mygo.RunOnMain(n.viewAction(n.closeQR))
 	var ready bool
-	if err := wait("QR dialog finished reading a short history entry", func() bool {
-		if n.qr == nil || n.qr.Controller.State().Loading {
+	summary := sample
+	if chars := []rune(sample); len(chars) > 60 {
+		summary = string(chars[:60]) + "…"
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256([]byte(sample)))
+	if err := wait("QR dialog finished reading the authorized entry", func() bool {
+		if n.qr == nil {
+			return true
+		}
+		if n.qr.Controller.State().Loading {
 			return false
 		}
 		preview := n.qr.Controller.State().Preview
-		ready = n.qr.Controller.CanCopy() && preview.Summary == sample && strings.HasPrefix(preview.Image, "data:image/png;base64,iVBOR")
+		ready = n.qr.Controller.CanCopy() && preview.Summary == summary && preview.ContentSha256 == digest &&
+			strings.HasPrefix(preview.Image, "data:image/png;base64,iVBOR")
 		return true
 	}); err != nil {
 		return err
@@ -634,7 +696,7 @@ func verifyDarwinQR(ctx context.Context, n *nativeMain, state protocol.RuntimeSt
 		preview, err := n.library.reader().HistoryQR(ctx, protocol.DesktopEntryParams{
 			Id: id, ServiceInstanceId: state.ServiceInstanceId, ExpectedEpoch: state.PrivacyEpoch,
 		})
-		return fmt.Errorf("QR preview failed (session entry=%t, image=%t, summary matches=%t, read=%v)", id < 0, preview.Image != "", preview.Summary == sample, err)
+		return fmt.Errorf("QR preview failed (session entry=%t, image=%t, summary matches=%t, read=%v)", id < 0, preview.Image != "", preview.Summary == summary, err)
 	}
 	mygo.RunOnMain(func() { n.copyQR(n.qr) })
 	if err := wait("QR preview copied as SVG", func() bool {
@@ -649,7 +711,8 @@ func verifyDarwinQR(ctx context.Context, n *nativeMain, state protocol.RuntimeSt
 	return nil
 }
 
-func verifyQuickLayouts(ctx context.Context, n *nativeMain, epoch uint64, wait func(string, func() bool) error) error {
+func verifyQuickLayouts(ctx context.Context, desktop *darwinDesktop, epoch uint64, canPaste bool, output string, wait func(string, func() bool) error) error {
+	n := desktop.nativeMain
 	panel := func() *mygo.Window {
 		for _, w := range mygo.Windows() {
 			if w.Title() == "DezirClip "+n.language().trayLabels()[2] && w.IsVisible() {
@@ -694,9 +757,40 @@ func verifyQuickLayouts(ctx context.Context, n *nativeMain, epoch uint64, wait f
 			}
 			if err := wait("quick paste search click takes keyboard focus", func() bool {
 				w := panel()
-				return w != nil && w.IsFocused()
+				return w != nil && w.IsFocused() && desktop.panel.CanSelect()
 			}); err != nil {
 				return err
+			}
+			if canPaste {
+				previous, err := os.ReadFile(output)
+				if err != nil {
+					return err
+				}
+				mygo.RunOnMain(func() {
+					w := panel()
+					if w == nil || !desktop.panel.CanSelect() {
+						clickErr = fmt.Errorf("quick selection unavailable after search")
+						return
+					}
+					width, height := w.ContentSize()
+					clickErr = appKitClick(objc.ID(w.NativeHandle()), appKitPoint{float64(width) / 2, float64(height) - 79}, 1, 0, false)
+				})
+				if clickErr != nil {
+					return clickErr
+				}
+				if err := wait("quick paste after search returned input to the editor", func() bool {
+					value, err := os.ReadFile(output)
+					return panel() == nil && err == nil && len(value) > len(previous) && bytes.HasPrefix(value, previous)
+				}); err != nil {
+					return err
+				}
+				pasted, err := exec.CommandContext(ctx, "/usr/bin/pbpaste").Output()
+				value, readErr := os.ReadFile(output)
+				if err != nil || readErr != nil || !bytes.Equal(value, append(previous, pasted...)) {
+					return fmt.Errorf("focused quick paste did not deliver exactly one selected entry")
+				}
+				fmt.Println("verified one quick paste after search")
+				continue
 			}
 		}
 		if err := n.shell.ShowQuickPaste(ctx); err != nil {

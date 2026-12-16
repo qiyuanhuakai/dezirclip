@@ -1,9 +1,5 @@
-use super::QrError;
+use super::{QrError, MAX_SYMBOL_BYTES};
 use qrcode2::{bits::Bits, optimize::Segment, types::Mode, EcLevel, QrCode, Version};
-
-// Version 40-L holds at most this many digits. Never run the segment
-// optimizer on an entire clipboard entry that cannot fit in one symbol.
-pub(super) const MAX_SYMBOL_BYTES: usize = 7089;
 
 pub(super) fn encode(text: &str) -> Result<QrCode, QrError> {
     if text.len() > MAX_SYMBOL_BYTES {
@@ -105,4 +101,61 @@ fn plan(data: &[u8], version: Version) -> (usize, Vec<Segment>) {
     }
     segments.reverse();
     (best[data.len()].0, segments)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Compare the linear planner with all legal segment starts, including
+    // boundary cases where it is cheaper to keep digits in the adjacent run.
+    fn exhaustive_cost(data: &[u8], version: Version) -> usize {
+        let mut costs = vec![0];
+        for end in 1..=data.len() {
+            let best = (0..end)
+                .map(|begin| {
+                    let slice = &data[begin..end];
+                    let mode = if slice.iter().all(u8::is_ascii_digit) {
+                        Mode::Numeric
+                    } else if slice
+                        .iter()
+                        .all(|c| b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".contains(c))
+                    {
+                        Mode::Alphanumeric
+                    } else {
+                        Mode::Byte
+                    };
+                    costs[begin] + Segment { mode, begin, end }.encoded_len(version)
+                })
+                .min()
+                .unwrap();
+            costs.push(best);
+        }
+        costs[data.len()]
+    }
+
+    #[test]
+    fn optimum_across_mode_and_count_boundaries() {
+        for v in [1, 10, 27] {
+            let version = Version::Normal(v);
+            for n in 0..=20 {
+                let digits = "7".repeat(n);
+                let letters = "Z".repeat(n);
+                for text in [
+                    format!("ab{digits}cd"),
+                    format!("AB:{digits}/C"),
+                    format!("🙌{digits}{letters}..1小"),
+                    format!("{letters}x{digits}001B"),
+                    format!("$%*+-./: {digits}%#?"),
+                ] {
+                    let data = text.as_bytes();
+                    let (len, segments) = plan(data, version);
+                    assert_eq!(len, exhaustive_cost(data, version), "{v} {text}");
+                    let mut bits = Bits::new(version);
+                    bits.push_segments(data, segments.into_iter()).unwrap();
+                    assert_eq!(len, bits.len(), "{v} {text}");
+                }
+            }
+        }
+    }
 }

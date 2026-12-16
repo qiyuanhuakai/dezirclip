@@ -2,6 +2,10 @@ use image::{ExtendedColorType, ImageEncoder, Luma};
 
 mod encoding;
 
+/// An upper bound for numeric, alphanumeric and UTF-8 byte segments in a
+/// single version 40-L symbol. The exact limit depends on the encoded bits.
+pub const MAX_SYMBOL_BYTES: usize = 7_089;
+
 const MIN_SIZE_PX: u32 = 64;
 const MAX_SIZE_PX: u32 = 1024;
 
@@ -42,7 +46,17 @@ impl From<image::ImageError> for QrError {
 pub fn generate_qr_png(content: &str, size_px: u32) -> Result<Vec<u8>, QrError> {
     let code = encoding::encode(content)?;
     let size = size_px.clamp(MIN_SIZE_PX, MAX_SIZE_PX);
-    let image = code.render::<Luma<u8>>().min_dimensions(size, size).build();
+    png_bytes(code.render::<Luma<u8>>().min_dimensions(size, size).build())
+}
+
+/// A desktop preview draws whole modules with nearest-neighbour scaling.
+/// Send the original grid including the quiet zone, avoiding two resizes.
+pub fn generate_qr_preview_png(content: &str) -> Result<Vec<u8>, QrError> {
+    let code = encoding::encode(content)?;
+    png_bytes(code.render::<Luma<u8>>().module_dimensions(1, 1).build())
+}
+
+fn png_bytes(image: image::GrayImage) -> Result<Vec<u8>, QrError> {
     let mut bytes = Vec::new();
     let encoder = image::codecs::png::PngEncoder::new(&mut bytes);
     encoder.write_image(
@@ -69,6 +83,10 @@ mod tests {
     fn scan(text: &str) -> quircs::Data {
         let png = generate_qr_png(text, 740).unwrap();
         let gray = image::load_from_memory(&png).unwrap().into_luma8();
+        decode(text, &gray)
+    }
+
+    fn decode(text: &str, gray: &image::GrayImage) -> quircs::Data {
         let mut reader = quircs::Quirc::default();
         let result = reader
             .identify(gray.width() as usize, gray.height() as usize, gray.as_raw())
@@ -99,6 +117,33 @@ mod tests {
         );
         assert!(mixed.len() > 2953);
         scan(&mixed);
+    }
+
+    #[test]
+    fn desktop_previews_are_crisp_complete_scannable_grids() {
+        for text in [
+            "OK".to_string(),
+            "你好，Mac 👋".to_string(),
+            "ABC123".repeat(716),
+        ] {
+            let png = generate_qr_preview_png(&text).unwrap();
+            let grid = image::load_from_memory(&png).unwrap().into_luma8();
+            let side = grid.width();
+            assert_eq!(grid.height(), side);
+            assert!((29..=185).contains(&side));
+            assert!(grid.as_raw().iter().all(|value| matches!(value, 0 | 255)));
+            assert!(grid.enumerate_pixels().all(|(x, y, p)| {
+                (4..side - 4).contains(&x) && (4..side - 4).contains(&y) || p[0] == 255
+            }));
+            let scaled = image::imageops::resize(
+                &grid,
+                side * 4,
+                side * 4,
+                image::imageops::FilterType::Nearest,
+            );
+            let scanned = decode(&text, &scaled);
+            assert_eq!(side, 25 + 4 * scanned.version as u32);
+        }
     }
 
     #[test]

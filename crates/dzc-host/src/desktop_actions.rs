@@ -318,7 +318,7 @@ impl Host {
             return Err(WireErrorCode::InvalidRequest);
         }
         let content = qr_content(&row.content)?;
-        let png = dzc_core::qr::generate_qr_png(content, 256).map_err(|_| WireErrorCode::InvalidRequest)?;
+        let png = dzc_core::qr::generate_qr_preview_png(content).map_err(|_| WireErrorCode::InvalidRequest)?;
         let mut chars = content.chars();
         let mut summary: String = chars.by_ref().take(60).collect();
         if chars.next().is_some() {
@@ -869,8 +869,7 @@ fn transform_text(text: &str, kind: &str) -> Result<String, WireErrorCode> {
 }
 
 fn qr_content(content: &str) -> Result<&str, WireErrorCode> {
-    // 7,089 ASCII digits is the maximum payload of any standard QR symbol.
-    if content.is_empty() || content.len() > 7_089 {
+    if content.is_empty() || content.len() > dzc_core::qr::MAX_SYMBOL_BYTES {
         return Err(WireErrorCode::InvalidRequest);
     }
     Ok(content)

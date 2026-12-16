@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"image"
+	"image/png"
 	"math"
 	"strings"
 
@@ -35,9 +36,18 @@ func DecodePreviewImage(source string, maxEncoded int) ui.ImageSource {
 		}
 		return vector
 	}
-	dimensions, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	dimensions, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || dimensions.Width <= 0 || dimensions.Height <= 0 || dimensions.Width > 512 || dimensions.Height > 512 {
 		return nil
+	}
+	if format == "png" {
+		// DecodeBitmap retains its input to restore released GPU textures.
+		// Give the preview its own pixels before clearing the encoded bytes.
+		decoded, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			return nil
+		}
+		return ui.NewBitmap(decoded)
 	}
 	bitmap, err := ui.DecodeBitmap(raw)
 	if err != nil {
