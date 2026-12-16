@@ -121,7 +121,8 @@ function assertReleaseSourceRouting(workflow) {
   assert.doesNotMatch(create, /git for-each-ref/);
   const seal = releaseJob(workflow, "seal-candidate");
   assert.match(seal, /needs\.create-release\.outputs\.review_before_seal == 'false'/);
-  assert.match(seal, /!cancelled\(\) && github\.event_name == 'push'/);
+  assert.match(seal, /!cancelled\(\) && needs\.upload-desktop\.result == 'success'/);
+  assert.match(seal, /github\.event_name == 'push'\s+&& needs\.create-release\.outputs\.review_before_seal/);
   assert.match(seal, /needs\.verify-windows-candidate\.result == 'success'/);
   assert.match(seal, /needs\.verify-linux-runtime\.result == 'success'/);
   assert.match(seal, /RELEASE_SOURCE: \$\{\{ needs\.create-release\.outputs\.source \}\}/);
@@ -129,7 +130,9 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(seal, /needs: \[create-release, upload-desktop, publish-standalone-cli, accept-source, verify-windows-candidate, verify-linux-runtime\]/);
   assert.match(seal, /updater-release\.mjs seal-dual/);
   const promote = releaseJob(workflow, "verify-publish-and-promote");
-  assert.match(promote, /!cancelled\(\) && github\.event_name == 'push'/);
+  assert.match(promote, /!cancelled\(\) && needs\.seal-candidate\.result == 'success'/);
+  assert.match(promote, /github\.event_name == 'push' && needs\.create-release\.result == 'success'/);
+  assert.match(promote, /RELEASE_ID: \$\{\{ needs\.seal-candidate\.outputs\.release_id \}\}/);
   assert.match(promote, /needs\.seal-candidate\.result == 'success'/);
   assert.match(promote, /needs: \[create-release, seal-candidate\]/);
   assert.match(promote, /SEAL_ID: \$\{\{ needs\.seal-candidate\.outputs\.asset_id \}\}/);
@@ -171,7 +174,19 @@ function assertReleaseSourceRouting(workflow) {
   assert.equal([...desktopBuild.matchAll(/TAURI_SIGNING_PRIVATE_KEY: \$\{\{ github\.event_name == 'push' && secrets\.TAURI_SIGNING_PRIVATE_KEY \|\| '' \}\}/g)].length, 2);
   assert.match(desktopBuild, /github\.event_name == 'push' && 'release-desktop' \|\| 'desktop-rehearsal'/);
   const desktopUpload = releaseJob(workflow, "upload-desktop");
-  assert.match(desktopUpload, /^    if: github\.event_name == 'push'$/m);
+  assert.match(desktopUpload, /github\.event_name == 'push' && needs\.create-release\.result == 'success'/);
+  for (const name of ["publish-desktop", "publish-desktop-windows-x64", "publish-desktop-windows-arm64", "publish-macos"]) {
+    assert.ok(desktopUpload.includes("needs." + name + ".result == 'success'"));
+  }
+  for (const job of [desktopUpload, seal, promote]) {
+    assert.match(job, /github\.event_name == 'workflow_dispatch' && inputs\.mode == 'publish-preview-without-macos'/);
+    assert.doesNotMatch(job, /continue-on-error/);
+  }
+  assert.match(desktopUpload, /test "\$GITHUB_REF_TYPE" = tag/);
+  assert.match(desktopUpload, /preview-without-macos-plan "\$GITHUB_REF_NAME" "\$GITHUB_SHA" "\$ORIGINAL_RUN" "\$ORIGINAL_ATTEMPT"/);
+  assert.match(desktopUpload, /Authorize preview without macOS from \$\{\{ inputs\.release-run-id \}\}\/\$\{\{ inputs\.release-run-attempt \}\}/);
+  assert.match(seal, /seal-input-plan/);
+  assert.match(seal, /REPORT_IDS: \$\{\{ steps\.reports\.outputs\.report_ids \}\}/);
   assert.deepEqual(releaseJobNeeds(desktopUpload).jobs.sort(),
     ["create-release", "publish-desktop", "publish-desktop-windows-arm64", "publish-desktop-windows-x64", "publish-macos"]);
   assert.match(releaseJob(workflow, "publish-macos"), /uses: \.\/\.github\/workflows\/macos-mygo\.yml/);
@@ -203,7 +218,10 @@ function assertReleaseSourceRouting(workflow) {
   assert.match(review, /updater-release\.mjs seal-recovery-plan[^\n]+"\$RELEASE_MODE"/);
   assert.match(review, /RELEASE_MODE: \$\{\{ inputs\.mode \}\}/);
   assert.match(review, /updater-release\.mjs review-interrupted-seal/);
-  assert.match(review, /run-id: \$\{\{ inputs\.release-run-id \}\}\n\s+artifact-ids: \$\{\{ steps\.plan\.outputs\.report_ids \}\}/);
+  for (const job of [review, publishedSeal]) {
+    assert.match(job, /run-id: \$\{\{ inputs\.release-run-id \}\}\n\s+artifact-ids: \$\{\{ steps\.plan\.outputs\.local_ids \|\| steps\.plan\.outputs\.report_ids \}\}/);
+    assert.match(job, /run-id: \$\{\{ steps\.plan\.outputs\.upstream_run \}\}\n\s+artifact-ids: \$\{\{ steps\.plan\.outputs\.upstream_ids \}\}/);
+  }
   assert.match(recover, /needs: review-dual-seal/);
   assert.match(recover, /artifact-ids: \$\{\{ needs\.review-dual-seal\.outputs\.original_receipt_id \}\}/);
   assert.match(recover, /artifact-ids: \$\{\{ needs\.review-dual-seal\.outputs\.review_receipt_id \}\}/);
@@ -417,6 +435,10 @@ test("release source routing rejects tag mismatch, lost recovery identity or ret
       "|| needs.verify-published-seal.result == 'success'", "|| true")],
     ["loses the macOS upload prerequisite", value => changeReleaseJobNeeds(value, "upload-desktop",
       needs => needs.filter(name => name !== "publish-macos"))],
+    ["push bypasses Mac acceptance", value => value.replace("needs.publish-macos.result == 'success'", "true")],
+    ["manual fallback on a branch", value => value.replace('test "$GITHUB_REF_TYPE" = tag', 'true')],
+    ["unbound fallback source", value => value.replace("preview-without-macos-plan", "desktop-artifact-ids")],
+    ["publication without approved fallback", value => value.replace("inputs.mode == 'publish-preview-without-macos'", "true")],
     ["loses the Windows ARM64 upload prerequisite", value => changeReleaseJobNeeds(value, "upload-desktop",
       needs => needs.filter(job => job !== "publish-desktop-windows-arm64"))],
     ["candidate read permission elevated", value => value.replace("      contents: read\n      actions: read\n    uses: ./.github/workflows/ci.yml", "      contents: write\n      actions: read\n    uses: ./.github/workflows/ci.yml")],

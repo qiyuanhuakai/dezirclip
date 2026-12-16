@@ -237,6 +237,37 @@ class AcceptanceTests(unittest.TestCase):
         self.assertIn(("Tauri backend (linux-x86_64)", "required", "missing", False), report)
         self.assertIn(("Tauri backend (windows-x86_64)", "required", "wrong run, attempt or source", False), report)
 
+    def test_release_retry_uses_latest_jobs_and_binds_their_original_ids(self):
+        mode, prefix = "source-acceptance", "Source acceptance / "
+        needs = {key: {"result": "success"} for key in ci_policy.SOURCE_JOBS}
+        needs["ci-desktop-plan"]["outputs"] = {
+            "mode": mode, "legacy_installer": "false", "crash_profile": "release",
+            "matrix": json.dumps({"include": ci_policy.desktop_targets(mode)}),
+        }
+        jobs = finished(mode, prefix=prefix)
+        retained = jobs[0]
+        retained.update(run_attempt=1, id=918)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            env = dict(DEPENDENCIES=json.dumps(needs), GITHUB_SHA=SHA, CI_REPORTED_SOURCE=SHA,
+                       GITHUB_RUN_ID=str(RUN), GITHUB_RUN_ATTEMPT=str(ATTEMPT), RUNNER_TEMP=directory,
+                       GITHUB_EVENT_NAME="push", GITHUB_REF_TYPE="tag", GITHUB_STEP_SUMMARY=str(path / "summary"),
+                       GITHUB_OUTPUT=str(path / "output"),
+                       GITHUB_WORKFLOW_REF="owner/repo/.github/workflows/release.yml@refs/tags/v1.0.0")
+            with patch.dict(os.environ, env, clear=True), \
+                    patch.object(ci_policy.subprocess, "check_output", return_value=SHA + "\n"), \
+                    patch.object(ci_policy, "workflow_jobs", return_value=jobs) as read_jobs:
+                ci_policy.summarize()
+                self.assertEqual(read_jobs.call_args.kwargs, {"exact_attempt": False})
+                receipt = json.loads((path / "source-acceptance.json").read_text(encoding="utf-8"))
+                self.assertEqual(receipt["reused_jobs"], {retained["name"]: {"id": 918, "run_attempt": 1}})
+        for change in (dict(run_id=RUN + 1), dict(run_attempt=ATTEMPT + 1), dict(head_sha="f" * 40),
+                       dict(conclusion="failure"), dict(conclusion="skipped")):
+            with self.subTest(change=change):
+                report = ci_policy.evaluate(mode, False, [{**retained, **change}, *jobs[1:]], SHA, RUN, ATTEMPT,
+                                            prefix, tag_retry=True)
+                self.assertFalse(all(row[-1] for row in report), report)
+
     def test_source_acceptance_requires_built_cli_contracts_on_native_runners(self):
         step = "Verify the built CLI identity and Schema 24 writes"
         jobs = finished("source-acceptance")

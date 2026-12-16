@@ -20,6 +20,7 @@ export function candidateBytes({ tag, source, releaseId, repository, run, produc
     source_revision: source,
     release_id: releaseId,
     original_run: { workflow_id, run_id, run_attempt },
+    ...(run.preview_without_macos ? { preview_without_macos: run.preview_without_macos } : {}),
     product_cutoffs: Object.fromEntries(Object.entries(product_cutoffs)
       .map(([job, cutoff]) => [job, new Date(cutoff).toISOString()])),
     products: files,

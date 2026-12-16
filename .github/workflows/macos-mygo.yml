@@ -21,6 +21,7 @@ on:
       - 'scripts/*macos*'
       - 'scripts/build-surface.mjs'
       - 'scripts/updater-release.mjs'
+      - 'scripts/release-attempts.mjs'
       - 'scripts/release_identity_packages.py'
       - 'package.json'
       - 'frontends/dzc-surface/**'
@@ -127,13 +128,26 @@ jobs:
     if: github.ref_type == 'branch'
     needs: bundle
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Resolve each architecture's successful build
+        id: producers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ids="$(node scripts/updater-release.mjs branch-dmg-ids)"
+          echo "ids=$ids" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-desktop-darwin-*-${{ github.run_attempt }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          artifact-ids: ${{ steps.producers.outputs.ids }}
           path: ${{ runner.temp }}/dmgs
       - name: Independently read both DMGs with the release archive verifier
         run: |

@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { rpmBundleConfig } from './bundle-rpm.mjs';
 import { compareVersions, parseVersion } from './release-semver.mjs';
 import { dualChannelUpdate } from './release-channel.mjs';
+import { effectiveJobs, jobOrigin, partitionReports, reportMatches } from './release-attempts.mjs';
 import { attachCandidate, candidateBytes, candidateFilename, candidateSealJob, requireCandidateAsset } from './release-candidate.mjs';
 import { releaseAssetDownloadArgs, streamReleaseAsset, verifyReleaseAssetDownloads } from './release-asset-readback.mjs';
 
@@ -328,6 +329,71 @@ function releaseAttemptJobs(transport, runId, runAttempt, commit) {
   return jobs;
 }
 
+function releaseJobsThrough(transport, runId, attempt, commit, required, current) {
+  return effectiveJobs(attempt, required, n => n === Number(attempt) && current
+    ? current : releaseAttemptJobs(transport, runId, n, commit));
+}
+
+function desktopGates() {
+  return [...dualReleaseJobs, ...candidateSourceJobs, ...windowsVariants.map(windowsCandidateJob),
+    ...linuxTargets.map(linuxRuntimeJob)];
+}
+
+function matchesReleaseRun(value, workflow, event, tag, commit, runId) {
+  return value?.id === Number(runId) && value.workflow_id === workflow.id && value.path === '.github/workflows/release.yml'
+    && value.event === event && value.head_branch === tag && value.head_sha === commit
+    && value.repository?.full_name === repository && value.head_repository?.full_name === repository;
+}
+
+// Only an explicit dispatch on the original prerelease tag can omit the Mac
+// pair. The failed run is immutable input, never treated as a successful run.
+function previewSource(transport, workflow, tag, source, runId, attempt) {
+  if (!parseVersion(tag).pre.length || ![runId, attempt].every(n => /^[1-9]\d*$/.test(n) && Number.isSafeInteger(Number(n)))) {
+    throw new Error('Omitting macOS requires a prerelease tag and exact Release run and attempt');
+  }
+  const route = `repos/${repository}/actions/runs/${runId}`;
+  for (const path of [route, route + '/attempts/' + attempt]) {
+    const record = JSON.parse(transport(['api', path]));
+    if (!matchesReleaseRun(record, workflow, 'push', tag, source, runId) || record.run_attempt !== Number(attempt)
+        || record.status !== 'completed' || !['failure', 'cancelled'].includes(record.conclusion)) {
+      throw new Error('Expected the latest failed push of this preview tag and commit');
+    }
+  }
+  const required = desktopGates();
+  const macNames = dmgTargets.map(macProducer);
+  const jobs = releaseJobsThrough(transport, runId, attempt, source, [...required, ...macNames]);
+  const mac = macNames.map(name => jobs.find(job => job.name === name));
+  const passed = job => job?.status === 'completed' && job.conclusion === 'success';
+  if (!mac.every(job => job?.status === 'completed' && ['success', 'failure', 'cancelled', 'timed_out'].includes(job.conclusion))
+      || mac.every(passed) || !required.every(name => passed(jobs.find(job => job.name === name)))
+      || jobs.some(job => !mac.includes(job) && !passed(job) && !(job.status === 'completed' && job.conclusion === 'skipped'
+        && [desktopUploadJob, candidateSealJob, ...publisherJobs, 'MyGo macOS / readback', ...optionalReleaseJobs].includes(job.name)))
+      || jobs.some(job => [desktopUploadJob, candidateSealJob, ...publisherJobs].includes(job.name) && job.conclusion !== 'skipped')) {
+    throw new Error('Only unsealed previews blocked exclusively by macOS may omit both DMGs');
+  }
+  const builds = jobs.filter(job => required.includes(job.name));
+  const arch = builds.find(job => job.name === desktopProducer('linux-x86_64')).steps?.filter(s => s.name === archPackagingStep);
+  if (arch?.length !== 1 || !passed(arch[0])) throw new Error('Missing successful Arch packaging step');
+  return { jobs: builds, origin: { run_id: Number(runId), run_attempt: Number(attempt),
+    omitted: mac.map(({ id, name, run_attempt, conclusion }) => ({ id, name, run_attempt, conclusion })) } };
+}
+
+function previewDispatchJobs(transport, workflow, tag, source, runId, attempt, current) {
+  const local = releaseJobsThrough(transport, runId, attempt, source, [desktopUploadJob], current);
+  const names = [desktopUploadJob, candidateSealJob, publisherJobs[1]];
+  const upload = local.find(job => job.name === desktopUploadJob);
+  const authorizations = upload?.steps?.filter(step => step.name.startsWith('Authorize preview without macOS from ')) ?? [];
+  const [authorization] = authorizations;
+  const match = /^Authorize preview without macOS from ([1-9]\d*)\/([1-9]\d*)$/.exec(authorization?.name);
+  if (authorizations.length !== 1 || !match || authorization.status !== 'completed' || authorization.conclusion !== 'success'
+      || !local.some(job => job.name === candidateSealJob)
+      || local.some(job => !names.includes(job.name) && !(job.status === 'completed' && job.conclusion === 'skipped'))) {
+    throw new Error('No authorized preview-only release dispatch');
+  }
+  const upstream = previewSource(transport, workflow, tag, source, match[1], match[2]);
+  return { jobs: [...upstream.jobs, ...local.filter(job => names.includes(job.name))], origin: upstream.origin };
+}
+
 function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   { repair = false, dual = false, sealing = false, reviewInterruptedSeal = false } = {}) {
   if (!/^[1-9]\d*$/.test(String(runId)) || !Number.isSafeInteger(Number(runId))
@@ -338,10 +404,8 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
   const workflow = api('actions/workflows/release.yml');
   const run = api(`actions/runs/${runId}/attempts/${runAttempt}`);
   const latest = api(`actions/runs/${runId}`);
-  const sameRun = value => value?.id === Number(runId)
-    && value.workflow_id === workflow.id && value.path === '.github/workflows/release.yml'
-    && value.event === 'push' && value.head_branch === tag && value.head_sha === commit
-    && value.repository?.full_name === repository && value.head_repository?.full_name === repository;
+  const withoutMac = dual && run.event === 'workflow_dispatch' && parseVersion(tag).pre.length > 0;
+  const sameRun = value => matchesReleaseRun(value, workflow, withoutMac ? 'workflow_dispatch' : 'push', tag, commit, runId);
   const validRun = value => sameRun(value) && value.run_attempt === Number(runAttempt)
     && ((value.status === 'in_progress' && value.conclusion === null)
       || (value.status === 'completed' && (value.conclusion === 'success'
@@ -353,9 +417,13 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
       || (!historicalAttempt && (!validRun(latest) || latest.status !== run.status || latest.conclusion !== run.conclusion))) {
     throw new Error('Release workflow run/source/attempt is not eligible for synchronization');
   }
-  const jobs = releaseAttemptJobs(transport, runId, runAttempt, commit);
+  const current = releaseAttemptJobs(transport, runId, runAttempt, commit);
+  const retry = dual && Number(runAttempt) > 1 && current.some(job => job.name === candidateSealJob);
+  const fallback = withoutMac && previewDispatchJobs(transport, workflow, tag, commit, runId, runAttempt, current);
+  const jobs = fallback ? fallback.jobs : retry ? releaseJobsThrough(transport, runId, runAttempt, commit,
+    [...desktopGates(), desktopUploadJob, ...dmgTargets.map(macProducer)], current) : current;
   // Older sealed releases have neither the macOS producer nor its upload step.
-  const dmg = dual && jobs.some(job => dmgTargets.some(target => job.name === macProducer(target)) ||
+  const dmg = dual && !withoutMac && jobs.some(job => dmgTargets.some(target => job.name === macProducer(target)) ||
     (job.name === desktopUploadJob && job.steps?.some(step => step.name === 'Resolve desktop producer artifact IDs including DMGs')));
   const mac = dmg ? 'dmg' : dual && jobs.some(job => job.name === macJob || (job.name === desktopUploadJob &&
     job.steps?.some(step => step.name === "Resolve desktop producer artifact IDs including macOS")));
@@ -425,6 +493,7 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
     throw new Error('Native release identity times are missing');
   }
   return { run_id: Number(runId), run_attempt: Number(runAttempt), workflow_id: workflow.id,
+    ...(fallback ? { preview_without_macos: fallback.origin } : {}),
     status: run.status, conclusion: run.conclusion, asset_cutoff: dual ? Math.max(...times) : Math.min(...times),
     ...(dual ? { run_started_at: run.run_started_at, arch_packages: archSteps.length === 1, ...(mac ? { mac } : {}), source_acceptance: currentContract,
       windows_candidate_gate: windowsCandidateGate, linux_runtime_gate: linuxRuntimeGate,
@@ -432,6 +501,8 @@ function verifiedReleaseRun(transport, tag, commit, runId, runAttempt,
         ...(interruptedSeal ? { interrupted: true } : {}), ...(skippedSeal ? { skipped: true } : {}) },
         product_cutoffs: Object.fromEntries(uploaders.map(name => [name, Date.parse(jobs.find(job => job.name === name).completed_at)])) } : {}) } : {}),
     jobs: jobs.map(job => ({ id: job.id, name: job.name, status: job.status, conclusion: job.conclusion,
+      ...(job.run_attempt !== Number(runAttempt) || job.run_id !== Number(runId)
+        ? { run_id: job.run_id, run_attempt: job.run_attempt } : {}),
       started_at: job.started_at, ...(seal ? { completed_at: job.completed_at } : {}) })).sort((a, b) => a.id - b.id) };
 }
 
@@ -442,6 +513,8 @@ const macJob = "MyGo macOS / Universal app";
 const dmgTargets = ['darwin-x86_64', 'darwin-aarch64'];
 const macTargets = mac => mac === 'dmg' ? dmgTargets : mac ? [macTarget] : [];
 const macProducer = target => target === macTarget ? macJob : `MyGo macOS / DMG (${target})`;
+const desktopProducer = target => target.startsWith('darwin-') ? macProducer(target) : `Dual desktop release (${target})`;
+const cliProducer = target => `Build compatible standalone CLI / Standalone (${target})`;
 const packageTargets = mac => [...desktopReleaseTargets, ...macTargets(mac)];
 
 export function expectedDesktopCandidateFiles(version, target, archPackages = true) {
@@ -515,13 +588,13 @@ export function stageDesktopCandidate({ tag, source, target, runId, attempt, des
   }, null, 2) + '\n', { flag: 'wx' });
 }
 
-export function readDesktopCandidates({ tag, source, runId, attempt, directory, rehearsal = false, mac = false }) {
+export function readDesktopCandidates({ tag, source, runId, attempt, directory, rehearsal = false, mac = false, attempts = {} }) {
   const artifactName = rehearsal ? desktopRehearsalArtifact : desktopProducerArtifact;
   const targets = packageTargets(mac);
-  const names = targets.map(target => artifactName(target, attempt));
+  const names = targets.map(target => artifactName(target, attempts[target] ?? attempt));
   requireExactNames(readdirSync(directory), names, 'producer artifacts');
   return targets.flatMap((target, index) => readDesktopCandidate({
-    tag, source, runId, attempt, target, directory: join(directory, names[index]), rehearsal,
+    tag, source, runId, attempt: attempts[target] ?? attempt, target, directory: join(directory, names[index]), rehearsal,
   }));
 }
 
@@ -548,9 +621,9 @@ function readDesktopCandidate({ tag, source, runId, attempt, target, directory, 
   });
 }
 
-function candidateArtifactIds({ source, runId, attempt }, nameForTarget, transport, targets = desktopReleaseTargets) {
+function candidateArtifactIds({ source, runId, attempt, attempts = {} }, nameForTarget, transport, targets = desktopReleaseTargets) {
   if (!/^[1-9][0-9]*$/.test(attempt)) throw new Error("Invalid candidate artifact provenance");
-  return candidateArtifacts(source, runId, targets.map(target => nameForTarget(target, attempt)), transport)
+  return candidateArtifacts(source, runId, targets.map(target => nameForTarget(target, attempts[target] ?? attempt)), transport)
     .map(artifact => artifact.id);
 }
 
@@ -583,12 +656,87 @@ function candidateArtifacts(source, runId, names, transport) {
   return selected;
 }
 
+function producerAttempts({ source, runId, attempt }, targets, producer, transport) {
+  if (String(attempt) === '1') return {};
+  if (![runId, attempt].every(n => /^[1-9]\d*$/.test(n) && Number.isSafeInteger(Number(n))) ||
+      !/^[a-f0-9]{40}$/.test(source)) throw new Error('Invalid candidate artifact provenance');
+  const jobs = releaseJobsThrough(transport, runId, attempt, source, targets.map(producer));
+  return Object.fromEntries(targets.map(target => {
+    const job = jobs.find(item => item.name === producer(target));
+    if (job?.status !== 'completed' || job.conclusion !== 'success') {
+      throw new Error('Release producer has not succeeded: ' + producer(target));
+    }
+    return [target, String(job.run_attempt)];
+  }));
+}
+
+function desktopInputs(candidate, transport, targets = packageTargets(candidate.mac)) {
+  return { ...candidate, attempts: producerAttempts(candidate, targets, desktopProducer, transport) };
+}
+
 export function desktopArtifactIds(candidate, transport = gh) {
-  return candidateArtifactIds(candidate, desktopProducerArtifact, transport, packageTargets(candidate.mac));
+  return candidateArtifactIds(desktopInputs(candidate, transport), desktopProducerArtifact, transport, packageTargets(candidate.mac));
+}
+
+export function branchDmgArtifactIds(candidate, transport = gh) {
+  const attempts = producerAttempts(candidate, dmgTargets, target => `DMG (${target})`, transport);
+  return candidateArtifactIds({ ...candidate, attempts }, desktopProducerArtifact, transport, dmgTargets);
 }
 
 export function standaloneArtifactIds(candidate, transport = gh) {
-  return candidateArtifactIds(candidate, (target, attempt) => `release-cli-${attempt}-${target}`, transport);
+  const attempts = producerAttempts(candidate, desktopReleaseTargets, cliProducer, transport);
+  return candidateArtifactIds({ ...candidate, attempts }, (target, attempt) => `release-cli-${attempt}-${target}`, transport);
+}
+
+const noMacNotice = '本次预览版仅提供 Windows 和 Linux。macOS 请继续使用上一可用版本。\n\n' +
+  'This preview is available for Windows and Linux only. On macOS, keep using the previous available version.';
+
+export function previewWithoutMacPlan(tag, source, runId, attempt, transport = gh) {
+  const client = githubClient(transport, true);
+  if (!tag.startsWith('v') || reviewBeforeSeal(tag, source, transport)) {
+    throw new Error('A preview retained for independent review cannot be published by this route');
+  }
+  const workflow = JSON.parse(transport(['api', `repos/${repository}/actions/workflows/release.yml`]));
+  if (workflow.state !== 'active' || workflow.path !== '.github/workflows/release.yml') throw new Error('Inactive Release workflow');
+  const { jobs } = previewSource(transport, workflow, tag, source, runId, attempt);
+  const draft = client.releaseByTag(tag);
+  const allowed = desktopReleaseTargets.flatMap(target => {
+    const archive = standaloneArchiveName(parseVersion(tag).value, target);
+    return [archive, archive + '.sha256', ...expectedDesktopCandidateFiles(tag, target)];
+  });
+  if (draft.draft !== true || draft.prerelease !== true || draft.assets.some(asset => !allowed.includes(asset.name))) {
+    throw new Error('Expected an unsealed preview draft without any Mac packages');
+  }
+  const names = desktopReleaseTargets.map(target => desktopProducer(target));
+  names.push('Publish verified standalone archives');
+  const declarations = names.map((job, i) => {
+    const n = jobs.find(j => j.name === job).run_attempt;
+    return { job, name: i < desktopReleaseTargets.length
+      ? desktopProducerArtifact(desktopReleaseTargets[i], n) : 'verified-standalone-assets-' + n };
+  });
+  const artifacts = resolveOriginalArtifacts(source, { run_id: Number(runId), jobs }, declarations, transport);
+  return { release_id: String(draft.id), ids: artifacts.slice(0, -1).map(x => x.evidence.artifact_id).join(','),
+    standalone_id: artifacts.at(-1).evidence.artifact_id, standalone_attempt: jobs.find(j => j.name === names.at(-1)).run_attempt };
+}
+
+export function preparePreviewWithoutMac(candidate, receipt, transport = gh) {
+  const { tag, source, runId, attempt, releaseId } = candidate;
+  const plan = previewWithoutMacPlan(tag, source, runId, attempt, transport);
+  const draft = githubClient(transport, true).releaseByTag(tag);
+  if (String(draft.id) !== releaseId || plan.release_id !== releaseId || !draft.draft || !draft.prerelease ||
+      receipt?.kind !== 'standalone' || receipt.schema_version !== 1 || receipt.tag !== tag || receipt.source_revision !== source ||
+      receipt.release_id !== releaseId || receipt.run_id !== Number(runId) || receipt.run_attempt !== plan.standalone_attempt) {
+    throw new Error('The original standalone readback does not identify this preview draft');
+  }
+  const cli = draft.assets.filter(a => a.name.startsWith('dzc-'));
+  if (cli.length !== 8 || receipt.assets?.length !== 8 || !cli.every(a => receipt.assets.some(b =>
+    b.name === a.name && b.id === a.id && b.size === a.size && 'sha256:' + b.sha256 === a.digest))) {
+    throw new Error('Preview draft no longer matches the original CLI upload');
+  }
+  if (!draft.body?.replaceAll('\r\n', '\n').includes(noMacNotice)) {
+    const body = noMacNotice + '\n\n' + (draft.body ?? '');
+    transport(['api', `repos/${repository}/releases/${draft.id}`, '-X', 'PATCH', '-f', 'body=' + body]);
+  }
 }
 
 export function rehearsalRuntimePlan(runId, attempt, branch, transport = gh) {
@@ -757,11 +905,12 @@ export function stageWindowsCandidate({ tag, source, runId, attempt, directory, 
     if (rehearsal) {
       assets = rehearsal.assets;
     } else {
-      const [id] = candidateArtifactIds({ source, runId, attempt }, desktopProducerArtifact, transport, [windowsX64]);
+      const inputs = desktopInputs({ source, runId, attempt }, transport, [windowsX64]);
+      const [id] = candidateArtifactIds(inputs, desktopProducerArtifact, transport, [windowsX64]);
       if (String(id) !== artifactId || compareVersions(tag, 'v0.2.0') <= 0) {
         throw new Error('Invalid Windows candidate provenance or version');
       }
-      assets = readDesktopCandidate({ tag, source, runId, attempt, target: windowsX64, directory });
+      assets = readDesktopCandidate({ tag, source, runId, attempt: inputs.attempts[windowsX64] ?? attempt, target: windowsX64, directory });
     }
     const name = windowsInstaller(tag, variant, target);
     const installer = assets.find(asset => asset.name === name);
@@ -798,7 +947,7 @@ function verifyWindowsCandidateReports(reports, desktop, tag, source, run) {
     const name = windowsInstaller(tag, variant);
     const archive = desktop.archives.find(item => item.name === name);
     if (schema_version !== 1 || status !== 'passed' || origin !== 'release-producer' || target !== windowsX64 ||
-        testedTag !== tag || source_revision !== source || run_id !== run.run_id || run_attempt !== run.run_attempt ||
+        testedTag !== tag || source_revision !== source || !reportMatches(run, windowsCandidateJob(variant), { run_id, run_attempt }) ||
         !/^[1-9][0-9]*$/.test(producer_artifact_id ?? '') || current?.name !== name || current.tag !== tag ||
         current.source_revision !== source || current.sha256 !== archive?.sha256 ||
         previous?.tag !== 'v0.2.0' || previous.source_revision !== baselines.source ||
@@ -904,11 +1053,12 @@ export function stageLinuxRuntime({ tag, source, runId, attempt, target, directo
     if (rehearsal) {
       input = rehearsal.assets;
     } else {
-      const [id] = candidateArtifactIds({ source, runId, attempt }, desktopProducerArtifact, transport, [target]);
+      const inputs = desktopInputs({ source, runId, attempt }, transport, [target]);
+      const [id] = candidateArtifactIds(inputs, desktopProducerArtifact, transport, [target]);
       if (String(id) !== artifactId || compareVersions(tag, linuxReplayTag) <= 0) {
         throw new Error('Linux runtime verifier received a different producer artifact or an invalid upgrade version');
       }
-      input = readDesktopCandidate({ tag, source, runId, attempt, target, directory });
+      input = readDesktopCandidate({ tag, source, runId, attempt: inputs.attempts[target] ?? attempt, target, directory });
     }
     assets = input.map(asset => {
       const path = join(destination, asset.name);
@@ -968,15 +1118,17 @@ function verifyArchTransactionBaseline(transaction, archBaseline, debTransaction
 function verifyLinuxRuntimeReports(reports, desktop, tag, source, run, transport) {
   if (!Array.isArray(reports)) throw new Error('Missing Linux runtime reports');
   requireExactNames(reports.map(report => report?.target), linuxTargets, 'Linux runtime reports');
-  const producerIds = candidateArtifactIds({ source, runId: String(run.run_id), attempt: String(run.run_attempt) },
-    desktopProducerArtifact, transport, linuxTargets);
+  const origins = linuxTargets.map(target => jobOrigin(run, desktopProducer(target)));
+  const producerIds = candidateArtifacts(source, String(origins[0].run_id),
+    linuxTargets.map((target, index) => desktopProducerArtifact(target, origins[index].run_attempt)), transport)
+    .map(artifact => artifact.id);
   const archives = new Map(desktop.archives.map(archive => [archive.name, archive]));
   const assets = new Map(desktop.assets.map(asset => [asset.name, asset]));
   for (const report of reports) {
     const { target, packages } = report;
     if (report.schema_version !== 1 || report.status !== 'passed' || report.origin !== 'release-producer' ||
-        report.tag !== tag || report.source_revision !== source || report.run_id !== run.run_id ||
-        report.run_attempt !== run.run_attempt || report.producer_artifact_id !== String(producerIds[linuxTargets.indexOf(target)]) ||
+        report.tag !== tag || report.source_revision !== source || !reportMatches(run, linuxRuntimeJob(target), report) ||
+        report.producer_artifact_id !== String(producerIds[linuxTargets.indexOf(target)]) ||
         !Array.isArray(packages)) {
       throw new Error(`Linux runtime report does not identify the candidate: ${target}`);
     }
@@ -1046,7 +1198,7 @@ export function readStandaloneCandidates(tag, directory) {
 
 export async function attachDesktopCandidates(candidate, transport = gh, examine) {
   if (candidate.rehearsal) throw new Error('Rehearsal artifacts cannot be attached to a release');
-  const assets = readDesktopCandidates(candidate);
+  const assets = readDesktopCandidates(desktopInputs(candidate, transport));
   examine?.(assets);
   return attachReleaseFiles(candidate, assets, transport);
 }
@@ -1243,32 +1395,37 @@ function verifiedProducts(release, tag, run, dual) {
 }
 
 function sealArtifactDeclarations(run) {
-  const attempt = run.run_attempt;
+  const declare = (job, artifact, report = false) => ({
+    name: artifact(jobOrigin(run, job).run_attempt), job, report,
+  });
   return [
-    { name: 'source-acceptance-' + attempt, job: 'Source acceptance / Bind candidate source', report: true },
-    { name: 'verified-desktop-assets-' + attempt, job: desktopUploadJob, report: true },
-    { name: 'verified-standalone-assets-' + attempt, job: 'Publish verified standalone archives', report: true },
-    ...windowsVariants.map(variant => ({
-      name: ['windows-candidate', variant, attempt].join('-'), job: windowsCandidateJob(variant), report: true,
-    })),
-    ...linuxTargets.map(target => ({
-      name: linuxRuntimeArtifact(target, attempt), job: linuxRuntimeJob(target), report: true,
-    })),
-    ...macTargets(run.mac).map(target => ({ name: desktopProducerArtifact(target, attempt), job: macProducer(target), report: false })),
+    declare('Source acceptance / Bind candidate source', n => 'source-acceptance-' + n, true),
+    declare(desktopUploadJob, n => 'verified-desktop-assets-' + n, true),
+    declare('Publish verified standalone archives', n => 'verified-standalone-assets-' + n, true),
+    ...windowsVariants.map(variant => declare(windowsCandidateJob(variant), n => `windows-candidate-${variant}-${n}`, true)),
+    ...linuxTargets.map(target => declare(linuxRuntimeJob(target), n => linuxRuntimeArtifact(target, n), true)),
+    ...macTargets(run.mac).map(target => declare(macProducer(target), n => desktopProducerArtifact(target, n))),
     ...desktopReleaseTargets.flatMap(target => [
-      { name: desktopProducerArtifact(target, attempt), job: 'Dual desktop release (' + target + ')', report: false },
-      { name: ['release-cli', attempt, target].join('-'),
-        job: 'Build compatible standalone CLI / Standalone (' + target + ')', report: false },
+      declare(desktopProducer(target), n => desktopProducerArtifact(target, n)),
+      declare(cliProducer(target), n => `release-cli-${n}-${target}`),
     ]),
   ];
 }
 
 function resolveOriginalArtifacts(source, run, declarations, transport) {
-  const artifacts = candidateArtifacts(source, String(run.run_id), declarations.map(entry => entry.name), transport);
-  return declarations.map(({ job, report }, index) => {
+  const groups = new Map();
+  for (const { job, name } of declarations) {
+    const { run_id } = jobOrigin(run, job);
+    if (!groups.has(run_id)) groups.set(run_id, []);
+    groups.get(run_id).push(name);
+  }
+  const artifacts = [...groups].flatMap(([id, names]) => candidateArtifacts(source, String(id), names, transport));
+  if (new Set(artifacts.map(a => a.id)).size !== declarations.length) throw new Error('Duplicate release evidence');
+  return declarations.map(({ job, report, name }) => {
     const producer = run.jobs.find(entry => entry.name === job);
-    const artifact = artifacts[index];
-    return { evidence: { ...originalArtifact(artifact, producer), report }, expiresAt: artifact.expires_at };
+    const artifact = artifacts.find(a => a.name === name);
+    const origin = producer.run_id ? jobOrigin(run, job) : {};
+    return { evidence: { ...originalArtifact(artifact, producer), ...origin, report }, expiresAt: artifact.expires_at };
   });
 }
 
@@ -1367,13 +1524,13 @@ export function releaseSealRecoveryPlan(tag, runId, runAttempt, transport = gh, 
     deadline = Math.min(deadline, expires);
   }
   const plan = { recovery_expires_at: new Date(deadline).toISOString(), evidence_count: inputs.length };
-  const reportIds = inputs.filter(input => input.evidence.report).map(input => input.evidence.artifact_id);
+  const reports = partitionReports(inputs.map(input => input.evidence), run.run_id);
   if (!needsReview) {
     const receiptId = boundedSealReceiptId(inputs.at(-1).evidence);
     return { ...plan, original_receipt_id: receiptId,
-      ...(verifyPublished ? { release_id: String(release.id), report_ids: reportIds.join(',') } : {}) };
+      ...(verifyPublished ? { release_id: String(release.id), ...reports } : {}) };
   }
-  return { ...plan, release_id: String(release.id), report_ids: reportIds.join(',') };
+  return { ...plan, release_id: String(release.id), ...reports };
 }
 
 function verifyPublishedSealState(release, run) {
@@ -1438,7 +1595,8 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport) 
   for (const [kind, names] of Object.entries(expected)) {
     const report = readbacks[kind];
     if (report?.schema_version !== 1 || report.kind !== kind || report.tag !== tag || report.release_id !== readbacks.releaseId ||
-        report.source_revision !== source || report.run_id !== run.run_id || report.run_attempt !== run.run_attempt ||
+        report.source_revision !== source ||
+        !reportMatches(run, kind === 'desktop' ? desktopUploadJob : 'Publish verified standalone archives', report) ||
         !Array.isArray(report.assets)) {
       throw new Error(`Invalid ${kind} upload readback provenance`);
     }
@@ -1459,9 +1617,20 @@ function verifyUploadReadbacks(release, tag, source, run, readbacks, transport) 
 
 function verifySourceReadback(receipt, source, run) {
   const jobs = ['frontend', 'rust-development', 'go-development', 'ci-desktop-plan', 'tauri'];
+  const binding = 'Source acceptance / Bind candidate source';
+  const reused = receipt?.reused_jobs ?? {};
+  const required = candidateSourceJobs.filter(name => name !== binding);
+  let count = 0;
+  for (const name of required) {
+    const origin = jobOrigin(run, name);
+    if (origin.run_attempt === receipt?.run_attempt) continue;
+    const job = run.jobs.find(entry => entry.name === name);
+    if (!(origin.run_attempt < receipt?.run_attempt) || reused[name]?.id !== job.id
+        || reused[name]?.run_attempt !== origin.run_attempt) throw new Error('Source acceptance job origin changed: ' + name);
+    count++;
+  }
   if (receipt?.schema_version !== 1 || receipt.mode !== 'source-acceptance'
-      || receipt.source_revision !== source || receipt.run_id !== run.run_id
-      || receipt.run_attempt !== run.run_attempt
+      || receipt.source_revision !== source || !reportMatches(run, binding, receipt) || Object.keys(reused).length !== count
       || JSON.stringify(receipt.desktop_targets) !== '["linux-x86_64","windows-x86_64"]'
       || !receipt.jobs || Object.keys(receipt.jobs).length !== jobs.length
       || jobs.some(name => receipt.jobs[name] !== 'success')) {
@@ -1470,8 +1639,12 @@ function verifySourceReadback(receipt, source, run) {
 }
 
 export function releaseSealInputIds(tag, source, runId, runAttempt, transport = gh) {
+  return releaseSealInputPlan(tag, source, runId, runAttempt, transport).report_ids.split(',').map(Number);
+}
+
+export function releaseSealInputPlan(tag, source, runId, runAttempt, transport = gh) {
   const run = verifiedReleaseRun(transport, tag, source, runId, runAttempt, { dual: true, sealing: true });
-  return sealArtifacts(source, run, transport).filter(input => input.report).map(input => input.artifact_id);
+  return partitionReports(sealArtifacts(source, run, transport), run.run_id);
 }
 
 function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, transport, mode = 'sealing') {
@@ -1489,13 +1662,17 @@ function candidateSealEvidence(tag, runId, runAttempt, readbacks, readbackIds, t
     throw new Error('Invalid draft state during candidate sealing');
   }
   const products = verifiedProducts(release, tag, run, true);
+  if (run.preview_without_macos && (!release.prerelease || !release.body?.replaceAll('\r\n', '\n').includes(noMacNotice))) {
+    throw new Error('Preview without macOS requires an explicit release note');
+  }
   const inputs = sealArtifacts(source, run, transport);
   if (readbackIds !== inputs.filter(input => input.report).map(input => input.artifact_id).join(',')) {
     throw new Error('Downloaded reports do not identify the expected producer artifacts');
   }
   verifySourceReadback(readbacks.source, source, run);
   verifyUploadReadbacks(release, tag, source, run, readbacks, transport);
-  const windowsProducer = inputs.find(input => input.name === desktopProducerArtifact(windowsX64, run.run_attempt));
+  const windowsProducer = inputs.find(input => input.name === desktopProducerArtifact(windowsX64,
+    jobOrigin(run, desktopProducer(windowsX64)).run_attempt));
   if (readbacks.windows.some(report => report.producer_artifact_id !== String(windowsProducer.artifact_id))) {
     throw new Error('Windows reports do not bind the original desktop producer artifact');
   }
@@ -1885,6 +2062,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
   preflight(config, pkg);
   const [mode, version, acceptancePath, runAttempt, upgradePath, ...remaining] = process.argv.slice(2);
+  const previewDispatch = process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
+    process.env.DZC_RELEASE_MODE === 'publish-preview-without-macos' && process.env.GITHUB_REF_TYPE === 'tag' &&
+    process.env.GITHUB_REF_NAME === version;
+  const publishing = process.env.GITHUB_EVENT_NAME === 'push' || previewDispatch;
   if (mode === 'preflight') {
     parseVersion(version);
     if (!process.env.TAURI_SIGNING_PRIVATE_KEY) throw new Error('Release signing secret is not configured');
@@ -1914,10 +2095,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     stageRehearsedRuntime({ producerRun: version, producerAttempt: acceptancePath, target: runAttempt,
       directory: upgradePath, receiptPath: remaining[0], destination: remaining[1], variant: remaining[2],
       publicKey: config.plugins.updater.pubkey, environment: process.env });
-  } else if (mode === 'attach-desktop') {
+  } else if (mode === 'preview-without-macos-plan' && previewDispatch) {
+    console.log(JSON.stringify(previewWithoutMacPlan(version, acceptancePath, runAttempt, upgradePath)));
+  } else if (mode === 'attach-desktop' && publishing) {
     let archives;
-    const assets = await attachDesktopCandidates({ mac: 'dmg', tag: version, source: acceptancePath, directory: runAttempt, releaseId: upgradePath,
-      runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT }, gh,
+    const candidate = { mac: previewDispatch ? false : 'dmg', tag: version, source: acceptancePath, directory: runAttempt,
+      releaseId: upgradePath, runId: previewDispatch ? process.env.DZC_UPSTREAM_RUN : process.env.GITHUB_RUN_ID,
+      attempt: previewDispatch ? process.env.DZC_UPSTREAM_ATTEMPT : process.env.GITHUB_RUN_ATTEMPT };
+    if (previewDispatch) {
+      preparePreviewWithoutMac(candidate, readEvidenceJson(remaining[0]).value);
+    }
+    const assets = await attachDesktopCandidates(candidate, gh,
     files => { archives = examineDesktopArchives(version, acceptancePath, files, config.plugins.updater.pubkey); });
     console.log(JSON.stringify({ ...uploadReceipt('desktop', version, acceptancePath, upgradePath, assets), archives }));
   } else if (mode === 'attach-standalone') {
@@ -1928,8 +2116,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const producer = mode === 'windows-producer-id';
     const names = producer ? (target, attempt) => `release-desktop-${target}-${attempt}`
       : (variant, attempt) => `windows-candidate-${variant}-${attempt}`;
-    console.log(candidateArtifactIds({ source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
-      attempt: process.env.GITHUB_RUN_ATTEMPT }, names, gh, producer ? [windowsX64] : windowsVariants).join(','));
+    const candidate = { source: acceptancePath, runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT };
+    const targets = producer ? [windowsX64] : windowsVariants;
+    const attempts = producerAttempts(candidate, targets, producer ? desktopProducer : windowsCandidateJob, gh);
+    console.log(candidateArtifactIds({ ...candidate, attempts }, names, gh, targets).join(','));
   } else if (mode === 'stage-windows-candidate' && remaining.length === 2) {
     stageWindowsCandidate({ tag: version, source: acceptancePath, variant: runAttempt, directory: upgradePath,
       destination: remaining[0], artifactId: remaining[1], publicKey: config.plugins.updater.pubkey,
@@ -1949,23 +2139,30 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
   } else if (mode === 'linux-runtime-report-ids' || (mode === 'linux-runtime-producer-id' && linuxTargets.includes(runAttempt))) {
     const reporting = mode === 'linux-runtime-report-ids';
-    console.log(candidateArtifactIds({ source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
-      attempt: process.env.GITHUB_RUN_ATTEMPT }, reporting ? linuxRuntimeArtifact : desktopProducerArtifact,
-      gh, reporting ? linuxTargets : [runAttempt]).join(','));
+    const candidate = { source: acceptancePath, runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT };
+    const targets = reporting ? linuxTargets : [runAttempt];
+    const attempts = producerAttempts(candidate, targets, reporting ? linuxRuntimeJob : desktopProducer, gh);
+    console.log(candidateArtifactIds({ ...candidate, attempts }, reporting ? linuxRuntimeArtifact : desktopProducerArtifact,
+      gh, targets).join(','));
   } else if (mode === 'stage-linux-runtime' && remaining.length === 2) {
     stageLinuxRuntime({ tag: version, source: acceptancePath, target: runAttempt, directory: upgradePath,
       destination: remaining[0], artifactId: remaining[1], publicKey: config.plugins.updater.pubkey,
       runId: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT });
+  } else if (mode === 'branch-dmg-ids' && process.env.GITHUB_REF_TYPE === 'branch') {
+    console.log(branchDmgArtifactIds({ source: process.env.GITHUB_SHA, runId: process.env.GITHUB_RUN_ID,
+      attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
   } else if (mode === 'desktop-artifact-ids' || mode === 'standalone-artifact-ids') {
     const resolveIds = mode === 'desktop-artifact-ids' ? desktopArtifactIds : standaloneArtifactIds;
     console.log(resolveIds({ mac: 'dmg', source: acceptancePath, runId: process.env.GITHUB_RUN_ID,
       attempt: process.env.GITHUB_RUN_ATTEMPT }).join(','));
   } else if (mode === 'seal-input-ids' && process.env.GITHUB_EVENT_NAME === 'push') {
     console.log(releaseSealInputIds(version, acceptancePath, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT).join(','));
-  } else if (mode === 'seal-dual' && process.env.GITHUB_EVENT_NAME === 'push' && remaining.length === 2) {
+  } else if (mode === 'seal-input-plan' && publishing) {
+    console.log(JSON.stringify(releaseSealInputPlan(version, acceptancePath, process.env.GITHUB_RUN_ID, process.env.GITHUB_RUN_ATTEMPT)));
+  } else if (mode === 'seal-dual' && publishing && remaining.length === 2) {
     const readbacks = readSealReadbacks(upgradePath, remaining[0]);
     console.log(JSON.stringify(sealReleaseCandidate(version, acceptancePath, runAttempt, readbacks, remaining[1])));
-  } else if (mode === 'publish-sealed-dual' && process.env.GITHUB_EVENT_NAME === 'push' && remaining.length === 2) {
+  } else if (mode === 'publish-sealed-dual' && publishing && remaining.length === 2) {
     const sealIdentity = { id: Number(remaining[0]), sha256: remaining[1], releaseId: Number(upgradePath) };
     publishDualCommand('publish-dual', version, config, acceptancePath, runAttempt, sealIdentity);
   } else if (mode === 'seal-recovery-plan' && process.env.GITHUB_EVENT_NAME === 'workflow_dispatch' && remaining.length === 0) {

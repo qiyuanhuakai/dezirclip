@@ -11,7 +11,7 @@ on:
         required: true
         type: choice
         default: sync-dual-channel
-        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-release-recovery, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft]
+        options: [verify-source-candidate, verify-standalone-candidate, verify-release-builds, verify-rehearsed-runtime, verify-published-seal, replay-release-recovery, replay-windows-candidate, replay-windows-arm64, replay-linux-runtime, sync-published-channel, resume-verified-draft, sync-dual-channel, resume-dual-draft, publish-preview-without-macos]
       tag:
         description: Original version tag for verification, explicit ARM64 replay, channel synchronization or draft recovery
         required: false
@@ -33,6 +33,7 @@ env:
   CARGO_TERM_COLOR: always
   DZC_ARCH_BUILDER_IMAGE: archlinux:base-devel@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
   DZC_BUILD_REVISION: ${{ github.sha }}
+  DZC_RELEASE_MODE: ${{ inputs.mode }}
 
 concurrency:
   group: ${{ (startsWith(inputs.mode || '', 'verify-') || startsWith(inputs.mode || '', 'replay-')) && format('release-{0}-{1}', inputs.mode, github.ref) || 'release-updater-channels' }}
@@ -163,6 +164,8 @@ jobs:
       - name: Download independently built CLI archives
         uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
           artifact-ids: ${{ steps.producers.outputs.ids }}
           path: ${{ runner.temp }}/standalone-candidates
           merge-multiple: true
@@ -519,6 +522,7 @@ jobs:
     needs: create-release
     permissions:
       contents: read
+      actions: read
     uses: ./.github/workflows/macos-mygo.yml
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -529,7 +533,12 @@ jobs:
 
   upload-desktop:
     name: Upload verified desktop assets
-    if: github.event_name == 'push'
+    if: >-
+      ${{ !cancelled() && (
+        (github.event_name == 'push' && needs.create-release.result == 'success'
+        && needs.publish-desktop.result == 'success' && needs.publish-desktop-windows-x64.result == 'success'
+        && needs.publish-desktop-windows-arm64.result == 'success' && needs.publish-macos.result == 'success')
+        || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-preview-without-macos')) }}
     needs: [create-release, publish-desktop, publish-desktop-windows-x64, publish-desktop-windows-arm64, publish-macos]
     permissions:
       contents: write
@@ -537,6 +546,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       readback: ${{ steps.readback.outputs.artifact-id }}
+      release_id: ${{ steps.fallback.outputs.release_id || needs.create-release.outputs.release_id }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -544,8 +554,33 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Authorize preview without macOS from ${{ inputs.release-run-id }}/${{ inputs.release-run-attempt }}
+        id: fallback
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORIGINAL_RUN: ${{ inputs.release-run-id }}
+          ORIGINAL_ATTEMPT: ${{ inputs.release-run-attempt }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_TYPE" = tag
+          test -z "$REQUESTED_TAG" || test "$REQUESTED_TAG" = "$GITHUB_REF_NAME"
+          result="$(node scripts/updater-release.mjs preview-without-macos-plan "$GITHUB_REF_NAME" "$GITHUB_SHA" "$ORIGINAL_RUN" "$ORIGINAL_ATTEMPT")"
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
+          echo "Explicit preview without macOS. Reusing verified Windows and Linux artifacts from $ORIGINAL_RUN, attempt $ORIGINAL_ATTEMPT." >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the original draft against its standalone upload
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.release-run-id }}
+          artifact-ids: ${{ steps.fallback.outputs.standalone_id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/original-standalone
       - name: Resolve desktop producer artifact IDs including DMGs
         id: producers
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -554,7 +589,9 @@ jobs:
           echo "ids=$ids" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ steps.producers.outputs.ids }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event_name == 'push' && github.run_id || inputs.release-run-id }}
+          artifact-ids: ${{ steps.producers.outputs.ids || steps.fallback.outputs.ids }}
           path: ${{ runner.temp }}/desktop-candidates
       - name: Prepare desktop archive readers
         run: |
@@ -571,10 +608,13 @@ jobs:
       - name: Verify desktop archives, attach bytes and read back asset IDs
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+          RELEASE_ID: ${{ steps.fallback.outputs.release_id || needs.create-release.outputs.release_id }}
+          DZC_UPSTREAM_RUN: ${{ inputs.release-run-id }}
+          DZC_UPSTREAM_ATTEMPT: ${{ inputs.release-run-attempt }}
         run: |
           set -euo pipefail
-          node scripts/updater-release.mjs attach-desktop "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP/desktop-candidates" "$RELEASE_ID" > "$RUNNER_TEMP/desktop-readback.json"
+          node scripts/updater-release.mjs attach-desktop "$GITHUB_REF_NAME" "$GITHUB_SHA" "$RUNNER_TEMP/desktop-candidates" "$RELEASE_ID" \
+            "$RUNNER_TEMP/original-standalone/standalone-readback.json" > "$RUNNER_TEMP/desktop-readback.json"
       - uses: actions/upload-artifact@v4
         id: readback
         with:
@@ -626,6 +666,8 @@ jobs:
       - uses: actions/download-artifact@v4
         if: github.event_name == 'push'
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
           artifact-ids: ${{ steps.producer.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/windows-producer
@@ -733,6 +775,8 @@ jobs:
       - uses: actions/download-artifact@v4
         if: github.event_name == 'push'
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
           artifact-ids: ${{ steps.producer.outputs.artifact_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/linux-producer
@@ -818,14 +862,15 @@ jobs:
   seal-candidate:
     name: Seal verified release candidate
     if: >-
-      ${{ !cancelled() && github.event_name == 'push'
+      ${{ !cancelled() && needs.upload-desktop.result == 'success' && (
+      (github.event_name == 'push'
       && needs.create-release.outputs.review_before_seal == 'false'
       && needs.create-release.result == 'success'
-      && needs.upload-desktop.result == 'success'
       && needs.publish-standalone-cli.result == 'success'
       && contains(fromJSON('["success","skipped"]'), needs.accept-source.result)
       && needs.verify-windows-candidate.result == 'success'
-      && needs.verify-linux-runtime.result == 'success' }}
+      && needs.verify-linux-runtime.result == 'success')
+      || (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-preview-without-macos')) }}
     needs: [create-release, upload-desktop, publish-standalone-cli, accept-source, verify-windows-candidate, verify-linux-runtime]
     runs-on: ubuntu-24.04
     permissions:
@@ -834,6 +879,7 @@ jobs:
     outputs:
       asset_id: ${{ steps.seal.outputs.asset_id }}
       sha256: ${{ steps.seal.outputs.sha256 }}
+      release_id: ${{ needs.upload-desktop.outputs.release_id }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -841,7 +887,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - name: Resolve exact producer artifacts for the original attempt
+      - name: Resolve verified reports by producer job and attempt
         id: reports
         env:
           GH_TOKEN: ${{ github.token }}
@@ -849,24 +895,37 @@ jobs:
           ACCEPTED_SOURCE: ${{ needs.accept-source.outputs.accepted_source }}
         run: |
           set -euo pipefail
-          test "$RELEASE_SOURCE" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$RELEASE_SOURCE" = "$GITHUB_SHA"
+          fi
           if [[ -n "$ACCEPTED_SOURCE" ]]; then
             test "$ACCEPTED_SOURCE" = "$GITHUB_SHA"
           fi
-          ids="$(node scripts/updater-release.mjs seal-input-ids "$GITHUB_REF_NAME" "$GITHUB_SHA")"
-          echo "ids=$ids" >> "$GITHUB_OUTPUT"
+          plan="$(node scripts/updater-release.mjs seal-input-plan "$GITHUB_REF_NAME" "$GITHUB_SHA")"
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$plan" >> "$GITHUB_OUTPUT"
+      - name: Download verified reports retained from the failed Mac release
+        if: steps.reports.outputs.upstream_ids != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.reports.outputs.upstream_run }}
+          artifact-ids: ${{ steps.reports.outputs.upstream_ids }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate-readbacks
       - name: Download source acceptance and native package reports
         uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ steps.reports.outputs.ids }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.run_id }}
+          artifact-ids: ${{ steps.reports.outputs.local_ids || steps.reports.outputs.report_ids }}
           merge-multiple: true
           path: ${{ runner.temp }}/candidate-readbacks
       - name: Attach and read back the immutable release candidate
         id: seal
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
-          REPORT_IDS: ${{ steps.reports.outputs.ids }}
+          RELEASE_ID: ${{ needs.upload-desktop.outputs.release_id }}
+          REPORT_IDS: ${{ steps.reports.outputs.report_ids }}
         run: |
           set -euo pipefail
           receipt="$RUNNER_TEMP/release-seal.json"
@@ -884,7 +943,10 @@ jobs:
 
   verify-publish-and-promote:
     name: Verify signed artifacts, publish and synchronize update channel
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.create-release.result == 'success' && needs.seal-candidate.result == 'success' }}
+    if: >-
+      ${{ !cancelled() && needs.seal-candidate.result == 'success' && (
+        (github.event_name == 'push' && needs.create-release.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.mode == 'publish-preview-without-macos')) }}
     needs: [create-release, seal-candidate]
     runs-on: ubuntu-24.04
     permissions:
@@ -900,7 +962,7 @@ jobs:
       - name: Verify the seal and activate the update channel
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+          RELEASE_ID: ${{ needs.seal-candidate.outputs.release_id }}
           SEAL_ID: ${{ needs.seal-candidate.outputs.asset_id }}
           SEAL_SHA256: ${{ needs.seal-candidate.outputs.sha256 }}
           DZC_PUBLICATION_TRACE: ${{ runner.temp }}/publication-stages.ndjson
@@ -917,7 +979,7 @@ jobs:
             ${{ runner.temp }}/publication-stages.ndjson
           if-no-files-found: warn
       - name: Record the first-attempt release time
-        if: github.run_attempt == '1'
+        if: github.event_name == 'push' && github.run_attempt == '1'
         shell: bash
         run: |
           node --input-type=module - "$RUNNER_TEMP/updater-channel-sync.json" <<'JS'
@@ -959,12 +1021,21 @@ jobs:
         run: |
           set -euo pipefail
           result="$(node scripts/updater-release.mjs seal-recovery-plan "$RELEASE_TAG" "$RELEASE_RUN" "$RELEASE_ATTEMPT" verify-published-seal)"
-          jq -r '"inputs=\(.report_ids),\(.original_receipt_id)\nreport_ids=\(.report_ids)\nrelease_id=\(.release_id)"' <<< "$result" >> "$GITHUB_OUTPUT"
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
+      - name: Read original reports for a preview published without macOS
+        if: steps.plan.outputs.upstream_ids != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.plan.outputs.upstream_run }}
+          artifact-ids: ${{ steps.plan.outputs.upstream_ids }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/published-seal-inputs
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ steps.plan.outputs.inputs }}
+          artifact-ids: ${{ steps.plan.outputs.local_ids || steps.plan.outputs.report_ids }},${{ steps.plan.outputs.original_receipt_id }}
           merge-multiple: true
           path: ${{ runner.temp }}/published-seal-inputs
       - name: Reconstruct and verify the published candidate bytes
@@ -1032,13 +1103,22 @@ jobs:
           jq -r 'to_entries[] | select(.value != null) | "\(.key)=\(.value)"' <<< "$result" >> "$GITHUB_OUTPUT"
           jq -r 'select(.recovery_expires_at) | "Checked \(.evidence_count) original artifacts. The first expires at \(.recovery_expires_at)."' \
             <<< "$result" >> "$GITHUB_STEP_SUMMARY"
+      - name: Reopen original reports for a preview without macOS
+        if: steps.plan.outputs.upstream_ids != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.plan.outputs.upstream_run }}
+          artifact-ids: ${{ steps.plan.outputs.upstream_ids }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/original-readbacks
       - name: Download the original successful validation reports by ID
         if: steps.plan.outputs.report_ids != ''
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
           run-id: ${{ inputs.release-run-id }}
-          artifact-ids: ${{ steps.plan.outputs.report_ids }}
+          artifact-ids: ${{ steps.plan.outputs.local_ids || steps.plan.outputs.report_ids }}
           merge-multiple: true
           path: ${{ runner.temp }}/original-readbacks
       - name: Reconstruct the candidate and read back its original attachment

@@ -420,7 +420,7 @@ ALL_MODES = (NAMED_MODES - {"windows-crash"}) | {"windows-service-startup", "win
 KNOWN_JOBS = set().union(*(job_requirements(mode, mode in ("full", "development")) for mode in ALL_MODES))
 
 
-def evaluate(mode, legacy_installer, jobs, sha, run, attempt, prefix="", crash_profile="release"):
+def evaluate(mode, legacy_installer, jobs, sha, run, attempt, prefix="", crash_profile="release", *, tag_retry=False):
     requirements = job_requirements(mode, legacy_installer, crash_profile)
     by_name = {}
     for job in jobs:
@@ -438,7 +438,7 @@ def evaluate(mode, legacy_installer, jobs, sha, run, attempt, prefix="", crash_p
             (job,) = matches
             recorded_attempt = job.get("run_attempt")
             valid_attempt = type(recorded_attempt) is int and (
-                recorded_attempt == attempt if mode == "source-acceptance" else 1 <= recorded_attempt <= attempt
+                recorded_attempt == attempt if mode == "source-acceptance" and not tag_retry else 1 <= recorded_attempt <= attempt
             )
             if (job.get("run_id"), job.get("head_sha")) != (run, sha) or not valid_attempt:
                 actual = "wrong run, attempt or source"
@@ -515,12 +515,15 @@ def summarize():
     prefix = "Source acceptance / " if caller_file.endswith("/.github/workflows/release.yml") else ""
     # GitHub can still report pending steps after the scheduler has completed their job.
     attempt = int(env["GITHUB_RUN_ATTEMPT"])
+    tag_retry = (attempt > 1 and mode == "source-acceptance" and prefix != ""
+                 and env["GITHUB_EVENT_NAME"] == "push" and env.get("GITHUB_REF_TYPE") == "tag")
     transient = {"missing", "queued", "pending", "in_progress"}
     for delay in (0, 3, 6, 12, 24, 45):
         if delay:
             time.sleep(delay)
-        jobs = workflow_jobs(env, exact_attempt=mode == "source-acceptance")
-        report = evaluate(mode, legacy_installer, jobs, env["CI_REPORTED_SOURCE"], run, attempt, prefix, crash_profile)
+        jobs = workflow_jobs(env, exact_attempt=mode == "source-acceptance" and not tag_retry)
+        report = evaluate(mode, legacy_installer, jobs, env["CI_REPORTED_SOURCE"], run, attempt, prefix, crash_profile,
+                          tag_retry=tag_retry)
         invalid = [actual for _, _, actual, valid in report if not valid]
         if not invalid or any(actual not in transient for actual in invalid):
             break
@@ -539,6 +542,12 @@ def summarize():
             raise ValueError("Source acceptance did not complete its required jobs and targets")
         receipt = dict(schema_version=1, mode=mode, source_revision=source, run_id=run,
                        run_attempt=attempt, jobs=results, desktop_targets=targets)
+        if tag_retry:
+            required = {prefix + name for name in job_requirements(mode, legacy_installer, crash_profile)}
+            reused = {job["name"]: {"id": job["id"], "run_attempt": job["run_attempt"]}
+                      for job in jobs if job["name"] in required and job["run_attempt"] < attempt}
+            if reused:
+                receipt["reused_jobs"] = reused
         (Path(env["RUNNER_TEMP"]) / "source-acceptance.json").write_text(
             json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
         with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

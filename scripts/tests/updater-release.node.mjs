@@ -10,6 +10,7 @@ import test from 'node:test';
 import { compareVersions, makeManifest, parseVersion, promotionChannel, publishOnly, publishAndSync, publishDual, syncPublished, resumeVerifiedDraft, promote as promoteFile, repository, shouldPromote, verifyTauriSignature } from '../updater-release.mjs';
 import { attachDesktopCandidates, desktopArtifactIds, desktopReleaseTargets, expectedDesktopCandidateFiles, readDesktopCandidates, readStandaloneCandidates, sealedArmWindowsInstaller, standaloneArtifactIds, stageDesktopCandidate } from '../updater-release.mjs';
 import { reviewBeforeSeal, rehearsalRuntimePlan, releaseSealInputIds, releaseSealReceiptId, releaseSealRecoveryPlan, reviewInterruptedReleaseSeal, sealReleaseCandidate, verifyPublishedReleaseSeal } from '../updater-release.mjs';
+import { preparePreviewWithoutMac, previewWithoutMacPlan, releaseSealInputPlan } from '../updater-release.mjs';
 import { candidateFilename, candidateSealJob } from '../release-candidate.mjs';
 import { verifyReleaseAssetDownloads } from '../release-asset-readback.mjs';
 
@@ -807,6 +808,235 @@ function sealFixture(options, version = '0.2.1-beta.1') {
   };
 }
 
+// The tag run is still the sole source of compiled bytes. A fallback dispatch
+// contributes only its desktop upload, seal and channel receipts.
+const armMac = 'MyGo macOS / DMG (darwin-aarch64)';
+const intelMac = 'MyGo macOS / DMG (darwin-x86_64)';
+const desktopUpload = 'Upload verified desktop assets';
+function selectiveFixture({ fallback = false, retryJobs = [armMac, desktopUpload],
+  replace = ['release-desktop-darwin-aarch64-1', 'verified-desktop-assets-1'] } = {}) {
+  const f = sealFixture({ dmg: true, channel: true }, '0.3.1-beta.1');
+  const { state, readbacks, reportIds } = f;
+  const { head_branch: tag, head_sha: source } = state.run;
+  const runId = fallback ? 7003 : 7001, attempt = fallback ? 1 : 2;
+  const run = { ...state.run, id: runId, run_attempt: attempt, event: fallback ? 'workflow_dispatch' : 'push' };
+  Object.assign(state.run, { status: 'completed', conclusion: 'failure' });
+  const names = new Set([...(fallback ? [desktopUpload] : retryJobs), f.seal.name, f.publisher.name]);
+  const jobs = state.jobs.filter(j => names.has(j.name)).map(j => ({
+    ...j, run_id: runId, run_attempt: attempt, id: j.id + 20000,
+  }));
+  for (const j of state.jobs) {
+    if (names.has(j.name)) Object.assign(j, { status: 'completed',
+      conclusion: [desktopUpload, f.seal.name, f.publisher.name].includes(j.name) ? 'skipped' : 'failure' });
+    if ((fallback || retryJobs.includes(armMac)) && j.name === armMac) j.conclusion = 'cancelled';
+  }
+  const artifacts = fallback ? [] : state.artifacts;
+  for (const name of fallback ? ['verified-desktop-assets-1'] : replace) {
+    const original = state.artifacts.find(a => a.name === name);
+    const updated = { ...original, name: name.replace(/-1(?=-|$)/, '-' + attempt), id: original.id + 20000,
+      workflow_run: { ...original.workflow_run, id: runId } };
+    artifacts.push(updated);
+    const index = reportIds.indexOf(original.id);
+    if (index !== -1) reportIds[index] = updated.id;
+    if (name === 'verified-desktop-assets-1') Object.assign(readbacks.desktop, { run_id: runId, run_attempt: attempt });
+    if (name === 'verified-standalone-assets-1') readbacks.standalone.run_attempt = attempt;
+    for (const report of [...readbacks.linux, ...readbacks.windows]) {
+      if (String(original.id) === report.producer_artifact_id) report.producer_artifact_id = String(updated.id);
+      if (name === 'linux-runtime-' + report.target + '-1' || name === 'windows-candidate-' + report.variant + '-1') {
+        report.run_attempt = attempt;
+      }
+    }
+  }
+  if (fallback) {
+    jobs.find(j => j.name === desktopUpload).steps = [
+      { name: 'Authorize preview without macOS from 7001/1', status: 'completed', conclusion: 'success' },
+      { name: 'Resolve desktop producer artifact IDs including DMGs', status: 'completed', conclusion: 'skipped' },
+    ];
+    for (const key of ['assets', 'archives']) readbacks.desktop[key] = readbacks.desktop[key].filter(a => !a.name.includes('.dmg'));
+    state.product.assets = state.product.assets.filter(a => !a.name.includes('.dmg'));
+    state.artifacts = state.artifacts.filter(a => !a.name.includes('darwin') && !a.name.startsWith('verified-desktop-'));
+  }
+  const transport = (args, binary) => {
+    const path = args[1]?.replace('repos/' + repository + '/', '');
+    const root = 'actions/runs/' + runId;
+    const current = root + '/attempts/' + attempt;
+    if (path === root || path === current) return JSON.stringify(run);
+    if (path === current + '/jobs?per_page=100') return JSON.stringify([{ total_count: jobs.length, jobs }]);
+    if (path === root + '/artifacts?per_page=100') return JSON.stringify([{ artifacts }]);
+    if (path === 'releases/10' && args[3] === 'PATCH') {
+      assert.equal(args[5].startsWith('body='), true);
+      state.product.body = args[5].slice(5);
+      return JSON.stringify(state.product);
+    }
+    return f.transport(args, binary);
+  };
+  const candidate = { tag, source, runId: '7001', attempt: '1', releaseId: '10' };
+  return { ...f, tag, source, run, jobs, transport, artifacts,
+    plan: () => releaseSealInputPlan(tag, source, runId, attempt, transport),
+    authorize: () => previewWithoutMacPlan(tag, source, '7001', '1', transport),
+    note: () => preparePreviewWithoutMac(candidate, readbacks.standalone, transport),
+    attach: () => sealReleaseCandidate(tag, runId, attempt, readbacks, reportIds.join(','), transport),
+    complete(receipt) {
+      const seal = jobs.find(j => j.name === f.seal.name);
+      const publisher = jobs.find(j => j.name === f.publisher.name);
+      Object.assign(seal, { status: 'completed', conclusion: 'success', completed_at: '2026-10-21T01:10:00Z' });
+      Object.assign(publisher, { status: 'in_progress', conclusion: null });
+      artifacts.push({ ...artifacts[0], name: 'release-seal-attempt-' + attempt, id: 1788, created_at: '2026-10-21T01:07:00Z' });
+      const result = publishDual('publish-dual', tag, f.config, runId, attempt, () => {}, transport, undefined,
+        { id: receipt.id, sha256: receipt.sha256, releaseId: receipt.release_id });
+      Object.assign(publisher, { status: 'completed', conclusion: 'success' });
+      Object.assign(run, { status: 'completed', conclusion: 'success' });
+      const plan = releaseSealRecoveryPlan(tag, runId, attempt, transport, 'verify-published-seal');
+      assert.equal(plan.report_ids, reportIds.join(','));
+      assert.equal(plan.original_receipt_id, 1788);
+      assert.equal(verifyPublishedReleaseSeal(tag, runId, attempt, readbacks, plan.report_ids, receipt, transport).id, receipt.id);
+      return { result, plan };
+    },
+  };
+}
+
+test('retry just Apple Silicon, seal the exact retained jobs and reconstruct the published release', () => {
+  const f = selectiveFixture();
+  const ids = desktopArtifactIds({ source: f.source, runId: '7001', attempt: '2', mac: 'dmg' }, f.transport);
+  assert.equal(ids.length, 6);
+  assert.ok(ids.slice(0, 5).every(id => id < 20000));
+  assert.ok(ids[5] > 20000);
+  assert.deepEqual(f.plan(), { report_ids: f.reportIds.join(',') });
+  const { result } = f.complete(f.attach());
+  assert.equal(result.status, 'synchronized');
+  assert.equal(f.state.product.assets.length, 49);
+  assert.ok(f.active('preview.json').mygo_platforms['darwin-aarch64']);
+  assert.equal(result.workflow.jobs.find(j => j.name === intelMac).run_attempt, 1);
+});
+
+test('Linux and Windows can retry only runtime acceptance against their original signed producers', () => {
+  const f = selectiveFixture({
+    retryJobs: ['Verify final Linux desktop runtime (linux-aarch64)', 'Verify final Windows installer (mygo)'],
+    replace: ['linux-runtime-linux-aarch64-1', 'windows-candidate-mygo-1'],
+  });
+  const receipt = f.attach();
+  assert.equal(f.complete(receipt).result.status, 'synchronized');
+});
+
+test('platform and CLI builds can independently replace failed producer jobs', () => {
+  const f = selectiveFixture({
+    retryJobs: ['Dual desktop release (linux-x86_64)', 'Verify final Linux desktop runtime (linux-x86_64)',
+      'Build compatible standalone CLI / Standalone (windows-aarch64)', 'Publish verified standalone archives', desktopUpload],
+    replace: ['release-desktop-linux-x86_64-1', 'linux-runtime-linux-x86_64-1',
+      'release-cli-1-windows-aarch64', 'verified-standalone-assets-1', 'verified-desktop-assets-1'],
+  });
+  assert.equal(standaloneArtifactIds({ source: f.source, runId: '7001', attempt: '2' }, f.transport).filter(id => id >= 20000).length, 1);
+  assert.equal(f.complete(f.attach()).result.status, 'synchronized');
+});
+
+test('source-only retry pins the reused source job IDs and does not rebuild packages', () => {
+  const bind = 'Source acceptance / Bind candidate source', linux = 'Source acceptance / Tauri backend (linux-x86_64)';
+  const f = selectiveFixture({ retryJobs: [linux, bind], replace: ['source-acceptance-1'] });
+  const receipt = f.readbacks.source;
+  receipt.run_attempt = 2;
+  assert.throws(() => f.attach(), /source acceptance job origin/i);
+  receipt.reused_jobs = Object.fromEntries(f.state.jobs.filter(j => j.name.startsWith('Source acceptance / ') &&
+    j.conclusion === 'success').map(j => [j.name, { id: j.id, run_attempt: j.run_attempt }]));
+  assert.equal(f.complete(f.attach()).result.status, 'synchronized');
+});
+
+test('partial retry never revives failed, stale, expired or transplanted evidence', () => {
+  for (const change of [
+    f => { f.jobs.find(j => j.name === armMac).conclusion = 'failure'; },
+    f => { f.jobs.find(j => j.name === armMac).conclusion = 'cancelled'; },
+    f => { f.state.jobs.find(j => j.name === intelMac).head_sha = 'e'.repeat(40); },
+    f => { f.state.jobs.find(j => j.name === intelMac).run_id++; },
+    f => { f.state.jobs.find(j => j.name === intelMac).conclusion = 'skipped'; },
+    f => { f.state.artifacts.find(a => a.name === 'release-desktop-darwin-x86_64-1').expired = true; },
+    f => { f.artifacts.splice(f.artifacts.findIndex(a => a.name === 'release-desktop-darwin-aarch64-2'), 1); },
+    f => { f.readbacks.desktop.run_attempt = 1; },
+    f => { f.readbacks.standalone.run_attempt = 2; },
+    f => { f.readbacks.linux[0].run_attempt = 2; },
+    f => { f.readbacks.windows[0].producer_artifact_id = '7'; },
+  ]) {
+    const f = selectiveFixture();
+    change(f);
+    assert.throws(() => f.attach());
+    assert.deepEqual(f.state.mutations, []);
+  }
+});
+
+test('explicit preview without macOS verifies the failed tag, both report groups and the public manifest', () => {
+  const f = selectiveFixture({ fallback: true });
+  const plan = f.authorize();
+  assert.equal(plan.release_id, f.readbacks.releaseId);
+  assert.equal(plan.ids.split(',').length, 4);
+  assert.equal(plan.standalone_id, f.reportIds[2]);
+  assert.throws(() => f.attach(), /explicit release note/);
+  f.note();
+  f.note();
+  assert.equal(f.state.product.body.match(/only\. On macOS/g).length, 1);
+  const initial = f.plan();
+  assert.equal(initial.upstream_run, 7001);
+  assert.equal(initial.upstream_ids.split(',').length, 6);
+  assert.equal(initial.local_ids, String(f.reportIds[1]));
+  const { result, plan: recovery } = f.complete(f.attach());
+  assert.equal(result.status, 'synchronized');
+  assert.equal(recovery.upstream_ids, initial.upstream_ids);
+  assert.equal(recovery.local_ids, initial.local_ids);
+  assert.equal(f.state.product.assets.length, 45);
+  assert.equal(f.state.product.assets.some(a => a.name.includes('.dmg')), false);
+  assert.equal(result.workflow.preview_without_macos.run_id, 7001);
+  assert.equal(result.workflow.preview_without_macos.omitted.find(job => job.name === armMac).conclusion, 'cancelled');
+  assert.deepEqual(Object.keys(f.active('preview.json').mygo_platforms), [...desktopReleaseTargets]);
+  assert.equal(f.active('stable.json').version, '0.1.20');
+});
+
+test('fallback preview cannot select a stable release, other commit, unrelated failure or incomplete evidence', () => {
+  const sample = selectiveFixture({ fallback: true });
+  assert.throws(() => previewWithoutMacPlan('v1.0.0', sample.source, '7001', '1', sample.transport));
+  assert.throws(() => previewWithoutMacPlan(sample.tag, 'e'.repeat(40), '7001', '1', sample.transport), /tag changed/);
+  for (const change of [
+    f => { f.state.run.conclusion = 'success'; },
+    f => { f.state.run.event = 'workflow_dispatch'; },
+    f => { f.state.run.head_branch = 'v0.3.1-beta.100'; },
+    f => { f.state.run.head_sha = 'c'.repeat(40); },
+    f => { f.state.run.run_attempt = 2; },
+    f => { f.state.product.draft = false; },
+    f => { f.state.product.prerelease = false; },
+    f => { f.state.product.assets.push({ name: 'dezirclip-candidate.json' }); },
+    f => { f.state.product.assets.push({ name: 'leftover.dmg.sig' }); },
+    f => { f.state.jobs.find(j => j.name === armMac).conclusion = 'success'; },
+    f => { f.state.jobs.find(j => j.name === intelMac).conclusion = 'skipped'; },
+    f => { f.state.jobs.find(j => j.name.includes('Windows installer')).conclusion = 'failure'; },
+    f => { f.state.jobs.find(j => j.name === 'Source acceptance / Frontend').conclusion = 'cancelled'; },
+    f => { f.state.jobs.find(j => j.name === 'Dual desktop release (linux-aarch64)').conclusion = 'failure'; },
+    f => { f.state.artifacts.find(a => a.name === 'release-desktop-windows-x86_64-1').expired = true; },
+    f => { f.readbacks.standalone.release_id = '300'; },
+    f => { f.readbacks.standalone.assets[0].sha256 = 'f'.repeat(64); },
+  ]) {
+    const f = selectiveFixture({ fallback: true });
+    change(f);
+    assert.throws(() => f.note());
+    assert.equal(f.state.product.body, 'Synthetic release notes');
+    assert.deepEqual(f.state.mutations, []);
+  }
+});
+
+test('a preview without macOS cannot silently substitute a push, branch or unapproved manual dispatch', () => {
+  for (const change of [
+    f => { f.run.event = 'push'; },
+    f => { f.run.head_branch = 'master'; },
+    f => { f.jobs.find(j => j.name === desktopUpload).steps[0].conclusion = 'skipped'; },
+    f => { f.jobs.find(j => j.name === desktopUpload).steps[0].name = 'unrelated dispatch'; },
+    f => { f.readbacks.desktop.run_id = 7001; },
+    f => { f.readbacks.source.run_id = 7003; },
+    f => { f.readbacks.windows[0].run_id = 7003; },
+    f => { f.state.jobs.find(j => j.name === 'Publish verified standalone archives').conclusion = 'failure'; },
+  ]) {
+    const f = selectiveFixture({ fallback: true });
+    f.note();
+    change(f);
+    assert.throws(() => f.attach());
+    assert.deepEqual(f.state.mutations, []);
+  }
+});
+
 test('the independent sealing job freezes 40 products and reuses its original attachment after a lost response', () => {
   const fixture = sealFixture({ loseResponseAfter: 'upload:candidate' });
   assert.deepEqual(fixture.inputIds(), fixture.reportIds);
@@ -1248,6 +1478,14 @@ test('desktop download resolves only unique artifacts from the exact candidate a
     digest: 'sha256:' + 'b'.repeat(64),
   }));
   const transport = entries => args => {
+    if (args[1] === `repos/${repository}/actions/runs/7001/attempts/2/jobs?per_page=100`) {
+      const names = [...desktopReleaseTargets.flatMap(target => [
+        `Dual desktop release (${target})`, `Build compatible standalone CLI / Standalone (${target})`,
+      ]), 'MyGo macOS / Universal app'];
+      const jobs = names.map((name, index) => ({ name, id: 10 + index, run_id: 7001, run_attempt: 2,
+        head_sha: candidate.source, status: 'completed', conclusion: 'success' }));
+      return JSON.stringify([{ jobs, total_count: jobs.length }]);
+    }
     assert.deepEqual(args, ['api', `repos/${repository}/actions/runs/7001/artifacts?per_page=100`, '--paginate', '--slurp']);
     return JSON.stringify([{ artifacts: entries.slice(0, 2) }, { artifacts: entries.slice(2) }]);
   };
