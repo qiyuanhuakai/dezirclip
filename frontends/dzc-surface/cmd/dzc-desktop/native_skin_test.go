@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -217,6 +218,74 @@ func TestNativeSkinBackdrop(t *testing.T) {
 				t.Fatalf("%s/%s artwork=%v reduced=%v", id, mode, before, after)
 			}
 		}
+	}
+}
+
+// The first frame can be mounted before the Host returns saved appearance
+// settings. An existing MaterialFunc must survive the second surface value,
+// even for an opaque theme or a change in session alone.
+func TestNativeSkinResumesWithSavedOpacity(t *testing.T) {
+	for _, id := range []string{"cove", "folio"} {
+		body, err := json.Marshal([]protocol.DesktopThemePackage{*resolveThemePackage(nil, id)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, selection := range []string{id, "custom:" + id} {
+			t.Run(selection, func(t *testing.T) {
+				n := sampleSkinWindow(t, selection, "light", "compact", string(body))
+				n.preferences["app.show_search_box"] = "false"
+				n.preferences["app.show_app_border"] = "false"
+				view := ui.NewTester(n.windowContent(), 448, 551)
+				view.Advance(350 * time.Millisecond)
+				for _, pct := range []int{39, 0, 100, 65, 39} {
+					next := maps.Clone(n.preferences)
+					next["app.surface_opacity"] = strconv.Itoa(pct)
+					n.applyViewSettings(next)
+					n.syncNativeView()
+					view.Advance(350 * time.Millisecond)
+					if n.controlSurfaceOpacity() != pct || !view.HasText("DezirClip") {
+						t.Fatalf("main window unavailable after loading %d%% opacity", pct)
+					}
+				}
+				setHistoryInstance(&n.history, "new-session")
+				n.syncNativeView()
+				view.Advance(350 * time.Millisecond)
+				if !view.HasText("DezirClip") {
+					t.Fatal("window unavailable after a session change")
+				}
+			})
+		}
+	}
+}
+
+func TestNativeCoveOpacityDragRepaintsWindow(t *testing.T) {
+	n := sampleSkinWindow(t, "cove", "light", "appearance", "")
+	// Local artwork also exposes the slider without a system compositor.
+	n.preferences[backgroundSetting] = "fixture.png"
+	n.preferences["app.custom_background_opacity"] = "100"
+	n.preferences["app.preview_opacity"] = "86"
+	setHistoryInstance(&n.history, "theme-preview")
+	n.background = nativeBackground{key: n.backgroundKey(n.history.State()), bitmap: previewWallpaper()}
+	view := ui.NewTester(n.windowContent(), 440, 1800)
+	view.Advance(500 * time.Millisecond)
+	label, ok := view.Find(n.text("surface_opacity"))
+	if !ok {
+		t.Fatal("missing surface opacity slider")
+	}
+	y := label.Y + label.H + 8
+	view.Press(ui.Point{X: 170, Y: y}, 0)
+	view.MoveTo(ui.Point{X: 110, Y: y})
+	view.Advance(350 * time.Millisecond)
+	low, before := n.controlSurfaceOpacity(), view.Image().RGBAAt(5, 152)
+	view.MoveTo(ui.Point{X: 334, Y: y})
+	view.Advance(350 * time.Millisecond)
+	high, after := n.controlSurfaceOpacity(), view.Image().RGBAAt(5, 152)
+	view.Release(ui.Point{X: 334, Y: y})
+	if low >= 65 || high <= 65 || before == after {
+		t.Fatalf("drag did not repaint the backdrop: %d%% %v to %d%% %v", low, before, high, after)
+	}
+	if n.preferences["app.preview_opacity"] != "86" {
+		t.Fatal("surface drag changed preview opacity")
 	}
 }
 
