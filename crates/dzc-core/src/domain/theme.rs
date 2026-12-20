@@ -406,13 +406,22 @@ pub(crate) mod tests {
 
     #[test]
     fn native_themes_round_trip_without_a_preset_or_css() {
-        for (id, shell) in [("cove", "acrylic"), ("folio", "retro")] {
+        for (id, shell) in [("cove", "acrylic"), ("folio", "retro"), ("scifi", "retro")] {
             let bytes = native_builtin_bytes(id).unwrap();
             let theme = ThemePackage::parse(bytes).unwrap();
             assert_eq!(theme.id, id);
             assert_eq!(theme.base, shell);
             assert_eq!(theme.native.as_ref().unwrap().extends, None);
-            assert_eq!(native_builtin_base(id), Some(shell));
+            // Shared presets keep their Web shell. A user-exported opaque
+            // package has a generic shell independent of that preset.
+            assert_eq!(
+                native_builtin_base(id),
+                Some(if BUILTIN_THEMES.contains(&id) {
+                    id
+                } else {
+                    shell
+                })
+            );
             let exported = theme.export_bytes().unwrap();
             let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
             assert!(json.get("base").is_none() && json.get("css").is_none());
@@ -455,6 +464,8 @@ pub(crate) mod tests {
             vec![edge.clone(); 33],
             vec![shadow; 5],
             vec![json!({"target":"card","paint":{"type":"corners","radii":[0,0,1,65]}})],
+            vec![json!({"target":"card","paint":{"type":"chamfer","size":17,"color":"accent"}})],
+            vec![json!({"target":"tab","paint":{"type":"chamfer","size":8,"color":"accent"}})],
             vec![
                 json!({"target":"card","paint":{"type":"stroke","widths":[-1,0,0,0],"color":"text"}}),
             ],

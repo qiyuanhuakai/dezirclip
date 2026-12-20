@@ -85,27 +85,17 @@
 }
 
 .settings-view[data-settings-theme="scifi"] {
-  --backup-input-fill: rgba(255, 255, 255, .97);
-  --backup-input-edge: rgba(45, 233, 184, .4);
-  --backup-button-fill: rgba(222, 239, 255, .95);
-  --backup-button-edge: rgba(45, 233, 184, .4);
-  --backup-divider: rgba(128, 255, 219, .36);
-  --backup-button-shadow-color: rgba(15, 180, 140, .24);
-  --backup-accent-hover: #71ffd9;
-  --backup-browse-fill: color-mix(in srgb, var(--backup-button-fill) 86%, transparent);
-  --backup-browse-border: 1px solid color-mix(in srgb, var(--backup-button-edge) 78%, transparent);
-  --backup-browse-radius: 9px;
+  --backup-input-fill: var(--settings-numeric-fill);
+  --backup-input-edge: var(--settings-numeric-border);
+  --backup-button-fill: var(--settings-scifi-bar);
+  --backup-button-edge: var(--settings-scifi-outline);
+  --backup-divider: var(--settings-scifi-line);
+  --backup-button-shadow-color: var(--settings-scifi-shadow);
+  --backup-accent-hover: var(--dc-accent-hover);
+  --backup-browse-fill: var(--backup-button-fill);
+  --backup-browse-border: 1px solid var(--backup-button-edge);
+  --backup-browse-radius: 3px;
   --backup-browse-shadow: none;
-}
-
-.settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
-  --backup-input-fill: rgba(9, 16, 35, .92);
-  --backup-input-edge: rgba(45, 233, 255, .38);
-  --backup-button-fill: rgba(24, 39, 80, .86);
-  --backup-button-edge: rgba(45, 233, 255, .38);
-  --backup-divider: rgba(118, 255, 246, .25);
-  --backup-button-shadow-color: rgba(13, 190, 255, .36);
-  --backup-accent-hover: #74f4ff;
 }
 
 .settings-view[data-settings-theme="macos"] {

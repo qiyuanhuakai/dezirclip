@@ -97,6 +97,27 @@ button.settings-footer-card:not(.deziro-button) {
     padding: var(--settings-card-open-padding) !important;
   }
 
+  @media (forced-colors: none) {
+    .settings-view[data-settings-theme="scifi"] .settings-layout .settings-group-slot > .deziro-frame-slot {
+      --deziro-frame-layers: "";
+      --deziro-frame-cut: 10px;
+      --deziro-frame-edge: var(--settings-card-border);
+      --deziro-frame-mark: var(--settings-scifi-line);
+      --deziro-frame-face: var(--settings-card-fill);
+      position: relative;
+      isolation: isolate;
+      background: transparent !important;
+      border-color: transparent !important;
+      border-radius: 0 !important;
+      overflow: visible !important;
+    }
+
+    .settings-view[data-settings-theme="scifi"] .deziro-frame-slot:is(:hover, :not(.collapsed)) {
+      --deziro-frame-mark: var(--settings-accent);
+      --deziro-frame-edge: var(--settings-scifi-line);
+    }
+  }
+
   .settings-view:is([data-settings-theme="macos"], [data-settings-theme="liquid-glass"], [data-settings-theme="scifi"]) .settings-layout .settings-group-slot > .collapsed {
     display: flex;
     flex-direction: column;

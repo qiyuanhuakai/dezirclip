@@ -141,13 +141,8 @@
 
 .main-status-bars[data-status-theme="scifi"] {
   --main-status-font-default: Orbitron, Rajdhani, "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
-  --main-status-ink: #0a2746;
-  --main-status-focus: #2de9b8;
-}
-
-.main-status-bars[data-status-theme="scifi"][data-mode="dark"] {
-  --main-status-ink: #dcfbff;
-  --main-status-focus: #2de9ff;
+  --main-status-ink: var(--dc-text-primary);
+  --main-status-focus: var(--dc-accent);
 }
 
 @media (prefers-reduced-motion: reduce) {

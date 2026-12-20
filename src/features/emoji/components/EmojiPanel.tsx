@@ -23,7 +23,7 @@ import { characterPageSize, loadCharacterSearch } from "../characterCatalog";
 import { createEmojiFavorites, favoriteImageExtensions } from "../emojiFavorites";
 import { emojiPreview, hasSymbolPreview, symbolPreview } from "../characterPreview";
 import { emojiTabs, type EmojiTab } from "../types";
-import { portableThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
+import { builtinThemeRecipe, portableThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
 import { getAppliedColorMode, subscribeAppliedColorMode } from "../../../shared/lib/themeRuntime";
 import "@deziro/ui-react/styles/core.css";
 import "../../../styles/emoji.css";
@@ -69,7 +69,7 @@ function FavoriteImage({ path, name, generation }: { path: string; name: string;
 
 const EmojiPanel = ({ t, theme, surfaceOpacity, favorites, setFavorites, activeTab, setActiveTab, nativeFileDrop, saveSetting }: EmojiPanelProps) => {
   const mode = useSyncExternalStore(subscribeAppliedColorMode, getAppliedColorMode);
-  const recipe = portableThemeRecipe(theme, mode);
+  const recipe = theme === "scifi" ? builtinThemeRecipe(theme, mode) : portableThemeRecipe(theme, mode);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(characterPageSize);
   const [searchCharacters, setSearchCharacters] = useState<Awaited<ReturnType<typeof loadCharacterSearch>> | false | null>(null);

@@ -118,25 +118,14 @@
 }
 
 .settings-view[data-settings-theme="scifi"] {
-  --shortcut-scifi-accent: #2de9b8;
-  --shortcut-scifi-tint: rgba(235, 246, 255, .96);
-  --shortcut-scifi-edge: rgba(128, 255, 219, .36);
-  --shortcut-scifi-keycap: rgba(255, 255, 255, .97);
-  --shortcut-scifi-shadow: rgba(15, 180, 140, .24);
-  --deziro-shortcut-focus: var(--shortcut-scifi-accent);
-  --deziro-shortcut-recording-fill: color-mix(in srgb, var(--shortcut-scifi-accent) 12%, var(--shortcut-scifi-tint));
-  --deziro-shortcut-recording-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shortcut-scifi-accent) 26%, transparent);
-  --deziro-keycap-fill: color-mix(in srgb, var(--shortcut-scifi-keycap) 85%, transparent);
-  --deziro-keycap-border: color-mix(in srgb, var(--shortcut-scifi-edge) 65%, transparent);
-  --deziro-keycap-shadow: 0 4px 10px color-mix(in srgb, var(--shortcut-scifi-shadow) 25%, transparent);
-}
-
-.settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
-  --shortcut-scifi-accent: #2de9ff;
-  --shortcut-scifi-tint: rgba(18, 30, 58, .88);
-  --shortcut-scifi-edge: rgba(118, 255, 246, .25);
-  --shortcut-scifi-keycap: rgba(9, 16, 35, .92);
-  --shortcut-scifi-shadow: rgba(13, 190, 255, .36);
+  --deziro-shortcut-radius: 3px;
+  --deziro-shortcut-focus: var(--settings-accent);
+  --deziro-shortcut-recording-fill: var(--dc-accent-soft);
+  --deziro-shortcut-recording-shadow: inset 0 0 0 1px var(--settings-accent);
+  --deziro-keycap-fill: var(--settings-numeric-fill);
+  --deziro-keycap-border: var(--settings-numeric-border);
+  --deziro-keycap-shadow: none;
+  --deziro-keycap-radius: 3px;
 }
 
 .settings-view[data-settings-theme] .hotkey-clear-action.deziro-button {

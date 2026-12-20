@@ -26,6 +26,7 @@ func TestNativeBackgroundLayerFollowsThemeAndAuthorizedEpoch(t *testing.T) {
 				backgroundSetting: "fixture.png", "app.custom_background_opacity": "100", "app.surface_opacity": "0",
 			}}
 			setHistoryState(&n.history, protocol.RuntimeState{ServiceInstanceId: "host", PrivacyEpoch: 3})
+			n.configureThemes(theme, "", "")
 			n.background = nativeBackground{key: nativeBackgroundKey{"fixture.png", "host", 3}, bitmap: bitmap}
 			tester := ui.NewTester(n.windowContent(), 360, 420)
 			sample := func() color.RGBA { return tester.Image().RGBAAt(320, 385) }

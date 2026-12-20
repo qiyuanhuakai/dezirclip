@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("../src/", import.meta.url));
 const publicStyles = new Set([
   "core", "field", "capability-status", "desktop-widgets", "desktop-shell", "preset-semantic",
   "preset-scrollbar", "preset-menu", "preset-settings", "preset-select",
-  "components/buttons", "components/header-layout", "components/desktop-select",
+  "components/buttons", "components/console", "components/header-layout", "components/desktop-select",
   "components/shortcut-keys", "components/viewer-toolbar",
 ].map(name => "styles/" + name + ".css"));
 const publicEntries = new Set([

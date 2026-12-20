@@ -12,6 +12,7 @@ import { portableThemeRecipe, selectedThemeRecipe } from "../../../shared/lib/bu
 import type { ThemeMode } from "../../../shared/lib/themePreference";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import "@deziro/ui-react/styles/field.css";
+import "@deziro/ui-react/styles/components/console.css";
 import "./app-header.css";
 
 const dragAttributes = { "data-tauri-drag-region": "deep" };

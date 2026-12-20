@@ -135,11 +135,7 @@
 
 .scoped-floating-theme[data-deziro-theme="scifi"] {
   --floating-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
-  --floating-tint: #f5faff;
-  --floating-material-border: #2de9b866;
-}
-
-.scoped-floating-theme[data-deziro-theme="scifi"][data-mode="dark"] {
-  --floating-tint: #080e1e;
-  --floating-material-border: #2de9ff61;
+  --floating-tint: var(--deziro-background);
+  --floating-material-border: var(--deziro-border);
+  --floating-radius: 3px;
 }

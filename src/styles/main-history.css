@@ -553,66 +553,86 @@
 
   .history-theme[data-history-theme="scifi"] {
     --history-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
-    --history-ink: #0a2746;
-    --history-muted: #3f6d95;
-    --history-accent: #2de9b8;
-    --history-sci-fi-surface: rgba(235, 246, 255, .96);
-    --history-sci-fi-edge: rgba(45, 233, 184, .40);
-    --history-attachment-radius: 10px;
-    --history-attachment-border: 2px solid var(--history-sci-fi-edge);
-    --history-sci-fi-glow: rgba(15, 180, 140, .24);
-    --history-card-fill: color-mix(in srgb, var(--history-sci-fi-surface) 78%, transparent);
-    --history-card-border: color-mix(in srgb, var(--history-sci-fi-edge) 64%, transparent);
-    --history-card-shadow: 0 8px 18px color-mix(in srgb, var(--history-sci-fi-glow) 24%, transparent);
-    --history-hover-fill: color-mix(in srgb, var(--history-sci-fi-surface) 92%, transparent);
-    --history-hover-shadow: 0 10px 22px color-mix(in srgb, var(--history-sci-fi-glow) 30%, transparent);
-    --history-press-shadow: var(--history-hover-shadow);
-    --history-select-fill: color-mix(in srgb, var(--history-accent) 16%, var(--history-sci-fi-surface));
-    --history-select-border: color-mix(in srgb, var(--history-accent) 52%, transparent);
-    --history-select-shadow: inset 0 0 0 1px color-mix(in srgb, var(--history-accent) 30%, transparent),
-      0 10px 24px color-mix(in srgb, var(--history-accent) 20%, transparent);
-    --history-alert-fill: #edf7ff;
-    --history-sci-fi-panel: rgba(238, 248, 255, .86);
-    --history-sci-fi-input: rgba(255, 255, 255, .97);
-    --history-sci-fi-button: rgba(222, 239, 255, .95);
-    --history-sci-fi-edge-light: rgba(128, 255, 219, .36);
-    --history-sci-fi-accent-hover: #71ffd9;
-    --history-ribbon-fill: color-mix(in srgb, var(--history-sci-fi-panel) 84%, transparent);
-    --history-ribbon-border: color-mix(in srgb, var(--history-sci-fi-edge-light) 58%, transparent);
-    --history-ribbon-shadow: 0 4px 14px color-mix(in srgb, var(--history-sci-fi-glow) 28%, transparent);
-    --history-ribbon-filter: blur(10px) saturate(128%);
-    --history-action-shape: polygon(14% 0, 86% 0, 100% 14%, 100% 86%, 86% 100%, 14% 100%, 0 86%, 0 14%);
-    --history-action-fill: linear-gradient(145deg, color-mix(in srgb, var(--history-sci-fi-input) 90%, #121f42),
-      color-mix(in srgb, var(--history-sci-fi-button) 86%, #0c1836));
-    --history-action-border: color-mix(in srgb, var(--history-sci-fi-edge) 72%, transparent);
-    --history-action-shadow: inset 0 0 0 1px color-mix(in srgb, var(--history-sci-fi-edge-light) 18%, transparent),
-      0 0 10px color-mix(in srgb, var(--history-accent) 14%, transparent);
-    --history-action-hover-fill: linear-gradient(145deg, color-mix(in srgb, var(--history-sci-fi-input) 88%, #1a2b59),
-      color-mix(in srgb, var(--history-accent) 22%, var(--history-sci-fi-button)));
-    --history-action-hover-border: color-mix(in srgb, var(--history-sci-fi-edge-light) 80%, transparent);
-    --history-action-hover-ink: color-mix(in srgb, var(--history-accent) 84%, white);
-    --history-action-hover-shadow: inset 0 0 0 1px color-mix(in srgb, var(--history-accent) 26%, transparent),
-      0 0 12px color-mix(in srgb, var(--history-accent) 22%, transparent);
-    --history-action-selected-fill: linear-gradient(135deg, color-mix(in srgb, var(--history-accent) 72%, #7c72ff),
-      color-mix(in srgb, var(--history-accent) 54%, #4f6eff));
-    --history-action-selected-border: color-mix(in srgb, var(--history-sci-fi-accent-hover) 76%, white);
-    --history-action-selected-ink: #03101f;
-    --history-action-selected-shadow: 0 6px 14px color-mix(in srgb, var(--history-accent) 28%, transparent);
+    --history-ink: var(--dc-text-primary);
+    --history-muted: var(--dc-text-secondary);
+    --history-accent: var(--dc-accent);
+    --history-sci-fi-surface: var(--dc-surface-panel);
+    --history-sci-fi-edge: var(--dc-border);
+    --history-sci-fi-edge-light: var(--dc-border-strong);
+    --history-attachment-radius: 3px;
+    --history-attachment-border: 1px solid var(--dc-border);
+    --history-card-radius: 3px;
+    --history-card-fill: var(--dc-surface-panel);
+    --history-card-border: var(--dc-border);
+    --history-hover-fill: var(--dc-surface-hover);
+    --history-hover-border: var(--dc-border-strong);
+    --history-select-fill: var(--dc-accent-soft);
+    --history-select-border: var(--dc-accent);
+    --history-alert-fill: var(--dc-surface-panel);
+    --history-meta-divider: none;
+    --history-action-size: 20px;
+    --history-action-radius: 2px;
+    --history-ribbon-fill: var(--dc-surface-input);
+    --history-ribbon-border: var(--dc-border);
+    --history-ribbon-shadow: none;
+    --history-action-fill: var(--dc-surface-raised);
+    --history-action-border: var(--dc-border);
+    --history-action-shadow: none;
+    --history-action-hover-fill: var(--dc-surface-hover);
+    --history-action-hover-border: var(--dc-accent);
+    --history-action-hover-ink: var(--dc-accent);
+    --history-action-hover-shadow: none;
+    --history-action-selected-fill: var(--dc-accent);
+    --history-action-selected-border: var(--dc-accent);
+    --history-action-selected-ink: var(--dc-text-on-accent);
+    --history-action-selected-shadow: 0 0 6px color-mix(in srgb, var(--dc-accent) 22%, transparent);
+    & .deziro-item-card .deziro-item-card-actions {
+      border-radius: 3px !important;
+      padding: 2px !important;
+    }
+    & .history-pin-marker {
+      background: var(--history-accent) !important;
+      inset-block: 2px 7px;
+    }
+    @media (forced-colors: none) {
+      & .deziro-item-card[data-deziro-frame="chamfer"] {
+        background: transparent !important;
+        border-color: transparent !important;
+        border-radius: 0 !important;
+        outline: none !important;
+      }
+      & .deziro-item-card[data-deziro-frame="chamfer"]:focus-visible {
+        outline: 2px solid var(--history-accent) !important;
+        outline-offset: 1px !important;
+      }
+    }
   }
+}
 
-  .history-theme[data-history-theme="scifi"][data-history-mode="dark"] {
-    --history-ink: #dcfbff;
-    --history-muted: #7fc5df;
-    --history-accent: #2de9ff;
-    --history-sci-fi-surface: rgba(18, 30, 58, .88);
-    --history-sci-fi-edge: rgba(45, 233, 255, .38);
-    --history-sci-fi-glow: rgba(13, 190, 255, .36);
-    --history-alert-fill: #111b34;
-    --history-sci-fi-panel: rgba(14, 24, 50, .90);
-    --history-sci-fi-input: rgba(9, 16, 35, .92);
-    --history-sci-fi-button: rgba(24, 39, 80, .86);
-    --history-sci-fi-edge-light: rgba(118, 255, 246, .25);
-    --history-sci-fi-accent-hover: #74f4ff;
+/* Lazy-loaded controls reset inherited recipe variables. Keep these on the
+   card so the frame survives a round trip through the character picker. */
+.history-theme[data-history-theme="scifi"][data-history-builtin] {
+  & .deziro-item-card[data-deziro-frame="chamfer"] {
+    --deziro-recipe-default-fill: var(--history-card-fill);
+    --deziro-recipe-default-border: var(--history-card-border);
+    --deziro-recipe-hover-fill: var(--history-hover-fill);
+    --deziro-recipe-hover-border: var(--history-hover-border);
+    --deziro-recipe-selected-fill: var(--history-select-fill);
+    --deziro-recipe-selected-border: var(--history-select-border);
+    --deziro-recipe-pressed-fill: var(--dc-accent-soft);
+    --deziro-recipe-pressed-border: var(--dc-accent-hover);
+    --deziro-accent: var(--dc-accent);
+    --deziro-frame-trace: var(--dc-border-strong);
+    --deziro-frame-signal: var(--dc-accent);
+  }
+  & .deziro-item-card-meta {
+    color: var(--dc-accent);
+    letter-spacing: .025em;
+    text-transform: none;
+  }
+  & .deziro-item-card-detail {
+    color: var(--history-muted);
+    opacity: 1;
   }
 }
 

@@ -1,6 +1,6 @@
 # 主题选择与导入
 
-外观在「设置 → 外观」选择八套内置主题之一，或导入自己的主题。澄湾和折页使用新一代 MyGo Native 控件。Tauri 可以显示它们的配色和兼容窗口材质，专属控件形状与绘制层由 MyGo Native 提供。
+在「设置 → 界面设置」选择八套内置主题之一，或导入自己的主题。科幻在 MyGo Native 和 Tauri 上都有网格顶栏、切角卡片和 0/1 开关。澄湾和折页使用 MyGo Native 专属控件，Tauri 可以显示它们的配色和兼容窗口材质。
 
 「导入主题」读取本地 `.theme.json`，成功后选中该主题。「导出主题」生成可分享的同格式文件。「删除主题」删除导入文件的本地副本；正在使用时切回云母。内置主题不会被导入文件覆盖。
 
@@ -29,7 +29,7 @@ dzc theme compile my.theme.json --id my-cove --output my-cove.theme.json
 dzc theme compile my.theme.json --target v2 --id my-cove-v2 --output my-cove-v2.theme.json
 ```
 
-也可用 `--template folio` 起步。自定义主题的 `name` 是显示名称，`id` 与已导入主题不能重复。编辑时保留来源说明，确认配方所用的颜色角色在明暗模式里都存在。V2 兼容副本会省略 V3 专属的控件形状、绘制层、密度和动效时长。原始 CSS 不会自动转成原生控件。
+也可用 `--template folio` 或 `--template scifi` 起步。[科幻模板](../design/themes/scifi.theme.json)演示了不透明窗口、切角和独立的选中刻度。自定义主题的 `name` 是显示名称，`id` 与已导入主题不能重复。编辑时保留来源说明，确认配方所用的颜色角色在明暗模式里都存在。V2 兼容副本会省略 V3 专属的控件形状、绘制层、密度和动效时长。原始 CSS 不会自动转成原生控件。
 
 V3 顶层包含 `format`、`version`、`id`、`name`、可选的作者和说明、`recipe` 与 `native`。`recipe` 使用 Deziro UI 编译后的明暗配方。窗口和交互由 `native` 决定，不需要指定顶层 `base`。
 
@@ -37,9 +37,9 @@ V3 顶层包含 `format`、`version`、`id`、`name`、可选的作者和说明�
 | --- | --- |
 | `material` | 必填，可选 `opaque`、`blur`、`mica`、`liquid-glass`。缺少系统效果时可回退到实色，应用内背景图可使用本地模糊。 |
 | `extends` | 可省略。可从 `retro`、`mica`、`acrylic`、`macos`、`liquid-glass`、`scifi` 继承控件尺寸，不决定材质。 |
-| `controls` | `toggle` 支持 switch、split、check。 `toolbar` 支持 button、circle、bare。 `search` 支持 field、capsule、underline。 `tabs` 支持 segment、pill、line。 `cards` 支持 card、floating、ruled。 |
+| `controls` | `toggle` 支持 switch、split、check、binary（0/1 开关）。`toolbar` 支持 button、circle、bare、console（网格顶栏）。`search` 支持 field、capsule、underline。`tabs` 支持 segment、pill、line。`cards` 支持 card、floating、ruled。 |
 | `density` 与 `transitionMs` | 密度可选 compact、regular、relaxed。动效时长为 0 至 500 毫秒。 |
-| `layers` | 最多 32 层。可使用 stroke 分边描线、corners 独立圆角和 shadow 阴影。卡片和工具键支持默认、悬浮、按下、选中，标签和设置分组支持默认与选中，搜索框支持默认。 |
+| `layers` | 最多 32 层。可使用 stroke 分边描线、corners 独立圆角、shadow 阴影。卡片和设置分组还支持 chamfer 切角，`size` 为 1 至 16，`color` 指定刻度颜色角色。卡片和工具键支持默认、悬浮、按下、选中，标签和设置分组支持默认与选中，搜索框支持默认。 |
 
 在源码目录中运行 `pnpm run theme:preview -- my-cove.theme.json preview-cove` 可用模拟数据渲染 MyGo 的亮暗模式截图。需要 Rust、Go 和项目依赖，输出目录须尚不存在。离屏预览用于检查控件和排版，系统模糊效果以实际桌面为准。
 
@@ -104,7 +104,7 @@ CSS 随包保存，无需解压图片或安装字体。
 
 ## 给 Agent 编写主题
 
-仓库提供 [dezirclip-theme Skill](../skills/dezirclip-theme/SKILL.md) 和完整示例。安装包和独立 CLI 压缩包均包含 `skills/dezirclip-theme/`；应用内可从「设置 → 工具 → Agent Skill → 主题构建」打开该目录。将整个目录复制到 Codex 的 `~/.codex/skills/dezirclip-theme/`，或让 Agent 直接阅读其中的 `SKILL.md`。安装后可用 `$dezirclip-theme` 指定材质、布局和风格，生成完整主题包，再从「设置 → 外观 → 导入主题」导入。
+仓库提供 [dezirclip-theme Skill](../skills/dezirclip-theme/SKILL.md) 和完整示例。安装包和独立 CLI 压缩包均包含 `skills/dezirclip-theme/`；应用内可从「设置 → 工具 → Agent Skill → 主题构建」打开该目录。将整个目录复制到 Codex 的 `~/.codex/skills/dezirclip-theme/`，或让 Agent 直接阅读其中的 `SKILL.md`。安装后可用 `$dezirclip-theme` 指定材质、布局和风格，生成完整主题包，再从「设置 → 界面设置 → 导入主题」导入。
 
 用相同的原生解析器校验文件，无需导入或打开历史数据库：
 

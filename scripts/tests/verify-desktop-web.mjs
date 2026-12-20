@@ -2913,7 +2913,7 @@ try {
           });
           assert.deepEqual(paint, [
             ["macos", "liquid-glass", "retro"].includes(theme) ? "2px" : "1px",
-            ["mica", "acrylic", "retro"].includes(theme) ? "6px" : "9px",
+            theme === "scifi" ? "3px" : ["mica", "acrylic", "retro"].includes(theme) ? "6px" : "9px",
             theme === "retro" ? "0px" : "50%",
           ], theme + " " + mode + " preview controls");
           assert.notEqual(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).backgroundImage), "none");
@@ -2984,7 +2984,7 @@ try {
     return [style.borderTopWidth, style.padding, getComputedStyle(panel.querySelector(".popover-content")).fontSize];
   }), ["1px", "12px", "13px"]);
   // Refresh the still-visible CSS window before the host opens the scoped document.
-  for (const [name, radius] of [["macos", "12px"], ["liquid-glass", "14px"], ["scifi", "12px"]]) {
+  for (const [name, radius] of [["macos", "12px"], ["liquid-glass", "14px"], ["scifi", "3px"]]) {
     await page.evaluate(theme => window.__dezirclipSmokeRegionTheme(theme, "dark"), name);
     await page.waitForFunction(theme => document.documentElement.dataset.deziroPresetSemantic === theme, name);
     assert.equal(await page.locator(".compact-preview-window").evaluate(el => getComputedStyle(el).borderRadius), radius);
@@ -3503,7 +3503,7 @@ try {
     acrylic: ["1px", "6px", "1px", "10px"],
     macos: ["2px", "9px", "1px", "10px"],
     "liquid-glass": ["2px", "9px", "1px", "10px"],
-    scifi: ["1px", "9px", "1px", "10px"],
+    scifi: ["1px", "2px", "1px", "3px"],
   };
   const checkStatusBadges = async () => {
     const badges = page.locator(".tools-engine-status-actions, .tools-path-status-actions");
@@ -3540,9 +3540,22 @@ try {
     });
     assert.ok(contrast.length >= 4 && Math.min(...contrast) >= 4.5, updateUrl.search + " status contrast " + contrast);
   };
+  const checkConsoleFrame = async () => {
+    await page.mouse.move(1, 1);
+    const card = page.locator('.list-view .deziro-item-card[data-deziro-frame="chamfer"]').first();
+    await card.waitFor({ timeout: 5000 });
+    assert.deepEqual(await card.evaluate(node => {
+      const header = document.querySelector("header[data-deziro-console]");
+      const edge = getComputedStyle(node, "::before");
+      return [header && getComputedStyle(header).backgroundImage.includes("linear-gradient("),
+        edge.clipPath.startsWith("polygon("), edge.pointerEvents, getComputedStyle(node, "::after").backgroundColor];
+    }), [true, true, "none", updateUrl.searchParams.get("update-mode") === "dark"
+      ? "rgb(12, 28, 47)" : "rgb(249, 253, 255)"], updateUrl.search);
+  };
   const openUpdateDialog = async (theme) => {
     await page.goto(updateUrl.href);
     if (theme) {
+      if (theme === "scifi") await checkConsoleFrame();
       await page.getByTitle("Stickers", { exact: true }).click();
       await characterSearch.waitFor({ timeout: 5000 });
       const borders = await emoji.evaluate(panel => {
@@ -3553,8 +3566,14 @@ try {
         return [...frame(panel.querySelector('[role="tab"][aria-selected="true"]')), ...frame(panel.querySelector("input"))];
       });
       assert.deepEqual(borders, characterBorders[theme], updateUrl.search);
+      if (theme === "scifi") {
+        const selected = emoji.getByRole("tab", { selected: true });
+        assert.equal(await selected.evaluate(node => getComputedStyle(node).color),
+          updateUrl.searchParams.get("update-mode") === "dark" ? "rgb(2, 23, 38)" : "rgb(255, 255, 255)");
+      }
       await page.locator("header").getByRole("button", { name: "Close", exact: true }).click();
       // The lazily loaded picker CSS stays installed after the panel closes.
+      if (theme === "scifi") await checkConsoleFrame();
       const offset = await page.locator("header [data-clipboard-search] input").evaluate(input => {
         const field = input.getBoundingClientRect();
         const icon = input.parentElement.querySelector(".deziro-search-icon").getBoundingClientRect();

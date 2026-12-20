@@ -456,6 +456,7 @@ func TestNativeMonospaceFollowsRecipeAndHostChoice(t *testing.T) {
 	delete(n.preferences, protocol.SettingFontMono)
 	n.mode = "dark"
 	n.theme = "scifi"
+	n.configureThemes(n.theme, "", "")
 	if font := n.mainMonospaceFont(); font != "JetBrains Mono, Cascadia Code, Noto Sans Mono, Consolas, monospace" {
 		t.Fatalf("Sci-Fi monospace font: %q", font)
 	}
@@ -906,6 +907,7 @@ func TestNativeMainShellOpacity(t *testing.T) {
 		for _, mode := range []string{"light", "dark"} {
 			t.Run(name+"/"+mode, func(t *testing.T) {
 				window := nativeMain{theme: name, mode: mode, preferences: map[string]string{"app.language": "en"}}
+				window.configureThemes(name, "", "")
 				tester := ui.NewTester(window.windowContent(), 360, 400)
 				for _, percent := range []int{0, 20, 65, 85, 100} {
 					window.preferences["app.surface_opacity"] = strconv.Itoa(percent)

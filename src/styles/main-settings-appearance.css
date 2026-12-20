@@ -40,17 +40,10 @@
 }
 
 .settings-view[data-settings-theme="scifi"] {
-  --appearance-choice-selected-fill: linear-gradient(135deg,
-      color-mix(in srgb, var(--settings-accent) 88%, #9f71ff),
-      color-mix(in srgb, var(--settings-accent) 64%, #5f75ff));
-  --appearance-choice-selected-ink: #03101f;
-  --appearance-choice-selected-border: color-mix(in srgb, var(--appearance-choice-accent-hover) 78%, white);
-  --appearance-choice-selected-shadow: 0 8px 18px color-mix(in srgb, var(--settings-accent) 32%, transparent);
-  --appearance-choice-accent-hover: #71ffd9;
-}
-
-.settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
-  --appearance-choice-accent-hover: #74f4ff;
+  --appearance-choice-selected-fill: var(--settings-accent);
+  --appearance-choice-selected-ink: var(--dc-text-on-accent);
+  --appearance-choice-selected-border: var(--settings-accent);
+  --appearance-choice-selected-shadow: 0 0 8px var(--settings-scifi-shadow);
 }
 
 .settings-view[data-settings-theme] .theme-manager-heading > .item-label {
@@ -273,6 +266,7 @@
 }
 
 .settings-view[data-settings-theme="scifi"] .data-panel {
+  --path-radius: 3px;
   --path-fill: color-mix(in srgb, var(--settings-numeric-fill) 84%, transparent);
   --path-edge: color-mix(in srgb, var(--settings-numeric-border) 76%, transparent);
   --path-shadow: 0 6px 18px color-mix(in srgb, var(--settings-accent) 12%, transparent);

@@ -16,10 +16,10 @@ github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc/go.mod h1:3/62I4La/HBRX9TcTpBj4eipLiwzf+vhI+7whTc9V7o=
 github.com/godbus/dbus/v5 v5.1.0 h1:4KLkAxT3aOY8Li4FRJe/KvhoNFFxo0m6fNuFUO8QJUk=
 github.com/godbus/dbus/v5 v5.1.0/go.mod h1:xhWf0FNVPg57R7Z0UbKHbJfkEywrmjJnf7w5xrFpKfA=
-github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.8.1 h1:3MeFmm56tvsfd8kBqvaptbN07/IWZS6ob9LilpEOfMw=
-github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.8.1/go.mod h1:LkhhDck1phOutur6z2xKBjRwq1fyFzykBlYJMFtQols=
-github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.8.1 h1:nwZ55ybcMF24k4Z953N0BJj84W1rs8I3yfY7k7QyhLY=
-github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.8.1/go.mod h1:F4WNnQrTZSOhivvDR4/r6lIqfpi7yUjjfRNVvIG4M0Y=
+github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.8.3 h1:ghrxPimn1VI+zgGfZOBMevhcf8VLbeJQng/H6L0UQ/U=
+github.com/qiyuanhuakai/deziro-ui/packages/ui-native v0.8.3/go.mod h1:LkhhDck1phOutur6z2xKBjRwq1fyFzykBlYJMFtQols=
+github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.8.3 h1:e3tC5SK6p+xOL9BCgpvwBO4PteCozpaCqWKaix01S0U=
+github.com/qiyuanhuakai/deziro-ui/packages/ui-presets v0.8.3/go.mod h1:+O1zbciOJ04iRzOvtmPdo7B0IlNTywNfJ2bjC2TS+Gw=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3/go.mod h1:JXeL+ps8p7/KNMjDQk3TCwPpBy0wYklyWTfbkIzdIFU=
 github.com/tdewolff/parse/v2 v2.25.0 h1:a5gjBNi5lNyrtUxM3Npxqm/BsFCtJ7LwPQJkmLUDFeE=

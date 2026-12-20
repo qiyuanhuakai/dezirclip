@@ -17,12 +17,8 @@
 }
 
 [data-deziro-preset-semantic="scifi"] .compact-preview-window {
-  --floating-radius: 12px;
-  --compact-popover-border: color-mix(in srgb, var(--border-dark) 72%, transparent);
-}
-
-[data-deziro-preset-semantic="scifi"].light-mode .compact-preview-window {
-  --compact-popover-border: rgba(45, 160, 150, 0.30);
+  --floating-radius: 3px;
+  --compact-popover-border: var(--dc-border);
 }
 
 :is([data-deziro-preset-semantic="macos"], [data-deziro-preset-semantic="liquid-glass"]).dark-mode

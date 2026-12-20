@@ -381,9 +381,11 @@
 }
 
 .history-theme[data-history-theme="scifi"] {
+  --history-tag-radius: 2px;
+  --history-tag-padding: 2px 5px;
   --history-media-edge: var(--history-sci-fi-edge);
   --history-table-fill: var(--history-sci-fi-surface);
-  --history-tag-border: 1px solid color-mix(in srgb, var(--history-sci-fi-edge-light) 75%, transparent);
+  --history-tag-border: 1px solid color-mix(in srgb, var(--history-sci-fi-edge-light) 36%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {

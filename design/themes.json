@@ -7,7 +7,7 @@
     {"id": "acrylic", "labelKey": "theme_acrylic", "recipeEntry": "recipes/acrylic.json", "windowsBackdrop": "acrylic", "customBackground": true},
     {"id": "liquid-glass", "labelKey": "theme_liquid_glass", "recipeEntry": "recipes/liquid-glass.json", "customBackground": true},
     {"id": "macos", "labelKey": "theme_macos", "recipeEntry": "recipes/macos.json"},
-    {"id": "scifi", "labelKey": "theme_scifi", "recipeEntry": "recipes/scifi.json"}
+    {"id": "scifi", "labelKey": "theme_scifi", "recipeEntry": "recipes/scifi.json", "nativeSkin": true}
   ],
   "nativeThemes": [
     {"id": "cove", "labelKey": "theme_cove"},

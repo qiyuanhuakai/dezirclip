@@ -237,48 +237,32 @@
 
   .desktop-toolbar-theme[data-deziro-theme="scifi"] > :is(.dezirclip-header, .tag-manager, .compact-preview-root) {
     --header-default-font: "Orbitron", "Rajdhani", "Segoe UI Variable Text", "Segoe UI", "Noto Sans", "Noto Sans CJK SC", sans-serif;
-    --header-ink: #0a2746;
-    --header-accent: #2de9b8;
-    --header-accent-hover: #71ffd9;
-    --header-edge: rgba(128, 255, 219, .36);
-    --header-raw-border: rgba(45, 233, 184, .40);
-    --header-title-tracking: .02em;
-    --header-fill: color-mix(in srgb, #ecf5ff 88%, transparent);
-    --header-border: color-mix(in srgb, var(--header-edge) 72%, transparent);
-    --header-filter: blur(14px);
-    --header-button-radius: 9px;
-    --header-button-fill: color-mix(in srgb, rgba(222, 239, 255, .95) 86%, transparent);
-    --header-button-border: color-mix(in srgb, var(--header-raw-border) 78%, transparent);
-    --header-button-hover: color-mix(in srgb, var(--header-raw-input) 82%, transparent);
-    --header-button-hover-border: color-mix(in srgb, var(--header-edge) 78%, transparent);
-    --header-picked-fill: linear-gradient(135deg, color-mix(in srgb, var(--header-accent) 88%, #9f71ff),
-      color-mix(in srgb, var(--header-accent) 64%, #5f75ff));
-    --header-picked-ink: #03101f;
-    --header-picked-border: color-mix(in srgb, var(--header-accent-hover) 78%, white);
-    --header-picked-shadow: 0 8px 18px color-mix(in srgb, var(--header-accent) 32%, transparent);
-    --header-raw-input: rgba(255, 255, 255, .97);
-    --header-input-fill: color-mix(in srgb, var(--header-raw-input) 88%, transparent);
-    --header-option-radius: 5.4px;
-    --header-input-border: color-mix(in srgb, var(--header-raw-border) 85%, transparent);
-    --header-input-shadow: inset 0 0 0 1px color-mix(in srgb, var(--header-edge) 16%, transparent);
-    --header-input-focus-border: color-mix(in srgb, var(--header-accent) 72%, white);
-    --header-input-focus-shadow: 0 0 0 2px color-mix(in srgb, var(--header-accent) 22%, transparent),
-      0 0 18px color-mix(in srgb, var(--header-accent) 22%, transparent);
-    --header-picker-radius: 9px;
-    --header-picker-fill: white;
-    --header-picker-border: #5c9aab;
+    --header-title-tracking: .04em;
+    --header-fill: var(--deziro-console-fill, var(--deziro-background));
+    --header-border: color-mix(in srgb, var(--deziro-accent) 30%, transparent);
+    --header-button-radius: 3px;
+    --header-input-radius: 3px;
+    --header-picker-radius: 3px;
+    --header-input-height: 38px;
+    --header-button-fill: var(--dc-surface-raised, var(--deziro-surface));
+    --header-button-border: var(--deziro-border);
+    --header-button-hover: var(--deziro-selected);
+    --header-button-hover-border: var(--deziro-accent);
+    --header-button-pressed-shadow: inset 0 0 0 1px var(--deziro-accent);
+    --header-picked-shadow: 0 0 9px color-mix(in srgb, var(--deziro-accent) 25%, transparent);
+    --header-input-fill: var(--deziro-surface);
+    --header-input-border: var(--dc-border-strong, var(--deziro-accent));
+    --header-input-shadow: inset 2px 0 var(--header-input-border);
+    --header-input-focus-border: var(--deziro-accent);
+    --header-input-focus-shadow: inset 2px 0 var(--deziro-accent), 0 0 0 2px color-mix(in srgb, var(--deziro-accent) 19%, transparent);
+    --header-option-radius: 2px;
+    --header-picker-fill: var(--deziro-popup);
+    --header-picker-border: var(--deziro-border);
+    --header-placeholder: var(--deziro-muted);
+    --header-chip-height: 26px;
   }
 
-  .desktop-toolbar-theme[data-deziro-theme="scifi"][data-mode="dark"] > :is(.dezirclip-header, .tag-manager, .compact-preview-root) {
-    --header-ink: #dcfbff;
-    --header-accent: #2de9ff;
-    --header-accent-hover: #74f4ff;
-    --header-edge: rgba(118, 255, 246, .25);
-    --header-raw-border: rgba(45, 233, 255, .38);
-    --header-fill: color-mix(in srgb, #0d1530 88%, transparent);
-    --header-button-fill: color-mix(in srgb, rgba(24, 39, 80, .86) 86%, transparent);
-    --header-raw-input: rgba(9, 16, 35, .92);
-    --header-picker-fill: #182750;
-    --header-picker-border: #5795b1;
+  .desktop-toolbar-theme[data-deziro-theme="scifi"] > .dezirclip-header {
+    padding-block: 11px 12px !important;
   }
 }

@@ -12,7 +12,7 @@ interface SettingsSectionCardProps {
 
 export function SettingsSectionCard({ title, collapsed, onToggle, className, children }: SettingsSectionCardProps) {
     const Chevron = collapsed ? ChevronRight : ChevronDown;
-    const classes = ["settings-group", collapsed && "collapsed", className].filter(Boolean).join(" ");
+    const classes = ["settings-group", "deziro-frame-slot", collapsed && "collapsed", className].filter(Boolean).join(" ");
 
     return <DisclosureView className={classes} label={title} open={!collapsed}
         onOpenChange={() => onToggle?.()} panelClassName="group-content" labelledPanel={Boolean(onToggle)}

@@ -101,19 +101,12 @@
 
 [data-action-theme="scifi"] {
   --desktop-action-border-width: 1px;
-  --desktop-action-radius: 9px;
-  --desktop-action-fill: color-mix(in srgb, #deeffff2 86%, transparent);
-  --desktop-action-border: color-mix(in srgb, rgba(45, 233, 184, .4) 78%, transparent);
-  --desktop-action-hover-fill: color-mix(in srgb, #fffffff7 82%, transparent);
-  --desktop-action-hover-border: color-mix(in srgb, #80ffdb5c 78%, transparent);
+  --desktop-action-radius: 3px;
+  --desktop-action-fill: var(--dc-surface-raised);
+  --desktop-action-border: var(--dc-border);
+  --desktop-action-hover-fill: var(--dc-surface-hover);
+  --desktop-action-hover-border: var(--dc-border-strong);
   --desktop-action-shadow: none;
-  --desktop-action-hover-shadow: none;
-  --desktop-action-pressed-shadow: none;
-}
-
-[data-action-theme="scifi"][data-action-mode="dark"] {
-  --desktop-action-fill: color-mix(in srgb, #182750db 86%, transparent);
-  --desktop-action-border: color-mix(in srgb, #2de9ff61 78%, transparent);
-  --desktop-action-hover-fill: color-mix(in srgb, #091023eb 82%, transparent);
-  --desktop-action-hover-border: color-mix(in srgb, #76fff640 78%, transparent);
+  --desktop-action-hover-shadow: inset 0 -2px var(--dc-accent);
+  --desktop-action-pressed-shadow: inset 0 0 0 1px var(--dc-accent);
 }

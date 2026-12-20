@@ -9,12 +9,12 @@ Deliver a UTF-8 `.theme.json` file for DezirClip → Settings → Appearance →
 
 ## Native V3 and portable V2
 
-For new MyGo Native designs, use `dzc theme init --template cove --output my.theme.json` for a translucent window or `--template folio` for an opaque surface. Use new output paths. If the target is beta.17, deliver a V2 copy. Keep V1 for existing CSS designs. The combined limit is 32 imported files of at most 256 KiB each.
+For new MyGo Native designs, use `dzc theme init --template cove --output my.theme.json` for a translucent window or `--template folio` for an opaque surface. RC.3 also includes `--template scifi` for a gridded console. Use new output paths. If the target is beta.17, deliver a V2 copy. Keep V1 for existing CSS designs. The combined limit is 32 imported files of at most 256 KiB each.
 
 1. Use a unique lowercase, hyphen-separated ID and a readable name. Preserve authorship and license notices. Keep the compiled `recipe` and its light and dark modes. Check colors for normal, hover, selected, pressed, disabled and focus states. The outer file uses `format: "dezirclip-theme"` and `version: 3`.
 2. Choose `native.material` from `opaque`, `blur`, `mica` or `liquid-glass`. Supply opaque fallback colors. Omit the outer `base`. Optional `native.extends` inherits geometry from one of the six older preset IDs listed below.
-3. Set `native.controls` using `toggle` (switch, split, check), `toolbar` (button, circle, bare), `search` (field, capsule, underline), `tabs` (segment, pill, line) and `cards` (card, floating, ruled). Density accepts compact, regular or relaxed. Keep `transitionMs` within 0–500.
-4. Use the template's `native.layers` for strokes, independent corners and shadows. At most 32 layers may reference local color roles. Keep the document offline and declarative. Do not add scripts, network assets or arbitrary layout logic.
+3. Set `native.controls` using `toggle` (switch, split, check, binary), `toolbar` (button, circle, bare, console), `search` (field, capsule, underline), `tabs` (segment, pill, line) and `cards` (card, floating, ruled). Density accepts compact, regular or relaxed. Keep `transitionMs` within 0–500.
+4. Use the template's `native.layers` for strokes, independent corners and shadows. On card and section layers, `chamfer` takes a size from 1 to 16 and a color role for the marks. At most 32 layers may reference local color roles. Keep the document offline and declarative. Do not add scripts, network assets or arbitrary layout logic.
 5. Validate the final file. In a source checkout, `pnpm run theme:preview -- my.theme.json preview-output` renders the actual MyGo UI using fixture history and a new output directory. Report the limits of simulated wallpaper blur and Tauri's portable fallback.
 6. When targeting older clients, run `dzc theme compile my.theme.json --target v2 --id my-theme-v2 --output my-theme-v2.theme.json`. This preserves the portable recipe and compatible shell while dropping Native shapes, layers, density and motion. Validate the V2 output separately and keep the original V3 file.
 

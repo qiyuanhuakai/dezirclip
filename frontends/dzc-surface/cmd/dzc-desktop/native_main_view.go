@@ -167,9 +167,9 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 					}
 					current := backdrop
 					current.Opacity, current.OverImage = state.opacity, state.bitmap != nil
-					// MyGo compares successive materials with ==. Backdrop contains
-					// slices, so give each update its own comparable, immutable snapshot.
-					return &current
+					// The pinned Backdrop is a comparable value. MyGo can skip a
+					// repaint when neither the opacity nor the image has changed.
+					return current
 				})
 			}
 		}

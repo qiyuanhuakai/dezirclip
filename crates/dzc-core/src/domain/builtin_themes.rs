@@ -4,6 +4,7 @@ pub const BUILTIN_THEMES: &[&str] = &["retro", "mica", "acrylic", "liquid-glass"
 
 pub fn native_builtin_bytes(theme: &str) -> Option<&'static [u8]> {
     match theme {
+        "scifi" => Some(include_bytes!("../../../../design/themes/scifi.theme.json")),
         "cove" => Some(include_bytes!("../../../../design/themes/cove.theme.json")),
         "folio" => Some(include_bytes!("../../../../design/themes/folio.theme.json")),
         _ => None,
@@ -12,6 +13,7 @@ pub fn native_builtin_bytes(theme: &str) -> Option<&'static [u8]> {
 
 pub fn native_builtin_base(theme: &str) -> Option<&'static str> {
     match theme {
+        "scifi" => Some("scifi"),
         "cove" => Some("acrylic"),
         "folio" => Some("retro"),
         _ => None,

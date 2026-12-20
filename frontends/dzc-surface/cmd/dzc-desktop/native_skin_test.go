@@ -205,7 +205,7 @@ func TestNativeSkinPackages(t *testing.T) {
 }
 
 func TestNativeSkinBackdrop(t *testing.T) {
-	for _, id := range []string{"cove", "folio"} {
+	for _, id := range recipes.SkinIDs() {
 		for _, mode := range []string{"light", "dark"} {
 			n := sampleSkinWindow(t, id, mode, "wallpaper", "")
 			view := ui.NewTester(n.windowContent(), 420, 610)
@@ -225,7 +225,7 @@ func TestNativeSkinBackdrop(t *testing.T) {
 // settings. An existing MaterialFunc must survive the second surface value,
 // even for an opaque theme or a change in session alone.
 func TestNativeSkinResumesWithSavedOpacity(t *testing.T) {
-	for _, id := range []string{"cove", "folio"} {
+	for _, id := range recipes.SkinIDs() {
 		body, err := json.Marshal([]protocol.DesktopThemePackage{*resolveThemePackage(nil, id)})
 		if err != nil {
 			t.Fatal(err)

@@ -252,116 +252,91 @@
     }
   }
 
-  .settings-view[data-settings-theme="scifi"] {
-    --adjustment-paper: #eaf3ff;
-    --adjustment-fill: rgba(235, 246, 255, .96);
-    --adjustment-edge: rgba(45, 233, 184, .4);
-    --adjustment-glow: rgba(128, 255, 219, .36);
-    --switch-panel: rgba(222, 239, 255, .95);
-    --switch-toolbar: #ecf5ff;
-    --switch-shadow-ink: rgba(15, 180, 140, .24);
-    --switch-highlight: #71ffd9;
-    --range-thumb-edge: 1px solid color-mix(in srgb, var(--settings-accent) 60%, white);
-    --range-thumb-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-accent) 20%, transparent),
-      0 4px 10px color-mix(in srgb, var(--settings-accent) 26%, transparent);
-  }
+  .settings-view[data-settings-theme="scifi"][data-settings-mode] {
+    --adjustment-paper: var(--dc-surface-window);
+    --adjustment-fill: var(--dc-surface-input);
+    --adjustment-edge: var(--dc-border);
+    --switch-quiet-ink: var(--settings-muted);
+    --range-thumb-edge: 1px solid var(--settings-accent);
+    --range-thumb-shadow: 0 0 6px var(--settings-scifi-shadow);
 
-  .settings-view[data-settings-theme="scifi"][data-settings-mode="dark"] {
-    --adjustment-paper: #050810;
-    --adjustment-fill: rgba(18, 30, 58, .88);
-    --adjustment-edge: rgba(45, 233, 255, .38);
-    --adjustment-glow: rgba(118, 255, 246, .25);
-    --switch-panel: rgba(24, 39, 80, .86);
-    --switch-toolbar: #0d1530;
-    --switch-shadow-ink: rgba(13, 190, 255, .36);
-    --switch-highlight: #74f4ff;
-  }
-
-  .settings-view[data-settings-theme="scifi"] {
     & .switch {
-      width: 62px !important;
-      height: 30px !important;
+      width: 50px !important;
+      height: 24px !important;
     }
 
     & .switch > .toggle {
-      border-radius: 999px !important;
-      border: 1px solid color-mix(in srgb, var(--adjustment-edge) 78%, transparent) !important;
-      background: linear-gradient(180deg, color-mix(in srgb, var(--switch-panel) 92%, transparent),
-        color-mix(in srgb, var(--switch-toolbar) 90%, transparent)) !important;
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adjustment-glow) 18%, transparent),
-        0 4px 12px color-mix(in srgb, var(--switch-shadow-ink) 22%, transparent) !important;
-      text-transform: none !important;
+      border-radius: 3px !important;
+      border: 1px solid var(--adjustment-edge) !important;
+      background: var(--adjustment-fill) !important;
+      box-shadow: none !important;
     }
 
     & .toggle > :is(.left, .right) {
+      position: relative;
+      z-index: 1;
       width: 50% !important;
       height: 100% !important;
-      border-radius: 999px !important;
+      border-radius: 0 !important;
       background: transparent !important;
       transform: none !important;
       transform-style: flat !important;
-      font-size: .58em !important;
+      font-size: 12px !important;
       font-weight: 700 !important;
-      letter-spacing: .06em !important;
+      line-height: 1;
+      color: var(--settings-muted) !important;
     }
-
     & .toggle > :is(.left, .right)::after { display: none !important; }
-    & .toggle > .left { color: color-mix(in srgb, var(--settings-muted) 90%, transparent) !important; }
     & .toggle > .left::before { content: "0" !important; }
-    & .toggle > .right { color: color-mix(in srgb, var(--settings-accent) 80%, white) !important; }
     & .toggle > .right::before { content: "1" !important; }
+    & .switch input:not(:checked) + .toggle > .left,
+    & .switch input:checked + .toggle > .right { color: var(--dc-text-on-accent) !important; }
 
-    & .toggle::before {
+    & .switch .toggle::before {
       content: "" !important;
       position: absolute !important;
-      top: 3px !important;
-      left: 3px !important;
-      width: 22px !important;
-      height: 22px !important;
-      border-radius: 999px !important;
-      background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--switch-highlight) 26%, #dffcff)) !important;
-      border: 1px solid color-mix(in srgb, var(--settings-accent) 38%, white) !important;
-      box-shadow: 0 2px 7px color-mix(in srgb, var(--settings-accent) 28%, transparent) !important;
-      transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease !important;
+      inset: 2px auto auto 2px !important;
+      width: 21px !important;
+      height: 18px !important;
+      border-radius: 1px !important;
+      background: var(--settings-muted) !important;
+      border: none !important;
+      box-shadow: none !important;
+      transition: transform .11s ease, background-color .11s ease;
     }
 
     & .switch input:checked + .toggle {
-      background: linear-gradient(180deg, color-mix(in srgb, var(--settings-accent) 45%, var(--switch-panel)),
-        color-mix(in srgb, var(--settings-accent) 34%, var(--switch-toolbar))) !important;
-      border-color: color-mix(in srgb, var(--settings-accent) 72%, white) !important;
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--settings-accent) 28%, transparent),
-        0 6px 14px color-mix(in srgb, var(--settings-accent) 28%, transparent) !important;
+      background: var(--dc-accent-soft) !important;
+      border-color: var(--settings-accent) !important;
     }
 
     & .switch input:checked + .toggle::before {
-      transform: translateX(30px) !important;
-      box-shadow: 0 2px 9px color-mix(in srgb, var(--settings-accent) 42%, transparent) !important;
-      border-color: color-mix(in srgb, var(--settings-accent) 52%, white) !important;
+      transform: translateX(23px) !important;
+      background: var(--settings-accent) !important;
     }
 
-    & .switch input:focus-visible + .toggle {
-      box-shadow: 0 0 0 2px color-mix(in srgb, var(--settings-accent) 26%, transparent),
-        inset 0 0 0 1px color-mix(in srgb, var(--settings-accent) 28%, transparent),
-        0 6px 14px color-mix(in srgb, var(--switch-shadow-ink) 24%, transparent) !important;
-    }
-
-    & .switch input:disabled + .toggle {
-      opacity: .56;
+    & .switch:hover input:enabled + .toggle { border-color: var(--settings-accent) !important; }
+    & .switch input:focus-visible + .toggle { outline: 2px solid var(--settings-accent); outline-offset: 2px; }
+    & .switch input:disabled + .toggle { opacity: .56; }
+    @media (prefers-reduced-motion: reduce) {
+      & .switch .toggle::before { transition: none; }
     }
 
     & .deziro-slider {
-      border: 1px solid color-mix(in srgb, var(--adjustment-edge) 72%, transparent) !important;
-      border-radius: 10px !important;
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--adjustment-glow) 20%, transparent) !important;
+      border: 1px solid var(--adjustment-edge) !important;
+      border-radius: 2px !important;
+      box-shadow: none !important;
     }
 
     & .deziro-slider::-webkit-slider-thumb {
       border: var(--range-thumb-edge) !important;
+      border-radius: 2px !important;
       box-shadow: var(--range-thumb-shadow) !important;
     }
 
     & .deziro-slider::-moz-range-thumb {
       border: var(--range-thumb-edge) !important;
+      border-radius: 2px !important;
       box-shadow: var(--range-thumb-shadow) !important;
     }
   }

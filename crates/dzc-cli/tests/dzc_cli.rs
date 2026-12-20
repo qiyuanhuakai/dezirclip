@@ -116,6 +116,52 @@ fn run_dzc_expecting_failure(db_path: &Path, args: &[&str]) -> (i32, String) {
 }
 
 #[test]
+fn theme_scifi_template_round_trips_the_native_controls_offline() {
+    use dzc_core::domain::theme::ThemePackage;
+
+    let db = scratch_db("scifi-template");
+    let source = db.with_extension("theme.json");
+    let copy = db.with_extension("copy.theme.json");
+    run_dzc(
+        &db,
+        &[
+            "theme",
+            "init",
+            "--template",
+            "scifi",
+            "--output",
+            source.to_str().unwrap(),
+        ],
+    );
+    run_dzc(
+        &db,
+        &[
+            "theme",
+            "compile",
+            source.to_str().unwrap(),
+            "--id",
+            "my-console",
+            "--output",
+            copy.to_str().unwrap(),
+        ],
+    );
+    let result = run_dzc(&db, &["theme", "validate", copy.to_str().unwrap(), "--json"]);
+    let result: serde_json::Value = serde_json::from_str(&result).unwrap();
+    assert_eq!(result["valid"], true);
+    assert_eq!(result["id"], "my-console");
+    // The CLI normalizes default states and numeric lengths when exporting.
+    let saved = ThemePackage::parse(&std::fs::read(&copy).unwrap()).unwrap();
+    let original = ThemePackage::parse(&std::fs::read(&source).unwrap()).unwrap();
+    assert_eq!(saved.native, original.native);
+    let native = serde_json::to_value(saved.native.unwrap()).unwrap();
+    assert_eq!(native["controls"]["toggle"], "binary");
+    assert_eq!(native["controls"]["toolbar"], "console");
+    assert!(!db.exists());
+    std::fs::remove_file(source).unwrap();
+    std::fs::remove_file(copy).unwrap();
+}
+
+#[test]
 fn theme_validation_rejects_resources_without_opening_history_or_applying_settings() {
     let db = scratch_db("theme-validation");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -95,6 +95,10 @@ pub struct Layer {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Paint {
+    Chamfer {
+        color: String,
+        size: f32,
+    },
     Stroke {
         color: String,
         widths: [f32; 4],
@@ -125,11 +129,19 @@ impl NativeTheme {
         }
         let c = &self.controls;
         for (key, value, choices) in [
-            ("toggle", &c.toggle, ["switch", "split", "check"]),
-            ("toolbar", &c.toolbar, ["button", "circle", "bare"]),
-            ("search", &c.search, ["field", "capsule", "underline"]),
-            ("tabs", &c.tabs, ["segment", "pill", "line"]),
-            ("cards", &c.cards, ["card", "floating", "ruled"]),
+            (
+                "toggle",
+                &c.toggle,
+                &["switch", "split", "check", "binary"][..],
+            ),
+            (
+                "toolbar",
+                &c.toolbar,
+                &["button", "circle", "bare", "console"],
+            ),
+            ("search", &c.search, &["field", "capsule", "underline"]),
+            ("tabs", &c.tabs, &["segment", "pill", "line"]),
+            ("cards", &c.cards, &["card", "floating", "ruled"]),
         ] {
             if value.as_deref().is_some_and(|v| !choices.contains(&v)) {
                 return Err(format!(
@@ -165,6 +177,12 @@ impl NativeTheme {
             }
             let valid = |v: &f32, min: f32, max: f32| (min..=max).contains(v);
             let color = match paint {
+                Paint::Chamfer { color, size } => {
+                    if !matches!(target, Target::Card | Target::Section) || !valid(size, 1., 16.) {
+                        return Err(fail("chamfer requires a card or section and size 1..16"));
+                    }
+                    color
+                }
                 Paint::Stroke { color, widths } => {
                     if !widths.iter().all(|v| valid(v, 0., 4.)) {
                         return Err(fail("edge width outside 0..4"));

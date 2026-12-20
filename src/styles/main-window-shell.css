@@ -146,27 +146,12 @@
   }
 
   body[data-dezirclip-shell="scifi"] {
-    --main-window-visual-radius: 0px;
+    --main-window-visual-radius: var(--main-window-radius, 7px);
     --main-window-border-width: 1px;
-    --main-window-border-color: transparent;
-    --main-window-filter: blur(10px) saturate(125%);
-    --main-window-fill:
-      radial-gradient(circle at 10% -15%, rgba(45, 233, 255, .22), transparent 42%),
-      radial-gradient(circle at 100% 0%, rgba(136, 102, 255, .14), transparent 42%),
-      linear-gradient(165deg, #091024 0%, #060a17 100%);
-    --main-window-shadow: inset 0 0 0 1px color-mix(in srgb, rgba(118, 255, 246, .25) 40%, transparent),
-      0 18px 42px rgba(0, 8, 24, .66), 0 0 22px color-mix(in srgb, #2de9ff 22%, transparent);
-  }
-
-  body[data-dezirclip-shell="scifi"].light-mode {
-    --main-window-fill:
-      radial-gradient(circle at 8% -20%, rgba(45, 233, 184, .18), transparent 45%),
-      radial-gradient(circle at 100% -10%, rgba(120, 255, 214, .15), transparent 44%),
-      repeating-linear-gradient(120deg, rgba(42, 224, 176, .055) 0 1px, transparent 1px 10px),
-      linear-gradient(165deg, #f9fcff 0%, #edf5ff 100%);
-    --main-window-scifi-light-shadow: inset 0 0 0 1px rgba(45, 233, 184, .14),
-      0 14px 32px rgba(17, 84, 70, .16), 0 0 20px rgba(52, 235, 189, .16);
-    --main-window-shadow: var(--main-window-scifi-light-shadow);
+    --main-window-border-color: var(--dc-border);
+    --main-window-filter: none;
+    --main-window-fill: var(--dc-surface-window);
+    --main-window-shadow: 0 12px 32px rgb(0 12 32 / 24%);
   }
 
   body[data-dezirclip-shell].hide-app-border {
@@ -178,10 +163,6 @@
 
   body[data-dezirclip-shell].hide-app-border.linux {
     --main-window-visual-radius: var(--main-window-radius, 8px);
-  }
-
-  body[data-dezirclip-shell="scifi"].light-mode.hide-app-border {
-    --main-window-shadow: var(--main-window-scifi-light-shadow);
   }
 
   body:is([data-dezirclip-shell="mica"], [data-dezirclip-shell="acrylic"], [data-dezirclip-shell="liquid-glass"]) > #root > .app-container {

@@ -75,8 +75,14 @@ func TestNativePopupAppearanceUsesSelectedThemeAndSeparateOpacity(t *testing.T) 
 					t.Fatalf("popup typography settings were not applied: quick paste %+v, preview %+v",
 						got.quickPaste.Tokens, got.preview.Tokens)
 				}
-				if got.quickPaste.Opacity != .20 || got.preview.Opacity != 0 {
-					t.Fatalf("independent opacity values were lost: %+v", got)
+				wantQuick := .20
+				if name == "scifi" {
+					// The shared V3 skin declares an opaque window. Preview still
+					// has an independent, user-adjustable opacity.
+					wantQuick = 1
+				}
+				if got.quickPaste.Opacity != wantQuick || got.preview.Opacity != 0 {
+					t.Fatalf("independent opacity values were lost: quick paste %g, preview %g", got.quickPaste.Opacity, got.preview.Opacity)
 				}
 				delete(settings, "app.preview_opacity")
 				for _, surface := range []string{"20", "96", "0"} {

@@ -628,6 +628,7 @@ const ClipboardItem = ({
     }, [menuOpen]);
 
     const cardPartAppearance = scopedCard ? "default" : "desktop";
+    const consoleFrame = scopedCard && theme === "scifi";
     const actionClassName = scopedCard ? "history-card-action" : undefined;
     const TagInput = scopedCard ? Field : "input";
     const TagButton = scopedCard ? Button : "button";
@@ -635,6 +636,7 @@ const ClipboardItem = ({
 
     return (
         <AnimatedItemCard appearance={cardPartAppearance} data-test-clipboard-item
+            data-deziro-frame={consoleFrame ? "chamfer" : undefined}
             ref={itemRootRef}
             id={id}
             tabIndex={-1}
@@ -905,7 +907,11 @@ const ClipboardItem = ({
             {(item.tags?.length > 0 || isEditingTags) && (
                 <ItemCardBadges appearance={cardPartAppearance}>
                     {item.tags?.map(tag => (
-                        <ItemCardBadge appearance={cardPartAppearance} key={tag} color={tagColors?.[tag] || getTagColor(tag, theme)}>
+                        <ItemCardBadge appearance={cardPartAppearance} key={tag}
+                            color={tagColors?.[tag] || (consoleFrame
+                                ? `color-mix(in srgb, var(--dc-surface-panel) 82%, ${getTagColor(tag, theme)})`
+                                : getTagColor(tag, theme))}
+                            foreground={consoleFrame && !tagColors?.[tag] ? "var(--history-ink)" : undefined}>
                             {tag}
                             {isEditingTags && (
                                 <TagButton type="button" className={scopedCard ? "history-tag-remove" : undefined}
