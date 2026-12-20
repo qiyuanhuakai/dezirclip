@@ -12,7 +12,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
 
 func (n *nativeMain) appearanceChanging() bool {
@@ -119,6 +121,7 @@ type nativeThemeFilePreview struct {
 	path       string
 	inspection protocol.ThemeInspection
 	recipe     controls.CompiledTheme
+	skin       *desktop.Skin
 }
 
 func (n *nativeMain) inspectThemeFile(request *themefiles.Request, path string, language nativeLanguage) {
@@ -128,8 +131,12 @@ func (n *nativeMain) inspectThemeFile(request *themefiles.Request, path string, 
 		defer cancel()
 		inspection, err := application.InspectThemeOwned(ctx, library.owner, path, scope)
 		preview := &nativeThemeFilePreview{request: request, path: path, inspection: inspection}
-		if err == nil && inspection.Theme.Version == 2 {
-			preview.recipe, err = readPortableTheme(inspection.Theme)
+		if err == nil && inspection.Theme.Version >= 2 {
+			var ready *nativeTheme
+			ready, err = compileDesktopTheme(&inspection.Theme)
+			if err == nil {
+				preview.recipe, preview.skin = *ready.recipe, ready.skin
+			}
 		}
 		n.update(session, func() {
 			if !n.themeFiles.Current(request, n.themeFileScope()) || !n.settingsPaneVisible("appearance") {
@@ -140,7 +147,7 @@ func (n *nativeMain) inspectThemeFile(request *themefiles.Request, path string, 
 				n.finishThemeFile(request, themefiles.Result{Notice: themefiles.ImportFailed}, language)
 				return
 			}
-			if inspection.Theme.Version == 2 {
+			if inspection.Theme.Version >= 2 {
 				n.themePreview = preview
 				n.syncNativeView()
 				return
@@ -203,11 +210,19 @@ func (n *nativeMain) drawThemeFilePreview(c *ui.Context, preview *nativeThemeFil
 	kit.Scope(c).Children(func() {
 		kit.Dialog(c, open, preview.inspection.Theme.Name, func() {
 			for _, sample := range []struct {
-				kit   controls.Kit
-				label string
-			}{{light, n.text("theme_preview_light")}, {dark, n.text("theme_preview_dark")}} {
+				kit         controls.Kit
+				mode, label string
+			}{{light, "light", n.text("theme_preview_light")}, {dark, "dark", n.text("theme_preview_dark")}} {
 				sample.kit.Scope(c).Children(func() {
-					sample.kit.Card(c).Children(func() { ui.Text(sample.label) })
+					sample.kit.Card(c).Children(func() {
+						if preview.skin != nil {
+							if scoped, err := desktop.FromSkin(*preview.skin, sample.mode, theme.Select(sample.mode), desktop.Options{}, nil); err == nil {
+								scoped.Form().Toggle(c, ui.NewSignal(true), sample.label)
+								return
+							}
+						}
+						ui.Text(sample.label)
+					})
 				})
 			}
 			ui.Row().Style(style.Gap(8)).Children(func() {

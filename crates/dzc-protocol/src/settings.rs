@@ -219,6 +219,7 @@ pub const DESKTOP_PREFERENCE_KEYS: &[&str] = &[
     "app.image",
     "app.language",
     "app.move_to_top_after_paste",
+    "app.native_themes",
     "app.ocr_enabled",
     "app.paste_method",
     "app.persistent",

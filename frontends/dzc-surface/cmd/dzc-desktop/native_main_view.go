@@ -15,7 +15,6 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (n *nativeMain) currentSurfaceOpacity() int {
@@ -99,6 +98,12 @@ func (n *nativeMain) drawWindow() {
 			waylandTint := platform.NativeWayland() && n.importedTheme == nil &&
 				(appearance.base == "mica" || appearance.base == "acrylic")
 			hasMaterial := glass || preset.SurfaceTint() != ""
+			if active := n.importedTheme; active != nil && active.skin != nil {
+				window, _ := active.skin.Window(n.mode, windowappearance.Available(appearance.base))
+				radius = window.Radius
+				border = style.Color{R: window.Border[0], G: window.Border[1], B: window.Border[2], A: window.Border[3]}
+				hasMaterial = active.skin.Material() != "opaque"
+			}
 			if glass {
 				ui.Effect(func() {
 					windowappearance.TintGlass(n.window, preset.WindowBackground(100), presentation.surface.Get().opacity)
@@ -153,6 +158,19 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				}
 				return style.BorderWidth(0)
 			}))
+		if active := n.importedTheme; active != nil && active.skin != nil {
+			if backdrop, err := active.skin.Backdrop(n.mode, windowappearance.Available(active.base)); err == nil {
+				main.MaterialFunc(func() ui.Material {
+					state := presentation.surface.Get()
+					if windowappearance.SystemGlass(active.base) && state.bitmap == nil && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+						return nil
+					}
+					current := backdrop
+					current.Opacity, current.OverImage = state.opacity, state.bitmap != nil
+					return current
+				})
+			}
+		}
 		main.Children(func() {
 			n.drawNativeContent(c, material)
 		})
@@ -160,10 +178,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 }
 
 func (n *nativeMain) mainToolbar() *patterns.Toolbar {
-	if n.importedTheme != nil {
-		return n.customStyles().Toolbar()
-	}
-	return patterns.NewToolbar(nativerecipes.Toolbar(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+	return n.desktopStyles().Toolbar()
 }
 
 func (n *nativeMain) drawNativeContent(c *ui.Context, hasSurfaceOpacity bool) {
@@ -263,11 +278,7 @@ func (n *nativeMain) nativeHeaderChrome(state nativeWindowChrome) patterns.Toolb
 }
 
 func (n *nativeMain) mainDialogs() *patterns.Dialogs {
-	if n.importedTheme != nil {
-		return n.customStyles().Dialogs()
-	}
-	base := n.themeBase()
-	return patterns.NewDialogs(nativerecipes.Dialog(base, n.mode), nativerecipes.ScrollDialog(base, n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+	return n.desktopStyles().Dialogs()
 }
 
 func (n *nativeMain) drawNativeDialogs(c *ui.Context, dialogs nativeWindowDialogs) {
@@ -420,17 +431,8 @@ type nativeHistoryCards struct {
 }
 
 func (n *nativeMain) historyCards() nativeHistoryCards {
-	keyboardFocus := func() bool { return n.list.List != nil && n.list.List.FocusVisible() }
-	if n.importedTheme != nil {
-		kit := n.customStyles()
-		return nativeHistoryCards{kit.Cards(), kit.CardCommands}
-	}
-	id, mode := n.themeBase(), n.mode
-	host := patterns.CardHost{InterfaceFont: nativeInterfaceFont(n.preferences), MonospaceFont: n.mainMonospaceFont(), SurfaceOpacity: n.controlSurfaceOpacity}
-	actions := nativerecipes.CardActions(id, mode)
-	return nativeHistoryCards{patterns.NewCards(nativerecipes.Cards(id, mode), host), func(c *ui.Context, items []patterns.ToolbarAction) *patterns.CardCommands {
-		return patterns.StyledCardCommands(c, items, &actions, host.InterfaceFont, keyboardFocus)
-	}}
+	styles := n.desktopStyles()
+	return nativeHistoryCards{styles.Cards(), styles.CardCommands}
 }
 
 func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, width func() float32) {
@@ -439,7 +441,7 @@ func (n *nativeMain) drawHistoryRows(c *ui.Context, toolbar *patterns.Toolbar, w
 	busy := ui.NewMemo(func() bool { return presentation.status.Get().busy })
 	palette := c.Theme()
 	listTheme := *palette
-	listTheme.Accent, listTheme.SurfaceHover = style.Transparent, style.Transparent
+	listTheme.Accent, listTheme.SurfaceHover, listTheme.SurfacePressed = style.Transparent, style.Transparent, style.Transparent
 	listTheme.AccentText = palette.Text
 	loadingLabel := n.text("common_loading", "Loading…")
 	loading := func() bool { presentation.history.Get(); return n.history.Reading() }

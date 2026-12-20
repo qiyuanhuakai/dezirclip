@@ -2,6 +2,22 @@
 pub const DEFAULT_BUILTIN_THEME: &str = "mica";
 pub const BUILTIN_THEMES: &[&str] = &["retro", "mica", "acrylic", "liquid-glass", "macos", "scifi"];
 
+pub fn native_builtin_bytes(theme: &str) -> Option<&'static [u8]> {
+    match theme {
+        "cove" => Some(include_bytes!("../../../../design/themes/cove.theme.json")),
+        "folio" => Some(include_bytes!("../../../../design/themes/folio.theme.json")),
+        _ => None,
+    }
+}
+
+pub fn native_builtin_base(theme: &str) -> Option<&'static str> {
+    match theme {
+        "cove" => Some("acrylic"),
+        "folio" => Some("retro"),
+        _ => None,
+    }
+}
+
 pub fn builtin_windows_backdrop(theme: &str) -> Option<&'static str> {
     match theme {
         "mica" => Some("mica"),

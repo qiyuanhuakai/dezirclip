@@ -1,4 +1,4 @@
-import { getCustomTheme, getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
+import { getThemePackage, getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
 import {
   builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection,
   type BuiltinTheme, type ThemePackage,
@@ -33,7 +33,7 @@ function appliedColorMode(root: HTMLElement): ThemeMode {
 }
 
 function applyPortableShellPaint(body: HTMLElement, custom: ThemePackage | undefined, mode: ThemeMode) {
-  const tokens = custom?.version === 2 ? custom.recipe.modes[mode].tokens : undefined;
+  const tokens = custom && custom.version !== 1 ? custom.recipe.modes[mode].tokens : undefined;
   const properties = {
     "--main-window-fill": tokens?.background,
     "--main-window-border-color": tokens?.border,
@@ -60,7 +60,7 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
     else delete root.dataset.deziroDesktopWidgets;
   }
   applyImportedThemeCss(legacy ? custom.css : null);
-  const wanted = [legacy ? "theme-custom" : custom?.version === 2 ? "theme-recipe" : `theme-${base}`];
+  const wanted = [legacy ? "theme-custom" : custom ? "theme-recipe" : `theme-${base}`];
   // Every classList write on <html>/<body> invalidates style for the whole
   // document, so converge only when the DOM is not already in the target state.
   for (const element of [root, body]) {
@@ -97,7 +97,7 @@ export const applyModeClass = (root: HTMLElement, body: HTMLElement, mode: Theme
     root.classList.add(next);
     body.classList.add(next);
     if (useMainWindowAppearance && currentTheme !== null) {
-      applyPortableShellPaint(body, getCustomTheme(currentTheme), mode);
+      applyPortableShellPaint(body, getThemePackage(currentTheme), mode);
     }
     window.dispatchEvent(new Event("dezirclip-color-mode-applied"));
   }

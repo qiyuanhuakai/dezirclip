@@ -69,7 +69,7 @@ export function createThemeFiles() {
                         if (!path || !current()) return;
                         const inspection = await ports.inspectTheme?.(path);
                         if (!current()) return;
-                        if (inspection?.theme.version === 2) {
+                        if (inspection && inspection.theme.version !== 1) {
                             const preview = inspection.theme;
                             const accepted = await new Promise<boolean>(resolve => {
                                 confirm = resolve;

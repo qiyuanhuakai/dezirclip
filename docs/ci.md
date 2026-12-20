@@ -115,13 +115,16 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 ### 更新 Deziro UI 公开依赖
 
 beta.10 使用 v0.7.1 的公开 tgz。beta.11 使用 v0.7.2 的公开 tgz 和同版本的 Native、Presets 模块。
+当前开发版使用 [v0.8.0](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.8.0) 的 React 归档和同版本的两个 Go 模块。三个标签指向 `22e73400632581b91dec0b0cdb111747fde5dde4`，可查阅 [Windows 和 Linux 消费者验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/50586738727) 与 [公开下载回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/50587289135)。
+
 先核对组件库公开发布与独立消费者的回读结果，再在产品仓库执行以下命令。
 
 ```sh
-pnpm run deps:deziro-react -- v0.7.3
+pnpm run deps:deziro-react -- v0.8.0
 pnpm install --frozen-lockfile
-go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.7.3 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.7.3
+go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.8.0 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.8.0
 go -C frontends/dzc-surface mod tidy
+go -C frontends/dzc-surface mod verify
 node --test scripts/tests/packaging-sidecars.node.mjs
 ```
 

@@ -12,9 +12,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/entryedit"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/history"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/texttransform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 func (n *nativeMain) selectedEntry() (protocol.DesktopEntry, bool) {
@@ -190,6 +190,11 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	if tint := preset.SurfaceTint(); tint != "" {
 		appearance.Tokens.Background = tint
 	}
+	if active := n.importedTheme; active != nil && active.skin != nil {
+		if w, err := active.skin.Window(n.mode, windowappearance.Available(active.base)); err == nil {
+			appearance.Tokens.Background = windowFillHex(w)
+		}
+	}
 	if font := nativeInterfaceFont(n.preferences); font != "" {
 		appearance.Tokens.FontFamilies = []string{font}
 	}
@@ -338,20 +343,11 @@ func (n *nativeMain) entryMenu(c *ui.Context, card ui.Element, row protocol.Desk
 		}
 		return n.entryMenuActions(row, generation, card.Bounds())
 	}
-	if n.importedTheme == nil {
-		controls.AttachStyledContextMenu(c, card, menu.open, controls.ContextMenuOptions{
-			Appearance: func() theme.ContextMenuAppearance {
-				return nativerecipes.ContextMenu(n.themeBase(), n.mode)
-			},
-			InterfaceFont: nativeInterfaceFont(n.preferences), SurfaceOpacity: n.controlSurfaceOpacity,
-		}, actions)
-		return
-	}
 	if scoped := n.portableThemeKit(); scoped != nil {
 		scoped.AttachContextMenu(c, card, menu.open, actions)
 		return
 	}
-	n.customStyles().AttachContextMenu(c, card, menu.open, actions)
+	n.desktopStyles().AttachContextMenu(c, card, menu.open, actions)
 }
 
 func (n *nativeMain) entryMenuActions(row protocol.DesktopEntry, generation uint64, bounds ui.Rect) []controls.ContextAction {

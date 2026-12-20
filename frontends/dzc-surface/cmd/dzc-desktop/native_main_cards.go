@@ -332,6 +332,11 @@ func (n *nativeMain) cardTagColor(name string) style.Color {
 	if custom, err := hex.DecodeString(strings.TrimPrefix(n.cardTagColors[name], "#")); err == nil && len(custom) == 3 {
 		return style.RGB(custom[0], custom[1], custom[2])
 	}
+	if active := n.importedTheme; active != nil && active.skin != nil {
+		// Only auto-assigned tags use a wash. Explicit user colors keep their hue.
+		surface := style.Hex(n.preset().Tokens().Panel)
+		return surface.Mix(nativeTagColor(name, false), .18)
+	}
 	return nativeTagColor(name, n.themeBase() == "retro")
 }
 

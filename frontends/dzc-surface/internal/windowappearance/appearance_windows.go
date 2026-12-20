@@ -33,6 +33,18 @@ func legacyAcrylic(hwnd windows.HWND, enabled, dark bool) error {
 	return nil
 }
 
+// Available reports whether this shell has a native compositor implementation.
+func Available(theme string) bool {
+	build := windows.RtlGetVersion().BuildNumber
+	switch model.BuiltinWindowsBackdrop(theme) {
+	case "mica":
+		return build >= 22000
+	case "acrylic":
+		return build >= 17763
+	}
+	return false
+}
+
 func Apply(w *mygo.Window, theme, mode string, border bool) error {
 	return apply(w, model.BuiltinWindowsBackdrop(theme), mode, border, true)
 }

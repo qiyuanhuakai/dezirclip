@@ -389,8 +389,8 @@ func (n *nativeMain) configured(settings map[string]string) {
 	previous := n.preferences
 	oldBase := n.themeBase()
 	if previous == nil || themeName != n.theme || settings["app.custom_themes"] != previous["app.custom_themes"] ||
-		settings["app.portable_themes"] != previous["app.portable_themes"] {
-		n.configureThemes(themeName, settings["app.custom_themes"], settings["app.portable_themes"])
+		settings["app.portable_themes"] != previous["app.portable_themes"] || settings["app.native_themes"] != previous["app.native_themes"] {
+		n.configureThemes(themeName, settings["app.custom_themes"], settings["app.portable_themes"], settings["app.native_themes"])
 	}
 	modeChanged := mode != n.mode
 	border := settings["app.show_app_border"] != "false"

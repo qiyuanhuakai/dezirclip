@@ -1856,6 +1856,8 @@ pub struct DesktopThemePackage {
     pub description: Option<String>,
     pub css: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<serde_json::Value>,
 }
 

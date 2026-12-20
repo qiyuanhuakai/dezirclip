@@ -16,7 +16,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preview"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 type nativeEmojiPanel struct {
@@ -116,10 +115,7 @@ func (n *nativeMain) saveEmojiTab(panel *nativeEmojiPanel) {
 }
 
 func (n *nativeMain) mainCharacters() *patterns.Characters {
-	if n.importedTheme != nil {
-		return n.customStyles().Characters()
-	}
-	return patterns.NewCharacters(nativerecipes.Characters(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
+	return n.desktopStyles().Characters()
 }
 
 func (n *nativeMain) emojiView(c *ui.Context, kit *patterns.Characters, toolbar *patterns.Toolbar) {

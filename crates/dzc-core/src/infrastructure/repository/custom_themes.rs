@@ -3,9 +3,14 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 const LEGACY_LIBRARY_KEY: &str = "app.custom_themes";
 const PORTABLE_LIBRARY_KEY: &str = "app.portable_themes";
+const NATIVE_LIBRARY_KEY: &str = "app.native_themes";
 
 fn library_key(version: u32) -> &'static str {
-    if version == 1 { LEGACY_LIBRARY_KEY } else { PORTABLE_LIBRARY_KEY }
+    match version {
+        1 => LEGACY_LIBRARY_KEY,
+        2 => PORTABLE_LIBRARY_KEY,
+        _ => NATIVE_LIBRARY_KEY,
+    }
 }
 
 impl super::clipboard_repo::SqliteClipboardRepository {
@@ -35,7 +40,8 @@ pub fn load(conn: &Connection) -> Result<Vec<ThemePackage>, String> {
     };
     let legacy = read(LEGACY_LIBRARY_KEY)?;
     let portable = read(PORTABLE_LIBRARY_KEY)?;
-    parse_theme_libraries(legacy.as_deref(), portable.as_deref())
+    let native = read(NATIVE_LIBRARY_KEY)?;
+    parse_theme_libraries([legacy.as_deref(), portable.as_deref(), native.as_deref()])
 }
 
 fn save(conn: &Connection, themes: &[ThemePackage], version: u32) -> Result<(), String> {
@@ -120,9 +126,49 @@ mod tests {
             css:
                 ":root.light-mode{--dc-accent:#123456}.dark-mode .dc-tag-entry{border-radius:12px}"
                     .into(),
+            native: None,
             recipe: None,
         }
     }
+    #[test]
+    fn native_theme_library_is_separate_and_ids_are_unique_across_versions() {
+        use crate::domain::theme::{native_builtin_bytes, tests::portable_sample};
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);")
+            .unwrap();
+        let legacy = sample();
+        let mut portable = portable_sample();
+        let native = ThemePackage::parse(native_builtin_bytes("cove").unwrap()).unwrap();
+        upsert(&mut conn, legacy.clone(), false).unwrap();
+        upsert(&mut conn, portable.clone(), false).unwrap();
+        let read = |c: &Connection, key: &str| -> String {
+            c.query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
+            .unwrap()
+        };
+        let old = read(&conn, LEGACY_LIBRARY_KEY);
+        let previous = read(&conn, PORTABLE_LIBRARY_KEY);
+        let expected = vec![legacy.clone(), portable.clone(), native.clone()];
+        assert_eq!(upsert(&mut conn, native.clone(), false).unwrap(), expected);
+        assert_eq!(load(&conn).unwrap(), expected);
+        assert_eq!(read(&conn, LEGACY_LIBRARY_KEY), old);
+        assert_eq!(read(&conn, PORTABLE_LIBRARY_KEY), previous);
+        portable.id = native.id.clone();
+        assert!(upsert(&mut conn, portable.clone(), false).is_err());
+        assert_eq!(load(&conn).unwrap(), expected);
+        upsert(&mut conn, portable, true).unwrap();
+        assert_eq!(read(&conn, NATIVE_LIBRARY_KEY), "[]");
+        upsert(&mut conn, native, true).unwrap();
+        assert_eq!(load(&conn).unwrap(), expected);
+        conn.execute("INSERT INTO settings VALUES('app.theme','cove')", [])
+            .unwrap();
+        assert!(!remove(&mut conn, "cove").unwrap().1);
+        assert_eq!(read(&conn, "app.theme"), "cove");
+        assert_eq!(read(&conn, LEGACY_LIBRARY_KEY), old);
+        assert_eq!(read(&conn, PORTABLE_LIBRARY_KEY), previous);
+    }
+
     #[test]
     fn portable_import_and_removal_preserve_the_old_reader_bytes() {
         let mut conn = Connection::open_in_memory().unwrap();

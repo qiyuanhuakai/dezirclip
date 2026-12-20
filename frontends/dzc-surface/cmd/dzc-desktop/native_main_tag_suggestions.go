@@ -9,8 +9,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/taglibrary"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
-	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 type clipboardSearchBindings struct {
@@ -79,19 +77,7 @@ func (n *nativeMain) bindClipboardSearch(c *ui.Context) controls.SearchFieldOpti
 		}
 	})
 	label := n.text("search_placeholder", "Search clipboard…")
-	var render tagSuggestionRenderer
-	if n.importedTheme != nil {
-		render = n.customStyles().TagSuggestions
-	} else {
-		render = func(c *ui.Context, input ui.Element, open *ui.Signal[bool], options controls.SearchSuggestionsOptions) {
-			controls.StyledTagSuggestions(c, input, open, options, controls.TagSuggestionsStyle{
-				Appearance: func() theme.TagSuggestionsAppearance {
-					return nativerecipes.TagSuggestions(n.themeBase(), n.mode)
-				},
-				InterfaceFont: nativeInterfaceFont(n.preferences), SurfaceOpacity: n.controlSurfaceOpacity,
-			})
-		}
-	}
+	render := n.desktopStyles().TagSuggestions
 	return controls.SearchFieldOptions{
 		Label: label, Placeholder: label, Focus: bindings.focus,
 		OnEdit: n.clipboardQueryEdited, OnKey: n.searchKey, OnFocus: n.clipboardQueryFocus,
@@ -107,7 +93,7 @@ func (n *nativeMain) drawClipboardSearch(c *ui.Context, toolbar *patterns.Toolba
 		{ID: "code", Label: n.text("type_code")}, {ID: "video", Label: n.text("type_video")},
 		{ID: "rich_text", Label: n.text("type_rich_text")},
 	}
-	if n.importedTheme != nil && n.importedTheme.recipe != nil {
+	if n.importedTheme != nil && n.importedTheme.recipe != nil && n.importedTheme.skin == nil {
 		if kit, ok := n.builtinRecipeKit(); ok {
 			kit = kit.WithInterfaceFont(nativeInterfaceFont(n.preferences))
 			options.Popup = func(input ui.Element) { n.tagSuggestionsView(c, input, kit.SearchSuggestions) }

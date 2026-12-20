@@ -6,9 +6,14 @@ pub const MAX_CUSTOM_THEMES: usize = 32;
 pub const MAX_CSS_DEPTH: usize = 128;
 #[path = "builtin_themes.rs"]
 mod builtin_themes;
+#[path = "native_theme.rs"]
+pub mod native;
 #[path = "theme_recipe.rs"]
 mod portable_recipe;
-pub use builtin_themes::{BUILTIN_THEMES, DEFAULT_BUILTIN_THEME, builtin_windows_backdrop};
+pub use builtin_themes::{
+    BUILTIN_THEMES, DEFAULT_BUILTIN_THEME, builtin_windows_backdrop, native_builtin_base,
+    native_builtin_bytes,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -21,7 +26,10 @@ pub struct ThemePackage {
     pub author: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default)]
     pub base: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<native::NativeTheme>,
     #[serde(default)]
     pub css: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -227,7 +235,7 @@ impl ThemePackage {
     }
 
     pub fn validate(&mut self) -> Result<(), String> {
-        if self.format != "dezirclip-theme" || !matches!(self.version, 1 | 2) {
+        if self.format != "dezirclip-theme" || !matches!(self.version, 1..=3) {
             return Err("unsupported theme format or version".into());
         }
         if !valid_theme_id(&self.id) {
@@ -251,12 +259,26 @@ impl ThemePackage {
         if let Some(description) = &self.description {
             check_label(description, 240, "description")?;
         }
-        if !BUILTIN_THEMES.contains(&self.base.as_str()) {
+        if self.version == 3 {
+            let native = self.native.as_ref().ok_or("v3 requires native.material")?;
+            let fallback = native.material.shell();
+            if !self.base.is_empty() && self.base != fallback {
+                return Err("v3 derives its shell from native.material, omit base".into());
+            }
+            self.base = fallback.into();
+        } else if self.native.is_some() {
+            return Err("native controls require theme version 3".into());
+        } else if !BUILTIN_THEMES.contains(&self.base.as_str()) {
             return Err("unknown base theme".into());
         }
         match (self.version, &self.recipe) {
             (1, None) => validate_theme_css(&self.css)?,
-            (2, Some(recipe)) if self.css.is_empty() => portable_recipe::validate_portable_recipe(recipe)?,
+            (2 | 3, Some(recipe)) if self.css.is_empty() => {
+                portable_recipe::validate_portable_recipe(recipe)?;
+                if let Some(native) = &self.native {
+                    native.validate(recipe)?;
+                }
+            }
             _ => return Err("theme must contain either legacy CSS or a portable recipe".into()),
         }
         if serde_json::to_vec(self)
@@ -270,16 +292,29 @@ impl ThemePackage {
     }
 
     pub fn export_bytes(&self) -> Result<Vec<u8>, String> {
-        let pretty = serde_json::to_vec_pretty(self).map_err(|error| error.to_string())?;
+        // V3 authors never need to know the derived V2 shell or legacy CSS field.
+        if self.version != 3 {
+            return export_bounded(self);
+        }
+        let mut document = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        if let Some(object) = document.as_object_mut() {
+            object.remove("base");
+            object.remove("css");
+        }
+        export_bounded(&document)
+    }
+}
+
+fn export_bounded(document: &impl Serialize) -> Result<Vec<u8>, String> {
+        let pretty = serde_json::to_vec_pretty(document).map_err(|error| error.to_string())?;
         if pretty.len() <= MAX_THEME_BYTES {
             return Ok(pretty);
         }
-        let compact = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        let compact = serde_json::to_vec(document).map_err(|error| error.to_string())?;
         if compact.len() > MAX_THEME_BYTES {
             return Err("theme file exceeds 256 KiB".into());
         }
         Ok(compact)
-    }
 }
 
 pub fn parse_theme_library(raw: Option<&str>) -> Result<Vec<ThemePackage>, String> {
@@ -302,21 +337,25 @@ pub fn parse_theme_library(raw: Option<&str>) -> Result<Vec<ThemePackage>, Strin
     Ok(themes)
 }
 
-pub(crate) fn parse_theme_libraries(legacy: Option<&str>, portable: Option<&str>) -> Result<Vec<ThemePackage>, String> {
-    let mut legacy = parse_theme_library(legacy)?;
-    let portable = parse_theme_library(portable)?;
-    if legacy.iter().any(|theme| theme.version != 1) || portable.iter().any(|theme| theme.version != 2) {
-        return Err("theme is in the wrong library".into());
+pub(crate) fn parse_theme_libraries(raw: [Option<&str>; 3]) -> Result<Vec<ThemePackage>, String> {
+    let mut themes = Vec::new();
+    let mut ids = std::collections::HashSet::new();
+    for (i, source) in raw.into_iter().enumerate() {
+        let entries = parse_theme_library(source)?;
+        if themes.len() + entries.len() > MAX_CUSTOM_THEMES {
+            return Err("theme library exceeds 32 themes".into());
+        }
+        for entry in entries {
+            if entry.version as usize != i + 1 {
+                return Err("theme is in the wrong library".into());
+            }
+            if !ids.insert(entry.id.clone()) {
+                return Err("duplicate theme id in library".into());
+            }
+            themes.push(entry);
+        }
     }
-    if legacy.len() + portable.len() > MAX_CUSTOM_THEMES {
-        return Err("theme library exceeds 32 themes".into());
-    }
-    let ids: std::collections::HashSet<_> = legacy.iter().map(|theme| theme.id.as_str()).collect();
-    if portable.iter().any(|theme| ids.contains(theme.id.as_str())) {
-        return Err("duplicate theme id in library".into());
-    }
-    legacy.extend(portable);
-    Ok(legacy)
+    Ok(themes)
 }
 
 #[cfg(test)]
@@ -332,6 +371,7 @@ pub(crate) mod tests {
             description: None,
             base: "mica".into(),
             css: ":root.light-mode{--dc-accent:#156c44}.dark-mode .dc-tag-grid{grid-template-columns:1fr 1fr}".into(),
+            native: None,
             recipe: None,
         }
     }
@@ -362,6 +402,83 @@ pub(crate) mod tests {
         }));
         theme.validate().unwrap();
         theme
+    }
+
+    #[test]
+    fn native_themes_round_trip_without_a_preset_or_css() {
+        for (id, shell) in [("cove", "acrylic"), ("folio", "retro")] {
+            let bytes = native_builtin_bytes(id).unwrap();
+            let theme = ThemePackage::parse(bytes).unwrap();
+            assert_eq!(theme.id, id);
+            assert_eq!(theme.base, shell);
+            assert_eq!(theme.native.as_ref().unwrap().extends, None);
+            assert_eq!(native_builtin_base(id), Some(shell));
+            let exported = theme.export_bytes().unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
+            assert!(json.get("base").is_none() && json.get("css").is_none());
+            assert_eq!(ThemePackage::parse(&exported).unwrap(), theme);
+            let wire = serde_json::to_vec(&theme).unwrap();
+            assert_eq!(ThemePackage::parse(&wire).unwrap(), theme);
+        }
+        assert!(native_builtin_bytes("custom:cove").is_none());
+    }
+
+    #[test]
+    fn native_appearance_rejects_unsupported_actions_and_unbounded_effects() {
+        use serde_json::json;
+        let mut doc: serde_json::Value =
+            serde_json::from_slice(native_builtin_bytes("cove").unwrap()).unwrap();
+        let valid = |doc: &serde_json::Value| {
+            ThemePackage::parse(&serde_json::to_vec(doc).unwrap()).is_ok()
+        };
+        doc["native"] = json!({"material":"blur", "extends":"scifi"});
+        assert!(valid(&doc));
+        for native in [
+            json!({}),
+            json!({"material":"url"}),
+            json!({"material":"blur", "extends":"custom:other"}),
+            json!({"material":"blur", "controls":{"action":"delete"}}),
+            json!({"material":"blur", "controls":{"search":"script"}}),
+            json!({"material":"mica", "transitionMs":501}),
+            json!({"material":"mica", "file":"../image.png"}),
+            json!({"material":"opaque", "script":"run"}),
+        ] {
+            doc["native"] = native;
+            assert!(!valid(&doc));
+        }
+        let edge =
+            json!({"target":"card","paint":{"type":"stroke","widths":[0,0,0,3],"color":"accent"}});
+        let shadow = json!({"target":"toolbar","paint":{"type":"shadow","color":"text","x":1,"y":2,"blur":3}});
+        doc["native"] = json!({"material":"opaque","layers":[edge,shadow]});
+        assert!(valid(&doc));
+        for layers in [
+            vec![edge.clone(); 33],
+            vec![shadow; 5],
+            vec![json!({"target":"card","paint":{"type":"corners","radii":[0,0,1,65]}})],
+            vec![
+                json!({"target":"card","paint":{"type":"stroke","widths":[-1,0,0,0],"color":"text"}}),
+            ],
+            vec![json!({"target":"search","state":"hover","paint":edge["paint"]})],
+            vec![
+                json!({"target":"toolbar","paint":{"type":"shadow","color":"text","blur":33,"x":0,"y":0}}),
+            ],
+        ] {
+            doc["native"]["layers"] = json!(layers);
+            assert!(!valid(&doc));
+        }
+        doc["native"]["layers"] = json!([edge]);
+        doc["native"]["layers"][0]["paint"]["color"] = json!("lightOnly");
+        doc["recipe"]["modes"]["light"]["colors"]["lightOnly"] = json!("#efffff");
+        assert!(!valid(&doc));
+        doc["native"] = json!({"material":"opaque"});
+        doc["base"] = json!("mica");
+        assert!(!valid(&doc));
+        doc["base"] = json!("retro");
+        doc["css"] = json!("body{color:red}");
+        assert!(!valid(&doc));
+        doc["css"] = json!("");
+        doc["version"] = json!(2);
+        assert!(!valid(&doc));
     }
 
     #[test]

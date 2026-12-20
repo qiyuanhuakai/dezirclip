@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { preview } from "vite";
+
+const themeCatalog = JSON.parse(readFileSync(new URL("../../design/themes.json", import.meta.url), "utf8"));
+const desktopThemes = [...themeCatalog.themes, ...themeCatalog.nativeThemes].map(({ id }) => id);
 
 const server = await preview({
   configFile: false,
@@ -587,6 +590,7 @@ try {
               "app.custom_background": appearanceFixture.background,
               "app.custom_themes": JSON.stringify(appearanceFixture.files.filter(theme => theme.version === 1)),
               "app.portable_themes": JSON.stringify(appearanceFixture.files.filter(theme => theme.version === 2)),
+              "app.native_themes": JSON.stringify(appearanceFixture.files.filter(theme => theme.version === 3)),
             } : {}),
             ...(pagedHistory ? { "app.show_scroll_top_button": "true" } : {}),
             "app.privacy_session_hotkey": privacyShortcut,
@@ -1892,7 +1896,7 @@ try {
   }), true);
   await page.evaluate(() => window.__dezirclipSmokePrivacySession(false));
   await quickPrivacy.waitFor({ state: "detached" });
-  for (const theme of ["mica", "acrylic", "macos", "liquid-glass", "retro", "scifi"]) {
+  for (const theme of desktopThemes) {
     for (const mode of ["light", "dark"]) {
       await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
       await page.locator(`.quick-paste-theme[data-deziro-theme="${theme}"][data-mode="${mode}"]`).waitFor();
@@ -1939,7 +1943,7 @@ try {
   await page.waitForFunction(() => document.body.classList.contains("theme-custom"));
   assert.equal(await preset.count(), 0);
   assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(12, 34, 56)");
-  console.log("Verified the isolated Quick Paste document in both modes of all six themes and the imported CSS route");
+  console.log("Verified the isolated Quick Paste document in both modes of every built-in theme and the imported CSS route");
   const diagnosticURL = new URL(page.url());
   diagnosticURL.search = "?os=wayland-no-data-control&defer-import";
   await page.goto(diagnosticURL.href);
@@ -2534,7 +2538,7 @@ try {
     await page.evaluate(([theme, mode]) => window.__dezirclipSmokeRegionTheme(theme, mode), [theme, mode]);
     await page.locator(`[data-deziro-theme="${theme}"][data-mode="${mode}"]`).waitFor({ state: "attached" });
   };
-  for (const theme of ["mica", "acrylic", "macos", "retro", "scifi", "liquid-glass"]) {
+  for (const theme of desktopThemes) {
     await switchRegionTheme(theme, "light");
     await switchRegionTheme(theme, "dark");
   }
@@ -2570,7 +2574,7 @@ try {
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => window.__dezirclipSmokeRegion.park.length === 1);
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeRegion.crop), []);
-  console.log("Verified region selection across six local themes and the custom CSS compatibility route");
+  console.log("Verified region selection across all built-in themes and the custom CSS compatibility route");
 
   const mainControlsURL = new URL(server.resolvedUrls.local[0]);
   mainControlsURL.searchParams.set("main-controls", "1");
@@ -3273,7 +3277,25 @@ try {
   await importTheme.waitFor();
   assert.equal(await legacyHistoryStylesLoaded(), false);
   assert.equal(await builtins.getByRole("button", { pressed: true }).count(), 1);
-  assert.equal(await builtins.locator(".deziro-button").count(), 6);
+  assert.equal(await builtins.locator(".deziro-button").count(), desktopThemes.length);
+  for (const { id } of themeCatalog.nativeThemes) {
+    const choice = builtins.getByRole("button").nth(desktopThemes.indexOf(id));
+    await choice.click();
+    await page.waitForFunction(value => window.__dezirclipSmokeAppearanceFiles.theme === value, id);
+    await themeManager.getByText(/Use MyGo Native/).waitFor();
+    assert.equal(await choice.getAttribute("aria-pressed"), "true");
+    const builtInDocument = JSON.parse(readFileSync(new URL(`../../design/themes/${id}.theme.json`, import.meta.url), "utf8"));
+    await page.waitForFunction(paint => window.document.body.classList.contains("theme-recipe") &&
+      window.document.body.style.getPropertyValue("--main-window-fill") === paint, builtInDocument.recipe.modes.dark.tokens.background);
+    assert.equal(await legacyHistoryStylesLoaded(), false);
+  }
+  assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls),
+    themeCatalog.nativeThemes.map(({ id }) => ({ action: "save", key: "app.theme", value: id })));
+  console.log("Verified native themes are selectable and save independently in the portable renderer");
+  await page.reload();
+  await settings.click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
+  await importTheme.waitFor();
   await page.evaluate(() => { window.__dezirclipSmokeAppearanceFiles.hideOnPick = true; });
   await importTheme.press("Enter");
   await page.waitForFunction(() => window.__dezirclipSmokeAppearanceFiles.revealInvalidations > 0);
@@ -3291,7 +3313,7 @@ try {
   await importTheme.press("Space");
   await page.waitForFunction(() => typeof window.__dezirclipSmokeAppearanceFiles.importPending === "function");
   assert.equal(await themeManager.getAttribute("aria-busy"), "true");
-  assert.equal(await builtins.getByRole("button").count(), 6);
+  assert.equal(await builtins.getByRole("button").count(), desktopThemes.length);
   assert.equal(await builtins.locator("button:enabled").count(), 0);
   await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.importPending());
   const importedChoice = themeManager.getByRole("group", { name: "Imported themes" }).getByRole("button", { name: "Orchard Paper" });

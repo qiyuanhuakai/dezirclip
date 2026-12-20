@@ -8,5 +8,9 @@
     {"id": "liquid-glass", "labelKey": "theme_liquid_glass", "recipeEntry": "recipes/liquid-glass.json", "customBackground": true},
     {"id": "macos", "labelKey": "theme_macos", "recipeEntry": "recipes/macos.json"},
     {"id": "scifi", "labelKey": "theme_scifi", "recipeEntry": "recipes/scifi.json"}
+  ],
+  "nativeThemes": [
+    {"id": "cove", "labelKey": "theme_cove"},
+    {"id": "folio", "labelKey": "theme_folio"}
   ]
 }

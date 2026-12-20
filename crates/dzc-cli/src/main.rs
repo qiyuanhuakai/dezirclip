@@ -95,7 +95,7 @@ enum Commands {
     Tui(BrowseCliArgs),
     /// Serve bounded, read-only local history tools over MCP stdio.
     Mcp { #[arg(long)] host:bool },
-    /// Validate an importable local CSS theme without opening history or applying it.
+    /// Create, validate or compile a local theme without opening history or applying it.
     Theme(ThemeCliArgs),
     /// Print Bash Ctrl-G integration for loading with eval.
     Bash,
@@ -174,41 +174,8 @@ struct ShellInstallArgs {
     install: Option<PathBuf>,
 }
 
-#[derive(Args)]
-struct ThemeCliArgs {
-    #[command(subcommand)]
-    command: ThemeCommand,
-}
-
-#[derive(Subcommand)]
-enum ThemeCommand {
-    /// Check the package and reject CSS that references external resources.
-    Validate {
-        path: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
-}
-
-fn run_theme(args: ThemeCliArgs) -> Result<(), String> {
-    use dzc_core::domain::theme::{ThemePackage, MAX_THEME_BYTES};
-    match args.command {
-        ThemeCommand::Validate { path, json } => {
-            let bytes = dzc_core::filesystem::read_bounded_regular(&path, MAX_THEME_BYTES)
-                .map_err(|error| error.to_string())?;
-            let theme = ThemePackage::parse(&bytes)?;
-            if json {
-                println!("{}", serde_json::json!({
-                    "valid": true, "id": theme.id, "name": theme.name,
-                    "base": theme.base, "bytes": bytes.len()
-                }));
-            } else {
-                println!("Valid DezirClip CSS theme: {}", theme.id);
-            }
-            Ok(())
-        }
-    }
-}
+mod theme;
+use theme::{ThemeCliArgs, run_theme};
 
 #[derive(Args)]
 #[command(allow_negative_numbers = true)]

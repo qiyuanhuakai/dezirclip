@@ -6,7 +6,7 @@ import mica from "@deziro/ui-react/recipes/mica.json";
 import retro from "@deziro/ui-react/recipes/retro.json";
 import sciFi from "@deziro/ui-react/recipes/scifi.json";
 import { DEFAULT_BUILTIN_THEME, isBuiltinTheme, type BuiltinTheme } from "./themePackage";
-import { getCustomTheme } from "./themeCatalog";
+import { getThemePackage } from "./themeCatalog";
 import type { ThemeMode } from "./themePreference";
 
 const recipes = { acrylic, macos: flatWhite, "liquid-glass": liquidGlass, mica, retro, scifi: sciFi };
@@ -16,15 +16,15 @@ export function builtinThemeRecipe(id: BuiltinTheme, mode: ThemeMode): ResolvedT
 }
 
 export function portableThemeRecipe(selection: string, mode: ThemeMode): ResolvedTheme | undefined {
-  const custom = getCustomTheme(selection);
-  return custom?.version === 2 ? custom.recipe.modes[mode] : undefined;
+  const custom = getThemePackage(selection);
+  return custom && custom.version !== 1 ? custom.recipe.modes[mode] : undefined;
 }
 
 export function selectedThemeRecipe(selection: string, mode: ThemeMode): ResolvedTheme | undefined {
   if (isBuiltinTheme(selection)) return builtinThemeRecipe(selection, mode);
-  const custom = getCustomTheme(selection);
+  const custom = getThemePackage(selection);
   // Keep the saved ID while the catalog is loading. Only confirmed CSS
   // documents need the compatibility renderer.
   if (!custom) return builtinThemeRecipe(DEFAULT_BUILTIN_THEME, mode);
-  return custom.version === 2 ? custom.recipe.modes[mode] : undefined;
+  return custom && custom.version !== 1 ? custom.recipe.modes[mode] : undefined;
 }

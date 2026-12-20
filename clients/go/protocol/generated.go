@@ -1291,6 +1291,7 @@ type DesktopThemePackage struct {
     Author *string `json:"author,omitempty"`
     Description *string `json:"description,omitempty"`
     Css string `json:"css"`
+    Native *json.RawMessage `json:"native,omitempty"`
     Recipe *json.RawMessage `json:"recipe,omitempty"`
 }
 

@@ -4,12 +4,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
+	"sync"
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 const maxImportedThemes = 32
@@ -18,42 +23,89 @@ type nativeTheme struct {
 	base        string
 	light, dark presets.Preset
 	recipe      *controls.CompiledTheme
+	skin        *desktop.Skin
 }
 
-func (n *nativeMain) configureThemes(selection, legacy, portable string) {
-	previous := n.findImportedTheme(n.theme)
-	if legacy != n.preferences["app.custom_themes"] || portable != n.preferences["app.portable_themes"] {
-		n.importedThemes = importedThemeCatalog(legacy, portable)
-	} else if selection == n.theme {
-		return
-	}
-	entry := n.findImportedTheme(selection)
-	if entry == nil {
-		n.importedTheme = nil
-		return
-	}
-	if n.importedTheme != nil && previous != nil && previous.Base == entry.Base && sameThemePaint(previous, entry) {
-		return
-	}
-	if entry.Version == 2 {
-		compiled, err := readPortableTheme(*entry)
-		if err != nil {
-			n.importedTheme = nil
-			return
+// Bundled and user-provided native packages use exactly the same compiler.
+// Keep their namespaces distinct so a user can edit a bundled copy.
+var bundledSkins = sync.OnceValue(func() map[string]*protocol.DesktopThemePackage {
+	result := make(map[string]*protocol.DesktopThemePackage)
+	for _, choice := range model.BuiltinThemes() {
+		raw := model.NativeBuiltinPackage(choice.ID)
+		if raw == "" {
+			continue
 		}
-		light, _ := compiled.Kit("light")
-		dark, _ := compiled.Kit("dark")
-		n.importedTheme = &nativeTheme{base: entry.Base, recipe: &compiled,
-			light: presets.Portable(entry.Base, "light", light), dark: presets.Portable(entry.Base, "dark", dark)}
-		return
+		var entry protocol.DesktopThemePackage
+		if json.Unmarshal([]byte(raw), &entry) == nil && entry.Version == 3 && entry.Id == choice.ID {
+			result[choice.ID] = &entry
+		}
 	}
-	n.importedTheme = &nativeTheme{base: entry.Base, light: importedPreset(entry, "light"), dark: importedPreset(entry, "dark")}
+	return result
+})
+
+func resolveThemePackage(catalog []protocol.DesktopThemePackage, selection string) *protocol.DesktopThemePackage {
+	if builtin := bundledSkins()[selection]; builtin != nil {
+		return builtin
+	}
+	return selectedImportedTheme(catalog, selection)
 }
 
-func importedThemeCatalog(legacy, portable string) []protocol.DesktopThemePackage {
+func compileDesktopTheme(entry *protocol.DesktopThemePackage) (*nativeTheme, error) {
+	if entry == nil {
+		return nil, nil
+	}
+	if entry.Version == 1 {
+		return &nativeTheme{base: entry.Base, light: importedPreset(entry, "light"), dark: importedPreset(entry, "dark")}, nil
+	}
+	compiled, err := readPortableTheme(*entry)
+	if err != nil {
+		return nil, err
+	}
+	t := &nativeTheme{base: entry.Base, recipe: &compiled}
+	if entry.Version == 3 {
+		if entry.Native == nil {
+			return nil, fmt.Errorf("theme %q has no native skin", entry.Id)
+		}
+		skin, err := desktop.CompileSkin(compiled, *entry.Native, nativerecipes.Geometry)
+		if err != nil {
+			return nil, err
+		}
+		t.skin = &skin
+	} else if entry.Version != 2 || entry.Native != nil {
+		return nil, fmt.Errorf("unsupported theme version for %q", entry.Id)
+	}
+	light, _ := compiled.Kit("light")
+	dark, _ := compiled.Kit("dark")
+	t.light, t.dark = presets.Portable(entry.Base, "light", light), presets.Portable(entry.Base, "dark", dark)
+	return t, nil
+}
+
+func (n *nativeMain) configureThemes(selection, legacy, portable string, native ...string) {
+	previous := resolveThemePackage(n.importedThemes, n.theme)
+	raw := ""
+	if len(native) > 0 {
+		raw = native[0]
+	}
+	if legacy != n.preferences["app.custom_themes"] || portable != n.preferences["app.portable_themes"] || raw != n.preferences["app.native_themes"] {
+		n.importedThemes = importedThemeCatalog(legacy, portable, raw)
+	} else if selection == n.theme && (n.importedTheme != nil || bundledSkins()[selection] == nil) {
+		return
+	}
+	entry := resolveThemePackage(n.importedThemes, selection)
+	if n.importedTheme != nil && previous != nil && entry != nil && previous.Base == entry.Base && sameThemePaint(previous, entry) {
+		return
+	}
+	active, err := compileDesktopTheme(entry)
+	if err != nil {
+		log.Printf("Native theme unavailable, using the default preset: %v", err)
+	}
+	n.importedTheme = active
+}
+
+func importedThemeCatalog(catalogs ...string) []protocol.DesktopThemePackage {
 	var imported []protocol.DesktopThemePackage
 	seen := make(map[string]bool)
-	for i, catalog := range []string{legacy, portable} {
+	for i, catalog := range catalogs {
 		if catalog == "" {
 			continue
 		}
@@ -63,7 +115,7 @@ func importedThemeCatalog(legacy, portable string) []protocol.DesktopThemePackag
 		}
 		for _, entry := range entries {
 			if entry.Format == "dezirclip-theme" && entry.Version == uint32(i+1) &&
-				(entry.Version == 1 || entry.Recipe != nil) && entry.Id != "" && entry.Name != "" && !seen[entry.Id] {
+				(entry.Version == 1 || entry.Recipe != nil) && (entry.Version == 3) == (entry.Native != nil) && entry.Id != "" && entry.Name != "" && !seen[entry.Id] {
 				seen[entry.Id] = true
 				imported = append(imported, entry)
 			}
@@ -93,10 +145,14 @@ func (n *nativeMain) themeBase() string {
 	if n.importedTheme != nil {
 		return n.importedTheme.base
 	}
-	if n.theme == "" || strings.HasPrefix(n.theme, "custom:") {
-		return "mica"
+	if n.theme == "" || n.themeUnavailable() {
+		return model.DefaultBuiltinTheme
 	}
 	return n.theme
+}
+
+func (n *nativeMain) themeUnavailable() bool {
+	return n.importedTheme == nil && (strings.HasPrefix(n.theme, "custom:") || bundledSkins()[n.theme] != nil)
 }
 
 type nativeBuiltinRecipe struct {
@@ -172,10 +228,13 @@ func sameThemePaint(old, next *protocol.DesktopThemePackage) bool {
 	if old.Version != next.Version || old.Css != next.Css || (old.Recipe == nil) != (next.Recipe == nil) {
 		return false
 	}
+	if (old.Native == nil) != (next.Native == nil) || old.Native != nil && !bytes.Equal(*old.Native, *next.Native) {
+		return false
+	}
 	return old.Recipe == nil || bytes.Equal(*old.Recipe, *next.Recipe)
 }
 
-// Only v1 stores user CSS. V2 always projects a validated recipe directly.
+// Only V1 stores user CSS. V2 and V3 share the validated portable palette.
 func importedPreset(entry *protocol.DesktopThemePackage, mode string) presets.Preset {
 	if entry.Version == 1 {
 		return presets.Imported(entry.Base, mode, entry.Css)

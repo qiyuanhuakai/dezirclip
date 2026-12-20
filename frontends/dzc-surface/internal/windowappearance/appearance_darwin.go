@@ -9,6 +9,11 @@ func SystemGlass(theme string) bool {
 	return theme == "liquid-glass" && objc.GetClass("NSGlassEffectView") != 0
 }
 
+// Available reports whether this shell has a native compositor implementation.
+func Available(theme string) bool {
+	return theme == "mica" || theme == "acrylic" || theme == "liquid-glass" || theme == "macos" || theme == "scifi"
+}
+
 func Apply(w *mygo.Window, theme, mode string, _ bool) error {
 	if err := w.SetBackgroundColor("#00000000"); err != nil {
 		return err

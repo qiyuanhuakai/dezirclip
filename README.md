@@ -119,6 +119,8 @@ If you see **Sign-in needed**, save your work and sign out of GNOME, then sign b
 
 To share text or a link as a QR code, right-click the entry and choose **QR code**. The code preserves the original text, including case. Click the code to enlarge it. Dense codes may temporarily expand the window. Click again or press `Esc` to return. You can also copy the SVG and display it at a larger size.
 
+The next MyGo Native build adds two themes to the existing six. Choose **Cove** for frosted panels and round controls, or **Folio** for an opaque page with ruled rows and square checkboxes. Tauri uses their colors with its existing controls.
+
 [Custom themes](./docs/THEMES.md) · [Privacy and data safety](./docs/data-safety.md)
 
 The shortcuts above apply to new installations and reset settings. Upgrading preserves your saved bindings, including previous defaults.

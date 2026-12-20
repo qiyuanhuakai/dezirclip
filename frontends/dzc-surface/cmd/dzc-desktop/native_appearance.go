@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"math"
 	"os"
 	"path/filepath"
@@ -28,7 +30,7 @@ type appearanceCache struct {
 }
 
 var appearanceSettingKeys = [...]string{
-	"app.theme", "app.color_mode", "app.custom_themes", "app.portable_themes", protocol.SettingFontMain,
+	"app.theme", "app.color_mode", "app.custom_themes", "app.portable_themes", "app.native_themes", protocol.SettingFontMain,
 	"app.clipboard_item_font_size", "app.surface_opacity", "app.language",
 }
 
@@ -97,10 +99,17 @@ type nativeSurfaceAppearance struct {
 	preset       presets.Preset
 }
 
+func windowFillHex(w theme.WidgetStyle) string {
+	return fmt.Sprintf("#%02x%02x%02x", w.Fill[0], w.Fill[1], w.Fill[2])
+}
+
 func surfaceThemeSelection(settings map[string]string) (string, *protocol.DesktopThemePackage) {
 	base := settings["app.theme"]
+	if entry := bundledSkins()[base]; entry != nil {
+		return entry.Base, entry
+	}
 	if strings.HasPrefix(base, "custom:") {
-		if imported := selectedImportedTheme(importedThemeCatalog(settings["app.custom_themes"], settings["app.portable_themes"]), base); imported != nil {
+		if imported := selectedImportedTheme(importedThemeCatalog(settings["app.custom_themes"], settings["app.portable_themes"], settings["app.native_themes"]), base); imported != nil {
 			return imported.Base, imported
 		}
 		base = ""
@@ -121,19 +130,32 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	}
 	base, imported := surfaceThemeSelection(settings)
 	preset := presets.Select(base, mode)
-	if imported != nil {
-		preset = importedPreset(imported, mode)
-	}
 	var pickerKit *controls.Kit
 	var recipeDigest [sha256.Size]byte
 	font := nativeInterfaceFont(settings)
-	if imported != nil && imported.Version == 2 {
-		if recipe, err := readPortableTheme(*imported); err == nil {
-			if kit, err := recipe.Kit(mode); err == nil {
-				kit = kit.WithInterfaceFont(font)
-				pickerKit = &kit
-				recipeDigest = sha256.Sum256(*imported.Recipe)
+	var window *theme.WidgetStyle
+	active, err := compileDesktopTheme(imported)
+	if err != nil {
+		base, imported = model.DefaultBuiltinTheme, nil
+		preset = presets.Select(base, mode)
+	}
+	if active != nil {
+		preset = active.light
+		if mode == "dark" {
+			preset = active.dark
+		}
+		if active.recipe != nil {
+			kit, _ := active.recipe.Kit(mode)
+			kit = kit.WithInterfaceFont(font)
+			pickerKit = &kit
+			digest := sha256.New()
+			digest.Write(*imported.Recipe)
+			if active.skin != nil {
+				digest.Write(*imported.Native)
+				style, _ := active.skin.Window(mode, windowappearance.Available(base))
+				window = &style
 			}
+			digest.Sum(recipeDigest[:0])
 		}
 	}
 	a := theme.Appearance{
@@ -146,6 +168,12 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	if tint := preset.SurfaceTint(); tint != "" {
 		a.Tokens.Background = tint
 	}
+	if window != nil {
+		a.Tokens.Background = windowFillHex(*window)
+		if !windowappearance.Available(base) {
+			a.Opacity = 1
+		}
+	}
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
 	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"])) / 100
@@ -154,12 +182,12 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {
 	if slices.ContainsFunc(appearanceSettingKeys[:], func(key string) bool {
-		return key != "app.theme" && key != "app.custom_themes" && key != "app.portable_themes" && previous[key] != current[key]
+		return key != "app.theme" && key != "app.custom_themes" && key != "app.portable_themes" && key != "app.native_themes" && previous[key] != current[key]
 	}) {
 		return true
 	}
 	if previous["app.theme"] == current["app.theme"] && previous["app.custom_themes"] == current["app.custom_themes"] &&
-		previous["app.portable_themes"] == current["app.portable_themes"] {
+		previous["app.portable_themes"] == current["app.portable_themes"] && previous["app.native_themes"] == current["app.native_themes"] {
 		return false
 	}
 	oldBase, oldTheme := surfaceThemeSelection(previous)

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseThemeCatalog, parseThemeJson, parseThemePackage, resolveThemeSelection, type ThemePackage } from "./themePackage";
 import { validateThemeCss } from "./themeCss";
+import { nativeDocuments } from "./nativeThemeDocuments.generated";
+import { getCustomTheme, getThemePackage, themeCatalogFromSettings, usesLegacyThemeDocument } from "./themeCatalog";
 
 const example = (): ThemePackage => ({
   format: "dezirclip-theme", version: 1, id: "my-theme", name: "我的主题🙂", base: "mica",
@@ -11,6 +13,30 @@ const example = (): ThemePackage => ({
     @supports (display: grid) { .theme-custom .panel { display: grid; } }
     @container panel (min-width: 20rem) { .theme-custom .panel { grid-template-columns: 1fr 2fr; } }
     @keyframes breathe { from { opacity: .8; } to { opacity: 1; } }`
+});
+
+describe("native theme compatibility in WebView", () => {
+  it("projects a bundled package and its imported copy onto identical palettes", () => {
+    expect(nativeDocuments.length).toBeGreaterThanOrEqual(2);
+    for (const document of nativeDocuments) {
+      const entry = parseThemePackage(document);
+      const selected = resolveThemeSelection(entry.id, []);
+      expect(entry.version).toBe(3);
+      expect(selected.custom).toEqual(entry);
+      expect(getCustomTheme(entry.id)).toBeUndefined();
+      expect(getThemePackage(entry.id)).toEqual(entry);
+      expect(usesLegacyThemeDocument(entry.id)).toBe(false);
+      const catalog = themeCatalogFromSettings({ "app.native_themes": JSON.stringify([entry]) });
+      expect(resolveThemeSelection("custom:" + entry.id, catalog)).toEqual(selected);
+      expect(() => themeCatalogFromSettings({ "app.portable_themes": JSON.stringify([entry]) })).toThrow();
+      expect(() => parseThemePackage({ ...entry, css: "body { color: red }" })).toThrow();
+      expect(() => parseThemePackage({ ...entry, version: 2 })).toThrow();
+      expect(() => parseThemePackage({ ...entry, native: { material: "other" } })).toThrow();
+      expect(() => parseThemePackage({ ...entry, base: "scifi" })).toThrow();
+    }
+    expect(resolveThemeSelection("cove", []).base).toBe("acrylic");
+    expect(resolveThemeSelection("folio", []).base).toBe("retro");
+  });
 });
 
 describe("complete CSS theme packages", () => {

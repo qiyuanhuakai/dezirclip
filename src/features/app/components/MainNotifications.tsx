@@ -4,7 +4,7 @@ import type { ResolvedTheme } from "@deziro/ui-react/theme";
 import { createDeferredStyles, useDeferredStyles } from "../../../shared/hooks/useDeferredStyles";
 import { quoteFamily } from "../../../shared/lib/appearanceRuntime";
 import { builtinThemeRecipe } from "../../../shared/lib/builtinThemeRecipe";
-import { getCustomTheme } from "../../../shared/lib/themeCatalog";
+import { getThemePackage } from "../../../shared/lib/themeCatalog";
 import { getAppliedColorMode, resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
 import "../../../styles/main-notifications.css";
 
@@ -65,8 +65,8 @@ export function useNotificationAppearance({
 }: NotificationAppearance, hasNotices: boolean) {
   const colorMode = mode ?? getAppliedColorMode();
   const builtin = resolveBuiltinTheme(theme);
-  const custom = getCustomTheme(theme);
-  const imported = custom?.version === 2 ? custom.recipe.modes[colorMode] : undefined;
+  const custom = getThemePackage(theme);
+  const imported = custom && custom.version !== 1 ? custom.recipe.modes[colorMode] : undefined;
   const legacy = custom?.version === 1;
   const legacyReady = useDeferredStyles(notificationStyles, legacy && hasNotices);
   const scoped = !legacy || !legacyReady;

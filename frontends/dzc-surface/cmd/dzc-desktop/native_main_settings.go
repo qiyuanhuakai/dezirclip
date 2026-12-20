@@ -13,9 +13,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/preferences"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/screencapture"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
-	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
 )
 
 type nativeSettingsPane struct {
@@ -143,12 +143,7 @@ func (n *nativeMain) settingsForm() *patterns.Form {
 	if view := n.settingsUI; view != nil && view.form != nil {
 		return view.form
 	}
-	var form *patterns.Form
-	if n.importedTheme != nil {
-		form = n.customStyles().Form()
-	} else {
-		form = patterns.NewForm(nativerecipes.Form(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
-	}
+	form := n.desktopStyles().Form()
 	if n.settingsUI != nil {
 		n.settingsUI.form = form
 	}
@@ -161,12 +156,7 @@ func (n *nativeMain) mainInputs() *patterns.Inputs {
 	if view := n.settingsUI; view != nil && view.inputs != nil {
 		return view.inputs
 	}
-	var inputs *patterns.Inputs
-	if n.importedTheme != nil {
-		inputs = n.customStyles().Inputs()
-	} else {
-		inputs = patterns.NewInputs(nativerecipes.Inputs(n.themeBase(), n.mode), nativeInterfaceFont(n.preferences), n.controlSurfaceOpacity)
-	}
+	inputs := n.desktopStyles().Inputs()
 	if n.settingsUI != nil {
 		n.settingsUI.inputs = inputs
 	}
@@ -569,6 +559,9 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	n.settingsForm().Row(c, patterns.FormRowOptions{Stacked: true}).Key("theme").Style(s.ColumnSpan(-1)).Children(func() {
 		n.themeSettings(c, width)
 	})
+	if n.themeUnavailable() {
+		n.platformHint("theme-unavailable", n.text("native_theme_unavailable"))
+	}
 	n.settingChoices(c, "app.color_mode", n.text("color_mode", "Color mode"), "system", []controls.RadioOption{
 		{Value: "system", Label: n.text("mode_system")}, {Value: "light", Label: n.text("mode_light")}, {Value: "dark", Label: n.text("mode_dark")},
 	})
@@ -582,9 +575,25 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	previewOpacity := opacityPreference(n.preferences["app.preview_opacity"])
 	n.rangeSetting(c, nativePreviewOpacity, n.text("preview_opacity"), n.text("preview_opacity_hint"), previewOpacity)
 	n.backgroundSettings(c)
-	if surfaceOpacity != nil {
-		*surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity)
+	if surfaceOpacity == nil {
+		return
 	}
+	drawOpacity := func() { *surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity) }
+	if active := n.importedTheme; active != nil && active.skin != nil {
+		system := windowappearance.Available(active.base)
+		// Do not remount an active slider on each opacity or animation frame.
+		available := ui.NewMemo(func() bool {
+			prefs := c.Preferences()
+			return !prefs.ReduceTransparency && !prefs.HighContrast &&
+				(system || n.presentation != nil && n.presentation.surface.Get().bitmap != nil)
+		})
+		ui.Show(available.Get, drawOpacity)
+		ui.Show(func() bool { return !available.Get() }, func() {
+			n.platformHint("theme-opaque", n.text("native_theme_solid_fallback"))
+		})
+		return
+	}
+	drawOpacity()
 }
 
 func (n *nativeMain) drawSurfaceOpacity(c *ui.Context, displayed int) int {

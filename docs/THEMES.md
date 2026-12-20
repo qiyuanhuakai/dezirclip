@@ -1,6 +1,6 @@
 # 主题选择与导入
 
-外观设置只提供六套内置主题和主题文件导入。应用不提供主题编辑器。完整主题涉及材质、形状、布局、阴影、字体和控件状态，不能用调色板代替。
+外观在「设置 → 外观」选择八套内置主题之一，或导入自己的主题。澄湾和折页使用新一代 MyGo Native 控件。Tauri 可以显示它们的配色和兼容窗口材质，专属控件形状与绘制层由 MyGo Native 提供。
 
 「导入主题」读取本地 `.theme.json`，成功后选中该主题。「导出主题」生成可分享的同格式文件。「删除主题」删除导入文件的本地副本；正在使用时切回云母。内置主题不会被导入文件覆盖。
 
@@ -8,9 +8,44 @@
 
 ![主题选择与导入](./images/theme-import.png)
 
-## 文件格式
+## 选择版本
 
-主题包是 UTF-8 JSON，最多 256 KiB，最多保存 32 个。CSS 随包保存，无需解压图片或安装字体。
+每个主题都是一个离线 UTF-8 JSON 文件，最大 256 KiB。三个版本合计最多保存 32 个导入主题。
+
+| 格式 | 适用场景 | 示例 |
+| --- | --- | --- |
+| V3 | MyGo Native 原生控件、窗口材质与交互绘制层 | [澄湾](../design/themes/cove.theme.json)采用磨砂背景、圆形工具键、胶囊搜索和双位开关。[折页](../design/themes/folio.theme.json)采用不透明纸面、无底工具键、下划线搜索和方形勾选框。 |
+| V2 | 两端使用可移植配方，适合 beta.17 | 用下方命令导出兼容副本，保留原 V3 文件。 |
+| V1 | 保留已有 CSS 主题 | [森林](../skills/dezirclip-theme/assets/forest.theme.json) |
+
+## 制作 MyGo Native 主题
+
+使用支持 V3 的新版 `dzc`。以下命令只访问指定文件，输出路径须尚不存在。修改副本后再次校验即可。
+
+```sh
+dzc theme init --template cove --output my.theme.json
+dzc theme validate my.theme.json --json
+dzc theme compile my.theme.json --id my-cove --output my-cove.theme.json
+dzc theme compile my.theme.json --target v2 --id my-cove-v2 --output my-cove-v2.theme.json
+```
+
+也可用 `--template folio` 起步。自定义主题的 `name` 是显示名称，`id` 与已导入主题不能重复。编辑时保留来源说明，确认配方所用的颜色角色在明暗模式里都存在。V2 兼容副本会省略 V3 专属的控件形状、绘制层、密度和动效时长。原始 CSS 不会自动转成原生控件。
+
+V3 顶层包含 `format`、`version`、`id`、`name`、可选的作者和说明、`recipe` 与 `native`。`recipe` 使用 Deziro UI 编译后的明暗配方。窗口和交互由 `native` 决定，不需要指定顶层 `base`。
+
+| `native` 字段 | 可选值与效果 |
+| --- | --- |
+| `material` | 必填，可选 `opaque`、`blur`、`mica`、`liquid-glass`。缺少系统效果时可回退到实色，应用内背景图可使用本地模糊。 |
+| `extends` | 可省略。可从 `retro`、`mica`、`acrylic`、`macos`、`liquid-glass`、`scifi` 继承控件尺寸，不决定材质。 |
+| `controls` | `toggle` 支持 switch、split、check。 `toolbar` 支持 button、circle、bare。 `search` 支持 field、capsule、underline。 `tabs` 支持 segment、pill、line。 `cards` 支持 card、floating、ruled。 |
+| `density` 与 `transitionMs` | 密度可选 compact、regular、relaxed。动效时长为 0 至 500 毫秒。 |
+| `layers` | 最多 32 层。可使用 stroke 分边描线、corners 独立圆角和 shadow 阴影。卡片和工具键支持默认、悬浮、按下、选中，标签和设置分组支持默认与选中，搜索框支持默认。 |
+
+在源码目录中运行 `pnpm run theme:preview -- my-cove.theme.json preview-cove` 可用模拟数据渲染 MyGo 的亮暗模式截图。需要 Rust、Go 和项目依赖，输出目录须尚不存在。离屏预览用于检查控件和排版，系统模糊效果以实际桌面为准。
+
+## V1 文件格式
+
+CSS 随包保存，无需解压图片或安装字体。
 
 | 字段 | 约定 |
 | --- | --- |
@@ -83,9 +118,12 @@ dzc theme validate /absolute/path/to/my.theme.json --json
 
 ## 桌面样式的归属和验证
 
-[主题目录](../design/themes.json) 的每项指定公开的编译配方。网页端通过同一份
+[主题目录](../design/themes.json) 包含六套共用主题和两套 Native 主题。六套共用主题从 Deziro UI v0.8.0 读取，网页端通过同一份
 `preset-semantic.css` 选择配色，窗口背景和透明度由宿主控制。更新设计数据后，
-运行 `pnpm run surface:tokens` 生成产品的 CSS 变量及 Rust、Go 主题目录。
+运行 `pnpm run surface:tokens` 生成产品的 CSS 变量及 Rust、Go、TypeScript 主题目录。
+
+澄湾和折页来自 qiyuanhuakai 在 Deziro UI v0.8.0 之后新增的原创配方，DezirClip 按 [GPLv3](../LICENSE) 使用这两套主题。安装和构建只需仓库内快照。更新快照时先在 Deziro UI 编译配方，再在 DezirClip 执行 `node scripts/generate-surface-tokens.mjs --native-source ../deziro-ui/packages/ui-native/themes`。追加 `--check` 可只读核对两边的内容。
+
 `node scripts/audit-theme-css.mjs --check` 检查产品源码的公共入口、六个主题两种模式的
 语义变量、未定义的颜色和选择器。组件库内的作者源与编译输出由组件库的
 `compile-builtin-themes.mjs --check` 核对。

@@ -53,7 +53,9 @@ impl HistoryService {
 
     pub fn effective_base_theme(&self, theme: &str) -> String {
         let Some(id) = theme.strip_prefix("custom:") else {
-            return theme.to_string();
+            return crate::domain::theme::native_builtin_base(theme)
+                .unwrap_or(theme)
+                .to_string();
         };
         self.custom_theme(id)
             .map(|theme| theme.base)
@@ -123,6 +125,7 @@ mod tests {
             description: None,
             base: "retro".into(),
             css: ":root.light-mode{--dc-accent:#123456}".into(),
+            native: None,
             recipe: None,
         }
     }
@@ -244,6 +247,8 @@ mod tests {
         let history = HistoryService::open(Path::new(":memory:")).unwrap();
         assert_eq!(history.effective_base_theme("mica"), "mica");
         assert_eq!(history.effective_base_theme("unknown"), "unknown");
+        assert_eq!(history.effective_base_theme("cove"), "acrylic");
+        assert_eq!(history.effective_base_theme("folio"), "retro");
         assert_eq!(history.effective_base_theme("custom:missing"), "mica");
         history.import_theme(sample("sample")).unwrap();
         assert_eq!(history.effective_base_theme("custom:sample"), "retro");

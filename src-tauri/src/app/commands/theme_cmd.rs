@@ -144,6 +144,7 @@ mod tests {
             description: None,
             base: "mica".into(),
             css: ":root.light-mode{--dc-accent:#123456}".into(),
+            native: None,
             recipe: None,
         }
     }

@@ -1,15 +1,26 @@
 ---
 name: dezirclip-theme
-description: Create or revise full importable CSS themes for DezirClip, including materials, layout, geometry and interaction states. Use for DezirClip theme packages and light/dark styles; not for general website styling.
+description: Create or revise DezirClip Native V3, portable V2 and legacy CSS V1 themes, including light and dark materials, controls, geometry and interaction states.
 ---
 
 # DezirClip themes
 
-Deliver a local UTF-8 `.theme.json` package for DezirClip → Settings → Appearance → Import theme. The application offers built-in themes and imported themes, with no theme editor. A theme is a complete CSS design, not a color preset: consider materials, geometry, borders, shadows, typography, density, focus, hover, selection and dialogs.
+Deliver a UTF-8 `.theme.json` file for DezirClip → Settings → Appearance → Import theme. Keep the existing format when revising a theme unless the user requests a migration. Write to the requested destination or the task output directory. Apply a theme only when asked.
 
-Start with [Forest](assets/forest.theme.json). Preserve the requested style and current authorization. Write to the requested destination, or the current task's output/workspace folder. Applying a theme is part of the task only when requested.
+## Native V3 and portable V2
 
-## Package contract
+For new MyGo Native designs, use `dzc theme init --template cove --output my.theme.json` for a translucent window or `--template folio` for an opaque surface. Use new output paths. If the target is beta.17, deliver a V2 copy. Keep V1 for existing CSS designs. The combined limit is 32 imported files of at most 256 KiB each.
+
+1. Use a unique lowercase, hyphen-separated ID and a readable name. Preserve authorship and license notices. Keep the compiled `recipe` and its light and dark modes. Check colors for normal, hover, selected, pressed, disabled and focus states. The outer file uses `format: "dezirclip-theme"` and `version: 3`.
+2. Choose `native.material` from `opaque`, `blur`, `mica` or `liquid-glass`. Supply opaque fallback colors. Omit the outer `base`. Optional `native.extends` inherits geometry from one of the six older preset IDs listed below.
+3. Set `native.controls` using `toggle` (switch, split, check), `toolbar` (button, circle, bare), `search` (field, capsule, underline), `tabs` (segment, pill, line) and `cards` (card, floating, ruled). Density accepts compact, regular or relaxed. Keep `transitionMs` within 0–500.
+4. Use the template's `native.layers` for strokes, independent corners and shadows. At most 32 layers may reference local color roles. Keep the document offline and declarative. Do not add scripts, network assets or arbitrary layout logic.
+5. Validate the final file. In a source checkout, `pnpm run theme:preview -- my.theme.json preview-output` renders the actual MyGo UI using fixture history and a new output directory. Report the limits of simulated wallpaper blur and Tauri's portable fallback.
+6. When targeting older clients, run `dzc theme compile my.theme.json --target v2 --id my-theme-v2 --output my-theme-v2.theme.json`. This preserves the portable recipe and compatible shell while dropping Native shapes, layers, density and motion. Validate the V2 output separately and keep the original V3 file.
+
+## Legacy CSS V1
+
+Start with [Forest](assets/forest.theme.json).
 
 - `format: "dezirclip-theme"`, `version: 1`.
 - `id`: 1–48 characters matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`; imports refuse an existing ID, so give revisions a new ID or remove the old imported theme first. Stored selection is `custom:<id>`.
@@ -19,7 +30,7 @@ Start with [Forest](assets/forest.theme.json). Preserve the requested style and 
 
 Build the package with a JSON serializer so CSS newlines and quotes are escaped correctly. Do not write a palette-only `modes` field.
 
-## Write the design
+### Write the CSS design
 
 The runtime adds `.theme-custom` to both `html` and `body`, and `.light-mode` / `.dark-mode` for the current mode. Scope your rules to `.theme-custom`; define root variables with `:root.theme-custom` and provide a `.dark-mode` counterpart. Native material selection and the app's `--surface-opacity` control remain separate.
 
@@ -46,6 +57,6 @@ Use the application's authoritative parser without importing or opening history:
 dzc theme validate /absolute/path/to/my.theme.json --json
 ```
 
-If installed `dzc` predates this command, use a current source build or matching release. In a source checkout, `cargo run --manifest-path src-tauri/Cargo.toml --no-default-features --bin dzc -- theme validate /absolute/path/to/my.theme.json --json` runs the same parser. Never claim a JSON-only check proves CSS is safe. Contract sources: `src/shared/lib/themePackage.ts` and `src-tauri/src/domain/theme.rs`.
+If installed `dzc` predates this command, use a current source build or matching release. In a source checkout, `cargo run --locked -p dzc-cli --bin dzc -- theme validate /absolute/path/to/my.theme.json --json` runs the same parser. Never claim a JSON-only check proves CSS is safe. Check the contracts in `src/shared/lib/themePackage.ts`, `crates/dzc-core/src/domain/theme.rs` and `crates/dzc-core/src/domain/native_theme.rs`.
 
 When application access and applying the theme are authorized, inspect history, tags, settings, menus, confirmation dialogs and Quick Paste in both modes, including hover/selected/focus states and transparency endpoints. Check readable contrast, clipping and narrow-window behavior. Otherwise deliver the package and the short import path. Browser screenshots demonstrate appearance; do not describe them as native desktop GPU measurements.

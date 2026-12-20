@@ -1,6 +1,7 @@
 import { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/theme-ids";
 import type { ResolvedTheme } from "@deziro/ui-react/theme";
 import themeCatalog from "../../../design/themes.json";
+import { nativeDocuments } from "./nativeThemeDocuments.generated";
 export { isBuiltinTheme, type BuiltinTheme } from "@deziro/ui-react/theme-ids";
 import { validateThemeCss } from "./themeCss";
 
@@ -14,10 +15,9 @@ type ThemeMetadata = {
 };
 
 export type PortableThemePackage = ThemeMetadata & {
-  version: 2;
   css: "";
   recipe: { modes: Record<"light" | "dark", ResolvedTheme> };
-};
+} & ({ version: 2 } | { version: 3; native: Record<string, unknown> });
 export type ThemePackage =
   | (ThemeMetadata & { version: 1; css: string })
   | PortableThemePackage;
@@ -45,7 +45,7 @@ const text = (value: unknown, max: number, required: boolean, label: string): st
 const optionalText = (value: unknown, max: number, label: string): string | undefined =>
   value === undefined || value === null ? undefined : text(value, max, false, label) || undefined;
 export const resolveThemeSelection = (selection: string, catalog: readonly ThemePackage[]): { base: BuiltinTheme; custom?: ThemePackage } => {
-  const custom = selection.startsWith("custom:") ? catalog.find(theme => theme.id === selection.slice(7)) : undefined;
+  const custom = selection.startsWith("custom:") ? catalog.find(theme => theme.id === selection.slice(7)) : nativeTheme(selection);
   return { base: custom?.base ?? (isBuiltinTheme(selection) ? selection : DEFAULT_BUILTIN_THEME), ...(custom ? { custom } : {}) };
 };
 
@@ -82,14 +82,25 @@ function parsePortableRecipe(input: unknown): PortableThemePackage["recipe"] {
 
 export const parseThemePackage = (input: unknown): ThemePackage => {
   const value = object(input);
-  if (Object.keys(value).some(key => !["format", "version", "id", "name", "author", "description", "base", "css", "recipe"].includes(key))) throw new Error("Unknown theme field");
-  if (value.format !== "dezirclip-theme" || (value.version !== 1 && value.version !== 2)) throw new Error("Unsupported theme format");
+  if (Object.keys(value).some(key => !["format", "version", "id", "name", "author", "description", "base", "css", "recipe", "native"].includes(key))) throw new Error("Unknown theme field");
+  if (value.format !== "dezirclip-theme" || (value.version !== 1 && value.version !== 2 && value.version !== 3)) throw new Error("Unsupported theme format");
   if (typeof value.id !== "string" || value.id.length > 48 || value.id.trim() !== value.id || !ID_PATTERN.test(value.id)) throw new Error("Invalid theme ID");
-  if (typeof value.base !== "string" || !isBuiltinTheme(value.base)) throw new Error("Unknown base theme");
+  if (value.version !== 3 && value.native !== undefined) throw new Error("Native controls require v3");
+  // The Rust reader validates native layers. WebView renders only the portable recipe.
+  const native = value.version === 3 ? object(value.native) : undefined;
+  let base = value.base;
+  if (native) {
+    const material = native.material;
+    const shell = material === "opaque" ? "retro" : material === "blur" ? "acrylic" :
+      material === "mica" || material === "liquid-glass" ? material : undefined;
+    if (!shell || (base !== undefined && base !== shell)) throw new Error("Invalid native theme material");
+    base = shell;
+  }
+  if (typeof base !== "string" || !isBuiltinTheme(base)) throw new Error("Unknown base theme");
   const author = optionalText(value.author, 80, "author");
   const description = optionalText(value.description, 240, "description");
   const metadata: ThemeMetadata = {
-    format: "dezirclip-theme", id: value.id, name: text(value.name, 80, true, "name"), base: value.base,
+    format: "dezirclip-theme", id: value.id, name: text(value.name, 80, true, "name"), base,
     ...(author === undefined ? {} : { author }), ...(description === undefined ? {} : { description }),
   };
   let result: ThemePackage;
@@ -100,11 +111,15 @@ export const parseThemePackage = (input: unknown): ThemePackage => {
     result = { ...metadata, version: 1, css: value.css };
   } else {
     if (value.css !== undefined && value.css !== "") throw new Error("Portable theme cannot contain CSS");
-    result = { ...metadata, version: 2, css: "", recipe: parsePortableRecipe(value.recipe) };
+    const recipe = parsePortableRecipe(value.recipe);
+    result = native ? { ...metadata, version: 3, css: "", recipe, native } : { ...metadata, version: 2, css: "", recipe };
   }
   if (new TextEncoder().encode(JSON.stringify(result)).byteLength > MAX_THEME_BYTES) throw new Error("Theme file is too large");
   return result;
 };
+const bundled = nativeDocuments.map(parseThemePackage);
+export const nativeTheme = (selection: string) => bundled.find(entry => entry.id === selection);
+
 export const parseThemeJson = (source: string): ThemePackage => {
   if (new TextEncoder().encode(source).byteLength > MAX_THEME_BYTES) throw new Error("Theme file is too large");
   return parseThemePackage(JSON.parse(source.replace(/^\uFEFF/, "")) as unknown);

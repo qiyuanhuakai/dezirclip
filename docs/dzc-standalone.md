@@ -39,7 +39,7 @@ dzc pick
 
 原生 `dzc pick`、`dzc tui`、`dzc mcp` 和 `dzc bash/zsh/fish/nu/pwsh` 已内置于 CLI，无需 Python 或单独的脚本目录。默认选择界面和 Ctrl-G 插件使用内置 TUI；只有 `--backend fzf/dmenu/rofi` 需要对应的外部选择器。Shell 加载与 MCP 设置见 [集成指南](./integrations/README.md)。这些原生入口自 `v0.1.20-alpha.2` 起提供；旧包应使用自己的随包说明。
 
-包内提供两个 Agent Skill：[CLI 工作流](./skills/dzc-cli/SKILL.md)和[主题构建](./skills/dezirclip-theme/SKILL.md)。将需要的整个目录复制到 Agent 的 skills 目录；Codex 例如使用 `~/.codex/skills/dezirclip-theme/`。用 `$dezirclip-theme` 描述材质、布局和风格，生成包含完整 CSS 的主题包，再从桌面应用的「设置 → 外观 → 导入主题」导入。[森林示例](./skills/dezirclip-theme/assets/forest.theme.json)可直接试用，导入前可运行 `dzc theme validate FILE --json` 校验。
+包内提供两个 Agent Skill：[CLI 工作流](./skills/dzc-cli/SKILL.md)和[主题构建](./skills/dezirclip-theme/SKILL.md)。将需要的整个目录复制到 Agent 的 skills 目录；Codex 例如使用 `~/.codex/skills/dezirclip-theme/`。用 `$dezirclip-theme` 描述材质、布局和风格，生成 V3 原生主题、V2 可移植配方或 V1 兼容 CSS 主题包，再从桌面应用的「设置 → 外观 → 导入主题」导入。[森林示例](./skills/dezirclip-theme/assets/forest.theme.json)可直接试用，导入前可运行 `dzc theme validate FILE --json` 校验。用 `dzc theme init --template cove --output my.theme.json` 创建原生主题副本。兼容旧版时，使用 `dzc theme compile my.theme.json --target v2 --id my-cove-v2 --output my-cove-v2.theme.json`。
 
 自 `v0.1.21-beta.1` 起，Linux 独立 CLI 在对应 x86_64 / aarch64 架构的 AlmaLinux 8 容器中原生编译、链接，目标为 glibc 2.28+；CI 在 AlmaLinux 8（glibc 2.28）、Ubuntu 22.04 与 Debian 12 的干净容器中运行解压后的实际压缩包。构建不启用桌面依赖，压缩包与 Ubuntu 24.04 桌面构建使用独立目录。本机直接运行 Cargo 构建时，运行库要求取决于本机工具链和链接环境，不自动获得此基线。
 

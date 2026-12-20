@@ -5,7 +5,7 @@ import { invoke } from "../../../shared/lib/desktopInvoke";
 import { ask, open, save } from "../../../shared/desktop/dialog";
 import { getCustomTheme, getCustomThemes, replaceCustomThemes, subscribeCustomThemes } from "../../../shared/lib/themeCatalog";
 import { MAX_CUSTOM_THEMES, parseThemePackage } from "../../../shared/lib/themePackage";
-import { themes as builtinThemes } from "../../../../design/themes.json";
+import { themes as builtinThemes, nativeThemes } from "../../../../design/themes.json";
 import { captureSettingsDialogAccess } from "../../../shared/desktop/settings";
 import { getMainSettingsInstance, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { createThemeFiles } from "../controller/themeFiles";
@@ -92,7 +92,9 @@ const ThemeManager = ({ t, theme, setTheme, saveAppSetting }: Props) => {
       </div>
     </div>
     <ChoiceButtons appearance={appearance} className="theme-choices appearance-choices" label={t("theme_builtin")} value={theme}
-      options={builtinThemes.map(({ id, labelKey }) => ({ value: id, label: t(labelKey) }))} disabled={view.busy} onChange={choose} />
+      options={[...builtinThemes, ...nativeThemes].map(({ id, labelKey }) => ({ value: id, label: t(labelKey) }))} disabled={view.busy} onChange={choose} />
+    {(selected?.version === 3 || nativeThemes.some(entry => entry.id === theme)) &&
+      <p className="theme-manager-hint">{t("theme_native_fallback")}</p>}
     {themes.length > 0 && <ChoiceButtons appearance={appearance} className="theme-custom-list appearance-choices" label={t("theme_custom")}
       value={theme} options={themes.map(item => ({ value: `custom:${item.id}`, label: item.name }))}
       disabled={view.busy} onChange={choose} />}
