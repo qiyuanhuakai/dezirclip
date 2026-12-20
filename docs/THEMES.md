@@ -118,11 +118,17 @@ dzc theme validate /absolute/path/to/my.theme.json --json
 
 ## 桌面样式的归属和验证
 
-[主题目录](../design/themes.json) 包含六套共用主题和两套 Native 主题。六套共用主题从 Deziro UI v0.8.0 读取，网页端通过同一份
+[主题目录](../design/themes.json) 包含六套共用主题和两套 Native 主题。六套共用主题从 Deziro UI v0.8.1 读取，网页端通过同一份
 `preset-semantic.css` 选择配色，窗口背景和透明度由宿主控制。更新设计数据后，
 运行 `pnpm run surface:tokens` 生成产品的 CSS 变量及 Rust、Go、TypeScript 主题目录。
 
-澄湾和折页来自 qiyuanhuakai 在 Deziro UI v0.8.0 之后新增的原创配方，DezirClip 按 [GPLv3](../LICENSE) 使用这两套主题。安装和构建只需仓库内快照。更新快照时先在 Deziro UI 编译配方，再在 DezirClip 执行 `node scripts/generate-surface-tokens.mjs --native-source ../deziro-ui/packages/ui-native/themes`。追加 `--check` 可只读核对两边的内容。
+澄湾和折页使用 [Deziro UI v0.8.1 的 Native 配方](https://github.com/qiyuanhuakai/deziro-ui/tree/v0.8.1/packages/ui-native/themes)。DezirClip 对原生模块和原创主题选择 [GPLv3 授权](https://github.com/qiyuanhuakai/deziro-ui/blob/v0.8.1/LICENSE.md)。Rust 和 Tauri 可以直接使用仓库内快照。MyGo Native 的 `TestNativeThemeSnapshotsMatchPresets` 会核对快照与锁定版本的配方和控件定义。
+
+在仓库根目录执行下列命令可以只读核对快照。更新时去掉 `--check`，检查生成的文件后再提交。
+
+```sh
+node scripts/generate-surface-tokens.mjs --native-source "$(go -C frontends/dzc-surface list -m -f '{{.Dir}}' github.com/qiyuanhuakai/deziro-ui/packages/ui-native)/themes" --check
+```
 
 `node scripts/audit-theme-css.mjs --check` 检查产品源码的公共入口、六个主题两种模式的
 语义变量、未定义的颜色和选择器。组件库内的作者源与编译输出由组件库的

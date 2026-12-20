@@ -9,12 +9,15 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
 func sampleSkinWindow(t *testing.T, id, mode, pane, catalog string) *nativeMain {
@@ -116,6 +119,51 @@ func saveSkinView(t *testing.T, path, name string, frame image.Image) {
 	}
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The app needs offline snapshots for Rust and Tauri. Compare their decoded
+// values with the pinned Go module so that a dependency bump cannot silently
+// leave the other frontends on an older design.
+func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
+	decode := func(raw []byte) map[string]any {
+		t.Helper()
+		var value map[string]any
+		if err := json.Unmarshal(raw, &value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	ids, skins := recipes.IDs(), recipes.SkinIDs()
+	for _, choice := range model.BuiltinThemes() {
+		id := choice.ID
+		if !slices.Contains(ids, id) {
+			t.Fatalf("%s is missing from the pinned Deziro UI presets", id)
+		}
+		raw := model.NativeBuiltinPackage(id)
+		if (raw != "") != slices.Contains(skins, id) {
+			t.Fatalf("%s has a different Native skin in the app and the pinned presets", id)
+		}
+		if raw == "" {
+			continue
+		}
+		source, err := recipes.Read(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		skin, err := recipes.ReadSkin(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, got := decode(source), decode([]byte(raw))
+		// DezirClip distributes the GPLv3 alternative of the original design.
+		if want["license"] != "LicenseRef-MITNC-1.0 OR GPL-3.0-only" {
+			t.Fatalf("%s needs a license review before synchronization", id)
+		}
+		want["license"] = "GPL-3.0-only"
+		if !reflect.DeepEqual(got["recipe"], want) || !reflect.DeepEqual(got["native"], decode(skin)) {
+			t.Fatalf("synchronize %s from the pinned ui-native/themes with scripts/generate-surface-tokens.mjs --native-source", id)
+		}
 	}
 }
 

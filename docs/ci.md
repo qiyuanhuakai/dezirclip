@@ -115,20 +115,22 @@ Linux/Windows x64 的 Go 单测归开发矩阵，桌面验收保留真实 Go/Rus
 ### 更新 Deziro UI 公开依赖
 
 beta.10 使用 v0.7.1 的公开 tgz。beta.11 使用 v0.7.2 的公开 tgz 和同版本的 Native、Presets 模块。
-当前开发版使用 [v0.8.0](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.8.0) 的 React 归档和同版本的两个 Go 模块。三个标签指向 `22e73400632581b91dec0b0cdb111747fde5dde4`，可查阅 [Windows 和 Linux 消费者验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/50586738727) 与 [公开下载回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/50587289135)。
+当前开发版使用 [v0.8.1](https://github.com/qiyuanhuakai/deziro-ui/releases/tag/v0.8.1) 的 React 归档和同版本的两个 Go 模块。三个标签指向 `a96f278c23e7b7faa5fd1e06db2b432327e00a34`，可查阅 [Windows 和 Linux 消费者验证](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/50603636495) 与 [公开下载回读](https://github.com/qiyuanhuakai/deziro-ui/actions/runs/50604216503)。
 
 先核对组件库公开发布与独立消费者的回读结果，再在产品仓库执行以下命令。
 
 ```sh
-pnpm run deps:deziro-react -- v0.8.0
+pnpm run deps:deziro-react -- v0.8.1
 pnpm install --frozen-lockfile
-go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.8.0 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.8.0
+go -C frontends/dzc-surface get github.com/qiyuanhuakai/deziro-ui/packages/ui-native@v0.8.1 github.com/qiyuanhuakai/deziro-ui/packages/ui-presets@v0.8.1
 go -C frontends/dzc-surface mod tidy
 go -C frontends/dzc-surface mod verify
+node scripts/generate-surface-tokens.mjs --native-source "$(go -C frontends/dzc-surface list -m -f '{{.Dir}}' github.com/qiyuanhuakai/deziro-ui/packages/ui-native)/themes" --check
 node --test scripts/tests/packaging-sidecars.node.mjs
 ```
 
 React 更新命令只接受发行标签，在临时目录解析同版本 GitHub Release 归档，核对下载地址、包版本与 SHA-512 完整性字段后写回。
+若内置 V3 配方发生变化，按[主题同步说明](THEMES.md)更新快照。独立 CLI 根据 `crates/dzc-protocol/standalone-inputs.txt` 将 `design/themes` 一同打包。
 提交 `package.json`、`pnpm-lock.yaml`、`go.mod`、`go.sum` 前核对两份 Go 模块与 React 版本一致，禁止本地替换。旧 Git SHA 与子目录校验仅用于历史版本。
 
 ### 六个 NSIS 场景的实际来源

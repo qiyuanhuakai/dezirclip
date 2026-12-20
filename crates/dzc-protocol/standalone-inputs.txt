@@ -2,6 +2,7 @@ Cargo.toml
 Cargo.lock
 crates
 src-tauri
+design/themes
 integrations/shell
 integrations/gnome-shell/dezirclip@qiyuanhuakai.github.io
 protocol/fixtures/messages.json
