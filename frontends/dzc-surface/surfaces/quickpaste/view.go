@@ -174,11 +174,17 @@ func (p *Panel) drawScene(scene panelScene) {
 	t.Inverse.A, t.InverseText.A = 255, 255
 	t.Background = style.Transparent
 	panel := func(padding, gap float32) ui.Element {
-		if !scene.ring && windowappearance.SystemGlass(p.baseTheme) {
+		if !scene.ring && windowappearance.SystemGlass(p.frame.Kind) {
 			windowappearance.TintGlass(p.window, background, int(p.opacity*100))
 			return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(padding), style.Gap(gap))
 		}
-		return picker.Panel(ui.Current(), background, padding, gap)
+		element := picker.Panel(ui.Current(), background, padding, gap)
+		if scene.ring {
+			return element
+		}
+		return p.frame.Panel(element, p.window, p.mode, func() int {
+			return int(82 + 18*p.opacity)
+		})
 	}
 	ui.Themed(t).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		switch {

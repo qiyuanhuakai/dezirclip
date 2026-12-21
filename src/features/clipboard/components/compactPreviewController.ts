@@ -6,7 +6,7 @@ import { currentMonitor, cursorPosition, getCurrentWindow, PhysicalPosition, Phy
 import type { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { beginPrivacyAccess, subscribePrivacyInvalidation } from "../../../shared/lib/privacySession";
 import { compactPreviewLog } from "../../../shared/lib/compactPreviewLog";
-import { resolveBuiltinTheme } from "../../../shared/lib/themeRuntime";
+import { resolveWindowMaterial } from "../../../shared/lib/themeRuntime";
 import { usesLegacyThemeDocument } from "../../../shared/lib/themeCatalog";
 import { createPreviewSessionQueue } from "./compactPreviewSession";
 import { pickPreviewPosition, type CompactPreviewRect } from "./compactPreviewPosition";
@@ -393,7 +393,7 @@ export async function showCompactPreview(owner: object, anchor: CompactPreviewAn
             const offset = await nativePreviewOffset(anchor);
             if (sequence !== nativeSequence || !access.isCurrent() || !sourceIsCurrent() || !stillHovered()) return;
             const labels = translations[options.language];
-            const appearance = { Language: options.language, BaseTheme: resolveBuiltinTheme(options.theme), Palette: nativeSurfaceAppearance(options.theme, options.colorMode), Opacity: options.previewOpacity, Dark: options.colorMode === "dark",
+            const appearance = { Language: options.language, BaseTheme: resolveWindowMaterial(options.theme), Palette: nativeSurfaceAppearance(options.theme, options.colorMode), Opacity: options.previewOpacity, Dark: options.colorMode === "dark",
                 Title: labels.preview_toolbar_title, OpacityLabel: labels.preview_toolbar_opacity, ZoomIn: labels.preview_toolbar_zoom_in, ZoomOut: labels.preview_toolbar_zoom_out,
                 Fit: labels.preview_toolbar_fit, FitLabel: labels.preview_toolbar_fit_label, Actual: labels.preview_toolbar_actual,
                 ImageZoom: labels.preview_toolbar_zoom, Pin: labels.preview_toolbar_pin, Close: labels.preview_toolbar_close, Drag: labels.preview_toolbar_drag, Retry: labels.privacy_retry,

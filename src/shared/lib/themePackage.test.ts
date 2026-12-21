@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseThemeCatalog, parseThemeJson, parseThemePackage, resolveThemeSelection, type ThemePackage } from "./themePackage";
+import { diffuseSurfacePaint, parseThemeCatalog, parseThemeJson, parseThemePackage, resolveThemeSelection, type ThemePackage } from "./themePackage";
 import { validateThemeCss } from "./themeCss";
 import { nativeDocuments } from "./nativeThemeDocuments.generated";
 import { getCustomTheme, getThemePackage, themeCatalogFromSettings, usesLegacyThemeDocument } from "./themeCatalog";
@@ -16,6 +16,20 @@ const example = (): ThemePackage => ({
 });
 
 describe("native theme compatibility in WebView", () => {
+  it("keeps Cove's alpha on both ends of the wash and clears it on theme change", () => {
+    const cove = getThemePackage("cove");
+    for (const mode of ["light", "dark"] as const) {
+      const paint = diffuseSurfacePaint(cove, mode);
+      expect(paint["--diffuse-radius"]).toBe("16px");
+      expect(paint["--diffuse-blur"]).toBe("15px");
+      const alpha = paint["--diffuse-tint"]?.slice(7);
+      expect(alpha).toMatch(/^[0-9a-f]{2}$/i);
+      expect(paint["--diffuse-highlight"]?.slice(7)).toBe(alpha);
+      expect(paint["--diffuse-accent"]?.slice(7)).toBe(alpha);
+      expect(Object.values(diffuseSurfacePaint(getThemePackage("folio"), mode)).every(value => value === undefined)).toBe(true);
+    }
+  });
+
   it("projects a bundled package and its imported copy onto identical palettes", () => {
     expect(nativeDocuments.length).toBeGreaterThanOrEqual(2);
     for (const document of nativeDocuments) {

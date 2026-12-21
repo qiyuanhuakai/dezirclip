@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
@@ -160,7 +161,7 @@ func TestPinnedPreviewTracksLanguageWithoutReplacingTheMaterial(t *testing.T) {
 func TestFloatingOpacityDragKeepsPointerAcrossMaterialUpdates(t *testing.T) {
 	for _, material := range []string{"painted", "system-glass"} {
 		t.Run(material, func(t *testing.T) {
-			a := previewAppearance{BaseTheme: "liquid-glass", OpacityLabel: "Opacity", Pin: "Pin", Close: "Close"}
+			a := previewAppearance{Frame: windowappearance.Frame{Kind: "liquid-glass"}, OpacityLabel: "Opacity", Pin: "Pin", Close: "Close"}
 			control := &previewOpacityControl{value: 65}
 			mounts, tint := 0, 0
 			var apply func(style.Color, int)

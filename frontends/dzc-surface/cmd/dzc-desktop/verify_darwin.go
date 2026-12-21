@@ -211,7 +211,7 @@ func verifyDarwinWindow(n *nativeMain, desktop *darwinDesktop) error {
 		return fmt.Errorf("Liquid Glass setting: %w", err)
 	}
 	if err := wait("Liquid Glass material on history", func() bool {
-		return n.themeBase() == "liquid-glass" && desktop.pinned.base == "liquid-glass" && hasGlassMaterial(n.window)
+		return n.themeBase() == "liquid-glass" && desktop.pinned.frame.Kind == "liquid-glass" && hasGlassMaterial(n.window)
 	}); err != nil {
 		return err
 	}

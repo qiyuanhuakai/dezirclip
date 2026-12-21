@@ -10,9 +10,9 @@ import "./styles/desktop-toolbar.css";
 import "./features/clipboard/components/compact-preview-scoped.css";
 
 function ScopedCompactPreview() {
-  const { recipe, style, overrides, windows11, wayland, ready } = useScopedFloatingAppearance();
+  const { recipe, style, diffuse, overrides, windows11, wayland, ready } = useScopedFloatingAppearance();
   return (
-    <div className="scoped-floating-document compact-preview-document" data-windows11={windows11 || undefined} data-wayland={wayland || undefined} style={style}>
+    <div className="scoped-floating-document compact-preview-document" data-diffuse={diffuse || undefined} data-windows11={windows11 || undefined} data-wayland={wayland || undefined} style={style}>
       <ThemeRoot theme={recipe} className="scoped-floating-theme compact-preview-theme desktop-toolbar-theme"
         density={overrides.compact ? "compact" : "comfortable"} surfaceOpacity={overrides.surfaceOpacity}>
         <CompactPreviewWindow appearanceReady={ready} />

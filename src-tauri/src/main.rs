@@ -482,6 +482,8 @@ fn main() {
         ])
         .on_window_event(|window, event| {
             use tauri::Manager;
+            #[cfg(target_os = "windows")]
+            app::backdrop::window_event(window.label(), event);
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label().starts_with("pinned-preview-") {
                 app::preview_video::close_window(window.app_handle(), window.label());
             }

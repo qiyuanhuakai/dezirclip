@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 )
 
 func TestPreviewTooltipPaintsOpaqueTextOnTransparentRoot(t *testing.T) {
@@ -258,7 +259,7 @@ func TestPinnedPreviewSharesToolbarWithWorkingOpacityAndZoom(t *testing.T) {
 				t.Run(id+"/"+mode+"/"+strconv.Itoa(width), func(t *testing.T) {
 					p := &pinnedPreview{
 						ticket: pinPreviewRequest{Appearance: previewAppearance{
-							BaseTheme: id, Dark: mode == "dark", Title: "Clipboard content preview", Close: "Close preview", OpacityLabel: "Preview opacity",
+							Frame: windowappearance.Frame{Kind: id}, Dark: mode == "dark", Title: "Clipboard content preview", Close: "Close preview", OpacityLabel: "Preview opacity",
 							ImageZoom: "Image zoom", ZoomOut: "Zoom out", ZoomIn: "Zoom in", Fit: "Fit image", FitLabel: "Fit", Actual: "Actual size",
 						}},
 						opacity: previewOpacityControl{value: 65},

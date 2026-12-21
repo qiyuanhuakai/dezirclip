@@ -14,7 +14,8 @@ func Available(theme string) bool {
 	return theme == "mica" || theme == "acrylic" || theme == "liquid-glass" || theme == "macos" || theme == "scifi"
 }
 
-func Apply(w *mygo.Window, theme, mode string, _ bool) error {
+func Apply(w *mygo.Window, frame Frame, mode string, _ bool) error {
+	theme := frame.Kind
 	if err := w.SetBackgroundColor("#00000000"); err != nil {
 		return err
 	}
@@ -54,11 +55,11 @@ func Apply(w *mygo.Window, theme, mode string, _ bool) error {
 	return nil
 }
 
-func SetRingFrame(w *mygo.Window, ring bool) error {
+func SetCustomFrame(w *mygo.Window, custom bool) error {
 	// A window-wide effect would fill the transparent gaps between sectors.
-	if ring {
+	if custom {
 		w.SetVibrancy(mygo.VibrancyNone)
 	}
-	w.SetHasShadow(!ring)
+	w.SetHasShadow(!custom)
 	return nil
 }

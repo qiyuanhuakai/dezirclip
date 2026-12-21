@@ -130,7 +130,7 @@ fn windows_theme_plan(theme: &str, build: u32, show_border: bool) -> WindowsThem
         effect,
         clear_native_backdrop: true,
         force_transparent_webview: true,
-        shadow: show_border && (backdrop.is_none() || is_win11),
+        shadow: theme != "blur" && show_border && (backdrop.is_none() || is_win11),
     }
 }
 
@@ -164,6 +164,7 @@ pub(super) fn set_windows_quick_paste_frame(window: &WebviewWindow, ring: bool) 
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, (&raw const no_border).cast(), 4);
     }
     if ring {
+        crate::app::backdrop::apply(window, None);
         clear_windows_backdrop(window);
         webview_memory::force_transparent_background(window);
     }
@@ -179,7 +180,6 @@ pub fn set_theme(
     color_mode: Option<String>,
     show_app_border: Option<bool>,
 ) -> AppResult<()> {
-    let effective_base_theme = super::theme_cmd::effective_base_theme(&db_state, &theme);
     let mut effective_color_mode = color_mode.clone();
     if effective_color_mode
         .as_deref()
@@ -222,13 +222,20 @@ pub fn set_theme(
     };
 
     #[cfg(target_os = "windows")]
+    let (effective_base_theme, blur_radius) =
+        super::theme_cmd::window_theme(&db_state, &theme, resolved_color_mode);
+    #[cfg(not(target_os = "windows"))]
+    let (effective_base_theme, _) = super::theme_cmd::window_theme(&db_state, &theme, "light");
+
+    #[cfg(target_os = "windows")]
     use windows::core::BOOL;
     #[cfg(target_os = "windows")]
     use windows::Win32::Foundation::HWND;
     #[cfg(target_os = "windows")]
     use windows::Win32::Graphics::Dwm::{
         DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE,
-        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DWM_WINDOW_CORNER_PREFERENCE,
+        DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND, DWMWCP_ROUND,
+        DWMWA_NCRENDERING_POLICY, DWMNCRP_DISABLED, DWMNCRP_USEWINDOWSTYLE,
     };
 
     #[cfg(target_os = "windows")]
@@ -256,7 +263,7 @@ pub fn set_theme(
             // Toggle native DWM border visibility while preserving the window frame/corners.
             const DWMWA_COLOR_DEFAULT: u32 = 0xFFFFFFFF;
             const DWMWA_COLOR_NONE: u32 = 0xFFFFFFFE;
-            let border_color: u32 = if show_border {
+            let border_color: u32 = if show_border && blur_radius.is_none() {
                 DWMWA_COLOR_DEFAULT
             } else {
                 DWMWA_COLOR_NONE
@@ -267,13 +274,18 @@ pub fn set_theme(
                 &border_color as *const _ as _,
                 std::mem::size_of::<u32>() as u32,
             );
-            // Keep rounded corners even when border/shadow are disabled.
-            let corner_pref = DWM_WINDOW_CORNER_PREFERENCE(DWMWCP_ROUND.0);
+            // Frost clips both the backdrop and foreground in recipe DIPs.
+            let (corner_pref, policy) = if blur_radius.is_some() {
+                (DWMWCP_DONOTROUND, DWMNCRP_DISABLED)
+            } else {
+                (DWMWCP_ROUND, DWMNCRP_USEWINDOWSTYLE)
+            };
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, (&raw const policy).cast(), 4);
             let _ = DwmSetWindowAttribute(
                 hwnd,
                 DWMWA_WINDOW_CORNER_PREFERENCE,
                 &corner_pref as *const _ as _,
-                std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+                4,
             );
         }
 
@@ -283,6 +295,7 @@ pub fn set_theme(
         if plan.clear_native_backdrop {
             clear_windows_backdrop(&window);
         }
+        crate::app::backdrop::apply(&window, blur_radius);
 
         match plan.effect {
             WindowsBackdropEffect::Mica => {
@@ -467,6 +480,19 @@ mod tests {
                 assert_eq!(plan.effect, windows_theme_plan(theme, 22631, show).effect);
                 assert_eq!(windows_native_frame("main", show), show);
                 assert_eq!(windows_native_frame("compact-preview", show), show);
+            }
+        }
+    }
+
+    #[test]
+    fn windows_blur_has_no_second_outline_or_system_acrylic() {
+        for build in [19045, 22631] {
+            for show in [false, true] {
+                let plan = windows_theme_plan("blur", build, show);
+                assert_eq!(plan.effect, WindowsBackdropEffect::None);
+                assert!(plan.clear_native_backdrop && plan.force_transparent_webview);
+                assert!(!plan.shadow);
+                assert_eq!(windows_theme_plan("acrylic", build, show).effect, WindowsBackdropEffect::Acrylic);
             }
         }
     }

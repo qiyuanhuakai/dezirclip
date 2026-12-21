@@ -98,7 +98,7 @@ impl SqliteClipboardRepository {
             .map_err(|error| CoreError::from(error.to_string()))
     }
     pub(crate) fn surface_appearance_preferences(&self) -> CoreResult<SurfaceAppearancePreferences> {
-        use crate::domain::theme::{parse_theme_libraries, BUILTIN_THEMES};
+        use crate::domain::theme::{native_builtin_base, parse_theme_libraries, BUILTIN_THEMES};
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
         let (locale, color, opacity, selected, custom, portable, native): (Option<String>, Option<String>, Option<String>, String, Option<String>, Option<String>, Option<String>) =
             conn.query_row("WITH theme AS (SELECT COALESCE((SELECT value FROM settings WHERE key='app.theme'), '') AS selected)
@@ -117,16 +117,20 @@ impl SqliteClipboardRepository {
             parse_theme_libraries([custom.as_deref(), portable.as_deref(), native.as_deref()]).unwrap_or_default()
                 .into_iter().find(|theme| theme.id == id).map(|theme| theme.base).unwrap_or_default()
         } else {
-            crate::domain::theme::native_builtin_base(&selected)
-                .map(str::to_owned)
-                .unwrap_or(selected)
+            // The paired helper has the same bundled skins. Resolving Cove
+            // to its compatibility palette here would recreate system Acrylic.
+            selected
         };
         Ok(SurfaceAppearancePreferences {
             locale: locale.filter(|value| value.len() <= 32).unwrap_or(defaults.locale),
             dark_mode: match color.as_deref() { Some("dark") => Some(true), Some("light") => Some(false), _ => None },
             opacity: opacity.and_then(|value| value.parse::<f64>().ok()).filter(|value| value.is_finite())
                 .map(|value| value.clamp(0.0, 100.0) / 100.0).unwrap_or(defaults.opacity),
-            base_theme: if BUILTIN_THEMES.contains(&base.as_str()) { base } else { defaults.base_theme },
+            base_theme: if BUILTIN_THEMES.contains(&base.as_str()) || native_builtin_base(&base).is_some() {
+                base
+            } else {
+                defaults.base_theme
+            },
         })
     }
 
@@ -384,6 +388,10 @@ mod tests {
         assert_eq!(fallback.base_theme, crate::domain::theme::DEFAULT_BUILTIN_THEME);
         assert_eq!(fallback.dark_mode, None);
         assert_eq!(fallback.opacity, 0.65);
+        for name in ["cove", "folio", "acrylic"] {
+            shared.lock().unwrap().execute("UPDATE settings SET value=?1 WHERE key='app.theme'", [name]).unwrap();
+            assert_eq!(repository.surface_appearance_preferences().unwrap().base_theme, name);
+        }
     }
 
     #[test]

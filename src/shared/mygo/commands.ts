@@ -3,8 +3,7 @@ import { parsePrivacySnapshot } from "../lib/privacyRuntime";
 import { readResumeAuthority } from "../lib/mainWindowResume";
 import { emit, hostGeneration } from "./events";
 import { shellCall } from "./bridge";
-import { getCustomThemes } from "../lib/themeCatalog";
-import { resolveThemeSelection } from "../lib/themePackage";
+import { resolveWindowMaterial } from "../lib/themeRuntime";
 import { requirePrivacyViewEpoch as currentEpoch } from "../lib/privacyViewState";
 import { readMyGoProfile } from "./profile";
 import type { PrivacyState, RuntimeState } from "../protocol/wire";
@@ -63,7 +62,7 @@ const commands: Record<string, (args: Arguments) => Promise<unknown>> = {
   list_system_fonts: () => library("SystemFonts"),
   send_emoji: args => window.mygo.call("History.SendEmoji", args.contentType, args.content, args.viewEpoch, args.paste),
   get_system_theme_mode: () => shellCall("SystemThemeMode"),
-  set_theme: args => shellCall("ApplyAppearance", resolveThemeSelection(String(args.theme), getCustomThemes()).base,
+  set_theme: args => shellCall("ApplyAppearance", resolveWindowMaterial(String(args.theme)),
     args.color_mode ?? args.colorMode ?? "system", args.show_app_border ?? args.showAppBorder ?? true,
     window.matchMedia("(prefers-color-scheme: dark)").matches),
   classify_text: args => library("Classify", args.text),

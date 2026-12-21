@@ -170,11 +170,11 @@ func placeWindowAtCursor(w *mygo.Window) {
 }
 
 // Before Windows 11 22H2 the compositor exposes acrylic through the accent policy.
-func applyWindowAppearance(w *mygo.Window, theme, mode string, border bool) error {
+func applyWindowAppearance(w *mygo.Window, theme windowappearance.Frame, mode string, border bool) error {
 	return windowappearance.Apply(w, theme, mode, border)
 }
 
-func updateWindowAppearance(w *mygo.Window, previous, theme, mode string, border bool) error {
+func updateWindowAppearance(w *mygo.Window, previous, theme windowappearance.Frame, mode string, border bool) error {
 	return windowappearance.Update(w, previous, theme, mode, border)
 }
 

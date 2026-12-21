@@ -13,6 +13,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	presets "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -30,7 +32,7 @@ func TestPanelVisualFixture(t *testing.T) {
 		panel := &Panel{mode: mode, locale: "en", opacity: .85}
 		tokens := theme.Select(mode)
 		tokens.FontFamilies = []string{"Segoe UI"}
-		panel.SetAppearance(theme.Appearance{Mode: mode, Locale: "en", Opacity: .85, Tokens: tokens}, theme.PickerAppearance{Radius: float32(tokens.Radius)}, "", nil, "")
+		panel.SetAppearance(theme.Appearance{Mode: mode, Locale: "en", Opacity: .85, Tokens: tokens}, theme.PickerAppearance{Radius: float32(tokens.Radius)}, "", nil, windowappearance.Frame{})
 		panel.model.Visible, panel.model.Display, panel.model.Session = true, "visual", "visual"
 		panel.model.Selected = 0
 		for i, value := range []string{"[image]", "https://github.com/qiyuanhuakai/dezirclip", "A rich text note with formatting and a long readable preview", "Design notes for the native clipboard panel", "A short note"} {
@@ -115,10 +117,10 @@ func TestPortablePickerPaintsTheRecipeAndRestoresLegacyCSS(t *testing.T) {
 	for i, label := range []string{"First item", "Second item"} {
 		p.model.Entries = append(p.model.Entries, protocol.EntrySummary{Id: int64(i + 1), Kind: "text", Preview: &label, PrivacyVisibility: "ordinary"})
 	}
-	p.SetAppearance(appearance, legacy.Picker(), "", nil, "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", nil, windowappearance.Frame{Kind: "macos"})
 	tester := ui.NewTester(p.windowContent(), 560, 440)
 	baseline := tester.Image()
-	p.SetAppearance(appearance, legacy.Picker(), "", &kit, "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", &kit, windowappearance.Frame{Kind: "macos"})
 	tester.Frame()
 	field, found := tester.Find(p.word("search"))
 	if !found || field.W < 500 || !tester.Focused(p.word("search")) {
@@ -127,12 +129,12 @@ func TestPortablePickerPaintsTheRecipeAndRestoresLegacyCSS(t *testing.T) {
 	if got := tester.Image().RGBAAt(int(field.X+field.W*.75), int(field.Y+field.H*.5)); got.R != 0x13 || got.G != 0x7f || got.B != 0x42 {
 		t.Fatalf("scope ignored the authored field fill: %v", got)
 	}
-	p.SetAppearance(appearance, legacy.Picker(), "", nil, "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", nil, windowappearance.Frame{Kind: "macos"})
 	tester.Frame()
 	if !bytes.Equal(baseline.Pix, tester.Image().Pix) {
 		t.Fatal("leaving the scoped recipe changed the imported CSS appearance")
 	}
-	p.SetAppearance(appearance, legacy.Picker(), "", &kit, "macos")
+	p.SetAppearance(appearance, legacy.Picker(), "", &kit, windowappearance.Frame{Kind: "macos"})
 	tester.Frame()
 	tester.Key(0, ui.KeyDown)
 	if p.model.Selected != 1 || !tester.Focused(p.word("search")) {
@@ -422,15 +424,52 @@ func TestDoubleRingDocksToTheActiveDisplay(t *testing.T) {
 	}
 }
 
+func TestCoveQuickPasteClipsTheListButLeavesTheRingOpen(t *testing.T) {
+	name := "cove"
+	for _, mode := range []string{"light", "dark"} {
+		p := &Panel{ringSlots: 6}
+		p.model.Visible, p.model.Display, p.model.Session = true, "list", "list"
+		p.applyDisplayTheme("en", protocol.SurfaceTheme{Name: &name, Mode: mode, Opacity: .65})
+		if frame := p.windowFrame(); frame.Kind != windowappearance.Blur || frame.Radius != 16 {
+			t.Fatalf("%s picker material %q, radius %g", mode, frame.Kind, frame.Radius)
+		}
+		view := ui.NewTester(p.windowContent(), 440, 440)
+		list := view.Image()
+		for _, x := range []int{2, 437} {
+			for _, y := range []int{2, 437} {
+				if list.RGBAAt(x, y).A != 0 {
+					t.Fatalf("%s picker leaked a corner at %d,%d", mode, x, y)
+				}
+			}
+		}
+		if list.RGBAAt(24, 24).A < 150 {
+			t.Fatal("missing list surface")
+		}
+		p.ringLayout = true
+		p.syncRows()
+		p.syncScene()
+		view.Frame()
+		if p.windowFrame().Kind != "" || view.Image().RGBAAt(24, 24).A != 0 {
+			t.Fatal("ring inherited the rectangular list backdrop")
+		}
+	}
+}
+
 func TestPassivePanelFocusFollowsExplicitQueryClick(t *testing.T) {
-	for _, id := range []string{"retro", "mica", "acrylic", "macos", "liquid-glass", "scifi"} {
+	for _, builtin := range model.BuiltinThemes() {
+		id := builtin.ID
 		for _, mode := range []string{"light", "dark"} {
 			t.Run(id+"/"+mode, func(t *testing.T) {
 				p := &Panel{passivePointer: true}
 				p.model.Visible, p.model.Display, p.model.Session = true, "passive", "passive"
 				title := "Draft document"
 				p.model.Entries = []protocol.EntrySummary{{Id: 1, Kind: "text", Preview: &title, PrivacyVisibility: "ordinary"}}
-				p.applyDisplayTheme("en", protocol.SurfaceTheme{Name: &id, Mode: mode, Opacity: .65})
+				display := protocol.SurfaceTheme{Name: &id, Mode: mode, Opacity: .65}
+				wire, err := json.Marshal(display)
+				if err != nil || protocol.Validate("SurfaceTheme", wire) != nil {
+					t.Fatalf("surface wire rejected builtin %s", id)
+				}
+				p.applyDisplayTheme("en", display)
 				frame := ui.NewTester(p.windowContent(), 560, 440)
 				frame.Frame()
 				label := p.word("search")

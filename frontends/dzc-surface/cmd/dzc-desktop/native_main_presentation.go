@@ -116,7 +116,7 @@ func (n *nativeMain) syncNativeView() {
 	}
 	pane := n.currentPane()
 	p.appearance.Set(nativeWindowAppearance{
-		base: n.themeBase(), theme: n.theme, mode: n.mode,
+		base: n.windowFrame().Kind, theme: n.theme, mode: n.mode,
 		font: nativeInterfaceFont(n.preferences), monospace: n.mainMonospaceFont(),
 		language: n.language(), revision: n.appearanceRevision,
 	})

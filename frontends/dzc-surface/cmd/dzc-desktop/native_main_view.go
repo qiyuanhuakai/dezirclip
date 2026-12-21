@@ -99,7 +99,7 @@ func (n *nativeMain) drawWindow() {
 				(appearance.base == "mica" || appearance.base == "acrylic")
 			hasMaterial := glass || preset.SurfaceTint() != ""
 			if active := n.importedTheme; active != nil && active.skin != nil {
-				window, _ := active.skin.Window(n.mode, windowappearance.Available(appearance.base))
+				window, _ := active.skin.Window(n.mode, windowappearance.Active(n.window, appearance.base))
 				radius = window.Radius
 				border = style.Color{R: window.Border[0], G: window.Border[1], B: window.Border[2], A: window.Border[3]}
 				hasMaterial = active.skin.Material() != "opaque"
@@ -159,10 +159,10 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				return style.BorderWidth(0)
 			}))
 		if active := n.importedTheme; active != nil && active.skin != nil {
-			if backdrop, err := active.skin.Backdrop(n.mode, windowappearance.Available(active.base)); err == nil {
+			if backdrop, err := active.skin.Backdrop(n.mode, windowappearance.Active(n.window, n.windowFrame().Kind)); err == nil {
 				main.MaterialFunc(func() ui.Material {
 					state := presentation.surface.Get()
-					if windowappearance.SystemGlass(active.base) && state.bitmap == nil && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
+					if windowappearance.SystemGlass(active.frame(n.mode).Kind) && state.bitmap == nil && !c.Preferences().ReduceTransparency && !c.Preferences().HighContrast {
 						return nil
 					}
 					current := backdrop

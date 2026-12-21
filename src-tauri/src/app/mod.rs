@@ -1,5 +1,7 @@
 pub mod app_exit;
 pub mod auxiliary_windows;
+#[cfg(target_os = "windows")]
+pub(crate) mod backdrop;
 pub mod commands;
 pub mod gpu_switcher;
 pub mod hooks;

@@ -9,9 +9,9 @@ import "./styles/floating-window-material.css";
 import "./features/clipboard/components/quick-paste-scoped.css";
 
 function ScopedQuickPaste() {
-  const { recipe, style, overrides, windows11, ready, setRingLayout } = useScopedFloatingAppearance();
+  const { recipe, style, diffuse, overrides, windows11, ready, setRingLayout } = useScopedFloatingAppearance();
   return (
-    <div className="scoped-floating-document quick-paste-document" data-windows11={windows11 || undefined} style={style}>
+    <div className="scoped-floating-document quick-paste-document" data-diffuse={diffuse || undefined} data-windows11={windows11 || undefined} style={style}>
       <ThemeRoot theme={recipe} className="scoped-floating-theme quick-paste-theme"
         density={overrides.compact ? "compact" : "comfortable"} surfaceOpacity={overrides.surfaceOpacity}>
         <QuickPasteWindow appearanceReady={ready} scoped setRingLayout={setRingLayout} />

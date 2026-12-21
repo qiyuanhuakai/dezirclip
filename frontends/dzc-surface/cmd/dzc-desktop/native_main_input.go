@@ -183,6 +183,7 @@ func (n *nativeMain) previewKeyboardRow(row protocol.DesktopEntry, generation ui
 
 func (n *nativeMain) previewAppearance() previewAppearance {
 	opacity := opacityPreference(n.preferences["app.preview_opacity"])
+	frame := n.windowFrame()
 	language := string(n.language())
 	preset := n.preset()
 	appearance := theme.Appearance{Mode: n.mode, Locale: language, Opacity: float64(opacity) / 100, Tokens: preset.Tokens()}
@@ -191,15 +192,18 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 		appearance.Tokens.Background = tint
 	}
 	if active := n.importedTheme; active != nil && active.skin != nil {
-		if w, err := active.skin.Window(n.mode, windowappearance.Available(active.base)); err == nil {
+		if w, err := active.skin.Window(n.mode, windowappearance.Available(frame.Kind)); err == nil {
 			appearance.Tokens.Background = windowFillHex(w)
+			if frame.Kind == windowappearance.Blur {
+				appearance.Tokens.Radius = int(w.Radius)
+			}
 		}
 	}
 	if font := nativeInterfaceFont(n.preferences); font != "" {
 		appearance.Tokens.FontFamilies = []string{font}
 	}
 	result := previewAppearance{
-		BaseTheme: n.themeBase(), Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
+		Frame: frame, Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
 		toolbarKit: n.portableThemeKit(), custom: n.importedTheme != nil,
 	}
 	result.localize(n.language())

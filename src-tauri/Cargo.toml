@@ -17,6 +17,8 @@ desktop = [
     "dep:window-vibrancy", "dep:tempfile",
     "dep:dotenvy", "native-screen",
     "dep:windows-core", "dep:windows-future", "dep:windows-version",
+    "windows/UI_Composition_Desktop", "windows/System",
+    "windows/Win32_System_WinRT_Composition",
     "dep:webview2-com", "dep:x11-clipboard", "dep:ksni", "dep:gdk", "dep:gtk", "dep:libloading", "dep:zbus",
     "dep:gdkwayland-sys", "dep:wayland-client", "dep:wayland-protocols",
     "dep:tauri-plugin-updater", "dep:reqwest", "dep:rustls",
@@ -69,6 +71,7 @@ path = "src/main.rs"
 required-features = ["desktop"]
 
 [target.'cfg(target_os = "windows")'.dependencies]
+libloading = { version = "0.8.9", optional = true }
 windows = { workspace = true }
 windows-core = { workspace = true, optional = true }
 windows-future = { workspace = true, optional = true }

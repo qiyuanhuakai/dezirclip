@@ -1,6 +1,6 @@
 import { getThemePackage, getCustomThemes, loadCachedCustomThemes, subscribeCustomThemes } from "./themeCatalog";
 import {
-  builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, resolveThemeSelection,
+  builtinSupportsCustomBackground, DEFAULT_BUILTIN_THEME, diffuseSurfacePaint, resolveThemeSelection, usesDiffuseSurface,
   type BuiltinTheme, type ThemePackage,
 } from "./themePackage";
 import { applyImportedThemeCss } from "./themeStylesheet";
@@ -16,6 +16,14 @@ let useMainWindowAppearance = false;
 
 export const resolveBuiltinTheme = (theme: string): BuiltinTheme =>
   resolveThemeSelection(theme, getCustomThemes()).base;
+
+// The native bridge can look up a bundled skin by ID. Never treat an
+// imported theme's ID as a bundled recipe, even if the names coincide.
+export function resolveWindowMaterial(theme: string) {
+  const { base, custom } = resolveThemeSelection(theme, getCustomThemes());
+  if (!usesDiffuseSurface(custom)) return base;
+  return theme.startsWith("custom:") ? "blur" : theme;
+}
 
 export const supportsCustomBackground = (theme: string): boolean =>
   builtinSupportsCustomBackground(resolveBuiltinTheme(theme));
@@ -33,8 +41,9 @@ function appliedColorMode(root: HTMLElement): ThemeMode {
 }
 
 function applyPortableShellPaint(body: HTMLElement, custom: ThemePackage | undefined, mode: ThemeMode) {
-  const tokens = custom && custom.version !== 1 ? custom.recipe.modes[mode].tokens : undefined;
+  const tokens = custom && custom.version !== 1 && !usesDiffuseSurface(custom) ? custom.recipe.modes[mode].tokens : undefined;
   const properties = {
+    ...diffuseSurfacePaint(custom, mode),
     "--main-window-fill": tokens?.background,
     "--main-window-border-color": tokens?.border,
     "--main-window-radius": tokens ? String(tokens.radius) + "px" : undefined,
@@ -73,7 +82,7 @@ export const applyThemeClass = (root: HTMLElement, body: HTMLElement, theme: str
     element.classList.add(...wanted);
   }
   if (useMainWindowAppearance) {
-    const shell = legacy ? undefined : base;
+    const shell = legacy ? undefined : usesDiffuseSurface(custom) ? "blur" : base;
     if (body.dataset.dezirclipShell !== shell) {
       if (shell) body.dataset.dezirclipShell = shell;
       else delete body.dataset.dezirclipShell;

@@ -14,6 +14,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/desktop/quickpaste"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/patterns"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
@@ -111,12 +112,12 @@ func (p *Panel) SetInsertFailureListener(listener func()) { p.local.insertFailed
 func (p *Panel) SetAppearanceRefresher(refresh func()) { p.local.refreshAppearance = refresh }
 
 // SetAppearance keeps the per-window picker styles alongside the palette.
-func (p *Panel) SetAppearance(appearance theme.Appearance, look theme.PickerAppearance, font string, recipe *controls.Kit, base string) {
+func (p *Panel) SetAppearance(appearance theme.Appearance, look theme.PickerAppearance, font string, recipe *controls.Kit, frame windowappearance.Frame) {
 	if !appearance.Valid() {
 		return
 	}
-	materialChanged := p.baseTheme != base || p.mode != appearance.Mode
-	p.baseTheme = base
+	materialChanged := !p.frame.SameGeometry(frame) || p.mode != appearance.Mode
+	p.frame = frame
 	p.appearance = &appearance
 	p.picker = patterns.NewPickerSurface(look, appearance.Tokens, font, recipe)
 	p.mode, p.locale, p.opacity = appearance.Mode, appearance.Locale, appearance.Opacity

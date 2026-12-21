@@ -49,6 +49,43 @@ export const resolveThemeSelection = (selection: string, catalog: readonly Theme
   return { base: custom?.base ?? (isBuiltinTheme(selection) ? selection : DEFAULT_BUILTIN_THEME), ...(custom ? { custom } : {}) };
 };
 
+// V3 retains an Acrylic compatibility palette for older clients. The window
+// and its matching popups use the authored material independently.
+export const usesDiffuseSurface = (theme: ThemePackage | undefined): boolean =>
+  theme?.version === 3 && theme.native.material === "blur";
+
+export function diffuseSurfacePaint(theme: ThemePackage | undefined, mode: "light" | "dark") {
+  const palette = theme?.version === 3 && usesDiffuseSurface(theme) ? theme.recipe.modes[mode] : undefined;
+  const paint = palette?.recipes?.window?.default;
+  const tokens = palette?.tokens;
+  const length = (value: number | undefined, fallback: number | undefined) =>
+    typeof value === "number" && value >= 0 && value <= 64 ? value : fallback;
+  const saturation = paint?.backdropSaturation ?? tokens?.backdropSaturation ?? 1;
+  const radius = length(paint?.radius, tokens?.radius);
+  const blur = length(paint?.backdropBlur, tokens?.blur);
+  const roleColor = (role: string | undefined) => {
+    if (typeof role !== "string") return undefined;
+    const value = palette?.colors?.[role];
+    return typeof value === "string" ? value : undefined;
+  };
+  const tint = roleColor(paint?.fill) ?? tokens?.background;
+  // Match MyGo's straight RGB mix. Both endpoints need the base alpha
+  // so a brighter highlight never changes the transparency of the wash.
+  const tintAlpha = (color: string | undefined) =>
+    color && tint ? color.slice(0, 7) + tint.slice(7) : undefined;
+  return {
+    "--diffuse-tint": tint,
+    "--diffuse-highlight": tintAlpha("#ffffff"),
+    "--diffuse-accent": tintAlpha(tokens?.accent),
+    "--diffuse-edge": roleColor(paint?.border) ?? tokens?.border,
+    "--diffuse-paper": roleColor(paint?.opaqueFill) ?? tokens?.popupFallback ?? tokens?.surface,
+    "--diffuse-light": palette ? (mode === "light" ? "32%" : "3.5%") : undefined,
+    "--diffuse-radius": radius === undefined ? undefined : radius + "px",
+    "--diffuse-blur": blur === undefined ? undefined : blur + "px",
+    "--diffuse-saturation": palette && Number.isFinite(saturation) ? String(Math.min(3, Math.max(0, saturation))) : undefined,
+  };
+}
+
 const color = /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i;
 const tokenColors = ["background", "surface", "popup", "text", "muted", "accent", "onAccent", "border", "focus", "selected", "success", "warning", "danger"];
 

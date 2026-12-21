@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import flatWhite from "@deziro/ui-react/recipes/macos.json";
 import { applyClipboardFontSizes, applyFontOverrides, applySurfaceOpacity } from "../lib/appearanceRuntime";
 import { replaceCustomThemes } from "../lib/themeCatalog";
+import { resolveWindowMaterial } from "../lib/themeRuntime";
 import { nativeSurfaceAppearance } from "./nativeSurfaceAppearance";
 
 afterEach(() => {
@@ -16,7 +17,7 @@ describe("native preview palette", () => {
   it("reads all built-ins without sampling the document or allocating a canvas", () => {
     const getStyle = vi.spyOn(window, "getComputedStyle");
     const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext");
-    for (const theme of ["mica", "acrylic", "macos", "scifi", "retro", "liquid-glass"]) {
+    for (const theme of ["mica", "acrylic", "macos", "scifi", "retro", "liquid-glass", "cove", "folio"]) {
       for (const mode of ["light", "dark"] as const) {
         const { Tokens, Mode } = nativeSurfaceAppearance(theme, mode);
         expect(Mode).toBe(mode);
@@ -30,6 +31,14 @@ describe("native preview palette", () => {
     }
     expect(getStyle).not.toHaveBeenCalled();
     expect(canvas).not.toHaveBeenCalled();
+  });
+
+  it("passes Cove's own material and preview radius through the native bridge", () => {
+    expect(resolveWindowMaterial("acrylic")).toBe("acrylic");
+    expect(resolveWindowMaterial("cove")).toBe("cove");
+    for (const mode of ["light", "dark"] as const) {
+      expect(nativeSurfaceAppearance("cove", mode).Tokens.Radius).toBe(16);
+    }
   });
 
   it("respects live overrides and keeps the requested preview mode", () => {

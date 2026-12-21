@@ -46,7 +46,7 @@ type Panel struct {
 	mode            string
 	opacity         float64
 	appearance      *theme.Appearance
-	baseTheme       string
+	frame           windowappearance.Frame
 	picker          patterns.PickerSurface
 	ringLayout      bool
 	ringDock        string
@@ -667,19 +667,24 @@ func (p *Panel) applyDisplayTheme(locale string, display protocol.SurfaceTheme) 
 	if tint := preset.SurfaceTint(); tint != "" {
 		tokens.Background = tint
 	}
-	p.SetAppearance(theme.Appearance{Mode: display.Mode, Locale: locale, Opacity: display.Opacity, Tokens: tokens}, preset.Picker(), "", nil, base)
+	frame := windowappearance.Builtin(base, display.Mode)
+	p.SetAppearance(theme.Appearance{Mode: display.Mode, Locale: locale, Opacity: display.Opacity, Tokens: tokens}, preset.Picker(), "", nil, frame)
+}
+
+func (p *Panel) windowFrame() windowappearance.Frame {
+	if p.ringLayout {
+		return windowappearance.Frame{}
+	}
+	return p.frame
 }
 
 func (p *Panel) applyMaterial() {
-	base := p.baseTheme
-	if p.ringLayout {
-		base = ""
-	}
-	p.window.SetHasShadow(!p.ringLayout)
-	if err := windowappearance.Apply(p.window, base, p.mode, false); err != nil {
+	frame := p.windowFrame()
+	p.window.SetHasShadow(!p.ringLayout && frame.Kind != windowappearance.Blur)
+	if err := windowappearance.Apply(p.window, frame, p.mode, false); err != nil {
 		log.Printf("quick paste material: %v", err)
 	}
-	if err := windowappearance.SetRingFrame(p.window, p.ringLayout); err != nil {
+	if err := windowappearance.SetCustomFrame(p.window, p.ringLayout || frame.Kind == windowappearance.Blur); err != nil {
 		log.Printf("quick paste frame: %v", err)
 	}
 }

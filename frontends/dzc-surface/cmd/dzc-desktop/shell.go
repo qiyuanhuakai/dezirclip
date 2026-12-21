@@ -15,6 +15,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
 
@@ -79,7 +80,7 @@ func (shell *DesktopShell) ApplyAppearance(ctx context.Context, theme, mode stri
 			mode = "dark"
 		}
 	}
-	return applyWindowAppearance(w, theme, mode, border)
+	return applyWindowAppearance(w, windowappearance.Builtin(theme, mode), mode, border)
 }
 
 var focusChanged = mygo.NewEvent[bool]("window-focus")

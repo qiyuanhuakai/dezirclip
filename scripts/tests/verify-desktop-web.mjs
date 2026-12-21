@@ -1904,6 +1904,9 @@ try {
       await quickSearch.waitFor();
       const listFill = await quickSurface.evaluate(el => getComputedStyle(el).getPropertyValue("--floating-fill"));
       assert.ok(listFill.trim(), theme + " " + mode + " must have a list fill");
+      if (theme === "cove") {
+        assert.equal(await quickSurface.evaluate(el => getComputedStyle(el).borderRadius), "16px");
+      }
       const listPaint = await quickSurface.evaluate(el => {
         const style = getComputedStyle(el);
         return [style.backgroundColor, style.backgroundImage];
@@ -2901,6 +2904,33 @@ try {
     assert.deepEqual(documentIsolation, {
       html: "", body: pinned ? "compact-preview pinned-preview" : "compact-preview", sheets: 0, mainStyles: false,
     });
+    for (const mode of ["light", "dark"]) {
+      await page.evaluate(mode => window.__dezirclipSmokeRegionTheme("cove", mode), mode);
+      await page.locator('.compact-preview-theme[data-deziro-theme="cove"][data-mode="' + mode + '"]').waitFor();
+      assert.deepEqual(await page.locator(".compact-preview-window").evaluate(el => {
+        const style = getComputedStyle(el);
+        return [style.borderRadius, style.getPropertyValue("--diffuse-radius").trim(), style.borderTopColor];
+      }), ["16px", "16px", "rgba(0, 0, 0, 0)"]);
+      const [wash, fallback, restored] = await page.locator(".compact-preview-window").evaluate(el => {
+        const root = document.documentElement;
+        const host = el.closest(".scoped-floating-document");
+        const wasWindows11 = host.hasAttribute("data-windows11");
+        host.toggleAttribute("data-windows11", true);
+        const wash = getComputedStyle(el).backgroundImage;
+        root.toggleAttribute("data-backdrop-unavailable", true);
+        const fallback = getComputedStyle(el).backgroundColor;
+        root.removeAttribute("data-backdrop-unavailable");
+        const restored = getComputedStyle(el).backgroundImage;
+        host.toggleAttribute("data-windows11", wasWindows11);
+        return [wash, fallback, restored];
+      });
+      assert.match(wash, /linear-gradient\(126deg/);
+      assert.equal(fallback, mode === "light" ? "rgb(230, 244, 245)" : "rgb(17, 44, 53)");
+      assert.equal(restored, wash);
+    }
+    await page.evaluate(() => window.__dezirclipSmokeRegionTheme("macos", "light"));
+    await page.locator('.compact-preview-theme[data-deziro-theme="macos"]').waitFor();
+    assert.equal(await page.locator(".scoped-floating-document[data-diffuse]").count(), 0);
     if (!pinned) {
       for (const theme of ["mica", "acrylic", "macos", "liquid-glass", "retro", "scifi"]) {
         for (const mode of ["light", "dark"]) {
@@ -3032,6 +3062,20 @@ try {
 
   shellUrl.searchParams.set("main-shell", "wallpaper");
   shellUrl.searchParams.set("shell-borderless", "1");
+  shellUrl.searchParams.set("update-theme", "cove");
+  await page.goto(shellUrl.href);
+  await page.locator('body[data-dezirclip-shell="blur"].has-custom-bg').waitFor();
+  const diffuse = await mainRoot.evaluate(root => {
+    const style = getComputedStyle(root);
+    const artwork = getComputedStyle(document.body, "::before");
+    return [style.borderRadius, style.backdropFilter, style.backgroundImage, artwork.clipPath, artwork.backgroundImage];
+  });
+  assert.equal(diffuse[0], "16px");
+  assert.equal(diffuse[1], "blur(15px) saturate(1.06)");
+  assert.match(diffuse[2], /linear-gradient\(126deg/);
+  assert.match(diffuse[3], /round 16px/);
+  assert.match(diffuse[4], /url\("blob:/);
+  shellUrl.searchParams.delete("update-theme");
   await page.goto(shellUrl.href);
   await page.locator('body[data-dezirclip-shell="liquid-glass"].has-custom-bg.hide-app-border.linux').waitFor();
   assert.deepEqual(await mainRoot.evaluate(root => [document.documentElement, document.body, root].map(node =>
@@ -3285,8 +3329,14 @@ try {
     await themeManager.getByText(/Use MyGo Native/).waitFor();
     assert.equal(await choice.getAttribute("aria-pressed"), "true");
     const builtInDocument = JSON.parse(readFileSync(new URL(`../../design/themes/${id}.theme.json`, import.meta.url), "utf8"));
-    await page.waitForFunction(paint => window.document.body.classList.contains("theme-recipe") &&
-      window.document.body.style.getPropertyValue("--main-window-fill") === paint, builtInDocument.recipe.modes.dark.tokens.background);
+    const blur = builtInDocument.native.material === "blur";
+    await page.waitForFunction(({ paint, property }) => document.body.classList.contains("theme-recipe") &&
+      document.body.style.getPropertyValue(property) === paint, {
+        paint: builtInDocument.recipe.modes.dark.tokens.background,
+        property: blur ? "--diffuse-tint" : "--main-window-fill",
+      });
+    assert.equal(await page.evaluate(() => document.body.dataset.dezirclipShell === "blur"), blur);
+    assert.equal(await page.evaluate(() => !!document.body.style.getPropertyValue("--diffuse-radius")), blur);
     assert.equal(await legacyHistoryStylesLoaded(), false);
   }
   assert.deepEqual(await page.evaluate(() => window.__dezirclipSmokeAppearanceFiles.calls),

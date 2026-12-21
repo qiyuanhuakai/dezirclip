@@ -91,7 +91,7 @@ func waylandMaterialAlpha(theme string, percent int) float32 {
 
 type nativeSurfaceAppearance struct {
 	custom       bool
-	base         string
+	frame        windowappearance.Frame
 	quickPaste   theme.Appearance
 	pickerKit    *controls.Kit
 	recipeDigest [sha256.Size]byte
@@ -139,6 +139,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 		base, imported = model.DefaultBuiltinTheme, nil
 		preset = presets.Select(base, mode)
 	}
+	frame := windowappearance.Frame{Kind: base}
 	if active != nil {
 		preset = active.light
 		if mode == "dark" {
@@ -152,7 +153,8 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 			digest.Write(*imported.Recipe)
 			if active.skin != nil {
 				digest.Write(*imported.Native)
-				style, _ := active.skin.Window(mode, windowappearance.Available(base))
+				frame = active.frame(mode)
+				style, _ := active.skin.Window(mode, windowappearance.Available(frame.Kind))
 				window = &style
 			}
 			digest.Sum(recipeDigest[:0])
@@ -170,14 +172,17 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 	}
 	if window != nil {
 		a.Tokens.Background = windowFillHex(*window)
-		if !windowappearance.Available(base) {
+		if frame.Kind == windowappearance.Blur {
+			a.Tokens.Radius = int(window.Radius)
+		}
+		if !windowappearance.Available(frame.Kind) {
 			a.Opacity = 1
 		}
 	}
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
 	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"])) / 100
-	return nativeSurfaceAppearance{base: base, custom: imported != nil, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
+	return nativeSurfaceAppearance{frame: frame, custom: imported != nil, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
 }
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {
@@ -219,7 +224,7 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		applied, previousSystemDark = true, systemDark
 		resolved := resolveNativeSurfaceAppearance(settings, systemDark)
 		if popupChanged {
-			panel.SetAppearance(resolved.quickPaste, resolved.preset.Picker(), nativeInterfaceFont(settings), resolved.pickerKit, resolved.base)
+			panel.SetAppearance(resolved.quickPaste, resolved.preset.Picker(), nativeInterfaceFont(settings), resolved.pickerKit, resolved.frame)
 		}
 		previewChanged(resolved)
 	}
@@ -287,7 +292,7 @@ func restoreWebViewAppearance(owner *client.Client, panel *quickpaste.Panel, set
 		}
 	}
 	a.Tokens.Background = resolved.quickPaste.Tokens.Background
-	panel.SetAppearance(a, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.base)
+	panel.SetAppearance(a, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.frame)
 	refreshPinnedAppearance(owner, resolved)
 }
 
@@ -304,7 +309,7 @@ func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appeara
 	}
 	appearance.Locale = resolved.quickPaste.Locale
 	appearance.Tokens.Background = resolved.quickPaste.Tokens.Background
-	panel.SetAppearance(appearance, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.base)
+	panel.SetAppearance(appearance, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.frame)
 	refreshPinnedAppearance(owner, resolved)
 	path := nativeAppearancePath(owner)
 	if path == "" {

@@ -580,7 +580,7 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	}
 	drawOpacity := func() { *surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity) }
 	if active := n.importedTheme; active != nil && active.skin != nil {
-		system := windowappearance.Available(active.base)
+		system := windowappearance.Active(n.window, n.windowFrame().Kind)
 		// Do not remount an active slider on each opacity or animation frame.
 		available := ui.NewMemo(func() bool {
 			prefs := c.Preferences()

@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 )
 
 func mainWindowScale(w *mygo.Window) float64 {
@@ -137,11 +138,13 @@ func (*DesktopShell) SystemThemeMode(ctx context.Context) string {
 	return "system"
 }
 
-func applyWindowAppearance(w *mygo.Window, _, _ string, _ bool) error {
+func applyWindowAppearance(w *mygo.Window, _ windowappearance.Frame, _ string, _ bool) error {
 	return w.SetBackgroundColor("#00000000")
 }
 
-func updateWindowAppearance(*mygo.Window, string, string, string, bool) error { return nil }
+func updateWindowAppearance(*mygo.Window, windowappearance.Frame, windowappearance.Frame, string, bool) error {
+	return nil
+}
 
 func applyWindowBorder(*mygo.Window, string, bool) error { return nil }
 

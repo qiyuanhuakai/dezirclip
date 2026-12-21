@@ -1,0 +1,74 @@
+package windowappearance
+
+import (
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
+	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
+)
+
+// Blur is a V3 material. Its compatibility palette is Acrylic, but its
+// window must never acquire the system Acrylic brush or rectangular shadow.
+const Blur = "blur"
+
+// Frame describes the part of a surface which sits behind the MyGo canvas.
+// Dimensions are in DIPs, like the recipe and the foreground outline.
+type Frame struct {
+	Kind          string  `json:"BaseTheme"`
+	Radius, Sigma float32 `json:"-"`
+	skin          *desktop.Skin
+}
+
+// Builtin resolves names received over the surface and WebView bridges.
+// Only the local, versioned catalogue can supply geometry over these paths.
+func Builtin(id, mode string) Frame {
+	if skin, ok := nativerecipes.Skin(id); ok {
+		return Resolve(id, mode, &skin)
+	}
+	return Frame{Kind: id}
+}
+
+func Resolve(base, mode string, skin *desktop.Skin) Frame {
+	if skin != nil && skin.Material() == Blur {
+		w, err := skin.Window(mode, true)
+		if err != nil {
+			return Frame{}
+		}
+		return Frame{Kind: Blur, Radius: w.Radius, Sigma: w.BackdropBlur, skin: skin}
+	}
+	return Frame{Kind: base}
+}
+
+// SameGeometry ignores recipes that differ only in paint. Changing a color
+// or dragging a slider must not recreate the compositor target.
+func (f Frame) SameGeometry(other Frame) bool {
+	return f.Kind == other.Kind && f.Radius == other.Radius && f.Sigma == other.Sigma
+}
+
+// Panel uses the same window paint and corner as the history view, with a
+// live tint so a preview slider keeps pointer capture throughout a drag.
+func (f Frame) Panel(panel ui.Element, w *mygo.Window, mode string, opacity func() int) ui.Element {
+	if f.skin == nil || f.Kind != Blur {
+		return panel
+	}
+	paint, err := f.skin.Backdrop(mode, Active(w, f.Kind))
+	if err != nil {
+		return panel
+	}
+	panel.Style(style.Radius(f.Radius), style.Overflow(style.Clip), style.Background(style.Transparent))
+	panel.MaterialFunc(func() ui.Material {
+		current := paint
+		current.Opacity = opacity()
+		return current
+	})
+	return panel
+}
+
+func (f Frame) WindowsBackdrop() string {
+	if f.Kind == Blur {
+		return Blur
+	}
+	return model.BuiltinWindowsBackdrop(f.Kind)
+}

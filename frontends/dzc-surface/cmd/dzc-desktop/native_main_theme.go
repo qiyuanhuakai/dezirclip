@@ -10,6 +10,7 @@ import (
 
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
@@ -20,10 +21,11 @@ import (
 const maxImportedThemes = 32
 
 type nativeTheme struct {
-	base        string
-	light, dark presets.Preset
-	recipe      *controls.CompiledTheme
-	skin        *desktop.Skin
+	base                  string
+	light, dark           presets.Preset
+	recipe                *controls.CompiledTheme
+	skin                  *desktop.Skin
+	lightFrame, darkFrame windowappearance.Frame
 }
 
 // Bundled and user-provided native packages use exactly the same compiler.
@@ -71,6 +73,8 @@ func compileDesktopTheme(entry *protocol.DesktopThemePackage) (*nativeTheme, err
 			return nil, err
 		}
 		t.skin = &skin
+		t.lightFrame = windowappearance.Resolve(t.base, "light", t.skin)
+		t.darkFrame = windowappearance.Resolve(t.base, "dark", t.skin)
 	} else if entry.Version != 2 || entry.Native != nil {
 		return nil, fmt.Errorf("unsupported theme version for %q", entry.Id)
 	}
@@ -149,6 +153,23 @@ func (n *nativeMain) themeBase() string {
 		return model.DefaultBuiltinTheme
 	}
 	return n.theme
+}
+
+func (t *nativeTheme) frame(mode string) windowappearance.Frame {
+	if t.skin == nil {
+		return windowappearance.Frame{Kind: t.base}
+	}
+	if mode == "dark" {
+		return t.darkFrame
+	}
+	return t.lightFrame
+}
+
+func (n *nativeMain) windowFrame() windowappearance.Frame {
+	if t := n.importedTheme; t != nil {
+		return t.frame(n.mode)
+	}
+	return windowappearance.Frame{Kind: n.themeBase()}
 }
 
 func (n *nativeMain) themeUnavailable() bool {

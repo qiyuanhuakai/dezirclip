@@ -36,6 +36,9 @@ func legacyAcrylic(hwnd windows.HWND, enabled, dark bool) error {
 // Available reports whether this shell has a native compositor implementation.
 func Available(theme string) bool {
 	build := windows.RtlGetVersion().BuildNumber
+	if theme == Blur {
+		return build >= 22000
+	}
 	switch model.BuiltinWindowsBackdrop(theme) {
 	case "mica":
 		return build >= 22000
@@ -45,15 +48,24 @@ func Available(theme string) bool {
 	return false
 }
 
-func Apply(w *mygo.Window, theme, mode string, border bool) error {
-	return apply(w, model.BuiltinWindowsBackdrop(theme), mode, border, true)
+func Active(w *mygo.Window, theme string) bool {
+	if w == nil || theme != Blur {
+		return Available(theme)
+	}
+	// UI thread only. A machine may support composition, yet reject it
+	// for a particular window or desktop session.
+	return backdrops[w] != nil
 }
 
-// SetRingFrame turns off the compositor's rectangular frame for a segmented overlay.
-func SetRingFrame(w *mygo.Window, ring bool) error {
+func Apply(w *mygo.Window, frame Frame, mode string, border bool) error {
+	return apply(w, frame, mode, border, true)
+}
+
+// SetCustomFrame leaves the silhouette to the canvas, including any gaps between sectors.
+func SetCustomFrame(w *mygo.Window, custom bool) error {
 	hwnd := windows.HWND(w.NativeHandle())
 	policy, corners := uint32(0), uint32(2) // USEWINDOWSTYLE, ROUND
-	if ring {
+	if custom {
 		policy, corners = 1, 1 // DISABLED, DONOTROUND
 	}
 	policyErr := windows.DwmSetWindowAttribute(hwnd, 2, unsafe.Pointer(&policy), 4)
@@ -66,12 +78,13 @@ func SetRingFrame(w *mygo.Window, ring bool) error {
 }
 
 // Update keeps the current glass frame when both themes use the same material.
-func Update(w *mygo.Window, previous, theme, mode string, border bool) error {
-	backdrop := model.BuiltinWindowsBackdrop(theme)
-	return apply(w, backdrop, mode, border, model.BuiltinWindowsBackdrop(previous) != backdrop)
+func Update(w *mygo.Window, previous, frame Frame, mode string, border bool) error {
+	return apply(w, frame, mode, border, previous.WindowsBackdrop() != frame.WindowsBackdrop() ||
+		previous.Radius != frame.Radius || previous.Sigma != frame.Sigma)
 }
 
-func apply(w *mygo.Window, backdrop, mode string, border, materialChanged bool) error {
+func apply(w *mygo.Window, frame Frame, mode string, border, materialChanged bool) error {
+	backdrop := frame.WindowsBackdrop()
 	build := windows.RtlGetVersion().BuildNumber
 	hwnd := windows.HWND(w.NativeHandle())
 	set := func(attribute, value uint32) error {
@@ -98,8 +111,9 @@ func apply(w *mygo.Window, backdrop, mode string, border, materialChanged bool) 
 	if err := applyBorder(w, build, backdrop, border); err != nil {
 		return err
 	}
-	if build >= 22000 && materialChanged {
-		if err := set(windows.DWMWA_WINDOW_CORNER_PREFERENCE, 2); err != nil {
+	if materialChanged {
+		bindBackdrop(w, frame)
+		if err := SetCustomFrame(w, backdrop == Blur); err != nil && build >= 22000 {
 			return err
 		}
 	}
@@ -122,10 +136,12 @@ func apply(w *mygo.Window, backdrop, mode string, border, materialChanged bool) 
 
 // ApplyBorder changes the outline and shadow without reapplying the Windows backdrop.
 func ApplyBorder(w *mygo.Window, theme string, visible bool) error {
-	return applyBorder(w, windows.RtlGetVersion().BuildNumber, model.BuiltinWindowsBackdrop(theme), visible)
+	return applyBorder(w, windows.RtlGetVersion().BuildNumber, Frame{Kind: theme}.WindowsBackdrop(), visible)
 }
 
 func applyBorder(w *mygo.Window, build uint32, backdrop string, visible bool) error {
+	// Blur carries the outline in the same clipped pass as the surface paint.
+	visible = visible && backdrop != Blur
 	shadow := visible && (backdrop == "" || build >= 22000)
 	if w.HasShadow() != shadow {
 		w.SetHasShadow(shadow)

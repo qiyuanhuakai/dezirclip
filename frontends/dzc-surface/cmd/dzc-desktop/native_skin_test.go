@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/model"
+	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 )
 
@@ -168,6 +169,71 @@ func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
 	}
 }
 
+func TestCoveSurfaceGeometryAndPreview(t *testing.T) {
+	entry := resolveThemePackage(nil, "cove")
+	raw, err := json.Marshal([]*protocol.DesktopThemePackage{entry})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"light", "dark"} {
+		for _, selection := range []string{"cove", "custom:cove"} {
+			n := sampleSkinWindow(t, selection, mode, "compact", string(raw))
+			f := n.windowFrame()
+			if f.WindowsBackdrop() != windowappearance.Blur || f.Radius != 16 || f.Sigma != 15 {
+				t.Fatalf("%s %s was routed to %q, radius %g, sigma %g", selection, mode, f.Kind, f.Radius, f.Sigma)
+			}
+			a := n.previewAppearance()
+			popup := resolveNativeSurfaceAppearance(n.preferences, mode == "dark")
+			if !a.Frame.SameGeometry(f) || !popup.frame.SameGeometry(f) ||
+				a.Palette.Tokens.Radius != int(f.Radius) || popup.quickPaste.Tokens.Radius != int(f.Radius) {
+				t.Fatalf("%s preview and picker disagree with the window", selection)
+			}
+			// Pinning crosses a JSON channel. Keep the material key, then
+			// restore the paint from the resident's validated theme.
+			wire, err := json.Marshal(a)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pin pinnedPreview
+			if err = json.Unmarshal(wire, &pin.ticket.Appearance); err != nil || pin.ticket.Appearance.Kind != f.Kind {
+				t.Fatalf("missing preview material: %v", err)
+			}
+			pin.applyAppearance(popup)
+			if !pin.ticket.Appearance.Frame.SameGeometry(f) {
+				t.Fatal("pinning lost the window contour")
+			}
+			view := ui.NewTester(func() {
+				pin.ticket.Appearance.panel(ui.Current()).Children(func() { ui.Text("Preview") })
+			}, 314, 129)
+			image := view.Image()
+			for _, x := range []int{0, 313} {
+				for _, y := range []int{0, 128} {
+					if pixel := image.RGBAAt(x, y); pixel.A != 0 {
+						t.Fatalf("preview leaked a background at (%d, %d): %v", x, y, pixel)
+					}
+				}
+			}
+			if image.RGBAAt(157, 65).A == 0 {
+				t.Fatal("preview has no surface")
+			}
+		}
+	}
+	n := sampleSkinWindow(t, "cove", "light", "history", "")
+	for _, id := range []string{"acrylic", "cove"} {
+		before := n.windowFrame()
+		next := maps.Clone(n.preferences)
+		next["app.theme"] = id
+		n.applyViewSettings(next)
+		want := "acrylic"
+		if id == "cove" {
+			want = windowappearance.Blur
+		}
+		if n.windowFrame().WindowsBackdrop() != want || before.SameGeometry(n.windowFrame()) {
+			t.Fatalf("switching to %q did not replace the previous material", id)
+		}
+	}
+}
+
 func TestNativeSkinPackages(t *testing.T) {
 	for _, choice := range model.BuiltinThemes() {
 		raw := model.NativeBuiltinPackage(choice.ID)
@@ -186,7 +252,7 @@ func TestNativeSkinPackages(t *testing.T) {
 		for _, mode := range []string{"light", "dark"} {
 			a := resolveNativeSurfaceAppearance(map[string]string{"app.theme": choice.ID, "app.color_mode": mode}, false)
 			b := resolveNativeSurfaceAppearance(map[string]string{"app.theme": "custom:" + choice.ID, "app.color_mode": mode, "app.native_themes": string(body)}, false)
-			if a.pickerKit == nil || a.recipeDigest != b.recipeDigest || a.base != b.base || a.quickPaste.Tokens.Background != b.quickPaste.Tokens.Background || !a.preview.Valid() {
+			if a.pickerKit == nil || a.recipeDigest != b.recipeDigest || !a.frame.SameGeometry(b.frame) || a.quickPaste.Tokens.Background != b.quickPaste.Tokens.Background || !a.preview.Valid() {
 				t.Fatalf("%s/%s: bundled and imported windows disagree", choice.ID, mode)
 			}
 			for _, pane := range []string{"history", "settings"} {
@@ -346,7 +412,7 @@ func TestNativeSkinLiveSelection(t *testing.T) {
 		t.Fatal("new search geometry did not replace the live control")
 	}
 	n.applyViewSettings(change("unknown-shape"))
-	if !n.themeUnavailable() || n.themeBase() != model.DefaultBuiltinTheme || resolveNativeSurfaceAppearance(n.preferences, false).base != n.themeBase() {
+	if !n.themeUnavailable() || n.themeBase() != model.DefaultBuiltinTheme || resolveNativeSurfaceAppearance(n.preferences, false).frame.Kind != n.themeBase() {
 		t.Fatal("the main window and resident surfaces must agree on the fallback")
 	}
 }

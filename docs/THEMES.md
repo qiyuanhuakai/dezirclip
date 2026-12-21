@@ -41,7 +41,15 @@ V3 顶层包含 `format`、`version`、`id`、`name`、可选的作者和说明�
 | `density` 与 `transitionMs` | 密度可选 compact、regular、relaxed。动效时长为 0 至 500 毫秒。 |
 | `layers` | 最多 32 层。可使用 stroke 分边描线、corners 独立圆角、shadow 阴影。卡片和设置分组还支持 chamfer 切角，`size` 为 1 至 16，`color` 指定刻度颜色角色。卡片和工具键支持默认、悬浮、按下、选中，标签和设置分组支持默认与选中，搜索框支持默认。 |
 
-在源码目录中运行 `pnpm run theme:preview -- my-cove.theme.json preview-cove` 可用模拟数据渲染 MyGo 的亮暗模式截图。需要 Rust、Go 和项目依赖，输出目录须尚不存在。离屏预览用于检查控件和排版，系统模糊效果以实际桌面为准。
+### 澄湾和 `blur` 材质
+
+[澄湾](../design/themes/cove.theme.json)的窗口、悬停预览、固定预览和卡片共用 16 DIP 圆角。卡片省略 `corners` 图层时，四角跟随卡片配方。调整窗口圆角时，预览和列表式快贴的底色、边框及窗后模糊会沿同一轮廓裁切。环形快贴只绘制扇区。
+
+在支持窗后合成的 Windows 11 上，`blur` 使用合成器提供的柔化背景，由主题绘制高光和色调。即使兼容调色板为 `acrylic`，也不会启用系统亚克力。应用无法从合成层读取桌面像素。配方中的模糊半径作用于应用内的自定义背景图。MyGo 在图像上执行高斯预滤波和五点扩散，Tauri 使用窗口内的模糊和饱和度滤镜。改变底色不透明度不会使文字和按钮变淡。
+
+没有可用的窗后合成且未设背景图时，窗口使用 `opaqueFill` 实色。系统要求减少透明度时也会切换到实色。
+
+在源码目录中运行 `pnpm run theme:preview -- my-cove.theme.json preview-cove` 可用模拟数据渲染 MyGo 的亮暗模式截图。需要 Rust、Go 和项目依赖，输出目录须尚不存在。离屏预览用于检查控件和排版，窗后模糊效果以实际桌面为准。
 
 ## V1 文件格式
 

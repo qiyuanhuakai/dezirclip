@@ -144,7 +144,8 @@ func (p *Preview) destroyWindow() {
 }
 
 type previewAppearance struct {
-	Language, BaseTheme                                             string
+	Language string
+	windowappearance.Frame
 	Palette                                                         *surfaceTheme.Appearance
 	Title, Pin, Close, Drag, Retry, Concealed, Failed, OpacityLabel string
 	ZoomIn, ZoomOut, Fit, FitLabel, Actual, ImageZoom               string
@@ -179,7 +180,7 @@ func (a previewAppearance) applyMaterial(window *mygo.Window) {
 	if a.Dark {
 		mode = "dark"
 	}
-	if err := windowappearance.Apply(window, a.BaseTheme, mode, false); err != nil {
+	if err := windowappearance.Apply(window, a.Frame, mode, false); err != nil {
 		log.Printf("preview material: %v", err)
 	}
 }
@@ -189,12 +190,12 @@ func (a previewAppearance) panel(c *ui.Context, liveOpacity ...func() int) ui.El
 	if len(liveOpacity) != 0 {
 		opacity = liveOpacity[0]
 	}
-	return a.renderPanel(c, opacity, nil)
+	return a.Frame.Panel(a.renderPanel(c, opacity, nil), nil, a.viewerMode(), opacity)
 }
 
 func (a previewAppearance) windowPanel(c *ui.Context, control *previewOpacityControl) ui.Element {
-	if !windowappearance.SystemGlass(a.BaseTheme) {
-		return a.panel(c, control.displayed)
+	if !windowappearance.SystemGlass(a.Frame.Kind) {
+		return a.Frame.Panel(a.renderPanel(c, control.displayed, nil), control.window, a.viewerMode(), control.displayed)
 	}
 	return a.renderPanel(c, control.displayed, func(background style.Color, percent int) {
 		windowappearance.TintGlass(control.window, background, percent)
@@ -217,8 +218,8 @@ func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint f
 		ui.Effect(func() { tint(background, opacity()) })
 	}
 	var frame surfaceTheme.FloatingPanelAppearance
-	if a.BaseTheme != "" {
-		frame = nativerecipes.FloatingPanel(a.BaseTheme, a.viewerMode())
+	if a.Frame.Kind != "" && a.Frame.Kind != windowappearance.Blur {
+		frame = nativerecipes.FloatingPanel(a.Frame.Kind, a.viewerMode())
 	}
 	waylandTint := platform.NativeWayland() && !a.custom
 	return controls.FloatingPanelShade(c, frame, func() style.Color {
@@ -226,7 +227,7 @@ func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint f
 			return style.Transparent
 		}
 		if waylandTint {
-			return background.Alpha(waylandMaterialAlpha(a.BaseTheme, opacity()))
+			return background.Alpha(waylandMaterialAlpha(a.Frame.Kind, opacity()))
 		}
 		return background.Alpha(float32(max(0, min(100, opacity()))) / 100)
 	}, 10, 6)
@@ -250,7 +251,7 @@ func (a previewAppearance) viewerMode() string {
 }
 
 func (a previewAppearance) viewerAppearance() surfaceTheme.ViewerAppearance {
-	return nativerecipes.Viewer(a.BaseTheme, a.viewerMode())
+	return nativerecipes.Viewer(a.Frame.Kind, a.viewerMode())
 }
 
 func (a previewAppearance) toolbarOptions(pinned bool, actions ...controls.ViewerToolbarAction) controls.ViewerToolbarOptions {
@@ -271,6 +272,7 @@ func (a previewAppearance) hoverToolbarOptions(pending bool, onPin, onClose func
 }
 
 func (p *Preview) ShowEntry(ctx context.Context, sequence uint64, id int64, instance string, epoch uint64, reveal bool, placement previewPlacement, appearance previewAppearance) {
+	appearance.Frame = windowappearance.Builtin(appearance.Kind, appearance.viewerMode())
 	p.selectEntry(ctx, sequence, id, protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}, reveal, &placement, appearance)
 }
 
@@ -580,7 +582,7 @@ func (p *Preview) load(main *mygo.Window, request *preview.Presentation, placeme
 		p.opacity = opacity
 		opacity.reload()
 		appearance.applyMaterial(p.window)
-		if windowappearance.SystemGlass(appearance.BaseTheme) {
+		if windowappearance.SystemGlass(appearance.Frame.Kind) {
 			windowappearance.TintGlass(p.window, appearance.theme().Background, appearance.Opacity)
 		}
 		p.window.SetTitle(appearance.windowTitle(false))

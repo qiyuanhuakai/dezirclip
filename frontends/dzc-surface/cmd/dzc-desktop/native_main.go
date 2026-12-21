@@ -387,7 +387,7 @@ func (n *nativeMain) configured(settings map[string]string) {
 	}
 	mode := n.colorMode(settings)
 	previous := n.preferences
-	oldBase := n.themeBase()
+	oldFrame := n.windowFrame()
 	if previous == nil || themeName != n.theme || settings["app.custom_themes"] != previous["app.custom_themes"] ||
 		settings["app.portable_themes"] != previous["app.portable_themes"] || settings["app.native_themes"] != previous["app.native_themes"] {
 		n.configureThemes(themeName, settings["app.custom_themes"], settings["app.portable_themes"], settings["app.native_themes"])
@@ -411,15 +411,16 @@ func (n *nativeMain) configured(settings map[string]string) {
 	// X11 starts with a transparent native backing color. Subsequent
 	// changes to the theme and border are painted by the existing view.
 	if n.window != nil {
+		frame := n.windowFrame()
 		switch {
-		case previous == nil || runtime.GOOS == "darwin" && (modeChanged || oldBase != n.themeBase() || borderChanged):
+		case previous == nil || runtime.GOOS == "darwin" && (modeChanged || !oldFrame.SameGeometry(frame) || borderChanged):
 			n.applyAppearance()
-		case runtime.GOOS == "windows" && (modeChanged || model.BuiltinWindowsBackdrop(oldBase) != model.BuiltinWindowsBackdrop(n.themeBase())):
-			if err := updateWindowAppearance(n.window, oldBase, n.themeBase(), n.mode, border); err != nil {
+		case runtime.GOOS == "windows" && (modeChanged || !oldFrame.SameGeometry(frame)):
+			if err := updateWindowAppearance(n.window, oldFrame, frame, n.mode, border); err != nil {
 				log.Printf("Native window appearance: %v", err)
 			}
 		case runtime.GOOS == "windows" && borderChanged:
-			if err := applyWindowBorder(n.window, n.themeBase(), border); err != nil {
+			if err := applyWindowBorder(n.window, frame.Kind, border); err != nil {
 				log.Printf("Native window border: %v", err)
 			}
 		}
@@ -458,6 +459,7 @@ func (n *nativeMain) systemAppearanceChanged() {
 		return
 	}
 	mode := n.colorMode(n.preferences)
+	previous := n.windowFrame()
 	if mode != n.mode {
 		n.mode = mode
 		n.appearanceMotionUntil = time.Now().Add(nativeAppearanceMotion)
@@ -465,16 +467,15 @@ func (n *nativeMain) systemAppearanceChanged() {
 		n.window.Invalidate()
 	}
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		// Keep the native backdrop mounted when the system changes palettes.
-		base := n.themeBase()
-		if err := updateWindowAppearance(n.window, base, base, mode, n.preferences["app.show_app_border"] != "false"); err != nil {
+		// A palette change can also change the recipe's window radius.
+		if err := updateWindowAppearance(n.window, previous, n.windowFrame(), mode, n.preferences["app.show_app_border"] != "false"); err != nil {
 			log.Printf("Native window appearance: %v", err)
 		}
 	}
 }
 
 func (n *nativeMain) applyAppearance() {
-	if err := applyWindowAppearance(n.window, n.themeBase(), n.mode, n.preferences["app.show_app_border"] != "false"); err != nil {
+	if err := applyWindowAppearance(n.window, n.windowFrame(), n.mode, n.preferences["app.show_app_border"] != "false"); err != nil {
 		log.Printf("Native window appearance: %v", err)
 	}
 }

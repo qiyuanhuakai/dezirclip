@@ -63,7 +63,7 @@ func TestNativePopupAppearanceUsesSelectedThemeAndSeparateOpacity(t *testing.T) 
 				if tint == "" {
 					tint = want.Background
 				}
-				if got.base != name || !got.quickPaste.Valid() || !got.preview.Valid() {
+				if got.frame.Kind != name || !got.quickPaste.Valid() || !got.preview.Valid() {
 					t.Fatalf("invalid popup styles: %+v", got)
 				}
 				if got.quickPaste.Mode != mode || got.quickPaste.Tokens.Background != tint ||
@@ -108,7 +108,7 @@ func TestNativePopupAppearanceUpdatesImportedThemeOnSystemModeChange(t *testing.
 	}
 	light := resolveNativeSurfaceAppearance(settings, false)
 	dark := resolveNativeSurfaceAppearance(settings, true)
-	if light.base != "liquid-glass" || light.quickPaste.Mode != "light" || light.quickPaste.Tokens.Accent != "#395880" ||
+	if light.frame.Kind != "liquid-glass" || light.quickPaste.Mode != "light" || light.quickPaste.Tokens.Accent != "#395880" ||
 		dark.quickPaste.Mode != "dark" || dark.preview.Tokens.Background != "#242838" || dark.preview.Tokens.Accent != "#aabfdf" {
 		t.Fatalf("imported appearance did not follow the system mode: light=%+v dark=%+v", light, dark)
 	}
@@ -140,7 +140,7 @@ func TestNativeQuickPasteOnlyScopesValidPortableThemes(t *testing.T) {
 	}
 	recipe = json.RawMessage(`{}`)
 	setCatalog()
-	if popup := resolveNativeSurfaceAppearance(settings, false); popup.pickerKit != nil || popup.base != "mica" {
+	if popup := resolveNativeSurfaceAppearance(settings, false); popup.pickerKit != nil || popup.frame.Kind != "mica" {
 		t.Fatalf("invalid recipe should keep the base picker: %+v", popup)
 	}
 }

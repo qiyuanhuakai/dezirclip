@@ -3,7 +3,8 @@ import { readWindowAppearance } from "../../features/settings/controller/windowA
 import { desktopSettings } from "../desktop/settings";
 import { quoteFamily, scopedInterfaceFont, scopedMonospaceFont } from "../lib/appearanceRuntime";
 import { builtinThemeRecipe, selectedThemeRecipe } from "../lib/builtinThemeRecipe";
-import { loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
+import { getThemePackage, loadCustomThemesFromSettings, replaceCustomThemes } from "../lib/themeCatalog";
+import { diffuseSurfacePaint, usesDiffuseSurface } from "../lib/themePackage";
 import { mediaSystemIsDark, type ThemeMode } from "../lib/themePreference";
 import { setRichTextSnapshotCacheLimit } from "../lib/richTextSnapshot";
 import { useFloatingAppearance, type PlatformInfo } from "./useFloatingAppearance";
@@ -39,8 +40,11 @@ export function useScopedFloatingAppearance() {
   }), []);
   const setRingLayout = useFloatingAppearance(adapter);
   const recipe = selectedThemeRecipe(theme, mode) ?? builtinThemeRecipe("mica", mode);
+  const current = getThemePackage(theme);
+  const diffuse = usesDiffuseSurface(current);
   const interfaceFont = overrides.fontMain.trim() ? quoteFamily(overrides.fontMain) : undefined;
   const style = {
+    ...diffuseSurfacePaint(current, mode),
     [scopedMonospaceFont]: overrides.fontMono.trim() ? quoteFamily(overrides.fontMono) : undefined,
     "--clipboard-item-font-size": overrides.clipboardItemSize + "px",
     "--clipboard-tag-font-size": overrides.clipboardTagSize + "px",
@@ -48,5 +52,5 @@ export function useScopedFloatingAppearance() {
     [scopedInterfaceFont]: interfaceFont,
     "--surface-opacity": Math.min(100, Math.max(0, overrides.surfaceOpacity)) / 100,
   } as CSSProperties;
-  return { recipe, style, overrides, windows11: platform?.is_windows_11, wayland: platform?.native_wayland, ready, setRingLayout };
+  return { recipe, style, diffuse, overrides, windows11: platform?.is_windows_11, wayland: platform?.native_wayland, ready, setRingLayout };
 }

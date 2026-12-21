@@ -66,11 +66,11 @@ func placeWindowAtCursor(w *mygo.Window) {
 	w.SetPosition(point.X, point.Y)
 }
 
-func applyWindowAppearance(w *mygo.Window, theme, mode string, border bool) error {
+func applyWindowAppearance(w *mygo.Window, theme windowappearance.Frame, mode string, border bool) error {
 	return windowappearance.Apply(w, theme, mode, border)
 }
 
-func updateWindowAppearance(w *mygo.Window, _ string, theme, mode string, border bool) error {
+func updateWindowAppearance(w *mygo.Window, _, theme windowappearance.Frame, mode string, border bool) error {
 	return applyWindowAppearance(w, theme, mode, border)
 }
 

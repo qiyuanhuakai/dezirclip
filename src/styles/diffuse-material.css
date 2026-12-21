@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Match the native blur material. Opacity affects the wash, never the
+   children. A ring consumes this paint per sector, not on its outer box. */
+body[data-dezirclip-shell="blur"],
+.scoped-floating-document[data-diffuse] :is(.compact-preview-window, .quick-paste-window) {
+  --diffuse-top: color-mix(in srgb, var(--diffuse-tint), var(--diffuse-highlight) var(--diffuse-light));
+  --diffuse-bottom: color-mix(in srgb, var(--diffuse-tint), var(--diffuse-accent) 5.5%);
+  --diffuse-wash: linear-gradient(126deg,
+    color-mix(in srgb, var(--diffuse-top) calc(var(--diffuse-opacity) * 100%), transparent),
+    color-mix(in srgb, var(--diffuse-bottom) calc(var(--diffuse-opacity) * 100%), transparent));
+}
+
+body[data-dezirclip-shell="blur"] {
+  --diffuse-opacity: var(--surface-opacity, .65);
+  --main-window-position: relative;
+  --main-window-radius: var(--diffuse-radius);
+  --main-window-visual-radius: var(--diffuse-radius);
+  --main-window-fill: var(--diffuse-wash);
+  --main-window-border-color: var(--diffuse-edge);
+  --main-window-border-width: 1px;
+}
+
+body[data-dezirclip-shell="blur"].hide-app-border {
+  --main-window-border-width: 0px;
+}
+
+/* The image and the outline share a single clip. Only a custom image
+   needs a second, in-document blur source. */
+body[data-dezirclip-shell="blur"].has-custom-bg {
+  --main-window-filter: blur(var(--diffuse-blur)) saturate(var(--diffuse-saturation));
+}
+
+body[data-dezirclip-shell="blur"].has-custom-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--custom-bg-image) center / cover no-repeat;
+  opacity: var(--custom-bg-opacity, .45);
+  clip-path: inset(0 round var(--diffuse-radius));
+}
+
+.scoped-floating-document[data-diffuse] .scoped-floating-theme :is(.compact-preview-window, .quick-paste-window) {
+  --diffuse-opacity: var(--floating-opacity);
+  --floating-radius: var(--diffuse-radius);
+  --floating-fill: var(--diffuse-wash);
+  --floating-frame: inset 0 0 0 1px var(--diffuse-edge);
+}
+
+.scoped-floating-document[data-diffuse] .compact-preview-theme .compact-preview-window {
+  border-color: transparent;
+}
+
+body[data-dezirclip-shell="blur"]:not(.windows-11, .has-custom-bg),
+:root[data-backdrop-unavailable] body[data-dezirclip-shell="blur"]:not(.has-custom-bg),
+:root[data-backdrop-unavailable] .scoped-floating-document[data-diffuse] .scoped-floating-theme
+  :is(.compact-preview-window, .quick-paste-window),
+.scoped-floating-document[data-diffuse]:not([data-windows11]) .scoped-floating-theme
+  :is(.compact-preview-window, .quick-paste-window) {
+  --diffuse-wash: var(--diffuse-paper);
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  body[data-dezirclip-shell="blur"],
+  .scoped-floating-document[data-diffuse] .scoped-floating-theme :is(.compact-preview-window, .quick-paste-window) {
+    --diffuse-wash: var(--diffuse-paper);
+  }
+  body[data-dezirclip-shell="blur"].has-custom-bg {
+    --main-window-filter: none;
+  }
+  body[data-dezirclip-shell="blur"].has-custom-bg::before {
+    display: none;
+  }
+}

@@ -122,12 +122,50 @@ pub async fn export_custom_theme(
     .map_err(|error| AppError::Internal(error.to_string()))?
 }
 
-pub fn effective_base_theme(state: &HistoryService, theme: &str) -> String {
-    state.effective_base_theme(theme)
+// The compatibility base selects fonts and layout for older shells. It
+// must not turn a V3 blur surface back into system Acrylic.
+fn blur_radius(package: &ThemePackage, mode: &str) -> Option<f32> {
+    use dzc_core::domain::theme::native::Material;
+    if package.native.as_ref()?.material != Material::Blur {
+        return None;
+    }
+    let palette = package.recipe.as_ref()?.get("modes")?.get(mode)?;
+    let window = &palette["recipes"]["window"]["default"];
+    let radius = window["radius"].as_f64().or_else(|| palette["tokens"]["radius"].as_f64());
+    Some(radius.unwrap_or(0.).clamp(0., 64.) as f32)
+}
+
+pub(super) fn window_theme(state: &HistoryService, theme: &str, mode: &str) -> (String, Option<f32>) {
+    use dzc_core::domain::theme::{native_builtin_base, native_builtin_bytes};
+    let (base, package) = if let Some(id) = theme.strip_prefix("custom:") {
+        let Ok(package) = state.custom_theme(id) else { return ("mica".into(), None) };
+        (package.base.clone(), Some(package))
+    } else {
+        let base = native_builtin_base(theme).unwrap_or(theme);
+        let package = native_builtin_bytes(theme).and_then(|body| serde_json::from_slice(body).ok());
+        (base.to_owned(), package)
+    };
+    let radius = package.as_ref().and_then(|p| blur_radius(p, mode));
+    if radius.is_some() { ("blur".into(), radius) } else { (base, None) }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn blur_uses_the_authored_window_radius_even_after_import() {
+        let raw = dzc_core::domain::theme::native_builtin_bytes("cove").unwrap();
+        let mut cove: super::ThemePackage = serde_json::from_slice(raw).unwrap();
+        for mode in ["light", "dark"] {
+            assert_eq!(super::blur_radius(&cove, mode), Some(16.));
+        }
+        cove.id = "imported".into();
+        cove.base = "acrylic".into();
+        cove.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["window"]["default"]["radius"] = 21.into();
+        assert_eq!(super::blur_radius(&cove, "dark"), Some(21.));
+        cove.native = None;
+        assert_eq!(super::blur_radius(&cove, "dark"), None);
+    }
+
     use super::*;
     use dzc_core::api::HistoryService;
     use std::path::Path;

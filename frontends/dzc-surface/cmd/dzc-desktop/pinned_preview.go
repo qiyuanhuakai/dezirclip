@@ -45,7 +45,7 @@ func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (mater
 	a := &p.ticket.Appearance
 	appearance := resolved.preview
 	dark := appearance.Mode == "dark"
-	materialChanged = a.BaseTheme != resolved.base || a.Dark != dark
+	materialChanged = !a.Frame.SameGeometry(resolved.frame) || a.Dark != dark
 	old := a.Palette
 	skinChanged = materialChanged || old == nil || !reflect.DeepEqual(old.Tokens, appearance.Tokens) ||
 		p.recipeDigest != resolved.recipeDigest || a.custom != resolved.custom
@@ -56,7 +56,7 @@ func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (mater
 			p.window.SetTitle(a.windowTitle(true))
 		}
 	}
-	a.Palette, a.BaseTheme, a.Background, a.Dark = &appearance, resolved.base, nil, dark
+	a.Palette, a.Frame, a.Background, a.Dark = &appearance, resolved.frame, nil, dark
 	a.toolbarKit, p.recipeDigest, a.custom = resolved.pickerKit, resolved.recipeDigest, resolved.custom
 	return materialChanged, skinChanged
 }
