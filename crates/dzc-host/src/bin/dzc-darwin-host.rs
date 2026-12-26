@@ -31,6 +31,11 @@ fn main() -> std::io::Result<()> {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         match action.as_deref().and_then(std::ffi::OsStr::to_str) {
+            Some("preview-theme") => {
+                let theme = dzc_host::read_preview_theme(io::stdin().lock())
+                    .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+                serde_json::to_writer(io::stdout(), &theme)?;
+            }
             Some("evaluate-update") => {
                 const LIMIT: u64 = 2 * 256 * 1024 + 1024;
                 let mut bytes = Vec::new();

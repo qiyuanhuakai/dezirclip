@@ -7,10 +7,9 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/clients/go/client"
 	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/webbridge"
 )
 
-// Library adapts authenticated Host results to desktop callers and the Web bridge contract.
+// Library adapts authenticated Host results to Native controllers.
 type Library struct {
 	owner *client.Client
 }
@@ -42,35 +41,12 @@ func (l *Library) reader() application.LibraryReader {
 	return application.NewLibraryReader(l.owner, nil).WithAppearance(prepareNativeAppearance)
 }
 
-func (l *Library) bridgeHistory() webbridge.History {
-	return webbridge.History{Reader: l.reader()}
-}
-
-func (l *Library) Page(ctx context.Context, params protocol.DesktopPageParams, epoch uint64) ([]webbridge.Entry, error) {
-	expected := l.owner.Hello().State
-	expected.PrivacyEpoch = epoch
-	return l.bridgeHistory().Page(ctx, params, expected)
-}
-
-func (l *Library) TagPage(ctx context.Context, params protocol.DesktopTagPageParams) (webbridge.TagPage, error) {
-	params.ServiceInstanceId = l.owner.Hello().State.ServiceInstanceId
-	return l.bridgeHistory().TagPage(ctx, params)
-}
-
-func (l *Library) Entry(ctx context.Context, params protocol.DesktopEntryParams) (webbridge.Entry, error) {
-	return l.bridgeHistory().Entry(ctx, params)
-}
-
 func (l *Library) OpenEntry(ctx context.Context, params protocol.ExternalOpenParams) error {
 	return application.OpenEntry(ctx, l.owner, params)
 }
 
 func (l *Library) ShareEntry(ctx context.Context, params protocol.ShareEntryParams) (bool, error) {
 	return application.ShareEntry(ctx, l.owner, params)
-}
-
-func (l *Library) Summary(ctx context.Context, params protocol.DesktopEntryParams) (webbridge.Entry, error) {
-	return l.bridgeHistory().Summary(ctx, params)
 }
 
 func (l *Library) MutateEntry(ctx context.Context, params protocol.DesktopMutationParams) (int64, error) {

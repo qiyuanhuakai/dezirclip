@@ -3,12 +3,9 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,36 +21,9 @@ import (
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 )
 
-type appearanceCache struct {
-	Key        string
-	Appearance theme.Appearance
-}
-
 var appearanceSettingKeys = [...]string{
 	"app.theme", "app.theme_layout", "app.color_mode", "app.custom_themes", "app.portable_themes", "app.native_themes", protocol.SettingFontMain,
 	"app.clipboard_item_font_size", "app.surface_opacity", "app.language",
-}
-
-func appearanceKey(settings map[string]string) string {
-	var values [len(appearanceSettingKeys)]string
-	for i, key := range appearanceSettingKeys {
-		values[i] = settings[key]
-		if key == "app.language" {
-			values[i] = string(mainLanguage(values[i]))
-		}
-	}
-	encoded, _ := json.Marshal(values)
-	return string(encoded)
-}
-
-func nativeAppearancePath(owner *client.Client) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	profile, err := (&Library{owner}).ProfileInfo(ctx)
-	if err != nil || !filepath.IsAbs(profile.DataDirectory) {
-		return ""
-	}
-	return filepath.Join(profile.DataDirectory, "mygo-native-appearance.json")
 }
 
 func nativeInterfaceFont(settings map[string]string) string {
@@ -74,7 +44,7 @@ func opacityPreference(value string) int {
 
 // Without a compositor backdrop the raw tint can leave text from another
 // window legible under the history. Keep both slider endpoints, matching
-// the two slopes in wayland-material.css. Never change the saved percent.
+// the two opacity ranges of the system palette. Never change the saved percent.
 func waylandMaterialAlpha(theme string, percent int) float32 {
 	x := float32(min(100, max(0, percent))) / 100
 	var neutral float32
@@ -130,16 +100,20 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 		}
 	}
 	base, imported := surfaceThemeSelection(settings)
+	active, err := compileDesktopTheme(imported)
+	if err != nil {
+		base, imported = model.DefaultBuiltinTheme, nil
+	}
+	return compiledSurfaceAppearance(settings, mode, base, imported, active)
+}
+
+func compiledSurfaceAppearance(settings map[string]string, mode, base string, imported *protocol.DesktopThemePackage, active *nativeTheme) nativeSurfaceAppearance {
 	preset := presets.Select(base, mode)
 	var pickerKit *controls.Kit
 	var recipeDigest [sha256.Size]byte
 	font := nativeInterfaceFont(settings)
 	var window *theme.WidgetStyle
-	active, err := compileDesktopTheme(imported)
-	if err != nil {
-		base, imported = model.DefaultBuiltinTheme, nil
-		preset = presets.Select(base, mode)
-	}
+
 	frame := windowappearance.Frame{Kind: base}
 	if active != nil {
 		preset = active.light
@@ -204,15 +178,11 @@ func nativePopupStyleChanged(previous, current map[string]string) bool {
 	return oldTheme != nil && !sameThemePaint(oldTheme, newTheme)
 }
 
-func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, native bool, previewChanged func(nativeSurfaceAppearance), settingsChanged func(map[string]string)) func() {
+func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *quickpaste.Panel, startup map[string]string, previewChanged func(nativeSurfaceAppearance), settingsChanged func(map[string]string)) func() {
 	var latest map[string]string
 	var previousSystemDark bool
 	applied := false
 	apply := func(settings map[string]string) {
-		if !native {
-			restoreWebViewAppearance(owner, panel, settings)
-			return
-		}
 		previous := latest
 		latest = settings
 		systemDark := settings["app.color_mode"] != "light" && settings["app.color_mode"] != "dark" && mygo.Theme.IsDark()
@@ -231,10 +201,8 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 	}
 	apply(startup)
 	settingsChanged(startup)
-	if native {
-		unsubscribe := mygo.Theme.OnUpdated(func() { apply(latest) })
-		mygo.App.OnWillQuit(func(*mygo.QuitEvent) { unsubscribe() })
-	}
+	unsubscribe := mygo.Theme.OnUpdated(func() { apply(latest) })
+	mygo.App.OnWillQuit(func(*mygo.QuitEvent) { unsubscribe() })
 
 	reading, refreshPending := false, false
 	var refresh func()
@@ -267,67 +235,5 @@ func bindResidentAppearance(ctx context.Context, owner *client.Client, panel *qu
 		}()
 	}
 	panel.SetAppearanceRefresher(refresh)
-	if native {
-		return refresh
-	}
-	return nil
-}
-
-func restoreWebViewAppearance(owner *client.Client, panel *quickpaste.Panel, settings map[string]string) {
-	mode := settings["app.color_mode"]
-	if mode != "light" && mode != "dark" {
-		mode = (&DesktopShell{}).SystemThemeMode(context.Background())
-	}
-	if mode != "dark" {
-		mode = "light"
-	}
-	resolved := resolveNativeSurfaceAppearance(settings, mode == "dark")
-	a := resolved.quickPaste
-	path := nativeAppearancePath(owner)
-	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() <= 65536 {
-		if bytes, err := os.ReadFile(path); err == nil {
-			var cached appearanceCache
-			if json.Unmarshal(bytes, &cached) == nil && cached.Key == appearanceKey(settings) && cached.Appearance.Mode == a.Mode && cached.Appearance.Valid() {
-				a = cached.Appearance
-			}
-		}
-	}
-	a.Tokens.Background = resolved.quickPaste.Tokens.Background
-	panel.SetAppearance(a, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.frame)
-	refreshPinnedAppearance(owner, resolved)
-}
-
-func saveNativeAppearance(owner *client.Client, panel *quickpaste.Panel, appearance theme.Appearance) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	settings, err := (&Library{owner}).reader().CurrentPreferenceValues(ctx)
-	if err != nil {
-		return
-	}
-	resolved := resolveNativeSurfaceAppearance(settings, appearance.Mode == "dark")
-	if appearance.Mode != resolved.quickPaste.Mode {
-		return
-	}
-	appearance.Locale = resolved.quickPaste.Locale
-	appearance.Tokens.Background = resolved.quickPaste.Tokens.Background
-	panel.SetAppearance(appearance, resolved.preset.Picker(), nativeInterfaceFont(settings), nil, resolved.frame)
-	refreshPinnedAppearance(owner, resolved)
-	path := nativeAppearancePath(owner)
-	if path == "" {
-		return
-	}
-	bytes, err := json.Marshal(appearanceCache{appearanceKey(settings), appearance})
-	if err != nil || len(bytes) > 65536 {
-		return
-	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".native-appearance-")
-	if err != nil {
-		return
-	}
-	defer os.Remove(file.Name())
-	_, err = file.Write(bytes)
-	closed := file.Close()
-	if err == nil && closed == nil {
-		_ = os.Rename(file.Name(), path)
-	}
+	return refresh
 }

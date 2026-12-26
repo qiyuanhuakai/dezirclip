@@ -87,10 +87,6 @@ func readDockSample(w *mygo.Window) (dockSample, bool) {
 	return dockSample{window: bounds, monitor: mygo.Screen.DisplayMatching(bounds).Bounds, cursor: p}, true
 }
 
-func configureSoftwareWebview(child *exec.Cmd) {
-	child.Env = append(os.Environ(), "WEBKIT_DISABLE_COMPOSITING_MODE=1", "WEBKIT_DISABLE_DMABUF_RENDERER=1")
-}
-
 func placeWindowAtCursor(w *mygo.Window) {
 	if nativeWaylandRequested() {
 		return
@@ -118,24 +114,6 @@ func trayHostAvailable(_ *mygo.Tray) bool {
 		"--method", "org.freedesktop.DBus.Properties.Get",
 		"org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered").Output()
 	return err == nil && strings.TrimSpace(string(out)) == "(<true>,)"
-}
-
-func (*DesktopShell) SystemThemeMode(ctx context.Context) string {
-	ctx, cancel := context.WithTimeout(ctx, time.Second)
-	defer cancel()
-	for _, key := range []string{"color-scheme", "gtk-theme"} {
-		out, err := exec.CommandContext(ctx, "gsettings", "get", "org.gnome.desktop.interface", key).Output()
-		if err == nil {
-			value := strings.ToLower(string(out))
-			if strings.Contains(value, "dark") {
-				return "dark"
-			}
-			if key == "color-scheme" && strings.Contains(value, "light") {
-				return "light"
-			}
-		}
-	}
-	return "system"
 }
 
 func applyWindowAppearance(w *mygo.Window, _ windowappearance.Frame, _ string, _ bool) error {

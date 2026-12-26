@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -41,7 +40,7 @@ import (
 var ocrFixture []byte
 
 // Run the compiled test alongside a matching CLI and Service, with no OS clipboard capture.
-func TestReactLibraryWithService(t *testing.T) {
+func TestNativeLibraryWithService(t *testing.T) {
 	version := os.Getenv("DZC_TEST_LIBRARY_VERSION")
 	if version == "" {
 		t.Skip("requires sibling CLI and Service")
@@ -668,6 +667,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || json.Unmarshal(preferences, &settings) != nil || settings["app.font_main"] != "" {
 		t.Fatal("cleared font override was not restored")
 	}
+	t.Run("archive round trip", func(t *testing.T) { verifyThemeArchives(t, cli, &library, epoch) })
 	themeDir := t.TempDir()
 	input := filepath.Join(themeDir, "fixture.dezirtheme.json")
 	output := filepath.Join(themeDir, "saved.dezirtheme.json")
@@ -780,7 +780,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if !errors.As(changedErr, &sourceError) || sourceError.Code != protocol.WireErrorCodeBackupSourceChanged {
 		t.Fatalf("rewritten backup did not report a source change: %v", changedErr)
 	}
-	if page, err := library.Page(ctx, protocol.DesktopPageParams{Limit: 10}, epoch); err != nil || len(page) != 1 || page[0].Preview != "bridge-marker" {
+	if page, _, err := library.reader().HistoryPage(ctx, protocol.DesktopPageParams{Limit: 10}, protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}); err != nil || len(page) != 1 || page[0].Preview != "bridge-marker" {
 		t.Fatalf("changed backup altered existing history: %+v %v", page, err)
 	}
 	encrypted := filepath.Join(t.TempDir(), "encrypted-with-plain-extension.json")
@@ -806,7 +806,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.ImportBackup(ctx, protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &wrong, ExpectedSourceSha256: inspection.SourceSha256}); err == nil {
 		t.Fatal("wrong backup passphrase accepted")
 	}
-	if page, err := library.Page(ctx, protocol.DesktopPageParams{Limit: 10}, epoch); err != nil || len(page) != 1 {
+	if page, _, err := library.reader().HistoryPage(ctx, protocol.DesktopPageParams{Limit: 10}, protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}); err != nil || len(page) != 1 {
 		t.Fatalf("failed replacement changed history: %d %v", len(page), err)
 	}
 	restore := protocol.BackupImportParams{ServiceInstanceId: instance, ExpectedEpoch: epoch, Path: encrypted, Mode: "replace", Passphrase: &password, ExpectedSourceSha256: inspection.SourceSha256}
@@ -822,8 +822,8 @@ func TestReactLibraryWithService(t *testing.T) {
 	t.Log("verified backup fingerprints, legacy inspection, and rejection of rewritten bytes before replacement")
 	query := "bridge-marker"
 	search := protocol.DesktopPageParams{Query: &query, Limit: 40}
-	rows, err := library.Page(ctx, search, epoch)
-	if err != nil || len(rows) != 1 || rows[0].Instance != instance {
+	rows, pageScope, err := library.reader().HistoryPage(ctx, search, protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch})
+	if err != nil || len(rows) != 1 || pageScope.ServiceInstanceId != instance {
 		t.Fatalf("search: %+v %v", rows, err)
 	}
 	if err := library.SetPasteQueue(ctx, epoch, []int64{rows[0].Id}); err != nil {
@@ -870,11 +870,11 @@ func TestReactLibraryWithService(t *testing.T) {
 			t.Fatalf("owned queue clear: %v %v", queue, err)
 		}
 	})
-	page, err := library.TagPage(ctx, protocol.DesktopTagPageParams{Tag: "fixture", SortBy: "time", Limit: 40, ExpectedEpoch: epoch})
-	if err != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != rows[0].Id {
+	page, pageTagScope, err := library.reader().TagPage(ctx, protocol.DesktopTagPageParams{ServiceInstanceId: instance, Tag: "fixture", SortBy: "time", Limit: 40, ExpectedEpoch: epoch})
+	if err != nil || pageTagScope.ServiceInstanceId != instance || pageTagScope.PrivacyEpoch != epoch || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Id != rows[0].Id {
 		t.Fatalf("tag page: %+v %v", page, err)
 	}
-	t.Run("native and bridge history share authenticated page reads", func(t *testing.T) {
+	t.Run("native history and tags retain the authenticated page scope", func(t *testing.T) {
 		ownerState, err := library.Status(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -887,7 +887,7 @@ func TestReactLibraryWithService(t *testing.T) {
 			native, err := read(ctx, request)
 			if err != nil || len(native.Rows) != 1 || native.Rows[0].Id != rows[0].Id || native.More ||
 				native.State.ServiceInstanceId != instance || native.State.PrivacyEpoch != epoch {
-				t.Fatalf("native query %v differs from bridge row identity or scope: %+v %v", filter, native.State, err)
+				t.Fatalf("native query %v differs from the initial row identity or scope: %+v %v", filter, native.State, err)
 			}
 			other := ownerState.State
 			other.ServiceInstanceId = "other-original-host"
@@ -897,34 +897,14 @@ func TestReactLibraryWithService(t *testing.T) {
 				t.Fatalf("native query used another host: %d %v", len(native.Rows), err)
 			}
 		}
-		encoded, err := json.Marshal(page)
-		if err != nil {
-			t.Fatal(err)
+		if page.NextOffset != nil || page.HasMore {
+			t.Fatal("unexpected continuation in single-entry tag page")
 		}
-		var payload struct {
-			Items      []map[string]any `json:"items"`
-			NextOffset jsontext.Value   `json:"next_offset"`
-		}
-		if err := json.Unmarshal(encoded, &payload); err != nil || len(payload.Items) != 1 || payload.Items[0]["host_instance_id"] != instance || string(payload.NextOffset) != "null" {
-			t.Fatalf("compatibility bridge payload lost provenance or required null: %s %v", encoded, err)
-		}
-		empty, err := library.TagPage(ctx, protocol.DesktopTagPageParams{
-			Tag: "fixture", SortBy: "time", Offset: 1, Limit: 40, ExpectedEpoch: epoch,
+		empty, emptyScope, err := library.reader().TagPage(ctx, protocol.DesktopTagPageParams{
+			ServiceInstanceId: instance, Tag: "fixture", SortBy: "time", Offset: 1, Limit: 40, ExpectedEpoch: epoch,
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		encoded, err = json.Marshal(empty)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var emptyPayload struct {
-			Items      jsontext.Value `json:"items"`
-			NextOffset jsontext.Value `json:"next_offset"`
-		}
-		if err := json.Unmarshal(encoded, &emptyPayload); err != nil ||
-			string(emptyPayload.Items) != "[]" || string(emptyPayload.NextOffset) != "null" {
-			t.Fatalf("empty compatibility tag page lost its array or required null: %s %v", encoded, err)
+		if err != nil || emptyScope != pageTagScope || len(empty.Items) != 0 || empty.NextOffset != nil || empty.HasMore {
+			t.Fatalf("empty native tag page: %+v %+v %v", empty, emptyScope, err)
 		}
 	})
 	params := protocol.DesktopEntryParams{Id: rows[0].Id, ExpectedEpoch: epoch, ServiceInstanceId: instance}
@@ -1070,7 +1050,7 @@ func TestReactLibraryWithService(t *testing.T) {
 						dimension := uint32(384)
 						request.ThumbnailDimension = &dimension
 					}
-					entry, err := library.Entry(ctx, request)
+					entry, _, err := library.reader().Entry(ctx, request)
 					if err != nil || !strings.HasPrefix(entry.Content, "data:image/png;base64,") {
 						t.Errorf("read %d lost an available image: %v", i, err)
 					}
@@ -1143,25 +1123,17 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.reader().TagCounts(ctx, staleCatalog); err == nil {
 		t.Fatal("the tag directory accepted a retired Host")
 	}
-	summary, err := library.Summary(ctx, params)
-	if err != nil || summary.Id != rows[0].Id || summary.Instance != instance {
+	summary, summaryScope, err := library.reader().Summary(ctx, params)
+	if err != nil || summary.Id != rows[0].Id || summaryScope.ServiceInstanceId != instance {
 		t.Fatalf("summary: %+v %v", summary, err)
 	}
-	entry, err := library.Entry(ctx, params)
-	if err != nil {
-		t.Fatal(err)
-	}
-	encoded, err := json.Marshal(entry)
-	var view struct {
-		Content  string `json:"content"`
-		Instance string `json:"host_instance_id"`
-	}
-	if err != nil || json.Unmarshal(encoded, &view) != nil || view.Content != query || view.Instance != instance {
-		t.Fatalf("React entry projection: %s %v", encoded, err)
+	entry, entryScope, err := library.reader().Entry(ctx, params)
+	if err != nil || entry.Content != query || entryScope.ServiceInstanceId != instance || entryScope.PrivacyEpoch != epoch {
+		t.Fatalf("Native entry content and state: %v %v", entryScope, err)
 	}
 	stale := params
 	stale.ServiceInstanceId = "other-instance"
-	if _, err := library.Entry(ctx, stale); err == nil {
+	if _, _, err := library.reader().Entry(ctx, stale); err == nil {
 		t.Fatal("accepted another Host instance")
 	}
 	tagAuthority := protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}
@@ -1212,7 +1184,7 @@ func TestReactLibraryWithService(t *testing.T) {
 		t.Fatalf("edit tags on the real entry: %v", err)
 	}
 	applyCatalog(tagedit.Rename, "extra", "renamed")
-	entry, err = library.Entry(ctx, params)
+	entry, _, err = library.reader().Entry(ctx, params)
 	if err != nil || !entry.IsPinned || entry.PinnedOrder != 6 || len(entry.Tags) != 1 || entry.Tags[0] != "renamed" {
 		t.Fatalf("stored row metadata: %+v %v", entry, err)
 	}
@@ -1240,7 +1212,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err != nil || deleted != 1 {
 		t.Fatalf("delete selected tag entry: %d %v", deleted, err)
 	}
-	if rows, err := library.Page(ctx, search, epoch); err != nil || rows == nil || len(rows) != 0 {
+	if rows, _, err := library.reader().HistoryPage(ctx, search, protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatalf("deleted row remained searchable: %+v %v", rows, err)
 	}
 	applyCatalog(tagedit.Remove, "renamed", "")
@@ -1251,7 +1223,7 @@ func TestReactLibraryWithService(t *testing.T) {
 		t.Fatal(err)
 	}
 	manualTarget := protocol.DesktopEntryParams{Id: id, ServiceInstanceId: instance, ExpectedEpoch: epoch}
-	manualRow, err := library.Entry(ctx, manualTarget)
+	manualRow, _, err := library.reader().Entry(ctx, manualTarget)
 	if err != nil || manualRow.Content != body || manualRow.SourceApp != "Manual" || len(manualRow.Tags) != 1 || manualRow.Tags[0] != "manual" {
 		t.Fatalf("chunked manual entry not stored intact: id=%d error=%v", id, err)
 	}
@@ -1270,7 +1242,7 @@ func TestReactLibraryWithService(t *testing.T) {
 	if err := reader.SaveEntryEdit(ctx, edit, "stale editor draft", false); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodeHistoryRevisionChanged {
 		t.Fatalf("a stale editor did not receive a conflict: %v", err)
 	}
-	manualRow, err = library.Entry(ctx, manualTarget)
+	manualRow, _, err = library.reader().Entry(ctx, manualTarget)
 	if err != nil || manualRow.Content != editedBody {
 		t.Fatalf("the first edit did not survive the stale write: %v", err)
 	}
@@ -1301,10 +1273,10 @@ func TestReactLibraryWithService(t *testing.T) {
 	if _, err := library.SetPrivacyOwned(ctx, oldSwitch); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodePrivacyEpochChanged {
 		t.Fatalf("the old session disabled the current one: %v", err)
 	}
-	if _, err := library.Entry(ctx, params); err == nil {
+	if _, _, err := library.reader().Entry(ctx, params); err == nil {
 		t.Fatal("accepted stale epoch")
 	}
-	if _, err := library.Page(ctx, search, epoch); err == nil {
+	if _, _, err := library.reader().HistoryPage(ctx, search, protocol.RuntimeState{ServiceInstanceId: instance, PrivacyEpoch: epoch}); err == nil {
 		t.Fatal("accepted stale search")
 	}
 	if err := library.EditTag(ctx, "create", "stale", "", tagScope); !errors.As(err, &remote) || remote.Code != protocol.WireErrorCodePrivacyEpochChanged {

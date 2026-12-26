@@ -609,7 +609,13 @@ func runMainWindow(ctx context.Context, actions *client.Client, bootStarted time
 }
 
 func main() {
-	if err := run(); err != nil {
+	// Preview is a separate, offline entry point. In particular do not
+	// activate an existing instance or initialize a Darwin/desktop session.
+	launch := run
+	if len(os.Args) > 1 && os.Args[1] == "--theme-preview" {
+		launch = func() error { return runThemePreview(os.Args[2:]) }
+	}
+	if err := launch(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

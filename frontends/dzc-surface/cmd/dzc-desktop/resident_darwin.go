@@ -98,7 +98,7 @@ func newDarwinDesktop(ctx context.Context, n *nativeMain, toggle func()) (*darwi
 	}
 	d.panel.SetShortcutRecorder(d.record)
 	n.shortcutRegistered = d.isShortcutRegistered
-	d.refresh = bindResidentAppearance(ctx, owner, d.panel, settings, true, func(style nativeSurfaceAppearance) {
+	d.refresh = bindResidentAppearance(ctx, owner, d.panel, settings, func(style nativeSurfaceAppearance) {
 		d.pinned = style
 		refreshPinnedAppearance(owner, style)
 	}, d.applySettings)

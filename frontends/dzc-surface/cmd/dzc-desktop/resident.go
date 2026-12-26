@@ -25,7 +25,7 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/surfaces/screenshot"
 )
 
-// The resident keeps the configured keyboard shortcuts after the WebView exits.
+// The resident keeps the configured keyboard shortcuts after the history window exits.
 func refreshMainShortcuts(owner *client.Client, registered map[string]bool, toggle func(), record func(string) bool) map[string]string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -657,13 +657,6 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 									}
 									// The Host's reset event refreshes the resident registrations.
 									reply(nil)
-								case "appearance":
-									if request.Appearance == nil || !request.Appearance.Valid() {
-										reply(fmt.Errorf("InvalidNativeAppearance"))
-									} else {
-										saveNativeAppearance(owner, panel, *request.Appearance)
-										reply(nil)
-									}
 								case "paste-hotkey":
 									keys, ok := pasteKeys[request.Panel]
 									if !ok {
@@ -980,7 +973,7 @@ func runResident(owner *client.Client, minimized bool, activation string, update
 		}
 		startupSettings := refreshMainShortcuts(owner, registered, toggle, recorder.offer)
 		updateLanguage = mainLanguage(startupSettings["app.language"])
-		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, true, updatePinnedStyle, configureAutomaticUpdate)
+		refreshAppearance := bindResidentAppearance(activationContext, owner, panel, startupSettings, updatePinnedStyle, configureAutomaticUpdate)
 		refreshSearch(startupSettings)
 		refreshPaste(startupSettings)
 		refreshPrivacyShortcut(startupSettings)

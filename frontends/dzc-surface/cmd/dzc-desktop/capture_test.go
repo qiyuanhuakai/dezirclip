@@ -105,7 +105,7 @@ func TestCaptureReplyBelongsToRequest(t *testing.T) {
 
 func TestResidentBackgroundRequestDoesNotRejectForegroundAction(t *testing.T) {
 	for _, pair := range [][2]string{
-		{"appearance", "reset-settings"}, {"reset-settings", "appearance"},
+		{"update-check", "reset-settings"}, {"reset-settings", "update-check"},
 		{"update-check", "install-update"}, {"install-update", "update-check"},
 	} {
 		t.Run(pair[0]+"/"+pair[1], func(t *testing.T) {
@@ -122,7 +122,7 @@ func TestResidentBackgroundRequestDoesNotRejectForegroundAction(t *testing.T) {
 			if err := decoder.Decode(&pending); err != nil {
 				t.Fatal(err)
 			}
-			if err := bridge.send(ctx, residentRequest{Operation: "appearance"}, time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+			if err := bridge.send(ctx, residentRequest{Operation: "update-check"}, time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 				t.Fatalf("queued appearance did not honor its deadline: %v", err)
 			}
 			next := make(chan error, 1)

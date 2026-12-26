@@ -147,7 +147,7 @@ func launchBundledDesktop(ctx context.Context, version, root string, authorize b
 // Desktop tools never resolve a second installation or an executable on PATH.
 func packageToolCommand(ctx context.Context, action string) (*exec.Cmd, error) {
 	switch action {
-	case "installed-apps", "default-apps", "evaluate-update":
+	case "installed-apps", "default-apps", "evaluate-update", "preview-theme":
 		helper, err := bundledHelper()
 		if err != nil {
 			return nil, err

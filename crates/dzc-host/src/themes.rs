@@ -4,6 +4,22 @@ use dzc_protocol::wire::*;
 use serde_json::{json, Value};
 use std::path::Path;
 
+/// Offline preview compiler. Parse bytes supplied by the authoring process
+/// without opening any profile, clipboard, session or user-selected path.
+pub fn read_preview_theme(source: impl std::io::Read) -> Result<Value, String> {
+    use dzc_core::domain::theme::{archive::MAX_ARCHIVE, ThemePackage};
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    source
+        .take(MAX_ARCHIVE as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_ARCHIVE {
+        return Err("theme source exceeds 8 MiB".into());
+    }
+    serde_json::to_value(ThemePackage::parse(&bytes)?).map_err(|e| e.to_string())
+}
+
 fn theme_error(error: CoreError) -> WireErrorCode {
     match error.to_string().as_str() {
         _ if error.code == CoreErrorCode::PrivacyEpochChanged => WireErrorCode::PrivacyEpochChanged,

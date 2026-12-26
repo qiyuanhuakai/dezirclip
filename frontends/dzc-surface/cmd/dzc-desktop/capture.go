@@ -8,23 +8,21 @@ import (
 	"time"
 
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
 
 // The resident owns the tray and native selector. Only its main child has these pipes.
 type residentRequest struct {
-	Appearance *theme.Appearance  `json:"appearance,omitempty"`
-	Preview    *pinPreviewRequest `json:"preview,omitempty"`
-	ID         uint64             `json:"request_id"`
-	Instance   string             `json:"service_instance_id,omitempty"`
-	Epoch      uint64             `json:"epoch"`
-	Operation  string             `json:"operation"`
-	Directory  string             `json:"directory,omitempty"`
-	Panel      string             `json:"panel,omitempty"`
-	Hotkey     string             `json:"hotkey,omitempty"`
-	Disabled   bool               `json:"disabled,omitempty"`
-	Full       bool               `json:"full,omitempty"`
-	Visible    bool               `json:"visible,omitempty"`
+	Preview   *pinPreviewRequest `json:"preview,omitempty"`
+	ID        uint64             `json:"request_id"`
+	Instance  string             `json:"service_instance_id,omitempty"`
+	Epoch     uint64             `json:"epoch"`
+	Operation string             `json:"operation"`
+	Directory string             `json:"directory,omitempty"`
+	Panel     string             `json:"panel,omitempty"`
+	Hotkey    string             `json:"hotkey,omitempty"`
+	Disabled  bool               `json:"disabled,omitempty"`
+	Full      bool               `json:"full,omitempty"`
+	Visible   bool               `json:"visible,omitempty"`
 
 	UpdateNow      bool          `json:"update_now,omitempty"`
 	UpdateChannel  string        `json:"update_channel,omitempty"`
@@ -72,10 +70,6 @@ func (s *DesktopShell) Capture(ctx context.Context, full bool, instance string, 
 
 func (s *DesktopShell) ShowQuickPaste(ctx context.Context) error {
 	return s.resident.send(ctx, residentRequest{Operation: "show-quick-paste"}, 5*time.Second)
-}
-
-func (s *DesktopShell) SetWebviewGpuDisabled(ctx context.Context, disabled bool, epoch uint64) error {
-	return s.resident.send(ctx, residentRequest{Operation: "webview-gpu", Disabled: disabled, Epoch: epoch}, 10*time.Second)
 }
 
 func (s *DesktopShell) SetTrayVisible(ctx context.Context, visible bool, epoch uint64) error {
@@ -149,9 +143,6 @@ func (c *residentBridge) exchange(ctx context.Context, request residentRequest, 
 		}
 		if request.Operation == "pin-preview" {
 			return errors.New("PreviewUnavailable")
-		}
-		if request.Operation == "webview-gpu" {
-			return errors.New("WebViewRebuildUnavailable")
 		}
 		if (request.Operation == "install-update" || request.Operation == "update-check") && reply.Error != "" {
 			return errors.New(reply.Error)

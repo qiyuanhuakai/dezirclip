@@ -1,40 +1,17 @@
 package main
 
 import (
-	"context"
-	"os/exec"
 	"unsafe"
 
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/registry"
 )
-
-func configureSoftwareWebview(child *exec.Cmd) {
-	child.Args = append(child.Args, "--software-webview")
-}
 
 func (*DesktopShell) PlatformInfo() platformInfo {
 	build := windows.RtlGetVersion().BuildNumber
 	return platformInfo{Platform: "windows", Windows10: build >= 10240 && build < 22000, Windows11: build >= 22000}
-}
-
-func (*DesktopShell) SystemThemeMode(context.Context) string {
-	key, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`, registry.QUERY_VALUE)
-	if err != nil {
-		return "system"
-	}
-	defer key.Close()
-	light, _, err := key.GetIntegerValue("AppsUseLightTheme")
-	if err != nil {
-		return "system"
-	}
-	if light == 0 {
-		return "dark"
-	}
-	return "light"
 }
 
 var (

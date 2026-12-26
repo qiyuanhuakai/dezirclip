@@ -18,6 +18,7 @@ mod quick;
 mod backup;
 mod tools;
 mod themes;
+pub use themes::read_preview_theme;
 mod desktop_actions;
 mod file_transfer;
 mod desktop_policy;

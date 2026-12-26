@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/qiyuanhuakai/dezirclip/clients/go/protocol"
 )
 
 // PackageTool addresses only this distribution's CLI, even if another is on PATH.
@@ -20,6 +22,26 @@ func PackageTool(ctx context.Context, action string) (json.RawMessage, error) {
 		return nil, ErrProtocol
 	}
 	return packageTool(ctx, action, nil)
+}
+
+// InspectTheme uses the bundled offline compiler. It never opens the database
+// or grants filesystem or clipboard access to the preview.
+func InspectTheme(ctx context.Context, source []byte) (*protocol.DesktopThemePackage, error) {
+	if len(source) == 0 || len(source) > 8<<20 {
+		return nil, errors.New("expected a non-empty theme up to 8 MiB")
+	}
+	raw, err := packageTool(ctx, "preview-theme", source)
+	if err != nil {
+		return nil, err
+	}
+	var entry protocol.DesktopThemePackage
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return nil, err
+	}
+	if entry.Id == "" || entry.Version < 1 || entry.Version > 3 {
+		return nil, ErrProtocol
+	}
+	return &entry, nil
 }
 
 // EvaluateUpdate passes only already downloaded channel metadata to the offline Rust policy.

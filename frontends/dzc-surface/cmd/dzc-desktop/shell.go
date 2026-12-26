@@ -15,8 +15,6 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/application"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	desktopruntime "github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/runtime"
-	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
-	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 )
 
 type DesktopShell struct {
@@ -44,13 +42,6 @@ type DesktopShell struct {
 var settingsRequested = mygo.NewEvent[bool]("settings-requested")
 var searchRequested = mygo.NewEvent[bool]("search-requested")
 
-func (s *DesktopShell) SyncAppearance(ctx context.Context, appearance theme.Appearance) error {
-	if !appearance.Valid() {
-		return errors.New("InvalidNativeAppearance")
-	}
-	return s.resident.send(ctx, residentRequest{Operation: "appearance", Appearance: &appearance}, 5*time.Second)
-}
-
 func (shell *DesktopShell) SetIgnoreBlur(ignore bool) {
 	shell.dock.ignoreBlur.Store(ignore)
 }
@@ -67,20 +58,6 @@ type platformInfo struct {
 	Windows11 bool   `json:"is_windows_11"`
 	Linux     bool   `json:"is_linux"`
 	Wayland   bool   `json:"native_wayland"`
-}
-
-func (shell *DesktopShell) ApplyAppearance(ctx context.Context, theme, mode string, border, mediaDark bool) error {
-	w := mygo.CallerWindow(ctx)
-	if w == nil {
-		return errors.New("WindowUnavailable")
-	}
-	if mode == "system" {
-		mode = shell.SystemThemeMode(ctx)
-		if mode == "system" && mediaDark {
-			mode = "dark"
-		}
-	}
-	return applyWindowAppearance(w, windowappearance.Builtin(theme, mode), mode, border)
 }
 
 var focusChanged = mygo.NewEvent[bool]("window-focus")

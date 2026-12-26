@@ -638,6 +638,7 @@ enum DesktopTool {
     GnomeClipboardDisable,
     UpdateSupport,
     EvaluateUpdate,
+    PreviewTheme,
     Info,
     AddToPath,
     OpenInstallFolder,
@@ -672,6 +673,7 @@ fn run_desktop_tool(action: DesktopTool) -> Result<(), String> {
             use dzc_host::update::{UpdateSupport, UpdateInstallation};
             serde_json::to_value(UpdateSupport::new(UpdateInstallation::Portable))
         }
+        DesktopTool::PreviewTheme => Ok(dzc_host::read_preview_theme(std::io::stdin().lock())?),
         DesktopTool::EvaluateUpdate => {
             use std::io::Read;
             use dzc_host::update::check_manual_indexes;

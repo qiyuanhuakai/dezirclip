@@ -1,9 +1,6 @@
 package main
 
 import (
-	"context"
-	"os/exec"
-
 	"github.com/egoist/mygo"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/desktop/platform"
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
@@ -43,15 +40,8 @@ func readDockSample(w *mygo.Window) (dockSample, bool) {
 	area := mygo.Screen.DisplayMatching(bounds).WorkArea
 	return dockSample{window: bounds, monitor: area, cursor: mygo.Screen.CursorScreenPoint(), pressed: platform.PrimaryPointerDown()}, area.Width > 0 && area.Height > 0
 }
-func configureSoftwareWebview(*exec.Cmd)         {}
 func (*DesktopShell) PlatformInfo() platformInfo { return platformInfo{Platform: "darwin"} }
-func (*DesktopShell) SystemThemeMode(context.Context) string {
-	if mygo.Theme.IsDark() {
-		return "dark"
-	}
-	return "light"
-}
-func trayHostAvailable(t *mygo.Tray) bool { return t != nil }
+func trayHostAvailable(t *mygo.Tray) bool        { return t != nil }
 func placeWindowAtCursor(w *mygo.Window) {
 	if nativeWaylandRequested() {
 		return

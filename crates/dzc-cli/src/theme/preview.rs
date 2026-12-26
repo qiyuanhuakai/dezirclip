@@ -19,6 +19,9 @@ pub(super) struct Options {
     height: u32,
     #[arg(long, default_value_t = 1.)]
     scale: f32,
+    /// Simulate a collapsed-side orientation for ring samples.
+    #[arg(long,default_value="none",value_parser=["none","top","left","right"])]
+    dock: String,
     /// Freeze the animation clock, in milliseconds from the start.
     #[arg(long,value_parser=clap::value_parser!(u32).range(0..=60000))]
     time_ms: Option<u32>,
@@ -88,6 +91,7 @@ pub(super) fn run(args: Options) -> Result<(), String> {
         .arg("--source")
         .arg(std::path::absolute(&args.path).map_err(|e| e.to_string())?)
         .args(["--scene", scene, "--mode", mode])
+        .args(["--dock", &args.dock])
         .arg("--width")
         .arg(args.width.to_string())
         .arg("--height")

@@ -155,7 +155,8 @@ GO_CONTROLLER_CASES = {
 
 GO_LIBRARY_CASES = {
     "cmd/dzc-desktop": (
-        "TestReactLibraryWithService", "TestReactLibraryWithService/owned_queue_clear",
+        "TestNativeLibraryWithService", "TestNativeLibraryWithService/owned_queue_clear",
+        "TestNativeLibraryWithService/archive_round_trip",
         "TestBundledUpdateChannels", "TestDesktopServiceShutdown",
     ),
 }
