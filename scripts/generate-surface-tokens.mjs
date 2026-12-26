@@ -1,62 +1,62 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const themeCatalog = JSON.parse(readFileSync(resolve(root, 'design/themes.json'), 'utf8'));
+const read = path => readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+const json = path => JSON.parse(read(path));
+const print = value => JSON.stringify(value, null, 2) + '\n';
+const themeCatalog = json(resolve(root, 'design/themes.json'));
 const { themes } = themeCatalog;
 const ids = themes.map(theme => theme.id);
 if (!ids.includes(themeCatalog.default) || new Set(ids).size !== ids.length) {
-  throw new Error('Published Deziro UI themes differ from the DezirClip theme catalog');
+  throw new Error('Duplicate themes or missing default');
 }
-for (const { id, labelKey, recipeEntry, windowsBackdrop, customBackground, nativeSkin } of themes) {
-  if (!/^[a-z][a-z-]*$/.test(id) || !/^[a-z][a-z_]*$/.test(labelKey)
-      || recipeEntry !== `recipes/${id}.json`
-      || (nativeSkin !== undefined && typeof nativeSkin !== 'boolean')
-      || (windowsBackdrop !== undefined && !['mica', 'acrylic'].includes(windowsBackdrop))
-      || (customBackground !== undefined && typeof customBackground !== 'boolean')) {
-    throw new Error(`Invalid theme entry: ${id}`);
+
+// Regeneration uses versioned Go modules. Ordinary builds and --check
+// without --refresh work offline, with no dependency on a sibling checkout.
+const refresh = process.argv.includes('--refresh');
+const moduleDir = name => {
+  const arg = '--' + name.slice(3) + '-source';
+  const pos = process.argv.indexOf(arg);
+  if (pos >= 0) {
+    const folder = process.argv[pos + 1];
+    if (!folder || folder.startsWith('--')) throw new Error('Expected module root after ' + arg);
+    return resolve(folder);
   }
-}
-const shell = { opaque: 'retro', blur: 'acrylic', mica: 'mica', 'liquid-glass': 'liquid-glass' };
-// The app embeds its own offline snapshots. An explicit developer refresh
-// consumes the library's compiled outputs without a dependency on a sibling checkout.
-const sourceArg = process.argv.indexOf('--native-source');
-const source = sourceArg >= 0 ? process.argv[sourceArg + 1] : undefined;
-if (sourceArg >= 0 && (!source || source.startsWith('--'))) {
-  throw new Error('Pass the ui-native/themes directory after --native-source');
-}
-// Native-only themes need a Web fallback. Shared skins already have their
-// own Web preset, ID and shell and must not create a second picker entry.
-const nativeOnly = themeCatalog.nativeThemes;
-const seen = new Set();
-const skins = [...themes.filter(t => t.nativeSkin), ...nativeOnly].map(({ id, labelKey, nativeSkin }) => {
-  if (Boolean(nativeSkin) !== ids.includes(id)) throw new Error('Conflicting native theme ID: ' + id);
-  if (!/^[a-z][a-z-]*$/.test(id) || seen.has(id) || !/^[a-z][a-z_]*$/.test(labelKey)) {
+  if (!refresh) return undefined;
+  const path = execFileSync(process.env.DZC_GO || 'go',
+    ['list', '-m', '-f', '{{.Dir}}', 'github.com/qiyuanhuakai/deziro-ui/packages/' + name],
+    { cwd: resolve(root, 'frontends/dzc-surface'), encoding: 'utf8' }).trim();
+  if (!path) throw new Error('Download the pinned ' + name + ' module first');
+  return path;
+};
+const source = moduleDir('ui-native');
+const presets = moduleDir('ui-presets');
+if (Boolean(source) !== Boolean(presets)) throw new Error('Supply both --native-source and --presets-source');
+const shells = { opaque: 'retro', blur: 'acrylic', acrylic: 'acrylic', mica: 'mica', 'liquid-glass': 'liquid-glass' };
+const licenses = new Set(['GPL-3.0-only', 'LicenseRef-MITNC-1.0 OR GPL-3.0-only']);
+const skins = themes.map(({ id, labelKey, name, description }) => {
+  if (!/^[a-z][a-z-]*$/.test(id) || !/^[a-z][a-z_]*$/.test(labelKey)) {
     throw new Error('Invalid native theme entry: ' + id);
   }
-  seen.add(id);
-  const path = resolve(root, 'design/themes', id + '.theme.json');
-  const data = JSON.parse(readFileSync(path, 'utf8'));
-  if (source) {
-    const recipe = JSON.parse(readFileSync(resolve(source, id + '.json'), 'utf8'));
-    if (recipe.format !== 'deziro-compiled-theme' || recipe.schemaVersion !== 1 || recipe.id !== id ||
-        recipe.author !== 'qiyuanhuakai' || recipe.license !== 'LicenseRef-MITNC-1.0 OR GPL-3.0-only') {
-      throw new Error('Unexpected Native source or license for ' + id);
-    }
-    data.author = recipe.author;
-    data.recipe = { ...recipe, license: 'GPL-3.0-only' };
-    data.native = JSON.parse(readFileSync(resolve(source, 'skins', id + '.json'), 'utf8'));
+  const file = resolve(root, 'design/themes', id + '.theme.json');
+  const recipe = source ? json(resolve(presets, 'recipes', id + '.json')) : json(file).recipe;
+  const native = source ? json(resolve(presets, 'recipes/skins', id + '.json')) : json(file).native;
+  const base = shells[native.material];
+  if (!base || recipe.format !== 'deziro-compiled-theme' || recipe.schemaVersion !== 1 ||
+      recipe.id !== id || !recipe.author || !licenses.has(recipe.license)) {
+    throw new Error('Unexpected Native source or license for ' + id);
   }
-  const base = nativeSkin ? id : shell[data.native?.material];
-  if (data.id !== id || data.version !== 3 || data.base || !ids.includes(base) || data.recipe.id !== id) {
-    throw new Error('Invalid native theme package: ' + id);
-  }
+  const data = { format: 'dezirclip-theme', version: 3, id, name: name || recipe.name,
+    author: recipe.author, description, native, recipe: { ...recipe, license: 'GPL-3.0-only' } };
   return { id, labelKey, data, base };
 });
 const literal = JSON.stringify;
-const backdrops = themes.filter(theme => theme.windowsBackdrop);
-const imageBackgrounds = themes.filter(theme => theme.customBackground);
+const backdrops = skins.filter(({ data }) => ['mica', 'acrylic'].includes(data.native.material))
+  .map(({ id, data }) => ({ id, windowsBackdrop: data.native.material }));
+const imageBackgrounds = skins.filter(({ data }) => data.native.material !== 'opaque');
 const rust = [
   '// Generated by scripts/generate-surface-tokens.mjs. Edit design/themes.json.',
   `pub const DEFAULT_BUILTIN_THEME: &str = ${literal(themeCatalog.default)};`,
@@ -97,7 +97,7 @@ const go = [
   '',
   'func BuiltinThemes() []BuiltinTheme {',
   '\treturn []BuiltinTheme{',
-  ...[...themes, ...nativeOnly].map(({ id, labelKey }) => `\t\t{ID: ${literal(id)}, LabelKey: ${literal(labelKey)}},`),
+  ...themes.map(({ id, labelKey }) => `\t\t{ID: ${literal(id)}, LabelKey: ${literal(labelKey)}},`),
   '\t}',
   '}',
   '',
@@ -129,9 +129,27 @@ const go = [
   '}',
   '',
 ].join('\n');
-const snapshots = source ? skins.map(({ id, data }) => [
-  'design/themes/' + id + '.theme.json', JSON.stringify(data, null, 2) + '\n',
-]) : [];
+const snapshots = skins.map(({ id, data }) => ['design/themes/' + id + '.theme.json', print(data)]);
+if (source) {
+  for (const name of ['native', 'cases']) {
+    snapshots.push(['design/contract/' + name + '.json', read(resolve(source, 'themecontract', name + '.json'))]);
+  }
+  const iris = resolve(source, 'examples/iris');
+  const recipe = json(resolve(iris, 'recipe.json'));
+  const skin = json(resolve(iris, 'native.json'));
+  if (recipe.id !== 'iris' || !licenses.has(recipe.license) || skin.extends) throw new Error('Unexpected standalone example');
+  const full = { format: 'dezirclip-theme', version: 3, id: recipe.id, name: recipe.name, author: recipe.author,
+    source: 'https://github.com/qiyuanhuakai/deziro-ui/tree/main/packages/ui-native/examples/iris',
+    notices: ['Iris, including the artwork. ' + recipe.license + '.'], native: skin, recipe };
+  snapshots.push(['design/iris/theme.json', print(full)]);
+  for (const name of ['iris.svg', 'grain.png']) {
+    const path = resolve(iris, 'assets', name);
+    snapshots.push(['design/iris/assets/' + name, name.endsWith('.png') ? readFileSync(path) : read(path)]);
+  }
+  const plain = { ...skin, requires: skin.requires.filter(s => !['assets', 'expressions', 'motion'].includes(s)),
+    layers: skin.layers.filter(layer => !layer.paint.asset) };
+  snapshots.push(['design/themes/iris.theme.json', print({ ...full, native: plain })]);
+}
 for (const [file, value] of [
   ...snapshots,
   ['crates/dzc-core/src/domain/builtin_themes.rs', rust],
@@ -139,8 +157,10 @@ for (const [file, value] of [
 ]) {
   const path = resolve(root, file);
   if (process.argv.includes('--check')) {
-    if (readFileSync(path, 'utf8').replaceAll('\r\n', '\n') !== value) throw new Error(`Theme catalog output is stale: ${file}`);
+    const ok = Buffer.isBuffer(value) ? readFileSync(path).equals(value) : read(path) === value;
+    if (!ok) throw new Error('Theme catalog output is stale: ' + file);
   } else {
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, value);
   }
 }

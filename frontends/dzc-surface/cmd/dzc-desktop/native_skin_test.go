@@ -137,6 +137,9 @@ func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
 		return value
 	}
 	ids, skins := recipes.IDs(), recipes.SkinIDs()
+	if len(ids) != 8 || !slices.Equal(ids, skins) || len(model.BuiltinThemes()) != len(ids) {
+		t.Fatal("the app and renderer must offer eight exportable skins")
+	}
 	for _, choice := range model.BuiltinThemes() {
 		id := choice.ID
 		if !slices.Contains(ids, id) {
@@ -159,12 +162,12 @@ func TestNativeThemeSnapshotsMatchPresets(t *testing.T) {
 		}
 		want, got := decode(source), decode([]byte(raw))
 		// DezirClip distributes the GPLv3 alternative of the original design.
-		if want["license"] != "LicenseRef-MITNC-1.0 OR GPL-3.0-only" {
+		if want["license"] != "LicenseRef-MITNC-1.0 OR GPL-3.0-only" && want["license"] != "GPL-3.0-only" {
 			t.Fatalf("%s needs a license review before synchronization", id)
 		}
 		want["license"] = "GPL-3.0-only"
 		if !reflect.DeepEqual(got["recipe"], want) || !reflect.DeepEqual(got["native"], decode(skin)) {
-			t.Fatalf("synchronize %s from the pinned ui-native/themes with scripts/generate-surface-tokens.mjs --native-source", id)
+			t.Fatalf("synchronize %s from the pinned Native modules with scripts/generate-surface-tokens.mjs --refresh", id)
 		}
 	}
 }
@@ -234,6 +237,18 @@ func TestCoveSurfaceGeometryAndPreview(t *testing.T) {
 	}
 }
 
+// The title is authored by the toolbar. Retro uses an all-caps wordmark.
+func skinHeader(n *nativeMain, view *ui.Tester) bool {
+	look, err := n.importedTheme.skin.Appearance(n.mode)
+	if err != nil {
+		return false
+	}
+	if look.Toolbar().Title.Uppercase {
+		return view.HasText("DEZIRCLIP")
+	}
+	return view.HasText("DezirClip")
+}
+
 func TestNativeSkinPackages(t *testing.T) {
 	for _, choice := range model.BuiltinThemes() {
 		raw := model.NativeBuiltinPackage(choice.ID)
@@ -262,7 +277,7 @@ func TestNativeSkinPackages(t *testing.T) {
 				if view.Image().RGBAAt(200, 100).A == 0 {
 					t.Fatalf("empty %s/%s/%s", choice.ID, mode, pane)
 				}
-				if pane == "history" && !view.HasText("DezirClip") {
+				if pane == "history" && !skinHeader(n, view) {
 					t.Fatalf("no header for %s/%s", choice.ID, mode)
 				}
 			}
@@ -280,7 +295,7 @@ func TestNativeSkinBackdrop(t *testing.T) {
 			view.SetPreferences(ui.Preferences{ReduceTransparency: true})
 			view.Advance(350 * time.Millisecond)
 			after := view.Image().RGBAAt(5, 152)
-			if before.A != 255 || after.A != 255 || (before != after) != (id == "cove") {
+			if before.A != 255 || after.A != 255 || (before != after) != (n.importedTheme.skin.Material() != "opaque") {
 				t.Fatalf("%s/%s artwork=%v reduced=%v", id, mode, before, after)
 			}
 		}
@@ -309,14 +324,14 @@ func TestNativeSkinResumesWithSavedOpacity(t *testing.T) {
 					n.applyViewSettings(next)
 					n.syncNativeView()
 					view.Advance(350 * time.Millisecond)
-					if n.controlSurfaceOpacity() != pct || !view.HasText("DezirClip") {
+					if n.controlSurfaceOpacity() != pct || !skinHeader(n, view) {
 						t.Fatalf("main window unavailable after loading %d%% opacity", pct)
 					}
 				}
 				setHistoryInstance(&n.history, "new-session")
 				n.syncNativeView()
 				view.Advance(350 * time.Millisecond)
-				if !view.HasText("DezirClip") {
+				if !skinHeader(n, view) {
 					t.Fatal("window unavailable after a session change")
 				}
 			})

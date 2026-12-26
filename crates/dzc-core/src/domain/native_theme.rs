@@ -1,8 +1,61 @@
-//! V3 describes native controls, independently of the host window material.
-//! No expressions, selectors, paths or callbacks cross this boundary.
+//! V3 native materials, controls and bounded decoration. The published
+//! renderer vocabulary is vendored for offline authoring.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::OnceLock;
 
+#[path = "theme_paint.rs"]
+mod paint;
+
+type Names = Vec<String>;
+#[derive(Deserialize)]
+struct TargetSpec {
+    states: Names,
+    paint: Names,
+}
+
+#[derive(Deserialize)]
+struct Contract {
+    version: u32,
+    capabilities: Names,
+    controls: HashMap<String, Names>,
+    text: Names,
+    targets: HashMap<String, TargetSpec>,
+    easing: Names,
+    inputs: Names,
+    operators: HashMap<String, usize>,
+    limits: HashMap<String, usize>,
+    parameters: HashMap<String, [Names; 2]>,
+}
+fn contract() -> &'static Contract {
+    static RULES: OnceLock<Contract> = OnceLock::new();
+    RULES.get_or_init(|| {
+        let rules: Contract =
+            serde_json::from_str(include_str!("../../../../design/contract/native.json"))
+                .expect("embedded Deziro UI contract");
+        assert_eq!(rules.version, 1);
+        rules
+    })
+}
+
+pub(super) fn check_contour(commands: &Value) -> Result<(), String> {
+    paint::contour(commands)
+}
+pub fn capabilities() -> &'static [String] {
+    &contract().capabilities
+}
+pub fn check_required(names: &[String]) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    for (i, name) in names.iter().enumerate() {
+        if !capabilities().contains(name) || !seen.insert(name) {
+            return Err(format!(
+                "requires[{i}]: unsupported or duplicate capability {name:?}"
+            ));
+        }
+    }
+    Ok(())
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct NativeTheme {
@@ -17,6 +70,12 @@ pub struct NativeTheme {
     pub transition_ms: Option<u16>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<Layer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub requires: Names,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easing: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub typography: BTreeMap<String, TextStyle>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +84,7 @@ pub enum Material {
     Opaque,
     Blur,
     Mica,
+    Acrylic,
     LiquidGlass,
 }
 
@@ -33,7 +93,7 @@ impl Material {
     pub fn shell(self) -> &'static str {
         match self {
             Self::Opaque => "retro",
-            Self::Blur => "acrylic",
+            Self::Blur | Self::Acrylic => "acrylic",
             Self::Mica => "mica",
             Self::LiquidGlass => "liquid-glass",
         }
@@ -52,6 +112,8 @@ pub enum Density {
 #[serde(deny_unknown_fields)]
 pub struct Controls {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub toggle: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub toolbar: Option<String>,
@@ -63,173 +125,153 @@ pub struct Controls {
     pub cards: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Target {
-    Card,
-    Toolbar,
-    Search,
-    Tab,
-    Section,
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TextStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub families: Option<Names>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_height: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<f32>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum State {
-    #[default]
-    Default,
-    Hover,
-    Pressed,
-    Selected,
+impl TextStyle {
+    fn check(&self) -> Result<(), String> {
+        if self.size.is_some_and(|x| !(8.0..=32.0).contains(&x))
+            || self
+                .weight
+                .is_some_and(|x| !(100..=900).contains(&x) || x % 100 != 0)
+            || self.line_height.is_some_and(|x| !(1.0..=2.5).contains(&x))
+            || self
+                .letter_spacing
+                .is_some_and(|x| !(-1.0..=6.0).contains(&x))
+        {
+            return Err("use size 8..32, weight 100..900 in hundreds, lineHeight 1..2.5 and letterSpacing -1..6".into());
+        }
+        if let Some(names) = &self.families {
+            let mut seen = HashSet::new();
+            if !(1..=8).contains(&names.len())
+                || names.iter().any(|v| {
+                    v.is_empty()
+                        || v.len() > 128
+                        || v.trim() != v
+                        || v.contains([',', '/', '\\', ':'])
+                        || v.chars().any(char::is_control)
+                        || !seen.insert(v)
+                })
+            {
+                return Err("families: expected 1..8 different local font family names".into());
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Layer {
-    pub target: Target,
-    #[serde(default)]
-    pub state: State,
-    pub paint: Paint,
+    pub target: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    pub paint: Value,
 }
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-pub enum Paint {
-    Chamfer {
-        color: String,
-        size: f32,
-    },
-    Stroke {
-        color: String,
-        widths: [f32; 4],
-    },
-    Corners {
-        radii: [f32; 4],
-    },
-    Shadow {
-        color: String,
-        x: f32,
-        y: f32,
-        blur: f32,
-        #[serde(default)]
-        spread: f32,
-        #[serde(default)]
-        inset: bool,
-    },
+impl Layer {
+    fn state(&self) -> &str {
+        self.state.as_deref().unwrap_or("default")
+    }
+    fn kind(&self) -> &str {
+        self.paint.get("type").and_then(Value::as_str).unwrap_or("")
+    }
 }
 
 impl NativeTheme {
     pub fn validate(&self, recipe: &Value) -> Result<(), String> {
+        self.validate_with_assets(recipe, &HashMap::new())
+    }
+    pub(super) fn validate_with_assets(
+        &self,
+        recipe: &Value,
+        assets: &HashMap<&str, &str>,
+    ) -> Result<(), String> {
+        let rules = contract();
+        check_required(&self.requires).map_err(|e| format!("native.{e}"))?;
         if self
             .extends
             .as_ref()
-            .is_some_and(|id| !super::BUILTIN_THEMES.contains(&id.as_str()))
+            .is_some_and(|id| !super::LEGACY_BASES.contains(&id.as_str()))
         {
-            return Err("native.extends must identify an installed Deziro UI preset".into());
+            return Err(
+                "native.extends must identify one of the original six geometry parents".into(),
+            );
+        }
+        if self
+            .easing
+            .as_ref()
+            .is_some_and(|name| !rules.easing.contains(name))
+        {
+            return Err(format!(
+                "native.easing must be one of {}",
+                rules.easing.join(", ")
+            ));
         }
         let c = &self.controls;
-        for (key, value, choices) in [
-            (
-                "toggle",
-                &c.toggle,
-                &["switch", "split", "check", "binary"][..],
-            ),
-            (
-                "toolbar",
-                &c.toolbar,
-                &["button", "circle", "bare", "console"],
-            ),
-            ("search", &c.search, &["field", "capsule", "underline"]),
-            ("tabs", &c.tabs, &["segment", "pill", "line"]),
-            ("cards", &c.cards, &["card", "floating", "ruled"]),
+        for (key, value) in [
+            ("set", &c.set),
+            ("toggle", &c.toggle),
+            ("toolbar", &c.toolbar),
+            ("search", &c.search),
+            ("tabs", &c.tabs),
+            ("cards", &c.cards),
         ] {
-            if value.as_deref().is_some_and(|v| !choices.contains(&v)) {
+            let choices = &rules.controls[key];
+            if value.as_ref().is_some_and(|v| !choices.contains(v)) {
                 return Err(format!(
                     "native.controls.{key} must be one of {}",
                     choices.join(", ")
                 ));
             }
         }
-        if self.transition_ms.is_some_and(|ms| ms > 500) {
+        if self
+            .transition_ms
+            .is_some_and(|n| n as usize > rules.limits["transitionMs"])
+        {
             return Err("native.transitionMs must be 0..500".into());
         }
-        if self.layers.len() > 32 {
-            return Err("native.layers exceeds 32 layers".into());
-        }
-        let mut counts = std::collections::HashMap::new();
-        for (
-            index,
-            Layer {
-                target,
-                state,
-                paint,
-            },
-        ) in self.layers.iter().enumerate()
-        {
-            let fail = |reason| format!("native.layers[{index}]: {reason}");
-            let allowed = match target {
-                Target::Card | Target::Toolbar => true,
-                Target::Tab | Target::Section => matches!(state, State::Default | State::Selected),
-                Target::Search => *state == State::Default,
-            };
-            if !allowed {
-                return Err(fail("unsupported control state"));
+        for (name, text) in &self.typography {
+            if !rules.text.contains(name) {
+                return Err(format!("native.typography.{name}: unsupported text role"));
             }
-            let valid = |v: &f32, min: f32, max: f32| (min..=max).contains(v);
-            let color = match paint {
-                Paint::Chamfer { color, size } => {
-                    if !matches!(target, Target::Card | Target::Section) || !valid(size, 1., 16.) {
-                        return Err(fail("chamfer requires a card or section and size 1..16"));
-                    }
-                    color
-                }
-                Paint::Stroke { color, widths } => {
-                    if !widths.iter().all(|v| valid(v, 0., 4.)) {
-                        return Err(fail("edge width outside 0..4"));
-                    }
-                    color
-                }
-                Paint::Corners { radii } => {
-                    if !radii.iter().all(|v| valid(v, 0., 64.)) {
-                        return Err(fail("corner radius outside 0..64"));
-                    }
-                    continue;
-                }
-                Paint::Shadow {
-                    color,
-                    x,
-                    y,
-                    blur,
-                    spread,
-                    ..
-                } => {
-                    let count = counts.entry(target).or_insert(0);
-                    *count += 1;
-                    if *count > 4
-                        || !valid(x, -16., 16.)
-                        || !valid(y, -16., 16.)
-                        || !valid(blur, 0., 32.)
-                        || !valid(spread, -8., 8.)
-                    {
-                        return Err(fail(
-                            "invalid shadow geometry or more than four shadows per control",
-                        ));
-                    }
-                    color
-                }
-            };
-            if color.is_empty()
-                || color.len() > 64
-                || !color
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-                || !["light", "dark"]
-                    .iter()
-                    .all(|mode| recipe["modes"][mode]["colors"].get(color).is_some())
-            {
-                return Err(fail("color must name a palette role in both modes"));
-            }
+            text.check()
+                .map_err(|e| format!("native.typography.{name}: {e}"))?;
         }
-        Ok(())
+        paint::validate(&self.layers, recipe, assets, self.easing.is_some())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn matches_renderer_examples() {
+        let raw = super::super::native_builtin_bytes("macos").unwrap();
+        let base: Value = serde_json::from_slice(raw).unwrap();
+        let tests: Vec<Value> =
+            serde_json::from_str(include_str!("../../../../design/contract/cases.json")).unwrap();
+        assert!(tests.len() >= 40);
+        for (i, case) in tests.iter().enumerate() {
+            let result = serde_json::from_value::<NativeTheme>(case["native"].clone())
+                .map_err(|e| e.to_string())
+                .and_then(|s| s.validate(&base["recipe"]));
+            assert_eq!(
+                result.is_ok(),
+                case["valid"].as_bool().unwrap(),
+                "case {i}: {result:?}"
+            );
+        }
     }
 }

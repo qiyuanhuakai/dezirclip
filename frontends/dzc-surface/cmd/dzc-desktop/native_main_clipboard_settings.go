@@ -327,7 +327,7 @@ func (n *nativeMain) numberSetting(c *ui.Context, key, label, hint string, fallb
 	n.settingsForm().Row(c, patterns.FormRowOptions{Detail: key == "app.idle_destroy_seconds"}).
 		Style(nativeSettingReveal).Children(func() {
 		n.settingsForm().InlineLabel(c, label, n.settingsHelpLabel(label), hint)
-		if recipe := n.portableThemeKit(); recipe != nil {
+		if recipe := n.portableOnlyKit(); recipe != nil {
 			recipe.CommitField(c, draft, controls.FieldOptions{Label: label}, busy.Get, commit).
 				Style(s.Width(112), s.TextAlign(s.End))
 			return

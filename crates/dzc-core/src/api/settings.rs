@@ -210,9 +210,9 @@ impl HistoryService {
     }
 
     pub fn update_view_setting(&self, key: &str, value: &str, epoch: u64) -> CoreResult<()> {
-        use crate::domain::theme::{BUILTIN_THEMES, native_builtin_base, valid_theme_id};
+        use crate::domain::theme::{BUILTIN_THEMES, valid_theme_id};
         let valid = match key {
-            "app.theme" => BUILTIN_THEMES.contains(&value) || native_builtin_base(value).is_some() || value.strip_prefix("custom:").is_some_and(valid_theme_id),
+            "app.theme" => BUILTIN_THEMES.contains(&value) || value.strip_prefix("custom:").is_some_and(valid_theme_id),
             FONT_MAIN_KEY | FONT_MONO_KEY => value.chars().count() <= 256 && !value.chars().any(char::is_control),
             "app.color_mode" => matches!(value, "light" | "dark" | "system"),
             key if key == QUICK_PASTE_LAYOUT.key => QUICK_PASTE_LAYOUT.values.contains(&value),

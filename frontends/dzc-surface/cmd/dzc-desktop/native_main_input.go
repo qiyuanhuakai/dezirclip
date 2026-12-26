@@ -192,7 +192,7 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 		appearance.Tokens.Background = tint
 	}
 	if active := n.importedTheme; active != nil && active.skin != nil {
-		if w, err := active.skin.Window(n.mode, windowappearance.Available(frame.Kind)); err == nil {
+		if w, err := active.skin.Window(n.mode, active.skin.UsesWindowTint(n.mode) || windowappearance.Available(frame.Kind)); err == nil {
 			appearance.Tokens.Background = windowFillHex(w)
 			if frame.Kind == windowappearance.Blur {
 				appearance.Tokens.Radius = int(w.Radius)
@@ -204,7 +204,7 @@ func (n *nativeMain) previewAppearance() previewAppearance {
 	}
 	result := previewAppearance{
 		Frame: frame, Palette: &appearance, Opacity: opacity, Dark: n.mode == "dark",
-		toolbarKit: n.portableThemeKit(), custom: n.importedTheme != nil,
+		toolbarKit: n.portableThemeKit(), custom: n.importedTheme.usesCustomTint(n.mode), viewer: n.importedTheme.viewerPaint(n.mode),
 	}
 	result.localize(n.language())
 	return result
@@ -347,7 +347,7 @@ func (n *nativeMain) entryMenu(c *ui.Context, card ui.Element, row protocol.Desk
 		}
 		return n.entryMenuActions(row, generation, card.Bounds())
 	}
-	if scoped := n.portableThemeKit(); scoped != nil {
+	if scoped := n.portableOnlyKit(); scoped != nil {
 		scoped.AttachContextMenu(c, card, menu.open, actions)
 		return
 	}

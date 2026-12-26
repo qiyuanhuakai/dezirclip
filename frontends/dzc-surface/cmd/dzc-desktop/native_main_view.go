@@ -95,7 +95,7 @@ func (n *nativeMain) drawWindow() {
 				radius = float32(tokens.Radius)
 			}
 			glass := windowappearance.SystemGlass(appearance.base)
-			waylandTint := platform.NativeWayland() && n.importedTheme == nil &&
+			waylandTint := platform.NativeWayland() &&
 				(appearance.base == "mica" || appearance.base == "acrylic")
 			hasMaterial := glass || preset.SurfaceTint() != ""
 			if active := n.importedTheme; active != nil && active.skin != nil {
@@ -115,6 +115,9 @@ func (n *nativeMain) drawWindow() {
 				c.SetTheme(&palette)
 			}
 			n.drawNativeSurface(c, base, border, radius, hasMaterial, func(state nativeWindowSurface) style.Color {
+				if c.Preferences().ReduceTransparency || c.Preferences().HighContrast {
+					return base
+				}
 				if glass && state.bitmap == nil {
 					return style.Transparent
 				}
@@ -158,7 +161,7 @@ func (n *nativeMain) drawNativeSurface(c *ui.Context, base, border style.Color, 
 				}
 				return style.BorderWidth(0)
 			}))
-		if active := n.importedTheme; active != nil && active.skin != nil {
+		if active := n.importedTheme; active != nil && active.skin != nil && !active.skin.UsesWindowTint(n.mode) {
 			if backdrop, err := active.skin.Backdrop(n.mode, windowappearance.Active(n.window, n.windowFrame().Kind)); err == nil {
 				main.MaterialFunc(func() ui.Material {
 					state := presentation.surface.Get()
@@ -358,10 +361,9 @@ func (n *nativeMain) confirmNativeCommand(c *ui.Context, kit *patterns.Dialogs, 
 	})
 }
 
-// nativeConfirmation applies portable paint to imported recipes and retains
-// the established catalog layouts for built-in themes and CSS imports.
+// Only V2 uses the portable confirmation without the full dialog layout.
 func (n *nativeMain) nativeConfirmation(c *ui.Context, dialogs *patterns.Dialogs, open *ui.Signal[bool], layout patterns.DialogLayout, options controls.ConfirmationOptions) {
-	if kit := n.portableThemeKit(); kit != nil {
+	if kit := n.portableOnlyKit(); kit != nil {
 		kit.Confirmation(c, open, options)
 		return
 	}

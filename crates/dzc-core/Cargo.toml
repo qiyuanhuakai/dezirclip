@@ -29,6 +29,9 @@ aes-gcm.workspace = true
 rand.workspace = true
 zeroize.workspace = true
 sha2.workspace = true
+roxmltree = "0.21"
+serde_path_to_error = "0.1"
+zip = { version = "9.4.1", default-features = false, features = ["deflate-flate2"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 libc.workspace = true

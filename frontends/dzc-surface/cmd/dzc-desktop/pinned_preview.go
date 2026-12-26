@@ -57,6 +57,7 @@ func (p *pinnedPreview) applyAppearance(resolved nativeSurfaceAppearance) (mater
 		}
 	}
 	a.Palette, a.Frame, a.Background, a.Dark = &appearance, resolved.frame, nil, dark
+	a.viewer = resolved.viewer
 	a.toolbarKit, p.recipeDigest, a.custom = resolved.pickerKit, resolved.recipeDigest, resolved.custom
 	return materialChanged, skinChanged
 }

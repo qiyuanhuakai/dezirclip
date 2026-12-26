@@ -1,16 +1,48 @@
 {
   "default": "mica",
-  "cssEntry": "styles/preset-semantic.css",
   "themes": [
-    {"id": "retro", "labelKey": "theme_retro", "recipeEntry": "recipes/retro.json"},
-    {"id": "mica", "labelKey": "theme_mica", "recipeEntry": "recipes/mica.json", "windowsBackdrop": "mica", "customBackground": true},
-    {"id": "acrylic", "labelKey": "theme_acrylic", "recipeEntry": "recipes/acrylic.json", "windowsBackdrop": "acrylic", "customBackground": true},
-    {"id": "liquid-glass", "labelKey": "theme_liquid_glass", "recipeEntry": "recipes/liquid-glass.json", "customBackground": true},
-    {"id": "macos", "labelKey": "theme_macos", "recipeEntry": "recipes/macos.json"},
-    {"id": "scifi", "labelKey": "theme_scifi", "recipeEntry": "recipes/scifi.json", "nativeSkin": true}
-  ],
-  "nativeThemes": [
-    {"id": "cove", "labelKey": "theme_cove"},
-    {"id": "folio", "labelKey": "theme_folio"}
+    {
+      "id": "retro",
+      "labelKey": "theme_retro",
+      "name": "复古 · Retro"
+    },
+    {
+      "id": "mica",
+      "labelKey": "theme_mica",
+      "name": "云母 · Mica"
+    },
+    {
+      "id": "acrylic",
+      "labelKey": "theme_acrylic",
+      "name": "亚克力 · Acrylic"
+    },
+    {
+      "id": "liquid-glass",
+      "labelKey": "theme_liquid_glass",
+      "name": "液态玻璃 · Liquid Glass"
+    },
+    {
+      "id": "macos",
+      "labelKey": "theme_macos",
+      "name": "平白 · FlatWhite"
+    },
+    {
+      "id": "scifi",
+      "labelKey": "theme_scifi",
+      "name": "科幻 · Sci-Fi",
+      "description": "切角卡片、仪表网格与双位开关。Chamfered cards, a gridded console header and binary switches."
+    },
+    {
+      "id": "cove",
+      "labelKey": "theme_cove",
+      "name": "澄湾 · Cove",
+      "description": "海青色磨砂、圆形工具键与双位开关。Frosted teal, round tools and split switches."
+    },
+    {
+      "id": "folio",
+      "labelKey": "theme_folio",
+      "name": "折页 · Folio",
+      "description": "暖色纸面、横线分隔与方形勾选框。Opaque paper, ruled rows and square checkboxes."
+    }
   ]
 }

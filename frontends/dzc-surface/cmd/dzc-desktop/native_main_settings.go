@@ -580,7 +580,7 @@ func (n *nativeMain) appearanceSettings(c *ui.Context, width func() float32, sur
 	}
 	drawOpacity := func() { *surfaceOpacity = n.drawSurfaceOpacity(c, *surfaceOpacity) }
 	if active := n.importedTheme; active != nil && active.skin != nil {
-		system := windowappearance.Active(n.window, n.windowFrame().Kind)
+		system := active.skin.UsesWindowTint(n.mode) || windowappearance.Active(n.window, n.windowFrame().Kind)
 		// Do not remount an active slider on each opacity or animation frame.
 		available := ui.NewMemo(func() bool {
 			prefs := c.Preferences()
@@ -621,7 +621,7 @@ func (n *nativeMain) settingChoices(c *ui.Context, key, label, fallback string, 
 		})
 		disabled := nativeSettingsValue(n, func() bool { return n.preferenceUnavailable(key) })
 		request := func(value string) { n.viewAction(func() { n.saveSetting(key, value) })() }
-		if recipe := n.portableThemeKit(); recipe != nil {
+		if recipe := n.portableOnlyKit(); recipe != nil {
 			portableSettingChoices(c, *recipe, value, label, options, disabled.Get, request)
 			return
 		}

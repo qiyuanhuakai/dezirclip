@@ -76,7 +76,7 @@ func TestNativePopupAppearanceUsesSelectedThemeAndSeparateOpacity(t *testing.T) 
 						got.quickPaste.Tokens, got.preview.Tokens)
 				}
 				wantQuick := .20
-				if name == "scifi" {
+				if name == "scifi" || name == "retro" || name == "macos" {
 					// The shared V3 skin declares an opaque window. Preview still
 					// has an independent, user-adjustable opacity.
 					wantQuick = 1

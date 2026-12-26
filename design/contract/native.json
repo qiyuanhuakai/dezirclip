@@ -1,0 +1,299 @@
+{
+  "version": 1,
+  "capabilities": [
+    "recipe",
+    "typography",
+    "variants",
+    "contour",
+    "gradients",
+    "shadows",
+    "patterns",
+    "assets",
+    "motion",
+    "expressions"
+  ],
+  "materials": [
+    "opaque",
+    "blur",
+    "mica",
+    "acrylic",
+    "liquid-glass"
+  ],
+  "density": [
+    "regular",
+    "compact",
+    "relaxed"
+  ],
+  "controls": {
+    "toggle": [
+      "switch",
+      "split",
+      "check",
+      "binary"
+    ],
+    "toolbar": [
+      "button",
+      "circle",
+      "bare",
+      "console"
+    ],
+    "search": [
+      "field",
+      "capsule",
+      "underline"
+    ],
+    "tabs": [
+      "segment",
+      "pill",
+      "line"
+    ],
+    "cards": [
+      "card",
+      "floating",
+      "ruled"
+    ],
+    "set": [
+      "relief",
+      "mist",
+      "frost",
+      "plain",
+      "prism"
+    ]
+  },
+  "text": [
+    "card",
+    "heading",
+    "detail",
+    "section"
+  ],
+  "targets": {
+    "card": {
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "selected",
+        "focus",
+        "disabled",
+        "dragging"
+      ],
+      "paint": [
+        "corners",
+        "stroke",
+        "shadow",
+        "path",
+        "chamfer",
+        "linear",
+        "radial",
+        "grid",
+        "noise",
+        "stripes",
+        "innerGlow",
+        "texture",
+        "icon"
+      ]
+    },
+    "section": {
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "selected",
+        "focus",
+        "disabled",
+        "dragging"
+      ],
+      "paint": [
+        "corners",
+        "stroke",
+        "shadow",
+        "path",
+        "chamfer",
+        "linear",
+        "radial",
+        "grid",
+        "noise",
+        "stripes",
+        "innerGlow",
+        "texture",
+        "icon"
+      ]
+    },
+    "tab": {
+      "states": [
+        "default",
+        "selected"
+      ],
+      "paint": [
+        "corners",
+        "stroke",
+        "shadow"
+      ]
+    },
+    "toolbar": {
+      "states": [
+        "default",
+        "hover",
+        "pressed",
+        "selected"
+      ],
+      "paint": [
+        "corners",
+        "stroke",
+        "shadow"
+      ]
+    },
+    "search": {
+      "states": [
+        "default"
+      ],
+      "paint": [
+        "corners",
+        "stroke",
+        "shadow"
+      ]
+    }
+  },
+  "easing": [
+    "linear",
+    "ease-in",
+    "ease-out",
+    "ease-in-out"
+  ],
+  "inputs": [
+    "width",
+    "height",
+    "t",
+    "hover",
+    "pressed",
+    "selected",
+    "focus",
+    "disabled",
+    "dragging"
+  ],
+  "operators": {
+    "add": 2,
+    "sub": 2,
+    "mul": 2,
+    "div": 2,
+    "min": 2,
+    "max": 2,
+    "mix": 3,
+    "clamp": 3,
+    "sin": 1,
+    "cos": 1,
+    "abs": 1
+  },
+  "limits": {
+    "layers": 32,
+    "commands": 256,
+    "keyframes": 32,
+    "expressionNodes": 64,
+    "stops": 16,
+    "transitionMs": 500,
+    "durationMs": 60000,
+    "shadows": 4
+  },
+  "parameters": {
+    "path": [
+      [
+        "commands"
+      ],
+      []
+    ],
+    "chamfer": [
+      [
+        "color",
+        "size"
+      ],
+      []
+    ],
+    "corners": [
+      [
+        "radii"
+      ],
+      []
+    ],
+    "stroke": [
+      [
+        "color",
+        "widths"
+      ],
+      []
+    ],
+    "shadow": [
+      [
+        "color",
+        "x",
+        "y",
+        "blur"
+      ],
+      [
+        "inset",
+        "spread"
+      ]
+    ],
+    "innerGlow": [
+      [
+        "color",
+        "blur"
+      ],
+      [
+        "spread"
+      ]
+    ],
+    "linear": [
+      [
+        "stops"
+      ],
+      [
+        "angle"
+      ]
+    ],
+    "radial": [
+      [
+        "stops"
+      ],
+      [
+        "radius",
+        "center"
+      ]
+    ],
+    "noise": [
+      [],
+      []
+    ],
+    "grid": [
+      [
+        "color",
+        "step",
+        "width"
+      ],
+      []
+    ],
+    "stripes": [
+      [
+        "color",
+        "step",
+        "width"
+      ],
+      []
+    ],
+    "icon": [
+      [
+        "color",
+        "x",
+        "y",
+        "size",
+        "asset"
+      ],
+      []
+    ],
+    "texture": [
+      [
+        "asset"
+      ],
+      []
+    ]
+  }
+}

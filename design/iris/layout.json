@@ -1,0 +1,121 @@
+{
+  "breakpoint": 760,
+  "wide": {
+    "tree": {
+      "kind": "container",
+      "padding": 6,
+      "child": {
+        "kind": "row",
+        "width": 124,
+        "children": [
+          {
+            "kind": "slot",
+            "id": "navigation"
+          },
+          {
+            "kind": "grid",
+            "columns": 4,
+            "minWidth": 268,
+            "gap": 10,
+            "child": {
+              "kind": "slot",
+              "id": "history",
+              "mode": "list"
+            }
+          }
+        ]
+      }
+    },
+    "card": [
+      "leading",
+      "heading",
+      "detail",
+      "body",
+      "badges",
+      "actions"
+    ],
+    "toolbar": {
+      "groups": [
+        [
+          "tags",
+          "emoji"
+        ],
+        [
+          "pin",
+          "clear"
+        ],
+        [
+          "settings"
+        ]
+      ],
+      "visible": 5,
+      "dense": false
+    },
+    "settings": {
+      "mode": "columns",
+      "order": [
+        "appearance",
+        "general",
+        "clipboard",
+        "privacy",
+        "applications",
+        "tools",
+        "data",
+        "about"
+      ]
+    }
+  },
+  "narrow": {
+    "tree": {
+      "kind": "column",
+      "children": [
+        {
+          "kind": "slot",
+          "id": "history",
+          "mode": "list"
+        },
+        {
+          "kind": "slot",
+          "id": "navigation"
+        }
+      ]
+    },
+    "card": [
+      "body",
+      "badges",
+      "leading",
+      "heading",
+      "detail",
+      "actions"
+    ],
+    "toolbar": {
+      "groups": [
+        [
+          "pin"
+        ],
+        [
+          "settings"
+        ],
+        [
+          "tags",
+          "emoji",
+          "clear"
+        ]
+      ],
+      "visible": 2,
+      "dense": true
+    },
+    "settings": {
+      "mode": "single"
+    }
+  },
+  "quickPaste": {
+    "mode": "ring",
+    "fullSectors": 8,
+    "halfSectors": 5
+  },
+  "window": {
+    "kind": "rounded",
+    "radius": 17
+  }
+}

@@ -94,6 +94,7 @@ type nativeSurfaceAppearance struct {
 	frame        windowappearance.Frame
 	quickPaste   theme.Appearance
 	pickerKit    *controls.Kit
+	viewer       *theme.ViewerAppearance
 	recipeDigest [sha256.Size]byte
 	preview      theme.Appearance
 	preset       presets.Preset
@@ -154,7 +155,7 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 			if active.skin != nil {
 				digest.Write(*imported.Native)
 				frame = active.frame(mode)
-				style, _ := active.skin.Window(mode, windowappearance.Available(frame.Kind))
+				style, _ := active.skin.Window(mode, active.skin.UsesWindowTint(mode) || windowappearance.Available(frame.Kind))
 				window = &style
 			}
 			digest.Sum(recipeDigest[:0])
@@ -175,14 +176,14 @@ func resolveNativeSurfaceAppearance(settings map[string]string, systemDark bool)
 		if frame.Kind == windowappearance.Blur {
 			a.Tokens.Radius = int(window.Radius)
 		}
-		if !windowappearance.Available(frame.Kind) {
+		if !active.skin.UsesWindowTint(mode) && !windowappearance.Available(frame.Kind) {
 			a.Opacity = 1
 		}
 	}
 	a.Tokens.FontSize = nativeItemSize.value(settings)
 	preview := a
 	preview.Opacity = float64(opacityPreference(settings["app.preview_opacity"])) / 100
-	return nativeSurfaceAppearance{frame: frame, custom: imported != nil, quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
+	return nativeSurfaceAppearance{frame: frame, custom: active.usesCustomTint(mode), viewer: active.viewerPaint(mode), quickPaste: a, pickerKit: pickerKit, recipeDigest: recipeDigest, preview: preview, preset: preset}
 }
 
 func nativePopupStyleChanged(previous, current map[string]string) bool {

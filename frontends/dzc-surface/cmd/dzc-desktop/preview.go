@@ -153,6 +153,7 @@ type previewAppearance struct {
 	Dark                                                            bool
 	Background                                                      *struct{ R, G, B uint8 }
 	toolbarKit                                                      *controls.Kit
+	viewer                                                          *surfaceTheme.ViewerAppearance
 	custom                                                          bool
 }
 
@@ -218,7 +219,9 @@ func (a previewAppearance) renderPanel(c *ui.Context, opacity func() int, tint f
 		ui.Effect(func() { tint(background, opacity()) })
 	}
 	var frame surfaceTheme.FloatingPanelAppearance
-	if a.Frame.Kind != "" && a.Frame.Kind != windowappearance.Blur {
+	if a.viewer != nil {
+		frame = a.viewer.Frame
+	} else if a.Frame.Kind != "" && a.Frame.Kind != windowappearance.Blur {
 		frame = nativerecipes.FloatingPanel(a.Frame.Kind, a.viewerMode())
 	}
 	waylandTint := platform.NativeWayland() && !a.custom
@@ -251,6 +254,9 @@ func (a previewAppearance) viewerMode() string {
 }
 
 func (a previewAppearance) viewerAppearance() surfaceTheme.ViewerAppearance {
+	if a.viewer != nil {
+		return *a.viewer
+	}
 	return nativerecipes.Viewer(a.Frame.Kind, a.viewerMode())
 }
 

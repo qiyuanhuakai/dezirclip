@@ -419,7 +419,7 @@ func (n *nativeMain) updateSettings(c *ui.Context) {
 			options = append(options, controls.RadioOption{Value: option, Label: n.text(setting.OptionLabelKeys[option])})
 		}
 		disabled := func() bool { return state.Get().disabled || channelBusy.Get() }
-		if recipe := n.portableThemeKit(); recipe != nil {
+		if recipe := n.portableOnlyKit(); recipe != nil {
 			portableSettingChoices(c, *recipe, channel, channelLabel, options, disabled, func(selected string) {
 				n.saveSetting(protocol.SettingUpdateChannel, selected)
 				channel.Set(readChannel())

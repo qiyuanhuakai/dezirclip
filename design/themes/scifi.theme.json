@@ -5,6 +5,96 @@
   "name": "科幻 · Sci-Fi",
   "author": "qiyuanhuakai",
   "description": "切角卡片、仪表网格与双位开关。Chamfered cards, a gridded console header and binary switches.",
+  "native": {
+    "material": "opaque",
+    "density": "regular",
+    "transitionMs": 110,
+    "controls": {
+      "toggle": "binary",
+      "toolbar": "console",
+      "search": "field",
+      "tabs": "segment",
+      "cards": "card"
+    },
+    "layers": [
+      {
+        "target": "card",
+        "paint": {
+          "type": "chamfer",
+          "size": 9,
+          "color": "frameTrace"
+        }
+      },
+      {
+        "target": "card",
+        "state": "hover",
+        "paint": {
+          "type": "chamfer",
+          "size": 9,
+          "color": "accent"
+        }
+      },
+      {
+        "target": "card",
+        "state": "pressed",
+        "paint": {
+          "type": "chamfer",
+          "size": 9,
+          "color": "accent"
+        }
+      },
+      {
+        "target": "card",
+        "state": "selected",
+        "paint": {
+          "type": "chamfer",
+          "size": 9,
+          "color": "frameSignal"
+        }
+      },
+      {
+        "target": "section",
+        "paint": {
+          "type": "chamfer",
+          "size": 10,
+          "color": "frameTrace"
+        }
+      },
+      {
+        "target": "section",
+        "state": "selected",
+        "paint": {
+          "type": "chamfer",
+          "size": 10,
+          "color": "accent"
+        }
+      },
+      {
+        "target": "search",
+        "paint": {
+          "type": "stroke",
+          "color": "frameTrace",
+          "widths": [
+            1,
+            1,
+            1,
+            3
+          ]
+        }
+      },
+      {
+        "target": "toolbar",
+        "state": "selected",
+        "paint": {
+          "type": "shadow",
+          "color": "bloom",
+          "x": 0,
+          "y": 0,
+          "blur": 9
+        }
+      }
+    ]
+  },
   "recipe": {
     "format": "deziro-compiled-theme",
     "schemaVersion": 1,
@@ -575,95 +665,5 @@
         }
       }
     }
-  },
-  "native": {
-    "material": "opaque",
-    "density": "regular",
-    "transitionMs": 110,
-    "controls": {
-      "toggle": "binary",
-      "toolbar": "console",
-      "search": "field",
-      "tabs": "segment",
-      "cards": "card"
-    },
-    "layers": [
-      {
-        "target": "card",
-        "paint": {
-          "type": "chamfer",
-          "size": 9,
-          "color": "frameTrace"
-        }
-      },
-      {
-        "target": "card",
-        "state": "hover",
-        "paint": {
-          "type": "chamfer",
-          "size": 9,
-          "color": "accent"
-        }
-      },
-      {
-        "target": "card",
-        "state": "pressed",
-        "paint": {
-          "type": "chamfer",
-          "size": 9,
-          "color": "accent"
-        }
-      },
-      {
-        "target": "card",
-        "state": "selected",
-        "paint": {
-          "type": "chamfer",
-          "size": 9,
-          "color": "frameSignal"
-        }
-      },
-      {
-        "target": "section",
-        "paint": {
-          "type": "chamfer",
-          "size": 10,
-          "color": "frameTrace"
-        }
-      },
-      {
-        "target": "section",
-        "state": "selected",
-        "paint": {
-          "type": "chamfer",
-          "size": 10,
-          "color": "accent"
-        }
-      },
-      {
-        "target": "search",
-        "paint": {
-          "type": "stroke",
-          "color": "frameTrace",
-          "widths": [
-            1,
-            1,
-            1,
-            3
-          ]
-        }
-      },
-      {
-        "target": "toolbar",
-        "state": "selected",
-        "paint": {
-          "type": "shadow",
-          "color": "bloom",
-          "x": 0,
-          "y": 0,
-          "blur": 9
-        }
-      }
-    ]
   }
 }

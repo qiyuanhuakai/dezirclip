@@ -13,6 +13,8 @@ import (
 	"github.com/qiyuanhuakai/dezirclip/frontends/dzc-surface/internal/windowappearance"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/controls"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/desktop"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/paint"
+	"github.com/qiyuanhuakai/deziro-ui/packages/ui-native/theme"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets"
 	"github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes"
 	nativerecipes "github.com/qiyuanhuakai/deziro-ui/packages/ui-presets/recipes/native"
@@ -68,13 +70,28 @@ func compileDesktopTheme(entry *protocol.DesktopThemePackage) (*nativeTheme, err
 		if entry.Native == nil {
 			return nil, fmt.Errorf("theme %q has no native skin", entry.Id)
 		}
-		skin, err := desktop.CompileSkin(compiled, *entry.Native, nativerecipes.Geometry)
+		skin, err := nativerecipes.CompileSkin(compiled, *entry.Native, paint.Options{})
 		if err != nil {
 			return nil, err
 		}
 		t.skin = &skin
+		if skin.Material() == "opaque" {
+			k, _ := skin.Kit("light")
+			if original, _ := k.DesktopPreset(); original != "" {
+				t.base = original
+			}
+		}
+		t.light, err = presets.FromSkin(skin, "light")
+		if err != nil {
+			return nil, err
+		}
+		t.dark, err = presets.FromSkin(skin, "dark")
+		if err != nil {
+			return nil, err
+		}
 		t.lightFrame = windowappearance.Resolve(t.base, "light", t.skin)
 		t.darkFrame = windowappearance.Resolve(t.base, "dark", t.skin)
+		return t, nil
 	} else if entry.Version != 2 || entry.Native != nil {
 		return nil, fmt.Errorf("unsupported theme version for %q", entry.Id)
 	}
@@ -173,7 +190,7 @@ func (n *nativeMain) windowFrame() windowappearance.Frame {
 }
 
 func (n *nativeMain) themeUnavailable() bool {
-	return n.importedTheme == nil && (strings.HasPrefix(n.theme, "custom:") || bundledSkins()[n.theme] != nil)
+	return n.importedTheme == nil && strings.HasPrefix(n.theme, "custom:")
 }
 
 type nativeBuiltinRecipe struct {
@@ -202,6 +219,29 @@ func (n *nativeMain) builtinRecipeKit() (controls.Kit, bool) {
 	}
 	kit, err := n.builtinRecipe.theme.Kit(mode)
 	return kit, err == nil
+}
+
+// V2 provides a scoped kit only. V3 owns the complete desktop patterns,
+// including the user's chosen control set, density and decoration.
+func (n *nativeMain) portableOnlyKit() *controls.Kit {
+	if n.importedTheme == nil || n.importedTheme.skin != nil {
+		return nil
+	}
+	return n.portableThemeKit()
+}
+func (t *nativeTheme) viewerPaint(mode string) *theme.ViewerAppearance {
+	if t == nil || t.skin == nil {
+		return nil
+	}
+	a, err := t.skin.Appearance(mode)
+	if err != nil {
+		return nil
+	}
+	v := a.Viewer()
+	return &v
+}
+func (t *nativeTheme) usesCustomTint(mode string) bool {
+	return t != nil && (t.skin == nil || !t.skin.UsesWindowTint(mode))
 }
 
 func (n *nativeMain) portableThemeKit() *controls.Kit {

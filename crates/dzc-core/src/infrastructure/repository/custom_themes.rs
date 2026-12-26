@@ -122,6 +122,11 @@ mod tests {
             name: "Sample".into(),
             author: None,
             description: None,
+            source: None,
+            notices: Vec::new(),
+            license: None,
+            layout: None,
+            bundle: None,
             base: "mica".into(),
             css:
                 ":root.light-mode{--dc-accent:#123456}.dark-mode .dc-tag-entry{border-radius:12px}"

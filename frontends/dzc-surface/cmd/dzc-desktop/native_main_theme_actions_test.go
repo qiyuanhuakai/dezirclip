@@ -93,7 +93,7 @@ func TestNativePortableThemePreviewsBothModesAndRestoresTheBuiltIn(t *testing.T)
 	}
 	n.configureThemes("mica", "[]", "[]")
 	n.theme = "mica"
-	if n.importedTheme != nil || n.preset().Tokens().Background != presets.Select("mica", "dark").Tokens().Background {
+	if n.importedTheme == nil || n.importedTheme.skin == nil || n.importedTheme.skin.Material() != "mica" || n.preset().Tokens().Background != presets.Select("mica", "dark").Tokens().Background {
 		t.Fatal("built-in palette did not recover after removing the portable theme")
 	}
 }

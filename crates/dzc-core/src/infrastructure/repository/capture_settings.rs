@@ -100,7 +100,7 @@ impl SqliteClipboardRepository {
             .map_err(|error| CoreError::from(error.to_string()))
     }
     pub(crate) fn surface_appearance_preferences(&self) -> CoreResult<SurfaceAppearancePreferences> {
-        use crate::domain::theme::{native_builtin_base, parse_theme_libraries, BUILTIN_THEMES};
+        use crate::domain::theme::{parse_theme_libraries, BUILTIN_THEMES};
         let conn = self.conn.lock().map_err(|_| CoreError::validation("SettingsUnavailable"))?;
         let (locale, color, opacity, selected, custom, portable, native): (Option<String>, Option<String>, Option<String>, String, Option<String>, Option<String>, Option<String>) =
             conn.query_row("WITH theme AS (SELECT COALESCE((SELECT value FROM settings WHERE key='app.theme'), '') AS selected)
@@ -128,7 +128,7 @@ impl SqliteClipboardRepository {
             dark_mode: match color.as_deref() { Some("dark") => Some(true), Some("light") => Some(false), _ => None },
             opacity: opacity.and_then(|value| value.parse::<f64>().ok()).filter(|value| value.is_finite())
                 .map(|value| value.clamp(0.0, 100.0) / 100.0).unwrap_or(defaults.opacity),
-            base_theme: if BUILTIN_THEMES.contains(&base.as_str()) || native_builtin_base(&base).is_some() {
+            base_theme: if BUILTIN_THEMES.contains(&base.as_str()) {
                 base
             } else {
                 defaults.base_theme

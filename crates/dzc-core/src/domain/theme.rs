@@ -1,6 +1,14 @@
 use cssparser::{BasicParseErrorKind, ParseError, Parser, ParserInput, Token};
 use serde::{Deserialize, Serialize};
 
+// Only the original six geometry parents are valid in published V1–V3 files.
+pub const LEGACY_BASES: &[&str] = &["retro", "mica", "acrylic", "liquid-glass", "macos", "scifi"];
+#[path = "theme_archive.rs"]
+pub mod archive;
+#[path = "theme_json.rs"]
+mod json;
+#[path = "theme_layout.rs"]
+pub mod layout;
 pub const MAX_THEME_BYTES: usize = 256 * 1024;
 pub const MAX_CUSTOM_THEMES: usize = 32;
 pub const MAX_CSS_DEPTH: usize = 128;
@@ -11,8 +19,8 @@ pub mod native;
 #[path = "theme_recipe.rs"]
 mod portable_recipe;
 pub use builtin_themes::{
-    BUILTIN_THEMES, DEFAULT_BUILTIN_THEME, builtin_windows_backdrop, native_builtin_base,
-    native_builtin_bytes,
+    builtin_windows_backdrop, native_builtin_base, native_builtin_bytes, BUILTIN_THEMES,
+    DEFAULT_BUILTIN_THEME,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -26,6 +34,16 @@ pub struct ThemePackage {
     pub author: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<layout::Layout>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle: Option<archive::Bundle>,
     #[serde(default)]
     pub base: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -224,12 +242,30 @@ pub fn validate_theme_css(css: &str) -> Result<(), String> {
 
 impl ThemePackage {
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.starts_with(b"PK") {
+            return archive::open(bytes).map(|p| p.theme);
+        }
+        Self::single(bytes)
+    }
+
+    pub fn single(bytes: &[u8]) -> Result<Self, String> {
         if bytes.len() > MAX_THEME_BYTES {
             return Err("theme file exceeds 256 KiB".into());
         }
         let bytes = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(bytes);
-        let mut package: Self = serde_json::from_slice(bytes)
-            .map_err(|error| format!("invalid theme JSON: {error}"))?;
+        let value: serde_json::Value = json::read(bytes, "theme.json")?;
+        if value.get("bundle").is_some() {
+            return Err(
+                "theme.json: use a package for external assets, do not supply bundle".into(),
+            );
+        }
+        for key in ["native", "recipe", "layout"] {
+            if let Some(v) = value.get(key) {
+                json::concrete(v, key)?
+            }
+        }
+        let mut package: Self = serde_path_to_error::deserialize(value)
+            .map_err(|e| format!("theme.json at {}: {}", e.path(), e.inner()))?;
         package.validate()?;
         Ok(package)
     }
@@ -259,6 +295,26 @@ impl ThemePackage {
         if let Some(description) = &self.description {
             check_label(description, 240, "description")?;
         }
+        if let Some(v) = &self.source {
+            check_label(v, 1024, "source")?
+        }
+        if let Some(v) = &self.license {
+            check_label(v, 256, "license")?;
+            if let Some(r) = &self.recipe {
+                if r["license"].as_str() != Some(v) {
+                    return Err("license differs from recipe.license".into());
+                }
+            }
+        }
+        if self.notices.len() > 32 || self.notices.iter().any(|v| v.len() > 4096) {
+            return Err("notices: use at most 32 notices of 4096 bytes each".into());
+        }
+        if self.version != 3 && (self.bundle.is_some() || self.layout.is_some()) {
+            return Err("layout and bundle require a V3 theme".into());
+        }
+        if let Some(layout) = &self.layout {
+            layout.validate()?
+        }
         if self.version == 3 {
             let native = self.native.as_ref().ok_or("v3 requires native.material")?;
             let fallback = native.material.shell();
@@ -268,7 +324,7 @@ impl ThemePackage {
             self.base = fallback.into();
         } else if self.native.is_some() {
             return Err("native controls require theme version 3".into());
-        } else if !BUILTIN_THEMES.contains(&self.base.as_str()) {
+        } else if !LEGACY_BASES.contains(&self.base.as_str()) {
             return Err("unknown base theme".into());
         }
         match (self.version, &self.recipe) {
@@ -276,7 +332,15 @@ impl ThemePackage {
             (2 | 3, Some(recipe)) if self.css.is_empty() => {
                 portable_recipe::validate_portable_recipe(recipe)?;
                 if let Some(native) = &self.native {
-                    native.validate(recipe)?;
+                    if let Some(bundle) = &self.bundle {
+                        if bundle.format == archive::PORTABLE && self.layout.is_some() {
+                            return Err("portable archives have no app layout".into());
+                        }
+                        let assets = bundle.validate()?;
+                        native.validate_with_assets(recipe, &assets)?;
+                    } else {
+                        native.validate(recipe)?;
+                    }
                 }
             }
             _ => return Err("theme must contain either legacy CSS or a portable recipe".into()),
@@ -292,6 +356,9 @@ impl ThemePackage {
     }
 
     pub fn export_bytes(&self) -> Result<Vec<u8>, String> {
+        if self.bundle.is_some() {
+            return Err("preserve package assets by exporting the original archive".into());
+        }
         // V3 authors never need to know the derived V2 shell or legacy CSS field.
         if self.version != 3 {
             return export_bounded(self);
@@ -306,15 +373,15 @@ impl ThemePackage {
 }
 
 fn export_bounded(document: &impl Serialize) -> Result<Vec<u8>, String> {
-        let pretty = serde_json::to_vec_pretty(document).map_err(|error| error.to_string())?;
-        if pretty.len() <= MAX_THEME_BYTES {
-            return Ok(pretty);
-        }
-        let compact = serde_json::to_vec(document).map_err(|error| error.to_string())?;
-        if compact.len() > MAX_THEME_BYTES {
-            return Err("theme file exceeds 256 KiB".into());
-        }
-        Ok(compact)
+    let pretty = serde_json::to_vec_pretty(document).map_err(|error| error.to_string())?;
+    if pretty.len() <= MAX_THEME_BYTES {
+        return Ok(pretty);
+    }
+    let compact = serde_json::to_vec(document).map_err(|error| error.to_string())?;
+    if compact.len() > MAX_THEME_BYTES {
+        return Err("theme file exceeds 256 KiB".into());
+    }
+    Ok(compact)
 }
 
 pub fn parse_theme_library(raw: Option<&str>) -> Result<Vec<ThemePackage>, String> {
@@ -322,8 +389,7 @@ pub fn parse_theme_library(raw: Option<&str>) -> Result<Vec<ThemePackage>, Strin
     if raw.len() > MAX_THEME_BYTES * MAX_CUSTOM_THEMES + MAX_CUSTOM_THEMES + 1 {
         return Err("saved theme library exceeds its size limit".into());
     }
-    let mut themes: Vec<ThemePackage> = serde_json::from_str(raw)
-        .map_err(|error| format!("invalid saved theme library: {error}"))?;
+    let mut themes: Vec<ThemePackage> = json::read(raw.as_bytes(), "saved theme library")?;
     if themes.len() > MAX_CUSTOM_THEMES {
         return Err("theme library exceeds 32 themes".into());
     }
@@ -368,7 +434,7 @@ pub(crate) mod tests {
             id: "sample".into(),
             name: "示例".into(),
             author: None,
-            description: None,
+            description: None,source:None,notices:Vec::new(),license:None,layout:None,bundle:None,
             base: "mica".into(),
             css: ":root.light-mode{--dc-accent:#156c44}.dark-mode .dc-tag-grid{grid-template-columns:1fr 1fr}".into(),
             native: None,
@@ -387,10 +453,12 @@ pub(crate) mod tests {
         for (key, value) in [("radius", 12), ("borderWidth", 1), ("blur", 8)] {
             tokens[key] = value.into();
         }
-        let mode = |name: &str| serde_json::json!({
-            "id":"reviewed-source", "mode":name, "tokens": tokens, "colors": colors,
-            "recipes": { "dialog": { "default": { "fill": "popup" } } },
-        });
+        let mode = |name: &str| {
+            serde_json::json!({
+                "id":"reviewed-source", "mode":name, "tokens": tokens, "colors": colors,
+                "recipes": { "dialog": { "default": { "fill": "popup" } } },
+            })
+        };
         let mut theme = sample();
         theme.version = 2;
         theme.id = "reviewed-copy".into();
@@ -412,16 +480,7 @@ pub(crate) mod tests {
             assert_eq!(theme.id, id);
             assert_eq!(theme.base, shell);
             assert_eq!(theme.native.as_ref().unwrap().extends, None);
-            // Shared presets keep their Web shell. A user-exported opaque
-            // package has a generic shell independent of that preset.
-            assert_eq!(
-                native_builtin_base(id),
-                Some(if BUILTIN_THEMES.contains(&id) {
-                    id
-                } else {
-                    shell
-                })
-            );
+            assert_eq!(native_builtin_base(id), Some(shell));
             let exported = theme.export_bytes().unwrap();
             let json: serde_json::Value = serde_json::from_slice(&exported).unwrap();
             assert!(json.get("base").is_none() && json.get("css").is_none());
@@ -496,15 +555,20 @@ pub(crate) mod tests {
     fn an_invalid_mode_cannot_partially_activate_a_portable_theme() {
         let original = sample();
         let mut theme = portable_sample();
-        assert_eq!(ThemePackage::parse(&theme.export_bytes().unwrap()).unwrap(), theme);
+        assert_eq!(
+            ThemePackage::parse(&theme.export_bytes().unwrap()).unwrap(),
+            theme
+        );
         let catalog = serde_json::to_string(&vec![original.clone(), theme.clone()]).unwrap();
         assert_eq!(parse_theme_library(Some(&catalog)).unwrap()[0], original);
 
         let mut invalid = theme.clone();
-        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["tokens"]["accent"] = "url(https://invalid.example)".into();
+        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["tokens"]["accent"] =
+            "url(https://invalid.example)".into();
         assert!(invalid.validate().is_err());
         let mut invalid = theme.clone();
-        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["dialog"]["default"]["fill"] = "unknown".into();
+        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["dialog"]["default"]["fill"] =
+            "unknown".into();
         assert!(invalid.validate().is_err());
         theme.css = ".legacy {color: red}".into();
         assert!(theme.validate().is_err());
@@ -528,10 +592,12 @@ pub(crate) mod tests {
         });
         theme.validate().unwrap();
         let mut invalid = theme.clone();
-        invalid.recipe.as_mut().unwrap()["modes"]["light"]["recipes"]["window"]["default"]["opaqueFill"] = "popup".into();
+        invalid.recipe.as_mut().unwrap()["modes"]["light"]["recipes"]["window"]["default"]
+            ["opaqueFill"] = "popup".into();
         assert!(invalid.validate().is_err());
         let mut invalid = theme.clone();
-        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["button"]["default"]["typography"]["weight"] = 650.into();
+        invalid.recipe.as_mut().unwrap()["modes"]["dark"]["recipes"]["button"]["default"]
+            ["typography"]["weight"] = 650.into();
         assert!(invalid.validate().is_err());
     }
 

@@ -102,7 +102,7 @@ func (o *previewOpacityControl) drawToolbar(c *ui.Context, a previewAppearance, 
 }
 
 func (a previewAppearance) drawToolbar(c *ui.Context, options controls.ViewerToolbarOptions) {
-	if a.toolbarKit != nil || a.Frame.Kind == "" {
+	if a.viewer == nil && (a.toolbarKit != nil || a.Frame.Kind == "") {
 		a.controls().ViewerToolbar(c, options)
 		return
 	}
